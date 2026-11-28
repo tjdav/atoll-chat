@@ -17,15 +17,15 @@ test('TURN plugin exposes the credentials contract', () => {
   assert.equal(typeof api.credentials, 'function')
 })
 
-test('biometrics plugin exposes V2-51 interface', () => {
-  const api = biometricsPlugin.client.context({})({})
+test('biometrics plugin exposes V2-51 interface', async () => {
+  const api = (await biometricsPlugin.client.context({}))({})
   for (const method of ['available', 'enrol', 'verify', 'failureCount', 'wipePIN']) {
     assert.equal(typeof api[method], 'function', `missing ${method}`)
   }
 })
 
-test('pickers plugin exposes V2-54 interface', () => {
-  const api = pickersPlugin.client.context({})({})
+test('pickers plugin exposes V2-54 interface', async () => {
+  const api = (await pickersPlugin.client.context({}))({})
   for (const method of ['file', 'image', 'camera', 'contact']) {
     assert.equal(typeof api[method], 'function', `missing ${method}`)
   }
