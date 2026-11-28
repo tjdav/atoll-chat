@@ -928,3 +928,15 @@ This document is a verbatim baseline. The authoritative task-level amendments fo
 
 Cross-cutting rules: [authoring-rules.md](authoring-rules.md). Component/state inventory:
 `packages/design/INVENTORY.md`. Server contract: [server-coordination.md](server-coordination.md).
+
+---
+
+## Execution status
+
+- **V2-00b**: complete. `packages/app` emptied; `coralite.config.js` uses `defineConfig` from
+  `coralite@1.5.0`; no `coralite-scripts`; shared components come from `@atoll/ui`.
+- **V2-00c**: complete via `@atoll/ui/styles/tokens.css` and `base.css`, copied as build assets.
+- **V2-00d**: complete — Playwright projects for mobile/tablet/desktop plus a hello-world smoke test.
+- **V2-00e**: scaffolded only (`packages/app/native/README.md`); device/CI provisioning remains blocked by V2-V-16.
+- **V2-00g**: the canonical 34-name order is defined in `src/config/plugin-order.js` with four unit
+  tests. The assertion against the live `coralite.config.js` plugin array runs once the first plugins land.

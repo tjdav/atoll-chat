@@ -4,31 +4,21 @@
   "type": "module",
   "version": "0.0.0",
   "engines": {
-    "node": ">=24.0.0"
+    "node": ">=22.22.2"
   },
   "scripts": {
-    "dev": "coralite-scripts dev",
-    "build": "coralite-scripts build",
-    "test": "coralite-scripts test",
-    "test:batch": "node scripts/run-batch.js",
-    "check-batches": "node scripts/check-batches.js",
-    "check:migration-bundle": "node scripts/check-migration-bundle.mjs",
-    "extensions:vocab": "node scripts/extensions-vocab.js"
-  },
-  "devDependencies": {
-    "@axe-core/playwright": "^4.10.0",
-    "@playwright/test": "^1.61.0",
-    "coralite": "1.0.0-rc.5",
-    "coralite-scripts": "1.0.0-rc.5",
-    "postcss-import": "^16.1.0"
+    "dev": "coralite dev",
+    "build": "coralite build",
+    "check": "coralite check",
+    "lint": "coralite check",
+    "test": "CORALITE_MODE=testing coralite build && playwright test",
+    "test:unit": "node --test tests/*.test.js"
   },
   "dependencies": {
-    "@atoll/extend": "workspace:*",
-    "@floating-ui/dom": "^1.8.0",
-    "@noble/curves": "^2.4.0",
-    "@noble/hashes": "^1.8.0",
-    "@serenity-kit/opaque": "1.1.0",
-    "@solar-icons/static": "2.3.2",
-    "@sqlite.org/sqlite-wasm": "3.53.4-build2"
+    "@atoll/ui": "workspace:*"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.61.0",
+    "coralite": "1.5.0"
   }
 }
