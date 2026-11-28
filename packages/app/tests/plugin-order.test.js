@@ -25,7 +25,7 @@ test('level 1 contains biometrics and pickers', () => {
   assert.ok(PLUGIN_LEVELS.level1.includes('turn'))
 })
 
-test('config registers Levels 0–2 in canonical order', () => {
+test('config registers Levels 0–3 in canonical order', () => {
   const names = (config.plugins ?? []).map((plugin) => plugin.name)
-  assert.deepEqual(names, [...PLUGIN_ORDER.slice(0, 24)])
+  assert.deepEqual(names, [...PLUGIN_ORDER.slice(0, 33)])
 })

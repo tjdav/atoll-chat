@@ -2427,3 +2427,17 @@ This document is a verbatim baseline. The authoritative task-level amendments fo
 
 Cross-cutting rules: [authoring-rules.md](authoring-rules.md). Component/state inventory:
 `packages/design/INVENTORY.md`. Server contract: [server-coordination.md](server-coordination.md).
+
+---
+
+## Execution status
+
+- V2-94 is renamed V2-204 throughout this document (Phase L's settings-shell V2-94 is unchanged).
+- Two-phase MLS commit is implemented in `crypto-plugin.js`: prepare → POST → merge on 2xx; on 409
+  clear the pending commit, process the winner, and retry. Tests assert both paths and endpoint order.
+- Level 3 plugins at canonical positions 24–32 are registered: call, session, p2p, push,
+  notificationRouter, kt, security, blocked, settings. The extensions plugin (position 33) lands in Phase N.
+- `kt-plugin.js` uses the server-computed `leaf_hash` comparison, SHA-256(0x00 || leaf) for leaves and
+  0x01-prefixed hashes for internal nodes, plus Ed25519 snapshot signature verification.
+- `security-plugin.js` derives stable safety numbers and emits identity-change events;
+  `SAFETY_NUMBER_MODE` controls the UX.
