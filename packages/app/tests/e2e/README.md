@@ -16,11 +16,15 @@ sync, read-state, attachment upload/range download, TURN credentials and call en
 
 ## Local server mode
 
-1. Build the app: `CORALITE_MODE=testing CORALITE_PRESERVE_TESTID=true pnpm --filter @atoll/app exec coralite build`
-2. In one terminal: `bash packages/app/scripts/start-e2e-server.sh`
-   - fresh temp DB, `ALTCHA_ENABLED=false`, v3.0.6 buckets/tolerance, SPA served from `packages/app/dist`
-   - first registered user becomes owner; create further invite codes via `POST /api/v1/admin/invites`
-3. In another terminal: `pnpm --filter @atoll/app test:e2e:local`
+```sh
+pnpm --filter @atoll/app test:e2e:local
+```
+
+Playwright's global setup builds the app, starts the local server with a fresh temp DB, waits for
+`/health`, and global teardown stops the server when the run finishes. You should not need to start
+or stop anything manually. ALTCHA is disabled, v3.0.6 attachment settings and TURN are configured,
+and the SPA is served from `packages/app/dist` on the same origin. The first registered user becomes
+owner; further invite codes come from `POST /api/v1/admin/invites`.
 
 `ATOLL_E2E_BASE_URL` overrides the target. `ATOLL_E2E_USERNAME` / `ATOLL_E2E_PASSWORD` can seed the
 login flow. Registration against the live server is skipped because it needs a disposable invite code.

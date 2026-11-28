@@ -4,6 +4,8 @@ const live = Boolean(process.env.ATOLL_E2E_BASE_URL)
 
 export default defineConfig({
   testDir: './tests/e2e',
+  globalSetup: live ? './tests/e2e/global-setup.js' : undefined,
+  globalTeardown: live ? './tests/e2e/global-teardown.js' : undefined,
   outputDir: './test-results-e2e',
   workers: 1,
   retries: 0,
