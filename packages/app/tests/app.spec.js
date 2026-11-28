@@ -16,6 +16,15 @@ const authPages = [
   ['app/', 'chat-app-shell']
 ]
 
+test('app shell composes the chat core surfaces', async ({ page }) => {
+  await page.goto('/app/')
+  await expect(page.locator('chat-app-shell')).toBeVisible()
+  await expect(page.locator('chat-conversation-list')).toBeAttached()
+  await expect(page.locator('chat-message-thread')).toBeAttached()
+  await expect(page.locator('chat-composer')).toBeAttached()
+  await expect(page.locator('.messenger-layout')).toBeAttached()
+})
+
 for (const [path, tag] of authPages) {
   test(`${path} renders ${tag}`, async ({ page }) => {
     await page.goto(`/${path.replace(/\/$/, '')}/`)

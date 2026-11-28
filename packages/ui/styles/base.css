@@ -95,3 +95,11 @@ a { color: var(--color-accent-700); }
 .c-avatar--sm { width: 32px; height: 32px; font-size: 12px; }
 .c-avatar--md { width: 40px; height: 40px; font-size: 14px; }
 .c-avatar--lg { width: 80px; height: 80px; font-size: 24px; }
+
+/* Messenger layout — desktop floating panes collapse to a single column. */
+.messenger-layout { display: grid; grid-template-columns: minmax(280px, 360px) 1fr; height: 100%; gap: 1px; background: var(--color-divider); }
+.messenger-thread { display: grid; grid-template-rows: 1fr auto; min-width: 0; background: var(--color-surface-1); }
+@media (max-width: 767px) {
+  .messenger-layout { grid-template-columns: 1fr; }
+  .messenger-layout > chat-conversation-list { display: none; }
+}

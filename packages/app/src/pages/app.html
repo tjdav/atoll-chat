@@ -4,6 +4,12 @@
 <link rel="stylesheet" href="/assets/css/tokens.css"><link rel="stylesheet" href="/assets/css/base.css"></head>
 <body>
   <chat-app-shell>
-    <div class="shell-placeholder">Messenger</div>
+    <div class="messenger-layout">
+      <chat-conversation-list></chat-conversation-list>
+      <div class="messenger-thread">
+        <chat-message-thread></chat-message-thread>
+        <chat-composer></chat-composer>
+      </div>
+    </div>
   </chat-app-shell>
 </body></html>
