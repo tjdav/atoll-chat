@@ -35,13 +35,13 @@ test('command registry exposes core commands', () => {
 })
 
 test('chat send returns a sending state', async () => {
-  const api = chatPlugin.client.context({})({})
+  const api = (await chatPlugin.client.context({}))({})
   const message = await api.send('r1', 'hello')
   assert.equal(message.sendState, 'sending')
 })
 
-test('chat message listeners clean up on abort', () => {
-  const api = chatPlugin.client.context({})({})
+test('chat message listeners clean up on abort', async () => {
+  const api = (await chatPlugin.client.context({}))({})
   const controller = new AbortController()
   const seen = []
   api.onMessage((message) => seen.push(message), controller.signal)
