@@ -892,3 +892,40 @@ build task runs.
 | Component Tests | `packages/app/tests/component/ui-sheet.spec.js` (15 test cases) registered under `component-smoke` batch in `packages/app/test-batches.js` |
 | Visual Verification Artifacts | Screenshots captured at `packages/app/test-results/ui-sheet-center.png` (1440x900 desktop modal) and `packages/app/test-results/ui-sheet-bottom.png` (390x844 mobile bottom sheet) |
 | Documentation Path | Section 10 ("Modal and sheet primitive") added to `packages/app/docs/components.md` |
+
+---
+
+# Phase A (V2) — canonical facts
+
+All 14 reports live under `client-verification/v2-v-*/report.md`. Summary as of this phase:
+
+| Task | Status | Canonical fact |
+|---|---|---|
+| V2-V-01 | DEFERRED | Lists window anchoring not yet measured; scratch app required. |
+| V2-V-02 | DEFERRED | onReachStart/sticky groups not yet measured. |
+| V2-V-03 | DEFERRED | Store reactivity/subscribe not yet measured. |
+| V2-V-04 | DEFERRED | provide/consume propagation not yet measured. |
+| V2-V-05 | PARTIAL | 573 hydration captures produced no mismatch; `updateComplete` timing unmeasured. |
+| V2-V-06 | DEFERRED | Imperative mounting/hydration not yet exercised. |
+| V2-V-07 | DEFERRED | Cross-plugin context sharing not yet exercised. |
+| V2-V-08 | PARTIAL | Floating surfaces render attached when trigger and surface share a positioning wrapper; autoUpdate/abort untested. |
+| V2-V-09 | DEFERRED | Nested-store subscriber behaviour unmeasured. |
+| V2-V-10 | DEFERRED | Composite-PK migration unmeasured. |
+| V2-V-11 | DEFERRED | Socket reconnect listener semantics unmeasured. |
+| V2-V-15 | DEFERRED | Cross-platform webview parity unmeasured; devices/runners unavailable. |
+| V2-V-16 | DEFERRED | Native test automation unmeasured; no device or CI runner available. |
+| V2-V-17 | PASS | `@atoll/extend` is usable with gaps; SDK API 1.0.0, peer dep still rc.5. |
+
+## Framework facts verified by Phase 0 (Coralite 1.5.0)
+
+- Getters receive a context object: `({ state }) => ...`. `(state) => ...` fails `CORALITE-E105`.
+- Parent → child attribute changes do not re-render the child after hydration.
+- `data-testid` is stripped in production builds unless `CORALITE_PRESERVE_TESTID=true`.
+- `[hidden] { display: none !important; }` is required or author CSS overrides the UA rule.
+- Component `<style>` is scoped; shared classes must live in global CSS.
+- `<details open>` cannot be driven by reactive state.
+- Floating surfaces must share a `position: relative` wrapper with their trigger.
+
+**Gate status:** Phase A is NOT complete. The critical-path questions V2-V-01, V2-V-02, V2-V-03 and
+V2-V-15 remain open, so Phase B cannot start under the strict acceptance criteria. Proceeding to
+Phase B would be an explicit risk acceptance.

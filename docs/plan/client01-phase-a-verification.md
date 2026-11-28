@@ -607,3 +607,13 @@ This document is a verbatim baseline. The authoritative task-level amendments fo
 
 Cross-cutting rules: [authoring-rules.md](authoring-rules.md). Component/state inventory:
 `packages/design/INVENTORY.md`. Server contract: [server-coordination.md](server-coordination.md).
+
+---
+
+## Execution status
+
+Verification reports are at `client-verification/v2-v-*/report.md`; canonical facts are summarised in
+`client-verification.md`. V2-V-17 is **PASS (usable with gaps)**. V2-V-08 and V2-V-05 are **PARTIAL**.
+The remaining eleven tasks are **DEFERRED** — they require scratch apps, plugins, devices or CI
+runners that are not available in this environment. Under the phase acceptance criteria Phase A is
+not complete; starting Phase B is an explicit risk acceptance.
