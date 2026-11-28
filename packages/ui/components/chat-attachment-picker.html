@@ -1,0 +1,40 @@
+<template id="chat-attachment-picker">
+  <div class="attach-picker" data-layout="{{ layout }}">
+    <div class="attach-picker__anchor-wrap">
+      <div class="attach-picker__anchor">＋</div>
+      <div class="attach-picker__menu" role="menu" data-testid="menu">
+        <button class="attach-picker__item" data-testid="photo"><span>📷</span>Photo</button>
+        <button class="attach-picker__item" data-testid="video"><span>📹</span>Video</button>
+        <button class="attach-picker__item" data-testid="file"><span>📎</span>File</button>
+        <button class="attach-picker__item" hidden="{{ hideCamera }}" data-testid="camera"><span>📸</span>Camera</button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style>
+  .attach-picker { position: relative; height: 100%; min-height: 320px; padding: var(--space-6); display: flex; align-items: flex-end; background: var(--color-surface-1); }
+  .attach-picker__anchor-wrap { position: relative; display: inline-block; }
+  .attach-picker__anchor { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: var(--color-surface-0); box-shadow: var(--shadow-float); }
+  .attach-picker__menu { position: absolute; bottom: calc(100% + 8px); left: 0; width: 220px; padding: var(--space-2); border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-float); }
+  .attach-picker[data-layout="mobile"] .attach-picker__menu { width: 240px; }
+  .attach-picker__item { display: flex; align-items: center; gap: var(--space-3); width: 100%; height: 48px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-control); background: transparent; text-align: left; cursor: pointer; }
+  .attach-picker__item:hover { background: var(--color-surface-2); }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'desktop' }),
+    getters: {
+      layout: ({ state }) => state.variant === 'mobile' ? 'mobile' : 'desktop',
+      hideCamera: ({ state }) => state.variant !== 'mobile'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'desktop' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

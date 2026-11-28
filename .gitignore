@@ -1,3 +1,6 @@
+# Local-only specification inputs (decisions live in docs/plan/ and docs/design/)
+docs/specs/
+
 # Logs
 logs
 *.log

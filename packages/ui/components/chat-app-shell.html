@@ -1,0 +1,74 @@
+<template id="chat-app-shell">
+  <div class="app-shell" data-layout="{{ layout }}">
+    <aside class="rail" hidden="{{ hideRail }}">
+      <div class="rail__avatar" data-testid="rail-avatar">AT</div>
+      <div class="rail__item rail__item--active"><span class="rail__icon">◉</span><span>Chat</span></div>
+      <div class="rail__item"><span class="rail__icon">☎</span><span>Calls</span><span class="rail__badge">2</span></div>
+      <div class="rail__item"><span class="rail__icon">⚙</span><span>Settings</span></div>
+    </aside>
+
+    <div class="shell-main">
+      <header class="shell-header" hidden="{{ hideHeader }}">
+        <button class="shell-header__back" hidden="{{ hideBack }}" data-testid="back">←</button>
+        <span class="shell-header__title" data-testid="header-title">{{ headerTitle }}</span>
+        <span class="shell-header__actions" hidden="{{ hideActions }}">⌕ ☎ ⋯</span>
+        <button class="shell-header__new" hidden="{{ hideNew }}" data-testid="new-chat">＋</button>
+      </header>
+
+      <div class="shell-content"><slot></slot></div>
+
+      <nav class="bottom-nav" hidden="{{ hideNav }}">
+        <div class="bottom-nav__item bottom-nav__item--active"><span>◉</span>Chats</div>
+        <div class="bottom-nav__item"><span>☎</span>Calls</div>
+        <div class="bottom-nav__item"><span>▦</span>Media</div>
+        <div class="bottom-nav__item"><span>▤</span>Docs</div>
+        <div class="bottom-nav__item"><span>⚙</span>Settings</div>
+      </nav>
+    </div>
+  </div>
+</template>
+
+<style>
+  .app-shell { display: flex; height: 100dvh; background: var(--color-surface-0); }
+  .app-shell[data-layout="desktop"] { gap: var(--space-2); padding: var(--space-2); background: var(--color-gutter); }
+  .app-shell[data-layout="desktop"] .rail,
+  .app-shell[data-layout="desktop"] .shell-main { border-radius: var(--radius-panel); box-shadow: var(--shadow-panel); }
+  .rail { width: 64px; flex: 0 0 64px; padding: var(--space-3) var(--space-1); display: flex; flex-direction: column; gap: var(--space-2); background: var(--color-surface-1); border-right: 1px solid var(--color-divider); }
+  .rail__avatar { width: 40px; height: 40px; margin: 0 auto var(--space-4); border-radius: 50%; display: grid; place-items: center; background: var(--color-accent-tint); color: var(--color-accent-700); font-weight: 700; }
+  .rail__item { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: var(--space-2) 0; border-left: 3px solid transparent; font-size: 11px; color: var(--color-text-muted); }
+  .rail__item--active { border-left-color: var(--color-accent-500); color: var(--color-accent-700); font-weight: 600; }
+  .rail__icon { font-size: 18px; }
+  .rail__badge { position: absolute; top: 4px; right: 8px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--radius-pill); background: var(--color-accent-500); color: var(--color-text-inverse); font-size: 10px; line-height: 16px; text-align: center; }
+  .shell-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .shell-header { display: flex; align-items: center; gap: var(--space-3); height: 56px; padding: 0 var(--space-4); border-bottom: 1px solid var(--color-divider); }
+  .shell-header__title { flex: 1; font-weight: 600; }
+  .shell-header__back, .shell-header__new { border: 0; background: transparent; font-size: 20px; cursor: pointer; }
+  .shell-header__actions { color: var(--color-text-muted); }
+  .shell-content { flex: 1; min-height: 0; }
+  .bottom-nav { display: flex; height: 64px; padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--color-divider); background: var(--color-surface-0); }
+  .bottom-nav__item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; color: var(--color-text-muted); }
+  .bottom-nav__item--active { color: var(--color-accent-700); font-weight: 600; }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'desktop' }),
+    getters: {
+      layout: ({ state }) => state.variant,
+      hideRail: ({ state }) => state.variant !== 'desktop',
+      hideNav: ({ state }) => state.variant === 'desktop' || state.variant === 'tablet',
+      hideHeader: ({ state }) => state.variant === 'desktop' || state.variant === 'tablet',
+      hideBack: ({ state }) => state.variant !== 'mobile-detail',
+      hideActions: ({ state }) => state.variant !== 'mobile-detail',
+      hideNew: ({ state }) => state.variant !== 'mobile-list',
+      headerTitle: ({ state }) => state.variant === 'mobile-detail' ? 'Design Team' : 'Chats'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'desktop' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

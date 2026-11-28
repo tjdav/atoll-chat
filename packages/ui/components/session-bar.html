@@ -1,0 +1,32 @@
+<template id="session-bar">
+  <div class="bar-stage">
+    <div class="in-session-bar"><span>🎧</span><strong>The Lounge</strong><span>🎤 🎥 🔊</span><button data-testid="expand">Expand</button><button data-testid="leave">✕</button><button data-testid="help">?</button></div>
+    <p class="session-disclosure-text" hidden="{{ hideDisclosure }}">Session signaling is encrypted so the server cannot read it. It is not confidential from other participants.</p>
+    <div class="bar-thread">Thread content</div>
+  </div>
+</template>
+
+<style>
+  .bar-stage { height: 100%; background: var(--color-surface-0); }
+  .in-session-bar { display: flex; align-items: center; gap: var(--space-3); height: 48px; padding: 0 var(--space-4); background: var(--color-accent-tint); border-top: 2px solid var(--color-accent-500); }
+  .in-session-bar strong { flex: 1; }
+  .in-session-bar button { border: 0; background: transparent; cursor: pointer; color: var(--color-accent-700); }
+  .session-disclosure-text { margin: 0; padding: var(--space-3) var(--space-4); background: var(--color-surface-1); font-size: 13px; color: var(--color-text-muted); }
+  .bar-thread { padding: var(--space-6); color: var(--color-text-muted); }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'idle' }),
+    getters: {
+      hideDisclosure: ({ state }) => state.variant !== 'disclosure-expanded'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'idle' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

@@ -1,0 +1,69 @@
+<template id="chat-composer">
+  <section class="composer-wrap">
+    <div class="composer-strip" hidden="{{ hideReply }}">Replying to Alice <span>Hi Alice</span><button>✕</button></div>
+    <div class="composer-strip" hidden="{{ hideEditing }}">Editing message <span>Hi Bob!</span><button>✕</button></div>
+
+    <div class="composer-attachments" hidden="{{ hideAttachments }}">
+      <div class="composer-attachments__strip">
+        <span class="thumb">1</span><span class="thumb">2</span><span class="thumb thumb--uploading">3</span>
+      </div>
+      <input class="c-input" placeholder="Add a caption…" data-testid="caption">
+    </div>
+
+    <div class="slash-palette" hidden="{{ hideSlash }}">
+      <div class="slash-palette__group">CORE</div>
+      <div class="slash-palette__row"><code>/help</code><span>List every available command</span><em>core</em></div>
+      <div class="slash-palette__row"><code>/status</code><span>Connection, encryption, sync state</span><em>core</em></div>
+      <div class="slash-palette__group">THIS ROOM'S EXTENSIONS</div>
+      <div class="slash-palette__row"><code>/roll</code><span>Roll dice</span><em>ext</em></div>
+    </div>
+
+    <form class="composer">
+      <button type="button" class="composer__action" data-testid="attach">＋</button>
+      <button type="button" class="composer__action" data-testid="emoji">😊</button>
+      <button type="button" class="composer__action" data-testid="tts">🔊</button>
+      <input class="composer__input" data-testid="message" placeholder="Message..." value="{{ inputValue }}">
+      <button type="submit" class="composer__send" data-testid="send">{{ sendIcon }}</button>
+    </form>
+  </section>
+</template>
+
+<style>
+  .composer-wrap { position: relative; padding: var(--space-3) var(--space-4); }
+  .composer-strip { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); margin-bottom: var(--space-2); border-radius: var(--radius-control); background: var(--color-surface-2); font-size: 13px; }
+  .composer-strip span { flex: 1; color: var(--color-text-muted); }
+  .composer-strip button { border: 0; background: transparent; cursor: pointer; }
+  .composer-attachments { padding: var(--space-3); margin-bottom: var(--space-2); border-radius: var(--radius-modal); background: var(--color-surface-0); box-shadow: var(--shadow-float); }
+  .composer-attachments__strip { display: flex; gap: var(--space-2); margin-bottom: var(--space-2); }
+  .thumb { width: 56px; height: 56px; display: grid; place-items: center; border-radius: var(--radius-control); background: var(--color-surface-2); }
+  .thumb--uploading { box-shadow: inset 0 -6px 0 var(--color-accent-500); }
+  .slash-palette { margin-bottom: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-float); overflow: hidden; }
+  .slash-palette__group { padding: var(--space-2) var(--space-3); background: var(--color-surface-1); font-size: 11px; font-weight: 700; color: var(--color-text-muted); }
+  .slash-palette__row { display: grid; grid-template-columns: 80px 1fr auto; gap: var(--space-2); align-items: center; padding: var(--space-2) var(--space-3); font-size: 13px; }
+  .slash-palette__row em { font-size: 11px; font-style: normal; color: var(--color-accent-700); }
+  .composer { display: flex; align-items: center; gap: var(--space-2); min-height: 48px; padding: var(--space-1) var(--space-2); border-radius: var(--radius-pill); background: var(--color-surface-0); box-shadow: var(--shadow-float); }
+  .composer__action { width: 40px; height: 40px; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
+  .composer__input { flex: 1; min-width: 0; height: 40px; border: 0; outline: none; background: transparent; color: var(--color-text-primary); }
+  .composer__send { width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--color-accent-500); color: var(--color-text-inverse); cursor: pointer; }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'empty' }),
+    getters: {
+      hideReply: ({ state }) => state.variant !== 'reply-preview',
+      hideEditing: ({ state }) => state.variant !== 'editing',
+      hideAttachments: ({ state }) => state.variant !== 'attachment-preview',
+      hideSlash: ({ state }) => state.variant !== 'slash-open',
+      sendIcon: ({ state }) => state.variant === 'sending' ? '◌' : '➤',
+      inputValue: ({ state }) => state.variant === 'has-text' || state.variant === 'reply-preview' ? 'Sounds good, thanks!' : ''
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'empty' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

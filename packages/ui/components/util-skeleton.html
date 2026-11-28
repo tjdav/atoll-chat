@@ -1,0 +1,12 @@
+<template id="util-skeleton">
+  <div class="skeleton-list">
+    <span></span><span></span><span></span><span></span>
+    <p>Loading…</p>
+  </div>
+</template>
+
+<style>
+  .skeleton-list { height: 100%; display: grid; place-content: center; justify-items: center; gap: var(--space-3); background: var(--color-surface-0); color: var(--color-text-muted); }
+  .skeleton-list span { width: min(80%, 480px); height: 40px; border-radius: var(--radius-control); background: var(--color-surface-2); }
+  .skeleton-list p { margin: var(--space-2) 0 0; font-size: 13px; }
+</style>

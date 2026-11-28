@@ -1,0 +1,54 @@
+<template id="curation-media-grid">
+  <section class="media-page">
+    <header class="media-page__header"><h1>Media</h1></header>
+    <div class="media-page__grid" hidden="{{ hideGrid }}">
+      <h2>Today</h2>
+      <div class="media-tiles">
+        <div class="media-tile media-tile--image">IMG</div>
+        <div class="media-tile media-tile--video" data-preview="{{ previewFlag }}">VID<span class="media-tile__play">▶ 0:42</span></div>
+        <div class="media-tile media-tile--image">IMG</div>
+        <h2>Yesterday</h2>
+        <div class="media-tile media-tile--image">IMG</div>
+        <div class="media-tile media-tile--video">VID<span class="media-tile__play">▶ 1:08</span></div>
+        <div class="media-tile media-tile--image">IMG</div>
+      </div>
+    </div>
+    <div class="media-page__empty" hidden="{{ hideEmpty }}">
+      <span>▦</span><strong>No media yet</strong>
+      <p>Photos and videos shared in your chats will appear here.</p>
+    </div>
+  </section>
+</template>
+
+<style>
+  .media-page { height: 100%; padding: var(--space-4); background: var(--color-surface-0); overflow: hidden; }
+  .media-page__header h1 { margin: 0 0 var(--space-4); font-size: 24px; }
+  .media-page h2 { margin: var(--space-4) 0 var(--space-2); font-size: 13px; color: var(--color-text-muted); }
+  .media-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  .media-tiles h2 { grid-column: 1 / -1; margin: var(--space-4) 0 0; }
+  .media-tile { position: relative; aspect-ratio: 1; display: grid; place-items: center; overflow: hidden; border-radius: 4px; background: var(--color-surface-2); color: var(--color-text-muted); font-size: 12px; }
+  .media-tile--video { background: var(--color-surface-3); }
+  .media-tile__play { position: absolute; right: 6px; bottom: 6px; padding: 2px 6px; border-radius: var(--radius-pill); background: rgba(0,0,0,0.6); color: #fff; font-size: 10px; }
+  .media-tile[data-preview="true"] { outline: 3px solid var(--color-accent-500); }
+  .media-page__empty { height: 100%; display: grid; place-content: center; justify-items: center; gap: var(--space-2); text-align: center; color: var(--color-text-muted); }
+  .media-page__empty span { font-size: 48px; }
+  .media-page__empty p { margin: 0; font-size: 13px; }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'populated' }),
+    getters: {
+      hideGrid: ({ state }) => state.variant === 'empty',
+      hideEmpty: ({ state }) => state.variant !== 'empty',
+      previewFlag: ({ state }) => state.variant === 'video-hover-preview' ? 'true' : 'false'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'populated' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

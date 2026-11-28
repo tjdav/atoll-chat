@@ -1,0 +1,59 @@
+<template id="auth-username-save">
+  <main class="save-screen">
+    <p class="save-warning">This is the only time you'll see this username. Save it now — it cannot be recovered.</p>
+
+    <section class="save-card">
+      <p class="save-label">Your username</p>
+      <p class="save-username" data-testid="username">coral-dolphin-lagoon-4729</p>
+
+      <div class="save-actions">
+        <button class="c-btn c-btn--secondary" data-testid="copy">{{ copyLabel }}</button>
+        <button class="c-btn c-btn--secondary" data-testid="download">{{ downloadLabel }}</button>
+      </div>
+      <p class="save-helper" hidden="{{ showHelper }}">Copy or download your username before continuing.</p>
+
+      <hr>
+
+      <label class="c-field" for="username-confirm">
+        <span class="c-field__label">Type the last two words to confirm you've saved it</span>
+        <input class="c-input" id="username-confirm" data-testid="confirm" placeholder="e.g., lagoon-4729">
+        <span class="c-field__error" hidden="{{ hideConfirmError }}">That doesn't match. Check your saved file.</span>
+      </label>
+    </section>
+
+    <button class="c-btn c-btn--primary save-continue" disabled="{{ continueDisabled }}" data-testid="continue">Continue to app</button>
+  </main>
+</template>
+
+<style>
+  .save-screen { min-height: 100dvh; padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-6); max-width: 640px; margin: 0 auto; }
+  .save-warning { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: rgba(255, 167, 38, 0.15); border: 1px solid var(--color-warning); color: var(--color-text-primary); font-weight: 600; }
+  .save-card { padding: var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-panel); text-align: center; }
+  .save-label { margin: 0; font-size: 14px; color: var(--color-text-muted); }
+  .save-username { margin: var(--space-3) 0 var(--space-6); font-family: var(--font-mono); font-size: 32px; font-weight: 700; letter-spacing: 1px; }
+  .save-actions { display: flex; gap: var(--space-2); justify-content: center; }
+  .save-helper { margin: var(--space-3) 0 0; font-size: 13px; color: var(--color-text-muted); }
+  hr { border: 0; border-top: 1px solid var(--color-divider); margin: var(--space-6) 0; }
+  .c-field { text-align: left; }
+  .save-continue { align-self: stretch; }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'pending' }),
+    getters: {
+      copyLabel: ({ state }) => state.variant === 'copied' ? 'Copied' : 'Copy',
+      downloadLabel: ({ state }) => state.variant === 'downloaded' ? 'Downloaded' : 'Download .txt',
+      continueDisabled: ({ state }) => state.variant !== 'confirmed',
+      showHelper: ({ state }) => state.variant !== 'pending',
+      hideConfirmError: ({ state }) => state.variant !== 'confirm-error'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'pending' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

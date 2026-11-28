@@ -1,0 +1,58 @@
+<template id="auth-recovery-codes">
+  <main class="save-screen">
+    <h1 class="recovery-title">Save your recovery codes</h1>
+    <p class="save-warning">These codes are shown only once. If you lose them and forget your password, you will lose access to your account.</p>
+
+    <section class="save-card">
+      <ul class="code-grid" data-testid="codes">
+        <li>7KDQ-2M4P-9RTX-6VBN</li><li>Z3YH-8LMC-1QWE-5UIO</li>
+        <li>A9WS-4DFG-7HJK-0PQR</li><li>N2CV-6BXM-3ZLA-8KJH</li>
+        <li>M5RT-0YUP-1IOP-9ASD</li><li>Q8FG-3HJK-6LZX-4CVB</li>
+        <li>W1NM-7QWE-2RTY-5UIO</li><li>E4AS-9DFG-0HJK-3LMN</li>
+      </ul>
+      <div class="save-actions">
+        <button class="c-btn c-btn--primary" data-testid="download">{{ downloadLabel }}</button>
+        <button class="c-btn c-btn--secondary" data-testid="copy-all">Copy all</button>
+      </div>
+    </section>
+
+    <hr>
+    <label class="c-field" for="recovery-confirm">
+      <span class="c-field__label">Type the 3rd code to confirm you've saved them</span>
+      <input class="c-input" id="recovery-confirm" data-testid="confirm" placeholder="Z3YH-8LMC-1QWE-5UIO">
+      <span class="c-field__error" hidden="{{ hideConfirmError }}">Code doesn't match. Check your download.</span>
+    </label>
+
+    <button class="c-btn c-btn--primary save-continue" disabled="{{ continueDisabled }}" data-testid="continue">Continue to app</button>
+  </main>
+</template>
+
+<style>
+  .save-screen { min-height: 100dvh; padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-6); max-width: 640px; margin: 0 auto; }
+  .recovery-title { margin: 0; font-size: 24px; font-weight: 700; text-align: center; }
+  .save-warning { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: rgba(255, 167, 38, 0.15); border: 1px solid var(--color-warning); }
+  .save-card { padding: var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-panel); }
+  .code-grid { list-style: none; display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--space-2); margin: 0 0 var(--space-6); padding: 0; }
+  .code-grid li { padding: var(--space-2); border-radius: var(--radius-control); background: var(--color-surface-1); font-family: var(--font-mono); font-size: 13px; text-align: center; }
+  .save-actions { display: flex; gap: var(--space-2); }
+  hr { border: 0; border-top: 1px solid var(--color-divider); margin: 0; }
+  .save-continue { align-self: stretch; }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'display' }),
+    getters: {
+      downloadLabel: ({ state }) => state.variant === 'downloaded' ? 'Downloaded' : 'Download all codes',
+      continueDisabled: ({ state }) => state.variant !== 'confirmed',
+      hideConfirmError: ({ state }) => state.variant !== 'confirm-error'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'display' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

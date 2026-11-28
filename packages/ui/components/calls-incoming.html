@@ -1,0 +1,40 @@
+<template id="calls-incoming">
+  <div class="incoming-screen" data-kind="{{ callKind }}">
+    <div class="incoming-avatar">AL</div>
+    <strong>Alice Morgan</strong>
+    <small>Design Team</small>
+    <p>{{ callTypeLabel }}</p>
+    <div class="incoming-actions"><button class="c-btn c-btn--danger" data-testid="decline">Decline</button><button class="c-btn c-btn--primary" data-testid="accept">Accept</button></div>
+    <button class="incoming-message" data-testid="message">Message</button>
+    <p class="incoming-timeout" hidden="{{ hideTimeout }}">Auto-declined after 30s</p>
+  </div>
+</template>
+
+<style>
+  .incoming-screen { height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-6); background: var(--color-surface-1); text-align: center; }
+  .incoming-avatar { width: 120px; height: 120px; display: grid; place-items: center; border-radius: 50%; background: var(--color-accent-tint); color: var(--color-accent-700); font-size: 36px; font-weight: 700; }
+  .incoming-screen small { color: var(--color-text-muted); }
+  .incoming-screen p { margin: 0; color: var(--color-text-muted); }
+  .incoming-actions { display: flex; gap: var(--space-3); width: 100%; max-width: 360px; margin-top: var(--space-6); }
+  .incoming-actions button { flex: 1; }
+  .incoming-message { margin-top: var(--space-4); border: 0; background: transparent; color: var(--color-accent-700); cursor: pointer; }
+  .incoming-timeout { color: var(--color-danger) !important; }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'voice' }),
+    getters: {
+      callKind: ({ state }) => state.variant === 'video' ? 'video' : 'voice',
+      callTypeLabel: ({ state }) => state.variant === 'video' ? 'Incoming video call' : 'Incoming voice call',
+      hideTimeout: ({ state }) => state.variant !== 'timeout'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'voice' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

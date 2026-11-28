@@ -1,0 +1,15 @@
+{
+  "name": "@atoll/ui",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "engines": {
+    "node": ">=22.22.2"
+  },
+  "scripts": {
+    "check": "coralite check"
+  },
+  "devDependencies": {
+    "coralite": "1.5.0"
+  }
+}

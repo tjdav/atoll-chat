@@ -1,0 +1,38 @@
+<template id="room-delete">
+  <div class="room-scrim">
+    <section class="room-modal" role="dialog" aria-label="Delete room">
+      <h1>Delete room</h1>
+      <p class="delete-warning">This will delete the room for everyone. This cannot be undone.</p>
+      <input class="c-input" placeholder="Type Design Team to confirm" data-testid="confirm-input">
+      <p class="delete-hint" hidden="{{ hideHint }}">{{ hintLabel }}</p>
+      <footer>
+        <button class="c-btn c-btn--secondary" data-testid="cancel">Cancel</button>
+        <button class="c-btn c-btn--danger" disabled="{{ deleteDisabled }}" data-testid="delete">Delete</button>
+      </footer>
+    </section>
+  </div>
+</template>
+
+<style>
+  .delete-warning { margin: 0 0 var(--space-4); }
+  .delete-hint { margin: var(--space-2) 0 0; font-size: 13px; color: var(--color-danger); }
+  .room-modal footer { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-6); }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'idle' }),
+    getters: {
+      deleteDisabled: ({ state }) => state.variant !== 'confirm-enabled',
+      hideHint: ({ state }) => state.variant !== 'confirm-enabled',
+      hintLabel: ({ state }) => state.variant === 'confirm-enabled' ? 'Ready to delete.' : ''
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'idle' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

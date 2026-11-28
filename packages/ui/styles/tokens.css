@@ -1,0 +1,68 @@
+/* Atoll Chat design tokens — source: docs/specs/DESIGN.md §2 */
+
+:root {
+  --color-accent-500: #2FB6AA;
+  --color-accent-700: #297370;
+  --color-accent-warm: #EC7562;
+  --color-accent-tint: #E6F7F6;
+
+  --color-gutter: #F0F2F5;
+  --color-surface-0: #FFFFFF;
+  --color-surface-1: #F5F5F5;
+  --color-surface-2: #EAEAEA;
+  --color-surface-3: #D9D9D9;
+
+  --color-text-primary: #111111;
+  --color-text-muted: #666666;
+  --color-text-inverse: #FFFFFF;
+  --color-border: #E0E0E0;
+  --color-divider: #EEEEEE;
+
+  --color-danger: #E55050;
+  --color-success: #4CAF50;
+  --color-warning: #FFA726;
+  --color-info: #2196F3;
+
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Consolas, monospace;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  --radius-control: 8px;
+  --radius-panel: 12px;
+  --radius-modal: 16px;
+  --radius-bubble: 18px;
+  --radius-bubble-inner: 4px;
+  --radius-pill: 9999px;
+
+  --shadow-panel: 0 2px 8px rgba(0, 0, 0, 0.04);
+  --shadow-float: 0 4px 12px rgba(0, 0, 0, 0.08);
+  --shadow-modal: 0 12px 48px rgba(0, 0, 0, 0.2);
+}
+
+[data-theme="dark"] {
+  --color-accent-500: #4DD0C4;
+  --color-accent-700: #297370;
+  --color-accent-tint: rgba(77, 208, 196, 0.15);
+
+  --color-gutter: #111111;
+  --color-surface-0: #1A1A1A;
+  --color-surface-1: #252525;
+  --color-surface-2: #333333;
+  --color-surface-3: #444444;
+
+  --color-text-primary: #F5F5F5;
+  --color-text-muted: #999999;
+  --color-text-inverse: #111111;
+  --color-border: #333333;
+  --color-divider: #2A2A2A;
+
+  --color-danger: #FF6B6B;
+}

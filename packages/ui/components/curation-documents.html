@@ -1,0 +1,50 @@
+<template id="curation-documents">
+  <section class="docs-page">
+    <header><h1>Documents</h1></header>
+    <div hidden="{{ hideList }}">
+      <h2>Today</h2>
+      <div class="docs-row"><span class="docs-icon docs-icon--pdf">PDF</span><span class="docs-body"><strong>roadmap-v2.pdf</strong><small>2.4 MB · Alice Morgan</small></span><time>14:32</time></div>
+      <div class="docs-row"><span class="docs-icon docs-icon--zip">ZIP</span><span class="docs-body"><strong>assets.zip</strong><small>18 MB · Bob Chen</small></span><time>11:05</time></div>
+      <h2>Yesterday</h2>
+      <div class="docs-row"><span class="docs-icon docs-icon--txt">TXT</span><span class="docs-body"><strong>notes.txt</strong><small>12 KB · Carol Diaz</small></span><time>Mon</time></div>
+    </div>
+    <div class="docs-empty" hidden="{{ hideEmpty }}">
+      <span>▤</span><strong>No documents yet</strong>
+      <p>Files shared in your chats will appear here.</p>
+    </div>
+  </section>
+</template>
+
+<style>
+  .docs-page { height: 100%; padding: var(--space-4); background: var(--color-surface-0); overflow: hidden; }
+  .docs-page h1 { margin: 0 0 var(--space-4); font-size: 24px; }
+  .docs-page h2 { margin: var(--space-6) 0 var(--space-2); font-size: 12px; color: var(--color-text-muted); }
+  .docs-row { display: flex; align-items: center; gap: var(--space-3); height: 64px; padding: 0 var(--space-2); border-bottom: 1px solid var(--color-divider); }
+  .docs-icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: var(--radius-control); font-size: 11px; font-weight: 700; color: #fff; }
+  .docs-icon--pdf { background: #E55050; }
+  .docs-icon--zip { background: #297370; }
+  .docs-icon--txt { background: #666; }
+  .docs-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .docs-body small { color: var(--color-text-muted); font-size: 12px; }
+  .docs-row time { font-size: 12px; color: var(--color-text-muted); }
+  .docs-empty { height: 100%; display: grid; place-content: center; justify-items: center; gap: var(--space-2); text-align: center; color: var(--color-text-muted); }
+  .docs-empty span { font-size: 48px; }
+  .docs-empty p { margin: 0; font-size: 13px; }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'populated' }),
+    getters: {
+      hideList: ({ state }) => state.variant === 'empty',
+      hideEmpty: ({ state }) => state.variant !== 'empty'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'populated' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

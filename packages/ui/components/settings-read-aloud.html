@@ -1,0 +1,20 @@
+<template id="settings-read-aloud">
+  <section class="setting-page">
+    <h1>Read Aloud</h1>
+      <div class="setting-page__row"><span>Read aloud by default</span><span>Off</span><span>›</span></div>
+      <div class="setting-page__row"><span>Voice</span><span>Default</span><span>›</span></div>
+      <div class="setting-page__row"><span>Speed</span><span>1×</span><span>›</span></div>
+      <div class="setting-page__row"><span>Auto-read incoming</span><span>Off</span><span>›</span></div>
+      <div class="setting-page__row"><span>Downloaded voices</span><span>3</span><span>›</span></div>
+      <div class="setting-page__row"><span>Download more voices</span><span>↗</span><span>›</span></div>
+  </section>
+</template>
+
+<style>
+.setting-page { height: 100%; padding: var(--space-4); background: var(--color-surface-0); }
+.setting-page h1 { margin: 0 0 var(--space-4); font-size: 24px; }
+.setting-page__row { display: flex; align-items: center; gap: var(--space-3); min-height: 56px; padding: 0 var(--space-3); border-bottom: 1px solid var(--color-divider); }
+.setting-page__row span:first-child { flex: 1; }
+.setting-page__row span:nth-child(2) { font-size: 13px; color: var(--color-text-muted); }
+.setting-page__row span:last-child { color: var(--color-text-muted); }
+</style>

@@ -1,0 +1,91 @@
+<template id="auth-register">
+  <main class="auth-screen">
+    <div class="auth-card">
+      <h1 class="auth-card__title">Create your account</h1>
+
+      <div class="segmented" role="group" aria-label="Username mode">
+        <button class="segmented__item segmented__item--active" data-testid="mode-own">Choose your own</button>
+        <button class="segmented__item" data-testid="mode-generate">Generate one</button>
+      </div>
+
+      <ui-text-field label="Invite code" name="invite" placeholder="ABC12345"></ui-text-field>
+
+      <div class="altcha" data-state="{{ altchaState }}">
+        <span class="altcha__box" data-testid="altcha">{{ altchaLabel }}</span>
+        <button class="altcha__retry" hidden="{{ hideAltchaRetry }}">Retry</button>
+      </div>
+
+      <div hidden="{{ hideOwnFields }}">
+        <ui-text-field label="Username" name="username" placeholder="Username"></ui-text-field>
+      </div>
+
+      <div hidden="{{ hideGenerateFields }}">
+        <p class="auth-section-label">Theme</p>
+        <div class="theme-picker">
+          <button class="theme-card theme-card--ocean" data-testid="theme-ocean">Ocean</button>
+          <button class="theme-card theme-card--forest" data-testid="theme-forest">Forest</button>
+        </div>
+        <p class="auth-section-label">Suggested usernames</p>
+        <ul class="candidate-list">
+          <li><label><input type="radio" name="candidate" checked> coral-dolphin-lagoon-4729</label></li>
+          <li><label><input type="radio" name="candidate"> amber-otter-reef-8310</label></li>
+          <li><label><input type="radio" name="candidate"> quiet-marten-bay-2214</label></li>
+          <li><label><input type="radio" name="candidate"> silver-gull-cove-9055</label></li>
+          <li><label><input type="radio" name="candidate"> leafy-finch-shore-6631</label></li>
+        </ul>
+        <button class="c-btn c-btn--secondary" data-testid="reroll">Reroll</button>
+      </div>
+
+      <ui-text-field label="Display name" name="displayName" placeholder="Display name"></ui-text-field>
+      <ui-text-field label="Password" name="password" type="password" placeholder="Password"></ui-text-field>
+
+      <button class="c-btn c-btn--primary auth-submit" data-testid="create-account">Create account</button>
+      <p class="auth-card__links"><a href="/4-1-1-login.html">Already have an account? Sign in</a></p>
+    </div>
+  </main>
+</template>
+
+<style>
+  .auth-card--wide { max-width: 480px; }
+  .segmented { display: flex; gap: var(--space-1); padding: var(--space-1); margin-bottom: var(--space-4); border-radius: var(--radius-control); background: var(--color-surface-1); }
+  .segmented__item { flex: 1; min-height: 40px; padding: 0 var(--space-1); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-text-muted); cursor: pointer; font-size: 13px; white-space: nowrap; }
+  .segmented__item--active { background: var(--color-surface-0); color: var(--color-text-primary); box-shadow: var(--shadow-panel); font-weight: 600; }
+  .altcha { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-4); }
+  .altcha__box { padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); font-size: 14px; }
+  .altcha[data-state="solved"] .altcha__box { border-color: var(--color-success); color: var(--color-success); }
+  .altcha[data-state="error"] .altcha__box { border-color: var(--color-danger); color: var(--color-danger); }
+  .altcha__retry { border: 0; background: transparent; color: var(--color-accent-700); cursor: pointer; }
+  .auth-section-label { margin: var(--space-4) 0 var(--space-2); font-size: 14px; color: var(--color-text-muted); }
+  .theme-picker { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+  .theme-card { min-height: 72px; border: 1px solid var(--color-border); border-radius: var(--radius-control); cursor: pointer; font-weight: 600; }
+  .theme-card--ocean { background: linear-gradient(135deg, #2FB6AA, #297370); color: #fff; }
+  .theme-card--forest { background: linear-gradient(135deg, #2E7D32, #1B5E20); color: #fff; }
+  .candidate-list { list-style: none; margin: 0 0 var(--space-2); padding: 0; }
+  .candidate-list li { padding: var(--space-2); border-bottom: 1px solid var(--color-divider); font-family: var(--font-mono); font-size: 13px; }
+  .auth-submit { width: 100%; margin-top: var(--space-4); }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'choose-own' }),
+    getters: {
+      hideOwnFields: ({ state }) => state.variant !== 'choose-own',
+      hideGenerateFields: ({ state }) => state.variant !== 'generate-one',
+      altchaState: ({ state }) => state.variant.startsWith('altcha-') ? state.variant.slice(7) : 'ready',
+      altchaLabel: ({ state }) => ({
+        'altcha-loading': 'Verifying...',
+        'altcha-ready': "I'm not a robot",
+        'altcha-solved': 'Verified',
+        'altcha-error': 'Verification failed. Try again.'
+      })[state.variant] ?? "I'm not a robot",
+      hideAltchaRetry: ({ state }) => state.variant !== 'altcha-error'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'choose-own' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

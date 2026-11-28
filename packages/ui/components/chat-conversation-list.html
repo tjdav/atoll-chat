@@ -1,0 +1,88 @@
+<template id="chat-conversation-list">
+  <section class="conv-list">
+    <div class="conv-list__search" hidden="{{ hideSearch }}">⌕ Search rooms… <span>＋</span></div>
+    <div class="conv-list__header" hidden="{{ hideMobileHeader }}"><strong>Chats</strong><span>＋</span></div>
+
+    <ul class="conv-list__rows" hidden="{{ hideList }}">
+      <li class="c-list__item {{ rowClass }}" data-testid="primary-row">
+        <span class="c-avatar c-avatar--md">DT</span>
+        <span class="c-list__body">
+          <span class="c-list__name">Design Team</span>
+          <span class="c-list__preview" data-testid="preview">{{ rowPreview }}</span>
+        </span>
+        <span class="c-list__meta"><time>14:32</time><span class="c-list__badge" hidden="{{ hideBadge }}">2</span><span class="c-list__mention" hidden="{{ hideMention }}">@</span><span class="c-list__mute" hidden="{{ hideMute }}">🔕</span></span>
+      </li>
+      <li class="c-list__item">
+        <span class="c-avatar c-avatar--md">AL</span>
+        <span class="c-list__body"><span class="c-list__name">Alice Morgan</span><span class="c-list__preview">You: sent the mockups</span></span>
+        <span class="c-list__meta"><time>13:11</time></span>
+      </li>
+      <li class="c-list__item">
+        <span class="c-avatar c-avatar--md">OB</span>
+        <span class="c-list__body"><span class="c-list__name">Ops Briefing</span><span class="c-list__preview">Bob: 🎤 0:15</span></span>
+        <span class="c-list__meta"><time>Mon</time></span>
+      </li>
+    </ul>
+
+    <div class="conv-empty" hidden="{{ hideEmpty }}">
+      <span class="conv-empty__icon">◉</span>
+      <strong>No chats yet</strong>
+      <p>Create a room or join with an invite link.</p>
+      <button class="c-btn c-btn--primary">Create room</button>
+    </div>
+
+    <div class="conv-error" hidden="{{ hideError }}">
+      <span class="conv-error__icon">⚠</span>
+      <strong>Couldn't load your chats</strong>
+      <button class="c-btn c-btn--secondary">Try again</button>
+    </div>
+  </section>
+</template>
+
+<style>
+  .conv-list { height: 100%; padding: var(--space-2) 0; overflow: hidden; }
+  .conv-list__search, .conv-list__header { display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 var(--space-4); color: var(--color-text-muted); border-bottom: 1px solid var(--color-divider); }
+  .conv-list__rows { list-style: none; margin: 0; padding: 0 var(--space-2); }
+  .c-list__item { display: flex; align-items: center; gap: var(--space-3); height: 72px; padding: 0 var(--space-2); border-radius: var(--radius-control); }
+  .c-list__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .c-list__name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .c-list__preview { font-size: 13px; color: var(--color-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .c-list__meta { display: flex; align-items: center; gap: var(--space-2); font-size: 11px; color: var(--color-text-muted); }
+  .c-list__badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--color-accent-500); color: var(--color-text-inverse); line-height: 20px; text-align: center; }
+  .c-list__mention { min-width: 20px; height: 20px; border-radius: var(--radius-pill); background: var(--color-danger); color: #fff; line-height: 20px; text-align: center; }
+  .row--unread .c-list__name, .row--mention .c-list__name { font-weight: 700; }
+  .row--unread time, .row--mention time { color: var(--color-accent-700); }
+  .row--active { background: var(--color-accent-tint); border-left: 3px solid var(--color-accent-500); }
+  .conv-empty, .conv-error { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); text-align: center; padding: var(--space-6); }
+  .conv-empty__icon, .conv-error__icon { font-size: 48px; color: var(--color-text-muted); }
+  .conv-empty p { margin: 0; color: var(--color-text-muted); }
+  .conv-error__icon { color: var(--color-danger); }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'default' }),
+    getters: {
+      hideSearch: ({ state }) => state.variant === 'mobile',
+      hideMobileHeader: ({ state }) => state.variant !== 'mobile',
+      hideList: ({ state }) => state.variant === 'empty' || state.variant === 'error',
+      hideEmpty: ({ state }) => state.variant !== 'empty',
+      hideError: ({ state }) => state.variant !== 'error',
+      rowClass: ({ state }) => state.variant === 'default' || state.variant === 'mobile' ? '' : `row--${state.variant}`,
+      rowPreview: ({ state }) => ({
+        typing: 'Alice is typing…',
+        draft: 'Draft: check this out'
+      })[state.variant] ?? 'Alice: Sounds good',
+      hideBadge: ({ state }) => state.variant !== 'unread',
+      hideMention: ({ state }) => state.variant !== 'mention',
+      hideMute: ({ state }) => state.variant !== 'muted'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'default' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

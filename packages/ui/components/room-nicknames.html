@@ -1,0 +1,34 @@
+<template id="room-nicknames">
+  <div class="nick-scrim">
+    <section class="nick-sheet" role="dialog" aria-label="{{ sheetLabel }}">
+      <h1>Edit nicknames</h1>
+      <label class="c-field"><span class="c-field__label">Alice Morgan</span><input class="c-input" value="Alice" data-testid="nick-alice"></label>
+      <label class="c-field"><span class="c-field__label">Bob Chen</span><input class="c-input" placeholder="Bob Chen" data-testid="nick-bob"></label>
+      <label class="c-field"><span class="c-field__label">Carol Diaz</span><input class="c-input" placeholder="Carol Diaz" data-testid="nick-carol"></label>
+      <button class="c-btn c-btn--primary" data-testid="save">Save</button>
+    </section>
+  </div>
+</template>
+
+<style>
+  .nick-scrim { position: fixed; inset: 0; display: grid; place-items: center; padding: var(--space-4); background: rgba(0,0,0,0.5); }
+  .nick-sheet { width: 100%; max-width: 480px; padding: var(--space-6); border-radius: var(--radius-modal); background: var(--color-surface-0); box-shadow: var(--shadow-modal); }
+  .nick-sheet h1 { margin: 0 0 var(--space-6); font-size: 24px; font-weight: 700; }
+  .nick-sheet button { width: 100%; }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'idle' }),
+    getters: {
+      sheetLabel: ({ state }) => state.variant === 'idle' ? 'Edit nicknames' : 'Nicknames'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'idle' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

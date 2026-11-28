@@ -1,0 +1,46 @@
+<template id="curation-links">
+  <section class="links-page">
+    <header><h1>Links</h1></header>
+    <div hidden="{{ hideList }}">
+      <h2>Today</h2>
+      <div class="links-row"><span class="links-favicon">C</span><span class="links-body"><strong>Coralite — Isomorphic Web Components</strong><small>coralite.dev · Alice Morgan</small></span><time>14:32</time></div>
+      <div class="links-row"><span class="links-favicon">M</span><span class="links-body"><strong>MLS protocol overview</strong><small>messaginglayer.com · Bob Chen</small></span><time>10:11</time></div>
+    </div>
+    <div class="links-empty" hidden="{{ hideEmpty }}">
+      <span>🔗</span><strong>No links yet</strong>
+      <p>Links shared in your chats will appear here.</p>
+    </div>
+  </section>
+</template>
+
+<style>
+  .links-page { height: 100%; padding: var(--space-4); background: var(--color-surface-0); overflow: hidden; }
+  .links-page h1 { margin: 0 0 var(--space-4); font-size: 24px; }
+  .links-page h2 { margin: var(--space-6) 0 var(--space-2); font-size: 12px; color: var(--color-text-muted); }
+  .links-row { display: flex; align-items: center; gap: var(--space-3); min-height: 64px; padding: var(--space-2); border-bottom: 1px solid var(--color-divider); }
+  .links-favicon { flex: 0 0 24px; height: 24px; display: grid; place-items: center; border-radius: 4px; background: var(--color-surface-2); font-size: 12px; font-weight: 700; }
+  .links-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .links-body strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 14px; }
+  .links-body small { color: var(--color-text-muted); font-size: 12px; }
+  .links-row time { font-size: 12px; color: var(--color-text-muted); }
+  .links-empty { height: 100%; display: grid; place-content: center; justify-items: center; gap: var(--space-2); text-align: center; color: var(--color-text-muted); }
+  .links-empty span { font-size: 48px; }
+  .links-empty p { margin: 0; font-size: 13px; }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'populated' }),
+    getters: {
+      hideList: ({ state }) => state.variant === 'empty',
+      hideEmpty: ({ state }) => state.variant !== 'empty'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'populated' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

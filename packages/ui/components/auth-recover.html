@@ -1,0 +1,49 @@
+<template id="auth-recover">
+  <main class="auth-screen">
+    <div class="auth-card">
+      <h1 class="auth-card__title">Recover your account</h1>
+      <p class="auth-card__subtitle">Enter your username and one of your recovery codes.</p>
+
+      <ui-text-field label="Username" name="username" placeholder="Username"></ui-text-field>
+      <ui-text-field label="Recovery code" name="code" placeholder="XXXX-XXXX-XXXX-XXXX"></ui-text-field>
+      <ui-text-field label="New password" name="newPassword" type="password" placeholder="Password"></ui-text-field>
+      <ui-text-field label="Confirm new password" name="confirmPassword" type="password" placeholder="Password"></ui-text-field>
+
+      <p class="auth-form__message auth-form__message--error" hidden="{{ hideError }}">Invalid username or recovery code</p>
+      <p class="auth-form__message auth-form__message--error" hidden="{{ hideMismatch }}">Passwords do not match</p>
+      <p class="auth-form__message auth-form__message--rate" hidden="{{ hideRateLimit }}">Too many attempts. Try again in 2 minutes.</p>
+
+      <button class="c-btn c-btn--primary auth-submit" disabled="{{ submitDisabled }}" data-testid="recover">Recover account</button>
+      <p class="recovery-warning">Recovering your account will log you out of all other devices.</p>
+      <p class="auth-card__links"><a href="/4-1-1-login.html">Remembered your password? Sign in</a></p>
+    </div>
+  </main>
+</template>
+
+<style>
+  .auth-card { max-width: 440px; }
+  .auth-form__message { margin: 0 0 var(--space-3); font-size: 14px; }
+  .auth-form__message--error { color: var(--color-danger); }
+  .auth-form__message--rate { color: var(--color-warning); }
+  .auth-submit { width: 100%; }
+  .recovery-warning { margin: var(--space-4) 0 0; padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-1); font-size: 13px; color: var(--color-text-muted); }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'idle' }),
+    getters: {
+      hideError: ({ state }) => state.variant !== 'error',
+      hideMismatch: ({ state }) => state.variant !== 'password-mismatch',
+      hideRateLimit: ({ state }) => state.variant !== 'rate-limited',
+      submitDisabled: ({ state }) => state.variant === 'validating' || state.variant === 'rate-limited'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'idle' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

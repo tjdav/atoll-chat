@@ -1,0 +1,59 @@
+<template id="chat-slash-palette">
+  <section class="slash-screen">
+    <div class="slash-screen__palette" data-testid="palette">
+      <div class="slash-screen__title">{{ paletteTitle }}</div>
+      <div class="slash-screen__filter" hidden="{{ hideFilter }}">Showing matches for “/he”</div>
+      <div class="slash-screen__rows" hidden="{{ hideCommands }}">
+        <div class="slash-screen__group">CORE</div>
+        <div class="slash-screen__row"><code>/help</code><span>List every available command</span><em>core</em></div>
+        <div class="slash-screen__row"><code>/status</code><span>Connection, encryption, sync state</span><em>core</em></div>
+        <div class="slash-screen__group">THIS ROOM'S EXTENSIONS</div>
+        <div class="slash-screen__row"><code>/roll</code><span>Roll dice</span><em>ext</em></div>
+      </div>
+      <div class="slash-screen__empty" hidden="{{ hideNoMatches }}">
+        <span>⌕</span><strong>No commands match</strong><p>Try /help to see all available commands</p>
+      </div>
+      <div class="slash-screen__sub" hidden="{{ hideSubcommand }}">
+        <button data-testid="back">← /roll</button>
+        <div class="slash-screen__row"><code>/roll d20</code><span>Roll a twenty-sided die</span><em>ext</em></div>
+        <div class="slash-screen__row"><code>/roll d6</code><span>Roll a six-sided die</span><em>ext</em></div>
+      </div>
+    </div>
+    <div class="slash-screen__composer">Message… /</div>
+  </section>
+</template>
+
+<style>
+  .slash-screen { height: 100%; padding: var(--space-6); display: flex; flex-direction: column; justify-content: flex-end; gap: var(--space-3); background: var(--color-surface-1); }
+  .slash-screen__palette { max-width: 480px; border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-float); overflow: hidden; }
+  .slash-screen__title { padding: var(--space-3); font-weight: 600; border-bottom: 1px solid var(--color-divider); }
+  .slash-screen__filter { padding: var(--space-2) var(--space-3); font-size: 13px; color: var(--color-text-muted); }
+  .slash-screen__group { padding: var(--space-2) var(--space-3); background: var(--color-surface-1); font-size: 11px; font-weight: 700; color: var(--color-text-muted); }
+  .slash-screen__row { display: grid; grid-template-columns: 88px 1fr auto; gap: var(--space-2); align-items: center; padding: var(--space-3); border-bottom: 1px solid var(--color-divider); font-size: 14px; }
+  .slash-screen__row em { font-style: normal; font-size: 11px; color: var(--color-accent-700); }
+  .slash-screen__empty { padding: var(--space-8); text-align: center; color: var(--color-text-muted); }
+  .slash-screen__empty span { display: block; font-size: 32px; }
+  .slash-screen__empty p { margin: var(--space-2) 0 0; font-size: 13px; }
+  .slash-screen__sub button { width: 100%; padding: var(--space-3); border: 0; background: var(--color-surface-1); text-align: left; cursor: pointer; }
+  .slash-screen__composer { max-width: 480px; height: 48px; padding: 0 var(--space-4); display: flex; align-items: center; border-radius: var(--radius-pill); background: var(--color-surface-0); color: var(--color-text-muted); }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'open-unfiltered' }),
+    getters: {
+      paletteTitle: ({ state }) => state.variant === 'subcommand' ? '/roll' : 'Commands',
+      hideFilter: ({ state }) => state.variant !== 'filtering',
+      hideCommands: ({ state }) => state.variant === 'no-matches' || state.variant === 'subcommand',
+      hideNoMatches: ({ state }) => state.variant !== 'no-matches',
+      hideSubcommand: ({ state }) => state.variant !== 'subcommand'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'open-unfiltered' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

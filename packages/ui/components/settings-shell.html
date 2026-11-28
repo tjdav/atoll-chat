@@ -1,0 +1,48 @@
+<template id="settings-shell">
+  <div class="settings-shell" data-layout="{{ layout }}">
+    <nav class="settings-shell__nav">
+      <h1>Settings</h1>
+      <div class="settings-shell__row">Account</div><div class="settings-shell__row">Privacy</div>
+      <div class="settings-shell__row">Notifications</div><div class="settings-shell__row">Chats</div>
+      <div class="settings-shell__row">Media &amp; storage</div><div class="settings-shell__row">Transcription</div>
+      <div class="settings-shell__row">Read aloud</div><div class="settings-shell__row">Calls</div>
+      <div class="settings-shell__row">Appearance</div><div class="settings-shell__row">Extensions</div>
+      <div class="settings-shell__row">Sign out</div>
+    </nav>
+    <section class="settings-shell__panel" hidden="{{ hidePanel }}">
+      <h2>{{ panelTitle }}</h2>
+      <p>{{ panelBody }}</p>
+    </section>
+  </div>
+</template>
+
+<style>
+  .settings-shell { height: 100dvh; display: grid; grid-template-columns: 320px 1fr; background: var(--color-surface-1); }
+  .settings-shell[data-layout="tablet"] { grid-template-columns: 260px 1fr; }
+  .settings-shell[data-layout="mobile"] { grid-template-columns: 1fr; }
+  .settings-shell__nav { padding: var(--space-4); background: var(--color-surface-0); }
+  .settings-shell__nav h1 { margin: 0 0 var(--space-4); font-size: 24px; }
+  .settings-shell__row { padding: var(--space-3); border-radius: var(--radius-control); }
+  .settings-shell__panel { margin: var(--space-4); padding: var(--space-6); border-radius: var(--radius-panel); background: var(--color-surface-0); }
+  .settings-shell__panel h2 { margin: 0 0 var(--space-3); font-size: 20px; }
+  .settings-shell__panel p { margin: 0; color: var(--color-text-muted); }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'desktop' }),
+    getters: {
+      layout: ({ state }) => state.variant,
+      hidePanel: ({ state }) => state.variant === 'mobile',
+      panelTitle: ({ state }) => state.variant === 'desktop' ? 'Account' : 'Settings panels',
+      panelBody: ({ state }) => state.variant === 'desktop' ? 'Profile, password, recovery codes, devices, biometrics.' : 'Select a section in the list.'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'desktop' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

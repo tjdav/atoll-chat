@@ -1,0 +1,50 @@
+<template id="room-create">
+  <div class="room-scrim">
+    <section class="room-modal" role="dialog" aria-label="Create room">
+      <h1>Create room</h1>
+      <div class="room-modal__step" hidden="{{ hideStepOne }}">
+        <input class="c-input" placeholder="Add members by username" data-testid="member-search">
+        <div class="room-modal__chips"><span>Alice Morgan ✕</span><span>Bob Chen ✕</span></div>
+        <ul class="room-modal__results">
+          <li>+ Carol Diaz</li><li>+ Eve Park</li>
+        </ul>
+      </div>
+      <div class="room-modal__step" hidden="{{ hideStepTwo }}">
+        <label class="c-field"><span class="c-field__label">Room name</span><input class="c-input" data-testid="room-name" placeholder="Room name"></label>
+        <button class="c-btn c-btn--secondary" data-testid="avatar">Upload room avatar</button>
+        <label class="room-modal__skip"><input type="checkbox"> Skip customization</label>
+      </div>
+      <footer><button class="c-btn c-btn--primary" data-testid="create">Create room</button></footer>
+    </section>
+  </div>
+</template>
+
+<style>
+  .room-scrim { position: fixed; inset: 0; display: grid; place-items: center; padding: var(--space-4); background: rgba(0,0,0,0.5); }
+  .room-modal { width: 100%; max-width: 480px; padding: var(--space-8); border-radius: var(--radius-modal); background: var(--color-surface-0); box-shadow: var(--shadow-modal); }
+  .room-modal h1 { margin: 0 0 var(--space-6); font-size: 24px; font-weight: 700; }
+  .room-modal__chips { display: flex; gap: var(--space-2); flex-wrap: wrap; margin: var(--space-3) 0; }
+  .room-modal__chips span { padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill); background: var(--color-accent-tint); font-size: 13px; }
+  .room-modal__results { list-style: none; margin: 0; padding: 0; }
+  .room-modal__results li { padding: var(--space-2); border-bottom: 1px solid var(--color-divider); }
+  .room-modal__skip { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-4); font-size: 13px; }
+  .room-modal footer { margin-top: var(--space-6); }
+  .room-modal footer button { width: 100%; }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'step1-members' }),
+    getters: {
+      hideStepOne: ({ state }) => state.variant !== 'step1-members',
+      hideStepTwo: ({ state }) => state.variant !== 'step2-customize'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'step1-members' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

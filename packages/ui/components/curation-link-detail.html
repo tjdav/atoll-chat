@@ -1,0 +1,40 @@
+<template id="curation-link-detail">
+  <div class="link-detail">
+    <div class="link-detail__hero" hidden="{{ hideOg }}"><span>OG IMAGE</span></div>
+    <div class="link-detail__hero link-detail__hero--placeholder" hidden="{{ hidePlaceholder }}"><span>C</span></div>
+    <h1>Coralite — Isomorphic Web Components</h1>
+    <p class="link-detail__description">A server-side-rendered Web Component framework with deterministic hydration and static analysis.</p>
+    <button class="c-btn c-btn--primary" data-testid="open">Open in browser</button>
+    <div class="link-detail__info">{{ infoLabel }}</div>
+    <div class="link-detail__context"><strong>In chat</strong><p>“This is the framework we should use”</p><button class="c-btn c-btn--secondary" data-testid="view-chat">View in chat</button></div>
+  </div>
+</template>
+
+<style>
+  .link-detail { height: 100dvh; padding: var(--space-6); max-width: 760px; margin: 0 auto; overflow: hidden; background: var(--color-surface-0); }
+  .link-detail__hero { height: 240px; display: grid; place-items: center; border-radius: var(--radius-panel); background: linear-gradient(135deg, #2FB6AA, #297370); color: #fff; font-weight: 700; }
+  .link-detail__hero--placeholder { background: var(--color-surface-2); color: var(--color-text-muted); font-size: 64px; }
+  .link-detail h1 { margin: var(--space-6) 0 var(--space-2); font-size: 28px; }
+  .link-detail__description { margin: 0 0 var(--space-6); color: var(--color-text-muted); }
+  .link-detail__info { margin: var(--space-6) 0; padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-1); font-size: 13px; color: var(--color-text-muted); }
+  .link-detail__context { padding: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-panel); }
+  .link-detail__context p { margin: var(--space-2) 0 var(--space-4); font-size: 14px; }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'with-og-image' }),
+    getters: {
+      hideOg: ({ state }) => state.variant !== 'with-og-image',
+      hidePlaceholder: ({ state }) => state.variant !== 'placeholder',
+      infoLabel: ({ state }) => `Shared by Alice Morgan · in Design Team · ${state.variant === 'placeholder' ? 'March 5, 2026' : 'Today'}`
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'with-og-image' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

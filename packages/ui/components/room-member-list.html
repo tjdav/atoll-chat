@@ -1,0 +1,43 @@
+<template id="room-member-list">
+  <section class="member-list" data-testid="member-list">
+    <header><strong>Members</strong><button class="c-btn c-btn--secondary" data-testid="add-member">Add member</button></header>
+    <div hidden="{{ hideList }}">
+      <h2>Owners</h2>
+      <div class="member-row"><span class="c-avatar c-avatar--md">AL</span><span>Alice Morgan <em>Owner</em></span><button>⋯</button></div>
+      <h2>Moderators</h2>
+      <div class="member-row"><span class="c-avatar c-avatar--md">BC</span><span>Bob Chen <em>Moderator</em></span><button>⋯</button></div>
+      <h2>Members</h2>
+      <div class="member-row"><span class="c-avatar c-avatar--md">CD</span><span>Carol Diaz</span><button>⋯</button></div>
+      <div class="member-row"><span class="c-avatar c-avatar--md">EP</span><span>Eve Park</span><button>⋯</button></div>
+    </div>
+    <div class="member-empty" hidden="{{ hideEmpty }}">No members match that search.</div>
+  </section>
+</template>
+
+<style>
+  .member-list { height: 100%; padding: var(--space-4); background: var(--color-surface-0); }
+  .member-list header { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-4); }
+  .member-list h2 { position: sticky; top: 0; margin: var(--space-6) 0 var(--space-2); padding: var(--space-2) 0; background: var(--color-surface-0); font-size: 12px; color: var(--color-text-muted); }
+  .member-row { display: flex; align-items: center; gap: var(--space-3); height: 56px; border-bottom: 1px solid var(--color-divider); }
+  .member-row span:nth-child(2) { flex: 1; }
+  .member-row em { margin-left: var(--space-2); padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--color-accent-tint); color: var(--color-accent-700); font-size: 11px; font-style: normal; }
+  .member-row button { border: 0; background: transparent; cursor: pointer; }
+  .member-empty { padding: var(--space-16) 0; text-align: center; color: var(--color-text-muted); }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'populated' }),
+    getters: {
+      hideList: ({ state }) => state.variant === 'empty-search',
+      hideEmpty: ({ state }) => state.variant !== 'empty-search'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'populated' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

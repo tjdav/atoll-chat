@@ -1,0 +1,18 @@
+<template id="modal-logout-clear-confirm">
+  <div class="modal-scrim">
+    <section class="modal-card">
+      <h1>Clear all local data?</h1>
+      <div class="modal-card__row">Messages, media and preferences will be wiped</div>
+      <div class="modal-card__row">This cannot be undone</div>
+      <div class="modal-card__actions"><button class="c-btn c-btn--secondary">Cancel</button><button class="c-btn c-btn--primary">Clear</button></div>
+    </section>
+  </div>
+</template>
+
+<style>
+.modal-scrim { position: fixed; inset: 0; display: grid; place-items: center; padding: var(--space-4); background: rgba(0,0,0,0.5); }
+.modal-card { width: 100%; max-width: 480px; padding: var(--space-8); border-radius: var(--radius-modal); background: var(--color-surface-0); box-shadow: var(--shadow-modal); }
+.modal-card h1 { margin: 0 0 var(--space-6); font-size: 24px; font-weight: 700; }
+.modal-card__row { padding: var(--space-3) 0; border-bottom: 1px solid var(--color-divider); font-size: 14px; }
+.modal-card__actions { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-6); }
+</style>

@@ -1,0 +1,87 @@
+<template id="chat-message-thread">
+  <section class="thread">
+    <header class="thread__header">
+      <strong>Design Team</strong>
+      <span class="thread__header-actions" data-testid="header-actions">📞 🎧 ⋯</span>
+    </header>
+
+    <div class="thread__body" hidden="{{ hideBody }}">
+      <div class="thread__date">Today</div>
+      <div class="bubble bubble--in"><span>Hi Alice</span><time>10:23</time></div>
+      <div class="bubble bubble--out {{ bubbleState }}" data-testid="own-bubble">
+        <span>Hi Bob!</span><time>10:24</time>
+        <span class="bubble__receipt" hidden="{{ hideReceipt }}">{{ receipt }}</span>
+        <span class="bubble__flag" hidden="{{ hideFlag }}">{{ flag }}</span>
+      </div>
+      <div class="thread__divider" hidden="{{ hideDivider }}">New messages</div>
+      <div class="bubble bubble--tombstone" hidden="{{ hideTombstone }}">This message was deleted.</div>
+      <div class="bubble bubble--local" hidden="{{ hideLocal }}">Only you can see this</div>
+      <div class="bubble bubble--in"><span>Hi again</span><time>10:31</time></div>
+    </div>
+
+    <div class="thread__skeleton" hidden="{{ hideLoading }}">
+      <span></span><span></span><span></span><span></span><span></span>
+    </div>
+    <div class="thread__empty" hidden="{{ hideEmpty }}">This is the beginning of the room.</div>
+    <div class="thread__status" hidden="{{ hideMls }}">Setting up encryption…</div>
+    <div class="thread__status thread__status--error" hidden="{{ hideError }}">Couldn't load messages · Retry</div>
+
+    <button class="thread__fab" hidden="{{ hideFab }}" data-testid="jump-latest">{{ fabLabel }}</button>
+  </section>
+</template>
+
+<style>
+  .thread { position: relative; height: 100%; display: flex; flex-direction: column; background: var(--color-surface-1); overflow: hidden; }
+  .thread__header { display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 var(--space-4); background: var(--color-surface-0); border-bottom: 1px solid var(--color-divider); }
+  .thread__header-actions { color: var(--color-text-muted); }
+  .thread__body { flex: 1; overflow: hidden; padding: var(--space-4) var(--space-4) 100px; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); }
+  .thread__date { align-self: center; padding: 2px var(--space-3); border-radius: var(--radius-pill); background: var(--color-surface-2); font-size: 12px; color: var(--color-text-muted); }
+  .bubble { position: relative; max-width: 75%; padding: var(--space-3); border-radius: var(--radius-bubble); font-size: 14px; }
+  .bubble--in { background: var(--color-surface-0); border-bottom-left-radius: var(--radius-bubble-inner); }
+  .bubble--out { align-self: flex-end; background: var(--color-accent-500); color: var(--color-text-inverse); border-bottom-right-radius: var(--radius-bubble-inner); }
+  .bubble time { margin-left: var(--space-3); font-size: 11px; opacity: 0.7; }
+  .bubble__receipt, .bubble__flag { display: block; margin-top: 4px; font-size: 11px; }
+  .bubble--sending { opacity: 0.75; }
+  .bubble--failed { outline: 2px solid var(--color-danger); }
+  .bubble--edited .bubble__flag { font-style: italic; }
+  .bubble--tombstone { align-self: flex-start; background: var(--color-surface-2); color: var(--color-text-muted); font-style: italic; }
+  .bubble--local { align-self: flex-end; background: var(--color-accent-tint); color: var(--color-accent-700); }
+  .thread__divider { align-self: stretch; display: flex; align-items: center; justify-content: center; gap: var(--space-2); color: var(--color-accent-700); font-size: 12px; }
+  .thread__divider::before, .thread__divider::after { content: ''; flex: 1; height: 1px; background: var(--color-accent-500); }
+  .thread__skeleton { flex: 1; padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+  .thread__skeleton span { height: 40px; width: 60%; border-radius: var(--radius-bubble); background: var(--color-surface-2); }
+  .thread__skeleton span:nth-child(even) { align-self: flex-end; }
+  .thread__empty, .thread__status { flex: 1; display: grid; place-items: center; color: var(--color-text-muted); }
+  .thread__status--error { color: var(--color-danger); }
+  .thread__fab { position: absolute; right: var(--space-4); bottom: 120px; min-width: 48px; height: 48px; padding: 0 var(--space-4); border: 0; border-radius: var(--radius-pill); background: var(--color-surface-0); box-shadow: var(--shadow-float); cursor: pointer; }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'populated' }),
+    getters: {
+      hideBody: ({ state }) => !['populated', 'new-messages-divider', 'scroll-to-bottom-fab', 'sending', 'failed', 'edited', 'read', 'tombstone', 'local'].includes(state.variant),
+      hideDivider: ({ state }) => state.variant !== 'new-messages-divider',
+      hideLoading: ({ state }) => state.variant !== 'loading',
+      hideEmpty: ({ state }) => state.variant !== 'empty',
+      hideMls: ({ state }) => state.variant !== 'mls-pending',
+      hideError: ({ state }) => state.variant !== 'error',
+      hideFab: ({ state }) => state.variant !== 'scroll-to-bottom-fab',
+      fabLabel: ({ state }) => state.variant === 'scroll-to-bottom-fab' ? '3 new' : 'Jump to latest',
+      bubbleState: ({ state }) => `bubble--${state.variant}`,
+      hideReceipt: ({ state }) => state.variant !== 'read',
+      receipt: ({ state }) => 'Read 2',
+      hideFlag: ({ state }) => state.variant !== 'edited' && state.variant !== 'failed',
+      flag: ({ state }) => state.variant === 'failed' ? '↻ Failed · tap to retry' : 'edited',
+      hideTombstone: ({ state }) => state.variant !== 'tombstone',
+      hideLocal: ({ state }) => state.variant !== 'local'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'populated' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>
