@@ -26,11 +26,13 @@ export MODEL_STORAGE_PATH=/tmp/opencode/atoll-e2e-models
 export STT_MODELS_PATH=/tmp/opencode/atoll-e2e-models/stt
 export TTS_MODELS_PATH=/tmp/opencode/atoll-e2e-models/tts
 export KEY_TRANSPARENCY_LOG_PATH=/tmp/opencode/atoll-e2e-kt
+export SESSION_TYPES_CONFIG_PATH=/tmp/opencode/atoll-e2e-session-types.toml
 export BACKUP_ENABLED=false
 export CLEANUP_ENABLED=false
 export PUSH_ENABLED=false
 export PUSH_DELIVERY_ENABLED=false
 
+printf 'session_type = []\n' > /tmp/opencode/atoll-e2e-session-types.toml
 mkdir -p /tmp/opencode/atoll-e2e-attachments /tmp/opencode/atoll-e2e-models/stt /tmp/opencode/atoll-e2e-models/tts /tmp/opencode/atoll-e2e-kt
 
 cd "$ROOT/server"
