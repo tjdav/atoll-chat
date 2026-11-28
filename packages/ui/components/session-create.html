@@ -1,0 +1,41 @@
+<template id="session-create">
+  <div class="session-scrim">
+    <section class="session-modal">
+      <h1>New session</h1>
+      <label class="c-field"><span class="c-field__label">Name</span><input class="c-input" data-testid="name" placeholder="The Lounge"></label>
+      <button class="c-btn c-btn--secondary" data-testid="icon">🎧 Choose icon</button>
+      <label class="c-field"><span class="c-field__label">Description (optional)</span><input class="c-input" placeholder="What's this session for?"></label>
+      <button class="c-btn c-btn--primary" data-testid="create">Create</button>
+      <div class="session-disclosure">
+        <button class="session-disclosure__summary" data-testid="disclosure">How this works</button>
+        <p hidden="{{ hideDisclosureText }}">Session signaling is encrypted so the server cannot read it. It is not confidential from other participants — anyone in this session can decrypt any signal. If you would not share something with everyone in this session, do not send it through session signaling.</p>
+      </div>
+    </section>
+  </div>
+</template>
+
+<style>
+  .session-scrim { position: fixed; inset: 0; display: grid; place-items: center; padding: var(--space-4); background: rgba(0,0,0,0.5); }
+  .session-modal { width: 100%; max-width: 480px; padding: var(--space-8); border-radius: var(--radius-modal); background: var(--color-surface-0); box-shadow: var(--shadow-modal); }
+  .session-modal h1 { margin: 0 0 var(--space-6); font-size: 24px; font-weight: 700; }
+  .session-modal > button { width: 100%; margin-bottom: var(--space-4); }
+  .session-disclosure { margin-top: var(--space-4); font-size: 13px; color: var(--color-text-muted); }
+  .session-disclosure__summary { border: 0; background: transparent; padding: 0; cursor: pointer; font-weight: 600; color: inherit; }
+  .session-disclosure p { margin: var(--space-2) 0 0; }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'idle' }),
+    getters: {
+      hideDisclosureText: ({ state }) => state.variant !== 'disclosure-expanded'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'idle' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

@@ -1,0 +1,16 @@
+<template id="ui-button">
+  <button class="c-btn c-btn--{{ variant }}" type="{{ type }}" disabled="{{ disabled }}" data-testid="button">{{ label }}</button>
+</template>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    attributes: {
+      label: { type: String, default: '' },
+      variant: { type: String, default: 'primary' },
+      type: { type: String, default: 'button' },
+      disabled: { type: Boolean, default: false }
+    }
+  })
+</script>

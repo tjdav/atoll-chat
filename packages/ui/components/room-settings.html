@@ -1,0 +1,92 @@
+<template id="room-settings">
+  <div class="settings-stage">
+    <aside class="settings-drawer {{ drawerClass }}">
+      <header>
+        <span class="c-avatar c-avatar--md">DT</span>
+        <span><strong>Design Team</strong><small>🛡 End-to-end encrypted</small></span>
+      </header>
+
+      <nav class="settings-nav">
+        <div class="settings-nav__row settings-nav__row--active">Customize chat</div>
+        <div class="settings-nav__row" hidden="{{ hideMemberRows }}">Members</div>
+        <div class="settings-nav__row" hidden="{{ hideMemberRows }}">Invite via link</div>
+        <div class="settings-nav__row">Notifications</div>
+        <div class="settings-nav__row">Privacy</div>
+        <div class="settings-nav__row">Media &amp; storage</div>
+        <div class="settings-nav__row">Retention &amp; limits</div>
+        <div class="settings-nav__row">Moderation</div>
+        <div class="settings-nav__row settings-nav__row--danger">Danger zone</div>
+      </nav>
+
+      <div class="settings-conversation" hidden="{{ hideConversation }}">
+        <strong>This conversation</strong>
+        <p>Block · Delete chat</p>
+      </div>
+
+      <section class="settings-panel">
+        <h2>{{ sectionTitle }}</h2>
+        <p>{{ sectionBody }}</p>
+      </section>
+
+      <footer><button class="c-btn c-btn--secondary" data-testid="leave">Leave room</button></footer>
+    </aside>
+  </div>
+</template>
+
+<style>
+  .settings-stage { height: 100%; background: var(--color-surface-1); display: flex; justify-content: flex-end; }
+  .settings-drawer { width: min(480px, 100%); height: 100%; padding: var(--space-6); background: var(--color-surface-0); box-shadow: var(--shadow-panel); overflow: hidden; }
+  .settings-drawer.drawer--tablet { width: min(420px, 100%); box-shadow: var(--shadow-modal); }
+  .settings-drawer header { display: flex; align-items: center; gap: var(--space-3); padding-bottom: var(--space-4); border-bottom: 1px solid var(--color-divider); }
+  .settings-drawer header span:last-child { display: flex; flex-direction: column; }
+  .settings-drawer header small { color: var(--color-accent-700); font-size: 12px; }
+  .settings-nav { padding: var(--space-4) 0; }
+  .settings-nav__row { padding: var(--space-3); border-radius: var(--radius-control); font-size: 14px; }
+  .settings-nav__row--active { background: var(--color-accent-tint); }
+  .settings-nav__row--danger { color: var(--color-danger); }
+  .settings-conversation { padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-1); }
+  .settings-conversation p { margin: var(--space-2) 0 0; color: var(--color-text-muted); font-size: 13px; }
+  .settings-panel { margin-top: var(--space-4); padding: var(--space-4); border-radius: var(--radius-control); background: var(--color-surface-1); }
+  .settings-panel h2 { margin: 0 0 var(--space-2); font-size: 18px; }
+  .settings-panel p { margin: 0; font-size: 13px; color: var(--color-text-muted); }
+  .settings-drawer footer { margin-top: var(--space-4); }
+  .settings-drawer footer button { width: 100%; }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'profile' }),
+    getters: {
+      drawerClass: ({ state }) => state.variant === 'tablet' ? 'drawer--tablet' : '',
+      sectionTitle: ({ state }) => ({
+        profile: 'Profile', customize: 'Customize chat', members: 'Members', notifications: 'Notifications',
+        privacy: 'Privacy', 'media-storage': 'Media & storage', 'retention-limits': 'Retention & limits',
+        moderation: 'Moderation', 'danger-zone': 'Danger zone', 'leave-room': 'Leave room',
+        '1-to-1-variant': 'This conversation', tablet: 'Profile'
+      })[state.variant] ?? 'Profile',
+      sectionBody: ({ state }) => ({
+        profile: 'Room avatar and name. Only the owner can edit these.',
+        customize: 'Per-user theme and nicknames.',
+        members: 'View all members, add members, invite via link.',
+        notifications: 'Mute duration, sound, vibration.',
+        privacy: 'Read receipts and typing indicators.',
+        'media-storage': 'Auto-download, storage used, clear cache.',
+        'retention-limits': 'Message retention and max file size override.',
+        moderation: 'Moderation mode (Discord mode).',
+        'danger-zone': 'Transfer ownership or delete room.',
+        'leave-room': 'Leave this room.',
+        '1-to-1-variant': 'Block user or delete chat.',
+        tablet: 'Room avatar and name. Only the owner can edit these.'
+      })[state.variant] ?? 'Room avatar and name.',
+      hideMemberRows: ({ state }) => state.variant === '1-to-1-variant',
+      hideConversation: ({ state }) => state.variant !== '1-to-1-variant'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'profile' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

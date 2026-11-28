@@ -1,0 +1,15 @@
+<template id="ui-avatar">
+  <span class="c-avatar c-avatar--{{ size }}" aria-label="{{ label }}">{{ initials }}</span>
+</template>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    attributes: {
+      initials: { type: String, default: '' },
+      label: { type: String, default: '' },
+      size: { type: String, default: 'md' }
+    }
+  })
+</script>

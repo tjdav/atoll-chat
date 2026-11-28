@@ -1,0 +1,31 @@
+<template id="ui-toast">
+  <div class="toast-stage">
+    <div class="ui-toast {{ toastClass }}" data-testid="toast"><span>{{ toastIcon }}</span><span>{{ toastMessage }}</span><button>✕</button></div>
+  </div>
+</template>
+
+<style>
+  .toast-stage { height: 100%; display: grid; place-items: center; background: var(--color-surface-0); }
+  .ui-toast { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-pill); background: var(--color-surface-2); box-shadow: var(--shadow-float); }
+  .ui-toast--success { background: var(--color-accent-tint); color: var(--color-accent-700); }
+  .ui-toast--error { background: rgba(229,80,80,0.15); color: var(--color-danger); }
+  .ui-toast button { border: 0; background: transparent; cursor: pointer; color: inherit; }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'success' }),
+    getters: {
+      toastClass: ({ state }) => `ui-toast--${state.variant}`,
+      toastIcon: ({ state }) => state.variant === 'error' ? '⚠' : state.variant === 'info' ? 'ℹ' : '✓',
+      toastMessage: ({ state }) => state.variant === 'error' ? 'Could not send message' : state.variant === 'info' ? 'Ownership transferred' : 'Message sent'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'success' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

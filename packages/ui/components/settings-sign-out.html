@@ -1,0 +1,17 @@
+<template id="settings-sign-out">
+  <section class="setting-page">
+    <h1>Sign out</h1>
+      <div class="setting-page__row"><span>Log out</span><span>›</span><span>›</span></div>
+      <div class="setting-page__row"><span>Log out and clear data</span><span>›</span><span>›</span></div>
+      <div class="setting-page__row"><span>Delete account</span><span>›</span><span>›</span></div>
+  </section>
+</template>
+
+<style>
+.setting-page { height: 100%; padding: var(--space-4); background: var(--color-surface-0); }
+.setting-page h1 { margin: 0 0 var(--space-4); font-size: 24px; }
+.setting-page__row { display: flex; align-items: center; gap: var(--space-3); min-height: 56px; padding: 0 var(--space-3); border-bottom: 1px solid var(--color-divider); }
+.setting-page__row span:first-child { flex: 1; }
+.setting-page__row span:nth-child(2) { font-size: 13px; color: var(--color-text-muted); }
+.setting-page__row span:last-child { color: var(--color-text-muted); }
+</style>

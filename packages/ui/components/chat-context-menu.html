@@ -1,0 +1,46 @@
+<template id="chat-context-menu">
+  <div class="context-stage">
+    <div class="context-anchor">
+      <div class="context-bubble">Hi Bob!</div>
+      <div class="context-menu" role="menu" data-label="{{ menuLabel }}">
+        <button data-testid="copy">Copy</button>
+        <button data-testid="reply">Reply</button>
+        <button data-testid="react">React</button>
+        <button hidden="{{ hideEdit }}" data-testid="edit">Edit</button>
+        <button hidden="{{ hideOriginal }}" data-testid="original">Show original</button>
+        <button data-testid="delete-me">Delete for me</button>
+        <button hidden="{{ hideRemove }}" data-testid="remove">Remove</button>
+        <button data-testid="read-aloud">Read aloud</button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style>
+  .context-stage { position: relative; height: 100%; min-height: 420px; padding: var(--space-8); background: var(--color-surface-1); }
+  .context-anchor { position: relative; display: inline-block; }
+  .context-bubble { padding: var(--space-3); border-radius: var(--radius-bubble); background: var(--color-accent-500); color: var(--color-text-inverse); }
+  .context-menu { position: absolute; top: calc(100% + 8px); left: 0; width: 220px; padding: var(--space-2); border-radius: var(--radius-control); background: var(--color-surface-0); box-shadow: var(--shadow-float); z-index: 1; }
+  .context-menu button { display: block; width: 100%; height: 40px; padding: 0 var(--space-3); border: 0; border-radius: 4px; background: transparent; text-align: left; cursor: pointer; }
+  .context-menu button:hover { background: var(--color-surface-2); }
+  .context-menu button[data-testid="remove"] { color: var(--color-danger); }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'default' }),
+    getters: {
+      menuLabel: ({ state }) => state.variant === 'owner-moderation' ? 'Owner actions' : 'Message actions',
+      hideEdit: ({ state }) => state.variant !== 'own-message',
+      hideOriginal: ({ state }) => state.variant !== 'own-message',
+      hideRemove: ({ state }) => state.variant !== 'owner-moderation'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'default' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

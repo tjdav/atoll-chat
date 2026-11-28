@@ -1,0 +1,43 @@
+<template id="chat-edit-history">
+  <div class="history-scrim">
+    <section class="history-sheet {{ sheetClass }}" data-testid="sheet">
+      <h1>Edit history</h1>
+      <ol class="history-timeline">
+        <li><div><strong>Original</strong><time>10:21</time></div><p>Hi Bob</p></li>
+        <li><div><strong>Edit 1</strong><time>10:23</time></div><p>Hi Bob!</p></li>
+        <li><div><strong>Edit 2</strong><time>10:24</time><em>Current</em></div><p>Hi Bob! Are you there?</p></li>
+      </ol>
+      <button class="c-btn c-btn--secondary" data-testid="close">Close</button>
+    </section>
+  </div>
+</template>
+
+<style>
+  .history-scrim { position: fixed; inset: 0; display: grid; place-items: center; padding: var(--space-4); background: rgba(0, 0, 0, 0.5); }
+  .history-sheet { width: 100%; max-width: 480px; padding: var(--space-6); border-radius: var(--radius-modal); background: var(--color-surface-0); box-shadow: var(--shadow-modal); }
+  .history-sheet.sheet--mobile { max-width: none; align-self: end; border-radius: var(--radius-modal) var(--radius-modal) 0 0; }
+  .history-sheet h1 { margin: 0 0 var(--space-6); font-size: 24px; font-weight: 700; }
+  .history-timeline { list-style: none; margin: 0 0 var(--space-6); padding: 0; }
+  .history-timeline li { position: relative; padding: 0 0 var(--space-6) var(--space-6); border-left: 2px solid var(--color-divider); }
+  .history-timeline li::before { content: ''; position: absolute; left: -5px; top: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--color-accent-500); }
+  .history-timeline div { display: flex; gap: var(--space-3); align-items: baseline; }
+  .history-timeline time { font-size: 12px; color: var(--color-text-muted); }
+  .history-timeline em { margin-left: auto; padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--color-accent-tint); color: var(--color-accent-700); font-size: 11px; font-style: normal; }
+  .history-timeline p { margin: var(--space-2) 0 0; }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'desktop' }),
+    getters: {
+      sheetClass: ({ state }) => state.variant === 'mobile' ? 'sheet--mobile' : 'sheet--desktop'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'desktop' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

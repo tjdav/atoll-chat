@@ -1,0 +1,62 @@
+<template id="chat-attachment-preview">
+  <section class="preview-screen">
+    <div class="preview-card">
+      <header class="preview-card__header"><button data-testid="close">✕</button><strong>Attachments (3 of 10)</strong></header>
+      <div class="preview-card__body">
+        <div class="preview-card__strip" data-testid="thumbnails">
+          <span class="thumb {{ thumbState }}">1</span>
+          <span class="thumb thumb--ready">2</span>
+          <span class="thumb thumb--ready">3</span>
+        </div>
+        <p class="preview-card__status" hidden="{{ hideStatus }}">{{ statusLabel }}</p>
+        <input class="c-input" placeholder="Caption" data-testid="caption">
+      </div>
+      <footer class="preview-card__footer">
+        <button class="c-btn c-btn--secondary" data-testid="cancel">Cancel</button>
+        <button class="c-btn c-btn--primary" disabled="{{ sendDisabled }}" data-testid="send">Send</button>
+      </footer>
+    </div>
+  </section>
+</template>
+
+<style>
+  .preview-screen { height: 100%; display: grid; place-items: center; padding: var(--space-6); background: var(--color-surface-1); }
+  .preview-card { width: 100%; max-width: 560px; border-radius: var(--radius-modal); background: var(--color-surface-0); box-shadow: var(--shadow-modal); overflow: hidden; }
+  .preview-card__header { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4); border-bottom: 1px solid var(--color-divider); }
+  .preview-card__header button { border: 0; background: transparent; cursor: pointer; }
+  .preview-card__body { padding: var(--space-4); }
+  .preview-card__strip { display: flex; gap: var(--space-2); overflow: hidden; margin-bottom: var(--space-3); }
+  .thumb { position: relative; flex: 0 0 80px; height: 80px; display: grid; place-items: center; border-radius: var(--radius-control); background: var(--color-surface-2); }
+  .thumb--pending { opacity: 0.5; }
+  .thumb--transcoding { box-shadow: inset 0 0 0 4px var(--color-info); }
+  .thumb--uploading { box-shadow: inset 0 -8px 0 var(--color-accent-500); }
+  .thumb--ready { box-shadow: inset 0 0 0 2px var(--color-success); }
+  .thumb--failed { box-shadow: inset 0 0 0 2px var(--color-danger); }
+  .preview-card__status { margin: 0 0 var(--space-3); font-size: 13px; color: var(--color-text-muted); }
+  .preview-card__footer { display: flex; justify-content: space-between; gap: var(--space-2); padding: var(--space-4); border-top: 1px solid var(--color-divider); }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'pending' }),
+    getters: {
+      thumbState: ({ state }) => ['pending', 'transcoding', 'uploading', 'ready', 'failed'].includes(state.variant)
+        ? `thumb--${state.variant}` : 'thumb--pending',
+      hideStatus: ({ state }) => state.variant === 'ready' || state.variant === 'failed',
+      statusLabel: ({ state }) => ({
+        pending: 'Waiting to process…',
+        transcoding: 'Transcoding…',
+        uploading: 'Uploading…',
+        'send-disabled': 'Waiting for uploads…'
+      })[state.variant] ?? '',
+      sendDisabled: ({ state }) => state.variant !== 'ready'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'pending' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

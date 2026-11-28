@@ -1,0 +1,31 @@
+<template id="util-empty-state">
+  <div class="util-empty">
+    <span class="util-empty__icon">{{ emptyIcon }}</span>
+    <strong>{{ emptyTitle }}</strong>
+    <p>{{ emptyBody }}</p>
+  </div>
+</template>
+
+<style>
+  .util-empty { height: 100%; display: grid; place-content: center; justify-items: center; gap: var(--space-2); text-align: center; color: var(--color-text-muted); background: var(--color-surface-0); }
+  .util-empty__icon { font-size: 48px; }
+  .util-empty p { margin: 0; font-size: 13px; }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'blocked-users' }),
+    getters: {
+      emptyIcon: ({ state }) => ({ 'blocked-users': '⛔', modes: '⬇', voices: '🔊' })[state.variant] ?? '◯',
+      emptyTitle: ({ state }) => ({ 'blocked-users': 'No blocked users', modes: 'No modes downloaded', voices: 'No voices downloaded' })[state.variant] ?? 'Nothing here',
+      emptyBody: ({ state }) => state.variant === 'blocked-users' ? '' : 'Downloaded content will appear here.'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'blocked-users' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

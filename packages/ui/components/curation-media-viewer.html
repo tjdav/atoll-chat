@@ -1,0 +1,48 @@
+<template id="curation-media-viewer">
+  <div class="viewer" data-media="{{ mediaState }}">
+    <div class="viewer__top">
+      <button data-testid="back">←</button>
+      <span data-testid="counter">{{ counterLabel }}</span>
+      <span class="viewer__actions">↓ ↗ ⋯</span>
+    </div>
+    <div class="viewer__stage"><span class="viewer__media" data-testid="media">{{ mediaLabel }}</span></div>
+    <div class="viewer__strip" hidden="{{ hideStrip }}">
+      <span class="viewer__thumb">1</span><span class="viewer__thumb">2</span>
+      <span class="viewer__thumb viewer__thumb--active">3</span><span class="viewer__thumb">4</span>
+      <span class="viewer__thumb">5</span><span class="viewer__thumb">6</span>
+    </div>
+  </div>
+</template>
+
+<style>
+  .viewer { position: relative; height: 100dvh; background: #000; color: #fff; display: flex; flex-direction: column; }
+  .viewer__top { position: absolute; top: 0; left: 0; right: 0; z-index: 1; display: flex; align-items: center; gap: var(--space-4); height: 56px; padding: 0 var(--space-4); background: rgba(0,0,0,0.55); }
+  .viewer__top button { border: 0; background: transparent; color: #fff; font-size: 20px; cursor: pointer; }
+  .viewer__actions { margin-left: auto; }
+  .viewer__stage { flex: 1; display: grid; place-items: center; padding: 56px var(--space-4) 0; }
+  .viewer__media { width: min(70%, 720px); aspect-ratio: 4 / 3; display: grid; place-items: center; border-radius: var(--radius-control); background: #222; color: #888; font-weight: 700; }
+  .viewer[data-media="video"] .viewer__media::after { content: ' ▶ 0:42'; }
+  .viewer[data-media="zoomed"] .viewer__media { width: min(95%, 1200px); transform: scale(1.35); }
+  .viewer__strip { height: 76px; display: flex; align-items: center; justify-content: center; gap: var(--space-2); overflow: hidden; }
+  .viewer__thumb { flex: 0 0 56px; height: 56px; display: grid; place-items: center; border-radius: 4px; background: #222; color: #888; }
+  .viewer__thumb--active { outline: 2px solid var(--color-accent-500); color: #fff; }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'image' }),
+    getters: {
+      mediaState: ({ state }) => state.variant === 'thumbnail-strip' ? 'image' : state.variant,
+      counterLabel: ({ state }) => state.variant === 'video' ? '4 of 47' : '3 of 47',
+      mediaLabel: ({ state }) => state.variant === 'video' ? 'VIDEO' : 'IMAGE',
+      hideStrip: ({ state }) => state.variant !== 'thumbnail-strip'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'image' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

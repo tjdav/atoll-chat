@@ -1,0 +1,59 @@
+# Client rebuild — phase index
+
+Clean-slate rebuild of `packages/app` on Coralite 1.5.0. Verbatim phase documents were split from
+`docs/specs/AC client team_chat-history.md` (lines 26,341–56,949) and are being patched in place.
+
+## Status
+
+- **Phase 0 — living design spec:** in progress. `packages/ui` + `packages/design` scaffolded;
+  §4.1–4.11 complete: 72 screens, 191 state variants × 3 viewports = 573 screenshots;
+  `INVENTORY.md` generated from 75 components. Loading states were split into three separate
+  components (skeleton list, spinner, progress ring). Phase 0.9 complete:
+  `docs/design/handover.md` regenerated with 573 linked screenshots and the 75-component inventory.
+  Next: Phase 1 task-body patches across the 17 phase documents.
+- **Phase 1 — plan regeneration:** in progress. 17 phase docs split; authoring rules, server
+  coordination, and the authoritative `amendments-register.md` written; every phase doc now points
+  to the register. Scoped renames applied (Phase H V2-94 → V2-204, Phase P V2-51/54 → `-native`).
+  Full inline rewriting of legacy task bodies remains optional follow-up work.
+- **Phase 2 — app rebuild:** not started. `packages/app` remains untouched until Phase 2 begins.
+- **Phase 3 — design handover:** not started.
+
+## Phase map
+
+| # | File | Phase | Task count (pre-amendment) | Notes |
+|---|---|---|---|---|
+| A | `client01-phase-a-verification.md` | Verification | 14 | Re-validate 1.5.0 API; partially satisfied by Phase 0.1 |
+| B | `client02-phase-b-setup.md` | Setup | 5 | Clean slate + tokens + test batches + native harness + V2-00g |
+| C | `client03-phase-c-foundation.md` | Foundation | 13 | Component inventory feeds this phase |
+| D | `client04-phase-d-infrastructure.md` | Infrastructure | 12 | V2-69 moves here; V2-51/54 added; V2-24 deleted |
+| E | `client05-phase-e-auth-gate.md` | Auth Gate | — | |
+| F | `client06-phase-f-chat-core.md` | Chat Core | 15+ | |
+| G | `client07-phase-g-wrapper-projects.md` | Wrapper Projects | — | |
+| H | `client08-phase-h-mls-encryption.md` | MLS Encryption | 6 | V2-94 → V2-204 (applied) |
+| I | `client09-phase-i-messaging-features.md` | Messaging Features | 19 | |
+| J | `client10-phase-j-attachments.md` | Attachments | — | Curation V2-205–208 folded in; v3.0.6 contract |
+| K | `client11-phase-k-comms.md` | Comms | — | V2-69 removed to Phase D; V2-51/54 → `-native` |
+| L | `client12-phase-l-settings.md` | Settings | 4 | V2-94b setting-field dispatcher |
+| M | `client13-phase-m-notifications.md` | Notifications | 4 | |
+| N | `client14-phase-n-extensions.md` | Extensions | 3 + 1 conditional | V2-24 deleted; no bots in v1 |
+| O | `client15-phase-o-security.md` | Security | 3 | |
+| P | `client16-phase-p-platform-native-integration.md` | Platform Native | — | V2-51/54 → `-native` |
+| Q | `client17-phase-q-build-pipelines.md` | Build Pipelines | 6 | `coralite check`; workflow_call; CSP edits |
+
+## Critical path (pre-amendment, to be recomputed)
+
+Verification → Setup (incl. V2-00g) → Foundation → Infrastructure (incl. V2-69, V2-51, V2-54) →
+Auth Gate → Chat Core → MLS → Messaging → Attachments + curation → Comms → Settings (incl. V2-94b)
+→ Notifications → Platform native → Build Pipelines.
+
+V2-69 moved from Phase K to Phase D, unblocking Phase J P2P work. V2-00g enforces the canonical
+34-plugin order. Phase H V2-94 is now V2-204; Phase L V2-94 (settings shell) is unchanged.
+All task-level amendments are in `amendments-register.md`.
+
+## Cross-cutting documents
+
+- `amendments-register.md` — authoritative task-level patch list for all 17 phases
+- `authoring-rules.md` — confirmed against Coralite 1.5.0
+- `server-coordination.md` — closed attachment contract and remaining server asks
+- `packages/design/INVENTORY.md` — generated component/state matrix
+- `docs/design/handover.md` — regenerated handover with 573 linked screenshots

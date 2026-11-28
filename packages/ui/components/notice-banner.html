@@ -1,0 +1,41 @@
+<template id="notice-banner">
+  <div class="notice-stage">
+    <div class="notice-banner" data-category="{{ category }}" data-testid="banner">
+      <span class="notice-banner__avatar">AL</span>
+      <span class="notice-banner__body"><strong>{{ bannerTitle }}</strong><small>{{ bannerMessage }}</small></span>
+      <button data-testid="dismiss">✕</button>
+    </div>
+    <p class="notice-stage__duration">{{ duration }}</p>
+  </div>
+</template>
+
+<style>
+  .notice-stage { height: 100%; padding: var(--space-6); background: var(--color-surface-0); }
+  .notice-banner { display: flex; align-items: center; gap: var(--space-3); max-width: 480px; padding: var(--space-3); border-left: 4px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-1); }
+  .notice-banner[data-category="mention"] { border-left-color: var(--color-accent-500); }
+  .notice-banner[data-category="call"] { border-left-color: var(--color-danger); }
+  .notice-banner__avatar { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: var(--color-accent-tint); font-size: 12px; }
+  .notice-banner__body { flex: 1; display: flex; flex-direction: column; }
+  .notice-banner__body small { color: var(--color-text-muted); }
+  .notice-banner button { border: 0; background: transparent; cursor: pointer; }
+  .notice-stage__duration { margin-top: var(--space-4); font-size: 13px; color: var(--color-text-muted); }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'message' }),
+    getters: {
+      category: ({ state }) => state.variant,
+      bannerTitle: ({ state }) => state.variant === 'mention' ? 'Alice mentioned you' : state.variant === 'call' ? 'Incoming call' : state.variant === 'member-change' ? 'Members updated' : 'Alice',
+      bannerMessage: ({ state }) => state.variant === 'call' ? 'Design Team · Voice call' : state.variant === 'member-change' ? 'Bob joined the room' : 'Hi, are you there?',
+      duration: ({ state }) => state.variant === 'call' ? 'Never auto-dismiss' : state.variant === 'mention' ? 'Auto-dismiss after 10s' : 'Auto-dismiss after 5s'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'message' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

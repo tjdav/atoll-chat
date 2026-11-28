@@ -1,0 +1,62 @@
+<template id="calls-in-call">
+  <div class="incall" data-call="{{ callLayout }}">
+    <div class="incall__top"><span>{{ callLabel }}</span><span>{{ durationLabel }}</span></div>
+    <div class="incall__stage">
+      <div class="incall__big" data-testid="remote">REMOTE VIDEO</div>
+      <div class="incall__grid">
+        <span>Alice</span><span>Bob</span><span>Carol</span><span>Dave</span><span>Eve</span><span>Frank</span>
+      </div>
+      <div class="incall__self">You</div>
+    </div>
+    <div class="incall__controls" hidden="{{ hideControls }}">
+      <button data-testid="mic">🎤</button><button data-testid="speaker">🔊</button>
+      <button data-testid="video">📷</button><button data-testid="minimize">▁</button>
+      <button class="incall__end" data-testid="end">✕</button>
+    </div>
+  </div>
+</template>
+
+<style>
+  .incall { height: 100dvh; display: flex; flex-direction: column; background: #111; color: #fff; }
+  .incall__top { display: flex; justify-content: space-between; padding: var(--space-4); font-size: 13px; color: #bbb; }
+  .incall__stage { position: relative; flex: 1; display: grid; place-items: center; padding: var(--space-4); }
+  .incall__big { width: min(80%, 900px); aspect-ratio: 16 / 9; display: grid; place-items: center; border-radius: var(--radius-panel); background: #222; color: #888; font-weight: 700; }
+  .incall__grid { display: none; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); width: 100%; max-width: 720px; }
+  .incall__grid span { aspect-ratio: 1; display: grid; place-items: center; border-radius: var(--radius-control); background: #2a2a2a; font-size: 13px; }
+  .incall__self { position: absolute; right: var(--space-4); bottom: var(--space-4); width: 100px; height: 150px; display: grid; place-items: center; border-radius: var(--radius-control); background: #333; color: #bbb; font-size: 13px; }
+  .incall__controls { display: flex; justify-content: center; gap: var(--space-2); padding: var(--space-4); }
+  .incall__controls button { width: 48px; height: 48px; border: 0; border-radius: 50%; background: #333; color: #fff; cursor: pointer; }
+  .incall__end { background: var(--color-danger) !important; }
+  .incall[data-call="voice-1to1"] .incall__big { width: 160px; aspect-ratio: 1; border-radius: 50%; background: #2FB6AA; color: #fff; font-size: 20px; }
+  .incall[data-call="voice-1to1"] .incall__grid,
+  .incall[data-call="video-1to1"] .incall__grid { display: none; }
+  .incall[data-call="voice-group"] .incall__big,
+  .incall[data-call="video-group-grid"] .incall__big { display: none; }
+  .incall[data-call="voice-group"] .incall__grid,
+  .incall[data-call="video-group-grid"] .incall__grid,
+  .incall[data-call="video-group-focus"] .incall__grid { display: grid; }
+  .incall[data-call="voice-group"] .incall__self,
+  .incall[data-call="video-group-grid"] .incall__self { display: none; }
+  .incall[data-call="video-group-focus"] .incall__grid { position: absolute; bottom: 0; left: 0; right: 0; grid-template-columns: repeat(6, 1fr); max-height: 60px; }
+  .incall[data-call="video-group-focus"] .incall__grid span { aspect-ratio: auto; height: 60px; font-size: 10px; }
+  .incall[data-call="controls-faded"] .incall__controls { opacity: 0.25; }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'voice-1to1' }),
+    getters: {
+      callLayout: ({ state }) => state.variant,
+      durationLabel: ({ state }) => '12:34',
+      callLabel: ({ state }) => state.variant.startsWith('voice') ? 'Voice call' : 'Video call',
+      hideControls: ({ state }) => false
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'voice-1to1' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

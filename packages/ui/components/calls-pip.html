@@ -1,0 +1,35 @@
+<template id="calls-pip">
+  <div class="pip-stage">
+    <div class="pip-window {{ pipClass }}" data-testid="pip">
+      <span class="pip-window__media">REMOTE</span>
+      <span class="pip-window__label">{{ pipLabel }} · 12:34</span>
+      <span class="pip-window__actions">🎤 ⤢ ✕</span>
+    </div>
+  </div>
+</template>
+
+<style>
+  .pip-stage { height: 100%; min-height: 320px; background: var(--color-surface-1); }
+  .pip-window { position: absolute; width: 200px; height: 120px; display: grid; place-items: center; border-radius: var(--radius-control); background: #222; color: #bbb; box-shadow: var(--shadow-modal); overflow: hidden; }
+  .pip-window--desktop { right: var(--space-6); bottom: var(--space-6); }
+  .pip-window--mobile { right: var(--space-4); top: var(--space-12); width: 140px; height: 90px; }
+  .pip-window__label { position: absolute; left: var(--space-2); bottom: var(--space-2); font-size: 11px; color: #fff; }
+  .pip-window__actions { position: absolute; right: var(--space-2); top: var(--space-2); font-size: 11px; color: #fff; }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'desktop-window' }),
+    getters: {
+      pipClass: ({ state }) => state.variant === 'mobile-native' ? 'pip-window--mobile' : 'pip-window--desktop',
+      pipLabel: ({ state }) => state.variant === 'mobile-native' ? 'Design Team' : 'Alice'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'desktop-window' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

@@ -1,0 +1,100 @@
+<template id="auth-login">
+  <main class="auth-screen">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <ui-avatar size="lg" initials="AT" label="Atoll Chat"></ui-avatar>
+        <h1 class="auth-brand__title">Atoll Chat</h1>
+      </div>
+
+      <h2 class="auth-card__title">Sign in</h2>
+      <p class="auth-card__subtitle">Welcome back</p>
+
+      <form class="auth-form" novalidate>
+        <ui-text-field
+          data-testid="username-field"
+          label="Username"
+          name="username"
+          placeholder="Username"
+          autocomplete="username"
+        ></ui-text-field>
+
+        <ui-text-field
+          data-testid="password-field"
+          label="Password"
+          name="password"
+          type="password"
+          placeholder="Password"
+          autocomplete="current-password"
+        ></ui-text-field>
+
+        <p class="c-field__error" hidden="{{ hideError }}">Invalid username or password</p>
+        <p class="auth-form__message auth-form__message--rate" hidden="{{ hideRateLimit }}">Too many attempts. Try again in 2 minutes.</p>
+        <p class="auth-form__message auth-form__message--network" hidden="{{ hideNetworkError }}">Couldn't reach the server. Check your connection.</p>
+
+        <ui-button label="{{ submitLabel }}" type="submit" disabled="{{ submitDisabled }}"></ui-button>
+      </form>
+
+      <div class="auth-card__links">
+        <a href="/4-1-2-register.html">Create an account</a>
+        <a href="/4-1-5-recovery.html">Lost access? Use a recovery code</a>
+      </div>
+    </div>
+    <p class="auth-footer">Self-hosted · End-to-end encrypted</p>
+  </main>
+</template>
+
+<style>
+  .auth-screen {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-6);
+    padding: var(--space-6);
+    background: var(--color-surface-0);
+  }
+  .auth-card {
+    width: 100%;
+    max-width: 400px;
+    padding: var(--space-8);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-panel);
+    background: var(--color-surface-0);
+    box-shadow: var(--shadow-panel);
+  }
+  .auth-brand { text-align: center; margin-bottom: var(--space-6); }
+  .auth-brand__title { margin: var(--space-3) 0 0; font-size: 20px; }
+  .auth-card__title { margin: 0; font-size: 24px; font-weight: 700; text-align: center; }
+  .auth-card__subtitle { margin: var(--space-2) 0 var(--space-6); text-align: center; color: var(--color-text-muted); }
+  .auth-form__message { margin: 0 0 var(--space-4); font-size: 14px; }
+  .auth-form__message--rate { color: var(--color-warning); }
+  .auth-form__message--network { color: var(--color-danger); }
+  .auth-card__links { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2) var(--space-4); margin-top: var(--space-6); font-size: 14px; }
+  .auth-footer { margin: 0; font-size: 13px; color: var(--color-text-muted); }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({
+      variant: 'idle'
+    }),
+    getters: {
+      hideError: ({ state }) => state.variant !== 'error',
+      hideRateLimit: ({ state }) => state.variant !== 'rate-limited',
+      hideNetworkError: ({ state }) => state.variant !== 'network-error',
+      submitLabel: ({ state }) => state.variant === 'validating' ? 'Signing in…' : 'Sign in',
+      submitDisabled: ({ state }) => state.variant === 'validating' || state.variant === 'rate-limited'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => {
+        const value = location.hash.slice(1)
+        state.variant = value || 'idle'
+      }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

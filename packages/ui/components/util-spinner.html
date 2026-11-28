@@ -1,0 +1,13 @@
+<template id="util-spinner">
+  <div class="spinner-state">
+    <div class="spinner-state__ring"></div>
+    <p>Working…</p>
+  </div>
+</template>
+
+<style>
+  .spinner-state { height: 100%; display: grid; place-content: center; justify-items: center; gap: var(--space-4); background: var(--color-surface-0); color: var(--color-text-muted); }
+  .spinner-state__ring { width: 20px; height: 20px; border: 2px solid var(--color-border); border-top-color: var(--color-accent-500); border-radius: 50%; animation: spin 0.8s linear infinite; }
+  .spinner-state p { margin: 0; font-size: 13px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>

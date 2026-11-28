@@ -1,0 +1,54 @@
+<template id="curation-document-detail">
+  <div class="doc-detail">
+    <div class="doc-detail__main">
+      <div class="doc-preview" data-kind="{{ previewKind }}"><span>{{ previewLabel }}</span></div>
+    </div>
+    <aside class="doc-detail__side">
+      <h1>{{ docTitle }}</h1>
+      <dl><dt>Size</dt><dd>2.4 MB</dd><dt>Shared by</dt><dd>Alice Morgan</dd><dt>In</dt><dd>Design Team</dd></dl>
+      <div class="doc-detail__actions"><button class="c-btn c-btn--primary">Open in app</button><button class="c-btn c-btn--secondary">Share</button><button class="c-btn c-btn--secondary">Download</button><button class="c-btn c-btn--secondary">View in chat</button></div>
+    </aside>
+  </div>
+</template>
+
+<style>
+  .doc-detail { height: 100dvh; display: grid; grid-template-columns: 1fr 320px; background: var(--color-surface-1); }
+  .doc-detail__main { display: grid; place-items: center; padding: var(--space-6); }
+  .doc-preview { width: min(100%, 720px); min-height: 60%; display: grid; place-items: center; border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-panel); color: var(--color-text-muted); font-weight: 700; }
+  .doc-preview[data-kind="code"] { background: #111; color: #4DD0C4; font-family: var(--font-mono); }
+  .doc-preview[data-kind="file-card"] { max-width: 300px; }
+  .doc-detail__side { padding: var(--space-6); background: var(--color-surface-0); overflow: hidden; }
+  .doc-detail__side h1 { margin: 0 0 var(--space-6); font-size: 20px; }
+  .doc-detail__side dl { display: grid; grid-template-columns: 90px 1fr; gap: var(--space-2); margin: 0 0 var(--space-6); font-size: 13px; }
+  .doc-detail__side dt { color: var(--color-text-muted); }
+  .doc-detail__side dd { margin: 0; }
+  .doc-detail__actions { display: flex; flex-direction: column; gap: var(--space-2); }
+  @media (max-width: 720px) {
+    .doc-detail { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
+    .doc-detail__side { padding: var(--space-4); }
+    .doc-detail__actions { flex-direction: row; flex-wrap: wrap; }
+  }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'pdf' }),
+    getters: {
+      previewKind: ({ state }) => state.variant,
+      previewLabel: ({ state }) => ({
+        pdf: 'PDF READER · page 1 of 12',
+        image: 'IMAGE PREVIEW',
+        code: 'const route = "/api/v1/rooms";',
+        'file-card': 'assets.zip · Open in app'
+      })[state.variant] ?? 'PREVIEW',
+      docTitle: ({ state }) => state.variant === 'code' ? 'router.js' : state.variant === 'file-card' ? 'assets.zip' : 'roadmap-v2.pdf'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'pdf' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

@@ -1,0 +1,53 @@
+<template id="room-transfer">
+  <div class="transfer-stage">
+    <div class="transfer-card" hidden="{{ hideInitiate }}">
+      <h2>Transfer ownership</h2>
+      <p>Choose a new owner for Design Team.</p>
+      <div class="transfer-member">Alice Morgan</div>
+      <div class="transfer-member">Bob Chen</div>
+      <button class="c-btn c-btn--primary" data-testid="confirm">Confirm</button>
+    </div>
+    <div class="transfer-card" hidden="{{ hideWaiting }}">
+      <h2>Waiting for Bob Chen to accept…</h2>
+      <button class="c-btn c-btn--secondary" data-testid="cancel">Cancel</button>
+    </div>
+    <div class="transfer-card" hidden="{{ hideReceived }}">
+      <h2>You've been asked to own this room. Accept?</h2>
+      <div class="transfer-actions"><button class="c-btn c-btn--secondary" data-testid="decline">Decline</button><button class="c-btn c-btn--primary" data-testid="accept">Accept</button></div>
+    </div>
+    <div class="transfer-toast" hidden="{{ hideAccepted }}">Ownership transferred</div>
+    <div class="transfer-toast transfer-toast--muted" hidden="{{ hideCancelled }}">Transfer cancelled</div>
+  </div>
+</template>
+
+<style>
+  .transfer-stage { height: 100%; display: grid; place-items: center; padding: var(--space-6); background: var(--color-surface-1); }
+  .transfer-card { width: 100%; max-width: 420px; padding: var(--space-6); border-radius: var(--radius-modal); background: var(--color-surface-0); box-shadow: var(--shadow-modal); text-align: center; }
+  .transfer-card h2 { margin: 0 0 var(--space-3); font-size: 20px; }
+  .transfer-card p { margin: 0 0 var(--space-4); color: var(--color-text-muted); }
+  .transfer-member { padding: var(--space-3); border-bottom: 1px solid var(--color-divider); }
+  .transfer-card button { width: 100%; margin-top: var(--space-4); }
+  .transfer-actions { display: flex; gap: var(--space-2); }
+  .transfer-toast { padding: var(--space-3) var(--space-6); border-radius: var(--radius-pill); background: var(--color-accent-tint); color: var(--color-accent-700); }
+  .transfer-toast--muted { background: var(--color-surface-2); color: var(--color-text-muted); }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'initiate' }),
+    getters: {
+      hideInitiate: ({ state }) => state.variant !== 'initiate',
+      hideWaiting: ({ state }) => state.variant !== 'waiting-owner',
+      hideReceived: ({ state }) => state.variant !== 'received-recipient',
+      hideAccepted: ({ state }) => state.variant !== 'accepted-toast',
+      hideCancelled: ({ state }) => state.variant !== 'cancelled-toast'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'initiate' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

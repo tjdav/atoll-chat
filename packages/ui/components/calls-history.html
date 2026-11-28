@@ -1,0 +1,47 @@
+<template id="calls-history">
+  <section class="history-page">
+    <header><h1>Calls</h1></header>
+    <div hidden="{{ hideList }}">
+      <h2>Today</h2>
+      <div class="history-row"><span class="c-avatar c-avatar--md">DT</span><span class="history-body"><strong>Design Team</strong><small>↑ Voice · 3m 42s</small></span><time>14:32</time></div>
+      <div class="history-row history-row--missed"><span class="c-avatar c-avatar--md">AL</span><span class="history-body"><strong>Alice Morgan</strong><small>↓ Missed · Video</small></span><time>11:05</time></div>
+      <h2>Yesterday</h2>
+      <div class="history-row"><span class="c-avatar c-avatar--md">OB</span><span class="history-body"><strong>Ops Briefing</strong><small>↑ Video · 18m 07s</small></span><time>Mon</time></div>
+    </div>
+    <div class="history-empty" hidden="{{ hideEmpty }}">
+      <span>☎</span><strong>No calls yet</strong>
+      <p>Calls you make or receive will appear here.</p>
+    </div>
+  </section>
+</template>
+
+<style>
+  .history-page { height: 100%; padding: var(--space-4); background: var(--color-surface-0); overflow: hidden; }
+  .history-page h1 { margin: 0 0 var(--space-4); font-size: 24px; }
+  .history-page h2 { margin: var(--space-6) 0 var(--space-2); font-size: 12px; color: var(--color-text-muted); }
+  .history-row { display: flex; align-items: center; gap: var(--space-3); height: 64px; border-bottom: 1px solid var(--color-divider); }
+  .history-body { flex: 1; display: flex; flex-direction: column; }
+  .history-body small { font-size: 12px; color: var(--color-text-muted); }
+  .history-row--missed small, .history-row--missed strong { color: var(--color-danger); }
+  .history-row time { font-size: 12px; color: var(--color-text-muted); }
+  .history-empty { height: 100%; display: grid; place-content: center; justify-items: center; gap: var(--space-2); text-align: center; color: var(--color-text-muted); }
+  .history-empty span { font-size: 48px; }
+  .history-empty p { margin: 0; font-size: 13px; }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'populated' }),
+    getters: {
+      hideList: ({ state }) => state.variant === 'empty',
+      hideEmpty: ({ state }) => state.variant !== 'empty'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'populated' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

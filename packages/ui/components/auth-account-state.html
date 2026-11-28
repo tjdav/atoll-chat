@@ -1,0 +1,34 @@
+<template id="auth-account-state">
+  <main class="auth-screen">
+    <div class="auth-card">
+      <h1 class="auth-card__title">{{ title }}</h1>
+      <p class="auth-card__subtitle">{{ subtitle }}</p>
+      <a class="c-btn c-btn--primary auth-submit" hidden="{{ hideAction }}" href="/4-1-1-login.html" data-testid="start-over">Start over</a>
+    </div>
+  </main>
+</template>
+
+<style>
+  .auth-card { max-width: 400px; text-align: center; }
+  .auth-submit { display: inline-flex; text-decoration: none; }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'disabled' }),
+    getters: {
+      title: ({ state }) => state.variant === 'deleted' ? 'Account deleted' : 'Account disabled',
+      subtitle: ({ state }) => state.variant === 'deleted'
+        ? 'This account no longer exists.'
+        : 'This account has been disabled by an administrator.',
+      hideAction: ({ state }) => state.variant !== 'deleted'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'disabled' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

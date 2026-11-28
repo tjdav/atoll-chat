@@ -1,0 +1,33 @@
+<template id="session-strip">
+  <div class="strip-stage">
+    <div class="session-strip"><span>🎧</span><strong>The Lounge</strong><span>{{ peopleLabel }}</span><button data-testid="join">Join</button></div>
+    <div class="session-strip" hidden="{{ hideSecond }}"><span>🎧</span><strong>Design Review</strong><span>5 people</span><button data-testid="join-second">Join</button></div>
+    <div class="strip-thread">Thread content</div>
+  </div>
+</template>
+
+<style>
+  .strip-stage { height: 100%; background: var(--color-surface-0); }
+  .session-strip { display: flex; align-items: center; gap: var(--space-3); height: 48px; padding: 0 var(--space-4); background: var(--color-surface-1); border-top: 1px solid var(--color-divider); }
+  .session-strip strong { flex: 1; }
+  .session-strip span:last-of-type { font-size: 12px; color: var(--color-text-muted); }
+  .session-strip button { border: 0; border-radius: var(--radius-pill); padding: var(--space-1) var(--space-4); background: var(--color-accent-500); color: var(--color-text-inverse); cursor: pointer; }
+  .strip-thread { padding: var(--space-6); color: var(--color-text-muted); }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ variant: 'single' }),
+    getters: {
+      peopleLabel: ({ state }) => state.variant === 'single' ? '3 people' : '3 people',
+      hideSecond: ({ state }) => state.variant !== 'multiple'
+    },
+    client: ({ state, signal }) => {
+      const applyVariant = () => { state.variant = location.hash.slice(1) || 'single' }
+      window.addEventListener('hashchange', applyVariant, { signal })
+      applyVariant()
+    }
+  })
+</script>

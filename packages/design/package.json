@@ -1,0 +1,23 @@
+{
+  "name": "@atoll/design",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "engines": {
+    "node": ">=22.22.2"
+  },
+  "scripts": {
+    "build": "coralite build",
+    "dev": "coralite dev",
+    "check": "coralite check",
+    "screenshots": "CORALITE_PRESERVE_TESTID=true coralite build --clean --no-incremental && playwright test",
+    "inventory": "node scripts/inventory.js"
+  },
+  "dependencies": {
+    "@atoll/ui": "workspace:*"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.61.0",
+    "coralite": "1.5.0"
+  }
+}
