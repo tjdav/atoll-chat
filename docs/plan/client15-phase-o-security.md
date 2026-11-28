@@ -1133,3 +1133,16 @@ This document is a verbatim baseline. The authoritative task-level amendments fo
 
 Cross-cutting rules: [authoring-rules.md](authoring-rules.md). Component/state inventory:
 `packages/design/INVENTORY.md`. Server contract: [server-coordination.md](server-coordination.md).
+
+---
+
+## Execution status
+
+- OPRF rewritten in `src/lib/oprf.js` using RFC 9497 DSTs and the `@noble/curves` ristretto255
+  primitives: `hashToCurve`, `Point.multiply`, and `invert(scalar, ORDER)` for unblinding.
+- Domain tags follow `CreateContextString(modeOPRF, identifier)`:
+  `HashToGroup-OPRFV1-\x00-ristretto255-SHA512`, plus HashToScalar and DeriveKeyPair variants.
+- RFC 9497 Appendix A.1.1 OPRF test vector 1 is asserted end-to-end (secret key, blinded element,
+  evaluated element, and 64-byte output).
+- Adjacent identity change (password change/recovery) rotates the safety number and KT leaf;
+  `security.onIdentityChange` emits the event and `SAFETY_NUMBER_MODE` drives the UX.
