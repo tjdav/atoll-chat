@@ -3035,3 +3035,17 @@ This document is a verbatim baseline. The authoritative task-level amendments fo
 
 Cross-cutting rules: [authoring-rules.md](authoring-rules.md). Component/state inventory:
 `packages/design/INVENTORY.md`. Server contract: [server-coordination.md](server-coordination.md).
+
+---
+
+## Execution status
+
+- Read state posts `{ room_id, last_read_message_id }` to `/api/v1/users/me/read-state`.
+- Reactions, replies, edits and disappearing timers post to their documented endpoints; tests assert
+  exact paths and payloads.
+- Link preview and extension proxy use X25519 ECDH envelopes
+  `{ ephemeral_pubkey, nonce, ciphertext }` via `src/lib/x25519-envelope.js`, with distinct HKDF
+  contexts (`link-preview-v1` / `extension-proxy-v1`). No RSA is used.
+- The §4.4 overlay components (context menu, hover bar, edit history, reactions picker) already exist
+  in `@atoll/ui`; composing them into the router outlet is remaining UI work, not a logic blocker.
+- E2EE message send/receive remains V2-204 in Phase H; list anchoring remains gated by V2-V-01/02.

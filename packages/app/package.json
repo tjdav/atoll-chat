@@ -15,7 +15,9 @@
     "test:unit": "node --test tests/*.test.js"
   },
   "dependencies": {
-    "@atoll/ui": "workspace:*"
+    "@atoll/ui": "workspace:*",
+    "@noble/curves": "^2.4.0",
+    "@noble/hashes": "^1.8.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.61.0",
