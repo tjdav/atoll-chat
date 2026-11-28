@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
+import config from '../coralite.config.js'
 import { PLUGIN_LEVELS, PLUGIN_ORDER } from '../src/config/plugin-order.js'
 
 test('canonical plugin order is exactly 34 entries', () => {
@@ -25,7 +25,7 @@ test('level 1 contains biometrics and pickers', () => {
   assert.ok(PLUGIN_LEVELS.level1.includes('turn'))
 })
 
-test('config does not register plugins out of order', () => {
-  const config = readFileSync(new URL('../coralite.config.js', import.meta.url), 'utf8')
-  assert.match(config, /plugins:\s*\[\]|canonical positions/)
+test('config registers Level 0 plugins in canonical order', () => {
+  const names = (config.plugins ?? []).map((plugin) => plugin.name)
+  assert.deepEqual(names, [...PLUGIN_ORDER.slice(0, 6)])
 })
