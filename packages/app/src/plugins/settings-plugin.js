@@ -7,6 +7,7 @@ export default definePlugin({
   client: {
     context: (pluginContext) => {
       const values = new Map()
+      const subscribers = new Map()
       return (instanceContext) => ({
         get: (key) => values.get(`app:${key}`) ?? null,
         set: (key, value) => {
@@ -14,7 +15,14 @@ export default definePlugin({
             throw new Error('Settings plugin only writes app: keys')
           }
           values.set(`app:${key}`, value)
-        }
+          for (const callback of subscribers.get(key) ?? []) callback(value)
+        },
+        subscribe: (key, callback, signal) => {
+          if (!subscribers.has(key)) subscribers.set(key, new Set())
+          subscribers.get(key).add(callback)
+          signal?.addEventListener('abort', () => subscribers.get(key)?.delete(callback), { once: true })
+        },
+        list: () => [...values.keys()]
       })
     }
   }
