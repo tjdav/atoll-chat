@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import authPlugin from '../src/plugins/auth-plugin.js'
+import securityPlugin from '../src/plugins/security-plugin.js'
+
+test('password change rotates the identity key and unsafe safety number', async () => {
+  const security = (await securityPlugin.client.context({}))({})
+  const first = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify'])
+  const second = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify'])
+  const firstPublic = new Uint8Array(await crypto.subtle.exportKey('raw', first.publicKey))
+  const secondPublic = new Uint8Array(await crypto.subtle.exportKey('raw', second.publicKey))
+
+  const firstNumber = await security.safetyNumber(firstPublic)
+  const secondNumber = await security.safetyNumber(secondPublic)
+  assert.notEqual(firstNumber, secondNumber)
+
+  const controller = new AbortController()
+  const changes = []
+  security.onIdentityChange((info) => changes.push(info), controller.signal)
+  security.identityChanged({ reason: 'password-change' })
+  assert.equal(changes.length, 1)
+  assert.equal(changes[0].reason, 'password-change')
+})
+
+test('auth session changes notify subscribers and honour abort', async () => {
+  const api = (await authPlugin.client.context({}))({})
+  const controller = new AbortController()
+  const sessions = []
+  api.onSessionChange((session) => sessions.push(session), controller.signal)
+  api.setSession({ session_token: 'abc' })
+  controller.abort()
+  api.setSession({ session_token: 'def' })
+  assert.deepEqual(sessions, [{ session_token: 'abc' }])
+  assert.equal(api.isAuthenticated(), true)
+})

@@ -29,8 +29,9 @@ Clean-slate rebuild of `packages/app` on Coralite 1.5.0. Verbatim phase document
   a hash-driven outlet in `/app/`. Phase K complete: call/session/P2P/push signalling with TURN
   `urls` arrays and client-side Ed25519 signal verification. Phase L in progress: `<setting-field>`
   dispatcher and an 11-section settings outlet inside `/app/`. Phase M complete: service-worker
-  read-state, Android inline-reply bridge, and notification categories. Phase N in progress: all
-  34 plugins registered, extension helpers for the SDK gaps, no bots in v1.
+  read-state, Android inline-reply bridge, and notification categories. Phase N complete: all 34
+  plugins registered, extension helpers for the SDK gaps, no bots in v1. Phase O in progress:
+  RFC 9497 OPRF with the official ristretto255-SHA512 test vector and identity-rotation events.
 - **Phase 3 — design handover:** not started.
 
 ## Phase map
