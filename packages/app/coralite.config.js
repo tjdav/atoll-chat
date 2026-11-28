@@ -24,6 +24,15 @@ import cryptoPlugin from './src/plugins/crypto-plugin.js'
 import outboxPlugin from './src/plugins/outbox-plugin.js'
 import transcriptionPlugin from './src/plugins/transcription-plugin.js'
 import speechPlugin from './src/plugins/speech-plugin.js'
+import callPlugin from './src/plugins/call-plugin.js'
+import sessionPlugin from './src/plugins/session-plugin.js'
+import p2pPlugin from './src/plugins/p2p-plugin.js'
+import pushPlugin from './src/plugins/push-plugin.js'
+import notificationRouterPlugin from './src/plugins/notification-router-plugin.js'
+import ktPlugin from './src/plugins/kt-plugin.js'
+import securityPlugin from './src/plugins/security-plugin.js'
+import blockedPlugin from './src/plugins/blocked-plugin.js'
+import settingsPlugin from './src/plugins/settings-plugin.js'
 
 export default defineConfig({
   output: './dist',
@@ -34,8 +43,8 @@ export default defineConfig({
     { src: '../ui/styles/tokens.css', dest: 'assets/css/tokens.css' },
     { src: '../ui/styles/base.css', dest: 'assets/css/base.css' }
   ],
-  // Levels 0–2 are registered at canonical positions 0–23.
-  // Remaining plugins land in later phases, in the order defined by
+  // Levels 0–3 are registered at canonical positions 0–32. The extensions plugin (33)
+  // lands in Phase N. See the order defined by
   // src/config/plugin-order.js. See V2-00b / V2-00g.
   plugins: [
     platformPlugin(),
@@ -61,6 +70,15 @@ export default defineConfig({
     cryptoPlugin(),
     outboxPlugin(),
     transcriptionPlugin(),
-    speechPlugin()
+    speechPlugin(),
+    callPlugin(),
+    sessionPlugin(),
+    p2pPlugin(),
+    pushPlugin(),
+    notificationRouterPlugin(),
+    ktPlugin(),
+    securityPlugin(),
+    blockedPlugin(),
+    settingsPlugin()
   ]
 })

@@ -21,8 +21,9 @@ Clean-slate rebuild of `packages/app` on Coralite 1.5.0. Verbatim phase document
   order with two-phase contexts (including V2-69 TURN, V2-51 biometrics and V2-54 pickers).
   Phase E complete: Level 2 plugins 15–23 plus semantic auth-gate routes and the app shell page.
   Phase F complete: `app.html` composes the shared conversation list, thread and composer.
-  Phase G in progress: Capacitor and Tauri wrapper configs added; native binaries/signing blocked by
-  V2-V-16. Remaining 10 plugins land in later phases.
+  Phase G complete: Capacitor and Tauri wrapper configs added; native binaries/signing blocked by
+  V2-V-16. Phase H in progress: 33 of 34 plugins registered (extensions lands in Phase N), with
+  two-phase MLS commit, KT hashing and safety numbers implemented.
 - **Phase 3 — design handover:** not started.
 
 ## Phase map
