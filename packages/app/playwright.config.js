@@ -3,6 +3,7 @@ import { defineConfig } from '@playwright/test'
 export default defineConfig({
   testDir: './tests',
   testMatch: '*.spec.js',
+  testIgnore: ['e2e/**'],
   outputDir: './test-results',
   workers: 2,
   retries: 1,

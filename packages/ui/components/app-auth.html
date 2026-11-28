@@ -1,0 +1,142 @@
+<template id="app-auth">
+  <main class="auth-screen">
+    <div class="auth-card">
+      <h1 class="auth-card__title">{{ title }}</h1>
+      <p class="auth-card__subtitle">{{ subtitle }}</p>
+      <label class="c-field"><span class="c-field__label">Username</span><input class="c-input" ref="username" autocomplete="username" data-testid="username"></label>
+      <label class="c-field" hidden="{{ hidePassword }}"><span class="c-field__label">Password</span><input class="c-input" ref="password" type="password" autocomplete="current-password" data-testid="password"></label>
+      <label class="c-field" hidden="{{ hideRecovery }}"><span class="c-field__label">Recovery code</span><input class="c-input" ref="recoveryCode" data-testid="recovery-code"></label>
+      <p class="auth-form__message" hidden="{{ hideError }}" data-testid="error">{{ error }}</p>
+      <button class="c-btn c-btn--primary auth-submit" ref="submit" data-testid="submit">{{ actionLabel }}</button>
+    </div>
+  </main>
+</template>
+
+<style>
+  .auth-form__message { color: var(--color-danger); font-size: 14px; }
+  .auth-submit { width: 100%; }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    attributes: {
+      mode: { type: String, default: 'login' }
+    },
+    server: () => ({ error: '', variant: 'idle' }),
+    getters: {
+      title: ({ state }) => state.mode === 'register' ? 'Create your account' : state.mode === 'recover' ? 'Recover your account' : 'Sign in',
+      subtitle: ({ state }) => state.mode === 'register' ? 'Choose a password' : state.mode === 'recover' ? 'Enter a recovery code' : 'Welcome back',
+      actionLabel: ({ state }) => state.mode === 'register' ? 'Create account' : state.mode === 'recover' ? 'Recover account' : 'Sign in',
+      hidePassword: ({ state }) => state.mode === 'recover',
+      hideRecovery: ({ state }) => state.mode !== 'recover',
+      hideError: ({ state }) => state.error === ''
+    },
+    client: async ({ refs, state, signal, auth, secureStorage }) => {
+      const decodeBase64Url = (value) => Uint8Array.from(
+        atob(value.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((value.length + 3) % 4)),
+        (char) => char.charCodeAt(0)
+      )
+      // @ts-ignore -- OPAQUE package ships browser ESM types
+      const opaque = await import('@serenity-kit/opaque')
+      await opaque.ready
+
+      const post = async (path, body) => {
+        const response = await fetch(path, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body)
+        })
+        const payload = await response.json().catch(() => ({}))
+        if (!response.ok) throw new Error(payload.error ?? `${path} failed`)
+        return payload
+      }
+
+      const persistDerivedKeys = async (exportKey) => {
+        const bytes = decodeBase64Url(exportKey)
+        const identity = await auth.deriveIdentityKey(bytes)
+        await secureStorage.set('derived:identity_private_key', exportKey)
+        return identity
+      }
+
+      refs('submit').addEventListener('click', async () => {
+        try {
+          state.error = ''
+          // @ts-ignore -- native input value
+          const username = refs('username').value
+          // @ts-ignore -- native input value
+          const password = refs('password')?.value ?? ''
+
+          if (state.mode === 'register') {
+            const { clientRegistrationState, registrationRequest } = opaque.client.startRegistration({ password })
+            const challenge = await post('/api/v1/auth/register/start', {
+              registration_request: registrationRequest,
+              username_token: username
+            })
+            const { registrationRecord, exportKey } = opaque.client.finishRegistration({
+              clientRegistrationState,
+              registrationResponse: challenge.registration_response,
+              password
+            })
+            await persistDerivedKeys(exportKey)
+            const finished = await post('/api/v1/auth/register/finish', {
+              registration_id: challenge.registration_id,
+              registration_upload: registrationRecord
+            })
+            auth.setSession({ session_token: finished.session_token, user_id: finished.user_id })
+            location.assign('/recovery-codes/')
+            return
+          }
+
+          if (state.mode === 'login') {
+            const { clientLoginState, startLoginRequest } = opaque.client.startLogin({ password })
+            const challenge = await post('/api/v1/auth/login/start', {
+              credential_request: startLoginRequest,
+              username_token: username,
+              client_id: crypto.randomUUID()
+            })
+            const result = opaque.client.finishLogin({
+              clientLoginState,
+              loginResponse: challenge.credential_response,
+              password
+            })
+            if (!result) throw new Error('Invalid username or password')
+            const identity = await persistDerivedKeys(result.exportKey)
+            const publicKey = identity
+            const finished = await post('/api/v1/auth/login/finish', {
+              login_id: challenge.login_id,
+              credential_finalization: result.finishLoginRequest,
+              identity_pubkey: btoa(String.fromCharCode(...publicKey)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+            })
+            auth.setSession({ session_token: finished.session_token, user_id: finished.user_id })
+            location.assign('/app/')
+            return
+          }
+
+          // @ts-ignore -- native input value
+          const code = refs('recoveryCode').value
+          const started = await post('/api/v1/auth/recover/start', {
+            recovery_code: code,
+            lookup_token: username
+          })
+          const { clientRegistrationState, registrationRequest } = opaque.client.startRegistration({ password })
+          const upload = opaque.client.finishRegistration({
+            clientRegistrationState,
+            registrationResponse: started.registration_challenge,
+            password
+          })
+          const finished = await post('/api/v1/auth/recover/finish', {
+            recovery_session: started.recovery_session,
+            registration_record: upload.registrationRecord
+          })
+          await persistDerivedKeys(upload.exportKey)
+          auth.setSession({ session_token: finished.session_token, user_id: finished.user_id })
+          location.assign('/app/')
+        } catch (error) {
+          state.error = error.message
+        }
+      }, { signal })
+    }
+  })
+</script>

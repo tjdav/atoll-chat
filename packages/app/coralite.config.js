@@ -41,6 +41,7 @@ export default defineConfig({
   pages: './src/pages',
   public: './public',
   mode: process.env.CORALITE_MODE === 'testing' ? 'testing' : 'production',
+  preserveTestId: true,
   assets: [
     { src: '../ui/styles/tokens.css', dest: 'assets/css/tokens.css' },
     { src: '../ui/styles/base.css', dest: 'assets/css/base.css' }

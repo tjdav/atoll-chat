@@ -12,13 +12,16 @@
     "check": "coralite check",
     "lint": "coralite check",
     "test": "CORALITE_MODE=testing coralite build && playwright test",
-    "test:unit": "node --test tests/*.test.js"
+    "test:unit": "node --test tests/*.test.js",
+    "test:e2e": "CORALITE_MODE=testing CORALITE_PRESERVE_TESTID=true coralite build && playwright test --config playwright.e2e.config.js",
+    "test:e2e:local": "ATOLL_E2E_BASE_URL=http://127.0.0.1:8080 playwright test --config playwright.e2e.config.js"
   },
   "dependencies": {
     "@atoll/extend": "workspace:*",
     "@atoll/ui": "workspace:*",
     "@noble/curves": "^2.4.0",
-    "@noble/hashes": "^1.8.0"
+    "@noble/hashes": "^1.8.0",
+    "@serenity-kit/opaque": "1.1.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.61.0",

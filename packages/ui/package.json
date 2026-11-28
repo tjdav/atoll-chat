@@ -12,5 +12,8 @@
   },
   "devDependencies": {
     "coralite": "1.5.0"
+  },
+  "dependencies": {
+    "@serenity-kit/opaque": "1.1.0"
   }
 }

@@ -174,6 +174,7 @@ pub struct Config {
     pub s3_presign_ttl_seconds: u64,
     pub attachment_chunk_size: u64,
     pub attachment_bucket_sizes: Vec<u64>,
+    pub attachment_tolerance_bytes: u64,
 
     pub backup_enabled: bool,
     pub backup_path: PathBuf,
@@ -1185,8 +1186,9 @@ impl Config {
             );
         }
 
-        let bucket_sizes_raw = env::var("ATTACHMENT_BUCKET_SIZES")
-            .unwrap_or_else(|_| "65536,524288,4194304,33554432,268435456".to_string());
+        let bucket_sizes_raw = env::var("ATTACHMENT_BUCKET_SIZES").unwrap_or_else(|_| {
+            "65536,524288,4194304,16777216,33554432,67108864,134217728".to_string()
+        });
 
         let mut attachment_bucket_sizes = Vec::new();
         for item in bucket_sizes_raw.split(',') {
@@ -1221,6 +1223,23 @@ impl Config {
                     windows[1]
                 );
             }
+        }
+
+        let attachment_tolerance_bytes = env::var("ATTACHMENT_TOLERANCE_BYTES")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(256);
+
+        // Startup invariant: the effective file-size limit must accommodate the top bucket plus C2SP overhead.
+        let top_bucket = *attachment_bucket_sizes.last().unwrap();
+        let top_overhead = 56 + 16 * top_bucket.div_ceil(attachment_chunk_size);
+        if max_file_size_bytes < top_bucket + top_overhead {
+            anyhow::bail!(
+                "MAX_FILE_SIZE_BYTES ({}) must be at least top bucket ({}) + C2SP overhead ({})",
+                max_file_size_bytes,
+                top_bucket,
+                top_overhead
+            );
         }
 
         let backup_enabled = env::var("BACKUP_ENABLED")
@@ -1470,6 +1489,7 @@ impl Config {
             s3_presign_ttl_seconds,
             attachment_chunk_size,
             attachment_bucket_sizes,
+            attachment_tolerance_bytes,
             backup_enabled,
             backup_path,
             backup_interval_hours,
@@ -1646,7 +1666,10 @@ impl Config {
             s3_path_style: false,
             s3_presign_ttl_seconds: 600,
             attachment_chunk_size: 16384,
-            attachment_bucket_sizes: vec![65536, 524288, 4194304, 33554432, 268435456],
+            attachment_bucket_sizes: vec![
+                65536, 524288, 4194304, 16777216, 33554432, 67108864, 134217728
+            ],
+            attachment_tolerance_bytes: 256,
             backup_enabled: true,
             backup_path: PathBuf::from("/tmp/test-backups"),
             backup_interval_hours: 24,
