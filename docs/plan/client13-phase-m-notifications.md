@@ -1945,3 +1945,16 @@ This document is a verbatim baseline. The authoritative task-level amendments fo
 
 Cross-cutting rules: [authoring-rules.md](authoring-rules.md). Component/state inventory:
 `packages/design/INVENTORY.md`. Server contract: [server-coordination.md](server-coordination.md).
+
+---
+
+## Execution status
+
+- Service worker `public/sw.js` handles `MARK_AS_READ` and reads the session token from IndexedDB via
+  `secure-storage-swi.js` before posting to `/api/v1/users/me/read-state`.
+- Android inline replies bridge through `REPLY_FROM_NOTIFICATION` to JS via
+  `registerInlineReplyHandler(callback, signal)`.
+- Notification router exposes the four categories with their borders and auto-dismiss durations
+  (5s / 10s / never / 5s).
+- The §4.10 banner and §4.11 toast components remain in `@atoll/ui`; wiring them to the router is
+  remaining UI work.
