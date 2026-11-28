@@ -45,9 +45,24 @@ export default defineConfig({
     { src: '../ui/styles/tokens.css', dest: 'assets/css/tokens.css' },
     { src: '../ui/styles/base.css', dest: 'assets/css/base.css' }
   ],
-  // Levels 0–3 and the extensions plugin occupy all 34 canonical positions.
-  // See the order defined by
-  // src/config/plugin-order.js. See V2-00b / V2-00g.
+  csp: {
+    enabled: true,
+    hashAlgorithm: 'sha256',
+    injectMeta: true,
+    externalScripts: false,
+    externalStyles: false,
+    directives: {
+      'default-src': ["'self'"],
+      'script-src': ["'self'", "'wasm-unsafe-eval'"],
+      'style-src': ["'self'", "'unsafe-inline'"],
+      'worker-src': ["'self'", 'blob:'],
+      'media-src': ["'self'", 'blob:'],
+      'img-src': ["'self'", 'https:', process.env.S3_ORIGIN ?? 'https://storage.atoll.chat'],
+      'connect-src': ["'self'", process.env.S3_ORIGIN ?? 'https://storage.atoll.chat']
+    }
+  },
+  // All 34 canonical positions are registered in src/config/plugin-order.js.
+  // See V2-00b / V2-00g.
   plugins: [
     platformPlugin(),
     storagePlugin(),
