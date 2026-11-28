@@ -128,13 +128,19 @@ export async function installFixtures(page, state) {
       return route.fulfill(json(room, 201))
     }
 
+    const epochMatch = path.match(/^\/api\/v1\/rooms\/([^/]+)\/epoch$/)
+    if (epochMatch) return route.fulfill(json({ epoch: 1, sequence: 0 }))
+
     const messageMatch = path.match(/^\/api\/v1\/rooms\/([^/]+)\/messages$/)
     if (messageMatch) {
       const roomId = messageMatch[1]
       const list = state.messages.get(roomId) ?? []
       if (method === 'GET') return route.fulfill(json({ messages: list, has_more: false, next_cursor: null }))
+      const messageId = `message-${state.next()}`
       const message = {
-        id: `message-${state.next()}`, room_id: roomId, sender_type: 'user', sender_id: 'user-1',
+        id: messageId,
+        message_id: messageId,
+        room_id: roomId, sender_type: 'user', sender_id: 'user-1',
         sender_client_id: body.sender_client_id ?? 'client-1', epoch: 1, seq: list.length + 1,
         content_type: body.content_type ?? 'text', edit_sequence: 0, read_by_count: 0,
         created_at: '2026-01-01T00:00:00Z', reactions: [], ciphertext: body.ciphertext

@@ -34,6 +34,7 @@
       hideError: ({ state }) => state.error === ''
     },
     client: async ({ refs, state, signal, auth, secureStorage }) => {
+      const toBase64Url = (value) => String(value).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
       const decodeBase64Url = (value) => Uint8Array.from(
         atob(value.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((value.length + 3) % 4)),
         (char) => char.charCodeAt(0)
@@ -76,7 +77,7 @@
             })
             const { registrationRecord, exportKey } = opaque.client.finishRegistration({
               clientRegistrationState,
-              registrationResponse: challenge.registration_response,
+              registrationResponse: toBase64Url(challenge.registration_response),
               password
             })
             await persistDerivedKeys(exportKey)
@@ -85,6 +86,7 @@
               registration_upload: registrationRecord
             })
             auth.setSession({ session_token: finished.session_token, user_id: finished.user_id })
+            localStorage.setItem('atoll_session_token', finished.session_token)
             location.assign('/recovery-codes/')
             return
           }
@@ -94,11 +96,12 @@
             const challenge = await post('/api/v1/auth/login/start', {
               credential_request: startLoginRequest,
               username_token: username,
-              client_id: crypto.randomUUID()
+              client_id: crypto.randomUUID(),
+              platform: 'web'
             })
             const result = opaque.client.finishLogin({
               clientLoginState,
-              loginResponse: challenge.credential_response,
+              loginResponse: toBase64Url(challenge.credential_response),
               password
             })
             if (!result) throw new Error('Invalid username or password')
@@ -110,6 +113,8 @@
               identity_pubkey: btoa(String.fromCharCode(...publicKey)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
             })
             auth.setSession({ session_token: finished.session_token, user_id: finished.user_id })
+            localStorage.setItem('atoll_session_token', finished.session_token)
+            if (finished.device_id) localStorage.setItem('atoll_device_id', finished.device_id)
             location.assign('/app/')
             return
           }
@@ -123,7 +128,7 @@
           const { clientRegistrationState, registrationRequest } = opaque.client.startRegistration({ password })
           const upload = opaque.client.finishRegistration({
             clientRegistrationState,
-            registrationResponse: started.registration_challenge,
+            registrationResponse: toBase64Url(started.registration_challenge),
             password
           })
           const finished = await post('/api/v1/auth/recover/finish', {
@@ -132,6 +137,7 @@
           })
           await persistDerivedKeys(upload.exportKey)
           auth.setSession({ session_token: finished.session_token, user_id: finished.user_id })
+          localStorage.setItem('atoll_session_token', finished.session_token)
           location.assign('/app/')
         } catch (error) {
           state.error = error.message

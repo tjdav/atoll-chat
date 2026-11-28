@@ -16,17 +16,24 @@ export default definePlugin({
             username: turn.username,
             credential: turn.credential
           }] : []
-          const response = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/calls`, {
+          const token = globalThis.localStorage?.getItem('atoll_session_token')
+          const callId = `call-${crypto.randomUUID()}`
+          const response = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/calls/${encodeURIComponent(callId)}/join`, {
             method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ mode, ice_servers: iceServers })
+            headers: token ? { 'content-type': 'application/json', authorization: `Bearer ${token}` } : { 'content-type': 'application/json' },
+            body: JSON.stringify({ client_id: crypto.randomUUID(), mode, ice_servers: iceServers })
           })
           if (!response.ok) throw new Error(`Call start failed with ${response.status}`)
-          active = { ...(await response.json().catch(() => ({}))), roomId, mode }
+          active = { ...(await response.json().catch(() => ({}))), callId, roomId, mode }
           return active
         },
-        async end(callId) {
-          await fetch(`/api/v1/calls/${encodeURIComponent(callId)}`, { method: 'DELETE' })
+        async end() {
+          if (!active) return
+          const token = globalThis.localStorage?.getItem('atoll_session_token')
+          await fetch(`/api/v1/rooms/${encodeURIComponent(active.roomId)}/calls/${encodeURIComponent(active.callId)}/end`, {
+            method: 'POST',
+            headers: token ? { authorization: `Bearer ${token}` } : {}
+          })
           active = null
         }
       })

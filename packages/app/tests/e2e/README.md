@@ -30,3 +30,14 @@ login flow. Registration against the live server is skipped because it needs a d
 - Outbox is in-memory for this pass; reconnect replay is covered at API level.
 - `RTCPeerConnection` is not exercised; call flow asserts TURN credentials, join/signal/leave/end.
 - Attachment assertions use published bucket sizes and observed `AttachmentView` fields.
+
+## Local-mode notes
+
+- Start the server with a fresh DB via `start-e2e-server.sh` before each local run; the script deletes
+  the temp DB and recreates it. It disables ALTCHA/model hosting/push, enables calling and TURN, and
+  serves the built SPA from the same origin.
+- Registration derives the 86-character username lookup token from the username through the real OPRF
+  endpoint (`POST /oprf/blind`) and HKDF info `username-lookup-v1`.
+- Message sends use the device `client_id` from `/users/me/devices`, the room epoch from
+  `/rooms/{id}/epoch`, and standard-base64 ciphertext.
+- TURN credentials are `POST /calls/turn-credentials`; sync requires `?since_seq=0`.
