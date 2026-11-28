@@ -6,6 +6,15 @@ import i18nPlugin from './src/plugins/i18n-plugin.js'
 import iconsPlugin from './src/plugins/icons-plugin.js'
 import secureStoragePlugin from './src/plugins/secure-storage-plugin.js'
 import capabilitiesPlugin from './src/plugins/capabilities-plugin.js'
+import authPlugin from './src/plugins/auth-plugin.js'
+import storeActionsPlugin from './src/plugins/store-actions-plugin.js'
+import routerPlugin from './src/plugins/router-plugin.js'
+import floatingPlugin from './src/plugins/floating-plugin.js'
+import lifecyclePlugin from './src/plugins/lifecycle-plugin.js'
+import deepLinkPlugin from './src/plugins/deep-link-plugin.js'
+import turnPlugin from './src/plugins/turn-plugin.js'
+import biometricsPlugin from './src/plugins/biometrics-plugin.js'
+import pickersPlugin from './src/plugins/pickers-plugin.js'
 
 export default defineConfig({
   output: './dist',
@@ -16,7 +25,7 @@ export default defineConfig({
     { src: '../ui/styles/tokens.css', dest: 'assets/css/tokens.css' },
     { src: '../ui/styles/base.css', dest: 'assets/css/base.css' }
   ],
-  // Level 0 plugins are registered at their canonical positions 0–5.
+  // Levels 0 and 1 are registered at canonical positions 0–14.
   // Remaining plugins land in later phases, in the order defined by
   // src/config/plugin-order.js. See V2-00b / V2-00g.
   plugins: [
@@ -25,6 +34,15 @@ export default defineConfig({
     i18nPlugin(),
     iconsPlugin(),
     secureStoragePlugin(),
-    capabilitiesPlugin()
+    capabilitiesPlugin(),
+    authPlugin(),
+    storeActionsPlugin(),
+    routerPlugin(),
+    floatingPlugin(),
+    lifecyclePlugin(),
+    deepLinkPlugin(),
+    turnPlugin(),
+    biometricsPlugin(),
+    pickersPlugin()
   ]
 })

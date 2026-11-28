@@ -1,0 +1,32 @@
+import { definePlugin } from 'coralite'
+
+/** Level 1, position 12 — V2-69 TURN credentials, shared by calls and P2P. */
+export default definePlugin({
+  name: 'turn',
+  server: {
+    context: (pluginContext) => (instanceContext) => ({
+      credentials: async () => null
+    })
+  },
+  client: {
+    context: (pluginContext) => {
+      let cached = null
+      return (instanceContext) => ({
+        credentials: async (forceRefresh = false) => {
+          if (cached && !forceRefresh) return cached
+          const response = await fetch('/api/v1/calls/turn-credentials')
+          if (!response.ok) throw new Error('TURN credentials unavailable')
+          const body = await response.json()
+          // Contract: { urls: string[], username, credential, ttl }
+          cached = {
+            urls: body.urls ?? [],
+            username: body.username,
+            credential: body.credential,
+            ttl: body.ttl
+          }
+          return cached
+        }
+      })
+    }
+  }
+})
