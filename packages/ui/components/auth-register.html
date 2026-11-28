@@ -40,7 +40,7 @@
       <ui-text-field label="Password" name="password" type="password" placeholder="Password"></ui-text-field>
 
       <button class="c-btn c-btn--primary auth-submit" data-testid="create-account">Create account</button>
-      <p class="auth-card__links"><a href="/4-1-1-login.html">Already have an account? Sign in</a></p>
+      <p class="auth-card__links"><a href="{{ loginHref }}">Already have an account? Sign in</a></p>
     </div>
   </main>
 </template>
@@ -69,6 +69,9 @@
   import { defineComponent } from 'coralite'
 
   export default defineComponent({
+    attributes: {
+      loginHref: { type: String, default: '/' }
+    },
     server: () => ({ variant: 'choose-own' }),
     getters: {
       hideOwnFields: ({ state }) => state.variant !== 'choose-own',

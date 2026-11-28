@@ -48,6 +48,7 @@ Last verified against **Coralite 1.5.0** on 2026-11-28 using `packages/design` a
 - Floating surfaces (dropdowns, popovers, hover bars, reaction pickers) must be positioned against a wrapper that contains both the trigger and the surface. Never position them against the viewport or a full-height stage — that disconnects them from their parent. Use `position: relative` on the wrapper and `bottom/top: calc(100% + 8px)` on the surface.
 - Coralite scopes component `<style>` to that component. Any class shared by more than one component (`.room-scrim`, `.room-modal`, `.auth-card`, `.c-btn`, …) must be defined in the global `base.css`, not inside one component's style block — otherwise the other components render unstyled and flush against the viewport.
 - Do not bind the native `open` attribute on `<details>`; 1.5.0 did not expand it on state change. Use a plain button plus a `hidden="{{ … }}"` panel instead.
+- App routes must be semantic (`/`, `/register/`, `/recover/`, `/app/`). Design handover section numbers (`4.1.2-…`) are screenshot identifiers only and must never become app URLs. Cross-page links in shared components are attributes with app-route defaults; the design instance overrides them.
 
 ## Atoll-specific conventions
 

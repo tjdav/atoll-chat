@@ -19,7 +19,8 @@ Clean-slate rebuild of `packages/app` on Coralite 1.5.0. Verbatim phase document
   Coralite 1.5.0 clean slate consuming `@atoll/ui`; 4 plugin-order unit tests and 3 Playwright
   viewport smoke tests pass. Phases C–D in progress: plugin positions 0–14 registered in canonical
   order with two-phase contexts (including V2-69 TURN, V2-51 biometrics and V2-54 pickers).
-  Remaining 19 plugins land in later phases. Native harness remains scaffold-only pending V2-V-16.
+  Phase E in progress: Level 2 plugins 15–23 plus six auth-gate pages and the app shell page.
+  Remaining 10 plugins land in later phases. Native harness remains scaffold-only pending V2-V-16.
 - **Phase 3 — design handover:** not started.
 
 ## Phase map
