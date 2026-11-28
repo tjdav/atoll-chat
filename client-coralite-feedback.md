@@ -83,3 +83,19 @@ Status: Active — tracks client-team friction with Coralite and its upstream di
 - **Component:** `coralite` v1.0.0-rc.5
 - **Description:** The Coralite LLM reference's `definePlugin` example (§7.1) shows `client.context` but omits `client.config`. The published Coralite documentation at coralite.dev documents `client.config` as the sanctioned mechanism for passing build-time data to the client. The omission in the LLM reference caused the client team to conclude that no such mechanism existed, leading to a misdiagnosis (C-V-H) and an unnecessary workaround proposal.
 - **Impact:** A verification task (C-V-H) concluded that plugin factory options cannot be delivered to the client at all. The correct mechanism (`client.config` → `pluginContext.config`) was discovered later. The misdiagnosis cost one verification cycle and one wrongly-scoped fix task.
+
+---
+
+## Coralite 1.5.0 findings from the living design spec (Phase 0)
+
+Observed while building `packages/ui` + `packages/design` against 1.5.0:
+
+1. `CORALITE-E105` — getters must destructure `{ state }`; a bare `state` parameter is rejected.
+2. Attribute bindings on a child component host do not re-render that child after hydration. Dynamic
+   values must stay inside the owning component's template.
+3. `data-testid` is stripped from production builds unless `CORALITE_PRESERVE_TESTID=true` is set.
+4. `[hidden]` is overridable by author CSS; a global `[hidden] { display: none !important; }` is needed.
+5. Scoped component CSS means shared class names silently go unstyled unless defined globally.
+6. Binding the native `open` attribute on `<details>` does not expand the element on state change.
+
+These are documented in `docs/plan/authoring-rules.md`; no upstream issue has been filed yet.
