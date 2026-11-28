@@ -1128,3 +1128,15 @@ This document is a verbatim baseline. The authoritative task-level amendments fo
 
 Cross-cutting rules: [authoring-rules.md](authoring-rules.md). Component/state inventory:
 `packages/design/INVENTORY.md`. Server contract: [server-coordination.md](server-coordination.md).
+
+---
+
+## Execution status
+
+- All 34 plugins are now registered at their canonical positions; `extensionPlugin` occupies
+  position 33 and is validated by the V2-00g regression test.
+- `@atoll/extend` is consumed, not modified. V2-V-17 found it usable with gaps: no
+  `defineCommand`/`defineSetting`/`defineTrigger` exports and a `coralite@1.0.0-rc.5` peer dependency.
+- `src/lib/extension-helpers.js` provides those three helpers locally with validation; they should be
+  moved upstream by the SDK team. The peer-dependency bump to 1.5.0 is an SDK-team ask, not a local patch.
+- No bots in v1. Extension proxy uses X25519 envelopes from Phase I.

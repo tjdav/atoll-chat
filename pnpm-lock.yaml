@@ -32,6 +32,9 @@ importers:
 
   packages/app:
     dependencies:
+      '@atoll/extend':
+        specifier: workspace:*
+        version: link:../extend
       '@atoll/ui':
         specifier: workspace:*
         version: link:../ui

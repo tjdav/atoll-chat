@@ -1,4 +1,5 @@
 import { defineConfig } from 'coralite'
+import extensionPlugin from '@atoll/extend/plugin'
 
 import platformPlugin from './src/plugins/platform-plugin.js'
 import storagePlugin from './src/plugins/storage-plugin.js'
@@ -44,8 +45,8 @@ export default defineConfig({
     { src: '../ui/styles/tokens.css', dest: 'assets/css/tokens.css' },
     { src: '../ui/styles/base.css', dest: 'assets/css/base.css' }
   ],
-  // Levels 0–3 are registered at canonical positions 0–32. The extensions plugin (33)
-  // lands in Phase N. See the order defined by
+  // Levels 0–3 and the extensions plugin occupy all 34 canonical positions.
+  // See the order defined by
   // src/config/plugin-order.js. See V2-00b / V2-00g.
   plugins: [
     platformPlugin(),
@@ -80,6 +81,7 @@ export default defineConfig({
     ktPlugin(),
     securityPlugin(),
     blockedPlugin(),
-    settingsPlugin()
+    settingsPlugin(),
+    extensionPlugin({ extensions: [] })
   ]
 })
