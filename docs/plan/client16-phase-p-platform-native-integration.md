@@ -2715,3 +2715,14 @@ This document is a verbatim baseline. The authoritative task-level amendments fo
 
 Cross-cutting rules: [authoring-rules.md](authoring-rules.md). Component/state inventory:
 `packages/design/INVENTORY.md`. Server contract: [server-coordination.md](server-coordination.md).
+
+---
+
+## Execution status
+
+- V2-51-native and V2-54-native are implemented as platform bridges in `src/lib/native-bridges.js`,
+  with Capacitor plugin dispatch, Tauri `invoke()` fallback, and web defaults.
+- Biometrics prefers native `available`/`enrol`/`verify`/`wipePIN` calls; pickers prefer native
+  `file`/`image`/`camera`/`contact` calls and return blobs, never paths.
+- Tests assert Capacitor precedence, Tauri command naming (`plugin:<name>|<method>`), and web fallback.
+- Native binaries, signing and CI runners remain blocked by V2-V-16; Phase Q handles workflows.
