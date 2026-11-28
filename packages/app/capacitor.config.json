@@ -1,0 +1,21 @@
+{
+  "appId": "chat.atoll.app",
+  "appName": "Atoll Chat",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 0
+    },
+    "Keyboard": {
+      "resizeOnFullScreen": true
+    }
+  },
+  "ios": {
+    "contentInset": "always"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true
+  }
+}

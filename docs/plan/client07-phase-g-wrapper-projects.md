@@ -935,3 +935,13 @@ This document is a verbatim baseline. The authoritative task-level amendments fo
 
 Cross-cutting rules: [authoring-rules.md](authoring-rules.md). Component/state inventory:
 `packages/design/INVENTORY.md`. Server contract: [server-coordination.md](server-coordination.md).
+
+---
+
+## Execution status
+
+- Capacitor baseline: `packages/app/capacitor.config.json` (iOS/Android, web dir `dist`).
+- Tauri baseline: `packages/app/src-tauri/tauri.conf.json` (macOS/Windows/Linux, frontend `../dist`).
+- Two unit tests assert both wrappers point at the Coralite build output.
+- Native binaries, signing, platform projects and driver setup are not built here; V2-V-16 remains
+  the blocker for automated native QA. Phase Q handles CI and final CSP.
