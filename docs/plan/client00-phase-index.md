@@ -28,7 +28,8 @@ Clean-slate rebuild of `packages/app` on Coralite 1.5.0. Verbatim phase document
   Phase J complete: C2SP attachment encryption/upload/download plus curation surfaces through
   a hash-driven outlet in `/app/`. Phase K complete: call/session/P2P/push signalling with TURN
   `urls` arrays and client-side Ed25519 signal verification. Phase L in progress: `<setting-field>`
-  dispatcher and an 11-section settings outlet inside `/app/`.
+  dispatcher and an 11-section settings outlet inside `/app/`. Phase M in progress: service-worker
+  read-state with IndexedDB token, Android inline-reply bridge, and notification categories.
 - **Phase 3 — design handover:** not started.
 
 ## Phase map

@@ -38,6 +38,7 @@ export default defineConfig({
   output: './dist',
   components: '../ui/components',
   pages: './src/pages',
+  public: './public',
   mode: process.env.CORALITE_MODE === 'testing' ? 'testing' : 'production',
   assets: [
     { src: '../ui/styles/tokens.css', dest: 'assets/css/tokens.css' },
