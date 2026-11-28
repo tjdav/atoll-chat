@@ -2898,3 +2898,15 @@ This document is a verbatim baseline. The authoritative task-level amendments fo
 
 Cross-cutting rules: [authoring-rules.md](authoring-rules.md). Component/state inventory:
 `packages/design/INVENTORY.md`. Server contract: [server-coordination.md](server-coordination.md).
+
+---
+
+## Execution status
+
+- `app.html` now composes `chat-app-shell`, `chat-conversation-list`, `chat-message-thread` and
+  `chat-composer` through the shell slot. Desktop uses two floating panes; mobile collapses to the
+  thread column with the bottom nav.
+- The shared components come from `@atoll/ui`; the app contains no second copy of the chat UI.
+- Deep screens continue to render through the router plugin outlet rather than new top-level URLs.
+- Full message persistence, MLS send/receive (V2-204), and the Phase A-gated list-anchoring behaviour
+  remain Phase H/I work.

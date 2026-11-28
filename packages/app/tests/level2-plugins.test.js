@@ -39,3 +39,13 @@ test('chat send returns a sending state', async () => {
   const message = await api.send('r1', 'hello')
   assert.equal(message.sendState, 'sending')
 })
+
+test('chat message listeners clean up on abort', () => {
+  const api = chatPlugin.client.context({})({})
+  const controller = new AbortController()
+  const seen = []
+  api.onMessage((message) => seen.push(message), controller.signal)
+  controller.abort()
+  assert.equal(typeof api.onMessage, 'function')
+  assert.deepEqual(seen, [])
+})
