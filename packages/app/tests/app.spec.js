@@ -8,11 +8,11 @@ test('auth gate renders the shared components', async ({ page }) => {
 })
 
 const authPages = [
-  ['4-1-2-register/', 'auth-register'],
-  ['4-1-3-username-save/', 'auth-username-save'],
-  ['4-1-4-recovery-codes/', 'auth-recovery-codes'],
-  ['4-1-5-recovery/', 'auth-recover'],
-  ['4-1-6-account/', 'auth-account-state'],
+  ['register/', 'auth-register'],
+  ['username-save/', 'auth-username-save'],
+  ['recovery-codes/', 'auth-recovery-codes'],
+  ['recover/', 'auth-recover'],
+  ['account/', 'auth-account-state'],
   ['app/', 'chat-app-shell']
 ]
 

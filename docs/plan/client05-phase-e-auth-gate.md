@@ -886,3 +886,11 @@ Cross-cutting rules: [authoring-rules.md](authoring-rules.md). Component/state i
 - Not yet implemented in this increment: full OPAQUE register/login/recover protocol, capabilities
   parsing beyond a cached fetch, `register_finish` session/recovery handling, and read-state posting.
   Those remain gated by Phase A's open plugin/webview verifications.
+
+### Route naming correction
+
+App pages use semantic routes (`/`, `/register/`, `/username-save/`, `/recovery-codes/`, `/recover/`,
+`/account/`, `/app/`). Design-handover section numbers remain screenshot identifiers in
+`packages/design/` only. Cross-page links are component attributes with app-route defaults, so the
+design instance overrides them without affecting production URLs. In-app navigation uses the Level 1
+router plugin; deeper screens will render through its outlet in Phase F rather than becoming new URLs.

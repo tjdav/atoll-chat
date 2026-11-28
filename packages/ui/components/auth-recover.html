@@ -15,7 +15,7 @@
 
       <button class="c-btn c-btn--primary auth-submit" disabled="{{ submitDisabled }}" data-testid="recover">Recover account</button>
       <p class="recovery-warning">Recovering your account will log you out of all other devices.</p>
-      <p class="auth-card__links"><a href="/4-1-1-login.html">Remembered your password? Sign in</a></p>
+      <p class="auth-card__links"><a href="{{ loginHref }}">Remembered your password? Sign in</a></p>
     </div>
   </main>
 </template>
@@ -33,6 +33,9 @@
   import { defineComponent } from 'coralite'
 
   export default defineComponent({
+    attributes: {
+      loginHref: { type: String, default: '/' }
+    },
     server: () => ({ variant: 'idle' }),
     getters: {
       hideError: ({ state }) => state.variant !== 'error',
