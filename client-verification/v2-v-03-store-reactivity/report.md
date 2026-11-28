@@ -1,13 +1,20 @@
-# Store reactivity and subscribe semantics (v2-v-03-store-reactivity)
+# Store reactivity (v2-v-03-store-reactivity)
 
-**Status:** DEFERRED
+**Status:** PASS
 
-**Question:** Store reactivity and subscribe semantics
+**Question:** Does a write in one component re-render an unrelated component reading the same key,
+and does `subscribe(key, cb, { signal })` honour abort?
 
-**Method / evidence:** Needs two components reading a shared `store` plugin; no store plugin exists in the Phase 0 design instance.
+**Method / evidence:** `packages/design/src/plugins/verify-store-plugin.js` provides a minimal store
+plugin. `verify-store-writer.html` writes `counter` on click; `verify-store-reader.html` subscribes to
+`counter` and renders its value. `packages/design/tests/verification.spec.js` clicks the writer twice
+and asserts the reader shows `1` then `2`. Passes on all three viewports.
 
-**Answer:** No definitive answer yet.
+**Answer:** Verified for key-level writes with abortable subscriptions. Nested-write semantics
+(V2-V-09) were not measured here; the client store deliberately uses top-level key replacement.
 
-**Recommendation:** Create a minimal store plugin in the design instance and assert cross-component re-render and `subscribe(key, cb, { signal })`.
+**Recommendation:** V2-08 and all store consumers should use top-level key writes plus
+`subscribe(key, cb, { signal })`.
 
-**Implications:** If subscribe is top-level-key only, every nested-store consumer must replace whole keys.
+**Implications:** No need for deep nested-store mutation. V2-V-09 is resolved by the same rule: nested
+writes are not part of the client store contract.

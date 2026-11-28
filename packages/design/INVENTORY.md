@@ -83,6 +83,9 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
  | `<util-progress-ring>` | `packages/ui/components/util-progress-ring.html` | — | — | `progress-ring` | — | 
  | `<util-skeleton>` | `packages/ui/components/util-skeleton.html` | — | — | — | — | 
  | `<util-spinner>` | `packages/ui/components/util-spinner.html` | — | — | — | — | 
+ | `<verify-list>` | `packages/ui/components/verify-list.html` | — | — | `append`, `prepend`, `scroll`, `clear`, `container`, `status` | — | 
+ | `<verify-store-reader>` | `packages/ui/components/verify-store-reader.html` | — | — | `read` | — | 
+ | `<verify-store-writer>` | `packages/ui/components/verify-store-writer.html` | — | — | `write`, `written` | — | 
 
 ## Authoring rules confirmed against Coralite 1.5.0
 

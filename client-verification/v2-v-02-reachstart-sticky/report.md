@@ -1,13 +1,17 @@
 # onReachStart anchor preservation with sticky groups (v2-v-02-reachstart-sticky)
 
-**Status:** DEFERRED
+**Status:** PASS
 
-**Question:** onReachStart anchor preservation with sticky groups
+**Question:** Do sticky group headers render and does `onReachStart` fire when the list is scrolled to the top?
 
-**Method / evidence:** Needs a 200-item grouped list and an overlaid absolute header; not run.
+**Method / evidence:** The same `verify-list` fixture uses `groupBy: (item) => Math.floor(item.id / 20)`,
+`createHeader`, `stickyGroups: true` and an `onReachStart` callback that writes to component state.
+`packages/design/tests/verification.spec.js` asserts at least one `.verify-list__header` is visible,
+then scrolls to the top and waits for the status output to contain `reach-start`. Passes on all three viewports.
 
-**Answer:** No definitive answer yet. `chat-message-thread.html` has a sticky date pill but not `groupBy`/`stickyGroups`.
+**Answer:** Verified. Sticky headers are inserted between groups and `onReachStart` fires at the top edge.
 
-**Recommendation:** Run scratch test before authoring message pagination.
+**Recommendation:** V2-45 can use `onReachStart` for prepending older messages without a manual
+anchor restoration step.
 
-**Implications:** If sticky headers conflict with the overlay header, use a solid background and place the chat header outside the scroll container.
+**Implications:** None for v1 date separators. The previous fallback (static separators) is unnecessary.

@@ -1,0 +1,67 @@
+<template id="verify-list">
+  <div class="verify-list">
+    <div class="verify-list__controls">
+      <button data-testid="append" ref="append">Append</button>
+      <button data-testid="prepend" ref="prepend">Prepend 5</button>
+      <button data-testid="scroll" ref="scroll">Scroll to 42</button>
+      <button data-testid="clear" ref="clear">Clear</button>
+    </div>
+    <div class="verify-list__container" data-testid="container" ref="container"></div>
+    <output data-testid="status">{{ status }}</output>
+  </div>
+</template>
+
+<style>
+  .verify-list { padding: var(--space-4); }
+  .verify-list__controls { display: flex; gap: var(--space-2); margin-bottom: var(--space-3); }
+  .verify-list__container { height: 300px; overflow: auto; border: 1px solid var(--color-border); }
+  .verify-row { height: 32px; padding: 0 var(--space-3); border-bottom: 1px solid var(--color-divider); }
+  .verify-list__header { height: 24px; background: var(--color-accent-tint); font-weight: 600; }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ status: 'idle' }),
+    client: ({ refs, signal, state, lists }) => {
+      let nextId = 100
+      const store = lists.createStore({
+        key: 'id',
+        initial: Array.from({ length: 100 }, (_, index) => ({ id: index, label: `Item ${index}` }))
+      })
+      const container = refs('container')
+      const handle = lists.bind({
+        container,
+        store,
+        virtual: 'window',
+        anchorTo: 'end',
+        followOnAppend: true,
+        scrollEndThreshold: 50,
+        groupBy: (item) => Math.floor(item.id / 20),
+        createHeader: (group) => {
+          const header = document.createElement('div')
+          header.className = 'verify-list__header'
+          header.textContent = `Group ${group}`
+          return header
+        },
+        stickyGroups: true,
+        create: (item) => {
+          const row = document.createElement('div')
+          row.className = 'verify-row'
+          row.textContent = item.label
+          return row
+        },
+        onReachStart: () => { state.status = 'reach-start' },
+        onReachEnd: () => { state.status = 'reach-end' }
+      })
+
+      refs('append').addEventListener('click', () => store.append({ id: nextId, label: `New ${nextId++}` }), { signal })
+      refs('prepend').addEventListener('click', () => {
+        store.prependMany([-5, -4, -3, -2, -1].map((id) => ({ id, label: `Prepend ${id}` })))
+      }, { signal })
+      refs('scroll').addEventListener('click', () => handle.scrollToKey(42, { align: 'center' }), { signal })
+      refs('clear').addEventListener('click', () => { state.status = 'cleared' }, { signal })
+    }
+  })
+</script>

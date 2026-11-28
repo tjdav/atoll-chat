@@ -1,7 +1,4 @@
-/**
- * Helpers covering the define* gaps found in V2-V-17.
- * These mirror the planned @atoll/extend API and should move upstream when the SDK team bumps it.
- */
+/** Definition helpers for extension commands, settings and triggers. */
 
 export function defineCommand(command = {}) {
   if (!command.name || typeof command.name !== 'string') throw new Error('defineCommand requires a name')

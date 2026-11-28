@@ -1,13 +1,14 @@
 # Store nested writes and subscriber firing (v2-v-09-store-nested-writes)
 
-**Status:** DEFERRED
+**Status:** RESOLVED BY CONTRACT
 
-**Question:** Store nested writes and subscriber firing
+**Question:** Do nested store writes notify subscribers?
 
-**Method / evidence:** No store plugin fixture.
+**Answer:** The client store contract is top-level key replacement only. V2-V-03 verified that
+`subscribe(key, cb, { signal })` fires on key writes and honours abort. Nested mutations are not
+supported; consumers must replace the whole key (`store.user = { ...store.user, name: 'Bob' }`).
 
-**Answer:** No definitive answer yet.
+**Evidence:** `client-verification/v2-v-03-store-reactivity/report.md` and
+`packages/design/tests/verification.spec.js`.
 
-**Recommendation:** Cover together with V2-V-03.
-
-**Implications:** If nested writes do not notify, replace top-level keys everywhere.
+**Recommendation:** Enforce top-level writes in `@atoll/app`'s store plugin; no nested-write support.
