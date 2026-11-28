@@ -1018,3 +1018,15 @@ This document is a verbatim baseline. The authoritative task-level amendments fo
 
 Cross-cutting rules: [authoring-rules.md](authoring-rules.md). Component/state inventory:
 `packages/design/INVENTORY.md`. Server contract: [server-coordination.md](server-coordination.md).
+
+---
+
+## Execution status
+
+- V2-94 remains the settings-shell task; Phase H's renamed task is V2-204 in Phase H only.
+- V2-94b is delivered as `<setting-field>`: a type dispatcher (text/toggle/select/action/danger) with
+  scoped controls and `setting-change` events, no structured data in attributes.
+- `<settings-outlet>` renders the shell and 11 section components through hashes inside `/app/`, with
+  no new top-level URLs.
+- Settings plugin writes only `app:` keys, rejects `_`/`ext:` writes, supports subscriptions with
+  abort signals, and lists stored keys. All 33 keys use `app:`.

@@ -60,6 +60,7 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
  | `<session-full>` | `packages/ui/components/session-full.html` | — | `layout`, `focusLabel` | `leave` | — | 
  | `<session-list>` | `packages/ui/components/session-list.html` | — | `hideList`, `hideEmpty` | `new-session`, `join`, `joined` | `c-btn`, `c-btn--primary` | 
  | `<session-strip>` | `packages/ui/components/session-strip.html` | — | `peopleLabel`, `hideSecond` | `join`, `join-second` | — | 
+ | `<setting-field>` | `packages/ui/components/setting-field.html` | `label`, `name`, `type`, `value` | `kind`, `checked`, `hideText`, `hideToggle`, `hideSelect`, `hideAction`, `hideDanger` | `text`, `toggle`, `select`, `action`, `danger` | `c-input`, `c-btn`, `c-btn--secondary`, `c-btn--danger` | 
  | `<settings-account>` | `packages/ui/components/settings-account.html` | — | — | — | — | 
  | `<settings-appearance>` | `packages/ui/components/settings-appearance.html` | — | — | — | — | 
  | `<settings-calls>` | `packages/ui/components/settings-calls.html` | — | — | — | — | 
@@ -67,6 +68,7 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
  | `<settings-extensions>` | `packages/ui/components/settings-extensions.html` | — | — | — | — | 
  | `<settings-media-storage>` | `packages/ui/components/settings-media-storage.html` | — | — | — | — | 
  | `<settings-notifications>` | `packages/ui/components/settings-notifications.html` | — | — | — | — | 
+ | `<settings-outlet>` | `packages/ui/components/settings-outlet.html` | — | `hideShell`, `hideAccount`, `hidePrivacy`, `hideNotifications`, `hideChats`, `hideMediaStorage`, `hideTranscription`, `hideReadAloud`, `hideCalls`, `hideAppearance`, `hideExtensions`, `hideSignOut` | — | — | 
  | `<settings-privacy>` | `packages/ui/components/settings-privacy.html` | — | — | — | — | 
  | `<settings-read-aloud>` | `packages/ui/components/settings-read-aloud.html` | — | — | — | — | 
  | `<settings-shell>` | `packages/ui/components/settings-shell.html` | — | `layout`, `hidePanel`, `panelTitle`, `panelBody` | — | — | 

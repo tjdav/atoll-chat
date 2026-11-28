@@ -35,6 +35,17 @@ test('curation views render through the outlet without new URLs', async ({ page 
   await expect(page.locator('curation-documents')).toBeVisible()
 })
 
+test('settings dispatch through the outlet without new URLs', async ({ page }) => {
+  await page.goto('/app/#account')
+  await expect(page.locator('.settings-outlet[data-view="account"]')).toBeVisible()
+  await expect(page.locator('settings-account')).toBeVisible()
+  await expect(page.locator('setting-field')).toHaveCount(0)
+
+  await page.goto('/app/#privacy')
+  await expect(page.locator('.settings-outlet[data-view="privacy"]')).toBeVisible()
+  await expect(page.locator('settings-privacy')).toBeVisible()
+})
+
 for (const [path, tag] of authPages) {
   test(`${path} renders ${tag}`, async ({ page }) => {
     await page.goto(`/${path.replace(/\/$/, '')}/`)

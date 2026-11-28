@@ -1,0 +1,51 @@
+<template id="settings-outlet">
+  <div class="settings-outlet" data-view="{{ view }}">
+    <settings-shell hidden="{{ hideShell }}"></settings-shell>
+    <settings-account hidden="{{ hideAccount }}"></settings-account>
+    <settings-privacy hidden="{{ hidePrivacy }}"></settings-privacy>
+    <settings-notifications hidden="{{ hideNotifications }}"></settings-notifications>
+    <settings-chats hidden="{{ hideChats }}"></settings-chats>
+    <settings-media-storage hidden="{{ hideMediaStorage }}"></settings-media-storage>
+    <settings-transcription hidden="{{ hideTranscription }}"></settings-transcription>
+    <settings-read-aloud hidden="{{ hideReadAloud }}"></settings-read-aloud>
+    <settings-calls hidden="{{ hideCalls }}"></settings-calls>
+    <settings-appearance hidden="{{ hideAppearance }}"></settings-appearance>
+    <settings-extensions hidden="{{ hideExtensions }}"></settings-extensions>
+    <settings-sign-out hidden="{{ hideSignOut }}"></settings-sign-out>
+  </div>
+</template>
+
+<style>
+  .settings-outlet { height: 100%; }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ view: 'shell' }),
+    getters: {
+      hideShell: ({ state }) => state.view !== 'shell',
+      hideAccount: ({ state }) => state.view !== 'account',
+      hidePrivacy: ({ state }) => state.view !== 'privacy',
+      hideNotifications: ({ state }) => state.view !== 'notifications',
+      hideChats: ({ state }) => state.view !== 'chats',
+      hideMediaStorage: ({ state }) => state.view !== 'media-storage',
+      hideTranscription: ({ state }) => state.view !== 'transcription',
+      hideReadAloud: ({ state }) => state.view !== 'read-aloud',
+      hideCalls: ({ state }) => state.view !== 'calls',
+      hideAppearance: ({ state }) => state.view !== 'appearance',
+      hideExtensions: ({ state }) => state.view !== 'extensions',
+      hideSignOut: ({ state }) => state.view !== 'sign-out'
+    },
+    client: ({ state, signal }) => {
+      const views = ['account', 'privacy', 'notifications', 'chats', 'media-storage', 'transcription', 'read-aloud', 'calls', 'appearance', 'extensions', 'sign-out']
+      const applyView = () => {
+        const hash = location.hash.slice(1)
+        state.view = views.includes(hash) ? hash : 'shell'
+      }
+      window.addEventListener('hashchange', applyView, { signal })
+      applyView()
+    }
+  })
+</script>

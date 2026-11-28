@@ -1,0 +1,67 @@
+<template id="setting-field">
+  <div class="setting-field" data-kind="{{ kind }}">
+    <span class="setting-field__label">{{ label }}</span>
+
+    <input class="c-input" ref="textField" type="text" value="{{ value }}" hidden="{{ hideText }}" data-testid="text">
+    <label hidden="{{ hideToggle }}">
+      <input ref="toggleField" type="checkbox" checked="{{ checked }}" data-testid="toggle">
+    </label>
+    <select class="c-input" ref="selectField" hidden="{{ hideSelect }}" data-testid="select">
+      <option>{{ value }}</option>
+    </select>
+    <button class="c-btn c-btn--secondary" ref="actionField" hidden="{{ hideAction }}" data-testid="action">{{ value }}</button>
+    <button class="c-btn c-btn--danger" ref="dangerField" hidden="{{ hideDanger }}" data-testid="danger">{{ label }}</button>
+  </div>
+</template>
+
+<style>
+  .setting-field { display: flex; align-items: center; gap: var(--space-3); min-height: 56px; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--color-divider); }
+  .setting-field__label { flex: 1; }
+  .setting-field .c-input { width: auto; min-width: 160px; }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    attributes: {
+      label: { type: String, default: '' },
+      name: { type: String, default: '' },
+      type: { type: String, default: 'text' },
+      value: { type: String, default: '' }
+    },
+    getters: {
+      kind: ({ state }) => state.type,
+      checked: ({ state }) => state.value === 'true',
+      hideText: ({ state }) => state.type !== 'text',
+      hideToggle: ({ state }) => state.type !== 'toggle',
+      hideSelect: ({ state }) => state.type !== 'select',
+      hideAction: ({ state }) => state.type !== 'action',
+      hideDanger: ({ state }) => state.type !== 'danger'
+    },
+    client: ({ state, signal, refs, root }) => {
+      const emit = (value) => root.dispatchEvent(new CustomEvent('setting-change', {
+        detail: { name: state.name, value },
+        bubbles: true
+      }))
+
+      refs('textField')?.addEventListener('change', (event) => {
+        const target = event.target
+        // @ts-ignore -- native input value
+        emit(target.value)
+      }, { signal })
+      refs('toggleField')?.addEventListener('change', (event) => {
+        const target = event.target
+        // @ts-ignore -- native checkbox checked state
+        emit(String(target.checked))
+      }, { signal })
+      refs('selectField')?.addEventListener('change', (event) => {
+        const target = event.target
+        // @ts-ignore -- native select value
+        emit(target.value)
+      }, { signal })
+      refs('actionField')?.addEventListener('click', () => emit(state.value), { signal })
+      refs('dangerField')?.addEventListener('click', () => emit(state.value), { signal })
+    }
+  })
+</script>
