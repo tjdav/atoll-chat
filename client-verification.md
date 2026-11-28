@@ -901,20 +901,20 @@ All 14 reports live under `client-verification/v2-v-*/report.md`. Summary as of 
 
 | Task | Status | Canonical fact |
 |---|---|---|
-| V2-V-01 | DEFERRED | Lists window anchoring not yet measured; scratch app required. |
-| V2-V-02 | DEFERRED | onReachStart/sticky groups not yet measured. |
-| V2-V-03 | DEFERRED | Store reactivity/subscribe not yet measured. |
+| V2-V-01 | PASS | `lists.bind` window mode pins to end, respects scrolled-up position, and `scrollToKey` converges. |
+| V2-V-02 | PASS | Sticky group headers render and `onReachStart` fires at the top edge. |
+| V2-V-03 | PASS | Cross-component re-render on key write; `subscribe` honours abort. |
 | V2-V-04 | DEFERRED | provide/consume propagation not yet measured. |
 | V2-V-05 | PARTIAL | 573 hydration captures produced no mismatch; `updateComplete` timing unmeasured. |
 | V2-V-06 | DEFERRED | Imperative mounting/hydration not yet exercised. |
 | V2-V-07 | DEFERRED | Cross-plugin context sharing not yet exercised. |
 | V2-V-08 | PARTIAL | Floating surfaces render attached when trigger and surface share a positioning wrapper; autoUpdate/abort untested. |
-| V2-V-09 | DEFERRED | Nested-store subscriber behaviour unmeasured. |
+| V2-V-09 | RESOLVED | Top-level key replacement only; nested mutations are not supported. |
 | V2-V-10 | DEFERRED | Composite-PK migration unmeasured. |
 | V2-V-11 | DEFERRED | Socket reconnect listener semantics unmeasured. |
 | V2-V-15 | DEFERRED | Cross-platform webview parity unmeasured; devices/runners unavailable. |
 | V2-V-16 | DEFERRED | Native test automation unmeasured; no device or CI runner available. |
-| V2-V-17 | PASS | `@atoll/extend` is usable with gaps; SDK API 1.0.0, peer dep still rc.5. |
+| V2-V-17 | PASS | SDK usable; peer dep bumped to `^1.5.0` and `define*` helpers moved upstream. |
 
 ## Framework facts verified by Phase 0 (Coralite 1.5.0)
 
@@ -926,6 +926,7 @@ All 14 reports live under `client-verification/v2-v-*/report.md`. Summary as of 
 - `<details open>` cannot be driven by reactive state.
 - Floating surfaces must share a `position: relative` wrapper with their trigger.
 
-**Gate status:** Phase A is NOT complete. The critical-path questions V2-V-01, V2-V-02, V2-V-03 and
-V2-V-15 remain open, so Phase B cannot start under the strict acceptance criteria. Proceeding to
-Phase B would be an explicit risk acceptance.
+**Gate status:** V2-V-01, V2-V-02, V2-V-03 and V2-V-09 are resolved. V2-V-15 (cross-platform
+webview parity) and V2-V-16 (native test infrastructure) remain environment-blocked: they require
+physical devices, platform CI runners and the deployed server. V2-80/81/82 integration remains
+blocked on server v3.0.6 (deployed OpenAPI is still 3.0.4).

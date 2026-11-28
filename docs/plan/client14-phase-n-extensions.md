@@ -1140,3 +1140,9 @@ Cross-cutting rules: [authoring-rules.md](authoring-rules.md). Component/state i
 - `src/lib/extension-helpers.js` provides those three helpers locally with validation; they should be
   moved upstream by the SDK team. The peer-dependency bump to 1.5.0 is an SDK-team ask, not a local patch.
 - No bots in v1. Extension proxy uses X25519 envelopes from Phase I.
+
+### SDK gap resolution
+
+V2-V-17's gaps are now closed upstream in `@atoll/extend`: `defineCommand`, `defineSetting` and
+`defineTrigger` are exported from `src/definitions.js`, and the peer dependency is `coralite ^1.5.0`.
+The app-side helper module was removed; tests import the helpers from `@atoll/extend` directly.

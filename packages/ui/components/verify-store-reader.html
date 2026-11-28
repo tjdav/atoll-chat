@@ -1,0 +1,23 @@
+<template id="verify-store-reader">
+  <div class="verify-reader">
+    <span>Reader value:</span>
+    <output data-testid="read">{{ value }}</output>
+  </div>
+</template>
+
+<style>
+  .verify-reader { display: flex; gap: var(--space-3); padding: var(--space-4); }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ value: '—' }),
+    client: ({ state, signal, verifyStore }) => {
+      verifyStore.subscribe('counter', (value) => { state.value = String(value) }, { signal })
+      const current = verifyStore.get('counter')
+      if (current !== null) state.value = String(current)
+    }
+  })
+</script>

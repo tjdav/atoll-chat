@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { defineCommand, defineSetting, defineTrigger } from '../src/lib/extension-helpers.js'
+import { defineCommand, defineSetting, defineTrigger } from '@atoll/extend'
 
 test('defineCommand validates name and handler', () => {
   const command = defineCommand({ name: 'roll', handler: () => 4 })

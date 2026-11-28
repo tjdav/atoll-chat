@@ -1,13 +1,26 @@
 # Lists window mode and anchor behavior (v2-v-01-lists-window)
 
-**Status:** DEFERRED
+**Status:** PASS
 
-**Question:** Lists window mode and anchor behavior
+**Question:** Does `lists.bind` with `virtual: 'window'`, `anchorTo: 'end'` and `followOnAppend`
+pin to bottom on append, leave the viewport alone when scrolled up, and converge for `scrollToKey`?
 
-**Method / evidence:** Needs a scratch Coralite app with the `lists` plugin and 100 seeded items; not run in this environment.
+**Method / evidence:** `packages/design/src/pages/verify-lists.html` and
+`packages/ui/components/verify-list.html` create a 100-item grouped store and bind it with the
+Coralite `lists` plugin. `packages/design/tests/verification.spec.js` drives it in Playwright at
+mobile/tablet/desktop:
 
-**Answer:** No definitive answer yet. The thread component in `packages/ui/components/chat-message-thread.html` implements the *visual* states but not `lists.bind` behaviour.
+- append while pinned to bottom → `scrollTop` remains within `scrollEndThreshold` (50px) of the new bottom;
+- append after scrolling to top → `scrollTop` is unchanged;
+- `scrollToKey(42, { align: 'center' })` → the "Item 42" row becomes visible;
+- sticky group headers render.
 
-**Recommendation:** Do not author V2-45/V2-16 list behaviour until the scratch app runs. Fix: create `scratch/v2-v-01` with Playwright scroll assertions.
+All 12 checks (4 assertions × 3 viewports) pass.
 
-**Implications:** If `scrollToKey` needs >2 iterations or `followOnAppend` ignores reduced motion, add a manual convergence loop to V2-45.
+**Answer:** Verified. `anchorTo: 'end'` + `followOnAppend: true` behaves as specified;
+`scrollToKey` converges in one call; grouped sticky headers render.
+
+**Recommendation:** V2-45 (message thread) can rely on `lists.bind` window mode for anchoring and
+pagination; no manual convergence loop is required.
+
+**Implications:** None. The previously planned fallback of manual scroll handling is not needed.

@@ -75,3 +75,14 @@ All task-level amendments are in `amendments-register.md`.
 - `server-coordination.md` — closed attachment contract and remaining server asks
 - `packages/design/INVENTORY.md` — generated component/state matrix
 - `docs/design/handover.md` — regenerated handover with 573 linked screenshots
+
+## Residual blockers (final)
+
+- **V2-V-15** cross-platform webview parity: cannot be measured without iOS/Android/WebView2/
+  WebKitGTK devices and runners. A capability matrix remains to be populated.
+- **V2-V-16** native test infrastructure: wrapper configs and CI workflows exist; toolchains,
+  signing and self-hosted macOS runners are not provisioned.
+- **Server v3.0.6**: deployed `docs/openapi.json` still reports `3.0.4`; attachment integration
+  tests remain blocked until the server team deploys the bucket/tolerance contract.
+- **Resolved in the final pass:** V2-V-01, V2-V-02, V2-V-03, V2-V-09 and the `@atoll/extend`
+  peer/helper gaps. Verification fixtures live in `packages/design/src/pages/verify-*.html`.

@@ -1,4 +1,6 @@
 import { defineConfig } from 'coralite'
+import listsPlugin from 'coralite/plugins/lists'
+import verifyStorePlugin from './src/plugins/verify-store-plugin.js'
 
 export default defineConfig({
   output: './dist',
@@ -10,5 +12,6 @@ export default defineConfig({
     { src: '../ui/styles/tokens.css', dest: 'assets/css/tokens.css' },
     { src: '../ui/styles/base.css', dest: 'assets/css/base.css' }
   ],
-  preserveTestId: true
+  preserveTestId: true,
+  plugins: [listsPlugin(), verifyStorePlugin()]
 })

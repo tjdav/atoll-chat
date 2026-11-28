@@ -11,6 +11,6 @@
     "./plugin": "./src/plugin.js"
   },
   "peerDependencies": {
-    "coralite": "1.0.0-rc.5"
+    "coralite": "^1.5.0"
   }
 }

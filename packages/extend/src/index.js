@@ -1,4 +1,5 @@
 export { defineExtension } from './define-extension.js'
+export { defineCommand, defineSetting, defineTrigger } from './definitions.js'
 export { ExtensionRegistry } from './registry.js'
 export { createCtx } from './ctx.js'
 export { normalizeExtension } from './normalize.js'

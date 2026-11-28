@@ -1,0 +1,26 @@
+<template id="verify-store-writer">
+  <div class="verify-writer">
+    <button data-testid="write" ref="write">Write</button>
+    <output data-testid="written">{{ written }}</output>
+  </div>
+</template>
+
+<style>
+  .verify-writer { display: flex; gap: var(--space-3); padding: var(--space-4); align-items: center; }
+</style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({ written: '0' }),
+    client: ({ refs, signal, state, verifyStore }) => {
+      let count = 0
+      refs('write').addEventListener('click', () => {
+        count += 1
+        verifyStore.set('counter', count)
+        state.written = String(count)
+      }, { signal })
+    }
+  })
+</script>
