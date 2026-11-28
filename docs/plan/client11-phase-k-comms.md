@@ -2949,3 +2949,15 @@ This document is a verbatim baseline. The authoritative task-level amendments fo
 
 Cross-cutting rules: [authoring-rules.md](authoring-rules.md). Component/state inventory:
 `packages/design/INVENTORY.md`. Server contract: [server-coordination.md](server-coordination.md).
+
+---
+
+## Execution status
+
+- V2-69 is no longer in this phase; it lives in Phase D and supplies TURN credentials to calls and P2P.
+- Call start consumes `{ urls, username, credential, ttl }` and sends `ice_servers` with a `urls` array.
+- P2P signalling posts to `/api/v1/rooms/{id}/p2p/signal` and listens on the `p2p.signal` user-channel event.
+- Session signals are verified client-side against the KT-verified `identity_pubkey` — the server does
+  not verify the Ed25519 envelope signature.
+- Push registration posts to `/api/v1/users/me/push-token`.
+- The §4.7/§4.8 components remain in `@atoll/ui`; composing them into a comms outlet is remaining UI work.

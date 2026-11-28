@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import callPlugin from '../src/plugins/call-plugin.js'
+import p2pPlugin from '../src/plugins/p2p-plugin.js'
+import pushPlugin from '../src/plugins/push-plugin.js'
+import sessionPlugin from '../src/plugins/session-plugin.js'
+
+const ok = (body = {}) => ({ ok: true, status: 200, json: async () => body })
+
+function stubFetch(responses = []) {
+  const original = globalThis.fetch
+  const calls = []
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url, options })
+    return responses.shift() ?? ok()
+  }
+  return { calls, restore: () => { globalThis.fetch = original } }
+}
+
+test('call start uses TURN urls array from the shared credentials plugin', async () => {
+  const api = (await callPlugin.client.context({}))({
+    turn: { credentials: async () => ({ urls: ['stun:1', 'turn:2'], username: 'u', credential: 'c', ttl: 3600 }) }
+  })
+  const { calls, restore } = stubFetch([ok({ call_id: 'call-1' })])
+  try {
+    const call = await api.start('room-1', 'video')
+    assert.equal(call.call_id, 'call-1')
+    assert.equal(calls[0].url, '/api/v1/rooms/room-1/calls')
+    const body = JSON.parse(calls[0].options.body)
+    assert.deepEqual(body.ice_servers[0].urls, ['stun:1', 'turn:2'])
+    assert.equal(body.mode, 'video')
+  } finally {
+    restore()
+  }
+})
+
+test('P2P signalling posts to the room endpoint and listens on p2p.signal', async () => {
+  const events = []
+  const api = (await p2pPlugin.client.context({}))({
+    socket: { on: (event, callback) => events.push([event, callback]) }
+  })
+  const { calls, restore } = stubFetch()
+  try {
+    await api.signal('room-2', { type: 'offer', sdp: 'x' })
+    assert.equal(calls[0].url, '/api/v1/rooms/room-2/p2p/signal')
+    api.onSignal((payload) => events.push(payload))
+    assert.equal(events[0][0], 'p2p.signal')
+  } finally {
+    restore()
+  }
+})
+
+test('session signals are verified client-side against the KT identity key', async () => {
+  const api = (await sessionPlugin.client.context({}))({})
+  const keys = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify'])
+  const publicKey = new Uint8Array(await crypto.subtle.exportKey('raw', keys.publicKey))
+  const payload = new TextEncoder().encode('session-signal')
+  const signature = new Uint8Array(await crypto.subtle.sign('Ed25519', keys.privateKey, payload))
+
+  assert.equal(await api.verifySignal({ payload, signature }, publicKey), true)
+  signature[0] ^= 0xff
+  assert.equal(await api.verifySignal({ payload, signature }, publicKey), false)
+})
+
+test('push registration posts the token to the user endpoint', async () => {
+  const api = (await pushPlugin.client.context({}))({})
+  const { calls, restore } = stubFetch()
+  try {
+    await api.register('token-123')
+    assert.equal(calls[0].url, '/api/v1/users/me/push-token')
+    assert.deepEqual(JSON.parse(calls[0].options.body), { token: 'token-123' })
+    assert.equal(api.token(), 'token-123')
+  } finally {
+    restore()
+  }
+})
