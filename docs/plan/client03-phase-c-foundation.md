@@ -1979,3 +1979,16 @@ This document is a verbatim baseline. The authoritative task-level amendments fo
 
 Cross-cutting rules: [authoring-rules.md](authoring-rules.md). Component/state inventory:
 `packages/design/INVENTORY.md`. Server contract: [server-coordination.md](server-coordination.md).
+
+---
+
+## Execution status
+
+- Canonical plugin order is authoritative in `packages/app/src/config/plugin-order.js` (34 names).
+- Level 0 plugins 0–5 are implemented in `packages/app/src/plugins/` with `definePlugin`:
+  platform, storage, i18n, icons, secureStorage, capabilities. All use two-phase context resolvers;
+  none use `init`. The remaining 28 plugins land in later phases at their canonical positions.
+- Shared primitives and composites come from `@atoll/ui` (75 components), not new app-local copies.
+- V2-00g now asserts the live config plugin names against the canonical order.
+- Still open from Phase A: store reactivity/subscribe, lists anchoring, provide/consume, and
+  dynamic hydration. Those gate the dependent foundation tasks; see `client-verification.md`.
