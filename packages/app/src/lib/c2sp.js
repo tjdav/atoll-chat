@@ -1,0 +1,135 @@
+const CHUNK_SIZE = 16384
+const TAG_SIZE = 16
+const HEADER_SIZE = 56
+const encoder = new TextEncoder()
+
+export const DEFAULT_BUCKETS = Object.freeze([
+  65536, 524288, 4194304, 16777216, 33554432, 67108864, 134217728
+])
+
+export class AttachmentTooLargeError extends Error {
+  constructor(size, topBucket) {
+    super(`File of ${size} bytes exceeds the standard upload ceiling of ${topBucket} bytes; use P2P`)
+    this.name = 'AttachmentTooLargeError'
+    this.size = size
+    this.topBucket = topBucket
+  }
+}
+
+export function padToBucket(size, buckets = DEFAULT_BUCKETS) {
+  for (const bucket of buckets) {
+    if (size <= bucket) return bucket
+  }
+  throw new AttachmentTooLargeError(size, buckets[buckets.length - 1])
+}
+
+export function c2spOverhead(paddedSize) {
+  return HEADER_SIZE + TAG_SIZE * Math.ceil(paddedSize / CHUNK_SIZE)
+}
+
+export function maxEncryptedSize(paddedSize, tolerance = 256) {
+  return paddedSize + c2spOverhead(paddedSize) + tolerance
+}
+
+export function validateEncryptedSize(paddedSize, encryptedSize, tolerance = 256) {
+  return encryptedSize >= paddedSize && encryptedSize <= maxEncryptedSize(paddedSize, tolerance)
+}
+
+const concat = (...parts) => {
+  const total = parts.reduce((sum, part) => sum + part.length, 0)
+  const output = new Uint8Array(total)
+  let offset = 0
+  for (const part of parts) {
+    output.set(part, offset)
+    offset += part.length
+  }
+  return output
+}
+
+const toHex = (bytes) => [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+
+const toBase64Url = (bytes) => btoa(String.fromCharCode(...bytes))
+  .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+
+const counterNonce = (baseNonce, counter) => {
+  const nonce = baseNonce.slice()
+  const value = counter >>> 0
+  nonce[8] = (value >>> 24) & 0xff
+  nonce[9] = (value >>> 16) & 0xff
+  nonce[10] = (value >>> 8) & 0xff
+  nonce[11] = value & 0xff
+  return nonce
+}
+
+/** Encrypt an attachment with C2SP chunk layout and bucket-aligned plaintext. */
+export async function encryptAttachment(originalPlaintext, options = {}) {
+  const { buckets = DEFAULT_BUCKETS, purpose = 'message', roomId = '' } = options
+  const paddedSize = padToBucket(originalPlaintext.length, buckets)
+  const padded = new Uint8Array(paddedSize)
+  padded.set(originalPlaintext)
+
+  const salt = crypto.getRandomValues(new Uint8Array(24))
+  const inputKey = crypto.getRandomValues(new Uint8Array(32))
+  const ikm = await crypto.subtle.importKey('raw', inputKey, 'HKDF', false, ['deriveBits'])
+  const material = new Uint8Array(await crypto.subtle.deriveBits({
+    name: 'HKDF', hash: 'SHA-256', salt, info: encoder.encode('c2sp-v1')
+  }, ikm, (32 + 12 + 32) * 8))
+
+  const fileKey = material.slice(0, 32)
+  const baseNonce = material.slice(32, 44)
+  const commitment = material.slice(44, 76)
+
+  const header = concat(salt, commitment) // 24 + 32 = 56 bytes
+  const key = await crypto.subtle.importKey('raw', fileKey, 'AES-GCM', false, ['encrypt'])
+  const chunks = []
+  const chunkCount = Math.ceil(paddedSize / CHUNK_SIZE)
+  for (let index = 0; index < chunkCount; index += 1) {
+    const chunk = padded.slice(index * CHUNK_SIZE, (index + 1) * CHUNK_SIZE)
+    chunks.push(new Uint8Array(await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv: counterNonce(baseNonce, index), tagLength: 128 }, key, chunk
+    )))
+  }
+
+  const ciphertext = concat(header, ...chunks)
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', ciphertext))
+
+  return {
+    ciphertext,
+    fileId: toHex(digest),
+    inputKey,
+    salt,
+    paddedSize,
+    originalPlaintextSize: originalPlaintext.length,
+    chunkCount,
+    noncePrefix: salt.slice(0, 7),
+    baseCounter: 0,
+    encryptedSize: ciphertext.byteLength,
+    purpose,
+    roomId
+  }
+}
+
+/** V2-81 multipart fields — plaintext_size is the padded bucket value. */
+export function buildUploadForm(encrypted, file) {
+  const form = new FormData()
+  form.append('file', new Blob([encrypted.ciphertext]), file.name)
+  form.append('claimed_id', encrypted.fileId)
+  form.append('plaintext_size', String(encrypted.paddedSize))
+  form.append('encrypted_size', String(encrypted.encryptedSize))
+  form.append('chunk_size', String(CHUNK_SIZE))
+  form.append('chunk_count', String(encrypted.chunkCount))
+  form.append('nonce_prefix', toBase64Url(encrypted.noncePrefix))
+  form.append('base_counter', String(encrypted.baseCounter))
+  form.append('content_type', file.type || 'application/octet-stream')
+  return form
+}
+
+/** V2-82 ranged download — returns the Response so callers can read Content-Range. */
+export function downloadRange(fileId, start, end, authToken) {
+  return fetch(`/api/v1/attachments/${encodeURIComponent(fileId)}`, {
+    headers: {
+      Range: `bytes=${start}-${end}`,
+      authorization: `Bearer ${authToken}`
+    }
+  })
+}

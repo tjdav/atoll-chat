@@ -25,6 +25,16 @@ test('app shell composes the chat core surfaces', async ({ page }) => {
   await expect(page.locator('.messenger-layout')).toBeAttached()
 })
 
+test('curation views render through the outlet without new URLs', async ({ page }) => {
+  await page.goto('/app/#media')
+  await expect(page.locator('.curation-outlet[data-view="media"]')).toBeVisible()
+  await expect(page.locator('curation-media-grid')).toBeVisible()
+
+  await page.goto('/app/#documents')
+  await expect(page.locator('.curation-outlet[data-view="documents"]')).toBeVisible()
+  await expect(page.locator('curation-documents')).toBeVisible()
+})
+
 for (const [path, tag] of authPages) {
   test(`${path} renders ${tag}`, async ({ page }) => {
     await page.goto(`/${path.replace(/\/$/, '')}/`)
