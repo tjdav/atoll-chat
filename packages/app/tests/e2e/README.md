@@ -45,3 +45,11 @@ login flow. Registration against the live server is skipped because it needs a d
 - Message sends use the device `client_id` from `/users/me/devices`, the room epoch from
   `/rooms/{id}/epoch`, and standard-base64 ciphertext.
 - TURN credentials are `POST /calls/turn-credentials`; sync requires `?since_seq=0`.
+
+## Development server with API
+
+`pnpm --filter @atoll/app dev` starts a reverse proxy, the Coralite dev server (HMR) and the local
+Rust server together. It prefers port 3000 for the app, reserves 3001 for Coralite and 8080 for the
+API; if 3000 is busy it picks the next free port and prints the actual URL. `/api/**`, `/ws/**`,
+`/health` and `/ready` are proxied to the API; all other requests go to Coralite. The dev DB persists
+at `/tmp/opencode/atoll-dev.db`. `pnpm --filter @atoll/app dev:ui` runs Coralite alone without an API.

@@ -7,14 +7,15 @@
     "node": ">=22.22.2"
   },
   "scripts": {
-    "dev": "coralite dev",
+    "dev": "node scripts/dev-proxy.mjs",
     "build": "coralite build",
     "check": "coralite check",
     "lint": "coralite check",
     "test": "CORALITE_MODE=testing coralite build && playwright test",
     "test:unit": "node --test tests/*.test.js",
     "test:e2e": "CORALITE_MODE=testing CORALITE_PRESERVE_TESTID=true coralite build && playwright test --config playwright.e2e.config.js",
-    "test:e2e:local": "ATOLL_E2E_BASE_URL=http://127.0.0.1:8080 playwright test --config playwright.e2e.config.js"
+    "test:e2e:local": "ATOLL_E2E_BASE_URL=http://127.0.0.1:8080 playwright test --config playwright.e2e.config.js",
+    "dev:ui": "coralite dev"
   },
   "dependencies": {
     "@atoll/extend": "workspace:*",
