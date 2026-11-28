@@ -25,8 +25,9 @@ Clean-slate rebuild of `packages/app` on Coralite 1.5.0. Verbatim phase document
   V2-V-16. Phase H complete: 33 of 34 plugins registered (extensions lands in Phase N), with
   two-phase MLS commit, KT hashing and safety numbers. Phase I in progress: read state,
   reactions/replies/edits, disappearing timers and X25519 envelopes implemented and tested.
-  Phase J in progress: C2SP attachment encryption/upload/download plus curation surfaces through
-  a hash-driven outlet in `/app/`.
+  Phase J complete: C2SP attachment encryption/upload/download plus curation surfaces through
+  a hash-driven outlet in `/app/`. Phase K in progress: call/session/P2P/push signalling with
+  TURN `urls` arrays and client-side Ed25519 signal verification.
 - **Phase 3 — design handover:** not started.
 
 ## Phase map
