@@ -10,6 +10,7 @@
     "build": "coralite build",
     "dev": "coralite dev",
     "check": "coralite check",
+    "lint": "coralite check",
     "screenshots": "CORALITE_PRESERVE_TESTID=true coralite build --clean --no-incremental && playwright test",
     "inventory": "node scripts/inventory.js"
   },

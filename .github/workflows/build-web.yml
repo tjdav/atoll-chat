@@ -1,0 +1,35 @@
+name: Web build
+
+on:
+  workflow_call:
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.30.3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+        working-directory: .
+      - name: Validate shared UI library
+        run: pnpm --filter @atoll/ui check
+        working-directory: .
+      - name: Lint app
+        run: pnpm exec coralite check
+      - name: Build app
+        run: pnpm exec coralite build
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: atoll-web
+          path: packages/app/dist

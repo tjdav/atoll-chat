@@ -2127,3 +2127,17 @@ This document is a verbatim baseline. The authoritative task-level amendments fo
 
 Cross-cutting rules: [authoring-rules.md](authoring-rules.md). Component/state inventory:
 `packages/design/INVENTORY.md`. Server contract: [server-coordination.md](server-coordination.md).
+
+---
+
+## Execution status
+
+- App, UI and design packages all expose `"lint": "coralite check"`; no `coralite-scripts` remains.
+- CSP configured with `media-src blob:`, `worker-src blob:`, `img-src https:` + S3 origin, and
+  matching `connect-src`. S3 origin is `process.env.S3_ORIGIN` with a default.
+- Reusable workflows: `build-web.yml` and `build-native.yml` both declare `workflow_call:` and set
+  `working-directory: packages/app`; `ci.yml` calls both.
+- Native job is scaffold-only: wrapper configs are validated, but toolchain provisioning remains
+  blocked by V2-V-16. No signing or store submission in v1.
+- Note: root `pnpm lint` still fails on pre-existing `@atoll/bot` eslint errors; client CI uses
+  filtered `coralite check` invocations instead.
