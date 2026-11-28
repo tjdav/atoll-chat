@@ -1521,3 +1521,19 @@ This document is a verbatim baseline. The authoritative task-level amendments fo
 
 Cross-cutting rules: [authoring-rules.md](authoring-rules.md). Component/state inventory:
 `packages/design/INVENTORY.md`. Server contract: [server-coordination.md](server-coordination.md).
+
+---
+
+## Execution status
+
+- Level 1 plugins at canonical positions 6–14 are implemented in `packages/app/src/plugins/`:
+  auth, storeActions, router, floating, lifecycle, deepLink, turn, biometrics, pickers.
+- **V2-69** is delivered as `turn-plugin.js` with `credentials()` returning
+  `{ urls: string[], username, credential, ttl }`, shared by calls and P2P.
+- **V2-51** is delivered as `biometrics-plugin.js` with `available`, `enrol`, `verify`,
+  `failureCount`, `resetFailures` and `wipePIN`; web uses WebAuthn availability detection.
+- **V2-54** is delivered as `pickers-plugin.js` with `file`, `image`, `camera`, `contact`; returns
+  blobs, never paths.
+- Auth derives the identity key from the OPAQUE `exportKey` using HKDF info `identity-ed25519-v1`.
+- V2-00g now asserts config positions 0–14. Eight unit tests cover order and the new plugin APIs.
+- Full OPAQUE flow, capability parsing and the read-state endpoint remain Phase E work.
