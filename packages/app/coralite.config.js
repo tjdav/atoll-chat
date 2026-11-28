@@ -15,6 +15,15 @@ import deepLinkPlugin from './src/plugins/deep-link-plugin.js'
 import turnPlugin from './src/plugins/turn-plugin.js'
 import biometricsPlugin from './src/plugins/biometrics-plugin.js'
 import pickersPlugin from './src/plugins/pickers-plugin.js'
+import syncPlugin from './src/plugins/sync-plugin.js'
+import preferencesPlugin from './src/plugins/preferences-plugin.js'
+import chatPlugin from './src/plugins/chat-plugin.js'
+import socketPlugin from './src/plugins/socket-plugin.js'
+import commandPlugin from './src/plugins/command-plugin.js'
+import cryptoPlugin from './src/plugins/crypto-plugin.js'
+import outboxPlugin from './src/plugins/outbox-plugin.js'
+import transcriptionPlugin from './src/plugins/transcription-plugin.js'
+import speechPlugin from './src/plugins/speech-plugin.js'
 
 export default defineConfig({
   output: './dist',
@@ -25,7 +34,7 @@ export default defineConfig({
     { src: '../ui/styles/tokens.css', dest: 'assets/css/tokens.css' },
     { src: '../ui/styles/base.css', dest: 'assets/css/base.css' }
   ],
-  // Levels 0 and 1 are registered at canonical positions 0–14.
+  // Levels 0–2 are registered at canonical positions 0–23.
   // Remaining plugins land in later phases, in the order defined by
   // src/config/plugin-order.js. See V2-00b / V2-00g.
   plugins: [
@@ -43,6 +52,15 @@ export default defineConfig({
     deepLinkPlugin(),
     turnPlugin(),
     biometricsPlugin(),
-    pickersPlugin()
+    pickersPlugin(),
+    syncPlugin(),
+    preferencesPlugin(),
+    chatPlugin(),
+    socketPlugin(),
+    commandPlugin(),
+    cryptoPlugin(),
+    outboxPlugin(),
+    transcriptionPlugin(),
+    speechPlugin()
   ]
 })

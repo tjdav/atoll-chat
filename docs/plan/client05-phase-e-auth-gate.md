@@ -872,3 +872,17 @@ This document is a verbatim baseline. The authoritative task-level amendments fo
 
 Cross-cutting rules: [authoring-rules.md](authoring-rules.md). Component/state inventory:
 `packages/design/INVENTORY.md`. Server contract: [server-coordination.md](server-coordination.md).
+
+---
+
+## Execution status
+
+- Level 2 plugins at canonical positions 15–23 are implemented: sync, preferences, chat, socket,
+  command, crypto, outbox, transcription, speech — all with two-phase context resolvers.
+- Auth gate pages are wired to the shared §4.1 components: sign-in (`/`), register, generated-username
+  save, recovery-code display, recovery, and account states; `app.html` hosts the messenger shell.
+- `preferences` rejects `_`-prefixed keys; `socket.trigger()` applies the `client-` prefix; `outbox`
+  sets `sendState: 'queued'`; `auth` derives the identity key via HKDF info `identity-ed25519-v1`.
+- Not yet implemented in this increment: full OPAQUE register/login/recover protocol, capabilities
+  parsing beyond a cached fetch, `register_finish` session/recovery handling, and read-state posting.
+  Those remain gated by Phase A's open plugin/webview verifications.

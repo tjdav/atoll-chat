@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import chatPlugin from '../src/plugins/chat-plugin.js'
+import commandPlugin from '../src/plugins/command-plugin.js'
+import outboxPlugin from '../src/plugins/outbox-plugin.js'
+import preferencesPlugin from '../src/plugins/preferences-plugin.js'
+import socketPlugin from '../src/plugins/socket-plugin.js'
+
+test('preferences reject underscore-prefixed keys', () => {
+  const api = preferencesPlugin.client.context({})({})
+  assert.throws(() => api.set('_system:thing', 1), /cannot start with _/)
+  api.set('app:theme', 'auto')
+  assert.equal(api.get('app:theme'), 'auto')
+})
+
+test('socket trigger applies the client- prefix', () => {
+  const api = socketPlugin.client.context({})({})
+  const seen = []
+  api.on('client-typing', (payload) => seen.push(payload))
+  api.trigger('typing', { active: true })
+  assert.deepEqual(seen, [{ active: true }])
+})
+
+test('outbox messages enter the queued state', () => {
+  const api = outboxPlugin.client.context({})({})
+  api.enqueue({ id: 'm1' })
+  assert.equal(api.pending(), 1)
+  assert.equal(api.drain()[0].sendState, 'queued')
+})
+
+test('command registry exposes core commands', () => {
+  const api = commandPlugin.client.context({})({})
+  assert.ok(api.list().some((command) => command.name === 'help'))
+})
+
+test('chat send returns a sending state', async () => {
+  const api = chatPlugin.client.context({})({})
+  const message = await api.send('r1', 'hello')
+  assert.equal(message.sendState, 'sending')
+})
