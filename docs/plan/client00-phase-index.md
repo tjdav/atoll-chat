@@ -15,7 +15,9 @@ Clean-slate rebuild of `packages/app` on Coralite 1.5.0. Verbatim phase document
   coordination, and the authoritative `amendments-register.md` written; every phase doc now points
   to the register. Scoped renames applied (Phase H V2-94 → V2-204, Phase P V2-51/54 → `-native`).
   Full inline rewriting of legacy task bodies remains optional follow-up work.
-- **Phase 2 — app rebuild:** not started. `packages/app` remains untouched until Phase 2 begins.
+- **Phase 2 — app rebuild:** in progress. Phase B branch replaces the old `packages/app` with a
+  Coralite 1.5.0 clean slate consuming `@atoll/ui`; 4 plugin-order unit tests and 3 Playwright
+  viewport smoke tests pass. Native harness remains scaffold-only pending V2-V-16.
 - **Phase 3 — design handover:** not started.
 
 ## Phase map

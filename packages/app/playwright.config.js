@@ -1,33 +1,25 @@
-import { defineConfig, devices } from '@playwright/test'
-
-const PORT = process.env.PLAYWRIGHT_PORT ?? 3000
+import { defineConfig } from '@playwright/test'
 
 export default defineConfig({
-  globalSetup: './tests/helpers/global-setup.js',
   testDir: './tests',
-  testMatch: ['component/**/*.spec.js', 'e2e/**/*.spec.js'],
-  fullyParallel: false,
-  forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 1 : 0,
-  workers: 1,
-  reporter: process.env.CI ? 'github' : 'list',
+  testMatch: '*.spec.js',
+  outputDir: './test-results',
+  workers: 2,
+  retries: 1,
+  reporter: 'list',
   use: {
-    baseURL: `http://localhost:${PORT}`,
-    trace: 'retain-on-failure',
-    screenshot: 'only-on-failure'
+    baseURL: 'http://127.0.0.1:4174',
+    reducedMotion: 'reduce'
   },
   projects: [
-    {
-      name: 'chromium',
-      use: { ...devices['Desktop Chrome'] }
-    }
+    { name: 'mobile', use: { viewport: { width: 390, height: 844 }, hasTouch: true } },
+    { name: 'tablet', use: { viewport: { width: 1024, height: 768 } } },
+    { name: 'desktop', use: { viewport: { width: 1440, height: 900 } } }
   ],
   webServer: {
-    command: 'pnpm --filter @atoll/app exec coralite-scripts test',
-    url: `http://localhost:${PORT}/app.html`,
+    command: 'python3 -m http.server 4174 --directory dist',
+    url: 'http://127.0.0.1:4174',
     reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
-    stdout: 'pipe',
-    stderr: 'pipe'
+    timeout: 30_000
   }
 })
