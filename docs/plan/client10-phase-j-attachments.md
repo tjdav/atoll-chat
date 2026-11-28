@@ -2568,3 +2568,17 @@ This document is a verbatim baseline. The authoritative task-level amendments fo
 
 Cross-cutting rules: [authoring-rules.md](authoring-rules.md). Component/state inventory:
 `packages/design/INVENTORY.md`. Server contract: [server-coordination.md](server-coordination.md).
+
+---
+
+## Execution status
+
+- V2-80/81/82 implemented in `src/lib/c2sp.js`: bucket padding with typed `AttachmentTooLargeError`,
+  56-byte header (24-byte salt + 32-byte commitment), 16 KiB chunks with 16-byte tags, SHA-256 hex
+  `claimed_id`, 7-byte base64url `nonce_prefix`, padded `plaintext_size`, actual `encrypted_size`,
+  and ranged download.
+- v3.0.6 validation bound implemented as `P + 56 + 16·ceil(P/16384) + 256`; `next_bucket_above` is not used.
+- V2-205–208 curation surfaces are composed through `<curation-outlet>` inside `/app/` using URL
+  hashes (`#media`, `#documents`, `#links`, `#viewer`, `#detail`, `#link`) — no new top-level URLs.
+- Integration testing against the server remains `blocked-on-server-v3.0.6`; the v3.0.5 ciphertext-padding
+  workaround stays documented as an interim fallback.
