@@ -528,6 +528,38 @@ The auth gate is a **separate static page** (`index.html`). It's shown before th
 | Account deleted | `Account deleted` | `This account no longer exists.` | `Start over` (returns to login) |
 | Network unreachable | (inline on form) | — | — |
 
+#### 4.1.7 Server / instance selection
+
+**Purpose:** choose which Atoll island instance the client connects to before signing in, and change it later from Settings. This is a v1 requirement (V2-209), not a Stitch hallucination.
+
+**Layout (all breakpoints):**
+- Entry screen: a small "Server / instance" affordance on the login card, opening a modal sheet.
+- Modal: current instance card (host, status), server address/domain field with validation, saved & popular instances list, connect action, and reset-to-default action.
+- Settings: a "Server / instance" row under Account/Chats that reopens the same modal.
+
+**States:**
+
+| State | Visual |
+|---|---|
+| Unconfigured | Default instance (`atoll.chat`) preselected; connect action enabled |
+| Current instance | Active card with instance host and online/offline badge |
+| Invalid address | Inline error below the domain field; connect disabled |
+| Connecting | Connect button shows spinner |
+| Switching | Confirmation that local data belongs to the previous instance |
+| Offline | Instance reachable state shown as offline; connect still allowed |
+
+**Copy (exact):**
+- Title: `Change chat location`
+- Field label: `Server address or Domain`
+- Connect: `Connect & Continue`
+- Reset: `Reset to Default`
+- Switching warning: `Changing instance switches to a different local database.`
+
+**Notes:**
+- Reference export: [`stitch/mobile/4.1.7-instance-selection.png`](stitch/mobile/4.1.7-instance-selection.png).
+- "SERVER SETUP", scan-QR and enterprise hub names in the export are illustrative only.
+- Web clients show the entry affordance at the bottom of the login card; native clients may promote it to a top-level setup step.
+
 ---
 
 ### 4.2 Messenger shell
@@ -1608,6 +1640,7 @@ Persistent voice rooms (or future extension-owned session types).
 | Passkeys `[DEFERRED]` | key | — | — |
 | Blocked users | user-x | — | Opens blocked users modal |
 | Emergency wipe | trash | — | Opens emergency wipe modal |
+| Server / instance | server | Current instance host | Opens §4.1.7 instance selection (V2-209) |
 
 **Section header:** "Account" (sticky).
 

@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Change Chat Location — Atoll Chat</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --accent-500: #2FB6AA;
+      --accent-600: #269a90;
+      --accent-50: #E6F7F5;
+      --surface-0: #FFFFFF;
+      --surface-50: #FAFAFA;
+      --text-primary: #111111;
+      --text-muted: #666666;
+      --border-1: #E0E0E0;
+    }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background-color: #F8F9FA;
+      color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-0 sm:p-4 bg-slate-900/40">
+
+  <!-- Mobile Container / Modal Wrapper (Simulating mobile device view / bottom sheet modal) -->
+  <div class="relative w-full max-w-[390px] min-h-[844px] bg-[#FFFFFF] flex flex-col justify-between shadow-2xl overflow-hidden sm:rounded-[36px] border border-gray-100">
+    
+    <!-- Top Bar / Header Area -->
+    <header class="pt-12 px-6 pb-4 flex items-center justify-between border-b border-[#F0F0F0]">
+      <button type="button" aria-label="Go back" class="w-10 h-10 -ml-2 rounded-full flex items-center justify-center text-[#111111] hover:bg-gray-100 active:scale-95 transition-colors">
+        <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M19 12H5M12 19l-7-7 7-7"/>
+        </svg>
+      </button>
+
+      <div class="flex items-center gap-2">
+        <img src="https://lh3.googleusercontent.com/aida-public/AB6AXuBkUtb5bY2-ZbEbnXFVKPLH7PIPP9Q8x1ZdTlZNnVtX-zT5Llep4GHrCs1Tv7FFUXCxtRcrpQziiY2cXlk4nNc0HHxXLKbtNUa1jlw3ywGjgu7eT3I1cs4HCJ9y41TmD8LVXz3c_8uhliu2ZhDXZdEmDLgT54vmfHfb2CpX5DvVff5P9LSa5OfWPdk1LtD2-N_OykX60UqD6kjLhnyQBHVvOycmgyujr8mrTNUKm1D_iERErEZYQQehY8MJAcI0iJ7a56k" alt="Atoll Chat Logo" class="w-7 h-7 object-contain rounded-lg">
+        <span class="text-xs font-semibold uppercase tracking-wider text-[#666666]">Server Setup</span>
+      </div>
+
+      <button type="button" aria-label="Help" class="w-10 h-10 -mr-2 rounded-full flex items-center justify-center text-[#666666] hover:bg-gray-100 transition-colors">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"></circle>
+          <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+          <line x1="12" y1="17" x2="12.01" y2="17"></line>
+        </svg>
+      </button>
+    </header>
+
+    <!-- Main Scrollable Content -->
+    <main class="flex-1 px-6 pt-6 pb-4 overflow-y-auto">
+      
+      <!-- Screen Headline -->
+      <div class="mb-6">
+        <h1 class="text-[24px] font-bold text-[#111111] tracking-tight leading-tight">Change chat location</h1>
+        <p class="text-[14px] text-[#666666] mt-1.5 leading-relaxed">
+          Connect to a custom community pod, company server, or private self-hosted Atoll instance.
+        </p>
+      </div>
+
+      <!-- Current Connected Instance Banner -->
+      <div class="p-3.5 mb-6 rounded-xl bg-[#F4FBFA] border border-[#BCE8E3] flex items-center justify-between">
+        <div class="flex items-center space-x-3">
+          <span class="relative flex h-3 w-3">
+            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#2FB6AA] opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-3 w-3 bg-[#2FB6AA]"></span>
+          </span>
+          <div>
+            <div class="text-[11px] font-semibold uppercase tracking-wide text-[#269a90]">Active Connection</div>
+            <div class="text-[14px] font-medium text-[#111111] font-mono">mychatinstance.atoll.chat</div>
+          </div>
+        </div>
+        <span class="text-xs px-2 py-0.5 rounded-full font-medium bg-[#2FB6AA]/15 text-[#269a90]">Online</span>
+      </div>
+
+      <!-- Custom URL / Domain Input Group -->
+      <section class="space-y-4 mb-8">
+        <div>
+          <label for="server-address" class="block text-[14px] font-medium text-[#111111] mb-2">
+            Server address or Domain
+          </label>
+          <div class="relative flex items-center">
+            <div class="absolute left-3.5 text-[#666666] pointer-events-none flex items-center">
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="2" y1="12" x2="22" y2="12"></line>
+                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+              </svg>
+            </div>
+            <!-- Custom input with exact 2px #2FB6AA focused state styling -->
+            <input 
+              type="text" 
+              id="server-address" 
+              value="mychatinstance.atoll.chat" 
+              placeholder="e.g. chat.yourteam.org or IP" 
+              class="w-full h-12 pl-10 pr-10 text-[15px] font-mono text-[#111111] bg-white border-2 border-[#2FB6AA] rounded-lg outline-none transition-all placeholder:text-[#999999]"
+            >
+            <button type="button" aria-label="Clear text" class="absolute right-3 text-[#999999] hover:text-[#666666] p-1">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+            </button>
+          </div>
+          <p class="text-[12px] text-[#666666] mt-2 flex items-center gap-1.5">
+            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#2FB6AA" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+            </svg>
+            TLS 1.3 secured HTTPS instance connection verified
+          </p>
+        </div>
+      </section>
+
+      <!-- Recent / Known Instances -->
+      <section class="space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-[13px] font-semibold text-[#666666] uppercase tracking-wider">Saved & Popular Hubs</h2>
+          <span class="text-[12px] text-[#2FB6AA] font-medium cursor-pointer">Scan QR code</span>
+        </div>
+
+        <div class="space-y-2.5">
+          <!-- Item 1 (Selected) -->
+          <div class="p-3.5 rounded-xl border-2 border-[#2FB6AA] bg-[#F4FBFA] flex items-center justify-between cursor-pointer transition-all">
+            <div class="flex items-center gap-3">
+              <div class="w-9 h-9 rounded-lg bg-white border border-[#BCE8E3] flex items-center justify-center font-bold text-sm text-[#2FB6AA] shadow-sm">
+                MC
+              </div>
+              <div>
+                <div class="text-[14px] font-semibold text-[#111111] flex items-center gap-1.5">
+                  My Chat Instance
+                  <span class="inline-block w-1.5 h-1.5 rounded-full bg-[#2FB6AA]"></span>
+                </div>
+                <div class="text-[12px] text-[#666666] font-mono">mychatinstance.atoll.chat</div>
+              </div>
+            </div>
+            <div class="w-5 h-5 rounded-full bg-[#2FB6AA] flex items-center justify-center text-white">
+              <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Item 2 -->
+          <div class="p-3.5 rounded-xl border border-[#E0E0E0] hover:border-gray-300 bg-white flex items-center justify-between cursor-pointer transition-all active:scale-[0.99]">
+            <div class="flex items-center gap-3">
+              <div class="w-9 h-9 rounded-lg bg-gray-50 border border-gray-200 flex items-center justify-center font-bold text-sm text-[#666666]">
+                AC
+              </div>
+              <div>
+                <div class="text-[14px] font-semibold text-[#111111]">Atoll Global Public Hub</div>
+                <div class="text-[12px] text-[#666666] font-mono">global.atoll.chat</div>
+              </div>
+            </div>
+            <div class="w-5 h-5 rounded-full border border-gray-300"></div>
+          </div>
+
+          <!-- Item 3 -->
+          <div class="p-3.5 rounded-xl border border-[#E0E0E0] hover:border-gray-300 bg-white flex items-center justify-between cursor-pointer transition-all active:scale-[0.99]">
+            <div class="flex items-center gap-3">
+              <div class="w-9 h-9 rounded-lg bg-gray-50 border border-gray-200 flex items-center justify-center font-bold text-sm text-[#666666]">
+                EU
+              </div>
+              <div>
+                <div class="text-[14px] font-semibold text-[#111111]">Europe Enterprise Node</div>
+                <div class="text-[12px] text-[#666666] font-mono">eu-node.enterprise.atoll.chat</div>
+              </div>
+            </div>
+            <div class="w-5 h-5 rounded-full border border-gray-300"></div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Bottom Actions Zone (Consistent with login buttons) -->
+    <footer class="p-6 pt-3 bg-white border-t border-[#F0F0F0] space-y-3">
+      <!-- Primary Connect Button -->
+      <button 
+        type="button" 
+        class="w-full h-[52px] bg-[#2FB6AA] hover:bg-[#269a90] active:scale-[0.98] text-white font-medium text-[16px] rounded-[8px] transition-all flex items-center justify-center gap-2 shadow-sm"
+      >
+        <span>Connect & Continue</span>
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="9 18 15 12 9 6"></polyline>
+        </svg>
+      </button>
+
+      <!-- Secondary Cancel / Restore Default Button -->
+      <button 
+        type="button" 
+        class="w-full h-[52px] bg-white border border-[#E0E0E0] hover:bg-gray-50 active:scale-[0.98] text-[#111111] font-medium text-[16px] rounded-[8px] transition-all"
+      >
+        Reset to Default (atoll.chat)
+      </button>
+      
+      <div class="text-center pt-1">
+        <a href="#" class="text-[13px] text-[#666666] hover:text-[#111111] transition-colors">
+          Need help locating your instance?
+        </a>
+      </div>
+    </footer>
+
+  </div>
+
+</body>
+</html>
