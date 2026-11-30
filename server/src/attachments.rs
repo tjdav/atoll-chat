@@ -119,8 +119,26 @@ pub async fn upload_attachment(
     }
 
     let data_len = req.data.len() as u64;
-    if !config.attachment_bucket_sizes.contains(&data_len) {
-        return Err(AttachmentError::InvalidBucketSize(data_len));
+    let plaintext_size = req.plaintext_size as u64;
+
+    // v3.0.6: buckets constrain padded plaintext, not ciphertext length.
+    if !config.attachment_bucket_sizes.contains(&plaintext_size) {
+        return Err(AttachmentError::InvalidBucketSize(plaintext_size));
+    }
+
+    let overhead = 56 + 16 * plaintext_size.div_ceil(config.attachment_chunk_size);
+    let max_encrypted = plaintext_size + overhead + config.attachment_tolerance_bytes;
+    if data_len > max_encrypted {
+        return Err(AttachmentError::InvalidManifest(format!(
+            "encrypted_size {} exceeds bound {} for plaintext_size {}",
+            data_len, max_encrypted, plaintext_size
+        )));
+    }
+
+    if req.encrypted_size as u64 != data_len {
+        return Err(AttachmentError::InvalidManifest(
+            "encrypted_size must equal the uploaded byte count".to_string(),
+        ));
     }
 
     if req.chunk_size != config.attachment_chunk_size as i64 {

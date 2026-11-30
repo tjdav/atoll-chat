@@ -14,7 +14,11 @@ export default definePlugin({
       return (instanceContext) => ({
         credentials: async (forceRefresh = false) => {
           if (cached && !forceRefresh) return cached
-          const response = await fetch('/api/v1/calls/turn-credentials')
+          const token = globalThis.localStorage?.getItem('atoll_session_token')
+          const response = await fetch('/api/v1/calls/turn-credentials', {
+            method: 'POST',
+            headers: token ? { authorization: `Bearer ${token}` } : {}
+          })
           if (!response.ok) throw new Error('TURN credentials unavailable')
           const body = await response.json()
           // Contract: { urls: string[], username, credential, ttl }

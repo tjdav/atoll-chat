@@ -44,6 +44,9 @@ importers:
       '@noble/hashes':
         specifier: ^1.8.0
         version: 1.8.0
+      '@serenity-kit/opaque':
+        specifier: 1.1.0
+        version: 1.1.0
     devDependencies:
       '@playwright/test':
         specifier: ^1.61.0
@@ -80,6 +83,10 @@ importers:
         version: link:../bot
 
   packages/ui:
+    dependencies:
+      '@serenity-kit/opaque':
+        specifier: 1.1.0
+        version: 1.1.0
     devDependencies:
       coralite:
         specifier: ^1.6.1
@@ -415,6 +422,10 @@ packages:
 
   '@rtsao/scc@1.1.0':
     resolution: {integrity: sha512-zt6OdqaDoOnJ1ZYsCYGt9YmWzDXl4vQdKTyJev62gFhRGKdx7mcT54V9KIjg+d2wi9EXsPvAPKe7i7WjfVWB8g==}
+
+  '@serenity-kit/opaque@1.1.0':
+    resolution: {integrity: sha512-Y6v/+hRMn0MdMEk5+/ArM0vPIiFfFEbdTZc7oAx+cWyvGODGezAQ/sMjXBVogf7NsS9z9EV0Ve5paZCVULuedw==}
+    hasBin: true
 
   '@stylistic/eslint-plugin@4.4.1':
     resolution: {integrity: sha512-CEigAk7eOLyHvdgmpZsKFwtiqS2wFwI1fn4j09IU9GmD4euFM4jEBAViWeCqaNLlbX2k2+A/Fq9cje4HQBXuJQ==}
@@ -2025,6 +2036,8 @@ snapshots:
       playwright: 1.63.0
 
   '@rtsao/scc@1.1.0': {}
+
+  '@serenity-kit/opaque@1.1.0': {}
 
   '@stylistic/eslint-plugin@4.4.1(eslint@9.39.5)(typescript@5.9.3)':
     dependencies:

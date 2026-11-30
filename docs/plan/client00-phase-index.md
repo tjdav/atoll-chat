@@ -87,6 +87,13 @@ All task-level amendments are in `amendments-register.md`.
 - **Resolved in the final pass:** V2-V-01, V2-V-02, V2-V-03, V2-V-09 and the `@atoll/extend`
   peer/helper gaps. Verification fixtures live in `packages/design/src/pages/verify-*.html`.
 
+## End-to-end harness
+
+Dual-mode Playwright suite at `packages/app/tests/e2e/`: fixture mode (`test:e2e`) runs five flows —
+registration, login, message send/sync/read-state, attachment upload/download, and call signalling —
+using real OPAQUE in the browser. Local-server mode (`start-e2e-server.sh` + `test:e2e:local`) targets
+the local Rust server with a fresh DB, ALTCHA disabled and v3.0.6 attachment settings.
+
 ## Design reference curation
 
 Google Stitch exports live in `docs/design/stitch/`. The first batch covers §4.1 auth screens and is

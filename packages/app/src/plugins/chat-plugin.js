@@ -12,9 +12,12 @@ export default definePlugin({
       const listeners = new Set()
 
       const post = async (path, body) => {
+        const token = globalThis.localStorage?.getItem('atoll_session_token')
         const response = await fetch(path, {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers: token
+            ? { 'content-type': 'application/json', authorization: `Bearer ${token}` }
+            : { 'content-type': 'application/json' },
           body: JSON.stringify(body)
         })
         if (!response.ok) throw new Error(`${path} failed with ${response.status}`)

@@ -40,7 +40,10 @@ export default defineConfig({
   components: '../ui/components',
   pages: './src/pages',
   public: './public',
-  mode: process.env.CORALITE_MODE === 'testing' ? 'testing' : 'production',
+  mode: process.env.CORALITE_MODE === 'testing' ? 'testing'
+    : process.env.CORALITE_MODE === 'development' ? 'development' : 'production',
+  server: { port: 3001 },
+  preserveTestId: true,
   compilerOptimizations: 'all',
   incremental: true,
   assets: [
