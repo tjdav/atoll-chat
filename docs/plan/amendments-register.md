@@ -183,3 +183,9 @@ Each phase doc carries a pointer to this register. Where a phase doc and this re
   document and link detail. All consume the §4.6 living-spec components and the shared blob cache.
 - **V2-69** (S): TURN credentials service in Phase D, `POST /api/v1/calls/turn-credentials`,
   response `{ urls, username, credential, ttl }`; shared with calls and P2P.
+- **V2-209** (M): server/instance selection. Add §4.1.7 entry screen and a Server / instance row in
+  Settings; validate the entered host/domain, persist the chosen instance, switch to its per-instance
+  database, and warn before leaving the current instance. Acceptance: entry-screen chooser and
+  Settings row open the same modal; switching resets session state and re-fetches `/capabilities`;
+  E2E covers selecting a second local instance. Source reference:
+  `docs/design/stitch/mobile/4.1.7-instance-selection.png`.

@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+
+<html class="h-full bg-white" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport"/>
+<title>Register — Choose your account mode</title>
+<!-- Tailwind CSS CDN with plugins -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            'accent-500': '#2FB6AA',
+            'accent-700': '#297370',
+            'text-primary': '#111111',
+            'text-muted': '#666666',
+            'surface-0': '#FFFFFF',
+            'surface-1': '#F5F5F5',
+            'border-1': '#E0E0E0',
+          },
+          fontFamily: {
+            sans: ['-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', 'sans-serif'],
+          },
+          borderRadius: {
+            'custom': '8px',
+          }
+        }
+      }
+    }
+  </script>
+<style data-purpose="base-styling">
+    /* Native iOS smooth scrolling and font smoothing */
+    body {
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      background-color: #FFFFFF;
+      color: #111111;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    
+    /* Strict custom form input focus and base states */
+    .app-input {
+      appearance: none !important;
+      -webkit-appearance: none !important;
+      background: #FFFFFF !important;
+      border: 1px solid #E0E0E0 !important;
+      border-radius: 8px !important;
+      height: 48px !important;
+      width: 100% !important;
+      padding: 0 16px !important;
+      font-size: 16px !important;
+      color: #111111 !important;
+      box-sizing: border-box !important;
+      outline: none;
+      display: block;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .app-input::placeholder {
+      color: #999999;
+    }
+    .app-input:focus {
+      border-color: #2FB6AA !important;
+      box-shadow: 0 0 0 2px rgba(47, 182, 170, 0.2) !important;
+      outline: none;
+    }
+  </style>
+<meta content="web_blank" name="shell-type"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/></head>
+<body class="min-h-full bg-white text-text-primary">
+<!-- BEGIN: MainContent -->
+<main class="w-full max-w-[390px] mx-auto min-h-screen px-6 py-8 flex flex-col justify-start" data-purpose="registration-screen"><div class="flex flex-col w-full text-text-primary">
+<!-- Top Zone -->
+<div class="flex flex-col items-center text-center">
+<img alt="Island Brand Mascot" class="w-20 h-20 rounded-2xl object-cover shadow-sm" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCx0wVuF_DcWyY6mKq3ov1eSoMUlywEboBsvc4VW-AL9pbFRiwdPyo6KsfqEZt1p5CgZACigJKpJI7rFl9tr69t_XCHkRAGINUc6jnKdhl_BPOtoZNEDq07ZxeXcniezx-8GXXXToESGj51B7bhsi4DTWiev3ZYHJ1-U10bOMihh7v774Y6he1lq6TvFqNXO9DjY_AD8jLW0t_YwCETDFns-lN3S83aA00TOOOB2renXCDEA924J4VFijOWw0l3aUBOobw"/>
+<div class="h-4"></div>
+<h1 class="text-[24px] font-bold text-text-primary tracking-tight leading-tight">Create your account</h1>
+<p class="text-[16px] text-text-muted mt-1 font-normal">Join the island</p>
+</div>
+<!-- Middle Zone (Form Stack) -->
+<form class="flex flex-col gap-5 mt-6" onsubmit="event.preventDefault();">
+<!-- 1. Invite Code -->
+<div class="flex flex-col">
+<label class="text-[14px] font-medium text-text-primary mb-2" for="invite-code">Invite code *</label>
+<input autocomplete="off" class="app-input" id="invite-code" placeholder="e.g. A7F2-9K4M" required="" type="text"/>
+</div>
+<!-- 2. Username Preference -->
+<div class="flex flex-col">
+<label class="text-[14px] font-medium text-text-primary mb-2">Username preference</label>
+<div class="w-full h-10 bg-surface-1 rounded-custom p-1 flex gap-1 items-center" role="tablist">
+<button aria-selected="false" class="flex-1 text-center py-1.5 text-sm text-text-muted font-medium rounded-custom transition-all hover:text-text-primary" role="tab" type="button">
+          Choose your own
+        </button>
+<button aria-selected="true" class="flex-1 text-center py-1.5 text-sm text-text-primary font-semibold bg-surface-0 rounded-md shadow-sm transition-all" role="tab" type="button">
+          Generate one
+        </button>
+</div>
+</div>
+<!-- 3. Theme Picker -->
+<div class="flex flex-col">
+<label class="text-[14px] font-medium text-text-primary mb-2">Choose a theme</label>
+<div class="grid grid-cols-2 gap-3">
+<!-- Ocean (Selected) -->
+<button class="h-[100px] rounded-xl flex flex-col items-center justify-center p-3 text-center transition-all bg-[#EBF8F7] border-2 border-accent-500 cursor-pointer focus:outline-none" id="theme-ocean" type="button">
+<div class="w-8 h-8 rounded-full flex items-center justify-center mb-1 text-accent-500">
+<svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewbox="0 0 24 24">
+<path d="M2 12c2.5-2.5 5.5-2.5 8 0 2.5 2.5 5.5 2.5 8 0 2.5-2.5 5.5-2.5 8 0"></path>
+<path d="M2 17c2.5-2.5 5.5-2.5 8 0 2.5 2.5 5.5 2.5 8 0 2.5-2.5 5.5-2.5 8 0"></path>
+</svg>
+</div>
+<span class="text-[14px] font-semibold text-accent-700">Ocean</span>
+</button>
+<!-- Forest (Unselected) -->
+<button class="h-[100px] rounded-xl flex flex-col items-center justify-center p-3 text-center transition-all bg-[#F2F9F4] border border-border-1 cursor-pointer focus:outline-none opacity-85 hover:opacity-100" id="theme-forest" type="button">
+<div class="w-8 h-8 rounded-full flex items-center justify-center mb-1 text-[#16A34A]">
+<svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24">
+<path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"></path>
+<path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"></path>
+</svg>
+</div>
+<span class="text-[14px] font-medium text-text-muted">Forest</span>
+</button>
+</div>
+</div>
+<!-- 4. Suggested Usernames -->
+<div class="flex flex-col">
+<div class="flex items-center justify-between mb-2">
+<span class="text-[12px] font-semibold tracking-wider text-text-muted uppercase">Suggested usernames</span>
+</div>
+<div aria-label="Suggested usernames" class="flex flex-col gap-2" role="radiogroup">
+<!-- Row 1 (Selected) -->
+<label class="h-[52px] w-full rounded-custom bg-surface-0 border-2 border-accent-500 px-4 flex items-center justify-between cursor-pointer transition-colors shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+<div class="flex items-center gap-3 min-w-0">
+<span class="w-[18px] h-[18px] rounded-full border-2 border-accent-500 flex items-center justify-center shrink-0">
+<span class="w-2.5 h-2.5 bg-accent-500 rounded-full"></span>
+</span>
+<span class="font-mono text-[14px] font-medium text-text-primary truncate">coral-dolphin-lagoon-4729</span>
+</div>
+<input checked="" class="sr-only" name="username_choice" type="radio" value="coral-dolphin-lagoon-4729"/>
+</label>
+<!-- Row 2 (Unselected) -->
+<label class="h-[52px] w-full rounded-custom bg-surface-1 border border-transparent px-4 flex items-center justify-between cursor-pointer transition-colors hover:bg-[#EFEFEF]">
+<div class="flex items-center gap-3 min-w-0">
+<span class="w-[18px] h-[18px] rounded-full border-2 border-[#D1D5DB] flex items-center justify-center shrink-0"></span>
+<span class="font-mono text-[14px] text-[#333333] truncate">tidal-otter-mist-3318</span>
+</div>
+<input class="sr-only" name="username_choice" type="radio" value="tidal-otter-mist-3318"/>
+</label>
+<!-- Row 3 (Unselected) -->
+<label class="h-[52px] w-full rounded-custom bg-surface-1 border border-transparent px-4 flex items-center justify-between cursor-pointer transition-colors hover:bg-[#EFEFEF]">
+<div class="flex items-center gap-3 min-w-0">
+<span class="w-[18px] h-[18px] rounded-full border-2 border-[#D1D5DB] flex items-center justify-center shrink-0"></span>
+<span class="font-mono text-[14px] text-[#333333] truncate">kelp-fox-drift-8042</span>
+</div>
+<input class="sr-only" name="username_choice" type="radio" value="kelp-fox-drift-8042"/>
+</label>
+<!-- Row 4 (Unselected) -->
+<label class="h-[52px] w-full rounded-custom bg-surface-1 border border-transparent px-4 flex items-center justify-between cursor-pointer transition-colors hover:bg-[#EFEFEF]">
+<div class="flex items-center gap-3 min-w-0">
+<span class="w-[18px] h-[18px] rounded-full border-2 border-[#D1D5DB] flex items-center justify-center shrink-0"></span>
+<span class="font-mono text-[14px] text-[#333333] truncate">reef-heron-sand-5591</span>
+</div>
+<input class="sr-only" name="username_choice" type="radio" value="reef-heron-sand-5591"/>
+</label>
+<!-- Row 5 (Unselected) -->
+<label class="h-[52px] w-full rounded-custom bg-surface-1 border border-transparent px-4 flex items-center justify-between cursor-pointer transition-colors hover:bg-[#EFEFEF]">
+<div class="flex items-center gap-3 min-w-0">
+<span class="w-[18px] h-[18px] rounded-full border-2 border-[#D1D5DB] flex items-center justify-center shrink-0"></span>
+<span class="font-mono text-[14px] text-[#333333] truncate">pearl-lynx-tide-2207</span>
+</div>
+<input class="sr-only" name="username_choice" type="radio" value="pearl-lynx-tide-2207"/>
+</label>
+<!-- Reroll Button -->
+<button class="w-full h-11 bg-transparent border border-border-1 rounded-custom text-text-primary text-[14px] font-medium flex items-center justify-center gap-2 mt-2 active:bg-surface-1 transition-colors focus:outline-none" id="reroll-btn" type="button">
+<svg class="w-4 h-4 text-text-muted transition-transform" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24">
+<path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"></path>
+</svg>
+<span>Reroll</span>
+</button>
+</div>
+</div>
+<!-- 5. Display Name -->
+<div class="flex flex-col">
+<label class="text-[14px] font-medium text-text-primary mb-2" for="display-name">Display name</label>
+<input class="app-input" id="display-name" placeholder="Your display name" type="text"/>
+<span class="text-[12px] text-text-muted mt-1.5 leading-normal">Defaults to your username if left blank.</span>
+</div>
+<!-- 6. Password -->
+<div class="flex flex-col">
+<label class="text-[14px] font-medium text-text-primary mb-2" for="password">Password *</label>
+<input class="app-input" id="password" placeholder="Create a password" required="" type="password"/>
+</div>
+<!-- Bottom Zone -->
+<div class="mt-4 pb-8 flex flex-col items-center w-full">
+<button class="w-full h-[52px] bg-accent-500 text-white font-semibold rounded-custom text-[16px] hover:bg-accent-700 active:bg-accent-700 transition-colors shadow-sm focus:outline-none" type="submit">
+        Create account
+      </button>
+<div class="h-4"></div>
+<p class="text-[14px] text-text-muted text-center">
+        Already have an account? 
+        <a class="text-accent-700 font-semibold hover:underline ml-1" href="#signin">Sign in</a>
+</p>
+</div>
+</form>
+</div>
+<script>
+  (function() {
+    const radioLabels = document.querySelectorAll('[role="radiogroup"] label');
+    radioLabels.forEach(label => {
+      label.addEventListener('click', function() {
+        radioLabels.forEach(l => {
+          l.className = "h-[52px] w-full rounded-custom bg-surface-1 border border-transparent px-4 flex items-center justify-between cursor-pointer transition-colors hover:bg-[#EFEFEF]";
+          const indicator = l.querySelector('span > span');
+          if (indicator) indicator.remove();
+          const circle = l.querySelector('span.rounded-full');
+          if (circle) circle.className = "w-[18px] h-[18px] rounded-full border-2 border-[#D1D5DB] flex items-center justify-center shrink-0";
+          const text = l.querySelector('.font-mono');
+          if (text) text.className = "font-mono text-[14px] text-[#333333] truncate";
+        });
+
+        this.className = "h-[52px] w-full rounded-custom bg-surface-0 border-2 border-accent-500 px-4 flex items-center justify-between cursor-pointer transition-colors shadow-[0_1px_2px_rgba(0,0,0,0.04)]";
+        const circle = this.querySelector('span.rounded-full');
+        if (circle) {
+          circle.className = "w-[18px] h-[18px] rounded-full border-2 border-accent-500 flex items-center justify-center shrink-0";
+          if (!circle.querySelector('span')) {
+            const dot = document.createElement('span');
+            dot.className = "w-2.5 h-2.5 bg-accent-500 rounded-full";
+            circle.appendChild(dot);
+          }
+        }
+        const text = this.querySelector('.font-mono');
+        if (text) text.className = "font-mono text-[14px] font-medium text-text-primary truncate";
+      });
+    });
+
+    const rerollBtn = document.getElementById('reroll-btn');
+    if (rerollBtn) {
+      rerollBtn.addEventListener('click', function() {
+        const icon = this.querySelector('svg');
+        if (icon) {
+          icon.classList.add('rotate-180');
+          setTimeout(() => icon.classList.remove('rotate-180'), 250);
+        }
+      });
+    }
+  })();
+</script></main>
+<!-- END: MainContent -->
+</body></html>

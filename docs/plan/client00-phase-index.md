@@ -86,3 +86,9 @@ All task-level amendments are in `amendments-register.md`.
   tests remain blocked until the server team deploys the bucket/tolerance contract.
 - **Resolved in the final pass:** V2-V-01, V2-V-02, V2-V-03, V2-V-09 and the `@atoll/extend`
   peer/helper gaps. Verification fixtures live in `packages/design/src/pages/verify-*.html`.
+
+## Design reference curation
+
+Google Stitch exports live in `docs/design/stitch/`. The first batch covers §4.1 auth screens and is
+indexed with status/hallucination notes in `docs/design/stitch/index.md`. Instance selection from the
+Stitch export was promoted to a real v1 requirement, §4.1.7 + Settings row, tracked as V2-209.
