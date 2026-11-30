@@ -1,21 +1,43 @@
 import { definePlugin } from 'coralite'
 
-/** Level 0, position 0 — platform identity and viewport hooks. */
+/** Level 0, position 0 — platform identity, host runtime, and responsive viewport category. */
 export default definePlugin({
   name: 'platform',
   server: {
-    context: (pluginContext) => (instanceContext) => ({
+    context: (_pluginContext) => (_instanceContext) => ({
       name: 'web',
-      isNative: false
+      runtime: 'web',
+      isNative: false,
+      category: () => 'desktop'
     })
   },
   client: {
-    context: (pluginContext) => (instanceContext) => ({
-      name: 'web',
-      isNative: false,
-      onResize: (callback, signal) => {
-        window.addEventListener('resize', callback, { signal })
+    context: (_pluginContext) => {
+      const detectRuntime = () => {
+        if (globalThis.Capacitor?.isNativePlatform?.()) return 'capacitor'
+        if (globalThis.__TAURI__ || globalThis.__TAURI_INTERNALS__) return 'tauri'
+        return 'web'
       }
-    })
+
+      const detectCategory = () => {
+        const width = typeof globalThis.innerWidth === 'number' ? globalThis.innerWidth : 1280
+        if (width < 768) return 'mobile'
+        if (width < 1024) return 'tablet'
+        return 'desktop'
+      }
+
+      return (_instanceContext) => {
+        const runtime = detectRuntime()
+        return {
+          name: runtime,
+          runtime,
+          isNative: runtime !== 'web',
+          category: detectCategory,
+          onResize: (callback, signal) => {
+            globalThis.addEventListener?.('resize', () => callback(detectCategory()), { signal })
+          }
+        }
+      }
+    }
   }
 })
