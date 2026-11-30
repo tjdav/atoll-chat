@@ -382,14 +382,16 @@ The auth gate is a **separate static page** (`index.html`). It's shown before th
 **Layout:**
 - Same centered card.
 - Title: "Create your account"
-- Segmented control at the top of the form: `Choose your own` | `Generate one`
+- Shared fields: invite code, then ALTCHA proof-of-work widget.
+- Immediately below ALTCHA and directly above the username-related fields: segmented control `Choose your own` | `Generate one`.
 - Below the segmented control, the appropriate mode's fields.
 
 **Mode: Choose your own** (default)
 
 **Fields:**
 - Invite code input (8-character format, uppercase)
-- ALTCHA proof-of-work widget (below invite code, above username)
+- ALTCHA proof-of-work widget
+- Segmented control with `Choose your own` active
 - Username input
 - Display name input
 - Password input
@@ -401,6 +403,7 @@ The auth gate is a **separate static page** (`index.html`). It's shown before th
 **Fields:**
 - Invite code
 - ALTCHA widget
+- Segmented control with `Generate one` active
 - Theme picker: two large toggle cards — **Ocean** | **Forest**. Ocean = blue-green gradient with wave motif. Forest = deep green with leaf motif.
 - 5 generated candidate rows (each is a radio button with a username like `coral-dolphin-lagoon-4729`)
 - "Reroll" secondary button

@@ -3,16 +3,16 @@
     <div class="auth-card">
       <h1 class="auth-card__title">Create your account</h1>
 
-      <div class="segmented" role="group" aria-label="Username mode">
-        <button class="segmented__item segmented__item--active" data-testid="mode-own">Choose your own</button>
-        <button class="segmented__item" data-testid="mode-generate">Generate one</button>
-      </div>
-
       <ui-text-field label="Invite code" name="invite" placeholder="ABC12345"></ui-text-field>
 
       <div class="altcha" data-state="{{ altchaState }}">
         <span class="altcha__box" data-testid="altcha">{{ altchaLabel }}</span>
         <button class="altcha__retry" hidden="{{ hideAltchaRetry }}">Retry</button>
+      </div>
+
+      <div class="segmented" role="group" aria-label="Username mode">
+        <button class="segmented__item {{ ownActive }}" data-testid="mode-own">Choose your own</button>
+        <button class="segmented__item {{ generateActive }}" data-testid="mode-generate">Generate one</button>
       </div>
 
       <div hidden="{{ hideOwnFields }}">
@@ -83,7 +83,9 @@
         'altcha-solved': 'Verified',
         'altcha-error': 'Verification failed. Try again.'
       })[state.variant] ?? "I'm not a robot",
-      hideAltchaRetry: ({ state }) => state.variant !== 'altcha-error'
+      hideAltchaRetry: ({ state }) => state.variant !== 'altcha-error',
+      ownActive: ({ state }) => state.variant === 'generate-one' ? '' : 'segmented__item--active',
+      generateActive: ({ state }) => state.variant === 'generate-one' ? 'segmented__item--active' : ''
     },
     client: ({ state, signal }) => {
       const applyVariant = () => { state.variant = location.hash.slice(1) || 'choose-own' }
