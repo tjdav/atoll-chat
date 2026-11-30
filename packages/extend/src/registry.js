@@ -61,18 +61,68 @@ export class ExtensionRegistry {
   }
 
   /**
-   * Returns the extension whose detail.route matches route.
+   * Resolves a route across detail, list, and overlay surfaces.
+   *
+   * @param {string} route
+   * @returns {{ extension: object, surface: 'detail' | 'list' | 'overlay', config: object } | undefined}
+   */
+  resolveRoute(route) {
+    for (const ext of this.#extensions.values()) {
+      if (ext.detail && ext.detail.route === route) {
+        return { extension: ext, surface: 'detail', config: ext.detail }
+      }
+      if (ext.list && ext.list.route === route) {
+        return { extension: ext, surface: 'list', config: ext.list }
+      }
+      if (Array.isArray(ext.overlays)) {
+        for (const overlay of ext.overlays) {
+          if (overlay && overlay.route === route) {
+            return { extension: ext, surface: 'overlay', config: overlay }
+          }
+        }
+      }
+    }
+    return undefined
+  }
+
+  /**
+   * Returns the extension owning route (across detail, list, and overlays).
    *
    * @param {string} route
    * @returns {object|undefined}
    */
   ownerOfRoute(route) {
-    for (const ext of this.#extensions.values()) {
-      if (ext.detail && ext.detail.route === route) {
-        return ext
+    return this.resolveRoute(route)?.extension
+  }
+
+  /**
+   * Checks whether `extensionId` legitimately owns the given custom element tag name.
+   *
+   * @param {string} extensionId
+   * @param {string} tagName
+   * @returns {boolean}
+   */
+  ownsComponent(extensionId, tagName) {
+    const ext = this.#extensions.get(extensionId)
+    if (!ext || typeof tagName !== 'string' || !tagName) return false
+    const normalizedTag = tagName.toLowerCase()
+
+    if (!ext.id.startsWith('core.')) {
+      const slug = ext.id.split('.').pop()
+      if (!normalizedTag.startsWith(`x-${slug}-`)) {
+        return false
       }
     }
-    return undefined
+
+    if (ext.detail?.component?.toLowerCase() === normalizedTag) return true
+    if (ext.list?.component?.toLowerCase() === normalizedTag) return true
+    if (Array.isArray(ext.overlays)) {
+      if (ext.overlays.some((o) => o?.component?.toLowerCase() === normalizedTag)) return true
+    }
+    if (Array.isArray(ext.slots)) {
+      if (ext.slots.some((s) => s?.component?.toLowerCase() === normalizedTag)) return true
+    }
+    return false
   }
 
   /**
