@@ -11,6 +11,6 @@
     "lint": "coralite check"
   },
   "devDependencies": {
-    "coralite": "1.5.0"
+    "coralite": "^1.6.1"
   }
 }
