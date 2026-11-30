@@ -93,3 +93,9 @@ Dual-mode Playwright suite at `packages/app/tests/e2e/`: fixture mode (`test:e2e
 registration, login, message send/sync/read-state, attachment upload/download, and call signalling —
 using real OPAQUE in the browser. Local-server mode (`start-e2e-server.sh` + `test:e2e:local`) targets
 the local Rust server with a fresh DB, ALTCHA disabled and v3.0.6 attachment settings.
+
+## Design reference curation
+
+Google Stitch exports live in `docs/design/stitch/`. The first batch covers §4.1 auth screens and is
+indexed with status/hallucination notes in `docs/design/stitch/index.md`. Instance selection from the
+Stitch export was promoted to a real v1 requirement, §4.1.7 + Settings row, tracked as V2-209.

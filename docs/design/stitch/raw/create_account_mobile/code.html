@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+
+<html class="h-full bg-white" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport"/>
+<title>Register — Choose your account mode</title>
+<!-- Tailwind CSS CDN with plugins -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            'accent-500': '#2FB6AA',
+            'accent-700': '#297370',
+            'text-primary': '#111111',
+            'text-muted': '#666666',
+            'surface-0': '#FFFFFF',
+            'surface-1': '#F5F5F5',
+            'border-1': '#E0E0E0',
+          },
+          fontFamily: {
+            sans: ['-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', 'sans-serif'],
+          },
+          borderRadius: {
+            'custom': '8px',
+          }
+        }
+      }
+    }
+  </script>
+<style data-purpose="base-styling">
+    /* Native iOS smooth scrolling and font smoothing */
+    body {
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      background-color: #FFFFFF;
+      color: #111111;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    
+    /* Strict custom form input focus and base states */
+    .app-input {
+      appearance: none !important;
+      -webkit-appearance: none !important;
+      background: #FFFFFF !important;
+      border: 1px solid #E0E0E0 !important;
+      border-radius: 8px !important;
+      height: 48px !important;
+      width: 100% !important;
+      padding: 0 16px !important;
+      font-size: 16px !important;
+      color: #111111 !important;
+      box-sizing: border-box !important;
+      outline: none;
+      display: block;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .app-input::placeholder {
+      color: #999999;
+    }
+    .app-input:focus {
+      border-color: #2FB6AA !important;
+      box-shadow: 0 0 0 2px rgba(47, 182, 170, 0.2) !important;
+      outline: none;
+    }
+  </style>
+</head>
+<body class="min-h-full bg-white text-text-primary">
+<!-- BEGIN: MainContent -->
+<main class="w-full max-w-[390px] mx-auto min-h-screen px-6 py-8 flex flex-col justify-start" data-purpose="registration-screen">
+<!-- BEGIN: TopZone -->
+<section class="flex flex-col items-center text-center" data-purpose="header-branding">
+<!-- Crab Mascot Logo -->
+<img alt="Atoll Mascot Logo" class="w-[80px] h-[80px] rounded-2xl object-cover shadow-sm select-none" src="https://lh3.googleusercontent.com/aida-public/AB6AXuA9RwXZSa-W1FNwBmTCjLo4d9c2amELp-pGE4MvyPWmXfNTRYyk4BjFzgqgtkW06rgW5-_p_AqVIeDOym4A9-3JGGipXzJ-7q7uA6aReeyS7EzDNWRSSo5CwfK_nQ2XQvmKRwVrmkR3m3OjYy2tZyNjaydX_c9A1vvI0bDEk6eWgHaPunzZK6JFVt2hnJM0j4_IA7ZBrnFPE9l44I57-mMEu-xIhkdCdCy1QMvPyys4N3gCBrNLyuG5WlqcKbvKIFPkGZg"/>
+<!-- Gap 16px to Title -->
+<div class="mt-4">
+<h1 class="text-[24px] leading-[30px] font-bold text-[#111111] text-center tracking-tight">
+      Create your account
+    </h1>
+<p class="text-[16px] leading-[22px] text-[#666666] text-center mt-1">
+      Join the island
+    </p>
+</div>
+</section>
+<!-- END: TopZone -->
+<!-- BEGIN: RegistrationForm -->
+<form class="mt-6 flex flex-col gap-4" data-purpose="registration-form" onsubmit="event.preventDefault();">
+<!-- Field 1: Invite code -->
+<div class="flex flex-col">
+<label class="block text-[14px] font-medium text-[#111111] mb-2" for="invite-code">
+      Invite code *
+    </label>
+<input autocomplete="off" class="app-input" id="invite-code" name="invite_code" placeholder="e.g. A7F2-9K4M" spellcheck="false" type="text"/>
+</div>
+<!-- Field 2: Username preference -->
+<div class="flex flex-col" data-purpose="username-mode-selector">
+<label class="block text-[14px] font-medium text-[#111111] mb-2">
+      Username preference
+    </label>
+<!-- Segmented Control -->
+<div class="h-10 w-full bg-[#F5F5F5] rounded-[8px] p-1 flex gap-1" role="tablist">
+<!-- Active Segment -->
+<button aria-selected="true" class="flex-1 h-full rounded-[6px] bg-[#FFFFFF] text-[#111111] font-medium text-[14px] flex items-center justify-center shadow-[0_1px_2px_rgba(0,0,0,0.08)] border-none transition-all duration-150" role="tab" type="button">
+        Choose your own
+      </button>
+<!-- Inactive Segment -->
+<button aria-selected="false" class="flex-1 h-full rounded-[6px] bg-transparent text-[#666666] font-normal text-[14px] flex items-center justify-center hover:text-[#111111] border-none transition-colors duration-150" role="tab" type="button">
+        Generate one
+      </button>
+</div>
+</div>
+<!-- Field 3: Username -->
+<div class="flex flex-col">
+<label class="block text-[14px] font-medium text-[#111111] mb-2" for="username">
+      Username *
+    </label>
+<input autocapitalize="none" autocomplete="username" class="app-input" id="username" name="username" placeholder="Choose a username" type="text"/>
+</div>
+<!-- Field 4: Display name -->
+<div class="flex flex-col">
+<label class="block text-[14px] font-medium text-[#111111] mb-2" for="display-name">
+      Display name
+    </label>
+<input class="app-input" id="display-name" name="display_name" placeholder="Your display name" type="text"/>
+<span class="block text-[12px] text-[#666666] mt-1.5">Defaults to your username if left blank.</span>
+</div>
+<!-- Field 5: Password -->
+<div class="flex flex-col">
+<label class="block text-[14px] font-medium text-[#111111] mb-2" for="password">
+      Password *
+    </label>
+<input autocomplete="new-password" class="app-input" id="password" name="password" placeholder="Create a password" type="password"/>
+</div>
+</form>
+<!-- END: RegistrationForm -->
+<!-- BEGIN: BottomZone -->
+<div class="mt-6 flex flex-col items-center w-full" data-purpose="actions-and-footer">
+<!-- Primary Action Button -->
+<button class="w-full h-[52px] bg-[#2FB6AA] hover:bg-[#297370] active:scale-[0.99] text-[#FFFFFF] font-semibold text-[16px] rounded-[8px] border-none shadow-sm transition-all duration-150 flex items-center justify-center cursor-pointer" type="button">
+    Create account
+  </button>
+<!-- Footer navigation -->
+<p class="mt-4 text-[14px] text-[#666666] text-center">
+    Already have an account? 
+    <a class="text-[#297370] font-semibold cursor-pointer hover:underline ml-1 no-underline" href="#signin">
+      Sign in
+    </a>
+</p>
+</div>
+<!-- END: BottomZone -->
+</main>
+<!-- END: MainContent -->
+</body></html>

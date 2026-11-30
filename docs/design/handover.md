@@ -382,14 +382,16 @@ The auth gate is a **separate static page** (`index.html`). It's shown before th
 **Layout:**
 - Same centered card.
 - Title: "Create your account"
-- Segmented control at the top of the form: `Choose your own` | `Generate one`
+- Shared fields: invite code, then ALTCHA proof-of-work widget.
+- Immediately below ALTCHA and directly above the username-related fields: segmented control `Choose your own` | `Generate one`.
 - Below the segmented control, the appropriate mode's fields.
 
 **Mode: Choose your own** (default)
 
 **Fields:**
 - Invite code input (8-character format, uppercase)
-- ALTCHA proof-of-work widget (below invite code, above username)
+- ALTCHA proof-of-work widget
+- Segmented control with `Choose your own` active
 - Username input
 - Display name input
 - Password input
@@ -401,6 +403,7 @@ The auth gate is a **separate static page** (`index.html`). It's shown before th
 **Fields:**
 - Invite code
 - ALTCHA widget
+- Segmented control with `Generate one` active
 - Theme picker: two large toggle cards — **Ocean** | **Forest**. Ocean = blue-green gradient with wave motif. Forest = deep green with leaf motif.
 - 5 generated candidate rows (each is a radio button with a username like `coral-dolphin-lagoon-4729`)
 - "Reroll" secondary button
@@ -527,6 +530,38 @@ The auth gate is a **separate static page** (`index.html`). It's shown before th
 | Account disabled | `Account disabled` | `This account has been disabled by an administrator.` | (none — no action) |
 | Account deleted | `Account deleted` | `This account no longer exists.` | `Start over` (returns to login) |
 | Network unreachable | (inline on form) | — | — |
+
+#### 4.1.7 Server / instance selection
+
+**Purpose:** choose which Atoll island instance the client connects to before signing in, and change it later from Settings. This is a v1 requirement (V2-209), not a Stitch hallucination.
+
+**Layout (all breakpoints):**
+- Entry screen: a small "Server / instance" affordance on the login card, opening a modal sheet.
+- Modal: current instance card (host, status), server address/domain field with validation, saved & popular instances list, connect action, and reset-to-default action.
+- Settings: a "Server / instance" row under Account/Chats that reopens the same modal.
+
+**States:**
+
+| State | Visual |
+|---|---|
+| Unconfigured | Default instance (`atoll.chat`) preselected; connect action enabled |
+| Current instance | Active card with instance host and online/offline badge |
+| Invalid address | Inline error below the domain field; connect disabled |
+| Connecting | Connect button shows spinner |
+| Switching | Confirmation that local data belongs to the previous instance |
+| Offline | Instance reachable state shown as offline; connect still allowed |
+
+**Copy (exact):**
+- Title: `Change chat location`
+- Field label: `Server address or Domain`
+- Connect: `Connect & Continue`
+- Reset: `Reset to Default`
+- Switching warning: `Changing instance switches to a different local database.`
+
+**Notes:**
+- Reference export: [`stitch/mobile/4.1.7-instance-selection.png`](stitch/mobile/4.1.7-instance-selection.png).
+- "SERVER SETUP", scan-QR and enterprise hub names in the export are illustrative only.
+- Web clients show the entry affordance at the bottom of the login card; native clients may promote it to a top-level setup step.
 
 ---
 
@@ -1608,6 +1643,7 @@ Persistent voice rooms (or future extension-owned session types).
 | Passkeys `[DEFERRED]` | key | — | — |
 | Blocked users | user-x | — | Opens blocked users modal |
 | Emergency wipe | trash | — | Opens emergency wipe modal |
+| Server / instance | server | Current instance host | Opens §4.1.7 instance selection (V2-209) |
 
 **Section header:** "Account" (sticky).
 

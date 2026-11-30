@@ -44,6 +44,8 @@ export default defineConfig({
     : process.env.CORALITE_MODE === 'development' ? 'development' : 'production',
   server: { port: 3001 },
   preserveTestId: true,
+  compilerOptimizations: 'all',
+  incremental: true,
   assets: [
     { src: '../ui/styles/tokens.css', dest: 'assets/css/tokens.css' },
     { src: '../ui/styles/base.css', dest: 'assets/css/base.css' }

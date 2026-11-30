@@ -1,0 +1,94 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Login — Atoll Chat</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --accent-500: #2FB6AA;
+      --surface-0: #FFFFFF;
+      --text-primary: #111111;
+      --text-muted: #666666;
+      --border-1: #E0E0E0;
+    }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--surface-0);
+      color: var(--text-primary);
+      margin: 0;
+      padding: 0;
+      -webkit-font-smoothing: antialiased;
+    }
+  </style>
+</head>
+<body class="bg-white min-h-screen flex flex-col justify-between selection:bg-[#2FB6AA]/20">
+  <!-- Container with 390px mobile viewport constraint and 24px horizontal padding -->
+  <div class="w-full max-w-[390px] mx-auto min-h-screen px-6 pt-12 pb-6 flex flex-col justify-between box-border">
+
+    <!-- Top Zone (Centered vertically in top third / header) -->
+    <header class="flex flex-col items-center text-center mt-4">
+      <!-- Brand Logo (Crab image, approx 120x120) -->
+      <div class="w-[120px] h-[120px] mb-6 flex items-center justify-center">
+        <img src="https://lh3.googleusercontent.com/aida-public/AB6AXuDFC8hVnr_mqVDwB8RHIUYsjU3f1WOm8eEYHix4ulNXuWJzjDv6cUBk3sika-H_fGykCC-01FnaZsIRRwSvGk7RkDY-RM3H7x0kh6YqvWmCx7jjxzWGNOQ3A9yXz1w_oA3Tactu0xWAqAw_vyAitZ59IpBzRlQCRF_Itg_88dgVMqUUlUcLHMzc3-hHMkgNpV9QIX59j3btsTOf9EoSIDb-SiBg-yx3O_Ei-p71Mn-Zvd_hj8ivLRD2Qp6HhnjzGPBIGUo" alt="Atoll Chat Logo" class="w-[120px] h-[120px] object-contain rounded-3xl">
+      </div>
+
+      <!-- Title & Subtitle -->
+      <h1 class="text-[24px] font-bold text-[#111111] leading-tight mb-2 tracking-tight">
+        Welcome to Atoll Chat
+      </h1>
+      <p class="text-[16px] font-normal text-[#666666] leading-snug">
+        Sign in to continue
+      </p>
+    </header>
+
+    <!-- Middle Zone (Form fields) -->
+    <main class="w-full my-auto py-6">
+      <form onsubmit="event.preventDefault();" class="w-full flex flex-col">
+        <!-- Username Field (Focused State) -->
+        <div class="w-full flex flex-col mb-4">
+          <label for="username" class="text-[14px] font-medium text-[#111111] mb-2 leading-none">
+            Username
+          </label>
+          <div class="relative w-full">
+            <input id="username" type="text" value="alex.morgan" placeholder="Enter your username" class="w-full h-[48px] px-3.5 bg-white text-[#111111] text-[16px] rounded-[8px] outline-none border-2 border-[#2FB6AA] transition-colors" autofocus="">
+          </div>
+        </div>
+
+        <!-- Password Field (Default State) -->
+        <div class="w-full flex flex-col">
+          <label for="password" class="text-[14px] font-medium text-[#111111] mb-2 leading-none">
+            Password
+          </label>
+          <div class="relative w-full">
+            <input id="password" type="password" placeholder="••••••••••••" class="w-full h-[48px] px-3.5 bg-white text-[#111111] text-[16px] rounded-[8px] outline-none border border-[#E0E0E0] focus:border-2 focus:border-[#2FB6AA] transition-colors">
+          </div>
+        </div>
+      </form>
+    </main>
+
+    <!-- Bottom Zone (Pinned to the bottom above safe area) -->
+    <footer class="w-full flex flex-col items-center">
+      <!-- Primary Sign in button -->
+      <button type="button" class="w-full h-[52px] bg-[#2FB6AA] hover:bg-[#28a398] active:bg-[#239288] text-white text-[16px] font-semibold rounded-[8px] transition-colors duration-150 flex items-center justify-center mb-3 shadow-none">
+        Sign in
+      </button>
+
+      <!-- Secondary Create an account button -->
+      <button type="button" class="w-full h-[52px] bg-white hover:bg-neutral-50 active:bg-neutral-100 text-[#111111] text-[16px] font-semibold rounded-[8px] border border-[#E0E0E0] transition-colors duration-150 flex items-center justify-center mb-4">
+        Create an account
+      </button>
+
+      <!-- Lost access link -->
+      <a href="#" class="text-[14px] text-[#666666] hover:text-[#111111] font-normal transition-colors text-center mb-6">
+        Lost access? Use a recovery code
+      </a>
+
+      <!-- Instance Indicator -->
+      <div class="text-[12px] text-[#666666] text-center tracking-normal flex items-center justify-center gap-1.5 flex-wrap"><span class="opacity-60 select-all">mychatinstance.atoll.chat</span><span class="opacity-40">•</span><a href="#" class="text-[#2FB6AA] hover:underline font-medium transition-colors">Change chat location</a></div>
+    </footer>
+
+  </div>
+
+
+
+</body></html>
