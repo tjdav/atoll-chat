@@ -8,6 +8,8 @@ export default defineConfig({
   pages: './src/pages',
   public: './public',
   mode: 'testing',
+  compilerOptimizations: 'all',
+  incremental: true,
   assets: [
     { src: '../ui/styles/tokens.css', dest: 'assets/css/tokens.css' },
     { src: '../ui/styles/base.css', dest: 'assets/css/base.css' }
