@@ -13,15 +13,19 @@ export function normalizeExtension(ext) {
   const normalized = {
     ...ext,
     permissions: ext.permissions ? [...ext.permissions] : [],
+    domains: ext.domains ? [...ext.domains] : [],
     rail: ext.rail ? normalizeRail(ext.rail) : null,
     list: ext.list ? normalizeList(ext.list) : null,
     detail: normalizeDetail(ext.detail),
+    overlays: ext.overlays ? ext.overlays.map(normalizeOverlay) : [],
     slots: ext.slots ? [...ext.slots] : [],
     emits: ext.emits ? [...ext.emits] : [],
     publicEvents: ext.publicEvents ? [...ext.publicEvents] : [],
     listens: ext.listens ? [...ext.listens] : [],
+    triggers: ext.triggers ? [...ext.triggers] : [],
+    commands: ext.commands ? ext.commands.map(normalizeCommand) : [],
+    settings: ext.settings ? ext.settings.map(normalizeSetting) : [],
     sessions: ext.sessions ? [...ext.sessions] : [],
-    preferences: ext.preferences ? [...ext.preferences] : [],
     locales: ext.locales ?? null,
     assets: ext.assets ? [...ext.assets] : [],
     onRegister: typeof ext.onRegister === 'function' ? ext.onRegister : null,
@@ -82,5 +86,46 @@ function normalizeDetail(detail) {
     empty: detail.empty ?? null,
     loading: detail.loading ?? null,
     error: detail.error ?? null
+  }
+}
+
+function normalizeOverlay(overlay) {
+  if (!overlay || typeof overlay !== 'object') {
+    return overlay
+  }
+  return {
+    ...overlay,
+    surfaces: overlay.surfaces ? [...overlay.surfaces] : ['overlay'],
+    defaultSurface: overlay.defaultSurface ?? 'overlay',
+    back: overlay.back ?? 'auto',
+    actions: overlay.actions ? [...overlay.actions] : [],
+    slots: overlay.slots ? { ...overlay.slots } : {},
+    scope: overlay.scope ? { ...overlay.scope } : {},
+    empty: overlay.empty ?? null,
+    loading: overlay.loading ?? null,
+    error: overlay.error ?? null
+  }
+}
+
+function normalizeCommand(cmd) {
+  if (!cmd || typeof cmd !== 'object') {
+    return cmd
+  }
+  return {
+    ...cmd,
+    description: cmd.description ?? '',
+    args: Array.isArray(cmd.args) ? cmd.args.map((a) => ({ required: false, ...a })) : []
+  }
+}
+
+function normalizeSetting(setting) {
+  if (!setting || typeof setting !== 'object') {
+    return setting
+  }
+  return {
+    ...setting,
+    scope: setting.scope ?? 'user',
+    hidden: Boolean(setting.hidden),
+    required: Boolean(setting.required)
   }
 }

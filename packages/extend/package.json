@@ -6,9 +6,16 @@
   "engines": {
     "node": ">=24.0.0"
   },
+  "bin": {
+    "atoll-extend": "./src/cli.js"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  },
   "exports": {
     ".": "./src/index.js",
-    "./plugin": "./src/plugin.js"
+    "./plugin": "./src/plugin.js",
+    "./cli": "./src/cli.js"
   },
   "peerDependencies": {
     "coralite": "^1.6.1"

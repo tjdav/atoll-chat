@@ -1,16 +1,26 @@
 import {
   API_VERSION_PATTERN,
+  COMMAND_ARG_TYPES,
+  COMMAND_NAME_PATTERN,
   COMPONENT_TAG_PATTERN,
+  CORE_COMMANDS,
+  DOMAIN_PATTERN,
   EVENT_NAME_PATTERN,
+  EXTENSION_API_VERSION,
+  HOST_API_PATTERN,
   ID_PATTERN,
   PERMISSIONS,
   PREFERENCE_KEY_PATTERN,
+  RESERVED_KEY_LEADING_CHAR,
   RESERVED_PREFERENCE_KEYS,
   RESERVED_PREFERENCE_PREFIXES,
   RESERVED_ROUTES,
   RESERVED_SLOTS,
   ROUTE_PATTERN,
-  SCHEMA_TYPE_PATTERN
+  SCHEMA_TYPE_PATTERN,
+  SETTING_SCOPES,
+  SETTING_TYPES,
+  SLOT_TARGET_PATTERN
 } from './constants.js'
 
 const FIRST_PARTY_ALLOWLIST = new Set([
@@ -30,8 +40,6 @@ const FIRST_PARTY_ALLOWLIST = new Set([
   'core.files',
   'core.notifications'
 ])
-const ALLOWED_PREFERENCE_TYPES = new Set(['string', 'number', 'boolean', 'object', 'array'])
-const SLOT_TARGET_PATTERN = /^[a-z][a-z0-9-]*\.[a-z][a-zA-Z0-9]*$/
 
 /**
  * Validates the detailed shape of an extension definition object.
@@ -58,6 +66,11 @@ export function validateExtensionShape(ext) {
 
   const extCtx = `extension '${ext.id}'`
 
+  // Reject deprecated v1 preferences field
+  if (ext.preferences !== undefined) {
+    throw new Error(`${extCtx}.preferences: 'preferences' is deprecated. Declare synced keys in 'settings' (use hidden: true for non-UI keys).`)
+  }
+
   // apiVersion
   if (typeof ext.apiVersion !== 'string' || !ext.apiVersion) {
     throw new Error(`${extCtx}: apiVersion must be a non-empty string. Declare a valid semver version string like '1.0.0'.`)
@@ -68,8 +81,12 @@ export function validateExtensionShape(ext) {
 
   // hostApi
   if (typeof ext.hostApi !== 'string' || !ext.hostApi) {
-    throw new Error(`${extCtx}: hostApi must be a non-empty string. Specify the minimum host API version supported.`)
+    throw new Error(`${extCtx}: hostApi must be a non-empty string. Specify the minimum host API version supported (e.g. '^1.0').`)
   }
+  if (!HOST_API_PATTERN.test(ext.hostApi)) {
+    throw new Error(`${extCtx}: hostApi '${ext.hostApi}' is not a valid version range. Use a range like '^1.0' or '1.0.0'.`)
+  }
+  validateHostApiCompatibility(extCtx, ext.hostApi)
 
   // label required if rail is present
   if (ext.rail !== null && ext.rail !== undefined) {
@@ -82,46 +99,14 @@ export function validateExtensionShape(ext) {
   if (!ext.detail || typeof ext.detail !== 'object' || Array.isArray(ext.detail)) {
     throw new Error(`${extCtx}: detail must be a plain object. Provide a detail view configuration object.`)
   }
-  if (typeof ext.detail.route !== 'string' || !ext.detail.route) {
-    throw new Error(`${extCtx}.detail.route: detail.route must be a non-empty string. Provide a valid kebab-case route name.`)
-  }
-  if (!ROUTE_PATTERN.test(ext.detail.route)) {
-    throw new Error(`${extCtx}.detail.route: detail.route must match ^[a-z][a-z0-9-]*$. Use lowercase kebab-case string.`)
-  }
-  if (RESERVED_ROUTES.includes(ext.detail.route)) {
-    throw new Error(`${extCtx}.detail.route: detail.route '${ext.detail.route}' is reserved. Reserved routes: ${RESERVED_ROUTES.join(', ')}. Use a custom route name.`)
-  }
-  if (typeof ext.detail.component !== 'string' || !ext.detail.component) {
-    throw new Error(`${extCtx}.detail.component: detail.component must be a non-empty string. Provide a custom element tag name.`)
-  }
-  validateComponentTag(ext, `${extCtx}.detail.component`, ext.detail.component)
-
-  if (typeof ext.detail.title !== 'string' && typeof ext.detail.title !== 'function') {
-    throw new Error(`${extCtx}.detail.title: detail.title must be a non-empty string or function. Provide a title string or getter.`)
-  }
+  validateSurfaceConfig(ext, `${extCtx}.detail`, ext.detail)
 
   // list (optional)
   if (ext.list !== null && ext.list !== undefined) {
     if (typeof ext.list !== 'object' || Array.isArray(ext.list)) {
       throw new Error(`${extCtx}.list: list must be a plain object. Provide a list view configuration object.`)
     }
-    if (typeof ext.list.route !== 'string' || !ext.list.route) {
-      throw new Error(`${extCtx}.list.route: list.route must be a non-empty string. Provide a valid kebab-case route name.`)
-    }
-    if (!ROUTE_PATTERN.test(ext.list.route)) {
-      throw new Error(`${extCtx}.list.route: list.route must match ^[a-z][a-z0-9-]*$. Use lowercase kebab-case string.`)
-    }
-    if (RESERVED_ROUTES.includes(ext.list.route)) {
-      throw new Error(`${extCtx}.list.route: list.route '${ext.list.route}' is reserved. Reserved routes: ${RESERVED_ROUTES.join(', ')}. Use a custom route name.`)
-    }
-    if (typeof ext.list.component !== 'string' || !ext.list.component) {
-      throw new Error(`${extCtx}.list.component: list.component must be a non-empty string. Provide a custom element tag name.`)
-    }
-    validateComponentTag(ext, `${extCtx}.list.component`, ext.list.component)
-
-    if (typeof ext.list.title !== 'string' && typeof ext.list.title !== 'function') {
-      throw new Error(`${extCtx}.list.title: list.title must be a non-empty string or function. Provide a title string or getter.`)
-    }
+    validateSurfaceConfig(ext, `${extCtx}.list`, ext.list)
   }
 
   // rail (optional)
@@ -135,17 +120,24 @@ export function validateExtensionShape(ext) {
     if (typeof ext.rail.order !== 'number' || !Number.isFinite(ext.rail.order)) {
       throw new Error(`${extCtx}.rail.order: rail.order must be a finite number. Specify a numeric order index.`)
     }
+    if (ext.rail.visible !== undefined && ext.rail.visible !== null && typeof ext.rail.visible !== 'function') {
+      throw new Error(`${extCtx}.rail.visible: rail.visible must be a function.`)
+    }
   }
 
   // Ensure array container checks
   const arrayFields = [
     'permissions',
+    'domains',
+    'overlays',
     'slots',
     'emits',
     'publicEvents',
     'listens',
+    'triggers',
+    'commands',
+    'settings',
     'sessions',
-    'preferences',
     'assets'
   ]
   for (const field of arrayFields) {
@@ -164,7 +156,33 @@ export function validateExtensionShape(ext) {
     })
   }
 
-  // 2. Slots
+  // 2. Domains
+  if (Array.isArray(ext.domains)) {
+    ext.domains.forEach((domain, idx) => {
+      const dCtx = `${extCtx}.domains[${idx}]`
+      if (typeof domain !== 'string' || !DOMAIN_PATTERN.test(domain)) {
+        throw new Error(`${dCtx}: invalid domain '${domain}'. Provide a valid hostname such as 'api.example.com' or '*.example.com'.`)
+      }
+    })
+  }
+
+  // 3. Overlays
+  if (Array.isArray(ext.overlays)) {
+    const overlayRoutes = new Set()
+    ext.overlays.forEach((overlay, idx) => {
+      const oCtx = `${extCtx}.overlays[${idx}]`
+      if (!overlay || typeof overlay !== 'object' || Array.isArray(overlay)) {
+        throw new Error(`${oCtx}: overlay must be a plain object. Provide an overlay configuration object.`)
+      }
+      validateSurfaceConfig(ext, oCtx, overlay)
+      if (overlayRoutes.has(overlay.route)) {
+        throw new Error(`${oCtx}.route: duplicate overlay route '${overlay.route}' within '${ext.id}'.`)
+      }
+      overlayRoutes.add(overlay.route)
+    })
+  }
+
+  // 4. Slots
   if (Array.isArray(ext.slots)) {
     ext.slots.forEach((item, idx) => {
       const sCtx = `${extCtx}.slots[${idx}]`
@@ -191,8 +209,8 @@ export function validateExtensionShape(ext) {
     })
   }
 
-  // 3. Emits / PublicEvents
-  const validateEventDecl = (eventList, fieldName) => {
+  // 5. Emits / PublicEvents
+  const validateEventDecl = (eventList, fieldName, allowHandler) => {
     if (!Array.isArray(eventList)) return
     eventList.forEach((item, idx) => {
       const eCtx = `${extCtx}.${fieldName}[${idx}]`
@@ -212,12 +230,15 @@ export function validateExtensionShape(ext) {
           }
         }
       }
+      if (allowHandler && item.handler !== undefined && item.handler !== null && typeof item.handler !== 'function') {
+        throw new Error(`${eCtx}.handler: publicEvent handler must be a function.`)
+      }
     })
   }
-  validateEventDecl(ext.emits, 'emits')
-  validateEventDecl(ext.publicEvents, 'publicEvents')
+  validateEventDecl(ext.emits, 'emits', false)
+  validateEventDecl(ext.publicEvents, 'publicEvents', true)
 
-  // 4. Listens
+  // 6. Listens
   if (Array.isArray(ext.listens)) {
     ext.listens.forEach((item, idx) => {
       const lCtx = `${extCtx}.listens[${idx}]`
@@ -233,7 +254,127 @@ export function validateExtensionShape(ext) {
     })
   }
 
-  // 5. Sessions
+  // 7. Triggers
+  if (Array.isArray(ext.triggers)) {
+    const triggerIds = new Set()
+    ext.triggers.forEach((item, idx) => {
+      const tCtx = `${extCtx}.triggers[${idx}]`
+      if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        throw new Error(`${tCtx}: trigger must be a plain object.`)
+      }
+      if (typeof item.id !== 'string' || !item.id) {
+        throw new Error(`${tCtx}.id: trigger id must be a non-empty string.`)
+      }
+      if (triggerIds.has(item.id)) {
+        throw new Error(`${tCtx}.id: duplicate trigger id '${item.id}' in '${ext.id}'.`)
+      }
+      triggerIds.add(item.id)
+      if (typeof item.event !== 'string' || !EVENT_NAME_PATTERN.test(item.event)) {
+        throw new Error(`${tCtx}.event: invalid event name '${item.event}'. Expected format <namespace>:<event-name>.`)
+      }
+      if (item.filter !== undefined && item.filter !== null && typeof item.filter !== 'function') {
+        throw new Error(`${tCtx}.filter: trigger filter must be a function.`)
+      }
+      if (item.handler !== undefined && item.handler !== null && typeof item.handler !== 'function') {
+        throw new Error(`${tCtx}.handler: trigger handler must be a function.`)
+      }
+    })
+  }
+
+  // 8. Commands
+  if (Array.isArray(ext.commands)) {
+    const cmdNames = new Set()
+    ext.commands.forEach((item, idx) => {
+      const cCtx = `${extCtx}.commands[${idx}]`
+      if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        throw new Error(`${cCtx}: command must be a plain object.`)
+      }
+      if (typeof item.name !== 'string' || !COMMAND_NAME_PATTERN.test(item.name)) {
+        throw new Error(`${cCtx}.name: command name '${item.name}' must match ^[a-z][a-z0-9-]*$.`)
+      }
+      if (CORE_COMMANDS.includes(item.name)) {
+        throw new Error(`${cCtx}.name: command '${item.name}' collides with a core command. Choose a different name.`)
+      }
+      if (cmdNames.has(item.name)) {
+        throw new Error(`${cCtx}.name: duplicate command name '${item.name}' in '${ext.id}'.`)
+      }
+      cmdNames.add(item.name)
+      if (typeof item.handler !== 'function') {
+        throw new Error(`${cCtx}.handler: command handler must be a function.`)
+      }
+      if (item.description !== undefined && typeof item.description !== 'string') {
+        throw new Error(`${cCtx}.description: command description must be a string.`)
+      }
+      if (item.args !== undefined) {
+        if (!Array.isArray(item.args)) {
+          throw new Error(`${cCtx}.args: command args must be an array.`)
+        }
+        item.args.forEach((arg, aIdx) => {
+          const aCtx = `${cCtx}.args[${aIdx}]`
+          if (!arg || typeof arg !== 'object' || Array.isArray(arg)) {
+            throw new Error(`${aCtx}: arg must be a plain object.`)
+          }
+          if (typeof arg.type !== 'string' || !COMMAND_ARG_TYPES.includes(arg.type)) {
+            throw new Error(`${aCtx}.type: invalid arg type '${arg.type}'. Allowed: ${COMMAND_ARG_TYPES.join(', ')}.`)
+          }
+          if (arg.type === 'select' && (!Array.isArray(arg.options) || arg.options.length === 0)) {
+            throw new Error(`${aCtx}.options: select arg must declare a non-empty options array.`)
+          }
+        })
+      }
+    })
+  }
+
+  // 9. Settings (unified v2 12-field declarative schema)
+  if (Array.isArray(ext.settings)) {
+    const settingKeys = new Set()
+    ext.settings.forEach((item, idx) => {
+      const sCtx = `${extCtx}.settings[${idx}]`
+      if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        throw new Error(`${sCtx}: setting definition must be a plain object.`)
+      }
+      if (typeof item.key !== 'string' || !item.key) {
+        throw new Error(`${sCtx}.key: setting key must be a non-empty string.`)
+      }
+      if (item.key.startsWith(RESERVED_KEY_LEADING_CHAR)) {
+        throw new Error(`${sCtx}.key: setting key '${item.key}' cannot start with '${RESERVED_KEY_LEADING_CHAR}'.`)
+      }
+      if (RESERVED_PREFERENCE_KEYS.includes(item.key)) {
+        throw new Error(`${sCtx}.key: setting key '${item.key}' is reserved.`)
+      }
+      for (const pfx of RESERVED_PREFERENCE_PREFIXES) {
+        if (item.key.startsWith(pfx)) {
+          throw new Error(`${sCtx}.key: setting key '${item.key}' uses reserved prefix '${pfx}'.`)
+        }
+      }
+      if (!PREFERENCE_KEY_PATTERN.test(item.key)) {
+        throw new Error(`${sCtx}.key: setting key '${item.key}' must be camelCase matching ^[a-z][a-zA-Z0-9]*$.`)
+      }
+      if (settingKeys.has(item.key)) {
+        throw new Error(`${sCtx}.key: duplicate setting key '${item.key}' in '${ext.id}'.`)
+      }
+      settingKeys.add(item.key)
+
+      if (typeof item.type !== 'string' || !SETTING_TYPES.includes(item.type)) {
+        throw new Error(`${sCtx}.type: setting type '${item.type}' is invalid. Allowed: ${SETTING_TYPES.join(', ')}.`)
+      }
+      const scope = item.scope ?? 'user'
+      if (!SETTING_SCOPES.includes(scope)) {
+        throw new Error(`${sCtx}.scope: invalid setting scope '${scope}'. Allowed: ${SETTING_SCOPES.join(', ')}.`)
+      }
+      if (item.type === 'file' && scope !== 'room') {
+        throw new Error(`${sCtx}.scope: setting type 'file' must declare scope: 'room'.`)
+      }
+      if ((item.type === 'select' || item.type === 'multiselect') && (!Array.isArray(item.options) || item.options.length === 0)) {
+        throw new Error(`${sCtx}.options: setting type '${item.type}' must declare a non-empty options array.`)
+      }
+      if (!item.hidden && (typeof item.label !== 'string' || !item.label)) {
+        throw new Error(`${sCtx}.label: visible setting must declare a non-empty label string.`)
+      }
+    })
+  }
+
+  // 10. Sessions
   if (Array.isArray(ext.sessions)) {
     ext.sessions.forEach((item, idx) => {
       const sessCtx = `${extCtx}.sessions[${idx}]`
@@ -280,37 +421,7 @@ export function validateExtensionShape(ext) {
     })
   }
 
-  // 6. Preferences
-  if (Array.isArray(ext.preferences)) {
-    ext.preferences.forEach((item, idx) => {
-      const prefCtx = `${extCtx}.preferences[${idx}]`
-      if (!item || typeof item !== 'object' || Array.isArray(item)) {
-        throw new Error(`${prefCtx}: preference definition must be a plain object.`)
-      }
-      if (typeof item.key !== 'string') {
-        throw new Error(`${prefCtx}.key: preference key must be a string.`)
-      }
-      if (RESERVED_PREFERENCE_KEYS.includes(item.key)) {
-        throw new Error(`${prefCtx}.key: preference key '${item.key}' is reserved. Reserved keys: ${RESERVED_PREFERENCE_KEYS.join(', ')}.`)
-      }
-      for (const pfx of RESERVED_PREFERENCE_PREFIXES) {
-        if (item.key.startsWith(pfx)) {
-          throw new Error(`${prefCtx}.key: preference key '${item.key}' uses reserved prefix '${pfx}'.`)
-        }
-      }
-      if (!PREFERENCE_KEY_PATTERN.test(item.key)) {
-        throw new Error(`${prefCtx}.key: preference key '${item.key}' must match ^[a-z][a-zA-Z0-9]*$.`)
-      }
-      if (typeof item.type !== 'string' || !ALLOWED_PREFERENCE_TYPES.has(item.type)) {
-        throw new Error(`${prefCtx}.type: preference type '${item.type}' is invalid. Allowed: ${Array.from(ALLOWED_PREFERENCE_TYPES).join(', ')}.`)
-      }
-      if (item.label !== undefined && item.label !== null && (typeof item.label !== 'string' || !item.label)) {
-        throw new Error(`${prefCtx}.label: preference label must be a non-empty string or undefined.`)
-      }
-    })
-  }
-
-  // 7. Assets
+  // 11. Assets
   if (Array.isArray(ext.assets)) {
     ext.assets.forEach((item, idx) => {
       const aCtx = `${extCtx}.assets[${idx}]`
@@ -326,7 +437,7 @@ export function validateExtensionShape(ext) {
     })
   }
 
-  // 8. Locales
+  // 12. Locales
   if (ext.locales !== undefined && ext.locales !== null) {
     if (typeof ext.locales !== 'object' || Array.isArray(ext.locales)) {
       throw new Error(`${extCtx}.locales: locales must be a plain object.`)
@@ -350,6 +461,35 @@ export function validateExtensionShape(ext) {
     if (ext[field] !== null && ext[field] !== undefined && typeof ext[field] !== 'function') {
       throw new Error(`${extCtx}.${field}: lifecycle hook must be a function or null.`)
     }
+  }
+}
+
+function validateSurfaceConfig(ext, contextPath, surface) {
+  if (typeof surface.route !== 'string' || !surface.route) {
+    throw new Error(`${contextPath}.route: route must be a non-empty string. Provide a valid kebab-case route name.`)
+  }
+  if (!ROUTE_PATTERN.test(surface.route)) {
+    throw new Error(`${contextPath}.route: route '${surface.route}' must match ^[a-z][a-z0-9-]*$. Use lowercase kebab-case string.`)
+  }
+  if (RESERVED_ROUTES.includes(surface.route)) {
+    throw new Error(`${contextPath}.route: route '${surface.route}' is reserved. Reserved routes: ${RESERVED_ROUTES.join(', ')}. Use a custom route name.`)
+  }
+  if (typeof surface.component !== 'string' || !surface.component) {
+    throw new Error(`${contextPath}.component: component must be a non-empty string. Provide a custom element tag name.`)
+  }
+  validateComponentTag(ext, `${contextPath}.component`, surface.component)
+
+  if (typeof surface.title !== 'string' && typeof surface.title !== 'function') {
+    throw new Error(`${contextPath}.title: title must be a non-empty string or function. Provide a title string or getter.`)
+  }
+}
+
+function validateHostApiCompatibility(extCtx, hostApi) {
+  const sdkMajor = Number(EXTENSION_API_VERSION.split('.')[0])
+  const cleaned = hostApi.replace(/^(\^|~|>=)/, '')
+  const reqMajor = Number(cleaned.split('.')[0])
+  if (hostApi.startsWith('>=') ? sdkMajor < reqMajor : sdkMajor !== reqMajor) {
+    throw new Error(`${extCtx}: hostApi '${hostApi}' is incompatible with SDK host API '${EXTENSION_API_VERSION}'. Target '^${sdkMajor}.0'.`)
   }
 }
 

@@ -1,12 +1,25 @@
 import {
+  CORE_COMMANDS,
+  RESERVED_KEY_LEADING_CHAR,
   RESERVED_PREFERENCE_KEYS,
   RESERVED_PREFERENCE_PREFIXES
 } from './constants.js'
 
 /**
+ * Derives the default slash command name for an extension's declarative settings.
+ *
+ * @param {string} extensionId
+ * @returns {string}
+ */
+export function deriveSettingsCommandName(extensionId) {
+  return extensionId.split('.').pop()
+}
+
+/**
  * Executes Phase 2 cross-extension link validation over a fully populated ExtensionRegistry.
  *
- * Checks cross-extension rules (routes, slots, events, preferences, sessions) and returns
+ * Checks cross-extension rules (routes across list/detail/overlays, slots, events,
+ * commands + derived settings commands, triggers, settings, sessions) and returns
  * warnings or throws a plain Error on validation failure.
  *
  * @param {import('./registry.js').ExtensionRegistry} registry
@@ -21,25 +34,43 @@ export function validateLink(registry) {
   const errors = []
   const warnings = []
 
-  // 1. Route declarations tracking
-  const detailRoutes = new Map() // route -> extId
-  const listRoutes = new Map()   // route -> extId
+  // 1. Unified route map: route -> { extId, kind: 'detail' | 'list' | 'overlay' }
+  const routes = new Map()
+
+  const claimRoute = (route, extId, kind) => {
+    if (!route) return
+    if (routes.has(route)) {
+      const prev = routes.get(route)
+      errors.push(
+        `Route collision: route '${route}' is declared as ${prev.kind} route by '${prev.extId}' and ${kind} route by '${extId}'. Use distinct route names.`
+      )
+    } else {
+      routes.set(route, { extId, kind })
+    }
+  }
 
   // 2. Declared slot map: hostShortId.slotName -> { hostId, multiple, declaredAt }
   const declaredSlots = new Map()
 
-  // 3. Event declarations: eventName -> { emitters: Set<extId>, listeners: Set<{ extId, handler }>, schemas: Map<extId, schemaObj> }
+  // 3. Event declarations: eventName -> { emitters: Set<extId>, publicProviders: Set<extId>, listeners: Set<extId>, schemas: Map<extId, schemaObj> }
   const events = new Map()
 
-  // Helper for tracking event declarations
-  const trackEventDecl = (extId, eventName, schema, isEmitter) => {
+  const ensureEvent = (eventName) => {
     if (!events.has(eventName)) {
-      events.set(eventName, { emitters: new Set(), listeners: new Set(), schemas: new Map() })
+      events.set(eventName, {
+        emitters: new Set(),
+        publicProviders: new Set(),
+        listeners: new Set(),
+        schemas: new Map()
+      })
     }
-    const entry = events.get(eventName)
-    if (isEmitter) {
-      entry.emitters.add(extId)
-    }
+    return events.get(eventName)
+  }
+
+  const trackEventDecl = (extId, eventName, schema, isPublic) => {
+    const entry = ensureEvent(eventName)
+    entry.emitters.add(extId)
+    if (isPublic) entry.publicProviders.add(extId)
     if (schema) {
       entry.schemas.set(extId, schema)
     }
@@ -48,26 +79,34 @@ export function validateLink(registry) {
   // 4. Session types: (extId, type) -> true
   const sessionTypes = new Map()
 
+  // 5. Commands (explicit + derived settings commands): cmdName -> { extId, kind }
+  const commands = new Map()
+
+  const claimCommand = (name, extId, kind) => {
+    if (CORE_COMMANDS.includes(name)) {
+      errors.push(`Command collision: ${kind} command '${name}' from '${extId}' collides with a core command.`)
+      return
+    }
+    if (commands.has(name)) {
+      const prev = commands.get(name)
+      errors.push(
+        `Command collision: command '${name}' is claimed by '${prev.extId}' (${prev.kind}) and '${extId}' (${kind}).`
+      )
+    } else {
+      commands.set(name, { extId, kind })
+    }
+  }
+
   // Populate maps & validate per-extension link rules
   for (const ext of extensions) {
     const hostShortId = ext.id.split('.').pop()
 
-    // 1. Routes
-    if (ext.detail && ext.detail.route) {
-      const route = ext.detail.route
-      if (detailRoutes.has(route)) {
-        errors.push(`Duplicate detail route '${route}' declared by extensions '${detailRoutes.get(route)}' and '${ext.id}'. Change one of the detail.route names.`)
-      } else {
-        detailRoutes.set(route, ext.id)
-      }
-    }
-
-    if (ext.list && ext.list.route) {
-      const route = ext.list.route
-      if (listRoutes.has(route)) {
-        errors.push(`Duplicate list route '${route}' declared by extensions '${listRoutes.get(route)}' and '${ext.id}'. Change one of the list.route names.`)
-      } else {
-        listRoutes.set(route, ext.id)
+    // 1. Routes (detail, list, overlays)
+    if (ext.detail?.route) claimRoute(ext.detail.route, ext.id, 'detail')
+    if (ext.list?.route) claimRoute(ext.list.route, ext.id, 'list')
+    if (Array.isArray(ext.overlays)) {
+      for (const overlay of ext.overlays) {
+        if (overlay?.route) claimRoute(overlay.route, ext.id, 'overlay')
       }
     }
 
@@ -80,22 +119,29 @@ export function validateLink(registry) {
         declaredSlots.set(fullKey, { hostId: ext.id, multiple, declaredAt })
       }
     }
-    if (ext.detail && ext.detail.slots) recordDeclaredSlots(ext.detail.slots, 'detail')
-    if (ext.list && ext.list.slots) recordDeclaredSlots(ext.list.slots, 'list')
+    if (ext.detail?.slots) recordDeclaredSlots(ext.detail.slots, 'detail')
+    if (ext.list?.slots) recordDeclaredSlots(ext.list.slots, 'list')
+    if (Array.isArray(ext.overlays)) {
+      for (const overlay of ext.overlays) {
+        if (overlay?.slots) recordDeclaredSlots(overlay.slots, `overlay:${overlay.route}`)
+      }
+    }
 
-    // 3. Events
+    // 3. Events (emits, publicEvents, listens, triggers)
     if (Array.isArray(ext.emits)) {
-      ext.emits.forEach((e) => trackEventDecl(ext.id, e.event, e.schema, true))
+      ext.emits.forEach((e) => trackEventDecl(ext.id, e.event, e.schema, false))
     }
     if (Array.isArray(ext.publicEvents)) {
       ext.publicEvents.forEach((e) => trackEventDecl(ext.id, e.event, e.schema, true))
     }
     if (Array.isArray(ext.listens)) {
       ext.listens.forEach((l) => {
-        if (!events.has(l.event)) {
-          events.set(l.event, { emitters: new Set(), listeners: new Set(), schemas: new Map() })
-        }
-        events.get(l.event).listeners.add(ext.id)
+        ensureEvent(l.event).listeners.add(ext.id)
+      })
+    }
+    if (Array.isArray(ext.triggers)) {
+      ext.triggers.forEach((t) => {
+        ensureEvent(t.event).listeners.add(ext.id)
       })
     }
 
@@ -111,26 +157,34 @@ export function validateLink(registry) {
       })
     }
 
-    // 5. Reserved preference keys & prefixes
-    if (Array.isArray(ext.preferences)) {
-      ext.preferences.forEach((p) => {
-        if (RESERVED_PREFERENCE_KEYS.includes(p.key)) {
-          errors.push(`Extension '${ext.id}' declares reserved preference key '${p.key}'. Use a non-reserved preference key.`)
+    // 5. Explicit commands
+    if (Array.isArray(ext.commands)) {
+      for (const cmd of ext.commands) {
+        claimCommand(cmd.name, ext.id, 'declared')
+      }
+    }
+
+    // 6. Settings reserved keys & derived settings command
+    if (Array.isArray(ext.settings) && ext.settings.length > 0) {
+      let hasVisibleSettings = false
+      for (const s of ext.settings) {
+        if (s.key.startsWith(RESERVED_KEY_LEADING_CHAR)) {
+          errors.push(`Extension '${ext.id}' declares setting key '${s.key}' starting with reserved '${RESERVED_KEY_LEADING_CHAR}'.`)
+        }
+        if (RESERVED_PREFERENCE_KEYS.includes(s.key)) {
+          errors.push(`Extension '${ext.id}' declares reserved setting key '${s.key}'. Use a non-reserved key.`)
         }
         for (const pfx of RESERVED_PREFERENCE_PREFIXES) {
-          if (p.key.startsWith(pfx)) {
-            errors.push(`Extension '${ext.id}' declares preference key '${p.key}' with reserved prefix '${pfx}'. Remove the reserved prefix.`)
+          if (s.key.startsWith(pfx)) {
+            errors.push(`Extension '${ext.id}' declares setting key '${s.key}' with reserved prefix '${pfx}'.`)
           }
         }
-      })
-    }
-  }
-
-  // Cross-route collision: detail route equals list route
-  for (const [route, dExtId] of detailRoutes.entries()) {
-    if (listRoutes.has(route)) {
-      const lExtId = listRoutes.get(route)
-      errors.push(`Route collision: route '${route}' is declared as detail route by '${dExtId}' and list route by '${lExtId}'. Use distinct route names.`)
+        if (!s.hidden) hasVisibleSettings = true
+      }
+      if (hasVisibleSettings) {
+        const derivedName = deriveSettingsCommandName(ext.id)
+        claimCommand(derivedName, ext.id, 'derived-settings')
+      }
     }
   }
 
@@ -178,7 +232,7 @@ export function validateLink(registry) {
     }
   }
 
-  // Unmatched listeners & event schema matching
+  // Unmatched listeners/triggers & event schema matching
   for (const [eventName, meta] of events.entries()) {
     if (meta.listeners.size > 0 && meta.emitters.size === 0) {
       const listenerList = Array.from(meta.listeners).join(', ')
@@ -200,7 +254,7 @@ export function validateLink(registry) {
 
   // Warnings checks
   // 1. Rail order collisions
-  const railOrders = new Map() // order -> extId
+  const railOrders = new Map()
   for (const ext of extensions) {
     if (ext.rail && typeof ext.rail.order === 'number') {
       const order = ext.rail.order
@@ -213,7 +267,7 @@ export function validateLink(registry) {
   }
 
   // 2. Duplicate action icons in overflow
-  const actionIconsBySurface = new Map() // surface -> Map<iconName, extId>
+  const actionIconsBySurface = new Map()
   for (const ext of extensions) {
     const checkActions = (actions, surfaceName) => {
       if (!Array.isArray(actions)) return
@@ -237,7 +291,7 @@ export function validateLink(registry) {
   }
 
   // 3. Scope key type inconsistency
-  const scopeKeys = new Map() // keyName -> { extId, type }
+  const scopeKeys = new Map()
   for (const ext of extensions) {
     const checkScope = (scopeObj) => {
       if (!scopeObj || typeof scopeObj !== 'object') return
@@ -255,6 +309,9 @@ export function validateLink(registry) {
     }
     if (ext.detail) checkScope(ext.detail.scope)
     if (ext.list) checkScope(ext.list.scope)
+    if (Array.isArray(ext.overlays)) {
+      for (const overlay of ext.overlays) checkScope(overlay.scope)
+    }
   }
 
   if (errors.length > 0) {
