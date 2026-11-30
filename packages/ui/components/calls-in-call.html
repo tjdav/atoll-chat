@@ -2,7 +2,11 @@
   <div class="incall" data-call="{{ callLayout }}">
     <div class="incall__top"><span>{{ callLabel }}</span><span>{{ durationLabel }}</span></div>
     <div class="incall__stage">
-      <div class="incall__big" data-testid="remote">REMOTE VIDEO</div>
+      <div class="incall__big" data-testid="remote">
+        <span class="incall__big-label">REMOTE VIDEO</span>
+        <span class="incall__avatar" data-testid="call-avatar">AH</span>
+        <span class="incall__waveform" data-testid="waveform"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+      </div>
       <div class="incall__grid">
         <span>Alice</span><span>Bob</span><span>Carol</span><span>Dave</span><span>Eve</span><span>Frank</span>
       </div>
@@ -20,14 +24,27 @@
   .incall { height: 100dvh; display: flex; flex-direction: column; background: #111; color: #fff; }
   .incall__top { display: flex; justify-content: space-between; padding: var(--space-4); font-size: 13px; color: #bbb; }
   .incall__stage { position: relative; flex: 1; display: grid; place-items: center; padding: var(--space-4); }
-  .incall__big { width: min(80%, 900px); aspect-ratio: 16 / 9; display: grid; place-items: center; border-radius: var(--radius-panel); background: #222; color: #888; font-weight: 700; }
+  .incall__big { position: relative; width: min(80%, 900px); aspect-ratio: 16 / 9; display: grid; place-items: center; border-radius: var(--radius-panel); background: #222; color: #888; font-weight: 700; }
+  .incall__avatar { display: none; }
+  .incall__waveform { display: none; }
+  .incall__waveform i { display: block; width: 4px; height: 8px; border-radius: var(--radius-pill); background: var(--color-accent-500); animation: waveform 1.1s ease-in-out infinite alternate; }
+  .incall__waveform i:nth-child(2) { animation-delay: 0.15s; }
+  .incall__waveform i:nth-child(3) { animation-delay: 0.3s; }
+  .incall__waveform i:nth-child(4) { animation-delay: 0.45s; }
+  .incall__waveform i:nth-child(5) { animation-delay: 0.6s; }
+  .incall__waveform i:nth-child(6) { animation-delay: 0.75s; }
+  @keyframes waveform { from { height: 6px; } to { height: 20px; } }
+  @media (prefers-reduced-motion: reduce) { .incall__waveform i { animation: none; height: 12px; } }
   .incall__grid { display: none; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); width: 100%; max-width: 720px; }
   .incall__grid span { aspect-ratio: 1; display: grid; place-items: center; border-radius: var(--radius-control); background: #2a2a2a; font-size: 13px; }
   .incall__self { position: absolute; right: var(--space-4); bottom: var(--space-4); width: 100px; height: 150px; display: grid; place-items: center; border-radius: var(--radius-control); background: #333; color: #bbb; font-size: 13px; }
   .incall__controls { display: flex; justify-content: center; gap: var(--space-2); padding: var(--space-4); }
   .incall__controls button { width: 48px; height: 48px; border: 0; border-radius: 50%; background: #333; color: #fff; cursor: pointer; }
   .incall__end { background: var(--color-danger) !important; }
-  .incall[data-call="voice-1to1"] .incall__big { width: 160px; aspect-ratio: 1; border-radius: 50%; background: #2FB6AA; color: #fff; font-size: 20px; }
+  .incall[data-call="voice-1to1"] .incall__big { width: auto; aspect-ratio: auto; background: transparent; }
+  .incall[data-call="voice-1to1"] .incall__big-label { display: none; }
+  .incall[data-call="voice-1to1"] .incall__avatar { display: grid; place-items: center; width: 160px; height: 160px; border-radius: 50%; background: var(--color-accent-tint); color: var(--color-accent-700); font-size: 36px; }
+  .incall[data-call="voice-1to1"] .incall__waveform { position: absolute; top: calc(100% + var(--space-4)); display: flex; align-items: center; gap: 4px; }
   .incall[data-call="voice-1to1"] .incall__grid,
   .incall[data-call="video-1to1"] .incall__grid { display: none; }
   .incall[data-call="voice-group"] .incall__big,

@@ -1456,8 +1456,9 @@ Voice and video calling, mobile-first.
 #### 4.7.3 In-call screens (4 variants)
 
 **Voice 1:1:**
-- Centered large profile (caller's avatar, 120×120)
+- Centered large profile (caller's avatar, 120×120), using the locked avatar tokens rather than an example colour
 - Caller name, call duration below
+- Six-bar waveform under the duration, subtly animated while speaking; animation disabled by `prefers-reduced-motion`
 - Controls at bottom: mute, speaker, video (to switch), minimize, end
 
 **Voice group (3+):**
