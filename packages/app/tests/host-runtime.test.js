@@ -1,0 +1,186 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { x25519 } from '@noble/curves/ed25519.js'
+import { defineExtension, ExtensionRegistry, ExtensionRuntime } from '@atoll/extend'
+
+import routerPlugin from '../src/plugins/router-plugin.js'
+import preferencesPlugin from '../src/plugins/preferences-plugin.js'
+import commandPlugin from '../src/plugins/command-plugin.js'
+import platformPlugin from '../src/plugins/platform-plugin.js'
+import storagePlugin from '../src/plugins/storage-plugin.js'
+import secureStoragePlugin from '../src/plugins/secure-storage-plugin.js'
+import i18nPlugin from '../src/plugins/i18n-plugin.js'
+import storeActionsPlugin from '../src/plugins/store-actions-plugin.js'
+import { resolveHostServices } from '../src/lib/extensions/host-services.js'
+import { open } from '../src/lib/x25519-envelope.js'
+
+test('router plugin supports structured ?rail=&list=&detail=&overlay=&id= navigation and subscribe', () => {
+  const router = routerPlugin.client.context({})({})
+  const seen = []
+  const ac = new AbortController()
+  router.subscribe((route) => seen.push(route), ac.signal)
+
+  router.navigate({ rail: 'core.media', list: 'media', detail: 'media-viewer', id: 'att-1' })
+  assert.equal(router.getActiveRail(), 'core.media')
+  assert.equal(router.getRoute().detail, 'media-viewer')
+  assert.equal(router.getRoute().id, 'att-1')
+
+  router.present({ route: 'room-settings', id: 'room-9' })
+  assert.equal(router.getRoute().overlay, 'room-settings')
+  assert.equal(router.getRoute().id, 'room-9')
+
+  router.dismiss()
+  assert.equal(router.getRoute().overlay, null)
+
+  ac.abort()
+  router.navigate({ rail: 'core.chat' })
+  assert.equal(seen.length, 3)
+})
+
+test('preferences plugin supports subscribe and forExtension scoping', () => {
+  const prefs = preferencesPlugin.client.context({})({})
+  const updates = []
+  const ac = new AbortController()
+  const extPrefs = prefs.forExtension('vendor.rss')
+
+  extPrefs.subscribe('refreshSec', (v) => updates.push(v), { signal: ac.signal })
+  extPrefs.set('refreshSec', 120)
+  assert.equal(prefs.get('ext:vendor.rss:refreshSec'), 120)
+  assert.equal(extPrefs.get('refreshSec'), 120)
+
+  assert.throws(() => extPrefs.set('app:theme', 'dark'), /reserved/)
+  assert.throws(() => extPrefs.set('_hidden', 'x'), /reserved/)
+
+  ac.abort()
+  extPrefs.set('refreshSec', 300)
+  assert.deepEqual(updates, [120])
+})
+
+test('command plugin registers 6 core commands, coerces args, enforces timeout, and emits local_message', async () => {
+  const emitted = []
+  const cmd = commandPlugin.client.context({})({
+    extensions: {
+      emit: async (fromId, event, detail) => emitted.push({ fromId, event, detail })
+    }
+  })
+
+  assert.equal(cmd.list({ source: 'core' }).length, 6)
+
+  cmd.register({
+    name: 'roll',
+    source: 'ext',
+    extensionId: 'core.chat',
+    args: [{ type: 'number', required: true }],
+    handler: ([count]) => ({ type: 'local_message', content: `Rolled ${count} dice` })
+  })
+
+  const badArg = await cmd.execute('roll', ['not-a-number'])
+  assert.equal(badArg.isError, true)
+  assert.match(badArg.content, /Invalid argument/)
+
+  const ok = await cmd.execute('roll', ['3'], { roomId: 'room-42' })
+  assert.equal(ok.content, 'Rolled 3 dice')
+  assert.equal(emitted.length, 1)
+  assert.equal(emitted[0].event, 'chat:post-local-message')
+  assert.deepEqual(emitted[0].detail, { roomId: 'room-42', content: 'Rolled 3 dice', sourceExtId: 'core.chat' })
+
+  cmd.register({
+    name: 'slow',
+    source: 'ext',
+    timeoutMs: 20,
+    handler: () => new Promise((resolve) => setTimeout(() => resolve({ type: 'none' }), 100))
+  })
+  const timedOut = await cmd.execute('slow')
+  assert.equal(timedOut.content, 'Command timed out')
+})
+
+test('platform plugin exposes runtime and viewport category', () => {
+  const platform = platformPlugin.client.context({})({})
+  assert.equal(platform.runtime, 'web')
+  assert.equal(platform.category(), 'desktop')
+})
+
+test('resolveHostServices wires X25519 proxy fetch (fail-closed when disabled), storage, secrets, and corePlugins gating', async () => {
+  const serverPriv = crypto.getRandomValues(new Uint8Array(32))
+  const serverPub = x25519.getPublicKey(serverPriv)
+  const serverPubB64 = Buffer.from(serverPub).toString('base64url')
+
+  let proxyKey = serverPubB64
+  const fetchCalls = []
+  const origFetch = globalThis.fetch
+  globalThis.fetch = async (url, init) => {
+    fetchCalls.push({ url, init })
+    return { ok: true, status: 200, json: async () => ({ status: 200 }) }
+  }
+
+  try {
+    const instanceContext = {
+      platform: platformPlugin.client.context({})({}),
+      storage: storagePlugin.client.context({})({}),
+      secureStorage: secureStoragePlugin.client.context({})({}),
+      preferences: preferencesPlugin.client.context({})({}),
+      i18n: i18nPlugin.client.context({})({}),
+      router: routerPlugin.client.context({})({}),
+      storeActions: storeActionsPlugin.client.context({})({}),
+      capabilities: { get: async () => ({ extension_proxy_key: proxyKey }) },
+      auth: { session: () => ({ user_id: 'u-1' }) },
+      crypto: { ready: () => true }
+    }
+
+    const services = resolveHostServices(instanceContext)
+
+    const rss = defineExtension({
+      id: 'vendor.rss',
+      apiVersion: '1.0.0',
+      hostApi: '^1.0',
+      permissions: ['network', 'storage'],
+      domains: ['feeds.example.com'],
+      detail: { route: 'rss', component: 'x-rss-view', title: 'RSS' },
+      settings: [{ key: 'apiKey', type: 'secret', label: 'API Key' }]
+    })
+    const chat = defineExtension({
+      id: 'core.chat',
+      apiVersion: '1.0.0',
+      hostApi: '^1.0',
+      permissions: ['storage'],
+      detail: { route: 'chat', component: 'chat-view', title: 'Chat' }
+    })
+
+    const registry = new ExtensionRegistry()
+    registry.add(rss)
+    registry.add(chat)
+    const runtime = new ExtensionRuntime({ registry, services })
+
+    const rssCtx = runtime.createCtxFor('vendor.rss')
+    const chatCtx = runtime.createCtxFor('core.chat')
+
+    // Core plugin gating
+    assert.equal(chatCtx.crypto.ready(), true)
+    assert.equal(rssCtx.crypto, undefined)
+
+    // X25519 proxy fetch seals with extension-proxy-v1
+    await rssCtx.fetch('https://feeds.example.com/feed.xml', { method: 'GET' })
+    assert.equal(fetchCalls.length, 1)
+    assert.equal(fetchCalls[0].url, '/api/v1/extensions/proxy')
+    const envelope = JSON.parse(fetchCalls[0].init.body)
+    const opened = JSON.parse(await open(envelope, serverPriv, 'extension-proxy-v1'))
+    assert.equal(opened.url, 'https://feeds.example.com/feed.xml')
+    assert.equal(opened.extension_id, 'vendor.rss')
+    assert.equal(opened.user_url, false)
+
+    // Fail-closed when extension_proxy_key is null
+    proxyKey = null
+    await assert.rejects(() => rssCtx.fetch('https://feeds.example.com/feed.xml'), /Extension proxy is disabled/)
+
+    // Storage + write-only secret
+    rssCtx.storage.set('cursor', 'c1')
+    assert.equal(rssCtx.storage.get('cursor'), 'c1')
+    rssCtx.preferences.set('apiKey', 'secret-123')
+    assert.equal(await rssCtx.preferences.get('apiKey'), true)
+
+    // openExternal blocks javascript: protocol
+    assert.throws(() => rssCtx.openExternal('javascript:alert(1)'), /Blocked non-HTTP/)
+  } finally {
+    globalThis.fetch = origFetch
+  }
+})
