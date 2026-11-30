@@ -1,0 +1,44 @@
+import { defineExtension } from '@atoll/extend'
+
+/**
+ * First-party Settings extension (`core.settings`).
+ */
+export default defineExtension({
+  id: 'core.settings',
+  apiVersion: '1.0.0',
+  hostApi: '^1.0',
+  label: 'Settings',
+  permissions: ['storage'],
+  rail: {
+    icon: { name: 'settings' },
+    order: 90,
+    mobile: { placement: 'more' }
+  },
+  list: {
+    route: 'settings',
+    title: 'Settings',
+    component: 'settings-shell'
+  },
+  detail: {
+    route: 'settings-section',
+    title: 'Settings',
+    component: 'settings-outlet',
+    slots: {
+      'extensions.rows': { multiple: true }
+    },
+    surfaces: ['panel'],
+    defaultSurface: 'panel',
+    back: 'auto'
+  },
+  overlays: [
+    { route: 'settings-devices', title: 'Devices', component: 'modal-devices-list' },
+    { route: 'settings-blocked', title: 'Blocked users', component: 'modal-blocked-users' },
+    { route: 'settings-password', title: 'Change password', component: 'modal-password-change' },
+    { route: 'settings-recovery', title: 'Recovery codes', component: 'modal-recovery-codes-regenerate' },
+    { route: 'settings-wallpaper', title: 'Wallpaper', component: 'modal-wallpaper-picker' },
+    { route: 'settings-wipe', title: 'Emergency wipe', component: 'modal-emergency-wipe' },
+    { route: 'settings-logout', title: 'Sign out', component: 'modal-logout-confirm' },
+    { route: 'settings-logout-clear', title: 'Sign out and clear data', component: 'modal-logout-clear-confirm' },
+    { route: 'settings-delete-account', title: 'Delete account', component: 'modal-delete-account-confirm' }
+  ]
+})

@@ -1,0 +1,99 @@
+import { defineExtension } from '@atoll/extend'
+
+/**
+ * First-party Chat extension (`core.chat`).
+ */
+export default defineExtension({
+  id: 'core.chat',
+  apiVersion: '1.0.0',
+  hostApi: '^1.0',
+  label: 'Chat',
+  permissions: ['storage'],
+  rail: {
+    icon: { name: 'chat-round-line' },
+    order: 10,
+    mobile: { placement: 'bottom', order: 1 }
+  },
+  list: {
+    route: 'chats',
+    title: 'Chats',
+    component: 'chat-conversation-list',
+    actions: [],
+    slots: {}
+  },
+  detail: {
+    route: 'chat',
+    title: 'Chat',
+    component: 'chat-message-thread',
+    actions: [],
+    slots: {
+      headerActions: { multiple: true },
+      roomBanner: { multiple: true },
+      'composer.above': { multiple: true },
+      'composer.attachMenu': { multiple: true },
+      composerToolbar: { multiple: true },
+      messageActions: { multiple: true }
+    },
+    surfaces: ['panel'],
+    defaultSurface: 'panel',
+    back: 'auto',
+    scope: { roomId: 'string' }
+  },
+  overlays: [
+    { route: 'room-create', title: 'Create room', component: 'room-create' },
+    { route: 'room-settings', title: 'Room settings', component: 'room-settings', scope: { roomId: 'string' } },
+    { route: 'room-members', title: 'Members', component: 'room-member-list', scope: { roomId: 'string' } },
+    { route: 'room-invite', title: 'Invite', component: 'room-invite', scope: { roomId: 'string' } },
+    { route: 'room-nicknames', title: 'Nicknames', component: 'room-nicknames', scope: { roomId: 'string' } },
+    { route: 'room-transfer', title: 'Transfer ownership', component: 'room-transfer', scope: { roomId: 'string' } },
+    { route: 'room-delete', title: 'Delete room', component: 'room-delete', scope: { roomId: 'string' } },
+    { route: 'edit-history', title: 'Edit history', component: 'chat-edit-history', scope: { roomId: 'string' } }
+  ],
+  emits: [
+    { event: 'chat:room-selected', schema: { roomId: 'string' } },
+    { event: 'chat:message-sent', schema: { roomId: 'string', messageId: 'string' } },
+    { event: 'chat:message-received', schema: { roomId: 'string', messageId: 'string' } }
+  ],
+  publicEvents: [
+    {
+      event: 'chat:composer-insert',
+      schema: { text: 'string', roomId: 'string?' },
+      handler: (detail, ctx) => {
+        ctx.storeActions?.set?.('composerInsert', { ...detail, ts: Date.now() })
+      }
+    },
+    {
+      event: 'chat:post-local-message',
+      schema: { roomId: 'string', content: 'string', sourceExtId: 'string?' },
+      handler: (detail, ctx) => {
+        const current = ctx.storeActions?.get?.('localMessages') ?? []
+        ctx.storeActions?.set?.('localMessages', [
+          ...current,
+          {
+            id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            roomId: detail.roomId,
+            content: detail.content,
+            sourceExtId: detail.sourceExtId ?? 'core.chat',
+            createdAt: Date.now()
+          }
+        ])
+      }
+    }
+  ],
+  commands: [
+    {
+      name: 'roll',
+      description: 'Roll dice (default 1 six-sided die)',
+      args: [{ name: 'count', type: 'number', required: false, description: 'Number of dice (1-20)' }],
+      handler: (_ctx, args) => {
+        const raw = Number(args?.[0] ?? 1)
+        const count = Number.isFinite(raw) ? Math.min(20, Math.max(1, Math.trunc(raw))) : 1
+        const rolls = Array.from({ length: count }, () => Math.ceil(Math.random() * 6))
+        return {
+          type: 'local_message',
+          content: count === 1 ? `You rolled a ${rolls[0]}` : `Rolled ${count} dice: ${rolls.join(', ')}`
+        }
+      }
+    }
+  ]
+})
