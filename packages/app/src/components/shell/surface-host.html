@@ -136,7 +136,7 @@
     overlayTitle: ({ state }) => state.modalTitle
   }
 
-  export function client({ state, refs, extensions, router, auth, signal }) {
+  export function client({ state, refs, extensions, router, auth, chat, socket, signal }) {
     const listPane = refs('listPane')
     const detailPane = refs('detailPane')
     const overlayBody = refs('overlayBody')
@@ -254,7 +254,22 @@
       }
     }
 
-    router.subscribe(syncRoute, signal)
+    let realtimeStarted = false
+    const ensureRealtime = async () => {
+      if (realtimeStarted) return
+      const session = await auth.boot()
+      if (!session?.user_id) return
+      realtimeStarted = true
+      chat.startRealtime(signal)
+    }
+
+    router.subscribe((route) => {
+      syncRoute(route)
+      if (realtimeStarted && route.rail === 'core.chat' && route.id) {
+        socket.subscribeRoom(route.id)
+      }
+    }, signal)
+    ensureRealtime()
     syncRoute(router.getRoute())
   }
 </script>

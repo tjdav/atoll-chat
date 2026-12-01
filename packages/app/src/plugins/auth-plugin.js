@@ -13,7 +13,7 @@ async function deriveIdentityKey(exportKey) {
   )
 }
 
-/** Level 1, position 6 — auth session boot and identity key derivation. */
+/** Level 1, position 6 — auth session boot, identity key derivation, and AES-GCM profile crypto. */
 export default definePlugin({
   name: 'auth',
   server: {
@@ -24,28 +24,16 @@ export default definePlugin({
     })
   },
   client: {
-    context: (_pluginContext) => {
+    context: async (_pluginContext) => {
+      const {
+        deriveProfileKey,
+        sealProfileField,
+        openProfileField
+      } = await import('../lib/crypto/profile-crypto.js')
+
       const listeners = new Set()
       let session = null
       let bootPromise = null
-
-      const fromBase64Url = (value) => {
-        if (typeof value !== 'string' || !value) return ''
-        try {
-          let b64 = value.replace(/-/g, '+').replace(/_/g, '/')
-          while (b64.length % 4 !== 0) b64 += '='
-          const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
-          if (bytes.length > 28) {
-            try {
-              const parsed = JSON.parse(new TextDecoder().decode(bytes.slice(28)))
-              if (typeof parsed?.displayName === 'string') return parsed.displayName
-            } catch {}
-          }
-          return new TextDecoder().decode(bytes)
-        } catch {
-          return value
-        }
-      }
 
       const deriveIdentityKey = async (exportKey) => {
         const key = await crypto.subtle.importKey('raw', exportKey, 'HKDF', false, ['deriveBits'])
@@ -60,8 +48,28 @@ export default definePlugin({
         for (const callback of listeners) callback(next)
       }
 
+      const resolveProfileKey = async (instanceContext) => {
+        const exportKey = await instanceContext?.secureStorage?.get?.('derived:identity_private_key')
+        if (!exportKey) return null
+        return deriveProfileKey(exportKey)
+      }
+
       return (instanceContext) => ({
         deriveIdentityKey,
+        async sealProfile(plaintext) {
+          const key = await resolveProfileKey(instanceContext)
+          if (!key) return null
+          return sealProfileField(plaintext, key)
+        },
+        async openProfile(b64url) {
+          const key = await resolveProfileKey(instanceContext)
+          if (!key || !b64url) return ''
+          try {
+            return await openProfileField(b64url, key)
+          } catch {
+            return ''
+          }
+        },
         async boot() {
           if (session) return session
           const token = globalThis.localStorage?.getItem?.('atoll_session_token')
@@ -75,7 +83,13 @@ export default definePlugin({
                 if (!res.ok) return null
                 const me = await res.json().catch(() => null)
                 if (!me?.id) return null
-                const displayName = me.encrypted_display ? fromBase64Url(me.encrypted_display) : ''
+                const key = await resolveProfileKey(instanceContext)
+                let displayName = ''
+                if (me.encrypted_display && key) {
+                  try {
+                    displayName = await openProfileField(me.encrypted_display, key)
+                  } catch {}
+                }
                 const next = {
                   user_id: me.id,
                   id: me.id,
