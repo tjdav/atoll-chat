@@ -76,17 +76,36 @@ test('core.chat supports room creation overlay, sending messages, slash palette 
   await expect(page.locator('.chat-local-msg')).toHaveCount(0)
 })
 
-test('rail navigation switches extension surfaces via canonical ?rail=&list=&detail= routes', async ({ page }) => {
+test('rail navigation switches curation extensions (core.media, core.documents, core.links) and indexes shared chat links', async ({ page }) => {
   await page.goto('/app/')
+
+  // Share a link in chat first so core.links indexes it automatically
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input').fill('Design')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  const composerInput = page.locator('chat-composer-bar input')
+  await composerInput.fill('Check out https://atoll.chat/docs for the spec')
+  await composerInput.press('Enter')
+
   await page.locator('[data-rail-id="core.media"]').click()
   await expect(page.locator('surface-host .surface-host')).toHaveAttribute('data-extension-id', 'core.media')
-  await expect(page.locator('curation-media-grid')).toBeVisible()
+  await expect(page.locator('media-grid-view')).toBeVisible()
+  await expect(page.locator('media-viewer-panel')).toBeVisible()
   expect(page.url()).toContain('rail=core.media')
 
   await page.locator('[data-rail-id="core.documents"]').click()
   await expect(page.locator('surface-host .surface-host')).toHaveAttribute('data-extension-id', 'core.documents')
-  await expect(page.locator('curation-documents')).toBeVisible()
+  await expect(page.locator('documents-list-view')).toBeVisible()
+  await expect(page.locator('document-detail-view')).toBeVisible()
   expect(page.url()).toContain('rail=core.documents')
+
+  await page.locator('[data-rail-id="core.links"]').click()
+  await expect(page.locator('surface-host .surface-host')).toHaveAttribute('data-extension-id', 'core.links')
+  await expect(page.locator('links-list-view')).toBeVisible()
+  const linkRow = page.locator('[data-link-url="https://atoll.chat/docs"]')
+  await expect(linkRow).toBeVisible()
+  await linkRow.click()
+  await expect(page.locator('link-detail-view [data-link-preview="enabled"]')).toBeVisible()
 })
 
 test('settings dispatch uses canonical query-param routes, live settings, profile edit, and declarative extension settings', async ({ page }) => {

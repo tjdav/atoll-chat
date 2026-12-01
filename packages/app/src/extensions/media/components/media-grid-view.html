@@ -1,0 +1,115 @@
+<template id="media-grid-view">
+  <section class="media-grid-view">
+    <header class="media-grid-view__header">
+      <h1>Media</h1>
+      <label class="c-btn c-btn--primary media-grid-view__upload">
+        <span>+ Add</span>
+        <input type="file" accept="image/*,video/*,audio/*" ref="fileInput" hidden />
+      </label>
+    </header>
+    <p class="media-grid-view__meta">{{ countLabel }}</p>
+    <div class="media-grid-view__grid" ref="gridEl"></div>
+  </section>
+</template>
+
+<style>
+  :host { display: block; height: 100%; }
+  .media-grid-view { display: flex; flex-direction: column; height: 100%; background: var(--color-surface-0); }
+  .media-grid-view__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-divider); }
+  .media-grid-view__header h1 { margin: 0; font-size: 18px; }
+  .media-grid-view__upload { cursor: pointer; font-size: 12px; padding: var(--space-1) var(--space-2); }
+  .media-grid-view__meta { margin: 0; padding: var(--space-2) var(--space-4); font-size: 12px; color: var(--color-text-muted); }
+  .media-grid-view__grid { flex: 1; overflow-y: auto; padding: var(--space-3); display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--space-2); align-content: start; }
+  .media-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); padding: var(--space-2); border: 1px solid var(--color-divider); border-radius: var(--radius-md); background: var(--color-surface-1); color: var(--color-text-primary); cursor: pointer; font: inherit; font-size: 12px; text-align: center; min-height: 84px; }
+  .media-tile[data-active="true"] { border-color: var(--color-primary); background: var(--color-primary-soft); }
+  .media-tile__name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .media-grid-view__empty { grid-column: 1 / -1; margin: var(--space-4) 0; font-size: 13px; color: var(--color-text-muted); text-align: center; }
+</style>
+
+<script type="module">
+  export function server() {
+    return { itemCount: 0 }
+  }
+
+  export const getters = {
+    countLabel: ({ state }) => `${state.itemCount} media ${state.itemCount === 1 ? 'item' : 'items'}`
+  }
+
+  export async function client({ state, refs, auth, storage, router, signal }) {
+    const { indexRoomAttachments, formatBytes } = await import('../../../lib/curation.js')
+    const gridEl = refs('gridEl')
+    const fileInput = refs('fileInput')
+
+    const getDb = () => storage.open(auth.session()?.user_id ?? '__anon__')
+
+    let renderAbort = new AbortController()
+    signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
+
+    const render = async () => {
+      renderAbort.abort()
+      renderAbort = new AbortController()
+
+      const db = getDb()
+      const route = router.getRoute()
+      const { media } = await indexRoomAttachments(db)
+      state.itemCount = media.length
+      gridEl.replaceChildren()
+
+      if (media.length === 0) {
+        const empty = document.createElement('p')
+        empty.className = 'media-grid-view__empty'
+        empty.textContent = 'No shared media yet. Use "+ Add" to store encrypted media locally.'
+        gridEl.appendChild(empty)
+        return
+      }
+
+      for (const item of media) {
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        btn.className = 'media-tile'
+        btn.dataset.mediaId = item.id
+        btn.dataset.active = String(route.id === item.id)
+
+        const badge = document.createElement('span')
+        badge.textContent = (item.mimeType || '').startsWith('video/') ? '🎬' : (item.mimeType || '').startsWith('audio/') ? '🎵' : '🖼️'
+
+        const name = document.createElement('span')
+        name.className = 'media-tile__name'
+        name.textContent = item.name || item.id
+
+        const size = document.createElement('small')
+        size.textContent = formatBytes(item.size)
+
+        btn.append(badge, name, size)
+        btn.addEventListener('click', () => {
+          router.navigate({ rail: 'core.media', list: 'media', detail: 'media-viewer', id: item.id })
+        }, { signal: renderAbort.signal })
+        gridEl.appendChild(btn)
+      }
+    }
+
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files?.[0]
+      if (!file) return
+      const db = getDb()
+      const id = `media-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+      const bytes = new Uint8Array(await file.arrayBuffer())
+      await db.blobs.put(id, bytes)
+      await db.put('attachments', id, {
+        id,
+        name: file.name,
+        mimeType: file.type || 'image/png',
+        size: file.size,
+        roomId: router.getRoute().params?.roomId ?? 'general',
+        sender: 'You',
+        createdAt: Date.now()
+      })
+      fileInput.value = ''
+      router.navigate({ rail: 'core.media', list: 'media', detail: 'media-viewer', id })
+      await render()
+    }, { signal })
+
+    router.subscribe(() => { render() }, signal)
+    await render()
+  }
+</script>

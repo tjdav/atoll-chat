@@ -17,13 +17,13 @@ export default defineExtension({
   list: {
     route: 'documents',
     title: 'Documents',
-    component: 'curation-documents',
+    component: 'documents-list-view',
     scope: { roomId: 'string' }
   },
   detail: {
     route: 'document',
     title: 'Document',
-    component: 'curation-document-detail',
+    component: 'document-detail-view',
     surfaces: ['panel'],
     defaultSurface: 'panel',
     back: 'auto',

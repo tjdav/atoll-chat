@@ -17,13 +17,13 @@ export default defineExtension({
   list: {
     route: 'links',
     title: 'Links',
-    component: 'curation-links',
+    component: 'links-list-view',
     scope: { roomId: 'string' }
   },
   detail: {
     route: 'link',
     title: 'Link',
-    component: 'curation-link-detail',
+    component: 'link-detail-view',
     surfaces: ['panel'],
     defaultSurface: 'panel',
     back: 'auto',

@@ -1,0 +1,102 @@
+<template id="links-list-view">
+  <section class="links-list-view">
+    <header class="links-list-view__header">
+      <h1>Links</h1>
+      <span class="links-list-view__badge" data-preview-pref="{{ previewStatus }}">{{ previewLabel }}</span>
+    </header>
+    <div class="links-list-view__search">
+      <input type="search" class="c-input" ref="searchInput" placeholder="Filter links..." aria-label="Filter links" />
+    </div>
+    <nav class="links-list-view__items" ref="listEl" aria-label="Shared links"></nav>
+  </section>
+</template>
+
+<style>
+  :host { display: block; height: 100%; }
+  .links-list-view { display: flex; flex-direction: column; height: 100%; background: var(--color-surface-0); }
+  .links-list-view__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-divider); }
+  .links-list-view__header h1 { margin: 0; font-size: 18px; }
+  .links-list-view__badge { font-size: 11px; padding: 2px 6px; border-radius: var(--radius-sm); background: var(--color-surface-1); color: var(--color-text-muted); }
+  .links-list-view__search { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--color-divider); }
+  .links-list-view__items { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
+  .link-row { width: 100%; display: flex; flex-direction: column; gap: 2px; padding: var(--space-3) var(--space-4); border: 0; border-bottom: 1px solid var(--color-divider); background: transparent; color: var(--color-text-primary); font: inherit; text-align: left; cursor: pointer; }
+  .link-row[data-active="true"] { background: var(--color-primary-soft); color: var(--color-primary); font-weight: 600; }
+  .link-row__host { font-size: 14px; font-weight: 600; }
+  .link-row__url { font-size: 12px; color: var(--color-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .links-list-view__empty { margin: var(--space-4); font-size: 13px; color: var(--color-text-muted); }
+</style>
+
+<script type="module">
+  export function server() {
+    return { previewsEnabled: true }
+  }
+
+  export const getters = {
+    previewStatus: ({ state }) => (state.previewsEnabled ? 'on' : 'off'),
+    previewLabel: ({ state }) => (state.previewsEnabled ? 'Previews on' : 'Previews off')
+  }
+
+  export async function client({ state, refs, auth, storage, chat, preferences, router, signal }) {
+    const { indexRoomLinks } = await import('../../../lib/curation.js')
+    const listEl = refs('listEl')
+    const searchInput = refs('searchInput')
+    const linksPrefs = preferences.forExtension('core.links')
+
+    const getDb = () => storage.open(auth.session()?.user_id ?? '__anon__')
+
+    let renderAbort = new AbortController()
+    signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
+
+    const render = async () => {
+      renderAbort.abort()
+      renderAbort = new AbortController()
+
+      const prefVal = await linksPrefs.get('showPreviews')
+      state.previewsEnabled = prefVal !== false
+
+      const db = getDb()
+      const route = router.getRoute()
+      const selectedUrl = route.id ? decodeURIComponent(route.id) : ''
+      const q = searchInput.value.trim().toLowerCase()
+      const links = await indexRoomLinks(db)
+      const filtered = q ? links.filter((l) => l.url.toLowerCase().includes(q)) : links
+
+      listEl.replaceChildren()
+      if (filtered.length === 0) {
+        const empty = document.createElement('p')
+        empty.className = 'links-list-view__empty'
+        empty.textContent = q ? 'No matching links.' : 'No links shared in chats yet.'
+        listEl.appendChild(empty)
+        return
+      }
+
+      for (const item of filtered) {
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        btn.className = 'link-row'
+        btn.dataset.linkUrl = item.url
+        btn.dataset.active = String(selectedUrl === item.url)
+
+        const host = document.createElement('span')
+        host.className = 'link-row__host'
+        host.textContent = item.hostname
+
+        const urlSpan = document.createElement('span')
+        urlSpan.className = 'link-row__url'
+        urlSpan.textContent = item.url
+
+        btn.append(host, urlSpan)
+        btn.addEventListener('click', () => {
+          router.navigate({ rail: 'core.links', list: 'links', detail: 'link', id: encodeURIComponent(item.url) })
+        }, { signal: renderAbort.signal })
+        listEl.appendChild(btn)
+      }
+    }
+
+    searchInput.addEventListener('input', () => { render() }, { signal })
+    chat.onMessage(() => { render() }, signal)
+    preferences.subscribe('ext:core.links:showPreviews', () => { render() }, signal)
+    router.subscribe(() => { render() }, signal)
+    await render()
+  }
+</script>
