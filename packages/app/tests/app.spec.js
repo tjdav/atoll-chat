@@ -89,19 +89,38 @@ test('rail navigation switches extension surfaces via canonical ?rail=&list=&det
   expect(page.url()).toContain('rail=core.documents')
 })
 
-test('settings dispatch uses canonical query-param routes and shows live extension registry counts', async ({ page }) => {
+test('settings dispatch uses canonical query-param routes, live settings, profile edit, and declarative extension settings', async ({ page }) => {
   await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
-  await expect(page.locator('settings-shell')).toBeVisible()
-  await expect(page.locator('settings-account')).toBeVisible()
+  await expect(page.locator('settings-nav-list')).toBeVisible()
+  await expect(page.locator('settings-detail-view')).toBeVisible()
 
-  await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=privacy')
-  await expect(page.locator('settings-privacy')).toBeVisible()
+  // Edit profile via core.profile overlay
+  await page.locator('[data-action="edit-profile"]').click()
+  await expect(page.locator('profile-edit-view')).toBeVisible()
+  await page.locator('profile-edit-view input').fill('Alice Rivera')
+  await page.locator('profile-edit-view button[type="submit"]').click()
+  await expect(page.locator('[data-profile-name="true"]')).toContainText('Alice Rivera')
 
-  await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=extensions')
-  await expect(page.locator('settings-extensions')).toBeVisible()
+  // Switch to Appearance and toggle theme (writes app:theme)
+  await page.locator('[data-settings-section="appearance"]').click()
+  await page.locator('select[data-setting-key="theme"]').selectOption('dark')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+
+  // Switch to Server / Instance and open V2-209 modal
+  await page.locator('[data-settings-section="instance"]').click()
+  await page.locator('[data-action="switch-instance"]').click()
+  await expect(page.locator('instance-select-modal')).toBeVisible()
+  await page.locator('instance-select-modal button[type="button"]').click()
+
+  // Switch to Extensions and open core.links declarative settings section
+  await page.locator('[data-settings-section="extensions"]').click()
   await expect(page.locator('[data-ext-stat="installed"]')).toHaveText('10')
   await expect(page.locator('[data-ext-stat="sessions"]')).toHaveText('1')
-  await expect(page.locator('[data-ext-stat="commands"]')).toHaveText('1')
+  await expect(page.locator('[data-ext-stat="commands"]')).toHaveText('2')
+
+  await page.locator('[data-ext-settings-id="core.links"]').click()
+  await expect(page.locator('extension-settings-section')).toBeVisible()
+  await expect(page.locator('[data-setting-key="showPreviews"]')).toBeVisible()
 })
 
 test('non-admin navigation to core.admin is guarded and redirects to core.chat', async ({ page }) => {

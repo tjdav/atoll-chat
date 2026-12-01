@@ -18,6 +18,9 @@
   :host { display: contents; }
   .surface-host { position: relative; display: flex; height: 100%; min-height: 0; width: 100%; }
   .surface-host__list { width: 320px; flex: 0 0 320px; border-right: 1px solid var(--color-divider); overflow-y: auto; background: var(--color-surface-0); }
+  @media (max-width: 767px) {
+    .surface-host__list { width: 136px; flex: 0 0 136px; }
+  }
   .surface-host__detail { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--color-surface-0); }
   .surface-host__overlay { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(15, 23, 42, 0.48); padding: var(--space-4); }
   .surface-host__overlay-card { width: min(560px, 100%); max-height: 90dvh; display: flex; flex-direction: column; border-radius: var(--radius-modal); background: var(--color-surface-0); box-shadow: var(--shadow-float); overflow: hidden; }

@@ -12,7 +12,7 @@ export default defineExtension({
   detail: {
     route: 'profile',
     title: 'Profile',
-    component: 'modal-profile-edit',
+    component: 'profile-edit-view',
     surfaces: ['overlay'],
     defaultSurface: 'overlay',
     back: 'auto'
