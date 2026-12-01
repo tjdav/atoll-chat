@@ -6,6 +6,13 @@ import { extensions } from './src/extensions/index.js'
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url))
 const extensionComponents = [
+  resolve(__dirname, 'src/components/auth/app-auth-login.html'),
+  resolve(__dirname, 'src/components/auth/app-auth-register.html'),
+  resolve(__dirname, 'src/components/auth/app-auth-recover.html'),
+  resolve(__dirname, 'src/components/auth/app-auth-username-save.html'),
+  resolve(__dirname, 'src/components/auth/app-auth-recovery-codes.html'),
+  resolve(__dirname, 'src/components/auth/app-auth-account-state.html'),
+  resolve(__dirname, 'src/components/auth/app-auth-instance-modal.html'),
   resolve(__dirname, 'src/components/shell/rail-host.html'),
   resolve(__dirname, 'src/components/shell/surface-host.html'),
   resolve(__dirname, 'src/components/shell/slot-host.html'),

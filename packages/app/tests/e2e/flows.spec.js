@@ -8,6 +8,64 @@ test('registration / login completes real OPAQUE against Rust + SQLite and enter
   expect(token).toBeTruthy()
 })
 
+test('human username OPRF registration, real recovery-code confirmation, and live account recovery', async ({ page }) => {
+  await ensureOwnerSession(page)
+  // Create a real server invite as owner so a second human user can register
+  const invite = await page.evaluate(async (headers) => {
+    const res = await fetch('/api/v1/admin/invites', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ max_uses: 1 })
+    })
+    return res.json()
+  }, await pageAuth(page, { 'content-type': 'application/json' }))
+  expect(invite.code).toBeTruthy()
+
+  // Clear owner session to register as a fresh human user
+  await page.evaluate(() => {
+    localStorage.clear()
+    sessionStorage.clear()
+  })
+
+  const humanUser = `human-${Date.now()}`
+  await page.goto(`/register/?invite=${encodeURIComponent(invite.code)}`)
+  await page.locator('html[data-coralite-ready="true"]').waitFor()
+  await expect(page.locator('input[name="invite"]')).toHaveValue(invite.code)
+  await page.locator('input[name="username"]').fill(humanUser)
+  await page.locator('input[name="displayName"]').fill('Human Alice')
+  await page.locator('input[name="password"]').fill('initial-passphrase-123')
+  await page.locator('button[type="submit"]').click()
+
+  // Lands on /recovery-codes/ with 8 real server-issued recovery codes
+  await page.waitForFunction(() => location.pathname.startsWith('/recovery-codes'), null, { timeout: 30_000 })
+  await page.locator('html[data-coralite-ready="true"]').waitFor()
+  const codeItems = page.locator('.code-grid li')
+  await expect(codeItems).toHaveCount(8)
+  const firstCode = (await codeItems.nth(0).textContent()).trim()
+  const thirdCode = (await codeItems.nth(2).textContent()).trim()
+  expect(thirdCode).not.toBe('A9WS-4DFG-7HJK-0PQR')
+
+  const continueBtn = page.getByRole('button', { name: 'Continue to app' })
+  await page.locator('#recovery-confirm').fill(thirdCode)
+  await expect(continueBtn).toBeEnabled()
+  await continueBtn.click()
+  await page.waitForFunction(() => location.pathname.startsWith('/app'), null, { timeout: 30_000 })
+
+  // Now test real account recovery using the human username + 1st recovery code
+  await page.evaluate(() => {
+    localStorage.clear()
+    sessionStorage.clear()
+  })
+  await page.goto('/recover/')
+  await page.locator('html[data-coralite-ready="true"]').waitFor()
+  await page.locator('input[name="username"]').fill(humanUser)
+  await page.locator('input[name="code"]').fill(firstCode)
+  await page.locator('input[name="newPassword"]').fill('recovered-passphrase-456')
+  await page.locator('input[name="confirmPassword"]').fill('recovered-passphrase-456')
+  await page.locator('button[type="submit"]').click()
+  await page.waitForFunction(() => location.pathname.startsWith('/app'), null, { timeout: 30_000 })
+})
+
 test('message send, sync and read-state work end to end against SQLite', async ({ page }) => {
   await ensureOwnerSession(page)
   const guard = attachStrictApiGuard(page)

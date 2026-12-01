@@ -1,0 +1,152 @@
+<template id="app-auth-instance-modal">
+  <div class="room-scrim" ref="scrim">
+    <section class="room-modal instance-modal" role="dialog" aria-modal="true" aria-label="Change chat location">
+      <div class="instance-modal__head">
+        <h2>Change chat location</h2>
+        <button class="instance-modal__close" type="button" ref="closeBtn" aria-label="Close" data-testid="close-instance">✕</button>
+      </div>
+      <p class="instance-modal__subtitle">Choose which Atoll island instance to connect to.</p>
+
+      <div class="instance-current" data-status="{{ statusKind }}" data-testid="current-instance">
+        <span class="instance-current__host">{{ currentHost }}</span>
+        <span class="instance-current__badge">{{ statusLabel }}</span>
+      </div>
+
+      <label class="c-field instance-field">
+        <span class="c-field__label">Server address or Domain</span>
+        <input class="c-input" ref="hostInput" type="url" placeholder="atoll.chat" data-testid="host-input">
+        <span class="c-field__error" role="alert" hidden="{{ hideError }}" data-testid="instance-error">{{ errorMessage }}</span>
+      </label>
+
+      <ul class="instance-list" ref="savedList" aria-label="Saved instances"></ul>
+
+      <p class="instance-warning" role="alert" hidden="{{ hideSwitchWarning }}">Changing instance switches to a different local database.</p>
+
+      <footer class="instance-modal__footer">
+        <button class="c-btn c-btn--primary" type="button" ref="connectBtn" disabled="{{ connectDisabled }}" data-testid="connect">{{ connectLabel }}</button>
+        <button class="c-btn c-btn--secondary" type="button" ref="resetBtn" data-testid="reset">Reset to Default</button>
+      </footer>
+    </section>
+  </div>
+</template>
+
+<style>
+  :host { display: block; }
+  .room-scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: center; padding: var(--space-4); z-index: 1000; }
+  .instance-modal { width: 100%; max-width: 440px; padding: var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-panel); }
+  .instance-modal__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-2); }
+  .instance-modal__head h2 { margin: 0; font-size: 20px; }
+  .instance-modal__close { border: 0; background: transparent; color: var(--color-text-muted); font-size: 18px; cursor: pointer; }
+  .instance-modal__subtitle { margin: 0 0 var(--space-4); color: var(--color-text-muted); font-size: var(--font-size-sm); }
+  .instance-current { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-3); margin-bottom: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-accent-tint); }
+  .instance-current__host { font-family: var(--font-mono); font-size: var(--font-size-sm); font-weight: 600; }
+  .instance-current__badge { padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--color-surface-0); color: var(--color-accent-700); font-size: var(--font-size-xs); font-weight: 600; }
+  .instance-current[data-status="offline"] .instance-current__badge { color: var(--color-danger); }
+  .instance-field { text-align: left; margin-bottom: var(--space-4); }
+  .instance-list { list-style: none; margin: 0 0 var(--space-4); padding: 0; text-align: left; }
+  .instance-list__row { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); margin-bottom: var(--space-2); font-size: var(--font-size-sm); cursor: pointer; }
+  .instance-list__row--active { border-color: var(--color-accent-500); background: var(--color-accent-tint); }
+  .instance-list__row small { color: var(--color-text-muted); }
+  .instance-warning { margin: 0 0 var(--space-4); padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-1); color: var(--color-warning); font-size: var(--font-size-sm); font-weight: 600; }
+  .instance-modal__footer { display: flex; gap: var(--space-2); justify-content: flex-end; }
+</style>
+
+<script type="module">
+  export function server() {
+    return {
+      currentHost: 'atoll.chat',
+      statusKind: 'online',
+      connecting: false,
+      switching: false,
+      errorMessage: ''
+    }
+  }
+
+  export const getters = {
+    statusLabel: ({ state }) => state.statusKind === 'offline' ? 'Offline' : 'Online',
+    hideError: ({ state }) => state.errorMessage === '',
+    hideSwitchWarning: ({ state }) => !state.switching,
+    connectDisabled: ({ state }) => state.connecting,
+    connectLabel: ({ state }) => state.connecting ? 'Connecting…' : 'Connect & Continue'
+  }
+
+  export async function client({ refs, state, signal, root, capabilities }) {
+    const [instanceMod, authClient] = await Promise.all([
+      import('../../lib/instance.js'),
+      import('../../lib/auth/auth-client.js')
+    ])
+
+    const activeOrigin = instanceMod.getActiveInstance()
+    const hostInput = refs('hostInput')
+    hostInput.value = activeOrigin
+    try {
+      state.currentHost = new URL(activeOrigin).host
+    } catch {
+      state.currentHost = activeOrigin
+    }
+
+    const renderSaved = () => {
+      const list = refs('savedList')
+      list.replaceChildren()
+      const saved = Array.from(new Set([activeOrigin, location.origin, ...authClient.listSavedInstances()]))
+      for (const origin of saved) {
+        const li = document.createElement('li')
+        li.className = `instance-list__row${origin === activeOrigin ? ' instance-list__row--active' : ''}`
+        const span = document.createElement('span')
+        try {
+          span.textContent = new URL(origin).host
+        } catch {
+          span.textContent = origin
+        }
+        const badge = document.createElement('small')
+        badge.textContent = origin === location.origin ? 'Default' : 'Saved'
+        li.append(span, badge)
+        li.addEventListener('click', () => {
+          hostInput.value = origin
+          state.switching = origin !== activeOrigin
+          state.errorMessage = ''
+        }, { signal })
+        list.appendChild(li)
+      }
+    }
+    renderSaved()
+
+    const closeModal = () => {
+      root.dispatchEvent(new CustomEvent('instance-closed', { bubbles: true, composed: true }))
+    }
+
+    refs('closeBtn').addEventListener('click', closeModal, { signal })
+    refs('scrim').addEventListener('click', (event) => {
+      if (event.target === refs('scrim')) closeModal()
+    }, { signal })
+
+    hostInput.addEventListener('input', () => {
+      state.errorMessage = ''
+      state.switching = hostInput.value.trim() !== activeOrigin
+    }, { signal })
+
+    refs('resetBtn').addEventListener('click', async () => {
+      instanceMod.setActiveInstance(location.origin)
+      capabilities.clear()
+      closeModal()
+    }, { signal })
+
+    refs('connectBtn').addEventListener('click', async () => {
+      state.errorMessage = ''
+      state.connecting = true
+      try {
+        const result = await instanceMod.validateInstance(hostInput.value)
+        instanceMod.setActiveInstance(result.origin)
+        authClient.rememberInstance(result.origin)
+        await capabilities.refresh(result.origin)
+        state.statusKind = 'online'
+        closeModal()
+      } catch (err) {
+        state.statusKind = 'offline'
+        state.errorMessage = err?.message || 'Enter a valid server domain or HTTPS address.'
+      } finally {
+        state.connecting = false
+      }
+    }, { signal })
+  }
+</script>

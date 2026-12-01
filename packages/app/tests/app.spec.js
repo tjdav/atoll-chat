@@ -15,18 +15,69 @@ async function clickRail(page, extId, isMobile) {
   await page.locator(`[data-rail-id="${extId}"]`).click()
 }
 
-test('auth gate renders the real auth controller', async ({ page }) => {
+const waitForHydrated = async (page) => {
+  await page.locator('[data-auth-ready="true"]').waitFor({ timeout: 15_000 })
+}
+
+test('auth gate renders the full login view with navigation links and instance modal', async ({ page }) => {
   await page.goto('/')
-  await expect(page.locator('app-auth')).toBeVisible()
+  await waitForHydrated(page)
+  await expect(page.locator('app-auth-login')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Create an account' })).toHaveAttribute('href', '/register/')
+  await expect(page.getByRole('link', { name: 'Lost access? Use a recovery code' })).toHaveAttribute('href', '/recover/')
+
+  // Open V2-209 server/instance modal from auth gate
+  await page.locator('.auth-instance-trigger').click()
+  const dialog = page.getByRole('dialog', { name: 'Change chat location' })
+  await expect(dialog).toBeVisible()
+  await page.getByRole('button', { name: 'Close' }).click()
+  await expect(dialog).toBeHidden()
+})
+
+test('register view supports choose-your-own, generate-one themes, reroll, and invite prefill', async ({ page }) => {
+  await page.goto('/register/?invite=INVITE42')
+  await waitForHydrated(page)
+  await expect(page.locator('app-auth-register')).toBeVisible()
+  await expect(page.locator('input[name="invite"]')).toHaveValue('INVITE42')
+
+  await page.getByRole('button', { name: 'Generate one' }).click()
+  const candidates = page.locator('.candidate-list li')
+  await expect(candidates).toHaveCount(5)
+  const firstBefore = await candidates.first().textContent()
+  await page.getByRole('button', { name: 'Forest' }).click()
+  await page.getByRole('button', { name: 'Reroll' }).click()
+  await expect(candidates).toHaveCount(5)
+  expect(await candidates.first().textContent()).not.toEqual(firstBefore)
+})
+
+test('recover view validates password mismatch and recovery-codes confirms 3rd code', async ({ page }) => {
+  await page.goto('/recover/')
+  await waitForHydrated(page)
+  await expect(page.locator('app-auth-recover')).toBeVisible()
+  await page.locator('input[name="username"]').fill('alice')
+  await page.locator('input[name="code"]').fill('AAAA-BBBB-CCCC-DDDD')
+  await page.locator('input[name="newPassword"]').fill('new-secret-1')
+  await page.locator('input[name="confirmPassword"]').fill('different-secret')
+  await page.getByRole('button', { name: 'Recover account' }).click()
+  await expect(page.locator('.auth-form__message--error')).toContainText('Passwords do not match')
+
+  await page.goto('/recovery-codes/')
+  await waitForHydrated(page)
+  await expect(page.locator('app-auth-recovery-codes')).toBeVisible()
+  const continueBtn = page.getByRole('button', { name: 'Continue to app' })
+  await expect(continueBtn).toBeDisabled()
+  const thirdCode = await page.locator('.code-grid li').nth(2).textContent()
+  await page.locator('#recovery-confirm').fill(thirdCode.trim())
+  await expect(continueBtn).toBeEnabled()
 })
 
 const authPages = [
-  ['register/', 'app-auth'],
-  ['recover/', 'app-auth'],
-  ['username-save/', 'auth-username-save'],
-  ['recovery-codes/', 'auth-recovery-codes'],
-  ['account/', 'auth-account-state'],
+  ['register/', 'app-auth-register'],
+  ['recover/', 'app-auth-recover'],
+  ['username-save/', 'app-auth-username-save'],
+  ['recovery-codes/', 'app-auth-recovery-codes'],
+  ['account/', 'app-auth-account-state'],
   ['app/', 'rail-host']
 ]
 
