@@ -238,7 +238,10 @@
     }
 
     try {
-      state.biometricReady = Boolean(await biometrics.available())
+      const avail = Boolean(await biometrics.available())
+      const enrolled = Boolean(biometrics.enrolled())
+      const isNative = biometrics.platform() !== 'web'
+      state.biometricReady = avail && (enrolled || isNative)
     } catch {
       state.biometricReady = false
     }

@@ -27,7 +27,11 @@
   .chat-msg__meta { display: flex; align-items: center; gap: var(--space-2); font-size: 11px; opacity: 0.8; margin-bottom: 4px; }
   .chat-msg__reply { padding: var(--space-1) var(--space-2); margin-bottom: var(--space-2); border-left: 2px solid currentColor; border-radius: var(--radius-sm); background: rgba(0, 0, 0, 0.08); font-size: var(--font-size-xs); }
   .chat-msg__body { white-space: pre-wrap; word-break: break-word; font-size: var(--font-size-base); }
-  .chat-msg__attachment { margin-top: var(--space-1); font-size: var(--font-size-xs); opacity: 0.9; }
+  .chat-msg__attachment { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: rgba(0, 0, 0, 0.1); font-size: var(--font-size-xs); }
+  .chat-msg__attachment-info { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+  .chat-msg__attachment-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .chat-msg__attachment-badge { padding: 1px 6px; border-radius: var(--radius-pill); background: rgba(255, 255, 255, 0.22); font-size: 10px; font-weight: 700; letter-spacing: 0.03em; flex-shrink: 0; }
+  .chat-msg__attachment-dl { border: 1px solid currentColor; background: transparent; color: inherit; border-radius: var(--radius-control); padding: 2px 8px; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; flex-shrink: 0; }
   .chat-msg__footer { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-1); font-size: 11px; }
   .chat-msg__edited { font-style: italic; opacity: 0.85; }
   .chat-msg__actions { display: flex; gap: 4px; }
@@ -137,7 +141,53 @@
             const att = document.createElement('div')
             att.className = 'chat-msg__attachment'
             att.dataset.attachmentId = msg.attachment.id
-            att.textContent = `📎 ${msg.attachment.name}`
+
+            const info = document.createElement('div')
+            info.className = 'chat-msg__attachment-info'
+
+            const nameSpan = document.createElement('span')
+            nameSpan.className = 'chat-msg__attachment-name'
+            nameSpan.textContent = `📎 ${msg.attachment.name}`
+            info.appendChild(nameSpan)
+
+            if (msg.attachment.encrypted) {
+              const badge = document.createElement('span')
+              badge.className = 'chat-msg__attachment-badge'
+              badge.textContent = 'E2EE'
+              info.appendChild(badge)
+            }
+
+            const dlBtn = document.createElement('button')
+            dlBtn.type = 'button'
+            dlBtn.className = 'chat-msg__attachment-dl'
+            dlBtn.dataset.action = 'download-attachment'
+            dlBtn.setAttribute('aria-label', `Download ${msg.attachment.name}`)
+            dlBtn.textContent = 'Download'
+            dlBtn.addEventListener('click', async () => {
+              dlBtn.disabled = true
+              dlBtn.textContent = 'Downloading…'
+              try {
+                const { bytes } = await chat.downloadAttachment(msg.attachment, {
+                  forceRemote: Boolean(msg.attachment.serverAttachmentId)
+                })
+                if (bytes) {
+                  const blob = new Blob([bytes], { type: msg.attachment.mimeType || 'application/octet-stream' })
+                  const url = URL.createObjectURL(blob)
+                  const a = document.createElement('a')
+                  a.href = url
+                  a.download = msg.attachment.name || msg.attachment.id
+                  a.click()
+                  setTimeout(() => URL.revokeObjectURL(url), 1000)
+                  dlBtn.textContent = 'Downloaded'
+                } else {
+                  dlBtn.textContent = 'Unavailable'
+                }
+              } finally {
+                dlBtn.disabled = false
+              }
+            }, { signal: renderAbort.signal })
+
+            att.append(info, dlBtn)
             bubble.appendChild(att)
           }
 

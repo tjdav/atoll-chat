@@ -9,6 +9,13 @@ export default definePlugin({
   client: {
     context: async (_pluginContext) => {
       const { seal } = await import('../lib/x25519-envelope.js')
+      const {
+        encryptAttachment,
+        decryptAttachment,
+        buildUploadForm,
+        downloadRange,
+        bytesToBase64Url
+      } = await import('../lib/c2sp.js')
       const messageListeners = new Set()
       const localListeners = new Set()
       const roomListeners = new Set()
@@ -53,7 +60,12 @@ export default definePlugin({
                 const remoteRooms = Array.isArray(body) ? body : (body.rooms ?? [])
                 if (db && typeof db.put === 'function') {
                   for (const r of remoteRooms) {
-                    if (r?.id) await db.put('rooms', r.id, r)
+                    if (!r?.id) continue
+                    const existing = typeof db.get === 'function' ? await db.get('rooms', r.id) : null
+                    const merged = { ...(existing || {}), ...r }
+                    if (!merged.name && existing?.name) merged.name = existing.name
+                    if (!merged.createdAt) merged.createdAt = existing?.createdAt ?? Date.now()
+                    await db.put('rooms', r.id, merged)
                   }
                 }
               }
@@ -75,7 +87,12 @@ export default definePlugin({
           if (token && typeof globalThis.fetch === 'function') {
             try {
               const res = await post('/api/v1/rooms', { name: trimmed })
-              room = { id: res.id ?? `room-${Date.now()}`, name: res.name ?? trimmed, createdAt: Date.now(), ...res }
+              room = {
+                ...res,
+                id: res.id ?? `room-${Date.now()}`,
+                name: res.name || trimmed,
+                createdAt: Date.now()
+              }
             } catch {}
           }
 
@@ -409,6 +426,78 @@ export default definePlugin({
           const unsub = () => localListeners.delete(callback)
           signal?.addEventListener?.('abort', unsub, { once: true })
           return unsub
+        },
+
+        async uploadAttachment(roomId, file) {
+          const db = getDb(instanceContext)
+          const bytes = new Uint8Array(await file.arrayBuffer())
+          const encrypted = await encryptAttachment(bytes, { roomId })
+          const token = getToken()
+          let serverAttachmentId = null
+
+          if (token && typeof globalThis.fetch === 'function') {
+            try {
+              const form = buildUploadForm(encrypted, file)
+              const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/attachments`, {
+                method: 'POST',
+                headers: { authorization: `Bearer ${token}` },
+                body: form
+              })
+              if (res.ok) {
+                const body = await res.json().catch(() => ({}))
+                serverAttachmentId = body.id ?? encrypted.fileId
+              }
+            } catch {}
+          }
+
+          const id = serverAttachmentId ?? `att-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+          const meta = {
+            id,
+            serverAttachmentId,
+            name: file.name,
+            mimeType: file.type || 'application/octet-stream',
+            size: file.size ?? bytes.byteLength,
+            paddedSize: encrypted.paddedSize,
+            encryptedSize: encrypted.encryptedSize,
+            originalPlaintextSize: encrypted.originalPlaintextSize,
+            inputKey: bytesToBase64Url(encrypted.inputKey),
+            encrypted: true,
+            roomId,
+            sender: 'You',
+            createdAt: Date.now()
+          }
+
+          if (db?.blobs?.put) await db.blobs.put(id, bytes)
+          if (db && typeof db.put === 'function') await db.put('attachments', id, meta)
+          return meta
+        },
+
+        async downloadAttachment(meta, opts = {}) {
+          const db = getDb(instanceContext)
+          const token = getToken()
+          const cached = !opts.forceRemote && db?.blobs?.get ? await db.blobs.get(meta.id) : null
+          if (cached) {
+            return { bytes: cached, status: 200, contentRange: null }
+          }
+
+          if (meta?.serverAttachmentId && token && typeof globalThis.fetch === 'function') {
+            const endByte = Math.max(0, (meta.encryptedSize ?? 65536) - 1)
+            const res = await downloadRange(meta.serverAttachmentId, 0, endByte, token)
+            if (res.ok) {
+              const ciphertext = new Uint8Array(await res.arrayBuffer())
+              const bytes = meta.inputKey
+                ? await decryptAttachment(ciphertext, {
+                    inputKey: meta.inputKey,
+                    originalPlaintextSize: meta.originalPlaintextSize
+                  })
+                : ciphertext
+              if (db?.blobs?.put) await db.blobs.put(meta.id, bytes)
+              return { bytes, status: res.status, contentRange: res.headers.get('content-range') }
+            }
+          }
+
+          const fallback = db?.blobs?.get ? await db.blobs.get(meta.id) : null
+          return { bytes: fallback, status: fallback ? 200 : 404, contentRange: null }
         },
 
         readState: (roomId, lastReadMessageId) => post('/api/v1/users/me/read-state', {

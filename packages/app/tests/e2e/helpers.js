@@ -59,6 +59,13 @@ export async function registerUser(page, username, password, inviteCode = null) 
   await assertUrl(page, '/recovery-codes')
 }
 
+export async function waitForAppShell(page) {
+  await assertUrl(page, '/app')
+  await page.locator('rail-host .rail-host').waitFor({ state: 'visible', timeout: 15_000 })
+  await page.locator('surface-host .surface-host').waitFor({ state: 'visible', timeout: 15_000 })
+  await page.locator('chat-room-list .chat-rooms').waitFor({ state: 'visible', timeout: 15_000 })
+}
+
 export async function loginUser(page, username, password) {
   await page.goto('/')
   await page.evaluate(() => {
@@ -71,25 +78,35 @@ export async function loginUser(page, username, password) {
   await page.locator('input[name="username"]').fill(await lookupToken(username))
   await page.locator('input[name="password"]').fill(password)
   await page.locator('button[type="submit"]').click()
-  await assertUrl(page, '/app')
+  await waitForAppShell(page)
 }
 
 export async function ensureOwnerSession(page) {
   await page.goto('/')
-  await page.evaluate(() => window.__coralite__?.lifecycle?.hydrated)
-  await page.waitForTimeout(1000)
-  await page.getByTestId('username').fill(await lookupToken(OWNER_USER.username))
-  await page.getByTestId('password').fill(OWNER_USER.password)
-  await page.getByTestId('submit').click()
-  await page.waitForTimeout(1200)
-  const error = await page.getByTestId('error').count()
-    ? (await page.getByTestId('error').textContent())?.trim()
-    : ''
-  if (error) {
+  // If already signed in, app-auth-login redirects to /app/ automatically
+  await Promise.race([
+    page.locator('[data-auth-ready="true"]').waitFor({ timeout: 15_000 }),
+    page.waitForFunction(() => location.pathname.startsWith('/app'), null, { timeout: 15_000 })
+  ])
+  if (await page.evaluate(() => location.pathname.startsWith('/app'))) {
+    await waitForAppShell(page)
+    return
+  }
+
+  await page.locator('input[name="username"]').fill(await lookupToken(OWNER_USER.username))
+  await page.locator('input[name="password"]').fill(OWNER_USER.password)
+  await page.locator('button[type="submit"]').click()
+
+  await Promise.race([
+    page.waitForFunction(() => location.pathname.startsWith('/app'), null, { timeout: 15_000 }),
+    page.locator('.auth-form__message--error:not([hidden])').waitFor({ timeout: 15_000 })
+  ])
+
+  if (!(await page.evaluate(() => location.pathname.startsWith('/app')))) {
     await registerUser(page, OWNER_USER.username, OWNER_USER.password)
     await page.goto('/app/')
   }
-  await assertUrl(page, '/app')
+  await waitForAppShell(page)
 }
 
 export async function pageAuth(page, extra = {}) {
