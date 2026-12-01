@@ -1,19 +1,26 @@
 <template id="modal-devices-list">
-  <div class="modal-scrim">
-    <section class="modal-card">
+  <section class="nested-view" aria-label="Devices">
+    <header class="nested-view__header">
+      <button class="nested-view__back" aria-label="Back" data-testid="back">←</button>
       <h1>Devices</h1>
-      <div class="modal-card__row">This device — current</div>
-      <div class="modal-card__row">iPhone 16 — last seen today</div>
-      <div class="modal-card__row">MacBook Pro — last seen yesterday</div>
-      <div class="modal-card__actions"><button class="c-btn c-btn--secondary">Cancel</button><button class="c-btn c-btn--primary">Done</button></div>
-    </section>
-  </div>
+    </header>
+    <div class="nested-view__body">
+      <div class="device-row"><span><strong>This device</strong><small>Current session</small></span></div>
+      <div class="device-row"><span><strong>iPhone 16</strong><small>Active today</small></span><button class="c-btn c-btn--secondary" data-testid="revoke-1">Revoke</button></div>
+      <div class="device-row"><span><strong>MacBook Pro</strong><small>Active yesterday</small></span><button class="c-btn c-btn--secondary" data-testid="revoke-2">Revoke</button></div>
+      <button class="c-btn c-btn--primary nested-view__submit" data-testid="link-device">Link a device</button>
+    </div>
+  </section>
 </template>
 
 <style>
-.modal-scrim { position: fixed; inset: 0; display: grid; place-items: center; padding: var(--space-4); background: rgba(0,0,0,0.5); }
-.modal-card { width: 100%; max-width: 480px; padding: var(--space-8); border-radius: var(--radius-modal); background: var(--color-surface-0); box-shadow: var(--shadow-modal); }
-.modal-card h1 { margin: 0 0 var(--space-6); font-size: 24px; font-weight: 700; }
-.modal-card__row { padding: var(--space-3) 0; border-bottom: 1px solid var(--color-divider); font-size: 14px; }
-.modal-card__actions { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-6); }
+  .nested-view { height: 100%; display: flex; flex-direction: column; background: var(--color-surface-0); }
+  .nested-view__header { display: flex; align-items: center; gap: var(--space-3); height: var(--header-height); padding: 0 var(--space-4); border-bottom: 1px solid var(--color-divider); }
+  .nested-view__back { min-width: 44px; min-height: 44px; border: 0; background: transparent; font-size: 20px; cursor: pointer; }
+  .nested-view__header h1 { margin: 0; font-size: var(--font-size-xl); font-weight: 700; }
+  .nested-view__body { flex: 1; overflow-y: auto; padding: var(--space-6); max-width: 520px; width: 100%; }
+  .device-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 60px; padding: var(--space-2) 0; border-bottom: 1px solid var(--color-divider); }
+  .device-row span { display: flex; flex-direction: column; }
+  .device-row small { font-size: var(--font-size-xs); color: var(--color-text-muted); }
+  .nested-view__submit { width: 100%; margin-top: var(--space-6); }
 </style>

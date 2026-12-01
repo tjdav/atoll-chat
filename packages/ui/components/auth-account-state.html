@@ -3,20 +3,23 @@
     <div class="auth-card">
       <h1 class="auth-card__title">{{ title }}</h1>
       <p class="auth-card__subtitle">{{ subtitle }}</p>
-      <a class="c-btn c-btn--primary auth-submit" hidden="{{ hideAction }}" href="/4-1-1-login.html" data-testid="start-over">Start over</a>
+      <a class="c-btn c-btn--primary auth-submit" hidden="{{ hideAction }}" href="{{ loginHref }}" data-testid="start-over">Start over</a>
     </div>
   </main>
 </template>
 
 <style>
   .auth-card { max-width: 400px; text-align: center; }
-  .auth-submit { display: inline-flex; text-decoration: none; }
+  .auth-submit { display: inline-flex; width: 100%; text-decoration: none; }
 </style>
 
 <script type="module">
   import { defineComponent } from 'coralite'
 
   export default defineComponent({
+    attributes: {
+      loginHref: { type: String, default: '/' }
+    },
     server: () => ({ variant: 'disabled' }),
     getters: {
       title: ({ state }) => state.variant === 'deleted' ? 'Account deleted' : 'Account disabled',

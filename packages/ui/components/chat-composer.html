@@ -1,7 +1,8 @@
 <template id="chat-composer">
   <section class="composer-wrap">
-    <div class="composer-strip" hidden="{{ hideReply }}">Replying to Alice <span>Hi Alice</span><button>✕</button></div>
-    <div class="composer-strip" hidden="{{ hideEditing }}">Editing message <span>Hi Bob!</span><button>✕</button></div>
+    <slot name="above"></slot>
+    <div class="composer-strip" hidden="{{ hideReply }}">Replying to Alice <span>Hi Alice</span><button aria-label="Cancel reply">✕</button></div>
+    <div class="composer-strip" hidden="{{ hideEditing }}">Editing message <span>Hi Bob!</span><button aria-label="Cancel editing">✕</button></div>
 
     <div class="composer-attachments" hidden="{{ hideAttachments }}">
       <div class="composer-attachments__strip">
@@ -19,11 +20,14 @@
     </div>
 
     <form class="composer">
-      <button type="button" class="composer__action" data-testid="attach">＋</button>
-      <button type="button" class="composer__action" data-testid="emoji">😊</button>
-      <button type="button" class="composer__action" data-testid="tts">🔊</button>
+      <button type="button" class="composer__action" aria-label="Attach file" data-testid="attach">＋</button>
+      <slot name="attach-menu"></slot>
+      <slot name="leading"></slot>
+      <button type="button" class="composer__action" aria-label="Emoji and stickers" data-testid="emoji">😊</button>
+      <button type="button" class="composer__action" aria-label="Read aloud" data-testid="tts">🔊</button>
       <input class="composer__input" data-testid="message" placeholder="Message..." value="{{ inputValue }}">
-      <button type="submit" class="composer__send" data-testid="send">{{ sendIcon }}</button>
+      <slot name="trailing"></slot>
+      <button type="submit" class="composer__send" aria-label="{{ sendAriaLabel }}" data-testid="send">{{ sendIcon }}</button>
     </form>
   </section>
 </template>
@@ -42,9 +46,9 @@
   .slash-palette__row { display: grid; grid-template-columns: 80px 1fr auto; gap: var(--space-2); align-items: center; padding: var(--space-2) var(--space-3); font-size: 13px; }
   .slash-palette__row em { font-size: 11px; font-style: normal; color: var(--color-accent-700); }
   .composer { display: flex; align-items: center; gap: var(--space-2); min-height: 48px; padding: var(--space-1) var(--space-2); border-radius: var(--radius-pill); background: var(--color-surface-0); box-shadow: var(--shadow-float); }
-  .composer__action { width: 40px; height: 40px; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
-  .composer__input { flex: 1; min-width: 0; height: 40px; border: 0; outline: none; background: transparent; color: var(--color-text-primary); }
-  .composer__send { width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--color-accent-500); color: var(--color-text-inverse); cursor: pointer; }
+  .composer__action { width: 44px; height: 44px; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
+  .composer__input { flex: 1; min-width: 0; height: 44px; border: 0; outline: none; background: transparent; color: var(--color-text-primary); }
+  .composer__send { width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--color-accent-500); color: var(--color-text-inverse); cursor: pointer; }
 </style>
 
 <script type="module">
@@ -57,7 +61,8 @@
       hideEditing: ({ state }) => state.variant !== 'editing',
       hideAttachments: ({ state }) => state.variant !== 'attachment-preview',
       hideSlash: ({ state }) => state.variant !== 'slash-open',
-      sendIcon: ({ state }) => state.variant === 'sending' ? '◌' : '➤',
+      sendIcon: ({ state }) => state.variant === 'sending' ? '◌' : state.variant === 'empty' ? '🎤' : '➤',
+      sendAriaLabel: ({ state }) => state.variant === 'empty' ? 'Record voice message' : 'Send message',
       inputValue: ({ state }) => state.variant === 'has-text' || state.variant === 'reply-preview' ? 'Sounds good, thanks!' : ''
     },
     client: ({ state, signal }) => {

@@ -8,10 +8,11 @@
       placeholder="{{ placeholder }}"
       value="{{ value }}"
       data-invalid="{{ invalid }}"
+      aria-invalid="{{ invalid }}"
       autocomplete="{{ autocomplete }}"
       data-testid="input"
     >
-    <span class="c-field__error" hidden="{{ hideError }}">{{ error }}</span>
+    <span class="c-field__error" role="alert" hidden="{{ hideError }}">{{ error }}</span>
   </label>
 </template>
 

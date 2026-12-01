@@ -19,8 +19,8 @@
     <hr>
     <label class="c-field" for="recovery-confirm">
       <span class="c-field__label">Type the 3rd code to confirm you've saved them</span>
-      <input class="c-input" id="recovery-confirm" data-testid="confirm" placeholder="Z3YH-8LMC-1QWE-5UIO">
-      <span class="c-field__error" hidden="{{ hideConfirmError }}">Code doesn't match. Check your download.</span>
+      <input class="c-input recovery-confirm-input" id="recovery-confirm" data-testid="confirm" placeholder="A9WS-4DFG-7HJK-0PQR">
+      <span class="c-field__error" role="alert" hidden="{{ hideConfirmError }}">Code doesn't match. Check your download.</span>
     </label>
 
     <button class="c-btn c-btn--primary save-continue" disabled="{{ continueDisabled }}" data-testid="continue">Continue to app</button>
@@ -33,8 +33,10 @@
   .save-warning { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: rgba(255, 167, 38, 0.15); border: 1px solid var(--color-warning); }
   .save-card { padding: var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-panel); }
   .code-grid { list-style: none; display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--space-2); margin: 0 0 var(--space-6); padding: 0; }
-  .code-grid li { padding: var(--space-2); border-radius: var(--radius-control); background: var(--color-surface-1); font-family: var(--font-mono); font-size: 13px; text-align: center; }
-  .save-actions { display: flex; gap: var(--space-2); }
+  .code-grid li { padding: var(--space-2) var(--space-1); border-radius: var(--radius-control); background: var(--color-surface-1); font-family: var(--font-mono); font-size: clamp(10px, 2.7vw, 13px); text-align: center; white-space: nowrap; }
+  .save-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .save-actions .c-btn { flex: 1; white-space: nowrap; }
+  .recovery-confirm-input { font-family: var(--font-mono); }
   hr { border: 0; border-top: 1px solid var(--color-divider); margin: 0; }
   .save-continue { align-self: stretch; }
 </style>

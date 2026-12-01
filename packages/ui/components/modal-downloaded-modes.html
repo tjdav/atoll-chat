@@ -1,18 +1,16 @@
 <template id="modal-downloaded-modes">
-  <div class="modal-scrim">
-    <section class="modal-card">
+  <div class="room-scrim">
+    <section class="room-modal" role="dialog" aria-label="Downloaded modes">
       <h1>Downloaded modes</h1>
-      <div class="modal-card__row">Fast — 18 MB</div>
-      <div class="modal-card__row">Accurate — 46 MB</div>
-      <div class="modal-card__actions"><button class="c-btn c-btn--secondary">Cancel</button><button class="c-btn c-btn--primary">Done</button></div>
+      <div class="download-row"><span>Fast — 18 MB</span><button class="c-btn c-btn--secondary" data-testid="remove-fast">Delete</button></div>
+      <div class="download-row"><span>Accurate — 46 MB</span><button class="c-btn c-btn--secondary" data-testid="remove-accurate">Delete</button></div>
+      <footer>
+        <button class="c-btn c-btn--primary" data-testid="done">Done</button>
+      </footer>
     </section>
   </div>
 </template>
 
 <style>
-.modal-scrim { position: fixed; inset: 0; display: grid; place-items: center; padding: var(--space-4); background: rgba(0,0,0,0.5); }
-.modal-card { width: 100%; max-width: 480px; padding: var(--space-8); border-radius: var(--radius-modal); background: var(--color-surface-0); box-shadow: var(--shadow-modal); }
-.modal-card h1 { margin: 0 0 var(--space-6); font-size: 24px; font-weight: 700; }
-.modal-card__row { padding: var(--space-3) 0; border-bottom: 1px solid var(--color-divider); font-size: 14px; }
-.modal-card__actions { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-6); }
+  .download-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--color-divider); font-size: var(--font-size-sm); }
 </style>

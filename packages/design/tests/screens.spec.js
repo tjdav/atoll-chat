@@ -5,11 +5,11 @@ const screens = [
     id: '4.1.1-login',
     path: '/4-1-1-login/',
     states: [
-      { name: 'idle', ready: 'ui-button' },
-      { name: 'validating', ready: 'ui-button' },
+      { name: 'idle', ready: '[data-testid="submit"]' },
+      { name: 'validating', ready: '[data-testid="submit"][disabled]' },
       { name: 'error', ready: 'text=Invalid username or password' },
       { name: 'rate-limited', ready: 'text=Too many attempts. Try again in 2 minutes.' },
-      { name: 'network-error', ready: "text=Couldn't reach the server. Check your connection." }
+      { name: 'network-error', ready: 'text=Could not reach the server. Check your connection.' }
     ]
   },
   {
@@ -61,6 +61,17 @@ const screens = [
     states: [
       { name: 'disabled', ready: 'text=Account disabled' },
       { name: 'deleted', ready: 'text=Account deleted' }
+    ]
+  },
+  {
+    id: '4.1.7-instance-selection',
+    path: '/4-1-7-instance-selection/',
+    states: [
+      { name: 'unconfigured', ready: 'text=Change chat location' },
+      { name: 'invalid', ready: 'text=Enter a valid server domain or HTTPS address.' },
+      { name: 'connecting', ready: '[data-testid="connect"][disabled]' },
+      { name: 'switching', ready: 'text=Changing instance switches to a different local database.' },
+      { name: 'offline', ready: 'text=Offline' }
     ]
   },
   {
@@ -156,7 +167,7 @@ const screens = [
     path: '/4-3-4-p2p-member-picker/',
     states: [
       { name: 'idle', ready: 'text=Send file to specific members' },
-      { name: 'offline-members', ready: 'text=members are offline and cannot receive this file.' }
+      { name: 'offline-members', ready: 'text=member is offline and cannot receive this file.' }
     ]
   },
   {

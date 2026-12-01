@@ -1,11 +1,11 @@
 <template id="session-full">
   <div class="session-full" data-layout="{{ layout }}">
-    <header><strong>The Lounge</strong><span>5 people</span></header>
+    <header><strong>The Lounge</strong><span>5 people</span><button class="session-full__minimize" aria-label="Minimize session" data-testid="minimize">▁</button></header>
     <div class="session-full__stage">
       <div class="session-full__focus">{{ focusLabel }}</div>
       <div class="session-full__grid"><span>Alice</span><span>Bob</span><span>Carol</span><span>Dave</span><span>Eve</span></div>
     </div>
-    <footer><button>🎤</button><button>🔊</button><button>📷</button><button class="session-full__leave" data-testid="leave">Leave</button></footer>
+    <footer><button aria-label="Toggle microphone">🎤</button><button aria-label="Toggle speaker">🔊</button><button aria-label="Toggle camera">📷</button><button class="session-full__leave" data-testid="leave">Leave</button></footer>
   </div>
 </template>
 

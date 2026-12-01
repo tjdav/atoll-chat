@@ -7,7 +7,13 @@
 
     <div class="thread__body" hidden="{{ hideBody }}">
       <div class="thread__date">Today</div>
-      <div class="bubble bubble--in"><span>Hi Alice</span><time>10:23</time></div>
+      <div class="msg-in">
+        <span class="c-avatar c-avatar--sm">AL</span>
+        <div class="msg-in__col">
+          <span class="msg-in__sender">Alice Morgan</span>
+          <div class="bubble bubble--in"><span>Hi Alice</span><time>10:23</time></div>
+        </div>
+      </div>
       <div class="bubble bubble--out {{ bubbleState }}" data-testid="own-bubble">
         <span>Hi Bob!</span><time>10:24</time>
         <span class="bubble__receipt" hidden="{{ hideReceipt }}">{{ receipt }}</span>
@@ -16,7 +22,13 @@
       <div class="thread__divider" hidden="{{ hideDivider }}">New messages</div>
       <div class="bubble bubble--tombstone" hidden="{{ hideTombstone }}">This message was deleted.</div>
       <div class="bubble bubble--local" hidden="{{ hideLocal }}">Only you can see this</div>
-      <div class="bubble bubble--in"><span>Hi again</span><time>10:31</time></div>
+      <div class="msg-in">
+        <span class="c-avatar c-avatar--sm">AL</span>
+        <div class="msg-in__col">
+          <span class="msg-in__sender">Alice Morgan</span>
+          <div class="bubble bubble--in"><span>Hi again</span><time>10:31</time></div>
+        </div>
+      </div>
     </div>
 
     <div class="thread__skeleton" hidden="{{ hideLoading }}">
@@ -24,7 +36,10 @@
     </div>
     <div class="thread__empty" hidden="{{ hideEmpty }}">This is the beginning of the room.</div>
     <div class="thread__status" hidden="{{ hideMls }}">Setting up encryption…</div>
-    <div class="thread__status thread__status--error" hidden="{{ hideError }}">Couldn't load messages · Retry</div>
+    <div class="thread__status thread__status--error" hidden="{{ hideError }}">
+      <span>⚠ Couldn't load messages</span>
+      <button class="c-btn c-btn--secondary" data-testid="retry">Retry</button>
+    </div>
 
     <button class="thread__fab" hidden="{{ hideFab }}" data-testid="jump-latest">{{ fabLabel }}</button>
   </section>
@@ -34,9 +49,13 @@
   .thread { position: relative; height: 100%; display: flex; flex-direction: column; background: var(--color-surface-1); overflow: hidden; }
   .thread__header { display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 var(--space-4); background: var(--color-surface-0); border-bottom: 1px solid var(--color-divider); }
   .thread__header-actions { color: var(--color-text-muted); }
-  .thread__body { flex: 1; overflow: hidden; padding: var(--space-4) var(--space-4) 100px; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); }
-  .thread__date { align-self: center; padding: 2px var(--space-3); border-radius: var(--radius-pill); background: var(--color-surface-2); font-size: 12px; color: var(--color-text-muted); }
-  .bubble { position: relative; max-width: 75%; padding: var(--space-3); border-radius: var(--radius-bubble); font-size: 14px; }
+  .thread__body { flex: 1; overflow-y: auto; padding: var(--space-4) var(--space-4) 100px; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); }
+  .thread__date { position: sticky; top: 0; z-index: 1; align-self: center; padding: 2px var(--space-3); border-radius: var(--radius-pill); background: var(--color-surface-2); font-size: var(--font-size-xs); color: var(--color-text-muted); }
+  .msg-in { display: flex; align-items: flex-end; gap: var(--space-2); max-width: min(75%, 600px); }
+  .msg-in__col { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+  .msg-in__sender { font-size: var(--font-size-xs); font-weight: 600; color: var(--color-text-muted); padding-left: var(--space-2); }
+  .bubble { position: relative; max-width: min(75%, 600px); padding: var(--space-3); border-radius: var(--radius-bubble); font-size: var(--font-size-base); }
+  .msg-in .bubble { max-width: 100%; }
   .bubble--in { background: var(--color-surface-0); border-bottom-left-radius: var(--radius-bubble-inner); }
   .bubble--out { align-self: flex-end; background: var(--color-accent-500); color: var(--color-text-inverse); border-bottom-right-radius: var(--radius-bubble-inner); }
   .bubble time { margin-left: var(--space-3); font-size: 11px; opacity: 0.7; }

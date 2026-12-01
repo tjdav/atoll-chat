@@ -1,19 +1,24 @@
 <template id="modal-emergency-wipe">
-  <div class="modal-scrim">
-    <section class="modal-card">
+  <section class="nested-view" aria-label="Emergency wipe">
+    <header class="nested-view__header">
+      <button class="nested-view__back" aria-label="Back" data-testid="back">←</button>
       <h1>Emergency wipe</h1>
-      <div class="modal-card__row">Wipe after N biometric failures — 3</div>
-      <div class="modal-card__row">Wipe PIN — configured</div>
-      <div class="modal-card__row">Warning: wipes local data on failure</div>
-      <div class="modal-card__actions"><button class="c-btn c-btn--secondary">Cancel</button><button class="c-btn c-btn--primary">Save</button></div>
-    </section>
-  </div>
+    </header>
+    <div class="nested-view__body">
+      <label class="c-field"><span class="c-field__label">Wipe after N biometric failures</span><input class="c-input" type="number" min="1" max="10" value="3" data-testid="threshold"></label>
+      <label class="c-field"><span class="c-field__label">Wipe PIN</span><input class="c-input" type="password" placeholder="Enter wipe PIN" data-testid="wipe-pin"></label>
+      <p class="wipe-warning">Warning: exceeding the failure threshold or entering the wipe PIN immediately erases all local encrypted data on this device.</p>
+      <button class="c-btn c-btn--primary nested-view__submit" data-testid="save">Save</button>
+    </div>
+  </section>
 </template>
 
 <style>
-.modal-scrim { position: fixed; inset: 0; display: grid; place-items: center; padding: var(--space-4); background: rgba(0,0,0,0.5); }
-.modal-card { width: 100%; max-width: 480px; padding: var(--space-8); border-radius: var(--radius-modal); background: var(--color-surface-0); box-shadow: var(--shadow-modal); }
-.modal-card h1 { margin: 0 0 var(--space-6); font-size: 24px; font-weight: 700; }
-.modal-card__row { padding: var(--space-3) 0; border-bottom: 1px solid var(--color-divider); font-size: 14px; }
-.modal-card__actions { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-6); }
+  .nested-view { height: 100%; display: flex; flex-direction: column; background: var(--color-surface-0); }
+  .nested-view__header { display: flex; align-items: center; gap: var(--space-3); height: var(--header-height); padding: 0 var(--space-4); border-bottom: 1px solid var(--color-divider); }
+  .nested-view__back { min-width: 44px; min-height: 44px; border: 0; background: transparent; font-size: 20px; cursor: pointer; }
+  .nested-view__header h1 { margin: 0; font-size: var(--font-size-xl); font-weight: 700; }
+  .nested-view__body { flex: 1; overflow-y: auto; padding: var(--space-6); max-width: 520px; width: 100%; }
+  .wipe-warning { margin: var(--space-2) 0 var(--space-6); font-size: var(--font-size-sm); color: var(--color-danger); }
+  .nested-view__submit { width: 100%; }
 </style>

@@ -2,7 +2,7 @@
   <div class="settings-shell" data-layout="{{ layout }}">
     <nav class="settings-shell__nav">
       <h1>Settings</h1>
-      <div class="settings-shell__row">Account</div><div class="settings-shell__row">Privacy</div>
+      <div class="settings-shell__row settings-shell__row--active">Account</div><div class="settings-shell__row">Privacy</div>
       <div class="settings-shell__row">Notifications</div><div class="settings-shell__row">Chats</div>
       <div class="settings-shell__row">Media &amp; storage</div><div class="settings-shell__row">Transcription</div>
       <div class="settings-shell__row">Read aloud</div><div class="settings-shell__row">Calls</div>
@@ -23,6 +23,7 @@
   .settings-shell__nav { padding: var(--space-4); background: var(--color-surface-0); }
   .settings-shell__nav h1 { margin: 0 0 var(--space-4); font-size: 24px; }
   .settings-shell__row { padding: var(--space-3); border-radius: var(--radius-control); }
+  .settings-shell__row--active { background: var(--color-accent-tint); color: var(--color-accent-700); font-weight: 600; }
   .settings-shell__panel { margin: var(--space-4); padding: var(--space-6); border-radius: var(--radius-panel); background: var(--color-surface-0); }
   .settings-shell__panel h2 { margin: 0 0 var(--space-3); font-size: 20px; }
   .settings-shell__panel p { margin: 0; color: var(--color-text-muted); }

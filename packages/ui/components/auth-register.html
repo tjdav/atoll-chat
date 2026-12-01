@@ -33,7 +33,7 @@
           <li><label><input type="radio" name="candidate"> silver-gull-cove-9055</label></li>
           <li><label><input type="radio" name="candidate"> leafy-finch-shore-6631</label></li>
         </ul>
-        <button class="c-btn c-btn--secondary" data-testid="reroll">Reroll</button>
+        <button class="c-btn c-btn--secondary reroll-btn" data-testid="reroll">Reroll</button>
       </div>
 
       <ui-text-field label="Display name" name="displayName" placeholder="Display name"></ui-text-field>
@@ -48,7 +48,7 @@
 <style>
   .auth-card--wide { max-width: 480px; }
   .segmented { display: flex; gap: var(--space-1); padding: var(--space-1); margin-bottom: var(--space-4); border-radius: var(--radius-control); background: var(--color-surface-1); }
-  .segmented__item { flex: 1; min-height: 40px; padding: 0 var(--space-1); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-text-muted); cursor: pointer; font-size: 13px; white-space: nowrap; }
+  .segmented__item { flex: 1; min-height: 44px; padding: 0 var(--space-1); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-text-muted); cursor: pointer; font-size: 13px; white-space: nowrap; }
   .segmented__item--active { background: var(--color-surface-0); color: var(--color-text-primary); box-shadow: var(--shadow-panel); font-weight: 600; }
   .altcha { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-4); }
   .altcha__box { padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); font-size: 14px; }
@@ -58,10 +58,11 @@
   .auth-section-label { margin: var(--space-4) 0 var(--space-2); font-size: 14px; color: var(--color-text-muted); }
   .theme-picker { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
   .theme-card { min-height: 72px; border: 1px solid var(--color-border); border-radius: var(--radius-control); cursor: pointer; font-weight: 600; }
-  .theme-card--ocean { background: linear-gradient(135deg, #2FB6AA, #297370); color: #fff; }
-  .theme-card--forest { background: linear-gradient(135deg, #2E7D32, #1B5E20); color: #fff; }
+  .theme-card--ocean { background: linear-gradient(135deg, var(--color-accent-500), var(--color-accent-700)); color: var(--color-text-inverse); }
+  .theme-card--forest { background: linear-gradient(135deg, var(--color-success), var(--color-accent-700)); color: var(--color-text-inverse); }
   .candidate-list { list-style: none; margin: 0 0 var(--space-2); padding: 0; }
   .candidate-list li { padding: var(--space-2); border-bottom: 1px solid var(--color-divider); font-family: var(--font-mono); font-size: 13px; }
+  .reroll-btn { margin-bottom: var(--space-4); }
   .auth-submit { width: 100%; margin-top: var(--space-4); }
 </style>
 
@@ -74,7 +75,7 @@
     },
     server: () => ({ variant: 'choose-own' }),
     getters: {
-      hideOwnFields: ({ state }) => state.variant !== 'choose-own',
+      hideOwnFields: ({ state }) => state.variant === 'generate-one',
       hideGenerateFields: ({ state }) => state.variant !== 'generate-one',
       altchaState: ({ state }) => state.variant.startsWith('altcha-') ? state.variant.slice(7) : 'ready',
       altchaLabel: ({ state }) => ({

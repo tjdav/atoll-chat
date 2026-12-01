@@ -5,16 +5,17 @@
       <label class="c-field"><span class="c-field__label">Alice Morgan</span><input class="c-input" value="Alice" data-testid="nick-alice"></label>
       <label class="c-field"><span class="c-field__label">Bob Chen</span><input class="c-input" placeholder="Bob Chen" data-testid="nick-bob"></label>
       <label class="c-field"><span class="c-field__label">Carol Diaz</span><input class="c-input" placeholder="Carol Diaz" data-testid="nick-carol"></label>
-      <button class="c-btn c-btn--primary" data-testid="save">Save</button>
+      <div class="nick-actions"><button class="c-btn c-btn--primary" data-testid="save">Save</button><button class="c-btn c-btn--secondary" data-testid="cancel">Cancel</button></div>
     </section>
   </div>
 </template>
 
 <style>
-  .nick-scrim { position: fixed; inset: 0; display: grid; place-items: center; padding: var(--space-4); background: rgba(0,0,0,0.5); }
+  .nick-scrim { position: fixed; inset: 0; z-index: var(--z-modal); display: grid; place-items: center; padding: var(--space-4); background: rgba(0,0,0,0.5); }
   .nick-sheet { width: 100%; max-width: 480px; padding: var(--space-6); border-radius: var(--radius-modal); background: var(--color-surface-0); box-shadow: var(--shadow-modal); }
-  .nick-sheet h1 { margin: 0 0 var(--space-6); font-size: 24px; font-weight: 700; }
-  .nick-sheet button { width: 100%; }
+  .nick-sheet h1 { margin: 0 0 var(--space-6); font-size: var(--font-size-2xl); font-weight: 700; text-align: center; }
+  .nick-actions { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-6); }
+  .nick-actions button { width: 100%; }
 </style>
 
 <script type="module">

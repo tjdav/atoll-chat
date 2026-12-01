@@ -1,7 +1,15 @@
 <template id="session-bar">
   <div class="bar-stage">
-    <div class="in-session-bar"><span>🎧</span><strong>The Lounge</strong><span>🎤 🎥 🔊</span><button data-testid="expand">Expand</button><button data-testid="leave">✕</button><button data-testid="help">?</button></div>
-    <p class="session-disclosure-text" hidden="{{ hideDisclosure }}">Session signaling is encrypted so the server cannot read it. It is not confidential from other participants.</p>
+    <div class="in-session-bar">
+      <span>🎧</span><strong>The Lounge</strong>
+      <button aria-label="Toggle microphone" data-testid="mic">🎤</button>
+      <button aria-label="Toggle camera" data-testid="camera">🎥</button>
+      <button aria-label="Toggle speaker" data-testid="speaker">🔊</button>
+      <button data-testid="expand">Expand</button>
+      <button aria-label="Leave session" data-testid="leave">✕</button>
+      <button aria-label="Session confidentiality info" data-testid="help">?</button>
+    </div>
+    <p class="session-disclosure-text" hidden="{{ hideDisclosure }}">Session signaling is encrypted so the server cannot read it. It is not confidential from other participants — anyone in this session can decrypt any signal. If you would not share something with everyone in this session, do not send it through session signaling.</p>
     <div class="bar-thread">Thread content</div>
   </div>
 </template>

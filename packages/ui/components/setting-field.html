@@ -11,6 +11,7 @@
     </select>
     <button class="c-btn c-btn--secondary" ref="actionField" hidden="{{ hideAction }}" data-testid="action">{{ value }}</button>
     <button class="c-btn c-btn--danger" ref="dangerField" hidden="{{ hideDanger }}" data-testid="danger">{{ label }}</button>
+    <slot></slot>
   </div>
 </template>
 

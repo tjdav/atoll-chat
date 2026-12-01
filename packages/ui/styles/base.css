@@ -21,6 +21,20 @@ body {
 
 [hidden] { display: none !important; }
 
+:focus-visible {
+  outline: 2px solid var(--color-accent-500);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* Shared auth gate chrome — used by every §4.1 screen component. */
 .auth-screen {
   min-height: 100dvh;
@@ -48,11 +62,12 @@ body {
 
 .shell-placeholder { display: grid; place-items: center; height: 100%; color: var(--color-text-muted); }
 
-/* Shared room-management modal chrome — used by invite, delete, create, etc. */
-.room-scrim { position: fixed; inset: 0; display: grid; place-items: center; padding: var(--space-4); background: rgba(0, 0, 0, 0.5); }
-.room-modal { width: 100%; max-width: 480px; padding: var(--space-8); border-radius: var(--radius-modal); background: var(--color-surface-0); box-shadow: var(--shadow-modal); }
-.room-modal h1 { margin: 0 0 var(--space-6); font-size: 24px; font-weight: 700; }
-.room-modal footer { margin-top: var(--space-6); }
+/* Shared room-management modal chrome — LDSM anatomy (DESIGN.md §6). */
+.room-scrim { position: fixed; inset: 0; z-index: var(--z-modal); display: grid; place-items: center; padding: var(--space-4); background: rgba(0, 0, 0, 0.5); }
+.room-modal { width: 100%; max-width: min(480px, calc(100vw - 32px)); padding: var(--space-8); border-radius: var(--radius-modal); background: var(--color-surface-0); box-shadow: var(--shadow-modal); text-align: center; }
+.room-modal h1 { margin: 0 0 var(--space-6); font-size: var(--font-size-2xl); font-weight: 700; }
+.room-modal footer { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-6); }
+.room-modal footer .c-btn { width: 100%; }
 
 button, input, textarea { font: inherit; }
 
@@ -96,10 +111,12 @@ a { color: var(--color-accent-700); }
 .c-avatar--md { width: 40px; height: 40px; font-size: 14px; }
 .c-avatar--lg { width: 80px; height: 80px; font-size: 24px; }
 
-/* Messenger layout — desktop floating panes collapse to a single column. */
-.messenger-layout { display: grid; grid-template-columns: minmax(280px, 360px) 1fr; height: 100%; gap: 1px; background: var(--color-divider); }
-.messenger-thread { display: grid; grid-template-rows: 1fr auto; min-width: 0; background: var(--color-surface-1); }
+/* Messenger layout — desktop floating panes (DESIGN.md §3.1) collapse to single column on mobile. */
+.messenger-layout { display: grid; grid-template-columns: minmax(var(--list-panel-width-min), 360px) 1fr; height: 100%; gap: var(--space-4); background: var(--color-gutter); }
+.messenger-layout > * { border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-panel); overflow: hidden; }
+.messenger-thread { position: relative; display: grid; grid-template-rows: 1fr auto; min-width: 0; background: var(--color-surface-1); }
 @media (max-width: 767px) {
-  .messenger-layout { grid-template-columns: 1fr; }
+  .messenger-layout { grid-template-columns: 1fr; gap: 0; background: var(--color-surface-0); }
+  .messenger-layout > * { border-radius: 0; box-shadow: none; }
   .messenger-layout > chat-conversation-list { display: none; }
 }

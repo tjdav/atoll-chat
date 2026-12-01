@@ -1,11 +1,11 @@
 <template id="auth-login">
   <main class="auth-screen">
-    <div class="auth-card">
-      <div class="auth-brand">
-        <ui-avatar size="lg" initials="AT" label="Atoll Chat"></ui-avatar>
-        <h1 class="auth-brand__title">Atoll Chat</h1>
-      </div>
+    <div class="auth-brand">
+      <ui-avatar size="lg" initials="AT" label="Atoll Chat"></ui-avatar>
+      <h1 class="auth-brand__title">Atoll Chat</h1>
+    </div>
 
+    <div class="auth-card">
       <h2 class="auth-card__title">Sign in</h2>
       <p class="auth-card__subtitle">Welcome back</p>
 
@@ -27,16 +27,19 @@
           autocomplete="current-password"
         ></ui-text-field>
 
-        <p class="c-field__error" hidden="{{ hideError }}">Invalid username or password</p>
-        <p class="auth-form__message auth-form__message--rate" hidden="{{ hideRateLimit }}">Too many attempts. Try again in 2 minutes.</p>
-        <p class="auth-form__message auth-form__message--network" hidden="{{ hideNetworkError }}">Couldn't reach the server. Check your connection.</p>
+        <p class="c-field__error" role="alert" hidden="{{ hideError }}">Invalid username or password</p>
+        <p class="auth-form__message auth-form__message--rate" role="alert" hidden="{{ hideRateLimit }}">Too many attempts. Try again in 2 minutes.</p>
+        <p class="auth-form__message auth-form__message--network" role="alert" hidden="{{ hideNetworkError }}">Could not reach the server. Check your connection.</p>
 
-        <ui-button label="{{ submitLabel }}" type="submit" disabled="{{ submitDisabled }}"></ui-button>
+        <button class="c-btn c-btn--primary auth-submit" type="submit" disabled="{{ submitDisabled }}" data-testid="submit">{{ submitLabel }}</button>
       </form>
 
       <div class="auth-card__links">
         <a href="{{ registerHref }}">Create an account</a>
         <a href="{{ recoverHref }}">Lost access? Use a recovery code</a>
+      </div>
+      <div class="auth-card__instance">
+        <a href="{{ instanceHref }}" data-testid="change-instance">Server / instance: atoll.chat</a>
       </div>
     </div>
     <p class="auth-footer">Self-hosted · End-to-end encrypted</p>
@@ -63,8 +66,10 @@
     background: var(--color-surface-0);
     box-shadow: var(--shadow-panel);
   }
-  .auth-brand { text-align: center; margin-bottom: var(--space-6); }
-  .auth-brand__title { margin: var(--space-3) 0 0; font-size: 20px; }
+  .auth-brand { text-align: center; }
+  .auth-brand__title { margin: var(--space-3) 0 0; font-size: var(--font-size-xl); }
+  .auth-submit { width: 100%; }
+  .auth-card__instance { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--color-divider); text-align: center; font-size: 13px; }
   .auth-card__title { margin: 0; font-size: 24px; font-weight: 700; text-align: center; }
   .auth-card__subtitle { margin: var(--space-2) 0 var(--space-6); text-align: center; color: var(--color-text-muted); }
   .auth-form__message { margin: 0 0 var(--space-4); font-size: 14px; }
@@ -80,7 +85,8 @@
   export default defineComponent({
     attributes: {
       registerHref: { type: String, default: '/register/' },
-      recoverHref: { type: String, default: '/recover/' }
+      recoverHref: { type: String, default: '/recover/' },
+      instanceHref: { type: String, default: '/instance/' }
     },
     server: () => ({
       variant: 'idle'

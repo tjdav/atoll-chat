@@ -1,9 +1,15 @@
 <template id="curation-media-viewer">
   <div class="viewer" data-media="{{ mediaState }}">
     <div class="viewer__top">
-      <button data-testid="back">←</button>
+      <button aria-label="Back" data-testid="back">←</button>
       <span data-testid="counter">{{ counterLabel }}</span>
-      <span class="viewer__actions">↓ ↗ ⋯</span>
+      <div class="viewer__actions">
+        <button aria-label="Save" data-testid="save">↓</button>
+        <button aria-label="Share" data-testid="share">↗</button>
+        <button aria-label="Copy" data-testid="copy">⧉</button>
+        <button aria-label="View in chat" data-testid="view-chat">💬</button>
+        <button aria-label="More actions" data-testid="more">⋯</button>
+      </div>
     </div>
     <div class="viewer__stage"><span class="viewer__media" data-testid="media">{{ mediaLabel }}</span></div>
     <div class="viewer__strip" hidden="{{ hideStrip }}">
@@ -16,9 +22,9 @@
 
 <style>
   .viewer { position: relative; height: 100dvh; background: #000; color: #fff; display: flex; flex-direction: column; }
-  .viewer__top { position: absolute; top: 0; left: 0; right: 0; z-index: 1; display: flex; align-items: center; gap: var(--space-4); height: 56px; padding: 0 var(--space-4); background: rgba(0,0,0,0.55); }
-  .viewer__top button { border: 0; background: transparent; color: #fff; font-size: 20px; cursor: pointer; }
-  .viewer__actions { margin-left: auto; }
+  .viewer__top { position: absolute; top: 0; left: 0; right: 0; z-index: 1; display: flex; align-items: center; gap: var(--space-4); min-height: calc(var(--header-height) + env(safe-area-inset-top)); padding: env(safe-area-inset-top) var(--space-4) 0; background: rgba(0,0,0,0.55); }
+  .viewer__top button { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: #fff; font-size: 18px; cursor: pointer; }
+  .viewer__actions { margin-left: auto; display: flex; align-items: center; gap: var(--space-1); }
   .viewer__stage { flex: 1; display: grid; place-items: center; padding: 56px var(--space-4) 0; }
   .viewer__media { width: min(70%, 720px); aspect-ratio: 4 / 3; display: grid; place-items: center; border-radius: var(--radius-control); background: #222; color: #888; font-weight: 700; }
   .viewer[data-media="video"] .viewer__media::after { content: ' ▶ 0:42'; }

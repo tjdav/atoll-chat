@@ -1,20 +1,22 @@
 <template id="modal-wallpaper-picker">
-  <div class="modal-scrim">
-    <section class="modal-card">
+  <div class="room-scrim">
+    <section class="room-modal" role="dialog" aria-label="Wallpaper">
       <h1>Wallpaper</h1>
-      <div class="modal-card__row">Ocean</div>
-      <div class="modal-card__row">Forest</div>
-      <div class="modal-card__row">Dusk</div>
-      <div class="modal-card__row">None</div>
-      <div class="modal-card__actions"><button class="c-btn c-btn--secondary">Cancel</button><button class="c-btn c-btn--primary">Apply</button></div>
+      <div class="wallpaper-list" role="radiogroup" aria-label="Chat wallpaper">
+        <label class="wallpaper-row"><input type="radio" name="wallpaper" checked> Ocean</label>
+        <label class="wallpaper-row"><input type="radio" name="wallpaper"> Forest</label>
+        <label class="wallpaper-row"><input type="radio" name="wallpaper"> Dusk</label>
+        <label class="wallpaper-row"><input type="radio" name="wallpaper"> None</label>
+      </div>
+      <footer>
+        <button class="c-btn c-btn--primary" data-testid="apply">Apply</button>
+        <button class="c-btn c-btn--secondary" data-testid="cancel">Cancel</button>
+      </footer>
     </section>
   </div>
 </template>
 
 <style>
-.modal-scrim { position: fixed; inset: 0; display: grid; place-items: center; padding: var(--space-4); background: rgba(0,0,0,0.5); }
-.modal-card { width: 100%; max-width: 480px; padding: var(--space-8); border-radius: var(--radius-modal); background: var(--color-surface-0); box-shadow: var(--shadow-modal); }
-.modal-card h1 { margin: 0 0 var(--space-6); font-size: 24px; font-weight: 700; }
-.modal-card__row { padding: var(--space-3) 0; border-bottom: 1px solid var(--color-divider); font-size: 14px; }
-.modal-card__actions { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-6); }
+  .wallpaper-list { text-align: left; }
+  .wallpaper-row { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; padding: var(--space-2) 0; border-bottom: 1px solid var(--color-divider); font-size: var(--font-size-sm); cursor: pointer; }
 </style>
