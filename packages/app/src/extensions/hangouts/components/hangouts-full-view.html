@@ -9,6 +9,11 @@
   .hangouts-full { height: 100%; overflow-y: auto; padding: var(--space-4); background: var(--color-surface-0); display: flex; flex-direction: column; gap: var(--space-3); }
   .hangouts-full__card { padding: var(--space-4); border: 1px solid var(--color-divider); border-radius: var(--radius-panel); background: var(--color-surface-1); display: flex; flex-direction: column; gap: var(--space-3); }
   .hangouts-full__meta { font-size: 13px; color: var(--color-text-muted); margin: 0; }
+  .hangouts-full__badge { display: inline-flex; align-items: center; gap: 6px; width: fit-content; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 500; background: var(--color-surface-2); color: var(--color-text); }
+  .hangouts-full__media { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-3); }
+  .hangouts-full__tile { position: relative; border-radius: var(--radius-md); overflow: hidden; background: var(--color-surface-2); aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center; }
+  .hangouts-full__video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .hangouts-full__label { position: absolute; left: 8px; bottom: 8px; padding: 2px 8px; border-radius: 999px; font-size: 11px; background: rgba(0, 0, 0, 0.55); color: #fff; }
   .hangouts-full__actions { display: flex; gap: var(--space-2); }
 </style>
 
@@ -22,6 +27,12 @@
 
     let renderAbort = new AbortController()
     signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
+
+    const formatMediaBadge = (mediaState) => {
+      if (mediaState === 'live') return 'Live DTLS-SRTP media'
+      if (mediaState === 'denied') return 'Permission denied — listen-only'
+      return 'No mic/camera — listen-only'
+    }
 
     const render = () => {
       renderAbort.abort()
@@ -49,6 +60,12 @@
       h2.dataset.hangoutTitle = 'true'
       card.appendChild(h2)
 
+      const mediaBadge = document.createElement('span')
+      mediaBadge.className = 'hangouts-full__badge'
+      mediaBadge.dataset.mediaState = current.mediaState ?? 'no-device'
+      mediaBadge.textContent = formatMediaBadge(current.mediaState)
+      card.appendChild(mediaBadge)
+
       const meta = document.createElement('p')
       meta.className = 'hangouts-full__meta'
       meta.textContent = `Room: ${current.roomId} • Mode: ${current.mode} • KT Ed25519 verified signaling`
@@ -58,6 +75,47 @@
       participants.className = 'hangouts-full__meta'
       participants.textContent = `Participants (${(current.participants ?? []).length}): ${(current.participants ?? []).join(', ')}`
       card.appendChild(participants)
+
+      const localStream = session.localStream(current.id)
+      const remoteStreams = session.remoteStreams(current.id)
+      const hasLocalVideo = Boolean(localStream && typeof localStream.getVideoTracks === 'function' && localStream.getVideoTracks().length > 0)
+      if (hasLocalVideo || remoteStreams.length > 0) {
+        const mediaGrid = document.createElement('div')
+        mediaGrid.className = 'hangouts-full__media'
+
+        if (hasLocalVideo) {
+          const tile = document.createElement('div')
+          tile.className = 'hangouts-full__tile'
+          const video = document.createElement('video')
+          video.className = 'hangouts-full__video'
+          video.autoplay = true
+          video.muted = true
+          video.playsInline = true
+          video.srcObject = localStream
+          const label = document.createElement('span')
+          label.className = 'hangouts-full__label'
+          label.textContent = 'You'
+          tile.append(video, label)
+          mediaGrid.appendChild(tile)
+        }
+
+        for (const { peerKey, stream } of remoteStreams) {
+          const tile = document.createElement('div')
+          tile.className = 'hangouts-full__tile'
+          const video = document.createElement('video')
+          video.className = 'hangouts-full__video'
+          video.autoplay = true
+          video.playsInline = true
+          video.srcObject = stream
+          const label = document.createElement('span')
+          label.className = 'hangouts-full__label'
+          label.textContent = peerKey
+          tile.append(video, label)
+          mediaGrid.appendChild(tile)
+        }
+
+        card.appendChild(mediaGrid)
+      }
 
       const actions = document.createElement('div')
       actions.className = 'hangouts-full__actions'

@@ -1,0 +1,224 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import {
+  acquireLocalMedia,
+  createPeerManager,
+  signSignalEnvelope,
+  verifySignalEnvelope
+} from '../src/lib/realtime/webrtc-media.js'
+import callPlugin from '../src/plugins/call-plugin.js'
+import sessionPlugin from '../src/plugins/session-plugin.js'
+
+class MockRTCPeerConnection {
+  constructor(config) {
+    this.config = config
+    this.signalingState = 'stable'
+    this.connectionState = 'new'
+    this.localDescription = null
+    this.remoteDescription = null
+    this.addedTracks = []
+    this.iceCandidates = []
+    this.closed = false
+    this.onicecandidate = null
+    this.ontrack = null
+    this.onconnectionstatechange = null
+  }
+
+  addTrack(track, stream) {
+    this.addedTracks.push({ track, stream })
+  }
+
+  async createOffer() {
+    return { type: 'offer', sdp: 'v=0\r\nfake-offer-sdp' }
+  }
+
+  async createAnswer() {
+    return { type: 'answer', sdp: 'v=0\r\nfake-answer-sdp' }
+  }
+
+  async setLocalDescription(desc) {
+    this.localDescription = desc
+    this.signalingState = desc.type === 'offer' ? 'have-local-offer' : 'stable'
+  }
+
+  async setRemoteDescription(desc) {
+    this.remoteDescription = desc
+    this.signalingState = desc.type === 'offer' ? 'have-remote-offer' : 'stable'
+  }
+
+  async addIceCandidate(cand) {
+    if (!this.remoteDescription) throw new Error('remoteDescription not set')
+    this.iceCandidates.push(cand)
+  }
+
+  close() {
+    this.closed = true
+    this.connectionState = 'closed'
+  }
+}
+
+function createMockStream() {
+  const audioTrack = { kind: 'audio', enabled: true, stopped: false, stop() { this.stopped = true } }
+  const videoTrack = { kind: 'video', enabled: true, stopped: false, stop() { this.stopped = true } }
+  return {
+    audioTrack,
+    videoTrack,
+    getTracks: () => [audioTrack, videoTrack],
+    getAudioTracks: () => [audioTrack],
+    getVideoTracks: () => [videoTrack]
+  }
+}
+
+test('acquireLocalMedia gracefully handles live, denied, and no-device states', async () => {
+  const fakeStream = createMockStream()
+
+  const live = await acquireLocalMedia({
+    audio: true,
+    video: true,
+    mediaDevices: { getUserMedia: async () => fakeStream }
+  })
+  assert.equal(live.mediaState, 'live')
+  assert.equal(live.stream, fakeStream)
+  assert.equal(live.error, null)
+
+  const denied = await acquireLocalMedia({
+    mediaDevices: {
+      getUserMedia: async () => {
+        const err = new Error('Permission denied')
+        err.name = 'NotAllowedError'
+        throw err
+      }
+    }
+  })
+  assert.equal(denied.mediaState, 'denied')
+  assert.equal(denied.stream, null)
+
+  const noDevice = await acquireLocalMedia({ mediaDevices: null })
+  assert.equal(noDevice.mediaState, 'no-device')
+  assert.equal(noDevice.stream, null)
+})
+
+test('signSignalEnvelope and verifySignalEnvelope round-trip with Ed25519 and reject tampering', async () => {
+  const keys = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify'])
+  const rawPub = new Uint8Array(await crypto.subtle.exportKey('raw', keys.publicKey))
+
+  const signal = { type: 'offer', sdp: 'v=0\r\ntest-sdp' }
+  const envelope = await signSignalEnvelope(signal, keys.privateKey)
+  assert.equal(typeof envelope.payload, 'string')
+  assert.equal(typeof envelope.signature, 'string')
+
+  const verified = await verifySignalEnvelope(envelope, rawPub)
+  assert.deepEqual(verified, signal)
+
+  const tampered = { ...envelope, signature: 'AAAA' + envelope.signature.slice(4) }
+  assert.equal(await verifySignalEnvelope(tampered, rawPub), null)
+})
+
+test('createPeerManager exchanges offer, answer, buffered ICE candidates, and cleans up on closeAll', async () => {
+  const aliceStream = createMockStream()
+  const bobStream = createMockStream()
+  const aliceSignals = []
+  const bobSignals = []
+  const remoteStreams = []
+
+  const alice = createPeerManager({
+    iceServers: [{ urls: ['stun:stun.example:3478'] }],
+    localStream: aliceStream,
+    onSignalOut: (peerKey, sig) => aliceSignals.push({ peerKey, sig }),
+    PeerConnectionCtor: MockRTCPeerConnection
+  })
+
+  const bob = createPeerManager({
+    iceServers: [{ urls: ['stun:stun.example:3478'] }],
+    localStream: bobStream,
+    onSignalOut: (peerKey, sig) => bobSignals.push({ peerKey, sig }),
+    onRemoteStream: (peerKey, stream) => remoteStreams.push({ peerKey, stream }),
+    PeerConnectionCtor: MockRTCPeerConnection
+  })
+
+  // Send an ICE candidate to Bob BEFORE the offer arrives — must buffer until setRemoteDescription
+  const earlyCand = { candidate: 'candidate:1 1 UDP 2122252543 127.0.0.1 50000 typ host' }
+  assert.equal(await bob.handleSignal('alice:dev1', { type: 'candidate', candidate: earlyCand }), true)
+
+  // Alice initiates offer
+  const alicePc = await alice.connectPeer('bob:dev1', { polite: false })
+  assert.equal(alicePc.addedTracks.length, 2)
+  assert.equal(aliceSignals.length, 1)
+  assert.equal(aliceSignals[0].sig.type, 'offer')
+
+  // Bob receives Alice's offer -> drains buffered ICE candidate and emits answer
+  assert.equal(await bob.handleSignal('alice:dev1', aliceSignals[0].sig, { polite: true }), true)
+  assert.equal(bobSignals.length, 1)
+  assert.equal(bobSignals[0].sig.type, 'answer')
+
+  // Alice receives Bob's answer
+  assert.equal(await alice.handleSignal('bob:dev1', bobSignals[0].sig, { polite: false }), true)
+  assert.equal(alicePc.signalingState, 'stable')
+
+  // Mute / video toggle controls local track.enabled
+  alice.setAudioMuted(true)
+  assert.equal(aliceStream.audioTrack.enabled, false)
+  alice.setAudioMuted(false)
+  assert.equal(aliceStream.audioTrack.enabled, true)
+  alice.setVideoEnabled(false)
+  assert.equal(aliceStream.videoTrack.enabled, false)
+
+  // Cleanup stops all tracks and closes peer connections
+  alice.closeAll()
+  bob.closeAll()
+  assert.equal(alicePc.closed, true)
+  assert.equal(aliceStream.audioTrack.stopped, true)
+  assert.equal(aliceStream.videoTrack.stopped, true)
+  assert.equal(remoteStreams.length, 0)
+})
+
+test('createPeerManager resolves offer glare using polite/impolite roles', async () => {
+  const impolite = createPeerManager({ PeerConnectionCtor: MockRTCPeerConnection })
+  await impolite.connectPeer('peer:1', { polite: false })
+  // Impolite peer has local offer pending -> ignores incoming colliding offer
+  const accepted = await impolite.handleSignal('peer:1', { type: 'offer', sdp: 'colliding' }, { polite: false })
+  assert.equal(accepted, false)
+  impolite.closeAll()
+})
+
+test('call-plugin wires socket call.signal listener and exposes mediaState', async () => {
+  const listeners = new Map()
+  let unsubscribed = false
+  const api = (await callPlugin.client.context({}))({
+    socket: {
+      on: (event, cb) => {
+        listeners.set(event, cb)
+        return () => { unsubscribed = true }
+      }
+    }
+  })
+
+  const started = await api.start('room-webrtc', 'voice')
+  assert.equal(started.mediaState, 'no-device')
+  assert.equal(listeners.has('call.signal'), true)
+
+  await api.end()
+  assert.equal(unsubscribed, true)
+})
+
+test('session-plugin sendSignal signs with Ed25519 and verifySignal/decodeVerifiedSignal verifies', async () => {
+  const api = (await sessionPlugin.client.context({}))({})
+  const keys = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify'])
+  const rawPub = new Uint8Array(await crypto.subtle.exportKey('raw', keys.publicKey))
+
+  const originalFetch = globalThis.fetch
+  const calls = []
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url, options })
+    return { ok: true, status: 200, json: async () => ({}) }
+  }
+  try {
+    const env = await api.sendSignal('room-1', 'sess-1', { type: 'offer', sdp: 'abc' }, keys.privateKey)
+    assert.equal(calls[0].url, '/api/v1/rooms/room-1/sessions/sess-1/signal')
+    assert.equal(await api.verifySignal(env, rawPub), true)
+    assert.deepEqual(await api.decodeVerifiedSignal(env, rawPub), { type: 'offer', sdp: 'abc' })
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
