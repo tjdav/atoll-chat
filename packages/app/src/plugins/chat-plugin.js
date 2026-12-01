@@ -243,6 +243,120 @@ export default definePlugin({
           return unsub
         },
 
+        /**
+         * Wire live Sockudo realtime events into per-user IndexedDB and message listeners,
+         * and run boot delta sync + outbox flush.
+         */
+        startRealtime(signal) {
+          const sock = instanceContext?.socket
+          if (!sock || typeof sock.on !== 'function') return () => {}
+
+          const decodePayloadText = async (roomId, ciphertext) => {
+            if (typeof ciphertext !== 'string' || !ciphertext) return ''
+            const mls = instanceContext?.crypto?.mls?.()
+            if (mls && mls.hasGroup(roomId)) {
+              try {
+                const res = await mls.decryptMessage(roomId, ciphertext)
+                if (typeof res?.plaintext === 'string') return res.plaintext
+              } catch {}
+            }
+            try {
+              let b64 = ciphertext.replace(/-/g, '+').replace(/_/g, '/')
+              while (b64.length % 4 !== 0) b64 += '='
+              return new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)))
+            } catch {
+              return ciphertext
+            }
+          }
+
+          const unsubs = []
+
+          unsubs.push(sock.on('message.new', async (payload) => {
+            const roomId = payload?.room_id ?? payload?.roomId
+            const msgId = payload?.message_id ?? payload?.id
+            if (!roomId || !msgId) return
+            const db = getDb(instanceContext)
+            if (!db || typeof db.put !== 'function') return
+            const existing = await db.get('messages', msgId)
+            if (existing) return
+            const plaintext = payload.plaintext ?? await decodePayloadText(roomId, payload.ciphertext)
+            const msg = {
+              id: msgId,
+              serverMessageId: msgId,
+              roomId,
+              plaintext,
+              sendState: 'sent',
+              sender: payload.sender ?? payload.sender_id ?? 'Member',
+              edited: false,
+              reactions: Array.isArray(payload.reactions) ? payload.reactions : [],
+              createdAt: payload.created_at ? Date.parse(payload.created_at) : Date.now()
+            }
+            await db.put('messages', msg.id, msg)
+            for (const cb of messageListeners) cb(msg)
+          }, signal))
+
+          unsubs.push(sock.on('message.edited', async (payload) => {
+            const roomId = payload?.room_id ?? payload?.roomId
+            const msgId = payload?.message_id ?? payload?.id
+            if (!roomId || !msgId) return
+            const db = getDb(instanceContext)
+            if (!db || typeof db.get !== 'function') return
+            const existing = await db.get('messages', msgId)
+            if (!existing) return
+            const plaintext = payload.plaintext ?? await decodePayloadText(roomId, payload.ciphertext)
+            const updated = { ...existing, plaintext, edited: true, editedAt: Date.now() }
+            await db.put('messages', msgId, updated)
+            for (const cb of messageListeners) cb(updated)
+          }, signal))
+
+          unsubs.push(sock.on('message.deleted', async (payload) => {
+            const msgId = payload?.message_id ?? payload?.id
+            if (!msgId) return
+            const db = getDb(instanceContext)
+            if (!db || typeof db.delete !== 'function') return
+            await db.delete('messages', msgId)
+            for (const cb of messageListeners) cb({ id: msgId, deleted: true })
+          }, signal))
+
+          unsubs.push(sock.on('reaction.added', async (payload) => {
+            const msgId = payload?.message_id ?? payload?.id
+            const emoji = payload?.emoji
+            if (!msgId || !emoji) return
+            const db = getDb(instanceContext)
+            if (!db || typeof db.get !== 'function') return
+            const existing = await db.get('messages', msgId)
+            if (!existing) return
+            const reactions = Array.isArray(existing.reactions) ? [...existing.reactions] : []
+            const idx = reactions.findIndex((r) => r.emoji === emoji)
+            if (idx >= 0) reactions[idx] = { ...reactions[idx], count: reactions[idx].count + 1 }
+            else reactions.push({ emoji, count: 1, byMe: false })
+            const updated = { ...existing, reactions }
+            await db.put('messages', msgId, updated)
+            for (const cb of messageListeners) cb(updated)
+          }, signal))
+
+          unsubs.push(sock.on('epoch.updated', async () => {
+            try { await instanceContext?.sync?.sync?.() } catch {}
+          }, signal))
+
+          // Kick off initial delta sync + outbox flush when authenticated
+          const userId = instanceContext?.auth?.session?.()?.user_id
+          if (userId) {
+            sock.subscribeUser?.(userId)
+            Promise.resolve(sock.connect?.()).catch(() => {})
+            Promise.resolve(instanceContext?.sync?.sync?.()).catch(() => {})
+            Promise.resolve(instanceContext?.outbox?.flush?.(async (item) => {
+              await this.send(item.roomId, item.plaintext, { id: item.id })
+            })).catch(() => {})
+          }
+
+          return () => {
+            for (const unsub of unsubs) {
+              if (typeof unsub === 'function') unsub()
+            }
+          }
+        },
+
         // Local messages (V2-39: hard-delete individual dismiss + room bulk clear)
         async listLocal(roomId) {
           const db = getDb(instanceContext)

@@ -22,12 +22,12 @@
     return {}
   }
 
-  export function client({ refs, storeActions, router, signal }) {
+  export function client({ refs, auth, storeActions, router, signal }) {
     const formEl = refs('formEl')
     const nameInput = refs('nameInput')
     const cancelBtn = refs('cancelBtn')
 
-    const current = storeActions?.get?.('user') ?? {}
+    const current = storeActions.get('user') ?? {}
     nameInput.value = current.displayName ?? ''
 
     cancelBtn.addEventListener('click', () => router.dismiss(), { signal })
@@ -36,23 +36,19 @@
       e.preventDefault()
       const displayName = nameInput.value.trim()
       if (!displayName) return
-      const next = { ...(storeActions?.get?.('user') ?? {}), displayName }
-      storeActions?.set?.('user', next)
+      const next = { ...(storeActions.get('user') ?? {}), displayName }
+      storeActions.set('user', next)
 
       const token = globalThis.localStorage?.getItem?.('atoll_session_token')
       if (token) {
-        const header = crypto.getRandomValues(new Uint8Array(28))
-        const payload = new TextEncoder().encode(JSON.stringify({ displayName }))
-        const combined = new Uint8Array(header.length + payload.length)
-        combined.set(header, 0)
-        combined.set(payload, header.length)
-        const b64url = btoa(String.fromCharCode(...combined))
-          .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-        await fetch('/api/v1/users/me', {
-          method: 'PATCH',
-          headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-          body: JSON.stringify({ encrypted_display: b64url })
-        }).catch(() => {})
+        const sealed = await auth.sealProfile(displayName)
+        if (sealed) {
+          await fetch('/api/v1/users/me', {
+            method: 'PATCH',
+            headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+            body: JSON.stringify({ encrypted_display: sealed })
+          }).catch(() => {})
+        }
       }
       router.dismiss()
     }, { signal })

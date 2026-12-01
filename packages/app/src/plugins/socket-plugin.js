@@ -32,6 +32,8 @@ export default definePlugin({
         trigger: (event, payload, channel) => client.trigger(event, payload, channel),
         subscribeChannel: (channel) => client.subscribeChannel(channel),
         unsubscribeChannel: (channel) => client.unsubscribeChannel(channel),
+        subscribeUser: (userId) => (userId ? client.subscribeChannel(`private-user-${userId}`) : undefined),
+        subscribeRoom: (roomId) => (roomId ? client.subscribeChannel(`private-room-${roomId}`) : undefined),
         reconnect: () => client.reconnect()
       })
     }
