@@ -13,20 +13,30 @@
 </template>
 
 <style>
-  .chat-thread { display: flex; flex-direction: column; height: 100%; min-height: 0; flex: 1; background: var(--color-surface-0); }
-  .chat-thread__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 56px; padding: 0 var(--space-4); border-bottom: 1px solid var(--color-divider); }
-  .chat-thread__title { margin: 0; font-size: 16px; font-weight: 600; }
+  :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .chat-thread { display: flex; flex-direction: column; height: 100%; min-height: 0; flex: 1; background: var(--color-surface-1); }
+  .chat-thread__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--header-height); padding: 0 var(--space-4); background: var(--color-surface-0); border-bottom: 1px solid var(--color-divider); }
+  .chat-thread__title { margin: 0; font-size: var(--font-size-base); font-weight: 600; }
   .chat-thread__actions { display: flex; align-items: center; gap: var(--space-2); }
-  .chat-thread__btn { padding: var(--space-1) var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-1); color: var(--color-text-primary); font: inherit; font-size: 12px; cursor: pointer; }
+  .chat-thread__btn { padding: var(--space-1) var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-0); color: var(--color-text-primary); font: inherit; font-size: var(--font-size-xs); cursor: pointer; }
   .chat-thread__messages { flex: 1; overflow-y: auto; padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
-  .chat-msg { max-width: 75%; padding: var(--space-2) var(--space-3); border-radius: var(--radius-panel); background: var(--color-surface-1); align-self: flex-start; }
-  .chat-msg--own { align-self: flex-end; background: var(--color-accent-tint); }
-  .chat-msg__meta { font-size: 11px; color: var(--color-text-muted); margin-bottom: 2px; }
-  .chat-msg__body { white-space: pre-wrap; word-break: break-word; }
-  .chat-local-msg { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-left: 3px solid var(--color-accent-500); border-radius: var(--radius-control); background: var(--color-surface-2); font-size: 13px; transition: transform 120ms ease; touch-action: pan-y; }
-  .chat-local-msg__source { font-size: 11px; font-weight: 600; color: var(--color-text-muted); margin-bottom: 2px; }
-  .chat-local-msg__dismiss { border: 0; background: transparent; color: var(--color-text-muted); cursor: pointer; font-size: 14px; padding: 2px 6px; border-radius: var(--radius-control); }
-  .chat-local-msg__dismiss:hover { background: var(--color-surface-1); color: var(--color-text-primary); }
+  .chat-thread__date { position: sticky; top: 0; z-index: 1; align-self: center; padding: 2px var(--space-3); border-radius: var(--radius-pill); background: var(--color-surface-2); font-size: var(--font-size-xs); color: var(--color-text-muted); }
+  .chat-thread__empty { flex: 1; display: grid; place-items: center; color: var(--color-text-muted); font-size: var(--font-size-sm); }
+  .chat-msg { max-width: min(75%, 600px); padding: var(--space-3); border-radius: var(--radius-bubble); border-bottom-left-radius: var(--radius-bubble-inner); background: var(--color-surface-0); color: var(--color-text-primary); align-self: flex-start; box-shadow: var(--shadow-panel); }
+  .chat-msg--own { align-self: flex-end; border-bottom-left-radius: var(--radius-bubble); border-bottom-right-radius: var(--radius-bubble-inner); background: var(--color-accent-500); color: var(--color-text-inverse); }
+  .chat-msg__meta { display: flex; align-items: center; gap: var(--space-2); font-size: 11px; opacity: 0.8; margin-bottom: 4px; }
+  .chat-msg__reply { padding: var(--space-1) var(--space-2); margin-bottom: var(--space-2); border-left: 2px solid currentColor; border-radius: var(--radius-sm); background: rgba(0, 0, 0, 0.08); font-size: var(--font-size-xs); }
+  .chat-msg__body { white-space: pre-wrap; word-break: break-word; font-size: var(--font-size-base); }
+  .chat-msg__attachment { margin-top: var(--space-1); font-size: var(--font-size-xs); opacity: 0.9; }
+  .chat-msg__footer { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-1); font-size: 11px; }
+  .chat-msg__edited { font-style: italic; opacity: 0.85; }
+  .chat-msg__actions { display: flex; gap: 4px; }
+  .chat-msg__act-btn { border: 0; background: rgba(0, 0, 0, 0.08); color: inherit; border-radius: var(--radius-pill); padding: 2px 6px; font-size: 11px; cursor: pointer; }
+  .chat-msg__reactions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: var(--space-1); }
+  .chat-msg__reaction { border: 1px solid var(--color-border); border-radius: var(--radius-pill); padding: 1px 8px; font-size: 12px; background: var(--color-surface-0); color: var(--color-text-primary); cursor: pointer; }
+  .chat-local-msg { align-self: flex-end; max-width: min(85%, 600px); display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-bubble); background: var(--color-accent-tint); color: var(--color-accent-700); font-size: var(--font-size-sm); transition: transform var(--motion-duration-fast) ease; touch-action: pan-y; }
+  .chat-local-msg__source { font-size: 11px; font-weight: 600; opacity: 0.85; margin-bottom: 2px; }
+  .chat-local-msg__dismiss { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 14px; padding: 2px 6px; border-radius: var(--radius-control); }
 </style>
 
 <script type="module">
@@ -42,7 +52,7 @@
     hideClearLocal: ({ state }) => !state.hasLocal
   }
 
-  export function client({ state, refs, chat, router, signal }) {
+  export function client({ state, refs, chat, router, storeActions, signal }) {
     const messagesEl = refs('messagesEl')
     const clearLocalBtn = refs('clearLocalBtn')
     const settingsBtn = refs('settingsBtn')
@@ -82,23 +92,126 @@
 
       messagesEl.replaceChildren()
 
+      if (timeline.length === 0) {
+        const empty = document.createElement('div')
+        empty.className = 'chat-thread__empty'
+        empty.textContent = 'This is the beginning of the room.'
+        messagesEl.appendChild(empty)
+        return
+      }
+
+      const datePill = document.createElement('div')
+      datePill.className = 'chat-thread__date'
+      datePill.textContent = 'Today'
+      messagesEl.appendChild(datePill)
+
       for (const item of timeline) {
         if (item.kind === 'message') {
           const msg = item.data
+          const isOwn = msg.sender === 'You'
           const bubble = document.createElement('article')
-          bubble.className = msg.sender === 'You' ? 'chat-msg chat-msg--own' : 'chat-msg'
+          bubble.className = isOwn ? 'chat-msg chat-msg--own' : 'chat-msg'
           bubble.dataset.messageId = msg.id
 
           const meta = document.createElement('div')
           meta.className = 'chat-msg__meta'
-          meta.textContent = msg.sender ?? 'You'
+          const senderSpan = document.createElement('span')
+          senderSpan.textContent = msg.sender ?? 'You'
+          meta.appendChild(senderSpan)
+          bubble.appendChild(meta)
+
+          if (msg.replyTo) {
+            const quote = document.createElement('div')
+            quote.className = 'chat-msg__reply'
+            quote.dataset.replyQuote = msg.replyTo.id
+            quote.textContent = `Replying to ${msg.replyTo.sender}: ${msg.replyTo.plaintext}`
+            bubble.appendChild(quote)
+          }
 
           const body = document.createElement('div')
           body.className = 'chat-msg__body'
           body.textContent = msg.plaintext ?? ''
-
-          bubble.appendChild(meta)
           bubble.appendChild(body)
+
+          if (msg.attachment) {
+            const att = document.createElement('div')
+            att.className = 'chat-msg__attachment'
+            att.dataset.attachmentId = msg.attachment.id
+            att.textContent = `📎 ${msg.attachment.name}`
+            bubble.appendChild(att)
+          }
+
+          const footer = document.createElement('div')
+          footer.className = 'chat-msg__footer'
+
+          const editedTag = document.createElement('span')
+          editedTag.className = 'chat-msg__edited'
+          if (msg.edited) {
+            editedTag.dataset.messageEdited = 'true'
+            editedTag.textContent = '(edited)'
+          }
+          footer.appendChild(editedTag)
+
+          const actions = document.createElement('div')
+          actions.className = 'chat-msg__actions'
+
+          const reactBtn = document.createElement('button')
+          reactBtn.type = 'button'
+          reactBtn.className = 'chat-msg__act-btn'
+          reactBtn.dataset.action = 'react-msg'
+          reactBtn.setAttribute('aria-label', 'React thumbs up')
+          reactBtn.textContent = '👍'
+          reactBtn.addEventListener('click', () => {
+            chat.toggleReaction(roomId, msg.id, '👍')
+          }, { signal: renderAbort.signal })
+
+          const replyBtn = document.createElement('button')
+          replyBtn.type = 'button'
+          replyBtn.className = 'chat-msg__act-btn'
+          replyBtn.dataset.action = 'reply-msg'
+          replyBtn.setAttribute('aria-label', 'Reply to message')
+          replyBtn.textContent = 'Reply'
+          replyBtn.addEventListener('click', () => {
+            storeActions.set('composerEdit', null)
+            storeActions.set('composerReply', { id: msg.id, sender: msg.sender ?? 'You', plaintext: msg.plaintext ?? '' })
+          }, { signal: renderAbort.signal })
+
+          actions.append(reactBtn, replyBtn)
+
+          if (isOwn) {
+            const editBtn = document.createElement('button')
+            editBtn.type = 'button'
+            editBtn.className = 'chat-msg__act-btn'
+            editBtn.dataset.action = 'edit-msg'
+            editBtn.setAttribute('aria-label', 'Edit message')
+            editBtn.textContent = 'Edit'
+            editBtn.addEventListener('click', () => {
+              storeActions.set('composerReply', null)
+              storeActions.set('composerEdit', { id: msg.id, plaintext: msg.plaintext ?? '' })
+            }, { signal: renderAbort.signal })
+            actions.appendChild(editBtn)
+          }
+
+          footer.appendChild(actions)
+          bubble.appendChild(footer)
+
+          if (Array.isArray(msg.reactions) && msg.reactions.length > 0) {
+            const rxWrap = document.createElement('div')
+            rxWrap.className = 'chat-msg__reactions'
+            for (const rx of msg.reactions) {
+              const pill = document.createElement('button')
+              pill.type = 'button'
+              pill.className = 'chat-msg__reaction'
+              pill.dataset.reactionEmoji = rx.emoji
+              pill.textContent = `${rx.emoji} ${rx.count}`
+              pill.addEventListener('click', () => {
+                chat.toggleReaction(roomId, msg.id, rx.emoji)
+              }, { signal: renderAbort.signal })
+              rxWrap.appendChild(pill)
+            }
+            bubble.appendChild(rxWrap)
+          }
+
           messagesEl.appendChild(bubble)
         } else {
           const loc = item.data
@@ -115,8 +228,7 @@
           body.className = 'chat-msg__body'
           body.textContent = loc.content
 
-          contentWrap.appendChild(source)
-          contentWrap.appendChild(body)
+          contentWrap.append(source, body)
 
           const dismissBtn = document.createElement('button')
           dismissBtn.type = 'button'
@@ -152,8 +264,7 @@
             if (dx < -80) chat.dismissLocal(loc.id, roomId)
           }, { signal: renderAbort.signal })
 
-          card.appendChild(contentWrap)
-          card.appendChild(dismissBtn)
+          card.append(contentWrap, dismissBtn)
           messagesEl.appendChild(card)
         }
       }

@@ -80,11 +80,28 @@ test('core.chat supports room creation overlay, sending messages, slash palette 
     await expect(page.locator('chat-room-list button', { hasText: 'Engineering' })).toBeVisible()
   }
 
-  // 2. Send a normal message
-  const composerInput = page.locator('chat-composer-bar input')
+  // 2. Send a normal message, react, edit, and reply
+  const composerInput = page.locator('chat-composer-bar input[type="text"]')
   await composerInput.fill('Hello extension chat!')
   await composerInput.press('Enter')
-  await expect(page.locator('.chat-msg', { hasText: 'Hello extension chat!' })).toBeVisible()
+  const firstMsg = page.locator('.chat-msg', { hasText: 'Hello extension chat!' })
+  await expect(firstMsg).toBeVisible()
+
+  await firstMsg.locator('[data-action="react-msg"]').click()
+  await expect(firstMsg.locator('[data-reaction-emoji="👍"]')).toContainText('👍 1')
+
+  await firstMsg.locator('[data-action="edit-msg"]').click()
+  await expect(page.locator('[data-composer-mode="edit"]')).toBeVisible()
+  await composerInput.fill('Hello edited chat!')
+  await composerInput.press('Enter')
+  const editedMsg = page.locator('.chat-msg', { hasText: 'Hello edited chat!' })
+  await expect(editedMsg.locator('[data-message-edited="true"]')).toHaveText('(edited)')
+
+  await editedMsg.locator('[data-action="reply-msg"]').click()
+  await expect(page.locator('[data-composer-mode="reply"]')).toBeVisible()
+  await composerInput.fill('Sounds great!')
+  await composerInput.press('Enter')
+  await expect(page.locator('.chat-msg', { hasText: 'Sounds great!' }).locator('[data-reply-quote]')).toContainText('Hello edited chat!')
 
   // 3. Open slash palette and verify core + extension commands
   await composerInput.fill('/')
@@ -124,7 +141,7 @@ test('rail navigation switches curation extensions (core.media, core.documents, 
   await page.locator('[data-action="create-room"]').click()
   await page.locator('chat-room-create input').fill('Design')
   await page.locator('chat-room-create button[type="submit"]').click()
-  const composerInput = page.locator('chat-composer-bar input')
+  const composerInput = page.locator('chat-composer-bar input[type="text"]')
   await composerInput.fill('Check out https://atoll.chat/docs for the spec')
   await composerInput.press('Enter')
 

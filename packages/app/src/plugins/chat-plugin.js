@@ -117,6 +117,10 @@ export default definePlugin({
             plaintext,
             sendState: 'sending',
             sender: opts.sender ?? 'You',
+            replyTo: opts.replyTo ?? null,
+            attachment: opts.attachment ?? null,
+            edited: false,
+            reactions: [],
             createdAt: Date.now()
           }
 
@@ -156,18 +160,80 @@ export default definePlugin({
                 }
                 ciphertext = btoa(unescape(encodeURIComponent(plaintext)))
               }
-              await post(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages`, {
+              const res = await post(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages`, {
                 sender_client_id: clientId ?? 'client-web',
                 epoch,
                 content_type: 'application',
                 ciphertext
               })
+              if (res?.message_id) {
+                msg.serverMessageId = res.message_id
+                msg.sendState = 'sent'
+                if (db && typeof db.put === 'function') {
+                  await db.put('messages', msg.id, msg)
+                }
+              }
             } catch {
               instanceContext?.outbox?.enqueue?.({ id: msg.id, roomId, plaintext })
             }
           }
 
           return msg
+        },
+
+        async updateMessage(roomId, messageId, nextPlaintext) {
+          const db = getDb(instanceContext)
+          if (!db || typeof db.get !== 'function') return null
+          const existing = await db.get('messages', messageId)
+          if (!existing) return null
+          const updated = { ...existing, plaintext: nextPlaintext, edited: true, editedAt: Date.now() }
+          await db.put('messages', messageId, updated)
+          for (const cb of messageListeners) cb(updated)
+
+          const token = getToken()
+          if (token && updated.serverMessageId && typeof globalThis.fetch === 'function') {
+            try {
+              const bytes = new TextEncoder().encode(nextPlaintext)
+              const b64url = btoa(String.fromCharCode(...bytes))
+                .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+              await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(updated.serverMessageId)}`, {
+                method: 'PATCH',
+                headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+                body: JSON.stringify({ ciphertext: b64url, content_type: 'application' })
+              })
+            } catch {}
+          }
+          return updated
+        },
+
+        async toggleReaction(roomId, messageId, emoji) {
+          const db = getDb(instanceContext)
+          if (!db || typeof db.get !== 'function') return null
+          const existing = await db.get('messages', messageId)
+          if (!existing) return null
+          const reactions = Array.isArray(existing.reactions) ? [...existing.reactions] : []
+          const idx = reactions.findIndex((r) => r.emoji === emoji)
+          if (idx >= 0) {
+            if (reactions[idx].byMe) {
+              if (reactions[idx].count <= 1) reactions.splice(idx, 1)
+              else reactions[idx] = { ...reactions[idx], count: reactions[idx].count - 1, byMe: false }
+            } else {
+              reactions[idx] = { ...reactions[idx], count: reactions[idx].count + 1, byMe: true }
+            }
+          } else {
+            reactions.push({ emoji, count: 1, byMe: true })
+          }
+          const updated = { ...existing, reactions }
+          await db.put('messages', messageId, updated)
+          for (const cb of messageListeners) cb(updated)
+
+          const token = getToken()
+          if (token && updated.serverMessageId && typeof globalThis.fetch === 'function') {
+            try {
+              await post(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(updated.serverMessageId)}/reactions`, { emoji })
+            } catch {}
+          }
+          return updated
         },
 
         onMessage(callback, signal) {
