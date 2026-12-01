@@ -281,20 +281,37 @@ test('core.calls and core.hangouts support starting/ending calls and creating/le
   await expect(page.locator('hangouts-full-view [data-hangout-title="true"]')).toHaveText('Team Standup')
   await page.locator('[data-action="leave-hangout"]').click()
 
-  // 2. Switch to core.calls, start a call via call-pre overlay, toggle mute, and end call
-  await clickRail(page, 'core.calls', isMobile)
-  await expect(page.locator('calls-history-view')).toBeVisible()
-  await page.locator('[data-action="start-call"]').click()
+  // 2. Start a call from chat headerActions (or Calls panel), verify pre-call toggles, dark in-call stage, PiP minimize/expand, and history
+  if (!isMobile) {
+    await page.locator('[data-action="room-voice-call"]').click()
+  } else {
+    await clickRail(page, 'core.calls', isMobile)
+    await expect(page.locator('calls-history-view')).toBeVisible()
+    await page.locator('[data-action="start-call"]').click()
+  }
   await expect(page.locator('calls-pre-call-modal')).toBeVisible()
+  await expect(page.locator('[data-action="precall-mic"]')).toBeVisible()
+  await expect(page.locator('[data-action="precall-camera"]')).toBeVisible()
+  await expect(page.locator('[data-action="precall-speaker"]')).toBeVisible()
   await page.locator('calls-pre-call-modal input').fill('engineering')
   await page.locator('calls-pre-call-modal button[type="submit"]').click()
 
   await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible()
+  await expect(page.locator('calls-in-call-view [data-call-timer="true"]')).toHaveText(/^\d{2}:\d{2}$/)
   await page.locator('[data-action="toggle-mute"]').click()
   await expect(page.locator('[data-call-muted="true"]')).toBeVisible()
+  await page.locator('[data-action="toggle-speaker"]').click()
+
+  // Minimize to floating PiP in core.chat, then expand back and end call
+  await page.locator('[data-action="minimize-call"]').click()
+  await expect(page.locator('calls-pip-banner [data-pip-active="true"]')).toBeVisible()
+  await page.locator('[data-action="pip-expand"]').click()
+  await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible()
+
   await page.locator('[data-action="end-call"]').click()
   if (!isMobile) {
     await expect(page.locator('calls-in-call-view [data-call-state="idle"]')).toBeVisible()
+    await expect(page.locator('calls-history-view .history-group-title')).toHaveText('Today')
   } else {
     await expect(page.locator('calls-history-view')).toBeVisible()
   }

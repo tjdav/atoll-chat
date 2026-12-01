@@ -45,6 +45,8 @@ const extensionComponents = [
   resolve(__dirname, 'src/extensions/calls/components/calls-history-view.html'),
   resolve(__dirname, 'src/extensions/calls/components/calls-in-call-view.html'),
   resolve(__dirname, 'src/extensions/calls/components/calls-pre-call-modal.html'),
+  resolve(__dirname, 'src/extensions/calls/components/calls-incoming-modal.html'),
+  resolve(__dirname, 'src/extensions/calls/components/calls-header-actions.html'),
   resolve(__dirname, 'src/extensions/calls/components/calls-pip-banner.html'),
   resolve(__dirname, 'src/extensions/hangouts/components/hangouts-list-view.html'),
   resolve(__dirname, 'src/extensions/hangouts/components/hangouts-full-view.html'),

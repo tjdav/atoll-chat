@@ -30,9 +30,14 @@ export default defineExtension({
   },
   overlays: [
     { route: 'call-pre', title: 'Start call', component: 'calls-pre-call-modal', scope: { roomId: 'string' } },
-    { route: 'call-incoming', title: 'Incoming call', component: 'calls-incoming', scope: { roomId: 'string' } }
+    { route: 'call-incoming', title: 'Incoming call', component: 'calls-incoming-modal', scope: { roomId: 'string' } }
   ],
   slots: [
+    {
+      slot: 'chat.headerActions',
+      component: 'calls-header-actions',
+      order: 10
+    },
     {
       slot: 'chat.roomBanner',
       component: 'calls-pip-banner',

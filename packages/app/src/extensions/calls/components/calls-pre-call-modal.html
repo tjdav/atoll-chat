@@ -1,53 +1,167 @@
 <template id="calls-pre-call-modal">
-  <form class="pre-call-form" ref="form">
-    <label class="pre-call-form__field">
-      <span>Room</span>
-      <input type="text" class="c-input" ref="roomInput" placeholder="general" required />
+  <form class="precall-screen" ref="form" data-mode="{{ callMode }}">
+    <div class="precall-self" hidden="{{ hideSelfView }}" ref="selfWrap">
+      <video class="precall-self__video" ref="previewVideo" autoplay muted playsinline hidden="{{ hidePreviewVideo }}"></video>
+      <span class="precall-self__placeholder" hidden="{{ hidePreviewPlaceholder }}">{{ previewLabel }}</span>
+    </div>
+
+    <div class="precall-avatar">{{ roomInitials }}</div>
+    <strong class="precall-title">{{ roomTitle }}</strong>
+    <p class="precall-subtitle">{{ callTypeLabel }}</p>
+
+    <label class="precall-room-field">
+      <span class="c-field__label">Room</span>
+      <input type="text" class="c-input" ref="roomInput" name="room" placeholder="general" list="precall-rooms-list" required>
+      <datalist id="precall-rooms-list" ref="roomsList"></datalist>
     </label>
-    <label class="pre-call-form__field">
-      <span>Mode</span>
-      <select class="c-input" ref="modeSelect">
-        <option value="voice">Voice</option>
-        <option value="video">Video</option>
-      </select>
-    </label>
-    <div class="pre-call-form__actions">
-      <button type="button" class="c-btn c-btn--secondary" ref="cancelBtn">Cancel</button>
-      <button type="submit" class="c-btn c-btn--primary">Start call</button>
+
+    <div class="precall-toggles" role="group" aria-label="Call media controls">
+      <button type="button" class="precall-toggle" ref="micBtn" data-active="{{ micOn }}" data-action="precall-mic" aria-label="Toggle microphone" aria-pressed="{{ micOn }}">🎤</button>
+      <button type="button" class="precall-toggle" ref="cameraBtn" data-active="{{ cameraOn }}" data-action="precall-camera" aria-label="Toggle camera" aria-pressed="{{ cameraOn }}">📷</button>
+      <button type="button" class="precall-toggle" ref="speakerBtn" data-active="{{ speakerOn }}" data-action="precall-speaker" aria-label="Toggle speaker" aria-pressed="{{ speakerOn }}">🔊</button>
+    </div>
+
+    <div class="precall-actions">
+      <button type="button" class="c-btn c-btn--secondary" ref="cancelBtn" data-action="precall-cancel">Cancel</button>
+      <button type="submit" class="c-btn c-btn--primary" ref="callBtn" data-action="precall-start">Call</button>
     </div>
   </form>
 </template>
 
 <style>
   :host { display: block; }
-  .pre-call-form { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
-  .pre-call-form__field { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; font-weight: 600; }
-  .pre-call-form__actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-2); }
+  .precall-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-4); padding: var(--space-6); background: var(--color-surface-0); text-align: center; min-height: 420px; }
+  .precall-avatar { width: 96px; height: 96px; display: grid; place-items: center; border-radius: 50%; background: var(--color-accent-tint); color: var(--color-accent-700); font-size: 28px; font-weight: 700; }
+  .precall-title { font-size: 18px; font-weight: 600; }
+  .precall-subtitle { margin: 0; color: var(--color-text-muted); font-size: 14px; }
+  .precall-self { width: 100px; height: 150px; position: relative; overflow: hidden; display: grid; place-items: center; border-radius: var(--radius-control); background: var(--color-surface-2); color: var(--color-text-muted); font-size: 12px; }
+  .precall-self__video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .precall-self__placeholder { padding: var(--space-2); }
+  .precall-room-field { width: 100%; max-width: 320px; text-align: left; display: flex; flex-direction: column; gap: var(--space-1); }
+  .precall-toggles { display: flex; gap: var(--space-3); }
+  .precall-toggle { width: 48px; height: 48px; border: 1px solid var(--color-border); border-radius: 50%; background: var(--color-surface-0); color: var(--color-text-primary); cursor: pointer; font-size: 18px; display: grid; place-items: center; }
+  .precall-toggle[data-active="true"] { background: var(--color-accent-tint); border-color: var(--color-accent-500); }
+  .precall-toggle[data-active="false"] { opacity: 0.55; }
+  .precall-actions { display: flex; gap: var(--space-3); width: 100%; max-width: 320px; margin-top: var(--space-2); }
+  .precall-actions button { flex: 1; }
 </style>
 
 <script type="module">
   export function server() {
-    return {}
+    return {
+      roomName: 'General',
+      micOn: true,
+      cameraOn: false,
+      speakerOn: true,
+      hasPreviewStream: false,
+      previewStatus: 'You'
+    }
   }
 
-  export function client({ refs, call, extensions, router, signal }) {
-    const form = refs('form')
-    const roomInput = refs('roomInput')
-    const modeSelect = refs('modeSelect')
-    const cancelBtn = refs('cancelBtn')
+  export const getters = {
+    callMode: ({ state }) => state.cameraOn ? 'video' : 'voice',
+    callTypeLabel: ({ state }) => state.cameraOn ? 'Video call' : 'Voice call',
+    roomTitle: ({ state }) => state.roomName || 'General',
+    roomInitials: ({ state }) => {
+      const parts = String(state.roomName || 'GN').trim().split(/\s+/).filter(Boolean)
+      if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase()
+      return String(state.roomName || 'GN').slice(0, 2).toUpperCase()
+    },
+    hideSelfView: ({ state }) => !state.cameraOn,
+    hidePreviewVideo: ({ state }) => !state.hasPreviewStream,
+    hidePreviewPlaceholder: ({ state }) => state.hasPreviewStream,
+    previewLabel: ({ state }) => state.previewStatus
+  }
+
+  export async function client({ refs, state, call, chat, extensions, router, signal }) {
+    const { acquireLocalMedia } = await import('../../../lib/realtime/webrtc-media.js')
     const ctx = extensions.createCtxFor('core.calls', { surface: 'overlay', signal })
+    const roomInput = refs('roomInput')
+    const roomsList = refs('roomsList')
+    const previewVideo = refs('previewVideo')
 
-    roomInput.value = router.getRoute().id || 'general'
+    let previewStream = null
+    const stopPreview = () => {
+      if (previewStream && typeof previewStream.getTracks === 'function') {
+        for (const t of previewStream.getTracks()) {
+          try { t.stop() } catch {}
+        }
+      }
+      previewStream = null
+      previewVideo.srcObject = null
+      state.hasPreviewStream = false
+    }
+    signal.addEventListener('abort', stopPreview, { once: true })
 
-    cancelBtn.addEventListener('click', () => {
+    const syncPreview = async () => {
+      stopPreview()
+      if (!state.cameraOn) return
+      const res = await acquireLocalMedia({ audio: false, video: true })
+      if (res.stream) {
+        previewStream = res.stream
+        previewVideo.srcObject = res.stream
+        state.hasPreviewStream = true
+      } else {
+        state.hasPreviewStream = false
+        state.previewStatus = res.mediaState === 'denied' ? 'Camera denied' : 'No camera'
+      }
+    }
+
+    const draft = call.preCallDraft()
+    const routeRoomId = router.getRoute().id || draft.roomId || 'general'
+    roomInput.value = routeRoomId
+    state.roomName = draft.roomName || routeRoomId
+    state.cameraOn = draft.mode === 'video'
+
+    const rooms = await chat.listRooms().catch(() => [])
+    roomsList.replaceChildren()
+    for (const r of rooms) {
+      const opt = document.createElement('option')
+      opt.value = r.id
+      opt.label = r.name || r.id
+      roomsList.appendChild(opt)
+      if (r.id === routeRoomId && r.name) {
+        state.roomName = r.name
+      }
+    }
+
+    if (state.cameraOn) void syncPreview()
+
+    roomInput.addEventListener('input', () => {
+      const val = roomInput.value.trim()
+      const matched = rooms.find((r) => r.id === val || r.name === val)
+      state.roomName = matched?.name || val || 'General'
+    }, { signal })
+
+    refs('micBtn').addEventListener('click', () => {
+      state.micOn = !state.micOn
+    }, { signal })
+
+    refs('cameraBtn').addEventListener('click', () => {
+      state.cameraOn = !state.cameraOn
+      void syncPreview()
+    }, { signal })
+
+    refs('speakerBtn').addEventListener('click', () => {
+      state.speakerOn = !state.speakerOn
+    }, { signal })
+
+    refs('cancelBtn').addEventListener('click', () => {
+      stopPreview()
       router.dismiss()
     }, { signal })
 
-    form.addEventListener('submit', async (e) => {
+    refs('form').addEventListener('submit', async (e) => {
       e.preventDefault()
+      stopPreview()
       const roomId = roomInput.value.trim() || 'general'
-      const mode = modeSelect.value === 'video' ? 'video' : 'voice'
-      const started = await call.start(roomId, mode)
+      const mode = state.cameraOn ? 'video' : 'voice'
+      const started = await call.start(roomId, mode, {
+        muted: !state.micOn,
+        videoEnabled: state.cameraOn,
+        speakerOn: state.speakerOn,
+        roomName: state.roomName || roomId
+      })
       ctx.emit('calls:started', { roomId, callId: started.callId, mode })
       router.dismiss()
       router.navigate({ rail: 'core.calls', list: 'calls', detail: 'call', id: started.callId })
