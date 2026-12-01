@@ -1,0 +1,53 @@
+<template id="hangouts-create-modal">
+  <form class="hangout-form" ref="form">
+    <label class="hangout-form__field">
+      <span>Session title</span>
+      <input type="text" class="c-input" ref="titleInput" placeholder="Daily standup" required />
+    </label>
+    <label class="hangout-form__field">
+      <span>Mode</span>
+      <select class="c-input" ref="modeSelect">
+        <option value="voice">Voice</option>
+        <option value="video">Video</option>
+      </select>
+    </label>
+    <div class="hangout-form__actions">
+      <button type="button" class="c-btn c-btn--secondary" ref="cancelBtn">Cancel</button>
+      <button type="submit" class="c-btn c-btn--primary">Start hangout</button>
+    </div>
+  </form>
+</template>
+
+<style>
+  :host { display: block; }
+  .hangout-form { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+  .hangout-form__field { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; font-weight: 600; }
+  .hangout-form__actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-2); }
+</style>
+
+<script type="module">
+  export function server() {
+    return {}
+  }
+
+  export function client({ refs, session, router, signal }) {
+    const form = refs('form')
+    const titleInput = refs('titleInput')
+    const modeSelect = refs('modeSelect')
+    const cancelBtn = refs('cancelBtn')
+
+    cancelBtn.addEventListener('click', () => {
+      router.dismiss()
+    }, { signal })
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault()
+      const roomId = router.getRoute().id || 'general'
+      const title = titleInput.value.trim() || 'Hangout'
+      const mode = modeSelect.value === 'video' ? 'video' : 'voice'
+      const created = await session.create(roomId, { title, mode, type: 'voice' })
+      router.dismiss()
+      router.navigate({ rail: 'core.hangouts', list: 'hangouts', detail: 'hangout', id: created.id })
+    }, { signal })
+  }
+</script>

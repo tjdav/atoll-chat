@@ -17,25 +17,25 @@ export default defineExtension({
   list: {
     route: 'calls',
     title: 'Calls',
-    component: 'calls-history'
+    component: 'calls-history-view'
   },
   detail: {
     route: 'call',
     title: 'Call',
-    component: 'calls-in-call',
+    component: 'calls-in-call-view',
     surfaces: ['panel', 'overlay'],
     defaultSurface: 'panel',
     back: 'auto',
     scope: { roomId: 'string' }
   },
   overlays: [
-    { route: 'call-pre', title: 'Start call', component: 'calls-pre-call', scope: { roomId: 'string' } },
+    { route: 'call-pre', title: 'Start call', component: 'calls-pre-call-modal', scope: { roomId: 'string' } },
     { route: 'call-incoming', title: 'Incoming call', component: 'calls-incoming', scope: { roomId: 'string' } }
   ],
   slots: [
     {
       slot: 'chat.roomBanner',
-      component: 'calls-pip',
+      component: 'calls-pip-banner',
       order: 10,
       visible: (ctx) => Boolean(ctx.call?.active?.())
     }

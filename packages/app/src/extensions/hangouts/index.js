@@ -12,25 +12,25 @@ export default defineExtension({
   list: {
     route: 'hangouts',
     title: 'Sessions',
-    component: 'session-list',
+    component: 'hangouts-list-view',
     scope: { roomId: 'string' }
   },
   detail: {
     route: 'hangout',
     title: 'Session',
-    component: 'session-full',
+    component: 'hangouts-full-view',
     surfaces: ['panel', 'overlay'],
     defaultSurface: 'panel',
     back: 'auto',
     scope: { roomId: 'string' }
   },
   overlays: [
-    { route: 'hangout-create', title: 'New session', component: 'session-create', scope: { roomId: 'string' } }
+    { route: 'hangout-create', title: 'New session', component: 'hangouts-create-modal', scope: { roomId: 'string' } }
   ],
   slots: [
     {
       slot: 'chat.roomBanner',
-      component: 'session-strip',
+      component: 'hangouts-strip-banner',
       order: 20
     }
   ],

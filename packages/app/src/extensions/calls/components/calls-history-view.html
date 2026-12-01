@@ -1,0 +1,81 @@
+<template id="calls-history-view">
+  <section class="calls-history">
+    <header class="calls-history__header">
+      <h1>Calls</h1>
+      <button type="button" class="c-btn c-btn--primary" ref="newCallBtn" data-action="start-call">+ New call</button>
+    </header>
+    <nav class="calls-history__list" ref="listEl" aria-label="Call history"></nav>
+  </section>
+</template>
+
+<style>
+  :host { display: block; height: 100%; }
+  .calls-history { display: flex; flex-direction: column; height: 100%; background: var(--color-surface-0); }
+  .calls-history__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-divider); }
+  .calls-history__header h1 { margin: 0; font-size: 18px; }
+  .calls-history__list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
+  .call-row { width: 100%; display: flex; flex-direction: column; gap: 2px; padding: var(--space-3) var(--space-4); border: 0; border-bottom: 1px solid var(--color-divider); background: transparent; color: var(--color-text-primary); font: inherit; text-align: left; cursor: pointer; }
+  .call-row[data-active="true"] { background: var(--color-primary-soft); color: var(--color-primary); font-weight: 600; }
+  .call-row__meta { font-size: 12px; color: var(--color-text-muted); }
+  .calls-history__empty { margin: var(--space-4); font-size: 13px; color: var(--color-text-muted); }
+</style>
+
+<script type="module">
+  export function server() {
+    return {}
+  }
+
+  export function client({ refs, call, router, signal }) {
+    const listEl = refs('listEl')
+    const newCallBtn = refs('newCallBtn')
+
+    let renderAbort = new AbortController()
+    signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
+
+    newCallBtn.addEventListener('click', () => {
+      router.present('call-pre')
+    }, { signal })
+
+    const render = () => {
+      renderAbort.abort()
+      renderAbort = new AbortController()
+      listEl.replaceChildren()
+
+      const history = call.history()
+      const route = router.getRoute()
+
+      if (history.length === 0) {
+        const empty = document.createElement('p')
+        empty.className = 'calls-history__empty'
+        empty.textContent = 'No recent calls. Click "+ New call" to start a voice or video call.'
+        listEl.appendChild(empty)
+        return
+      }
+
+      for (const item of history) {
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        btn.className = 'call-row'
+        btn.dataset.callId = item.callId
+        btn.dataset.active = String(route.id === item.callId)
+
+        const title = document.createElement('span')
+        title.textContent = `${item.mode === 'video' ? '📹' : '📞'} ${item.roomId}`
+
+        const meta = document.createElement('span')
+        meta.className = 'call-row__meta'
+        meta.textContent = item.status === 'active' ? 'Active call' : 'Ended'
+
+        btn.append(title, meta)
+        btn.addEventListener('click', () => {
+          router.navigate({ rail: 'core.calls', list: 'calls', detail: 'call', id: item.callId })
+        }, { signal: renderAbort.signal })
+        listEl.appendChild(btn)
+      }
+    }
+
+    call.onChange(render, signal)
+    router.subscribe(render, signal)
+    render()
+  }
+</script>

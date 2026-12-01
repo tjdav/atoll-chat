@@ -63,6 +63,40 @@ test('session signals are verified client-side against the KT identity key', asy
   assert.equal(await api.verifySignal({ payload, signature }, publicKey), false)
 })
 
+test('call plugin tracks history, mute/video toggles, and notifies subscribers', async () => {
+  const api = (await callPlugin.client.context({}))({})
+  const events = []
+  const ac = new AbortController()
+  api.onChange((active) => events.push(active), ac.signal)
+
+  const started = await api.start('room-9', 'voice')
+  assert.equal(api.history().length, 1)
+  assert.equal(api.toggleMute(), true)
+  assert.equal(api.active().muted, true)
+  assert.equal(api.toggleVideo(), true)
+  assert.equal(api.active().videoEnabled, true)
+
+  await api.end()
+  assert.equal(api.active(), null)
+  assert.equal(api.history()[0].status, 'ended')
+  assert.ok(events.length >= 4)
+  assert.equal(started.roomId, 'room-9')
+  ac.abort()
+})
+
+test('session plugin creates, lists, joins, and leaves persistent hangouts', async () => {
+  const api = (await sessionPlugin.client.context({}))({})
+  const created = await api.create('room-5', { title: 'Design Sync', mode: 'video' })
+  assert.equal(created.title, 'Design Sync')
+  assert.equal(api.active('room-5').length, 1)
+
+  const listed = await api.list('room-5')
+  assert.equal(listed.length, 1)
+
+  await api.leave('room-5', created.id)
+  assert.equal(api.active('room-5').length, 0)
+})
+
 test('push registration posts the token to the user endpoint', async () => {
   const api = (await pushPlugin.client.context({}))({})
   const { calls, restore } = stubFetch()
