@@ -1,5 +1,20 @@
 import { expect, test } from '@playwright/test'
 
+const MORE_RAIL_IDS = new Set(['core.links', 'core.calls', 'core.settings', 'core.admin'])
+
+async function clickRail(page, extId, isMobile) {
+  if (isMobile) {
+    const backBtn = page.locator('[data-action="mobile-back"]')
+    if (await backBtn.isVisible()) {
+      await backBtn.click()
+    }
+    if (MORE_RAIL_IDS.has(extId)) {
+      await page.locator('[data-action="rail-more"]').click()
+    }
+  }
+  await page.locator(`[data-rail-id="${extId}"]`).click()
+}
+
 test('auth gate renders the real auth controller', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('app-auth')).toBeVisible()
@@ -15,16 +30,27 @@ const authPages = [
   ['app/', 'rail-host']
 ]
 
-test('app shell renders rail-host and surface-host with core.chat active by default', async ({ page }) => {
+test('app shell renders rail-host and surface-host with core.chat active by default', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile'
   await page.goto('/app/')
   await expect(page.locator('rail-host')).toBeVisible()
   await expect(page.locator('surface-host')).toBeVisible()
+
+  await expect(page.locator('rail-host .rail-host')).toHaveAttribute('data-mode', isMobile ? 'bottom' : 'rail')
 
   // Rail items render from registry (core.admin hidden for non-admin users)
   await expect(page.locator('[data-rail-id="core.chat"]')).toBeVisible()
   await expect(page.locator('[data-rail-id="core.media"]')).toBeVisible()
   await expect(page.locator('[data-rail-id="core.documents"]')).toBeVisible()
-  await expect(page.locator('[data-rail-id="core.settings"]')).toBeVisible()
+  if (isMobile) {
+    await expect(page.locator('[data-action="rail-more"]')).toBeVisible()
+    await page.locator('[data-action="rail-more"]').click()
+    await expect(page.locator('[data-rail-id="core.settings"]')).toBeVisible()
+    await expect(page.locator('[data-rail-id="core.links"]')).toBeVisible()
+    await expect(page.locator('[data-rail-id="core.calls"]')).toBeVisible()
+  } else {
+    await expect(page.locator('[data-rail-id="core.settings"]')).toBeVisible()
+  }
   await expect(page.locator('[data-rail-id="core.admin"]')).toHaveCount(0)
 
   // Default core.chat surfaces mount dynamically with slot-host
@@ -35,7 +61,8 @@ test('app shell renders rail-host and surface-host with core.chat active by defa
   await expect(page.locator('slot-host[name="chat.roomBanner"]')).toBeAttached()
 })
 
-test('core.chat supports room creation overlay, sending messages, slash palette /roll, and local message dismiss + bulk clear', async ({ page }) => {
+test('core.chat supports room creation overlay, sending messages, slash palette /roll, and local message dismiss + bulk clear', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile'
   await page.goto('/app/')
 
   // 1. Create a room via the room-create overlay
@@ -44,8 +71,14 @@ test('core.chat supports room creation overlay, sending messages, slash palette 
   await page.locator('chat-room-create input').fill('Engineering')
   await page.locator('chat-room-create button[type="submit"]').click()
 
-  await expect(page.locator('chat-room-list button', { hasText: 'Engineering' })).toBeVisible()
+  // On mobile, creating a room drills straight into the detail thread and hides bottom nav
   await expect(page.locator('chat-thread-view h2')).toHaveText('Engineering')
+  if (isMobile) {
+    await expect(page.locator('[data-action="mobile-back"]')).toBeVisible()
+    await expect(page.locator('rail-host .rail-host')).toBeHidden()
+  } else {
+    await expect(page.locator('chat-room-list button', { hasText: 'Engineering' })).toBeVisible()
+  }
 
   // 2. Send a normal message
   const composerInput = page.locator('chat-composer-bar input')
@@ -74,9 +107,17 @@ test('core.chat supports room creation overlay, sending messages, slash palette 
   await expect(page.locator('.chat-local-msg')).toHaveCount(2)
   await page.locator('[data-action="clear-local"]').click()
   await expect(page.locator('.chat-local-msg')).toHaveCount(0)
+
+  // On mobile, ← Back returns to the room list and restores bottom nav
+  if (isMobile) {
+    await page.locator('[data-action="mobile-back"]').click()
+    await expect(page.locator('chat-room-list button', { hasText: 'Engineering' })).toBeVisible()
+    await expect(page.locator('rail-host .rail-host')).toBeVisible()
+  }
 })
 
-test('rail navigation switches curation extensions (core.media, core.documents, core.links) and indexes shared chat links', async ({ page }) => {
+test('rail navigation switches curation extensions (core.media, core.documents, core.links) and indexes shared chat links', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile'
   await page.goto('/app/')
 
   // Share a link in chat first so core.links indexes it automatically
@@ -87,19 +128,19 @@ test('rail navigation switches curation extensions (core.media, core.documents, 
   await composerInput.fill('Check out https://atoll.chat/docs for the spec')
   await composerInput.press('Enter')
 
-  await page.locator('[data-rail-id="core.media"]').click()
+  await clickRail(page, 'core.media', isMobile)
   await expect(page.locator('surface-host .surface-host')).toHaveAttribute('data-extension-id', 'core.media')
   await expect(page.locator('media-grid-view')).toBeVisible()
-  await expect(page.locator('media-viewer-panel')).toBeVisible()
+  if (!isMobile) await expect(page.locator('media-viewer-panel')).toBeVisible()
   expect(page.url()).toContain('rail=core.media')
 
-  await page.locator('[data-rail-id="core.documents"]').click()
+  await clickRail(page, 'core.documents', isMobile)
   await expect(page.locator('surface-host .surface-host')).toHaveAttribute('data-extension-id', 'core.documents')
   await expect(page.locator('documents-list-view')).toBeVisible()
-  await expect(page.locator('document-detail-view')).toBeVisible()
+  if (!isMobile) await expect(page.locator('document-detail-view')).toBeVisible()
   expect(page.url()).toContain('rail=core.documents')
 
-  await page.locator('[data-rail-id="core.links"]').click()
+  await clickRail(page, 'core.links', isMobile)
   await expect(page.locator('surface-host .surface-host')).toHaveAttribute('data-extension-id', 'core.links')
   await expect(page.locator('links-list-view')).toBeVisible()
   const linkRow = page.locator('[data-link-url="https://atoll.chat/docs"]')
@@ -108,9 +149,18 @@ test('rail navigation switches curation extensions (core.media, core.documents, 
   await expect(page.locator('link-detail-view [data-link-preview="enabled"]')).toBeVisible()
 })
 
-test('settings dispatch uses canonical query-param routes, live settings, profile edit, and declarative extension settings', async ({ page }) => {
+test('settings dispatch uses canonical query-param routes, live settings, profile edit, and declarative extension settings', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile'
+  const goSection = async (section) => {
+    if (isMobile) {
+      const backBtn = page.locator('[data-action="mobile-back"]')
+      if (await backBtn.isVisible()) await backBtn.click()
+    }
+    await page.locator(`[data-settings-section="${section}"]`).click()
+  }
+
   await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
-  await expect(page.locator('settings-nav-list')).toBeVisible()
+  if (!isMobile) await expect(page.locator('settings-nav-list')).toBeVisible()
   await expect(page.locator('settings-detail-view')).toBeVisible()
 
   // Edit profile via core.profile overlay
@@ -121,18 +171,18 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
   await expect(page.locator('[data-profile-name="true"]')).toContainText('Alice Rivera')
 
   // Switch to Appearance and toggle theme (writes app:theme)
-  await page.locator('[data-settings-section="appearance"]').click()
+  await goSection('appearance')
   await page.locator('select[data-setting-key="theme"]').selectOption('dark')
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
 
   // Switch to Server / Instance and open V2-209 modal
-  await page.locator('[data-settings-section="instance"]').click()
+  await goSection('instance')
   await page.locator('[data-action="switch-instance"]').click()
   await expect(page.locator('instance-select-modal')).toBeVisible()
   await page.locator('instance-select-modal button[type="button"]').click()
 
   // Switch to Extensions and open core.links declarative settings section
-  await page.locator('[data-settings-section="extensions"]').click()
+  await goSection('extensions')
   await expect(page.locator('[data-ext-stat="installed"]')).toHaveText('10')
   await expect(page.locator('[data-ext-stat="sessions"]')).toHaveText('1')
   await expect(page.locator('[data-ext-stat="commands"]')).toHaveText('2')
@@ -142,8 +192,16 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
   await expect(page.locator('[data-setting-key="showPreviews"]')).toBeVisible()
 })
 
-test('core.calls and core.hangouts support starting/ending calls and creating/leaving persistent hangouts', async ({ page }) => {
+test('core.calls and core.hangouts support starting/ending calls and creating/leaving persistent hangouts', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile'
   await page.goto('/app/')
+
+  if (isMobile) {
+    // Drill into a room on mobile so chat.roomBanner slot is visible
+    await page.locator('[data-action="create-room"]').click()
+    await page.locator('chat-room-create input').fill('Lounge')
+    await page.locator('chat-room-create button[type="submit"]').click()
+  }
 
   // 1. Start a persistent hangout from the chat.roomBanner slot
   await expect(page.locator('hangouts-strip-banner')).toBeVisible()
@@ -156,7 +214,7 @@ test('core.calls and core.hangouts support starting/ending calls and creating/le
   await page.locator('[data-action="leave-hangout"]').click()
 
   // 2. Switch to core.calls, start a call via call-pre overlay, toggle mute, and end call
-  await page.locator('[data-rail-id="core.calls"]').click()
+  await clickRail(page, 'core.calls', isMobile)
   await expect(page.locator('calls-history-view')).toBeVisible()
   await page.locator('[data-action="start-call"]').click()
   await expect(page.locator('calls-pre-call-modal')).toBeVisible()
@@ -167,7 +225,11 @@ test('core.calls and core.hangouts support starting/ending calls and creating/le
   await page.locator('[data-action="toggle-mute"]').click()
   await expect(page.locator('[data-call-muted="true"]')).toBeVisible()
   await page.locator('[data-action="end-call"]').click()
-  await expect(page.locator('calls-in-call-view [data-call-state="idle"]')).toBeVisible()
+  if (!isMobile) {
+    await expect(page.locator('calls-in-call-view [data-call-state="idle"]')).toBeVisible()
+  } else {
+    await expect(page.locator('calls-history-view')).toBeVisible()
+  }
 })
 
 test('core.join deep-link pre-fills invite code and joins room into core.chat', async ({ page }) => {
