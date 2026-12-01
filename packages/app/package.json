@@ -15,7 +15,7 @@
     "test:unit": "node --test tests/*.test.js",
     "test:e2e": "CORALITE_MODE=testing CORALITE_PRESERVE_TESTID=true coralite build && playwright test --config playwright.e2e.config.js",
     "test:e2e:local": "ATOLL_E2E_BASE_URL=http://127.0.0.1:8080 playwright test --config playwright.e2e.config.js",
-    "extensions:vocab": "node ../extend/src/cli.js vocab --components ../ui/components",
+    "extensions:vocab": "node ../extend/src/cli.js vocab --extensions ./src/extensions/index.js --components ../ui/components --components ./src/extensions",
     "dev:ui": "coralite dev"
   },
   "dependencies": {

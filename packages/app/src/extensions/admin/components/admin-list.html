@@ -1,0 +1,45 @@
+<template id="admin-list">
+  <section class="admin-list" data-testid="admin-list">
+    <header class="admin-list__header">
+      <h1>{{ heading }}</h1>
+    </header>
+    <nav class="admin-list__nav" aria-label="Admin sections">
+      <button type="button" class="admin-list__item" ref="configBtn" data-section="config">Instance Config</button>
+      <button type="button" class="admin-list__item" ref="limitsBtn" data-section="limits">Limits</button>
+      <button type="button" class="admin-list__item" ref="invitesBtn" data-section="invites">Invites</button>
+      <button type="button" class="admin-list__item" ref="auditBtn" data-section="audit">Audit Log</button>
+      <button type="button" class="admin-list__item" ref="ktBtn" data-section="key-transparency">Key Transparency</button>
+    </nav>
+  </section>
+</template>
+
+<style>
+  .admin-list { height: 100%; padding: var(--space-3); background: var(--color-surface-0); }
+  .admin-list__header h1 { margin: 0 0 var(--space-3); font-size: 20px; }
+  .admin-list__nav { display: flex; flex-direction: column; gap: var(--space-1); }
+  .admin-list__item { text-align: left; padding: var(--space-3); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-text-primary); cursor: pointer; font: inherit; }
+  .admin-list__item:hover { background: var(--color-surface-2); }
+</style>
+
+<script type="module">
+  export function server() {
+    return { heading: 'Operator Console' }
+  }
+
+  export const getters = {
+    heading: ({ state }) => state.heading
+  }
+
+  export function client({ refs, router, signal }) {
+    const bind = (refName, id) => {
+      refs(refName).addEventListener('click', () => {
+        router.navigate({ rail: 'core.admin', list: 'admin', detail: 'admin-section', id })
+      }, { signal })
+    }
+    bind('configBtn', 'config')
+    bind('limitsBtn', 'limits')
+    bind('invitesBtn', 'invites')
+    bind('auditBtn', 'audit')
+    bind('ktBtn', 'key-transparency')
+  }
+</script>

@@ -1,0 +1,33 @@
+<template id="admin-detail">
+  <section class="admin-detail" data-testid="admin-detail">
+    <header class="admin-detail__header">
+      <h2>{{ sectionTitle }}</h2>
+    </header>
+    <p class="admin-detail__status">{{ statusText }}</p>
+  </section>
+</template>
+
+<style>
+  .admin-detail { height: 100%; padding: var(--space-4); background: var(--color-surface-0); }
+  .admin-detail__header h2 { margin: 0 0 var(--space-3); font-size: 20px; }
+  .admin-detail__status { color: var(--color-text-muted); margin: 0; }
+</style>
+
+<script type="module">
+  export function server() {
+    return { section: 'config', status: 'Select an operator section.' }
+  }
+
+  export const getters = {
+    sectionTitle: ({ state }) => `Admin: ${state.section}`,
+    statusText: ({ state }) => state.status
+  }
+
+  export function client({ state, router, signal }) {
+    const sync = (route) => {
+      state.section = route.id || 'config'
+    }
+    router.subscribe(sync, signal)
+    sync(router.getRoute())
+  }
+</script>
