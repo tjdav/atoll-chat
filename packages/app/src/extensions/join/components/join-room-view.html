@@ -1,0 +1,103 @@
+<template id="join-room-view">
+  <section class="join-room">
+    <header class="join-room__header">
+      <h1>Join Room</h1>
+      <p class="join-room__subtitle">Enter an invite code or deep-link URL to join an encrypted room.</p>
+    </header>
+    <form class="join-room__form" ref="form">
+      <label class="join-room__field">
+        <span>Invite code or link</span>
+        <input type="text" class="c-input" ref="codeInput" placeholder="ATOLL-42 or https://..." required />
+      </label>
+      <p class="join-room__preview" data-join-preview="{{ previewState }}">{{ previewText }}</p>
+      <div class="join-room__actions">
+        <button type="button" class="c-btn c-btn--secondary" ref="cancelBtn">Cancel</button>
+        <button type="submit" class="c-btn c-btn--primary" data-action="join-room">Join room</button>
+      </div>
+    </form>
+  </section>
+</template>
+
+<style>
+  :host { display: block; height: 100%; }
+  .join-room { padding: var(--space-4); max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-4); background: var(--color-surface-0); }
+  .join-room__header h1 { margin: 0 0 var(--space-1); font-size: 22px; }
+  .join-room__subtitle { margin: 0; font-size: 13px; color: var(--color-text-muted); }
+  .join-room__form { display: flex; flex-direction: column; gap: var(--space-3); }
+  .join-room__field { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; font-weight: 600; }
+  .join-room__preview { margin: 0; font-size: 13px; color: var(--color-text-muted); }
+  .join-room__actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+</style>
+
+<script type="module">
+  export function server() {
+    return { statusKind: 'idle', statusMsg: 'Paste an invite code to preview.' }
+  }
+
+  export const getters = {
+    previewState: ({ state }) => state.statusKind,
+    previewText: ({ state }) => state.statusMsg
+  }
+
+  export async function client({ state, refs, chat, router, signal }) {
+    const { parseInviteCode, inspectInvite, joinRoomByInvite } = await import('../../../lib/invite-join.js')
+    const form = refs('form')
+    const codeInput = refs('codeInput')
+    const cancelBtn = refs('cancelBtn')
+
+    const refreshPreview = async (raw) => {
+      const code = parseInviteCode(raw)
+      if (!code) {
+        state.statusKind = 'idle'
+        state.statusMsg = 'Paste an invite code to preview.'
+        return
+      }
+      state.statusKind = 'loading'
+      state.statusMsg = `Checking invite ${code}...`
+      try {
+        const info = await inspectInvite(code)
+        if (!info.valid) {
+          state.statusKind = 'error'
+          state.statusMsg = info.error || 'Invite is invalid or expired.'
+          return
+        }
+        state.statusKind = 'ready'
+        state.statusMsg = `Ready to join ${info.roomName} (${info.code})`
+      } catch (err) {
+        state.statusKind = 'error'
+        state.statusMsg = err?.message || 'Unable to inspect invite.'
+      }
+    }
+
+    const syncRoute = (route) => {
+      if (route.id && codeInput.value !== route.id) {
+        codeInput.value = route.id
+        refreshPreview(route.id)
+      }
+    }
+
+    codeInput.addEventListener('input', () => {
+      refreshPreview(codeInput.value)
+    }, { signal })
+
+    cancelBtn.addEventListener('click', () => {
+      router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat' })
+    }, { signal })
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault()
+      const code = parseInviteCode(codeInput.value)
+      if (!code) return
+      try {
+        const joined = await joinRoomByInvite(code, { chat })
+        router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: joined.roomId })
+      } catch (err) {
+        state.statusKind = 'error'
+        state.statusMsg = err?.message || 'Unable to join room.'
+      }
+    }, { signal })
+
+    router.subscribe(syncRoute, signal)
+    syncRoute(router.getRoute())
+  }
+</script>

@@ -170,6 +170,17 @@ test('core.calls and core.hangouts support starting/ending calls and creating/le
   await expect(page.locator('calls-in-call-view [data-call-state="idle"]')).toBeVisible()
 })
 
+test('core.join deep-link pre-fills invite code and joins room into core.chat', async ({ page }) => {
+  await page.goto('/app/?rail=core.join&detail=join&id=ATOLL-42')
+  await expect(page.locator('join-room-view')).toBeVisible()
+  await expect(page.locator('join-room-view input')).toHaveValue('ATOLL-42')
+  await expect(page.locator('[data-join-preview="ready"]')).toBeVisible()
+  await page.locator('[data-action="join-room"]').click()
+
+  await expect(page.locator('surface-host .surface-host')).toHaveAttribute('data-extension-id', 'core.chat')
+  await expect(page.locator('chat-thread-view h2')).toHaveText('Joined: ATOLL-42')
+})
+
 test('non-admin navigation to core.admin is guarded and redirects to core.chat', async ({ page }) => {
   await page.goto('/app/?rail=core.admin&list=admin&detail=admin-section')
   await expect(page.locator('surface-host .surface-host')).toHaveAttribute('data-extension-id', 'core.chat')
