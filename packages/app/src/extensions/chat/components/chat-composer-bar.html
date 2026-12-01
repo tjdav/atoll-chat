@@ -1,0 +1,141 @@
+<template id="chat-composer-bar">
+  <section class="composer-bar" data-testid="chat-composer-bar">
+    <slot-host name="chat.composer.above"></slot-host>
+    <div class="composer-palette" ref="paletteEl" hidden="{{ hidePalette }}" role="listbox" aria-label="Slash commands"></div>
+    <form class="composer-bar__form" ref="formEl">
+      <slot-host name="chat.composerToolbar"></slot-host>
+      <input class="composer-bar__input" ref="inputEl" type="text" placeholder="Message or /command…" aria-label="Message input">
+      <button type="submit" class="composer-bar__send" ref="sendBtn" aria-label="Send message">➤</button>
+    </form>
+  </section>
+</template>
+
+<style>
+  .composer-bar { position: relative; padding: var(--space-3) var(--space-4); border-top: 1px solid var(--color-divider); background: var(--color-surface-0); }
+  .composer-palette { margin-bottom: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-float); max-height: 240px; overflow-y: auto; }
+  .composer-palette__group { padding: var(--space-1) var(--space-3); background: var(--color-surface-1); font-size: 11px; font-weight: 700; color: var(--color-text-muted); }
+  .composer-palette__row { width: 100%; display: grid; grid-template-columns: 100px 1fr auto; gap: var(--space-2); align-items: center; padding: var(--space-2) var(--space-3); border: 0; background: transparent; color: var(--color-text-primary); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+  .composer-palette__row:hover { background: var(--color-surface-1); }
+  .composer-palette__tag { font-size: 11px; color: var(--color-accent-700); }
+  .composer-bar__form { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: var(--space-1) var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-pill); background: var(--color-surface-1); }
+  .composer-bar__input { flex: 1; min-width: 0; height: 36px; border: 0; outline: none; background: transparent; color: var(--color-text-primary); font: inherit; }
+  .composer-bar__send { width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--color-accent-500); color: var(--color-text-inverse); cursor: pointer; }
+</style>
+
+<script type="module">
+  export function server() {
+    return { paletteOpen: false }
+  }
+
+  export const getters = {
+    hidePalette: ({ state }) => !state.paletteOpen
+  }
+
+  export function client({ state, refs, chat, command, router, extensions, storeActions, signal }) {
+    const formEl = refs('formEl')
+    const inputEl = refs('inputEl')
+    const paletteEl = refs('paletteEl')
+
+    const activeRoomId = () => router.getRoute().id || 'default'
+
+    let paletteAbort = new AbortController()
+    signal.addEventListener('abort', () => paletteAbort.abort(), { once: true })
+
+    const renderPalette = (raw) => {
+      if (!raw.startsWith('/')) {
+        state.paletteOpen = false
+        paletteEl.replaceChildren()
+        return
+      }
+      const prefix = raw.slice(1).split(/\s+/)[0].toLowerCase()
+      const all = command.list().filter((c) => !prefix || c.name.startsWith(prefix))
+      if (all.length === 0) {
+        state.paletteOpen = false
+        paletteEl.replaceChildren()
+        return
+      }
+
+      paletteAbort.abort()
+      paletteAbort = new AbortController()
+      paletteEl.replaceChildren()
+
+      const groups = [
+        { title: 'CORE', items: all.filter((c) => c.source === 'core') },
+        { title: "THIS ROOM'S EXTENSIONS", items: all.filter((c) => c.source !== 'core') }
+      ]
+
+      for (const group of groups) {
+        if (group.items.length === 0) continue
+        const header = document.createElement('div')
+        header.className = 'composer-palette__group'
+        header.textContent = group.title
+        paletteEl.appendChild(header)
+
+        for (const cmd of group.items) {
+          const row = document.createElement('button')
+          row.type = 'button'
+          row.className = 'composer-palette__row'
+          row.dataset.commandName = cmd.name
+
+          const code = document.createElement('code')
+          code.textContent = `/${cmd.name}`
+
+          const desc = document.createElement('span')
+          desc.textContent = cmd.description || ''
+
+          const tag = document.createElement('span')
+          tag.className = 'composer-palette__tag'
+          tag.textContent = cmd.source || 'core'
+
+          row.appendChild(code)
+          row.appendChild(desc)
+          row.appendChild(tag)
+          row.addEventListener('click', () => {
+            inputEl.value = `/${cmd.name} `
+            inputEl.focus()
+            state.paletteOpen = false
+          }, { signal: paletteAbort.signal })
+
+          paletteEl.appendChild(row)
+        }
+      }
+      state.paletteOpen = true
+    }
+
+    inputEl.addEventListener('input', () => {
+      renderPalette(inputEl.value)
+    }, { signal })
+
+    // React to core.chat's chat:composer-insert publicEvent
+    storeActions?.subscribe?.('composerInsert', (payload) => {
+      if (!payload || typeof payload.text !== 'string') return
+      if (payload.roomId && payload.roomId !== activeRoomId()) return
+      inputEl.value = inputEl.value ? `${inputEl.value}${payload.text}` : payload.text
+      renderPalette(inputEl.value)
+    }, { signal })
+
+    formEl.addEventListener('submit', async (e) => {
+      e.preventDefault()
+      const text = inputEl.value.trim()
+      if (!text) return
+      inputEl.value = ''
+      state.paletteOpen = false
+
+      const roomId = activeRoomId()
+      if (text.startsWith('/')) {
+        const [cmdToken, ...args] = text.slice(1).split(/\s+/)
+        await command.execute(cmdToken.toLowerCase(), args, {
+          roomId,
+          emitLocalMessage: (payload) => extensions.emit('core.chat', 'chat:post-local-message', payload)
+        })
+        return
+      }
+
+      const sent = await chat.send(roomId, text)
+      await extensions.emit('core.chat', 'chat:message-sent', {
+        roomId,
+        messageId: sent.id
+      })
+    }, { signal })
+  }
+</script>

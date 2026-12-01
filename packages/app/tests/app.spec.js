@@ -28,11 +28,52 @@ test('app shell renders rail-host and surface-host with core.chat active by defa
   await expect(page.locator('[data-rail-id="core.admin"]')).toHaveCount(0)
 
   // Default core.chat surfaces mount dynamically with slot-host
-  await expect(page.locator('chat-conversation-list')).toBeAttached()
+  await expect(page.locator('chat-room-list')).toBeAttached()
   await expect(page.locator('chat-detail-view')).toBeAttached()
-  await expect(page.locator('chat-message-thread')).toBeAttached()
-  await expect(page.locator('chat-composer')).toBeAttached()
+  await expect(page.locator('chat-thread-view')).toBeAttached()
+  await expect(page.locator('chat-composer-bar')).toBeAttached()
   await expect(page.locator('slot-host[name="chat.roomBanner"]')).toBeAttached()
+})
+
+test('core.chat supports room creation overlay, sending messages, slash palette /roll, and local message dismiss + bulk clear', async ({ page }) => {
+  await page.goto('/app/')
+
+  // 1. Create a room via the room-create overlay
+  await page.locator('[data-action="create-room"]').click()
+  await expect(page.locator('chat-room-create')).toBeVisible()
+  await page.locator('chat-room-create input').fill('Engineering')
+  await page.locator('chat-room-create button[type="submit"]').click()
+
+  await expect(page.locator('chat-room-list button', { hasText: 'Engineering' })).toBeVisible()
+  await expect(page.locator('chat-thread-view h2')).toHaveText('Engineering')
+
+  // 2. Send a normal message
+  const composerInput = page.locator('chat-composer-bar input')
+  await composerInput.fill('Hello extension chat!')
+  await composerInput.press('Enter')
+  await expect(page.locator('.chat-msg', { hasText: 'Hello extension chat!' })).toBeVisible()
+
+  // 3. Open slash palette and verify core + extension commands
+  await composerInput.fill('/')
+  await expect(page.locator('[data-command-name="help"]')).toBeVisible()
+  await expect(page.locator('[data-command-name="roll"]')).toBeVisible()
+
+  // 4. Execute /roll 2 and dismiss the resulting local message
+  await composerInput.fill('/roll 2')
+  await composerInput.press('Enter')
+  const localMsg = page.locator('.chat-local-msg').first()
+  await expect(localMsg).toContainText('Rolled 2 dice:')
+  await localMsg.locator('[data-dismiss-local]').click()
+  await expect(page.locator('.chat-local-msg')).toHaveCount(0)
+
+  // 5. Execute /roll twice and bulk clear all local messages in the room
+  await composerInput.fill('/roll')
+  await composerInput.press('Enter')
+  await composerInput.fill('/roll')
+  await composerInput.press('Enter')
+  await expect(page.locator('.chat-local-msg')).toHaveCount(2)
+  await page.locator('[data-action="clear-local"]').click()
+  await expect(page.locator('.chat-local-msg')).toHaveCount(0)
 })
 
 test('rail navigation switches extension surfaces via canonical ?rail=&list=&detail= routes', async ({ page }) => {
@@ -66,7 +107,7 @@ test('settings dispatch uses canonical query-param routes and shows live extensi
 test('non-admin navigation to core.admin is guarded and redirects to core.chat', async ({ page }) => {
   await page.goto('/app/?rail=core.admin&list=admin&detail=admin-section')
   await expect(page.locator('surface-host .surface-host')).toHaveAttribute('data-extension-id', 'core.chat')
-  await expect(page.locator('chat-conversation-list')).toBeAttached()
+  await expect(page.locator('chat-room-list')).toBeAttached()
 })
 
 for (const [path, tag] of authPages) {

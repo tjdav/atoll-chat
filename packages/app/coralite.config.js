@@ -11,6 +11,10 @@ const extensionComponents = [
   resolve(__dirname, 'src/components/shell/slot-host.html'),
   resolve(__dirname, 'src/components/shell/extension-settings-section.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-detail-view.html'),
+  resolve(__dirname, 'src/extensions/chat/components/chat-room-list.html'),
+  resolve(__dirname, 'src/extensions/chat/components/chat-thread-view.html'),
+  resolve(__dirname, 'src/extensions/chat/components/chat-composer-bar.html'),
+  resolve(__dirname, 'src/extensions/chat/components/chat-room-create.html'),
   resolve(__dirname, 'src/extensions/admin/components/admin-list.html'),
   resolve(__dirname, 'src/extensions/admin/components/admin-detail.html')
 ]

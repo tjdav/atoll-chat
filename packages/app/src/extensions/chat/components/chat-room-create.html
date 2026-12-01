@@ -1,0 +1,41 @@
+<template id="chat-room-create">
+  <form class="room-create-form" ref="formEl" data-testid="chat-room-create">
+    <label class="room-create-form__field">
+      <span>Room name</span>
+      <input class="c-input" ref="nameInput" type="text" placeholder="e.g. Design Team" required>
+    </label>
+    <div class="room-create-form__actions">
+      <button type="button" class="c-btn c-btn--secondary" ref="cancelBtn">Cancel</button>
+      <button type="submit" class="c-btn c-btn--primary" ref="submitBtn">Create room</button>
+    </div>
+  </form>
+</template>
+
+<style>
+  .room-create-form { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-4); }
+  .room-create-form__field { display: flex; flex-direction: column; gap: var(--space-2); font-size: 13px; font-weight: 600; }
+  .room-create-form__actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+</style>
+
+<script type="module">
+  export function server() {
+    return {}
+  }
+
+  export function client({ refs, chat, router, extensions, signal }) {
+    const formEl = refs('formEl')
+    const nameInput = refs('nameInput')
+    const cancelBtn = refs('cancelBtn')
+
+    cancelBtn.addEventListener('click', () => router.dismiss(), { signal })
+
+    formEl.addEventListener('submit', async (e) => {
+      e.preventDefault()
+      const name = nameInput.value.trim()
+      if (!name) return
+      const room = await chat.createRoom(name)
+      router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: room.id, overlay: null })
+      await extensions.emit('core.chat', 'chat:room-selected', { roomId: room.id })
+    }, { signal })
+  }
+</script>
