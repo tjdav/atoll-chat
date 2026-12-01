@@ -1,0 +1,161 @@
+<template id="app-auth-recover">
+  <main class="auth-screen">
+    <div class="auth-brand">
+      <img class="auth-brand__logo" src="/logo.svg" alt="Atoll Chat" width="48" height="48">
+      <h1 class="auth-brand__title">Atoll Chat</h1>
+    </div>
+
+    <div class="auth-card">
+      <h2 class="auth-card__title">Recover your account</h2>
+      <p class="auth-card__subtitle">Enter your username and one of your recovery codes.</p>
+
+      <form class="auth-form" ref="form" novalidate>
+        <label class="c-field">
+          <span class="c-field__label">Username</span>
+          <input class="c-input" ref="username" name="username" autocomplete="username" placeholder="Username" data-testid="username">
+        </label>
+
+        <label class="c-field">
+          <span class="c-field__label">Recovery code</span>
+          <input class="c-input auth-mono" ref="recoveryCode" name="code" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" data-testid="recovery-code">
+        </label>
+
+        <label class="c-field">
+          <span class="c-field__label">New password</span>
+          <input class="c-input" ref="password" name="newPassword" type="password" autocomplete="new-password" placeholder="New password" data-testid="password">
+        </label>
+
+        <label class="c-field">
+          <span class="c-field__label">Confirm new password</span>
+          <input class="c-input" ref="confirmPassword" name="confirmPassword" type="password" autocomplete="new-password" placeholder="Confirm new password" data-testid="confirm-password">
+        </label>
+
+        <p class="auth-form__message auth-form__message--error" role="alert" hidden="{{ hideError }}" data-testid="error">{{ errorMessage }}</p>
+        <p class="auth-form__message auth-form__message--rate" role="alert" hidden="{{ hideRateLimit }}" data-testid="rate-limit">{{ errorMessage }}</p>
+
+        <button class="c-btn c-btn--primary auth-submit" type="submit" ref="submit" disabled="{{ submitDisabled }}" data-testid="submit">{{ submitLabel }}</button>
+      </form>
+
+      <p class="recovery-warning">Recovering your account will log you out of all other devices.</p>
+      <p class="auth-card__links"><a href="/" data-testid="link-login">Remembered your password? Sign in</a></p>
+    </div>
+
+    <p class="auth-footer">Self-hosted · End-to-end encrypted</p>
+  </main>
+</template>
+
+<style>
+  :host { display: block; }
+  .auth-screen {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-6);
+    padding: var(--space-6);
+    background: var(--color-surface-0);
+  }
+  .auth-brand { text-align: center; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
+  .auth-brand__logo { border-radius: var(--radius-control); display: block; }
+  .auth-brand__title { margin: 0; font-size: var(--font-size-xl); font-weight: 700; }
+  .auth-card {
+    width: 100%;
+    max-width: 440px;
+    padding: var(--space-8);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-panel);
+    background: var(--color-surface-0);
+    box-shadow: var(--shadow-panel);
+  }
+  .auth-card__title { margin: 0; font-size: 24px; font-weight: 700; text-align: center; }
+  .auth-card__subtitle { margin: var(--space-2) 0 var(--space-6); text-align: center; color: var(--color-text-muted); }
+  .auth-form { display: flex; flex-direction: column; gap: var(--space-4); }
+  .auth-mono { font-family: var(--font-mono); }
+  .auth-form__message { margin: 0; font-size: 14px; }
+  .auth-form__message--error { color: var(--color-danger); }
+  .auth-form__message--rate { color: var(--color-warning); }
+  .auth-submit { width: 100%; }
+  .recovery-warning { margin: var(--space-4) 0 0; padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-1); font-size: 13px; color: var(--color-text-muted); }
+  .auth-card__links { text-align: center; margin: var(--space-6) 0 0; font-size: 14px; }
+  .auth-footer { margin: 0; font-size: 13px; color: var(--color-text-muted); }
+</style>
+
+<script type="module">
+  export function server() {
+    return {
+      status: 'idle',
+      errorMessage: ''
+    }
+  }
+
+  export const getters = {
+    hideError: ({ state }) => state.status !== 'error',
+    hideRateLimit: ({ state }) => state.status !== 'rate-limited',
+    submitLabel: ({ state }) => state.status === 'validating' ? 'Recovering…' : 'Recover account',
+    submitDisabled: ({ state }) => state.status === 'validating' || state.status === 'rate-limited'
+  }
+
+  export async function client({ refs, state, signal, auth, secureStorage }) {
+    refs('form').addEventListener('submit', async (event) => {
+      event.preventDefault()
+      if (state.status === 'validating' || state.status === 'rate-limited') return
+
+      const username = String(refs('username').value ?? '').trim()
+      const code = String(refs('recoveryCode').value ?? '').trim()
+      const password = String(refs('password').value ?? '')
+      const confirm = String(refs('confirmPassword').value ?? '')
+
+      if (!username || !code || !password) {
+        state.status = 'error'
+        state.errorMessage = 'Enter your username, recovery code, and new password.'
+        return
+      }
+      if (password !== confirm) {
+        state.status = 'error'
+        state.errorMessage = 'Passwords do not match'
+        return
+      }
+
+      state.status = 'validating'
+      state.errorMessage = ''
+
+      try {
+        const [authClient, opaque] = await Promise.all([
+          import('../../lib/auth/auth-client.js'),
+          import('@serenity-kit/opaque')
+        ])
+        await opaque.ready
+
+        const lookupToken = await authClient.resolveUsernameToken(username)
+        const started = await authClient.postAuthJson('/api/v1/auth/recover/start', {
+          recovery_code: code,
+          lookup_token: lookupToken
+        })
+        const { clientRegistrationState } = opaque.client.startRegistration({ password })
+        const upload = opaque.client.finishRegistration({
+          clientRegistrationState,
+          registrationResponse: authClient.stringToBase64Url(started.registration_challenge),
+          password
+        })
+        const finished = await authClient.postAuthJson('/api/v1/auth/recover/finish', {
+          recovery_session: started.recovery_session,
+          registration_record: upload.registrationRecord
+        })
+
+        const exportBytes = authClient.base64UrlToBytes(upload.exportKey)
+        await auth.deriveIdentityKey(exportBytes)
+        await secureStorage.set('derived:identity_private_key', upload.exportKey)
+        auth.setSession({ session_token: finished.session_token, user_id: finished.user_id })
+        localStorage.setItem('atoll_session_token', finished.session_token)
+        location.assign('/app/')
+      } catch (err) {
+        state.status = err?.kind === 'rate-limited' ? 'rate-limited' : 'error'
+        state.errorMessage = err?.status === 404
+          ? 'Invalid username or recovery code'
+          : (err?.message || 'Account recovery failed')
+      }
+    }, { signal })
+    refs('form').dataset.authReady = 'true'
+  }
+</script>

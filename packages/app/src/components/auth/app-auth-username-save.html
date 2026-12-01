@@ -1,0 +1,109 @@
+<template id="app-auth-username-save">
+  <main class="save-screen">
+    <p class="save-warning">This is the only time you'll see this username. Save it now — it cannot be recovered.</p>
+
+    <section class="save-card">
+      <p class="save-label">Your username</p>
+      <p class="save-username" data-testid="username">{{ displayUsername }}</p>
+
+      <div class="save-actions">
+        <button class="c-btn c-btn--secondary" type="button" ref="copyBtn" data-testid="copy">{{ copyLabel }}</button>
+        <button class="c-btn c-btn--secondary" type="button" ref="downloadBtn" data-testid="download">{{ downloadLabel }}</button>
+      </div>
+      <p class="save-helper" hidden="{{ hideHelper }}">Copy or download your username before continuing.</p>
+
+      <hr>
+
+      <label class="c-field" for="username-confirm">
+        <span class="c-field__label">Type the last two words to confirm you've saved it</span>
+        <input class="c-input" id="username-confirm" ref="confirmInput" data-testid="confirm" placeholder="{{ confirmPlaceholder }}" autocomplete="off">
+        <span class="c-field__error" role="alert" hidden="{{ hideConfirmError }}" data-testid="confirm-error">That doesn't match. Check your saved file.</span>
+      </label>
+    </section>
+
+    <button class="c-btn c-btn--primary save-continue" type="button" ref="continueBtn" disabled="{{ continueDisabled }}" data-testid="continue">Continue</button>
+  </main>
+</template>
+
+<style>
+  :host { display: block; }
+  .save-screen { min-height: 100dvh; padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-6); max-width: 640px; margin: 0 auto; justify-content: center; }
+  .save-warning { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: rgba(255, 167, 38, 0.15); border: 1px solid var(--color-warning); color: var(--color-text-primary); font-weight: 600; }
+  .save-card { padding: var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-surface-0); text-align: center; box-shadow: var(--shadow-panel); }
+  .save-label { margin: 0; font-size: 14px; color: var(--color-text-muted); }
+  .save-username { margin: var(--space-3) 0 var(--space-6); font-family: var(--font-mono); font-size: clamp(20px, 5vw, 30px); font-weight: 700; letter-spacing: 0.5px; word-break: break-word; }
+  .save-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: center; }
+  .save-helper { margin: var(--space-3) 0 0; font-size: 13px; color: var(--color-text-muted); }
+  hr { border: 0; border-top: 1px solid var(--color-divider); margin: var(--space-6) 0; }
+  .c-field { text-align: left; }
+  .save-continue { align-self: stretch; }
+</style>
+
+<script type="module">
+  export function server() {
+    return {
+      username: '',
+      copied: false,
+      downloaded: false,
+      confirmed: false,
+      confirmError: false
+    }
+  }
+
+  export const getters = {
+    displayUsername: ({ state }) => state.username || 'coral-dolphin-lagoon-4729',
+    confirmPlaceholder: ({ state }) => {
+      const parts = (state.username || 'coral-dolphin-lagoon-4729').split('-').filter(Boolean)
+      const tail = parts.length <= 2 ? parts.join('-') : parts.slice(-2).join('-')
+      return `e.g., ${tail}`
+    },
+    copyLabel: ({ state }) => state.copied ? 'Copied' : 'Copy',
+    downloadLabel: ({ state }) => state.downloaded ? 'Downloaded' : 'Download .txt',
+    hideHelper: ({ state }) => state.copied || state.downloaded,
+    hideConfirmError: ({ state }) => !state.confirmError,
+    continueDisabled: ({ state }) => !state.confirmed
+  }
+
+  export async function client({ refs, state, signal }) {
+    const authClient = await import('../../lib/auth/auth-client.js')
+    const pending = authClient.readPendingUsername()
+    state.username = pending || 'coral-dolphin-lagoon-4729'
+
+    const expectedTail = authClient.lastTwoWords(state.username).toLowerCase()
+
+    refs('copyBtn').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard?.writeText?.(state.username)
+      } catch {}
+      state.copied = true
+    }, { signal })
+
+    refs('downloadBtn').addEventListener('click', () => {
+      authClient.downloadTextFile('atoll-username.txt', `Atoll Chat Username\n\n${state.username}\n`)
+      state.downloaded = true
+    }, { signal })
+
+    refs('confirmInput').addEventListener('input', () => {
+      const typed = String(refs('confirmInput').value ?? '').trim().toLowerCase()
+      if (!typed) {
+        state.confirmed = false
+        state.confirmError = false
+        return
+      }
+      if (typed === expectedTail) {
+        state.confirmed = true
+        state.confirmError = false
+      } else {
+        state.confirmed = false
+        state.confirmError = typed.length >= expectedTail.length
+      }
+    }, { signal })
+
+    refs('continueBtn').addEventListener('click', () => {
+      if (!state.confirmed) return
+      authClient.clearPendingUsername()
+      const hasRecovery = authClient.readPendingRecoveryCodes().length > 0
+      location.assign(hasRecovery ? '/recovery-codes/' : '/app/')
+    }, { signal })
+  }
+</script>

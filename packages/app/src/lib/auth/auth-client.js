@@ -1,0 +1,292 @@
+import { ristretto255 } from '@noble/curves/ed25519.js'
+import { blind, finalize } from '../oprf.js'
+
+const encoder = new TextEncoder()
+
+export const PENDING_RECOVERY_KEY = 'atoll_pending_recovery_codes'
+export const PENDING_USERNAME_KEY = 'atoll_pending_username'
+const SAVED_INSTANCES_KEY = 'atoll_saved_instances'
+
+const LOOKUP_TOKEN_RE = /^[A-Za-z0-9_-]{86}$/
+
+const THEMES = Object.freeze({
+  ocean: {
+    adjectives: ['coral', 'amber', 'quiet', 'silver', 'cobalt', 'misty', 'brisk', 'tidal', 'sunny', 'azure', 'calm', 'drift'],
+    animals: ['dolphin', 'otter', 'marten', 'gull', 'pelican', 'narwhal', 'seal', 'tern', 'orca', 'heron', 'puffin', 'ray'],
+    places: ['lagoon', 'reef', 'bay', 'cove', 'shore', 'atoll', 'harbor', 'inlet', 'shoal', 'channel', 'tide', 'isle']
+  },
+  forest: {
+    adjectives: ['leafy', 'mossy', 'cedar', 'golden', 'fern', 'pine', 'bramble', 'willow', 'shady', 'amber', 'crisp', 'wild'],
+    animals: ['finch', 'fox', 'wren', 'badger', 'owl', 'lynx', 'hare', 'robin', 'deer', 'jay', 'moth', 'elk'],
+    places: ['glade', 'ridge', 'grove', 'brook', 'meadow', 'hollow', 'trail', 'canopy', 'vale', 'creek', 'knoll', 'glen']
+  }
+})
+
+export function bytesToBase64Url(bytes) {
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i])
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+export function stringToBase64Url(value) {
+  return String(value).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+export function base64UrlToBytes(value) {
+  const padded = String(value).replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((String(value).length + 3) % 4)
+  const binary = atob(padded)
+  const out = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i += 1) out[i] = binary.charCodeAt(i)
+  return out
+}
+
+export function isPrecomputedLookupToken(value) {
+  return LOOKUP_TOKEN_RE.test(String(value ?? '').trim())
+}
+
+/**
+ * Resolves a human username (e.g. "alice" or "coral-dolphin-lagoon-4729") into
+ * the server's 86-character base64url OPRF lookup token via POST /api/v1/oprf/blind.
+ * Pre-computed 86-character base64url tokens are returned unchanged.
+ */
+export async function resolveUsernameToken(username, fetchImpl = globalThis.fetch) {
+  const trimmed = String(username ?? '').trim()
+  if (!trimmed) {
+    const err = new Error('Username is required')
+    err.kind = 'error'
+    throw err
+  }
+  if (isPrecomputedLookupToken(trimmed)) {
+    return trimmed
+  }
+
+  const input = encoder.encode(trimmed)
+  let blindBytes
+  let blindedPoint
+  while (true) {
+    blindBytes = crypto.getRandomValues(new Uint8Array(32))
+    blindBytes[31] &= 0x0f
+    try {
+      blindedPoint = blind(input, blindBytes)
+      break
+    } catch {}
+  }
+
+  const response = await fetchImpl('/api/v1/oprf/blind', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ blinded: bytesToBase64Url(blindedPoint.toBytes()) })
+  })
+  const payload = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    const classified = classifyAuthError(response.status, payload)
+    const err = new Error(classified.message)
+    err.kind = classified.kind
+    err.status = response.status
+    err.retryAfterSec = classified.retryAfterSec
+    throw err
+  }
+
+  const evaluatedPoint = ristretto255.Point.fromBytes(base64UrlToBytes(payload.evaluated))
+  const output = finalize(input, blindBytes, evaluatedPoint)
+  const key = await crypto.subtle.importKey('raw', output, 'HKDF', false, ['deriveBits'])
+  const lookupBits = await crypto.subtle.deriveBits({
+    name: 'HKDF',
+    hash: 'SHA-256',
+    salt: new Uint8Array(0),
+    info: encoder.encode('username-lookup-v1')
+  }, key, 512)
+  return bytesToBase64Url(new Uint8Array(lookupBits))
+}
+
+export async function fetchAuthCapabilities(fetchImpl = globalThis.fetch) {
+  try {
+    const res = await fetchImpl('/api/v1/capabilities')
+    if (!res.ok) return { altcha: { enabled: false }, username_oprf_enabled: true }
+    return await res.json()
+  } catch {
+    return { altcha: { enabled: false }, username_oprf_enabled: true }
+  }
+}
+
+export function classifyAuthError(status, payload = {}, err = null) {
+  if (err && (err.name === 'TypeError' || /failed to fetch|network/i.test(String(err.message ?? '')))) {
+    return { kind: 'network-error', message: 'Could not reach the server. Check your connection.', retryAfterSec: 0 }
+  }
+  if (status === 429) {
+    const retryAfterSec = Number(payload?.retry_after ?? payload?.retryAfter ?? 120)
+    return {
+      kind: 'rate-limited',
+      message: `Too many attempts. Try again in ${Math.max(1, Math.ceil(retryAfterSec / 60))} minute(s).`,
+      retryAfterSec
+    }
+  }
+  return {
+    kind: 'error',
+    message: payload?.error ?? payload?.message ?? err?.message ?? 'Authentication failed',
+    retryAfterSec: 0
+  }
+}
+
+export async function postAuthJson(path, body, fetchImpl = globalThis.fetch) {
+  let response
+  try {
+    response = await fetchImpl(path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body)
+    })
+  } catch (err) {
+    const classified = classifyAuthError(0, {}, err)
+    const wrapped = new Error(classified.message)
+    wrapped.kind = classified.kind
+    wrapped.status = 0
+    throw wrapped
+  }
+  const payload = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    const classified = classifyAuthError(response.status, payload)
+    const wrapped = new Error(classified.message)
+    wrapped.kind = classified.kind
+    wrapped.status = response.status
+    wrapped.retryAfterSec = classified.retryAfterSec
+    throw wrapped
+  }
+  return payload
+}
+
+/**
+ * Solves a server ALTCHA challenge (SHA-256 / standard challenge format) and
+ * returns a base64-encoded JSON payload for registration.
+ */
+export async function solveAltchaChallenge(challenge) {
+  const params = challenge?.parameters ?? challenge
+  if (!params?.salt) throw new Error('Invalid ALTCHA challenge')
+  const maxNumber = Number(params.maxnumber ?? params.cost ?? 100_000)
+  const targetHex = String(params.challenge ?? params.keyPrefix ?? '').toLowerCase()
+  const salt = String(params.salt)
+  const algorithm = String(params.algorithm ?? 'SHA-256').toUpperCase()
+
+  for (let number = 0; number <= maxNumber; number += 1) {
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(`${salt}${number}`)))
+    let hex = ''
+    for (let i = 0; i < digest.length; i += 1) hex += digest[i].toString(16).padStart(2, '0')
+    if (!targetHex || hex === targetHex || hex.startsWith(targetHex)) {
+      const solution = {
+        algorithm,
+        challenge: targetHex || hex,
+        number,
+        salt,
+        signature: challenge?.signature ?? ''
+      }
+      return btoa(JSON.stringify(solution))
+    }
+  }
+  throw new Error('Could not solve verification challenge')
+}
+
+export function generateUsernames(theme = 'ocean', count = 5) {
+  const bank = THEMES[theme] ?? THEMES.ocean
+  const pick = (list) => {
+    const buf = crypto.getRandomValues(new Uint32Array(1))
+    return list[buf[0] % list.length]
+  }
+  const seen = new Set()
+  const out = []
+  let guard = 0
+  while (out.length < count && guard < count * 10) {
+    guard += 1
+    const digits = String(1000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9000))
+    const candidate = `${pick(bank.adjectives)}-${pick(bank.animals)}-${pick(bank.places)}-${digits}`
+    if (!seen.has(candidate)) {
+      seen.add(candidate)
+      out.push(candidate)
+    }
+  }
+  return out
+}
+
+export function normalizeRecoveryCode(code) {
+  return String(code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+}
+
+export function lastTwoWords(username) {
+  const parts = String(username ?? '').trim().split('-').filter(Boolean)
+  if (parts.length <= 2) return parts.join('-')
+  return parts.slice(-2).join('-')
+}
+
+export function downloadTextFile(filename, content) {
+  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+export function savePendingRecoveryCodes(codes) {
+  if (!Array.isArray(codes) || codes.length === 0) return
+  try {
+    globalThis.sessionStorage?.setItem?.(PENDING_RECOVERY_KEY, JSON.stringify(codes))
+  } catch {}
+}
+
+export function readPendingRecoveryCodes() {
+  try {
+    const raw = globalThis.sessionStorage?.getItem?.(PENDING_RECOVERY_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+export function clearPendingRecoveryCodes() {
+  try {
+    globalThis.sessionStorage?.removeItem?.(PENDING_RECOVERY_KEY)
+  } catch {}
+}
+
+export function savePendingUsername(username) {
+  if (!username) return
+  try {
+    globalThis.sessionStorage?.setItem?.(PENDING_USERNAME_KEY, String(username))
+  } catch {}
+}
+
+export function readPendingUsername() {
+  try {
+    return globalThis.sessionStorage?.getItem?.(PENDING_USERNAME_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+export function clearPendingUsername() {
+  try {
+    globalThis.sessionStorage?.removeItem?.(PENDING_USERNAME_KEY)
+  } catch {}
+}
+
+export function listSavedInstances() {
+  try {
+    const raw = globalThis.localStorage?.getItem?.(SAVED_INSTANCES_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+export function rememberInstance(origin) {
+  try {
+    const list = listSavedInstances().filter((item) => item !== origin)
+    list.unshift(origin)
+    globalThis.localStorage?.setItem?.(SAVED_INSTANCES_KEY, JSON.stringify(list.slice(0, 6)))
+  } catch {}
+}

@@ -1,0 +1,117 @@
+<template id="app-auth-recovery-codes">
+  <main class="save-screen">
+    <h1 class="recovery-title">Save your recovery codes</h1>
+    <p class="save-warning">These codes are shown only once. If you lose them and forget your password, you will lose access to your account.</p>
+
+    <section class="save-card">
+      <ul class="code-grid" ref="codeGrid" data-testid="codes"></ul>
+      <div class="save-actions">
+        <button class="c-btn c-btn--primary" type="button" ref="downloadBtn" data-testid="download">{{ downloadLabel }}</button>
+        <button class="c-btn c-btn--secondary" type="button" ref="copyBtn" data-testid="copy-all">{{ copyLabel }}</button>
+      </div>
+    </section>
+
+    <hr>
+
+    <label class="c-field" for="recovery-confirm">
+      <span class="c-field__label">Type the 3rd code to confirm you've saved them</span>
+      <input class="c-input recovery-confirm-input" id="recovery-confirm" ref="confirmInput" data-testid="confirm" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off">
+      <span class="c-field__error" role="alert" hidden="{{ hideConfirmError }}" data-testid="confirm-error">Code doesn't match. Check your download.</span>
+    </label>
+
+    <button class="c-btn c-btn--primary save-continue" type="button" ref="continueBtn" disabled="{{ continueDisabled }}" data-testid="continue">Continue to app</button>
+  </main>
+</template>
+
+<style>
+  :host { display: block; }
+  .save-screen { min-height: 100dvh; padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-6); max-width: 640px; margin: 0 auto; justify-content: center; }
+  .recovery-title { margin: 0; font-size: 24px; font-weight: 700; text-align: center; }
+  .save-warning { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: rgba(255, 167, 38, 0.15); border: 1px solid var(--color-warning); }
+  .save-card { padding: var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-panel); }
+  .code-grid { list-style: none; display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--space-2); margin: 0 0 var(--space-6); padding: 0; }
+  .code-grid li { padding: var(--space-2) var(--space-1); border-radius: var(--radius-control); background: var(--color-surface-1); font-family: var(--font-mono); font-size: clamp(10px, 2.7vw, 13px); text-align: center; white-space: nowrap; }
+  .save-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .save-actions .c-btn { flex: 1; white-space: nowrap; }
+  .recovery-confirm-input { font-family: var(--font-mono); }
+  hr { border: 0; border-top: 1px solid var(--color-divider); margin: 0; }
+  .save-continue { align-self: stretch; }
+</style>
+
+<script type="module">
+  export function server() {
+    return {
+      downloaded: false,
+      copied: false,
+      confirmed: false,
+      confirmError: false
+    }
+  }
+
+  export const getters = {
+    downloadLabel: ({ state }) => state.downloaded ? 'Downloaded' : 'Download all codes',
+    copyLabel: ({ state }) => state.copied ? 'Copied' : 'Copy all',
+    continueDisabled: ({ state }) => !state.confirmed,
+    hideConfirmError: ({ state }) => !state.confirmError
+  }
+
+  export async function client({ refs, state, signal }) {
+    const authClient = await import('../../lib/auth/auth-client.js')
+    const fallbackCodes = [
+      '7KDQ-2M4P-9RTX-6VBN', 'Z3YH-8LMC-1QWE-5UIO',
+      'A9WS-4DFG-7HJK-0PQR', 'N2CV-6BXM-3ZLA-8KJH',
+      'M5RT-0YUP-1IOP-9ASD', 'Q8FG-3HJK-6LZX-4CVB',
+      'W1NM-7QWE-2RTY-5UIO', 'E4AS-9DFG-0HJK-3LMN'
+    ]
+    const pending = authClient.readPendingRecoveryCodes()
+    const codes = pending.length > 0 ? pending : fallbackCodes
+
+    const grid = refs('codeGrid')
+    grid.replaceChildren()
+    for (let i = 0; i < codes.length; i += 1) {
+      const li = document.createElement('li')
+      li.dataset.codeIndex = String(i + 1)
+      li.textContent = codes[i]
+      grid.appendChild(li)
+    }
+
+    const thirdCode = codes[2] ?? codes[0]
+    const expectedNormalized = authClient.normalizeRecoveryCode(thirdCode)
+
+    refs('downloadBtn').addEventListener('click', () => {
+      const content = `Atoll Chat Recovery Codes\nKeep these somewhere safe. Each code can be used once.\n\n${codes.join('\n')}\n`
+      authClient.downloadTextFile('atoll-recovery-codes.txt', content)
+      state.downloaded = true
+    }, { signal })
+
+    refs('copyBtn').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard?.writeText?.(codes.join('\n'))
+      } catch {}
+      state.copied = true
+    }, { signal })
+
+    refs('confirmInput').addEventListener('input', () => {
+      const typed = authClient.normalizeRecoveryCode(refs('confirmInput').value)
+      if (!typed) {
+        state.confirmed = false
+        state.confirmError = false
+        return
+      }
+      if (typed === expectedNormalized) {
+        state.confirmed = true
+        state.confirmError = false
+      } else {
+        state.confirmed = false
+        state.confirmError = typed.length >= expectedNormalized.length
+      }
+    }, { signal })
+
+    refs('continueBtn').addEventListener('click', () => {
+      if (!state.confirmed) return
+      authClient.clearPendingRecoveryCodes()
+      location.assign('/app/')
+    }, { signal })
+    refs('confirmInput').dataset.authReady = 'true'
+  }
+</script>

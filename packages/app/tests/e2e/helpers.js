@@ -39,30 +39,38 @@ export async function lookupToken(username) {
   return Buffer.from(lookup).toString('base64url')
 }
 
+export async function waitForHydrated(page) {
+  await page.locator('[data-auth-ready="true"]').waitFor({ timeout: 15_000 })
+}
+
 export async function registerUser(page, username, password, inviteCode = null) {
   const url = inviteCode ? `/register/?invite=${encodeURIComponent(inviteCode)}` : '/register/'
   await page.goto(url)
-  await page.evaluate(() => window.__coralite__?.lifecycle?.hydrated)
-  await page.waitForTimeout(1000)
+  await waitForHydrated(page)
   if (inviteCode) {
-    const inviteInput = page.locator('[data-testid="invite"], input[name="invite_code"], input[placeholder*="invite" i]')
+    const inviteInput = page.locator('input[name="invite"]')
     if (await inviteInput.count()) {
       await inviteInput.first().fill(inviteCode)
     }
   }
-  await page.getByTestId('username').fill(await lookupToken(username))
-  await page.getByTestId('password').fill(password)
-  await page.getByTestId('submit').click()
+  await page.locator('input[name="username"]').fill(await lookupToken(username))
+  await page.locator('input[name="password"]').fill(password)
+  await page.locator('button[type="submit"]').click()
   await assertUrl(page, '/recovery-codes')
 }
 
 export async function loginUser(page, username, password) {
   await page.goto('/')
-  await page.evaluate(() => window.__coralite__?.lifecycle?.hydrated)
-  await page.waitForTimeout(1000)
-  await page.getByTestId('username').fill(await lookupToken(username))
-  await page.getByTestId('password').fill(password)
-  await page.getByTestId('submit').click()
+  await page.evaluate(() => {
+    localStorage.removeItem('atoll_session_token')
+    localStorage.removeItem('atoll_device_id')
+    sessionStorage.clear()
+  })
+  await page.goto('/')
+  await waitForHydrated(page)
+  await page.locator('input[name="username"]').fill(await lookupToken(username))
+  await page.locator('input[name="password"]').fill(password)
+  await page.locator('button[type="submit"]').click()
   await assertUrl(page, '/app')
 }
 

@@ -45,6 +45,7 @@ pb_data_template/
 playwright-report
 .last-run.json
 test-results
+test-results-e2e
 tests/e2e/screenshots/
 tests/e2e/fixtures/test-files/test-video.y4m
 tests/e2e/fixtures/test-video.y4m

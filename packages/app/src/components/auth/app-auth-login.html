@@ -1,0 +1,246 @@
+<template id="app-auth-login">
+  <main class="auth-screen">
+    <div class="auth-brand">
+      <img class="auth-brand__logo" src="/logo.svg" alt="Atoll Chat" width="48" height="48">
+      <h1 class="auth-brand__title">Atoll Chat</h1>
+    </div>
+
+    <div class="auth-card">
+      <h2 class="auth-card__title">Sign in</h2>
+      <p class="auth-card__subtitle">Welcome back</p>
+
+      <form class="auth-form" ref="form" novalidate>
+        <label class="c-field">
+          <span class="c-field__label">Username</span>
+          <input class="c-input" ref="username" name="username" autocomplete="username" placeholder="Username" data-testid="username">
+        </label>
+
+        <label class="c-field">
+          <span class="c-field__label">Password</span>
+          <input class="c-input" ref="password" name="password" type="password" autocomplete="current-password" placeholder="Password" data-testid="password">
+        </label>
+
+        <p class="auth-form__message auth-form__message--error" role="alert" hidden="{{ hideError }}" data-testid="error">{{ errorMessage }}</p>
+        <p class="auth-form__message auth-form__message--rate" role="alert" hidden="{{ hideRateLimit }}" data-testid="rate-limit">{{ errorMessage }}</p>
+        <p class="auth-form__message auth-form__message--network" role="alert" hidden="{{ hideNetworkError }}" data-testid="network-error">{{ errorMessage }}</p>
+
+        <button class="c-btn c-btn--primary auth-submit" type="submit" ref="submit" disabled="{{ submitDisabled }}" data-testid="submit">{{ submitLabel }}</button>
+        <button class="c-btn c-btn--secondary auth-biometric" type="button" ref="biometricBtn" hidden="{{ hideBiometric }}" data-testid="biometric-unlock">Unlock with biometrics</button>
+      </form>
+
+      <div class="auth-card__links">
+        <a href="/register/" data-testid="link-register">Create an account</a>
+        <a href="/recover/" data-testid="link-recover">Lost access? Use a recovery code</a>
+      </div>
+      <div class="auth-card__instance">
+        <button class="auth-instance-trigger" type="button" ref="instanceTrigger" data-testid="change-instance">{{ instanceLabel }}</button>
+      </div>
+    </div>
+
+    <p class="auth-footer">Self-hosted · End-to-end encrypted</p>
+    <div ref="modalHost" hidden="{{ hideInstanceModal }}">
+      <app-auth-instance-modal></app-auth-instance-modal>
+    </div>
+  </main>
+</template>
+
+<style>
+  :host { display: block; }
+  .auth-screen {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-6);
+    padding: var(--space-6);
+    background: var(--color-surface-0);
+  }
+  .auth-brand { text-align: center; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
+  .auth-brand__logo { border-radius: var(--radius-control); display: block; }
+  .auth-brand__title { margin: 0; font-size: var(--font-size-xl); font-weight: 700; }
+  .auth-card {
+    width: 100%;
+    max-width: 400px;
+    padding: var(--space-8);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-panel);
+    background: var(--color-surface-0);
+    box-shadow: var(--shadow-panel);
+  }
+  .auth-card__title { margin: 0; font-size: 24px; font-weight: 700; text-align: center; }
+  .auth-card__subtitle { margin: var(--space-2) 0 var(--space-6); text-align: center; color: var(--color-text-muted); }
+  .auth-form { display: flex; flex-direction: column; gap: var(--space-4); }
+  .auth-form__message { margin: 0; font-size: 14px; }
+  .auth-form__message--error,
+  .auth-form__message--network { color: var(--color-danger); }
+  .auth-form__message--rate { color: var(--color-warning); }
+  .auth-submit,
+  .auth-biometric { width: 100%; }
+  .auth-card__links { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2) var(--space-4); margin-top: var(--space-6); font-size: 14px; }
+  .auth-card__instance { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--color-divider); text-align: center; }
+  .auth-instance-trigger { border: 0; background: transparent; color: var(--color-accent-700); font-size: 13px; cursor: pointer; text-decoration: underline; }
+  .auth-footer { margin: 0; font-size: 13px; color: var(--color-text-muted); }
+</style>
+
+<script type="module">
+  export function server() {
+    return {
+      status: 'idle',
+      errorMessage: '',
+      instanceHost: 'this server',
+      biometricReady: false,
+      showInstanceModal: false
+    }
+  }
+
+  export const getters = {
+    hideError: ({ state }) => state.status !== 'error',
+    hideRateLimit: ({ state }) => state.status !== 'rate-limited',
+    hideNetworkError: ({ state }) => state.status !== 'network-error',
+    hideBiometric: ({ state }) => !state.biometricReady,
+    hideInstanceModal: ({ state }) => !state.showInstanceModal,
+    submitLabel: ({ state }) => state.status === 'validating' ? 'Signing in…' : 'Sign in',
+    submitDisabled: ({ state }) => state.status === 'validating' || state.status === 'rate-limited',
+    instanceLabel: ({ state }) => `Server / instance: ${state.instanceHost}`
+  }
+
+  export async function client({ refs, state, signal, auth, secureStorage, biometrics }) {
+    let rateTimer = null
+    signal.addEventListener('abort', () => {
+      if (rateTimer) clearInterval(rateTimer)
+    }, { once: true })
+
+    const startRateCountdown = (seconds) => {
+      if (rateTimer) clearInterval(rateTimer)
+      let remaining = Math.max(1, Number(seconds) || 120)
+      state.status = 'rate-limited'
+      state.errorMessage = `Too many attempts. Try again in ${remaining}s.`
+      rateTimer = setInterval(() => {
+        remaining -= 1
+        if (remaining <= 0) {
+          clearInterval(rateTimer)
+          rateTimer = null
+          state.status = 'idle'
+          state.errorMessage = ''
+        } else {
+          state.errorMessage = `Too many attempts. Try again in ${remaining}s.`
+        }
+      }, 1000)
+    }
+
+    const loadAuthDeps = () => Promise.all([
+      import('../../lib/auth/auth-client.js'),
+      import('../../lib/instance.js')
+    ])
+
+    const refreshInstanceLabel = async () => {
+      const [, instanceMod] = await loadAuthDeps()
+      try {
+        state.instanceHost = new URL(instanceMod.getActiveInstance()).host
+      } catch {
+        state.instanceHost = location.host || 'atoll.chat'
+      }
+    }
+
+    const openInstanceModal = () => {
+      state.showInstanceModal = true
+    }
+
+    refs('modalHost').addEventListener('instance-closed', () => {
+      state.showInstanceModal = false
+      void refreshInstanceLabel()
+    }, { signal })
+
+    // Attach all DOM listeners synchronously before any async work
+    refs('instanceTrigger').addEventListener('click', openInstanceModal, { signal })
+    refs('form').dataset.authReady = 'true'
+
+    refs('biometricBtn').addEventListener('click', async () => {
+      const ok = await biometrics.verify()
+      if (ok) {
+        const booted = await auth.boot()
+        if (booted?.id) location.assign('/app/')
+      }
+    }, { signal })
+
+    refs('form').addEventListener('submit', async (event) => {
+      event.preventDefault()
+      if (state.status === 'validating' || state.status === 'rate-limited') return
+
+      const username = String(refs('username').value ?? '').trim()
+      const password = String(refs('password').value ?? '')
+      if (!username || !password) {
+        state.status = 'error'
+        state.errorMessage = 'Enter your username and password.'
+        return
+      }
+
+      state.status = 'validating'
+      state.errorMessage = ''
+
+      try {
+        const [[authClient], opaque] = await Promise.all([
+          loadAuthDeps(),
+          import('@serenity-kit/opaque')
+        ])
+        await opaque.ready
+
+        const usernameToken = await authClient.resolveUsernameToken(username)
+        const { clientLoginState, startLoginRequest } = opaque.client.startLogin({ password })
+        const challenge = await authClient.postAuthJson('/api/v1/auth/login/start', {
+          credential_request: startLoginRequest,
+          username_token: usernameToken,
+          client_id: crypto.randomUUID(),
+          platform: 'web'
+        })
+        const result = opaque.client.finishLogin({
+          clientLoginState,
+          loginResponse: authClient.stringToBase64Url(challenge.credential_response),
+          password
+        })
+        if (!result) {
+          state.status = 'error'
+          state.errorMessage = 'Invalid username or password'
+          return
+        }
+
+        const exportBytes = authClient.base64UrlToBytes(result.exportKey)
+        const identityPub = await auth.deriveIdentityKey(exportBytes)
+        await secureStorage.set('derived:identity_private_key', result.exportKey)
+
+        const finished = await authClient.postAuthJson('/api/v1/auth/login/finish', {
+          login_id: challenge.login_id,
+          credential_finalization: result.finishLoginRequest,
+          identity_pubkey: authClient.bytesToBase64Url(identityPub)
+        })
+
+        auth.setSession({ session_token: finished.session_token, user_id: finished.user_id })
+        localStorage.setItem('atoll_session_token', finished.session_token)
+        if (finished.device_id) localStorage.setItem('atoll_device_id', finished.device_id)
+        location.assign('/app/')
+      } catch (err) {
+        if (err?.kind === 'rate-limited') {
+          startRateCountdown(err.retryAfterSec)
+          return
+        }
+        state.status = err?.kind === 'network-error' ? 'network-error' : 'error'
+        state.errorMessage = err?.message || 'Invalid username or password'
+      }
+    }, { signal })
+
+    void refreshInstanceLabel()
+
+    const existing = await auth.boot()
+    if (existing?.id) {
+      location.assign('/app/')
+      return
+    }
+
+    try {
+      state.biometricReady = Boolean(await biometrics.available())
+    } catch {
+      state.biometricReady = false
+    }
+  }
+</script>

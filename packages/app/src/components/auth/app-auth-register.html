@@ -1,0 +1,327 @@
+<template id="app-auth-register">
+  <main class="auth-screen">
+    <div class="auth-brand">
+      <img class="auth-brand__logo" src="/logo.svg" alt="Atoll Chat" width="48" height="48">
+      <h1 class="auth-brand__title">Atoll Chat</h1>
+    </div>
+
+    <div class="auth-card auth-card--wide">
+      <h2 class="auth-card__title">Create your account</h2>
+      <p class="auth-card__subtitle">End-to-end encrypted by default</p>
+
+      <form class="auth-form" ref="form" novalidate>
+        <label class="c-field">
+          <span class="c-field__label">Invite code (if required)</span>
+          <input class="c-input" ref="invite" name="invite" placeholder="ABC12345" autocomplete="off" data-testid="invite">
+        </label>
+
+        <div class="altcha" hidden="{{ hideAltcha }}" data-state="{{ altchaStatus }}">
+          <button class="altcha__box" type="button" ref="altchaBtn" data-testid="altcha">{{ altchaLabel }}</button>
+          <button class="altcha__retry" type="button" ref="altchaRetry" hidden="{{ hideAltchaRetry }}" data-testid="altcha-retry">Retry</button>
+        </div>
+
+        <div class="segmented" role="group" aria-label="Username mode">
+          <button class="segmented__item {{ ownTabClass }}" type="button" ref="modeOwn" data-testid="mode-own">Choose your own</button>
+          <button class="segmented__item {{ generateTabClass }}" type="button" ref="modeGenerate" data-testid="mode-generate">Generate one</button>
+        </div>
+
+        <div hidden="{{ hideOwnFields }}">
+          <label class="c-field">
+            <span class="c-field__label">Username</span>
+            <input class="c-input" ref="username" name="username" autocomplete="username" placeholder="Username" data-testid="username">
+          </label>
+        </div>
+
+        <div class="generate-panel" hidden="{{ hideGenerateFields }}">
+          <p class="auth-section-label">Theme</p>
+          <div class="theme-picker">
+            <button class="theme-card theme-card--ocean {{ oceanCardClass }}" type="button" ref="themeOcean" data-testid="theme-ocean">Ocean</button>
+            <button class="theme-card theme-card--forest {{ forestCardClass }}" type="button" ref="themeForest" data-testid="theme-forest">Forest</button>
+          </div>
+          <p class="auth-section-label">Suggested usernames</p>
+          <ul class="candidate-list" ref="candidateList" data-testid="candidate-list"></ul>
+          <button class="c-btn c-btn--secondary reroll-btn" type="button" ref="reroll" data-testid="reroll">Reroll</button>
+        </div>
+
+        <label class="c-field">
+          <span class="c-field__label">Display name (optional)</span>
+          <input class="c-input" ref="displayName" name="displayName" placeholder="Display name" data-testid="display-name">
+        </label>
+
+        <label class="c-field">
+          <span class="c-field__label">Password</span>
+          <input class="c-input" ref="password" name="password" type="password" autocomplete="new-password" placeholder="Password" data-testid="password">
+        </label>
+
+        <p class="auth-form__message auth-form__message--error" role="alert" hidden="{{ hideError }}" data-testid="error">{{ errorMessage }}</p>
+
+        <button class="c-btn c-btn--primary auth-submit" type="submit" ref="submit" disabled="{{ submitDisabled }}" data-testid="submit">{{ submitLabel }}</button>
+      </form>
+
+      <p class="auth-card__links"><a href="/" data-testid="link-login">Already have an account? Sign in</a></p>
+    </div>
+
+    <p class="auth-footer">Self-hosted · End-to-end encrypted</p>
+  </main>
+</template>
+
+<style>
+  :host { display: block; }
+  .auth-screen {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-6);
+    padding: var(--space-6);
+    background: var(--color-surface-0);
+  }
+  .auth-brand { text-align: center; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
+  .auth-brand__logo { border-radius: var(--radius-control); display: block; }
+  .auth-brand__title { margin: 0; font-size: var(--font-size-xl); font-weight: 700; }
+  .auth-card {
+    width: 100%;
+    max-width: 480px;
+    padding: var(--space-8);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-panel);
+    background: var(--color-surface-0);
+    box-shadow: var(--shadow-panel);
+  }
+  .auth-card__title { margin: 0; font-size: 24px; font-weight: 700; text-align: center; }
+  .auth-card__subtitle { margin: var(--space-2) 0 var(--space-6); text-align: center; color: var(--color-text-muted); }
+  .auth-form { display: flex; flex-direction: column; gap: var(--space-4); }
+  .segmented { display: flex; gap: var(--space-1); padding: var(--space-1); border-radius: var(--radius-control); background: var(--color-surface-1); }
+  .segmented__item { flex: 1; min-height: 44px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-text-muted); cursor: pointer; font-size: 13px; white-space: nowrap; }
+  .segmented__item--active { background: var(--color-surface-0); color: var(--color-text-primary); box-shadow: var(--shadow-panel); font-weight: 600; }
+  .altcha { display: flex; align-items: center; gap: var(--space-2); }
+  .altcha__box { padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-0); color: var(--color-text-primary); font-size: 14px; cursor: pointer; }
+  .altcha[data-state="solved"] .altcha__box { border-color: var(--color-success); color: var(--color-success); }
+  .altcha[data-state="error"] .altcha__box { border-color: var(--color-danger); color: var(--color-danger); }
+  .altcha__retry { border: 0; background: transparent; color: var(--color-accent-700); cursor: pointer; font-size: 13px; }
+  .auth-section-label { margin: 0 0 var(--space-2); font-size: 13px; font-weight: 600; color: var(--color-text-muted); }
+  .generate-panel { display: flex; flex-direction: column; gap: var(--space-3); }
+  .theme-picker { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+  .theme-card { min-height: 64px; border: 2px solid transparent; border-radius: var(--radius-control); cursor: pointer; font-weight: 600; }
+  .theme-card--ocean { background: linear-gradient(135deg, var(--color-accent-500), var(--color-accent-700)); color: var(--color-text-inverse); }
+  .theme-card--forest { background: linear-gradient(135deg, var(--color-success), var(--color-accent-700)); color: var(--color-text-inverse); }
+  .theme-card--active { border-color: var(--color-text-primary); }
+  .candidate-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--color-divider); border-radius: var(--radius-control); overflow: hidden; }
+  .candidate-list li { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--color-divider); font-family: var(--font-mono); font-size: 13px; }
+  .candidate-list li:last-child { border-bottom: 0; }
+  .candidate-list label { display: flex; align-items: center; gap: var(--space-2); cursor: pointer; }
+  .reroll-btn { align-self: flex-start; }
+  .auth-form__message--error { margin: 0; font-size: 14px; color: var(--color-danger); }
+  .auth-submit { width: 100%; }
+  .auth-card__links { text-align: center; margin: var(--space-6) 0 0; font-size: 14px; }
+  .auth-footer { margin: 0; font-size: 13px; color: var(--color-text-muted); }
+</style>
+
+<script type="module">
+  export function server() {
+    return {
+      usernameMode: 'own',
+      theme: 'ocean',
+      altchaEnabled: false,
+      altchaStatus: 'ready',
+      submitting: false,
+      errorMessage: ''
+    }
+  }
+
+  export const getters = {
+    hideOwnFields: ({ state }) => state.usernameMode !== 'own',
+    hideGenerateFields: ({ state }) => state.usernameMode !== 'generate',
+    ownTabClass: ({ state }) => state.usernameMode === 'own' ? 'segmented__item--active' : '',
+    generateTabClass: ({ state }) => state.usernameMode === 'generate' ? 'segmented__item--active' : '',
+    oceanCardClass: ({ state }) => state.theme === 'ocean' ? 'theme-card--active' : '',
+    forestCardClass: ({ state }) => state.theme === 'forest' ? 'theme-card--active' : '',
+    hideAltcha: ({ state }) => !state.altchaEnabled,
+    hideAltchaRetry: ({ state }) => state.altchaStatus !== 'error',
+    altchaLabel: ({ state }) => ({
+      loading: 'Verifying…',
+      ready: "I'm not a robot",
+      solved: 'Verified',
+      error: 'Verification failed. Try again.'
+    })[state.altchaStatus] ?? "I'm not a robot",
+    hideError: ({ state }) => state.errorMessage === '',
+    submitLabel: ({ state }) => state.submitting ? 'Creating account…' : 'Create account',
+    submitDisabled: ({ state }) => state.submitting
+  }
+
+  export async function client({ refs, state, signal, auth, secureStorage }) {
+    // Pre-fill invite code synchronously from ?invite= query parameter
+    const queryInvite = new URLSearchParams(location.search).get('invite')
+    if (queryInvite) {
+      refs('invite').value = queryInvite
+    }
+
+    const authClientPromise = import('../../lib/auth/auth-client.js')
+    let altchaPayload = null
+    let candidates = []
+    let selectedCandidate = ''
+
+    const renderCandidates = async () => {
+      const authClient = await authClientPromise
+      candidates = authClient.generateUsernames(state.theme, 5)
+      selectedCandidate = candidates[0] ?? ''
+      const list = refs('candidateList')
+      list.replaceChildren()
+      for (let i = 0; i < candidates.length; i += 1) {
+        const name = candidates[i]
+        const li = document.createElement('li')
+        const label = document.createElement('label')
+        const radio = document.createElement('input')
+        radio.type = 'radio'
+        radio.name = 'candidate'
+        radio.value = name
+        radio.checked = i === 0
+        radio.addEventListener('change', () => {
+          selectedCandidate = name
+        }, { signal })
+        const span = document.createElement('span')
+        span.textContent = name
+        label.append(radio, span)
+        li.appendChild(label)
+        list.appendChild(li)
+      }
+    }
+
+    const runAltcha = async () => {
+      state.altchaStatus = 'loading'
+      altchaPayload = null
+      try {
+        const authClient = await authClientPromise
+        const res = await fetch('/api/v1/auth/register/challenge')
+        if (!res.ok) throw new Error('Challenge fetch failed')
+        const challenge = await res.json()
+        altchaPayload = await authClient.solveAltchaChallenge(challenge)
+        state.altchaStatus = 'solved'
+      } catch {
+        state.altchaStatus = 'error'
+      }
+    }
+
+    // Attach all DOM listeners synchronously before any async work
+    refs('altchaBtn').addEventListener('click', runAltcha, { signal })
+    refs('form').dataset.authReady = 'true'
+    refs('altchaRetry').addEventListener('click', runAltcha, { signal })
+
+    refs('modeOwn').addEventListener('click', () => {
+      state.usernameMode = 'own'
+    }, { signal })
+
+    refs('modeGenerate').addEventListener('click', () => {
+      state.usernameMode = 'generate'
+      if (candidates.length === 0) void renderCandidates()
+    }, { signal })
+
+    refs('themeOcean').addEventListener('click', () => {
+      state.theme = 'ocean'
+      void renderCandidates()
+    }, { signal })
+
+    refs('themeForest').addEventListener('click', () => {
+      state.theme = 'forest'
+      void renderCandidates()
+    }, { signal })
+
+    refs('reroll').addEventListener('click', () => {
+      void renderCandidates()
+    }, { signal })
+
+    refs('form').addEventListener('submit', async (event) => {
+      event.preventDefault()
+      if (state.submitting) return
+
+      const rawUsername = state.usernameMode === 'generate'
+        ? selectedCandidate
+        : String(refs('username').value ?? '').trim()
+      const password = String(refs('password').value ?? '')
+      const displayName = String(refs('displayName').value ?? '').trim()
+      const inviteCode = String(refs('invite').value ?? '').trim() || undefined
+
+      if (!rawUsername) {
+        state.errorMessage = 'Please choose or generate a username.'
+        return
+      }
+      if (!password) {
+        state.errorMessage = 'Please choose a password.'
+        return
+      }
+      if (state.altchaEnabled && !altchaPayload) {
+        await runAltcha()
+        if (!altchaPayload) {
+          state.errorMessage = 'Please complete the human verification challenge.'
+          return
+        }
+      }
+
+      state.submitting = true
+      state.errorMessage = ''
+
+      try {
+        const [authClient, opaque] = await Promise.all([
+          authClientPromise,
+          import('@serenity-kit/opaque')
+        ])
+        await opaque.ready
+
+        const usernameToken = await authClient.resolveUsernameToken(rawUsername)
+        const { clientRegistrationState, registrationRequest } = opaque.client.startRegistration({ password })
+        const challenge = await authClient.postAuthJson('/api/v1/auth/register/start', {
+          registration_request: registrationRequest,
+          username_token: usernameToken,
+          ...(altchaPayload ? { altcha: altchaPayload } : {})
+        })
+        const { registrationRecord, exportKey } = opaque.client.finishRegistration({
+          clientRegistrationState,
+          registrationResponse: authClient.stringToBase64Url(challenge.registration_response),
+          password
+        })
+
+        const exportBytes = authClient.base64UrlToBytes(exportKey)
+        await auth.deriveIdentityKey(exportBytes)
+        await secureStorage.set('derived:identity_private_key', exportKey)
+
+        let encryptedDisplay
+        if (displayName) {
+          encryptedDisplay = (await auth.sealProfile(displayName)) ?? undefined
+        }
+
+        const finished = await authClient.postAuthJson('/api/v1/auth/register/finish', {
+          registration_id: challenge.registration_id,
+          registration_upload: registrationRecord,
+          ...(inviteCode ? { invite_code: inviteCode } : {}),
+          ...(encryptedDisplay ? { encrypted_display: encryptedDisplay } : {}),
+          ...(altchaPayload ? { altcha: altchaPayload } : {})
+        })
+
+        auth.setSession({ session_token: finished.session_token, user_id: finished.user_id })
+        localStorage.setItem('atoll_session_token', finished.session_token)
+        if (Array.isArray(finished.recovery_codes) && finished.recovery_codes.length > 0) {
+          authClient.savePendingRecoveryCodes(finished.recovery_codes)
+        }
+
+        if (state.usernameMode === 'generate') {
+          authClient.savePendingUsername(rawUsername)
+          location.assign('/username-save/')
+        } else {
+          location.assign('/recovery-codes/')
+        }
+      } catch (err) {
+        state.errorMessage = err?.message || 'Registration failed'
+        state.submitting = false
+      }
+    }, { signal })
+
+    void renderCandidates()
+    const authClient = await authClientPromise
+    const caps = await authClient.fetchAuthCapabilities()
+    if (caps?.altcha?.enabled) {
+      state.altchaEnabled = true
+      state.altchaStatus = 'ready'
+    }
+  }
+</script>
