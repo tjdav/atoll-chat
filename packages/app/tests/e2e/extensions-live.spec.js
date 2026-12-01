@@ -130,15 +130,31 @@ test('core.hangouts and core.calls operate live against SQLite sessions and TURN
 
   await page.locator('[data-action="leave-hangout"]').click()
 
-  // Start and end a live call on the real SQLite room using TURN credentials
-  await page.locator('[data-rail-id="core.calls"]').click()
-  await page.locator('[data-action="start-call"]').click()
+  // Start a live call directly from the chat room headerActions slot against real SQLite + TURN
+  await page.locator('[data-action="room-voice-call"]').click()
   await expect(page.locator('calls-pre-call-modal')).toBeVisible()
+  await expect(page.locator('[data-action="precall-mic"]')).toBeVisible()
+  await expect(page.locator('[data-action="precall-camera"]')).toBeVisible()
+  await expect(page.locator('[data-action="precall-speaker"]')).toBeVisible()
   await page.locator('calls-pre-call-modal input').fill(roomId)
   await page.locator('calls-pre-call-modal button[type="submit"]').click()
+
+  // Verify dark in-call stage, live MM:SS timer, Mute/Speaker controls, and Minimize -> floating PiP -> Expand
   await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible()
+  await expect(page.locator('calls-in-call-view [data-call-timer="true"]')).toHaveText(/^\d{2}:\d{2}$/)
+  await page.locator('[data-action="toggle-mute"]').click()
+  await expect(page.locator('[data-call-muted="true"]')).toBeVisible()
+  await page.locator('[data-action="toggle-speaker"]').click()
+
+  await page.locator('[data-action="minimize-call"]').click()
+  await expect(page.locator('calls-pip-banner [data-pip-active="true"]')).toBeVisible()
+  await page.locator('[data-action="pip-expand"]').click()
+  await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible()
+
   await page.locator('[data-action="end-call"]').click()
   await expect(page.locator('calls-in-call-view [data-call-state="idle"]')).toBeVisible()
+  await expect(page.locator('calls-history-view .history-group-title')).toHaveText('Today')
+  await expect(page.locator('calls-history-view .history-row')).toHaveCount(1)
 
   guard.assertClean()
 })

@@ -1,0 +1,102 @@
+<template id="calls-incoming-modal">
+  <div class="incoming-screen" data-kind="{{ callKind }}">
+    <div class="incoming-avatar">{{ callerInitials }}</div>
+    <strong class="incoming-caller">{{ callerName }}</strong>
+    <small class="incoming-room">{{ roomName }}</small>
+    <p class="incoming-type">{{ callTypeLabel }}</p>
+
+    <div class="incoming-actions">
+      <button type="button" class="c-btn c-btn--danger" ref="declineBtn" data-action="incoming-decline">Decline</button>
+      <button type="button" class="c-btn c-btn--primary" ref="acceptBtn" data-action="incoming-accept">Accept</button>
+    </div>
+
+    <button type="button" class="incoming-message" ref="messageBtn" data-action="incoming-message">Message</button>
+    <p class="incoming-timeout" hidden="{{ hideTimeout }}" data-testid="timeout">{{ timeoutLabel }}</p>
+  </div>
+</template>
+
+<style>
+  :host { display: block; }
+  .incoming-screen { min-height: 440px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-6); background: var(--color-surface-1); text-align: center; }
+  .incoming-avatar { width: 120px; height: 120px; display: grid; place-items: center; border-radius: 50%; background: var(--color-accent-tint); color: var(--color-accent-700); font-size: 36px; font-weight: 700; }
+  .incoming-caller { font-size: 20px; font-weight: 700; }
+  .incoming-room { color: var(--color-text-muted); font-size: 13px; }
+  .incoming-type { margin: 0; color: var(--color-text-muted); font-size: 14px; }
+  .incoming-actions { display: flex; gap: var(--space-3); width: 100%; max-width: 340px; margin-top: var(--space-4); }
+  .incoming-actions button { flex: 1; }
+  .incoming-message { margin-top: var(--space-2); border: 0; background: transparent; color: var(--color-accent-700); cursor: pointer; font: inherit; font-size: 14px; }
+  .incoming-timeout { margin: 0; color: var(--color-danger); font-size: 13px; }
+</style>
+
+<script type="module">
+  export function server() {
+    return {
+      callerName: 'Incoming caller',
+      roomName: 'General',
+      mode: 'voice',
+      timedOut: false,
+      secondsLeft: 30
+    }
+  }
+
+  export const getters = {
+    callKind: ({ state }) => state.mode === 'video' ? 'video' : 'voice',
+    callTypeLabel: ({ state }) => state.mode === 'video' ? 'Incoming video call' : 'Incoming voice call',
+    callerInitials: ({ state }) => {
+      const parts = String(state.callerName || 'CA').trim().split(/\s+/).filter(Boolean)
+      if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase()
+      return String(state.callerName || 'CA').slice(0, 2).toUpperCase()
+    },
+    hideTimeout: ({ state }) => !state.timedOut,
+    timeoutLabel: ({ state }) => state.timedOut ? 'Auto-declined after 30s' : `Ringing… ${state.secondsLeft}s`
+  }
+
+  export function client({ refs, state, call, router, signal }) {
+    const syncFromIncoming = () => {
+      const inc = call.incoming()
+      if (!inc) return
+      state.callerName = inc.callerName || 'Caller'
+      state.roomName = inc.roomName || inc.roomId || 'General'
+      state.mode = inc.mode === 'video' ? 'video' : 'voice'
+    }
+    syncFromIncoming()
+
+    const timer = setInterval(() => {
+      if (!call.incoming()) {
+        clearInterval(timer)
+        return
+      }
+      state.secondsLeft -= 1
+      if (state.secondsLeft <= 0) {
+        clearInterval(timer)
+        state.timedOut = true
+        call.declineIncoming({ reason: 'missed' })
+        setTimeout(() => router.dismiss(), 1500)
+      }
+    }, 1000)
+    signal.addEventListener('abort', () => clearInterval(timer), { once: true })
+
+    refs('declineBtn').addEventListener('click', () => {
+      clearInterval(timer)
+      call.declineIncoming({ reason: 'declined' })
+      router.dismiss()
+    }, { signal })
+
+    refs('acceptBtn').addEventListener('click', async () => {
+      clearInterval(timer)
+      const started = await call.acceptIncoming()
+      router.dismiss()
+      if (started) {
+        router.navigate({ rail: 'core.calls', list: 'calls', detail: 'call', id: started.callId })
+      }
+    }, { signal })
+
+    refs('messageBtn').addEventListener('click', () => {
+      clearInterval(timer)
+      const roomId = call.incoming()?.roomId || 'general'
+      call.declineIncoming({ reason: 'declined' })
+      router.dismiss()
+      router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: roomId })
+    }, { signal })
+  }
+</script>

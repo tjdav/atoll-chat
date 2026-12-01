@@ -1,0 +1,36 @@
+<template id="calls-header-actions">
+  <span class="calls-hdr">
+    <button type="button" class="calls-hdr__btn" ref="voiceBtn" data-action="room-voice-call" aria-label="Start voice call">📞</button>
+    <button type="button" class="calls-hdr__btn" ref="videoBtn" data-action="room-video-call" aria-label="Start video call">📹</button>
+  </span>
+</template>
+
+<style>
+  :host { display: inline-flex; }
+  .calls-hdr { display: inline-flex; align-items: center; gap: var(--space-1); }
+  .calls-hdr__btn { padding: var(--space-1) var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-0); color: var(--color-text-primary); font: inherit; font-size: var(--font-size-xs); cursor: pointer; }
+  .calls-hdr__btn:hover { border-color: var(--color-accent-500); color: var(--color-accent-700); }
+</style>
+
+<script type="module">
+  export function server() {
+    return {}
+  }
+
+  export function client({ refs, call, chat, router, signal }) {
+    const openPreCall = async (mode) => {
+      const roomId = router.getRoute().id || 'general'
+      const rooms = await chat.listRooms().catch(() => [])
+      const room = rooms.find((r) => r.id === roomId)
+      call.setPreCallDraft({
+        roomId,
+        roomName: room?.name || roomId,
+        mode
+      })
+      router.present({ route: 'call-pre', id: roomId })
+    }
+
+    refs('voiceBtn').addEventListener('click', () => { void openPreCall('voice') }, { signal })
+    refs('videoBtn').addEventListener('click', () => { void openPreCall('video') }, { signal })
+  }
+</script>

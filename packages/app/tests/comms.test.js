@@ -79,9 +79,30 @@ test('call plugin tracks history, mute/video toggles, and notifies subscribers',
   await api.end()
   assert.equal(api.active(), null)
   assert.equal(api.history()[0].status, 'ended')
+  assert.equal(typeof api.history()[0].durationSec, 'number')
   assert.ok(events.length >= 4)
   assert.equal(started.roomId, 'room-9')
   ac.abort()
+})
+
+test('call plugin supports speaker/minimize toggles and incoming accept/missed lifecycle', async () => {
+  const api = (await callPlugin.client.context({}))({})
+
+  const missed = api.receiveIncoming({ roomId: 'room-1', roomName: 'Design Team', callerName: 'Alice', mode: 'video' })
+  assert.equal(api.incoming().callId, missed.callId)
+  api.declineIncoming({ reason: 'missed' })
+  assert.equal(api.incoming(), null)
+  assert.equal(api.history()[0].status, 'missed')
+  assert.equal(api.history()[0].direction, 'incoming')
+
+  api.receiveIncoming({ roomId: 'room-2', roomName: 'Ops', callerName: 'Bob', mode: 'voice' })
+  const active = await api.acceptIncoming()
+  assert.equal(active.roomName, 'Ops')
+  assert.equal(active.direction, 'incoming')
+  assert.equal(api.toggleSpeaker(), false)
+  assert.equal(api.setMinimized(true), true)
+  assert.equal(api.active().minimized, true)
+  await api.end()
 })
 
 test('session plugin creates, lists, joins, and leaves persistent hangouts', async () => {

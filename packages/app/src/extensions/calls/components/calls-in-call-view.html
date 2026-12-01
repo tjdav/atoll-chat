@@ -1,20 +1,52 @@
 <template id="calls-in-call-view">
-  <section class="calls-stage">
-    <div class="calls-stage__body" ref="bodyEl"></div>
-  </section>
+  <section class="calls-stage" ref="bodyEl"></section>
 </template>
 
 <style>
   :host { display: block; height: 100%; }
-  .calls-stage { height: 100%; overflow-y: auto; padding: var(--space-4); background: var(--color-surface-0); display: flex; flex-direction: column; gap: var(--space-4); }
-  .calls-stage__card { padding: var(--space-4); border: 1px solid var(--color-divider); border-radius: var(--radius-panel); background: var(--color-surface-1); display: flex; flex-direction: column; gap: var(--space-3); }
-  .calls-stage__meta { font-size: 13px; color: var(--color-text-muted); margin: 0; }
-  .calls-stage__badge { display: inline-flex; align-items: center; gap: 6px; width: fit-content; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 500; background: var(--color-surface-2); color: var(--color-text); }
-  .calls-stage__media { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-3); }
-  .calls-stage__tile { position: relative; border-radius: var(--radius-md); overflow: hidden; background: var(--color-surface-2); aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center; }
-  .calls-stage__video { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .calls-stage__label { position: absolute; left: 8px; bottom: 8px; padding: 2px 8px; border-radius: 999px; font-size: 11px; background: rgba(0, 0, 0, 0.55); color: #fff; }
-  .calls-stage__controls { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .calls-stage { height: 100%; display: flex; flex-direction: column; background: var(--color-surface-0); }
+  .calls-idle { height: 100%; display: grid; place-content: center; justify-items: center; gap: var(--space-3); padding: var(--space-6); text-align: center; color: var(--color-text-muted); }
+  .calls-idle__icon { font-size: 48px; line-height: 1; }
+  .calls-idle strong { color: var(--color-text-primary); font-size: 16px; }
+  .calls-idle p { margin: 0; font-size: 13px; max-width: 300px; }
+
+  .incall { height: 100%; min-height: 460px; display: flex; flex-direction: column; background: #111; color: #fff; }
+  .incall__top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-4); font-size: 13px; color: #bbb; }
+  .incall__top-left { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+  .incall__badge { padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 500; background: rgba(255, 255, 255, 0.12); color: #eee; }
+  .incall__timer { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: #fff; font-weight: 600; }
+  .incall__stage { position: relative; flex: 1; display: grid; place-items: center; padding: var(--space-4); overflow: hidden; }
+  .incall__big { position: relative; width: min(86%, 840px); aspect-ratio: 16 / 9; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: var(--radius-panel); background: #222; color: #888; font-weight: 700; overflow: hidden; }
+  .incall__video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .incall__avatar { display: none; }
+  .incall__caller-name { display: none; margin-top: var(--space-3); font-size: var(--font-size-xl); font-weight: 600; color: #fff; }
+  .incall__waveform { display: none; }
+  .incall__waveform i { display: block; width: 4px; height: 8px; border-radius: var(--radius-pill); background: var(--color-accent-500); animation: incall-wave 1.1s ease-in-out infinite alternate; }
+  .incall__waveform i:nth-child(2) { animation-delay: 0.15s; }
+  .incall__waveform i:nth-child(3) { animation-delay: 0.3s; }
+  .incall__waveform i:nth-child(4) { animation-delay: 0.45s; }
+  .incall__waveform i:nth-child(5) { animation-delay: 0.6s; }
+  .incall__waveform i:nth-child(6) { animation-delay: 0.75s; }
+  @keyframes incall-wave { from { height: 6px; } to { height: 22px; } }
+  @media (prefers-reduced-motion: reduce) { .incall__waveform i { animation: none; height: 12px; } }
+
+  .incall__grid { display: none; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-2); width: 100%; max-width: 720px; }
+  .incall__grid-tile { position: relative; aspect-ratio: 4 / 3; display: grid; place-items: center; border-radius: var(--radius-control); background: #2a2a2a; overflow: hidden; font-size: 13px; color: #ddd; }
+  .incall__self { position: absolute; right: var(--space-4); bottom: var(--space-4); width: 100px; height: 150px; display: grid; place-items: center; border-radius: var(--radius-control); background: #333; color: #bbb; font-size: 12px; overflow: hidden; box-shadow: var(--shadow-panel); }
+  .incall__controls { display: flex; justify-content: center; gap: var(--space-3); padding: var(--space-4); }
+  .incall__ctrl { width: 48px; height: 48px; border: 0; border-radius: 50%; background: #333; color: #fff; cursor: pointer; font-size: 18px; display: grid; place-items: center; }
+  .incall__ctrl[data-active="false"] { background: #555; opacity: 0.7; }
+  .incall__ctrl[data-muted="true"] { background: #b71c1c; }
+  .incall__end { background: var(--color-danger) !important; }
+
+  .incall[data-call="voice-1to1"] .incall__big { width: auto; aspect-ratio: auto; background: transparent; overflow: visible; }
+  .incall[data-call="voice-1to1"] .incall__big-label { display: none; }
+  .incall[data-call="voice-1to1"] .incall__avatar { display: grid; place-items: center; width: 144px; height: 144px; border-radius: 50%; background: var(--color-accent-tint); color: var(--color-accent-700); font-size: 36px; font-weight: 700; }
+  .incall[data-call="voice-1to1"] .incall__caller-name { display: block; }
+  .incall[data-call="voice-1to1"] .incall__waveform { display: flex; align-items: center; gap: 4px; margin-top: var(--space-4); height: 24px; }
+  .incall[data-call="voice-1to1"] .incall__self { display: none; }
+  .incall[data-call="video-group-grid"] .incall__big { display: none; }
+  .incall[data-call="video-group-grid"] .incall__grid { display: grid; }
 </style>
 
 <script type="module">
@@ -27,7 +59,24 @@
     const ctx = extensions.createCtxFor('core.calls', { surface: 'detail', signal })
 
     let renderAbort = new AbortController()
-    signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
+    let durationTimer = null
+    signal.addEventListener('abort', () => {
+      renderAbort.abort()
+      if (durationTimer) clearInterval(durationTimer)
+    }, { once: true })
+
+    const initialsOf = (name) => {
+      const parts = String(name || 'CA').trim().split(/\s+/).filter(Boolean)
+      if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase()
+      return String(name || 'CA').slice(0, 2).toUpperCase()
+    }
+
+    const formatClock = (startedAt) => {
+      const sec = Math.max(0, Math.floor((Date.now() - (startedAt ?? Date.now())) / 1000))
+      const mm = String(Math.floor(sec / 60)).padStart(2, '0')
+      const ss = String(sec % 60).padStart(2, '0')
+      return `${mm}:${ss}`
+    }
 
     const formatMediaBadge = (mediaState) => {
       if (mediaState === 'live') return 'Live DTLS-SRTP media'
@@ -38,105 +87,187 @@
     const render = () => {
       renderAbort.abort()
       renderAbort = new AbortController()
+      if (durationTimer) {
+        clearInterval(durationTimer)
+        durationTimer = null
+      }
       bodyEl.replaceChildren()
 
       const active = call.active()
       if (!active) {
+        const idle = document.createElement('div')
+        idle.className = 'calls-idle'
+        idle.dataset.callState = 'idle'
+        const icon = document.createElement('span')
+        icon.className = 'calls-idle__icon'
+        icon.textContent = '☎'
+        const strong = document.createElement('strong')
+        strong.textContent = 'No active call'
         const p = document.createElement('p')
-        p.className = 'calls-stage__meta'
-        p.dataset.callState = 'idle'
-        p.textContent = 'No active call. Start a new voice or video call from the Calls panel.'
-        bodyEl.appendChild(p)
+        p.textContent = 'Start a voice or video call from a chat room or the Calls panel.'
+        const startBtn = document.createElement('button')
+        startBtn.type = 'button'
+        startBtn.className = 'c-btn c-btn--primary'
+        startBtn.textContent = 'Start a call'
+        startBtn.addEventListener('click', () => {
+          call.setPreCallDraft({ roomId: 'general', roomName: 'General', mode: 'voice' })
+          router.present('call-pre')
+        }, { signal: renderAbort.signal })
+        idle.append(icon, strong, p, startBtn)
+        bodyEl.appendChild(idle)
         return
       }
-
-      const card = document.createElement('div')
-      card.className = 'calls-stage__card'
-      card.dataset.callState = 'active'
-
-      const h2 = document.createElement('h2')
-      h2.textContent = `${active.mode === 'video' ? 'Video' : 'Voice'} Call — ${active.roomId}`
-      card.appendChild(h2)
-
-      const mediaBadge = document.createElement('span')
-      mediaBadge.className = 'calls-stage__badge'
-      mediaBadge.dataset.mediaState = active.mediaState ?? 'no-device'
-      mediaBadge.textContent = formatMediaBadge(active.mediaState)
-      card.appendChild(mediaBadge)
-
-      const status = document.createElement('p')
-      status.className = 'calls-stage__meta'
-      status.dataset.callMuted = String(active.muted)
-      status.textContent = `E2EE WebRTC • Mic: ${active.muted ? 'Muted' : 'Live'} • Camera: ${active.videoEnabled ? 'On' : 'Off'}`
-      card.appendChild(status)
 
       const localStream = call.localStream()
       const remoteStreams = call.remoteStreams()
       const hasLocalVideo = Boolean(localStream && typeof localStream.getVideoTracks === 'function' && localStream.getVideoTracks().length > 0)
-      if (hasLocalVideo || remoteStreams.length > 0) {
-        const mediaGrid = document.createElement('div')
-        mediaGrid.className = 'calls-stage__media'
+      const isVideoMode = active.videoEnabled || active.mode === 'video'
+      const layout = remoteStreams.length >= 2
+        ? 'video-group-grid'
+        : (isVideoMode ? 'video-1to1' : 'voice-1to1')
 
-        if (hasLocalVideo) {
-          const tile = document.createElement('div')
-          tile.className = 'calls-stage__tile'
-          const video = document.createElement('video')
-          video.className = 'calls-stage__video'
-          video.autoplay = true
-          video.muted = true
-          video.playsInline = true
-          video.srcObject = localStream
-          const label = document.createElement('span')
-          label.className = 'calls-stage__label'
-          label.textContent = 'You'
-          tile.append(video, label)
-          mediaGrid.appendChild(tile)
-        }
+      const incall = document.createElement('div')
+      incall.className = 'incall'
+      incall.dataset.call = layout
+      incall.dataset.callState = 'active'
+      incall.dataset.callMuted = String(active.muted)
 
-        for (const { peerKey, stream } of remoteStreams) {
-          const tile = document.createElement('div')
-          tile.className = 'calls-stage__tile'
-          const video = document.createElement('video')
-          video.className = 'calls-stage__video'
-          video.autoplay = true
-          video.playsInline = true
-          video.srcObject = stream
-          const label = document.createElement('span')
-          label.className = 'calls-stage__label'
-          label.textContent = peerKey
-          tile.append(video, label)
-          mediaGrid.appendChild(tile)
-        }
+      // Top bar
+      const top = document.createElement('div')
+      top.className = 'incall__top'
+      const topLeft = document.createElement('div')
+      topLeft.className = 'incall__top-left'
+      const modeSpan = document.createElement('span')
+      modeSpan.textContent = `${isVideoMode ? 'Video call' : 'Voice call'} · ${active.roomName || active.roomId}`
+      const badge = document.createElement('span')
+      badge.className = 'incall__badge'
+      badge.dataset.mediaState = active.mediaState ?? 'no-device'
+      badge.textContent = formatMediaBadge(active.mediaState)
+      topLeft.append(modeSpan, badge)
 
-        card.appendChild(mediaGrid)
+      const timerEl = document.createElement('span')
+      timerEl.className = 'incall__timer'
+      timerEl.dataset.callTimer = 'true'
+      timerEl.textContent = formatClock(active.startedAt)
+      durationTimer = setInterval(() => {
+        timerEl.textContent = formatClock(active.startedAt)
+      }, 1000)
+
+      top.append(topLeft, timerEl)
+      incall.appendChild(top)
+
+      // Stage
+      const stage = document.createElement('div')
+      stage.className = 'incall__stage'
+
+      const big = document.createElement('div')
+      big.className = 'incall__big'
+      if (remoteStreams.length === 1 && isVideoMode) {
+        const video = document.createElement('video')
+        video.className = 'incall__video'
+        video.autoplay = true
+        video.playsInline = true
+        video.srcObject = remoteStreams[0].stream
+        big.appendChild(video)
+      } else {
+        const bigLabel = document.createElement('span')
+        bigLabel.className = 'incall__big-label'
+        bigLabel.textContent = isVideoMode ? 'Waiting for remote video…' : ''
+        const avatar = document.createElement('span')
+        avatar.className = 'incall__avatar'
+        avatar.textContent = initialsOf(active.callerName || active.roomName || active.roomId)
+        const nameEl = document.createElement('span')
+        nameEl.className = 'incall__caller-name'
+        nameEl.textContent = active.callerName || active.roomName || active.roomId
+        const wave = document.createElement('span')
+        wave.className = 'incall__waveform'
+        for (let i = 0; i < 6; i += 1) wave.appendChild(document.createElement('i'))
+        big.append(bigLabel, avatar, nameEl, wave)
       }
+      stage.appendChild(big)
 
+      // Multi-peer grid
+      const grid = document.createElement('div')
+      grid.className = 'incall__grid'
+      for (const { peerKey, stream } of remoteStreams) {
+        const tile = document.createElement('div')
+        tile.className = 'incall__grid-tile'
+        const video = document.createElement('video')
+        video.className = 'incall__video'
+        video.autoplay = true
+        video.playsInline = true
+        video.srcObject = stream
+        tile.appendChild(video)
+        tile.setAttribute('aria-label', peerKey)
+        grid.appendChild(tile)
+      }
+      stage.appendChild(grid)
+
+      // Floating self-view
+      const self = document.createElement('div')
+      self.className = 'incall__self'
+      if (hasLocalVideo && active.videoEnabled) {
+        const selfVideo = document.createElement('video')
+        selfVideo.className = 'incall__video'
+        selfVideo.autoplay = true
+        selfVideo.muted = true
+        selfVideo.playsInline = true
+        selfVideo.srcObject = localStream
+        self.appendChild(selfVideo)
+      } else {
+        self.textContent = active.videoEnabled ? 'You' : 'Cam off'
+      }
+      stage.appendChild(self)
+      incall.appendChild(stage)
+
+      // Bottom 5 circular controls
       const controls = document.createElement('div')
-      controls.className = 'calls-stage__controls'
+      controls.className = 'incall__controls'
 
       const muteBtn = document.createElement('button')
       muteBtn.type = 'button'
-      muteBtn.className = 'c-btn c-btn--secondary'
+      muteBtn.className = 'incall__ctrl'
       muteBtn.dataset.action = 'toggle-mute'
-      muteBtn.textContent = active.muted ? 'Unmute' : 'Mute'
-      muteBtn.addEventListener('click', () => {
-        call.toggleMute()
-      }, { signal: renderAbort.signal })
+      muteBtn.dataset.muted = String(active.muted)
+      muteBtn.setAttribute('aria-label', active.muted ? 'Unmute microphone' : 'Mute microphone')
+      muteBtn.textContent = active.muted ? '🔇' : '🎤'
+      muteBtn.addEventListener('click', () => call.toggleMute(), { signal: renderAbort.signal })
+
+      const speakerBtn = document.createElement('button')
+      speakerBtn.type = 'button'
+      speakerBtn.className = 'incall__ctrl'
+      speakerBtn.dataset.action = 'toggle-speaker'
+      speakerBtn.dataset.active = String(active.speakerOn !== false)
+      speakerBtn.setAttribute('aria-label', 'Toggle speaker')
+      speakerBtn.textContent = active.speakerOn === false ? '🔈' : '🔊'
+      speakerBtn.addEventListener('click', () => call.toggleSpeaker(), { signal: renderAbort.signal })
 
       const videoBtn = document.createElement('button')
       videoBtn.type = 'button'
-      videoBtn.className = 'c-btn c-btn--secondary'
+      videoBtn.className = 'incall__ctrl'
       videoBtn.dataset.action = 'toggle-video'
-      videoBtn.textContent = active.videoEnabled ? 'Camera off' : 'Camera on'
-      videoBtn.addEventListener('click', () => {
-        call.toggleVideo()
+      videoBtn.dataset.active = String(active.videoEnabled)
+      videoBtn.setAttribute('aria-label', active.videoEnabled ? 'Turn camera off' : 'Turn camera on')
+      videoBtn.textContent = '📷'
+      videoBtn.addEventListener('click', () => call.toggleVideo(), { signal: renderAbort.signal })
+
+      const minBtn = document.createElement('button')
+      minBtn.type = 'button'
+      minBtn.className = 'incall__ctrl'
+      minBtn.dataset.action = 'minimize-call'
+      minBtn.setAttribute('aria-label', 'Minimize call')
+      minBtn.textContent = '▁'
+      minBtn.addEventListener('click', () => {
+        call.setMinimized(true)
+        router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: active.roomId })
       }, { signal: renderAbort.signal })
 
       const endBtn = document.createElement('button')
       endBtn.type = 'button'
-      endBtn.className = 'c-btn c-btn--primary'
+      endBtn.className = 'incall__ctrl incall__end'
       endBtn.dataset.action = 'end-call'
-      endBtn.textContent = 'End call'
+      endBtn.setAttribute('aria-label', 'End call')
+      endBtn.textContent = '✕'
       endBtn.addEventListener('click', async () => {
         const endedRoom = active.roomId
         const endedId = active.callId
@@ -145,9 +276,9 @@
         router.navigate({ rail: 'core.calls', list: 'calls', detail: 'call' })
       }, { signal: renderAbort.signal })
 
-      controls.append(muteBtn, videoBtn, endBtn)
-      card.appendChild(controls)
-      bodyEl.appendChild(card)
+      controls.append(muteBtn, speakerBtn, videoBtn, minBtn, endBtn)
+      incall.appendChild(controls)
+      bodyEl.appendChild(incall)
     }
 
     call.onChange(render, signal)
