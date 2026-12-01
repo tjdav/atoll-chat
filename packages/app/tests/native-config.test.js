@@ -1,19 +1,82 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
 const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
+const text = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
 test('Capacitor wrapper targets the Coralite build output', () => {
   const config = read('../capacitor.config.json')
   assert.equal(config.webDir, 'dist')
   assert.equal(config.appName, 'Atoll Chat')
   assert.match(config.appId, /^[a-z]+(\.[a-z]+)+$/)
+  assert.equal(config.server.androidScheme, 'https')
+  assert.deepEqual(config.plugins.PushNotifications.presentationOptions, ['badge', 'sound', 'alert'])
 })
 
 test('Tauri wrapper targets the Coralite build output', () => {
   const config = read('../src-tauri/tauri.conf.json')
   assert.equal(config.build.frontendDist, '../dist')
+  assert.equal(config.build.beforeBuildCommand, 'pnpm --dir .. build')
+  assert.equal(config.app.withGlobalTauri, true)
   assert.equal(config.app.windows.length, 1)
   assert.ok(config.app.windows[0].minWidth <= 390)
+  assert.deepEqual(config.plugins['deep-link'].desktop.schemes, ['atoll'])
+})
+
+test('Tauri CSP mirrors the Coralite web CSP', () => {
+  const csp = read('../src-tauri/tauri.conf.json').app.security.csp
+  for (const directive of ["default-src 'self'", "'wasm-unsafe-eval'", 'blob:', 'https:', 'wss:', 'localhost']) {
+    assert.ok(csp.includes(directive), directive)
+  }
+})
+
+test('Tauri crate declares the native plugins and pure core crate', () => {
+  const cargo = text('../src-tauri/Cargo.toml')
+  for (const dep of ['tauri-build = { version = "2"', 'tauri-plugin-opener = "2"',
+    'tauri-plugin-dialog = "2"', 'tauri-plugin-deep-link = "2"',
+    'tauri-plugin-single-instance', 'atoll-native-core = { path = "core" }']) {
+    assert.ok(cargo.includes(dep), dep)
+  }
+  assert.ok(existsSync(new URL('../src-tauri/core/src/lib.rs', import.meta.url)))
+})
+
+test('Tauri capabilities grant the native plugin permissions', () => {
+  const capability = read('../src-tauri/capabilities/default.json')
+  assert.deepEqual(capability.windows, ['main'])
+  for (const permission of ['core:default', 'core:event:default', 'opener:default', 'dialog:default', 'deep-link:default']) {
+    assert.ok(capability.permissions.includes(permission), permission)
+  }
+})
+
+test('Tauri icon set is generated from the tracked brand assets', () => {
+  for (const icon of ['32x32.png', '128x128.png', '128x128@2x.png', 'icon.png', 'icon.ico', 'icon.icns']) {
+    assert.ok(existsSync(new URL(`../src-tauri/icons/${icon}`, import.meta.url)), icon)
+  }
+})
+
+test('app package declares native scripts and dependencies', () => {
+  const pkg = read('../package.json')
+  for (const script of ['tauri:dev', 'tauri:build', 'cap:sync', 'cap:add:android', 'cap:add:ios',
+    'cap:sync:android', 'cap:sync:ios', 'capacitor:sync:after']) {
+    assert.equal(typeof pkg.scripts[script], 'string', script)
+  }
+  for (const dependency of ['@capacitor/core', '@capacitor/app', '@capacitor/keyboard',
+    '@capacitor/status-bar', '@capacitor/push-notifications', '@capacitor/preferences']) {
+    assert.ok(pkg.dependencies[dependency], dependency)
+  }
+  for (const dependency of ['@capacitor/cli', '@capacitor/android', '@capacitor/ios',
+    '@tauri-apps/cli', '@trapezedev/configure']) {
+    assert.ok(pkg.devDependencies[dependency], dependency)
+  }
+})
+
+test('Trapeze config registers the atoll scheme and mobile icons', () => {
+  const trapeze = text('../trapeze.yml')
+  assert.match(trapeze, /custom_url_scheme/)
+  assert.match(trapeze, /CFBundleURLSchemes/)
+  assert.match(trapeze, /atoll/)
+  assert.match(trapeze, /icon_1024\.png/)
+  assert.match(trapeze, /AppIcon-512@2x\.png/)
+  assert.match(trapeze, /ic_launcher\.png/)
 })

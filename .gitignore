@@ -61,6 +61,11 @@ data/
 # Rust
 target/
 server/target/
+packages/app/src-tauri/target/
+
+# Capacitor generated native projects (regenerated via cap:add:*)
+packages/app/android/
+packages/app/ios/
 
 # Client — Node.js
 node_modules/

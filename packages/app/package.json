@@ -15,18 +15,37 @@
     "test:unit": "node --test tests/*.test.js",
     "test:e2e": "playwright test --config playwright.e2e.config.js",
     "extensions:vocab": "node ../extend/src/cli.js vocab --extensions ./src/extensions/index.js --components ../ui/components --components ./src/extensions",
-    "dev:ui": "coralite dev"
+    "dev:ui": "coralite dev",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build",
+    "cap:sync": "cap sync",
+    "cap:add:android": "cap add android && trapeze run trapeze.yml -y --android",
+    "cap:add:ios": "cap add ios && trapeze run trapeze.yml -y --ios",
+    "cap:sync:android": "cap sync android",
+    "cap:sync:ios": "cap sync ios",
+    "capacitor:sync:after": "trapeze run trapeze.yml -y"
   },
   "dependencies": {
     "@atoll/extend": "workspace:*",
     "@atoll/ui": "workspace:*",
+    "@capacitor/app": "^7.1.2",
+    "@capacitor/core": "^7.6.11",
+    "@capacitor/keyboard": "^7.0.6",
+    "@capacitor/preferences": "^7.0.4",
+    "@capacitor/push-notifications": "^7.0.7",
+    "@capacitor/status-bar": "^7.0.6",
     "@noble/curves": "^2.4.0",
     "@noble/hashes": "^1.8.0",
     "@serenity-kit/opaque": "1.1.0",
     "ts-mls": "^2.0.0"
   },
   "devDependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/cli": "^7.6.11",
+    "@capacitor/ios": "^7.6.11",
     "@playwright/test": "^1.61.0",
+    "@tauri-apps/cli": "^2.13.0",
+    "@trapezedev/configure": "^7.1.13",
     "coralite": "^1.6.1"
   }
 }

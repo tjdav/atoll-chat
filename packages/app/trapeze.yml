@@ -1,0 +1,68 @@
+# Native Capacitor configuration that must survive `cap add` regeneration.
+# The `atoll://` scheme is registered here (not in capacitor.config.json, which
+# has no URL-scheme key) and applied after every `cap add` / `cap sync`.
+platforms:
+  android:
+    manifest:
+      - file: AndroidManifest.xml
+        target: manifest/application
+        merge: |
+          <application>
+            <activity android:name=".MainActivity">
+              <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="@string/custom_url_scheme" />
+              </intent-filter>
+            </activity>
+          </application>
+    xml:
+      - resFile: values/strings.xml
+        target: resources/string[@name="custom_url_scheme"]
+        replace: |
+          <string name="custom_url_scheme">atoll</string>
+    copy:
+      - src: ../public/icon_1024.png
+        dest: app/src/main/res/mipmap-mdpi/ic_launcher.png
+      - src: ../public/icon_1024.png
+        dest: app/src/main/res/mipmap-mdpi/ic_launcher_round.png
+      - src: ../public/icon_1024.png
+        dest: app/src/main/res/mipmap-mdpi/ic_launcher_foreground.png
+      - src: ../public/icon_1024.png
+        dest: app/src/main/res/mipmap-hdpi/ic_launcher.png
+      - src: ../public/icon_1024.png
+        dest: app/src/main/res/mipmap-hdpi/ic_launcher_round.png
+      - src: ../public/icon_1024.png
+        dest: app/src/main/res/mipmap-hdpi/ic_launcher_foreground.png
+      - src: ../public/icon_1024.png
+        dest: app/src/main/res/mipmap-xhdpi/ic_launcher.png
+      - src: ../public/icon_1024.png
+        dest: app/src/main/res/mipmap-xhdpi/ic_launcher_round.png
+      - src: ../public/icon_1024.png
+        dest: app/src/main/res/mipmap-xhdpi/ic_launcher_foreground.png
+      - src: ../public/icon_1024.png
+        dest: app/src/main/res/mipmap-xxhdpi/ic_launcher.png
+      - src: ../public/icon_1024.png
+        dest: app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png
+      - src: ../public/icon_1024.png
+        dest: app/src/main/res/mipmap-xxhdpi/ic_launcher_foreground.png
+      - src: ../public/icon_1024.png
+        dest: app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+      - src: ../public/icon_1024.png
+        dest: app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png
+      - src: ../public/icon_1024.png
+        dest: app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png
+  ios:
+    targets:
+      App:
+        plist:
+          - replace: false
+            entries:
+              - CFBundleURLTypes:
+                  - CFBundleURLName: chat.atoll.app
+                    CFBundleURLSchemes:
+                      - atoll
+        copy:
+          - src: ../../public/icon_1024.png
+            dest: App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png

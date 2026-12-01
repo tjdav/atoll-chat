@@ -10,3 +10,5 @@ jobs:
     uses: ./.github/workflows/build-web.yml
   native:
     uses: ./.github/workflows/build-native.yml
+    with:
+      full-build: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
