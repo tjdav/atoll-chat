@@ -1,0 +1,13 @@
+<template id="chat-detail-view">
+  <div class="chat-detail-view" data-testid="chat-detail-view">
+    <slot-host name="chat.roomBanner"></slot-host>
+    <chat-message-thread></chat-message-thread>
+    <chat-composer></chat-composer>
+  </div>
+</template>
+
+<style>
+  :host { display: contents; }
+  .chat-detail-view { display: flex; flex-direction: column; height: 100%; min-height: 0; flex: 1; }
+  .chat-detail-view chat-message-thread { flex: 1; min-height: 0; overflow-y: auto; }
+</style>

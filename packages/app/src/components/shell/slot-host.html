@@ -1,0 +1,53 @@
+<template id="slot-host">
+  <div class="slot-host" data-slot-name="{{ slotName }}" ref="container"></div>
+</template>
+
+<style>
+  :host { display: contents; }
+  .slot-host { display: flex; flex-direction: column; gap: var(--space-1); }
+  .slot-host:empty { display: none; }
+</style>
+
+<script type="module">
+  export const attributes = {
+    name: { type: String, default: '' },
+    roomId: { type: String, default: '' }
+  }
+
+  export function server() {
+    return { name: '', roomId: '' }
+  }
+
+  export const getters = {
+    slotName: ({ state }) => state.name
+  }
+
+  export function client({ state, refs, extensions, router, signal }) {
+    const container = refs('container')
+
+    const renderFillers = () => {
+      if (!state.name) return
+      const route = router.getRoute()
+      const scope = {
+        ...(route.params ?? {}),
+        roomId: state.roomId || route.id || null
+      }
+      const fillers = extensions.getSlotFillers(state.name, { scope })
+      container.replaceChildren()
+
+      for (const filler of fillers) {
+        const el = document.createElement(filler.component)
+        extensions.registerMount(el, {
+          extensionId: filler.extensionId,
+          surface: 'slot',
+          slot: state.name,
+          scope
+        })
+        container.appendChild(el)
+      }
+    }
+
+    router.subscribe(renderFillers, signal)
+    renderFillers()
+  }
+</script>
