@@ -12,7 +12,7 @@ export default defineExtension({
   detail: {
     route: 'join',
     title: 'Join room',
-    component: 'room-invite',
+    component: 'join-room-view',
     surfaces: ['panel', 'overlay'],
     defaultSurface: 'overlay',
     back: 'auto'

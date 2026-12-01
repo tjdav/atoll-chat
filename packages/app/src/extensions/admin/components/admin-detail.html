@@ -2,32 +2,78 @@
   <section class="admin-detail" data-testid="admin-detail">
     <header class="admin-detail__header">
       <h2>{{ sectionTitle }}</h2>
+      <p class="admin-detail__status">{{ statusText }}</p>
     </header>
-    <p class="admin-detail__status">{{ statusText }}</p>
+    <div class="admin-detail__body" ref="bodyEl"></div>
   </section>
 </template>
 
 <style>
-  .admin-detail { height: 100%; padding: var(--space-4); background: var(--color-surface-0); }
-  .admin-detail__header h2 { margin: 0 0 var(--space-3); font-size: 20px; }
-  .admin-detail__status { color: var(--color-text-muted); margin: 0; }
+  :host { display: block; height: 100%; }
+  .admin-detail { height: 100%; overflow-y: auto; padding: var(--space-4); background: var(--color-surface-0); display: flex; flex-direction: column; gap: var(--space-3); }
+  .admin-detail__header h2 { margin: 0 0 var(--space-1); font-size: 20px; }
+  .admin-detail__status { color: var(--color-text-muted); font-size: 12px; margin: 0; }
+  .admin-detail__pre { margin: 0; padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface-1); border: 1px solid var(--color-divider); font-size: 12px; overflow-x: auto; }
+  .admin-detail__actions { display: flex; gap: var(--space-2); margin-bottom: var(--space-2); }
 </style>
 
 <script type="module">
   export function server() {
-    return { section: 'config', status: 'Select an operator section.' }
+    return { sectionKey: 'config', statusMsg: 'Loading...' }
   }
 
   export const getters = {
-    sectionTitle: ({ state }) => `Admin: ${state.section}`,
-    statusText: ({ state }) => state.status
+    sectionTitle: ({ state }) => `Admin: ${state.sectionKey}`,
+    statusText: ({ state }) => state.statusMsg
   }
 
-  export function client({ state, router, signal }) {
-    const sync = (route) => {
-      state.section = route.id || 'config'
+  export async function client({ state, refs, router, signal }) {
+    const { fetchAdminSection, createAdminInvite } = await import('../../../lib/admin-api.js')
+    const bodyEl = refs('bodyEl')
+
+    let renderAbort = new AbortController()
+    signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
+
+    const sync = async (route) => {
+      renderAbort.abort()
+      renderAbort = new AbortController()
+
+      const section = route.id || 'config'
+      state.sectionKey = section
+      state.statusMsg = `Loading /api/v1/admin/${section}...`
+      bodyEl.replaceChildren()
+
+      const res = await fetchAdminSection(section)
+      state.statusMsg = res.ok
+        ? `${res.endpoint} (${res.remote ? 'live' : 'offline preview'})`
+        : `${res.endpoint} failed: ${res.error}`
+
+      if (section === 'invites') {
+        const actions = document.createElement('div')
+        actions.className = 'admin-detail__actions'
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        btn.className = 'c-btn c-btn--primary'
+        btn.dataset.action = 'create-admin-invite'
+        btn.textContent = '+ Create invite'
+        btn.addEventListener('click', async () => {
+          const created = await createAdminInvite({ maxUses: 1, expiresInHours: 24 })
+          const note = document.createElement('p')
+          note.className = 'admin-detail__status'
+          note.textContent = `Created invite: ${created.code ?? JSON.stringify(created)}`
+          bodyEl.prepend(note)
+        }, { signal: renderAbort.signal })
+        actions.appendChild(btn)
+        bodyEl.appendChild(actions)
+      }
+
+      const pre = document.createElement('pre')
+      pre.className = 'admin-detail__pre'
+      pre.textContent = JSON.stringify(res.data ?? { error: res.error }, null, 2)
+      bodyEl.appendChild(pre)
     }
-    router.subscribe(sync, signal)
-    sync(router.getRoute())
+
+    router.subscribe((route) => { sync(route) }, signal)
+    await sync(router.getRoute())
   }
 </script>

@@ -33,6 +33,7 @@ const extensionComponents = [
   resolve(__dirname, 'src/extensions/hangouts/components/hangouts-full-view.html'),
   resolve(__dirname, 'src/extensions/hangouts/components/hangouts-create-modal.html'),
   resolve(__dirname, 'src/extensions/hangouts/components/hangouts-strip-banner.html'),
+  resolve(__dirname, 'src/extensions/join/components/join-room-view.html'),
   resolve(__dirname, 'src/extensions/admin/components/admin-list.html'),
   resolve(__dirname, 'src/extensions/admin/components/admin-detail.html')
 ]
