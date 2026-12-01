@@ -1,0 +1,61 @@
+<template id="chat-room-nicknames-modal">
+  <div class="modal-scrim" ref="scrim">
+    <section class="modal-card" role="dialog" aria-modal="true" aria-label="Room nicknames">
+      <header class="modal-card__head">
+        <h2>Room nickname</h2>
+        <button class="modal-card__close" type="button" ref="closeBtn" aria-label="Close">✕</button>
+      </header>
+      <p class="modal-card__subtitle">Set an encrypted local nickname for this room.</p>
+
+      <form class="modal-form" ref="form">
+        <label class="c-field">
+          <span class="c-field__label">Nickname</span>
+          <input class="c-input" ref="nickInput" name="nickname" placeholder="e.g., Captain">
+        </label>
+        <p class="modal-status" ref="statusEl"></p>
+        <footer class="modal-card__footer">
+          <button class="c-btn c-btn--secondary" type="button" ref="backBtn">Back</button>
+          <button class="c-btn c-btn--primary" type="submit">Save nickname</button>
+        </footer>
+      </form>
+    </section>
+  </div>
+</template>
+
+<style>
+  :host { display: block; }
+  .modal-scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: center; padding: var(--space-4); z-index: 1000; }
+  .modal-card { width: 100%; max-width: 440px; padding: var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-panel); display: flex; flex-direction: column; gap: var(--space-3); }
+  .modal-card__head { display: flex; align-items: center; justify-content: space-between; }
+  .modal-card__head h2 { margin: 0; font-size: 20px; }
+  .modal-card__close { border: 0; background: transparent; color: var(--color-text-muted); font-size: 18px; cursor: pointer; }
+  .modal-card__subtitle { margin: 0; font-size: 13px; color: var(--color-text-muted); }
+  .modal-form { display: flex; flex-direction: column; gap: var(--space-3); }
+  .modal-status { margin: 0; font-size: 13px; color: var(--color-success); }
+  .modal-card__footer { display: flex; justify-content: flex-end; gap: var(--space-2); }
+</style>
+
+<script type="module">
+  export function server() {
+    return {}
+  }
+
+  export async function client({ refs, preferences, router, signal }) {
+    const roomId = router.getRoute().id || 'default'
+    const prefKey = `room:nickname:${roomId}`
+    const existing = preferences.get(prefKey)
+    if (existing) refs('nickInput').value = String(existing)
+
+    const close = () => router.dismiss()
+    refs('closeBtn').addEventListener('click', close, { signal })
+    refs('backBtn').addEventListener('click', () => router.present({ route: 'room-settings', id: roomId }), { signal })
+    refs('scrim').addEventListener('click', (e) => { if (e.target === refs('scrim')) close() }, { signal })
+
+    refs('form').addEventListener('submit', async (e) => {
+      e.preventDefault()
+      const val = String(refs('nickInput').value ?? '').trim()
+      await preferences.set(prefKey, val)
+      refs('statusEl').textContent = val ? `Saved nickname "${val}".` : 'Nickname cleared.'
+    }, { signal })
+  }
+</script>

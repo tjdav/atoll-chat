@@ -41,12 +41,12 @@ export default defineExtension({
   },
   overlays: [
     { route: 'room-create', title: 'Create room', component: 'chat-room-create' },
-    { route: 'room-settings', title: 'Room settings', component: 'room-settings', scope: { roomId: 'string' } },
-    { route: 'room-members', title: 'Members', component: 'room-member-list', scope: { roomId: 'string' } },
-    { route: 'room-invite', title: 'Invite', component: 'room-invite', scope: { roomId: 'string' } },
-    { route: 'room-nicknames', title: 'Nicknames', component: 'room-nicknames', scope: { roomId: 'string' } },
+    { route: 'room-settings', title: 'Room settings', component: 'chat-room-settings-modal', scope: { roomId: 'string' } },
+    { route: 'room-members', title: 'Members', component: 'chat-room-members-modal', scope: { roomId: 'string' } },
+    { route: 'room-invite', title: 'Invite', component: 'chat-room-invite-modal', scope: { roomId: 'string' } },
+    { route: 'room-nicknames', title: 'Nicknames', component: 'chat-room-nicknames-modal', scope: { roomId: 'string' } },
     { route: 'room-transfer', title: 'Transfer ownership', component: 'room-transfer', scope: { roomId: 'string' } },
-    { route: 'room-delete', title: 'Delete room', component: 'room-delete', scope: { roomId: 'string' } },
+    { route: 'room-delete', title: 'Delete room', component: 'chat-room-delete-modal', scope: { roomId: 'string' } },
     { route: 'edit-history', title: 'Edit history', component: 'chat-edit-history', scope: { roomId: 'string' } }
   ],
   emits: [

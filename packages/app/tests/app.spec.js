@@ -323,3 +323,78 @@ for (const [path, tag] of authPages) {
     await expect(page.locator(tag)).toBeVisible()
   })
 }
+
+test('settings account/security modals and chat room modals operate live', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile'
+  await page.goto('/app/')
+
+  // 1. Settings Account & Privacy modals
+  await clickRail(page, 'core.settings', isMobile)
+  if (isMobile) {
+    await page.locator('[data-settings-section="account"]').click()
+  }
+  await page.locator('[data-action="open-devices"]').click()
+  await expect(page.getByRole('dialog', { name: 'Linked devices' })).toBeVisible()
+  await page.getByRole('button', { name: 'Done' }).click()
+
+  await page.locator('[data-action="open-password"]').click()
+  await expect(page.getByRole('dialog', { name: 'Change password' })).toBeVisible()
+  await page.locator('input[name="currentPassword"]').fill('old-pass-123')
+  await page.locator('input[name="newPassword"]').fill('new-pass-1234')
+  await page.locator('input[name="confirmPassword"]').fill('mismatch')
+  await page.getByRole('button', { name: 'Update password' }).click()
+  await expect(page.locator('settings-password-modal .modal-msg')).toContainText('Passwords do not match')
+  await page.getByRole('button', { name: 'Cancel' }).click()
+
+  await page.locator('[data-action="open-recovery"]').click()
+  await expect(page.getByRole('dialog', { name: 'Regenerate recovery codes' })).toBeVisible()
+  await page.getByRole('button', { name: 'Generate new codes' }).click()
+  await expect(page.locator('settings-recovery-modal .code-grid li')).toHaveCount(8)
+  await page.getByRole('button', { name: 'Done' }).click()
+
+  await page.locator('[data-action="open-delete-account"]').click()
+  await expect(page.getByRole('dialog', { name: 'Delete account' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Delete permanently' })).toBeDisabled()
+  await page.locator('input[name="confirmDelete"]').fill('DELETE')
+  await expect(page.getByRole('button', { name: 'Delete permanently' })).toBeEnabled()
+  await page.getByRole('button', { name: 'Cancel' }).click()
+
+  // Privacy -> Blocked users
+  if (isMobile) {
+    await page.locator('[data-action="mobile-back"]').click()
+  }
+  await page.locator('[data-settings-section="privacy"]').click()
+  await page.locator('[data-action="open-blocked"]').click()
+  await expect(page.getByRole('dialog', { name: 'Blocked users' })).toBeVisible()
+  await page.locator('input[name="blockUser"]').fill('spammer-42')
+  await page.getByRole('button', { name: 'Block', exact: true }).click()
+  await expect(page.locator('settings-blocked-modal .modal-list')).toContainText('spammer-42')
+  await page.getByRole('button', { name: 'Unblock' }).click()
+  await expect(page.locator('settings-blocked-modal .modal-list')).toContainText('No blocked users.')
+  await page.getByRole('button', { name: 'Done' }).click()
+
+  // 2. Chat Room Settings -> Members, Invite, Nicknames
+  await clickRail(page, 'core.chat', isMobile)
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input').fill('Modal Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+
+  await page.locator('[data-action="room-settings"]').click()
+  await expect(page.getByRole('dialog', { name: 'Room settings' })).toBeVisible()
+  await page.locator('[data-action="open-room-members"]').click()
+  await expect(page.getByRole('dialog', { name: 'Room members' })).toBeVisible()
+  await page.getByRole('dialog', { name: 'Room members' }).getByRole('button', { name: 'Back' }).click()
+
+  await page.locator('[data-action="open-room-invite"]').click()
+  await expect(page.getByRole('dialog', { name: 'Room invites' })).toBeVisible()
+  await page.getByRole('button', { name: 'Create invite link' }).click()
+  await expect(page.locator('chat-room-invite-modal .modal-list li')).toHaveCount(1)
+  await page.getByRole('dialog', { name: 'Room invites' }).getByRole('button', { name: 'Back' }).click()
+
+  await page.locator('[data-action="open-room-nicknames"]').click()
+  await expect(page.getByRole('dialog', { name: 'Room nicknames' })).toBeVisible()
+  await page.locator('input[name="nickname"]').fill('Captain')
+  await page.getByRole('button', { name: 'Save nickname' }).click()
+  await expect(page.locator('chat-room-nicknames-modal .modal-status')).toContainText('Captain')
+  await page.getByRole('dialog', { name: 'Room nicknames' }).getByRole('button', { name: 'Close' }).click()
+})

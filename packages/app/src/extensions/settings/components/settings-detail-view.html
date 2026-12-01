@@ -64,12 +64,28 @@
         return
       }
 
+      const makeActionRow = (label, btnText, actionName, onClick) => {
+        const row = document.createElement('div')
+        row.className = 'settings-row'
+        const lbl = document.createElement('span')
+        lbl.className = 'settings-row__label'
+        lbl.textContent = label
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        btn.className = 'c-btn c-btn--secondary'
+        btn.dataset.action = actionName
+        btn.textContent = btnText
+        btn.addEventListener('click', onClick, { signal: renderAbort.signal })
+        row.append(lbl, btn)
+        return row
+      }
+
       if (id === 'account') {
         const h2 = document.createElement('h2')
         h2.textContent = 'Account'
         bodyEl.appendChild(h2)
 
-        const user = storeActions?.get?.('user') ?? {}
+        const user = storeActions.get('user') ?? {}
         const profileRow = document.createElement('div')
         profileRow.className = 'settings-row'
         const lbl = document.createElement('span')
@@ -85,6 +101,11 @@
         profileRow.appendChild(lbl)
         profileRow.appendChild(editBtn)
         bodyEl.appendChild(profileRow)
+
+        bodyEl.appendChild(makeActionRow('Linked devices', 'Manage devices', 'open-devices', () => router.present({ route: 'settings-devices' })))
+        bodyEl.appendChild(makeActionRow('Password', 'Change password', 'open-password', () => router.present({ route: 'settings-password' })))
+        bodyEl.appendChild(makeActionRow('Recovery codes', 'Regenerate codes', 'open-recovery', () => router.present({ route: 'settings-recovery' })))
+        bodyEl.appendChild(makeActionRow('Danger zone', 'Delete account', 'open-delete-account', () => router.present({ route: 'settings-delete-account' })))
         return
       }
 
@@ -126,6 +147,7 @@
         bodyEl.appendChild(h2)
         bodyEl.appendChild(makeToggleRow('Send read receipts', 'readReceipts', true))
         bodyEl.appendChild(makeToggleRow('Typing indicators', 'typingIndicators', true))
+        bodyEl.appendChild(makeActionRow('Blocked users', 'Manage blocked', 'open-blocked', () => router.present({ route: 'settings-blocked' })))
         return
       }
 
