@@ -24,7 +24,7 @@ export default defineExtension({
   detail: {
     route: 'chat',
     title: 'Chat',
-    component: 'chat-message-thread',
+    component: 'chat-detail-view',
     actions: [],
     slots: {
       headerActions: { multiple: true },

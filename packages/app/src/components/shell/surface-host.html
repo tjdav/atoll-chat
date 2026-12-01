@@ -1,0 +1,155 @@
+<template id="surface-host">
+  <div class="surface-host" data-extension-id="{{ activeExtId }}" data-testid="surface-host">
+    <section class="surface-host__list" ref="listPane" hidden="{{ hideList }}" aria-label="List panel"></section>
+    <main class="surface-host__detail" ref="detailPane" aria-label="Detail panel"></main>
+    <div class="surface-host__overlay" ref="overlayBackdrop" hidden="{{ hideOverlay }}" data-testid="surface-overlay">
+      <div class="surface-host__overlay-card">
+        <header class="surface-host__overlay-header">
+          <h2 class="surface-host__overlay-title">{{ overlayTitle }}</h2>
+          <button type="button" class="surface-host__overlay-close" ref="overlayCloseBtn" aria-label="Close">✕</button>
+        </header>
+        <div class="surface-host__overlay-body" ref="overlayBody"></div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style>
+  :host { display: contents; }
+  .surface-host { position: relative; display: flex; height: 100%; min-height: 0; width: 100%; }
+  .surface-host__list { width: 320px; flex: 0 0 320px; border-right: 1px solid var(--color-divider); overflow-y: auto; background: var(--color-surface-0); }
+  .surface-host__detail { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--color-surface-0); }
+  .surface-host__overlay { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(15, 23, 42, 0.48); padding: var(--space-4); }
+  .surface-host__overlay-card { width: min(560px, 100%); max-height: 90dvh; display: flex; flex-direction: column; border-radius: var(--radius-modal); background: var(--color-surface-0); box-shadow: var(--shadow-float); overflow: hidden; }
+  .surface-host__overlay-header { display: flex; align-items: center; justify-content: space-between; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-divider); }
+  .surface-host__overlay-title { margin: 0; font-size: 16px; font-weight: 600; }
+  .surface-host__overlay-close { border: 0; background: transparent; font-size: 18px; cursor: pointer; color: var(--color-text-muted); }
+  .surface-host__overlay-body { flex: 1; overflow-y: auto; }
+</style>
+
+<script type="module">
+  export function server() {
+    return {
+      extId: 'core.chat',
+      hasList: true,
+      modalTitle: ''
+    }
+  }
+
+  export const getters = {
+    activeExtId: ({ state }) => state.extId,
+    hideList: ({ state }) => !state.hasList,
+    hideOverlay: ({ state }) => !state.modalTitle,
+    overlayTitle: ({ state }) => state.modalTitle
+  }
+
+  export function client({ state, refs, extensions, router, signal }) {
+    const listPane = refs('listPane')
+    const detailPane = refs('detailPane')
+    const overlayBody = refs('overlayBody')
+    const overlayCloseBtn = refs('overlayCloseBtn')
+
+    overlayCloseBtn.addEventListener('click', () => {
+      router.dismiss()
+    }, { signal })
+
+    let mountedExtId = null
+    let mountedListEl = null
+    let mountedDetailEl = null
+    let mountedOverlayRoute = null
+    let mountedOverlayEl = null
+
+    const resolveTargetExtension = (route) => {
+      let ext = route.rail ? extensions.get(route.rail) : null
+      if (!ext && route.detail) ext = extensions.ownerOfRoute(route.detail)
+      if (!ext && route.list) ext = extensions.ownerOfRoute(route.list)
+      if (!ext) ext = extensions.get('core.chat')
+
+      if (ext && typeof ext.rail?.visible === 'function') {
+        const ctx = extensions.createCtxFor(ext.id, { surface: 'rail' })
+        if (!ext.rail.visible(ctx)) {
+          router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', replace: true })
+          return extensions.get('core.chat')
+        }
+      }
+      return ext
+    }
+
+    const buildScope = (route) => ({
+      ...(route.params ?? {}),
+      ...(route.id ? { id: route.id, roomId: route.id } : {})
+    })
+
+    const syncRoute = async (route) => {
+      const ext = resolveTargetExtension(route)
+      if (!ext) return
+      const scope = buildScope(route)
+
+      if (mountedExtId !== ext.id) {
+        if (mountedExtId) {
+          await extensions.deactivate(mountedExtId)
+        }
+        listPane.replaceChildren()
+        detailPane.replaceChildren()
+        mountedListEl = null
+        mountedDetailEl = null
+        mountedExtId = ext.id
+        state.extId = ext.id
+        state.hasList = Boolean(ext.list)
+
+        await extensions.activate(ext.id, { surface: 'panel', scope })
+
+        if (ext.list?.component) {
+          const el = document.createElement(ext.list.component)
+          extensions.registerMount(el, { extensionId: ext.id, surface: 'list', scope })
+          listPane.appendChild(el)
+          mountedListEl = el
+        }
+
+        if (ext.detail?.component) {
+          const el = document.createElement(ext.detail.component)
+          extensions.registerMount(el, { extensionId: ext.id, surface: 'detail', scope })
+          detailPane.appendChild(el)
+          mountedDetailEl = el
+        }
+      } else {
+        // Intra-extension param change: keep mounted DOM alive and fire onScopeChange
+        if (mountedListEl) extensions.updateScope(mountedListEl, scope)
+        if (mountedDetailEl) extensions.updateScope(mountedDetailEl, scope)
+      }
+
+      // Overlay handling
+      if (route.overlay) {
+        const resolved = extensions.resolveRoute(route.overlay)
+        if (resolved && resolved.config?.component) {
+          if (mountedOverlayRoute !== route.overlay) {
+            overlayBody.replaceChildren()
+            const el = document.createElement(resolved.config.component)
+            extensions.registerMount(el, {
+              extensionId: resolved.extension.id,
+              surface: 'overlay',
+              scope
+            })
+            overlayBody.appendChild(el)
+            mountedOverlayEl = el
+            mountedOverlayRoute = route.overlay
+            const ctx = extensions.createCtxFor(resolved.extension.id, { surface: 'overlay', scope })
+            state.modalTitle = typeof resolved.config.title === 'function'
+              ? resolved.config.title(ctx)
+              : (resolved.config.title ?? resolved.extension.label ?? route.overlay)
+          } else if (mountedOverlayEl) {
+            extensions.updateScope(mountedOverlayEl, scope)
+          }
+        }
+      } else if (mountedOverlayRoute) {
+        overlayBody.replaceChildren()
+        mountedOverlayRoute = null
+        mountedOverlayEl = null
+        state.modalTitle = ''
+      }
+    }
+
+    router.subscribe(syncRoute, signal)
+    syncRoute(router.getRoute())
+  }
+</script>

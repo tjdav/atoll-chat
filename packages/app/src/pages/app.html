@@ -3,15 +3,10 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Atoll Chat</title>
 <link rel="stylesheet" href="/assets/css/tokens.css"><link rel="stylesheet" href="/assets/css/base.css"></head>
 <body>
-  <chat-app-shell>
-    <div class="messenger-layout">
-      <chat-conversation-list></chat-conversation-list>
-      <div class="messenger-thread">
-        <chat-message-thread></chat-message-thread>
-        <chat-composer></chat-composer>
-      </div>
+  <div class="app-shell" data-layout="desktop" data-testid="app-shell" style="display:flex;height:100dvh;background:var(--color-surface-0);">
+    <rail-host mode="rail"></rail-host>
+    <div class="shell-main" style="flex:1;min-width:0;display:flex;flex-direction:column;">
+      <surface-host></surface-host>
     </div>
-    <curation-outlet></curation-outlet>
-    <settings-outlet></settings-outlet>
-  </chat-app-shell>
+  </div>
 </body></html>

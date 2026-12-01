@@ -1,6 +1,5 @@
 <template id="settings-outlet">
-  <div class="settings-outlet" data-view="{{ view }}">
-    <settings-shell hidden="{{ hideShell }}"></settings-shell>
+  <div class="settings-outlet" data-view="{{ activeView }}">
     <settings-account hidden="{{ hideAccount }}"></settings-account>
     <settings-privacy hidden="{{ hidePrivacy }}"></settings-privacy>
     <settings-notifications hidden="{{ hideNotifications }}"></settings-notifications>
@@ -12,20 +11,21 @@
     <settings-appearance hidden="{{ hideAppearance }}"></settings-appearance>
     <settings-extensions hidden="{{ hideExtensions }}"></settings-extensions>
     <settings-sign-out hidden="{{ hideSignOut }}"></settings-sign-out>
+    <div ref="extSettingsHost" hidden="{{ hideExtSettings }}"></div>
   </div>
 </template>
 
 <style>
-  .settings-outlet { height: 100%; }
+  .settings-outlet { height: 100%; overflow-y: auto; }
 </style>
 
 <script type="module">
   import { defineComponent } from 'coralite'
 
   export default defineComponent({
-    server: () => ({ view: 'shell' }),
+    server: () => ({ view: 'account' }),
     getters: {
-      hideShell: ({ state }) => state.view !== 'shell',
+      activeView: ({ state }) => state.view,
       hideAccount: ({ state }) => state.view !== 'account',
       hidePrivacy: ({ state }) => state.view !== 'privacy',
       hideNotifications: ({ state }) => state.view !== 'notifications',
@@ -36,16 +36,36 @@
       hideCalls: ({ state }) => state.view !== 'calls',
       hideAppearance: ({ state }) => state.view !== 'appearance',
       hideExtensions: ({ state }) => state.view !== 'extensions',
-      hideSignOut: ({ state }) => state.view !== 'sign-out'
+      hideSignOut: ({ state }) => state.view !== 'sign-out',
+      hideExtSettings: ({ state }) => state.view !== 'ext-settings'
     },
-    client: ({ state, signal }) => {
-      const views = ['account', 'privacy', 'notifications', 'chats', 'media-storage', 'transcription', 'read-aloud', 'calls', 'appearance', 'extensions', 'sign-out']
-      const applyView = () => {
-        const hash = location.hash.slice(1)
-        state.view = views.includes(hash) ? hash : 'shell'
+    client: ({ state, refs, router, signal }) => {
+      const views = [
+        'account', 'privacy', 'notifications', 'chats', 'media-storage',
+        'transcription', 'read-aloud', 'calls', 'appearance', 'extensions', 'sign-out'
+      ]
+      const host = refs('extSettingsHost')
+
+      const applySection = (id) => {
+        if (typeof id === 'string' && id.startsWith('ext:')) {
+          state.view = 'ext-settings'
+          if (host) {
+            host.replaceChildren()
+            const el = document.createElement('extension-settings-section')
+            el.setAttribute('extension-id', id.slice(4))
+            host.appendChild(el)
+          }
+          return
+        }
+        if (host) host.replaceChildren()
+        state.view = views.includes(id) ? id : 'account'
       }
-      window.addEventListener('hashchange', applyView, { signal })
-      applyView()
+
+      if (router) {
+        const sync = (route) => applySection(route.id || 'account')
+        router.subscribe(sync, signal)
+        sync(router.getRoute())
+      }
     }
   })
 </script>

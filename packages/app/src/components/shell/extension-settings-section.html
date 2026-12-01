@@ -1,0 +1,156 @@
+<template id="extension-settings-section">
+  <section class="ext-settings" data-testid="extension-settings-section">
+    <header class="ext-settings__header">
+      <h2>{{ extTitle }}</h2>
+      <p class="ext-settings__subtitle">{{ extSubtitle }}</p>
+    </header>
+    <form class="ext-settings__form" ref="form">
+      <div class="ext-settings__fields" ref="fields"></div>
+      <div class="ext-settings__actions">
+        <button type="button" class="c-btn c-btn--secondary" ref="resetBtn" data-testid="ext-settings-reset">Reset to defaults</button>
+        <button type="submit" class="c-btn c-btn--primary" ref="saveBtn" data-testid="ext-settings-save">Save</button>
+      </div>
+    </form>
+  </section>
+</template>
+
+<style>
+  .ext-settings { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-4); }
+  .ext-settings__header h2 { margin: 0 0 var(--space-1); font-size: 20px; }
+  .ext-settings__subtitle { margin: 0; font-size: 12px; color: var(--color-text-muted); }
+  .ext-settings__fields { display: flex; flex-direction: column; gap: var(--space-3); }
+  .ext-settings__field { display: flex; flex-direction: column; gap: var(--space-1); }
+  .ext-settings__label { font-size: 13px; font-weight: 600; }
+  .ext-settings__hint { font-size: 12px; color: var(--color-text-muted); }
+  .ext-settings__actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-4); }
+</style>
+
+<script type="module">
+  export const attributes = {
+    extensionId: { type: String, default: '' }
+  }
+
+  export function server() {
+    return { extensionId: '', extensionName: 'Extension Settings' }
+  }
+
+  export const getters = {
+    extTitle: ({ state }) => state.extensionName,
+    extSubtitle: ({ state }) => state.extensionId
+  }
+
+  export function client({ state, refs, extensions, signal }) {
+    const fieldsEl = refs('fields')
+    const form = refs('form')
+    const resetBtn = refs('resetBtn')
+
+    const ext = state.extensionId ? extensions.get(state.extensionId) : null
+    if (!ext) return
+
+    state.extensionName = typeof ext.label === 'string' ? ext.label : ext.id
+    const ctx = extensions.createCtxFor(ext.id, { surface: 'detail', signal })
+    const visibleSettings = (ext.settings ?? []).filter((s) => !s.hidden)
+    const inputs = new Map()
+
+    const renderFields = async () => {
+      fieldsEl.replaceChildren()
+      inputs.clear()
+
+      if (visibleSettings.length === 0) {
+        const empty = document.createElement('p')
+        empty.className = 'ext-settings__hint'
+        empty.textContent = 'This extension has no configurable settings.'
+        fieldsEl.appendChild(empty)
+        return
+      }
+
+      for (const decl of visibleSettings) {
+        const wrapper = document.createElement('label')
+        wrapper.className = 'ext-settings__field'
+        wrapper.dataset.settingKey = decl.key
+
+        const label = document.createElement('span')
+        label.className = 'ext-settings__label'
+        label.textContent = decl.label
+        wrapper.appendChild(label)
+
+        const currentVal = await ctx.preferences.get(decl.key)
+        let control
+
+        if (decl.type === 'boolean') {
+          control = document.createElement('input')
+          control.type = 'checkbox'
+          control.checked = Boolean(currentVal ?? decl.default ?? false)
+        } else if (decl.type === 'select' || decl.type === 'multiselect') {
+          control = document.createElement('select')
+          control.className = 'c-input'
+          if (decl.type === 'multiselect') control.multiple = true
+          for (const opt of decl.options ?? []) {
+            const o = document.createElement('option')
+            o.value = opt
+            o.textContent = opt
+            if (decl.type === 'multiselect' && Array.isArray(currentVal)) {
+              o.selected = currentVal.includes(opt)
+            } else if ((currentVal ?? decl.default) === opt) {
+              o.selected = true
+            }
+            control.appendChild(o)
+          }
+        } else if (decl.type === 'secret') {
+          control = document.createElement('input')
+          control.type = 'password'
+          control.className = 'c-input'
+          control.placeholder = currentVal ? 'Replace secret (currently set)' : 'Enter secret'
+          const hint = document.createElement('span')
+          hint.className = 'ext-settings__hint'
+          hint.textContent = currentVal ? 'Status: Set (write-only)' : 'Status: Not set (write-only)'
+          wrapper.appendChild(hint)
+        } else {
+          control = document.createElement('input')
+          control.className = 'c-input'
+          if (decl.type === 'number' || decl.type === 'duration') control.type = 'number'
+          else if (decl.type === 'color') control.type = 'color'
+          else if (decl.type === 'file') control.type = 'file'
+          else if (decl.type === 'time-range') control.type = 'time'
+          else control.type = 'text'
+          if (decl.placeholder) control.placeholder = decl.placeholder
+          if (decl.type !== 'file') control.value = String(currentVal ?? decl.default ?? '')
+        }
+
+        inputs.set(decl.key, { decl, control })
+        wrapper.appendChild(control)
+        fieldsEl.appendChild(wrapper)
+      }
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault()
+      for (const [key, { decl, control }] of inputs.entries()) {
+        if (decl.type === 'secret') {
+          if (control.value) await ctx.preferences.set(key, control.value)
+        } else if (decl.type === 'boolean') {
+          await ctx.preferences.set(key, control.checked)
+        } else if (decl.type === 'number' || decl.type === 'duration') {
+          await ctx.preferences.set(key, Number(control.value))
+        } else if (decl.type === 'multiselect') {
+          const vals = Array.from(control.selectedOptions).map((o) => o.value)
+          await ctx.preferences.set(key, vals)
+        } else if (decl.type !== 'file') {
+          await ctx.preferences.set(key, control.value)
+        }
+      }
+      ctx.toast?.('Settings saved')
+      await renderFields()
+    }, { signal })
+
+    resetBtn.addEventListener('click', async () => {
+      for (const decl of visibleSettings) {
+        await ctx.preferences.delete(decl.key)
+      }
+      ctx.toast?.('Settings reset')
+      await renderFields()
+    }, { signal })
+
+    renderFields()
+  }
+</script>

@@ -1,10 +1,11 @@
 <template id="settings-extensions">
-  <section class="setting-page">
+  <section class="setting-page" data-testid="settings-extensions">
     <h1>Extensions</h1>
-      <div class="setting-page__row"><span>Installed extensions</span><span>3</span><span>›</span></div>
-      <div class="setting-page__row"><span>Network permissions</span><span>›</span><span>›</span></div>
-      <div class="setting-page__row"><span>Session types</span><span>1</span><span>›</span></div>
-      <div class="setting-page__row"><span>Commands</span><span>4</span><span>›</span></div>
+    <div class="setting-page__row"><span>Installed extensions</span><span data-ext-stat="installed">{{ installedLabel }}</span><span>›</span></div>
+    <div class="setting-page__row"><span>Network permissions</span><span data-ext-stat="network">{{ networkLabel }}</span><span>›</span></div>
+    <div class="setting-page__row"><span>Session types</span><span data-ext-stat="sessions">{{ sessionLabel }}</span><span>›</span></div>
+    <div class="setting-page__row"><span>Commands</span><span data-ext-stat="commands">{{ commandLabel }}</span><span>›</span></div>
+    <div class="setting-page__list" ref="extList"></div>
   </section>
 </template>
 
@@ -15,4 +16,55 @@
 .setting-page__row span:first-child { flex: 1; }
 .setting-page__row span:nth-child(2) { font-size: 13px; color: var(--color-text-muted); }
 .setting-page__row span:last-child { color: var(--color-text-muted); }
+.setting-page__list { margin-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-1); }
+.setting-page__ext-btn { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: var(--space-3); border: 0; border-bottom: 1px solid var(--color-divider); background: transparent; color: var(--color-text-primary); font: inherit; cursor: pointer; text-align: left; }
+.setting-page__ext-btn:hover { background: var(--color-surface-1); }
 </style>
+
+<script type="module">
+  import { defineComponent } from 'coralite'
+
+  export default defineComponent({
+    server: () => ({
+      installedCount: '3',
+      networkCount: '›',
+      sessionCount: '1',
+      commandCount: '4'
+    }),
+    getters: {
+      installedLabel: ({ state }) => state.installedCount,
+      networkLabel: ({ state }) => state.networkCount,
+      sessionLabel: ({ state }) => state.sessionCount,
+      commandLabel: ({ state }) => state.commandCount
+    },
+    client: ({ state, refs, extensions, command, router, signal }) => {
+      if (!extensions) return
+      const all = extensions.list()
+      state.installedCount = String(all.length)
+      state.networkCount = String(all.filter((e) => (e.permissions ?? []).includes('network')).length)
+      state.sessionCount = String(all.reduce((acc, e) => acc + (e.sessions?.length ?? 0), 0))
+      state.commandCount = String(command ? command.list({ source: 'ext' }).length : 0)
+
+      const listEl = refs('extList')
+      if (!listEl) return
+      listEl.replaceChildren()
+      for (const ext of all) {
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        btn.className = 'setting-page__ext-btn'
+        btn.dataset.extSettingsId = ext.id
+        const label = typeof ext.label === 'string' ? ext.label : ext.id
+        btn.textContent = `${label} (${ext.id})`
+        btn.addEventListener('click', () => {
+          router?.navigate?.({
+            rail: 'core.settings',
+            list: 'settings',
+            detail: 'settings-section',
+            id: `ext:${ext.id}`
+          })
+        }, { signal })
+        listEl.appendChild(btn)
+      }
+    }
+  })
+</script>

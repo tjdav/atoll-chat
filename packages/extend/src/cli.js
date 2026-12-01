@@ -90,7 +90,7 @@ function formatHuman(vocab) {
   return lines.join('\n').trimEnd()
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+if (typeof process !== 'undefined' && process.argv?.[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   runVocabCli()
     .then((output) => {
       console.log(output)

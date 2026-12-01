@@ -1,11 +1,16 @@
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'coralite'
-import extensionPlugin from '@atoll/extend/plugin'
+import extensionPlugin from './src/plugins/extensions-plugin.js'
 import { extensions } from './src/extensions/index.js'
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url))
 const extensionComponents = [
+  resolve(__dirname, 'src/components/shell/rail-host.html'),
+  resolve(__dirname, 'src/components/shell/surface-host.html'),
+  resolve(__dirname, 'src/components/shell/slot-host.html'),
+  resolve(__dirname, 'src/components/shell/extension-settings-section.html'),
+  resolve(__dirname, 'src/extensions/chat/components/chat-detail-view.html'),
   resolve(__dirname, 'src/extensions/admin/components/admin-list.html'),
   resolve(__dirname, 'src/extensions/admin/components/admin-detail.html')
 ]
@@ -113,8 +118,7 @@ export default defineConfig({
     settingsPlugin(),
     extensionPlugin({
       extensions,
-      components: extensionComponents,
-      bootstrapModule: resolve(__dirname, 'src/lib/extensions/bootstrap.js')
+      components: extensionComponents
     })
   ]
 })
