@@ -1,23 +1,122 @@
 <template id="rail-host">
-  <aside class="rail-host" data-mode="{{ railMode }}" data-testid="rail-host">
+  <aside class="rail-host" data-mode="{{ railMode }}" hidden="{{ hideRailBar }}" data-testid="rail-host">
     <button type="button" class="rail__avatar" ref="avatarBtn" data-testid="rail-avatar" aria-label="Profile">AT</button>
     <nav class="rail__nav" aria-label="Primary navigation" ref="railList" data-testid="rail"></nav>
+    <div class="rail__more-sheet" ref="moreSheet" hidden="{{ hideMoreMenu }}" role="menu" aria-label="More destinations"></div>
   </aside>
 </template>
 
 <style>
   :host { display: contents; }
-  .rail-host { width: 64px; flex: 0 0 64px; padding: var(--space-3) var(--space-1); display: flex; flex-direction: column; gap: var(--space-2); background: var(--color-surface-1); border-right: 1px solid var(--color-divider); }
-  .rail-host[data-mode="bottom"] { width: 100%; flex: 0 0 64px; height: 64px; padding: 0; padding-bottom: env(safe-area-inset-bottom); flex-direction: row; border-right: 0; border-top: 1px solid var(--color-divider); background: var(--color-surface-0); }
+  .rail-host {
+    position: relative;
+    width: var(--rail-width);
+    flex: 0 0 var(--rail-width);
+    padding: var(--space-3) var(--space-1);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    background: var(--color-surface-0);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-panel);
+  }
+  .rail-host[data-mode="bottom"] {
+    width: 100%;
+    flex: 0 0 calc(var(--bottom-nav-height) + env(safe-area-inset-bottom));
+    min-height: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom));
+    padding: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    flex-direction: row;
+    border-radius: 0;
+    box-shadow: none;
+    border-top: 1px solid var(--color-divider);
+    background: var(--color-surface-0);
+  }
   .rail-host[data-mode="bottom"] .rail__avatar { display: none; }
-  .rail__avatar { width: 40px; height: 40px; margin: 0 auto var(--space-4); border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--color-accent-tint); color: var(--color-accent-700); font-weight: 700; cursor: pointer; }
+  .rail__avatar {
+    width: 40px;
+    height: 40px;
+    margin: 0 auto var(--space-4);
+    border: 0;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--color-accent-tint);
+    color: var(--color-accent-700);
+    font-weight: 700;
+    cursor: pointer;
+  }
   .rail__nav { display: flex; flex-direction: column; gap: var(--space-1); flex: 1; }
   .rail-host[data-mode="bottom"] .rail__nav { flex-direction: row; align-items: stretch; }
-  .rail__item { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: var(--space-2) 0; border: 0; border-left: 3px solid transparent; background: transparent; font: inherit; font-size: 11px; color: var(--color-text-muted); cursor: pointer; width: 100%; }
-  .rail-host[data-mode="bottom"] .rail__item { flex: 1; border-left: 0; }
+  .rail__item {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: var(--space-2) 0;
+    border: 0;
+    border-left: 3px solid transparent;
+    background: transparent;
+    font: inherit;
+    font-size: 11px;
+    color: var(--color-text-muted);
+    cursor: pointer;
+    width: 100%;
+  }
+  .rail-host[data-mode="bottom"] .rail__item { flex: 1; border-left: 0; padding: var(--space-1) 0; }
   .rail__item--active { border-left-color: var(--color-accent-500); color: var(--color-accent-700); font-weight: 600; }
   .rail__icon { font-size: 18px; line-height: 1; }
-  .rail__badge { position: absolute; top: 4px; right: 8px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--radius-pill); background: var(--color-accent-500); color: var(--color-text-inverse); font-size: 10px; line-height: 16px; text-align: center; }
+  .rail__badge {
+    position: absolute;
+    top: 4px;
+    right: 8px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: var(--radius-pill);
+    background: var(--color-accent-500);
+    color: var(--color-text-inverse);
+    font-size: 10px;
+    line-height: 16px;
+    text-align: center;
+  }
+  .rail__more-sheet {
+    position: fixed;
+    right: var(--space-3);
+    bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + var(--space-2));
+    z-index: var(--z-popover);
+    min-width: 180px;
+    padding: var(--space-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-panel);
+    background: var(--color-surface-0);
+    box-shadow: var(--shadow-float);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+  .rail__more-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    width: 100%;
+    padding: var(--space-2) var(--space-3);
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--color-text-primary);
+    font: inherit;
+    font-size: var(--font-size-sm);
+    text-align: left;
+    cursor: pointer;
+  }
+  .rail__more-item[data-active="true"] {
+    background: var(--color-accent-tint);
+    color: var(--color-accent-700);
+    font-weight: 600;
+  }
 </style>
 
 <script type="module">
@@ -26,14 +125,16 @@
   }
 
   export function server() {
-    return { mode: 'rail' }
+    return { navMode: 'rail', hideBar: false, moreOpen: false }
   }
 
   export const getters = {
-    railMode: ({ state }) => state.mode
+    railMode: ({ state }) => state.navMode,
+    hideRailBar: ({ state }) => state.hideBar,
+    hideMoreMenu: ({ state }) => !state.moreOpen
   }
 
-  export function client({ refs, extensions, router, auth, storeActions, signal }) {
+  export function client({ state, refs, extensions, router, auth, storeActions, signal }) {
     const ICONS = {
       'chat-round-line': '◉',
       gallery: '▦',
@@ -46,6 +147,8 @@
 
     const listEl = refs('railList')
     const avatarBtn = refs('avatarBtn')
+    const moreSheet = refs('moreSheet')
+    const mobileQuery = window.matchMedia('(max-width: 767px)')
 
     avatarBtn.addEventListener('click', () => {
       router.present({ route: 'profile' })
@@ -54,64 +157,143 @@
     let renderAbort = new AbortController()
     signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
 
+    const makeNavBtn = (ext, activeId, ctx) => {
+      const label = typeof ext.label === 'function' ? ext.label(ctx) : (ext.label ?? ext.id)
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = ext.id === activeId ? 'rail__item rail__item--active' : 'rail__item'
+      btn.dataset.railId = ext.id
+      btn.setAttribute('aria-label', label)
+      if (ext.id === activeId) btn.setAttribute('aria-current', 'page')
+
+      const iconSpan = document.createElement('span')
+      iconSpan.className = 'rail__icon'
+      iconSpan.setAttribute('aria-hidden', 'true')
+      iconSpan.textContent = ICONS[ext.rail?.icon?.name] ?? label.slice(0, 1).toUpperCase()
+
+      const labelSpan = document.createElement('span')
+      labelSpan.textContent = label
+      btn.append(iconSpan, labelSpan)
+
+      const badgeFn = typeof ext.rail?.badge === 'function'
+        ? ext.rail.badge
+        : typeof ext.rail?.badge?.compute === 'function'
+          ? ext.rail.badge.compute
+          : null
+      const badgeVal = badgeFn ? badgeFn(ctx) : null
+      if (badgeVal !== null && badgeVal !== undefined && badgeVal !== 0 && badgeVal !== '') {
+        const badgeSpan = document.createElement('span')
+        badgeSpan.className = 'rail__badge'
+        badgeSpan.textContent = String(badgeVal)
+        btn.appendChild(badgeSpan)
+      }
+
+      btn.addEventListener('click', () => {
+        state.moreOpen = false
+        router.navigate({
+          rail: ext.id,
+          list: ext.list?.route ?? null,
+          detail: ext.detail?.route ?? null
+        })
+      }, { signal: renderAbort.signal })
+
+      return btn
+    }
+
     const render = () => {
       renderAbort.abort()
       renderAbort = new AbortController()
 
+      const isMobile = mobileQuery.matches
+      state.navMode = isMobile ? 'bottom' : 'rail'
+
+      const route = router.getRoute()
       const activeId = router.getActiveRail()
-      const railExts = extensions.byRailOrder()
-      listEl.replaceChildren()
+      const activeExt = extensions.get(activeId) ?? extensions.get('core.chat')
+      const inMobileDetail = isMobile && (Boolean(route.id) || !activeExt?.list)
+      state.hideBar = inMobileDetail
+      if (inMobileDetail) state.moreOpen = false
 
-      for (const ext of railExts) {
+      const visibleExts = []
+      for (const ext of extensions.byRailOrder()) {
         const ctx = extensions.createCtxFor(ext.id, { surface: 'rail' })
-        if (typeof ext.rail?.visible === 'function' && !ext.rail.visible(ctx)) {
-          continue
-        }
+        if (typeof ext.rail?.visible === 'function' && !ext.rail.visible(ctx)) continue
+        visibleExts.push({ ext, ctx })
+      }
 
-        const label = typeof ext.label === 'function' ? ext.label(ctx) : (ext.label ?? ext.id)
-        const btn = document.createElement('button')
-        btn.type = 'button'
-        btn.className = ext.id === activeId ? 'rail__item rail__item--active' : 'rail__item'
-        btn.dataset.railId = ext.id
-        btn.setAttribute('aria-label', label)
-        if (ext.id === activeId) btn.setAttribute('aria-current', 'page')
+      listEl.replaceChildren()
+      moreSheet.replaceChildren()
+
+      if (!isMobile) {
+        state.moreOpen = false
+        for (const { ext, ctx } of visibleExts) {
+          listEl.appendChild(makeNavBtn(ext, activeId, ctx))
+        }
+        return
+      }
+
+      const bottomItems = visibleExts
+        .filter(({ ext }) => ext.rail?.mobile?.placement === 'bottom')
+        .sort((a, b) => (a.ext.rail?.mobile?.order ?? 99) - (b.ext.rail?.mobile?.order ?? 99))
+      const moreItems = visibleExts.filter(({ ext }) => ext.rail?.mobile?.placement !== 'bottom')
+
+      for (const { ext, ctx } of bottomItems) {
+        listEl.appendChild(makeNavBtn(ext, activeId, ctx))
+      }
+
+      if (moreItems.length > 0) {
+        const moreActive = moreItems.some(({ ext }) => ext.id === activeId)
+        const moreBtn = document.createElement('button')
+        moreBtn.type = 'button'
+        moreBtn.className = moreActive ? 'rail__item rail__item--active' : 'rail__item'
+        moreBtn.dataset.action = 'rail-more'
+        moreBtn.setAttribute('aria-label', 'More')
+        moreBtn.setAttribute('aria-expanded', String(state.moreOpen))
 
         const iconSpan = document.createElement('span')
         iconSpan.className = 'rail__icon'
         iconSpan.setAttribute('aria-hidden', 'true')
-        iconSpan.textContent = ICONS[ext.rail?.icon?.name] ?? label.slice(0, 1).toUpperCase()
-
+        iconSpan.textContent = '⋯'
         const labelSpan = document.createElement('span')
-        labelSpan.textContent = label
+        labelSpan.textContent = 'More'
+        moreBtn.append(iconSpan, labelSpan)
 
-        btn.appendChild(iconSpan)
-        btn.appendChild(labelSpan)
-
-        const badgeFn = typeof ext.rail?.badge === 'function'
-          ? ext.rail.badge
-          : typeof ext.rail?.badge?.compute === 'function'
-            ? ext.rail.badge.compute
-            : null
-        const badgeVal = badgeFn ? badgeFn(ctx) : null
-        if (badgeVal !== null && badgeVal !== undefined && badgeVal !== 0 && badgeVal !== '') {
-          const badgeSpan = document.createElement('span')
-          badgeSpan.className = 'rail__badge'
-          badgeSpan.textContent = String(badgeVal)
-          btn.appendChild(badgeSpan)
-        }
-
-        btn.addEventListener('click', () => {
-          router.navigate({
-            rail: ext.id,
-            list: ext.list?.route ?? null,
-            detail: ext.detail?.route ?? null
-          })
+        moreBtn.addEventListener('click', () => {
+          state.moreOpen = !state.moreOpen
+          moreBtn.setAttribute('aria-expanded', String(state.moreOpen))
         }, { signal: renderAbort.signal })
+        listEl.appendChild(moreBtn)
 
-        listEl.appendChild(btn)
+        for (const { ext, ctx } of moreItems) {
+          const label = typeof ext.label === 'function' ? ext.label(ctx) : (ext.label ?? ext.id)
+          const itemBtn = document.createElement('button')
+          itemBtn.type = 'button'
+          itemBtn.className = 'rail__more-item'
+          itemBtn.dataset.railId = ext.id
+          itemBtn.dataset.active = String(ext.id === activeId)
+          itemBtn.setAttribute('role', 'menuitem')
+
+          const ic = document.createElement('span')
+          ic.setAttribute('aria-hidden', 'true')
+          ic.textContent = ICONS[ext.rail?.icon?.name] ?? label.slice(0, 1).toUpperCase()
+          const tx = document.createElement('span')
+          tx.textContent = label
+          itemBtn.append(ic, tx)
+
+          itemBtn.addEventListener('click', () => {
+            state.moreOpen = false
+            router.navigate({
+              rail: ext.id,
+              list: ext.list?.route ?? null,
+              detail: ext.detail?.route ?? null
+            })
+          }, { signal: renderAbort.signal })
+          moreSheet.appendChild(itemBtn)
+        }
       }
     }
 
+    mobileQuery.addEventListener('change', render, { signal })
     router.subscribe(render, signal)
     storeActions.subscribe('user', render, { signal })
     auth.onSessionChange(render, signal)
