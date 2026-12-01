@@ -38,15 +38,13 @@
       commandLabel: ({ state }) => state.commandCount
     },
     client: ({ state, refs, extensions, command, router, signal }) => {
-      if (!extensions) return
       const all = extensions.list()
       state.installedCount = String(all.length)
       state.networkCount = String(all.filter((e) => (e.permissions ?? []).includes('network')).length)
       state.sessionCount = String(all.reduce((acc, e) => acc + (e.sessions?.length ?? 0), 0))
-      state.commandCount = String(command ? command.list({ source: 'ext' }).length : 0)
+      state.commandCount = String(command.list({ source: 'ext' }).length)
 
       const listEl = refs('extList')
-      if (!listEl) return
       listEl.replaceChildren()
       for (const ext of all) {
         const btn = document.createElement('button')
@@ -56,7 +54,7 @@
         const label = typeof ext.label === 'string' ? ext.label : ext.id
         btn.textContent = `${label} (${ext.id})`
         btn.addEventListener('click', () => {
-          router?.navigate?.({
+          router.navigate({
             rail: 'core.settings',
             list: 'settings',
             detail: 'settings-section',
