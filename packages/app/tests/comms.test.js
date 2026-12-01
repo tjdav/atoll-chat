@@ -105,16 +105,32 @@ test('call plugin supports speaker/minimize toggles and incoming accept/missed l
   await api.end()
 })
 
-test('session plugin creates, lists, joins, and leaves persistent hangouts', async () => {
+test('session plugin creates, lists, joins, toggles media, and leaves persistent hangouts without deleting them', async () => {
   const api = (await sessionPlugin.client.context({}))({})
-  const created = await api.create('room-5', { title: 'Design Sync', mode: 'video' })
-  assert.equal(created.title, 'Design Sync')
+  const created = await api.create('room-5', { name: 'Design Sync', icon: '🌴', description: 'Weekly chat' })
+  assert.equal(created.name, 'Design Sync')
+  assert.equal(created.icon, '🌴')
   assert.equal(api.active('room-5').length, 1)
+  assert.equal(api.joined(), null)
 
   const listed = await api.list('room-5')
   assert.equal(listed.length, 1)
 
+  await api.join('room-5', created.id)
+  assert.equal(api.joined()?.sessionId, created.id)
+  assert.equal(api.joined()?.state, 'connected')
+  assert.equal(api.toggleMic(), false)
+  assert.equal(api.toggleCamera(), true)
+  assert.equal(api.toggleSpeaker(), false)
+
+  // Leaving clears occupancy & roster, but keeps the persistent space in the room
   await api.leave('room-5', created.id)
+  assert.equal(api.joined(), null)
+  assert.equal(api.active('room-5').length, 1)
+  assert.equal(api.active('room-5')[0].participantCount, 0)
+
+  // Explicit remove deletes the persistent space
+  await api.remove('room-5', created.id)
   assert.equal(api.active('room-5').length, 0)
 })
 

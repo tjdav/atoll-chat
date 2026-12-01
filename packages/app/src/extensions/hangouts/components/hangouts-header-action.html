@@ -1,0 +1,65 @@
+<template id="hangouts-header-action">
+  <span class="hangouts-hdr">
+    <button type="button" class="hangouts-hdr__btn" ref="sessionsBtn" data-action="open-sessions" data-has-active="{{ hasActiveAttr }}" aria-label="Sessions">
+      <span>🎧</span>
+      <span class="hangouts-hdr__badge" hidden="{{ hideBadge }}">{{ badgeCount }}</span>
+    </button>
+  </span>
+</template>
+
+<style>
+  :host { display: inline-flex; }
+  .hangouts-hdr { display: inline-flex; align-items: center; }
+  .hangouts-hdr__btn { position: relative; display: inline-flex; align-items: center; gap: 4px; padding: var(--space-1) var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-0); color: var(--color-text-primary); font: inherit; font-size: var(--font-size-xs); cursor: pointer; }
+  .hangouts-hdr__btn:hover { border-color: var(--color-accent-500); color: var(--color-accent-700); }
+  .hangouts-hdr__btn[data-has-active="true"] { border-color: var(--color-accent-500); background: var(--color-accent-tint); color: var(--color-accent-700); }
+  .hangouts-hdr__badge { font-size: 11px; font-weight: 700; }
+</style>
+
+<script type="module">
+  export function server() {
+    return { activeCount: 0 }
+  }
+
+  export const getters = {
+    hideBadge: ({ state }) => state.activeCount === 0,
+    badgeCount: ({ state }) => String(state.activeCount),
+    hasActiveAttr: ({ state }) => String(state.activeCount > 0)
+  }
+
+  export function client({ state, refs, session, router, signal }) {
+    const sessionsBtn = refs('sessionsBtn')
+    const activeRoomId = () => {
+      const route = router.getRoute()
+      return route.rail === 'core.chat' ? (route.id || 'default') : null
+    }
+
+    let lastListedRoomId = null
+    const maybeList = (roomId) => {
+      if (roomId && roomId !== 'default' && roomId !== lastListedRoomId) {
+        lastListedRoomId = roomId
+        void session.list(roomId)
+      }
+    }
+
+    const sync = () => {
+      const roomId = activeRoomId()
+      state.activeCount = roomId ? session.active(roomId).length : 0
+    }
+
+    sessionsBtn.addEventListener('click', () => {
+      const roomId = activeRoomId() || 'default'
+      router.present({ route: 'hangouts-sheet', id: roomId })
+    }, { signal })
+
+    session.onChange(sync, signal)
+    router.subscribe(() => {
+      const roomId = activeRoomId()
+      maybeList(roomId)
+      sync()
+    }, signal)
+
+    maybeList(activeRoomId())
+    sync()
+  }
+</script>

@@ -112,12 +112,21 @@ test('core.hangouts and core.calls operate live against SQLite sessions and TURN
   const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
   expect(roomId).toBeTruthy()
 
-  // Start a persistent voice hangout via chat.roomBanner slot
-  await expect(page.locator('hangouts-strip-banner')).toBeVisible()
-  await page.locator('[data-action="open-hangout"]').click()
+  // Initially no sessions: banner hidden; open room Sessions sheet via headphones button in chat header
+  await expect(page.locator('hangouts-strip-banner .session-banner')).toBeHidden()
+  await page.locator('[data-action="open-sessions"]').click()
+  await expect(page.locator('hangouts-list-view')).toBeVisible()
+  await page.locator('hangouts-list-view [data-action="create-hangout"]').click()
+
   await expect(page.locator('hangouts-create-modal')).toBeVisible()
-  await page.locator('hangouts-create-modal input').fill('Live Standup')
+  await expect(page.locator('hangouts-create-modal .session-disclosure__summary')).toHaveText('How this works')
+  await page.locator('hangouts-create-modal input[name="name"]').fill('Live Standup')
   await page.locator('hangouts-create-modal button[type="submit"]').click()
+
+  // Active teal in-session bar appears directly below room header; expand to dark full-screen view
+  await expect(page.locator('hangouts-strip-banner .c-session-bar--active')).toBeVisible()
+  await expect(page.locator('hangouts-strip-banner .c-session-bar__name')).toHaveText('Live Standup')
+  await page.locator('hangouts-strip-banner [data-action="expand-session"]').click()
   await expect(page.locator('hangouts-full-view [data-hangout-title="true"]')).toHaveText('Live Standup')
 
   // Verify session exists in SQLite
@@ -128,7 +137,11 @@ test('core.hangouts and core.calls operate live against SQLite sessions and TURN
   const sessionList = Array.isArray(remoteSessions) ? remoteSessions : (remoteSessions.sessions ?? [])
   expect(sessionList.length).toBeGreaterThanOrEqual(1)
 
-  await page.locator('[data-action="leave-hangout"]').click()
+  // Leave removes occupancy but preserves the persistent hangout in the passive strip & SQLite
+  await page.locator('hangouts-full-view [data-action="leave-hangout"]').click()
+  await expect(page.locator('hangouts-strip-banner .session-strip')).toBeVisible()
+  await expect(page.locator('hangouts-strip-banner .session-strip')).toContainText('Live Standup')
+  await expect(page.locator('hangouts-strip-banner .session-strip [data-action="join-session"]')).toBeVisible()
 
   // Start a live call directly from the chat room headerActions slot against real SQLite + TURN
   await page.locator('[data-action="room-voice-call"]').click()

@@ -1,44 +1,165 @@
 <template id="hangouts-strip-banner">
-  <div class="hangouts-strip">
-    <span class="hangouts-strip__label">{{ stripLabel }}</span>
-    <button type="button" class="c-btn c-btn--secondary hangouts-strip__btn" ref="actionBtn" data-action="open-hangout">{{ actionLabel }}</button>
+  <div class="session-banner" hidden="{{ hideBanner }}">
+    <div class="session-strip-list" ref="stripListEl" hidden="{{ hidePassiveStrip }}"></div>
+    <div class="c-session-bar c-session-bar--active" hidden="{{ hideActiveBar }}" data-session-state="{{ joinedStateAttr }}">
+      <span class="c-session-bar__icon">{{ joinedIcon }}</span>
+      <strong class="c-session-bar__name">{{ joinedName }}</strong>
+      <span class="c-session-bar__status" hidden="{{ hideDisconnected }}">Disconnected —</span>
+      <button type="button" class="c-session-bar__rejoin" ref="rejoinBtn" hidden="{{ hideDisconnected }}" data-action="rejoin-session">Rejoin</button>
+      <button type="button" class="c-session-bar__ctrl" ref="micBtn" data-active="{{ micActiveAttr }}" data-action="session-toggle-mic" aria-label="Toggle microphone">{{ micIcon }}</button>
+      <button type="button" class="c-session-bar__ctrl" ref="cameraBtn" data-active="{{ cameraActiveAttr }}" data-action="session-toggle-camera" aria-label="Toggle camera">{{ cameraIcon }}</button>
+      <button type="button" class="c-session-bar__ctrl" ref="speakerBtn" data-active="{{ speakerActiveAttr }}" data-action="session-toggle-speaker" aria-label="Toggle speaker">{{ speakerIcon }}</button>
+      <button type="button" class="c-session-bar__expand" ref="expandBtn" data-action="expand-session">Expand</button>
+      <button type="button" class="c-session-bar__ctrl" ref="leaveBtn" data-action="leave-hangout" aria-label="Leave session">✕</button>
+      <button type="button" class="c-session-bar__help" ref="helpBtn" data-action="session-disclosure" aria-label="Session confidentiality info">?</button>
+    </div>
+    <p class="session-disclosure-text" hidden="{{ hideDisclosure }}">Session signaling is encrypted so the server cannot read it. It is not confidential from other participants — anyone in this session can decrypt any signal. If you would not share something with everyone in this session, do not send it through session signaling.</p>
   </div>
 </template>
 
 <style>
   :host { display: block; }
-  .hangouts-strip { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-1) var(--space-3); background: var(--color-surface-1); border-bottom: 1px solid var(--color-divider); font-size: 12px; }
-  .hangouts-strip__label { color: var(--color-text-muted); }
-  .hangouts-strip__btn { font-size: 12px; padding: 2px 8px; }
+  .session-strip { display: flex; align-items: center; gap: var(--space-3); height: 48px; padding: 0 var(--space-4); background: var(--color-surface-1); border-bottom: 1px solid var(--color-divider); font-size: var(--font-size-sm); }
+  .session-strip__name { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .session-strip__count { font-size: 12px; color: var(--color-text-muted); flex-shrink: 0; }
+  .session-strip__join { border: 0; border-radius: var(--radius-pill); padding: var(--space-1) var(--space-4); background: var(--color-accent-500); color: var(--color-text-inverse); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; flex-shrink: 0; }
+  .c-session-bar--active { display: flex; align-items: center; gap: var(--space-2); height: 48px; padding: 0 var(--space-4); background: var(--color-accent-tint); border-top: 2px solid var(--color-accent-500); border-bottom: 1px solid var(--color-divider); font-size: var(--font-size-sm); }
+  .c-session-bar__icon { flex-shrink: 0; }
+  .c-session-bar__name { flex: 1; font-weight: 600; color: var(--color-text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .c-session-bar__status { font-size: 12px; color: var(--color-danger); font-weight: 600; }
+  .c-session-bar__rejoin { border: 0; border-radius: var(--radius-pill); padding: 3px 10px; background: var(--color-accent-500); color: var(--color-text-inverse); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .c-session-bar__ctrl, .c-session-bar__expand, .c-session-bar__help { border: 0; background: transparent; color: var(--color-accent-700); font: inherit; font-size: 13px; padding: 4px 6px; border-radius: var(--radius-control); cursor: pointer; }
+  .c-session-bar__ctrl[data-active="false"] { opacity: 0.45; }
+  .c-session-bar__expand { font-weight: 600; font-size: 12px; }
+  .c-session-bar__help { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--color-accent-500); font-size: 12px; font-weight: 700; padding: 0; display: grid; place-items: center; }
+  .session-disclosure-text { margin: 0; padding: var(--space-3) var(--space-4); background: var(--color-surface-1); border-bottom: 1px solid var(--color-divider); font-size: 13px; color: var(--color-text-muted); line-height: 1.45; }
 </style>
 
 <script type="module">
   export function server() {
-    return { activeCount: 0 }
+    return {
+      passiveCount: 0,
+      isJoined: false,
+      joinedNameValue: '',
+      joinedIconValue: '🎧',
+      joinedStatus: 'idle',
+      micOn: true,
+      cameraOn: false,
+      speakerOn: true,
+      disclosureOpen: false
+    }
   }
 
   export const getters = {
-    stripLabel: ({ state }) => (state.activeCount > 0 ? `${state.activeCount} active hangout(s)` : 'Hangouts ready'),
-    actionLabel: ({ state }) => (state.activeCount > 0 ? 'Join hangout' : '+ Start hangout')
+    hideBanner: ({ state }) => !state.isJoined && state.passiveCount === 0,
+    hidePassiveStrip: ({ state }) => state.isJoined || state.passiveCount === 0,
+    hideActiveBar: ({ state }) => !state.isJoined,
+    hideDisconnected: ({ state }) => state.joinedStatus !== 'disconnected',
+    hideDisclosure: ({ state }) => !state.isJoined || !state.disclosureOpen,
+    joinedName: ({ state }) => state.joinedNameValue,
+    joinedIcon: ({ state }) => state.joinedIconValue,
+    joinedStateAttr: ({ state }) => state.joinedStatus,
+    micActiveAttr: ({ state }) => String(state.micOn),
+    cameraActiveAttr: ({ state }) => String(state.cameraOn),
+    speakerActiveAttr: ({ state }) => String(state.speakerOn),
+    micIcon: ({ state }) => (state.micOn ? '🎤' : '🔇'),
+    cameraIcon: ({ state }) => (state.cameraOn ? '🎥' : '📷'),
+    speakerIcon: ({ state }) => (state.speakerOn ? '🔊' : '🔈')
   }
 
   export function client({ state, refs, session, router, signal }) {
-    const actionBtn = refs('actionBtn')
+    const stripListEl = refs('stripListEl')
+    const micBtn = refs('micBtn')
+    const cameraBtn = refs('cameraBtn')
+    const speakerBtn = refs('speakerBtn')
+    const expandBtn = refs('expandBtn')
+    const leaveBtn = refs('leaveBtn')
+    const helpBtn = refs('helpBtn')
+    const rejoinBtn = refs('rejoinBtn')
 
-    const sync = () => {
-      state.activeCount = session.active().length
-    }
+    let renderAbort = new AbortController()
+    signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
 
-    actionBtn.addEventListener('click', () => {
-      const current = session.active()[0]
-      if (current) {
-        router.navigate({ rail: 'core.hangouts', list: 'hangouts', detail: 'hangout', id: current.id })
-      } else {
-        router.present('hangout-create')
-      }
+    const activeRoomId = () => router.getRoute().id || 'default'
+
+    micBtn.addEventListener('click', () => { session.toggleMic() }, { signal })
+    cameraBtn.addEventListener('click', () => { session.toggleCamera() }, { signal })
+    speakerBtn.addEventListener('click', () => { session.toggleSpeaker() }, { signal })
+    helpBtn.addEventListener('click', () => { state.disclosureOpen = !state.disclosureOpen }, { signal })
+    rejoinBtn.addEventListener('click', () => { void session.rejoin() }, { signal })
+
+    expandBtn.addEventListener('click', () => {
+      const current = session.joined()
+      if (!current) return
+      router.navigate({ rail: 'core.hangouts', list: 'hangouts', detail: 'hangout', id: current.sessionId })
     }, { signal })
 
+    leaveBtn.addEventListener('click', async () => {
+      const current = session.joined()
+      if (!current) return
+      state.disclosureOpen = false
+      await session.leave(current.roomId, current.sessionId)
+    }, { signal })
+
+    const sync = () => {
+      renderAbort.abort()
+      renderAbort = new AbortController()
+
+      const roomId = activeRoomId()
+      const joined = session.joined()
+      const roomSessions = session.active(roomId)
+
+      if (joined) {
+        state.isJoined = true
+        state.joinedNameValue = joined.name
+        state.joinedIconValue = joined.icon || '🎧'
+        state.joinedStatus = joined.state
+        state.micOn = joined.micEnabled
+        state.cameraOn = joined.cameraEnabled
+        state.speakerOn = joined.speakerEnabled
+        state.passiveCount = roomSessions.length
+        stripListEl.replaceChildren()
+        return
+      }
+
+      state.isJoined = false
+      state.disclosureOpen = false
+      state.passiveCount = roomSessions.length
+      stripListEl.replaceChildren()
+
+      for (const s of roomSessions) {
+        const row = document.createElement('div')
+        row.className = 'session-strip'
+        row.dataset.sessionId = s.id
+
+        const icon = document.createElement('span')
+        icon.textContent = s.icon || '🎧'
+
+        const title = document.createElement('strong')
+        title.className = 'session-strip__name'
+        title.textContent = s.name || s.title || 'Session'
+
+        const count = document.createElement('span')
+        count.className = 'session-strip__count'
+        const n = s.participantCount ?? 0
+        count.textContent = `${n} ${n === 1 ? 'person' : 'people'}`
+
+        const joinBtn = document.createElement('button')
+        joinBtn.type = 'button'
+        joinBtn.className = 'session-strip__join'
+        joinBtn.dataset.action = 'join-session'
+        joinBtn.textContent = 'Join'
+        joinBtn.addEventListener('click', async () => {
+          await session.join(s.roomId || roomId, s.id)
+        }, { signal: renderAbort.signal })
+
+        row.append(icon, title, count, joinBtn)
+        stripListEl.appendChild(row)
+      }
+    }
+
     session.onChange(sync, signal)
+    router.subscribe(sync, signal)
     sync()
   }
 </script>

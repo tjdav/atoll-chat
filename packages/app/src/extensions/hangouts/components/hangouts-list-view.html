@@ -1,23 +1,29 @@
 <template id="hangouts-list-view">
-  <section class="hangouts-list">
-    <header class="hangouts-list__header">
-      <h1>Hangouts</h1>
-      <button type="button" class="c-btn c-btn--primary" ref="createBtn" data-action="create-hangout">+ New</button>
+  <section class="session-sheet">
+    <header class="session-sheet__header">
+      <h1>Sessions</h1>
+      <button type="button" class="c-btn c-btn--primary" ref="createBtn" data-action="create-hangout">New session</button>
     </header>
-    <nav class="hangouts-list__items" ref="listEl" aria-label="Active hangouts"></nav>
+    <div class="session-sheet__items" ref="listEl"></div>
   </section>
 </template>
 
 <style>
   :host { display: block; height: 100%; }
-  .hangouts-list { display: flex; flex-direction: column; height: 100%; background: var(--color-surface-0); }
-  .hangouts-list__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-divider); }
-  .hangouts-list__header h1 { margin: 0; font-size: 18px; }
-  .hangouts-list__items { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
-  .hangout-row { width: 100%; display: flex; flex-direction: column; gap: 2px; padding: var(--space-3) var(--space-4); border: 0; border-bottom: 1px solid var(--color-divider); background: transparent; color: var(--color-text-primary); font: inherit; text-align: left; cursor: pointer; }
-  .hangout-row[data-active="true"] { background: var(--color-accent-tint); color: var(--color-accent-700); font-weight: 600; }
-  .hangout-row__meta { font-size: 12px; color: var(--color-text-muted); }
-  .hangouts-list__empty { margin: var(--space-4); font-size: 13px; color: var(--color-text-muted); }
+  .session-sheet { height: 100%; padding: var(--space-5); background: var(--color-surface-0); display: flex; flex-direction: column; gap: var(--space-4); overflow-y: auto; }
+  .session-sheet__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+  .session-sheet__header h1 { margin: 0; font-size: 22px; font-weight: 700; }
+  .session-sheet__items { display: flex; flex-direction: column; gap: var(--space-2); flex: 1; }
+  .session-card { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-1); }
+  .session-card__icon { font-size: 20px; flex-shrink: 0; }
+  .session-card__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .session-card__name { font-weight: 600; color: var(--color-text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .session-card__meta { font-size: 12px; color: var(--color-text-muted); }
+  .session-card__actions { display: flex; align-items: center; gap: var(--space-2); flex-shrink: 0; }
+  .session-card__join { border: 0; border-radius: var(--radius-pill); padding: var(--space-1) var(--space-4); background: var(--color-accent-500); color: var(--color-text-inverse); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .session-card__join[disabled] { opacity: 0.65; cursor: default; }
+  .session-card__del { border: 1px solid var(--color-border); border-radius: var(--radius-control); padding: 4px 8px; background: transparent; color: var(--color-text-muted); font: inherit; font-size: 12px; cursor: pointer; }
+  .session-sheet__empty { padding: var(--space-8) var(--space-4); text-align: center; font-size: 13px; color: var(--color-text-muted); margin: 0; }
 </style>
 
 <script type="module">
@@ -32,8 +38,15 @@
     let renderAbort = new AbortController()
     signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
 
+    const activeRoomId = () => {
+      const route = router.getRoute()
+      if (route.params?.roomId) return route.params.roomId
+      if (route.rail === 'core.chat') return route.id || 'default'
+      return null
+    }
+
     createBtn.addEventListener('click', () => {
-      router.present('hangout-create')
+      router.present({ route: 'hangout-create', id: activeRoomId() || 'default' })
     }, { signal })
 
     const render = () => {
@@ -41,41 +54,83 @@
       renderAbort = new AbortController()
       listEl.replaceChildren()
 
-      const sessions = session.active()
       const route = router.getRoute()
+      const roomId = route.rail === 'core.chat' ? activeRoomId() : null
+      const sessions = roomId ? session.active(roomId) : session.active()
+      const joined = session.joined()
 
       if (sessions.length === 0) {
         const empty = document.createElement('p')
-        empty.className = 'hangouts-list__empty'
-        empty.textContent = 'No active hangout sessions.'
+        empty.className = 'session-sheet__empty'
+        empty.textContent = 'No sessions yet. Create one to start a real-time space.'
         listEl.appendChild(empty)
         return
       }
 
       for (const s of sessions) {
-        const btn = document.createElement('button')
-        btn.type = 'button'
-        btn.className = 'hangout-row'
-        btn.dataset.sessionId = s.id
-        btn.dataset.active = String(route.id === s.id)
+        const isJoined = joined?.sessionId === s.id
+        const card = document.createElement('div')
+        card.className = 'session-card'
+        card.dataset.sessionId = s.id
 
-        const title = document.createElement('span')
-        title.textContent = `${s.mode === 'video' ? '📹' : '🎙️'} ${s.title}`
+        const icon = document.createElement('span')
+        icon.className = 'session-card__icon'
+        icon.textContent = s.icon || '🎧'
 
-        const meta = document.createElement('span')
-        meta.className = 'hangout-row__meta'
-        meta.textContent = `${s.roomId} • ${(s.participants ?? []).length} participant(s)`
+        const body = document.createElement('div')
+        body.className = 'session-card__body'
 
-        btn.append(title, meta)
-        btn.addEventListener('click', () => {
-          router.navigate({ rail: 'core.hangouts', list: 'hangouts', detail: 'hangout', id: s.id })
+        const title = document.createElement('strong')
+        title.className = 'session-card__name'
+        title.textContent = s.name || s.title || 'Session'
+
+        const meta = document.createElement('small')
+        meta.className = 'session-card__meta'
+        const n = s.participantCount ?? 0
+        meta.textContent = isJoined
+          ? 'Joined'
+          : `${n} ${n === 1 ? 'person' : 'people'}${s.description ? ` · ${s.description}` : ''}`
+
+        body.append(title, meta)
+
+        const actions = document.createElement('div')
+        actions.className = 'session-card__actions'
+
+        const joinBtn = document.createElement('button')
+        joinBtn.type = 'button'
+        joinBtn.className = 'session-card__join'
+        joinBtn.dataset.action = isJoined ? 'session-joined' : 'join-session'
+        joinBtn.textContent = isJoined ? 'Joined' : 'Join'
+        if (isJoined) {
+          joinBtn.disabled = true
+        } else {
+          joinBtn.addEventListener('click', async () => {
+            await session.join(s.roomId || activeRoomId(), s.id)
+            router.dismiss()
+          }, { signal: renderAbort.signal })
+        }
+
+        const delBtn = document.createElement('button')
+        delBtn.type = 'button'
+        delBtn.className = 'session-card__del'
+        delBtn.dataset.action = 'delete-session'
+        delBtn.setAttribute('aria-label', `Delete ${s.name || s.title || 'session'}`)
+        delBtn.textContent = 'Delete'
+        delBtn.addEventListener('click', async () => {
+          await session.remove(s.roomId || activeRoomId(), s.id)
         }, { signal: renderAbort.signal })
-        listEl.appendChild(btn)
+
+        actions.append(joinBtn, delBtn)
+        card.append(icon, body, actions)
+        listEl.appendChild(card)
       }
     }
 
     session.onChange(render, signal)
     router.subscribe(render, signal)
+
+    const initialRoom = activeRoomId()
+    if (initialRoom && initialRoom !== 'default') void session.list(initialRoom)
     render()
   }
 </script>

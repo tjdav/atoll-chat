@@ -1,12 +1,13 @@
 import { definePlugin } from 'coralite'
 
-/** Level 3, position 25 — persistent sessions with WebRTC media, heartbeats, and KT signal verification. */
+/** Level 3, position 25 — persistent room-scoped sessions with WebRTC media, 15s heartbeats, and KT signal verification. */
 export default definePlugin({
   name: 'session',
   server: {
     context: (_pluginContext) => (_instanceContext) => ({
       list: () => [],
       active: () => [],
+      joined: () => null,
       localStream: () => null,
       remoteStreams: () => [],
       peerStates: () => ({})
@@ -21,15 +22,72 @@ export default definePlugin({
         verifySignalEnvelope
       } = await import('../lib/realtime/webrtc-media.js')
 
-      const localSessions = new Map()
+      const HEARTBEAT_INTERVAL_MS = 15_000
+      const MAX_HEARTBEAT_FAILURES = 3
+
+      const sessionsById = new Map() // sessionId -> persistent session record
       const sessionMedia = new Map() // sessionId -> { peerManager, heartbeatTimer, clientId, mediaState, mediaError }
+      let joinedState = null // { sessionId, roomId, state, micEnabled, cameraEnabled, speakerEnabled, roster, mediaState, mediaError, consecutiveHeartbeatFailures }
       const listeners = new Set()
 
       const notify = () => {
         for (const cb of listeners) cb()
       }
 
-      const startSessionMedia = async (instanceContext, roomId, sessionId, mode, clientId, token) => {
+      const getToken = () => globalThis.localStorage?.getItem?.('atoll_session_token') ?? null
+
+      const getClientId = async (token) => {
+        if (!token || typeof globalThis.fetch !== 'function') return 'client-web'
+        try {
+          const devRes = await fetch('/api/v1/users/me/devices', {
+            headers: { authorization: `Bearer ${token}` }
+          })
+          const devBody = devRes.ok ? await devRes.json().catch(() => ({})) : {}
+          return devBody.devices?.[0]?.client_id ?? 'client-web'
+        } catch {
+          return 'client-web'
+        }
+      }
+
+      const encodeMetadata = ({ name, icon, description }) => {
+        const payload = JSON.stringify({
+          schema_version: 1,
+          name: String(name || 'The Lounge').trim(),
+          icon: icon || '🎧',
+          description: String(description || '').trim()
+        })
+        const bytes = new TextEncoder().encode(payload)
+        return btoa(String.fromCharCode(...bytes))
+          .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+      }
+
+      const decodeMetadata = (raw) => {
+        if (!raw || typeof raw !== 'string') return {}
+        try {
+          const padded = raw.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (raw.length % 4)) % 4)
+          const bin = atob(padded)
+          const bytes = new Uint8Array(bin.length)
+          for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i)
+          const parsed = JSON.parse(new TextDecoder().decode(bytes))
+          return {
+            name: parsed.name || parsed.title || undefined,
+            icon: parsed.icon || undefined,
+            description: parsed.description || ''
+          }
+        } catch {
+          return {}
+        }
+      }
+
+      const stopSessionMedia = (sessionId) => {
+        const record = sessionMedia.get(sessionId)
+        if (!record) return
+        if (record.heartbeatTimer) clearInterval(record.heartbeatTimer)
+        record.peerManager?.closeAll()
+        sessionMedia.delete(sessionId)
+      }
+
+      const startSessionMedia = async (instanceContext, roomId, sessionId, clientId, token) => {
         if (sessionMedia.has(sessionId)) return sessionMedia.get(sessionId)
 
         let turn = null
@@ -42,7 +100,7 @@ export default definePlugin({
           credential: turn.credential
         }] : []
 
-        const media = await acquireLocalMedia({ audio: true, video: mode === 'video' })
+        const media = await acquireLocalMedia({ audio: true, video: false })
         const peerManager = createPeerManager({
           iceServers,
           localStream: media.stream,
@@ -52,13 +110,26 @@ export default definePlugin({
 
         let heartbeatTimer = null
         if (token && typeof globalThis.fetch === 'function') {
-          heartbeatTimer = setInterval(() => {
-            void fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/sessions/${encodeURIComponent(sessionId)}/heartbeat`, {
-              method: 'POST',
-              headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-              body: JSON.stringify({ client_id: clientId })
-            }).catch(() => {})
-          }, 30_000)
+          heartbeatTimer = setInterval(async () => {
+            if (!joinedState || joinedState.sessionId !== sessionId || joinedState.state !== 'connected') return
+            try {
+              const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/sessions/${encodeURIComponent(sessionId)}/heartbeat`, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+                body: JSON.stringify({ client_id: clientId })
+              })
+              if (!res.ok) throw new Error(`heartbeat ${res.status}`)
+              joinedState.consecutiveHeartbeatFailures = 0
+            } catch {
+              if (!joinedState || joinedState.sessionId !== sessionId) return
+              joinedState.consecutiveHeartbeatFailures += 1
+              if (joinedState.consecutiveHeartbeatFailures >= MAX_HEARTBEAT_FAILURES) {
+                if (heartbeatTimer) clearInterval(heartbeatTimer)
+                joinedState.state = 'disconnected'
+                notify()
+              }
+            }
+          }, HEARTBEAT_INTERVAL_MS)
           heartbeatTimer?.unref?.()
         }
 
@@ -73,184 +144,336 @@ export default definePlugin({
         return record
       }
 
-      const stopSessionMedia = (sessionId) => {
-        const record = sessionMedia.get(sessionId)
-        if (!record) return
-        if (record.heartbeatTimer) clearInterval(record.heartbeatTimer)
-        record.peerManager?.closeAll()
-        sessionMedia.delete(sessionId)
+      const fetchRoster = async (roomId, sessionId, token) => {
+        if (!token || typeof globalThis.fetch !== 'function') return [{ user_id: 'self', label: 'You' }]
+        try {
+          const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/sessions/${encodeURIComponent(sessionId)}/roster`, {
+            headers: { authorization: `Bearer ${token}` }
+          })
+          if (!res.ok) return [{ user_id: 'self', label: 'You' }]
+          const body = await res.json().catch(() => ({}))
+          const list = Array.isArray(body) ? body : (body.participants ?? body.roster ?? [])
+          if (list.length === 0) return [{ user_id: 'self', label: 'You' }]
+          return list.map((p, idx) => ({
+            user_id: p.user_id ?? `p-${idx}`,
+            label: p.display_name || p.username || (idx === 0 ? 'You' : `Participant ${idx + 1}`),
+            client_ids: p.client_ids ?? []
+          }))
+        } catch {
+          return [{ user_id: 'self', label: 'You' }]
+        }
       }
 
       const getRecord = (sessionId) => {
         if (sessionId) return sessionMedia.get(sessionId) ?? null
+        if (joinedState) return sessionMedia.get(joinedState.sessionId) ?? null
         return sessionMedia.values().next().value ?? null
       }
 
-      return (instanceContext) => ({
-        onChange(callback, signal) {
-          listeners.add(callback)
-          const unsub = () => listeners.delete(callback)
-          signal?.addEventListener?.('abort', unsub, { once: true })
-          return unsub
-        },
-        active(roomId = null) {
-          const all = Array.from(localSessions.values())
-          return roomId ? all.filter((s) => s.roomId === roomId) : all
-        },
-        localStream(sessionId) {
-          return getRecord(sessionId)?.peerManager?.getLocalStream() ?? null
-        },
-        remoteStreams(sessionId) {
-          return getRecord(sessionId)?.peerManager?.getRemoteStreams() ?? []
-        },
-        peerStates(sessionId) {
-          return getRecord(sessionId)?.peerManager?.getPeerStates() ?? {}
-        },
-        async create(roomId, { title = 'Hangout', mode = 'voice', type = 'voice' } = {}) {
-          const sessionId = `sess-${crypto.randomUUID().slice(0, 8)}`
-          const token = globalThis.localStorage?.getItem?.('atoll_session_token')
-          let serverData = {}
-          let clientId = 'client-web'
+      return (instanceContext) => {
+        const api = {
+          onChange(callback, signal) {
+            listeners.add(callback)
+            const unsub = () => listeners.delete(callback)
+            signal?.addEventListener?.('abort', unsub, { once: true })
+            return unsub
+          },
 
-          if (token && typeof globalThis.fetch === 'function') {
-            try {
-              const devRes = await fetch('/api/v1/users/me/devices', {
-                headers: { authorization: `Bearer ${token}` }
-              })
-              const devBody = devRes.ok ? await devRes.json().catch(() => ({})) : {}
-              clientId = devBody.devices?.[0]?.client_id ?? 'client-web'
+          active(roomId = null) {
+            const all = Array.from(sessionsById.values())
+            return roomId ? all.filter((s) => s.roomId === roomId) : all
+          },
 
-              const metaBytes = new TextEncoder().encode(JSON.stringify({ title, mode }))
-              const metaB64Url = btoa(String.fromCharCode(...metaBytes))
-                .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-              const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/sessions`, {
-                method: 'POST',
-                headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-                body: JSON.stringify({ extension_id: 'core.hangouts', session_type: type, metadata: metaB64Url })
-              })
-              if (res.ok) serverData = await res.json().catch(() => ({}))
-            } catch {}
-          }
+          joined() {
+            if (!joinedState) return null
+            const sess = sessionsById.get(joinedState.sessionId)
+            return {
+              ...joinedState,
+              name: sess?.name ?? sess?.title ?? 'Session',
+              icon: sess?.icon ?? '🎧',
+              description: sess?.description ?? '',
+              participantCount: sess?.participantCount ?? Math.max(1, joinedState.roster.length)
+            }
+          },
 
-          const finalId = serverData.id ?? sessionId
-          const mediaRec = await startSessionMedia(instanceContext, roomId, finalId, mode, clientId, token)
+          localStream(sessionId) {
+            return getRecord(sessionId)?.peerManager?.getLocalStream() ?? null
+          },
 
-          const entry = {
-            id: finalId,
-            roomId,
-            type,
-            title: String(title || 'Hangout').trim(),
-            mode,
-            participants: ['You'],
-            mediaState: mediaRec.mediaState,
-            mediaError: mediaRec.mediaError,
-            createdAt: Date.now(),
-            ...serverData
-          }
-          localSessions.set(entry.id, entry)
-          notify()
-          return entry
-        },
-        async list(roomId) {
-          const token = globalThis.localStorage?.getItem?.('atoll_session_token')
-          if (token && typeof globalThis.fetch === 'function') {
-            try {
-              const response = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/sessions`, {
-                headers: { authorization: `Bearer ${token}` }
-              })
-              if (response.ok) {
-                const remote = await response.json()
-                const items = Array.isArray(remote) ? remote : (remote.sessions ?? [])
-                for (const s of items) {
-                  if (s?.id) localSessions.set(s.id, { roomId, ...s })
+          remoteStreams(sessionId) {
+            return getRecord(sessionId)?.peerManager?.getRemoteStreams() ?? []
+          },
+
+          peerStates(sessionId) {
+            return getRecord(sessionId)?.peerManager?.getPeerStates() ?? {}
+          },
+
+          async list(roomId) {
+            const token = getToken()
+            if (roomId && token && typeof globalThis.fetch === 'function') {
+              try {
+                const response = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/sessions`, {
+                  headers: { authorization: `Bearer ${token}` }
+                })
+                if (response.ok) {
+                  const remote = await response.json().catch(() => ({}))
+                  const items = Array.isArray(remote) ? remote : (remote.sessions ?? [])
+                  const seenIds = new Set()
+                  for (const s of items) {
+                    if (!s?.id) continue
+                    seenIds.add(s.id)
+                    const existing = sessionsById.get(s.id)
+                    const decoded = decodeMetadata(s.metadata)
+                    const name = decoded.name || existing?.name || existing?.title || 'Session'
+                    const icon = decoded.icon || existing?.icon || '🎧'
+                    const description = decoded.description ?? existing?.description ?? ''
+                    const participantCount = typeof s.participant_count === 'number'
+                      ? s.participant_count
+                      : (existing?.participantCount ?? 0)
+                    sessionsById.set(s.id, {
+                      ...(existing || {}),
+                      ...s,
+                      id: s.id,
+                      roomId,
+                      name,
+                      title: name,
+                      icon,
+                      description,
+                      participantCount
+                    })
+                  }
+                  // Prune sessions removed on the server for this room
+                  for (const [id, existing] of sessionsById.entries()) {
+                    if (existing.roomId === roomId && existing.serverBacked && !seenIds.has(id)) {
+                      sessionsById.delete(id)
+                    }
+                  }
+                  notify()
                 }
-              }
-            } catch {}
-          }
-          return Array.from(localSessions.values()).filter((s) => !roomId || s.roomId === roomId)
-        },
-        async join(roomId, sessionId) {
-          const token = globalThis.localStorage?.getItem?.('atoll_session_token')
-          let serverData = {}
-          let clientId = 'client-web'
-          if (token && typeof globalThis.fetch === 'function') {
-            try {
-              const devRes = await fetch('/api/v1/users/me/devices', {
-                headers: { authorization: `Bearer ${token}` }
-              })
-              const devBody = devRes.ok ? await devRes.json().catch(() => ({})) : {}
-              clientId = devBody.devices?.[0]?.client_id ?? 'client-web'
-              const response = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/sessions/${encodeURIComponent(sessionId)}/join`, {
-                method: 'POST',
-                headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-                body: JSON.stringify({ client_id: clientId })
-              })
-              if (response.ok) serverData = await response.json().catch(() => ({}))
-            } catch {}
-          }
-          const existing = localSessions.get(sessionId)
-          const mediaRec = await startSessionMedia(
-            instanceContext,
-            roomId,
-            sessionId,
-            existing?.mode ?? 'voice',
-            clientId,
-            token
-          )
-          if (existing) {
-            existing.mediaState = mediaRec.mediaState
-            existing.mediaError = mediaRec.mediaError
-            if (!existing.participants.includes('You')) {
-              existing.participants = [...existing.participants, 'You']
+              } catch {}
+            }
+            return Array.from(sessionsById.values()).filter((s) => !roomId || s.roomId === roomId)
+          },
+
+          async create(roomId, opts = {}) {
+            const name = String(opts.name || opts.title || 'The Lounge').trim()
+            const icon = opts.icon || '🎧'
+            const description = String(opts.description || '').trim()
+            const type = opts.type || 'voice'
+            const autoJoin = opts.autoJoin === true
+            const fallbackId = `sess-${crypto.randomUUID().slice(0, 8)}`
+            const token = getToken()
+            let serverData = {}
+            let serverBacked = false
+
+            if (token && typeof globalThis.fetch === 'function') {
+              try {
+                const metaB64Url = encodeMetadata({ name, icon, description })
+                const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/sessions`, {
+                  method: 'POST',
+                  headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+                  body: JSON.stringify({ extension_id: 'core.hangouts', session_type: type, metadata: metaB64Url })
+                })
+                if (res.ok) {
+                  serverData = await res.json().catch(() => ({}))
+                  serverBacked = true
+                }
+              } catch {}
+            }
+
+            const finalId = serverData.id ?? fallbackId
+            const entry = {
+              ...serverData,
+              id: finalId,
+              roomId,
+              type,
+              name,
+              title: name,
+              icon,
+              description,
+              participantCount: typeof serverData.participant_count === 'number' ? serverData.participant_count : 0,
+              serverBacked,
+              createdAt: Date.now()
+            }
+            sessionsById.set(entry.id, entry)
+            notify()
+
+            if (autoJoin) {
+              await api.join(roomId, entry.id)
+            }
+            return sessionsById.get(entry.id) ?? entry
+          },
+
+          async join(roomId, sessionId) {
+            if (joinedState && joinedState.sessionId !== sessionId) {
+              await api.leave(joinedState.roomId, joinedState.sessionId)
+            }
+
+            const token = getToken()
+            const clientId = await getClientId(token)
+
+            joinedState = {
+              sessionId,
+              roomId,
+              state: 'joining',
+              micEnabled: true,
+              cameraEnabled: false,
+              speakerEnabled: true,
+              roster: [],
+              mediaState: 'no-device',
+              mediaError: null,
+              consecutiveHeartbeatFailures: 0
             }
             notify()
-          }
-          return { ...(existing ?? {}), mediaState: mediaRec.mediaState, ...serverData }
-        },
-        async leave(roomId, sessionId) {
-          stopSessionMedia(sessionId)
-          const token = globalThis.localStorage?.getItem?.('atoll_session_token')
-          if (token && typeof globalThis.fetch === 'function') {
-            try {
-              const devRes = await fetch('/api/v1/users/me/devices', {
-                headers: { authorization: `Bearer ${token}` }
-              })
-              const devBody = devRes.ok ? await devRes.json().catch(() => ({})) : {}
-              const clientId = devBody.devices?.[0]?.client_id ?? 'client-web'
-              await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/sessions/${encodeURIComponent(sessionId)}/leave`, {
+
+            let serverData = {}
+            if (token && typeof globalThis.fetch === 'function') {
+              try {
+                const response = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/sessions/${encodeURIComponent(sessionId)}/join`, {
+                  method: 'POST',
+                  headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+                  body: JSON.stringify({ client_id: clientId })
+                })
+                if (response.ok) serverData = await response.json().catch(() => ({}))
+              } catch {}
+            }
+
+            const mediaRec = await startSessionMedia(instanceContext, roomId, sessionId, clientId, token)
+            const roster = await fetchRoster(roomId, sessionId, token)
+
+            joinedState = {
+              sessionId,
+              roomId,
+              state: 'connected',
+              micEnabled: true,
+              cameraEnabled: false,
+              speakerEnabled: true,
+              roster,
+              mediaState: mediaRec.mediaState,
+              mediaError: mediaRec.mediaError,
+              consecutiveHeartbeatFailures: 0
+            }
+
+            const existing = sessionsById.get(sessionId)
+            if (existing) {
+              existing.participantCount = Math.max(1, roster.length)
+              existing.mediaState = mediaRec.mediaState
+              existing.mediaError = mediaRec.mediaError
+            }
+            notify()
+            return { ...(existing ?? {}), mediaState: mediaRec.mediaState, roster, ...serverData }
+          },
+
+          async rejoin() {
+            if (!joinedState) return null
+            const { roomId, sessionId } = joinedState
+            stopSessionMedia(sessionId)
+            return api.join(roomId, sessionId)
+          },
+
+          async leave(roomId, sessionId) {
+            const targetId = sessionId ?? joinedState?.sessionId
+            const targetRoom = roomId ?? joinedState?.roomId
+            if (!targetId) return
+
+            stopSessionMedia(targetId)
+            const token = getToken()
+            if (token && targetRoom && typeof globalThis.fetch === 'function') {
+              try {
+                const clientId = await getClientId(token)
+                await fetch(`/api/v1/rooms/${encodeURIComponent(targetRoom)}/sessions/${encodeURIComponent(targetId)}/leave`, {
+                  method: 'POST',
+                  headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+                  body: JSON.stringify({ client_id: clientId })
+                })
+              } catch {}
+            }
+
+            // Spec §15.9: clear roster completely on leave; keep persistent session in room list
+            if (joinedState?.sessionId === targetId) {
+              joinedState = null
+            }
+            const existing = sessionsById.get(targetId)
+            if (existing) {
+              existing.participantCount = Math.max(0, (existing.participantCount ?? 1) - 1)
+            }
+            notify()
+          },
+
+          async remove(roomId, sessionId) {
+            if (joinedState?.sessionId === sessionId) {
+              await api.leave(roomId, sessionId)
+            }
+            const token = getToken()
+            if (token && roomId && typeof globalThis.fetch === 'function') {
+              try {
+                await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/sessions/${encodeURIComponent(sessionId)}`, {
+                  method: 'DELETE',
+                  headers: { authorization: `Bearer ${token}` }
+                })
+              } catch {}
+            }
+            sessionsById.delete(sessionId)
+            notify()
+          },
+
+          toggleMic() {
+            if (!joinedState) return false
+            joinedState.micEnabled = !joinedState.micEnabled
+            const stream = api.localStream(joinedState.sessionId)
+            if (stream && typeof stream.getAudioTracks === 'function') {
+              for (const t of stream.getAudioTracks()) t.enabled = joinedState.micEnabled
+            }
+            notify()
+            return joinedState.micEnabled
+          },
+
+          toggleCamera() {
+            if (!joinedState) return false
+            joinedState.cameraEnabled = !joinedState.cameraEnabled
+            const stream = api.localStream(joinedState.sessionId)
+            if (stream && typeof stream.getVideoTracks === 'function') {
+              for (const t of stream.getVideoTracks()) t.enabled = joinedState.cameraEnabled
+            }
+            notify()
+            return joinedState.cameraEnabled
+          },
+
+          toggleSpeaker() {
+            if (!joinedState) return false
+            joinedState.speakerEnabled = !joinedState.speakerEnabled
+            notify()
+            return joinedState.speakerEnabled
+          },
+
+          async sendSignal(roomId, sessionId, signalObj, ed25519PrivateKey) {
+            const envelope = await signSignalEnvelope(signalObj, ed25519PrivateKey)
+            const token = getToken()
+            if (typeof globalThis.fetch === 'function') {
+              await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/sessions/${encodeURIComponent(sessionId)}/signal`, {
                 method: 'POST',
-                headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-                body: JSON.stringify({ client_id: clientId })
+                headers: token
+                  ? { 'content-type': 'application/json', authorization: `Bearer ${token}` }
+                  : { 'content-type': 'application/json' },
+                body: JSON.stringify(envelope)
               })
-            } catch {}
-          }
-          localSessions.delete(sessionId)
-          notify()
-        },
-        async sendSignal(roomId, sessionId, signalObj, ed25519PrivateKey) {
-          const envelope = await signSignalEnvelope(signalObj, ed25519PrivateKey)
-          const token = globalThis.localStorage?.getItem?.('atoll_session_token')
-          if (typeof globalThis.fetch === 'function') {
-            await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/sessions/${encodeURIComponent(sessionId)}/signal`, {
-              method: 'POST',
-              headers: token
-                ? { 'content-type': 'application/json', authorization: `Bearer ${token}` }
-                : { 'content-type': 'application/json' },
-              body: JSON.stringify(envelope)
-            })
-          }
-          return envelope
-        },
-        /** Server relays signals but does not verify the envelope; clients verify against KT identity. */
-        verifySignal: async (envelope, identityPublicKey) => {
-          if (typeof envelope?.payload === 'string' && typeof envelope?.signature === 'string') {
-            return (await verifySignalEnvelope(envelope, identityPublicKey)) !== null
-          }
-          const key = await crypto.subtle.importKey('raw', identityPublicKey, { name: 'Ed25519' }, false, ['verify'])
-          return crypto.subtle.verify('Ed25519', key, envelope.signature, envelope.payload)
-        },
-        decodeVerifiedSignal: (envelope, identityPublicKey) => verifySignalEnvelope(envelope, identityPublicKey)
-      })
+            }
+            return envelope
+          },
+
+          /** Server relays signals but does not verify the envelope; clients verify against KT identity. */
+          verifySignal: async (envelope, identityPublicKey) => {
+            if (typeof envelope?.payload === 'string' && typeof envelope?.signature === 'string') {
+              return (await verifySignalEnvelope(envelope, identityPublicKey)) !== null
+            }
+            const key = await crypto.subtle.importKey('raw', identityPublicKey, { name: 'Ed25519' }, false, ['verify'])
+            return crypto.subtle.verify('Ed25519', key, envelope.signature, envelope.payload)
+          },
+
+          decodeVerifiedSignal: (envelope, identityPublicKey) => verifySignalEnvelope(envelope, identityPublicKey)
+        }
+        return api
+      }
     }
   }
 })

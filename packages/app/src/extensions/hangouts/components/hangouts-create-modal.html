@@ -1,28 +1,49 @@
 <template id="hangouts-create-modal">
-  <form class="hangout-form" ref="form">
-    <label class="hangout-form__field">
-      <span>Session title</span>
-      <input type="text" class="c-input" ref="titleInput" placeholder="Daily standup" required />
+  <form class="session-modal" ref="form">
+    <h1 class="session-modal__title">New session</h1>
+    <label class="session-modal__field">
+      <span>Name</span>
+      <input type="text" class="c-input" ref="nameInput" name="name" placeholder="The Lounge" required />
     </label>
-    <label class="hangout-form__field">
-      <span>Mode</span>
-      <select class="c-input" ref="modeSelect">
-        <option value="voice">Voice</option>
-        <option value="video">Video</option>
-      </select>
-    </label>
-    <div class="hangout-form__actions">
-      <button type="button" class="c-btn c-btn--secondary" ref="cancelBtn">Cancel</button>
-      <button type="submit" class="c-btn c-btn--primary">Start hangout</button>
+    <div class="session-modal__field">
+      <span>Icon</span>
+      <div class="session-modal__icons" ref="iconPicker" role="radiogroup" aria-label="Choose session icon">
+        <button type="button" class="session-modal__icon-btn" data-icon="🎧" data-selected="true">🎧</button>
+        <button type="button" class="session-modal__icon-btn" data-icon="🌴" data-selected="false">🌴</button>
+        <button type="button" class="session-modal__icon-btn" data-icon="🎮" data-selected="false">🎮</button>
+        <button type="button" class="session-modal__icon-btn" data-icon="🎨" data-selected="false">🎨</button>
+        <button type="button" class="session-modal__icon-btn" data-icon="☕" data-selected="false">☕</button>
+        <button type="button" class="session-modal__icon-btn" data-icon="🎵" data-selected="false">🎵</button>
+      </div>
     </div>
+    <label class="session-modal__field">
+      <span>Description (optional)</span>
+      <input type="text" class="c-input" ref="descInput" name="description" placeholder="What's this session for?" />
+    </label>
+    <div class="session-modal__actions">
+      <button type="submit" class="c-btn c-btn--primary" ref="submitBtn">Create</button>
+      <button type="button" class="c-btn c-btn--secondary" ref="cancelBtn">Cancel</button>
+    </div>
+    <details class="session-disclosure" ref="disclosureEl">
+      <summary class="session-disclosure__summary">How this works</summary>
+      <p class="session-disclosure__body">Session signaling is encrypted so the server cannot read it. It is not confidential from other participants — anyone in this session can decrypt any signal. If you would not share something with everyone in this session, do not send it through session signaling.</p>
+    </details>
   </form>
 </template>
 
 <style>
   :host { display: block; }
-  .hangout-form { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
-  .hangout-form__field { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; font-weight: 600; }
-  .hangout-form__actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-2); }
+  .session-modal { padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); }
+  .session-modal__title { margin: 0; font-size: 24px; font-weight: 700; color: var(--color-text-primary); }
+  .session-modal__field { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; font-weight: 600; color: var(--color-text-primary); }
+  .session-modal__icons { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+  .session-modal__icon-btn { width: 40px; height: 40px; border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-0); font-size: 18px; cursor: pointer; display: grid; place-items: center; }
+  .session-modal__icon-btn[data-selected="true"] { border-color: var(--color-accent-500); background: var(--color-accent-tint); }
+  .session-modal__actions { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); }
+  .session-modal__actions button { width: 100%; }
+  .session-disclosure { font-size: 13px; color: var(--color-text-muted); border-top: 1px solid var(--color-divider); padding-top: var(--space-3); }
+  .session-disclosure__summary { cursor: pointer; font-weight: 600; color: var(--color-text-primary); }
+  .session-disclosure__body { margin: var(--space-2) 0 0; line-height: 1.45; }
 </style>
 
 <script type="module">
@@ -32,9 +53,21 @@
 
   export function client({ refs, session, router, signal }) {
     const form = refs('form')
-    const titleInput = refs('titleInput')
-    const modeSelect = refs('modeSelect')
+    const nameInput = refs('nameInput')
+    const descInput = refs('descInput')
+    const iconPicker = refs('iconPicker')
     const cancelBtn = refs('cancelBtn')
+
+    let selectedIcon = '🎧'
+
+    iconPicker.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-icon]')
+      if (!btn) return
+      selectedIcon = btn.dataset.icon
+      for (const el of iconPicker.querySelectorAll('button[data-icon]')) {
+        el.dataset.selected = String(el === btn)
+      }
+    }, { signal })
 
     cancelBtn.addEventListener('click', () => {
       router.dismiss()
@@ -42,12 +75,18 @@
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault()
-      const roomId = router.getRoute().id || 'general'
-      const title = titleInput.value.trim() || 'Hangout'
-      const mode = modeSelect.value === 'video' ? 'video' : 'voice'
-      const created = await session.create(roomId, { title, mode, type: 'voice' })
+      const route = router.getRoute()
+      const roomId = route.params?.roomId || route.id || 'default'
+      const name = nameInput.value.trim() || 'The Lounge'
+      const description = descInput.value.trim()
+      await session.create(roomId, {
+        name,
+        icon: selectedIcon,
+        description,
+        type: 'voice',
+        autoJoin: true
+      })
       router.dismiss()
-      router.navigate({ rail: 'core.hangouts', list: 'hangouts', detail: 'hangout', id: created.id })
     }, { signal })
   }
 </script>

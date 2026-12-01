@@ -8,6 +8,7 @@
         <button type="button" class="chat-thread__btn" ref="settingsBtn" data-action="room-settings" aria-label="Room settings">⚙</button>
       </div>
     </header>
+    <slot-host name="chat.roomBanner"></slot-host>
     <div class="chat-thread__messages" ref="messagesEl"></div>
   </section>
 </template>
@@ -18,6 +19,7 @@
   .chat-thread__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--header-height); padding: 0 var(--space-4); background: var(--color-surface-0); border-bottom: 1px solid var(--color-divider); }
   .chat-thread__title { margin: 0; font-size: var(--font-size-base); font-weight: 600; }
   .chat-thread__actions { display: flex; align-items: center; gap: var(--space-2); }
+  .chat-thread__actions slot-host { display: inline-flex; align-items: center; gap: var(--space-1); }
   .chat-thread__btn { padding: var(--space-1) var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-0); color: var(--color-text-primary); font: inherit; font-size: var(--font-size-xs); cursor: pointer; }
   .chat-thread__messages { flex: 1; overflow-y: auto; padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
   .chat-thread__date { position: sticky; top: 0; z-index: 1; align-self: center; padding: 2px var(--space-3); border-radius: var(--radius-pill); background: var(--color-surface-2); font-size: var(--font-size-xs); color: var(--color-text-muted); }
