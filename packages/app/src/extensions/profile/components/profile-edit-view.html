@@ -1,0 +1,53 @@
+<template id="profile-edit-view">
+  <form class="profile-form" ref="formEl" data-testid="profile-edit-view">
+    <label class="profile-form__field">
+      <span>Display name</span>
+      <input class="c-input" ref="nameInput" type="text" placeholder="Your display name" required>
+    </label>
+    <div class="profile-form__actions">
+      <button type="button" class="c-btn c-btn--secondary" ref="cancelBtn">Cancel</button>
+      <button type="submit" class="c-btn c-btn--primary" ref="saveBtn">Save profile</button>
+    </div>
+  </form>
+</template>
+
+<style>
+  .profile-form { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-4); }
+  .profile-form__field { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; font-weight: 600; }
+  .profile-form__actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+</style>
+
+<script type="module">
+  export function server() {
+    return {}
+  }
+
+  export function client({ refs, storeActions, router, signal }) {
+    const formEl = refs('formEl')
+    const nameInput = refs('nameInput')
+    const cancelBtn = refs('cancelBtn')
+
+    const current = storeActions?.get?.('user') ?? {}
+    nameInput.value = current.displayName ?? ''
+
+    cancelBtn.addEventListener('click', () => router.dismiss(), { signal })
+
+    formEl.addEventListener('submit', async (e) => {
+      e.preventDefault()
+      const displayName = nameInput.value.trim()
+      if (!displayName) return
+      const next = { ...(storeActions?.get?.('user') ?? {}), displayName }
+      storeActions?.set?.('user', next)
+
+      const token = globalThis.localStorage?.getItem?.('atoll_session_token')
+      if (token) {
+        await fetch('/api/v1/users/me', {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+          body: JSON.stringify({ display_name: displayName })
+        }).catch(() => {})
+      }
+      router.dismiss()
+    }, { signal })
+  }
+</script>

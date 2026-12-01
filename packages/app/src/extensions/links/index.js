@@ -29,6 +29,14 @@ export default defineExtension({
     back: 'auto',
     scope: { roomId: 'string' }
   },
+  settings: [
+    {
+      key: 'showPreviews',
+      type: 'boolean',
+      label: 'Show link previews',
+      default: true
+    }
+  ],
   listens: [
     {
       event: 'chat:room-selected',

@@ -15,6 +15,10 @@ const extensionComponents = [
   resolve(__dirname, 'src/extensions/chat/components/chat-thread-view.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-composer-bar.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-room-create.html'),
+  resolve(__dirname, 'src/extensions/settings/components/settings-nav-list.html'),
+  resolve(__dirname, 'src/extensions/settings/components/settings-detail-view.html'),
+  resolve(__dirname, 'src/extensions/settings/components/instance-select-modal.html'),
+  resolve(__dirname, 'src/extensions/profile/components/profile-edit-view.html'),
   resolve(__dirname, 'src/extensions/admin/components/admin-list.html'),
   resolve(__dirname, 'src/extensions/admin/components/admin-detail.html')
 ]

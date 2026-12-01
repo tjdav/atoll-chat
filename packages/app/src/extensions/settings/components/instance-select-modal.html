@@ -1,0 +1,58 @@
+<template id="instance-select-modal">
+  <form class="instance-form" ref="formEl" data-testid="instance-select-modal">
+    <p class="instance-form__warn">Switching instances signs you out of the current server and switches to a separate local database.</p>
+    <label class="instance-form__field">
+      <span>Server domain or URL</span>
+      <input class="c-input" ref="urlInput" type="text" placeholder="chat.example.com" required>
+    </label>
+    <p class="instance-form__error" hidden="{{ hideError }}">{{ errorText }}</p>
+    <div class="instance-form__actions">
+      <button type="button" class="c-btn c-btn--secondary" ref="cancelBtn">Cancel</button>
+      <button type="submit" class="c-btn c-btn--primary" ref="submitBtn">Switch instance</button>
+    </div>
+  </form>
+</template>
+
+<style>
+  .instance-form { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+  .instance-form__warn { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-2); font-size: 13px; color: var(--color-text-muted); }
+  .instance-form__field { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; font-weight: 600; }
+  .instance-form__error { margin: 0; color: var(--color-danger); font-size: 13px; }
+  .instance-form__actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+</style>
+
+<script type="module">
+  export function server() {
+    return { errMsg: '' }
+  }
+
+  export const getters = {
+    hideError: ({ state }) => !state.errMsg,
+    errorText: ({ state }) => state.errMsg
+  }
+
+  export async function client({ state, refs, router, auth, capabilities, signal }) {
+    const { getActiveInstance, setActiveInstance, validateInstance } = await import('../../../lib/instance.js')
+    const formEl = refs('formEl')
+    const urlInput = refs('urlInput')
+    const cancelBtn = refs('cancelBtn')
+
+    urlInput.value = getActiveInstance()
+    cancelBtn.addEventListener('click', () => router.dismiss(), { signal })
+
+    formEl.addEventListener('submit', async (e) => {
+      e.preventDefault()
+      state.errMsg = ''
+      try {
+        const { origin } = await validateInstance(urlInput.value)
+        setActiveInstance(origin)
+        auth?.setSession?.(null)
+        globalThis.localStorage?.removeItem?.('atoll_session_token')
+        await capabilities?.refresh?.(origin).catch(() => {})
+        router.dismiss()
+      } catch (err) {
+        state.errMsg = err?.message ?? 'Could not connect to instance'
+      }
+    }, { signal })
+  }
+</script>

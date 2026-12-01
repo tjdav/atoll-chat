@@ -17,12 +17,12 @@ export default defineExtension({
   list: {
     route: 'settings',
     title: 'Settings',
-    component: 'settings-shell'
+    component: 'settings-nav-list'
   },
   detail: {
     route: 'settings-section',
     title: 'Settings',
-    component: 'settings-outlet',
+    component: 'settings-detail-view',
     slots: {
       'extensions.rows': { multiple: true }
     },
@@ -31,6 +31,7 @@ export default defineExtension({
     back: 'auto'
   },
   overlays: [
+    { route: 'settings-instance', title: 'Server / Instance', component: 'instance-select-modal' },
     { route: 'settings-devices', title: 'Devices', component: 'modal-devices-list' },
     { route: 'settings-blocked', title: 'Blocked users', component: 'modal-blocked-users' },
     { route: 'settings-password', title: 'Change password', component: 'modal-password-change' },
