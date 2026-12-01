@@ -1,29 +1,38 @@
 import { definePlugin } from 'coralite'
 
-/** Level 2, position 18 — websocket client with trigger/on/subscribe/reconnect. */
+/** Level 2, position 18 — Sockudo WebSocket client with /ws/auth, trigger/on/subscribe, and backoff reconnect. */
 export default definePlugin({
   name: 'socket',
   server: {
-    context: (pluginContext) => (instanceContext) => ({ connected: () => false })
+    context: (_pluginContext) => (_instanceContext) => ({ connected: () => false })
   },
   client: {
-    context: (pluginContext) => {
-      const handlers = new Map()
-      let connected = false
+    context: async (_pluginContext) => {
+      const { createSockudoClient } = await import('../lib/realtime/sockudo-client.js')
+      const client = createSockudoClient()
+
       return (instanceContext) => ({
-        connected: () => connected,
-        on: (event, callback, signal) => {
-          if (!handlers.has(event)) handlers.set(event, new Set())
-          handlers.get(event).add(callback)
-          signal?.addEventListener('abort', () => handlers.get(event)?.delete(callback), { once: true })
+        connected: () => client.connected(),
+        socketId: () => client.socketId(),
+        connect: async () => {
+          const caps = await instanceContext?.capabilities?.get?.()
+          const wsCaps = caps?.websocket
+          if (!wsCaps?.url) return
+          client.connect({
+            url: wsCaps.url,
+            appKey: wsCaps.app_key,
+            authEndpoint: wsCaps.auth_endpoint ?? '/ws/auth',
+            getToken: async () =>
+              (await instanceContext?.secureStorage?.get?.('session_token')) ??
+              globalThis.localStorage?.getItem?.('atoll_session_token') ?? null
+          })
         },
-        trigger: (event, payload) => {
-          const name = event.startsWith('client-') ? event : `client-${event}`
-          for (const callback of handlers.get(name) ?? []) callback(payload)
-        },
-        subscribeChannel: (channel) => ({ channel }),
-        unsubscribeChannel: (channel) => channel,
-        reconnect: () => { connected = true }
+        disconnect: () => client.disconnect(),
+        on: (event, callback, signal) => client.on(event, callback, signal),
+        trigger: (event, payload, channel) => client.trigger(event, payload, channel),
+        subscribeChannel: (channel) => client.subscribeChannel(channel),
+        unsubscribeChannel: (channel) => client.unsubscribeChannel(channel),
+        reconnect: () => client.reconnect()
       })
     }
   }

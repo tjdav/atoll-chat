@@ -14,8 +14,8 @@ test('preferences reject underscore-prefixed keys', () => {
   assert.equal(api.get('app:theme'), 'auto')
 })
 
-test('socket trigger applies the client- prefix', () => {
-  const api = socketPlugin.client.context({})({})
+test('socket trigger applies the client- prefix', async () => {
+  const api = (await socketPlugin.client.context({}))({})
   const seen = []
   api.on('client-typing', (payload) => seen.push(payload))
   api.trigger('typing', { active: true })

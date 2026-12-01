@@ -18,7 +18,7 @@ function stubFetch(responses) {
 }
 
 test('MLS two-phase commit merges on 2xx', async () => {
-  const api = cryptoPlugin.client.context({})({})
+  const api = (await cryptoPlugin.client.context({}))({})
   const { calls, restore } = stubFetch([ok({ epoch: 1 }), ok()])
   try {
     const result = await api.commitPendingProposals('room-1', ['proposal-1'])
@@ -33,7 +33,7 @@ test('MLS two-phase commit merges on 2xx', async () => {
 })
 
 test('MLS commit on 409 clears, processes winner, and retries', async () => {
-  const api = cryptoPlugin.client.context({})({})
+  const api = (await cryptoPlugin.client.context({}))({})
   const conflict = { ok: false, status: 409, json: async () => ({ winner: 'remote-commit' }) }
   const { calls, restore } = stubFetch([conflict, ok(), ok({ epoch: 2 }), ok()])
   const winners = []
