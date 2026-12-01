@@ -1,0 +1,113 @@
+<template id="documents-list-view">
+  <section class="docs-list-view">
+    <header class="docs-list-view__header">
+      <h1>Documents</h1>
+      <label class="c-btn c-btn--primary docs-list-view__upload">
+        <span>+ Add</span>
+        <input type="file" ref="fileInput" hidden />
+      </label>
+    </header>
+    <div class="docs-list-view__search">
+      <input type="search" class="c-input" ref="searchInput" placeholder="Filter documents..." aria-label="Filter documents" />
+    </div>
+    <nav class="docs-list-view__items" ref="listEl" aria-label="Documents list"></nav>
+  </section>
+</template>
+
+<style>
+  :host { display: block; height: 100%; }
+  .docs-list-view { display: flex; flex-direction: column; height: 100%; background: var(--color-surface-0); }
+  .docs-list-view__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-divider); }
+  .docs-list-view__header h1 { margin: 0; font-size: 18px; }
+  .docs-list-view__upload { cursor: pointer; font-size: 12px; padding: var(--space-1) var(--space-2); }
+  .docs-list-view__search { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--color-divider); }
+  .docs-list-view__items { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
+  .doc-row { width: 100%; display: flex; flex-direction: column; gap: 2px; padding: var(--space-3) var(--space-4); border: 0; border-bottom: 1px solid var(--color-divider); background: transparent; color: var(--color-text-primary); font: inherit; text-align: left; cursor: pointer; }
+  .doc-row[data-active="true"] { background: var(--color-primary-soft); color: var(--color-primary); font-weight: 600; }
+  .doc-row__meta { font-size: 12px; color: var(--color-text-muted); }
+  .docs-list-view__empty { margin: var(--space-4); font-size: 13px; color: var(--color-text-muted); }
+</style>
+
+<script type="module">
+  export function server() {
+    return {}
+  }
+
+  export async function client({ refs, auth, storage, router, signal }) {
+    const { indexRoomAttachments, formatBytes } = await import('../../../lib/curation.js')
+    const listEl = refs('listEl')
+    const fileInput = refs('fileInput')
+    const searchInput = refs('searchInput')
+
+    const getDb = () => storage.open(auth.session()?.user_id ?? '__anon__')
+
+    let renderAbort = new AbortController()
+    signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
+
+    const render = async () => {
+      renderAbort.abort()
+      renderAbort = new AbortController()
+
+      const db = getDb()
+      const route = router.getRoute()
+      const q = searchInput.value.trim().toLowerCase()
+      const { documents } = await indexRoomAttachments(db)
+      const filtered = q ? documents.filter((d) => (d.name || '').toLowerCase().includes(q)) : documents
+
+      listEl.replaceChildren()
+      if (filtered.length === 0) {
+        const empty = document.createElement('p')
+        empty.className = 'docs-list-view__empty'
+        empty.textContent = q ? 'No matching documents.' : 'No shared documents yet.'
+        listEl.appendChild(empty)
+        return
+      }
+
+      for (const doc of filtered) {
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        btn.className = 'doc-row'
+        btn.dataset.docId = doc.id
+        btn.dataset.active = String(route.id === doc.id)
+
+        const title = document.createElement('span')
+        title.textContent = doc.name || doc.id
+        const meta = document.createElement('span')
+        meta.className = 'doc-row__meta'
+        meta.textContent = `${doc.mimeType || 'file'} • ${formatBytes(doc.size)}`
+
+        btn.append(title, meta)
+        btn.addEventListener('click', () => {
+          router.navigate({ rail: 'core.documents', list: 'documents', detail: 'document', id: doc.id })
+        }, { signal: renderAbort.signal })
+        listEl.appendChild(btn)
+      }
+    }
+
+    searchInput.addEventListener('input', () => { render() }, { signal })
+
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files?.[0]
+      if (!file) return
+      const db = getDb()
+      const id = `doc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+      const bytes = new Uint8Array(await file.arrayBuffer())
+      await db.blobs.put(id, bytes)
+      await db.put('attachments', id, {
+        id,
+        name: file.name,
+        mimeType: file.type || 'application/octet-stream',
+        size: file.size,
+        roomId: router.getRoute().params?.roomId ?? 'general',
+        sender: 'You',
+        createdAt: Date.now()
+      })
+      fileInput.value = ''
+      router.navigate({ rail: 'core.documents', list: 'documents', detail: 'document', id })
+      await render()
+    }, { signal })
+
+    router.subscribe(() => { render() }, signal)
+    await render()
+  }
+</script>

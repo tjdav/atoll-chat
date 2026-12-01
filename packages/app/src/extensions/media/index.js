@@ -17,13 +17,13 @@ export default defineExtension({
   list: {
     route: 'media',
     title: 'Media',
-    component: 'curation-media-grid',
+    component: 'media-grid-view',
     scope: { roomId: 'string' }
   },
   detail: {
     route: 'media-viewer',
     title: 'Media viewer',
-    component: 'curation-media-viewer',
+    component: 'media-viewer-panel',
     surfaces: ['panel', 'overlay'],
     defaultSurface: 'panel',
     back: 'auto',
