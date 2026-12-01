@@ -26,6 +26,13 @@
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Consolas, monospace;
 
+  --font-size-xs: 12px;
+  --font-size-sm: 14px;
+  --font-size-base: 16px;
+  --font-size-lg: 18px;
+  --font-size-xl: 20px;
+  --font-size-2xl: 24px;
+
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -35,6 +42,7 @@
   --space-12: 48px;
   --space-16: 64px;
 
+  --radius-sm: 4px;
   --radius-control: 8px;
   --radius-panel: 12px;
   --radius-modal: 16px;
@@ -45,6 +53,27 @@
   --shadow-panel: 0 2px 8px rgba(0, 0, 0, 0.04);
   --shadow-float: 0 4px 12px rgba(0, 0, 0, 0.08);
   --shadow-modal: 0 12px 48px rgba(0, 0, 0, 0.2);
+
+  --motion-duration-fast: 120ms;
+  --motion-duration-normal: 200ms;
+  --motion-duration-slow: 320ms;
+  --motion-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --motion-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+
+  --z-tooltip: 100;
+  --z-dropdown: 200;
+  --z-popover: 300;
+  --z-contextmenu: 400;
+  --z-drawer: 500;
+  --z-sheet: 600;
+  --z-modal: 700;
+  --z-toast: 800;
+
+  --rail-width: 64px;
+  --list-panel-width-min: 320px;
+  --list-panel-width-max: 400px;
+  --header-height: 56px;
+  --bottom-nav-height: 56px;
 }
 
 [data-theme="dark"] {
@@ -65,4 +94,7 @@
   --color-divider: #2A2A2A;
 
   --color-danger: #FF6B6B;
+  --color-success: #66BB6A;
+  --color-warning: #FFB74D;
+  --color-info: #64B5F6;
 }

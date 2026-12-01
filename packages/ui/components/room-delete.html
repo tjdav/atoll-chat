@@ -3,11 +3,11 @@
     <section class="room-modal" role="dialog" aria-label="Delete room">
       <h1>Delete room</h1>
       <p class="delete-warning">This will delete the room for everyone. This cannot be undone.</p>
-      <input class="c-input" placeholder="Type Design Team to confirm" data-testid="confirm-input">
+      <input class="c-input" placeholder="Type Design Team to confirm" value="{{ confirmValue }}" data-testid="confirm-input">
       <p class="delete-hint" hidden="{{ hideHint }}">{{ hintLabel }}</p>
       <footer>
-        <button class="c-btn c-btn--secondary" data-testid="cancel">Cancel</button>
         <button class="c-btn c-btn--danger" disabled="{{ deleteDisabled }}" data-testid="delete">Delete</button>
+        <button class="c-btn c-btn--secondary" data-testid="cancel">Cancel</button>
       </footer>
     </section>
   </div>
@@ -25,6 +25,7 @@
   export default defineComponent({
     server: () => ({ variant: 'idle' }),
     getters: {
+      confirmValue: ({ state }) => state.variant === 'confirm-enabled' ? 'Design Team' : '',
       deleteDisabled: ({ state }) => state.variant !== 'confirm-enabled',
       hideHint: ({ state }) => state.variant !== 'confirm-enabled',
       hintLabel: ({ state }) => state.variant === 'confirm-enabled' ? 'Ready to delete.' : ''

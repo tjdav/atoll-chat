@@ -9,11 +9,12 @@
       <ui-text-field label="New password" name="newPassword" type="password" placeholder="Password"></ui-text-field>
       <ui-text-field label="Confirm new password" name="confirmPassword" type="password" placeholder="Password"></ui-text-field>
 
-      <p class="auth-form__message auth-form__message--error" hidden="{{ hideError }}">Invalid username or recovery code</p>
-      <p class="auth-form__message auth-form__message--error" hidden="{{ hideMismatch }}">Passwords do not match</p>
-      <p class="auth-form__message auth-form__message--rate" hidden="{{ hideRateLimit }}">Too many attempts. Try again in 2 minutes.</p>
+      <p class="auth-form__message auth-form__message--error" role="alert" hidden="{{ hideError }}">Invalid username or recovery code</p>
+      <p class="auth-form__message auth-form__message--error" role="alert" hidden="{{ hideMismatch }}">Passwords do not match</p>
+      <p class="auth-form__message auth-form__message--rate" role="alert" hidden="{{ hideRateLimit }}">Too many attempts. Try again in 2 minutes.</p>
+      <p class="auth-form__message auth-form__message--error" role="alert" hidden="{{ hideNetworkError }}">Could not reach the server. Check your connection.</p>
 
-      <button class="c-btn c-btn--primary auth-submit" disabled="{{ submitDisabled }}" data-testid="recover">Recover account</button>
+      <button class="c-btn c-btn--primary auth-submit" disabled="{{ submitDisabled }}" data-testid="recover">{{ submitLabel }}</button>
       <p class="recovery-warning">Recovering your account will log you out of all other devices.</p>
       <p class="auth-card__links"><a href="{{ loginHref }}">Remembered your password? Sign in</a></p>
     </div>
@@ -41,6 +42,8 @@
       hideError: ({ state }) => state.variant !== 'error',
       hideMismatch: ({ state }) => state.variant !== 'password-mismatch',
       hideRateLimit: ({ state }) => state.variant !== 'rate-limited',
+      hideNetworkError: ({ state }) => state.variant !== 'network-error',
+      submitLabel: ({ state }) => state.variant === 'validating' ? 'Recovering…' : 'Recover account',
       submitDisabled: ({ state }) => state.variant === 'validating' || state.variant === 'rate-limited'
     },
     client: ({ state, signal }) => {

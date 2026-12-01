@@ -35,7 +35,7 @@
 
 <style>
   .settings-stage { height: 100%; background: var(--color-surface-1); display: flex; justify-content: flex-end; }
-  .settings-drawer { width: min(480px, 100%); height: 100%; padding: var(--space-6); background: var(--color-surface-0); box-shadow: var(--shadow-panel); overflow: hidden; }
+  .settings-drawer { width: min(480px, 100%); height: 100%; padding: var(--space-6); background: var(--color-surface-0); box-shadow: var(--shadow-panel); overflow-y: auto; }
   .settings-drawer.drawer--tablet { width: min(420px, 100%); box-shadow: var(--shadow-modal); }
   .settings-drawer header { display: flex; align-items: center; gap: var(--space-3); padding-bottom: var(--space-4); border-bottom: 1px solid var(--color-divider); }
   .settings-drawer header span:last-child { display: flex; flex-direction: column; }
@@ -68,7 +68,7 @@
       })[state.variant] ?? 'Profile',
       sectionBody: ({ state }) => ({
         profile: 'Room avatar and name. Only the owner can edit these.',
-        customize: 'Per-user theme and nicknames.',
+        customize: 'Per-user nicknames.',
         members: 'View all members, add members, invite via link.',
         notifications: 'Mute duration, sound, vibration.',
         privacy: 'Read receipts and typing indicators.',

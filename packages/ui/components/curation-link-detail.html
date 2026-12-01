@@ -2,18 +2,26 @@
   <div class="link-detail">
     <div class="link-detail__hero" hidden="{{ hideOg }}"><span>OG IMAGE</span></div>
     <div class="link-detail__hero link-detail__hero--placeholder" hidden="{{ hidePlaceholder }}"><span>C</span></div>
+    <div class="link-detail__source"><span class="link-detail__favicon">C</span><span>coralite.dev</span></div>
     <h1>Coralite — Isomorphic Web Components</h1>
     <p class="link-detail__description">A server-side-rendered Web Component framework with deterministic hydration and static analysis.</p>
-    <button class="c-btn c-btn--primary" data-testid="open">Open in browser</button>
+    <div class="link-detail__actions">
+      <button class="c-btn c-btn--primary" data-testid="open">Open in browser</button>
+      <button class="c-btn c-btn--secondary" data-testid="copy">Copy</button>
+      <button class="c-btn c-btn--secondary" data-testid="share">Share</button>
+    </div>
     <div class="link-detail__info">{{ infoLabel }}</div>
     <div class="link-detail__context"><strong>In chat</strong><p>“This is the framework we should use”</p><button class="c-btn c-btn--secondary" data-testid="view-chat">View in chat</button></div>
   </div>
 </template>
 
 <style>
-  .link-detail { height: 100dvh; padding: var(--space-6); max-width: 760px; margin: 0 auto; overflow: hidden; background: var(--color-surface-0); }
-  .link-detail__hero { height: 240px; display: grid; place-items: center; border-radius: var(--radius-panel); background: linear-gradient(135deg, #2FB6AA, #297370); color: #fff; font-weight: 700; }
+  .link-detail { height: 100dvh; padding: var(--space-6); max-width: 760px; margin: 0 auto; overflow-y: auto; background: var(--color-surface-0); }
+  .link-detail__hero { height: 240px; display: grid; place-items: center; border-radius: var(--radius-panel); background: linear-gradient(135deg, var(--color-accent-500), var(--color-accent-700)); color: var(--color-text-inverse); font-weight: 700; }
   .link-detail__hero--placeholder { background: var(--color-surface-2); color: var(--color-text-muted); font-size: 64px; }
+  .link-detail__source { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-4); font-size: var(--font-size-sm); color: var(--color-text-muted); }
+  .link-detail__favicon { width: 20px; height: 20px; display: grid; place-items: center; border-radius: var(--radius-sm); background: var(--color-surface-2); font-size: 11px; font-weight: 700; color: var(--color-text-primary); }
+  .link-detail__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
   .link-detail h1 { margin: var(--space-6) 0 var(--space-2); font-size: 28px; }
   .link-detail__description { margin: 0 0 var(--space-6); color: var(--color-text-muted); }
   .link-detail__info { margin: var(--space-6) 0; padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-1); font-size: 13px; color: var(--color-text-muted); }

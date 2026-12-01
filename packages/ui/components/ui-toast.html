@@ -1,6 +1,6 @@
 <template id="ui-toast">
   <div class="toast-stage">
-    <div class="ui-toast {{ toastClass }}" data-testid="toast"><span>{{ toastIcon }}</span><span>{{ toastMessage }}</span><button>✕</button></div>
+    <div class="ui-toast {{ toastClass }}" role="status" aria-live="polite" data-testid="toast"><span>{{ toastIcon }}</span><span>{{ toastMessage }}</span><button aria-label="Dismiss">✕</button></div>
   </div>
 </template>
 

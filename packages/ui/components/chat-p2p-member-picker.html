@@ -2,9 +2,9 @@
   <div class="p2p-scrim">
     <section class="p2p-modal" role="dialog" aria-label="Send file to specific members">
       <h1>Send file to specific members</h1>
-      <p class="p2p-modal__subtitle">This file is larger than this room's upload limit (128 MB). Send directly to online members.</p>
+      <p class="p2p-modal__subtitle">This file is larger than this room's upload limit (128 MiB). Send directly to online members.</p>
 
-      <div class="p2p-modal__file"><span>📄</span><span><strong>video.mp4</strong><br><small>145 MB</small></span></div>
+      <div class="p2p-modal__file"><span>📄</span><span><strong>video.mp4</strong><br><small>145 MiB</small></span></div>
 
       <ul class="p2p-modal__members">
         <li><label><input type="checkbox" checked> <span class="p2p-modal__online"></span> Alice <small>online</small></label></li>
@@ -12,11 +12,11 @@
         <li><label><input type="checkbox" checked> <span class="p2p-modal__online"></span> Carol <small>online</small></label></li>
       </ul>
 
-      <p class="p2p-modal__note" hidden="{{ hideOfflineNote }}">{{ offlineCount }} members are offline and cannot receive this file.</p>
+      <p class="p2p-modal__note" hidden="{{ hideOfflineNote }}">{{ offlineCount }} member is offline and cannot receive this file.</p>
 
       <footer>
-        <button class="c-btn c-btn--secondary" data-testid="cancel">Cancel</button>
         <button class="c-btn c-btn--primary" data-testid="send">Send</button>
+        <button class="c-btn c-btn--secondary" data-testid="cancel">Cancel</button>
       </footer>
     </section>
   </div>
@@ -44,7 +44,7 @@
     server: () => ({ variant: 'idle' }),
     getters: {
       hideOfflineNote: ({ state }) => state.variant !== 'offline-members',
-      offlineCount: ({ state }) => '2'
+      offlineCount: ({ state }) => '1'
     },
     client: ({ state, signal }) => {
       const applyVariant = () => { state.variant = location.hash.slice(1) || 'idle' }

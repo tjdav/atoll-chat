@@ -3,9 +3,9 @@
     <div class="reactions-anchor">
       <div class="reactions-bubble">Hi Bob!</div>
       <div class="reactions-picker" role="group" aria-label="{{ pickerLabel }}">
-        <button data-testid="thumbs-up">👍</button><button>👎</button><button>😄</button>
-        <button>🎉</button><button>😮</button><button>❤️</button>
-        <button>🙏</button><button>👀</button><button>✅</button>
+        <button data-testid="thumbs-up" aria-label="Thumbs up">👍</button><button aria-label="Thumbs down">👎</button><button aria-label="Smile">😄</button>
+        <button aria-label="Celebrate">🎉</button><button aria-label="Surprised">😮</button><button aria-label="Heart">❤️</button>
+        <button aria-label="Thanks">🙏</button><button aria-label="Eyes">👀</button><button aria-label="More emoji" data-testid="more-emoji">＋</button>
       </div>
     </div>
   </div>
@@ -15,8 +15,8 @@
   .reactions-stage { position: relative; height: 100%; min-height: 260px; padding: var(--space-8); display: grid; place-items: center; background: var(--color-surface-1); }
   .reactions-anchor { position: relative; display: inline-block; }
   .reactions-bubble { padding: var(--space-3); border-radius: var(--radius-bubble); background: var(--color-accent-500); color: var(--color-text-inverse); }
-  .reactions-picker { position: absolute; bottom: calc(100% + 8px); left: 0; display: grid; grid-template-columns: repeat(3, 40px); gap: 2px; padding: var(--space-2); border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-float); z-index: 1; }
-  .reactions-picker button { width: 40px; height: 40px; border: 0; border-radius: var(--radius-control); background: transparent; font-size: 20px; cursor: pointer; }
+  .reactions-picker { position: absolute; bottom: calc(100% + 8px); left: 0; display: grid; grid-template-columns: repeat(3, 44px); gap: 2px; padding: var(--space-2); border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-float); z-index: var(--z-popover); }
+  .reactions-picker button { width: 44px; height: 44px; border: 0; border-radius: var(--radius-control); background: transparent; font-size: 20px; cursor: pointer; }
   .reactions-picker button:hover { background: var(--color-surface-2); }
 </style>
 

@@ -3,10 +3,10 @@
     <div class="hover-anchor">
       <div class="hover-bubble">Hi Bob!</div>
       <div class="hover-bar" role="toolbar" aria-label="{{ barLabel }}">
-        <button data-testid="react">☺</button>
-        <button data-testid="reply">↩</button>
-        <button data-testid="edit">✎</button>
-        <button data-testid="more">⋯</button>
+        <button aria-label="React" data-testid="react">☺</button>
+        <button aria-label="Reply" data-testid="reply">↩</button>
+        <button aria-label="Edit" data-testid="edit">✎</button>
+        <button aria-label="More actions" data-testid="more">⋯</button>
       </div>
     </div>
   </div>
@@ -16,7 +16,7 @@
   .hover-stage { position: relative; height: 100%; min-height: 260px; padding: var(--space-8); display: grid; place-items: center; background: var(--color-surface-1); }
   .hover-anchor { position: relative; display: inline-block; }
   .hover-bubble { padding: var(--space-3); border-radius: var(--radius-bubble); background: var(--color-accent-500); color: var(--color-text-inverse); }
-  .hover-bar { position: absolute; bottom: calc(100% + 8px); left: 0; display: flex; gap: 2px; padding: var(--space-1); border-radius: var(--radius-pill); background: var(--color-surface-0); box-shadow: var(--shadow-float); z-index: 1; }
+  .hover-bar { position: absolute; bottom: calc(100% + 8px); left: 0; display: flex; gap: 2px; padding: var(--space-1); border-radius: var(--radius-pill); background: var(--color-surface-0); box-shadow: var(--shadow-float); z-index: var(--z-popover); }
   .hover-bar button { width: 40px; height: 40px; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
   .hover-bar button:hover { background: var(--color-surface-2); }
 </style>

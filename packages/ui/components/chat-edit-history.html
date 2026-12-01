@@ -13,9 +13,10 @@
 </template>
 
 <style>
-  .history-scrim { position: fixed; inset: 0; display: grid; place-items: center; padding: var(--space-4); background: rgba(0, 0, 0, 0.5); }
+  .history-scrim { position: fixed; inset: 0; z-index: var(--z-sheet); display: grid; place-items: center; padding: var(--space-4); background: rgba(0, 0, 0, 0.5); }
   .history-sheet { width: 100%; max-width: 480px; padding: var(--space-6); border-radius: var(--radius-modal); background: var(--color-surface-0); box-shadow: var(--shadow-modal); }
-  .history-sheet.sheet--mobile { max-width: none; align-self: end; border-radius: var(--radius-modal) var(--radius-modal) 0 0; }
+  .history-sheet.sheet--mobile { position: fixed; left: 0; right: 0; bottom: 0; max-width: none; padding-bottom: calc(var(--space-6) + env(safe-area-inset-bottom)); border-radius: var(--radius-modal) var(--radius-modal) 0 0; }
+  .history-sheet .c-btn { width: 100%; }
   .history-sheet h1 { margin: 0 0 var(--space-6); font-size: 24px; font-weight: 700; }
   .history-timeline { list-style: none; margin: 0 0 var(--space-6); padding: 0; }
   .history-timeline li { position: relative; padding: 0 0 var(--space-6) var(--space-6); border-left: 2px solid var(--color-divider); }

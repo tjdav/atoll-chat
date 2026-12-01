@@ -1,19 +1,28 @@
 <template id="modal-profile-edit">
-  <div class="modal-scrim">
-    <section class="modal-card">
+  <section class="nested-view" aria-label="Profile">
+    <header class="nested-view__header">
+      <button class="nested-view__back" aria-label="Back" data-testid="back">←</button>
       <h1>Profile</h1>
-      <div class="modal-card__row">Avatar — tap to change</div>
-      <div class="modal-card__row">Display name — Alice Morgan</div>
-      <div class="modal-card__row">Username — coral-dolphin-lagoon-4729</div>
-      <div class="modal-card__actions"><button class="c-btn c-btn--secondary">Cancel</button><button class="c-btn c-btn--primary">Save</button></div>
-    </section>
-  </div>
+    </header>
+    <div class="nested-view__body">
+      <div class="profile-avatar-row">
+        <span class="c-avatar c-avatar--lg">AM</span>
+        <button class="c-btn c-btn--secondary" data-testid="change-avatar">Change photo</button>
+      </div>
+      <label class="c-field"><span class="c-field__label">Display name</span><input class="c-input" value="Alice Morgan" data-testid="display-name"></label>
+      <label class="c-field"><span class="c-field__label">Username (read-only)</span><input class="c-input profile-mono" value="coral-dolphin-lagoon-4729" readonly data-testid="username"></label>
+      <button class="c-btn c-btn--primary nested-view__submit" data-testid="save">Save</button>
+    </div>
+  </section>
 </template>
 
 <style>
-.modal-scrim { position: fixed; inset: 0; display: grid; place-items: center; padding: var(--space-4); background: rgba(0,0,0,0.5); }
-.modal-card { width: 100%; max-width: 480px; padding: var(--space-8); border-radius: var(--radius-modal); background: var(--color-surface-0); box-shadow: var(--shadow-modal); }
-.modal-card h1 { margin: 0 0 var(--space-6); font-size: 24px; font-weight: 700; }
-.modal-card__row { padding: var(--space-3) 0; border-bottom: 1px solid var(--color-divider); font-size: 14px; }
-.modal-card__actions { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-6); }
+  .nested-view { height: 100%; display: flex; flex-direction: column; background: var(--color-surface-0); }
+  .nested-view__header { display: flex; align-items: center; gap: var(--space-3); height: var(--header-height); padding: 0 var(--space-4); border-bottom: 1px solid var(--color-divider); }
+  .nested-view__back { min-width: 44px; min-height: 44px; border: 0; background: transparent; font-size: 20px; cursor: pointer; }
+  .nested-view__header h1 { margin: 0; font-size: var(--font-size-xl); font-weight: 700; }
+  .nested-view__body { flex: 1; overflow-y: auto; padding: var(--space-6); max-width: 520px; width: 100%; }
+  .profile-avatar-row { display: flex; align-items: center; gap: var(--space-4); margin-bottom: var(--space-6); }
+  .profile-mono { font-family: var(--font-mono); color: var(--color-text-muted); }
+  .nested-view__submit { width: 100%; margin-top: var(--space-4); }
 </style>

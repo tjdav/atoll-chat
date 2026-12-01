@@ -1,7 +1,6 @@
 <template id="chat-conversation-list">
   <section class="conv-list">
-    <div class="conv-list__search" hidden="{{ hideSearch }}">⌕ Search rooms… <span>＋</span></div>
-    <div class="conv-list__header" hidden="{{ hideMobileHeader }}"><strong>Chats</strong><span>＋</span></div>
+    <div class="conv-list__header"><strong>Chats</strong><button class="conv-list__new" aria-label="New chat">＋</button></div>
 
     <ul class="conv-list__rows" hidden="{{ hideList }}">
       <li class="c-list__item {{ rowClass }}" data-testid="primary-row">
@@ -40,16 +39,18 @@
 </template>
 
 <style>
-  .conv-list { height: 100%; padding: var(--space-2) 0; overflow: hidden; }
-  .conv-list__search, .conv-list__header { display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 var(--space-4); color: var(--color-text-muted); border-bottom: 1px solid var(--color-divider); }
+  .conv-list { height: 100%; padding: var(--space-2) 0; overflow-y: auto; }
+  .conv-list__header { display: flex; align-items: center; justify-content: space-between; height: var(--header-height); padding: 0 var(--space-4); color: var(--color-text-primary); border-bottom: 1px solid var(--color-divider); }
+  .conv-list__new { min-width: 44px; min-height: 44px; border: 0; background: transparent; font-size: 20px; color: var(--color-text-primary); cursor: pointer; }
   .conv-list__rows { list-style: none; margin: 0; padding: 0 var(--space-2); }
   .c-list__item { display: flex; align-items: center; gap: var(--space-3); height: 72px; padding: 0 var(--space-2); border-radius: var(--radius-control); }
   .c-list__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
   .c-list__name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .c-list__preview { font-size: 13px; color: var(--color-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .c-list__meta { display: flex; align-items: center; gap: var(--space-2); font-size: 11px; color: var(--color-text-muted); }
+  .c-list__preview { font-size: var(--font-size-sm); color: var(--color-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row--draft .c-list__preview { font-style: italic; }
+  .c-list__meta { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: var(--space-1); font-size: var(--font-size-xs); color: var(--color-text-muted); }
   .c-list__badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--color-accent-500); color: var(--color-text-inverse); line-height: 20px; text-align: center; }
-  .c-list__mention { min-width: 20px; height: 20px; border-radius: var(--radius-pill); background: var(--color-danger); color: #fff; line-height: 20px; text-align: center; }
+  .c-list__mention { min-width: 20px; height: 20px; border-radius: var(--radius-pill); background: var(--color-danger); color: var(--color-text-inverse); line-height: 20px; text-align: center; }
   .row--unread .c-list__name, .row--mention .c-list__name { font-weight: 700; }
   .row--unread time, .row--mention time { color: var(--color-accent-700); }
   .row--active { background: var(--color-accent-tint); border-left: 3px solid var(--color-accent-500); }

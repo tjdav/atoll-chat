@@ -13,7 +13,7 @@
     </div>
     <div class="transfer-card" hidden="{{ hideReceived }}">
       <h2>You've been asked to own this room. Accept?</h2>
-      <div class="transfer-actions"><button class="c-btn c-btn--secondary" data-testid="decline">Decline</button><button class="c-btn c-btn--primary" data-testid="accept">Accept</button></div>
+      <div class="transfer-actions"><button class="c-btn c-btn--primary" data-testid="accept">Accept</button><button class="c-btn c-btn--secondary" data-testid="decline">Decline</button></div>
     </div>
     <div class="transfer-toast" hidden="{{ hideAccepted }}">Ownership transferred</div>
     <div class="transfer-toast transfer-toast--muted" hidden="{{ hideCancelled }}">Transfer cancelled</div>
@@ -23,11 +23,11 @@
 <style>
   .transfer-stage { height: 100%; display: grid; place-items: center; padding: var(--space-6); background: var(--color-surface-1); }
   .transfer-card { width: 100%; max-width: 420px; padding: var(--space-6); border-radius: var(--radius-modal); background: var(--color-surface-0); box-shadow: var(--shadow-modal); text-align: center; }
-  .transfer-card h2 { margin: 0 0 var(--space-3); font-size: 20px; }
+  .transfer-card h2 { margin: 0 0 var(--space-3); font-size: var(--font-size-2xl); font-weight: 700; }
   .transfer-card p { margin: 0 0 var(--space-4); color: var(--color-text-muted); }
   .transfer-member { padding: var(--space-3); border-bottom: 1px solid var(--color-divider); }
-  .transfer-card button { width: 100%; margin-top: var(--space-4); }
-  .transfer-actions { display: flex; gap: var(--space-2); }
+  .transfer-card button { width: 100%; margin-top: var(--space-2); }
+  .transfer-actions { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-4); }
   .transfer-toast { padding: var(--space-3) var(--space-6); border-radius: var(--radius-pill); background: var(--color-accent-tint); color: var(--color-accent-700); }
   .transfer-toast--muted { background: var(--color-surface-2); color: var(--color-text-muted); }
 </style>
