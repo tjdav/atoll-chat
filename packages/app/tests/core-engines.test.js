@@ -1,0 +1,200 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import { createUserDatabase } from '../src/lib/storage/idb-store.js'
+import {
+  createMlsEngine,
+  decryptPreferenceValue,
+  deriveAesGcmKey,
+  encryptPreferenceValue
+} from '../src/lib/crypto/mls-engine.js'
+import { createSockudoClient } from '../src/lib/realtime/sockudo-client.js'
+import storagePlugin from '../src/plugins/storage-plugin.js'
+import syncPlugin from '../src/plugins/sync-plugin.js'
+import outboxPlugin from '../src/plugins/outbox-plugin.js'
+
+test('per-user storage encrypts records at rest, stores OPFS blobs, and wipes on destroy', async () => {
+  const key = await deriveAesGcmKey(crypto.getRandomValues(new Uint8Array(32)), 'atoll-storage-test')
+  const db = createUserDatabase('user-42', { encryptionKey: key })
+
+  await db.put('rooms', 'r1', { id: 'r1', name: 'General' })
+  // Raw table entry is encrypted envelope, not plaintext
+  const raw = db.tables.rooms.get('r1')
+  assert.equal(raw.__enc, 1)
+  assert.equal(raw.name, undefined)
+
+  // Public get() decrypts transparently
+  const room = await db.get('rooms', 'r1')
+  assert.deepEqual(room, { id: 'r1', name: 'General' })
+
+  // Blobs store & retrieve
+  await db.blobs.put('file-1', new Uint8Array([1, 2, 3, 4]))
+  assert.deepEqual(await db.blobs.get('file-1'), new Uint8Array([1, 2, 3, 4]))
+
+  // Destroy wipes everything
+  await db.destroy()
+  assert.equal(await db.get('rooms', 'r1'), null)
+  assert.equal(await db.blobs.get('file-1'), null)
+})
+
+test('ts-mls RFC 9420 engine creates group, adds member via Welcome, and encrypts/decrypts application messages', async () => {
+  const alice = createMlsEngine()
+  const bob = createMlsEngine()
+
+  const kpAlice = await alice.generateKeyPackage('alice@atoll')
+  const kpBob = await bob.generateKeyPackage('bob@atoll')
+
+  const created = await alice.createGroup('room-mls-1', kpAlice)
+  assert.equal(created.epoch, 0)
+
+  const added = await alice.addMember('room-mls-1', kpBob.encodedKeyPackage)
+  assert.equal(added.epoch, 1)
+  assert.ok(added.welcome)
+
+  const joined = await bob.joinFromWelcome('room-mls-1', {
+    welcome: added.welcome,
+    keyPackage: kpBob.keyPackage,
+    privateKeyPackage: kpBob.privateKeyPackage,
+    ratchetTree: added.ratchetTree
+  })
+  assert.equal(joined.epoch, 1)
+
+  const sealed = await alice.encryptMessage('room-mls-1', 'Secret MLS message!')
+  assert.equal(typeof sealed.ciphertext, 'string')
+
+  const opened = await bob.decryptMessage('room-mls-1', sealed.ciphertext)
+  assert.equal(opened.kind, 'applicationMessage')
+  assert.equal(opened.plaintext, 'Secret MLS message!')
+})
+
+test('AES-256-GCM preferences encryption round-trips structured values', async () => {
+  const key = await deriveAesGcmKey(crypto.getRandomValues(new Uint8Array(32)))
+  const env = await encryptPreferenceValue({ theme: 'dark', compact: true }, key)
+  assert.ok(env.iv && env.ciphertext)
+  const decrypted = await decryptPreferenceValue(env, key)
+  assert.deepEqual(decrypted, { theme: 'dark', compact: true })
+})
+
+test('Sockudo client authorizes private channels via /ws/auth, answers pings, and dispatches events', async () => {
+  const sentFrames = []
+  const authCalls = []
+  let fakeWsInstance = null
+
+  class FakeWebSocket {
+    constructor(url) {
+      this.url = url
+      this.readyState = 1
+      this.listeners = new Map()
+      fakeWsInstance = this
+    }
+    addEventListener(type, cb) {
+      if (!this.listeners.has(type)) this.listeners.set(type, new Set())
+      this.listeners.get(type).add(cb)
+    }
+    send(data) {
+      sentFrames.push(JSON.parse(data))
+    }
+    close() {
+      this.readyState = 3
+    }
+    emit(type, ev) {
+      for (const cb of this.listeners.get(type) ?? []) cb(ev)
+    }
+  }
+
+  const client = createSockudoClient({
+    WebSocket: FakeWebSocket,
+    fetch: async (url, init) => {
+      authCalls.push({ url, body: JSON.parse(init.body) })
+      return { ok: true, status: 200, json: async () => ({ auth: 'signed-token' }) }
+    }
+  })
+
+  const received = []
+  client.on('message.created', (payload) => received.push(payload))
+  client.subscribeChannel('private-room-r1')
+  client.connect({ url: 'wss://ws.atoll.test', appKey: 'app1', authEndpoint: '/ws/auth', getToken: () => 'tok' })
+
+  // Simulate connection established
+  fakeWsInstance.emit('message', {
+    data: JSON.stringify({ event: 'pusher:connection_established', data: JSON.stringify({ socket_id: '123.456' }) })
+  })
+  await new Promise((r) => setTimeout(r, 10))
+
+  assert.equal(client.socketId(), '123.456')
+  assert.equal(authCalls.length, 1)
+  assert.deepEqual(authCalls[0].body, { socket_id: '123.456', channel_name: 'private-room-r1' })
+  assert.equal(sentFrames[0].event, 'pusher:subscribe')
+  assert.equal(sentFrames[0].data.auth, 'signed-token')
+
+  // Simulate ping -> pong
+  fakeWsInstance.emit('message', { data: JSON.stringify({ event: 'pusher:ping', data: '{}' }) })
+  assert.equal(sentFrames[1].event, 'pusher:pong')
+
+  // Simulate incoming server event
+  fakeWsInstance.emit('message', {
+    data: JSON.stringify({ event: 'message.created', channel: 'private-room-r1', data: JSON.stringify({ id: 'm1' }) })
+  })
+  assert.equal(received.length, 1)
+  assert.equal(received[0].id, 'm1')
+
+  client.disconnect()
+})
+
+test('sync plugin fetches since_seq delta and persists rooms, messages, and cursor in storage', async () => {
+  const storageApi = (await storagePlugin.client.context({}))({})
+  const syncApi = syncPlugin.client.context({})({
+    auth: { session: () => ({ user_id: 'u1' }) },
+    storage: storageApi
+  })
+
+  const origFetch = globalThis.fetch
+  const requestedUrls = []
+  globalThis.fetch = async (url) => {
+    requestedUrls.push(url)
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        next_seq: 42,
+        rooms: [{ id: 'room-1', name: 'Alpha' }],
+        messages: [{ id: 'msg-1', room_id: 'room-1', ciphertext: 'abc' }],
+        read_states: [{ room_id: 'room-1', last_read_message_id: 'msg-1' }]
+      })
+    }
+  }
+
+  try {
+    const res = await syncApi.sync()
+    assert.equal(requestedUrls[0], '/api/v1/users/me/sync?since_seq=0')
+    assert.equal(res.cursor, 42)
+    assert.equal(syncApi.cursor(), 42)
+
+    const db = storageApi.open('u1')
+    assert.equal((await db.get('rooms', 'room-1')).name, 'Alpha')
+    assert.equal((await db.get('messages', 'msg-1')).ciphertext, 'abc')
+    assert.equal(await db.get('meta', 'user_seq'), 42)
+  } finally {
+    globalThis.fetch = origFetch
+  }
+})
+
+test('outbox plugin flushes succeeded items and retains failed entries with incremented retryCount', async () => {
+  const storageApi = (await storagePlugin.client.context({}))({})
+  const outboxApi = outboxPlugin.client.context({})({
+    auth: { session: () => ({ user_id: 'u1' }) },
+    storage: storageApi
+  })
+
+  outboxApi.enqueue({ id: 'o1', roomId: 'r1', text: 'first' })
+  outboxApi.enqueue({ id: 'o2', roomId: 'r1', text: 'second' })
+  assert.equal(outboxApi.pending(), 2)
+
+  const res = await outboxApi.flush(async (entry) => {
+    if (entry.id === 'o2') throw new Error('offline')
+  })
+  assert.deepEqual(res, { sent: 1, failed: 1 })
+  assert.equal(outboxApi.pending(), 1)
+  assert.equal(outboxApi.list()[0].id, 'o2')
+  assert.equal(outboxApi.list()[0].retryCount, 1)
+})

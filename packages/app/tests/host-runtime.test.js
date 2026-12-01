@@ -116,7 +116,7 @@ test('resolveHostServices wires X25519 proxy fetch (fail-closed when disabled), 
   try {
     const instanceContext = {
       platform: platformPlugin.client.context({})({}),
-      storage: storagePlugin.client.context({})({}),
+      storage: (await storagePlugin.client.context({}))({}),
       secureStorage: secureStoragePlugin.client.context({})({}),
       preferences: preferencesPlugin.client.context({})({}),
       i18n: i18nPlugin.client.context({})({}),
