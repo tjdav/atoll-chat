@@ -30,7 +30,7 @@ test('inspectInvite and joinRoomByInvite call /api/v1/invites/{code} and /api/v1
   const joined = await joinRoomByInvite('ATOLL-42', { fetchFn, token: 'tok-1' })
   assert.equal(joined.roomId, 'room-founders')
   assert.equal(calls[1].url, '/api/v1/rooms/join')
-  assert.deepEqual(JSON.parse(calls[1].opts.body), { invite_code: 'ATOLL-42' })
+  assert.deepEqual(JSON.parse(calls[1].opts.body), { code: 'ATOLL-42' })
 })
 
 test('admin API helpers query /api/v1/admin/* endpoints and support config updates and invite creation', async () => {

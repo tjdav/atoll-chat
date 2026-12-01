@@ -33,7 +33,7 @@
     railMode: ({ state }) => state.mode
   }
 
-  export function client({ refs, extensions, router, storeActions, signal }) {
+  export function client({ refs, extensions, router, auth, storeActions, signal }) {
     const ICONS = {
       'chat-round-line': '◉',
       gallery: '▦',
@@ -113,7 +113,9 @@
     }
 
     router.subscribe(render, signal)
-    storeActions?.subscribe?.('user', render, { signal })
+    storeActions.subscribe('user', render, { signal })
+    auth.onSessionChange(render, signal)
+    auth.boot()
     render()
   }
 </script>

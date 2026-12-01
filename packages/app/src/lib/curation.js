@@ -118,7 +118,7 @@ export async function fetchLinkPreview(url, { capabilities, chat, fetchFn = glob
     try {
       const envelope = await chat.linkPreview(parsed.href, publicKey)
       const token = globalThis.localStorage?.getItem?.('atoll_session_token') ?? null
-      const res = await fetchFn('/api/v1/link-preview', {
+      const res = await fetchFn('/api/v1/link-preview/proxy', {
         method: 'POST',
         headers: token
           ? { 'content-type': 'application/json', authorization: `Bearer ${token}` }

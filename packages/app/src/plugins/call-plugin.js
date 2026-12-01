@@ -44,10 +44,20 @@ export default definePlugin({
 
           if (typeof globalThis.fetch === 'function') {
             try {
+              let clientId = null
+              if (token) {
+                const devRes = await fetch('/api/v1/users/me/devices', {
+                  headers: { authorization: `Bearer ${token}` }
+                })
+                if (devRes.ok) {
+                  const devBody = await devRes.json().catch(() => ({}))
+                  clientId = devBody.devices?.[0]?.client_id ?? null
+                }
+              }
               const response = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/calls/${encodeURIComponent(callId)}/join`, {
                 method: 'POST',
                 headers: token ? { 'content-type': 'application/json', authorization: `Bearer ${token}` } : { 'content-type': 'application/json' },
-                body: JSON.stringify({ client_id: crypto.randomUUID(), mode, ice_servers: iceServers })
+                body: JSON.stringify({ client_id: clientId ?? crypto.randomUUID(), mode, ice_servers: iceServers })
               })
               if (response.ok) {
                 serverData = await response.json().catch(() => ({}))

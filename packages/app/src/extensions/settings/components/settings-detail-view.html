@@ -240,7 +240,8 @@
     }
 
     router.subscribe(render, signal)
-    storeActions?.subscribe?.('user', render, { signal })
+    storeActions.subscribe('user', render, { signal })
+    auth.onSessionChange(render, signal)
     render()
   }
 </script>

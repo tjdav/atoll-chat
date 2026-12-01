@@ -1,11 +1,14 @@
 import { spawn, execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const appDir = fileURLToPath(new URL('../..', import.meta.url))
 const rootDir = fileURLToPath(new URL('../../../..', import.meta.url))
+const serverDir = join(rootDir, 'server')
 const script = fileURLToPath(new URL('../../scripts/start-e2e-server.sh', import.meta.url))
-const pidFile = '/tmp/opencode/atoll-e2e-server.pid'
+const tmpDir = '/tmp/opencode'
+const pidFile = `${tmpDir}/atoll-e2e-server.pid`
 const baseUrl = process.env.ATOLL_E2E_BASE_URL ?? 'http://127.0.0.1:8080'
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -20,7 +23,7 @@ async function healthy() {
 }
 
 export default async function globalSetup() {
-  if (!process.env.ATOLL_E2E_BASE_URL) return
+  mkdirSync(tmpDir, { recursive: true })
 
   execFileSync('pnpm', ['exec', 'coralite', 'build'], {
     cwd: appDir,
@@ -29,7 +32,7 @@ export default async function globalSetup() {
   })
 
   if (await healthy()) {
-    console.log('[e2e] reusing already-running local server')
+    console.log(`[e2e] reusing already-running server at ${baseUrl}`)
     writeFileSync(pidFile, '')
     return
   }
@@ -40,6 +43,13 @@ export default async function globalSetup() {
       try { process.kill(Number(previous), 'SIGTERM') } catch {}
     }
   }
+
+  console.log('[e2e] building Rust server binary...')
+  execFileSync('cargo', ['build', '--bin', 'server'], {
+    cwd: serverDir,
+    env: process.env,
+    stdio: 'inherit'
+  })
 
   const child = spawn('bash', [script], {
     cwd: rootDir,
@@ -52,11 +62,11 @@ export default async function globalSetup() {
 
   for (let attempt = 0; attempt < 60; attempt += 1) {
     if (await healthy()) {
-      console.log('[e2e] local server ready')
+      console.log(`[e2e] Rust + SQLite server ready at ${baseUrl}`)
       return
     }
     await sleep(500)
   }
 
-  throw new Error(`[e2e] local server did not become healthy at ${baseUrl}`)
+  throw new Error(`[e2e] Rust + SQLite server did not become healthy at ${baseUrl}`)
 }

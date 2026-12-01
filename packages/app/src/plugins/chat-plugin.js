@@ -131,6 +131,16 @@ export default definePlugin({
           const token = getToken()
           if (token && opts.dispatch !== false && typeof globalThis.fetch === 'function') {
             try {
+              const authHeaders = { authorization: `Bearer ${token}` }
+              let clientId = opts.clientId ?? null
+              if (!clientId) {
+                const devRes = await fetch('/api/v1/users/me/devices', { headers: authHeaders })
+                if (devRes.ok) {
+                  const devBody = await devRes.json().catch(() => ({}))
+                  clientId = devBody.devices?.[0]?.client_id ?? null
+                }
+              }
+
               const mls = instanceContext?.crypto?.mls?.()
               let ciphertext
               let epoch = 0
@@ -139,10 +149,15 @@ export default definePlugin({
                 ciphertext = sealed.ciphertext
                 epoch = sealed.epoch
               } else {
+                const epochRes = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/epoch`, { headers: authHeaders })
+                if (epochRes.ok) {
+                  const epochBody = await epochRes.json().catch(() => ({}))
+                  epoch = Number(epochBody.epoch ?? 0)
+                }
                 ciphertext = btoa(unescape(encodeURIComponent(plaintext)))
               }
               await post(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages`, {
-                sender_client_id: opts.clientId ?? 'client-web',
+                sender_client_id: clientId ?? 'client-web',
                 epoch,
                 content_type: 'application',
                 ciphertext

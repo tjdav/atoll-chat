@@ -46,7 +46,7 @@
     overlayTitle: ({ state }) => state.modalTitle
   }
 
-  export function client({ state, refs, extensions, router, signal }) {
+  export function client({ state, refs, extensions, router, auth, signal }) {
     const listPane = refs('listPane')
     const detailPane = refs('detailPane')
     const overlayBody = refs('overlayBody')
@@ -62,13 +62,14 @@
     let mountedOverlayRoute = null
     let mountedOverlayEl = null
 
-    const resolveTargetExtension = (route) => {
+    const resolveTargetExtension = async (route) => {
       let ext = route.rail ? extensions.get(route.rail) : null
       if (!ext && route.detail) ext = extensions.ownerOfRoute(route.detail)
       if (!ext && route.list) ext = extensions.ownerOfRoute(route.list)
       if (!ext) ext = extensions.get('core.chat')
 
       if (ext && typeof ext.rail?.visible === 'function') {
+        await auth.boot()
         const ctx = extensions.createCtxFor(ext.id, { surface: 'rail' })
         if (!ext.rail.visible(ctx)) {
           router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', replace: true })
@@ -84,7 +85,7 @@
     })
 
     const syncRoute = async (route) => {
-      const ext = resolveTargetExtension(route)
+      const ext = await resolveTargetExtension(route)
       if (!ext) return
       const scope = buildScope(route)
 
