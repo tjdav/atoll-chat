@@ -1,18 +1,22 @@
 import { definePlugin } from 'coralite'
 
-/** Level 2, position 17 — messaging features facade. */
+/** Level 2, position 17 — messaging features facade backed by storage, MLS crypto, and outbox. */
 export default definePlugin({
   name: 'chat',
   server: {
-    context: (pluginContext) => (instanceContext) => ({ rooms: () => [] })
+    context: (_pluginContext) => (_instanceContext) => ({ rooms: () => [] })
   },
   client: {
-    context: async (pluginContext) => {
+    context: async (_pluginContext) => {
       const { seal } = await import('../lib/x25519-envelope.js')
-      const listeners = new Set()
+      const messageListeners = new Set()
+      const localListeners = new Set()
+      const roomListeners = new Set()
+
+      const getToken = () => globalThis.localStorage?.getItem?.('atoll_session_token') ?? null
 
       const post = async (path, body) => {
-        const token = globalThis.localStorage?.getItem('atoll_session_token')
+        const token = getToken()
         const response = await fetch(path, {
           method: 'POST',
           headers: token
@@ -24,12 +28,192 @@ export default definePlugin({
         return response.json().catch(() => ({}))
       }
 
+      const getDb = (instanceContext) => {
+        const userId = instanceContext?.auth?.session?.()?.user_id ?? '__anon__'
+        return instanceContext?.storage?.open?.(userId) ?? null
+      }
+
+      const notifyLocal = (roomId) => {
+        for (const cb of localListeners) cb(roomId)
+      }
+
+      const notifyRooms = () => {
+        for (const cb of roomListeners) cb()
+      }
+
       return (instanceContext) => ({
-        send: async (roomId, plaintext) => ({ roomId, plaintext, sendState: 'sending' }),
+        async listRooms() {
+          const db = getDb(instanceContext)
+          const token = getToken()
+          if (token && typeof globalThis.fetch === 'function') {
+            try {
+              const res = await fetch('/api/v1/rooms', { headers: { authorization: `Bearer ${token}` } })
+              if (res.ok) {
+                const body = await res.json().catch(() => ({}))
+                const remoteRooms = Array.isArray(body) ? body : (body.rooms ?? [])
+                if (db && typeof db.put === 'function') {
+                  for (const r of remoteRooms) {
+                    if (r?.id) await db.put('rooms', r.id, r)
+                  }
+                }
+              }
+            } catch {}
+          }
+          if (db && typeof db.getAll === 'function') {
+            const all = await db.getAll('rooms')
+            return all.sort((a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0))
+          }
+          return []
+        },
+
+        async createRoom(name = 'New Room') {
+          const trimmed = String(name || 'New Room').trim()
+          const db = getDb(instanceContext)
+          const token = getToken()
+          let room = null
+
+          if (token && typeof globalThis.fetch === 'function') {
+            try {
+              const res = await post('/api/v1/rooms', { name: trimmed })
+              room = { id: res.id ?? `room-${Date.now()}`, name: res.name ?? trimmed, createdAt: Date.now(), ...res }
+            } catch {}
+          }
+
+          if (!room) {
+            room = {
+              id: `room-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              name: trimmed,
+              createdAt: Date.now()
+            }
+          }
+
+          if (db && typeof db.put === 'function') {
+            await db.put('rooms', room.id, room)
+          }
+          notifyRooms()
+          return room
+        },
+
+        onRoomsChange(callback, signal) {
+          roomListeners.add(callback)
+          const unsub = () => roomListeners.delete(callback)
+          signal?.addEventListener?.('abort', unsub, { once: true })
+          return unsub
+        },
+
+        async listMessages(roomId) {
+          const db = getDb(instanceContext)
+          if (!db || typeof db.getAll !== 'function') return []
+          const all = await db.getAll('messages')
+          return all
+            .filter((m) => m && m.roomId === roomId)
+            .sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0))
+        },
+
+        async send(roomId, plaintext, opts = {}) {
+          const msg = {
+            id: opts.id ?? `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            roomId,
+            plaintext,
+            sendState: 'sending',
+            sender: opts.sender ?? 'You',
+            createdAt: Date.now()
+          }
+
+          const db = getDb(instanceContext)
+          if (db && typeof db.put === 'function') {
+            await db.put('messages', msg.id, msg)
+          }
+
+          for (const cb of messageListeners) cb(msg)
+
+          // Encrypt via ts-mls if group state exists and post to server when authenticated
+          const token = getToken()
+          if (token && opts.dispatch !== false && typeof globalThis.fetch === 'function') {
+            try {
+              const mls = instanceContext?.crypto?.mls?.()
+              let ciphertext
+              let epoch = 0
+              if (mls && mls.hasGroup(roomId)) {
+                const sealed = await mls.encryptMessage(roomId, plaintext)
+                ciphertext = sealed.ciphertext
+                epoch = sealed.epoch
+              } else {
+                ciphertext = btoa(unescape(encodeURIComponent(plaintext)))
+              }
+              await post(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages`, {
+                sender_client_id: opts.clientId ?? 'client-web',
+                epoch,
+                content_type: 'application',
+                ciphertext
+              })
+            } catch {
+              instanceContext?.outbox?.enqueue?.({ id: msg.id, roomId, plaintext })
+            }
+          }
+
+          return msg
+        },
 
         onMessage(callback, signal) {
-          listeners.add(callback)
-          signal?.addEventListener('abort', () => listeners.delete(callback), { once: true })
+          messageListeners.add(callback)
+          const unsub = () => messageListeners.delete(callback)
+          signal?.addEventListener?.('abort', unsub, { once: true })
+          return unsub
+        },
+
+        // Local messages (V2-39: hard-delete individual dismiss + room bulk clear)
+        async listLocal(roomId) {
+          const db = getDb(instanceContext)
+          if (!db || typeof db.getAll !== 'function') return []
+          const all = await db.getAll('local_messages')
+          return all
+            .filter((m) => m && m.roomId === roomId)
+            .sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0))
+        },
+
+        async addLocal(roomId, content, sourceExtId = 'core.chat') {
+          const entry = {
+            id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            roomId,
+            content,
+            sourceExtId,
+            createdAt: Date.now()
+          }
+          const db = getDb(instanceContext)
+          if (db && typeof db.put === 'function') {
+            await db.put('local_messages', entry.id, entry)
+          }
+          notifyLocal(roomId)
+          return entry
+        },
+
+        async dismissLocal(messageId, roomId = null) {
+          const db = getDb(instanceContext)
+          if (db && typeof db.delete === 'function') {
+            await db.delete('local_messages', messageId)
+          }
+          notifyLocal(roomId)
+        },
+
+        async clearLocal(roomId) {
+          const db = getDb(instanceContext)
+          if (db && typeof db.getAll === 'function' && typeof db.delete === 'function') {
+            const all = await db.getAll('local_messages')
+            for (const m of all) {
+              if (m && m.roomId === roomId) {
+                await db.delete('local_messages', m.id)
+              }
+            }
+          }
+          notifyLocal(roomId)
+        },
+
+        onLocalChange(callback, signal) {
+          localListeners.add(callback)
+          const unsub = () => localListeners.delete(callback)
+          signal?.addEventListener?.('abort', unsub, { once: true })
+          return unsub
         },
 
         readState: (roomId, lastReadMessageId) => post('/api/v1/users/me/read-state', {

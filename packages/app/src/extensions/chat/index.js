@@ -17,7 +17,7 @@ export default defineExtension({
   list: {
     route: 'chats',
     title: 'Chats',
-    component: 'chat-conversation-list',
+    component: 'chat-room-list',
     actions: [],
     slots: {}
   },
@@ -40,7 +40,7 @@ export default defineExtension({
     scope: { roomId: 'string' }
   },
   overlays: [
-    { route: 'room-create', title: 'Create room', component: 'room-create' },
+    { route: 'room-create', title: 'Create room', component: 'chat-room-create' },
     { route: 'room-settings', title: 'Room settings', component: 'room-settings', scope: { roomId: 'string' } },
     { route: 'room-members', title: 'Members', component: 'room-member-list', scope: { roomId: 'string' } },
     { route: 'room-invite', title: 'Invite', component: 'room-invite', scope: { roomId: 'string' } },
@@ -65,18 +65,18 @@ export default defineExtension({
     {
       event: 'chat:post-local-message',
       schema: { roomId: 'string', content: 'string', sourceExtId: 'string?' },
-      handler: (detail, ctx) => {
+      handler: async (detail, ctx) => {
+        const entry = ctx.chat?.addLocal
+          ? await ctx.chat.addLocal(detail.roomId, detail.content, detail.sourceExtId ?? 'core.chat')
+          : {
+              id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+              roomId: detail.roomId,
+              content: detail.content,
+              sourceExtId: detail.sourceExtId ?? 'core.chat',
+              createdAt: Date.now()
+            }
         const current = ctx.storeActions?.get?.('localMessages') ?? []
-        ctx.storeActions?.set?.('localMessages', [
-          ...current,
-          {
-            id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            roomId: detail.roomId,
-            content: detail.content,
-            sourceExtId: detail.sourceExtId ?? 'core.chat',
-            createdAt: Date.now()
-          }
-        ])
+        ctx.storeActions?.set?.('localMessages', [...current, entry])
       }
     }
   ],

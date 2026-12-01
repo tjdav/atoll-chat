@@ -1,0 +1,168 @@
+<template id="chat-thread-view">
+  <section class="chat-thread" data-testid="chat-thread-view">
+    <header class="chat-thread__header">
+      <h2 class="chat-thread__title">{{ roomTitle }}</h2>
+      <div class="chat-thread__actions">
+        <slot-host name="chat.headerActions"></slot-host>
+        <button type="button" class="chat-thread__btn" ref="clearLocalBtn" hidden="{{ hideClearLocal }}" data-action="clear-local">Clear local</button>
+        <button type="button" class="chat-thread__btn" ref="settingsBtn" data-action="room-settings" aria-label="Room settings">⚙</button>
+      </div>
+    </header>
+    <div class="chat-thread__messages" ref="messagesEl"></div>
+  </section>
+</template>
+
+<style>
+  .chat-thread { display: flex; flex-direction: column; height: 100%; min-height: 0; flex: 1; background: var(--color-surface-0); }
+  .chat-thread__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 56px; padding: 0 var(--space-4); border-bottom: 1px solid var(--color-divider); }
+  .chat-thread__title { margin: 0; font-size: 16px; font-weight: 600; }
+  .chat-thread__actions { display: flex; align-items: center; gap: var(--space-2); }
+  .chat-thread__btn { padding: var(--space-1) var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-1); color: var(--color-text-primary); font: inherit; font-size: 12px; cursor: pointer; }
+  .chat-thread__messages { flex: 1; overflow-y: auto; padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+  .chat-msg { max-width: 75%; padding: var(--space-2) var(--space-3); border-radius: var(--radius-panel); background: var(--color-surface-1); align-self: flex-start; }
+  .chat-msg--own { align-self: flex-end; background: var(--color-accent-tint); }
+  .chat-msg__meta { font-size: 11px; color: var(--color-text-muted); margin-bottom: 2px; }
+  .chat-msg__body { white-space: pre-wrap; word-break: break-word; }
+  .chat-local-msg { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-left: 3px solid var(--color-accent-500); border-radius: var(--radius-control); background: var(--color-surface-2); font-size: 13px; transition: transform 120ms ease; touch-action: pan-y; }
+  .chat-local-msg__source { font-size: 11px; font-weight: 600; color: var(--color-text-muted); margin-bottom: 2px; }
+  .chat-local-msg__dismiss { border: 0; background: transparent; color: var(--color-text-muted); cursor: pointer; font-size: 14px; padding: 2px 6px; border-radius: var(--radius-control); }
+  .chat-local-msg__dismiss:hover { background: var(--color-surface-1); color: var(--color-text-primary); }
+</style>
+
+<script type="module">
+  export function server() {
+    return {
+      titleText: 'General',
+      hasLocal: false
+    }
+  }
+
+  export const getters = {
+    roomTitle: ({ state }) => state.titleText,
+    hideClearLocal: ({ state }) => !state.hasLocal
+  }
+
+  export function client({ state, refs, chat, router, signal }) {
+    const messagesEl = refs('messagesEl')
+    const clearLocalBtn = refs('clearLocalBtn')
+    const settingsBtn = refs('settingsBtn')
+
+    const activeRoomId = () => router.getRoute().id || 'default'
+
+    settingsBtn.addEventListener('click', () => {
+      router.present({ route: 'room-settings', id: activeRoomId() })
+    }, { signal })
+
+    clearLocalBtn.addEventListener('click', async () => {
+      await chat.clearLocal(activeRoomId())
+    }, { signal })
+
+    let renderAbort = new AbortController()
+    signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
+
+    const render = async () => {
+      renderAbort.abort()
+      renderAbort = new AbortController()
+
+      const roomId = activeRoomId()
+      const rooms = await chat.listRooms()
+      const room = rooms.find((r) => r.id === roomId)
+      state.titleText = room?.name ?? (roomId === 'default' ? 'General' : roomId)
+
+      const [messages, localMessages] = await Promise.all([
+        chat.listMessages(roomId),
+        chat.listLocal(roomId)
+      ])
+      state.hasLocal = localMessages.length > 0
+
+      const timeline = [
+        ...messages.map((m) => ({ kind: 'message', ts: m.createdAt ?? 0, data: m })),
+        ...localMessages.map((m) => ({ kind: 'local', ts: m.createdAt ?? 0, data: m }))
+      ].sort((a, b) => a.ts - b.ts)
+
+      messagesEl.replaceChildren()
+
+      for (const item of timeline) {
+        if (item.kind === 'message') {
+          const msg = item.data
+          const bubble = document.createElement('article')
+          bubble.className = msg.sender === 'You' ? 'chat-msg chat-msg--own' : 'chat-msg'
+          bubble.dataset.messageId = msg.id
+
+          const meta = document.createElement('div')
+          meta.className = 'chat-msg__meta'
+          meta.textContent = msg.sender ?? 'You'
+
+          const body = document.createElement('div')
+          body.className = 'chat-msg__body'
+          body.textContent = msg.plaintext ?? ''
+
+          bubble.appendChild(meta)
+          bubble.appendChild(body)
+          messagesEl.appendChild(bubble)
+        } else {
+          const loc = item.data
+          const card = document.createElement('div')
+          card.className = 'chat-local-msg'
+          card.dataset.localMessageId = loc.id
+
+          const contentWrap = document.createElement('div')
+          const source = document.createElement('div')
+          source.className = 'chat-local-msg__source'
+          source.textContent = `${loc.sourceExtId || 'System'} (local)`
+
+          const body = document.createElement('div')
+          body.className = 'chat-msg__body'
+          body.textContent = loc.content
+
+          contentWrap.appendChild(source)
+          contentWrap.appendChild(body)
+
+          const dismissBtn = document.createElement('button')
+          dismissBtn.type = 'button'
+          dismissBtn.className = 'chat-local-msg__dismiss'
+          dismissBtn.dataset.dismissLocal = loc.id
+          dismissBtn.setAttribute('aria-label', 'Dismiss local message')
+          dismissBtn.textContent = '✕'
+          dismissBtn.addEventListener('click', () => {
+            chat.dismissLocal(loc.id, roomId)
+          }, { signal: renderAbort.signal })
+
+          // V2-39 swipe-left pointer gesture (80px threshold)
+          let startX = 0
+          let startY = 0
+          let tracking = false
+          card.addEventListener('pointerdown', (e) => {
+            startX = e.clientX
+            startY = e.clientY
+            tracking = true
+          }, { signal: renderAbort.signal })
+          card.addEventListener('pointermove', (e) => {
+            if (!tracking) return
+            const dx = e.clientX - startX
+            const dy = Math.abs(e.clientY - startY)
+            if (dy > Math.abs(dx)) { tracking = false; return }
+            if (dx < 0) card.style.transform = `translateX(${Math.max(dx, -120)}px)`
+          }, { signal: renderAbort.signal })
+          card.addEventListener('pointerup', (e) => {
+            if (!tracking) return
+            const dx = e.clientX - startX
+            card.style.transform = ''
+            tracking = false
+            if (dx < -80) chat.dismissLocal(loc.id, roomId)
+          }, { signal: renderAbort.signal })
+
+          card.appendChild(contentWrap)
+          card.appendChild(dismissBtn)
+          messagesEl.appendChild(card)
+        }
+      }
+    }
+
+    chat.onMessage(render, signal)
+    chat.onLocalChange(render, signal)
+    chat.onRoomsChange(render, signal)
+    router.subscribe(render, signal)
+    render()
+  }
+</script>

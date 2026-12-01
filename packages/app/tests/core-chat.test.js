@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import chatPlugin from '../src/plugins/chat-plugin.js'
+import storagePlugin from '../src/plugins/storage-plugin.js'
+import cryptoPlugin from '../src/plugins/crypto-plugin.js'
+import outboxPlugin from '../src/plugins/outbox-plugin.js'
+
+test('chat plugin persists rooms, messages, and local message dismiss / bulk clear in per-user storage', async () => {
+  const storage = (await storagePlugin.client.context({}))({})
+  const cryptoApi = (await cryptoPlugin.client.context({}))({})
+  const outbox = outboxPlugin.client.context({})({
+    auth: { session: () => ({ user_id: 'u-chat' }) },
+    storage
+  })
+  const chat = (await chatPlugin.client.context({}))({
+    auth: { session: () => ({ user_id: 'u-chat' }) },
+    storage,
+    crypto: cryptoApi,
+    outbox
+  })
+
+  const room = await chat.createRoom('Design Team')
+  assert.equal(room.name, 'Design Team')
+  const rooms = await chat.listRooms()
+  assert.equal(rooms.length, 1)
+  assert.equal(rooms[0].id, room.id)
+
+  const sent = await chat.send(room.id, 'Hello MLS world!', { dispatch: false })
+  assert.equal(sent.sendState, 'sending')
+  const messages = await chat.listMessages(room.id)
+  assert.equal(messages.length, 1)
+  assert.equal(messages[0].plaintext, 'Hello MLS world!')
+
+  // V2-39: add local messages, dismiss one, bulk clear remaining
+  const loc1 = await chat.addLocal(room.id, 'You rolled a 6', 'core.chat')
+  const loc2 = await chat.addLocal(room.id, 'Status: ready', 'core.chat')
+  const otherRoomLoc = await chat.addLocal('other-room', 'Keep me', 'core.chat')
+  assert.equal((await chat.listLocal(room.id)).length, 2)
+
+  await chat.dismissLocal(loc1.id, room.id)
+  const afterDismiss = await chat.listLocal(room.id)
+  assert.equal(afterDismiss.length, 1)
+  assert.equal(afterDismiss[0].id, loc2.id)
+
+  await chat.clearLocal(room.id)
+  assert.equal((await chat.listLocal(room.id)).length, 0)
+  // Other room's local messages untouched
+  assert.equal((await chat.listLocal('other-room')).length, 1)
+  assert.equal((await chat.listLocal('other-room'))[0].id, otherRoomLoc.id)
+})

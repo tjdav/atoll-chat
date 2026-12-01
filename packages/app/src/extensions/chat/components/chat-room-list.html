@@ -1,0 +1,101 @@
+<template id="chat-room-list">
+  <section class="chat-rooms" data-testid="chat-room-list">
+    <header class="chat-rooms__header">
+      <input class="chat-rooms__search" type="search" ref="searchInput" placeholder="Search rooms…" aria-label="Search rooms">
+      <button type="button" class="chat-rooms__new" ref="newRoomBtn" data-action="create-room" aria-label="Create room">＋</button>
+    </header>
+    <ul class="chat-rooms__list" ref="roomList"></ul>
+    <div class="chat-rooms__empty" ref="emptyState" hidden="{{ hideEmpty }}">
+      <p>No chats yet</p>
+      <button type="button" class="c-btn c-btn--primary" ref="emptyCreateBtn">Create room</button>
+    </div>
+  </section>
+</template>
+
+<style>
+  .chat-rooms { display: flex; flex-direction: column; height: 100%; background: var(--color-surface-0); }
+  .chat-rooms__header { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--color-divider); }
+  .chat-rooms__search { flex: 1; min-width: 0; height: 36px; padding: 0 var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-1); color: var(--color-text-primary); font: inherit; }
+  .chat-rooms__new { width: 36px; height: 36px; border: 0; border-radius: var(--radius-control); background: var(--color-accent-tint); color: var(--color-accent-700); font-size: 18px; cursor: pointer; }
+  .chat-rooms__list { list-style: none; margin: 0; padding: var(--space-2); flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-1); }
+  .chat-rooms__item-btn { width: 100%; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-text-primary); text-align: left; font: inherit; cursor: pointer; }
+  .chat-rooms__item-btn:hover { background: var(--color-surface-1); }
+  .chat-rooms__item-btn--active { background: var(--color-accent-tint); color: var(--color-accent-700); font-weight: 600; }
+  .chat-rooms__avatar { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--color-surface-2); font-size: 13px; font-weight: 700; flex-shrink: 0; }
+  .chat-rooms__empty { padding: var(--space-6) var(--space-4); text-align: center; color: var(--color-text-muted); display: flex; flex-direction: column; align-items: center; gap: var(--space-3); }
+</style>
+
+<script type="module">
+  export function server() {
+    return { isEmpty: false }
+  }
+
+  export const getters = {
+    hideEmpty: ({ state }) => !state.isEmpty
+  }
+
+  export function client({ state, refs, chat, router, extensions, signal }) {
+    const searchInput = refs('searchInput')
+    const newRoomBtn = refs('newRoomBtn')
+    const emptyCreateBtn = refs('emptyCreateBtn')
+    const roomList = refs('roomList')
+
+    const openCreate = () => router.present({ route: 'room-create' })
+    newRoomBtn.addEventListener('click', openCreate, { signal })
+    emptyCreateBtn.addEventListener('click', openCreate, { signal })
+
+    let query = ''
+    let renderAbort = new AbortController()
+    signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
+
+    const render = async () => {
+      renderAbort.abort()
+      renderAbort = new AbortController()
+
+      const rooms = await chat.listRooms()
+      const filtered = query
+        ? rooms.filter((r) => (r.name || r.id).toLowerCase().includes(query))
+        : rooms
+
+      const activeId = router.getRoute().id
+      state.isEmpty = filtered.length === 0
+      roomList.replaceChildren()
+
+      for (const room of filtered) {
+        const li = document.createElement('li')
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        btn.className = room.id === activeId
+          ? 'chat-rooms__item-btn chat-rooms__item-btn--active'
+          : 'chat-rooms__item-btn'
+        btn.dataset.roomId = room.id
+
+        const avatar = document.createElement('span')
+        avatar.className = 'chat-rooms__avatar'
+        avatar.textContent = (room.name || room.id).slice(0, 2).toUpperCase()
+
+        const name = document.createElement('span')
+        name.textContent = room.name || room.id
+
+        btn.appendChild(avatar)
+        btn.appendChild(name)
+        btn.addEventListener('click', () => {
+          router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: room.id })
+          extensions.emit('core.chat', 'chat:room-selected', { roomId: room.id })
+        }, { signal: renderAbort.signal })
+
+        li.appendChild(btn)
+        roomList.appendChild(li)
+      }
+    }
+
+    searchInput.addEventListener('input', () => {
+      query = searchInput.value.trim().toLowerCase()
+      render()
+    }, { signal })
+
+    chat.onRoomsChange(render, signal)
+    router.subscribe(render, signal)
+    render()
+  }
+</script>
