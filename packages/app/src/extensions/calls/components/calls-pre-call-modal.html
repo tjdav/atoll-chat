@@ -1,0 +1,56 @@
+<template id="calls-pre-call-modal">
+  <form class="pre-call-form" ref="form">
+    <label class="pre-call-form__field">
+      <span>Room</span>
+      <input type="text" class="c-input" ref="roomInput" placeholder="general" required />
+    </label>
+    <label class="pre-call-form__field">
+      <span>Mode</span>
+      <select class="c-input" ref="modeSelect">
+        <option value="voice">Voice</option>
+        <option value="video">Video</option>
+      </select>
+    </label>
+    <div class="pre-call-form__actions">
+      <button type="button" class="c-btn c-btn--secondary" ref="cancelBtn">Cancel</button>
+      <button type="submit" class="c-btn c-btn--primary">Start call</button>
+    </div>
+  </form>
+</template>
+
+<style>
+  :host { display: block; }
+  .pre-call-form { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+  .pre-call-form__field { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; font-weight: 600; }
+  .pre-call-form__actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-2); }
+</style>
+
+<script type="module">
+  export function server() {
+    return {}
+  }
+
+  export function client({ refs, call, extensions, router, signal }) {
+    const form = refs('form')
+    const roomInput = refs('roomInput')
+    const modeSelect = refs('modeSelect')
+    const cancelBtn = refs('cancelBtn')
+    const ctx = extensions.createCtxFor('core.calls', { surface: 'overlay', signal })
+
+    roomInput.value = router.getRoute().id || 'general'
+
+    cancelBtn.addEventListener('click', () => {
+      router.dismiss()
+    }, { signal })
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault()
+      const roomId = roomInput.value.trim() || 'general'
+      const mode = modeSelect.value === 'video' ? 'video' : 'voice'
+      const started = await call.start(roomId, mode)
+      ctx.emit('calls:started', { roomId, callId: started.callId, mode })
+      router.dismiss()
+      router.navigate({ rail: 'core.calls', list: 'calls', detail: 'call', id: started.callId })
+    }, { signal })
+  }
+</script>

@@ -1,0 +1,99 @@
+<template id="calls-in-call-view">
+  <section class="calls-stage">
+    <div class="calls-stage__body" ref="bodyEl"></div>
+  </section>
+</template>
+
+<style>
+  :host { display: block; height: 100%; }
+  .calls-stage { height: 100%; overflow-y: auto; padding: var(--space-4); background: var(--color-surface-0); display: flex; flex-direction: column; gap: var(--space-4); }
+  .calls-stage__card { padding: var(--space-4); border: 1px solid var(--color-divider); border-radius: var(--radius-md); background: var(--color-surface-1); display: flex; flex-direction: column; gap: var(--space-3); }
+  .calls-stage__meta { font-size: 13px; color: var(--color-text-muted); margin: 0; }
+  .calls-stage__controls { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+</style>
+
+<script type="module">
+  export function server() {
+    return {}
+  }
+
+  export function client({ refs, call, extensions, router, signal }) {
+    const bodyEl = refs('bodyEl')
+    const ctx = extensions.createCtxFor('core.calls', { surface: 'detail', signal })
+
+    let renderAbort = new AbortController()
+    signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
+
+    const render = () => {
+      renderAbort.abort()
+      renderAbort = new AbortController()
+      bodyEl.replaceChildren()
+
+      const active = call.active()
+      if (!active) {
+        const p = document.createElement('p')
+        p.className = 'calls-stage__meta'
+        p.dataset.callState = 'idle'
+        p.textContent = 'No active call. Start a new voice or video call from the Calls panel.'
+        bodyEl.appendChild(p)
+        return
+      }
+
+      const card = document.createElement('div')
+      card.className = 'calls-stage__card'
+      card.dataset.callState = 'active'
+
+      const h2 = document.createElement('h2')
+      h2.textContent = `${active.mode === 'video' ? 'Video' : 'Voice'} Call — ${active.roomId}`
+      card.appendChild(h2)
+
+      const status = document.createElement('p')
+      status.className = 'calls-stage__meta'
+      status.dataset.callMuted = String(active.muted)
+      status.textContent = `E2EE WebRTC • Mic: ${active.muted ? 'Muted' : 'Live'} • Camera: ${active.videoEnabled ? 'On' : 'Off'}`
+      card.appendChild(status)
+
+      const controls = document.createElement('div')
+      controls.className = 'calls-stage__controls'
+
+      const muteBtn = document.createElement('button')
+      muteBtn.type = 'button'
+      muteBtn.className = 'c-btn c-btn--secondary'
+      muteBtn.dataset.action = 'toggle-mute'
+      muteBtn.textContent = active.muted ? 'Unmute' : 'Mute'
+      muteBtn.addEventListener('click', () => {
+        call.toggleMute()
+      }, { signal: renderAbort.signal })
+
+      const videoBtn = document.createElement('button')
+      videoBtn.type = 'button'
+      videoBtn.className = 'c-btn c-btn--secondary'
+      videoBtn.dataset.action = 'toggle-video'
+      videoBtn.textContent = active.videoEnabled ? 'Camera off' : 'Camera on'
+      videoBtn.addEventListener('click', () => {
+        call.toggleVideo()
+      }, { signal: renderAbort.signal })
+
+      const endBtn = document.createElement('button')
+      endBtn.type = 'button'
+      endBtn.className = 'c-btn c-btn--primary'
+      endBtn.dataset.action = 'end-call'
+      endBtn.textContent = 'End call'
+      endBtn.addEventListener('click', async () => {
+        const endedRoom = active.roomId
+        const endedId = active.callId
+        await call.end()
+        ctx.emit('calls:ended', { roomId: endedRoom, callId: endedId })
+        router.navigate({ rail: 'core.calls', list: 'calls', detail: 'call' })
+      }, { signal: renderAbort.signal })
+
+      controls.append(muteBtn, videoBtn, endBtn)
+      card.appendChild(controls)
+      bodyEl.appendChild(card)
+    }
+
+    call.onChange(render, signal)
+    router.subscribe(render, signal)
+    render()
+  }
+</script>

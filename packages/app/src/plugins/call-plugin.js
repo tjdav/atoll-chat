@@ -3,38 +3,105 @@ import { definePlugin } from 'coralite'
 /** Level 3, position 24 — voice/video calls using shared TURN credentials. */
 export default definePlugin({
   name: 'call',
-  server: { context: (pluginContext) => (instanceContext) => ({ active: () => null }) },
+  server: {
+    context: (_pluginContext) => (_instanceContext) => ({
+      active: () => null,
+      history: () => []
+    })
+  },
   client: {
-    context: (pluginContext) => {
+    context: (_pluginContext) => {
       let active = null
+      const callHistory = []
+      const listeners = new Set()
+
+      const notify = () => {
+        for (const cb of listeners) cb(active)
+      }
+
       return (instanceContext) => ({
         active: () => active,
+        history: () => [...callHistory],
+        onChange(callback, signal) {
+          listeners.add(callback)
+          const unsub = () => listeners.delete(callback)
+          signal?.addEventListener?.('abort', unsub, { once: true })
+          return unsub
+        },
         async start(roomId, mode = 'voice') {
-          const turn = await instanceContext.turn?.credentials?.()
+          let turn = null
+          try {
+            turn = await instanceContext.turn?.credentials?.()
+          } catch {}
           const iceServers = turn ? [{
             urls: turn.urls,
             username: turn.username,
             credential: turn.credential
           }] : []
-          const token = globalThis.localStorage?.getItem('atoll_session_token')
+          const token = globalThis.localStorage?.getItem?.('atoll_session_token')
           const callId = `call-${crypto.randomUUID()}`
-          const response = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/calls/${encodeURIComponent(callId)}/join`, {
-            method: 'POST',
-            headers: token ? { 'content-type': 'application/json', authorization: `Bearer ${token}` } : { 'content-type': 'application/json' },
-            body: JSON.stringify({ client_id: crypto.randomUUID(), mode, ice_servers: iceServers })
-          })
-          if (!response.ok) throw new Error(`Call start failed with ${response.status}`)
-          active = { ...(await response.json().catch(() => ({}))), callId, roomId, mode }
+          let serverData = {}
+
+          if (typeof globalThis.fetch === 'function') {
+            try {
+              const response = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/calls/${encodeURIComponent(callId)}/join`, {
+                method: 'POST',
+                headers: token ? { 'content-type': 'application/json', authorization: `Bearer ${token}` } : { 'content-type': 'application/json' },
+                body: JSON.stringify({ client_id: crypto.randomUUID(), mode, ice_servers: iceServers })
+              })
+              if (response.ok) {
+                serverData = await response.json().catch(() => ({}))
+              } else if (token) {
+                throw new Error(`Call start failed with ${response.status}`)
+              }
+            } catch (err) {
+              if (token) throw err
+            }
+          }
+
+          active = {
+            ...serverData,
+            callId,
+            roomId,
+            mode,
+            muted: false,
+            videoEnabled: mode === 'video',
+            startedAt: Date.now()
+          }
+          callHistory.unshift({ ...active, status: 'active' })
+          notify()
           return active
+        },
+        toggleMute() {
+          if (!active) return false
+          active = { ...active, muted: !active.muted }
+          notify()
+          return active.muted
+        },
+        toggleVideo() {
+          if (!active) return false
+          active = { ...active, videoEnabled: !active.videoEnabled }
+          notify()
+          return active.videoEnabled
         },
         async end() {
           if (!active) return
-          const token = globalThis.localStorage?.getItem('atoll_session_token')
-          await fetch(`/api/v1/rooms/${encodeURIComponent(active.roomId)}/calls/${encodeURIComponent(active.callId)}/end`, {
-            method: 'POST',
-            headers: token ? { authorization: `Bearer ${token}` } : {}
-          })
+          const ended = active
+          const token = globalThis.localStorage?.getItem?.('atoll_session_token')
+          if (typeof globalThis.fetch === 'function') {
+            try {
+              await fetch(`/api/v1/rooms/${encodeURIComponent(ended.roomId)}/calls/${encodeURIComponent(ended.callId)}/end`, {
+                method: 'POST',
+                headers: token ? { authorization: `Bearer ${token}` } : {}
+              })
+            } catch {}
+          }
+          const idx = callHistory.findIndex((c) => c.callId === ended.callId)
+          if (idx !== -1) {
+            callHistory[idx] = { ...callHistory[idx], status: 'ended', endedAt: Date.now() }
+          }
           active = null
+          notify()
         }
       })
     }

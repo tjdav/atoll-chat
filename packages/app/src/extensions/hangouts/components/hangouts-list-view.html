@@ -1,0 +1,81 @@
+<template id="hangouts-list-view">
+  <section class="hangouts-list">
+    <header class="hangouts-list__header">
+      <h1>Hangouts</h1>
+      <button type="button" class="c-btn c-btn--primary" ref="createBtn" data-action="create-hangout">+ New</button>
+    </header>
+    <nav class="hangouts-list__items" ref="listEl" aria-label="Active hangouts"></nav>
+  </section>
+</template>
+
+<style>
+  :host { display: block; height: 100%; }
+  .hangouts-list { display: flex; flex-direction: column; height: 100%; background: var(--color-surface-0); }
+  .hangouts-list__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-divider); }
+  .hangouts-list__header h1 { margin: 0; font-size: 18px; }
+  .hangouts-list__items { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
+  .hangout-row { width: 100%; display: flex; flex-direction: column; gap: 2px; padding: var(--space-3) var(--space-4); border: 0; border-bottom: 1px solid var(--color-divider); background: transparent; color: var(--color-text-primary); font: inherit; text-align: left; cursor: pointer; }
+  .hangout-row[data-active="true"] { background: var(--color-primary-soft); color: var(--color-primary); font-weight: 600; }
+  .hangout-row__meta { font-size: 12px; color: var(--color-text-muted); }
+  .hangouts-list__empty { margin: var(--space-4); font-size: 13px; color: var(--color-text-muted); }
+</style>
+
+<script type="module">
+  export function server() {
+    return {}
+  }
+
+  export function client({ refs, session, router, signal }) {
+    const listEl = refs('listEl')
+    const createBtn = refs('createBtn')
+
+    let renderAbort = new AbortController()
+    signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
+
+    createBtn.addEventListener('click', () => {
+      router.present('hangout-create')
+    }, { signal })
+
+    const render = () => {
+      renderAbort.abort()
+      renderAbort = new AbortController()
+      listEl.replaceChildren()
+
+      const sessions = session.active()
+      const route = router.getRoute()
+
+      if (sessions.length === 0) {
+        const empty = document.createElement('p')
+        empty.className = 'hangouts-list__empty'
+        empty.textContent = 'No active hangout sessions.'
+        listEl.appendChild(empty)
+        return
+      }
+
+      for (const s of sessions) {
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        btn.className = 'hangout-row'
+        btn.dataset.sessionId = s.id
+        btn.dataset.active = String(route.id === s.id)
+
+        const title = document.createElement('span')
+        title.textContent = `${s.mode === 'video' ? '📹' : '🎙️'} ${s.title}`
+
+        const meta = document.createElement('span')
+        meta.className = 'hangout-row__meta'
+        meta.textContent = `${s.roomId} • ${(s.participants ?? []).length} participant(s)`
+
+        btn.append(title, meta)
+        btn.addEventListener('click', () => {
+          router.navigate({ rail: 'core.hangouts', list: 'hangouts', detail: 'hangout', id: s.id })
+        }, { signal: renderAbort.signal })
+        listEl.appendChild(btn)
+      }
+    }
+
+    session.onChange(render, signal)
+    router.subscribe(render, signal)
+    render()
+  }
+</script>

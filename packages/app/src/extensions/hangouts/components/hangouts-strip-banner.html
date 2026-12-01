@@ -1,0 +1,44 @@
+<template id="hangouts-strip-banner">
+  <div class="hangouts-strip">
+    <span class="hangouts-strip__label">{{ stripLabel }}</span>
+    <button type="button" class="c-btn c-btn--secondary hangouts-strip__btn" ref="actionBtn" data-action="open-hangout">{{ actionLabel }}</button>
+  </div>
+</template>
+
+<style>
+  :host { display: block; }
+  .hangouts-strip { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-1) var(--space-3); background: var(--color-surface-1); border-bottom: 1px solid var(--color-divider); font-size: 12px; }
+  .hangouts-strip__label { color: var(--color-text-muted); }
+  .hangouts-strip__btn { font-size: 12px; padding: 2px 8px; }
+</style>
+
+<script type="module">
+  export function server() {
+    return { activeCount: 0 }
+  }
+
+  export const getters = {
+    stripLabel: ({ state }) => (state.activeCount > 0 ? `${state.activeCount} active hangout(s)` : 'Hangouts ready'),
+    actionLabel: ({ state }) => (state.activeCount > 0 ? 'Join hangout' : '+ Start hangout')
+  }
+
+  export function client({ state, refs, session, router, signal }) {
+    const actionBtn = refs('actionBtn')
+
+    const sync = () => {
+      state.activeCount = session.active().length
+    }
+
+    actionBtn.addEventListener('click', () => {
+      const current = session.active()[0]
+      if (current) {
+        router.navigate({ rail: 'core.hangouts', list: 'hangouts', detail: 'hangout', id: current.id })
+      } else {
+        router.present('hangout-create')
+      }
+    }, { signal })
+
+    session.onChange(sync, signal)
+    sync()
+  }
+</script>

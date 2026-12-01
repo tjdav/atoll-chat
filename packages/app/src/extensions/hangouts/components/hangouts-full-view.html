@@ -1,0 +1,84 @@
+<template id="hangouts-full-view">
+  <section class="hangouts-full">
+    <div class="hangouts-full__body" ref="bodyEl"></div>
+  </section>
+</template>
+
+<style>
+  :host { display: block; height: 100%; }
+  .hangouts-full { height: 100%; overflow-y: auto; padding: var(--space-4); background: var(--color-surface-0); display: flex; flex-direction: column; gap: var(--space-3); }
+  .hangouts-full__card { padding: var(--space-4); border: 1px solid var(--color-divider); border-radius: var(--radius-md); background: var(--color-surface-1); display: flex; flex-direction: column; gap: var(--space-3); }
+  .hangouts-full__meta { font-size: 13px; color: var(--color-text-muted); margin: 0; }
+  .hangouts-full__actions { display: flex; gap: var(--space-2); }
+</style>
+
+<script type="module">
+  export function server() {
+    return {}
+  }
+
+  export function client({ refs, session, router, signal }) {
+    const bodyEl = refs('bodyEl')
+
+    let renderAbort = new AbortController()
+    signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
+
+    const render = () => {
+      renderAbort.abort()
+      renderAbort = new AbortController()
+      bodyEl.replaceChildren()
+
+      const id = router.getRoute().id
+      const current = session.active().find((s) => s.id === id) ?? session.active()[0] ?? null
+
+      if (!current) {
+        const p = document.createElement('p')
+        p.className = 'hangouts-full__meta'
+        p.dataset.hangoutState = 'empty'
+        p.textContent = 'No active hangout session selected.'
+        bodyEl.appendChild(p)
+        return
+      }
+
+      const card = document.createElement('div')
+      card.className = 'hangouts-full__card'
+      card.dataset.hangoutState = 'active'
+
+      const h2 = document.createElement('h2')
+      h2.textContent = current.title
+      h2.dataset.hangoutTitle = 'true'
+      card.appendChild(h2)
+
+      const meta = document.createElement('p')
+      meta.className = 'hangouts-full__meta'
+      meta.textContent = `Room: ${current.roomId} • Mode: ${current.mode} • KT Ed25519 verified signaling`
+      card.appendChild(meta)
+
+      const participants = document.createElement('p')
+      participants.className = 'hangouts-full__meta'
+      participants.textContent = `Participants (${(current.participants ?? []).length}): ${(current.participants ?? []).join(', ')}`
+      card.appendChild(participants)
+
+      const actions = document.createElement('div')
+      actions.className = 'hangouts-full__actions'
+
+      const leaveBtn = document.createElement('button')
+      leaveBtn.type = 'button'
+      leaveBtn.className = 'c-btn c-btn--primary'
+      leaveBtn.dataset.action = 'leave-hangout'
+      leaveBtn.textContent = 'Leave hangout'
+      leaveBtn.addEventListener('click', async () => {
+        await session.leave(current.roomId, current.id)
+        router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat' })
+      }, { signal: renderAbort.signal })
+
+      actions.appendChild(leaveBtn)
+      card.appendChild(actions)
+      bodyEl.appendChild(card)
+    }
+
+    session.onChange(render, signal)
+    router.subscribe(render, signal)
+    render()
+  }
+</script>

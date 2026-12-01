@@ -78,15 +78,15 @@ test('first-party extensions wire slots, publicEvents, listeners, and /roll comm
   })
   runtime.registerCommands(cmd)
 
-  // Slot fillers for chat.roomBanner: calls-pip is hidden until active call, session-strip is visible
+  // Slot fillers for chat.roomBanner: calls-pip-banner is hidden until active call, hangouts-strip-banner is visible
   assert.deepEqual(
     runtime.getSlotFillers('chat.roomBanner').map((f) => f.component),
-    ['session-strip']
+    ['hangouts-strip-banner']
   )
   activeCall = { callId: 'c1' }
   assert.deepEqual(
     runtime.getSlotFillers('chat.roomBanner').map((f) => f.component),
-    ['calls-pip', 'session-strip']
+    ['calls-pip-banner', 'hangouts-strip-banner']
   )
 
   // chat:room-selected propagates to media/documents/links listeners

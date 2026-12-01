@@ -142,6 +142,34 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
   await expect(page.locator('[data-setting-key="showPreviews"]')).toBeVisible()
 })
 
+test('core.calls and core.hangouts support starting/ending calls and creating/leaving persistent hangouts', async ({ page }) => {
+  await page.goto('/app/')
+
+  // 1. Start a persistent hangout from the chat.roomBanner slot
+  await expect(page.locator('hangouts-strip-banner')).toBeVisible()
+  await page.locator('[data-action="open-hangout"]').click()
+  await expect(page.locator('hangouts-create-modal')).toBeVisible()
+  await page.locator('hangouts-create-modal input').fill('Team Standup')
+  await page.locator('hangouts-create-modal button[type="submit"]').click()
+
+  await expect(page.locator('hangouts-full-view [data-hangout-title="true"]')).toHaveText('Team Standup')
+  await page.locator('[data-action="leave-hangout"]').click()
+
+  // 2. Switch to core.calls, start a call via call-pre overlay, toggle mute, and end call
+  await page.locator('[data-rail-id="core.calls"]').click()
+  await expect(page.locator('calls-history-view')).toBeVisible()
+  await page.locator('[data-action="start-call"]').click()
+  await expect(page.locator('calls-pre-call-modal')).toBeVisible()
+  await page.locator('calls-pre-call-modal input').fill('engineering')
+  await page.locator('calls-pre-call-modal button[type="submit"]').click()
+
+  await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible()
+  await page.locator('[data-action="toggle-mute"]').click()
+  await expect(page.locator('[data-call-muted="true"]')).toBeVisible()
+  await page.locator('[data-action="end-call"]').click()
+  await expect(page.locator('calls-in-call-view [data-call-state="idle"]')).toBeVisible()
+})
+
 test('non-admin navigation to core.admin is guarded and redirects to core.chat', async ({ page }) => {
   await page.goto('/app/?rail=core.admin&list=admin&detail=admin-section')
   await expect(page.locator('surface-host .surface-host')).toHaveAttribute('data-extension-id', 'core.chat')
