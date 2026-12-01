@@ -81,9 +81,11 @@
               password
             })
             await persistDerivedKeys(exportKey)
+            const inviteCode = new URLSearchParams(location.search).get('invite') || undefined
             const finished = await post('/api/v1/auth/register/finish', {
               registration_id: challenge.registration_id,
-              registration_upload: registrationRecord
+              registration_upload: registrationRecord,
+              ...(inviteCode ? { invite_code: inviteCode } : {})
             })
             auth.setSession({ session_token: finished.session_token, user_id: finished.user_id })
             localStorage.setItem('atoll_session_token', finished.session_token)

@@ -1,5 +1,13 @@
 import { expect, test } from '@playwright/test'
-import { attachStrictApiGuard, BASE_URL, ensureOwnerSession, pageAuth } from './helpers.js'
+import { attachStrictApiGuard, BASE_URL, ensureOwnerSession, loginUser, pageAuth, registerUser } from './helpers.js'
+import { createMlsEngine } from '../../src/lib/crypto/mls-engine.js'
+import {
+  ensureKeyPackages,
+  createEncryptedRoomGroup,
+  addMemberByUserId,
+  pollAndJoinWelcomes
+} from '../../src/lib/crypto/mls-sync.js'
+import { createUserDatabase } from '../../src/lib/storage/idb-store.js'
 
 test('owner boot hydrates /api/v1/users/me, unlocks core.admin in rail, and loads live admin endpoints', async ({ page }) => {
   await ensureOwnerSession(page)
@@ -163,4 +171,110 @@ test('core.join deep-link redeems a real SQLite room invite via POST /api/v1/roo
   expect(page.url()).toContain(`id=${room.id}`)
 
   guard.assertClean()
+})
+
+test('2-client RFC 9420 MLS KeyPackage, Welcome, Commit, and encrypted message round-trip against SQLite', async ({ page, browser }) => {
+  await ensureOwnerSession(page)
+  const aliceToken = await page.evaluate(() => localStorage.getItem('atoll_session_token'))
+  const aliceHeaders = { authorization: `Bearer ${aliceToken}`, 'content-type': 'application/json' }
+
+  const aliceMe = await (await fetch(`${BASE_URL}/api/v1/users/me`, { headers: aliceHeaders })).json()
+  const aliceDevices = await (await fetch(`${BASE_URL}/api/v1/users/me/devices`, { headers: aliceHeaders })).json()
+  const aliceClientId = aliceDevices.devices[0].client_id
+
+  // 1. Alice creates a registration invite and Bob registers in a second browser context
+  const regInvite = await (await fetch(`${BASE_URL}/api/v1/admin/invites`, {
+    method: 'POST',
+    headers: aliceHeaders,
+    body: JSON.stringify({ max_uses: 1, expires_in_hours: 24 })
+  })).json()
+  expect(regInvite.code).toBeTruthy()
+
+  const bobContext = await browser.newContext()
+  const bobPage = await bobContext.newPage()
+  const bobUsername = `e2e-bob-${Date.now()}`
+  await registerUser(bobPage, bobUsername, 'correct horse battery staple', regInvite.code)
+  await loginUser(bobPage, bobUsername, 'correct horse battery staple')
+  const bobToken = await bobPage.evaluate(() => localStorage.getItem('atoll_session_token'))
+  expect(bobToken).toBeTruthy()
+  const bobHeaders = { authorization: `Bearer ${bobToken}`, 'content-type': 'application/json' }
+  const bobMe = await (await fetch(`${BASE_URL}/api/v1/users/me`, { headers: bobHeaders })).json()
+  const bobDevices = await (await fetch(`${BASE_URL}/api/v1/users/me/devices`, { headers: bobHeaders })).json()
+  const bobClientId = bobDevices.devices[0].client_id
+
+  // Verify Bob is NOT an admin (core.admin hidden and route-guarded)
+  await bobPage.goto('/app/?rail=core.admin&list=admin&detail=admin-section')
+  await expect(bobPage.locator('surface-host .surface-host')).toHaveAttribute('data-extension-id', 'core.chat')
+  await expect(bobPage.locator('[data-rail-id="core.admin"]')).toHaveCount(0)
+
+  // 2. Run real ts-mls 2-client KeyPackage -> Welcome -> Commit -> Encrypt/Decrypt against live SQLite
+  const liveFetch = (path, opts) => fetch(`${BASE_URL}${path}`, opts)
+  const aliceMls = createMlsEngine()
+  const bobMls = createMlsEngine()
+  const aliceDb = createUserDatabase(aliceMe.id, { backend: 'memory' })
+  const bobDb = createUserDatabase(bobMe.id, { backend: 'memory' })
+
+  const uploaded = await ensureKeyPackages({
+    mls: bobMls,
+    db: bobDb,
+    userId: bobMe.id,
+    clientId: bobClientId,
+    token: bobToken,
+    minCount: 2,
+    fetchFn: liveFetch
+  })
+  expect(uploaded.uploaded).toBeGreaterThanOrEqual(2)
+
+  const room = await (await fetch(`${BASE_URL}/api/v1/rooms`, {
+    method: 'POST',
+    headers: aliceHeaders,
+    body: '{}'
+  })).json()
+
+  await createEncryptedRoomGroup({ mls: aliceMls, db: aliceDb, roomId: room.id, userId: aliceMe.id })
+  const added = await addMemberByUserId({
+    mls: aliceMls,
+    db: aliceDb,
+    roomId: room.id,
+    targetUserId: bobMe.id,
+    clientId: aliceClientId,
+    token: aliceToken,
+    fetchFn: liveFetch
+  })
+  expect(added.epoch).toBe(1)
+
+  const joined = await pollAndJoinWelcomes({
+    mls: bobMls,
+    db: bobDb,
+    token: bobToken,
+    fetchFn: liveFetch
+  })
+  expect(joined.some((j) => j.roomId === room.id)).toBe(true)
+
+  // 3. Alice encrypts an MLS application message, posts to SQLite, and Bob fetches + decrypts it
+  const sealed = await aliceMls.encryptMessage(room.id, 'End-to-end MLS verified on SQLite!')
+  const postRes = await fetch(`${BASE_URL}/api/v1/rooms/${encodeURIComponent(room.id)}/messages`, {
+    method: 'POST',
+    headers: aliceHeaders,
+    body: JSON.stringify({
+      sender_client_id: aliceClientId,
+      epoch: sealed.epoch,
+      content_type: 'application',
+      ciphertext: sealed.ciphertext
+    })
+  })
+  expect(postRes.status).toBe(201)
+  const posted = await postRes.json()
+
+  const ctRes = await fetch(`${BASE_URL}/api/v1/rooms/${encodeURIComponent(room.id)}/messages/${encodeURIComponent(posted.message_id)}/ciphertext`, {
+    headers: bobHeaders
+  })
+  expect(ctRes.status).toBe(200)
+  const ctBody = await ctRes.json()
+  const decrypted = await bobMls.decryptMessage(room.id, ctBody.ciphertext)
+  expect(decrypted.plaintext).toBe('End-to-end MLS verified on SQLite!')
+
+  await aliceDb.destroy()
+  await bobDb.destroy()
+  await bobContext.close()
 })

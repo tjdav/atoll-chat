@@ -1,6 +1,6 @@
 import { definePlugin } from 'coralite'
 
-/** Level 2, position 20 — RFC 9420 MLS (ts-mls) + preferences AES-GCM + two-phase MLS commit. */
+/** Level 2, position 20 — RFC 9420 MLS (ts-mls) + multi-client sync + preferences AES-GCM + two-phase MLS commit. */
 export default definePlugin({
   name: 'crypto',
   server: {
@@ -14,10 +14,25 @@ export default definePlugin({
         encryptPreferenceValue,
         decryptPreferenceValue
       } = await import('../lib/crypto/mls-engine.js')
+      const {
+        ensureKeyPackages,
+        createEncryptedRoomGroup,
+        restoreRoomGroup,
+        persistRoomGroup,
+        addMemberByUserId,
+        pollAndJoinWelcomes
+      } = await import('../lib/crypto/mls-sync.js')
 
       const mlsEngine = createMlsEngine()
 
-      return (_instanceContext) => ({
+      const getDb = (instanceContext) => {
+        const userId = instanceContext?.auth?.session?.()?.user_id ?? '__anon__'
+        return instanceContext?.storage?.open?.(userId) ?? null
+      }
+
+      const getToken = () => globalThis.localStorage?.getItem?.('atoll_session_token') ?? null
+
+      return (instanceContext) => ({
         ready: () => true,
         opaque: () => null,
         mls: () => mlsEngine,
@@ -25,6 +40,44 @@ export default definePlugin({
         derivePreferenceKey: (rawKey) => deriveAesGcmKey(rawKey, 'atoll-preferences-v1'),
         encryptPreference: encryptPreferenceValue,
         decryptPreference: decryptPreferenceValue,
+
+        mlsSync: {
+          ensureKeyPackages: (opts = {}) => ensureKeyPackages({
+            mls: mlsEngine,
+            db: getDb(instanceContext),
+            userId: opts.userId ?? instanceContext?.auth?.session?.()?.user_id ?? 'anon',
+            clientId: opts.clientId,
+            token: opts.token ?? getToken(),
+            minCount: opts.minCount
+          }),
+          createRoomGroup: (roomId, userId) => createEncryptedRoomGroup({
+            mls: mlsEngine,
+            db: getDb(instanceContext),
+            roomId,
+            userId: userId ?? instanceContext?.auth?.session?.()?.user_id ?? 'anon'
+          }),
+          restoreRoomGroup: (roomId) => restoreRoomGroup({
+            mls: mlsEngine,
+            db: getDb(instanceContext),
+            roomId
+          }),
+          persistRoomGroup: (roomId) => persistRoomGroup({
+            mls: mlsEngine,
+            db: getDb(instanceContext),
+            roomId
+          }),
+          addMember: (opts) => addMemberByUserId({
+            mls: mlsEngine,
+            db: getDb(instanceContext),
+            token: opts.token ?? getToken(),
+            ...opts
+          }),
+          pollWelcomes: (opts = {}) => pollAndJoinWelcomes({
+            mls: mlsEngine,
+            db: getDb(instanceContext),
+            token: opts.token ?? getToken()
+          })
+        },
 
         /**
          * Two-phase commit: prepare locally, POST, then merge on 2xx.
