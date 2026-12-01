@@ -1,138 +1,210 @@
 <template id="hangouts-full-view">
-  <section class="hangouts-full">
-    <div class="hangouts-full__body" ref="bodyEl"></div>
+  <section class="session-full" data-layout="{{ layoutAttr }}" data-hangout-state="{{ stateAttr }}">
+    <header class="session-full__header">
+      <div class="session-full__title-wrap">
+        <span>{{ sessionIcon }}</span>
+        <strong data-hangout-title="true">{{ sessionTitle }}</strong>
+        <span class="session-full__count">{{ participantLabel }}</span>
+      </div>
+      <div class="session-full__header-actions">
+        <button type="button" class="session-full__hdr-btn" ref="layoutBtn" data-action="toggle-layout">{{ layoutToggleLabel }}</button>
+        <button type="button" class="session-full__hdr-btn" ref="minimizeBtn" data-action="minimize-session" aria-label="Minimize session">▁</button>
+      </div>
+    </header>
+
+    <div class="session-full__disconnected" hidden="{{ hideDisconnected }}">
+      <span>Disconnected from session.</span>
+      <button type="button" class="session-full__rejoin" ref="rejoinBtn" data-action="rejoin-session">Rejoin</button>
+    </div>
+
+    <div class="session-full__stage" ref="stageEl">
+      <div class="session-full__focus" hidden="{{ hideFocus }}">{{ focusName }}</div>
+      <div class="session-full__grid" ref="gridEl"></div>
+      <p class="session-full__empty" hidden="{{ hideEmpty }}">No active session joined. Open a room's Sessions sheet to join one.</p>
+    </div>
+
+    <p class="session-full__disclosure" hidden="{{ hideDisclosure }}">Session signaling is encrypted so the server cannot read it. It is not confidential from other participants — anyone in this session can decrypt any signal. If you would not share something with everyone in this session, do not send it through session signaling.</p>
+
+    <footer class="session-full__footer" hidden="{{ hideControls }}">
+      <button type="button" class="session-full__ctrl" ref="micBtn" data-active="{{ micActiveAttr }}" data-action="session-toggle-mic" aria-label="Toggle microphone">{{ micIcon }}</button>
+      <button type="button" class="session-full__ctrl" ref="speakerBtn" data-active="{{ speakerActiveAttr }}" data-action="session-toggle-speaker" aria-label="Toggle speaker">{{ speakerIcon }}</button>
+      <button type="button" class="session-full__ctrl" ref="cameraBtn" data-active="{{ cameraActiveAttr }}" data-action="session-toggle-camera" aria-label="Toggle camera">{{ cameraIcon }}</button>
+      <button type="button" class="session-full__ctrl" ref="helpBtn" data-action="session-disclosure" aria-label="Session confidentiality info">?</button>
+      <button type="button" class="session-full__leave" ref="leaveBtn" data-action="leave-hangout">Leave</button>
+    </footer>
   </section>
 </template>
 
 <style>
   :host { display: block; height: 100%; }
-  .hangouts-full { height: 100%; overflow-y: auto; padding: var(--space-4); background: var(--color-surface-0); display: flex; flex-direction: column; gap: var(--space-3); }
-  .hangouts-full__card { padding: var(--space-4); border: 1px solid var(--color-divider); border-radius: var(--radius-panel); background: var(--color-surface-1); display: flex; flex-direction: column; gap: var(--space-3); }
-  .hangouts-full__meta { font-size: 13px; color: var(--color-text-muted); margin: 0; }
-  .hangouts-full__badge { display: inline-flex; align-items: center; gap: 6px; width: fit-content; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 500; background: var(--color-surface-2); color: var(--color-text); }
-  .hangouts-full__media { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-3); }
-  .hangouts-full__tile { position: relative; border-radius: var(--radius-md); overflow: hidden; background: var(--color-surface-2); aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center; }
-  .hangouts-full__video { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .hangouts-full__label { position: absolute; left: 8px; bottom: 8px; padding: 2px 8px; border-radius: 999px; font-size: 11px; background: rgba(0, 0, 0, 0.55); color: #fff; }
-  .hangouts-full__actions { display: flex; gap: var(--space-2); }
+  .session-full { height: 100%; min-height: 480px; display: flex; flex-direction: column; background: #111; color: #fff; }
+  .session-full__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-4); border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+  .session-full__title-wrap { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+  .session-full__count { color: #bbb; font-size: 13px; }
+  .session-full__header-actions { display: flex; align-items: center; gap: var(--space-2); }
+  .session-full__hdr-btn { border: 1px solid rgba(255, 255, 255, 0.2); border-radius: var(--radius-control); background: rgba(255, 255, 255, 0.08); color: #fff; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+  .session-full__disconnected { display: flex; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-2) var(--space-4); background: rgba(239, 68, 68, 0.2); font-size: 13px; }
+  .session-full__rejoin { border: 0; border-radius: var(--radius-pill); padding: 4px 14px; background: var(--color-accent-500); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  .session-full__stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-4); padding: var(--space-6); overflow-y: auto; }
+  .session-full__focus { width: min(85%, 720px); aspect-ratio: 16 / 9; display: grid; place-items: center; border-radius: var(--radius-panel); background: #1f1f1f; color: #ddd; font-size: 18px; font-weight: 600; }
+  .session-full__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-3); width: 100%; max-width: 720px; }
+  .session-full[data-layout="focus"] .session-full__grid { grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); }
+  .session-full__tile { position: relative; aspect-ratio: 16 / 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); border-radius: var(--radius-control); background: #262626; overflow: hidden; font-size: 13px; }
+  .session-full__avatar { width: 48px; height: 48px; border-radius: 50%; background: var(--color-accent-500); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 18px; }
+  .session-full__video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .session-full__label { position: absolute; left: 8px; bottom: 8px; padding: 2px 8px; border-radius: var(--radius-pill); font-size: 11px; background: rgba(0, 0, 0, 0.65); color: #fff; }
+  .session-full__empty { color: #aaa; font-size: 14px; text-align: center; }
+  .session-full__disclosure { margin: 0; padding: var(--space-3) var(--space-5); background: #1c1c1c; border-top: 1px solid rgba(255, 255, 255, 0.1); font-size: 12px; color: #ccc; line-height: 1.45; }
+  .session-full__footer { display: flex; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-4); border-top: 1px solid rgba(255, 255, 255, 0.1); }
+  .session-full__ctrl { width: 48px; height: 48px; border: 0; border-radius: 50%; background: #333; color: #fff; font-size: 18px; cursor: pointer; display: grid; place-items: center; }
+  .session-full__ctrl[data-active="false"] { background: #222; opacity: 0.55; }
+  .session-full__leave { height: 48px; padding: 0 var(--space-5); border: 0; border-radius: var(--radius-pill); background: var(--color-danger); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
 </style>
 
 <script type="module">
   export function server() {
-    return {}
+    return {
+      hasSession: false,
+      titleValue: 'Session',
+      iconValue: '🎧',
+      countValue: 0,
+      layoutValue: 'grid',
+      statusValue: 'idle',
+      micOn: true,
+      cameraOn: false,
+      speakerOn: true,
+      disclosureOpen: false,
+      focusLabelValue: 'You'
+    }
   }
 
-  export function client({ refs, session, router, signal }) {
-    const bodyEl = refs('bodyEl')
+  export const getters = {
+    layoutAttr: ({ state }) => state.layoutValue,
+    stateAttr: ({ state }) => (state.hasSession ? 'active' : 'empty'),
+    sessionTitle: ({ state }) => state.titleValue,
+    sessionIcon: ({ state }) => state.iconValue,
+    participantLabel: ({ state }) => `${state.countValue} ${state.countValue === 1 ? 'person' : 'people'}`,
+    layoutToggleLabel: ({ state }) => (state.layoutValue === 'grid' ? 'Focus view' : 'Grid view'),
+    hideFocus: ({ state }) => !state.hasSession || state.layoutValue !== 'focus',
+    hideEmpty: ({ state }) => state.hasSession,
+    hideControls: ({ state }) => !state.hasSession,
+    hideDisconnected: ({ state }) => !state.hasSession || state.statusValue !== 'disconnected',
+    hideDisclosure: ({ state }) => !state.hasSession || !state.disclosureOpen,
+    focusName: ({ state }) => state.focusLabelValue,
+    micActiveAttr: ({ state }) => String(state.micOn),
+    cameraActiveAttr: ({ state }) => String(state.cameraOn),
+    speakerActiveAttr: ({ state }) => String(state.speakerOn),
+    micIcon: ({ state }) => (state.micOn ? '🎤' : '🔇'),
+    cameraIcon: ({ state }) => (state.cameraOn ? '🎥' : '📷'),
+    speakerIcon: ({ state }) => (state.speakerOn ? '🔊' : '🔈')
+  }
 
-    let renderAbort = new AbortController()
-    signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
+  export function client({ state, refs, session, router, signal }) {
+    const gridEl = refs('gridEl')
+    const layoutBtn = refs('layoutBtn')
+    const minimizeBtn = refs('minimizeBtn')
+    const rejoinBtn = refs('rejoinBtn')
+    const micBtn = refs('micBtn')
+    const speakerBtn = refs('speakerBtn')
+    const cameraBtn = refs('cameraBtn')
+    const helpBtn = refs('helpBtn')
+    const leaveBtn = refs('leaveBtn')
 
-    const formatMediaBadge = (mediaState) => {
-      if (mediaState === 'live') return 'Live DTLS-SRTP media'
-      if (mediaState === 'denied') return 'Permission denied — listen-only'
-      return 'No mic/camera — listen-only'
-    }
+    layoutBtn.addEventListener('click', () => {
+      state.layoutValue = state.layoutValue === 'grid' ? 'focus' : 'grid'
+    }, { signal })
+
+    minimizeBtn.addEventListener('click', () => {
+      const current = session.joined()
+      router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: current?.roomId || 'default' })
+    }, { signal })
+
+    rejoinBtn.addEventListener('click', () => { void session.rejoin() }, { signal })
+    micBtn.addEventListener('click', () => { session.toggleMic() }, { signal })
+    speakerBtn.addEventListener('click', () => { session.toggleSpeaker() }, { signal })
+    cameraBtn.addEventListener('click', () => { session.toggleCamera() }, { signal })
+    helpBtn.addEventListener('click', () => { state.disclosureOpen = !state.disclosureOpen }, { signal })
+
+    leaveBtn.addEventListener('click', async () => {
+      const current = session.joined()
+      const roomId = current?.roomId || 'default'
+      state.disclosureOpen = false
+      if (current) await session.leave(current.roomId, current.sessionId)
+      router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: roomId })
+    }, { signal })
 
     const render = () => {
-      renderAbort.abort()
-      renderAbort = new AbortController()
-      bodyEl.replaceChildren()
+      gridEl.replaceChildren()
+      const joined = session.joined()
 
-      const id = router.getRoute().id
-      const current = session.active().find((s) => s.id === id) ?? session.active()[0] ?? null
-
-      if (!current) {
-        const p = document.createElement('p')
-        p.className = 'hangouts-full__meta'
-        p.dataset.hangoutState = 'empty'
-        p.textContent = 'No active hangout session selected.'
-        bodyEl.appendChild(p)
+      if (!joined) {
+        state.hasSession = false
+        state.titleValue = 'Session'
+        state.iconValue = '🎧'
+        state.countValue = 0
+        state.statusValue = 'idle'
         return
       }
 
-      const card = document.createElement('div')
-      card.className = 'hangouts-full__card'
-      card.dataset.hangoutState = 'active'
+      state.hasSession = true
+      state.titleValue = joined.name
+      state.iconValue = joined.icon || '🎧'
+      state.countValue = Math.max(1, joined.roster.length, joined.participantCount)
+      state.statusValue = joined.state
+      state.micOn = joined.micEnabled
+      state.cameraOn = joined.cameraEnabled
+      state.speakerOn = joined.speakerEnabled
+      state.focusLabelValue = joined.roster[0]?.label || 'You'
 
-      const h2 = document.createElement('h2')
-      h2.textContent = current.title
-      h2.dataset.hangoutTitle = 'true'
-      card.appendChild(h2)
+      const localStream = session.localStream(joined.sessionId)
+      const remoteStreams = session.remoteStreams(joined.sessionId)
+      const hasLocalVideo = Boolean(localStream && typeof localStream.getVideoTracks === 'function' && localStream.getVideoTracks().length > 0 && joined.cameraEnabled)
 
-      const mediaBadge = document.createElement('span')
-      mediaBadge.className = 'hangouts-full__badge'
-      mediaBadge.dataset.mediaState = current.mediaState ?? 'no-device'
-      mediaBadge.textContent = formatMediaBadge(current.mediaState)
-      card.appendChild(mediaBadge)
-
-      const meta = document.createElement('p')
-      meta.className = 'hangouts-full__meta'
-      meta.textContent = `Room: ${current.roomId} • Mode: ${current.mode} • KT Ed25519 verified signaling`
-      card.appendChild(meta)
-
-      const participants = document.createElement('p')
-      participants.className = 'hangouts-full__meta'
-      participants.textContent = `Participants (${(current.participants ?? []).length}): ${(current.participants ?? []).join(', ')}`
-      card.appendChild(participants)
-
-      const localStream = session.localStream(current.id)
-      const remoteStreams = session.remoteStreams(current.id)
-      const hasLocalVideo = Boolean(localStream && typeof localStream.getVideoTracks === 'function' && localStream.getVideoTracks().length > 0)
-      if (hasLocalVideo || remoteStreams.length > 0) {
-        const mediaGrid = document.createElement('div')
-        mediaGrid.className = 'hangouts-full__media'
-
-        if (hasLocalVideo) {
-          const tile = document.createElement('div')
-          tile.className = 'hangouts-full__tile'
-          const video = document.createElement('video')
-          video.className = 'hangouts-full__video'
-          video.autoplay = true
-          video.muted = true
-          video.playsInline = true
-          video.srcObject = localStream
-          const label = document.createElement('span')
-          label.className = 'hangouts-full__label'
-          label.textContent = 'You'
-          tile.append(video, label)
-          mediaGrid.appendChild(tile)
-        }
-
-        for (const { peerKey, stream } of remoteStreams) {
-          const tile = document.createElement('div')
-          tile.className = 'hangouts-full__tile'
-          const video = document.createElement('video')
-          video.className = 'hangouts-full__video'
-          video.autoplay = true
-          video.playsInline = true
-          video.srcObject = stream
-          const label = document.createElement('span')
-          label.className = 'hangouts-full__label'
-          label.textContent = peerKey
-          tile.append(video, label)
-          mediaGrid.appendChild(tile)
-        }
-
-        card.appendChild(mediaGrid)
+      if (hasLocalVideo) {
+        const tile = document.createElement('div')
+        tile.className = 'session-full__tile'
+        const video = document.createElement('video')
+        video.className = 'session-full__video'
+        video.autoplay = true
+        video.muted = true
+        video.playsInline = true
+        video.srcObject = localStream
+        const label = document.createElement('span')
+        label.className = 'session-full__label'
+        label.textContent = 'You'
+        tile.append(video, label)
+        gridEl.appendChild(tile)
       }
 
-      const actions = document.createElement('div')
-      actions.className = 'hangouts-full__actions'
+      for (const { peerKey, stream } of remoteStreams) {
+        const tile = document.createElement('div')
+        tile.className = 'session-full__tile'
+        const video = document.createElement('video')
+        video.className = 'session-full__video'
+        video.autoplay = true
+        video.playsInline = true
+        video.srcObject = stream
+        const label = document.createElement('span')
+        label.className = 'session-full__label'
+        label.textContent = peerKey
+        tile.append(video, label)
+        gridEl.appendChild(tile)
+      }
 
-      const leaveBtn = document.createElement('button')
-      leaveBtn.type = 'button'
-      leaveBtn.className = 'c-btn c-btn--primary'
-      leaveBtn.dataset.action = 'leave-hangout'
-      leaveBtn.textContent = 'Leave hangout'
-      leaveBtn.addEventListener('click', async () => {
-        await session.leave(current.roomId, current.id)
-        router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat' })
-      }, { signal: renderAbort.signal })
-
-      actions.appendChild(leaveBtn)
-      card.appendChild(actions)
-      bodyEl.appendChild(card)
+      if (!hasLocalVideo && remoteStreams.length === 0) {
+        const participants = joined.roster.length > 0 ? joined.roster : [{ label: 'You' }]
+        for (const p of participants) {
+          const tile = document.createElement('div')
+          tile.className = 'session-full__tile'
+          const avatar = document.createElement('div')
+          avatar.className = 'session-full__avatar'
+          avatar.textContent = (p.label || 'Y').slice(0, 1).toUpperCase()
+          const name = document.createElement('span')
+          name.textContent = p.label || 'You'
+          tile.append(avatar, name)
+          gridEl.appendChild(tile)
+        }
+      }
     }
 
     session.onChange(render, signal)

@@ -271,15 +271,34 @@ test('core.calls and core.hangouts support starting/ending calls and creating/le
     await page.locator('chat-room-create button[type="submit"]').click()
   }
 
-  // 1. Start a persistent hangout from the chat.roomBanner slot
-  await expect(page.locator('hangouts-strip-banner')).toBeVisible()
-  await page.locator('[data-action="open-hangout"]').click()
+  // 1. No sessions yet: passive strip is hidden; open Sessions sheet via header headphones button
+  await expect(page.locator('hangouts-strip-banner .session-banner')).toBeHidden()
+  await page.locator('[data-action="open-sessions"]').click()
+  await expect(page.locator('hangouts-list-view')).toBeVisible()
+  await page.locator('hangouts-list-view [data-action="create-hangout"]').click()
+
   await expect(page.locator('hangouts-create-modal')).toBeVisible()
-  await page.locator('hangouts-create-modal input').fill('Team Standup')
+  await expect(page.locator('hangouts-create-modal .session-disclosure__summary')).toHaveText('How this works')
+  await page.locator('hangouts-create-modal input[name="name"]').fill('Team Standup')
   await page.locator('hangouts-create-modal button[type="submit"]').click()
 
+  // Active teal in-session bar appears below the room header with controls + confidentiality disclosure
+  await expect(page.locator('hangouts-strip-banner .c-session-bar--active')).toBeVisible()
+  await expect(page.locator('hangouts-strip-banner .c-session-bar__name')).toHaveText('Team Standup')
+  await page.locator('hangouts-strip-banner [data-action="session-disclosure"]').click()
+  await expect(page.locator('hangouts-strip-banner .session-disclosure-text')).toBeVisible()
+
+  // Expand to dark full-screen session view, toggle layout, minimize back to bar, then leave
+  await page.locator('hangouts-strip-banner [data-action="expand-session"]').click()
   await expect(page.locator('hangouts-full-view [data-hangout-title="true"]')).toHaveText('Team Standup')
-  await page.locator('[data-action="leave-hangout"]').click()
+  await page.locator('hangouts-full-view [data-action="minimize-session"]').click()
+  await expect(page.locator('hangouts-strip-banner .c-session-bar--active')).toBeVisible()
+
+  // Leaving removes occupancy while keeping the persistent space in the passive strip
+  await page.locator('hangouts-strip-banner [data-action="leave-hangout"]').click()
+  await expect(page.locator('hangouts-strip-banner .c-session-bar--active')).toBeHidden()
+  await expect(page.locator('hangouts-strip-banner .session-strip')).toBeVisible()
+  await expect(page.locator('hangouts-strip-banner .session-strip')).toContainText('Team Standup')
 
   // 2. Start a call from chat headerActions (or Calls panel), verify pre-call toggles, dark in-call stage, PiP minimize/expand, and history
   if (!isMobile) {

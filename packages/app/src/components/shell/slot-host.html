@@ -5,6 +5,8 @@
 <style>
   :host { display: contents; }
   .slot-host { display: flex; flex-direction: column; gap: var(--space-1); }
+  .slot-host[data-slot-name="chat.headerActions"],
+  .slot-host[data-slot-name="chat.composerToolbar"] { flex-direction: row; align-items: center; }
   .slot-host:empty { display: none; }
 </style>
 

@@ -2,6 +2,7 @@ import { defineExtension } from '@atoll/extend'
 
 /**
  * First-party Hangouts / Persistent Sessions extension (`core.hangouts`).
+ * Implements room-scoped persistent voice/video spaces per Client Spec §8.11 & Server Spec §5.26.
  */
 export default defineExtension({
   id: 'core.hangouts',
@@ -20,14 +21,20 @@ export default defineExtension({
     title: 'Session',
     component: 'hangouts-full-view',
     surfaces: ['panel', 'overlay'],
-    defaultSurface: 'panel',
+    defaultSurface: 'overlay',
     back: 'auto',
     scope: { roomId: 'string' }
   },
   overlays: [
+    { route: 'hangouts-sheet', title: 'Sessions', component: 'hangouts-list-view', scope: { roomId: 'string' } },
     { route: 'hangout-create', title: 'New session', component: 'hangouts-create-modal', scope: { roomId: 'string' } }
   ],
   slots: [
+    {
+      slot: 'chat.headerActions',
+      component: 'hangouts-header-action',
+      order: 15
+    },
     {
       slot: 'chat.roomBanner',
       component: 'hangouts-strip-banner',
@@ -37,12 +44,14 @@ export default defineExtension({
   sessions: [
     {
       type: 'voice',
-      maxParticipants: 16,
-      maxPerRoom: 3,
-      heartbeatInterval: 30,
+      maxParticipants: 12,
+      maxPerRoom: 10,
+      heartbeatInterval: 15,
       metadata: {
-        title: 'string',
-        mode: 'voice|video'
+        schema_version: 'number',
+        name: 'string',
+        icon: 'string',
+        description: 'string'
       },
       signaling: {
         offer: { sdp: 'string' },
