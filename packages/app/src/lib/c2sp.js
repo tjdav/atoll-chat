@@ -51,6 +51,16 @@ const toHex = (bytes) => [...bytes].map((byte) => byte.toString(16).padStart(2, 
 const toBase64Url = (bytes) => btoa(String.fromCharCode(...bytes))
   .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 
+export const fromBase64Url = (str) => {
+  const padded = str.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (str.length % 4)) % 4)
+  const bin = atob(padded)
+  const out = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i)
+  return out
+}
+
+export const bytesToBase64Url = toBase64Url
+
 const counterNonce = (baseNonce, counter) => {
   const nonce = baseNonce.slice()
   const value = counter >>> 0
@@ -107,6 +117,53 @@ export async function encryptAttachment(originalPlaintext, options = {}) {
     purpose,
     roomId
   }
+}
+
+/** Decrypt a C2SP-encrypted attachment, verifying header commitment and removing bucket padding. */
+export async function decryptAttachment(ciphertext, options = {}) {
+  const { inputKey, originalPlaintextSize } = options
+  const bytes = ciphertext instanceof Uint8Array ? ciphertext : new Uint8Array(ciphertext)
+  if (bytes.byteLength < HEADER_SIZE + TAG_SIZE) {
+    throw new Error('C2SP ciphertext is truncated')
+  }
+  const keyBytes = typeof inputKey === 'string' ? fromBase64Url(inputKey) : inputKey
+  const salt = bytes.slice(0, 24)
+  const commitment = bytes.slice(24, HEADER_SIZE)
+
+  const ikm = await crypto.subtle.importKey('raw', keyBytes, 'HKDF', false, ['deriveBits'])
+  const material = new Uint8Array(await crypto.subtle.deriveBits({
+    name: 'HKDF', hash: 'SHA-256', salt, info: encoder.encode('c2sp-v1')
+  }, ikm, (32 + 12 + 32) * 8))
+
+  const fileKey = material.slice(0, 32)
+  const baseNonce = material.slice(32, 44)
+  const expectedCommitment = material.slice(44, 76)
+
+  let diff = 0
+  for (let i = 0; i < 32; i += 1) diff |= commitment[i] ^ expectedCommitment[i]
+  if (diff !== 0) {
+    throw new Error('C2SP commitment verification failed')
+  }
+
+  const key = await crypto.subtle.importKey('raw', fileKey, 'AES-GCM', false, ['decrypt'])
+  const encryptedChunkStride = CHUNK_SIZE + TAG_SIZE
+  const body = bytes.slice(HEADER_SIZE)
+  const plainChunks = []
+  let index = 0
+  for (let offset = 0; offset < body.byteLength; offset += encryptedChunkStride) {
+    const slice = body.slice(offset, offset + encryptedChunkStride)
+    const plain = new Uint8Array(await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: counterNonce(baseNonce, index), tagLength: 128 }, key, slice
+    ))
+    plainChunks.push(plain)
+    index += 1
+  }
+
+  const paddedPlaintext = concat(...plainChunks)
+  if (typeof originalPlaintextSize === 'number' && originalPlaintextSize >= 0) {
+    return paddedPlaintext.slice(0, originalPlaintextSize)
+  }
+  return paddedPlaintext
 }
 
 /** V2-81 multipart fields — plaintext_size is the padded bucket value. */

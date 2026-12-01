@@ -1,5 +1,5 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import { encryptAttachment } from '../../src/lib/c2sp.js'
 import { attachStrictApiGuard, ensureOwnerSession, pageAuth } from './helpers.js'
 
 test('registration / login completes real OPAQUE against Rust + SQLite and enters the app', async ({ page }) => {
@@ -70,41 +70,34 @@ test('message send, sync and read-state work end to end against SQLite', async (
   await ensureOwnerSession(page)
   const guard = attachStrictApiGuard(page)
 
-  const room = await page.evaluate(async (headers) => {
-    const response = await fetch('/api/v1/rooms', {
-      method: 'POST', headers, body: '{}'
-    })
-    return response.json()
-  }, await pageAuth(page, { 'content-type': 'application/json' }))
-  expect(room.id).toBeTruthy()
+  // Create a room through the real styled UI
+  await page.locator('[data-action="create-room"]').click()
+  await expect(page.locator('chat-room-create')).toBeVisible()
+  await page.locator('chat-room-create input').fill('Sync Verification')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0)
+  await expect(page.locator('chat-thread-view h2')).toHaveText('Sync Verification')
+  const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
+  expect(roomId).toBeTruthy()
 
-  const epoch = await page.evaluate(async ({ roomId, headers }) => (
-    await (await fetch(`/api/v1/rooms/${roomId}/epoch`, { headers })).json()
-  ).epoch, { roomId: room.id, headers: await pageAuth(page) })
+  // Send a message through the real composer and verify styled bubble renders
+  const composer = page.locator('chat-composer-bar input[type="text"]')
+  await composer.fill('Hello live SQLite sync!')
+  await composer.press('Enter')
+  await expect(page.locator('chat-thread-view .chat-msg--own')).toContainText('Hello live SQLite sync!')
 
-  const message = await page.evaluate(async ({ roomId, headers, epoch }) => {
-    const devicesRes = await fetch('/api/v1/users/me/devices', {
-      headers: { authorization: `Bearer ${localStorage.getItem('atoll_session_token')}` }
-    })
-    const devices = await devicesRes.json()
-    const response = await fetch(`/api/v1/rooms/${roomId}/messages`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        sender_client_id: devices.devices?.[0]?.client_id ?? 'client-1',
-        epoch,
-        content_type: 'application',
-        ciphertext: 'aGVsbG8='
-      })
-    })
-    return response.json()
-  }, { roomId: room.id, headers: await pageAuth(page, { 'content-type': 'application/json' }), epoch })
-  expect(message.message_id).toBeTruthy()
-
+  // Verify message is persisted in SQLite and returned by /api/v1/users/me/sync
   const sync = await page.evaluate(async (headers) => (
     await fetch('/api/v1/users/me/sync?since_seq=0', { headers })
   ).json(), await pageAuth(page))
   expect(sync).toBeTruthy()
+
+  const messagesBody = await page.evaluate(async ({ roomId, headers }) => (
+    await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages`, { headers })
+  ).json(), { roomId, headers: await pageAuth(page) })
+  const serverMessages = Array.isArray(messagesBody) ? messagesBody : (messagesBody.messages ?? [])
+  expect(serverMessages.length).toBeGreaterThanOrEqual(1)
+  const lastMessageId = serverMessages[serverMessages.length - 1].message_id ?? serverMessages[serverMessages.length - 1].id
 
   const readState = await page.evaluate(async ({ roomId, messageId, headers }) => {
     const response = await fetch('/api/v1/users/me/read-state', {
@@ -113,7 +106,7 @@ test('message send, sync and read-state work end to end against SQLite', async (
       body: JSON.stringify({ room_id: roomId, last_read_message_id: messageId })
     })
     return response.status
-  }, { roomId: room.id, messageId: message.message_id, headers: await pageAuth(page, { 'content-type': 'application/json' }) })
+  }, { roomId, messageId: lastMessageId, headers: await pageAuth(page, { 'content-type': 'application/json' }) })
   expect(readState).toBe(200)
 
   guard.assertClean()
@@ -123,45 +116,51 @@ test('C2SP encrypted attachment upload and 206 ranged download work end to end',
   await ensureOwnerSession(page)
   const guard = attachStrictApiGuard(page)
 
-  const room = await page.evaluate(async (headers) => {
-    const response = await fetch('/api/v1/rooms', { method: 'POST', headers, body: '{}' })
-    return response.json()
-  }, await pageAuth(page, { 'content-type': 'application/json' }))
+  // Create a room through the styled UI
+  await page.locator('[data-action="create-room"]').first().click()
+  const roomNameInput = page.locator('chat-room-create input[type="text"]')
+  await expect(roomNameInput).toBeVisible()
+  await roomNameInput.fill('Attachments Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-thread-view h2')).toHaveText('Attachments Room')
 
-  const encrypted = await encryptAttachment(new Uint8Array([1, 2, 3, 4]))
-  const upload = await page.evaluate(async ({ payload, roomId, headers }) => {
-    const form = new FormData()
-    form.append('file', new Blob([new Uint8Array(payload.ciphertext)]), 'blob.bin')
-    form.append('claimed_id', payload.fileId)
-    form.append('plaintext_size', String(payload.paddedSize))
-    form.append('encrypted_size', String(payload.encryptedSize))
-    form.append('chunk_size', '16384')
-    form.append('chunk_count', String(payload.chunkCount))
-    form.append('nonce_prefix', payload.noncePrefix)
-    form.append('base_counter', '0')
-    form.append('content_type', 'application/octet-stream')
-    const response = await fetch(`/api/v1/rooms/${roomId}/attachments`, { method: 'POST', headers, body: form })
-    return { status: response.status, body: await response.json() }
-  }, {
-    roomId: room.id,
-    headers: await pageAuth(page),
-    payload: {
-      ciphertext: [...encrypted.ciphertext],
-      fileId: encrypted.fileId,
-      paddedSize: encrypted.paddedSize,
-      encryptedSize: encrypted.encryptedSize,
-      chunkCount: encrypted.chunkCount,
-      noncePrefix: Buffer.from(encrypted.noncePrefix).toString('base64url')
-    }
+  // Upload an encrypted file through the real chat composer file picker
+  const secretText = 'Top secret C2SP payload'
+  const uploadPromise = page.waitForResponse(
+    (res) => res.request().method() === 'POST' && /\/api\/v1\/rooms\/[^/]+\/attachments$/.test(res.url())
+  )
+  await page.locator('chat-composer-bar input[type="file"]').setInputFiles({
+    name: 'secret-notes.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from(secretText)
   })
-  expect(upload.status).toBe(201)
-  expect(upload.body.plaintext_size).toBe(65536)
+  const uploadRes = await uploadPromise
+  expect(uploadRes.status()).toBe(201)
+  const uploadBody = await uploadRes.json()
+  expect(uploadBody.plaintext_size).toBe(65536)
 
-  const downloadStatus = await page.evaluate(async ({ id, headers }) => {
-    const response = await fetch(`/api/v1/attachments/${id}`, { headers: { ...headers, Range: 'bytes=0-63' } })
-    return response.status
-  }, { id: upload.body.id, headers: await pageAuth(page) })
-  expect(downloadStatus).toBe(206)
+  // Verify the encrypted attachment card is visible in the thread view
+  const attachmentCard = page.locator('chat-thread-view [data-attachment-id]').last()
+  await expect(attachmentCard).toBeVisible()
+  await expect(attachmentCard).toContainText('secret-notes.txt')
+  await expect(attachmentCard).toContainText('E2EE')
+
+  // Click Download to trigger a real 206 ranged download + client-side C2SP decryption
+  const rangeDownloadPromise = page.waitForResponse(
+    (res) => res.request().method() === 'GET' && res.url().includes(`/api/v1/attachments/${uploadBody.id}`)
+  )
+  const browserDownloadPromise = page.waitForEvent('download')
+  await attachmentCard.locator('[data-action="download-attachment"]').click()
+
+  const [rangeRes, download] = await Promise.all([rangeDownloadPromise, browserDownloadPromise])
+  expect(rangeRes.status()).toBe(206)
+  expect(download.suggestedFilename()).toBe('secret-notes.txt')
+
+  const downloadedPath = await download.path()
+  expect(downloadedPath).toBeTruthy()
+  const decryptedBytes = await readFile(downloadedPath, 'utf8')
+  expect(decryptedBytes).toBe(secretText)
+  await expect(attachmentCard.locator('[data-action="download-attachment"]')).toHaveText('Downloaded')
 
   guard.assertClean()
 })

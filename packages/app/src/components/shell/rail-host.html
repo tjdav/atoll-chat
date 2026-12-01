@@ -55,15 +55,23 @@
     align-items: center;
     justify-content: center;
     gap: 2px;
-    padding: var(--space-2) 0;
+    padding: var(--space-2) 2px;
     border: 0;
     border-left: 3px solid transparent;
     background: transparent;
     font: inherit;
-    font-size: 11px;
+    font-size: 10px;
     color: var(--color-text-muted);
     cursor: pointer;
     width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+  }
+  .rail__item span:not(.rail__icon):not(.rail__badge) {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .rail-host[data-mode="bottom"] .rail__item { flex: 1; border-left: 0; padding: var(--space-1) 0; }
   .rail__item--active { border-left-color: var(--color-accent-500); color: var(--color-accent-700); font-weight: 600; }

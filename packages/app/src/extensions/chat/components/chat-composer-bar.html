@@ -48,7 +48,7 @@
     contextLabel: ({ state }) => state.stripText
   }
 
-  export function client({ state, refs, chat, command, router, extensions, storeActions, auth, storage, signal }) {
+  export function client({ state, refs, chat, command, router, extensions, storeActions, signal }) {
     const formEl = refs('formEl')
     const inputEl = refs('inputEl')
     const paletteEl = refs('paletteEl')
@@ -176,23 +176,19 @@
       const file = attachInput.files?.[0]
       if (!file) return
       const roomId = activeRoomId()
-      const db = storage.open(auth.session()?.user_id ?? '__anon__')
-      const id = `att-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
-      const bytes = new Uint8Array(await file.arrayBuffer())
-      await db.blobs.put(id, bytes)
-      const meta = {
-        id,
-        name: file.name,
-        mimeType: file.type || 'application/octet-stream',
-        size: file.size,
-        roomId,
-        sender: 'You',
-        createdAt: Date.now()
+      state.stripMode = 'upload'
+      state.stripText = `Encrypting & uploading ${file.name}…`
+      try {
+        const meta = await chat.uploadAttachment(roomId, file)
+        attachInput.value = ''
+        const sent = await chat.send(roomId, `Shared ${file.name}`, { attachment: meta })
+        await extensions.emit('core.chat', 'chat:message-sent', { roomId, messageId: sent.id })
+      } finally {
+        if (state.stripMode === 'upload') {
+          state.stripMode = 'none'
+          state.stripText = ''
+        }
       }
-      await db.put('attachments', id, meta)
-      attachInput.value = ''
-      const sent = await chat.send(roomId, `Shared ${file.name}`, { attachment: meta })
-      await extensions.emit('core.chat', 'chat:message-sent', { roomId, messageId: sent.id })
     }, { signal })
 
     storeActions.subscribe('composerInsert', (payload) => {

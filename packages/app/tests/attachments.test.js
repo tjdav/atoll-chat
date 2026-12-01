@@ -6,6 +6,7 @@ import {
   DEFAULT_BUCKETS,
   buildUploadForm,
   c2spOverhead,
+  decryptAttachment,
   downloadRange,
   encryptAttachment,
   maxEncryptedSize,
@@ -72,4 +73,25 @@ test('ranged download sends a Range header with auth', async () => {
   } finally {
     globalThis.fetch = original
   }
+})
+
+test('C2SP decryptAttachment round-trips original bytes and rejects tampered headers', async () => {
+  const original = new TextEncoder().encode('Top secret C2SP payload for round-trip test!')
+  const encrypted = await encryptAttachment(original)
+
+  const decrypted = await decryptAttachment(encrypted.ciphertext, {
+    inputKey: encrypted.inputKey,
+    originalPlaintextSize: encrypted.originalPlaintextSize
+  })
+  assert.deepEqual([...decrypted], [...original])
+
+  const tampered = encrypted.ciphertext.slice()
+  tampered[25] ^= 0xff
+  await assert.rejects(
+    () => decryptAttachment(tampered, {
+      inputKey: encrypted.inputKey,
+      originalPlaintextSize: encrypted.originalPlaintextSize
+    }),
+    /commitment verification failed/i
+  )
 })
