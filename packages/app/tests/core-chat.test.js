@@ -32,6 +32,22 @@ test('chat plugin persists rooms, messages, and local message dismiss / bulk cle
   assert.equal(messages.length, 1)
   assert.equal(messages[0].plaintext, 'Hello MLS world!')
 
+  // Edit, react, and reply persistence
+  const edited = await chat.updateMessage(room.id, sent.id, 'Hello edited world!')
+  assert.equal(edited.edited, true)
+  assert.equal(edited.plaintext, 'Hello edited world!')
+
+  const reacted = await chat.toggleReaction(room.id, sent.id, '👍')
+  assert.deepEqual(reacted.reactions, [{ emoji: '👍', count: 1, byMe: true }])
+  const unReacted = await chat.toggleReaction(room.id, sent.id, '👍')
+  assert.deepEqual(unReacted.reactions, [])
+
+  const reply = await chat.send(room.id, 'Agreed!', {
+    dispatch: false,
+    replyTo: { id: sent.id, sender: 'You', plaintext: edited.plaintext }
+  })
+  assert.equal(reply.replyTo.id, sent.id)
+
   // V2-39: add local messages, dismiss one, bulk clear remaining
   const loc1 = await chat.addLocal(room.id, 'You rolled a 6', 'core.chat')
   const loc2 = await chat.addLocal(room.id, 'Status: ready', 'core.chat')

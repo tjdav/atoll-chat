@@ -42,7 +42,7 @@ test('core.chat creates a room, persists a message to SQLite, and indexes shared
   expect(roomId).toBeTruthy()
 
   // Send a message containing a URL via UI
-  const composerInput = page.locator('chat-composer-bar input')
+  const composerInput = page.locator('chat-composer-bar input[type="text"]')
   await composerInput.fill('Live E2E spec: https://atoll.chat/e2e-live')
   await composerInput.press('Enter')
   await expect(page.locator('.chat-msg', { hasText: 'https://atoll.chat/e2e-live' })).toBeVisible()
