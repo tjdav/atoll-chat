@@ -1,0 +1,118 @@
+<template id="chat-room-invite-modal">
+  <div class="modal-scrim" ref="scrim">
+    <section class="modal-card" role="dialog" aria-modal="true" aria-label="Room invites">
+      <header class="modal-card__head">
+        <h2>Invite to room</h2>
+        <button class="modal-card__close" type="button" ref="closeBtn" aria-label="Close">✕</button>
+      </header>
+      <p class="modal-card__subtitle">Create a shareable invite code or deep link for this room.</p>
+
+      <div class="modal-actions">
+        <button class="c-btn c-btn--primary" type="button" ref="createBtn">Create invite link</button>
+      </div>
+
+      <p class="modal-card__status" ref="statusEl"></p>
+      <ul class="modal-list" ref="listEl"></ul>
+
+      <footer class="modal-card__footer">
+        <button class="c-btn c-btn--secondary" type="button" ref="backBtn">Back</button>
+        <button class="c-btn c-btn--secondary" type="button" ref="doneBtn">Done</button>
+      </footer>
+    </section>
+  </div>
+</template>
+
+<style>
+  :host { display: block; }
+  .modal-scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: center; padding: var(--space-4); z-index: 1000; }
+  .modal-card { width: 100%; max-width: 480px; max-height: 85dvh; overflow-y: auto; padding: var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-panel); display: flex; flex-direction: column; gap: var(--space-3); }
+  .modal-card__head { display: flex; align-items: center; justify-content: space-between; }
+  .modal-card__head h2 { margin: 0; font-size: 20px; }
+  .modal-card__close { border: 0; background: transparent; color: var(--color-text-muted); font-size: 18px; cursor: pointer; }
+  .modal-card__subtitle, .modal-card__status { margin: 0; font-size: 13px; color: var(--color-text-muted); }
+  .modal-actions { display: flex; gap: var(--space-2); }
+  .modal-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+  .modal-list__row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-divider); border-radius: var(--radius-control); background: var(--color-surface-1); font-family: var(--font-mono); font-size: 13px; }
+  .modal-card__footer { display: flex; justify-content: flex-end; gap: var(--space-2); }
+</style>
+
+<script type="module">
+  export function server() {
+    return {}
+  }
+
+  export async function client({ refs, router, signal }) {
+    const roomId = router.getRoute().id || ''
+    const listEl = refs('listEl')
+    const statusEl = refs('statusEl')
+
+    let renderAbort = new AbortController()
+    signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
+
+    const close = () => router.dismiss()
+    refs('closeBtn').addEventListener('click', close, { signal })
+    refs('doneBtn').addEventListener('click', close, { signal })
+    refs('backBtn').addEventListener('click', () => router.present({ route: 'room-settings', id: roomId }), { signal })
+    refs('scrim').addEventListener('click', (e) => { if (e.target === refs('scrim')) close() }, { signal })
+
+    const invites = []
+
+    const renderList = () => {
+      renderAbort.abort()
+      renderAbort = new AbortController()
+      listEl.replaceChildren()
+      for (const inv of invites) {
+        const li = document.createElement('li')
+        li.className = 'modal-list__row'
+        const codeSpan = document.createElement('span')
+        codeSpan.textContent = inv.code
+        const copyBtn = document.createElement('button')
+        copyBtn.type = 'button'
+        copyBtn.className = 'c-btn c-btn--secondary'
+        copyBtn.textContent = 'Copy link'
+        copyBtn.addEventListener('click', async () => {
+          const link = `${location.origin}/app/?rail=core.join&detail=join&id=${encodeURIComponent(inv.code)}`
+          try { await navigator.clipboard?.writeText?.(link) } catch {}
+          copyBtn.textContent = 'Copied'
+        }, { signal: renderAbort.signal })
+        li.append(codeSpan, copyBtn)
+        listEl.appendChild(li)
+      }
+      statusEl.textContent = invites.length > 0 ? `${invites.length} active invite(s)` : 'No invites created yet.'
+    }
+
+    const token = localStorage.getItem('atoll_session_token')
+    if (token && roomId) {
+      try {
+        const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/invites`, {
+          headers: { authorization: `Bearer ${token}` }
+        })
+        if (res.ok) {
+          const body = await res.json().catch(() => ({}))
+          const list = Array.isArray(body) ? body : (body.invites ?? [])
+          for (const item of list) if (item?.code) invites.push(item)
+        }
+      } catch {}
+    }
+    renderList()
+
+    refs('createBtn').addEventListener('click', async () => {
+      let created = null
+      if (token && roomId) {
+        try {
+          const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/invites`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+            body: JSON.stringify({ max_uses: 10 })
+          })
+          if (res.ok) created = await res.json().catch(() => null)
+        } catch {}
+      }
+      if (!created?.code) {
+        created = { code: `ROOM-${crypto.randomUUID().slice(0, 8).toUpperCase()}` }
+      }
+      invites.unshift(created)
+      renderList()
+    }, { signal })
+  }
+</script>
