@@ -26,6 +26,12 @@ jobs:
         working-directory: .
       - name: Lint app
         run: pnpm exec coralite check
+      - name: Run @atoll/extend unit tests
+        run: pnpm --filter @atoll/extend test
+        working-directory: .
+      - name: Run @atoll/app unit tests
+        run: pnpm --filter @atoll/app test:unit
+        working-directory: .
       - name: Build app
         run: pnpm exec coralite build
       - name: Upload artifact

@@ -36,10 +36,13 @@ export default definePlugin({
 
           if (token && typeof globalThis.fetch === 'function') {
             try {
+              const metaBytes = new TextEncoder().encode(JSON.stringify({ title, mode }))
+              const metaB64Url = btoa(String.fromCharCode(...metaBytes))
+                .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
               const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/sessions`, {
                 method: 'POST',
                 headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-                body: JSON.stringify({ type, metadata: { title, mode } })
+                body: JSON.stringify({ extension_id: 'core.hangouts', session_type: type, metadata: metaB64Url })
               })
               if (res.ok) serverData = await res.json().catch(() => ({}))
             } catch {}
@@ -82,9 +85,15 @@ export default definePlugin({
           let serverData = {}
           if (token && typeof globalThis.fetch === 'function') {
             try {
+              const devRes = await fetch('/api/v1/users/me/devices', {
+                headers: { authorization: `Bearer ${token}` }
+              })
+              const devBody = devRes.ok ? await devRes.json().catch(() => ({})) : {}
+              const clientId = devBody.devices?.[0]?.client_id ?? 'client-web'
               const response = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/sessions/${encodeURIComponent(sessionId)}/join`, {
                 method: 'POST',
-                headers: { authorization: `Bearer ${token}` }
+                headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+                body: JSON.stringify({ client_id: clientId })
               })
               if (response.ok) serverData = await response.json().catch(() => ({}))
             } catch {}
@@ -100,9 +109,15 @@ export default definePlugin({
           const token = globalThis.localStorage?.getItem?.('atoll_session_token')
           if (token && typeof globalThis.fetch === 'function') {
             try {
+              const devRes = await fetch('/api/v1/users/me/devices', {
+                headers: { authorization: `Bearer ${token}` }
+              })
+              const devBody = devRes.ok ? await devRes.json().catch(() => ({})) : {}
+              const clientId = devBody.devices?.[0]?.client_id ?? 'client-web'
               await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/sessions/${encodeURIComponent(sessionId)}/leave`, {
                 method: 'POST',
-                headers: { authorization: `Bearer ${token}` }
+                headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+                body: JSON.stringify({ client_id: clientId })
               })
             } catch {}
           }

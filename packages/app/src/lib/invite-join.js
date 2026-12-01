@@ -73,7 +73,7 @@ export async function joinRoomByInvite(code, { fetchFn = globalThis.fetch, token
         'content-type': 'application/json',
         authorization: `Bearer ${authToken}`
       },
-      body: JSON.stringify({ invite_code: clean })
+      body: JSON.stringify({ code: clean })
     })
     if (!res.ok) {
       throw new Error(`Join failed with status ${res.status}`)

@@ -4,6 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 DB_PATH="${ATOLL_E2E_DB_PATH:-/tmp/opencode/atoll-e2e.db}"
 
+mkdir -p /tmp/opencode /tmp/opencode/atoll-e2e-attachments /tmp/opencode/atoll-e2e-models/stt /tmp/opencode/atoll-e2e-models/tts /tmp/opencode/atoll-e2e-kt
 rm -f "$DB_PATH" "$DB_PATH-wal" "$DB_PATH-shm"
 
 export APP_ENV=development
@@ -32,8 +33,16 @@ export CLEANUP_ENABLED=false
 export PUSH_ENABLED=false
 export PUSH_DELIVERY_ENABLED=false
 
-printf 'session_type = []\n' > /tmp/opencode/atoll-e2e-session-types.toml
-mkdir -p /tmp/opencode/atoll-e2e-attachments /tmp/opencode/atoll-e2e-models/stt /tmp/opencode/atoll-e2e-models/tts /tmp/opencode/atoll-e2e-kt
+cat <<'EOF' > /tmp/opencode/atoll-e2e-session-types.toml
+[[session_type]]
+type = "voice"
+extension_id = "core.hangouts"
+max_participants = 16
+max_per_room = 3
+EOF
 
 cd "$ROOT/server"
+if [ -x "$ROOT/server/target/debug/server" ]; then
+  exec "$ROOT/server/target/debug/server"
+fi
 exec cargo run --bin server
