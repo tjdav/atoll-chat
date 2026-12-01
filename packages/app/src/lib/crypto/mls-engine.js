@@ -19,23 +19,72 @@ import {
 } from 'ts-mls'
 
 export const ATOLL_MLS_CIPHERSUITE = 'MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519'
+export const ATOLL_MLS_CIPHERSUITE_ID = 1
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 
-const toBase64Url = (bytes) => {
+export const toBase64 = (bytes) => {
   let binary = ''
   for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i])
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  return btoa(binary)
 }
 
-const fromBase64Url = (str) => {
-  let b64 = str.replace(/-/g, '+').replace(/_/g, '/')
+export const fromBase64 = (str) => {
+  let b64 = String(str).replace(/-/g, '+').replace(/_/g, '/')
   while (b64.length % 4 !== 0) b64 += '='
   const binary = atob(b64)
   const out = new Uint8Array(binary.length)
   for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i)
   return out
+}
+
+const toBase64Url = (bytes) => toBase64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+
+/**
+ * JSON-safe serializer preserving Uint8Array, BigInt, and undefined array entries
+ * (ts-mls ratchetTree uses undefined for blank nodes, whereas JSON turns them into null).
+ */
+export function serializeMlsValue(value) {
+  const wrap = (val) => {
+    if (val === undefined) return { __undef: 1 }
+    if (val instanceof Uint8Array) return { __u8: toBase64(val) }
+    if (typeof val === 'bigint') return { __bi: val.toString() }
+    if (Array.isArray(val)) return val.map(wrap)
+    if (val && typeof val === 'object') {
+      const out = {}
+      for (const [k, v] of Object.entries(val)) {
+        if (v !== undefined) out[k] = wrap(v)
+      }
+      return out
+    }
+    return val
+  }
+  return JSON.stringify(wrap(value))
+}
+
+/**
+ * Restores Uint8Array, BigInt, and undefined array entries from serializeMlsValue output.
+ */
+export function deserializeMlsValue(serialized) {
+  const unwrap = (val) => {
+    if (Array.isArray(val)) return val.map(unwrap)
+    if (val && typeof val === 'object') {
+      const keys = Object.keys(val)
+      if (keys.length === 1) {
+        if (val.__undef === 1) return undefined
+        if (typeof val.__u8 === 'string') return fromBase64(val.__u8)
+        if (typeof val.__bi === 'string') return BigInt(val.__bi)
+      }
+      const out = {}
+      for (const [k, v] of Object.entries(val)) {
+        out[k] = unwrap(v)
+      }
+      return out
+    }
+    return val
+  }
+  return unwrap(JSON.parse(serialized))
 }
 
 /**
@@ -66,7 +115,7 @@ export function createMlsEngine() {
         credential,
         cipherSuite: ctx.cipherSuite
       })
-      const encoded = toBase64Url(encode(keyPackageEncoder, publicPackage))
+      const encoded = toBase64(encode(keyPackageEncoder, publicPackage))
       return {
         keyPackage: publicPackage,
         privateKeyPackage: privatePackage,
@@ -75,7 +124,19 @@ export function createMlsEngine() {
     },
 
     decodeKeyPackage(encoded) {
-      return decode(keyPackageDecoder, fromBase64Url(encoded))
+      return decode(keyPackageDecoder, fromBase64(encoded))
+    },
+
+    encodeCommit(commit) {
+      return toBase64(encode(mlsMessageEncoder, commit))
+    },
+
+    encodeWelcomeEnvelope({ welcome, ratchetTree }) {
+      return toBase64(encoder.encode(serializeMlsValue({ welcome, ratchetTree })))
+    },
+
+    decodeWelcomeEnvelope(encoded) {
+      return deserializeMlsValue(decoder.decode(fromBase64(encoded)))
     },
 
     async createGroup(roomId, { keyPackage, privateKeyPackage }) {
@@ -95,9 +156,10 @@ export function createMlsEngine() {
       if (!state) throw new Error(`No MLS group state for room '${roomId}'`)
       const ctx = await getContext()
       const kp = typeof memberKeyPackage === 'string'
-        ? decode(keyPackageDecoder, fromBase64Url(memberKeyPackage))
+        ? decode(keyPackageDecoder, fromBase64(memberKeyPackage))
         : memberKeyPackage
 
+      const previousEpoch = Number(state.groupContext.epoch)
       const result = await createCommit({
         context: ctx,
         state,
@@ -106,10 +168,19 @@ export function createMlsEngine() {
       groups.set(roomId, result.newState)
       return {
         roomId,
+        previousEpoch,
         epoch: Number(result.newState.groupContext.epoch),
+        transcriptHash: toBase64(result.newState.groupContext.confirmedTranscriptHash),
         commit: result.commit,
+        encodedCommit: toBase64(encode(mlsMessageEncoder, result.commit)),
         welcome: result.welcome?.welcome ?? null,
-        ratchetTree: result.newState.ratchetTree
+        ratchetTree: result.newState.ratchetTree,
+        encodedWelcome: result.welcome?.welcome
+          ? toBase64(encoder.encode(serializeMlsValue({
+              welcome: result.welcome.welcome,
+              ratchetTree: result.newState.ratchetTree
+            })))
+          : null
       }
     },
 
@@ -139,7 +210,7 @@ export function createMlsEngine() {
       groups.set(roomId, newState)
       return {
         epoch: Number(newState.groupContext.epoch),
-        ciphertext: toBase64Url(encode(mlsMessageEncoder, message)),
+        ciphertext: toBase64(encode(mlsMessageEncoder, message)),
         message
       }
     },
@@ -149,7 +220,7 @@ export function createMlsEngine() {
       if (!state) throw new Error(`No MLS group state for room '${roomId}'`)
       const ctx = await getContext()
       const mlsMsg = typeof wireOrMessage === 'string'
-        ? decode(mlsMessageDecoder, fromBase64Url(wireOrMessage))
+        ? decode(mlsMessageDecoder, fromBase64(wireOrMessage))
         : wireOrMessage
       const res = await processMessage({
         context: ctx,
@@ -163,6 +234,18 @@ export function createMlsEngine() {
         plaintext,
         epoch: Number(res.newState.groupContext.epoch)
       }
+    },
+
+    exportGroupState(roomId) {
+      const state = groups.get(roomId)
+      return state ? serializeMlsValue(state) : null
+    },
+
+    importGroupState(roomId, snapshot) {
+      if (!snapshot) return false
+      const restored = typeof snapshot === 'string' ? deserializeMlsValue(snapshot) : snapshot
+      groups.set(roomId, restored)
+      return true
     },
 
     hasGroup: (roomId) => groups.has(roomId),
@@ -207,9 +290,9 @@ export async function encryptPreferenceValue(value, cryptoKey) {
  */
 export async function decryptPreferenceValue(envelope, cryptoKey) {
   const plaintext = await crypto.subtle.decrypt(
-    { name: 'AES-GCM', iv: fromBase64Url(envelope.iv) },
+    { name: 'AES-GCM', iv: fromBase64(envelope.iv) },
     cryptoKey,
-    fromBase64Url(envelope.ciphertext)
+    fromBase64(envelope.ciphertext)
   )
   return JSON.parse(decoder.decode(plaintext))
 }
