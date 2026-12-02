@@ -1,32 +1,70 @@
 <template id="util-empty-state">
   <div class="util-empty">
-    <span class="util-empty__icon">{{ emptyIcon }}</span>
-    <strong>{{ emptyTitle }}</strong>
-    <p>{{ emptyBody }}</p>
+    <span class="util-empty__icon" hidden="{{ hideIcon }}" aria-hidden="true">{{ emptyIcon }}</span>
+    <strong class="util-empty__heading" hidden="{{ hideHeading }}">{{ emptyTitle }}</strong>
+    <p class="util-empty__body" hidden="{{ hideBody }}">{{ emptyBody }}</p>
     <slot name="action"></slot>
   </div>
 </template>
 
 <style>
-  .util-empty { height: 100%; display: grid; place-content: center; justify-items: center; gap: var(--space-2); text-align: center; color: var(--color-text-muted); background: var(--color-surface-0); }
-  .util-empty__icon { font-size: 48px; }
-  .util-empty p { margin: 0; font-size: 13px; }
+  :host { display: block; height: 100%; }
+  .util-empty {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    padding: var(--space-8) var(--space-4);
+    text-align: center;
+    color: var(--color-text-muted);
+    background: var(--color-surface-0);
+  }
+  .util-empty__icon { font-size: 40px; line-height: 1; }
+  .util-empty__heading { color: var(--color-text-primary); font-size: var(--font-size-base); }
+  .util-empty__body { margin: 0; font-size: var(--font-size-sm); max-width: 32ch; }
 </style>
 
 <script type="module">
-  import { defineComponent } from 'coralite'
+  export const attributes = {
+    icon: { type: String, default: '' },
+    heading: { type: String, default: '' },
+    body: { type: String, default: '' },
+    demo: { type: Boolean, default: false }
+  }
 
-  export default defineComponent({
-    server: () => ({ variant: 'blocked-users' }),
-    getters: {
-      emptyIcon: ({ state }) => ({ 'blocked-users': '⛔', modes: '⬇', voices: '🔊' })[state.variant] ?? '◯',
-      emptyTitle: ({ state }) => ({ 'blocked-users': 'No blocked users', modes: 'No modes downloaded', voices: 'No voices downloaded' })[state.variant] ?? 'Nothing here',
-      emptyBody: ({ state }) => state.variant === 'blocked-users' ? '' : 'Downloaded content will appear here.'
-    },
-    client: ({ state, signal }) => {
-      const applyVariant = () => { state.variant = location.hash.slice(1) || 'blocked-users' }
-      window.addEventListener('hashchange', applyVariant, { signal })
-      applyVariant()
+  export function server() {
+    return {}
+  }
+
+  export const getters = {
+    emptyIcon: ({ state }) => state.icon,
+    emptyTitle: ({ state }) => state.heading,
+    emptyBody: ({ state }) => state.body,
+    hideIcon: ({ state }) => !state.icon,
+    hideHeading: ({ state }) => !state.heading,
+    hideBody: ({ state }) => !state.body
+  }
+
+  export function client({ state, signal }) {
+    if (!state.demo) return
+
+    const VARIANTS = {
+      'blocked-users': { icon: '⛔', heading: 'No blocked users', body: '' },
+      modes: { icon: '⬇', heading: 'No modes downloaded', body: 'Downloaded content will appear here.' },
+      voices: { icon: '🔊', heading: 'No voices downloaded', body: 'Downloaded content will appear here.' }
     }
-  })
+
+    const applyVariant = () => {
+      const key = location.hash.slice(1) || 'blocked-users'
+      const v = VARIANTS[key] ?? { icon: '◯', heading: 'Nothing here', body: 'Downloaded content will appear here.' }
+      state.icon = v.icon
+      state.heading = v.heading
+      state.body = v.body
+    }
+
+    window.addEventListener('hashchange', applyVariant, { signal })
+    applyVariant()
+  }
 </script>

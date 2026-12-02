@@ -1,94 +1,91 @@
 <template id="document-detail-view">
-  <section class="doc-detail">
-    <div class="doc-detail__body" ref="bodyEl"></div>
-  </section>
+  <ui-panel surface="detail" heading="{{ panelHeading }}" variant="{{ panelVariant }}">
+    <article class="c-card c-stack">
+      <h2 class="doc-detail__title" data-doc-title="true">{{ docTitle }}</h2>
+      <p class="c-meta">{{ docMeta }}</p>
+      <div class="c-actions">
+        <button type="button" class="c-btn c-btn--primary" ref="downloadBtn">Download</button>
+        <button type="button" class="c-btn c-btn--secondary" ref="deleteBtn" data-action="delete-document">Delete</button>
+      </div>
+    </article>
+    <util-empty-state slot="empty" icon="📄" heading="{{ emptyHeading }}" body="{{ emptyBody }}"></util-empty-state>
+  </ui-panel>
 </template>
 
 <style>
   :host { display: block; height: 100%; }
-  .doc-detail { height: 100%; overflow-y: auto; padding: var(--space-4); background: var(--color-surface-0); display: flex; flex-direction: column; gap: var(--space-3); }
-  .doc-detail__meta { font-size: 13px; color: var(--color-text-muted); margin: 0; }
-  .doc-detail__actions { display: flex; gap: var(--space-2); margin-top: var(--space-3); }
+  .doc-detail__title { margin: 0; font-size: var(--font-size-lg); }
 </style>
 
 <script type="module">
   export function server() {
-    return {}
+    return { status: 'empty', title: '', meta: '' }
   }
 
-  export async function client({ refs, auth, storage, router, signal }) {
+  export const getters = {
+    panelHeading: ({ state }) => (state.status === 'ready' ? state.title : 'Document'),
+    panelVariant: ({ state }) => (state.status === 'ready' ? 'populated' : 'empty'),
+    docTitle: ({ state }) => state.title,
+    docMeta: ({ state }) => state.meta,
+    emptyHeading: ({ state }) => (state.status === 'missing' ? 'Document not found' : 'No document selected'),
+    emptyBody: ({ state }) => (state.status === 'missing' ? 'This document may have been deleted.' : 'Select a document to view details.')
+  }
+
+  export async function client({ state, refs, auth, storage, router, signal }) {
     const { formatBytes } = await import('../../../lib/curation.js')
-    const bodyEl = refs('bodyEl')
+    const downloadBtn = refs('downloadBtn')
+    const deleteBtn = refs('deleteBtn')
     const getDb = () => storage.open(auth.session()?.user_id ?? '__anon__')
 
-    let renderAbort = new AbortController()
-    signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
+    let currentItem = null
+    let renderSeq = 0
+
+    downloadBtn.addEventListener('click', async () => {
+      if (!currentItem) return
+      const bytes = await getDb().blobs.get(currentItem.id)
+      if (!bytes) return
+      const url = URL.createObjectURL(new Blob([bytes], { type: currentItem.mimeType || 'application/octet-stream' }))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = currentItem.name || currentItem.id
+      a.click()
+      URL.revokeObjectURL(url)
+    }, { signal })
+
+    deleteBtn.addEventListener('click', async () => {
+      if (!currentItem) return
+      const db = getDb()
+      await db.delete('attachments', currentItem.id)
+      await db.blobs.delete(currentItem.id)
+      currentItem = null
+      router.navigate({ rail: 'core.documents', list: 'documents', detail: 'document' })
+    }, { signal })
 
     const render = async () => {
-      renderAbort.abort()
-      renderAbort = new AbortController()
-      bodyEl.replaceChildren()
-
+      const seq = ++renderSeq
       const id = router.getRoute().id
       if (!id) {
-        const p = document.createElement('p')
-        p.className = 'doc-detail__meta'
-        p.textContent = 'Select a document to view details.'
-        bodyEl.appendChild(p)
+        currentItem = null
+        state.title = ''
+        state.meta = ''
+        state.status = 'empty'
         return
       }
 
-      const db = getDb()
-      const item = await db.get('attachments', id)
+      const item = await getDb().get('attachments', id)
+      if (seq !== renderSeq) return
       if (!item) {
-        const p = document.createElement('p')
-        p.className = 'doc-detail__meta'
-        p.textContent = 'Document not found.'
-        bodyEl.appendChild(p)
+        currentItem = null
+        state.title = ''
+        state.meta = ''
+        state.status = 'missing'
         return
       }
 
-      const h2 = document.createElement('h2')
-      h2.textContent = item.name || item.id
-      h2.dataset.docTitle = 'true'
-      bodyEl.appendChild(h2)
-
-      const meta = document.createElement('p')
-      meta.className = 'doc-detail__meta'
-      meta.textContent = `${item.mimeType || 'application/octet-stream'} • ${formatBytes(item.size)} • Shared by ${item.sender || 'Unknown'}`
-      bodyEl.appendChild(meta)
-
-      const actions = document.createElement('div')
-      actions.className = 'doc-detail__actions'
-
-      const dlBtn = document.createElement('button')
-      dlBtn.type = 'button'
-      dlBtn.className = 'c-btn c-btn--primary'
-      dlBtn.textContent = 'Download'
-      dlBtn.addEventListener('click', async () => {
-        const bytes = await db.blobs.get(item.id)
-        if (!bytes) return
-        const url = URL.createObjectURL(new Blob([bytes], { type: item.mimeType || 'application/octet-stream' }))
-        const a = document.createElement('a')
-        a.href = url
-        a.download = item.name || item.id
-        a.click()
-        URL.revokeObjectURL(url)
-      }, { signal: renderAbort.signal })
-
-      const delBtn = document.createElement('button')
-      delBtn.type = 'button'
-      delBtn.className = 'c-btn c-btn--secondary'
-      delBtn.textContent = 'Delete'
-      delBtn.dataset.action = 'delete-document'
-      delBtn.addEventListener('click', async () => {
-        await db.delete('attachments', item.id)
-        await db.blobs.delete(item.id)
-        router.navigate({ rail: 'core.documents', list: 'documents', detail: 'document' })
-      }, { signal: renderAbort.signal })
-
-      actions.append(dlBtn, delBtn)
-      bodyEl.appendChild(actions)
+      currentItem = item
+      state.title = item.name || item.id
+      state.meta = `${item.mimeType || 'application/octet-stream'} • ${formatBytes(item.size)} • Shared by ${item.sender || 'Unknown'}`
+      state.status = 'ready'
     }
 
     router.subscribe(() => { render() }, signal)

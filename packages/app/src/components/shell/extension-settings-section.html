@@ -1,14 +1,12 @@
 <template id="extension-settings-section">
-  <section class="ext-settings" data-testid="extension-settings-section">
-    <header class="ext-settings__header">
-      <h2>{{ extTitle }}</h2>
-      <p class="ext-settings__subtitle">{{ extSubtitle }}</p>
-    </header>
-    <form class="ext-settings__form" ref="form">
-      <div class="ext-settings__fields" ref="fields"></div>
-      <div class="ext-settings__actions">
+  <section class="ext-settings c-stack" data-testid="extension-settings-section">
+    <div class="ext-settings__meta"><span class="c-badge">{{ extSubtitle }}</span></div>
+    <util-empty-state icon="⚙" heading="No configurable settings" body="This extension has no configurable settings." hidden="{{ hideEmpty }}"></util-empty-state>
+    <form class="c-stack" ref="form" hidden="{{ hideForm }}">
+      <div class="c-stack" ref="fields"></div>
+      <div class="c-actions ext-settings__actions">
         <button type="button" class="c-btn c-btn--secondary" ref="resetBtn" data-testid="ext-settings-reset">Reset to defaults</button>
-        <button type="submit" class="c-btn c-btn--primary" ref="saveBtn" data-testid="ext-settings-save">Save</button>
+        <button type="submit" class="c-btn c-btn--primary" data-testid="ext-settings-save">Save</button>
       </div>
     </form>
   </section>
@@ -16,14 +14,9 @@
 
 <style>
   :host { display: block; }
-  .ext-settings { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-4); }
-  .ext-settings__header h2 { margin: 0 0 var(--space-1); font-size: 20px; }
-  .ext-settings__subtitle { margin: 0; font-size: 12px; color: var(--color-text-muted); }
-  .ext-settings__fields { display: flex; flex-direction: column; gap: var(--space-3); }
   .ext-settings__field { display: flex; flex-direction: column; gap: var(--space-1); }
-  .ext-settings__label { font-size: 13px; font-weight: 600; }
-  .ext-settings__hint { font-size: 12px; color: var(--color-text-muted); }
-  .ext-settings__actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-4); }
+  .ext-settings__label { font-size: var(--font-size-xs); font-weight: 600; }
+  .ext-settings__actions { justify-content: flex-end; margin-top: var(--space-2); }
 </style>
 
 <script type="module">
@@ -32,12 +25,13 @@
   }
 
   export function server() {
-    return { extensionId: '', extensionName: 'Extension Settings' }
+    return { extensionId: '', hasSettings: true }
   }
 
   export const getters = {
-    extTitle: ({ state }) => state.extensionName,
-    extSubtitle: ({ state }) => state.extensionId
+    extSubtitle: ({ state }) => state.extensionId,
+    hideEmpty: ({ state }) => state.hasSettings,
+    hideForm: ({ state }) => !state.hasSettings
   }
 
   export function client({ state, refs, extensions, signal }) {
@@ -46,24 +40,21 @@
     const resetBtn = refs('resetBtn')
 
     const ext = state.extensionId ? extensions.get(state.extensionId) : null
-    if (!ext) return
+    if (!ext) {
+      state.hasSettings = false
+      return
+    }
 
-    state.extensionName = typeof ext.label === 'string' ? ext.label : ext.id
     const ctx = extensions.createCtxFor(ext.id, { surface: 'detail', signal })
     const visibleSettings = (ext.settings ?? []).filter((s) => !s.hidden)
+    state.hasSettings = visibleSettings.length > 0
+    /** @type {Map<string, { decl: any, control: any }>} */
     const inputs = new Map()
 
     const renderFields = async () => {
       fieldsEl.replaceChildren()
       inputs.clear()
-
-      if (visibleSettings.length === 0) {
-        const empty = document.createElement('p')
-        empty.className = 'ext-settings__hint'
-        empty.textContent = 'This extension has no configurable settings.'
-        fieldsEl.appendChild(empty)
-        return
-      }
+      if (visibleSettings.length === 0) return
 
       for (const decl of visibleSettings) {
         const wrapper = document.createElement('label')
@@ -103,7 +94,7 @@
           control.className = 'c-input'
           control.placeholder = currentVal ? 'Replace secret (currently set)' : 'Enter secret'
           const hint = document.createElement('span')
-          hint.className = 'ext-settings__hint'
+          hint.className = 'c-meta'
           hint.textContent = currentVal ? 'Status: Set (write-only)' : 'Status: Not set (write-only)'
           wrapper.appendChild(hint)
         } else {
@@ -134,7 +125,8 @@
         } else if (decl.type === 'number' || decl.type === 'duration') {
           await ctx.preferences.set(key, Number(control.value))
         } else if (decl.type === 'multiselect') {
-          const vals = Array.from(control.selectedOptions).map((o) => o.value)
+          const vals = []
+          for (const opt of control.selectedOptions) vals.push(opt.value)
           await ctx.preferences.set(key, vals)
         } else if (decl.type !== 'file') {
           await ctx.preferences.set(key, control.value)

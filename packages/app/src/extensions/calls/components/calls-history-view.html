@@ -1,9 +1,6 @@
 <template id="calls-history-view">
-  <section class="history-page">
-    <header class="history-page__header">
-      <h1>Calls</h1>
-      <button type="button" class="c-btn c-btn--primary" ref="newCallBtn" data-action="start-call">+ New call</button>
-    </header>
+  <ui-panel heading="Calls" variant="{{ variantAttr }}">
+    <button type="button" class="c-btn c-btn--primary c-btn--sm" slot="header-actions" ref="newCallBtn" data-action="start-call">+ New call</button>
     <div class="history-page__body" ref="bodyEl" aria-label="Call history">
       <div class="history-group" hidden="{{ hideToday }}">
         <h2 class="{{ todayTitleClass }}">Today</h2>
@@ -17,31 +14,20 @@
         <h2 class="{{ earlierTitleClass }}">Earlier</h2>
         <div class="history-group__items" ref="earlierList"></div>
       </div>
-      <div class="history-empty" hidden="{{ hideEmpty }}">
-        <span class="history-empty__icon">☎</span>
-        <strong>No calls yet</strong>
-        <p>Calls you make or receive will appear here.</p>
-      </div>
     </div>
-  </section>
+    <util-empty-state slot="empty" icon="☎" heading="No calls yet" body="Calls you make or receive will appear here."></util-empty-state>
+  </ui-panel>
 </template>
 
 <style>
   :host { display: block; height: 100%; }
-  .history-page { height: 100%; display: flex; flex-direction: column; padding: var(--space-4); background: var(--color-surface-0); overflow-y: auto; }
-  .history-page__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2); }
-  .history-page h1 { margin: 0; font-size: var(--font-size-2xl); }
-  .history-page__body { flex: 1; display: flex; flex-direction: column; }
-  .history-group-title { margin: var(--space-4) 0 var(--space-2); font-size: var(--font-size-xs); font-weight: 600; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .history-page__body { display: flex; flex-direction: column; }
+  .history-group-title { margin: var(--space-2) var(--space-2) var(--space-1); font-size: var(--font-size-xs); font-weight: 600; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
   .history-group__items { display: flex; flex-direction: column; gap: var(--space-1); }
   .history-trailing { display: inline-flex; align-items: center; gap: var(--space-2); flex-shrink: 0; }
   .history-time { font-size: var(--font-size-xs); color: var(--color-text-muted); white-space: nowrap; }
   .history-redial { width: 36px; height: 36px; border: 1px solid var(--color-border); border-radius: 50%; background: var(--color-surface-1); color: var(--color-text-primary); cursor: pointer; display: grid; place-items: center; font-size: 14px; }
   .history-redial:hover { border-color: var(--color-accent-500); color: var(--color-accent-700); }
-  .history-empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: var(--space-2); text-align: center; color: var(--color-text-muted); padding: var(--space-6); }
-  .history-empty__icon { font-size: 48px; line-height: 1; }
-  .history-empty strong { color: var(--color-text-primary); font-size: 16px; }
-  .history-empty p { margin: 0; font-size: 13px; }
 </style>
 
 <script type="module">
@@ -54,13 +40,13 @@
   }
 
   export const getters = {
+    variantAttr: ({ state }) => (state.hasToday || state.hasYesterday || state.hasEarlier ? 'populated' : 'empty'),
     hideToday: ({ state }) => !state.hasToday,
     hideYesterday: ({ state }) => !state.hasYesterday,
     hideEarlier: ({ state }) => !state.hasEarlier,
     todayTitleClass: ({ state }) => (state.hasToday ? 'history-group-title' : ''),
     yesterdayTitleClass: ({ state }) => (state.hasYesterday ? 'history-group-title' : ''),
-    earlierTitleClass: ({ state }) => (state.hasEarlier ? 'history-group-title' : ''),
-    hideEmpty: ({ state }) => state.hasToday || state.hasYesterday || state.hasEarlier
+    earlierTitleClass: ({ state }) => (state.hasEarlier ? 'history-group-title' : '')
   }
 
   export function client({ state, refs, lists, call, router, signal }) {

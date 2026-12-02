@@ -1,90 +1,90 @@
 <template id="link-detail-view">
-  <section class="link-detail">
-    <div class="link-detail__body" ref="bodyEl"></div>
-  </section>
+  <ui-panel surface="detail" heading="{{ panelHeading }}" variant="{{ panelVariant }}">
+    <a slot="header-actions" class="c-btn c-btn--primary c-btn--sm" ref="openLink" target="_blank" rel="noopener noreferrer" hidden="{{ hideOpenLink }}">Open external link</a>
+    <p class="c-meta link-detail__url" data-link-href="{{ linkUrl }}">{{ linkUrl }}</p>
+    <p class="c-meta" data-link-preview="disabled" hidden="{{ hideDisabledNote }}">Link previews are disabled in Links settings.</p>
+    <article class="c-card c-stack c-stack--sm" data-link-preview="enabled" hidden="{{ hidePreviewCard }}">
+      <strong hidden="{{ hidePreviewContent }}">{{ previewTitle }}</strong>
+      <p class="link-detail__desc" hidden="{{ hidePreviewContent }}">{{ previewDesc }}</p>
+      <p class="c-meta" hidden="{{ hidePreviewContent }}">{{ previewMode }}</p>
+      <p class="c-meta" hidden="{{ hidePreviewError }}">Unable to parse link preview.</p>
+    </article>
+    <util-empty-state slot="empty" icon="🔗" heading="No link selected" body="Select a shared link to inspect its preview."></util-empty-state>
+  </ui-panel>
 </template>
 
 <style>
   :host { display: block; height: 100%; }
-  .link-detail { height: 100%; overflow-y: auto; padding: var(--space-4); background: var(--color-surface-0); display: flex; flex-direction: column; gap: var(--space-3); }
-  .link-detail__card { padding: var(--space-4); border: 1px solid var(--color-divider); border-radius: var(--radius-panel); background: var(--color-surface-1); display: flex; flex-direction: column; gap: var(--space-2); }
-  .link-detail__url { font-size: 13px; color: var(--color-text-muted); word-break: break-all; margin: 0; }
-  .link-detail__desc { font-size: 14px; margin: 0; }
-  .link-detail__meta { font-size: 12px; color: var(--color-text-muted); margin: 0; }
+  .link-detail__url { word-break: break-all; }
+  .link-detail__desc { font-size: var(--font-size-sm); margin: 0; }
 </style>
 
 <script type="module">
   export function server() {
-    return {}
+    return {
+      hasLink: false,
+      url: '',
+      previewsEnabled: true,
+      previewState: 'idle',
+      title: '',
+      description: '',
+      sealed: false
+    }
   }
 
-  export async function client({ refs, preferences, capabilities, chat, router, signal }) {
+  export const getters = {
+    panelHeading: ({ state }) => (state.hasLink ? 'Shared Link' : 'Links'),
+    panelVariant: ({ state }) => (state.hasLink ? 'populated' : 'empty'),
+    hideOpenLink: ({ state }) => !state.hasLink,
+    linkUrl: ({ state }) => state.url,
+    hideDisabledNote: ({ state }) => !state.hasLink || state.previewsEnabled,
+    hidePreviewCard: ({ state }) => !state.hasLink || !state.previewsEnabled,
+    hidePreviewContent: ({ state }) => state.previewState !== 'ready',
+    hidePreviewError: ({ state }) => state.previewState !== 'error',
+    previewTitle: ({ state }) => state.title,
+    previewDesc: ({ state }) => state.description,
+    previewMode: ({ state }) => (state.sealed ? 'Fetched via X25519 sealed link-preview-v1' : 'Metadata preview (offline / direct)')
+  }
+
+  export async function client({ state, refs, preferences, capabilities, chat, router, signal }) {
     const { fetchLinkPreview } = await import('../../../lib/curation.js')
-    const bodyEl = refs('bodyEl')
+    const openLink = refs('openLink')
     const linksPrefs = preferences.forExtension('core.links')
+    let renderSeq = 0
 
     const render = async () => {
-      bodyEl.replaceChildren()
+      const seq = ++renderSeq
       const rawId = router.getRoute().id
       if (!rawId) {
-        const p = document.createElement('p')
-        p.className = 'link-detail__meta'
-        p.textContent = 'Select a shared link to inspect its preview.'
-        bodyEl.appendChild(p)
+        state.hasLink = false
+        state.url = ''
+        state.previewState = 'idle'
+        openLink.removeAttribute('href')
         return
       }
 
       const url = decodeURIComponent(rawId)
-      const prefVal = await linksPrefs.get('showPreviews')
-      const showPreviews = prefVal !== false
-
-      const h2 = document.createElement('h2')
-      h2.textContent = 'Shared Link'
-      bodyEl.appendChild(h2)
-
-      const urlEl = document.createElement('p')
-      urlEl.className = 'link-detail__url'
-      urlEl.dataset.linkHref = url
-      urlEl.textContent = url
-      bodyEl.appendChild(urlEl)
-
-      if (!showPreviews) {
-        const disabled = document.createElement('p')
-        disabled.className = 'link-detail__meta'
-        disabled.dataset.linkPreview = 'disabled'
-        disabled.textContent = 'Link previews are disabled in Links settings.'
-        bodyEl.appendChild(disabled)
-      } else {
-        const card = document.createElement('article')
-        card.className = 'link-detail__card'
-        card.dataset.linkPreview = 'enabled'
-        try {
-          const preview = await fetchLinkPreview(url, { capabilities, chat })
-          const title = document.createElement('strong')
-          title.textContent = preview.title
-          const desc = document.createElement('p')
-          desc.className = 'link-detail__desc'
-          desc.textContent = preview.description
-          const mode = document.createElement('p')
-          mode.className = 'link-detail__meta'
-          mode.textContent = preview.sealed ? 'Fetched via X25519 sealed link-preview-v1' : 'Metadata preview (offline / direct)'
-          card.append(title, desc, mode)
-        } catch {
-          const err = document.createElement('p')
-          err.className = 'link-detail__meta'
-          err.textContent = 'Unable to parse link preview.'
-          card.appendChild(err)
-        }
-        bodyEl.appendChild(card)
-      }
-
-      const openLink = document.createElement('a')
+      state.hasLink = true
+      state.url = url
+      state.previewState = 'idle'
       openLink.href = url
-      openLink.target = '_blank'
-      openLink.rel = 'noopener noreferrer'
-      openLink.className = 'c-btn c-btn--primary'
-      openLink.textContent = 'Open external link'
-      bodyEl.appendChild(openLink)
+
+      const prefVal = await linksPrefs.get('showPreviews')
+      if (seq !== renderSeq) return
+      state.previewsEnabled = prefVal !== false
+      if (!state.previewsEnabled) return
+
+      try {
+        const preview = await Reflect.apply(fetchLinkPreview, undefined, [url, { capabilities, chat }])
+        if (seq !== renderSeq) return
+        state.title = preview.title ?? ''
+        state.description = preview.description ?? ''
+        state.sealed = Boolean(preview.sealed)
+        state.previewState = 'ready'
+      } catch {
+        if (seq !== renderSeq) return
+        state.previewState = 'error'
+      }
     }
 
     preferences.subscribe('ext:core.links:showPreviews', () => { render() }, signal)

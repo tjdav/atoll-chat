@@ -1,5 +1,5 @@
 <template id="ui-list-item">
-  <span class="ui-list-item" data-active="{{ active }}" data-tone="{{ tone }}" data-interactive="{{ interactive }}">
+  <span class="ui-list-item" data-active="{{ active }}" data-tone="{{ tone }}" data-interactive="{{ interactive }}" data-density="{{ density }}">
     <span class="c-avatar c-avatar--md ui-list-item__avatar" hidden="{{ hideAvatar }}" aria-hidden="true">{{ avatar }}</span>
     <span class="ui-list-item__body">
       <span class="ui-list-item__label">{{ label }}</span>
@@ -26,6 +26,10 @@
     text-align: left;
   }
   .ui-list-item[data-interactive="true"] { cursor: pointer; }
+  .ui-list-item[data-density="compact"] {
+    min-height: 44px;
+    padding: var(--space-2) var(--space-3);
+  }
   .ui-list-item:hover { background: var(--color-surface-1); }
   .ui-list-item[data-active="true"] {
     background: var(--color-accent-tint);
@@ -68,7 +72,8 @@
     subtitle: { type: String, default: '' },
     active: { type: String, default: 'false' },
     tone: { type: String, default: 'default' },
-    interactive: { type: String, default: 'false' }
+    interactive: { type: String, default: 'false' },
+    density: { type: String, default: 'default' }
   }
 
   export function server() {

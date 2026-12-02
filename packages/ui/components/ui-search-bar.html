@@ -1,0 +1,39 @@
+<template id="ui-search-bar">
+  <div class="ui-search-bar">
+    <input class="ui-search-bar__input" type="search" ref="inputEl" placeholder="{{ placeholder }}" aria-label="{{ label }}" />
+  </div>
+</template>
+
+<style>
+  :host { display: block; }
+  .ui-search-bar { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--color-divider); }
+  .ui-search-bar__input {
+    width: 100%;
+    height: 40px;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface-1);
+    color: var(--color-text-primary);
+    font: inherit;
+  }
+  .ui-search-bar__input:focus { outline: none; border: 2px solid var(--color-accent-500); }
+</style>
+
+<script type="module">
+  export const attributes = {
+    placeholder: { type: String, default: 'Search…' },
+    label: { type: String, default: 'Search' }
+  }
+
+  export function server() {
+    return {}
+  }
+
+  export function client({ refs, emit, signal }) {
+    const inputEl = refs('inputEl')
+    inputEl.addEventListener('input', () => {
+      emit('search', { value: inputEl.value })
+    }, { signal })
+  }
+</script>

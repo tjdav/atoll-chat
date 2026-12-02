@@ -1,37 +1,17 @@
 <template id="chat-room-list">
-  <section class="chat-rooms" data-testid="chat-room-list">
-    <header class="chat-rooms__header">
-      <strong class="chat-rooms__title">Chats</strong>
-      <button type="button" class="chat-rooms__new" ref="newRoomBtn" data-action="create-room" aria-label="Create room">＋</button>
-    </header>
-    <div class="chat-rooms__search-wrap">
-      <input class="chat-rooms__search" type="search" ref="searchInput" placeholder="Search rooms…" aria-label="Search rooms">
-    </div>
+  <ui-panel class="chat-rooms" data-testid="chat-room-list" heading="Chats" variant="{{ variantAttr }}">
+    <button type="button" class="c-btn--icon" slot="header-actions" ref="newRoomBtn" data-action="create-room" aria-label="Create room">＋</button>
+    <ui-search-bar slot="toolbar" ref="searchBar" placeholder="Search rooms…" label="Search rooms"></ui-search-bar>
     <ul class="chat-rooms__list" ref="roomList"></ul>
-    <div class="chat-rooms__empty" ref="emptyState" hidden="{{ hideEmpty }}">
-      <span class="chat-rooms__empty-icon" aria-hidden="true">◉</span>
-      <strong>No chats yet</strong>
-      <p>Create a room or join with an invite link.</p>
-      <button type="button" class="c-btn c-btn--primary" ref="emptyCreateBtn">Create room</button>
-    </div>
-  </section>
+    <util-empty-state slot="empty" icon="◉" heading="No chats yet" body="Create a room or join with an invite link.">
+      <button type="button" class="c-btn c-btn--primary" slot="action" ref="emptyCreateBtn">Create room</button>
+    </util-empty-state>
+  </ui-panel>
 </template>
 
 <style>
   :host { display: block; height: 100%; }
-  .chat-rooms { display: flex; flex-direction: column; height: 100%; background: var(--color-surface-0); }
-  .chat-rooms__header { display: flex; align-items: center; justify-content: space-between; height: var(--header-height); padding: 0 var(--space-4); border-bottom: 1px solid var(--color-divider); }
-  .chat-rooms__title { font-size: var(--font-size-lg); font-weight: 700; color: var(--color-text-primary); }
-  .chat-rooms__new { min-width: 44px; min-height: 44px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-text-primary); font-size: 20px; cursor: pointer; }
-  .chat-rooms__new:hover { background: var(--color-surface-1); }
-  .chat-rooms__search-wrap { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--color-divider); }
-  .chat-rooms__search { width: 100%; height: 40px; padding: 0 var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-1); color: var(--color-text-primary); font: inherit; }
-  .chat-rooms__list { list-style: none; margin: 0; padding: var(--space-2); flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-1); }
-  .chat-rooms__row-btn { width: 100%; padding: 0; border: 0; background: transparent; font: inherit; text-align: left; display: block; cursor: pointer; }
-  .chat-rooms__empty { flex: 1; padding: var(--space-6); text-align: center; color: var(--color-text-muted); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); }
-  .chat-rooms__empty strong { color: var(--color-text-primary); }
-  .chat-rooms__empty p { margin: 0; }
-  .chat-rooms__empty-icon { font-size: 40px; color: var(--color-text-muted); }
+  .chat-rooms__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
 </style>
 
 <script type="module">
@@ -40,11 +20,11 @@
   }
 
   export const getters = {
-    hideEmpty: ({ state }) => !state.isEmpty
+    variantAttr: ({ state }) => (state.isEmpty ? 'empty' : 'populated')
   }
 
   export function client({ state, refs, lists, chat, router, extensions, signal }) {
-    const searchInput = refs('searchInput')
+    const searchBar = refs('searchBar')
     const newRoomBtn = refs('newRoomBtn')
     const emptyCreateBtn = refs('emptyCreateBtn')
     const roomList = refs('roomList')
@@ -68,7 +48,7 @@
       const li = document.createElement('li')
       const btn = document.createElement('button')
       btn.type = 'button'
-      btn.className = 'chat-rooms__row-btn'
+      btn.className = 'c-list-btn'
       const row = document.createElement('ui-list-item')
       btn.appendChild(row)
       li.appendChild(btn)
@@ -86,7 +66,7 @@
     })
 
     roomList.addEventListener('click', (e) => {
-      const btn = e.target.closest('button.chat-rooms__row-btn')
+      const btn = e.target.closest('button.c-list-btn')
       if (!btn) return
       const roomId = btn.dataset.roomId
       if (!roomId) return
@@ -140,8 +120,8 @@
       })
     }
 
-    searchInput.addEventListener('input', () => {
-      query = searchInput.value.trim().toLowerCase()
+    searchBar.addEventListener('search', (e) => {
+      query = (e.detail?.value ?? '').trim().toLowerCase()
       void sync()
     }, { signal })
 

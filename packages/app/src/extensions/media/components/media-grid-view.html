@@ -1,29 +1,22 @@
 <template id="media-grid-view">
-  <section class="media-grid-view">
-    <header class="media-grid-view__header">
-      <h1>Media</h1>
-      <label class="c-btn c-btn--primary media-grid-view__upload">
-        <span>+ Add</span>
-        <input type="file" accept="image/*,video/*,audio/*" ref="fileInput" hidden />
-      </label>
-    </header>
-    <p class="media-grid-view__meta">{{ countLabel }}</p>
+  <ui-panel heading="Media" variant="{{ variantAttr }}">
+    <label class="c-btn c-btn--primary c-btn--sm" slot="header-actions">
+      <span>+ Add</span>
+      <input type="file" accept="image/*,video/*,audio/*" ref="fileInput" hidden />
+    </label>
+    <p class="media-grid-view__meta" slot="toolbar">{{ countLabel }}</p>
     <div class="media-grid-view__grid" ref="gridEl"></div>
-  </section>
+    <util-empty-state slot="empty" icon="🖼️" heading="No shared media yet" body="Use &quot;+ Add&quot; to store encrypted media locally."></util-empty-state>
+  </ui-panel>
 </template>
 
 <style>
   :host { display: block; height: 100%; }
-  .media-grid-view { display: flex; flex-direction: column; height: 100%; background: var(--color-surface-0); }
-  .media-grid-view__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-divider); }
-  .media-grid-view__header h1 { margin: 0; font-size: 18px; }
-  .media-grid-view__upload { cursor: pointer; font-size: 12px; padding: var(--space-1) var(--space-2); }
-  .media-grid-view__meta { margin: 0; padding: var(--space-2) var(--space-4); font-size: 12px; color: var(--color-text-muted); }
-  .media-grid-view__grid { flex: 1; overflow-y: auto; padding: var(--space-3); display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--space-2); align-content: start; }
-  .media-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); padding: var(--space-2); border: 1px solid var(--color-divider); border-radius: var(--radius-control); background: var(--color-surface-1); color: var(--color-text-primary); cursor: pointer; font: inherit; font-size: 12px; text-align: center; min-height: 84px; }
+  .media-grid-view__meta { margin: 0; padding: var(--space-2) var(--space-4); font-size: var(--font-size-xs); color: var(--color-text-muted); border-bottom: 1px solid var(--color-divider); }
+  .media-grid-view__grid { padding: var(--space-1); display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--space-2); align-content: start; }
+  .media-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); padding: var(--space-2); border: 1px solid var(--color-divider); border-radius: var(--radius-control); background: var(--color-surface-1); color: var(--color-text-primary); cursor: pointer; font: inherit; font-size: var(--font-size-xs); text-align: center; min-height: 84px; }
   .media-tile[data-active="true"] { border-color: var(--color-accent-500); background: var(--color-accent-tint); }
   .media-tile__name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .media-grid-view__empty { grid-column: 1 / -1; margin: var(--space-4) 0; font-size: 13px; color: var(--color-text-muted); text-align: center; }
 </style>
 
 <script type="module">
@@ -32,60 +25,99 @@
   }
 
   export const getters = {
-    countLabel: ({ state }) => `${state.itemCount} media ${state.itemCount === 1 ? 'item' : 'items'}`
+    countLabel: ({ state }) => `${state.itemCount} media ${state.itemCount === 1 ? 'item' : 'items'}`,
+    variantAttr: ({ state }) => (state.itemCount === 0 ? 'empty' : 'populated')
   }
 
-  export async function client({ state, refs, auth, storage, router, signal }) {
+  export async function client({ state, refs, lists, auth, storage, router, signal }) {
     const { indexRoomAttachments, formatBytes } = await import('../../../lib/curation.js')
     const gridEl = refs('gridEl')
     const fileInput = refs('fileInput')
 
     const getDb = () => storage.open(auth.session()?.user_id ?? '__anon__')
 
-    let renderAbort = new AbortController()
-    signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
+    const patchTile = (btn, item) => {
+      const [badgeEl, nameEl, sizeEl] = btn.children
+      btn.dataset.mediaId = item.id
+      btn.dataset.active = String(item.isActive)
+      badgeEl.textContent = item.badge
+      nameEl.textContent = item.name
+      sizeEl.textContent = item.sizeLabel
+    }
 
-    const render = async () => {
-      renderAbort.abort()
-      renderAbort = new AbortController()
+    const createTile = (item) => {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'media-tile'
+      const badgeEl = document.createElement('span')
+      const nameEl = document.createElement('span')
+      nameEl.className = 'media-tile__name'
+      const sizeEl = document.createElement('small')
+      btn.append(badgeEl, nameEl, sizeEl)
+      patchTile(btn, item)
+      return btn
+    }
 
-      const db = getDb()
+    const store = lists.createStore({ key: 'id' })
+    lists.bind({
+      container: gridEl,
+      store,
+      create: createTile,
+      update: patchTile,
+      signal
+    })
+
+    gridEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('button.media-tile')
+      if (!btn) return
+      const mediaId = btn.dataset.mediaId
+      if (!mediaId) return
+      router.navigate({ rail: 'core.media', list: 'media', detail: 'media-viewer', id: mediaId })
+    }, { signal })
+
+    let renderSeq = 0
+
+    const sync = async () => {
+      const seq = ++renderSeq
+      const { media } = await indexRoomAttachments(getDb())
+      if (seq !== renderSeq || signal.aborted) return
+
       const route = router.getRoute()
-      const { media } = await indexRoomAttachments(db)
       state.itemCount = media.length
-      gridEl.replaceChildren()
 
-      if (media.length === 0) {
-        const empty = document.createElement('p')
-        empty.className = 'media-grid-view__empty'
-        empty.textContent = 'No shared media yet. Use "+ Add" to store encrypted media locally.'
-        gridEl.appendChild(empty)
-        return
-      }
+      const nextItems = media.map((item) => {
+        const mime = item.mimeType || ''
+        return {
+          id: item.id,
+          badge: mime.startsWith('video/') ? '🎬' : mime.startsWith('audio/') ? '🎵' : '🖼️',
+          name: item.name || item.id,
+          sizeLabel: formatBytes(item.size),
+          isActive: route.id === item.id
+        }
+      })
 
-      for (const item of media) {
-        const btn = document.createElement('button')
-        btn.type = 'button'
-        btn.className = 'media-tile'
-        btn.dataset.mediaId = item.id
-        btn.dataset.active = String(route.id === item.id)
+      const nextIds = new Set(nextItems.map((item) => item.id))
 
-        const badge = document.createElement('span')
-        badge.textContent = (item.mimeType || '').startsWith('video/') ? '🎬' : (item.mimeType || '').startsWith('audio/') ? '🎵' : '🖼️'
-
-        const name = document.createElement('span')
-        name.className = 'media-tile__name'
-        name.textContent = item.name || item.id
-
-        const size = document.createElement('small')
-        size.textContent = formatBytes(item.size)
-
-        btn.append(badge, name, size)
-        btn.addEventListener('click', () => {
-          router.navigate({ rail: 'core.media', list: 'media', detail: 'media-viewer', id: item.id })
-        }, { signal: renderAbort.signal })
-        gridEl.appendChild(btn)
-      }
+      store.batch(() => {
+        for (const existing of store.all()) {
+          if (!nextIds.has(existing.id)) {
+            store.remove(existing.id)
+          }
+        }
+        for (const item of nextItems) {
+          const prev = store.get(item.id)
+          if (!prev) {
+            store.append(item)
+          } else if (
+            prev.badge !== item.badge ||
+            prev.name !== item.name ||
+            prev.sizeLabel !== item.sizeLabel ||
+            prev.isActive !== item.isActive
+          ) {
+            store.update(item.id, item)
+          }
+        }
+      })
     }
 
     fileInput.addEventListener('change', async () => {
@@ -106,10 +138,10 @@
       })
       fileInput.value = ''
       router.navigate({ rail: 'core.media', list: 'media', detail: 'media-viewer', id })
-      await render()
+      await sync()
     }, { signal })
 
-    router.subscribe(() => { render() }, signal)
-    await render()
+    router.subscribe(() => { void sync() }, signal)
+    await sync()
   }
 </script>

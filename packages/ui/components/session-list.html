@@ -1,27 +1,13 @@
 <template id="session-list">
-  <section class="session-sheet" data-surface="{{ surface }}">
-    <header class="session-sheet__header">
-      <h1 hidden="{{ hideTitle }}">Sessions</h1>
-      <button type="button" class="c-btn c-btn--primary" ref="createBtn" data-action="create-hangout" data-testid="new-session">New session</button>
-    </header>
-    <div class="session-sheet__body" hidden="{{ hideList }}">
-      <slot></slot>
-    </div>
-    <p class="session-empty" hidden="{{ hideEmpty }}">No sessions yet. Create one to start a real-time space.</p>
-  </section>
+  <ui-panel ref="panelEl" heading="Sessions" surface="{{ panelSurface }}" variant="{{ variant }}">
+    <button type="button" class="c-btn c-btn--primary c-btn--sm" slot="header-actions" ref="createBtn" data-action="create-hangout" data-testid="new-session">New session</button>
+    <slot></slot>
+    <util-empty-state slot="empty" icon="🎧" body="No sessions yet. Create one to start a real-time space."></util-empty-state>
+  </ui-panel>
 </template>
 
 <style>
   :host { display: block; height: 100%; }
-  .session-sheet { height: 100%; padding: var(--space-6); background: var(--color-surface-0); overflow-y: auto; }
-  .session-sheet[data-surface="list"] { padding: var(--space-4); }
-  .session-sheet__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-6); }
-  .session-sheet[data-surface="list"] .session-sheet__header { margin-bottom: var(--space-4); }
-  .session-sheet[data-surface="overlay"] .session-sheet__header { justify-content: flex-end; }
-  .session-sheet__header h1 { margin: 0; font-size: var(--font-size-2xl); }
-  .session-sheet__body { display: flex; flex-direction: column; gap: var(--space-1); }
-  .session-empty { margin: 0; padding: var(--space-16) 0; text-align: center; color: var(--color-text-muted); }
-  .session-sheet[data-surface="overlay"] .session-empty { padding: var(--space-12) 0; }
 </style>
 
 <script type="module">
@@ -36,17 +22,19 @@
   }
 
   export const getters = {
-    hideTitle: ({ state }) => state.surface === 'overlay',
-    hideList: ({ state }) => state.variant === 'empty',
-    hideEmpty: ({ state }) => state.variant !== 'empty'
+    panelSurface: ({ state }) => (state.surface === 'overlay' ? 'overlay' : 'panel')
   }
 
-  export function client({ state, refs, emit, signal }) {
+  export async function client({ state, refs, emit, signal }) {
     refs('createBtn').addEventListener('click', () => {
       emit('session-create')
     }, { signal })
 
     if (state.demo) {
+      await customElements.whenDefined('ui-panel')
+      if (signal.aborted) return
+      await refs('panelEl').updateComplete
+      if (signal.aborted) return
       const applyVariant = () => {
         state.variant = location.hash.slice(1) || 'populated'
       }
