@@ -1,42 +1,29 @@
 <template id="hangouts-list-view">
-  <section class="session-sheet">
-    <header class="session-sheet__header">
-      <h1>Sessions</h1>
-      <button type="button" class="c-btn c-btn--primary" ref="createBtn" data-action="create-hangout">New session</button>
-    </header>
+  <session-list ref="sheetEl" surface="{{ surfaceAttr }}" variant="{{ variantAttr }}">
     <div class="session-sheet__items" ref="listEl"></div>
-  </section>
+  </session-list>
 </template>
 
 <style>
   :host { display: block; height: 100%; }
-  .session-sheet { height: 100%; padding: var(--space-5); background: var(--color-surface-0); display: flex; flex-direction: column; gap: var(--space-4); overflow-y: auto; }
-  .session-sheet__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
-  .session-sheet__header h1 { margin: 0; font-size: 22px; font-weight: 700; }
-  .session-sheet__items { display: flex; flex-direction: column; gap: var(--space-2); flex: 1; }
-  .session-card { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-1); }
-  .session-card__icon { font-size: 20px; flex-shrink: 0; }
-  .session-card__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .session-card__name { font-weight: 600; color: var(--color-text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .session-card__meta { font-size: 12px; color: var(--color-text-muted); }
-  .session-card__actions { display: flex; align-items: center; gap: var(--space-2); flex-shrink: 0; }
-  .session-card__join { border: 0; border-radius: var(--radius-pill); padding: var(--space-1) var(--space-4); background: var(--color-accent-500); color: var(--color-text-inverse); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
-  .session-card__join[disabled] { opacity: 0.65; cursor: default; }
-  .session-card__del { border: 1px solid var(--color-border); border-radius: var(--radius-control); padding: 4px 8px; background: transparent; color: var(--color-text-muted); font: inherit; font-size: 12px; cursor: pointer; }
-  .session-sheet__empty { padding: var(--space-8) var(--space-4); text-align: center; font-size: 13px; color: var(--color-text-muted); margin: 0; }
+  .session-sheet__items { display: flex; flex-direction: column; gap: var(--space-1); }
 </style>
 
 <script type="module">
   export function server() {
-    return {}
+    return { inOverlay: false, isEmpty: true }
   }
 
-  export function client({ refs, session, router, signal }) {
-    const listEl = refs('listEl')
-    const createBtn = refs('createBtn')
+  export const getters = {
+    surfaceAttr: ({ state }) => (state.inOverlay ? 'overlay' : 'list'),
+    variantAttr: ({ state }) => (state.isEmpty ? 'empty' : 'populated')
+  }
 
-    let renderAbort = new AbortController()
-    signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
+  export function client({ state, refs, lists, session, router, signal }) {
+    const sheetEl = refs('sheetEl')
+    const listEl = refs('listEl')
+
+    state.inOverlay = Boolean(sheetEl.closest('.surface-host__overlay'))
 
     const activeRoomId = () => {
       const route = router.getRoute()
@@ -45,92 +32,105 @@
       return null
     }
 
-    createBtn.addEventListener('click', () => {
+    sheetEl.addEventListener('session-create', () => {
       router.present({ route: 'hangout-create', id: activeRoomId() || 'default' })
     }, { signal })
 
-    const render = () => {
-      renderAbort.abort()
-      renderAbort = new AbortController()
-      listEl.replaceChildren()
+    const patchCard = (row, item) => {
+      row.dataset.sessionId = item.id
+      row.setAttribute('avatar', item.icon)
+      row.setAttribute('label', item.name)
+      row.setAttribute('subtitle', item.meta)
+      row.setAttribute('active', String(item.isJoined))
+      const joinBtn = row.querySelector('.session-card__join')
+      joinBtn.dataset.action = item.isJoined ? 'session-joined' : 'join-session'
+      joinBtn.textContent = item.isJoined ? 'Joined' : 'Join'
+      joinBtn.disabled = item.isJoined
+    }
 
+    const createCard = (item) => {
+      const row = document.createElement('ui-list-item')
+      const joinBtn = document.createElement('button')
+      joinBtn.type = 'button'
+      joinBtn.className = 'session-card__join'
+      joinBtn.setAttribute('slot', 'trailing')
+      row.appendChild(joinBtn)
+      patchCard(row, item)
+      return row
+    }
+
+    const store = lists.createStore({ key: 'id' })
+    lists.bind({
+      container: listEl,
+      store,
+      create: createCard,
+      update: patchCard,
+      signal
+    })
+
+    listEl.addEventListener('click', async (e) => {
+      const btn = e.target.closest('button[data-action="join-session"]')
+      if (!btn) return
+      const row = btn.closest('ui-list-item')
+      if (!row) return
+      const item = store.get(row.dataset.sessionId)
+      if (!item) return
+      await session.join(item.roomId || activeRoomId(), item.id)
+      router.dismiss()
+    }, { signal })
+
+    const sync = () => {
       const route = router.getRoute()
       const roomId = route.rail === 'core.chat' ? activeRoomId() : null
       const sessions = roomId ? session.active(roomId) : session.active()
       const joined = session.joined()
 
-      if (sessions.length === 0) {
-        const empty = document.createElement('p')
-        empty.className = 'session-sheet__empty'
-        empty.textContent = 'No sessions yet. Create one to start a real-time space.'
-        listEl.appendChild(empty)
-        return
-      }
-
-      for (const s of sessions) {
+      const nextItems = sessions.map((s) => {
         const isJoined = joined?.sessionId === s.id
-        const card = document.createElement('div')
-        card.className = 'session-card'
-        card.dataset.sessionId = s.id
-
-        const icon = document.createElement('span')
-        icon.className = 'session-card__icon'
-        icon.textContent = s.icon || '🎧'
-
-        const body = document.createElement('div')
-        body.className = 'session-card__body'
-
-        const title = document.createElement('strong')
-        title.className = 'session-card__name'
-        title.textContent = s.name || s.title || 'Session'
-
-        const meta = document.createElement('small')
-        meta.className = 'session-card__meta'
         const n = s.participantCount ?? 0
-        meta.textContent = isJoined
-          ? 'Joined'
-          : `${n} ${n === 1 ? 'person' : 'people'}${s.description ? ` · ${s.description}` : ''}`
-
-        body.append(title, meta)
-
-        const actions = document.createElement('div')
-        actions.className = 'session-card__actions'
-
-        const joinBtn = document.createElement('button')
-        joinBtn.type = 'button'
-        joinBtn.className = 'session-card__join'
-        joinBtn.dataset.action = isJoined ? 'session-joined' : 'join-session'
-        joinBtn.textContent = isJoined ? 'Joined' : 'Join'
-        if (isJoined) {
-          joinBtn.disabled = true
-        } else {
-          joinBtn.addEventListener('click', async () => {
-            await session.join(s.roomId || activeRoomId(), s.id)
-            router.dismiss()
-          }, { signal: renderAbort.signal })
+        return {
+          id: s.id,
+          roomId: s.roomId || roomId || 'default',
+          icon: s.icon || '🎧',
+          name: s.name || s.title || 'Session',
+          meta: isJoined
+            ? 'Joined'
+            : `${n} ${n === 1 ? 'person' : 'people'}${s.description ? ` · ${s.description}` : ''}`,
+          isJoined
         }
+      })
 
-        const delBtn = document.createElement('button')
-        delBtn.type = 'button'
-        delBtn.className = 'session-card__del'
-        delBtn.dataset.action = 'delete-session'
-        delBtn.setAttribute('aria-label', `Delete ${s.name || s.title || 'session'}`)
-        delBtn.textContent = 'Delete'
-        delBtn.addEventListener('click', async () => {
-          await session.remove(s.roomId || activeRoomId(), s.id)
-        }, { signal: renderAbort.signal })
+      state.isEmpty = nextItems.length === 0
+      const nextIds = new Set(nextItems.map((item) => item.id))
 
-        actions.append(joinBtn, delBtn)
-        card.append(icon, body, actions)
-        listEl.appendChild(card)
-      }
+      store.batch(() => {
+        for (const existing of store.all()) {
+          if (!nextIds.has(existing.id)) {
+            store.remove(existing.id)
+          }
+        }
+        for (const item of nextItems) {
+          const prev = store.get(item.id)
+          if (!prev) {
+            store.append(item)
+          } else if (
+            prev.icon !== item.icon ||
+            prev.name !== item.name ||
+            prev.meta !== item.meta ||
+            prev.isJoined !== item.isJoined ||
+            prev.roomId !== item.roomId
+          ) {
+            store.update(item.id, item)
+          }
+        }
+      })
     }
 
-    session.onChange(render, signal)
-    router.subscribe(render, signal)
+    session.onChange(sync, signal)
+    router.subscribe(sync, signal)
 
     const initialRoom = activeRoomId()
     if (initialRoom && initialRoom !== 'default') void session.list(initialRoom)
-    render()
+    sync()
   }
 </script>

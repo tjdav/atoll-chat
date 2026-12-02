@@ -1,0 +1,82 @@
+<template id="ui-list-item">
+  <span class="ui-list-item" data-active="{{ active }}" data-tone="{{ tone }}" data-interactive="{{ interactive }}">
+    <span class="c-avatar c-avatar--md ui-list-item__avatar" hidden="{{ hideAvatar }}" aria-hidden="true">{{ avatar }}</span>
+    <span class="ui-list-item__body">
+      <span class="ui-list-item__label">{{ label }}</span>
+      <span class="ui-list-item__subtitle" hidden="{{ hideSubtitle }}">{{ subtitle }}</span>
+    </span>
+    <slot name="trailing"></slot>
+  </span>
+</template>
+
+<style>
+  :host { display: block; width: 100%; }
+  .ui-list-item {
+    width: 100%;
+    min-height: 72px;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: 0 var(--space-2);
+    border: 0;
+    border-left: 3px solid transparent;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--color-text-primary);
+    text-align: left;
+  }
+  .ui-list-item[data-interactive="true"] { cursor: pointer; }
+  .ui-list-item:hover { background: var(--color-surface-1); }
+  .ui-list-item[data-active="true"] {
+    background: var(--color-accent-tint);
+    border-left-color: var(--color-accent-500);
+    color: var(--color-accent-700);
+    font-weight: 600;
+  }
+  .ui-list-item__avatar { flex-shrink: 0; }
+  .ui-list-item__body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .ui-list-item__label {
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ui-list-item[data-active="true"] .ui-list-item__label { font-weight: 600; }
+  .ui-list-item__subtitle {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ui-list-item[data-tone="danger"] .ui-list-item__label,
+  .ui-list-item[data-tone="danger"] .ui-list-item__subtitle {
+    color: var(--color-danger);
+  }
+</style>
+
+<script type="module">
+  export const attributes = {
+    avatar: { type: String, default: '' },
+    label: { type: String, default: '' },
+    subtitle: { type: String, default: '' },
+    active: { type: String, default: 'false' },
+    tone: { type: String, default: 'default' },
+    interactive: { type: String, default: 'false' }
+  }
+
+  export function server() {
+    return {}
+  }
+
+  export const getters = {
+    hideAvatar: ({ state }) => !state.avatar,
+    hideSubtitle: ({ state }) => !state.subtitle
+  }
+</script>

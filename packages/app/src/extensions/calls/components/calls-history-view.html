@@ -4,7 +4,25 @@
       <h1>Calls</h1>
       <button type="button" class="c-btn c-btn--primary" ref="newCallBtn" data-action="start-call">+ New call</button>
     </header>
-    <div class="history-page__body" ref="listEl" aria-label="Call history"></div>
+    <div class="history-page__body" ref="bodyEl" aria-label="Call history">
+      <div class="history-group" hidden="{{ hideToday }}">
+        <h2 class="{{ todayTitleClass }}">Today</h2>
+        <div class="history-group__items" ref="todayList"></div>
+      </div>
+      <div class="history-group" hidden="{{ hideYesterday }}">
+        <h2 class="{{ yesterdayTitleClass }}">Yesterday</h2>
+        <div class="history-group__items" ref="yesterdayList"></div>
+      </div>
+      <div class="history-group" hidden="{{ hideEarlier }}">
+        <h2 class="{{ earlierTitleClass }}">Earlier</h2>
+        <div class="history-group__items" ref="earlierList"></div>
+      </div>
+      <div class="history-empty" hidden="{{ hideEmpty }}">
+        <span class="history-empty__icon">☎</span>
+        <strong>No calls yet</strong>
+        <p>Calls you make or receive will appear here.</p>
+      </div>
+    </div>
   </section>
 </template>
 
@@ -12,17 +30,12 @@
   :host { display: block; height: 100%; }
   .history-page { height: 100%; display: flex; flex-direction: column; padding: var(--space-4); background: var(--color-surface-0); overflow-y: auto; }
   .history-page__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2); }
-  .history-page h1 { margin: 0; font-size: 24px; }
+  .history-page h1 { margin: 0; font-size: var(--font-size-2xl); }
   .history-page__body { flex: 1; display: flex; flex-direction: column; }
-  .history-group-title { margin: var(--space-4) 0 var(--space-2); font-size: 12px; font-weight: 600; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
-  .history-row { display: flex; align-items: center; gap: var(--space-3); min-height: 64px; padding: var(--space-2) 0; border-bottom: 1px solid var(--color-divider); cursor: pointer; }
-  .history-row[data-active="true"] { background: var(--color-accent-tint); padding-inline: var(--space-2); border-radius: var(--radius-control); }
-  .history-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .history-body strong { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .history-body small { font-size: 12px; color: var(--color-text-muted); }
-  .history-row--missed small,
-  .history-row--missed strong { color: var(--color-danger); }
-  .history-row time { font-size: 12px; color: var(--color-text-muted); white-space: nowrap; }
+  .history-group-title { margin: var(--space-4) 0 var(--space-2); font-size: var(--font-size-xs); font-weight: 600; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .history-group__items { display: flex; flex-direction: column; gap: var(--space-1); }
+  .history-trailing { display: inline-flex; align-items: center; gap: var(--space-2); flex-shrink: 0; }
+  .history-time { font-size: var(--font-size-xs); color: var(--color-text-muted); white-space: nowrap; }
   .history-redial { width: 36px; height: 36px; border: 1px solid var(--color-border); border-radius: 50%; background: var(--color-surface-1); color: var(--color-text-primary); cursor: pointer; display: grid; place-items: center; font-size: 14px; }
   .history-redial:hover { border-color: var(--color-accent-500); color: var(--color-accent-700); }
   .history-empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: var(--space-2); text-align: center; color: var(--color-text-muted); padding: var(--space-6); }
@@ -33,15 +46,29 @@
 
 <script type="module">
   export function server() {
-    return {}
+    return {
+      hasToday: false,
+      hasYesterday: false,
+      hasEarlier: false
+    }
   }
 
-  export function client({ refs, call, router, signal }) {
-    const listEl = refs('listEl')
-    const newCallBtn = refs('newCallBtn')
+  export const getters = {
+    hideToday: ({ state }) => !state.hasToday,
+    hideYesterday: ({ state }) => !state.hasYesterday,
+    hideEarlier: ({ state }) => !state.hasEarlier,
+    todayTitleClass: ({ state }) => (state.hasToday ? 'history-group-title' : ''),
+    yesterdayTitleClass: ({ state }) => (state.hasYesterday ? 'history-group-title' : ''),
+    earlierTitleClass: ({ state }) => (state.hasEarlier ? 'history-group-title' : ''),
+    hideEmpty: ({ state }) => state.hasToday || state.hasYesterday || state.hasEarlier
+  }
 
-    let renderAbort = new AbortController()
-    signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
+  export function client({ state, refs, lists, call, router, signal }) {
+    const bodyEl = refs('bodyEl')
+    const newCallBtn = refs('newCallBtn')
+    const todayList = refs('todayList')
+    const yesterdayList = refs('yesterdayList')
+    const earlierList = refs('earlierList')
 
     newCallBtn.addEventListener('click', () => {
       call.setPreCallDraft({ roomId: 'general', roomName: 'General', mode: 'voice' })
@@ -63,8 +90,7 @@
 
     const formatTime = (ts) => {
       if (!ts) return ''
-      const d = new Date(ts)
-      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     }
 
     const bucketFor = (ts) => {
@@ -76,98 +102,135 @@
       return 'Earlier'
     }
 
-    const render = () => {
-      renderAbort.abort()
-      renderAbort = new AbortController()
-      listEl.replaceChildren()
-
-      const history = call.history()
-      const route = router.getRoute()
-
-      if (history.length === 0) {
-        const empty = document.createElement('div')
-        empty.className = 'history-empty'
-        const icon = document.createElement('span')
-        icon.className = 'history-empty__icon'
-        icon.textContent = '☎'
-        const strong = document.createElement('strong')
-        strong.textContent = 'No calls yet'
-        const p = document.createElement('p')
-        p.textContent = 'Calls you make or receive will appear here.'
-        empty.append(icon, strong, p)
-        listEl.appendChild(empty)
-        return
-      }
-
-      const groups = new Map()
-      for (const item of history) {
-        const label = bucketFor(item.startedAt)
-        if (!groups.has(label)) groups.set(label, [])
-        groups.get(label).push(item)
-      }
-
-      for (const [groupLabel, items] of groups.entries()) {
-        const h2 = document.createElement('h2')
-        h2.className = 'history-group-title'
-        h2.textContent = groupLabel
-        listEl.appendChild(h2)
-
-        for (const item of items) {
-          const isMissed = item.status === 'missed'
-          const row = document.createElement('div')
-          row.className = `history-row${isMissed ? ' history-row--missed' : ''}`
-          row.dataset.callId = item.callId
-          row.dataset.active = String(route.id === item.callId)
-
-          const displayName = item.roomName || item.roomId || 'General'
-          const avatar = document.createElement('span')
-          avatar.className = 'c-avatar c-avatar--md'
-          avatar.textContent = initialsOf(displayName)
-
-          const body = document.createElement('span')
-          body.className = 'history-body'
-          const title = document.createElement('strong')
-          title.textContent = displayName
-          const meta = document.createElement('small')
-          const arrow = item.direction === 'incoming' ? '↓' : '↑'
-          const modeLabel = item.mode === 'video' ? 'Video' : 'Voice'
-          if (item.status === 'active') {
-            meta.textContent = `${arrow} ${modeLabel} · Active`
-          } else if (isMissed) {
-            meta.textContent = `↓ Missed · ${modeLabel}`
-          } else if (item.status === 'declined') {
-            meta.textContent = `↓ Declined · ${modeLabel}`
-          } else {
-            meta.textContent = `${arrow} ${modeLabel} · ${formatDuration(item.durationSec)}`
-          }
-          body.append(title, meta)
-
-          const time = document.createElement('time')
-          time.textContent = formatTime(item.startedAt)
-
-          const redial = document.createElement('button')
-          redial.type = 'button'
-          redial.className = 'history-redial'
-          redial.setAttribute('aria-label', `Call ${displayName}`)
-          redial.textContent = item.mode === 'video' ? '📹' : '📞'
-          redial.addEventListener('click', (e) => {
-            e.stopPropagation()
-            call.setPreCallDraft({ roomId: item.roomId, roomName: displayName, mode: item.mode })
-            router.present({ route: 'call-pre', id: item.roomId })
-          }, { signal: renderAbort.signal })
-
-          row.addEventListener('click', () => {
-            router.navigate({ rail: 'core.calls', list: 'calls', detail: 'call', id: item.callId })
-          }, { signal: renderAbort.signal })
-
-          row.append(avatar, body, time, redial)
-          listEl.appendChild(row)
-        }
-      }
+    const patchRow = (row, item) => {
+      row.dataset.callId = item.id
+      row.setAttribute('avatar', item.avatar)
+      row.setAttribute('label', item.displayName)
+      row.setAttribute('subtitle', item.meta)
+      row.setAttribute('active', String(item.isActive))
+      row.setAttribute('tone', item.isMissed ? 'danger' : 'default')
+      row.setAttribute('interactive', 'true')
+      const timeEl = row.querySelector('.history-time')
+      const redialBtn = row.querySelector('.history-redial')
+      timeEl.textContent = item.timeLabel
+      redialBtn.setAttribute('aria-label', `Call ${item.displayName}`)
+      redialBtn.textContent = item.mode === 'video' ? '📹' : '📞'
     }
 
-    call.onChange(render, signal)
-    router.subscribe(render, signal)
-    render()
+    const createRow = (item) => {
+      const row = document.createElement('ui-list-item')
+      row.className = 'history-row'
+      const trailing = document.createElement('span')
+      trailing.className = 'history-trailing'
+      trailing.setAttribute('slot', 'trailing')
+      const timeEl = document.createElement('time')
+      timeEl.className = 'history-time'
+      const redialBtn = document.createElement('button')
+      redialBtn.type = 'button'
+      redialBtn.className = 'history-redial'
+      trailing.append(timeEl, redialBtn)
+      row.appendChild(trailing)
+      patchRow(row, item)
+      return row
+    }
+
+    const todayStore = lists.createStore({ key: 'id' })
+    const yesterdayStore = lists.createStore({ key: 'id' })
+    const earlierStore = lists.createStore({ key: 'id' })
+    const allStores = [todayStore, yesterdayStore, earlierStore]
+
+    lists.bind({ container: todayList, store: todayStore, create: createRow, update: patchRow, signal })
+    lists.bind({ container: yesterdayList, store: yesterdayStore, create: createRow, update: patchRow, signal })
+    lists.bind({ container: earlierList, store: earlierStore, create: createRow, update: patchRow, signal })
+
+    const findItem = (id) => {
+      for (const store of allStores) {
+        const hit = store.get(id)
+        if (hit) return hit
+      }
+      return null
+    }
+
+    bodyEl.addEventListener('click', (e) => {
+      const row = e.target.closest('ui-list-item.history-row')
+      if (!row) return
+      const item = findItem(row.dataset.callId)
+      if (!item) return
+      if (e.target.closest('.history-redial')) {
+        call.setPreCallDraft({ roomId: item.roomId, roomName: item.displayName, mode: item.mode })
+        router.present({ route: 'call-pre', id: item.roomId })
+        return
+      }
+      router.navigate({ rail: 'core.calls', list: 'calls', detail: 'call', id: item.id })
+    }, { signal })
+
+    const diffStore = (store, nextItems) => {
+      const nextIds = new Set(nextItems.map((item) => item.id))
+      store.batch(() => {
+        for (const existing of store.all()) {
+          if (!nextIds.has(existing.id)) {
+            store.remove(existing.id)
+          }
+        }
+        for (const item of nextItems) {
+          const prev = store.get(item.id)
+          if (!prev) {
+            store.append(item)
+          } else if (
+            prev.avatar !== item.avatar ||
+            prev.displayName !== item.displayName ||
+            prev.meta !== item.meta ||
+            prev.timeLabel !== item.timeLabel ||
+            prev.mode !== item.mode ||
+            prev.roomId !== item.roomId ||
+            prev.isActive !== item.isActive ||
+            prev.isMissed !== item.isMissed
+          ) {
+            store.update(item.id, item)
+          }
+        }
+      })
+    }
+
+    const sync = () => {
+      const history = call.history()
+      const activeId = router.getRoute().id
+      const buckets = { Today: [], Yesterday: [], Earlier: [] }
+
+      for (const item of history) {
+        const isMissed = item.status === 'missed'
+        const displayName = item.roomName || item.roomId || 'General'
+        const arrow = item.direction === 'incoming' ? '↓' : '↑'
+        const modeLabel = item.mode === 'video' ? 'Video' : 'Voice'
+        let meta = `${arrow} ${modeLabel} · ${formatDuration(item.durationSec)}`
+        if (item.status === 'active') meta = `${arrow} ${modeLabel} · Active`
+        else if (isMissed) meta = `↓ Missed · ${modeLabel}`
+        else if (item.status === 'declined') meta = `↓ Declined · ${modeLabel}`
+
+        buckets[bucketFor(item.startedAt)].push({
+          id: item.callId,
+          roomId: item.roomId,
+          displayName,
+          avatar: initialsOf(displayName),
+          meta,
+          timeLabel: formatTime(item.startedAt),
+          mode: item.mode,
+          isActive: activeId === item.callId,
+          isMissed
+        })
+      }
+
+      state.hasToday = buckets.Today.length > 0
+      state.hasYesterday = buckets.Yesterday.length > 0
+      state.hasEarlier = buckets.Earlier.length > 0
+
+      diffStore(todayStore, buckets.Today)
+      diffStore(yesterdayStore, buckets.Yesterday)
+      diffStore(earlierStore, buckets.Earlier)
+    }
+
+    call.onChange(sync, signal)
+    router.subscribe(sync, signal)
+    sync()
   }
 </script>

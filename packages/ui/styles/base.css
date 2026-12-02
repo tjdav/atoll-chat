@@ -120,3 +120,15 @@ a { color: var(--color-accent-700); }
   .messenger-layout > * { border-radius: 0; box-shadow: none; }
   .messenger-layout > chat-conversation-list { display: none; }
 }
+
+/* Shared session join pill button — projected into <ui-list-item slot="trailing">. */
+.session-card__join {
+  border: 0;
+  border-radius: var(--radius-pill);
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-accent-500);
+  color: var(--color-text-inverse);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.session-card__join:disabled { opacity: 0.5; cursor: not-allowed; }
