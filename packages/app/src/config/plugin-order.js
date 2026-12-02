@@ -5,7 +5,7 @@
  */
 export const PLUGIN_ORDER = Object.freeze([
   // Level 0 — no dependencies
-  'platform', 'storage', 'i18n', 'icons', 'secureStorage', 'capabilities',
+  'lists', 'platform', 'storage', 'i18n', 'icons', 'secureStorage', 'capabilities',
   // Level 1 — needs level 0
   'auth', 'storeActions', 'router', 'floating', 'lifecycle', 'deepLink', 'turn', 'biometrics', 'pickers',
   // Level 2 — needs level 1
@@ -17,9 +17,9 @@ export const PLUGIN_ORDER = Object.freeze([
 ])
 
 export const PLUGIN_LEVELS = Object.freeze({
-  level0: PLUGIN_ORDER.slice(0, 6),
-  level1: PLUGIN_ORDER.slice(6, 15),
-  level2: PLUGIN_ORDER.slice(15, 24),
-  level3: PLUGIN_ORDER.slice(24, 33),
-  extensions: PLUGIN_ORDER.slice(33)
+  level0: PLUGIN_ORDER.slice(0, 7),
+  level1: PLUGIN_ORDER.slice(7, 16),
+  level2: PLUGIN_ORDER.slice(16, 25),
+  level3: PLUGIN_ORDER.slice(25, 34),
+  extensions: PLUGIN_ORDER.slice(34)
 })

@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'coralite'
+import listsPlugin from 'coralite/plugins/lists'
 import extensionPlugin from './src/plugins/extensions-plugin.js'
 import { extensions } from './src/extensions/index.js'
 
@@ -123,9 +124,10 @@ export default defineConfig({
       'connect-src': ["'self'", process.env.S3_ORIGIN ?? 'https://storage.atoll.chat']
     }
   },
-  // All 34 canonical positions are registered in src/config/plugin-order.js.
+  // All 35 canonical positions are registered in src/config/plugin-order.js.
   // See V2-00b / V2-00g.
   plugins: [
+    listsPlugin(),
     platformPlugin(),
     storagePlugin(),
     i18nPlugin(),

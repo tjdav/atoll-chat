@@ -2,4 +2,13 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>4.8.1 Session list — Atoll Chat</title>
 <link rel="stylesheet" href="/assets/css/tokens.css"><link rel="stylesheet" href="/assets/css/base.css"></head>
-<body><session-list></session-list></body></html>
+<body>
+  <session-list demo>
+    <ui-list-item avatar="🎧" label="The Lounge" subtitle="3 people">
+      <button type="button" class="session-card__join" slot="trailing" data-testid="join">Join</button>
+    </ui-list-item>
+    <ui-list-item avatar="🎧" label="Design Review" subtitle="Joined" active="true">
+      <button type="button" class="session-card__join" slot="trailing" disabled data-testid="joined">Joined</button>
+    </ui-list-item>
+  </session-list>
+</body></html>

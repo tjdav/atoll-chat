@@ -27,12 +27,7 @@
   .chat-rooms__search-wrap { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--color-divider); }
   .chat-rooms__search { width: 100%; height: 40px; padding: 0 var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-1); color: var(--color-text-primary); font: inherit; }
   .chat-rooms__list { list-style: none; margin: 0; padding: var(--space-2); flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-1); }
-  .chat-rooms__item-btn { width: 100%; min-height: 72px; display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-2); border: 0; border-left: 3px solid transparent; border-radius: var(--radius-control); background: transparent; color: var(--color-text-primary); text-align: left; font: inherit; cursor: pointer; }
-  .chat-rooms__item-btn:hover { background: var(--color-surface-1); }
-  .chat-rooms__item-btn--active { background: var(--color-accent-tint); border-left-color: var(--color-accent-500); color: var(--color-accent-700); font-weight: 600; }
-  .chat-rooms__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .chat-rooms__name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .chat-rooms__preview { font-size: var(--font-size-xs); color: var(--color-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chat-rooms__row-btn { width: 100%; padding: 0; border: 0; background: transparent; font: inherit; text-align: left; display: block; cursor: pointer; }
   .chat-rooms__empty { flex: 1; padding: var(--space-6); text-align: center; color: var(--color-text-muted); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); }
   .chat-rooms__empty strong { color: var(--color-text-primary); }
   .chat-rooms__empty p { margin: 0; }
@@ -48,7 +43,7 @@
     hideEmpty: ({ state }) => !state.isEmpty
   }
 
-  export function client({ state, refs, chat, router, extensions, signal }) {
+  export function client({ state, refs, lists, chat, router, extensions, signal }) {
     const searchInput = refs('searchInput')
     const newRoomBtn = refs('newRoomBtn')
     const emptyCreateBtn = refs('emptyCreateBtn')
@@ -58,66 +53,100 @@
     newRoomBtn.addEventListener('click', openCreate, { signal })
     emptyCreateBtn.addEventListener('click', openCreate, { signal })
 
+    const patchRow = (li, item) => {
+      const btn = li.firstElementChild
+      const row = btn.firstElementChild
+      btn.dataset.roomId = item.id
+      row.setAttribute('avatar', item.avatar)
+      row.setAttribute('label', item.label)
+      row.setAttribute('subtitle', item.subtitle)
+      row.setAttribute('active', String(item.isActive))
+      row.setAttribute('interactive', 'true')
+    }
+
+    const createRow = (item) => {
+      const li = document.createElement('li')
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'chat-rooms__row-btn'
+      const row = document.createElement('ui-list-item')
+      btn.appendChild(row)
+      li.appendChild(btn)
+      patchRow(li, item)
+      return li
+    }
+
+    const store = lists.createStore({ key: 'id' })
+    lists.bind({
+      container: roomList,
+      store,
+      create: createRow,
+      update: patchRow,
+      signal
+    })
+
+    roomList.addEventListener('click', (e) => {
+      const btn = e.target.closest('button.chat-rooms__row-btn')
+      if (!btn) return
+      const roomId = btn.dataset.roomId
+      if (!roomId) return
+      router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: roomId })
+      extensions.emit('core.chat', 'chat:room-selected', { roomId })
+    }, { signal })
+
     let query = ''
-    let renderAbort = new AbortController()
-    signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
+    let renderSeq = 0
 
-    const render = async () => {
-      renderAbort.abort()
-      renderAbort = new AbortController()
-
+    const sync = async () => {
+      const seq = ++renderSeq
       const rooms = await chat.listRooms()
+      if (seq !== renderSeq || signal.aborted) return
+
       const filtered = query
         ? rooms.filter((r) => (r.name || r.id).toLowerCase().includes(query))
         : rooms
 
       const activeId = router.getRoute().id
-      state.isEmpty = filtered.length === 0
-      roomList.replaceChildren()
+      const nextItems = filtered.map((room) => ({
+        id: room.id,
+        avatar: (room.name || room.id).slice(0, 2).toUpperCase(),
+        label: room.name || room.id,
+        subtitle: 'End-to-end encrypted',
+        isActive: room.id === activeId
+      }))
 
-      for (const room of filtered) {
-        const li = document.createElement('li')
-        const btn = document.createElement('button')
-        btn.type = 'button'
-        btn.className = room.id === activeId
-          ? 'chat-rooms__item-btn chat-rooms__item-btn--active'
-          : 'chat-rooms__item-btn'
-        btn.dataset.roomId = room.id
+      state.isEmpty = nextItems.length === 0
+      const nextIds = new Set(nextItems.map((item) => item.id))
 
-        const avatar = document.createElement('span')
-        avatar.className = 'c-avatar c-avatar--md'
-        avatar.textContent = (room.name || room.id).slice(0, 2).toUpperCase()
-
-        const body = document.createElement('span')
-        body.className = 'chat-rooms__body'
-
-        const name = document.createElement('span')
-        name.className = 'chat-rooms__name'
-        name.textContent = room.name || room.id
-
-        const preview = document.createElement('span')
-        preview.className = 'chat-rooms__preview'
-        preview.textContent = 'End-to-end encrypted'
-
-        body.append(name, preview)
-        btn.append(avatar, body)
-        btn.addEventListener('click', () => {
-          router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: room.id })
-          extensions.emit('core.chat', 'chat:room-selected', { roomId: room.id })
-        }, { signal: renderAbort.signal })
-
-        li.appendChild(btn)
-        roomList.appendChild(li)
-      }
+      store.batch(() => {
+        for (const existing of store.all()) {
+          if (!nextIds.has(existing.id)) {
+            store.remove(existing.id)
+          }
+        }
+        for (const item of nextItems) {
+          const prev = store.get(item.id)
+          if (!prev) {
+            store.append(item)
+          } else if (
+            prev.avatar !== item.avatar ||
+            prev.label !== item.label ||
+            prev.subtitle !== item.subtitle ||
+            prev.isActive !== item.isActive
+          ) {
+            store.update(item.id, item)
+          }
+        }
+      })
     }
 
     searchInput.addEventListener('input', () => {
       query = searchInput.value.trim().toLowerCase()
-      render()
+      void sync()
     }, { signal })
 
-    chat.onRoomsChange(render, signal)
-    router.subscribe(render, signal)
-    render()
+    chat.onRoomsChange(sync, signal)
+    router.subscribe(sync, signal)
+    void sync()
   }
 </script>
