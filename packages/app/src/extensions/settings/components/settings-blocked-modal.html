@@ -1,96 +1,92 @@
 <template id="settings-blocked-modal">
-  <div class="modal-scrim" ref="scrim">
-    <section class="modal-card" role="dialog" aria-modal="true" aria-label="Blocked users">
-      <header class="modal-card__head">
-        <h2>Blocked users</h2>
-        <button class="modal-card__close" type="button" ref="closeBtn" aria-label="Close">✕</button>
-      </header>
-      <p class="modal-card__subtitle">Blocked users cannot send you direct messages or calls.</p>
+  <ui-modal-body>
+    <p class="c-meta">Blocked users cannot send you direct messages or calls.</p>
 
-      <form class="modal-inline-form" ref="form">
-        <input class="c-input" ref="userInput" name="blockUser" placeholder="Enter user ID or handle">
-        <button class="c-btn c-btn--primary" type="submit">Block</button>
-      </form>
+    <form class="blocked-form" ref="form">
+      <input class="c-input" ref="userInput" name="blockUser" placeholder="Enter user ID or handle">
+      <button class="c-btn c-btn--primary" type="submit">Block</button>
+    </form>
 
-      <ul class="modal-list" ref="listEl"></ul>
+    <div class="modal-list">
+      <ul class="c-modal-list" ref="listEl" hidden="{{ hideList }}"></ul>
+      <p class="c-meta" hidden="{{ hideEmpty }}">No blocked users.</p>
+    </div>
 
-      <footer class="modal-card__footer">
-        <button class="c-btn c-btn--secondary" type="button" ref="doneBtn">Done</button>
-      </footer>
-    </section>
-  </div>
+    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="doneBtn">Done</button>
+  </ui-modal-body>
 </template>
 
 <style>
   :host { display: block; }
-  .modal-scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: center; padding: var(--space-4); z-index: 1000; }
-  .modal-card { width: 100%; max-width: 460px; max-height: 85dvh; overflow-y: auto; padding: var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-panel); display: flex; flex-direction: column; gap: var(--space-3); }
-  .modal-card__head { display: flex; align-items: center; justify-content: space-between; }
-  .modal-card__head h2 { margin: 0; font-size: 20px; }
-  .modal-card__close { border: 0; background: transparent; color: var(--color-text-muted); font-size: 18px; cursor: pointer; }
-  .modal-card__subtitle { margin: 0; font-size: 13px; color: var(--color-text-muted); }
-  .modal-inline-form { display: flex; gap: var(--space-2); }
-  .modal-inline-form .c-input { flex: 1; }
-  .modal-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-  .modal-list__row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-divider); border-radius: var(--radius-control); background: var(--color-surface-1); font-size: 14px; }
-  .modal-empty { margin: 0; font-size: 13px; color: var(--color-text-muted); }
-  .modal-card__footer { display: flex; justify-content: flex-end; margin-top: var(--space-2); }
+  .blocked-form { display: flex; gap: var(--space-2); }
+  .blocked-form .c-input { flex: 1; }
 </style>
 
 <script type="module">
   export function server() {
-    return {}
+    return { hasBlocked: false }
   }
 
-  export async function client({ refs, blocked, router, signal }) {
+  export const getters = {
+    hideList: ({ state }) => !state.hasBlocked,
+    hideEmpty: ({ state }) => state.hasBlocked
+  }
+
+  export async function client({ state, refs, lists, blocked, router, signal }) {
     const listEl = refs('listEl')
-    let renderAbort = new AbortController()
-    signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
+    const userInput = refs('userInput')
 
-    const close = () => router.dismiss()
-    refs('closeBtn').addEventListener('click', close, { signal })
-    refs('doneBtn').addEventListener('click', close, { signal })
-    refs('scrim').addEventListener('click', (e) => { if (e.target === refs('scrim')) close() }, { signal })
+    refs('doneBtn').addEventListener('click', () => router.dismiss(), { signal })
 
-    const render = () => {
-      renderAbort.abort()
-      renderAbort = new AbortController()
-      listEl.replaceChildren()
-      const items = blocked.list()
-      if (items.length === 0) {
-        const li = document.createElement('li')
-        li.className = 'modal-empty'
-        li.textContent = 'No blocked users.'
-        listEl.appendChild(li)
-        return
-      }
-      for (const userId of items) {
-        const li = document.createElement('li')
-        li.className = 'modal-list__row'
-        const span = document.createElement('span')
-        span.textContent = userId
-        const unblockBtn = document.createElement('button')
-        unblockBtn.type = 'button'
-        unblockBtn.className = 'c-btn c-btn--secondary'
-        unblockBtn.textContent = 'Unblock'
-        unblockBtn.addEventListener('click', () => {
-          blocked.remove(userId)
-          render()
-        }, { signal: renderAbort.signal })
-        li.append(span, unblockBtn)
-        listEl.appendChild(li)
-      }
+    const patchRow = (li, item) => {
+      li.firstElementChild.textContent = item.id
+      li.lastElementChild.dataset.unblockId = item.id
     }
+
+    const createRow = (item) => {
+      const li = document.createElement('li')
+      li.className = 'c-modal-list__row'
+      const span = document.createElement('span')
+      const unblockBtn = document.createElement('button')
+      unblockBtn.type = 'button'
+      unblockBtn.className = 'c-btn c-btn--secondary c-btn--sm'
+      unblockBtn.textContent = 'Unblock'
+      li.append(span, unblockBtn)
+      patchRow(li, item)
+      return li
+    }
+
+    const store = lists.createStore({ key: 'id' })
+    lists.bind({
+      container: listEl,
+      store,
+      create: createRow,
+      update: patchRow,
+      signal
+    })
+
+    const sync = () => {
+      const items = blocked.list()
+      state.hasBlocked = items.length > 0
+      store.set(items.map((id) => ({ id })))
+    }
+
+    listEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-unblock-id]')
+      if (!btn) return
+      blocked.remove(btn.dataset.unblockId)
+      sync()
+    }, { signal })
 
     refs('form').addEventListener('submit', (e) => {
       e.preventDefault()
-      const val = String(refs('userInput').value ?? '').trim()
+      const val = String(userInput.value ?? '').trim()
       if (!val) return
       blocked.add(val)
-      refs('userInput').value = ''
-      render()
+      userInput.value = ''
+      sync()
     }, { signal })
 
-    render()
+    sync()
   }
 </script>

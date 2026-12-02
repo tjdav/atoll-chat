@@ -1,269 +1,298 @@
 <template id="settings-detail-view">
-  <section class="settings-detail" data-section="{{ activeSection }}" data-testid="settings-detail-view">
-    <div class="settings-detail__body" ref="bodyEl"></div>
-  </section>
+  <ui-panel surface="detail" heading="{{ panelHeading }}" data-section="{{ activeSection }}" data-testid="settings-detail-view">
+    <button slot="header-actions" type="button" class="c-btn c-btn--secondary c-btn--sm" ref="backExtBtn" data-action="back-to-extensions" hidden="{{ hideExtSettings }}">← Extensions</button>
+
+    <div class="c-stack c-stack--xs" hidden="{{ hideAccount }}">
+      <div class="c-setting-row">
+        <span class="c-setting-row__label" data-profile-name="true">{{ profileNameText }}</span>
+        <button type="button" class="c-btn c-btn--secondary" ref="editProfileBtn" data-action="edit-profile">Edit profile</button>
+      </div>
+      <div class="c-setting-row">
+        <span class="c-setting-row__label">Linked devices</span>
+        <button type="button" class="c-btn c-btn--secondary" ref="devicesBtn" data-action="open-devices">Manage devices</button>
+      </div>
+      <div class="c-setting-row">
+        <span class="c-setting-row__label">Password</span>
+        <button type="button" class="c-btn c-btn--secondary" ref="passwordBtn" data-action="open-password">Change password</button>
+      </div>
+      <div class="c-setting-row">
+        <span class="c-setting-row__label">Recovery codes</span>
+        <button type="button" class="c-btn c-btn--secondary" ref="recoveryBtn" data-action="open-recovery">Regenerate codes</button>
+      </div>
+      <div class="c-setting-row">
+        <span class="c-setting-row__label">Danger zone</span>
+        <button type="button" class="c-btn c-btn--secondary" ref="deleteAccountBtn" data-action="open-delete-account">Delete account</button>
+      </div>
+    </div>
+
+    <div class="c-stack c-stack--xs" hidden="{{ hideAppearance }}">
+      <label class="c-setting-row">
+        <span class="c-setting-row__label">Theme</span>
+        <select class="c-input" ref="themeSelect" data-setting-key="theme">
+          <option value="system">system</option>
+          <option value="light">light</option>
+          <option value="dark">dark</option>
+        </select>
+      </label>
+      <label class="c-setting-row">
+        <span class="c-setting-row__label">Compact mode</span>
+        <input type="checkbox" ref="compactModeInput" data-setting-key="compactMode">
+      </label>
+    </div>
+
+    <div class="c-stack c-stack--xs" hidden="{{ hidePrivacy }}">
+      <label class="c-setting-row">
+        <span class="c-setting-row__label">Send read receipts</span>
+        <input type="checkbox" ref="readReceiptsInput" data-setting-key="readReceipts">
+      </label>
+      <label class="c-setting-row">
+        <span class="c-setting-row__label">Typing indicators</span>
+        <input type="checkbox" ref="typingIndicatorsInput" data-setting-key="typingIndicators">
+      </label>
+      <div class="c-setting-row">
+        <span class="c-setting-row__label">Blocked users</span>
+        <button type="button" class="c-btn c-btn--secondary" ref="blockedBtn" data-action="open-blocked">Manage blocked</button>
+      </div>
+    </div>
+
+    <div class="c-stack c-stack--xs" hidden="{{ hideNotifications }}">
+      <label class="c-setting-row">
+        <span class="c-setting-row__label">Desktop notifications</span>
+        <input type="checkbox" ref="desktopNotificationsInput" data-setting-key="desktopNotifications">
+      </label>
+    </div>
+
+    <div class="c-stack c-stack--xs" hidden="{{ hideChats }}">
+      <label class="c-setting-row">
+        <span class="c-setting-row__label">Press Enter to send</span>
+        <input type="checkbox" ref="enterToSendInput" data-setting-key="enterToSend">
+      </label>
+    </div>
+
+    <div class="c-stack c-stack--xs" hidden="{{ hideInstance }}">
+      <div class="c-setting-row">
+        <span class="c-setting-row__label" data-active-instance="true">{{ activeInstanceText }}</span>
+        <button type="button" class="c-btn c-btn--secondary" ref="switchInstanceBtn" data-action="switch-instance">Change server</button>
+      </div>
+    </div>
+
+    <div class="c-stack c-stack--xs" hidden="{{ hideExtensions }}">
+      <div class="c-setting-row">
+        <span class="c-setting-row__label">Installed extensions</span>
+        <span class="c-setting-row__value" data-ext-stat="installed">{{ statInstalled }}</span>
+      </div>
+      <div class="c-setting-row">
+        <span class="c-setting-row__label">Network permissions</span>
+        <span class="c-setting-row__value" data-ext-stat="network">{{ statNetwork }}</span>
+      </div>
+      <div class="c-setting-row">
+        <span class="c-setting-row__label">Session types</span>
+        <span class="c-setting-row__value" data-ext-stat="sessions">{{ statSessions }}</span>
+      </div>
+      <div class="c-setting-row">
+        <span class="c-setting-row__label">Commands</span>
+        <span class="c-setting-row__value" data-ext-stat="commands">{{ statCommands }}</span>
+      </div>
+      <slot-host name="settings.extensions.rows"></slot-host>
+      <nav class="c-stack c-stack--xs settings-ext-list" ref="extListEl" aria-label="Installed extensions"></nav>
+    </div>
+
+    <div class="c-stack c-stack--xs" hidden="{{ hideSignOut }}">
+      <div class="c-setting-row">
+        <button type="button" class="c-btn c-btn--secondary" ref="logoutClearBtn" data-action="logout-clear">Sign out and clear local data</button>
+      </div>
+    </div>
+
+    <div ref="extSettingsHost" hidden="{{ hideExtSettings }}"></div>
+  </ui-panel>
 </template>
 
 <style>
-  .settings-detail { height: 100%; overflow-y: auto; padding: var(--space-4); background: var(--color-surface-0); }
-  .settings-detail h2 { margin: 0 0 var(--space-4); font-size: 22px; }
-  .settings-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 52px; padding: var(--space-2) 0; border-bottom: 1px solid var(--color-divider); }
-  .settings-row__label { font-weight: 500; }
-  .settings-row__value { color: var(--color-text-muted); font-size: 13px; }
-  .settings-ext-list { margin-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-1); }
-  .settings-ext-btn { width: 100%; display: flex; align-items: center; justify-content: space-between; padding: var(--space-3); border: 0; border-bottom: 1px solid var(--color-divider); background: transparent; color: var(--color-text-primary); font: inherit; cursor: pointer; text-align: left; }
-  .settings-ext-btn:hover { background: var(--color-surface-1); }
+  :host { display: block; height: 100%; }
+  .settings-ext-list { margin-top: var(--space-2); }
 </style>
 
 <script type="module">
   export function server() {
-    return { sectionKey: 'account' }
+    return {
+      sectionKey: 'account',
+      extHeading: 'Extension Settings',
+      displayName: '',
+      activeInstance: '',
+      installedCount: '0',
+      networkCount: '0',
+      sessionsCount: '0',
+      commandsCount: '0'
+    }
   }
 
   export const getters = {
-    activeSection: ({ state }) => state.sectionKey
+    activeSection: ({ state }) => state.sectionKey,
+    panelHeading: ({ state }) => ({
+      account: 'Account',
+      appearance: 'Appearance',
+      privacy: 'Privacy & Security',
+      notifications: 'Notifications',
+      chats: 'Chats',
+      instance: 'Server / Instance',
+      extensions: 'Extensions',
+      'sign-out': 'Sign Out',
+      'ext-settings': state.extHeading
+    }[state.sectionKey] ?? 'Settings'),
+    hideAccount: ({ state }) => state.sectionKey !== 'account',
+    hideAppearance: ({ state }) => state.sectionKey !== 'appearance',
+    hidePrivacy: ({ state }) => state.sectionKey !== 'privacy',
+    hideNotifications: ({ state }) => state.sectionKey !== 'notifications',
+    hideChats: ({ state }) => state.sectionKey !== 'chats',
+    hideInstance: ({ state }) => state.sectionKey !== 'instance',
+    hideExtensions: ({ state }) => state.sectionKey !== 'extensions',
+    hideSignOut: ({ state }) => state.sectionKey !== 'sign-out',
+    hideExtSettings: ({ state }) => state.sectionKey !== 'ext-settings',
+    profileNameText: ({ state }) => `Display name: ${state.displayName || 'Not set'}`,
+    activeInstanceText: ({ state }) => state.activeInstance,
+    statInstalled: ({ state }) => state.installedCount,
+    statNetwork: ({ state }) => state.networkCount,
+    statSessions: ({ state }) => state.sessionsCount,
+    statCommands: ({ state }) => state.commandsCount
   }
 
-  export async function client({ state, refs, settings, extensions, command, router, auth, storage, storeActions, signal }) {
+  export async function client({ state, refs, lists, settings, extensions, command, router, auth, storage, storeActions, signal }) {
     const { getActiveInstance } = await import('../../../lib/instance.js')
-    const bodyEl = refs('bodyEl')
 
-    let renderAbort = new AbortController()
-    signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
+    const themeSelect = refs('themeSelect')
+    const compactModeInput = refs('compactModeInput')
+    const readReceiptsInput = refs('readReceiptsInput')
+    const typingIndicatorsInput = refs('typingIndicatorsInput')
+    const desktopNotificationsInput = refs('desktopNotificationsInput')
+    const enterToSendInput = refs('enterToSendInput')
+    const extListEl = refs('extListEl')
+    const extSettingsHost = refs('extSettingsHost')
 
-    const makeToggleRow = (label, key, defaultVal) => {
-      const row = document.createElement('label')
-      row.className = 'settings-row'
-      const span = document.createElement('span')
-      span.className = 'settings-row__label'
-      span.textContent = label
-      const input = document.createElement('input')
-      input.type = 'checkbox'
-      input.dataset.settingKey = key
-      input.checked = Boolean(settings.get(key) ?? defaultVal)
+    refs('editProfileBtn').addEventListener('click', () => router.present({ route: 'profile' }), { signal })
+    refs('devicesBtn').addEventListener('click', () => router.present({ route: 'settings-devices' }), { signal })
+    refs('passwordBtn').addEventListener('click', () => router.present({ route: 'settings-password' }), { signal })
+    refs('recoveryBtn').addEventListener('click', () => router.present({ route: 'settings-recovery' }), { signal })
+    refs('deleteAccountBtn').addEventListener('click', () => router.present({ route: 'settings-delete-account' }), { signal })
+    refs('blockedBtn').addEventListener('click', () => router.present({ route: 'settings-blocked' }), { signal })
+    refs('switchInstanceBtn').addEventListener('click', () => router.present({ route: 'settings-instance' }), { signal })
+    refs('backExtBtn').addEventListener('click', () => {
+      router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'extensions' })
+    }, { signal })
+
+    refs('logoutClearBtn').addEventListener('click', async () => {
+      const userId = auth.session()?.user_id ?? '__anon__'
+      await storage.remove(userId)
+      auth.setSession(null)
+      globalThis.localStorage.removeItem('atoll_session_token')
+    }, { signal })
+
+    themeSelect.addEventListener('change', () => {
+      settings.set('theme', themeSelect.value)
+      document.documentElement.dataset.theme = themeSelect.value
+    }, { signal })
+
+    const bindToggle = (input, key) => {
       input.addEventListener('change', () => {
         settings.set(key, input.checked)
-      }, { signal: renderAbort.signal })
-      row.appendChild(span)
-      row.appendChild(input)
-      return row
+      }, { signal })
+    }
+    bindToggle(compactModeInput, 'compactMode')
+    bindToggle(readReceiptsInput, 'readReceipts')
+    bindToggle(typingIndicatorsInput, 'typingIndicators')
+    bindToggle(desktopNotificationsInput, 'desktopNotifications')
+    bindToggle(enterToSendInput, 'enterToSend')
+
+    const patchExtRow = (btn, item) => {
+      btn.dataset.extSettingsId = item.id
+      const row = btn.firstElementChild
+      row.setAttribute('density', 'compact')
+      row.setAttribute('interactive', 'true')
+      row.setAttribute('label', item.label)
+      row.setAttribute('subtitle', item.id)
     }
 
-    const render = () => {
-      renderAbort.abort()
-      renderAbort = new AbortController()
+    const createExtRow = (item) => {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'c-list-btn'
+      const row = document.createElement('ui-list-item')
+      const chevron = document.createElement('span')
+      chevron.slot = 'trailing'
+      chevron.className = 'c-meta'
+      chevron.textContent = '›'
+      row.appendChild(chevron)
+      btn.appendChild(row)
+      patchExtRow(btn, item)
+      return btn
+    }
+
+    const extStore = lists.createStore({ key: 'id' })
+    lists.bind({
+      container: extListEl,
+      store: extStore,
+      create: createExtRow,
+      update: patchExtRow,
+      signal
+    })
+
+    extListEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-ext-settings-id]')
+      if (!btn) return
+      const extId = btn.dataset.extSettingsId
+      router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: `ext:${extId}` })
+    }, { signal })
+
+    let mountedExtId = null
+
+    const sync = () => {
       const id = router.getRoute().id || 'account'
-      state.sectionKey = id.startsWith('ext:') ? 'ext-settings' : id
-      bodyEl.replaceChildren()
+      const isExt = id.startsWith('ext:')
+      state.sectionKey = isExt ? 'ext-settings' : id
 
-      if (id.startsWith('ext:')) {
+      if (isExt) {
         const extId = id.slice(4)
-        const sec = document.createElement('extension-settings-section')
-        sec.setAttribute('extension-id', extId)
-        bodyEl.appendChild(sec)
-        return
-      }
-
-      const makeActionRow = (label, btnText, actionName, onClick) => {
-        const row = document.createElement('div')
-        row.className = 'settings-row'
-        const lbl = document.createElement('span')
-        lbl.className = 'settings-row__label'
-        lbl.textContent = label
-        const btn = document.createElement('button')
-        btn.type = 'button'
-        btn.className = 'c-btn c-btn--secondary'
-        btn.dataset.action = actionName
-        btn.textContent = btnText
-        btn.addEventListener('click', onClick, { signal: renderAbort.signal })
-        row.append(lbl, btn)
-        return row
-      }
-
-      if (id === 'account') {
-        const h2 = document.createElement('h2')
-        h2.textContent = 'Account'
-        bodyEl.appendChild(h2)
-
-        const user = storeActions.get('user') ?? {}
-        const profileRow = document.createElement('div')
-        profileRow.className = 'settings-row'
-        const lbl = document.createElement('span')
-        lbl.className = 'settings-row__label'
-        lbl.textContent = `Display name: ${user.displayName || 'Not set'}`
-        lbl.dataset.profileName = 'true'
-        const editBtn = document.createElement('button')
-        editBtn.type = 'button'
-        editBtn.className = 'c-btn c-btn--secondary'
-        editBtn.dataset.action = 'edit-profile'
-        editBtn.textContent = 'Edit profile'
-        editBtn.addEventListener('click', () => router.present({ route: 'profile' }), { signal: renderAbort.signal })
-        profileRow.appendChild(lbl)
-        profileRow.appendChild(editBtn)
-        bodyEl.appendChild(profileRow)
-
-        bodyEl.appendChild(makeActionRow('Linked devices', 'Manage devices', 'open-devices', () => router.present({ route: 'settings-devices' })))
-        bodyEl.appendChild(makeActionRow('Password', 'Change password', 'open-password', () => router.present({ route: 'settings-password' })))
-        bodyEl.appendChild(makeActionRow('Recovery codes', 'Regenerate codes', 'open-recovery', () => router.present({ route: 'settings-recovery' })))
-        bodyEl.appendChild(makeActionRow('Danger zone', 'Delete account', 'open-delete-account', () => router.present({ route: 'settings-delete-account' })))
-        return
-      }
-
-      if (id === 'appearance') {
-        const h2 = document.createElement('h2')
-        h2.textContent = 'Appearance'
-        bodyEl.appendChild(h2)
-
-        const row = document.createElement('label')
-        row.className = 'settings-row'
-        const lbl = document.createElement('span')
-        lbl.className = 'settings-row__label'
-        lbl.textContent = 'Theme'
-        const select = document.createElement('select')
-        select.className = 'c-input'
-        select.dataset.settingKey = 'theme'
-        const currentTheme = settings.get('theme') ?? 'system'
-        for (const opt of ['system', 'light', 'dark']) {
-          const o = document.createElement('option')
-          o.value = opt
-          o.textContent = opt
-          if (opt === currentTheme) o.selected = true
-          select.appendChild(o)
+        const ext = extensions.get(extId)
+        state.extHeading = typeof ext?.label === 'string' ? ext.label : extId
+        if (extId !== mountedExtId) {
+          extSettingsHost.replaceChildren()
+          const sec = document.createElement('extension-settings-section')
+          sec.setAttribute('extension-id', extId)
+          extSettingsHost.appendChild(sec)
+          mountedExtId = extId
         }
-        select.addEventListener('change', () => {
-          settings.set('theme', select.value)
-          document.documentElement.dataset.theme = select.value
-        }, { signal: renderAbort.signal })
-        row.appendChild(lbl)
-        row.appendChild(select)
-        bodyEl.appendChild(row)
-        bodyEl.appendChild(makeToggleRow('Compact mode', 'compactMode', false))
         return
       }
 
-      if (id === 'privacy') {
-        const h2 = document.createElement('h2')
-        h2.textContent = 'Privacy & Security'
-        bodyEl.appendChild(h2)
-        bodyEl.appendChild(makeToggleRow('Send read receipts', 'readReceipts', true))
-        bodyEl.appendChild(makeToggleRow('Typing indicators', 'typingIndicators', true))
-        bodyEl.appendChild(makeActionRow('Blocked users', 'Manage blocked', 'open-blocked', () => router.present({ route: 'settings-blocked' })))
-        return
+      if (mountedExtId !== null) {
+        extSettingsHost.replaceChildren()
+        mountedExtId = null
       }
 
-      if (id === 'notifications') {
-        const h2 = document.createElement('h2')
-        h2.textContent = 'Notifications'
-        bodyEl.appendChild(h2)
-        bodyEl.appendChild(makeToggleRow('Desktop notifications', 'desktopNotifications', true))
-        return
-      }
+      const user = storeActions.get('user') ?? {}
+      state.displayName = user.displayName || ''
+      state.activeInstance = getActiveInstance()
 
-      if (id === 'chats') {
-        const h2 = document.createElement('h2')
-        h2.textContent = 'Chats'
-        bodyEl.appendChild(h2)
-        bodyEl.appendChild(makeToggleRow('Press Enter to send', 'enterToSend', true))
-        return
-      }
+      themeSelect.value = settings.get('theme') ?? 'system'
+      compactModeInput.checked = Boolean(settings.get('compactMode') ?? false)
+      readReceiptsInput.checked = Boolean(settings.get('readReceipts') ?? true)
+      typingIndicatorsInput.checked = Boolean(settings.get('typingIndicators') ?? true)
+      desktopNotificationsInput.checked = Boolean(settings.get('desktopNotifications') ?? true)
+      enterToSendInput.checked = Boolean(settings.get('enterToSend') ?? true)
 
-      if (id === 'instance') {
-        const h2 = document.createElement('h2')
-        h2.textContent = 'Server / Instance'
-        bodyEl.appendChild(h2)
-
-        const row = document.createElement('div')
-        row.className = 'settings-row'
-        const lbl = document.createElement('span')
-        lbl.className = 'settings-row__label'
-        lbl.textContent = getActiveInstance()
-        lbl.dataset.activeInstance = 'true'
-        const switchBtn = document.createElement('button')
-        switchBtn.type = 'button'
-        switchBtn.className = 'c-btn c-btn--secondary'
-        switchBtn.dataset.action = 'switch-instance'
-        switchBtn.textContent = 'Change server'
-        switchBtn.addEventListener('click', () => router.present({ route: 'settings-instance' }), { signal: renderAbort.signal })
-        row.appendChild(lbl)
-        row.appendChild(switchBtn)
-        bodyEl.appendChild(row)
-        return
-      }
-
-      if (id === 'extensions') {
-        const h2 = document.createElement('h2')
-        h2.textContent = 'Extensions'
-        bodyEl.appendChild(h2)
-
-        const all = extensions.list()
-        const stats = [
-          ['Installed extensions', 'installed', String(all.length)],
-          ['Network permissions', 'network', String(all.filter((e) => (e.permissions ?? []).includes('network')).length)],
-          ['Session types', 'sessions', String(all.reduce((acc, e) => acc + (e.sessions?.length ?? 0), 0))],
-          ['Commands', 'commands', String(command.list({ source: 'ext' }).length)]
-        ]
-        for (const [label, key, val] of stats) {
-          const row = document.createElement('div')
-          row.className = 'settings-row'
-          const l = document.createElement('span')
-          l.className = 'settings-row__label'
-          l.textContent = label
-          const v = document.createElement('span')
-          v.className = 'settings-row__value'
-          v.dataset.extStat = key
-          v.textContent = val
-          row.appendChild(l)
-          row.appendChild(v)
-          bodyEl.appendChild(row)
-        }
-
-        const slotHost = document.createElement('slot-host')
-        slotHost.setAttribute('name', 'settings.extensions.rows')
-        bodyEl.appendChild(slotHost)
-
-        const listEl = document.createElement('div')
-        listEl.className = 'settings-ext-list'
-        for (const ext of all) {
-          const btn = document.createElement('button')
-          btn.type = 'button'
-          btn.className = 'settings-ext-btn'
-          btn.dataset.extSettingsId = ext.id
-          btn.textContent = `${typeof ext.label === 'string' ? ext.label : ext.id} (${ext.id})`
-          btn.addEventListener('click', () => {
-            router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: `ext:${ext.id}` })
-          }, { signal: renderAbort.signal })
-          listEl.appendChild(btn)
-        }
-        bodyEl.appendChild(listEl)
-        return
-      }
-
-      if (id === 'sign-out') {
-        const h2 = document.createElement('h2')
-        h2.textContent = 'Sign Out'
-        bodyEl.appendChild(h2)
-
-        const row = document.createElement('div')
-        row.className = 'settings-row'
-        const clearBtn = document.createElement('button')
-        clearBtn.type = 'button'
-        clearBtn.className = 'c-btn c-btn--secondary'
-        clearBtn.dataset.action = 'logout-clear'
-        clearBtn.textContent = 'Sign out and clear local data'
-        clearBtn.addEventListener('click', async () => {
-          const userId = auth?.session?.()?.user_id ?? '__anon__'
-          await storage?.remove?.(userId)
-          auth?.setSession?.(null)
-          globalThis.localStorage?.removeItem?.('atoll_session_token')
-        }, { signal: renderAbort.signal })
-        row.appendChild(clearBtn)
-        bodyEl.appendChild(row)
-      }
+      const all = extensions.list()
+      state.installedCount = String(all.length)
+      state.networkCount = String(all.filter((e) => (e.permissions ?? []).includes('network')).length)
+      state.sessionsCount = String(all.reduce((acc, e) => acc + (e.sessions?.length ?? 0), 0))
+      state.commandsCount = String(command.list({ source: 'ext' }).length)
+      extStore.set(all.map((ext) => ({
+        id: ext.id,
+        label: typeof ext.label === 'string' ? ext.label : ext.id
+      })))
     }
 
-    router.subscribe(render, signal)
-    storeActions.subscribe('user', render, { signal })
-    auth.onSessionChange(render, signal)
-    render()
+    router.subscribe(sync, signal)
+    storeActions.subscribe('user', sync, { signal })
+    auth.onSessionChange(sync, signal)
+    sync()
   }
 </script>

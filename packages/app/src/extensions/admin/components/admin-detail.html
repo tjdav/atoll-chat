@@ -1,76 +1,56 @@
 <template id="admin-detail">
-  <section class="admin-detail" data-testid="admin-detail">
-    <header class="admin-detail__header">
-      <h2>{{ sectionTitle }}</h2>
-      <p class="admin-detail__status">{{ statusText }}</p>
-    </header>
-    <div class="admin-detail__body" ref="bodyEl"></div>
-  </section>
+  <ui-panel surface="detail" heading="{{ sectionTitle }}" data-testid="admin-detail">
+    <button slot="header-actions" type="button" class="c-btn c-btn--primary c-btn--sm" ref="createInviteBtn" data-action="create-admin-invite" hidden="{{ hideCreateInvite }}">+ Create invite</button>
+    <p class="c-meta admin-detail__status">{{ statusText }}</p>
+    <p class="c-card c-meta admin-detail__notice" hidden="{{ hideCreatedNotice }}">{{ createdNotice }}</p>
+    <pre class="c-card admin-detail__pre">{{ payloadJson }}</pre>
+  </ui-panel>
 </template>
 
 <style>
   :host { display: block; height: 100%; }
-  .admin-detail { height: 100%; overflow-y: auto; padding: var(--space-4); background: var(--color-surface-0); display: flex; flex-direction: column; gap: var(--space-3); }
-  .admin-detail__header h2 { margin: 0 0 var(--space-1); font-size: 20px; }
-  .admin-detail__status { color: var(--color-text-muted); font-size: 12px; margin: 0; }
-  .admin-detail__pre { margin: 0; padding: var(--space-3); border-radius: var(--radius-panel); background: var(--color-surface-1); border: 1px solid var(--color-divider); font-size: 12px; overflow-x: auto; }
-  .admin-detail__actions { display: flex; gap: var(--space-2); margin-bottom: var(--space-2); }
+  .admin-detail__pre { margin: 0; font-family: var(--font-mono); font-size: var(--font-size-xs); overflow-x: auto; }
 </style>
 
 <script type="module">
   export function server() {
-    return { sectionKey: 'config', statusMsg: 'Loading...' }
+    return { sectionKey: 'config', statusMsg: 'Loading...', payload: '', createdMsg: '' }
   }
 
   export const getters = {
     sectionTitle: ({ state }) => `Admin: ${state.sectionKey}`,
-    statusText: ({ state }) => state.statusMsg
+    statusText: ({ state }) => state.statusMsg,
+    hideCreateInvite: ({ state }) => state.sectionKey !== 'invites',
+    hideCreatedNotice: ({ state }) => !state.createdMsg,
+    createdNotice: ({ state }) => state.createdMsg,
+    payloadJson: ({ state }) => state.payload
   }
 
   export async function client({ state, refs, router, signal }) {
     const { fetchAdminSection, createAdminInvite } = await import('../../../lib/admin-api.js')
-    const bodyEl = refs('bodyEl')
+    const createInviteBtn = refs('createInviteBtn')
+    let syncSeq = 0
 
-    let renderAbort = new AbortController()
-    signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
+    createInviteBtn.addEventListener('click', async () => {
+      const created = await createAdminInvite({ maxUses: 1, expiresInHours: 24 })
+      state.createdMsg = `Created invite: ${created.code ?? JSON.stringify(created)}`
+    }, { signal })
 
     const sync = async (route) => {
-      renderAbort.abort()
-      renderAbort = new AbortController()
-
+      const seq = ++syncSeq
       const section = route.id || 'config'
       state.sectionKey = section
       state.statusMsg = `Loading /api/v1/admin/${section}...`
-      bodyEl.replaceChildren()
+      state.createdMsg = ''
+      state.payload = ''
 
       const res = await fetchAdminSection(section)
+      if (seq !== syncSeq) return
+
       state.statusMsg = res.ok
         ? `${res.endpoint} (${res.remote ? 'live' : 'offline preview'})`
         : `${res.endpoint} failed: ${res.error}`
-
-      if (section === 'invites') {
-        const actions = document.createElement('div')
-        actions.className = 'admin-detail__actions'
-        const btn = document.createElement('button')
-        btn.type = 'button'
-        btn.className = 'c-btn c-btn--primary'
-        btn.dataset.action = 'create-admin-invite'
-        btn.textContent = '+ Create invite'
-        btn.addEventListener('click', async () => {
-          const created = await createAdminInvite({ maxUses: 1, expiresInHours: 24 })
-          const note = document.createElement('p')
-          note.className = 'admin-detail__status'
-          note.textContent = `Created invite: ${created.code ?? JSON.stringify(created)}`
-          bodyEl.prepend(note)
-        }, { signal: renderAbort.signal })
-        actions.appendChild(btn)
-        bodyEl.appendChild(actions)
-      }
-
-      const pre = document.createElement('pre')
-      pre.className = 'admin-detail__pre'
-      pre.textContent = JSON.stringify(res.data ?? { error: res.error }, null, 2)
-      bodyEl.appendChild(pre)
+      state.payload = JSON.stringify(res.data ?? { error: res.error }, null, 2)
     }
 
     router.subscribe((route) => { sync(route) }, signal)

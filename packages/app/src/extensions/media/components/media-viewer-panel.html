@@ -1,102 +1,105 @@
 <template id="media-viewer-panel">
-  <section class="media-viewer">
-    <div class="media-viewer__body" ref="bodyEl"></div>
-  </section>
+  <ui-panel surface="detail" heading="{{ panelHeading }}" variant="{{ panelVariant }}">
+    <article class="c-card c-stack">
+      <h2 class="media-viewer__title" data-media-title="true">{{ mediaTitle }}</h2>
+      <p class="c-meta">{{ mediaMeta }}</p>
+      <img class="media-viewer__preview" ref="previewImg" alt="{{ mediaAlt }}" hidden="{{ hidePreview }}">
+      <div class="c-actions">
+        <button type="button" class="c-btn c-btn--secondary" ref="deleteBtn" data-action="delete-media">Delete</button>
+      </div>
+    </article>
+    <util-empty-state slot="empty" icon="🖼" heading="{{ emptyHeading }}" body="{{ emptyBody }}"></util-empty-state>
+  </ui-panel>
 </template>
 
 <style>
   :host { display: block; height: 100%; }
-  .media-viewer { height: 100%; overflow-y: auto; padding: var(--space-4); background: var(--color-surface-0); display: flex; flex-direction: column; gap: var(--space-3); }
-  .media-viewer__preview { max-width: 100%; max-height: 360px; object-fit: contain; border-radius: var(--radius-panel); border: 1px solid var(--color-divider); background: var(--color-surface-1); }
-  .media-viewer__meta { font-size: 13px; color: var(--color-text-muted); margin: 0; }
-  .media-viewer__actions { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
+  .media-viewer__title { margin: 0; font-size: var(--font-size-lg); }
+  .media-viewer__preview { max-width: 100%; max-height: 360px; object-fit: contain; border-radius: var(--radius-panel); border: 1px solid var(--color-divider); background: var(--color-surface-0); }
 </style>
 
 <script type="module">
   export function server() {
-    return {}
+    return { status: 'empty', title: '', meta: '', hasPreview: false }
   }
 
-  export async function client({ refs, auth, storage, router, signal }) {
+  export const getters = {
+    panelHeading: ({ state }) => (state.status === 'ready' ? state.title : 'Media'),
+    panelVariant: ({ state }) => (state.status === 'ready' ? 'populated' : 'empty'),
+    mediaTitle: ({ state }) => state.title,
+    mediaMeta: ({ state }) => state.meta,
+    mediaAlt: ({ state }) => state.title || 'Media preview',
+    hidePreview: ({ state }) => !state.hasPreview,
+    emptyHeading: ({ state }) => (state.status === 'missing' ? 'Media item not found' : 'No media selected'),
+    emptyBody: ({ state }) => (state.status === 'missing' ? 'This media item may have been deleted.' : 'Select a media item from the grid to preview.')
+  }
+
+  export async function client({ state, refs, auth, storage, router, signal }) {
     const { formatBytes } = await import('../../../lib/curation.js')
-    const bodyEl = refs('bodyEl')
+    const previewImg = refs('previewImg')
+    const deleteBtn = refs('deleteBtn')
     const getDb = () => storage.open(auth.session()?.user_id ?? '__anon__')
 
-    let renderAbort = new AbortController()
+    let currentItem = null
     let activeBlobUrl = null
+    let renderSeq = 0
+
     const revokeBlob = () => {
       if (activeBlobUrl) {
         URL.revokeObjectURL(activeBlobUrl)
         activeBlobUrl = null
       }
+      previewImg.removeAttribute('src')
+      state.hasPreview = false
     }
-    signal.addEventListener('abort', () => {
-      renderAbort.abort()
+    signal.addEventListener('abort', revokeBlob, { once: true })
+
+    deleteBtn.addEventListener('click', async () => {
+      if (!currentItem) return
+      const db = getDb()
+      await db.delete('attachments', currentItem.id)
+      await db.blobs.delete(currentItem.id)
+      currentItem = null
       revokeBlob()
-    }, { once: true })
+      router.navigate({ rail: 'core.media', list: 'media', detail: 'media-viewer' })
+    }, { signal })
 
     const render = async () => {
-      renderAbort.abort()
-      renderAbort = new AbortController()
+      const seq = ++renderSeq
       revokeBlob()
-      bodyEl.replaceChildren()
 
       const id = router.getRoute().id
       if (!id) {
-        const p = document.createElement('p')
-        p.className = 'media-viewer__meta'
-        p.textContent = 'Select a media item from the grid to preview.'
-        bodyEl.appendChild(p)
+        currentItem = null
+        state.title = ''
+        state.meta = ''
+        state.status = 'empty'
         return
       }
 
       const db = getDb()
       const item = await db.get('attachments', id)
+      if (seq !== renderSeq) return
       if (!item) {
-        const p = document.createElement('p')
-        p.className = 'media-viewer__meta'
-        p.textContent = 'Media item not found.'
-        bodyEl.appendChild(p)
+        currentItem = null
+        state.title = ''
+        state.meta = ''
+        state.status = 'missing'
         return
       }
 
-      const h2 = document.createElement('h2')
-      h2.textContent = item.name || item.id
-      h2.dataset.mediaTitle = 'true'
-      bodyEl.appendChild(h2)
-
-      const meta = document.createElement('p')
-      meta.className = 'media-viewer__meta'
-      meta.textContent = `${item.mimeType || 'application/octet-stream'} • ${formatBytes(item.size)} • Shared by ${item.sender || 'Unknown'}`
-      bodyEl.appendChild(meta)
+      currentItem = item
+      state.title = item.name || item.id
+      state.meta = `${item.mimeType || 'application/octet-stream'} • ${formatBytes(item.size)} • Shared by ${item.sender || 'Unknown'}`
+      state.status = 'ready'
 
       const bytes = await db.blobs.get(item.id)
+      if (seq !== renderSeq) return
       if (bytes && (item.mimeType || '').startsWith('image/')) {
-        const blob = new Blob([bytes], { type: item.mimeType })
-        activeBlobUrl = URL.createObjectURL(blob)
-        const img = document.createElement('img')
-        img.className = 'media-viewer__preview'
-        img.src = activeBlobUrl
-        img.alt = item.name || 'Media preview'
-        bodyEl.appendChild(img)
+        activeBlobUrl = URL.createObjectURL(new Blob([bytes], { type: item.mimeType }))
+        previewImg.src = activeBlobUrl
+        state.hasPreview = true
       }
-
-      const actions = document.createElement('div')
-      actions.className = 'media-viewer__actions'
-
-      const delBtn = document.createElement('button')
-      delBtn.type = 'button'
-      delBtn.className = 'c-btn c-btn--secondary'
-      delBtn.textContent = 'Delete'
-      delBtn.dataset.action = 'delete-media'
-      delBtn.addEventListener('click', async () => {
-        await db.delete('attachments', item.id)
-        await db.blobs.delete(item.id)
-        router.navigate({ rail: 'core.media', list: 'media', detail: 'media-viewer' })
-      }, { signal: renderAbort.signal })
-
-      actions.appendChild(delBtn)
-      bodyEl.appendChild(actions)
     }
 
     router.subscribe(() => { render() }, signal)

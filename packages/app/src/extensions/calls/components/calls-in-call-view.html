@@ -1,14 +1,22 @@
 <template id="calls-in-call-view">
-  <section class="calls-stage" ref="bodyEl"></section>
+  <section class="calls-stage">
+    <util-empty-state
+      data-call-state="idle"
+      icon="☎"
+      heading="No active call"
+      body="Start a voice or video call from a chat room or the Calls panel."
+      hidden="{{ hideIdle }}"
+    >
+      <button slot="action" type="button" class="c-btn c-btn--primary" ref="startCallBtn">Start a call</button>
+    </util-empty-state>
+    <div class="calls-stage__active" ref="bodyEl" hidden="{{ hideActive }}"></div>
+  </section>
 </template>
 
 <style>
   :host { display: block; height: 100%; }
   .calls-stage { height: 100%; display: flex; flex-direction: column; background: var(--color-surface-0); }
-  .calls-idle { height: 100%; display: grid; place-content: center; justify-items: center; gap: var(--space-3); padding: var(--space-6); text-align: center; color: var(--color-text-muted); }
-  .calls-idle__icon { font-size: 48px; line-height: 1; }
-  .calls-idle strong { color: var(--color-text-primary); font-size: 16px; }
-  .calls-idle p { margin: 0; font-size: 13px; max-width: 300px; }
+  .calls-stage__active { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
   .incall { height: 100%; min-height: 460px; display: flex; flex-direction: column; background: #111; color: #fff; }
   .incall__top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-4); font-size: 13px; color: #bbb; }
@@ -51,12 +59,23 @@
 
 <script type="module">
   export function server() {
-    return {}
+    return { isActive: false }
   }
 
-  export function client({ refs, call, extensions, router, signal }) {
+  export const getters = {
+    hideIdle: ({ state }) => state.isActive,
+    hideActive: ({ state }) => !state.isActive
+  }
+
+  export function client({ state, refs, call, extensions, router, signal }) {
     const bodyEl = refs('bodyEl')
+    const startCallBtn = refs('startCallBtn')
     const ctx = extensions.createCtxFor('core.calls', { surface: 'detail', signal })
+
+    startCallBtn.addEventListener('click', () => {
+      call.setPreCallDraft({ roomId: 'general', roomName: 'General', mode: 'voice' })
+      router.present('call-pre')
+    }, { signal })
 
     let renderAbort = new AbortController()
     let durationTimer = null
@@ -95,28 +114,10 @@
 
       const active = call.active()
       if (!active) {
-        const idle = document.createElement('div')
-        idle.className = 'calls-idle'
-        idle.dataset.callState = 'idle'
-        const icon = document.createElement('span')
-        icon.className = 'calls-idle__icon'
-        icon.textContent = '☎'
-        const strong = document.createElement('strong')
-        strong.textContent = 'No active call'
-        const p = document.createElement('p')
-        p.textContent = 'Start a voice or video call from a chat room or the Calls panel.'
-        const startBtn = document.createElement('button')
-        startBtn.type = 'button'
-        startBtn.className = 'c-btn c-btn--primary'
-        startBtn.textContent = 'Start a call'
-        startBtn.addEventListener('click', () => {
-          call.setPreCallDraft({ roomId: 'general', roomName: 'General', mode: 'voice' })
-          router.present('call-pre')
-        }, { signal: renderAbort.signal })
-        idle.append(icon, strong, p, startBtn)
-        bodyEl.appendChild(idle)
+        state.isActive = false
         return
       }
+      state.isActive = true
 
       const localStream = call.localStream()
       const remoteStreams = call.remoteStreams()

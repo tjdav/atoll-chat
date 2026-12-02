@@ -1,31 +1,15 @@
 <template id="chat-room-delete-modal">
-  <div class="modal-scrim" ref="scrim">
-    <section class="modal-card" role="dialog" aria-modal="true" aria-label="Leave or delete room">
-      <header class="modal-card__head">
-        <h2>Leave or delete room</h2>
-        <button class="modal-card__close" type="button" ref="closeBtn" aria-label="Close">✕</button>
-      </header>
-      <p class="modal-card__danger">Leaving or deleting removes this room from your conversation list.</p>
+  <ui-modal-body>
+    <p class="c-callout c-callout--danger">Leaving or deleting removes this room from your conversation list.</p>
 
-      <footer class="modal-card__footer">
-        <button class="c-btn c-btn--secondary" type="button" ref="cancelBtn">Cancel</button>
-        <button class="c-btn c-btn--secondary" type="button" ref="leaveBtn">Leave room</button>
-        <button class="c-btn c-btn--primary modal-danger-btn" type="button" ref="deleteBtn">Delete room</button>
-      </footer>
-    </section>
-  </div>
+    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="cancelBtn">Cancel</button>
+    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="leaveBtn">Leave room</button>
+    <button slot="footer" class="c-btn c-btn--danger" type="button" ref="deleteBtn">Delete room</button>
+  </ui-modal-body>
 </template>
 
 <style>
   :host { display: block; }
-  .modal-scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: center; padding: var(--space-4); z-index: 1000; }
-  .modal-card { width: 100%; max-width: 440px; padding: var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-panel); display: flex; flex-direction: column; gap: var(--space-3); }
-  .modal-card__head { display: flex; align-items: center; justify-content: space-between; }
-  .modal-card__head h2 { margin: 0; font-size: 20px; }
-  .modal-card__close { border: 0; background: transparent; color: var(--color-text-muted); font-size: 18px; cursor: pointer; }
-  .modal-card__danger { margin: 0; padding: var(--space-3); border-radius: var(--radius-control); background: rgba(229, 57, 53, 0.12); border: 1px solid var(--color-danger); font-size: 13px; }
-  .modal-danger-btn { background: var(--color-danger); }
-  .modal-card__footer { display: flex; justify-content: flex-end; gap: var(--space-2); }
 </style>
 
 <script type="module">
@@ -35,10 +19,7 @@
 
   export async function client({ refs, router, storage, auth, signal }) {
     const roomId = router.getRoute().id || ''
-    const close = () => router.dismiss()
-    refs('closeBtn').addEventListener('click', close, { signal })
-    refs('cancelBtn').addEventListener('click', close, { signal })
-    refs('scrim').addEventListener('click', (e) => { if (e.target === refs('scrim')) close() }, { signal })
+    refs('cancelBtn').addEventListener('click', () => router.dismiss(), { signal })
 
     const cleanupLocal = async () => {
       if (!roomId) return

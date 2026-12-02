@@ -1,44 +1,45 @@
 <template id="hangouts-create-modal">
-  <form class="session-modal" ref="form">
-    <label class="c-field">
-      <span class="c-field__label">Name</span>
-      <input type="text" class="c-input" ref="nameInput" name="name" placeholder="The Lounge" required />
-    </label>
-    <div class="c-field">
-      <span class="c-field__label">Icon</span>
-      <div class="session-modal__icons" ref="iconPicker" role="radiogroup" aria-label="Choose session icon">
-        <button type="button" class="session-modal__icon-btn" data-icon="🎧" data-selected="true">🎧</button>
-        <button type="button" class="session-modal__icon-btn" data-icon="🌴" data-selected="false">🌴</button>
-        <button type="button" class="session-modal__icon-btn" data-icon="🎮" data-selected="false">🎮</button>
-        <button type="button" class="session-modal__icon-btn" data-icon="🎨" data-selected="false">🎨</button>
-        <button type="button" class="session-modal__icon-btn" data-icon="☕" data-selected="false">☕</button>
-        <button type="button" class="session-modal__icon-btn" data-icon="🎵" data-selected="false">🎵</button>
+  <form ref="form">
+    <ui-modal-body no-footer>
+      <label class="c-field">
+        <span class="c-field__label">Name</span>
+        <input type="text" class="c-input" ref="nameInput" name="name" placeholder="The Lounge" required />
+      </label>
+      <div class="c-field">
+        <span class="c-field__label">Icon</span>
+        <div class="session-modal__icons" ref="iconPicker" role="radiogroup" aria-label="Choose session icon">
+          <button type="button" class="session-modal__icon-btn" data-icon="🎧" data-selected="true">🎧</button>
+          <button type="button" class="session-modal__icon-btn" data-icon="🌴" data-selected="false">🌴</button>
+          <button type="button" class="session-modal__icon-btn" data-icon="🎮" data-selected="false">🎮</button>
+          <button type="button" class="session-modal__icon-btn" data-icon="🎨" data-selected="false">🎨</button>
+          <button type="button" class="session-modal__icon-btn" data-icon="☕" data-selected="false">☕</button>
+          <button type="button" class="session-modal__icon-btn" data-icon="🎵" data-selected="false">🎵</button>
+        </div>
       </div>
-    </div>
-    <label class="c-field">
-      <span class="c-field__label">Description (optional)</span>
-      <input type="text" class="c-input" ref="descInput" name="description" placeholder="What's this session for?" />
-    </label>
-    <div class="session-modal__actions">
-      <button type="submit" class="c-btn c-btn--primary" ref="submitBtn">Create</button>
-      <button type="button" class="c-btn c-btn--secondary" ref="cancelBtn">Cancel</button>
-    </div>
-    <details class="session-disclosure" ref="disclosureEl">
-      <summary class="session-disclosure__summary">How this works</summary>
-      <p class="session-disclosure__body">Session signaling is encrypted so the server cannot read it. It is not confidential from other participants — anyone in this session can decrypt any signal. If you would not share something with everyone in this session, do not send it through session signaling.</p>
-    </details>
+      <label class="c-field">
+        <span class="c-field__label">Description (optional)</span>
+        <input type="text" class="c-input" ref="descInput" name="description" placeholder="What's this session for?" />
+      </label>
+      <div class="session-modal__actions">
+        <button type="submit" class="c-btn c-btn--primary">Create</button>
+        <button type="button" class="c-btn c-btn--secondary" ref="cancelBtn">Cancel</button>
+      </div>
+      <details class="session-disclosure">
+        <summary class="session-disclosure__summary">How this works</summary>
+        <p class="session-disclosure__body">Session signaling is encrypted so the server cannot read it. It is not confidential from other participants — anyone in this session can decrypt any signal. If you would not share something with everyone in this session, do not send it through session signaling.</p>
+      </details>
+    </ui-modal-body>
   </form>
 </template>
 
 <style>
   :host { display: block; }
-  .session-modal { padding: var(--space-6); display: flex; flex-direction: column; }
   .session-modal__icons { display: flex; gap: var(--space-2); flex-wrap: wrap; }
   .session-modal__icon-btn { width: 40px; height: 40px; border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-0); font-size: 18px; cursor: pointer; display: grid; place-items: center; }
   .session-modal__icon-btn[data-selected="true"] { border-color: var(--color-accent-500); background: var(--color-accent-tint); }
   .session-modal__actions { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); }
   .session-modal__actions button { width: 100%; }
-  .session-disclosure { margin-top: var(--space-4); font-size: 13px; color: var(--color-text-muted); border-top: 1px solid var(--color-divider); padding-top: var(--space-3); }
+  .session-disclosure { margin-top: var(--space-2); font-size: var(--font-size-xs); color: var(--color-text-muted); border-top: 1px solid var(--color-divider); padding-top: var(--space-3); }
   .session-disclosure__summary { cursor: pointer; font-weight: 600; color: var(--color-text-primary); }
   .session-disclosure__body { margin: var(--space-2) 0 0; line-height: 1.45; }
 </style>

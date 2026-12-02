@@ -1,51 +1,58 @@
 <template id="chat-room-members-modal">
-  <div class="modal-scrim" ref="scrim">
-    <section class="modal-card" role="dialog" aria-modal="true" aria-label="Room members">
-      <header class="modal-card__head">
-        <h2>Members</h2>
-        <button class="modal-card__close" type="button" ref="closeBtn" aria-label="Close">✕</button>
-      </header>
-      <p class="modal-card__status" ref="statusEl"></p>
-      <ul class="modal-list" ref="listEl"></ul>
-      <footer class="modal-card__footer">
-        <button class="c-btn c-btn--secondary" type="button" ref="backBtn">Back</button>
-        <button class="c-btn c-btn--secondary" type="button" ref="doneBtn">Done</button>
-      </footer>
-    </section>
-  </div>
+  <ui-modal-body>
+    <p class="c-meta">{{ statusText }}</p>
+    <ul class="c-modal-list modal-list" ref="listEl"></ul>
+
+    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="backBtn">Back</button>
+    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="doneBtn">Done</button>
+  </ui-modal-body>
 </template>
 
 <style>
   :host { display: block; }
-  .modal-scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: center; padding: var(--space-4); z-index: 1000; }
-  .modal-card { width: 100%; max-width: 460px; max-height: 85dvh; overflow-y: auto; padding: var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-panel); display: flex; flex-direction: column; gap: var(--space-3); }
-  .modal-card__head { display: flex; align-items: center; justify-content: space-between; }
-  .modal-card__head h2 { margin: 0; font-size: 20px; }
-  .modal-card__close { border: 0; background: transparent; color: var(--color-text-muted); font-size: 18px; cursor: pointer; }
-  .modal-card__status { margin: 0; font-size: 13px; color: var(--color-text-muted); }
-  .modal-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-  .modal-list__row { display: flex; align-items: center; justify-content: space-between; padding: var(--space-2) var(--space-3); border: 1px solid var(--color-divider); border-radius: var(--radius-control); background: var(--color-surface-1); font-size: 14px; }
-  .modal-badge { padding: 2px 8px; border-radius: var(--radius-pill); background: var(--color-accent-tint); color: var(--color-accent-700); font-size: 12px; font-weight: 600; }
-  .modal-card__footer { display: flex; justify-content: flex-end; gap: var(--space-2); }
 </style>
 
 <script type="module">
   export function server() {
-    return {}
+    return { statusMsg: 'Loading members…' }
   }
 
-  export async function client({ refs, router, signal }) {
+  export const getters = {
+    statusText: ({ state }) => state.statusMsg
+  }
+
+  export async function client({ state, refs, lists, router, signal }) {
     const roomId = router.getRoute().id || ''
     const listEl = refs('listEl')
-    const statusEl = refs('statusEl')
 
-    const close = () => router.dismiss()
-    refs('closeBtn').addEventListener('click', close, { signal })
-    refs('doneBtn').addEventListener('click', close, { signal })
+    refs('doneBtn').addEventListener('click', () => router.dismiss(), { signal })
     refs('backBtn').addEventListener('click', () => router.present({ route: 'room-settings', id: roomId }), { signal })
-    refs('scrim').addEventListener('click', (e) => { if (e.target === refs('scrim')) close() }, { signal })
 
-    statusEl.textContent = 'Loading members…'
+    const patchRow = (li, item) => {
+      li.firstElementChild.textContent = item.name
+      li.lastElementChild.textContent = item.role
+    }
+
+    const createRow = (item) => {
+      const li = document.createElement('li')
+      li.className = 'c-modal-list__row'
+      const name = document.createElement('span')
+      const badge = document.createElement('span')
+      badge.className = 'c-badge'
+      li.append(name, badge)
+      patchRow(li, item)
+      return li
+    }
+
+    const store = lists.createStore({ key: 'key' })
+    lists.bind({
+      container: listEl,
+      store,
+      create: createRow,
+      update: patchRow,
+      signal
+    })
+
     const token = localStorage.getItem('atoll_session_token')
     let members = []
     if (token && roomId) {
@@ -64,18 +71,11 @@
       members = [{ user_id: 'You', role: 'owner' }]
     }
 
-    statusEl.textContent = `${members.length} member(s)`
-    listEl.replaceChildren()
-    for (const m of members) {
-      const li = document.createElement('li')
-      li.className = 'modal-list__row'
-      const name = document.createElement('span')
-      name.textContent = m.display_name || m.user_id || m.id || 'Member'
-      const badge = document.createElement('span')
-      badge.className = 'modal-badge'
-      badge.textContent = m.role || 'member'
-      li.append(name, badge)
-      listEl.appendChild(li)
-    }
+    state.statusMsg = `${members.length} member(s)`
+    store.set(members.map((m, idx) => ({
+      key: m.user_id || m.id || `member-${idx}`,
+      name: m.display_name || m.user_id || m.id || 'Member',
+      role: m.role || 'member'
+    })))
   }
 </script>

@@ -1,20 +1,19 @@
 <template id="chat-room-create">
-  <form class="room-create-form" ref="formEl" data-testid="chat-room-create">
-    <label class="room-create-form__field">
-      <span>Room name</span>
-      <input class="c-input" ref="nameInput" type="text" placeholder="e.g. Design Team" required>
-    </label>
-    <div class="room-create-form__actions">
-      <button type="button" class="c-btn c-btn--secondary" ref="cancelBtn">Cancel</button>
-      <button type="submit" class="c-btn c-btn--primary" ref="submitBtn">Create room</button>
-    </div>
+  <form ref="formEl" data-testid="chat-room-create">
+    <ui-modal-body>
+      <label class="c-field">
+        <span class="c-field__label">Room name</span>
+        <input class="c-input" ref="nameInput" type="text" placeholder="e.g. Design Team" required>
+      </label>
+
+      <button slot="footer" type="button" class="c-btn c-btn--secondary" ref="cancelBtn">Cancel</button>
+      <button slot="footer" type="submit" class="c-btn c-btn--primary">Create room</button>
+    </ui-modal-body>
   </form>
 </template>
 
 <style>
-  .room-create-form { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-4); }
-  .room-create-form__field { display: flex; flex-direction: column; gap: var(--space-2); font-size: 13px; font-weight: 600; }
-  .room-create-form__actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+  :host { display: block; }
 </style>
 
 <script type="module">

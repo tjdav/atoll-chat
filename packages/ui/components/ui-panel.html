@@ -1,0 +1,100 @@
+<template id="ui-panel">
+  <section class="ui-panel" data-surface="{{ surface }}">
+    <header class="ui-panel__header" hidden="{{ hideHeader }}">
+      <h1 class="ui-panel__heading" hidden="{{ hideHeading }}">{{ heading }}</h1>
+      <span class="ui-panel__actions"><slot name="header-actions"></slot></span>
+    </header>
+    <div class="ui-panel__toolbar"><slot name="toolbar"></slot></div>
+    <div class="ui-panel__body" hidden="{{ hideBody }}">
+      <slot></slot>
+    </div>
+    <div class="ui-panel__empty" hidden="{{ hideEmpty }}">
+      <slot name="empty"></slot>
+    </div>
+  </section>
+</template>
+
+<style>
+  :host { display: block; height: 100%; }
+  .ui-panel {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    background: var(--color-surface-0);
+  }
+  .ui-panel__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-height: var(--header-height);
+    padding: var(--space-2) var(--space-4);
+    border-bottom: 1px solid var(--color-divider);
+    flex-shrink: 0;
+  }
+  .ui-panel[data-surface="overlay"] .ui-panel__header {
+    justify-content: flex-end;
+    border-bottom: 0;
+    padding: var(--space-4) var(--space-6) var(--space-2);
+  }
+  .ui-panel__heading {
+    margin: 0;
+    font-size: var(--font-size-lg);
+    font-weight: 700;
+    color: var(--color-text-primary);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ui-panel__actions {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex-shrink: 0;
+  }
+  .ui-panel__toolbar { flex-shrink: 0; }
+  .ui-panel__body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: var(--space-2);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+  .ui-panel[data-surface="overlay"] .ui-panel__body {
+    padding: var(--space-2) var(--space-6) var(--space-6);
+  }
+  .ui-panel[data-surface="detail"] .ui-panel__body {
+    padding: var(--space-4);
+    gap: var(--space-3);
+  }
+  .ui-panel__empty {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+</style>
+
+<script type="module">
+  export const attributes = {
+    heading: { type: String, default: '' },
+    surface: { type: String, default: 'panel' },
+    variant: { type: String, default: 'populated' },
+    headless: { type: String, default: 'false' }
+  }
+
+  export function server() {
+    return {}
+  }
+
+  export const getters = {
+    hideHeader: ({ state }) => state.headless === 'true',
+    hideHeading: ({ state }) => state.surface === 'overlay' || !state.heading,
+    hideBody: ({ state }) => state.variant === 'empty',
+    hideEmpty: ({ state }) => state.variant !== 'empty'
+  }
+</script>

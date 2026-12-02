@@ -1,59 +1,71 @@
 <template id="settings-devices-modal">
-  <div class="modal-scrim" ref="scrim">
-    <section class="modal-card" role="dialog" aria-modal="true" aria-label="Linked devices">
-      <header class="modal-card__head">
-        <h2>Devices</h2>
-        <button class="modal-card__close" type="button" ref="closeBtn" aria-label="Close">✕</button>
-      </header>
-      <p class="modal-card__subtitle">Devices signed in to your account.</p>
-      <p class="modal-card__status" ref="statusEl"></p>
-      <ul class="modal-list" ref="listEl"></ul>
-      <footer class="modal-card__footer">
-        <button class="c-btn c-btn--secondary" type="button" ref="doneBtn">Done</button>
-      </footer>
-    </section>
-  </div>
+  <ui-modal-body>
+    <p class="c-meta">Devices signed in to your account.</p>
+    <p class="c-meta">{{ statusText }}</p>
+    <ul class="c-modal-list modal-list" ref="listEl"></ul>
+
+    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="doneBtn">Done</button>
+  </ui-modal-body>
 </template>
 
 <style>
   :host { display: block; }
-  .modal-scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: center; padding: var(--space-4); z-index: 1000; }
-  .modal-card { width: 100%; max-width: 480px; max-height: 85dvh; overflow-y: auto; padding: var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-panel); display: flex; flex-direction: column; gap: var(--space-3); }
-  .modal-card__head { display: flex; align-items: center; justify-content: space-between; }
-  .modal-card__head h2 { margin: 0; font-size: 20px; }
-  .modal-card__close { border: 0; background: transparent; color: var(--color-text-muted); font-size: 18px; cursor: pointer; }
-  .modal-card__subtitle, .modal-card__status { margin: 0; font-size: 13px; color: var(--color-text-muted); }
-  .modal-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-  .modal-list__row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--color-divider); border-radius: var(--radius-control); background: var(--color-surface-1); }
-  .modal-list__meta { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
-  .modal-list__meta small { color: var(--color-text-muted); }
-  .modal-card__footer { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-2); }
+  .device-meta { display: flex; flex-direction: column; gap: 2px; font-size: var(--font-size-xs); }
+  .device-meta small { color: var(--color-text-muted); }
 </style>
 
 <script type="module">
   export function server() {
-    return {}
+    return { statusMsg: 'Loading devices…' }
   }
 
-  export async function client({ refs, router, signal }) {
+  export const getters = {
+    statusText: ({ state }) => state.statusMsg
+  }
+
+  export async function client({ state, refs, lists, router, signal }) {
     const listEl = refs('listEl')
-    const statusEl = refs('statusEl')
     const currentDeviceId = localStorage.getItem('atoll_device_id')
 
-    let renderAbort = new AbortController()
-    signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
+    refs('doneBtn').addEventListener('click', () => router.dismiss(), { signal })
 
-    const close = () => router.dismiss()
-    refs('closeBtn').addEventListener('click', close, { signal })
-    refs('doneBtn').addEventListener('click', close, { signal })
-    refs('scrim').addEventListener('click', (e) => { if (e.target === refs('scrim')) close() }, { signal })
+    const patchRow = (li, item) => {
+      const meta = li.firstElementChild
+      meta.firstElementChild.textContent = item.title
+      meta.lastElementChild.textContent = item.subtitle
+      const revokeBtn = li.lastElementChild
+      revokeBtn.hidden = !item.canRevoke
+      revokeBtn.dataset.revokeId = item.canRevoke ? item.id : ''
+    }
+
+    const createRow = (item) => {
+      const li = document.createElement('li')
+      li.className = 'c-modal-list__row'
+      const meta = document.createElement('div')
+      meta.className = 'device-meta'
+      const title = document.createElement('strong')
+      const sub = document.createElement('small')
+      meta.append(title, sub)
+      const revokeBtn = document.createElement('button')
+      revokeBtn.type = 'button'
+      revokeBtn.className = 'c-btn c-btn--secondary c-btn--sm'
+      revokeBtn.textContent = 'Revoke'
+      li.append(meta, revokeBtn)
+      patchRow(li, item)
+      return li
+    }
+
+    const store = lists.createStore({ key: 'id' })
+    lists.bind({
+      container: listEl,
+      store,
+      create: createRow,
+      update: patchRow,
+      signal
+    })
 
     const loadDevices = async () => {
-      renderAbort.abort()
-      renderAbort = new AbortController()
-      listEl.replaceChildren()
-      statusEl.textContent = 'Loading devices…'
-
+      state.statusMsg = 'Loading devices…'
       const token = localStorage.getItem('atoll_session_token')
       let devices = []
       if (token) {
@@ -77,37 +89,29 @@
         }]
       }
 
-      statusEl.textContent = `${devices.length} active device(s)`
-      for (const dev of devices) {
-        const li = document.createElement('li')
-        li.className = 'modal-list__row'
-        const meta = document.createElement('div')
-        meta.className = 'modal-list__meta'
-        const title = document.createElement('strong')
+      state.statusMsg = `${devices.length} active device(s)`
+      store.set(devices.map((dev, idx) => {
         const isCurrent = Boolean(dev.isCurrent || (currentDeviceId && dev.id === currentDeviceId))
-        title.textContent = `${dev.device_name || dev.platform || 'Device'}${isCurrent ? ' (This device)' : ''}`
-        const sub = document.createElement('small')
-        sub.textContent = `Platform: ${dev.platform || 'web'} • ID: ${String(dev.id || dev.client_id || '').slice(0, 12)}`
-        meta.append(title, sub)
-        li.appendChild(meta)
-
-        if (!isCurrent && token && dev.id) {
-          const revokeBtn = document.createElement('button')
-          revokeBtn.type = 'button'
-          revokeBtn.className = 'c-btn c-btn--secondary'
-          revokeBtn.textContent = 'Revoke'
-          revokeBtn.addEventListener('click', async () => {
-            await fetch(`/api/v1/users/me/devices/${encodeURIComponent(dev.id)}`, {
-              method: 'DELETE',
-              headers: { authorization: `Bearer ${token}` }
-            }).catch(() => {})
-            await loadDevices()
-          }, { signal: renderAbort.signal })
-          li.appendChild(revokeBtn)
+        return {
+          id: dev.id || dev.client_id || `device-${idx}`,
+          title: `${dev.device_name || dev.platform || 'Device'}${isCurrent ? ' (This device)' : ''}`,
+          subtitle: `Platform: ${dev.platform || 'web'} • ID: ${String(dev.id || dev.client_id || '').slice(0, 12)}`,
+          canRevoke: Boolean(!isCurrent && token && dev.id)
         }
-        listEl.appendChild(li)
-      }
+      }))
     }
+
+    listEl.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-revoke-id]')
+      const id = btn?.dataset.revokeId
+      const token = localStorage.getItem('atoll_session_token')
+      if (!id || !token) return
+      await fetch(`/api/v1/users/me/devices/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: { authorization: `Bearer ${token}` }
+      }).catch(() => {})
+      await loadDevices()
+    }, { signal })
 
     await loadDevices()
   }

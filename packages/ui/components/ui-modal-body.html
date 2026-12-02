@@ -1,0 +1,46 @@
+<template id="ui-modal-body">
+  <div class="ui-modal-body">
+    <div class="ui-modal-body__content">
+      <slot></slot>
+    </div>
+    <footer class="ui-modal-body__footer" hidden="{{ hideFooter }}">
+      <slot name="footer"></slot>
+    </footer>
+  </div>
+</template>
+
+<style>
+  :host { display: block; }
+  .ui-modal-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    padding: var(--space-4) var(--space-6) var(--space-6);
+  }
+  .ui-modal-body__content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+  .ui-modal-body__footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: var(--space-2);
+  }
+</style>
+
+<script type="module">
+  export const attributes = {
+    noFooter: { type: Boolean, default: false }
+  }
+
+  export function server() {
+    return {}
+  }
+
+  export const getters = {
+    hideFooter: ({ state }) => Boolean(state.noFooter)
+  }
+</script>

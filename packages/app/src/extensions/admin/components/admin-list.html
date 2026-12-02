@@ -1,26 +1,12 @@
 <template id="admin-list">
-  <section class="admin-list" data-testid="admin-list">
-    <header class="admin-list__header">
-      <h1>{{ heading }}</h1>
-    </header>
-    <nav class="admin-list__nav" ref="navEl" aria-label="Admin sections">
-      <button type="button" class="admin-list__item" ref="configBtn" data-section="config">Instance Config</button>
-      <button type="button" class="admin-list__item" ref="limitsBtn" data-section="limits">Limits</button>
-      <button type="button" class="admin-list__item" ref="invitesBtn" data-section="invites">Invites</button>
-      <button type="button" class="admin-list__item" ref="auditBtn" data-section="audit">Audit Log</button>
-      <button type="button" class="admin-list__item" ref="ktBtn" data-section="key-transparency">Key Transparency</button>
-    </nav>
-  </section>
+  <ui-panel data-testid="admin-list" heading="{{ heading }}">
+    <nav class="admin-list__nav" ref="navEl" aria-label="Admin sections"></nav>
+  </ui-panel>
 </template>
 
 <style>
   :host { display: block; height: 100%; }
-  .admin-list { height: 100%; padding: var(--space-3); background: var(--color-surface-0); }
-  .admin-list__header h1 { margin: 0 0 var(--space-3); font-size: 20px; }
   .admin-list__nav { display: flex; flex-direction: column; gap: var(--space-1); }
-  .admin-list__item { text-align: left; padding: var(--space-3); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-text-primary); cursor: pointer; font: inherit; }
-  .admin-list__item:hover { background: var(--color-surface-2); }
-  .admin-list__item[data-active="true"] { background: var(--color-accent-tint); color: var(--color-accent-700); font-weight: 600; }
 </style>
 
 <script type="module">
@@ -32,26 +18,66 @@
     heading: ({ state }) => state.titleText
   }
 
-  export function client({ refs, router, signal }) {
-    const items = [
-      ['configBtn', 'config'],
-      ['limitsBtn', 'limits'],
-      ['invitesBtn', 'invites'],
-      ['auditBtn', 'audit'],
-      ['ktBtn', 'key-transparency']
+  export function client({ refs, lists, router, signal }) {
+    const SECTIONS = [
+      { id: 'config', label: 'Instance Config' },
+      { id: 'limits', label: 'Limits' },
+      { id: 'invites', label: 'Invites' },
+      { id: 'audit', label: 'Audit Log' },
+      { id: 'key-transparency', label: 'Key Transparency' }
     ]
 
-    for (const [refName, id] of items) {
-      refs(refName).addEventListener('click', () => {
-        router.navigate({ rail: 'core.admin', list: 'admin', detail: 'admin-section', id })
-      }, { signal })
+    const navEl = refs('navEl')
+
+    const patchRow = (btn, item) => {
+      const row = btn.firstElementChild
+      btn.dataset.section = item.id
+      row.setAttribute('label', item.label)
+      row.setAttribute('density', 'compact')
+      row.setAttribute('active', String(item.isActive))
+      row.setAttribute('interactive', 'true')
     }
+
+    const createRow = (item) => {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'c-list-btn'
+      const row = document.createElement('ui-list-item')
+      btn.appendChild(row)
+      patchRow(btn, item)
+      return btn
+    }
+
+    const store = lists.createStore({ key: 'id' })
+    lists.bind({
+      container: navEl,
+      store,
+      create: createRow,
+      update: patchRow,
+      signal
+    })
+
+    navEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('button.c-list-btn')
+      if (!btn) return
+      const section = btn.dataset.section
+      if (!section) return
+      router.navigate({ rail: 'core.admin', list: 'admin', detail: 'admin-section', id: section })
+    }, { signal })
 
     const sync = (route) => {
       const current = route.id || 'config'
-      for (const [refName, id] of items) {
-        refs(refName).dataset.active = String(current === id)
-      }
+      store.batch(() => {
+        for (const sec of SECTIONS) {
+          const next = { id: sec.id, label: sec.label, isActive: sec.id === current }
+          const prev = store.get(sec.id)
+          if (!prev) {
+            store.append(next)
+          } else if (prev.isActive !== next.isActive) {
+            store.update(sec.id, next)
+          }
+        }
+      })
     }
 
     router.subscribe(sync, signal)

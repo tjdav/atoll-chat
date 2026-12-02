@@ -1,18 +1,12 @@
 <template id="settings-nav-list">
-  <section class="settings-nav" data-testid="settings-nav-list">
-    <header class="settings-nav__header"><h1>Settings</h1></header>
+  <ui-panel data-testid="settings-nav-list" heading="Settings">
     <nav class="settings-nav__items" ref="navEl" aria-label="Settings sections"></nav>
-  </section>
+  </ui-panel>
 </template>
 
 <style>
-  .settings-nav { height: 100%; display: flex; flex-direction: column; background: var(--color-surface-0); }
-  .settings-nav__header { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-divider); }
-  .settings-nav__header h1 { margin: 0; font-size: 18px; }
-  .settings-nav__items { display: flex; flex-direction: column; padding: var(--space-2); gap: var(--space-1); overflow-y: auto; }
-  .settings-nav__btn { width: 100%; text-align: left; padding: var(--space-3); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-text-primary); font: inherit; cursor: pointer; }
-  .settings-nav__btn:hover { background: var(--color-surface-1); }
-  .settings-nav__btn--active { background: var(--color-accent-tint); color: var(--color-accent-700); font-weight: 600; }
+  :host { display: block; height: 100%; }
+  .settings-nav__items { display: flex; flex-direction: column; gap: var(--space-1); }
 </style>
 
 <script type="module">
@@ -20,7 +14,7 @@
     return {}
   }
 
-  export function client({ refs, router, signal }) {
+  export function client({ refs, lists, router, signal }) {
     const SECTIONS = [
       { id: 'account', label: 'Account' },
       { id: 'privacy', label: 'Privacy & Security' },
@@ -33,32 +27,60 @@
     ]
 
     const navEl = refs('navEl')
-    let renderAbort = new AbortController()
-    signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
 
-    const render = () => {
-      renderAbort.abort()
-      renderAbort = new AbortController()
-      const activeId = router.getRoute().id || 'account'
-      const normalizedActive = activeId.startsWith('ext:') ? 'extensions' : activeId
-      navEl.replaceChildren()
-
-      for (const sec of SECTIONS) {
-        const btn = document.createElement('button')
-        btn.type = 'button'
-        btn.className = sec.id === normalizedActive
-          ? 'settings-nav__btn settings-nav__btn--active'
-          : 'settings-nav__btn'
-        btn.dataset.settingsSection = sec.id
-        btn.textContent = sec.label
-        btn.addEventListener('click', () => {
-          router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: sec.id })
-        }, { signal: renderAbort.signal })
-        navEl.appendChild(btn)
-      }
+    const patchRow = (btn, item) => {
+      const row = btn.firstElementChild
+      btn.dataset.settingsSection = item.id
+      row.setAttribute('label', item.label)
+      row.setAttribute('density', 'compact')
+      row.setAttribute('active', String(item.isActive))
+      row.setAttribute('interactive', 'true')
     }
 
-    router.subscribe(render, signal)
-    render()
+    const createRow = (item) => {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'c-list-btn'
+      const row = document.createElement('ui-list-item')
+      btn.appendChild(row)
+      patchRow(btn, item)
+      return btn
+    }
+
+    const store = lists.createStore({ key: 'id' })
+    lists.bind({
+      container: navEl,
+      store,
+      create: createRow,
+      update: patchRow,
+      signal
+    })
+
+    navEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('button.c-list-btn')
+      if (!btn) return
+      const section = btn.dataset.settingsSection
+      if (!section) return
+      router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: section })
+    }, { signal })
+
+    const sync = () => {
+      const activeId = router.getRoute().id || 'account'
+      const normalizedActive = activeId.startsWith('ext:') ? 'extensions' : activeId
+      store.batch(() => {
+        for (const sec of SECTIONS) {
+          const next = { id: sec.id, label: sec.label, isActive: sec.id === normalizedActive }
+          const prev = store.get(sec.id)
+          if (!prev) {
+            store.append(next)
+          } else if (prev.isActive !== next.isActive) {
+            store.update(sec.id, next)
+          }
+        }
+      })
+    }
+
+    router.subscribe(sync, signal)
+    sync()
   }
 </script>

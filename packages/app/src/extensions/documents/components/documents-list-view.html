@@ -1,90 +1,118 @@
 <template id="documents-list-view">
-  <section class="docs-list-view">
-    <header class="docs-list-view__header">
-      <h1>Documents</h1>
-      <label class="c-btn c-btn--primary docs-list-view__upload">
-        <span>+ Add</span>
-        <input type="file" ref="fileInput" hidden />
-      </label>
-    </header>
-    <div class="docs-list-view__search">
-      <input type="search" class="c-input" ref="searchInput" placeholder="Filter documents..." aria-label="Filter documents" />
-    </div>
+  <ui-panel heading="Documents" variant="{{ variantAttr }}">
+    <label class="c-btn c-btn--primary c-btn--sm" slot="header-actions">
+      <span>+ Add</span>
+      <input type="file" ref="fileInput" hidden />
+    </label>
+    <ui-search-bar slot="toolbar" ref="searchBar" placeholder="Filter documents…" label="Filter documents"></ui-search-bar>
     <nav class="docs-list-view__items" ref="listEl" aria-label="Documents list"></nav>
-  </section>
+    <util-empty-state slot="empty" icon="📄" heading="No documents yet" body="{{ emptyMessage }}"></util-empty-state>
+  </ui-panel>
 </template>
 
 <style>
   :host { display: block; height: 100%; }
-  .docs-list-view { display: flex; flex-direction: column; height: 100%; background: var(--color-surface-0); }
-  .docs-list-view__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-divider); }
-  .docs-list-view__header h1 { margin: 0; font-size: 18px; }
-  .docs-list-view__upload { cursor: pointer; font-size: 12px; padding: var(--space-1) var(--space-2); }
-  .docs-list-view__search { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--color-divider); }
-  .docs-list-view__items { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
-  .doc-row { width: 100%; display: flex; flex-direction: column; gap: 2px; padding: var(--space-3) var(--space-4); border: 0; border-bottom: 1px solid var(--color-divider); background: transparent; color: var(--color-text-primary); font: inherit; text-align: left; cursor: pointer; }
-  .doc-row[data-active="true"] { background: var(--color-accent-tint); color: var(--color-accent-700); font-weight: 600; }
-  .doc-row__meta { font-size: 12px; color: var(--color-text-muted); }
-  .docs-list-view__empty { margin: var(--space-4); font-size: 13px; color: var(--color-text-muted); }
+  .docs-list-view__items { display: flex; flex-direction: column; gap: var(--space-1); }
 </style>
 
 <script type="module">
   export function server() {
-    return {}
+    return { isEmpty: true, hasQuery: false }
   }
 
-  export async function client({ refs, auth, storage, router, signal }) {
+  export const getters = {
+    variantAttr: ({ state }) => (state.isEmpty ? 'empty' : 'populated'),
+    emptyMessage: ({ state }) => (state.hasQuery ? 'No matching documents.' : 'No shared documents yet.')
+  }
+
+  export async function client({ state, refs, lists, auth, storage, router, signal }) {
     const { indexRoomAttachments, formatBytes } = await import('../../../lib/curation.js')
     const listEl = refs('listEl')
     const fileInput = refs('fileInput')
-    const searchInput = refs('searchInput')
+    const searchBar = refs('searchBar')
 
     const getDb = () => storage.open(auth.session()?.user_id ?? '__anon__')
 
-    let renderAbort = new AbortController()
-    signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
-
-    const render = async () => {
-      renderAbort.abort()
-      renderAbort = new AbortController()
-
-      const db = getDb()
-      const route = router.getRoute()
-      const q = searchInput.value.trim().toLowerCase()
-      const { documents } = await indexRoomAttachments(db)
-      const filtered = q ? documents.filter((d) => (d.name || '').toLowerCase().includes(q)) : documents
-
-      listEl.replaceChildren()
-      if (filtered.length === 0) {
-        const empty = document.createElement('p')
-        empty.className = 'docs-list-view__empty'
-        empty.textContent = q ? 'No matching documents.' : 'No shared documents yet.'
-        listEl.appendChild(empty)
-        return
-      }
-
-      for (const doc of filtered) {
-        const btn = document.createElement('button')
-        btn.type = 'button'
-        btn.className = 'doc-row'
-        btn.dataset.docId = doc.id
-        btn.dataset.active = String(route.id === doc.id)
-
-        const title = document.createElement('span')
-        title.textContent = doc.name || doc.id
-        const meta = document.createElement('span')
-        meta.className = 'doc-row__meta'
-        meta.textContent = `${doc.mimeType || 'file'} • ${formatBytes(doc.size)}`
-
-        btn.append(title, meta)
-        btn.addEventListener('click', () => {
-          router.navigate({ rail: 'core.documents', list: 'documents', detail: 'document', id: doc.id })
-        }, { signal: renderAbort.signal })
-        listEl.appendChild(btn)
-      }
+    const patchRow = (btn, item) => {
+      const row = btn.firstElementChild
+      btn.dataset.docId = item.id
+      row.setAttribute('avatar', '📄')
+      row.setAttribute('label', item.name)
+      row.setAttribute('subtitle', item.meta)
+      row.setAttribute('active', String(item.isActive))
+      row.setAttribute('interactive', 'true')
     }
 
-    searchInput.addEventListener('input', () => { render() }, { signal })
+    const createRow = (item) => {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'c-list-btn'
+      const row = document.createElement('ui-list-item')
+      btn.appendChild(row)
+      patchRow(btn, item)
+      return btn
+    }
+
+    const store = lists.createStore({ key: 'id' })
+    lists.bind({
+      container: listEl,
+      store,
+      create: createRow,
+      update: patchRow,
+      signal
+    })
+
+    listEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('button.c-list-btn')
+      if (!btn) return
+      const docId = btn.dataset.docId
+      if (!docId) return
+      router.navigate({ rail: 'core.documents', list: 'documents', detail: 'document', id: docId })
+    }, { signal })
+
+    let query = ''
+    let renderSeq = 0
+
+    const sync = async () => {
+      const seq = ++renderSeq
+      const { documents } = await indexRoomAttachments(getDb())
+      if (seq !== renderSeq || signal.aborted) return
+
+      state.hasQuery = query.length > 0
+      const route = router.getRoute()
+      const filtered = query ? documents.filter((d) => (d.name || '').toLowerCase().includes(query)) : documents
+
+      const nextItems = filtered.map((doc) => ({
+        id: doc.id,
+        name: doc.name || doc.id,
+        meta: `${doc.mimeType || 'file'} • ${formatBytes(doc.size)}`,
+        isActive: route.id === doc.id
+      }))
+
+      state.isEmpty = nextItems.length === 0
+      const nextIds = new Set(nextItems.map((item) => item.id))
+
+      store.batch(() => {
+        for (const existing of store.all()) {
+          if (!nextIds.has(existing.id)) {
+            store.remove(existing.id)
+          }
+        }
+        for (const item of nextItems) {
+          const prev = store.get(item.id)
+          if (!prev) {
+            store.append(item)
+          } else if (prev.name !== item.name || prev.meta !== item.meta || prev.isActive !== item.isActive) {
+            store.update(item.id, item)
+          }
+        }
+      })
+    }
+
+    searchBar.addEventListener('search', (e) => {
+      query = (e.detail?.value ?? '').trim().toLowerCase()
+      void sync()
+    }, { signal })
 
     fileInput.addEventListener('change', async () => {
       const file = fileInput.files?.[0]
@@ -104,10 +132,10 @@
       })
       fileInput.value = ''
       router.navigate({ rail: 'core.documents', list: 'documents', detail: 'document', id })
-      await render()
+      await sync()
     }, { signal })
 
-    router.subscribe(() => { render() }, signal)
-    await render()
+    router.subscribe(() => { void sync() }, signal)
+    await sync()
   }
 </script>
