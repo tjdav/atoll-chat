@@ -1,6 +1,11 @@
 <template id="util-empty-state">
   <div class="util-empty">
-    <span class="util-empty__icon" hidden="{{ hideIcon }}" aria-hidden="true">{{ emptyIcon }}</span>
+    <ui-icon
+      name="{{ emptyIcon }}"
+      size="xl"
+      hidden="{{ hideIcon }}"
+      aria-hidden="true"
+    ></ui-icon>
     <strong class="util-empty__heading" hidden="{{ hideHeading }}">{{ emptyTitle }}</strong>
     <p class="util-empty__body" hidden="{{ hideBody }}">{{ emptyBody }}</p>
     <slot name="action"></slot>
@@ -21,7 +26,6 @@
     color: var(--color-text-muted);
     background: var(--color-surface-0);
   }
-  .util-empty__icon { font-size: 40px; line-height: 1; }
   .util-empty__heading { color: var(--color-text-primary); font-size: var(--font-size-base); }
   .util-empty__body { margin: 0; font-size: var(--font-size-sm); max-width: 32ch; }
 </style>
@@ -51,14 +55,14 @@
     if (!state.demo) return
 
     const VARIANTS = {
-      'blocked-users': { icon: '⛔', heading: 'No blocked users', body: '' },
-      modes: { icon: '⬇', heading: 'No modes downloaded', body: 'Downloaded content will appear here.' },
-      voices: { icon: '🔊', heading: 'No voices downloaded', body: 'Downloaded content will appear here.' }
+      'blocked-users': { icon: 'shield-keyhole', heading: 'No blocked users', body: '' },
+      modes: { icon: 'arrow-down', heading: 'No modes downloaded', body: 'Downloaded content will appear here.' },
+      voices: { icon: 'headphones-round', heading: 'No voices downloaded', body: 'Downloaded content will appear here.' }
     }
 
     const applyVariant = () => {
       const key = location.hash.slice(1) || 'blocked-users'
-      const v = VARIANTS[key] ?? { icon: '◯', heading: 'Nothing here', body: 'Downloaded content will appear here.' }
+      const v = VARIANTS[key] ?? { icon: 'shield-keyhole', heading: 'Nothing here', body: 'Downloaded content will appear here.' }
       state.icon = v.icon
       state.heading = v.heading
       state.body = v.body
