@@ -72,6 +72,20 @@ export default definePlugin({
         created_at: entry.createdAt
       })
 
+      const toRoom = (row) => ({
+        id: row.room_id,
+        name: row.name,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at
+      })
+
+      const toRoomRow = (room) => ({
+        room_id: room.id,
+        name: room.name ?? null,
+        created_at: room.createdAt ?? Date.now(),
+        updated_at: room.updatedAt ?? room.createdAt ?? Date.now()
+      })
+
       const notifyLocal = (roomId) => {
         for (const cb of localListeners) cb(roomId)
       }
@@ -83,6 +97,7 @@ export default definePlugin({
       return (instanceContext) => ({
         async listRooms() {
           const db = getDb(instanceContext)
+          const sqlite = await getSqlite(instanceContext)
           const token = getToken()
           if (token && typeof globalThis.fetch === 'function') {
             try {
@@ -90,9 +105,15 @@ export default definePlugin({
               if (res.ok) {
                 const body = await res.json().catch(() => ({}))
                 const remoteRooms = Array.isArray(body) ? body : (body.rooms ?? [])
-                if (db && typeof db.put === 'function') {
-                  for (const r of remoteRooms) {
-                    if (!r?.id) continue
+                for (const r of remoteRooms) {
+                  if (!r?.id) continue
+                  if (sqlite) {
+                    const existing = await sqlite.repos.rooms.get(r.id)
+                    const merged = { ...(existing ? toRoom(existing) : {}), ...r }
+                    if (!merged.name && existing?.name) merged.name = existing.name
+                    if (!merged.createdAt) merged.createdAt = existing?.created_at ?? Date.now()
+                    await sqlite.repos.rooms.upsert(toRoomRow(merged))
+                  } else if (db && typeof db.put === 'function') {
                     const existing = typeof db.get === 'function' ? await db.get('rooms', r.id) : null
                     const merged = { ...(existing || {}), ...r }
                     if (!merged.name && existing?.name) merged.name = existing.name
@@ -102,6 +123,10 @@ export default definePlugin({
                 }
               }
             } catch {}
+          }
+          if (sqlite) {
+            const all = (await sqlite.repos.rooms.all()).map(toRoom)
+            return all.sort((a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0))
           }
           if (db && typeof db.getAll === 'function') {
             const all = await db.getAll('rooms')
@@ -136,7 +161,10 @@ export default definePlugin({
             }
           }
 
-          if (db && typeof db.put === 'function') {
+          const sqlite = await getSqlite(instanceContext)
+          if (sqlite) {
+            await sqlite.repos.rooms.upsert(toRoomRow(room))
+          } else if (db && typeof db.put === 'function') {
             await db.put('rooms', room.id, room)
           }
           notifyRooms()
