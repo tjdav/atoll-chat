@@ -55,7 +55,6 @@ export function createCurationStore({ legacy, sqlite }) {
   const messages = sqlite.repos.messages
 
   return {
-    blobs: legacy?.blobs ?? null,
     async getAll(table = 'attachments') {
       if (table === 'attachments') return (await attachments.all()).map(toAttachmentMeta)
       if (table === 'messages') return (await messages.all()).map(toMessageSummary)
