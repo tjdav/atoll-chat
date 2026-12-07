@@ -15,6 +15,8 @@ export function createSockudoClient(options = {}) {
   let reconnectTimer = null
   let lastConfig = null
   let intentionallyClosed = false
+  let everConnected = false
+  const maxReconnectAttempts = options.maxReconnectAttempts ?? Infinity
 
   const emitLocal = (event, payload) => {
     for (const cb of handlers.get(event) ?? []) {
@@ -53,6 +55,10 @@ export function createSockudoClient(options = {}) {
 
   const scheduleReconnect = () => {
     if (intentionallyClosed || !lastConfig) return
+    if (reconnectAttempt >= maxReconnectAttempts) {
+      emitLocal('socket:reconnect-failed', { attempts: reconnectAttempt })
+      return
+    }
     const delayMs = Math.min(30000, 1000 * (2 ** reconnectAttempt))
     reconnectAttempt += 1
     reconnectTimer = setTimeout(() => {
@@ -69,7 +75,6 @@ export function createSockudoClient(options = {}) {
       reconnectTimer = null
     }
     if (!WebSocketImpl || !config?.url) {
-      connected = true
       return
     }
 
@@ -104,7 +109,10 @@ export function createSockudoClient(options = {}) {
         for (const ch of channels) {
           await authorizeAndSubscribe(ch).catch(() => {})
         }
+        const reconnected = everConnected
+        everConnected = true
         emitLocal('socket:connected', { socketId })
+        if (reconnected) emitLocal('socket:reconnect', { socketId })
         return
       }
       if (frame.event === 'pusher:ping') {
@@ -173,11 +181,7 @@ export function createSockudoClient(options = {}) {
     },
 
     reconnect: () => {
-      if (lastConfig) {
-        connect(lastConfig)
-      } else {
-        connected = true
-      }
+      if (lastConfig) connect(lastConfig)
     }
   }
 }
