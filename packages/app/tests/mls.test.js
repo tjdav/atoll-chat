@@ -79,10 +79,11 @@ test('KT verifyLeaf compares against the server-computed hash', async () => {
 test('security plugin derives a stable safety number and reports identity changes', async () => {
   const api = (await securityPlugin.client.context({}))({})
   const publicKey = new Uint8Array(32).fill(7)
-  const first = await api.safetyNumber(publicKey)
-  const second = await api.safetyNumber(publicKey)
+  const ownKey = new Uint8Array(32).fill(9)
+  const first = await api.safetyNumber(publicKey, ownKey)
+  const second = await api.safetyNumber(publicKey, ownKey)
   assert.equal(first, second)
-  assert.equal(first.split(' ').length, 6)
+  assert.equal(first.split(' ').length, 12)
 
   const controller = new AbortController()
   const changes = []

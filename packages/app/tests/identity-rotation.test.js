@@ -11,8 +11,9 @@ test('password change rotates the identity key and unsafe safety number', async 
   const firstPublic = new Uint8Array(await crypto.subtle.exportKey('raw', first.publicKey))
   const secondPublic = new Uint8Array(await crypto.subtle.exportKey('raw', second.publicKey))
 
-  const firstNumber = await security.safetyNumber(firstPublic)
-  const secondNumber = await security.safetyNumber(secondPublic)
+  const ownPublic = new Uint8Array(32).fill(1)
+  const firstNumber = await security.safetyNumber(firstPublic, ownPublic)
+  const secondNumber = await security.safetyNumber(secondPublic, ownPublic)
   assert.notEqual(firstNumber, secondNumber)
 
   const controller = new AbortController()
