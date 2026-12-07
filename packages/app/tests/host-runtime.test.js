@@ -178,6 +178,22 @@ test('resolveHostServices wires X25519 proxy fetch (fail-closed when disabled), 
     rssCtx.preferences.set('apiKey', 'secret-123')
     assert.equal(await rssCtx.preferences.get('apiKey'), true)
 
+    // Session signals are subscribed on the real server event, filtered by session
+    const signalHandlers = {}
+    const sessionServices = resolveHostServices({
+      ...instanceContext,
+      session: {},
+      socket: { on: (event, cb) => { signalHandlers[event] = cb; return () => { delete signalHandlers[event] } } }
+    })
+    const received = []
+    const unSignal = sessionServices.sessionTransport.onSignal('r1', 's1', (event) => received.push(event))
+    signalHandlers['session.signal']({ room_id: 'r1', session_id: 's1', payload: 'a' })
+    signalHandlers['session.signal']({ room_id: 'r1', session_id: 's2', payload: 'b' })
+    signalHandlers['session.signal']({ room_id: 'r2', session_id: 's1', payload: 'c' })
+    assert.deepEqual(received.map((event) => event.payload), ['a'])
+    unSignal()
+    assert.equal(signalHandlers['session.signal'], undefined)
+
     // openExternal blocks javascript: protocol
     assert.throws(() => rssCtx.openExternal('javascript:alert(1)'), /Blocked non-HTTP/)
   } finally {
