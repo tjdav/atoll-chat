@@ -109,6 +109,29 @@ test('reactions are mirrored as rows and removed when toggled off', async () => 
   assert.equal(reactions.rows.size, 0)
 })
 
+test('listMessages reconstructs messages and aggregates reactions from SQLite', async () => {
+  const { instanceContext } = createChatContext()
+  const chat = (await chatPlugin.client.context({}))(instanceContext)
+
+  await chat.send('r1', 'first', { dispatch: false })
+  const second = await chat.send('r1', 'second', { dispatch: false })
+  await chat.toggleReaction('r1', second.id, '👍')
+  await chat.send('r2', 'other room', { dispatch: false })
+
+  const list = await chat.listMessages('r1')
+  assert.deepEqual(list.map((message) => message.plaintext), ['first', 'second'])
+  assert.deepEqual(list[1].reactions, [{ emoji: '👍', count: 1, byMe: true }])
+  assert.deepEqual(list[0].reactions, [])
+  assert.equal(list[0].sendState, 'sending')
+
+  await chat.send('r1', 'reply text', {
+    dispatch: false,
+    replyTo: { id: second.id, sender: 'You', plaintext: 'second' }
+  })
+  const reply = (await chat.listMessages('r1')).find((message) => message.plaintext === 'reply text')
+  assert.deepEqual(reply.replyTo, { id: second.id, sender: 'You', plaintext: 'second' })
+})
+
 test('sync mirrors server messages and advances the SQLite cursor', async () => {
   const messages = createTable('message_id')
   const rooms = createTable('room_id')

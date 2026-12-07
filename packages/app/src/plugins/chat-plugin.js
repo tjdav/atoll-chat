@@ -98,7 +98,7 @@ export default definePlugin({
         content_type: 'text',
         ciphertext: textBytes(msg.plaintext),
         plaintext: msg.plaintext ?? null,
-        reply_to: msg.replyTo ?? null,
+        reply_to: typeof msg.replyTo === 'object' ? (msg.replyTo?.id ?? null) : (msg.replyTo ?? null),
         edit_of: msg.editOf ?? null,
         edit_sequence: msg.editSequence ?? 0,
         send_state: msg.sendState ?? 'sent',
@@ -122,6 +122,62 @@ export default definePlugin({
         encryption_salt: null,
         downloaded_at: meta.downloadedAt ?? null
       })
+
+      const toAttachmentMeta = (row) => ({
+        id: row.attachment_id,
+        serverAttachmentId: row.file_id,
+        name: row.file_name,
+        mimeType: row.content_type,
+        size: row.file_size,
+        paddedSize: row.padded_size,
+        originalPlaintextSize: row.file_size,
+        encryptedSize: row.padded_size + 56 + 16 * Math.ceil(row.padded_size / 16384),
+        inputKey: row.encryption_key ? new TextDecoder().decode(row.encryption_key) : null,
+        encrypted: true,
+        roomId: row.room_id,
+        createdAt: row.downloaded_at ?? Date.now()
+      })
+
+      const aggregateReactions = (rows, me) => {
+        const grouped = new Map()
+        for (const reaction of rows) {
+          if (reaction.deleted_at != null) continue
+          const entry = grouped.get(reaction.emoji) ?? { emoji: reaction.emoji, count: 0, byMe: false }
+          entry.count += 1
+          if (me && reaction.sender_id === me) entry.byMe = true
+          grouped.set(reaction.emoji, entry)
+        }
+        return [...grouped.values()]
+      }
+
+      const toMessage = (row, allRows, attachmentRows, reactionRows, me) => {
+        const attachment = attachmentRows.find((item) => item.message_id === row.message_id)
+        const original = row.reply_to ? allRows.find((item) => item.message_id === row.reply_to) : null
+        return {
+          id: row.message_id,
+          roomId: row.room_id,
+          plaintext: row.plaintext ?? '',
+          sendState: row.send_state,
+          sender: row.sender_id,
+          replyTo: row.reply_to
+            ? {
+                id: row.reply_to,
+                sender: original?.sender_id ?? 'Member',
+                plaintext: original?.plaintext ?? ''
+              }
+            : null,
+          attachment: attachment ? toAttachmentMeta(attachment) : null,
+          edited: row.edited_at != null,
+          editedAt: row.edited_at ?? null,
+          reactions: aggregateReactions(
+            reactionRows.filter((item) => item.message_id === row.message_id),
+            me
+          ),
+          createdAt: row.created_at,
+          expiresAt: row.expires_at ?? null,
+          deleted: row.deleted_at != null
+        }
+      }
 
       /** Explicitly mirrors one message into SQLite; never throws. */
       const mirrorMessage = async (instanceContext, msg) => {
@@ -267,6 +323,19 @@ export default definePlugin({
         },
 
         async listMessages(roomId) {
+          const sqlite = await getSqlite(instanceContext)
+          if (sqlite) {
+            const me = instanceContext?.auth?.session?.()?.user_id ?? null
+            const [rows, attachmentRows, reactionRows] = await Promise.all([
+              sqlite.repos.messages.all(),
+              sqlite.repos.attachments.all(),
+              sqlite.repos.reactions.all()
+            ])
+            return rows
+              .filter((row) => row.room_id === roomId)
+              .sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0))
+              .map((row) => toMessage(row, rows, attachmentRows, reactionRows, me))
+          }
           const db = getDb(instanceContext)
           if (!db || typeof db.getAll !== 'function') return []
           const all = await db.getAll('messages')
