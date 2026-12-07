@@ -65,28 +65,29 @@
       signal
     })
 
-    const sync = () => {
+    const sync = async () => {
+      await blocked.ready?.()
       const items = blocked.list()
       state.hasBlocked = items.length > 0
       store.set(items.map((id) => ({ id })))
     }
 
-    listEl.addEventListener('click', (e) => {
+    listEl.addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-unblock-id]')
       if (!btn) return
-      blocked.remove(btn.dataset.unblockId)
-      sync()
+      await blocked.remove(btn.dataset.unblockId)
+      await sync()
     }, { signal })
 
-    refs('form').addEventListener('submit', (e) => {
+    refs('form').addEventListener('submit', async (e) => {
       e.preventDefault()
       const val = String(userInput.value ?? '').trim()
       if (!val) return
-      blocked.add(val)
+      await blocked.add(val)
       userInput.value = ''
-      sync()
+      await sync()
     }, { signal })
 
-    sync()
+    await sync()
   }
 </script>
