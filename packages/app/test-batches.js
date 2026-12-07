@@ -25,6 +25,7 @@ export const TEST_BATCHES = Object.freeze({
     'tests/oprf.test.js'
   ]),
   chat: Object.freeze([
+    'tests/chat-local-messages.test.js',
     'tests/core-chat.test.js'
   ]),
   messaging: Object.freeze([
