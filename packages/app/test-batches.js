@@ -28,6 +28,7 @@ export const TEST_BATCHES = Object.freeze({
     'tests/join-admin.test.js',
     'tests/kt-plugin.test.js',
     'tests/oprf.test.js',
+    'tests/rmk.test.js',
     'tests/safety-numbers.test.js',
     'tests/secure-store-web.test.js'
   ]),
