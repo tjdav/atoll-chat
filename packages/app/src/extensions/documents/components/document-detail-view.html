@@ -32,6 +32,7 @@
   }
 
   export async function client({ state, refs, auth, storage, router, signal }) {
+    const { blobCache } = await import('../../../lib/blob-cache.js')
     const { formatBytes } = await import('../../../lib/curation.js')
     const downloadBtn = refs('downloadBtn')
     const deleteBtn = refs('deleteBtn')
@@ -42,7 +43,7 @@
 
     downloadBtn.addEventListener('click', async () => {
       if (!currentItem) return
-      const bytes = await (await getDb()).blobs.get(currentItem.id)
+      const bytes = blobCache.get(currentItem.id)
       if (!bytes) return
       const url = URL.createObjectURL(new Blob([bytes], { type: currentItem.mimeType || 'application/octet-stream' }))
       const a = document.createElement('a')
@@ -56,7 +57,7 @@
       if (!currentItem) return
       const db = await getDb()
       await db.delete('attachments', currentItem.id)
-      await db.blobs.delete(currentItem.id)
+      blobCache.remove(currentItem.id)
       currentItem = null
       router.navigate({ rail: 'core.documents', list: 'documents', detail: 'document' })
     }, { signal })
