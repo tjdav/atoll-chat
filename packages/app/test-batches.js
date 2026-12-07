@@ -54,6 +54,7 @@ export const TEST_BATCHES = Object.freeze({
   comms: Object.freeze([
     'tests/call-key-exchange.test.js',
     'tests/comms.test.js',
+    'tests/session-signaling.test.js',
     'tests/signaling.test.js',
     'tests/notifications.test.js',
     'tests/realtime-profile-crypto.test.js'
