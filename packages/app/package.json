@@ -46,6 +46,7 @@
     "@solar-icons/static": "2.3.2",
     "@sqlite.org/sqlite-wasm": "^3.54.1-build1",
     "@tauri-apps/plugin-sql": "^2.7.0",
+    "@wireapp/core-crypto": "10.5.2",
     "ts-mls": "^2.0.0"
   },
   "devDependencies": {

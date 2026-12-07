@@ -40,6 +40,7 @@ export const TEST_BATCHES = Object.freeze({
     'tests/core-chat.test.js'
   ]),
   messaging: Object.freeze([
+    'tests/corecrypto-engine.test.js',
     'tests/messaging.test.js',
     'tests/outbox-plugin.test.js',
     'tests/mls.test.js',

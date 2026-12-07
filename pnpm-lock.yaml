@@ -77,6 +77,9 @@ importers:
       '@tauri-apps/plugin-sql':
         specifier: ^2.7.0
         version: 2.7.0
+      '@wireapp/core-crypto':
+        specifier: 10.5.2
+        version: 10.5.2
       ts-mls:
         specifier: ^2.0.0
         version: 2.0.0(@noble/ciphers@2.4.0)(@noble/curves@2.4.0)(@noble/hashes@1.8.0)
@@ -830,6 +833,9 @@ packages:
     peerDependenciesMeta:
       typescript:
         optional: true
+
+  '@wireapp/core-crypto@10.5.2':
+    resolution: {integrity: sha512-+mPGwHFbDmxAVPb0tedS8ZEInzywnmJMvqtWoV4nhxcDWmO9ARWNSvKW8dCA6gEMMfgm01C2DK0V5uO1S1lrHg==}
 
   '@xml-tools/parser@1.0.12':
     resolution: {integrity: sha512-YNIPbmr/7ClPpWyk0MLImLBLyVLgW+BeOkbd4UDp8w0tCcgU8lmA4karXBF9EQwaQzDTzaBbJtmSA0G2NKKlPA==}
@@ -3182,6 +3188,8 @@ snapshots:
       vscode-uri: 3.2.0
     optionalDependencies:
       typescript: 5.9.3
+
+  '@wireapp/core-crypto@10.5.2': {}
 
   '@xml-tools/parser@1.0.12':
     dependencies:
