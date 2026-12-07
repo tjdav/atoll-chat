@@ -21,16 +21,40 @@ const createTable = (key) => {
 const createChatContext = () => {
   const messages = createTable('message_id')
   const attachments = createTable('attachment_id')
+  const reactions = createTable('reaction_id')
+  const legacy = new Map()
+  const legacyDb = {
+    get: async (_table, key) => legacy.get(key) ?? null,
+    put: async (_table, key, value) => { legacy.set(key, value) },
+    delete: async (_table, key) => { legacy.delete(key) },
+    getAll: async () => [...legacy.values()]
+  }
   const sqlite = {
-    repos: { messages: messages.repo, attachments: attachments.repo },
-    driver: { run: async () => ({ changes: 1 }) }
+    repos: { messages: messages.repo, attachments: attachments.repo, reactions: reactions.repo },
+    driver: {
+      exec: async () => {},
+      all: async () => [],
+      transaction: async (fn) => fn(),
+      run: async (sql, params = []) => {
+        if (sql.includes('DELETE FROM reactions')) {
+          for (const [key, row] of reactions.rows) {
+            if (row.message_id === params[0] && row.emoji === params[1] && row.sender_id === params[2]) {
+              reactions.rows.delete(key)
+            }
+          }
+        }
+        return { changes: 1 }
+      }
+    }
   }
   return {
     messages,
     attachments,
+    reactions,
+    legacy,
     instanceContext: {
       auth: { session: () => ({ user_id: 'u1' }) },
-      storage: { openSqlite: async () => sqlite }
+      storage: { open: () => legacyDb, openSqlite: async () => sqlite }
     }
   }
 }
@@ -64,6 +88,25 @@ test('uploaded attachments are mirrored into the attachments table', async () =>
   assert.equal(row.content_type, 'text/plain')
   assert.equal(row.file_size, 2048)
   assert.equal(row.message_id, '')
+})
+
+test('reactions are mirrored as rows and removed when toggled off', async () => {
+  const { reactions, instanceContext } = createChatContext()
+  const chat = (await chatPlugin.client.context({}))(instanceContext)
+
+  const sent = await chat.send('r1', 'hi', { dispatch: false })
+  const liked = await chat.toggleReaction('r1', sent.id, '👍')
+
+  assert.equal(liked.reactions[0].emoji, '👍')
+  assert.equal(liked.reactions[0].byMe, true)
+  assert.equal(reactions.rows.size, 1)
+  const row = [...reactions.rows.values()][0]
+  assert.equal(row.message_id, sent.id)
+  assert.equal(row.sender_id, 'u1')
+  assert.equal(row.emoji, '👍')
+
+  await chat.toggleReaction('r1', sent.id, '👍')
+  assert.equal(reactions.rows.size, 0)
 })
 
 test('sync mirrors server messages and advances the SQLite cursor', async () => {
