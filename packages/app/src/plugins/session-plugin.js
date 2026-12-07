@@ -29,6 +29,7 @@ export default definePlugin({
       const sessionsById = new Map() // sessionId -> persistent session record
       const sessionMedia = new Map() // sessionId -> { peerManager, heartbeatTimer, clientId, mediaState, mediaError }
       let joinedState = null // { sessionId, roomId, state, micEnabled, cameraEnabled, speakerEnabled, roster, mediaState, mediaError, consecutiveHeartbeatFailures }
+      let signalUnsub = null
       const listeners = new Set()
 
       const notify = () => {
@@ -111,9 +112,41 @@ export default definePlugin({
         const peerManager = createPeerManager({
           iceServers,
           localStream: media.stream,
+          onSignalOut: (peerKey, payload) => {
+            const [, targetClientId = 'default'] = String(peerKey).split(':')
+            Promise.resolve(api.sendSignal(roomId, sessionId, payload, undefined, targetClientId)).catch(() => {})
+          },
           onRemoteStream: () => notify(),
           onPeerState: () => notify()
         })
+
+        // Receive side: verify + decrypt session.signal, then feed the peer.
+        if (instanceContext?.socket?.on && !signalUnsub) {
+          const signaling = await createSignaler(roomId, sessionId).catch(() => null)
+          if (signaling) {
+            signalUnsub = instanceContext.socket.on('session.signal', async (event) => {
+              if (event?.room_id && event.room_id !== roomId) return
+              if (event?.session_id && event.session_id !== sessionId) return
+              const senderUserId = event?.sender_user_id
+              if (!senderUserId || senderUserId === signaling.userId) return
+              try {
+                const signal = await signaling.signaler.open({
+                  roomId,
+                  sessionId,
+                  senderUserId,
+                  senderClientId: event.sender_client_id,
+                  targetClientId: event.target_client_id ?? null,
+                  envelope: event.envelope
+                })
+                await peerManager.handleSignal(
+                  `${senderUserId}:${event.sender_client_id ?? 'default'}`,
+                  signal,
+                  { polite: true }
+                )
+              } catch {}
+            })
+          }
+        }
 
         let heartbeatTimer = null
         if (token && typeof globalThis.fetch === 'function') {
@@ -149,6 +182,50 @@ export default definePlugin({
         }
         sessionMedia.set(sessionId, record)
         return record
+      }
+
+      /**
+       * Builds a session signaler for one room/session when the RMK and
+       * identity key are available. Reverse map: /kt/user/:id is the source of
+       * a peer's identity public key.
+       */
+      const createSignaler = async (roomId, sessionId, ed25519PrivateKey) => {
+        const userId = instanceContext?.auth?.session?.()?.user_id ?? null
+        if (!userId) return null
+
+        const { createSessionSignaler } = await import('../lib/crypto/session-signaling.js')
+        const { decryptJson } = await import('../lib/crypto/rmk.js')
+        const rawExportKey = await instanceContext?.secureStorage?.get?.('derived:identity_private_key')
+        const exportBytes = typeof rawExportKey === 'string' ? decodeBase64Url(rawExportKey) : rawExportKey
+        const identityPrivateKey = ed25519PrivateKey ??
+          await instanceContext?.auth?.deriveIdentityKey?.(exportBytes)
+        const clientId = await getClientId(getToken())
+
+        const signaler = createSessionSignaler({
+          getRmk: async (targetRoomId) => {
+            const sqlite = await instanceContext?.storage?.openSqlite?.(userId)
+            const secret = await sqlite?.repos?.roomSecrets?.get?.(targetRoomId)
+            if (!secret?.rmk_encrypted) return null
+            const key = instanceContext?.auth?.roomSecretsKey?.(exportBytes)
+            const sealed = JSON.parse(new TextDecoder().decode(secret.rmk_encrypted))
+            const encoded = await decryptJson(key, sealed)
+            return typeof encoded === 'string' ? decodeBase64Url(encoded) : new Uint8Array(encoded)
+          },
+          getIdentityPrivateKey: async () => identityPrivateKey,
+          getIdentityPublicKey: async (senderUserId) => {
+            const token = getToken()
+            const res = await fetch(`/api/v1/kt/user/${encodeURIComponent(senderUserId)}`, {
+              headers: token ? { authorization: `Bearer ${token}` } : {}
+            })
+            if (!res.ok) throw new Error(`KT lookup failed with ${res.status}`)
+            const data = await res.json()
+            return decodeBase64Url(data.identity_pubkey)
+          },
+          senderUserId: userId,
+          senderClientId: clientId
+        })
+
+        return { signaler, userId, clientId }
       }
 
       const fetchRoster = async (roomId, sessionId, token) => {
@@ -379,6 +456,8 @@ export default definePlugin({
           },
 
           async leave(roomId, sessionId) {
+            if (typeof signalUnsub === 'function') signalUnsub()
+            signalUnsub = null
             const targetId = sessionId ?? joinedState?.sessionId
             const targetRoom = roomId ?? joinedState?.roomId
             if (!targetId) return
@@ -461,38 +540,15 @@ export default definePlugin({
            */
           async sendSignal(roomId, sessionId, signalObj, ed25519PrivateKey, targetClientId = null) {
             const token = getToken()
-            const userId = instanceContext?.auth?.session?.()?.user_id ?? null
             const clientId = await getClientId(token)
             let body = null
 
-            if (userId) {
-              try {
-                const { createSessionSignaler } = await import('../lib/crypto/session-signaling.js')
-                const { decryptJson } = await import('../lib/crypto/rmk.js')
-                const rawExportKey = await instanceContext?.secureStorage?.get?.('derived:identity_private_key')
-                const exportBytes = typeof rawExportKey === 'string' ? decodeBase64Url(rawExportKey) : rawExportKey
-                const identityPrivateKey = ed25519PrivateKey ??
-                  await instanceContext?.auth?.deriveIdentityKey?.(exportBytes)
-
-                const signaler = createSessionSignaler({
-                  getRmk: async (targetRoomId) => {
-                    const sqlite = await instanceContext?.storage?.openSqlite?.(userId)
-                    const secret = await sqlite?.repos?.roomSecrets?.get?.(targetRoomId)
-                    if (!secret?.rmk_encrypted) return null
-                    const key = instanceContext?.auth?.roomSecretsKey?.(exportBytes)
-                    const sealed = JSON.parse(new TextDecoder().decode(secret.rmk_encrypted))
-                    const encoded = await decryptJson(key, sealed)
-                    return typeof encoded === 'string' ? decodeBase64Url(encoded) : new Uint8Array(encoded)
-                  },
-                  getIdentityPrivateKey: async () => identityPrivateKey,
-                  getIdentityPublicKey: async () => null,
-                  senderUserId: userId,
-                  senderClientId: clientId
-                })
-
-                body = await signaler.seal({ roomId, sessionId, signal: signalObj, targetClientId })
-              } catch {}
-            }
+            try {
+              const signaling = await createSignaler(roomId, sessionId, ed25519PrivateKey)
+              if (signaling) {
+                body = await signaling.signaler.seal({ roomId, sessionId, signal: signalObj, targetClientId })
+              }
+            } catch {}
 
             if (!body) {
               const envelope = await signSignalEnvelope(signalObj, ed25519PrivateKey)
