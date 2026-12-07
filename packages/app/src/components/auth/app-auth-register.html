@@ -151,6 +151,7 @@
   }
 
   export async function client({ refs, state, signal, auth, secureStorage }) {
+    const { getClientId, getClientPlatform } = await import('../../lib/auth/client-id.js')
     // Pre-fill invite code synchronously from ?invite= query parameter
     const queryInvite = new URLSearchParams(location.search).get('invite')
     if (queryInvite) {
@@ -273,6 +274,8 @@
         const challenge = await authClient.postAuthJson('/api/v1/auth/register/start', {
           registration_request: registrationRequest,
           username_token: usernameToken,
+          client_id: getClientId(),
+          platform: getClientPlatform(),
           ...(altchaPayload ? { altcha: altchaPayload } : {})
         })
         const { registrationRecord, exportKey } = opaque.client.finishRegistration({

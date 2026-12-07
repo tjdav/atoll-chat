@@ -68,10 +68,18 @@ export async function waitForAppShell(page) {
 
 export async function loginUser(page, username, password) {
   await page.goto('/')
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
     localStorage.removeItem('atoll_session_token')
     localStorage.removeItem('atoll_device_id')
     sessionStorage.clear()
+    // The session now lives in encrypted IndexedDB, so a real logout has to
+    // remove that store as well.
+    await new Promise((resolve) => {
+      const request = indexedDB.deleteDatabase('atoll-secure')
+      request.onsuccess = () => resolve()
+      request.onerror = () => resolve()
+      request.onblocked = () => resolve()
+    })
   })
   await page.goto('/')
   await waitForHydrated(page)
@@ -109,8 +117,40 @@ export async function ensureOwnerSession(page) {
   await waitForAppShell(page)
 }
 
+/**
+ * Reads the session token from secure storage (encrypted IndexedDB).
+ * The token is intentionally never written to Web Storage.
+ */
+export async function readSessionToken(page) {
+  return page.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('atoll-secure')
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    const read = (store, key) => new Promise((resolve, reject) => {
+      const transaction = db.transaction(store, 'readonly')
+      const request = transaction.objectStore(store).get(key)
+      request.onsuccess = () => resolve(request.result ?? null)
+      request.onerror = () => reject(request.error)
+    })
+    const [record, deviceKey] = await Promise.all([
+      read('secrets', 'session_token'),
+      read('keys', 'device-key')
+    ])
+    if (!record || !deviceKey) return null
+    const fromBase64 = (value) => Uint8Array.from(atob(value), (char) => char.charCodeAt(0))
+    const plaintext = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: fromBase64(record.iv) },
+      deviceKey,
+      fromBase64(record.ct)
+    )
+    return new TextDecoder().decode(plaintext)
+  })
+}
+
 export async function pageAuth(page, extra = {}) {
-  const token = await page.evaluate(() => localStorage.getItem('atoll_session_token'))
+  const token = await readSessionToken(page)
   return token ? { ...extra, authorization: `Bearer ${token}` } : extra
 }
 

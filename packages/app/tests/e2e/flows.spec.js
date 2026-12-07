@@ -4,8 +4,31 @@ import { attachStrictApiGuard, ensureOwnerSession, pageAuth } from './helpers.js
 
 test('registration / login completes real OPAQUE against Rust + SQLite and enters the app', async ({ page }) => {
   await ensureOwnerSession(page)
-  const token = await page.evaluate(() => localStorage.getItem('atoll_session_token'))
-  expect(token).toBeTruthy()
+
+  // The session token must never be exposed in Web Storage.
+  const webStorage = await page.evaluate(() => ({
+    local: localStorage.getItem('atoll_session_token'),
+    session: sessionStorage.getItem('atoll_sec:session_token')
+  }))
+  expect(webStorage.local).toBeNull()
+  expect(webStorage.session).toBeNull()
+
+  // It lives as an encrypted record in secure storage instead.
+  const stored = await page.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('atoll-secure')
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction('secrets', 'readonly')
+      const request = tx.objectStore('secrets').get('session_token')
+      request.onsuccess = () => resolve(request.result ?? null)
+      request.onerror = () => reject(request.error)
+    })
+  })
+  expect(stored?.ct).toBeTruthy()
+  expect(stored?.iv).toBeTruthy()
 })
 
 test('human username OPRF registration, real recovery-code confirmation, and live account recovery', async ({ page }) => {
@@ -92,11 +115,17 @@ test('message send, sync and read-state work end to end against SQLite', async (
   ).json(), await pageAuth(page))
   expect(sync).toBeTruthy()
 
+  await expect.poll(async () => {
+    const messagesBody = await page.evaluate(async ({ roomId, headers }) => (
+      await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages`, { headers })
+    ).json(), { roomId, headers: await pageAuth(page) })
+    const serverMessages = Array.isArray(messagesBody) ? messagesBody : (messagesBody.messages ?? [])
+    return serverMessages.length
+  }, { timeout: 10_000 }).toBeGreaterThanOrEqual(1)
   const messagesBody = await page.evaluate(async ({ roomId, headers }) => (
     await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages`, { headers })
   ).json(), { roomId, headers: await pageAuth(page) })
   const serverMessages = Array.isArray(messagesBody) ? messagesBody : (messagesBody.messages ?? [])
-  expect(serverMessages.length).toBeGreaterThanOrEqual(1)
   const lastMessageId = serverMessages[serverMessages.length - 1].message_id ?? serverMessages[serverMessages.length - 1].id
 
   const readState = await page.evaluate(async ({ roomId, messageId, headers }) => {

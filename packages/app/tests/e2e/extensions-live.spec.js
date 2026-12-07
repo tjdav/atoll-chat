@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { attachStrictApiGuard, BASE_URL, ensureOwnerSession, loginUser, pageAuth, registerUser } from './helpers.js'
+import { attachStrictApiGuard, BASE_URL, ensureOwnerSession, loginUser, pageAuth, readSessionToken, registerUser } from './helpers.js'
 import { createMlsEngine } from '../../src/lib/crypto/mls-engine.js'
 import {
   ensureKeyPackages,
@@ -56,11 +56,14 @@ test('core.chat creates a room, persists a message to SQLite, and indexes shared
   await expect(page.locator('.chat-msg', { hasText: 'https://atoll.chat/e2e-live' })).toBeVisible()
 
   // Verify message persisted to SQLite via GET /api/v1/rooms/{id}/messages
-  const remoteMessages = await page.evaluate(async ({ roomId, headers }) => {
-    const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages`, { headers })
-    return res.json()
-  }, { roomId, headers: await pageAuth(page) })
-  expect((remoteMessages.messages ?? []).length).toBeGreaterThanOrEqual(1)
+  // (the bubble renders optimistically, so poll until the POST lands)
+  await expect.poll(async () => {
+    const remoteMessages = await page.evaluate(async ({ roomId, headers }) => {
+      const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages`, { headers })
+      return res.json()
+    }, { roomId, headers: await pageAuth(page) })
+    return (remoteMessages.messages ?? []).length
+  }, { timeout: 10_000 }).toBeGreaterThanOrEqual(1)
 
   // Verify core.links auto-indexed the shared URL
   await page.locator('[data-rail-id="core.links"]').click()
@@ -204,7 +207,7 @@ test('core.join deep-link redeems a real SQLite room invite via POST /api/v1/roo
 
 test('2-client RFC 9420 MLS KeyPackage, Welcome, Commit, and encrypted message round-trip against SQLite', async ({ page, browser }) => {
   await ensureOwnerSession(page)
-  const aliceToken = await page.evaluate(() => localStorage.getItem('atoll_session_token'))
+  const aliceToken = await readSessionToken(page)
   const aliceHeaders = { authorization: `Bearer ${aliceToken}`, 'content-type': 'application/json' }
 
   const aliceMe = await (await fetch(`${BASE_URL}/api/v1/users/me`, { headers: aliceHeaders })).json()
@@ -224,7 +227,7 @@ test('2-client RFC 9420 MLS KeyPackage, Welcome, Commit, and encrypted message r
   const bobUsername = `e2e-bob-${Date.now()}`
   await registerUser(bobPage, bobUsername, 'correct horse battery staple', regInvite.code)
   await loginUser(bobPage, bobUsername, 'correct horse battery staple')
-  const bobToken = await bobPage.evaluate(() => localStorage.getItem('atoll_session_token'))
+  const bobToken = await readSessionToken(bobPage)
   expect(bobToken).toBeTruthy()
   const bobHeaders = { authorization: `Bearer ${bobToken}`, 'content-type': 'application/json' }
   const bobMe = await (await fetch(`${BASE_URL}/api/v1/users/me`, { headers: bobHeaders })).json()
