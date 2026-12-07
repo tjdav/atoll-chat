@@ -18,6 +18,13 @@ export default definePlugin({
         downloadRange,
         bytesToBase64Url
       } = await import('../lib/c2sp.js')
+      const {
+        generateRmk,
+        encryptJson,
+        decryptJson,
+        encryptRoomMetadata,
+        decryptRoomMetadata
+      } = await import('../lib/crypto/rmk.js')
       const messageListeners = new Set()
       const localListeners = new Set()
       const roomListeners = new Set()
@@ -80,6 +87,51 @@ export default definePlugin({
         createdAt: row.created_at,
         updatedAt: row.updated_at
       })
+
+      const decodeBase64Url = (value) => {
+        let b64 = String(value).replace(/-/g, '+').replace(/_/g, '/')
+        while (b64.length % 4) b64 += '='
+        return Uint8Array.from(atob(b64), (char) => char.charCodeAt(0))
+      }
+
+      const roomSecretsKey = async (instanceContext) => {
+        const exportKey = await instanceContext?.secureStorage?.get?.('derived:identity_private_key')
+        if (!exportKey) return null
+        const bytes = typeof exportKey === 'string' ? decodeBase64Url(exportKey) : new Uint8Array(exportKey)
+        return instanceContext?.auth?.roomSecretsKey?.(bytes) ?? null
+      }
+
+      /**
+       * Creates the room's RMK, stores it encrypted at rest and returns the
+       * encrypted metadata columns for the room row.
+       */
+      const ensureRoomSecrets = async (instanceContext, sqlite, room) => {
+        const rmk = generateRmk()
+        const key = await roomSecretsKey(instanceContext)
+        const metadata = await encryptRoomMetadata(rmk, {
+          name: room.name,
+          created_by: instanceContext?.auth?.session?.()?.user_id ?? null
+        })
+        const metadataBlob = new TextEncoder().encode(JSON.stringify(metadata))
+
+        if (key) {
+          const sealed = await encryptJson(key, bytesToBase64Url(rmk))
+          await sqlite.repos.roomSecrets.upsert({
+            room_id: room.id,
+            rmk_encrypted: new TextEncoder().encode(JSON.stringify(sealed)),
+            created_at: Date.now()
+          })
+        }
+        return { metadata_blob: metadataBlob, metadata_version: 1 }
+      }
+
+      const openRoomSecretsKey = async (instanceContext, secret) => {
+        const key = await roomSecretsKey(instanceContext)
+        if (!key || !secret?.rmk_encrypted) return null
+        const sealed = JSON.parse(new TextDecoder().decode(secret.rmk_encrypted))
+        const encoded = await decryptJson(key, sealed)
+        return typeof encoded === 'string' ? decodeBase64Url(encoded) : new Uint8Array(encoded)
+      }
 
       const toRoomRow = (room) => ({
         room_id: room.id,
@@ -315,12 +367,25 @@ export default definePlugin({
 
           const sqlite = await getSqlite(instanceContext)
           if (sqlite) {
-            await sqlite.repos.rooms.upsert(toRoomRow(room))
+            const metadata = await ensureRoomSecrets(instanceContext, sqlite, room)
+            await sqlite.repos.rooms.upsert({ ...toRoomRow(room), ...metadata })
           } else if (db && typeof db.put === 'function') {
             await db.put('rooms', room.id, room)
           }
           notifyRooms()
           return room
+        },
+
+        /** Decrypts a room's metadata (name, avatar, description) from its RMK. */
+        async roomMetadata(roomId) {
+          const sqlite = await getSqlite(instanceContext)
+          if (!sqlite) return null
+          const secret = await sqlite.repos.roomSecrets.get(roomId)
+          const row = await sqlite.repos.rooms.get(roomId)
+          if (!secret || !row?.metadata_blob) return null
+          const rmk = await openRoomSecretsKey(instanceContext, secret)
+          if (!rmk) return null
+          return decryptRoomMetadata(rmk, JSON.parse(new TextDecoder().decode(row.metadata_blob)))
         },
 
         onRoomsChange(callback, signal) {
