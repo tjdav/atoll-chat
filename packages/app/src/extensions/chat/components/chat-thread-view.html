@@ -58,7 +58,7 @@
     hideClearLocal: ({ state }) => !state.hasLocal
   }
 
-  export function client({ state, refs, chat, router, storeActions, signal }) {
+  export function client({ state, refs, chat, router, storeActions, blocked, signal }) {
     const messagesEl = refs('messagesEl')
     const clearLocalBtn = refs('clearLocalBtn')
     const settingsBtn = refs('settingsBtn')
@@ -85,6 +85,9 @@
       const room = rooms.find((r) => r.id === roomId)
       state.titleText = room?.name ?? (roomId === 'default' ? 'General' : roomId)
 
+      await blocked?.ready?.()
+      const isBlocked = (message) => Boolean(blocked?.isBlocked?.(message?.sender))
+
       const [messages, localMessages] = await Promise.all([
         chat.listMessages(roomId),
         chat.listLocal(roomId)
@@ -92,7 +95,9 @@
       state.hasLocal = localMessages.length > 0
 
       const timeline = [
-        ...messages.map((m) => ({ kind: 'message', ts: m.createdAt ?? 0, data: m })),
+        ...messages
+          .filter((m) => !isBlocked(m))
+          .map((m) => ({ kind: 'message', ts: m.createdAt ?? 0, data: m })),
         ...localMessages.map((m) => ({ kind: 'local', ts: m.createdAt ?? 0, data: m }))
       ].sort((a, b) => a.ts - b.ts)
 
