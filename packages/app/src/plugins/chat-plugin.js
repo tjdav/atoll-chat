@@ -86,6 +86,53 @@ export default definePlugin({
         updated_at: room.updatedAt ?? room.createdAt ?? Date.now()
       })
 
+      const textBytes = (value) => new TextEncoder().encode(value ?? '')
+
+      const toMessageRow = (msg) => ({
+        message_id: msg.id,
+        room_id: msg.roomId,
+        sender_id: msg.senderId ?? msg.sender ?? 'member',
+        sender_type: 'user',
+        epoch: msg.epoch ?? 0,
+        seq: msg.seq ?? 0,
+        content_type: 'text',
+        ciphertext: textBytes(msg.plaintext),
+        plaintext: msg.plaintext ?? null,
+        reply_to: msg.replyTo ?? null,
+        edit_of: msg.editOf ?? null,
+        edit_sequence: msg.editSequence ?? 0,
+        send_state: msg.sendState ?? 'sent',
+        created_at: msg.createdAt ?? Date.now(),
+        edited_at: msg.editedAt ?? null,
+        deleted_at: msg.deleted ? Date.now() : null,
+        expires_at: msg.expiresAt ?? null
+      })
+
+      const toAttachmentRow = (meta) => ({
+        attachment_id: meta.id,
+        message_id: meta.messageId ?? '',
+        room_id: meta.roomId ?? '',
+        file_id: meta.serverAttachmentId ?? meta.id,
+        thumbnail_file_id: meta.thumbnailFileId ?? null,
+        file_size: meta.size ?? 0,
+        padded_size: meta.paddedSize ?? meta.size ?? 0,
+        content_type: meta.mimeType ?? 'application/octet-stream',
+        file_name: meta.name ?? null,
+        encryption_key: meta.inputKey ? textBytes(meta.inputKey) : null,
+        encryption_salt: null,
+        downloaded_at: meta.downloadedAt ?? null
+      })
+
+      /** Explicitly mirrors one message into SQLite; never throws. */
+      const mirrorMessage = async (instanceContext, msg) => {
+        const sqlite = await getSqlite(instanceContext)
+        if (!sqlite) return null
+        try {
+          await sqlite.repos.messages.upsert(toMessageRow(msg))
+        } catch {}
+        return sqlite
+      }
+
       const notifyLocal = (roomId) => {
         for (const cb of localListeners) cb(roomId)
       }
@@ -205,6 +252,7 @@ export default definePlugin({
           if (db && typeof db.put === 'function') {
             await db.put('messages', msg.id, msg)
           }
+          await mirrorMessage(instanceContext, msg)
 
           for (const cb of messageListeners) cb(msg)
 
@@ -249,6 +297,7 @@ export default definePlugin({
                 if (db && typeof db.put === 'function') {
                   await db.put('messages', msg.id, msg)
                 }
+                await mirrorMessage(instanceContext, msg)
               }
             } catch {
               instanceContext?.outbox?.enqueue?.({ id: msg.id, roomId, plaintext })
@@ -265,6 +314,7 @@ export default definePlugin({
           if (!existing) return null
           const updated = { ...existing, plaintext: nextPlaintext, edited: true, editedAt: Date.now() }
           await db.put('messages', messageId, updated)
+          await mirrorMessage(instanceContext, updated)
           for (const cb of messageListeners) cb(updated)
 
           const token = getToken()
@@ -302,6 +352,7 @@ export default definePlugin({
           }
           const updated = { ...existing, reactions }
           await db.put('messages', messageId, updated)
+          await mirrorMessage(instanceContext, updated)
           for (const cb of messageListeners) cb(updated)
 
           const token = getToken()
@@ -369,6 +420,7 @@ export default definePlugin({
               createdAt: payload.created_at ? Date.parse(payload.created_at) : Date.now()
             }
             await db.put('messages', msg.id, msg)
+            await mirrorMessage(instanceContext, msg)
             for (const cb of messageListeners) cb(msg)
           }, signal))
 
@@ -383,6 +435,7 @@ export default definePlugin({
             const plaintext = payload.plaintext ?? await decodePayloadText(roomId, payload.ciphertext)
             const updated = { ...existing, plaintext, edited: true, editedAt: Date.now() }
             await db.put('messages', msgId, updated)
+            await mirrorMessage(instanceContext, updated)
             for (const cb of messageListeners) cb(updated)
           }, signal))
 
@@ -392,6 +445,8 @@ export default definePlugin({
             const db = getDb(instanceContext)
             if (!db || typeof db.delete !== 'function') return
             await db.delete('messages', msgId)
+            const sqlite = await getSqlite(instanceContext)
+            await sqlite?.repos.messages.remove(msgId).catch(() => {})
             for (const cb of messageListeners) cb({ id: msgId, deleted: true })
           }, signal))
 
@@ -409,6 +464,7 @@ export default definePlugin({
             else reactions.push({ emoji, count: 1, byMe: false })
             const updated = { ...existing, reactions }
             await db.put('messages', msgId, updated)
+            await mirrorMessage(instanceContext, updated)
             for (const cb of messageListeners) cb(updated)
           }, signal))
 
@@ -557,6 +613,12 @@ export default definePlugin({
 
           if (db?.blobs?.put) await db.blobs.put(id, bytes)
           if (db && typeof db.put === 'function') await db.put('attachments', id, meta)
+
+          const sqlite = await getSqlite(instanceContext)
+          try {
+            await sqlite?.repos.attachments.upsert(toAttachmentRow(meta))
+          } catch {}
+
           return meta
         },
 

@@ -17,6 +17,24 @@ export default definePlugin({
         for (const cb of listeners) cb(status)
       }
 
+      const toBytes = (value) => {
+        if (value instanceof Uint8Array) return value
+        if (typeof value !== 'string' || !value) return new Uint8Array()
+        try {
+          let b64 = value.replace(/-/g, '+').replace(/_/g, '/')
+          while (b64.length % 4) b64 += '='
+          return Uint8Array.from(atob(b64), (char) => char.charCodeAt(0))
+        } catch {
+          return new Uint8Array()
+        }
+      }
+
+      const toMillis = (value) => {
+        if (typeof value === 'number') return value
+        const parsed = Date.parse(value ?? '')
+        return Number.isFinite(parsed) ? parsed : Date.now()
+      }
+
       return (instanceContext) => ({
         status: () => status,
         cursor: () => currentCursor,
@@ -68,6 +86,22 @@ export default definePlugin({
                   updated_at: room.updated_at ?? room.updatedAt ?? Date.now(),
                   left_at: room.left_at ?? null,
                   requires_rejoin: room.requires_rejoin ? 1 : 0
+                })
+              }
+              for (const msg of delta.messages ?? []) {
+                const msgId = msg?.id ?? msg?.message_id
+                if (!msgId) continue
+                await sqlite.repos.messages.upsert({
+                  message_id: msgId,
+                  room_id: msg.room_id ?? '',
+                  sender_id: msg.sender_id ?? 'member',
+                  sender_type: msg.sender_type ?? 'user',
+                  epoch: msg.epoch ?? 0,
+                  seq: msg.seq ?? 0,
+                  content_type: msg.content_type ?? 'application',
+                  ciphertext: toBytes(msg.ciphertext),
+                  plaintext: msg.plaintext ?? null,
+                  created_at: toMillis(msg.created_at)
                 })
               }
             }
