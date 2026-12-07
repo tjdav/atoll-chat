@@ -16,9 +16,9 @@
     </label>
 
     <div class="precall-toggles" role="group" aria-label="Call media controls">
-      <button type="button" class="precall-toggle" ref="micBtn" data-active="{{ micOn }}" data-action="precall-mic" aria-label="Toggle microphone" aria-pressed="{{ micOn }}">🎤</button>
-      <button type="button" class="precall-toggle" ref="cameraBtn" data-active="{{ cameraOn }}" data-action="precall-camera" aria-label="Toggle camera" aria-pressed="{{ cameraOn }}">📷</button>
-      <button type="button" class="precall-toggle" ref="speakerBtn" data-active="{{ speakerOn }}" data-action="precall-speaker" aria-label="Toggle speaker" aria-pressed="{{ speakerOn }}">🔊</button>
+      <button type="button" class="precall-toggle" ref="micBtn" data-active="{{ micOn }}" data-action="precall-mic" aria-label="Toggle microphone" aria-pressed="{{ micOn }}"><ui-icon name="{{ micIcon }}" color="{{ micColor }}" size="sm" aria-hidden="true"></ui-icon></button>
+      <button type="button" class="precall-toggle" ref="cameraBtn" data-active="{{ cameraOn }}" data-action="precall-camera" aria-label="Toggle camera" aria-pressed="{{ cameraOn }}"><ui-icon name="{{ cameraIcon }}" color="{{ cameraColor }}" size="sm" aria-hidden="true"></ui-icon></button>
+      <button type="button" class="precall-toggle" ref="speakerBtn" data-active="{{ speakerOn }}" data-action="precall-speaker" aria-label="Toggle speaker" aria-pressed="{{ speakerOn }}"><ui-icon name="{{ speakerIcon }}" color="{{ speakerColor }}" size="sm" aria-hidden="true"></ui-icon></button>
     </div>
 
     <div class="precall-actions">
@@ -70,7 +70,13 @@
     hideSelfView: ({ state }) => !state.cameraOn,
     hidePreviewVideo: ({ state }) => !state.hasPreviewStream,
     hidePreviewPlaceholder: ({ state }) => state.hasPreviewStream,
-    previewLabel: ({ state }) => state.previewStatus
+    previewLabel: ({ state }) => state.previewStatus,
+    micIcon: ({ state }) => (state.micOn ? 'microphone' : 'muted'),
+    micColor: ({ state }) => (state.micOn ? 'currentColor' : 'var(--color-danger)'),
+    cameraIcon: ({ state }) => (state.cameraOn ? 'chat-round-video' : 'videocamera-off'),
+    cameraColor: ({ state }) => (state.cameraOn ? 'currentColor' : 'var(--color-danger)'),
+    speakerIcon: ({ state }) => (state.speakerOn ? 'volume-loud' : 'volume-cross'),
+    speakerColor: ({ state }) => (state.speakerOn ? 'currentColor' : 'var(--color-danger)')
   }
 
   export async function client({ refs, state, call, chat, extensions, router, signal }) {

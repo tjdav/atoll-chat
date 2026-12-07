@@ -1,8 +1,8 @@
 <template id="chat-composer">
   <section class="composer-wrap">
     <slot name="above"></slot>
-    <div class="composer-strip" hidden="{{ hideReply }}">Replying to Alice <span>Hi Alice</span><button aria-label="Cancel reply">✕</button></div>
-    <div class="composer-strip" hidden="{{ hideEditing }}">Editing message <span>Hi Bob!</span><button aria-label="Cancel editing">✕</button></div>
+    <div class="composer-strip" hidden="{{ hideReply }}">Replying to Alice <span>Hi Alice</span><button aria-label="Cancel reply"><ui-icon name="close-circle" size="sm" aria-hidden="true"></ui-icon></button></div>
+    <div class="composer-strip" hidden="{{ hideEditing }}">Editing message <span>Hi Bob!</span><button aria-label="Cancel editing"><ui-icon name="close-circle" size="sm" aria-hidden="true"></ui-icon></button></div>
 
     <div class="composer-attachments" hidden="{{ hideAttachments }}">
       <div class="composer-attachments__strip">
@@ -20,14 +20,14 @@
     </div>
 
     <form class="composer">
-      <button type="button" class="composer__action" aria-label="Attach file" data-testid="attach">＋</button>
+      <button type="button" class="composer__action" aria-label="Attach file" data-testid="attach"><ui-icon name="paperclip" size="sm" aria-hidden="true"></ui-icon></button>
       <slot name="attach-menu"></slot>
       <slot name="leading"></slot>
-      <button type="button" class="composer__action" aria-label="Emoji and stickers" data-testid="emoji">😊</button>
-      <button type="button" class="composer__action" aria-label="Read aloud" data-testid="tts">🔊</button>
+      <button type="button" class="composer__action" aria-label="Emoji and stickers" data-testid="emoji"><ui-icon name="smile-circle" size="sm" aria-hidden="true"></ui-icon></button>
+      <button type="button" class="composer__action" aria-label="Read aloud" data-testid="tts"><ui-icon name="volume-loud" size="sm" aria-hidden="true"></ui-icon></button>
       <input class="composer__input" data-testid="message" placeholder="Message..." value="{{ inputValue }}">
       <slot name="trailing"></slot>
-      <button type="submit" class="composer__send" aria-label="{{ sendAriaLabel }}" data-testid="send">{{ sendIcon }}</button>
+      <button type="submit" class="composer__send" aria-label="{{ sendAriaLabel }}" data-testid="send"><ui-icon name="{{ sendIcon }}" size="sm" aria-hidden="true"></ui-icon></button>
     </form>
   </section>
 </template>
@@ -61,7 +61,7 @@
       hideEditing: ({ state }) => state.variant !== 'editing',
       hideAttachments: ({ state }) => state.variant !== 'attachment-preview',
       hideSlash: ({ state }) => state.variant !== 'slash-open',
-      sendIcon: ({ state }) => state.variant === 'sending' ? '◌' : state.variant === 'empty' ? '🎤' : '➤',
+      sendIcon: ({ state }) => state.variant === 'sending' ? 'send-square' : state.variant === 'empty' ? 'microphone' : 'send-square',
       sendAriaLabel: ({ state }) => state.variant === 'empty' ? 'Record voice message' : 'Send message',
       inputValue: ({ state }) => state.variant === 'has-text' || state.variant === 'reply-preview' ? 'Sounds good, thanks!' : ''
     },

@@ -15,7 +15,7 @@
         <div class="history-group__items" ref="earlierList"></div>
       </div>
     </div>
-    <util-empty-state slot="empty" icon="☎" heading="No calls yet" body="Calls you make or receive will appear here."></util-empty-state>
+    <util-empty-state slot="empty" icon="phone" heading="No calls yet" body="Calls you make or receive will appear here."></util-empty-state>
   </ui-panel>
 </template>
 
@@ -100,7 +100,11 @@
       const redialBtn = row.querySelector('.history-redial')
       timeEl.textContent = item.timeLabel
       redialBtn.setAttribute('aria-label', `Call ${item.displayName}`)
-      redialBtn.textContent = item.mode === 'video' ? '📹' : '📞'
+      const redialIcon = document.createElement('ui-icon')
+      redialIcon.setAttribute('name', item.mode === 'video' ? 'chat-round-video' : 'phone')
+      redialIcon.setAttribute('size', 'sm')
+      redialIcon.setAttribute('aria-hidden', 'true')
+      redialBtn.replaceChildren(redialIcon)
     }
 
     const createRow = (item) => {

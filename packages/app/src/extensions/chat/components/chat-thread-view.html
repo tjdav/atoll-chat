@@ -5,7 +5,7 @@
       <div class="chat-thread__actions">
         <slot-host name="chat.headerActions"></slot-host>
         <button type="button" class="chat-thread__btn" ref="clearLocalBtn" hidden="{{ hideClearLocal }}" data-action="clear-local">Clear local</button>
-        <button type="button" class="chat-thread__btn" ref="settingsBtn" data-action="room-settings" aria-label="Room settings">⚙</button>
+        <button type="button" class="chat-thread__btn" ref="settingsBtn" data-action="room-settings" aria-label="Room settings"><ui-icon name="settings" size="sm" aria-hidden="true"></ui-icon></button>
       </div>
     </header>
     <slot-host name="chat.roomBanner"></slot-host>
@@ -147,9 +147,15 @@
             const info = document.createElement('div')
             info.className = 'chat-msg__attachment-info'
 
+            const attIcon = document.createElement('ui-icon')
+            attIcon.setAttribute('name', 'paperclip')
+            attIcon.setAttribute('size', 'xs')
+            attIcon.setAttribute('aria-hidden', 'true')
+            info.appendChild(attIcon)
+
             const nameSpan = document.createElement('span')
             nameSpan.className = 'chat-msg__attachment-name'
-            nameSpan.textContent = `📎 ${msg.attachment.name}`
+            nameSpan.textContent = msg.attachment.name
             info.appendChild(nameSpan)
 
             if (msg.attachment.encrypted) {
@@ -287,7 +293,11 @@
           dismissBtn.className = 'chat-local-msg__dismiss'
           dismissBtn.dataset.dismissLocal = loc.id
           dismissBtn.setAttribute('aria-label', 'Dismiss local message')
-          dismissBtn.textContent = '✕'
+          const dismissIcon = document.createElement('ui-icon')
+          dismissIcon.setAttribute('name', 'close-circle')
+          dismissIcon.setAttribute('size', 'sm')
+          dismissIcon.setAttribute('aria-hidden', 'true')
+          dismissBtn.appendChild(dismissIcon)
           dismissBtn.addEventListener('click', () => {
             chat.dismissLocal(loc.id, roomId)
           }, { signal: renderAbort.signal })

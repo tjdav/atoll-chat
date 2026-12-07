@@ -1,0 +1,65 @@
+<template id="ui-icon">
+  <svg
+    ref="svg"
+    class="ui-icon"
+    viewBox="0 0 24 24"
+    aria-label="{{ label }}"
+    aria-hidden="{{ hideLabel }}"
+    style="width: {{ iconSize }}; height: {{ iconSize }}; color: {{ color }};"
+  ></svg>
+</template>
+
+<style>
+  :host {
+    display: inline-block;
+    vertical-align: middle;
+  }
+  .ui-icon {
+    width: 20px;
+    height: 20px;
+    display: inline-block;
+  }
+</style>
+
+<script type="module">
+  export const attributes = {
+    name: { type: String, default: '' },
+    size: { type: String, default: 'md' },
+    color: { type: String, default: 'currentColor' },
+    variant: { type: String, default: 'outline' },
+    label: { type: String, default: '' }
+  }
+
+  export const getters = {
+    iconSize: ({ state }) => {
+      const sizes = { xs: '12px', sm: '16px', md: '20px', lg: '24px', xl: '32px' }
+      return sizes[state.size] ?? state.size
+    },
+    hideLabel: ({ state }) => !state.label
+  }
+
+  export async function client({ state, refs, icons, signal }) {
+    if (!icons) return
+
+    const svgEl = refs('svg')
+    const render = async () => {
+      if (!state.name) {
+        svgEl.innerHTML = ''
+        return
+      }
+      const svg = await icons.get(state.name, state.variant)
+      if (!signal.aborted) svgEl.innerHTML = svg
+    }
+
+    await render()
+
+    const host = svgEl.parentElement
+    if (host) {
+      const obs = new MutationObserver(() => {
+        void render()
+      })
+      obs.observe(host, { attributes: true, attributeFilter: ['name', 'variant'] })
+      signal.addEventListener('abort', () => obs.disconnect(), { once: true })
+    }
+  }
+</script>

@@ -6,7 +6,7 @@
     </label>
     <ui-search-bar slot="toolbar" ref="searchBar" placeholder="Filter documents…" label="Filter documents"></ui-search-bar>
     <nav class="docs-list-view__items" ref="listEl" aria-label="Documents list"></nav>
-    <util-empty-state slot="empty" icon="📄" heading="No documents yet" body="{{ emptyMessage }}"></util-empty-state>
+    <util-empty-state slot="empty" icon="document-text" heading="No documents yet" body="{{ emptyMessage }}"></util-empty-state>
   </ui-panel>
 </template>
 
@@ -36,7 +36,7 @@
     const patchRow = (btn, item) => {
       const row = btn.firstElementChild
       btn.dataset.docId = item.id
-      row.setAttribute('avatar', '📄')
+      row.setAttribute('icon', 'document-text')
       row.setAttribute('label', item.name)
       row.setAttribute('subtitle', item.meta)
       row.setAttribute('active', String(item.isActive))

@@ -3,9 +3,9 @@
     <span class="pip-window__media" ref="mediaEl"></span>
     <span class="pip-window__label">{{ pipSummary }}</span>
     <span class="pip-window__actions">
-      <button type="button" ref="muteBtn" data-action="pip-mute" aria-label="Mute">🎤</button>
-      <button type="button" ref="returnBtn" data-action="pip-expand" aria-label="Expand call">⤢</button>
-      <button type="button" class="pip-window__end" ref="endBtn" data-action="pip-end" aria-label="End call">✕</button>
+      <button type="button" ref="muteBtn" data-action="pip-mute" aria-label="Mute"><ui-icon name="{{ muteIcon }}" color="{{ muteColor }}" size="xs" aria-hidden="true"></ui-icon></button>
+      <button type="button" ref="returnBtn" data-action="pip-expand" aria-label="Expand call"><ui-icon name="maximize" size="xs" aria-hidden="true"></ui-icon></button>
+      <button type="button" class="pip-window__end" ref="endBtn" data-action="pip-end" aria-label="End call"><ui-icon name="close-circle" size="xs" aria-hidden="true"></ui-icon></button>
     </span>
   </div>
 </template>
@@ -47,17 +47,19 @@
 
 <script type="module">
   export function server() {
-    return { summaryText: 'Active call · 00:00' }
+    return { summaryText: 'Active call · 00:00', isMuted: false }
   }
 
   export const getters = {
-    pipSummary: ({ state }) => state.summaryText
+    pipSummary: ({ state }) => state.summaryText,
+    muteIcon: ({ state }) => (state.isMuted ? 'muted' : 'microphone'),
+    muteColor: ({ state }) => (state.isMuted ? 'var(--color-danger)' : 'currentColor')
   }
 
   export function client({ state, refs, call, router, signal }) {
-    const muteBtn = refs('muteBtn')
     const returnBtn = refs('returnBtn')
     const endBtn = refs('endBtn')
+    const muteBtn = refs('muteBtn')
     const mediaEl = refs('mediaEl')
 
     const formatClock = (startedAt) => {
@@ -73,7 +75,7 @@
       }
       const label = active.roomName || active.roomId || 'Call'
       state.summaryText = `${label} · ${formatClock(active.startedAt)}`
-      muteBtn.textContent = active.muted ? '🔇' : '🎤'
+      state.isMuted = Boolean(active.muted)
 
       mediaEl.replaceChildren()
       const remotes = call.remoteStreams()

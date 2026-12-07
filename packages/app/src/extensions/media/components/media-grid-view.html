@@ -6,7 +6,7 @@
     </label>
     <p class="media-grid-view__meta" slot="toolbar">{{ countLabel }}</p>
     <div class="media-grid-view__grid" ref="gridEl"></div>
-    <util-empty-state slot="empty" icon="🖼️" heading="No shared media yet" body="Use &quot;+ Add&quot; to store encrypted media locally."></util-empty-state>
+    <util-empty-state slot="empty" icon="gallery" heading="No shared media yet" body="Use &quot;+ Add&quot; to store encrypted media locally."></util-empty-state>
   </ui-panel>
 </template>
 
@@ -40,7 +40,7 @@
       const [badgeEl, nameEl, sizeEl] = btn.children
       btn.dataset.mediaId = item.id
       btn.dataset.active = String(item.isActive)
-      badgeEl.textContent = item.badge
+      badgeEl.setAttribute('name', item.badge)
       nameEl.textContent = item.name
       sizeEl.textContent = item.sizeLabel
     }
@@ -49,7 +49,9 @@
       const btn = document.createElement('button')
       btn.type = 'button'
       btn.className = 'media-tile'
-      const badgeEl = document.createElement('span')
+      const badgeEl = document.createElement('ui-icon')
+      badgeEl.setAttribute('size', 'md')
+      badgeEl.setAttribute('aria-hidden', 'true')
       const nameEl = document.createElement('span')
       nameEl.className = 'media-tile__name'
       const sizeEl = document.createElement('small')
@@ -89,7 +91,7 @@
         const mime = item.mimeType || ''
         return {
           id: item.id,
-          badge: mime.startsWith('video/') ? '🎬' : mime.startsWith('audio/') ? '🎵' : '🖼️',
+          badge: mime.startsWith('video/') ? 'clapperboard-play' : mime.startsWith('audio/') ? 'music-note' : 'gallery',
           name: item.name || item.id,
           sizeLabel: formatBytes(item.size),
           isActive: route.id === item.id

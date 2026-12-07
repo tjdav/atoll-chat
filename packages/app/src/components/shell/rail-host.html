@@ -75,7 +75,6 @@
   }
   .rail-host[data-mode="bottom"] .rail__item { flex: 1; border-left: 0; padding: var(--space-1) 0; }
   .rail__item--active { border-left-color: var(--color-accent-500); color: var(--color-accent-700); font-weight: 600; }
-  .rail__icon { font-size: 18px; line-height: 1; }
   .rail__badge {
     position: absolute;
     top: 4px;
@@ -143,16 +142,6 @@
   }
 
   export function client({ state, refs, extensions, router, auth, storeActions, signal }) {
-    const ICONS = {
-      'chat-round-line': '◉',
-      gallery: '▦',
-      'document-text': '▤',
-      link: '⛓',
-      phone: '☎',
-      settings: '⚙',
-      'shield-keyhole': '⛨'
-    }
-
     const listEl = refs('railList')
     const avatarBtn = refs('avatarBtn')
     const moreSheet = refs('moreSheet')
@@ -174,14 +163,14 @@
       btn.setAttribute('aria-label', label)
       if (ext.id === activeId) btn.setAttribute('aria-current', 'page')
 
-      const iconSpan = document.createElement('span')
-      iconSpan.className = 'rail__icon'
-      iconSpan.setAttribute('aria-hidden', 'true')
-      iconSpan.textContent = ICONS[ext.rail?.icon?.name] ?? label.slice(0, 1).toUpperCase()
+      const iconEl = document.createElement('ui-icon')
+      iconEl.setAttribute('aria-hidden', 'true')
+      iconEl.setAttribute('name', ext.rail?.icon?.name ?? '')
+      iconEl.setAttribute('size', 'sm')
 
       const labelSpan = document.createElement('span')
       labelSpan.textContent = label
-      btn.append(iconSpan, labelSpan)
+      btn.append(iconEl, labelSpan)
 
       const badgeFn = typeof ext.rail?.badge === 'function'
         ? ext.rail.badge
@@ -258,10 +247,10 @@
         moreBtn.setAttribute('aria-label', 'More')
         moreBtn.setAttribute('aria-expanded', String(state.moreOpen))
 
-        const iconSpan = document.createElement('span')
-        iconSpan.className = 'rail__icon'
+        const iconSpan = document.createElement('ui-icon')
         iconSpan.setAttribute('aria-hidden', 'true')
-        iconSpan.textContent = '⋯'
+        iconSpan.setAttribute('name', 'menu-dots')
+        iconSpan.setAttribute('size', 'sm')
         const labelSpan = document.createElement('span')
         labelSpan.textContent = 'More'
         moreBtn.append(iconSpan, labelSpan)
@@ -281,9 +270,10 @@
           itemBtn.dataset.active = String(ext.id === activeId)
           itemBtn.setAttribute('role', 'menuitem')
 
-          const ic = document.createElement('span')
+          const ic = document.createElement('ui-icon')
           ic.setAttribute('aria-hidden', 'true')
-          ic.textContent = ICONS[ext.rail?.icon?.name] ?? label.slice(0, 1).toUpperCase()
+          ic.setAttribute('name', ext.rail?.icon?.name ?? '')
+          ic.setAttribute('size', 'sm')
           const tx = document.createElement('span')
           tx.textContent = label
           itemBtn.append(ic, tx)

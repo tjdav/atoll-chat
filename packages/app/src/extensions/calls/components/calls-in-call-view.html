@@ -2,7 +2,7 @@
   <section class="calls-stage">
     <util-empty-state
       data-call-state="idle"
-      icon="☎"
+      icon="phone"
       heading="No active call"
       body="Start a voice or video call from a chat room or the Calls panel."
       hidden="{{ hideIdle }}"
@@ -225,13 +225,22 @@
       const controls = document.createElement('div')
       controls.className = 'incall__controls'
 
+      const createCtrlIcon = (name, color = 'currentColor') => {
+        const icon = document.createElement('ui-icon')
+        icon.setAttribute('name', name)
+        icon.setAttribute('size', 'sm')
+        icon.setAttribute('color', color)
+        icon.setAttribute('aria-hidden', 'true')
+        return icon
+      }
+
       const muteBtn = document.createElement('button')
       muteBtn.type = 'button'
       muteBtn.className = 'incall__ctrl'
       muteBtn.dataset.action = 'toggle-mute'
       muteBtn.dataset.muted = String(active.muted)
       muteBtn.setAttribute('aria-label', active.muted ? 'Unmute microphone' : 'Mute microphone')
-      muteBtn.textContent = active.muted ? '🔇' : '🎤'
+      muteBtn.appendChild(createCtrlIcon(active.muted ? 'muted' : 'microphone', active.muted ? 'var(--color-danger)' : 'currentColor'))
       muteBtn.addEventListener('click', () => call.toggleMute(), { signal: renderAbort.signal })
 
       const speakerBtn = document.createElement('button')
@@ -240,7 +249,7 @@
       speakerBtn.dataset.action = 'toggle-speaker'
       speakerBtn.dataset.active = String(active.speakerOn !== false)
       speakerBtn.setAttribute('aria-label', 'Toggle speaker')
-      speakerBtn.textContent = active.speakerOn === false ? '🔈' : '🔊'
+      speakerBtn.appendChild(createCtrlIcon(active.speakerOn === false ? 'volume-cross' : 'volume-loud', active.speakerOn === false ? 'var(--color-danger)' : 'currentColor'))
       speakerBtn.addEventListener('click', () => call.toggleSpeaker(), { signal: renderAbort.signal })
 
       const videoBtn = document.createElement('button')
@@ -249,7 +258,7 @@
       videoBtn.dataset.action = 'toggle-video'
       videoBtn.dataset.active = String(active.videoEnabled)
       videoBtn.setAttribute('aria-label', active.videoEnabled ? 'Turn camera off' : 'Turn camera on')
-      videoBtn.textContent = '📷'
+      videoBtn.appendChild(createCtrlIcon(active.videoEnabled ? 'chat-round-video' : 'videocamera-off', active.videoEnabled ? 'currentColor' : 'var(--color-danger)'))
       videoBtn.addEventListener('click', () => call.toggleVideo(), { signal: renderAbort.signal })
 
       const minBtn = document.createElement('button')
@@ -257,7 +266,7 @@
       minBtn.className = 'incall__ctrl'
       minBtn.dataset.action = 'minimize-call'
       minBtn.setAttribute('aria-label', 'Minimize call')
-      minBtn.textContent = '▁'
+      minBtn.appendChild(createCtrlIcon('minimize'))
       minBtn.addEventListener('click', () => {
         call.setMinimized(true)
         router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: active.roomId })
@@ -268,7 +277,7 @@
       endBtn.className = 'incall__ctrl incall__end'
       endBtn.dataset.action = 'end-call'
       endBtn.setAttribute('aria-label', 'End call')
-      endBtn.textContent = '✕'
+      endBtn.appendChild(createCtrlIcon('close-circle'))
       endBtn.addEventListener('click', async () => {
         const endedRoom = active.roomId
         const endedId = active.callId

@@ -1,7 +1,7 @@
 <template id="extension-settings-section">
   <section class="ext-settings c-stack" data-testid="extension-settings-section">
     <div class="ext-settings__meta"><span class="c-badge">{{ extSubtitle }}</span></div>
-    <util-empty-state icon="⚙" heading="No configurable settings" body="This extension has no configurable settings." hidden="{{ hideEmpty }}"></util-empty-state>
+    <util-empty-state icon="settings" heading="No configurable settings" body="This extension has no configurable settings." hidden="{{ hideEmpty }}"></util-empty-state>
     <form class="c-stack" ref="form" hidden="{{ hideForm }}">
       <div class="c-stack" ref="fields"></div>
       <div class="c-actions ext-settings__actions">
