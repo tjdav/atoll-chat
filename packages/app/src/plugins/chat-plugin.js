@@ -184,6 +184,12 @@ export default definePlugin({
         const sqlite = await getSqlite(instanceContext)
         if (!sqlite) return null
         try {
+          if (msg.roomId) {
+            await sqlite.driver.run(
+              'INSERT INTO rooms (room_id, created_at, updated_at) VALUES (?, ?, ?) ON CONFLICT (room_id) DO NOTHING',
+              [msg.roomId, msg.createdAt ?? Date.now(), msg.createdAt ?? Date.now()]
+            )
+          }
           await sqlite.repos.messages.upsert(toMessageRow(msg))
         } catch {}
         return sqlite

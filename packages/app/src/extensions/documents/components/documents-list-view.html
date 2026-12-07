@@ -31,7 +31,7 @@
     const fileInput = refs('fileInput')
     const searchBar = refs('searchBar')
 
-    const getDb = () => storage.open(auth.session()?.user_id ?? '__anon__')
+    const getDb = async () => storage.openCuration(auth.session()?.user_id ?? '__anon__')
 
     const patchRow = (btn, item) => {
       const row = btn.firstElementChild
@@ -75,7 +75,7 @@
 
     const sync = async () => {
       const seq = ++renderSeq
-      const { documents } = await indexRoomAttachments(getDb())
+      const { documents } = await indexRoomAttachments(await getDb())
       if (seq !== renderSeq || signal.aborted) return
 
       state.hasQuery = query.length > 0
@@ -117,7 +117,7 @@
     fileInput.addEventListener('change', async () => {
       const file = fileInput.files?.[0]
       if (!file) return
-      const db = getDb()
+      const db = await getDb()
       const id = `doc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
       const bytes = new Uint8Array(await file.arrayBuffer())
       await db.blobs.put(id, bytes)

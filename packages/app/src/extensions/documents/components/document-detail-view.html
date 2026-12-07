@@ -35,14 +35,14 @@
     const { formatBytes } = await import('../../../lib/curation.js')
     const downloadBtn = refs('downloadBtn')
     const deleteBtn = refs('deleteBtn')
-    const getDb = () => storage.open(auth.session()?.user_id ?? '__anon__')
+    const getDb = async () => storage.openCuration(auth.session()?.user_id ?? '__anon__')
 
     let currentItem = null
     let renderSeq = 0
 
     downloadBtn.addEventListener('click', async () => {
       if (!currentItem) return
-      const bytes = await getDb().blobs.get(currentItem.id)
+      const bytes = await (await getDb()).blobs.get(currentItem.id)
       if (!bytes) return
       const url = URL.createObjectURL(new Blob([bytes], { type: currentItem.mimeType || 'application/octet-stream' }))
       const a = document.createElement('a')
@@ -54,7 +54,7 @@
 
     deleteBtn.addEventListener('click', async () => {
       if (!currentItem) return
-      const db = getDb()
+      const db = await getDb()
       await db.delete('attachments', currentItem.id)
       await db.blobs.delete(currentItem.id)
       currentItem = null
@@ -72,7 +72,7 @@
         return
       }
 
-      const item = await getDb().get('attachments', id)
+      const item = await (await getDb()).get('attachments', id)
       if (seq !== renderSeq) return
       if (!item) {
         currentItem = null
