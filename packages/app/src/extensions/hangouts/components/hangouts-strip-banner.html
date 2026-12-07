@@ -2,16 +2,16 @@
   <div class="session-banner" hidden="{{ hideBanner }}">
     <div class="session-strip-list" ref="stripListEl" hidden="{{ hidePassiveStrip }}"></div>
     <div class="c-session-bar c-session-bar--active" hidden="{{ hideActiveBar }}" data-session-state="{{ joinedStateAttr }}">
-      <span class="c-session-bar__icon">{{ joinedIcon }}</span>
+      <span class="c-session-bar__icon"><ui-icon name="{{ joinedIcon }}" size="sm" aria-hidden="true"></ui-icon></span>
       <strong class="c-session-bar__name">{{ joinedName }}</strong>
       <span class="c-session-bar__status" hidden="{{ hideDisconnected }}">Disconnected —</span>
       <button type="button" class="c-session-bar__rejoin" ref="rejoinBtn" hidden="{{ hideDisconnected }}" data-action="rejoin-session">Rejoin</button>
-      <button type="button" class="c-session-bar__ctrl" ref="micBtn" data-active="{{ micActiveAttr }}" data-action="session-toggle-mic" aria-label="Toggle microphone">{{ micIcon }}</button>
-      <button type="button" class="c-session-bar__ctrl" ref="cameraBtn" data-active="{{ cameraActiveAttr }}" data-action="session-toggle-camera" aria-label="Toggle camera">{{ cameraIcon }}</button>
-      <button type="button" class="c-session-bar__ctrl" ref="speakerBtn" data-active="{{ speakerActiveAttr }}" data-action="session-toggle-speaker" aria-label="Toggle speaker">{{ speakerIcon }}</button>
+      <button type="button" class="c-session-bar__ctrl" ref="micBtn" data-active="{{ micActiveAttr }}" data-action="session-toggle-mic" aria-label="Toggle microphone"><ui-icon name="{{ micIcon }}" color="{{ micColor }}" size="sm" aria-hidden="true"></ui-icon></button>
+      <button type="button" class="c-session-bar__ctrl" ref="cameraBtn" data-active="{{ cameraActiveAttr }}" data-action="session-toggle-camera" aria-label="Toggle camera"><ui-icon name="{{ cameraIcon }}" color="{{ cameraColor }}" size="sm" aria-hidden="true"></ui-icon></button>
+      <button type="button" class="c-session-bar__ctrl" ref="speakerBtn" data-active="{{ speakerActiveAttr }}" data-action="session-toggle-speaker" aria-label="Toggle speaker"><ui-icon name="{{ speakerIcon }}" color="{{ speakerColor }}" size="sm" aria-hidden="true"></ui-icon></button>
       <button type="button" class="c-session-bar__expand" ref="expandBtn" data-action="expand-session">Expand</button>
-      <button type="button" class="c-session-bar__ctrl" ref="leaveBtn" data-action="leave-hangout" aria-label="Leave session">✕</button>
-      <button type="button" class="c-session-bar__help" ref="helpBtn" data-action="session-disclosure" aria-label="Session confidentiality info">?</button>
+      <button type="button" class="c-session-bar__ctrl" ref="leaveBtn" data-action="leave-hangout" aria-label="Leave session"><ui-icon name="close-circle" size="sm" aria-hidden="true"></ui-icon></button>
+      <button type="button" class="c-session-bar__help" ref="helpBtn" data-action="session-disclosure" aria-label="Session confidentiality info"><ui-icon name="question-circle" size="sm" aria-hidden="true"></ui-icon></button>
     </div>
     <p class="session-disclosure-text" hidden="{{ hideDisclosure }}">Session signaling is encrypted so the server cannot read it. It is not confidential from other participants — anyone in this session can decrypt any signal. If you would not share something with everyone in this session, do not send it through session signaling.</p>
   </div>
@@ -41,7 +41,7 @@
       passiveCount: 0,
       isJoined: false,
       joinedNameValue: '',
-      joinedIconValue: '🎧',
+      joinedIconValue: 'headphones-round',
       joinedStatus: 'idle',
       micOn: true,
       cameraOn: false,
@@ -62,9 +62,12 @@
     micActiveAttr: ({ state }) => String(state.micOn),
     cameraActiveAttr: ({ state }) => String(state.cameraOn),
     speakerActiveAttr: ({ state }) => String(state.speakerOn),
-    micIcon: ({ state }) => (state.micOn ? '🎤' : '🔇'),
-    cameraIcon: ({ state }) => (state.cameraOn ? '🎥' : '📷'),
-    speakerIcon: ({ state }) => (state.speakerOn ? '🔊' : '🔈')
+    micIcon: ({ state }) => (state.micOn ? 'microphone' : 'muted'),
+    micColor: ({ state }) => (state.micOn ? 'currentColor' : 'var(--color-danger)'),
+    cameraIcon: ({ state }) => (state.cameraOn ? 'chat-round-video' : 'videocamera-off'),
+    cameraColor: ({ state }) => (state.cameraOn ? 'currentColor' : 'var(--color-danger)'),
+    speakerIcon: ({ state }) => (state.speakerOn ? 'volume-loud' : 'volume-cross'),
+    speakerColor: ({ state }) => (state.speakerOn ? 'currentColor' : 'var(--color-danger)')
   }
 
   export function client({ state, refs, session, router, signal }) {
@@ -112,7 +115,7 @@
       if (joined) {
         state.isJoined = true
         state.joinedNameValue = joined.name
-        state.joinedIconValue = joined.icon || '🎧'
+        state.joinedIconValue = joined.icon || 'headphones-round'
         state.joinedStatus = joined.state
         state.micOn = joined.micEnabled
         state.cameraOn = joined.cameraEnabled
@@ -132,8 +135,10 @@
         row.className = 'session-strip'
         row.dataset.sessionId = s.id
 
-        const icon = document.createElement('span')
-        icon.textContent = s.icon || '🎧'
+        const icon = document.createElement('ui-icon')
+        icon.setAttribute('name', s.icon || 'headphones-round')
+        icon.setAttribute('size', 'sm')
+        icon.setAttribute('aria-hidden', 'true')
 
         const title = document.createElement('strong')
         title.className = 'session-strip__name'

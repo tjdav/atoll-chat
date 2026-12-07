@@ -2,6 +2,7 @@
   <svg
     ref="svg"
     class="ui-icon"
+    viewBox="0 0 24 24"
     aria-label="{{ label }}"
     aria-hidden="{{ hideLabel }}"
     style="width: {{ iconSize }}; height: {{ iconSize }}; color: {{ color }};"
@@ -38,10 +39,27 @@
   }
 
   export async function client({ state, refs, icons, signal }) {
-    if (!state.name || !icons) return
+    if (!icons) return
 
     const svgEl = refs('svg')
-    const svg = await icons.get(state.name, state.variant)
-    svgEl.innerHTML = svg
+    const render = async () => {
+      if (!state.name) {
+        svgEl.innerHTML = ''
+        return
+      }
+      const svg = await icons.get(state.name, state.variant)
+      if (!signal.aborted) svgEl.innerHTML = svg
+    }
+
+    await render()
+
+    const host = svgEl.parentElement
+    if (host) {
+      const obs = new MutationObserver(() => {
+        void render()
+      })
+      obs.observe(host, { attributes: true, attributeFilter: ['name', 'variant'] })
+      signal.addEventListener('abort', () => obs.disconnect(), { once: true })
+    }
   }
 </script>

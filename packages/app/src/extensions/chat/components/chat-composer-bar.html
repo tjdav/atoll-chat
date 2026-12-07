@@ -3,17 +3,17 @@
     <slot-host name="chat.composer.above"></slot-host>
     <div class="composer-strip" hidden="{{ hideContextStrip }}" data-composer-mode="{{ contextMode }}">
       <span class="composer-strip__text">{{ contextLabel }}</span>
-      <button type="button" class="composer-strip__cancel" ref="cancelContextBtn" aria-label="Cancel">✕</button>
+      <button type="button" class="composer-strip__cancel" ref="cancelContextBtn" aria-label="Cancel"><ui-icon name="close-circle" size="sm" aria-hidden="true"></ui-icon></button>
     </div>
     <div class="composer-palette" ref="paletteEl" hidden="{{ hidePalette }}" role="listbox" aria-label="Slash commands"></div>
     <form class="composer-bar__form" ref="formEl">
       <label class="composer-bar__attach" aria-label="Attach file">
-        <span>＋</span>
+        <ui-icon name="paperclip" size="sm" aria-hidden="true"></ui-icon>
         <input type="file" ref="attachInput" hidden />
       </label>
       <slot-host name="chat.composerToolbar"></slot-host>
       <input class="composer-bar__input" ref="inputEl" type="text" placeholder="Message or /command…" aria-label="Message input">
-      <button type="submit" class="composer-bar__send" ref="sendBtn" aria-label="Send message">➤</button>
+      <button type="submit" class="composer-bar__send" ref="sendBtn" aria-label="Send message"><ui-icon name="send-square" size="sm" aria-hidden="true"></ui-icon></button>
     </form>
   </section>
 </template>

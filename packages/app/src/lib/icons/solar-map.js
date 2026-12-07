@@ -18,6 +18,29 @@ import { PhoneOutlineIcon } from '@solar-icons/static/outline/phone'
 import { ShieldKeyholeOutlineIcon } from '@solar-icons/static/outline/shield-keyhole'
 import { MenuDotsOutlineIcon } from '@solar-icons/static/outline/menu-dots'
 import { HeadphonesRoundOutlineIcon } from '@solar-icons/static/outline/headphones-round'
+import { CloseCircleOutlineIcon } from '@solar-icons/static/outline/close-circle'
+import { MicrophoneOutlineIcon } from '@solar-icons/static/outline/microphone'
+import { MutedOutlineIcon } from '@solar-icons/static/outline/muted'
+import { VolumeLoudOutlineIcon } from '@solar-icons/static/outline/volume-loud'
+import { VolumeCrossOutlineIcon } from '@solar-icons/static/outline/volume-cross'
+import { PaperclipOutlineIcon } from '@solar-icons/static/outline/paperclip'
+import { CheckCircleOutlineIcon } from '@solar-icons/static/outline/check-circle'
+import { DangerTriangleOutlineIcon } from '@solar-icons/static/outline/danger-triangle'
+import { InfoCircleOutlineIcon } from '@solar-icons/static/outline/info-circle'
+import { MinimizeOutlineIcon } from '@solar-icons/static/outline/minimize'
+import { MaximizeOutlineIcon } from '@solar-icons/static/outline/maximize'
+import { ChatRoundVideoOutlineIcon } from '@solar-icons/static/outline/chat-round-video'
+import { VideocameraOffOutlineIcon } from '@solar-icons/static/outline/videocamera-off'
+import { SendSquareOutlineIcon } from '@solar-icons/static/outline/send-square'
+import { SmileCircleOutlineIcon } from '@solar-icons/static/outline/smile-circle'
+import { QuestionCircleOutlineIcon } from '@solar-icons/static/outline/question-circle'
+import { AddCircleOutlineIcon } from '@solar-icons/static/outline/add-circle'
+import { SunOutlineIcon } from '@solar-icons/static/outline/sun'
+import { GamepadOutlineIcon } from '@solar-icons/static/outline/gamepad'
+import { PaletteOutlineIcon } from '@solar-icons/static/outline/palette'
+import { CupHotOutlineIcon } from '@solar-icons/static/outline/cup-hot'
+import { MusicNoteOutlineIcon } from '@solar-icons/static/outline/music-note'
+import { ClapperboardPlayOutlineIcon } from '@solar-icons/static/outline/clapperboard-play'
 
 export const SOLAR_ICONS = Object.freeze({
   'chat-round-line': ChatRoundLineOutlineIcon,
@@ -29,7 +52,30 @@ export const SOLAR_ICONS = Object.freeze({
   'shield-keyhole': ShieldKeyholeOutlineIcon,
   'menu-dots': MenuDotsOutlineIcon,
   'headphones-round': HeadphonesRoundOutlineIcon,
-  'arrow-down': ArrowDownOutlineIcon
+  'arrow-down': ArrowDownOutlineIcon,
+  'close-circle': CloseCircleOutlineIcon,
+  microphone: MicrophoneOutlineIcon,
+  muted: MutedOutlineIcon,
+  'volume-loud': VolumeLoudOutlineIcon,
+  'volume-cross': VolumeCrossOutlineIcon,
+  paperclip: PaperclipOutlineIcon,
+  'check-circle': CheckCircleOutlineIcon,
+  'danger-triangle': DangerTriangleOutlineIcon,
+  'info-circle': InfoCircleOutlineIcon,
+  minimize: MinimizeOutlineIcon,
+  maximize: MaximizeOutlineIcon,
+  'chat-round-video': ChatRoundVideoOutlineIcon,
+  'videocamera-off': VideocameraOffOutlineIcon,
+  'send-square': SendSquareOutlineIcon,
+  'smile-circle': SmileCircleOutlineIcon,
+  'question-circle': QuestionCircleOutlineIcon,
+  'add-circle': AddCircleOutlineIcon,
+  sun: SunOutlineIcon,
+  gamepad: GamepadOutlineIcon,
+  palette: PaletteOutlineIcon,
+  'cup-hot': CupHotOutlineIcon,
+  'music-note': MusicNoteOutlineIcon,
+  'clapperboard-play': ClapperboardPlayOutlineIcon
 })
 
 export const CANONICAL_ICONS = Object.freeze(Object.keys(SOLAR_ICONS))

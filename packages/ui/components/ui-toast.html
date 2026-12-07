@@ -1,6 +1,6 @@
 <template id="ui-toast">
   <div class="toast-stage">
-    <div class="ui-toast {{ toastClass }}" role="status" aria-live="polite" data-testid="toast"><span>{{ toastIcon }}</span><span>{{ toastMessage }}</span><button aria-label="Dismiss">✕</button></div>
+    <div class="ui-toast {{ toastClass }}" role="status" aria-live="polite" data-testid="toast"><ui-icon name="{{ toastIcon }}" size="sm" aria-hidden="true"></ui-icon><span>{{ toastMessage }}</span><button aria-label="Dismiss"><ui-icon name="close-circle" size="sm" aria-hidden="true"></ui-icon></button></div>
   </div>
 </template>
 
@@ -19,7 +19,7 @@
     server: () => ({ variant: 'success' }),
     getters: {
       toastClass: ({ state }) => `ui-toast--${state.variant}`,
-      toastIcon: ({ state }) => state.variant === 'error' ? '⚠' : state.variant === 'info' ? 'ℹ' : '✓',
+      toastIcon: ({ state }) => state.variant === 'error' ? 'danger-triangle' : state.variant === 'info' ? 'info-circle' : 'check-circle',
       toastMessage: ({ state }) => state.variant === 'error' ? 'Could not send message' : state.variant === 'info' ? 'Ownership transferred' : 'Message sent'
     },
     client: ({ state, signal }) => {

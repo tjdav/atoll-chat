@@ -36,7 +36,7 @@
     const patchRow = (btn, item) => {
       const row = btn.firstElementChild
       btn.dataset.docId = item.id
-      row.setAttribute('avatar', '📄')
+      row.setAttribute('icon', 'document-text')
       row.setAttribute('label', item.name)
       row.setAttribute('subtitle', item.meta)
       row.setAttribute('active', String(item.isActive))

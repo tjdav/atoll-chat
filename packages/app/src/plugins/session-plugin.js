@@ -53,7 +53,7 @@ export default definePlugin({
         const payload = JSON.stringify({
           schema_version: 1,
           name: String(name || 'The Lounge').trim(),
-          icon: icon || '🎧',
+          icon: icon || 'headphones-round',
           description: String(description || '').trim()
         })
         const bytes = new TextEncoder().encode(payload)
@@ -190,7 +190,7 @@ export default definePlugin({
             return {
               ...joinedState,
               name: sess?.name ?? sess?.title ?? 'Session',
-              icon: sess?.icon ?? '🎧',
+              icon: sess?.icon ?? 'headphones-round',
               description: sess?.description ?? '',
               participantCount: sess?.participantCount ?? Math.max(1, joinedState.roster.length)
             }
@@ -225,7 +225,7 @@ export default definePlugin({
                     const existing = sessionsById.get(s.id)
                     const decoded = decodeMetadata(s.metadata)
                     const name = decoded.name || existing?.name || existing?.title || 'Session'
-                    const icon = decoded.icon || existing?.icon || '🎧'
+                    const icon = decoded.icon || existing?.icon || 'headphones-round'
                     const description = decoded.description ?? existing?.description ?? ''
                     const participantCount = typeof s.participant_count === 'number'
                       ? s.participant_count
@@ -257,7 +257,7 @@ export default definePlugin({
 
           async create(roomId, opts = {}) {
             const name = String(opts.name || opts.title || 'The Lounge').trim()
-            const icon = opts.icon || '🎧'
+            const icon = opts.icon || 'headphones-round'
             const description = String(opts.description || '').trim()
             const type = opts.type || 'voice'
             const autoJoin = opts.autoJoin === true

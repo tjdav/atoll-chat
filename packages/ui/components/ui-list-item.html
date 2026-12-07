@@ -1,6 +1,9 @@
 <template id="ui-list-item">
   <span class="ui-list-item" data-active="{{ active }}" data-tone="{{ tone }}" data-interactive="{{ interactive }}" data-density="{{ density }}">
-    <span class="c-avatar c-avatar--md ui-list-item__avatar" hidden="{{ hideAvatar }}" aria-hidden="true">{{ avatar }}</span>
+    <span class="c-avatar c-avatar--md ui-list-item__avatar" hidden="{{ hideAvatar }}" aria-hidden="true">
+      <span hidden="{{ hideAvatarText }}">{{ avatar }}</span>
+      <ui-icon name="{{ icon }}" size="sm" hidden="{{ hideAvatarIcon }}"></ui-icon>
+    </span>
     <span class="ui-list-item__body">
       <span class="ui-list-item__label">{{ label }}</span>
       <span class="ui-list-item__subtitle" hidden="{{ hideSubtitle }}">{{ subtitle }}</span>
@@ -68,6 +71,7 @@
 <script type="module">
   export const attributes = {
     avatar: { type: String, default: '' },
+    icon: { type: String, default: '' },
     label: { type: String, default: '' },
     subtitle: { type: String, default: '' },
     active: { type: String, default: 'false' },
@@ -81,7 +85,9 @@
   }
 
   export const getters = {
-    hideAvatar: ({ state }) => !state.avatar,
+    hideAvatar: ({ state }) => !state.avatar && !state.icon,
+    hideAvatarText: ({ state }) => !state.avatar || Boolean(state.icon),
+    hideAvatarIcon: ({ state }) => !state.icon,
     hideSubtitle: ({ state }) => !state.subtitle
   }
 </script>

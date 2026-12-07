@@ -38,7 +38,7 @@
 
     const patchCard = (row, item) => {
       row.dataset.sessionId = item.id
-      row.setAttribute('avatar', item.icon)
+      row.setAttribute('icon', item.icon)
       row.setAttribute('label', item.name)
       row.setAttribute('subtitle', item.meta)
       row.setAttribute('active', String(item.isJoined))
@@ -91,7 +91,7 @@
         return {
           id: s.id,
           roomId: s.roomId || roomId || 'default',
-          icon: s.icon || '🎧',
+          icon: s.icon || 'headphones-round',
           name: s.name || s.title || 'Session',
           meta: isJoined
             ? 'Joined'

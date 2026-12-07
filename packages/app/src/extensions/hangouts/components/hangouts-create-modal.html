@@ -8,12 +8,12 @@
       <div class="c-field">
         <span class="c-field__label">Icon</span>
         <div class="session-modal__icons" ref="iconPicker" role="radiogroup" aria-label="Choose session icon">
-          <button type="button" class="session-modal__icon-btn" data-icon="🎧" data-selected="true">🎧</button>
-          <button type="button" class="session-modal__icon-btn" data-icon="🌴" data-selected="false">🌴</button>
-          <button type="button" class="session-modal__icon-btn" data-icon="🎮" data-selected="false">🎮</button>
-          <button type="button" class="session-modal__icon-btn" data-icon="🎨" data-selected="false">🎨</button>
-          <button type="button" class="session-modal__icon-btn" data-icon="☕" data-selected="false">☕</button>
-          <button type="button" class="session-modal__icon-btn" data-icon="🎵" data-selected="false">🎵</button>
+          <button type="button" class="session-modal__icon-btn" data-icon="headphones-round" data-selected="true" aria-label="Headphones"><ui-icon name="headphones-round" size="sm" aria-hidden="true"></ui-icon></button>
+          <button type="button" class="session-modal__icon-btn" data-icon="sun" data-selected="false" aria-label="Sun"><ui-icon name="sun" size="sm" aria-hidden="true"></ui-icon></button>
+          <button type="button" class="session-modal__icon-btn" data-icon="gamepad" data-selected="false" aria-label="Gamepad"><ui-icon name="gamepad" size="sm" aria-hidden="true"></ui-icon></button>
+          <button type="button" class="session-modal__icon-btn" data-icon="palette" data-selected="false" aria-label="Palette"><ui-icon name="palette" size="sm" aria-hidden="true"></ui-icon></button>
+          <button type="button" class="session-modal__icon-btn" data-icon="cup-hot" data-selected="false" aria-label="Coffee"><ui-icon name="cup-hot" size="sm" aria-hidden="true"></ui-icon></button>
+          <button type="button" class="session-modal__icon-btn" data-icon="music-note" data-selected="false" aria-label="Music"><ui-icon name="music-note" size="sm" aria-hidden="true"></ui-icon></button>
         </div>
       </div>
       <label class="c-field">
@@ -56,7 +56,7 @@
     const iconPicker = refs('iconPicker')
     const cancelBtn = refs('cancelBtn')
 
-    let selectedIcon = '🎧'
+    let selectedIcon = 'headphones-round'
 
     iconPicker.addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-icon]')

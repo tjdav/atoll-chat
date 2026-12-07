@@ -35,7 +35,7 @@
     const patchRow = (btn, item) => {
       const row = btn.firstElementChild
       btn.dataset.linkUrl = item.url
-      row.setAttribute('avatar', '🔗')
+      row.setAttribute('icon', 'link')
       row.setAttribute('label', item.hostname)
       row.setAttribute('subtitle', item.url)
       row.setAttribute('active', String(item.isActive))
