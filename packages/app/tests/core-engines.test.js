@@ -205,7 +205,7 @@ test('outbox plugin flushes succeeded items and retains failed entries with incr
   const res = await outboxApi.flush(async (entry) => {
     if (entry.id === 'o2') throw new Error('offline')
   })
-  assert.deepEqual(res, { sent: 1, failed: 1 })
+  assert.deepEqual(res, { sent: 1, failed: 1, skipped: 0 })
   assert.equal(outboxApi.pending(), 1)
   assert.equal(outboxApi.list()[0].id, 'o2')
   assert.equal(outboxApi.list()[0].retryCount, 1)
