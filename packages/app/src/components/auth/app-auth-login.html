@@ -216,7 +216,7 @@
         })
 
         auth.setSession({ session_token: finished.session_token, user_id: finished.user_id })
-        localStorage.setItem('atoll_session_token', finished.session_token)
+        await secureStorage.set('session_token', finished.session_token)
         if (finished.device_id) localStorage.setItem('atoll_device_id', finished.device_id)
         location.assign('/app/')
       } catch (err) {

@@ -33,7 +33,7 @@
 
     deleteBtn.addEventListener('click', async () => {
       if (deleteBtn.disabled) return
-      const token = localStorage.getItem('atoll_session_token')
+      const token = auth.getToken?.()
       if (token) {
         await fetch('/api/v1/users/me', {
           method: 'DELETE',
@@ -43,7 +43,6 @@
       const userId = auth.session()?.user_id ?? '__anon__'
       await storage.remove(userId)
       await secureStorage.clear()
-      localStorage.removeItem('atoll_session_token')
       localStorage.removeItem('atoll_device_id')
       auth.logout()
       location.assign('/account/?state=deleted')

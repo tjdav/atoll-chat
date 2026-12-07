@@ -131,6 +131,7 @@ export default definePlugin({
         setSession(next) {
           session = next
           if (next?.session_token) setSessionToken(next.session_token)
+          else if (next === null) clearSessionToken()
           if (next) {
             instanceContext?.storeActions?.set?.('user', next)
           }

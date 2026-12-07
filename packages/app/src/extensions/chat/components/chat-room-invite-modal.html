@@ -28,7 +28,7 @@
     statusText: ({ state }) => state.statusMsg
   }
 
-  export async function client({ state, refs, lists, router, signal }) {
+  export async function client({ state, refs, lists, router, auth, signal }) {
     const roomId = router.getRoute().id || ''
     const listEl = refs('listEl')
 
@@ -80,7 +80,7 @@
       syncList()
     }, { signal })
 
-    const token = localStorage.getItem('atoll_session_token')
+    const token = auth.getToken?.()
     if (token && roomId) {
       try {
         const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/invites`, {
