@@ -33,7 +33,16 @@ export default definePlugin({
           try {
             const userId = options.userId ?? instanceContext?.auth?.session?.()?.user_id ?? '__anon__'
             const db = instanceContext?.storage?.open?.(userId)
-            if (db && typeof db.get === 'function') {
+            const sqlite = instanceContext?.auth?.session?.()?.user_id && instanceContext?.storage?.openSqlite
+              ? await instanceContext.storage.openSqlite(userId).catch(() => null)
+              : null
+
+            if (sqlite) {
+              const saved = Number(await sqlite.meta.get('last_user_seq'))
+              if (Number.isFinite(saved) && saved > currentCursor) {
+                currentCursor = saved
+              }
+            } else if (db && typeof db.get === 'function') {
               const saved = await db.get('meta', 'user_seq')
               if (typeof saved === 'number' && saved > currentCursor) {
                 currentCursor = saved
@@ -48,6 +57,20 @@ export default definePlugin({
             const res = await fetch(`/api/v1/users/me/sync?since_seq=${encodeURIComponent(currentCursor)}`, { headers })
             if (!res.ok) throw new Error(`Sync failed with ${res.status}`)
             const delta = await res.json().catch(() => ({}))
+
+            if (sqlite) {
+              for (const room of delta.rooms ?? []) {
+                if (!room?.id) continue
+                await sqlite.repos.rooms.upsert({
+                  room_id: room.id,
+                  name: room.name ?? null,
+                  created_at: room.created_at ?? room.createdAt ?? Date.now(),
+                  updated_at: room.updated_at ?? room.updatedAt ?? Date.now(),
+                  left_at: room.left_at ?? null,
+                  requires_rejoin: room.requires_rejoin ? 1 : 0
+                })
+              }
+            }
 
             if (db && typeof db.put === 'function') {
               for (const room of delta.rooms ?? []) {
@@ -65,7 +88,9 @@ export default definePlugin({
             const nextSeq = delta.next_seq ?? delta.latest_seq ?? delta.user_seq
             if (typeof nextSeq === 'number' && nextSeq >= currentCursor) {
               currentCursor = nextSeq
-              if (db && typeof db.put === 'function') {
+              if (sqlite) {
+                await sqlite.meta.set('last_user_seq', currentCursor)
+              } else if (db && typeof db.put === 'function') {
                 await db.put('meta', 'user_seq', currentCursor)
               }
             }

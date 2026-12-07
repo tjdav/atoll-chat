@@ -24,6 +24,10 @@
     const cleanupLocal = async () => {
       if (!roomId) return
       const userId = auth.session()?.user_id ?? '__anon__'
+      try {
+        const sqlite = await storage.openSqlite(userId)
+        await sqlite.repos.rooms.remove(roomId)
+      } catch {}
       const db = await storage.open(userId)
       await db.delete('rooms', roomId).catch(() => {})
     }
