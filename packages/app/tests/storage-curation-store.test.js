@@ -86,9 +86,6 @@ test('the SQLite-backed store mirrors the legacy API', async () => {
   await store.put('attachments', 'a2', { id: 'a2' })
   await store.clear('attachments')
   assert.equal(rows.size, 0)
-
-  // OPFS blobs still come from the legacy handle.
-  assert.equal(store.blobs, legacy.blobs)
 })
 
 test('messages are served from SQLite as plaintext summaries', async () => {

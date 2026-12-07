@@ -28,8 +28,6 @@
         const sqlite = await storage.openSqlite(userId)
         await sqlite.repos.rooms.remove(roomId)
       } catch {}
-      const db = await storage.open(userId)
-      await db.delete('rooms', roomId).catch(() => {})
     }
 
     refs('leaveBtn').addEventListener('click', async () => {
