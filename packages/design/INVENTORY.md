@@ -13,7 +13,7 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
  | `<auth-recovery-codes>` | `packages/ui/components/auth-recovery-codes.html` | — | `downloadLabel`, `continueDisabled`, `hideConfirmError` | `codes`, `download`, `copy-all`, `confirm`, `continue` | `c-btn`, `c-btn--primary`, `c-btn--secondary`, `c-field`, `c-field__label`, `c-input`, `c-field__error` | 
  | `<auth-register>` | `packages/ui/components/auth-register.html` | `loginHref` | `hideOwnFields`, `hideGenerateFields`, `altchaState`, `altchaLabel`, `hideAltchaRetry`, `ownActive`, `generateActive` | `altcha`, `mode-own`, `mode-generate`, `theme-ocean`, `theme-forest`, `reroll`, `create-account` | `auth-screen`, `auth-card`, `auth-card__title`, `auth-section-label`, `c-btn`, `c-btn--secondary`, `c-btn--primary`, `auth-submit`, `auth-card__links` | 
  | `<auth-username-save>` | `packages/ui/components/auth-username-save.html` | — | `copyLabel`, `downloadLabel`, `continueDisabled`, `showHelper`, `hideConfirmError` | `username`, `copy`, `download`, `confirm`, `continue` | `c-btn`, `c-btn--secondary`, `c-field`, `c-field__label`, `c-input`, `c-field__error`, `c-btn--primary` | 
- | `<calls-history>` | `packages/ui/components/calls-history.html` | — | `hideList`, `hideEmpty` | — | `c-avatar`, `c-avatar--md` | 
+ | `<calls-history>` | `packages/ui/components/calls-history.html` | — | — | — | — | 
  | `<calls-in-call>` | `packages/ui/components/calls-in-call.html` | — | `callLayout`, `durationLabel`, `callLabel`, `hideControls` | `remote`, `call-avatar`, `waveform`, `mic`, `speaker`, `video`, `minimize`, `end` | — | 
  | `<calls-incoming>` | `packages/ui/components/calls-incoming.html` | — | `callKind`, `callTypeLabel`, `hideTimeout` | `decline`, `accept`, `message` | `c-btn`, `c-btn--danger`, `c-btn--primary` | 
  | `<calls-pip>` | `packages/ui/components/calls-pip.html` | — | `pipClass`, `pipLabel` | `pip` | — | 
@@ -36,13 +36,12 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
  | `<curation-links>` | `packages/ui/components/curation-links.html` | — | `hideList`, `hideEmpty` | — | — | 
  | `<curation-media-grid>` | `packages/ui/components/curation-media-grid.html` | — | `hideGrid`, `hideEmpty`, `previewFlag` | — | — | 
  | `<curation-media-viewer>` | `packages/ui/components/curation-media-viewer.html` | — | `mediaState`, `counterLabel`, `mediaLabel`, `hideStrip` | `back`, `counter`, `save`, `share`, `copy`, `view-chat`, `more`, `media` | — | 
- | `<curation-outlet>` | `packages/ui/components/curation-outlet.html` | — | `hideMedia`, `hideDocuments`, `hideLinks`, `hideViewer`, `hideDetail`, `hideLinkDetail` | — | — | 
  | `<modal-blocked-users>` | `packages/ui/components/modal-blocked-users.html` | — | — | `back`, `add-blocked` | `c-btn`, `c-btn--primary` | 
  | `<modal-delete-account-confirm>` | `packages/ui/components/modal-delete-account-confirm.html` | — | — | `confirm-username`, `delete`, `cancel` | `c-field`, `c-field__label`, `c-input`, `c-btn`, `c-btn--danger`, `c-btn--secondary` | 
  | `<modal-devices-list>` | `packages/ui/components/modal-devices-list.html` | — | — | `back`, `revoke-1`, `revoke-2`, `link-device` | `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
  | `<modal-downloaded-modes>` | `packages/ui/components/modal-downloaded-modes.html` | — | — | `remove-fast`, `remove-accurate`, `done` | `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
  | `<modal-downloaded-voices>` | `packages/ui/components/modal-downloaded-voices.html` | — | — | `remove-default`, `remove-assistant`, `done` | `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
- | `<modal-emergency-wipe>` | `packages/ui/components/modal-emergency-wipe.html` | — | — | `back`, `threshold`, `wipe-pin`, `save` | `c-field`, `c-field__label`, `c-input`, `c-btn`, `c-btn--primary` | 
+ | `<modal-emergency-wipe>` | `packages/ui/components/modal-emergency-wipe.html` | — | — | `back`, `confirm`, `error`, `save` | `c-field`, `c-field__label`, `c-input`, `c-btn`, `c-btn--danger` | 
  | `<modal-logout-clear-confirm>` | `packages/ui/components/modal-logout-clear-confirm.html` | — | — | `clear`, `cancel` | `c-btn`, `c-btn--danger`, `c-btn--secondary` | 
  | `<modal-logout-confirm>` | `packages/ui/components/modal-logout-confirm.html` | — | — | `logout`, `cancel` | `c-btn`, `c-btn--primary`, `c-btn--secondary` | 
  | `<modal-password-change>` | `packages/ui/components/modal-password-change.html` | — | — | `current-password`, `new-password`, `confirm-password`, `submit`, `cancel` | `c-field`, `c-field__label`, `c-input`, `c-btn`, `c-btn--primary`, `c-btn--secondary` | 
@@ -60,17 +59,17 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
  | `<session-bar>` | `packages/ui/components/session-bar.html` | — | `hideDisclosure` | `mic`, `camera`, `speaker`, `expand`, `leave`, `help` | — | 
  | `<session-create>` | `packages/ui/components/session-create.html` | — | `hideDisclosureText` | `name`, `icon`, `create`, `cancel`, `disclosure` | `c-field`, `c-field__label`, `c-input`, `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
  | `<session-full>` | `packages/ui/components/session-full.html` | — | `layout`, `focusLabel` | `minimize`, `leave` | — | 
- | `<session-list>` | `packages/ui/components/session-list.html` | — | `hideList`, `hideEmpty` | `new-session`, `join`, `joined` | `c-btn`, `c-btn--primary` | 
+ | `<session-list>` | `packages/ui/components/session-list.html` | — | — | `new-session` | `c-btn`, `c-btn--primary`, `c-btn--sm` | 
  | `<session-strip>` | `packages/ui/components/session-strip.html` | — | `peopleLabel`, `hideSecond` | `join`, `join-second` | — | 
  | `<setting-field>` | `packages/ui/components/setting-field.html` | `label`, `name`, `type`, `value` | `kind`, `checked`, `hideText`, `hideToggle`, `hideSelect`, `hideAction`, `hideDanger` | `text`, `toggle`, `select`, `action`, `danger` | `c-input`, `c-btn`, `c-btn--secondary`, `c-btn--danger` | 
  | `<settings-account>` | `packages/ui/components/settings-account.html` | — | — | — | — | 
  | `<settings-appearance>` | `packages/ui/components/settings-appearance.html` | — | — | — | — | 
  | `<settings-calls>` | `packages/ui/components/settings-calls.html` | — | — | — | — | 
  | `<settings-chats>` | `packages/ui/components/settings-chats.html` | — | — | — | — | 
- | `<settings-extensions>` | `packages/ui/components/settings-extensions.html` | — | — | — | — | 
+ | `<settings-extensions>` | `packages/ui/components/settings-extensions.html` | — | `installedLabel`, `networkLabel`, `sessionLabel`, `commandLabel` | `settings-extensions` | — | 
  | `<settings-media-storage>` | `packages/ui/components/settings-media-storage.html` | — | — | — | — | 
  | `<settings-notifications>` | `packages/ui/components/settings-notifications.html` | — | — | — | — | 
- | `<settings-outlet>` | `packages/ui/components/settings-outlet.html` | — | `hideShell`, `hideAccount`, `hidePrivacy`, `hideNotifications`, `hideChats`, `hideMediaStorage`, `hideTranscription`, `hideReadAloud`, `hideCalls`, `hideAppearance`, `hideExtensions`, `hideSignOut` | — | — | 
+ | `<settings-outlet>` | `packages/ui/components/settings-outlet.html` | — | `activeView`, `hideAccount`, `hidePrivacy`, `hideNotifications`, `hideChats`, `hideMediaStorage`, `hideTranscription`, `hideReadAloud`, `hideCalls`, `hideAppearance`, `hideExtensions`, `hideSignOut`, `hideExtSettings` | — | — | 
  | `<settings-privacy>` | `packages/ui/components/settings-privacy.html` | — | — | — | — | 
  | `<settings-read-aloud>` | `packages/ui/components/settings-read-aloud.html` | — | — | — | — | 
  | `<settings-shell>` | `packages/ui/components/settings-shell.html` | — | `layout`, `hidePanel`, `panelTitle`, `panelBody` | — | — | 
@@ -78,9 +77,14 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
  | `<settings-transcription>` | `packages/ui/components/settings-transcription.html` | — | — | — | — | 
  | `<ui-avatar>` | `packages/ui/components/ui-avatar.html` | `initials`, `label`, `size` | — | — | — | 
  | `<ui-button>` | `packages/ui/components/ui-button.html` | `label`, `variant`, `type`, `disabled` | — | `button` | — | 
+ | `<ui-icon>` | `packages/ui/components/ui-icon.html` | — | — | — | — | 
+ | `<ui-list-item>` | `packages/ui/components/ui-list-item.html` | — | — | — | `c-avatar`, `c-avatar--md` | 
+ | `<ui-modal-body>` | `packages/ui/components/ui-modal-body.html` | — | — | — | — | 
+ | `<ui-panel>` | `packages/ui/components/ui-panel.html` | — | — | — | — | 
+ | `<ui-search-bar>` | `packages/ui/components/ui-search-bar.html` | — | — | — | — | 
  | `<ui-text-field>` | `packages/ui/components/ui-text-field.html` | `label`, `name`, `type`, `placeholder`, `value`, `error`, `invalid`, `autocomplete` | `hideError` | `input` | `c-field`, `c-field__label`, `c-input`, `c-field__error` | 
  | `<ui-toast>` | `packages/ui/components/ui-toast.html` | — | `toastClass`, `toastIcon`, `toastMessage` | `toast` | — | 
- | `<util-empty-state>` | `packages/ui/components/util-empty-state.html` | — | `emptyIcon`, `emptyTitle`, `emptyBody` | — | — | 
+ | `<util-empty-state>` | `packages/ui/components/util-empty-state.html` | `modes`, `voices` | — | — | — | 
  | `<util-error-state>` | `packages/ui/components/util-error-state.html` | — | — | `retry` | `c-btn`, `c-btn--secondary` | 
  | `<util-progress-ring>` | `packages/ui/components/util-progress-ring.html` | — | — | `progress-ring` | — | 
  | `<util-skeleton>` | `packages/ui/components/util-skeleton.html` | — | — | — | — | 
