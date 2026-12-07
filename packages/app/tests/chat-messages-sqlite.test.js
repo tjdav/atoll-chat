@@ -74,12 +74,17 @@ test('sent messages are mirrored into SQLite while legacy stays authoritative', 
   assert.ok(row.created_at > 0)
 })
 
-test('uploaded attachments are mirrored into the attachments table', async () => {
+test('attachments are linked to their message when sent', async () => {
   const { attachments, instanceContext } = createChatContext()
   const chat = (await chatPlugin.client.context({}))(instanceContext)
 
   const file = new File([new Uint8Array(2048)], 'report.txt', { type: 'text/plain' })
   const meta = await chat.uploadAttachment('r1', file)
+  // attachments.message_id is NOT NULL with a foreign key, so nothing is
+  // stored before the message exists.
+  assert.equal(attachments.rows.size, 0)
+
+  const sent = await chat.send('r1', 'Shared report.txt', { dispatch: false, attachment: meta })
 
   const row = attachments.rows.get(meta.id)
   assert.ok(row, 'attachment row written')
@@ -87,7 +92,10 @@ test('uploaded attachments are mirrored into the attachments table', async () =>
   assert.equal(row.file_name, 'report.txt')
   assert.equal(row.content_type, 'text/plain')
   assert.equal(row.file_size, 2048)
-  assert.equal(row.message_id, '')
+  assert.equal(row.message_id, sent.id)
+
+  const message = (await chat.listMessages('r1')).find((item) => item.id === sent.id)
+  assert.equal(message.attachment.name, 'report.txt')
 })
 
 test('reactions are mirrored as rows and removed when toggled off', async () => {

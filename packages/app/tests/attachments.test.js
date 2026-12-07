@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import {
   AttachmentTooLargeError,
   DEFAULT_BUCKETS,
+  PURPOSE,
   buildUploadForm,
   c2spOverhead,
   decryptAttachment,
@@ -11,7 +12,9 @@ import {
   encryptAttachment,
   maxEncryptedSize,
   padToBucket,
-  validateEncryptedSize
+  translateRange,
+  validateEncryptedSize,
+  xorNonce
 } from '../src/lib/c2sp.js'
 
 test('padToBucket uses the smallest bucket and rejects files above the top bucket', () => {
@@ -94,4 +97,64 @@ test('C2SP decryptAttachment round-trips original bytes and rejects tampered hea
     }),
     /commitment verification failed/i
   )
+})
+
+test('the KDF binds purpose and room: a mismatched context fails commitment verification', async () => {
+  const plaintext = crypto.getRandomValues(new Uint8Array(1024))
+  const encrypted = await encryptAttachment(plaintext, {
+    purpose: PURPOSE.ROOM_AVATAR,
+    roomId: 'room-1'
+  })
+
+  const decrypted = await decryptAttachment(encrypted.ciphertext, {
+    inputKey: encrypted.inputKey,
+    originalPlaintextSize: plaintext.length,
+    purpose: PURPOSE.ROOM_AVATAR,
+    roomId: 'room-1'
+  })
+  assert.deepEqual(decrypted.slice(0, plaintext.length), plaintext)
+
+  await assert.rejects(
+    () => decryptAttachment(encrypted.ciphertext, {
+      inputKey: encrypted.inputKey,
+      originalPlaintextSize: plaintext.length,
+      purpose: PURPOSE.MESSAGE,
+      roomId: 'room-1'
+    }),
+    /commitment verification failed/i
+  )
+  await assert.rejects(
+    () => decryptAttachment(encrypted.ciphertext, {
+      inputKey: encrypted.inputKey,
+      originalPlaintextSize: plaintext.length,
+      purpose: PURPOSE.ROOM_AVATAR,
+      roomId: 'room-2'
+    }),
+    /commitment verification failed/i
+  )
+})
+
+test('the per-chunk nonce XORs the counter into the last four bytes', () => {
+  const base = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 0xf0, 0xe0, 0xd0, 0xc0])
+  assert.deepEqual([...xorNonce(base, 0)], [...base])
+  assert.deepEqual([...xorNonce(base, 1)], [1, 2, 3, 4, 5, 6, 7, 8, 0xf0, 0xe0, 0xd0, 0xc1])
+  assert.deepEqual([...xorNonce(base, 0x01020304)], [1, 2, 3, 4, 5, 6, 7, 8, 0xf1, 0xe2, 0xd3, 0xc4])
+  assert.deepEqual([...base], [1, 2, 3, 4, 5, 6, 7, 8, 0xf0, 0xe0, 0xd0, 0xc0])
+})
+
+test('translateRange maps plaintext ranges onto the encrypted layout', () => {
+  const header = 56
+  const stride = 16384 + 16
+  assert.deepEqual(translateRange(0, 10), {
+    encryptedStart: header,
+    encryptedEnd: header + stride - 1,
+    startChunk: 0,
+    endChunk: 0
+  })
+  assert.deepEqual(translateRange(16384, 16384 * 2 + 5), {
+    encryptedStart: header + stride,
+    encryptedEnd: header + 3 * stride - 1,
+    startChunk: 1,
+    endChunk: 2
+  })
 })
