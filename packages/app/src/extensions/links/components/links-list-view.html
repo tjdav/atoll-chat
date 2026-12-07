@@ -30,7 +30,7 @@
     const searchBar = refs('searchBar')
     const linksPrefs = preferences.forExtension('core.links')
 
-    const getDb = () => storage.open(auth.session()?.user_id ?? '__anon__')
+    const getDb = async () => storage.openCuration(auth.session()?.user_id ?? '__anon__')
 
     const patchRow = (btn, item) => {
       const row = btn.firstElementChild
@@ -75,7 +75,7 @@
     const sync = async () => {
       const seq = ++renderSeq
       const prefVal = await linksPrefs.get('showPreviews')
-      const links = await indexRoomLinks(getDb())
+      const links = await indexRoomLinks(await getDb())
       if (seq !== renderSeq || signal.aborted) return
 
       state.previewsEnabled = prefVal !== false

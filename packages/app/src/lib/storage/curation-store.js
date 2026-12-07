@@ -1,0 +1,91 @@
+/**
+ * Read access for curation surfaces (media, documents, links).
+ *
+ * Presents the legacy key/value table API on top of the SQLite repositories
+ * when a platform driver is available, and falls back to the legacy handle
+ * otherwise (Node tests, environments without a backend).
+ */
+
+export const toAttachmentMeta = (row) => ({
+  id: row.attachment_id,
+  serverAttachmentId: row.file_id,
+  name: row.file_name,
+  mimeType: row.content_type,
+  size: row.file_size,
+  paddedSize: row.padded_size,
+  originalPlaintextSize: row.file_size,
+  encryptedSize: row.padded_size + 56 + 16 * Math.ceil(row.padded_size / 16384),
+  inputKey: row.encryption_key ? new TextDecoder().decode(row.encryption_key) : null,
+  encrypted: true,
+  roomId: row.room_id,
+  messageId: row.message_id || null,
+  createdAt: row.downloaded_at ?? Date.now()
+})
+
+export const toAttachmentRow = (meta) => ({
+  attachment_id: meta.id,
+  message_id: meta.messageId ?? '',
+  room_id: meta.roomId ?? '',
+  file_id: meta.serverAttachmentId ?? meta.id,
+  thumbnail_file_id: meta.thumbnailFileId ?? null,
+  file_size: meta.size ?? 0,
+  padded_size: meta.paddedSize ?? meta.size ?? 0,
+  content_type: meta.mimeType ?? 'application/octet-stream',
+  file_name: meta.name ?? null,
+  encryption_key: meta.inputKey ? new TextEncoder().encode(meta.inputKey) : null,
+  encryption_salt: null,
+  downloaded_at: meta.downloadedAt ?? null
+})
+
+export const toMessageSummary = (row) => ({
+  id: row.message_id,
+  roomId: row.room_id,
+  plaintext: row.plaintext ?? '',
+  sender: row.sender_id,
+  createdAt: row.created_at
+})
+
+/**
+ * @param {{ legacy: object | null, sqlite: object | null }} backends
+ */
+export function createCurationStore({ legacy, sqlite }) {
+  if (!sqlite) return legacy
+
+  const attachments = sqlite.repos.attachments
+  const messages = sqlite.repos.messages
+
+  return {
+    blobs: legacy?.blobs ?? null,
+    async getAll(table = 'attachments') {
+      if (table === 'attachments') return (await attachments.all()).map(toAttachmentMeta)
+      if (table === 'messages') return (await messages.all()).map(toMessageSummary)
+      return legacy?.getAll?.(table) ?? []
+    },
+    async get(table, key) {
+      if (table === 'attachments') {
+        const row = await attachments.get(key)
+        return row ? toAttachmentMeta(row) : null
+      }
+      if (table === 'messages') {
+        const row = await messages.get(key)
+        return row ? toMessageSummary(row) : null
+      }
+      return legacy?.get?.(table, key) ?? null
+    },
+    async put(table, key, value) {
+      if (table === 'attachments') {
+        await attachments.upsert(toAttachmentRow({ ...value, id: value.id ?? key }))
+      } else if (legacy?.put) {
+        await legacy.put(table, key, value)
+      }
+    },
+    async delete(table, key) {
+      if (table === 'attachments') await attachments.remove(key)
+      else if (legacy?.delete) await legacy.delete(table, key)
+    },
+    async clear(table = 'attachments') {
+      if (table === 'attachments') await attachments.clear()
+      else if (legacy?.clear) await legacy.clear(table)
+    }
+  }
+}

@@ -34,7 +34,7 @@
     const gridEl = refs('gridEl')
     const fileInput = refs('fileInput')
 
-    const getDb = () => storage.open(auth.session()?.user_id ?? '__anon__')
+    const getDb = async () => storage.openCuration(auth.session()?.user_id ?? '__anon__')
 
     const patchTile = (btn, item) => {
       const [badgeEl, nameEl, sizeEl] = btn.children
@@ -81,7 +81,7 @@
 
     const sync = async () => {
       const seq = ++renderSeq
-      const { media } = await indexRoomAttachments(getDb())
+      const { media } = await indexRoomAttachments(await getDb())
       if (seq !== renderSeq || signal.aborted) return
 
       const route = router.getRoute()
@@ -125,7 +125,7 @@
     fileInput.addEventListener('change', async () => {
       const file = fileInput.files?.[0]
       if (!file) return
-      const db = getDb()
+      const db = await getDb()
       const id = `media-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
       const bytes = new Uint8Array(await file.arrayBuffer())
       await db.blobs.put(id, bytes)
