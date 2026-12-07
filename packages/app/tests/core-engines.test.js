@@ -210,3 +210,71 @@ test('outbox plugin flushes succeeded items and retains failed entries with incr
   assert.equal(outboxApi.list()[0].id, 'o2')
   assert.equal(outboxApi.list()[0].retryCount, 1)
 })
+
+test('Sockudo client reports reconnects and stops at maxReconnectAttempts', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const instances = []
+
+  class FakeWebSocket {
+    constructor (url) {
+      this.url = url
+      this.readyState = 1
+      this.listeners = new Map()
+      instances.push(this)
+    }
+
+    addEventListener (type, cb) {
+      if (!this.listeners.has(type)) this.listeners.set(type, new Set())
+      this.listeners.get(type).add(cb)
+    }
+
+    send () {}
+    close () { this.readyState = 3 }
+    emit (type, event) { for (const cb of this.listeners.get(type) ?? []) cb(event) }
+  }
+
+  const client = createSockudoClient({
+    WebSocket: FakeWebSocket,
+    fetch: async () => ({ ok: true, status: 200, json: async () => ({}) }),
+    maxReconnectAttempts: 2
+  })
+  const reconnects = []
+  client.on('socket:reconnect', (payload) => reconnects.push(payload))
+  client.connect({ url: 'wss://ws.atoll.test', appKey: 'app1' })
+
+  const flush = () => new Promise((resolve) => setImmediate(resolve))
+  const establish = (ws) => ws.emit('message', {
+    data: JSON.stringify({ event: 'pusher:connection_established', data: JSON.stringify({ socket_id: '1.1' }) })
+  })
+
+  establish(instances[0])
+  await flush()
+  assert.equal(reconnects.length, 0)
+
+  instances[0].emit('close', {})
+  t.mock.timers.tick(1000)
+  establish(instances[1])
+  await flush()
+  assert.equal(reconnects.length, 1)
+  assert.deepEqual(reconnects[0], { socketId: '1.1' })
+
+  instances[1].emit('close', {})
+  t.mock.timers.tick(2000)
+  instances[2].emit('close', {})
+  t.mock.timers.tick(4000)
+  assert.equal(instances.length, 3)
+
+  client.disconnect()
+})
+
+test('a socket without a transport does not report itself connected', () => {
+  const original = globalThis.WebSocket
+  delete globalThis.WebSocket
+  try {
+    const client = createSockudoClient({})
+    client.connect({ url: 'wss://ws.atoll.test' })
+    assert.equal(client.connected(), false)
+  } finally {
+    if (original !== undefined) globalThis.WebSocket = original
+  }
+})

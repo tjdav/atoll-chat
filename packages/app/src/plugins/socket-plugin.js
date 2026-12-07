@@ -30,6 +30,8 @@ export default definePlugin({
         },
         disconnect: () => client.disconnect(),
         on: (event, callback, signal) => client.on(event, callback, signal),
+        /** Fires only after a dropped connection is re-established. */
+        onReconnect: (callback, signal) => client.on('socket:reconnect', callback, signal),
         trigger: (event, payload, channel) => client.trigger(event, payload, channel),
         subscribeChannel: (channel) => client.subscribeChannel(channel),
         unsubscribeChannel: (channel) => client.unsubscribeChannel(channel),
