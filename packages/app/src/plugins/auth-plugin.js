@@ -84,6 +84,19 @@ export default definePlugin({
       return (instanceContext) => ({
         deriveIdentityKey,
         identityPublicKey: (exportKey) => deriveIdentityPublicKey(exportKey),
+        /**
+         * Key protecting room secrets (RMK) at rest. Derived from the OPAQUE
+         * export key so it is stable per account and never stored.
+         *
+         * @param {Uint8Array} exportKey
+         */
+        roomSecretsKey: (exportKey) => hkdf(
+          sha256,
+          exportKey,
+          new Uint8Array(32),
+          new TextEncoder().encode('room-secrets-v1'),
+          32
+        ),
         async sealProfile(plaintext) {
           const key = await resolveProfileKey(instanceContext)
           if (!key) return null
