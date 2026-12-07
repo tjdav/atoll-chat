@@ -18,6 +18,8 @@ export default definePlugin({
     context: async (_pluginContext) => {
       const { getSessionToken } = await import('../lib/auth/token-store.js')
       const { acquireLocalMedia, createPeerManager } = await import('../lib/realtime/webrtc-media.js')
+      const { createCallKeyExchange, isKeyHolder } = await import('../lib/crypto/call-key-exchange.js')
+      const { bytesToBase64Url, fromBase64Url } = await import('../lib/c2sp.js')
       const encoder = new TextEncoder()
       const decoder = new TextDecoder()
       const encodeEnvelope = (obj) => {
@@ -64,7 +66,7 @@ export default definePlugin({
               sender_client_id: senderClientId,
               target_user_id: targetUserId,
               target_client_id: targetClientId,
-              envelope: encodeEnvelope(signalPayload)
+              envelope: typeof signalPayload === 'string' ? signalPayload : encodeEnvelope(signalPayload)
             })
           })
         } catch {}
@@ -190,12 +192,42 @@ export default definePlugin({
             const media = await acquireLocalMedia({ audio: true, video: initialVideo })
             const activeCallId = serverData.call_id ?? callId
 
+            const myUserId = instanceContext?.auth?.session?.()?.user_id ?? 'local'
+            const participants = Array.isArray(serverData.participants) ? serverData.participants : []
+            const exchange = createCallKeyExchange({ userId: myUserId, callId: activeCallId })
+            const holder = isKeyHolder([...participants, myUserId]) === myUserId
+            if (holder) exchange.generateCallKey()
+
+            const pendingOutgoing = []
+            const sendSignal = async (targetUserId, targetClientId, payload) => {
+              if (exchange.callKey()) {
+                const sealed = await exchange.seal(payload, targetUserId).catch(() => null)
+                if (sealed) {
+                  await postSignal(roomId, activeCallId, clientId, targetUserId, targetClientId, sealed)
+                  return
+                }
+              }
+              await postSignal(roomId, activeCallId, clientId, targetUserId, targetClientId, payload)
+            }
+
+            for (const participant of participants) {
+              if (participant === myUserId) continue
+              await postSignal(roomId, activeCallId, clientId, participant, 'default', {
+                signal_type: 'ephemeral_key',
+                payload: { key: bytesToBase64Url(exchange.ephemeralPublicKey) }
+              })
+            }
+
             peerManager = createPeerManager({
               iceServers,
               localStream: media.stream,
               onSignalOut: (peerKey, payload) => {
                 const [targetUserId, targetClientId = 'default'] = String(peerKey).split(':')
-                void postSignal(roomId, activeCallId, clientId, targetUserId, targetClientId, payload)
+                if (!exchange.callKey()) {
+                  pendingOutgoing.push([targetUserId, targetClientId, payload])
+                  return
+                }
+                void sendSignal(targetUserId, targetClientId, payload)
               },
               onRemoteStream: () => notify(),
               onPeerState: () => notify()
@@ -208,12 +240,41 @@ export default definePlugin({
               const unsub = instanceContext.socket.on('call.signal', async (event) => {
                 if (!active || !peerManager) return
                 if (event?.call_id && event.call_id !== active.callId && event.call_id !== active.call_id) return
+                const senderUserId = event.sender_user_id ?? 'peer'
+                const peerKey = `${senderUserId}:${event.sender_client_id ?? 'default'}`
                 const decoded = typeof event?.envelope === 'string'
                   ? decodeEnvelope(event.envelope)
                   : event?.envelope
-                if (!decoded) return
-                const peerKey = `${event.sender_user_id ?? 'peer'}:${event.sender_client_id ?? 'default'}`
-                await peerManager.handleSignal(peerKey, decoded, { polite: true })
+
+                if (decoded?.signal_type === 'ephemeral_key' && decoded.payload?.key) {
+                  exchange.addPeerEphemeralKey(senderUserId, fromBase64Url(decoded.payload.key))
+                  if (holder && exchange.callKey()) {
+                    const wrapped = await exchange.wrapFor(senderUserId).catch(() => null)
+                    if (wrapped) {
+                      await postSignal(roomId, activeCallId, clientId, senderUserId, 'default', {
+                        signal_type: 'call_key',
+                        payload: wrapped
+                      })
+                    }
+                  }
+                  return
+                }
+
+                if (decoded?.signal_type === 'call_key' && decoded.payload) {
+                  await exchange.unwrap(decoded.payload).catch(() => null)
+                  const queued = pendingOutgoing.splice(0, pendingOutgoing.length)
+                  for (const [targetUserId, targetClientId, payload] of queued) {
+                    void sendSignal(targetUserId, targetClientId, payload)
+                  }
+                  return
+                }
+
+                let signal = decoded
+                if (!signal && typeof event?.envelope === 'string' && exchange.callKey()) {
+                  signal = await exchange.open(event.envelope, senderUserId).catch(() => null)
+                }
+                if (!signal) return
+                await peerManager.handleSignal(peerKey, signal, { polite: true })
               })
               if (typeof unsub === 'function') signalUnsub = unsub
             }
@@ -231,6 +292,7 @@ export default definePlugin({
               videoEnabled: initialVideo,
               speakerOn: initialSpeaker,
               minimized: false,
+              participants,
               mediaState: media.mediaState,
               mediaError: media.error,
               startedAt: Date.now()

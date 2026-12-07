@@ -46,7 +46,31 @@ const createContext = async () => {
     instanceContext: {
       auth: { ...auth, session: () => ({ user_id: 'u1' }) },
       secureStorage,
-      storage: { openSqlite: async () => ({ repos: { rooms: roomsRepo, roomSecrets: roomSecretsRepo } }) }
+      storage: {
+        openSqlite: async () => ({
+          repos: { rooms: roomsRepo, roomSecrets: roomSecretsRepo },
+          driver: {
+            run: async (sql, params) => {
+              if (!sql.includes('INSERT INTO rooms')) return { changes: 0 }
+              const [roomId, name, createdAt, updatedAt] = params
+              const existing = rooms.get(roomId)
+              rooms.set(roomId, {
+                avatar_file_id: null,
+                metadata_blob: null,
+                metadata_version: 1,
+                left_at: null,
+                requires_rejoin: 0,
+                ...(existing ?? {}),
+                room_id: roomId,
+                name: name ?? existing?.name ?? null,
+                created_at: createdAt,
+                updated_at: Math.max(existing?.updated_at ?? 0, updatedAt)
+              })
+              return { changes: 1 }
+            }
+          }
+        })
+      }
     }
   }
 }
