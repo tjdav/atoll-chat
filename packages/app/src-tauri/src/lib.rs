@@ -99,7 +99,7 @@ pub fn run() {
             app.deep_link().on_open_url({
                 let handle = app.handle().clone();
                 move |event| {
-                    if let Some(url) = event.urls().first() {
+                    if let Some(url) = event.urls().into_iter().next() {
                         let _ = handle.emit("atoll:deep-link", url.to_string());
                     }
                 }

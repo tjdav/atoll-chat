@@ -63,6 +63,7 @@ data/
 target/
 server/target/
 packages/app/src-tauri/target/
+packages/app/src-tauri/gen/
 
 # Capacitor generated native projects (regenerated via cap:add:*)
 packages/app/android/
