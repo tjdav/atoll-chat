@@ -15,6 +15,7 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 |---|---|
 | 2026-12-07 | Storage foundation: migrations 0001–0011 + transactional runner (#453), domain test batches (#454), OPFS web SQLite driver with a real-browser test (#455), schema-derived repositories + Tauri/Capacitor drivers + session bootstrap (#456), `blocked_users` persisted through the repository layer (#457). |
 | 2026-12-07 | Native packaging (Phase P base) merged: Tauri 2 shell, Capacitor 7 config, Trapeze-managed deep links/icons, native CI matrix (PR #442 and follow-ups #450–#452). |
+| 2026-12-07 | Engine/signaling: signaling envelope crypto (#477), MLS-only sends (#479), outbox reliability (#480), identity public key (#481), call key-exchange state (#482), RMK derivation + metadata (#483), socket reconnect tracking (#484), capabilities consumption (#485), RMK stored at room creation (#486), atomic room merge (#487), call key exchange wired (#488), CoreCrypto feasibility test (#490) and CoreCrypto engine wrapper (#491). |
 
 Open follow-up discovered during the storage port: the 0001–0011 schema has no home for
 extension `ctx.storage` data (the legacy store had `ext_storage`). Decide whether it maps onto
