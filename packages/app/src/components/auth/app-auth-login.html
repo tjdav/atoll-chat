@@ -106,6 +106,7 @@
   }
 
   export async function client({ refs, state, signal, auth, secureStorage, biometrics }) {
+    const { getClientId, getClientPlatform } = await import('../../lib/auth/client-id.js')
     let rateTimer = null
     signal.addEventListener('abort', () => {
       if (rateTimer) clearInterval(rateTimer)
@@ -191,8 +192,8 @@
         const challenge = await authClient.postAuthJson('/api/v1/auth/login/start', {
           credential_request: startLoginRequest,
           username_token: usernameToken,
-          client_id: crypto.randomUUID(),
-          platform: 'web'
+          client_id: getClientId(),
+          platform: getClientPlatform()
         })
         const result = opaque.client.finishLogin({
           clientLoginState,

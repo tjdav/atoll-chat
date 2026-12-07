@@ -26,6 +26,23 @@ export default definePlugin({
   client: {
     context: async (_pluginContext) => {
       const { getSessionToken, setSessionToken, clearSessionToken } = await import('../lib/auth/token-store.js')
+
+      // Populate the in-memory token before any component runs (Phase 1 is
+      // awaited during plugin initialization). Legacy Web Storage tokens are
+      // migrated into secure storage and deleted.
+      {
+        const legacy = globalThis.localStorage?.getItem?.('atoll_session_token')
+        if (legacy) {
+          setSessionToken(legacy)
+          try {
+            await _pluginContext?.secureStorage?.set?.('session_token', legacy)
+            globalThis.localStorage?.removeItem?.('atoll_session_token')
+          } catch {}
+        } else {
+          const stored = await _pluginContext?.secureStorage?.get?.('session_token').catch?.(() => null)
+          if (stored) setSessionToken(stored)
+        }
+      }
       const {
         deriveProfileKey,
         sealProfileField,

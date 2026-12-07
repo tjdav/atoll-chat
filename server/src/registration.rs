@@ -8,6 +8,8 @@ pub const REGISTRATION_TTL: Duration = Duration::from_secs(300);
 pub struct PendingRegistration {
     pub username_token: String,
     pub credential_id: [u8; 64],
+    pub client_id: Option<String>,
+    pub platform: Option<String>,
     pub created_at: Instant,
 }
 

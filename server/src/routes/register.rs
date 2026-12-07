@@ -43,6 +43,9 @@ pub struct RegisterStartRequest {
     #[schema(value_type = String, format = Byte)]
     pub registration_request: String,
     pub altcha: Option<String>,
+    /// Device identity for the session issued at registration.
+    pub client_id: Option<String>,
+    pub platform: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -215,6 +218,8 @@ pub async fn register_start(
     let pending = PendingRegistration {
         username_token: lookup_token.clone(),
         credential_id,
+        client_id: body.client_id.clone(),
+        platform: body.platform.clone(),
         created_at: Instant::now(),
     };
 
@@ -398,9 +403,30 @@ pub async fn register_finish(
         recovery_codes.push(code);
     }
 
+    // Register this client as a device so the session issued below can post
+    // messages immediately (the message routes validate sender_client_id).
+    // A brand-new user has no other devices, so no device.added event is needed.
+    let device_id = if let Some(client_id) = pending.client_id.as_deref() {
+        let mut id_bytes = [0u8; 16];
+        rand::thread_rng().fill_bytes(&mut id_bytes);
+        let dev_id = URL_SAFE_NO_PAD.encode(id_bytes);
+        sqlx::query(
+            "INSERT INTO devices (id, user_id, client_id, platform) VALUES (?, ?, ?, ?)",
+        )
+        .bind(&dev_id)
+        .bind(&user_id)
+        .bind(client_id)
+        .bind(pending.platform.as_deref().unwrap_or("web"))
+        .execute(&mut *tx)
+        .await?;
+        Some(dev_id)
+    } else {
+        None
+    };
+
     // Create initial session inside the transaction
     let session_token_info =
-        session::create_session(&mut *tx, &user_id, None, state.config.session_expiry_days).await?;
+        session::create_session(&mut *tx, &user_id, device_id.as_deref(), state.config.session_expiry_days).await?;
 
     // Log safety compliance: raw session_token and recovery_codes are never printed to tracing/logs.
     let session_token = session_token_info.raw;
