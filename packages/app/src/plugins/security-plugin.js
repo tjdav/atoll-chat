@@ -9,6 +9,7 @@ export default definePlugin({
   client: {
     context: async (_pluginContext) => {
       const { blobCache } = await import('../lib/blob-cache.js')
+      const { computeSafetyNumber } = await import('../lib/security/safety-numbers.js')
       const listeners = new Set()
 
       return (instanceContext) => ({
@@ -20,10 +21,13 @@ export default definePlugin({
         identityChanged(info) {
           for (const callback of listeners) callback(info)
         },
-        safetyNumber: async (identityPublicKey) => {
-          const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', identityPublicKey))
-          return [...hash.slice(0, 6)].map((byte) => String(byte).padStart(3, '0')).join(' ')
-        },
+        /**
+         * 60-digit safety number for two parties, in 12 groups of 5.
+         *
+         * @param {Uint8Array} theirIdentityKey
+         * @param {Uint8Array} ownIdentityKey
+         */
+        safetyNumber: (theirIdentityKey, ownIdentityKey) => computeSafetyNumber(theirIdentityKey, ownIdentityKey),
 
         /**
          * Erases every piece of local state, then returns to the auth gate.

@@ -25,7 +25,8 @@ export const TEST_BATCHES = Object.freeze({
     'tests/security-wipe.test.js',
     'tests/identity-rotation.test.js',
     'tests/join-admin.test.js',
-    'tests/oprf.test.js'
+    'tests/oprf.test.js',
+    'tests/safety-numbers.test.js'
   ]),
   chat: Object.freeze([
     'tests/chat-local-messages.test.js',
