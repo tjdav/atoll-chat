@@ -1,0 +1,54 @@
+/**
+ * Unit-test batches by domain (client spec §10.2).
+ *
+ * Every `tests/*.test.js` file must belong to exactly one batch; `check-batches`
+ * enforces this. Playwright suites (`tests/app.spec.js`, `tests/e2e/`) are run by
+ * `pnpm test` and `pnpm test:e2e` instead of a node batch.
+ */
+export const TEST_BATCHES = Object.freeze({
+  foundation: Object.freeze([
+    'tests/build-config.test.js',
+    'tests/core-engines.test.js',
+    'tests/host-runtime.test.js',
+    'tests/level2-plugins.test.js',
+    'tests/plugin-order.test.js',
+    'tests/storage-migrations.test.js'
+  ]),
+  auth: Object.freeze([
+    'tests/auth-client.test.js',
+    'tests/identity-rotation.test.js',
+    'tests/join-admin.test.js',
+    'tests/oprf.test.js'
+  ]),
+  chat: Object.freeze([
+    'tests/core-chat.test.js'
+  ]),
+  messaging: Object.freeze([
+    'tests/messaging.test.js',
+    'tests/mls.test.js',
+    'tests/multi-client-mls.test.js'
+  ]),
+  media: Object.freeze([
+    'tests/attachments.test.js',
+    'tests/webrtc-media.test.js'
+  ]),
+  comms: Object.freeze([
+    'tests/comms.test.js',
+    'tests/notifications.test.js',
+    'tests/realtime-profile-crypto.test.js'
+  ]),
+  settings: Object.freeze([
+    'tests/settings.test.js',
+    'tests/settings-profile-instance.test.js'
+  ]),
+  platform: Object.freeze([
+    'tests/level1-plugins.test.js',
+    'tests/native-capabilities.test.js',
+    'tests/native-config.test.js'
+  ]),
+  extensions: Object.freeze([
+    'tests/curation-extensions.test.js',
+    'tests/extensions.test.js',
+    'tests/first-party-extensions.test.js'
+  ])
+})

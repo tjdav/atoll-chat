@@ -13,6 +13,8 @@
     "lint": "coralite check",
     "test": "CORALITE_MODE=testing coralite build && playwright test",
     "test:unit": "node --test tests/*.test.js",
+    "test:batch": "node scripts/test-batch.mjs",
+    "check-batches": "node scripts/check-batches.mjs",
     "test:e2e": "playwright test --config playwright.e2e.config.js",
     "test:e2e:ui": "playwright test --config playwright.e2e.config.js --ui",
     "extensions:vocab": "node ../extend/src/cli.js vocab --extensions ./src/extensions/index.js --components ../ui/components --components ./src/extensions",
