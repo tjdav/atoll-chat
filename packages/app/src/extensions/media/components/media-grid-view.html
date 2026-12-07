@@ -30,6 +30,7 @@
   }
 
   export async function client({ state, refs, lists, auth, storage, router, signal }) {
+    const { blobCache } = await import('../../../lib/blob-cache.js')
     const { indexRoomAttachments, formatBytes } = await import('../../../lib/curation.js')
     const gridEl = refs('gridEl')
     const fileInput = refs('fileInput')
@@ -128,7 +129,7 @@
       const db = await getDb()
       const id = `media-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
       const bytes = new Uint8Array(await file.arrayBuffer())
-      await db.blobs.put(id, bytes)
+      blobCache.put(id, bytes, file.type || 'image/png')
       await db.put('attachments', id, {
         id,
         name: file.name,

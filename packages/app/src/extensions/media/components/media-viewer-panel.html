@@ -35,6 +35,7 @@
   }
 
   export async function client({ state, refs, auth, storage, router, signal }) {
+    const { blobCache } = await import('../../../lib/blob-cache.js')
     const { formatBytes } = await import('../../../lib/curation.js')
     const previewImg = refs('previewImg')
     const deleteBtn = refs('deleteBtn')
@@ -58,7 +59,7 @@
       if (!currentItem) return
       const db = await getDb()
       await db.delete('attachments', currentItem.id)
-      await db.blobs.delete(currentItem.id)
+      blobCache.remove(currentItem.id)
       currentItem = null
       revokeBlob()
       router.navigate({ rail: 'core.media', list: 'media', detail: 'media-viewer' })
@@ -93,7 +94,7 @@
       state.meta = `${item.mimeType || 'application/octet-stream'} • ${formatBytes(item.size)} • Shared by ${item.sender || 'Unknown'}`
       state.status = 'ready'
 
-      const bytes = await db.blobs.get(item.id)
+      const bytes = blobCache.get(item.id)
       if (seq !== renderSeq) return
       if (bytes && (item.mimeType || '').startsWith('image/')) {
         activeBlobUrl = URL.createObjectURL(new Blob([bytes], { type: item.mimeType }))

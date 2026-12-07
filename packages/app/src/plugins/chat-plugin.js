@@ -9,6 +9,7 @@ export default definePlugin({
   client: {
     context: async (_pluginContext) => {
       const { seal } = await import('../lib/x25519-envelope.js')
+      const { blobCache } = await import('../lib/blob-cache.js')
       const {
         encryptAttachment,
         decryptAttachment,
@@ -761,7 +762,7 @@ export default definePlugin({
             createdAt: Date.now()
           }
 
-          if (db?.blobs?.put) await db.blobs.put(id, bytes)
+          blobCache.put(id, bytes, meta.mimeType)
           if (db && typeof db.put === 'function') await db.put('attachments', id, meta)
 
           const sqlite = await getSqlite(instanceContext)
@@ -773,9 +774,8 @@ export default definePlugin({
         },
 
         async downloadAttachment(meta, opts = {}) {
-          const db = getDb(instanceContext)
           const token = getToken()
-          const cached = !opts.forceRemote && db?.blobs?.get ? await db.blobs.get(meta.id) : null
+          const cached = opts.forceRemote ? null : blobCache.get(meta?.id)
           if (cached) {
             return { bytes: cached, status: 200, contentRange: null }
           }
@@ -791,12 +791,12 @@ export default definePlugin({
                     originalPlaintextSize: meta.originalPlaintextSize
                   })
                 : ciphertext
-              if (db?.blobs?.put) await db.blobs.put(meta.id, bytes)
+              blobCache.put(meta.id, bytes, meta.mimeType)
               return { bytes, status: res.status, contentRange: res.headers.get('content-range') }
             }
           }
 
-          const fallback = db?.blobs?.get ? await db.blobs.get(meta.id) : null
+          const fallback = blobCache.get(meta.id)
           return { bytes: fallback, status: fallback ? 200 : 404, contentRange: null }
         },
 
