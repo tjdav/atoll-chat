@@ -22,8 +22,8 @@ test('socket trigger applies the client- prefix', async () => {
   assert.deepEqual(seen, [{ active: true }])
 })
 
-test('outbox messages enter the queued state', () => {
-  const api = outboxPlugin.client.context({})({})
+test('outbox messages enter the queued state', async () => {
+  const api = (await outboxPlugin.client.context({}))({})
   api.enqueue({ id: 'm1' })
   assert.equal(api.pending(), 1)
   assert.equal(api.drain()[0].sendState, 'queued')

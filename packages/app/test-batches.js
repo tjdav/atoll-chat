@@ -29,6 +29,7 @@ export const TEST_BATCHES = Object.freeze({
   ]),
   messaging: Object.freeze([
     'tests/messaging.test.js',
+    'tests/outbox-plugin.test.js',
     'tests/mls.test.js',
     'tests/multi-client-mls.test.js'
   ]),

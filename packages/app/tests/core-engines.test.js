@@ -180,8 +180,20 @@ test('sync plugin fetches since_seq delta and persists rooms, messages, and curs
 })
 
 test('outbox plugin flushes succeeded items and retains failed entries with incremented retryCount', async () => {
-  const storageApi = (await storagePlugin.client.context({}))({})
-  const outboxApi = outboxPlugin.client.context({})({
+  const rows = new Map()
+  const storageApi = {
+    openSqlite: async () => ({
+      repos: {
+        outbox: {
+          all: async () => [...rows.values()],
+          upsert: async (row) => { rows.set(row.outbox_id, row) },
+          remove: async (key) => { rows.delete(key) },
+          clear: async () => rows.clear()
+        }
+      }
+    })
+  }
+  const outboxApi = (await outboxPlugin.client.context({}))({
     auth: { session: () => ({ user_id: 'u1' }) },
     storage: storageApi
   })

@@ -9,7 +9,7 @@ import outboxPlugin from '../src/plugins/outbox-plugin.js'
 test('chat plugin persists rooms, messages, and local message dismiss / bulk clear in per-user storage', async () => {
   const storage = (await storagePlugin.client.context({}))({})
   const cryptoApi = (await cryptoPlugin.client.context({}))({})
-  const outbox = outboxPlugin.client.context({})({
+  const outbox = (await outboxPlugin.client.context({}))({
     auth: { session: () => ({ user_id: 'u-chat' }) },
     storage
   })
