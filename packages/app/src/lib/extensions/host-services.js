@@ -1,3 +1,4 @@
+import { getSessionToken } from '../auth/token-store.js'
 import { seal } from '../x25519-envelope.js'
 
 const CORE_PLUGIN_NAMES = [
@@ -30,7 +31,7 @@ export function resolveHostServices(instanceContext = {}) {
   const getAuthToken = async () => {
     const secure = await instanceContext.secureStorage?.get?.('session_token')
     if (secure) return secure
-    return globalThis.localStorage?.getItem?.('atoll_session_token') ?? null
+    return getSessionToken()
   }
 
   const proxyFetch = (userUrl) => async (url, init = {}, meta = {}) => {

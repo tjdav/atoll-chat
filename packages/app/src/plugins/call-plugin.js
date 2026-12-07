@@ -16,6 +16,7 @@ export default definePlugin({
   },
   client: {
     context: async (_pluginContext) => {
+      const { getSessionToken } = await import('../lib/auth/token-store.js')
       const { acquireLocalMedia, createPeerManager } = await import('../lib/realtime/webrtc-media.js')
       const encoder = new TextEncoder()
       const decoder = new TextDecoder()
@@ -52,7 +53,7 @@ export default definePlugin({
 
       const postSignal = async (roomId, callId, senderClientId, targetUserId, targetClientId, signalPayload) => {
         if (typeof globalThis.fetch !== 'function') return
-        const token = globalThis.localStorage?.getItem?.('atoll_session_token')
+        const token = getSessionToken()
         try {
           await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/calls/${encodeURIComponent(callId)}/signal`, {
             method: 'POST',
@@ -143,7 +144,7 @@ export default definePlugin({
               username: turn.username,
               credential: turn.credential
             }] : []
-            const token = globalThis.localStorage?.getItem?.('atoll_session_token')
+            const token = getSessionToken()
             const callId = opts.callId || `call-${crypto.randomUUID()}`
             let serverData = {}
             let clientId = null
@@ -280,7 +281,7 @@ export default definePlugin({
             peerManager?.closeAll()
             peerManager = null
 
-            const token = globalThis.localStorage?.getItem?.('atoll_session_token')
+            const token = getSessionToken()
             if (typeof globalThis.fetch === 'function') {
               try {
                 await fetch(`/api/v1/rooms/${encodeURIComponent(ended.roomId)}/calls/${encodeURIComponent(ended.callId)}/end`, {

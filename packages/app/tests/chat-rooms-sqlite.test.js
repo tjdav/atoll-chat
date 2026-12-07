@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import chatPlugin from '../src/plugins/chat-plugin.js'
+import { setSessionToken } from '../src/lib/auth/token-store.js'
 
 const createContext = () => {
   const rows = new Map()
@@ -31,14 +32,13 @@ const createContext = () => {
 
 const withFetch = async (rooms, run) => {
   const originalFetch = globalThis.fetch
-  const originalStorage = globalThis.localStorage
-  globalThis.localStorage = { getItem: () => 'token' }
+  setSessionToken('token')
   globalThis.fetch = async () => ({ ok: true, json: async () => ({ rooms }) })
   try {
     await run()
   } finally {
     globalThis.fetch = originalFetch
-    globalThis.localStorage = originalStorage
+    setSessionToken(null)
   }
 }
 

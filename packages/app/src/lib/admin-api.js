@@ -1,3 +1,4 @@
+import { getSessionToken } from './auth/token-store.js'
 export const ADMIN_SECTIONS = Object.freeze([
   { id: 'config', label: 'Instance Config', endpoint: '/api/v1/admin/config' },
   { id: 'limits', label: 'Limits', endpoint: '/api/v1/admin/limits' },
@@ -7,7 +8,7 @@ export const ADMIN_SECTIONS = Object.freeze([
 ])
 
 const getAuthHeaders = (token, extra = {}) => {
-  const resolved = token ?? globalThis.localStorage?.getItem?.('atoll_session_token') ?? null
+  const resolved = token ?? getSessionToken()
   return resolved ? { ...extra, authorization: `Bearer ${resolved}` } : extra
 }
 

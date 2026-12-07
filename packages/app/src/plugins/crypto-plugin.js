@@ -8,6 +8,7 @@ export default definePlugin({
   },
   client: {
     context: async (_pluginContext) => {
+      const { getSessionToken } = await import('../lib/auth/token-store.js')
       const {
         createMlsEngine,
         deriveAesGcmKey,
@@ -30,7 +31,7 @@ export default definePlugin({
         return instanceContext?.storage?.open?.(userId) ?? null
       }
 
-      const getToken = () => globalThis.localStorage?.getItem?.('atoll_session_token') ?? null
+      const getToken = () => getSessionToken()
 
       return (instanceContext) => ({
         ready: () => true,

@@ -1,3 +1,4 @@
+import { getSessionToken } from './auth/token-store.js'
 /**
  * Extract an invite code from a raw code or a join URL.
  */
@@ -25,7 +26,7 @@ export async function inspectInvite(code, { fetchFn = globalThis.fetch, token = 
   const clean = parseInviteCode(code)
   if (!clean) throw new Error('Invite code is required')
 
-  const authToken = token ?? globalThis.localStorage?.getItem?.('atoll_session_token') ?? null
+  const authToken = token ?? getSessionToken()
   if (authToken && typeof fetchFn === 'function') {
     try {
       const res = await fetchFn(`/api/v1/invites/${encodeURIComponent(clean)}`, {
@@ -65,7 +66,7 @@ export async function joinRoomByInvite(code, { fetchFn = globalThis.fetch, token
   const clean = parseInviteCode(code)
   if (!clean) throw new Error('Invite code is required')
 
-  const authToken = token ?? globalThis.localStorage?.getItem?.('atoll_session_token') ?? null
+  const authToken = token ?? getSessionToken()
   if (authToken && typeof fetchFn === 'function') {
     const res = await fetchFn('/api/v1/rooms/join', {
       method: 'POST',

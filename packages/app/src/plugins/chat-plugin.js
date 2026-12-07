@@ -8,6 +8,7 @@ export default definePlugin({
   },
   client: {
     context: async (_pluginContext) => {
+      const { getSessionToken } = await import('../lib/auth/token-store.js')
       const { seal } = await import('../lib/x25519-envelope.js')
       const { blobCache } = await import('../lib/blob-cache.js')
       const {
@@ -21,7 +22,7 @@ export default definePlugin({
       const localListeners = new Set()
       const roomListeners = new Set()
 
-      const getToken = () => globalThis.localStorage?.getItem?.('atoll_session_token') ?? null
+      const getToken = () => getSessionToken()
 
       const post = async (path, body) => {
         const token = getToken()

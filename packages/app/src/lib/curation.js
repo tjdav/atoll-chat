@@ -1,3 +1,4 @@
+import { getSessionToken } from './auth/token-store.js'
 const URL_REGEX = /\bhttps?:\/\/[^\s<>()"']+/gi
 
 /**
@@ -117,7 +118,7 @@ export async function fetchLinkPreview(url, { capabilities, chat, fetchFn = glob
   if (publicKey && typeof chat?.linkPreview === 'function' && typeof fetchFn === 'function') {
     try {
       const envelope = await chat.linkPreview(parsed.href, publicKey)
-      const token = globalThis.localStorage?.getItem?.('atoll_session_token') ?? null
+      const token = getSessionToken()
       const res = await fetchFn('/api/v1/link-preview/proxy', {
         method: 'POST',
         headers: token

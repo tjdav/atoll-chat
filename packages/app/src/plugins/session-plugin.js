@@ -15,6 +15,7 @@ export default definePlugin({
   },
   client: {
     context: async (_pluginContext) => {
+      const { getSessionToken } = await import('../lib/auth/token-store.js')
       const {
         acquireLocalMedia,
         createPeerManager,
@@ -34,7 +35,7 @@ export default definePlugin({
         for (const cb of listeners) cb()
       }
 
-      const getToken = () => globalThis.localStorage?.getItem?.('atoll_session_token') ?? null
+      const getToken = () => getSessionToken()
 
       const getClientId = async (token) => {
         if (!token || typeof globalThis.fetch !== 'function') return 'client-web'
