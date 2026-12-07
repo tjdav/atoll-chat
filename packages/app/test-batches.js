@@ -13,6 +13,8 @@ export const TEST_BATCHES = Object.freeze({
     'tests/level2-plugins.test.js',
     'tests/plugin-order.test.js',
     'tests/storage-migrations.test.js',
+    'tests/storage-repos.test.js',
+    'tests/storage-session.test.js',
     'tests/storage-web-driver.test.js'
   ]),
   auth: Object.freeze([
@@ -45,7 +47,8 @@ export const TEST_BATCHES = Object.freeze({
   platform: Object.freeze([
     'tests/level1-plugins.test.js',
     'tests/native-capabilities.test.js',
-    'tests/native-config.test.js'
+    'tests/native-config.test.js',
+    'tests/storage-native-drivers.test.js'
   ]),
   extensions: Object.freeze([
     'tests/curation-extensions.test.js',
