@@ -26,14 +26,17 @@ export default definePlugin({
       }
 
       const readCache = (key) => {
-        if (memory.has(key)) return memory.get(key)
+        if (memory.has(key)) {
+          return memory.get(key)
+        }
         try {
           const stored = globalThis.sessionStorage?.getItem?.(`${PREFIX}${key}`)
           if (stored !== null && stored !== undefined) {
             memory.set(key, stored)
             return stored
           }
-        } catch {}
+        } catch {
+        }
         return null
       }
 
@@ -43,35 +46,44 @@ export default definePlugin({
           if (typeof value === 'string') {
             globalThis.sessionStorage?.setItem?.(`${PREFIX}${key}`, value)
           }
-        } catch {}
+        } catch {
+        }
       }
 
       const removeCache = (key) => {
         memory.delete(key)
         try {
           globalThis.sessionStorage?.removeItem?.(`${PREFIX}${key}`)
-        } catch {}
+        } catch {
+        }
       }
 
       return (_instanceContext) => ({
         get: async (key) => {
           const cached = readCache(key)
-          if (!isNative()) return cached
+          if (!isNative()) {
+            return cached
+          }
           try {
             const stored = await callNative('SecureStorage', 'get', { key })
             if (stored !== null && stored !== undefined) {
               writeCache(key, stored)
               return stored
             }
-          } catch {}
+          } catch {
+          }
           return cached
         },
         set: async (key, value) => {
           writeCache(key, value)
           if (isNative()) {
             try {
-              await callNative('SecureStorage', 'set', { key, value })
-            } catch {}
+              await callNative('SecureStorage', 'set', {
+                key,
+                value
+              })
+            } catch {
+            }
           }
           return value
         },
@@ -80,7 +92,8 @@ export default definePlugin({
           if (isNative()) {
             try {
               await callNative('SecureStorage', 'delete', { key })
-            } catch {}
+            } catch {
+            }
           }
           return true
         },
@@ -91,14 +104,18 @@ export default definePlugin({
             if (ss) {
               for (let i = ss.length - 1; i >= 0; i--) {
                 const key = ss.key(i)
-                if (key && key.startsWith(PREFIX)) ss.removeItem(key)
+                if (key && key.startsWith(PREFIX)) {
+                  ss.removeItem(key)
+                }
               }
             }
-          } catch {}
+          } catch {
+          }
           if (isNative()) {
             try {
               await callNative('SecureStorage', 'clear')
-            } catch {}
+            } catch {
+            }
           }
           return true
         }

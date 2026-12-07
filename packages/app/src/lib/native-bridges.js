@@ -28,24 +28,42 @@ export const TAURI_COMMANDS = Object.freeze({
   })
 })
 
-export function nativePlatform() {
-  if (typeof window === 'undefined') return 'web'
-  if (window.Capacitor?.getPlatform) return window.Capacitor.getPlatform()
+/**
+ *
+ */
+export function nativePlatform () {
+  if (typeof window === 'undefined') {
+    return 'web'
+  }
+  if (window.Capacitor?.getPlatform) {
+    return window.Capacitor.getPlatform()
+  }
   if (window.__TAURI__?.core?.invoke || window.__TAURI_INTERNALS__?.invoke || window.__TAURI__?.invoke) {
     return 'tauri'
   }
   return 'web'
 }
 
-function tauriInvoke() {
-  if (window.__TAURI__?.core?.invoke) return window.__TAURI__.core.invoke.bind(window.__TAURI__.core)
-  if (window.__TAURI_INTERNALS__?.invoke) return window.__TAURI_INTERNALS__.invoke.bind(window.__TAURI_INTERNALS__)
-  if (window.__TAURI__?.invoke) return window.__TAURI__.invoke.bind(window.__TAURI__)
+function tauriInvoke () {
+  if (window.__TAURI__?.core?.invoke) {
+    return window.__TAURI__.core.invoke.bind(window.__TAURI__.core)
+  }
+  if (window.__TAURI_INTERNALS__?.invoke) {
+    return window.__TAURI_INTERNALS__.invoke.bind(window.__TAURI_INTERNALS__)
+  }
+  if (window.__TAURI__?.invoke) {
+    return window.__TAURI__.invoke.bind(window.__TAURI__)
+  }
   return null
 }
 
-export async function callNative(pluginName, method, args = {}) {
-  if (typeof window === 'undefined') return null
+/**
+ *
+ */
+export async function callNative (pluginName, method, args = {}) {
+  if (typeof window === 'undefined') {
+    return null
+  }
 
   const capacitorPlugin = window.Capacitor?.Plugins?.[pluginName]
   if (capacitorPlugin && typeof capacitorPlugin[method] === 'function') {
@@ -53,10 +71,14 @@ export async function callNative(pluginName, method, args = {}) {
   }
 
   const invoke = tauriInvoke()
-  if (!invoke) return null
+  if (!invoke) {
+    return null
+  }
 
   const command = TAURI_COMMANDS[pluginName]?.[method]
-  if (!command) return null
+  if (!command) {
+    return null
+  }
 
   return invoke(command, args)
 }
