@@ -26,6 +26,15 @@ export default definePlugin({
   client: {
     context: async (_pluginContext) => {
       const { getSessionToken, setSessionToken, clearSessionToken } = await import('../lib/auth/token-store.js')
+      const { ed25519 } = await import('@noble/curves/ed25519.js')
+      const { hkdf } = await import('@noble/hashes/hkdf.js')
+      const { sha256 } = await import('@noble/hashes/sha2.js')
+
+      // Public half of the derived identity key from the same HKDF output
+      // (WebCrypto cannot export the public key of a non-extractable key).
+      const deriveIdentityPublicKey = (exportKey) => ed25519.getPublicKey(
+        hkdf(sha256, exportKey, new Uint8Array(32), new TextEncoder().encode('identity-ed25519-v1'), 32)
+      )
 
       // Populate the in-memory token before any component runs (Phase 1 is
       // awaited during plugin initialization). Legacy Web Storage tokens are
@@ -74,6 +83,7 @@ export default definePlugin({
 
       return (instanceContext) => ({
         deriveIdentityKey,
+        identityPublicKey: (exportKey) => deriveIdentityPublicKey(exportKey),
         async sealProfile(plaintext) {
           const key = await resolveProfileKey(instanceContext)
           if (!key) return null
