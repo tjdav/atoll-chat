@@ -8,6 +8,7 @@ export default definePlugin({
   },
   client: {
     context: async (_pluginContext) => {
+      const { getSessionToken } = await import('../lib/auth/token-store.js')
       const { createSockudoClient } = await import('../lib/realtime/sockudo-client.js')
       const client = createSockudoClient()
 
@@ -24,7 +25,7 @@ export default definePlugin({
             authEndpoint: wsCaps.auth_endpoint ?? '/ws/auth',
             getToken: async () =>
               (await instanceContext?.secureStorage?.get?.('session_token')) ??
-              globalThis.localStorage?.getItem?.('atoll_session_token') ?? null
+              getSessionToken()
           })
         },
         disconnect: () => client.disconnect(),

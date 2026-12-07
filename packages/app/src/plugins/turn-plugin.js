@@ -9,12 +9,13 @@ export default definePlugin({
     })
   },
   client: {
-    context: (pluginContext) => {
+    context: async (pluginContext) => {
+      const { getSessionToken } = await import('../lib/auth/token-store.js')
       let cached = null
       return (instanceContext) => ({
         credentials: async (forceRefresh = false) => {
           if (cached && !forceRefresh) return cached
-          const token = globalThis.localStorage?.getItem('atoll_session_token')
+          const token = getSessionToken()
           const response = await fetch('/api/v1/calls/turn-credentials', {
             method: 'POST',
             headers: token ? { authorization: `Bearer ${token}` } : {}

@@ -143,7 +143,7 @@ test('Sockudo client authorizes private channels via /ws/auth, answers pings, an
 
 test('sync plugin fetches since_seq delta and persists rooms, messages, and cursor in storage', async () => {
   const storageApi = (await storagePlugin.client.context({}))({})
-  const syncApi = syncPlugin.client.context({})({
+  const syncApi = (await syncPlugin.client.context({}))({
     auth: { session: () => ({ user_id: 'u1' }) },
     storage: storageApi
   })

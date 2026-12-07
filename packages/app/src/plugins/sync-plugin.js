@@ -7,7 +7,8 @@ export default definePlugin({
     context: (_pluginContext) => (_instanceContext) => ({ status: () => 'idle', cursor: () => 0 })
   },
   client: {
-    context: (_pluginContext) => {
+    context: async (_pluginContext) => {
+      const { getSessionToken } = await import('../lib/auth/token-store.js')
       let status = 'idle'
       let currentCursor = 0
       const listeners = new Set()
@@ -69,7 +70,7 @@ export default definePlugin({
 
             const token = options.token ??
               (await instanceContext?.secureStorage?.get?.('session_token')) ??
-              globalThis.localStorage?.getItem?.('atoll_session_token') ?? null
+              getSessionToken()
 
             const headers = token ? { authorization: `Bearer ${token}` } : {}
             const res = await fetch(`/api/v1/users/me/sync?since_seq=${encodeURIComponent(currentCursor)}`, { headers })

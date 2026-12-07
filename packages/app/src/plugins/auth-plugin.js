@@ -25,6 +25,7 @@ export default definePlugin({
   },
   client: {
     context: async (_pluginContext) => {
+      const { getSessionToken, setSessionToken, clearSessionToken } = await import('../lib/auth/token-store.js')
       const {
         deriveProfileKey,
         sealProfileField,
@@ -72,7 +73,17 @@ export default definePlugin({
         },
         async boot() {
           if (session) return session
-          const token = globalThis.localStorage?.getItem?.('atoll_session_token')
+          let token = getSessionToken()
+          if (!token) {
+            const legacy = globalThis.localStorage?.getItem?.('atoll_session_token')
+            if (legacy) {
+              await instanceContext?.secureStorage?.set?.('session_token', legacy)
+              globalThis.localStorage?.removeItem?.('atoll_session_token')
+              token = setSessionToken(legacy)
+            } else {
+              token = setSessionToken(await instanceContext?.secureStorage?.get?.('session_token'))
+            }
+          }
           if (!token || typeof globalThis.fetch !== 'function') return session
           if (!bootPromise) {
             bootPromise = (async () => {
@@ -119,13 +130,15 @@ export default definePlugin({
         },
         setSession(next) {
           session = next
+          if (next?.session_token) setSessionToken(next.session_token)
           if (next) {
             instanceContext?.storeActions?.set?.('user', next)
           }
           notify(next)
         },
+        getToken: () => getSessionToken(),
         async logout() {
-          const token = globalThis.localStorage?.getItem?.('atoll_session_token')
+          const token = getSessionToken()
           if (token && typeof globalThis.fetch === 'function') {
             try {
               await fetch('/api/v1/auth/logout', {
@@ -134,7 +147,8 @@ export default definePlugin({
               })
             } catch {}
           }
-          globalThis.localStorage?.removeItem?.('atoll_session_token')
+          clearSessionToken()
+          await instanceContext?.secureStorage?.delete?.('session_token')
           session = null
           instanceContext?.storeActions?.set?.('user', null)
           notify(null)
