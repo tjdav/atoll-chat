@@ -46,7 +46,8 @@ export const TEST_BATCHES = Object.freeze({
   platform: Object.freeze([
     'tests/level1-plugins.test.js',
     'tests/native-capabilities.test.js',
-    'tests/native-config.test.js'
+    'tests/native-config.test.js',
+    'tests/storage-native-drivers.test.js'
   ]),
   extensions: Object.freeze([
     'tests/curation-extensions.test.js',

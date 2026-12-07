@@ -33,6 +33,7 @@
   "dependencies": {
     "@atoll/extend": "workspace:*",
     "@atoll/ui": "workspace:*",
+    "@capacitor-community/sqlite": "^7.0.3",
     "@capacitor/app": "^7.1.2",
     "@capacitor/core": "^7.6.11",
     "@capacitor/keyboard": "^7.0.6",
@@ -44,6 +45,7 @@
     "@serenity-kit/opaque": "1.1.0",
     "@solar-icons/static": "2.3.2",
     "@sqlite.org/sqlite-wasm": "^3.54.1-build1",
+    "@tauri-apps/plugin-sql": "^2.7.0",
     "ts-mls": "^2.0.0"
   },
   "devDependencies": {
