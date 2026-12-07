@@ -8,6 +8,7 @@ export default definePlugin({
   },
   client: {
     context: async (_pluginContext) => {
+      const MAX_ATTEMPTS = 5
       const sessions = new Map()
 
       const session = (instanceContext) => {
@@ -94,21 +95,36 @@ export default definePlugin({
           return items
         },
 
+        /**
+         * Attempts every eligible queued entry in FIFO order.
+         *
+         * Entries stop after MAX_ATTEMPTS failures and stay queued for
+         * retry()/discard(). After one entry of a room fails, later entries of
+         * the same room are skipped this pass to preserve per-room order.
+         */
         async flush(senderFn) {
-          if (typeof senderFn !== 'function') return { sent: 0, failed: 0 }
+          if (typeof senderFn !== 'function') return { sent: 0, failed: 0, skipped: 0 }
           const state = session(instanceContext)
           const repo = await hydrate(instanceContext).catch(() => null)
           let sent = 0
           let failed = 0
+          let skipped = 0
           const remaining = []
+          const blockedRooms = new Set()
 
           for (const entry of state.queue.splice(0, state.queue.length)) {
+            if ((entry.retryCount ?? 0) >= MAX_ATTEMPTS || blockedRooms.has(entry.roomId)) {
+              remaining.push(entry)
+              skipped += 1
+              continue
+            }
             try {
               await senderFn(entry)
               sent += 1
               await repo?.remove(entry.id)
             } catch {
               failed += 1
+              blockedRooms.add(entry.roomId)
               const updated = {
                 ...entry,
                 sendState: 'failed',
@@ -121,7 +137,32 @@ export default definePlugin({
           }
 
           state.queue.push(...remaining)
-          return { sent, failed }
+          return { sent, failed, skipped }
+        },
+
+        retry: (id) => {
+          const state = session(instanceContext)
+          const entry = state.queue.find((item) => item.id === id)
+          if (!entry) return false
+          entry.retryCount = 0
+          entry.sendState = 'queued'
+          track(state, async () => {
+            const repo = await hydrate(instanceContext)
+            await repo.upsert(toRow(entry))
+          })
+          return true
+        },
+
+        discard: (id) => {
+          const state = session(instanceContext)
+          const index = state.queue.findIndex((item) => item.id === id)
+          if (index < 0) return false
+          state.queue.splice(index, 1)
+          track(state, async () => {
+            const repo = await hydrate(instanceContext)
+            await repo.remove(id)
+          })
+          return true
         }
       })
     }

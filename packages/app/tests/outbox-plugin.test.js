@@ -35,7 +35,7 @@ test('enqueue persists entries and flush removes delivered ones', async () => {
     if (entry.id === 'o2') throw new Error('offline')
   })
 
-  assert.deepEqual(result, { sent: 1, failed: 1 })
+  assert.deepEqual(result, { sent: 1, failed: 1, skipped: 0 })
   assert.equal(outbox.pending(), 1)
   assert.equal(outbox.list()[0].id, 'o2')
   assert.equal(outbox.list()[0].retryCount, 1)
@@ -76,4 +76,53 @@ test('drain empties the queue and the persisted rows', async () => {
   await outbox.settled()
   assert.equal(outbox.pending(), 0)
   assert.equal(rows.size, 0)
+})
+
+test('a failed entry blocks later entries of the same room but not other rooms', async () => {
+  const { instanceContext } = createContext()
+  const outbox = (await outboxPlugin.client.context({}))(instanceContext)
+
+  outbox.enqueue({ id: 'a1', roomId: 'r1' })
+  outbox.enqueue({ id: 'a2', roomId: 'r1' })
+  outbox.enqueue({ id: 'b1', roomId: 'r2' })
+
+  const attempted = []
+  const result = await outbox.flush(async (entry) => {
+    attempted.push(entry.id)
+    if (entry.id === 'a1') throw new Error('offline')
+  })
+
+  assert.deepEqual(attempted, ['a1', 'b1'])
+  assert.deepEqual(result, { sent: 1, failed: 1, skipped: 1 })
+  assert.deepEqual(outbox.list().map((entry) => entry.id), ['a1', 'a2'])
+})
+
+test('entries stop after five attempts and can be retried or discarded', async () => {
+  const { rows, instanceContext } = createContext()
+  const outbox = (await outboxPlugin.client.context({}))(instanceContext)
+
+  outbox.enqueue({ id: 'x', roomId: 'r1' })
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    await outbox.flush(async () => { throw new Error('offline') })
+  }
+  assert.equal(outbox.list()[0].retryCount, 5)
+
+  const attempted = []
+  const capped = await outbox.flush(async (entry) => attempted.push(entry.id))
+  assert.deepEqual(attempted, [])
+  assert.equal(capped.skipped, 1)
+
+  assert.equal(outbox.retry('x'), true)
+  assert.equal(outbox.list()[0].retryCount, 0)
+  await outbox.flush(async (entry) => attempted.push(entry.id))
+  assert.deepEqual(attempted, ['x'])
+  assert.equal(outbox.pending(), 0)
+
+  outbox.enqueue({ id: 'y', roomId: 'r1' })
+  await outbox.ready()
+  await outbox.settled()
+  assert.equal(outbox.discard('y'), true)
+  await outbox.settled()
+  assert.equal(outbox.pending(), 0)
+  assert.equal(rows.has('y'), false)
 })
