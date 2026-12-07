@@ -40,6 +40,38 @@ export default definePlugin({
         return instanceContext?.storage?.open?.(userId) ?? null
       }
 
+      /**
+       * SQLite-backed storage when the platform driver is available, else null
+       * (Node unit tests and any environment without a native backend fall
+       * back to the legacy key/value store).
+       */
+      const getSqlite = async (instanceContext) => {
+        const userId = instanceContext?.auth?.session?.()?.user_id ?? '__anon__'
+        if (typeof instanceContext?.storage?.openSqlite !== 'function') return null
+        try {
+          return await instanceContext.storage.openSqlite(userId)
+        } catch {
+          return null
+        }
+      }
+
+      const toLocalMessage = (row) => ({
+        id: row.id,
+        roomId: row.room_id,
+        content: row.content,
+        sourceExtId: row.speaker,
+        createdAt: row.created_at
+      })
+
+      const toLocalRow = (entry) => ({
+        id: entry.id,
+        room_id: entry.roomId,
+        speaker: entry.sourceExtId ?? 'core.chat',
+        content: entry.content,
+        content_type: 'text',
+        created_at: entry.createdAt
+      })
+
       const notifyLocal = (roomId) => {
         for (const cb of localListeners) cb(roomId)
       }
@@ -376,6 +408,14 @@ export default definePlugin({
 
         // Local messages (V2-39: hard-delete individual dismiss + room bulk clear)
         async listLocal(roomId) {
+          const sqlite = await getSqlite(instanceContext)
+          if (sqlite) {
+            const rows = await sqlite.repos.localMessages.all()
+            return rows
+              .filter((row) => row.room_id === roomId)
+              .map(toLocalMessage)
+              .sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0))
+          }
           const db = getDb(instanceContext)
           if (!db || typeof db.getAll !== 'function') return []
           const all = await db.getAll('local_messages')
@@ -392,29 +432,49 @@ export default definePlugin({
             sourceExtId,
             createdAt: Date.now()
           }
-          const db = getDb(instanceContext)
-          if (db && typeof db.put === 'function') {
-            await db.put('local_messages', entry.id, entry)
+          const sqlite = await getSqlite(instanceContext)
+          if (sqlite) {
+            await sqlite.repos.localMessages.upsert(toLocalRow(entry))
+          } else {
+            const db = getDb(instanceContext)
+            if (db && typeof db.put === 'function') {
+              await db.put('local_messages', entry.id, entry)
+            }
           }
           notifyLocal(roomId)
           return entry
         },
 
         async dismissLocal(messageId, roomId = null) {
-          const db = getDb(instanceContext)
-          if (db && typeof db.delete === 'function') {
-            await db.delete('local_messages', messageId)
+          const sqlite = await getSqlite(instanceContext)
+          if (sqlite) {
+            await sqlite.repos.localMessages.remove(messageId)
+          } else {
+            const db = getDb(instanceContext)
+            if (db && typeof db.delete === 'function') {
+              await db.delete('local_messages', messageId)
+            }
           }
           notifyLocal(roomId)
         },
 
         async clearLocal(roomId) {
-          const db = getDb(instanceContext)
-          if (db && typeof db.getAll === 'function' && typeof db.delete === 'function') {
-            const all = await db.getAll('local_messages')
-            for (const m of all) {
-              if (m && m.roomId === roomId) {
-                await db.delete('local_messages', m.id)
+          const sqlite = await getSqlite(instanceContext)
+          if (sqlite) {
+            const rows = await sqlite.repos.localMessages.all()
+            for (const row of rows) {
+              if (row.room_id === roomId) {
+                await sqlite.repos.localMessages.remove(row.id)
+              }
+            }
+          } else {
+            const db = getDb(instanceContext)
+            if (db && typeof db.getAll === 'function' && typeof db.delete === 'function') {
+              const all = await db.getAll('local_messages')
+              for (const m of all) {
+                if (m && m.roomId === roomId) {
+                  await db.delete('local_messages', m.id)
+                }
               }
             }
           }
