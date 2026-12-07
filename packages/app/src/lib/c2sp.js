@@ -7,6 +7,14 @@ export const DEFAULT_BUCKETS = Object.freeze([
   65536, 524288, 4194304, 16777216, 33554432, 67108864, 134217728
 ])
 
+export const PURPOSE = Object.freeze({
+  MESSAGE: 'message',
+  ROOM_AVATAR: 'room-avatar',
+  USER_AVATAR: 'user-avatar',
+  SESSION_ICON: 'session-icon',
+  STICKER: 'sticker'
+})
+
 export class AttachmentTooLargeError extends Error {
   constructor(size, topBucket) {
     super(`File of ${size} bytes exceeds the standard upload ceiling of ${topBucket} bytes; use P2P`)
@@ -61,14 +69,40 @@ export const fromBase64Url = (str) => {
 
 export const bytesToBase64Url = toBase64Url
 
-const counterNonce = (baseNonce, counter) => {
+/** XOR the last 4 bytes of the base nonce with the chunk counter. */
+export const xorNonce = (baseNonce, counter) => {
   const nonce = baseNonce.slice()
-  const value = counter >>> 0
-  nonce[8] = (value >>> 24) & 0xff
-  nonce[9] = (value >>> 16) & 0xff
-  nonce[10] = (value >>> 8) & 0xff
-  nonce[11] = value & 0xff
+  const counterBytes = new Uint8Array(4)
+  new DataView(counterBytes.buffer).setUint32(0, counter >>> 0, false)
+  for (let i = 0; i < 4; i += 1) {
+    nonce[baseNonce.length - 4 + i] ^= counterBytes[i]
+  }
   return nonce
+}
+
+const c2spInfo = (salt, purpose, roomId) => concat(
+  encoder.encode('c2sp.org/chunked-encryption@v1+'),
+  encoder.encode('AEAD_AES_256_GCM'),
+  new Uint8Array([0]),
+  salt,
+  encoder.encode('attachment'),
+  new Uint8Array([0]),
+  encoder.encode(purpose),
+  new Uint8Array([0]),
+  encoder.encode(roomId)
+)
+
+/** Translate a plaintext byte range to the encrypted byte range (v3.0.6 56-byte header). */
+export function translateRange(plaintextStart, plaintextEnd) {
+  const ENCRYPTED_CHUNK_SIZE = CHUNK_SIZE + TAG_SIZE
+  const startChunk = Math.floor(plaintextStart / CHUNK_SIZE)
+  const endChunk = Math.floor(plaintextEnd / CHUNK_SIZE)
+  return {
+    encryptedStart: HEADER_SIZE + startChunk * ENCRYPTED_CHUNK_SIZE,
+    encryptedEnd: HEADER_SIZE + (endChunk + 1) * ENCRYPTED_CHUNK_SIZE - 1,
+    startChunk,
+    endChunk
+  }
 }
 
 /** Encrypt an attachment with C2SP chunk layout and bucket-aligned plaintext. */
@@ -82,7 +116,7 @@ export async function encryptAttachment(originalPlaintext, options = {}) {
   const inputKey = crypto.getRandomValues(new Uint8Array(32))
   const ikm = await crypto.subtle.importKey('raw', inputKey, 'HKDF', false, ['deriveBits'])
   const material = new Uint8Array(await crypto.subtle.deriveBits({
-    name: 'HKDF', hash: 'SHA-256', salt, info: encoder.encode('c2sp-v1')
+    name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: c2spInfo(salt, purpose, roomId)
   }, ikm, (32 + 12 + 32) * 8))
 
   const fileKey = material.slice(0, 32)
@@ -96,7 +130,7 @@ export async function encryptAttachment(originalPlaintext, options = {}) {
   for (let index = 0; index < chunkCount; index += 1) {
     const chunk = padded.slice(index * CHUNK_SIZE, (index + 1) * CHUNK_SIZE)
     chunks.push(new Uint8Array(await crypto.subtle.encrypt(
-      { name: 'AES-GCM', iv: counterNonce(baseNonce, index), tagLength: 128 }, key, chunk
+      { name: 'AES-GCM', iv: xorNonce(baseNonce, index), tagLength: 128 }, key, chunk
     )))
   }
 
@@ -121,7 +155,7 @@ export async function encryptAttachment(originalPlaintext, options = {}) {
 
 /** Decrypt a C2SP-encrypted attachment, verifying header commitment and removing bucket padding. */
 export async function decryptAttachment(ciphertext, options = {}) {
-  const { inputKey, originalPlaintextSize } = options
+  const { inputKey, originalPlaintextSize, purpose = 'message', roomId = '' } = options
   const bytes = ciphertext instanceof Uint8Array ? ciphertext : new Uint8Array(ciphertext)
   if (bytes.byteLength < HEADER_SIZE + TAG_SIZE) {
     throw new Error('C2SP ciphertext is truncated')
@@ -132,7 +166,7 @@ export async function decryptAttachment(ciphertext, options = {}) {
 
   const ikm = await crypto.subtle.importKey('raw', keyBytes, 'HKDF', false, ['deriveBits'])
   const material = new Uint8Array(await crypto.subtle.deriveBits({
-    name: 'HKDF', hash: 'SHA-256', salt, info: encoder.encode('c2sp-v1')
+    name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: c2spInfo(salt, purpose, roomId)
   }, ikm, (32 + 12 + 32) * 8))
 
   const fileKey = material.slice(0, 32)
@@ -153,7 +187,7 @@ export async function decryptAttachment(ciphertext, options = {}) {
   for (let offset = 0; offset < body.byteLength; offset += encryptedChunkStride) {
     const slice = body.slice(offset, offset + encryptedChunkStride)
     const plain = new Uint8Array(await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv: counterNonce(baseNonce, index), tagLength: 128 }, key, slice
+      { name: 'AES-GCM', iv: xorNonce(baseNonce, index), tagLength: 128 }, key, slice
     ))
     plainChunks.push(plain)
     index += 1

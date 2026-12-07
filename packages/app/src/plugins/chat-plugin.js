@@ -371,6 +371,18 @@ export default definePlugin({
           }
           await mirrorMessage(instanceContext, msg)
 
+          if (opts.attachment?.id) {
+            const sqlite = await getSqlite(instanceContext)
+            try {
+              // The attachment is linked to its message only once the message
+              // exists: attachments.message_id is NOT NULL with a foreign key.
+              await sqlite?.repos.attachments.upsert(toAttachmentRow({
+                ...opts.attachment,
+                messageId: msg.id
+              }))
+            } catch {}
+          }
+
           for (const cb of messageListeners) cb(msg)
 
           // Encrypt via ts-mls if group state exists and post to server when authenticated
@@ -765,11 +777,6 @@ export default definePlugin({
           blobCache.put(id, bytes, meta.mimeType)
           if (db && typeof db.put === 'function') await db.put('attachments', id, meta)
 
-          const sqlite = await getSqlite(instanceContext)
-          try {
-            await sqlite?.repos.attachments.upsert(toAttachmentRow(meta))
-          } catch {}
-
           return meta
         },
 
@@ -788,7 +795,9 @@ export default definePlugin({
               const bytes = meta.inputKey
                 ? await decryptAttachment(ciphertext, {
                     inputKey: meta.inputKey,
-                    originalPlaintextSize: meta.originalPlaintextSize
+                    originalPlaintextSize: meta.originalPlaintextSize,
+                    purpose: meta.purpose ?? 'message',
+                    roomId: meta.roomId ?? ''
                   })
                 : ciphertext
               blobCache.put(meta.id, bytes, meta.mimeType)
