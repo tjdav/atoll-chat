@@ -23,6 +23,7 @@ export const TEST_BATCHES = Object.freeze({
     'tests/auth-client.test.js',
     'tests/blocked-plugin.test.js',
     'tests/security-wipe.test.js',
+    'tests/identity-public-key.test.js',
     'tests/identity-rotation.test.js',
     'tests/join-admin.test.js',
     'tests/kt-plugin.test.js',
