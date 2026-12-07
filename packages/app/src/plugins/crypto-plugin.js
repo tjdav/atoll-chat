@@ -169,13 +169,18 @@ export default definePlugin({
               db: instanceContext?.storage?.open?.(getUserId() ?? '__anon__') ?? null,
               roomId
             }),
-            addMember: (opts) => addMemberByUserId({
-              mls: mlsEngine,
-              db: instanceContext?.storage?.open?.(getUserId() ?? '__anon__') ?? null,
-              clientId: opts.clientId,
-              token: opts.token ?? getToken(),
-              ...opts
-            }),
+            addMember: async (opts) => {
+              const result = await addMemberByUserId({
+                mls: mlsEngine,
+                db: instanceContext?.storage?.open?.(getUserId() ?? '__anon__') ?? null,
+                clientId: opts.clientId,
+                token: opts.token ?? getToken(),
+                ...opts
+              })
+              // Hand the Room Metadata Key to the new member over MLS.
+              Promise.resolve(instanceContext?.chat?.shareRoomKey?.(opts.roomId)).catch(() => {})
+              return result
+            },
             pollWelcomes: (opts = {}) => pollAndJoinWelcomes({
               mls: mlsEngine,
               db: instanceContext?.storage?.open?.(getUserId() ?? '__anon__') ?? null,

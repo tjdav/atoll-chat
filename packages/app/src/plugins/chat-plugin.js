@@ -125,6 +125,29 @@ export default definePlugin({
         return { metadata_blob: metadataBlob, metadata_version: 1 }
       }
 
+      const parseRoomKey = (text) => {
+        if (typeof text !== 'string' || !text.includes('room-key')) return null
+        try {
+          const parsed = JSON.parse(text)
+          if (parsed?.type === 'room-key' && typeof parsed.rmk === 'string') return parsed
+        } catch {}
+        return null
+      }
+
+      /** Stores a received RMK encrypted at rest; returns true when stored. */
+      const storeRoomKey = async (instanceContext, roomId, roomKey) => {
+        const sqlite = await getSqlite(instanceContext)
+        const key = await roomSecretsKey(instanceContext)
+        if (!sqlite || !key) return false
+        const sealed = await encryptJson(key, roomKey.rmk)
+        await sqlite.repos.roomSecrets.upsert({
+          room_id: roomId,
+          rmk_encrypted: new TextEncoder().encode(JSON.stringify(sealed)),
+          created_at: Date.now()
+        })
+        return true
+      }
+
       const openRoomSecretsKey = async (instanceContext, secret) => {
         const key = await roomSecretsKey(instanceContext)
         if (!key || !secret?.rmk_encrypted) return null
@@ -380,6 +403,42 @@ export default definePlugin({
           }
           notifyRooms()
           return room
+        },
+
+        /** Sends the room's RMK to the group as an MLS-encrypted message. */
+        async shareRoomKey(roomId) {
+          const sqlite = await getSqlite(instanceContext)
+          if (!sqlite) return false
+          const secret = await sqlite.repos.roomSecrets.get(roomId)
+          if (!secret) return false
+          const rmk = await openRoomSecretsKey(instanceContext, secret)
+          const mls = instanceContext?.crypto?.mls?.()
+          if (!rmk || !mls?.hasGroup(roomId)) return false
+
+          const sealed = await mls.encryptMessage(
+            roomId,
+            JSON.stringify({ type: 'room-key', version: 1, rmk: bytesToBase64Url(rmk) })
+          )
+          const token = getToken()
+          let clientId = null
+          if (token && typeof globalThis.fetch === 'function') {
+            try {
+              const devRes = await fetch('/api/v1/users/me/devices', {
+                headers: { authorization: `Bearer ${token}` }
+              })
+              if (devRes.ok) {
+                const devBody = await devRes.json().catch(() => ({}))
+                clientId = devBody.devices?.[0]?.client_id ?? null
+              }
+            } catch {}
+          }
+          await post(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages`, {
+            sender_client_id: clientId ?? 'client-web',
+            epoch: sealed.epoch ?? 0,
+            content_type: 'application',
+            ciphertext: sealed.ciphertext
+          })
+          return true
         },
 
         /** Decrypts a room's metadata (name, avatar, description) from its RMK. */
@@ -641,6 +700,14 @@ export default definePlugin({
             const existing = await db.get('messages', msgId)
             if (existing) return
             const plaintext = payload.plaintext ?? await decodePayloadText(roomId, payload.ciphertext)
+
+            // Room Metadata Key delivery: store it, never render it as a message.
+            const roomKey = parseRoomKey(plaintext)
+            if (roomKey) {
+              await storeRoomKey(instanceContext, roomId, roomKey)
+              return
+            }
+
             const msg = {
               id: msgId,
               serverMessageId: msgId,

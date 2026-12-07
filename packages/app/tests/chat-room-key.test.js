@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import chatPlugin from '../src/plugins/chat-plugin.js'
+import { decryptJson } from '../src/lib/crypto/rmk.js'
+import { setSessionToken } from '../src/lib/auth/token-store.js'
+
+const exportKey = crypto.getRandomValues(new Uint8Array(64))
+const exportKeyB64 = Buffer.from(exportKey).toString('base64url')
+
+const createContext = async () => {
+  const rooms = new Map()
+  const roomSecrets = new Map()
+  const messages = new Map()
+  const repo = (map, key) => ({
+    all: async () => [...map.values()],
+    get: async (id) => map.get(id) ?? null,
+    upsert: async (row) => { map.set(row[key], row) },
+    remove: async (id) => { map.delete(id) },
+    clear: async () => map.clear()
+  })
+  const sqlite = {
+    repos: {
+      rooms: repo(rooms, 'room_id'),
+      roomSecrets: repo(roomSecrets, 'room_id'),
+      messages: repo(messages, 'message_id')
+    },
+    driver: { run: async () => ({ changes: 1 }), exec: async () => {}, all: async () => [], transaction: async (fn) => fn() },
+    meta: { get: async () => null, set: async () => {} }
+  }
+  const secureStorage = { get: async (key) => (key === 'derived:identity_private_key' ? exportKeyB64 : null) }
+  const auth = (await (await import('../src/plugins/auth-plugin.js')).default.client.context({}))({ secureStorage })
+  return {
+    rooms,
+    roomSecrets,
+    messages,
+    instanceContext: {
+      auth: { ...auth, session: () => ({ user_id: 'u1' }) },
+      secureStorage,
+      storage: {
+        openSqlite: async () => sqlite,
+        open: () => ({
+          get: async () => null,
+          put: async () => {},
+          delete: async () => {}
+        })
+      },
+      crypto: { mls: () => ({ hasGroup: () => true, encryptMessage: async (_room, text) => ({ ciphertext: btoa(text), epoch: 4 }) }) }
+    }
+  }
+}
+
+test('shareRoomKey posts the RMK encrypted under MLS', async () => {
+  const { roomSecrets, instanceContext } = await createContext()
+  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const room = await chat.createRoom('Ops')
+
+  const posts = []
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes('/messages')) posts.push({ url, body: JSON.parse(init.body) })
+    return { ok: true, json: async () => ({ devices: [{ client_id: 'c1' }] }) }
+  }
+  setSessionToken('token')
+  try {
+    assert.equal(await chat.shareRoomKey(room.id), true)
+  } finally {
+    globalThis.fetch = originalFetch
+    setSessionToken(null)
+  }
+
+  assert.equal(posts.length, 1)
+  assert.equal(posts[0].body.sender_client_id, 'c1')
+  assert.equal(posts[0].body.epoch, 4)
+  const payload = JSON.parse(atob(posts[0].body.ciphertext))
+  assert.equal(payload.type, 'room-key')
+  assert.ok(payload.rmk)
+  assert.ok(roomSecrets.get(room.id))
+})
+
+test('an incoming room-key message is stored, not rendered', async () => {
+  const { roomSecrets, messages, instanceContext } = await createContext()
+  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const room = await chat.createRoom('Ops')
+
+  const handlers = {}
+  instanceContext.socket = {
+    on: (event, cb) => { handlers[event] = cb; return () => {} },
+    subscribeUser: () => {},
+    connect: () => {}
+  }
+  instanceContext.sync = { sync: async () => {} }
+  instanceContext.outbox = { flush: async () => {} }
+  instanceContext.crypto.mlsSync = {
+    ensureKeyPackages: async () => {},
+    pollWelcomes: async () => []
+  }
+
+  chat.startRealtime()
+  const rmk = crypto.getRandomValues(new Uint8Array(32))
+  const text = JSON.stringify({ type: 'room-key', version: 1, rmk: Buffer.from(rmk).toString('base64url') })
+  await handlers['message.new']({
+    room_id: room.id,
+    message_id: 'server-m1',
+    plaintext: text,
+    sender_id: 'u2'
+  })
+
+  assert.equal(messages.size, 0, 'room-key messages are not chat bubbles')
+  const stored = roomSecrets.get(room.id)
+  const sealed = JSON.parse(Buffer.from(stored.rmk_encrypted).toString())
+  const recovered = await decryptJson(instanceContext.auth.roomSecretsKey(exportKey), sealed)
+  assert.equal(recovered, Buffer.from(rmk).toString('base64url'))
+})
