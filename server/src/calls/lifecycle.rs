@@ -20,6 +20,9 @@ pub struct JoinCallRequest {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct JoinCallResponse {
     pub ice_servers: Vec<IceServer>,
+    /// User ids currently in the call, including the caller. Clients use this
+    /// to exchange ephemeral keys for call-signal encryption.
+    pub participants: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -174,7 +177,15 @@ pub async fn join_call(
         vec![]
     };
 
-    Ok(JoinCallResponse { ice_servers })
+    let mut participants = call_occupancy
+        .participant_user_ids(call_id, "")
+        .await;
+    participants.sort();
+
+    Ok(JoinCallResponse {
+        ice_servers,
+        participants,
+    })
 }
 
 pub async fn leave_call(
