@@ -133,6 +133,47 @@ export default definePlugin({
         return sqlite
       }
 
+      /** Mirrors one reaction row (server identity when known). */
+      const mirrorReaction = async (instanceContext, { id, roomId, messageId, senderId, emoji, createdAt }) => {
+        const sqlite = await getSqlite(instanceContext)
+        if (!sqlite || !messageId || !emoji) return null
+        try {
+          await sqlite.repos.reactions.upsert({
+            reaction_id: id,
+            room_id: roomId ?? '',
+            message_id: messageId,
+            sender_id: senderId ?? 'member',
+            emoji,
+            created_at: createdAt ?? Date.now()
+          })
+        } catch {}
+        return sqlite
+      }
+
+      /**
+       * Makes the server id canonical for a delivered message (option 1):
+       * children are re-pointed inside a deferred-FK transaction, then the
+       * temporary row is removed.
+       */
+      const promoteMessageId = async (instanceContext, localId, serverId) => {
+        const sqlite = await getSqlite(instanceContext)
+        if (!sqlite || !serverId || serverId === localId) return
+        try {
+          await sqlite.driver.transaction(async () => {
+            await sqlite.driver.exec('PRAGMA defer_foreign_keys = ON')
+            const existing = await sqlite.driver.all('SELECT message_id FROM messages WHERE message_id = ?', [serverId])
+            if (existing.length) {
+              await sqlite.driver.run('DELETE FROM messages WHERE message_id = ?', [localId])
+              return
+            }
+            await sqlite.driver.run('UPDATE messages SET message_id = ? WHERE message_id = ?', [serverId, localId])
+            await sqlite.driver.run('UPDATE attachments SET message_id = ? WHERE message_id = ?', [serverId, localId])
+            await sqlite.driver.run('UPDATE reactions SET message_id = ? WHERE message_id = ?', [serverId, localId])
+            await sqlite.driver.run("UPDATE messages SET send_state = 'sent' WHERE message_id = ?", [serverId])
+          })
+        } catch {}
+      }
+
       const notifyLocal = (roomId) => {
         for (const cb of localListeners) cb(roomId)
       }
@@ -292,12 +333,18 @@ export default definePlugin({
                 ciphertext
               })
               if (res?.message_id) {
+                const localId = msg.id
                 msg.serverMessageId = res.message_id
                 msg.sendState = 'sent'
                 if (db && typeof db.put === 'function') {
-                  await db.put('messages', msg.id, msg)
+                  if (typeof db.delete === 'function' && res.message_id !== localId) {
+                    await db.delete('messages', localId)
+                  }
+                  await db.put('messages', res.message_id, { ...msg, id: res.message_id })
                 }
-                await mirrorMessage(instanceContext, msg)
+                await promoteMessageId(instanceContext, localId, res.message_id)
+                msg.id = res.message_id
+                for (const cb of messageListeners) cb(msg)
               }
             } catch {
               instanceContext?.outbox?.enqueue?.({ id: msg.id, roomId, plaintext })
@@ -356,10 +403,30 @@ export default definePlugin({
           for (const cb of messageListeners) cb(updated)
 
           const token = getToken()
+          const me = instanceContext?.auth?.session?.()?.user_id ?? 'you'
+          const own = reactions.find((reaction) => reaction.emoji === emoji && reaction.byMe)
+          let reactionId = `local:${messageId}:${emoji}:${me}`
+
           if (token && updated.serverMessageId && typeof globalThis.fetch === 'function') {
             try {
-              await post(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(updated.serverMessageId)}/reactions`, { emoji })
+              const res = await post(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(updated.serverMessageId)}/reactions`, { emoji })
+              if (res?.id) reactionId = res.id
             } catch {}
+          }
+
+          if (own) {
+            await mirrorReaction(instanceContext, {
+              id: reactionId,
+              roomId,
+              messageId: updated.serverMessageId ?? messageId,
+              senderId: me,
+              emoji
+            })
+          } else {
+            const sqlite = await getSqlite(instanceContext)
+            await sqlite?.driver
+              .run('DELETE FROM reactions WHERE message_id = ? AND emoji = ? AND sender_id = ?', [updated.serverMessageId ?? messageId, emoji, me])
+              .catch(() => {})
           }
           return updated
         },
@@ -465,6 +532,14 @@ export default definePlugin({
             const updated = { ...existing, reactions }
             await db.put('messages', msgId, updated)
             await mirrorMessage(instanceContext, updated)
+            await mirrorReaction(instanceContext, {
+              id: payload.id ?? `remote:${msgId}:${emoji}:${payload.sender_user_id ?? 'member'}`,
+              roomId: payload.room_id ?? updated.roomId,
+              messageId: msgId,
+              senderId: payload.sender_user_id ?? payload.user_id ?? 'member',
+              emoji: payload.reaction ?? emoji,
+              createdAt: payload.created_at ? Date.parse(payload.created_at) : Date.now()
+            })
             for (const cb of messageListeners) cb(updated)
           }, signal))
 
