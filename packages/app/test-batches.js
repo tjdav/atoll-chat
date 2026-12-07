@@ -48,6 +48,7 @@ export const TEST_BATCHES = Object.freeze({
     'tests/webrtc-media.test.js'
   ]),
   comms: Object.freeze([
+    'tests/call-key-exchange.test.js',
     'tests/comms.test.js',
     'tests/signaling.test.js',
     'tests/notifications.test.js',
