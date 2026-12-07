@@ -68,6 +68,9 @@ importers:
       '@solar-icons/static':
         specifier: 2.3.2
         version: 2.3.2
+      '@sqlite.org/sqlite-wasm':
+        specifier: ^3.54.1-build1
+        version: 3.54.1-build1
       ts-mls:
         specifier: ^2.0.0
         version: 2.0.0(@noble/ciphers@2.4.0)(@noble/curves@2.4.0)(@noble/hashes@1.8.0)
@@ -93,6 +96,9 @@ importers:
       coralite:
         specifier: ^1.6.1
         version: 1.6.1(typescript@5.9.3)
+      esbuild:
+        specifier: ^0.25.0
+        version: 0.25.12
 
   packages/bot: {}
 
@@ -582,6 +588,10 @@ packages:
   '@solar-icons/static@2.3.2':
     resolution: {integrity: sha512-y1a4xVjrbjyxRO3912CHHtee7p51OGdDizJ8fo4bsGn8IH9+dRZbXOXUlQchWcdHyEqRMJp3Ai/tccJGChHHlg==}
     engines: {node: '>=16'}
+
+  '@sqlite.org/sqlite-wasm@3.54.1-build1':
+    resolution: {integrity: sha512-foW427VBLJ3G87bsnvQTZCc9zYe0Fq1wH0pz1I6BlKLKXcArIAyTkHtq0iT2llmhcMQt9T/p6l5PpQQh+6O8uQ==}
+    engines: {node: '>=22'}
 
   '@stylistic/eslint-plugin@4.4.1':
     resolution: {integrity: sha512-CEigAk7eOLyHvdgmpZsKFwtiqS2wFwI1fn4j09IU9GmD4euFM4jEBAViWeCqaNLlbX2k2+A/Fq9cje4HQBXuJQ==}
@@ -2822,6 +2832,8 @@ snapshots:
   '@serenity-kit/opaque@1.1.0': {}
 
   '@solar-icons/static@2.3.2': {}
+
+  '@sqlite.org/sqlite-wasm@3.54.1-build1': {}
 
   '@stylistic/eslint-plugin@4.4.1(eslint@9.39.5)(typescript@5.9.3)':
     dependencies:
