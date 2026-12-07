@@ -27,7 +27,8 @@ export const TEST_BATCHES = Object.freeze({
     'tests/join-admin.test.js',
     'tests/kt-plugin.test.js',
     'tests/oprf.test.js',
-    'tests/safety-numbers.test.js'
+    'tests/safety-numbers.test.js',
+    'tests/secure-store-web.test.js'
   ]),
   chat: Object.freeze([
     'tests/chat-local-messages.test.js',

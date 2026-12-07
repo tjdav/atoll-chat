@@ -1,6 +1,6 @@
 import { definePlugin } from 'coralite'
 
-/** Level 0, position 4 — derived keys and session tokens. */
+/** Level 0, position 4 - derived keys and session tokens. */
 export default definePlugin({
   name: 'secureStorage',
   server: {
@@ -16,8 +16,10 @@ export default definePlugin({
   },
   client: {
     context: async (_pluginContext) => {
+      const LEGACY_PREFIX = 'atoll_sec:'
       const { callNative, nativePlatform } = await import('../lib/native-bridges.js')
-      const PREFIX = 'atoll_sec:'
+      const { createWebSecureStore } = await import('../lib/storage/secure-store-web.js')
+      const webStore = createWebSecureStore()
       const memory = new Map()
 
       const isNative = () => {
@@ -25,98 +27,71 @@ export default definePlugin({
         return platform === 'tauri' || (platform !== 'web' && platform !== 'unknown')
       }
 
-      const readCache = (key) => {
-        if (memory.has(key)) {
-          return memory.get(key)
-        }
+      // One-time move of plaintext sessionStorage secrets into the
+      // encrypted store, then delete the plaintext copies.
+      const migrateLegacy = async (key) => {
         try {
-          const stored = globalThis.sessionStorage?.getItem?.(`${PREFIX}${key}`)
-          if (stored !== null && stored !== undefined) {
-            memory.set(key, stored)
-            return stored
-          }
+          const legacy = globalThis.sessionStorage?.getItem?.(`${LEGACY_PREFIX}${key}`)
+          if (legacy === null || legacy === undefined) return null
+          await webStore.set(key, legacy)
+          globalThis.sessionStorage.removeItem(`${LEGACY_PREFIX}${key}`)
+          return legacy
         } catch {
-        }
-        return null
-      }
-
-      const writeCache = (key, value) => {
-        memory.set(key, value)
-        try {
-          if (typeof value === 'string') {
-            globalThis.sessionStorage?.setItem?.(`${PREFIX}${key}`, value)
-          }
-        } catch {
-        }
-      }
-
-      const removeCache = (key) => {
-        memory.delete(key)
-        try {
-          globalThis.sessionStorage?.removeItem?.(`${PREFIX}${key}`)
-        } catch {
+          return null
         }
       }
 
       return (_instanceContext) => ({
         get: async (key) => {
-          const cached = readCache(key)
-          if (!isNative()) {
-            return cached
-          }
-          try {
-            const stored = await callNative('SecureStorage', 'get', { key })
-            if (stored !== null && stored !== undefined) {
-              writeCache(key, stored)
-              return stored
-            }
-          } catch {
-          }
-          return cached
-        },
-        set: async (key, value) => {
-          writeCache(key, value)
+          if (memory.has(key)) return memory.get(key)
+          let value = null
           if (isNative()) {
             try {
-              await callNative('SecureStorage', 'set', {
-                key,
-                value
-              })
+              value = await callNative('SecureStorage', 'get', { key })
             } catch {
+              value = null
             }
+          } else {
+            value = (await webStore.get(key)) ?? (await migrateLegacy(key))
+          }
+          if (value !== null && value !== undefined) memory.set(key, value)
+          return value ?? null
+        },
+
+        set: async (key, value) => {
+          memory.set(key, value)
+          if (isNative()) {
+            await callNative('SecureStorage', 'set', { key, value }).catch(() => {})
+          } else {
+            await webStore.set(key, value)
           }
           return value
         },
+
         delete: async (key) => {
-          removeCache(key)
+          memory.delete(key)
           if (isNative()) {
-            try {
-              await callNative('SecureStorage', 'delete', { key })
-            } catch {
-            }
+            await callNative('SecureStorage', 'delete', { key }).catch(() => {})
+          } else {
+            await webStore.delete(key)
           }
           return true
         },
+
         clear: async () => {
           memory.clear()
-          try {
-            const ss = globalThis.sessionStorage
-            if (ss) {
-              for (let i = ss.length - 1; i >= 0; i--) {
-                const key = ss.key(i)
-                if (key && key.startsWith(PREFIX)) {
-                  ss.removeItem(key)
-                }
-              }
-            }
-          } catch {
-          }
           if (isNative()) {
-            try {
-              await callNative('SecureStorage', 'clear')
-            } catch {
-            }
+            await callNative('SecureStorage', 'clear').catch(() => {})
+          } else {
+            await webStore.clear()
           }
+          try {
+            const session = globalThis.sessionStorage
+            for (let i = session.length - 1; i >= 0; i -= 1) {
+              const key = session.key(i)
+              if (key?.startsWith(LEGACY_PREFIX)) session.removeItem(key)
+            }
+          } catch {}
           return true
         }
       })
