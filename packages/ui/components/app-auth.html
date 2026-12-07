@@ -88,7 +88,6 @@
               ...(inviteCode ? { invite_code: inviteCode } : {})
             })
             auth.setSession({ session_token: finished.session_token, user_id: finished.user_id })
-            localStorage.setItem('atoll_session_token', finished.session_token)
             location.assign('/recovery-codes/')
             return
           }
@@ -115,7 +114,6 @@
               identity_pubkey: btoa(String.fromCharCode(...publicKey)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
             })
             auth.setSession({ session_token: finished.session_token, user_id: finished.user_id })
-            localStorage.setItem('atoll_session_token', finished.session_token)
             if (finished.device_id) localStorage.setItem('atoll_device_id', finished.device_id)
             location.assign('/app/')
             return
@@ -139,7 +137,6 @@
           })
           await persistDerivedKeys(upload.exportKey)
           auth.setSession({ session_token: finished.session_token, user_id: finished.user_id })
-          localStorage.setItem('atoll_session_token', finished.session_token)
           location.assign('/app/')
         } catch (error) {
           state.error = error.message

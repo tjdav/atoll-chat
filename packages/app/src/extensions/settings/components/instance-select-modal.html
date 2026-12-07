@@ -30,7 +30,7 @@
     errorText: ({ state }) => state.errMsg
   }
 
-  export async function client({ state, refs, router, auth, capabilities, signal }) {
+  export async function client({ state, refs, router, auth, secureStorage, capabilities, signal }) {
     const { getActiveInstance, setActiveInstance, validateInstance } = await import('../../../lib/instance.js')
     const formEl = refs('formEl')
     const urlInput = refs('urlInput')
@@ -46,7 +46,7 @@
         const { origin } = await validateInstance(urlInput.value)
         setActiveInstance(origin)
         auth.setSession(null)
-        localStorage.removeItem('atoll_session_token')
+        await secureStorage.delete('session_token')
         await capabilities.refresh(origin).catch(() => {})
         router.dismiss()
       } catch (err) {

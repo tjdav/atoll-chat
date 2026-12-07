@@ -23,7 +23,7 @@
     statusText: ({ state }) => state.statusMsg
   }
 
-  export async function client({ state, refs, lists, router, signal }) {
+  export async function client({ state, refs, lists, router, auth, signal }) {
     const listEl = refs('listEl')
     const currentDeviceId = localStorage.getItem('atoll_device_id')
 
@@ -66,7 +66,7 @@
 
     const loadDevices = async () => {
       state.statusMsg = 'Loading devices…'
-      const token = localStorage.getItem('atoll_session_token')
+      const token = auth.getToken?.()
       let devices = []
       if (token) {
         try {
@@ -104,7 +104,7 @@
     listEl.addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-revoke-id]')
       const id = btn?.dataset.revokeId
-      const token = localStorage.getItem('atoll_session_token')
+      const token = auth.getToken?.()
       if (!id || !token) return
       await fetch(`/api/v1/users/me/devices/${encodeURIComponent(id)}`, {
         method: 'DELETE',

@@ -31,7 +31,7 @@
     }
 
     refs('leaveBtn').addEventListener('click', async () => {
-      const token = localStorage.getItem('atoll_session_token')
+      const token = auth.getToken?.()
       if (token && roomId) {
         await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/leave`, {
           method: 'POST',
@@ -44,7 +44,7 @@
     }, { signal })
 
     refs('deleteBtn').addEventListener('click', async () => {
-      const token = localStorage.getItem('atoll_session_token')
+      const token = auth.getToken?.()
       if (token && roomId) {
         await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}`, {
           method: 'DELETE',

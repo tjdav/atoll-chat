@@ -188,7 +188,6 @@
       const userId = auth.session()?.user_id ?? '__anon__'
       await storage.remove(userId)
       auth.setSession(null)
-      globalThis.localStorage.removeItem('atoll_session_token')
     }, { signal })
 
     themeSelect.addEventListener('change', () => {

@@ -299,7 +299,7 @@
         })
 
         auth.setSession({ session_token: finished.session_token, user_id: finished.user_id })
-        localStorage.setItem('atoll_session_token', finished.session_token)
+        await secureStorage.set('session_token', finished.session_token)
         if (Array.isArray(finished.recovery_codes) && finished.recovery_codes.length > 0) {
           authClient.savePendingRecoveryCodes(finished.recovery_codes)
         }

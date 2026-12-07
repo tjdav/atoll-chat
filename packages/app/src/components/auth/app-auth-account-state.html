@@ -68,7 +68,6 @@
     syncState()
 
     refs('startOverBtn').addEventListener('click', async () => {
-      localStorage.removeItem('atoll_session_token')
       localStorage.removeItem('atoll_device_id')
       await secureStorage.clear()
       auth.logout()

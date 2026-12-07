@@ -38,7 +38,7 @@
       const next = { ...(storeActions.get('user') ?? {}), displayName }
       storeActions.set('user', next)
 
-      const token = localStorage.getItem('atoll_session_token')
+      const token = auth.getToken?.()
       if (token) {
         const sealed = await auth.sealProfile(displayName)
         if (sealed) {
