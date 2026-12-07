@@ -23,20 +23,15 @@ export default definePlugin({
         },
         openSqlite: (userId, options = {}) => {
           if (!sqliteDatabases.has(userId)) {
-            sqliteDatabases.set(userId, (async () => {
+            const pending = (async () => {
+              const { createSqliteStorage } = await import('../lib/storage/session.js')
               const { createStorageDriver } = await import('../lib/storage/factory.js')
-              const { applyMigrations } = await import('../lib/storage/migrations.js')
-              const { createMetaRepo, createRepos } = await import('../lib/storage/repos.js')
-              const driver = await createStorageDriver({ userId, ...options })
-              await applyMigrations(driver)
-              return {
+              return createSqliteStorage({
                 userId,
-                driver,
-                repos: await createRepos(driver),
-                meta: createMetaRepo(driver),
-                close: () => driver.close()
-              }
-            })())
+                createDriver: () => createStorageDriver({ userId, ...options })
+              })
+            })()
+            sqliteDatabases.set(userId, pending)
           }
           return sqliteDatabases.get(userId)
         },
