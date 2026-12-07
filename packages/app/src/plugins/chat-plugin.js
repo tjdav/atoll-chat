@@ -401,20 +401,21 @@ export default definePlugin({
               }
 
               const mls = instanceContext?.crypto?.mls?.()
-              let ciphertext
-              let epoch = 0
-              if (mls && mls.hasGroup(roomId)) {
-                const sealed = await mls.encryptMessage(roomId, plaintext)
-                ciphertext = sealed.ciphertext
-                epoch = sealed.epoch
-              } else {
-                const epochRes = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/epoch`, { headers: authHeaders })
-                if (epochRes.ok) {
-                  const epochBody = await epochRes.json().catch(() => ({}))
-                  epoch = Number(epochBody.epoch ?? 0)
-                }
-                ciphertext = btoa(unescape(encodeURIComponent(plaintext)))
+              if (!mls?.hasGroup(roomId)) {
+                // Never send plaintext: try to create the room group first.
+                try {
+                  await instanceContext?.crypto?.mlsSync?.createRoomGroup?.(
+                    roomId,
+                    instanceContext?.auth?.session?.()?.user_id ?? 'anon'
+                  )
+                } catch {}
               }
+              if (!mls?.hasGroup(roomId)) {
+                throw new Error('MLS group unavailable for this room')
+              }
+              const sealed = await mls.encryptMessage(roomId, plaintext)
+              const ciphertext = sealed.ciphertext
+              const epoch = sealed.epoch
               const res = await post(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages`, {
                 sender_client_id: clientId ?? 'client-web',
                 epoch,
@@ -543,6 +544,8 @@ export default definePlugin({
                 const res = await mls.decryptMessage(roomId, ciphertext)
                 if (typeof res?.plaintext === 'string') return res.plaintext
               } catch {}
+              // The room is MLS-encrypted: never render the raw payload.
+              return '[Unable to decrypt]'
             }
             try {
               let b64 = ciphertext.replace(/-/g, '+').replace(/_/g, '/')
