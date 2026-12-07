@@ -312,11 +312,17 @@ export default definePlugin({
                 for (const r of remoteRooms) {
                   if (!r?.id) continue
                   if (sqlite) {
-                    const existing = await sqlite.repos.rooms.get(r.id)
-                    const merged = { ...(existing ? toRoom(existing) : {}), ...r }
-                    if (!merged.name && existing?.name) merged.name = existing.name
-                    if (!merged.createdAt) merged.createdAt = existing?.created_at ?? Date.now()
-                    await sqlite.repos.rooms.upsert(toRoomRow(merged))
+                    // Atomic merge: a concurrent writer must not have its name
+                    // cleared by a stale read of the remote room.
+                    const now = Date.now()
+                    await sqlite.driver.run(
+                      `INSERT INTO rooms (room_id, name, created_at, updated_at)
+                       VALUES (?, ?, ?, ?)
+                       ON CONFLICT (room_id) DO UPDATE SET
+                         name = COALESCE(excluded.name, rooms.name),
+                         updated_at = MAX(rooms.updated_at, excluded.updated_at)`,
+                      [r.id, r.name ?? null, r.created_at ? Date.parse(r.created_at) || now : now, now]
+                    )
                   } else if (db && typeof db.put === 'function') {
                     const existing = typeof db.get === 'function' ? await db.get('rooms', r.id) : null
                     const merged = { ...(existing || {}), ...r }

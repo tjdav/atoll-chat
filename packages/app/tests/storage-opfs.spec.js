@@ -24,8 +24,12 @@ test('SQLite worker persists a database in OPFS', async ({ page }) => {
       await rpc('open', { filename: '/smoke.db' })
       await rpc('exec', { sql: 'CREATE TABLE IF NOT EXISTS smoke (id TEXT PRIMARY KEY, value TEXT)' })
       await rpc('run', {
-        sql: 'INSERT OR REPLACE INTO smoke (id, value) VALUES (?, ?)',
+        sql: 'INSERT INTO smoke (id, value) VALUES (?, ?) ON CONFLICT ("id") DO UPDATE SET "value" = excluded."value"',
         params: ['a', '1']
+      })
+      await rpc('run', {
+        sql: 'INSERT INTO smoke (id, value) VALUES (?, ?) ON CONFLICT ("id") DO UPDATE SET "value" = excluded."value"',
+        params: ['a', '2']
       })
       return await rpc('all', { sql: 'SELECT id, value FROM smoke ORDER BY id' })
     } finally {
@@ -34,5 +38,5 @@ test('SQLite worker persists a database in OPFS', async ({ page }) => {
     }
   })
 
-  expect(rows).toEqual([{ id: 'a', value: '1' }])
+  expect(rows).toEqual([{ id: 'a', value: '2' }])
 })
