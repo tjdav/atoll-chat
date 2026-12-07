@@ -12,7 +12,8 @@ export const TEST_BATCHES = Object.freeze({
     'tests/host-runtime.test.js',
     'tests/level2-plugins.test.js',
     'tests/plugin-order.test.js',
-    'tests/storage-migrations.test.js'
+    'tests/storage-migrations.test.js',
+    'tests/storage-web-driver.test.js'
   ]),
   auth: Object.freeze([
     'tests/auth-client.test.js',

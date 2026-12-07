@@ -1,2 +1,4 @@
 dist/
 .coralite/
+public/assets/sqlite-worker.js
+public/assets/sqlite3.wasm
