@@ -37,6 +37,12 @@ export default definePlugin({
 
       const getToken = () => getSessionToken()
 
+      const decodeBase64Url = (value) => {
+        let b64 = String(value).replace(/-/g, '+').replace(/_/g, '/')
+        while (b64.length % 4) b64 += '='
+        return Uint8Array.from(atob(b64), (char) => char.charCodeAt(0))
+      }
+
       const getClientId = async (token) => {
         if (!token || typeof globalThis.fetch !== 'function') return 'client-web'
         try {
@@ -447,19 +453,62 @@ export default definePlugin({
             return joinedState.speakerEnabled
           },
 
-          async sendSignal(roomId, sessionId, signalObj, ed25519PrivateKey) {
-            const envelope = await signSignalEnvelope(signalObj, ed25519PrivateKey)
+          /**
+           * Sends a session signal. When the room RMK and identity key are
+           * available it uses the spec envelope (RMK-derived AES-GCM key,
+           * Ed25519 signature) and posts the server's expected body;
+           * otherwise it falls back to the legacy signed JSON envelope.
+           */
+          async sendSignal(roomId, sessionId, signalObj, ed25519PrivateKey, targetClientId = null) {
             const token = getToken()
+            const userId = instanceContext?.auth?.session?.()?.user_id ?? null
+            const clientId = await getClientId(token)
+            let body = null
+
+            if (userId) {
+              try {
+                const { createSessionSignaler } = await import('../lib/crypto/session-signaling.js')
+                const { decryptJson } = await import('../lib/crypto/rmk.js')
+                const rawExportKey = await instanceContext?.secureStorage?.get?.('derived:identity_private_key')
+                const exportBytes = typeof rawExportKey === 'string' ? decodeBase64Url(rawExportKey) : rawExportKey
+                const identityPrivateKey = ed25519PrivateKey ??
+                  await instanceContext?.auth?.deriveIdentityKey?.(exportBytes)
+
+                const signaler = createSessionSignaler({
+                  getRmk: async (targetRoomId) => {
+                    const sqlite = await instanceContext?.storage?.openSqlite?.(userId)
+                    const secret = await sqlite?.repos?.roomSecrets?.get?.(targetRoomId)
+                    if (!secret?.rmk_encrypted) return null
+                    const key = instanceContext?.auth?.roomSecretsKey?.(exportBytes)
+                    const sealed = JSON.parse(new TextDecoder().decode(secret.rmk_encrypted))
+                    const encoded = await decryptJson(key, sealed)
+                    return typeof encoded === 'string' ? decodeBase64Url(encoded) : new Uint8Array(encoded)
+                  },
+                  getIdentityPrivateKey: async () => identityPrivateKey,
+                  getIdentityPublicKey: async () => null,
+                  senderUserId: userId,
+                  senderClientId: clientId
+                })
+
+                body = await signaler.seal({ roomId, sessionId, signal: signalObj, targetClientId })
+              } catch {}
+            }
+
+            if (!body) {
+              const envelope = await signSignalEnvelope(signalObj, ed25519PrivateKey)
+              body = { ...envelope, sender_client_id: clientId }
+            }
+
             if (typeof globalThis.fetch === 'function') {
               await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/sessions/${encodeURIComponent(sessionId)}/signal`, {
                 method: 'POST',
                 headers: token
                   ? { 'content-type': 'application/json', authorization: `Bearer ${token}` }
                   : { 'content-type': 'application/json' },
-                body: JSON.stringify(envelope)
+                body: JSON.stringify(body)
               })
             }
-            return envelope
+            return body
           },
 
           /** Server relays signals but does not verify the envelope; clients verify against KT identity. */
