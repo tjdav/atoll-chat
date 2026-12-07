@@ -722,6 +722,13 @@ export default definePlugin({
             Promise.resolve(instanceContext?.outbox?.flush?.(async (item) => {
               await this.send(item.roomId, item.plaintext, { id: item.id })
             })).catch(() => {})
+
+            // Publish device key packages and join any pending MLS welcomes.
+            Promise.resolve((async () => {
+              const { getClientId } = await import('../lib/auth/client-id.js')
+              await instanceContext?.crypto?.mlsSync?.ensureKeyPackages?.({ clientId: getClientId() })
+              await instanceContext?.crypto?.mlsSync?.pollWelcomes?.()
+            })()).catch(() => {})
           }
 
           return () => {
