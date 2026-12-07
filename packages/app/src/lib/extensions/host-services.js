@@ -106,14 +106,21 @@ export function resolveHostServices(instanceContext = {}) {
       return res.json().catch(() => ({}))
     },
     onSignal: (roomId, sessionId, callback, signal) => {
-      const event = `session:${roomId}:${sessionId}:signal`
-      instanceContext.socket?.on?.(event, callback, signal)
-      return () => {}
+      // The server emits session.signal on the user channel; filter to this session.
+      const unsub = instanceContext.socket?.on?.('session.signal', (event) => {
+        if (event?.room_id && event.room_id !== roomId) return
+        if (event?.session_id && event.session_id !== sessionId) return
+        callback(event)
+      }, signal)
+      return () => (typeof unsub === 'function' ? unsub() : {})
     },
     onRosterChange: (roomId, sessionId, callback, signal) => {
-      const event = `session:${roomId}:${sessionId}:roster`
-      instanceContext.socket?.on?.(event, callback, signal)
-      return () => {}
+      const unsub = instanceContext.socket?.on?.('session.updated', (event) => {
+        if (event?.room_id && event.room_id !== roomId) return
+        if (event?.session_id && event.session_id !== sessionId) return
+        callback(event)
+      }, signal)
+      return () => (typeof unsub === 'function' ? unsub() : {})
     }
   } : null
 
