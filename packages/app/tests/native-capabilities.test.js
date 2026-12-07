@@ -16,18 +16,6 @@ const withWindow = async (value, run) => {
   }
 }
 
-const memoryStorage = () => {
-  const values = new Map()
-  return {
-    get length () { return values.size },
-    key: (index) => [...values.keys()][index] ?? null,
-    getItem: (key) => values.get(key) ?? null,
-    setItem: (key, value) => values.set(key, value),
-    removeItem: (key) => values.delete(key),
-    clear: () => values.clear()
-  }
-}
-
 test('Capacitor plugins take precedence over the web fallback', async () => {
   await withWindow({
     Capacitor: {
@@ -119,38 +107,35 @@ test('secure storage delegates to the native plugin on Capacitor', async () => {
     }
   }, async () => {
     const storage = (await secureStoragePlugin.client.context({}))({})
+    assert.equal(await storage.get('token'), 'native-secret')
     assert.equal(await storage.set('token', 'native-secret'), 'native-secret')
     assert.equal(await storage.get('token'), 'native-secret')
     assert.equal(await storage.delete('token'), true)
     assert.equal(await storage.clear(), true)
     assert.deepEqual(calls, [
-      ['set', { key: 'token', value: 'native-secret' }],
       ['get', { key: 'token' }],
+      ['set', { key: 'token', value: 'native-secret' }],
       ['delete', { key: 'token' }],
       ['clear', {}]
     ])
   })
 })
 
-test('secure storage falls back to sessionStorage and memory on web', async () => {
-  globalThis.sessionStorage = memoryStorage()
+test('secure storage falls back to an in-memory store on web', async () => {
   await withWindow({}, async () => {
     const storage = (await secureStoragePlugin.client.context({}))({})
     assert.equal(await storage.get('missing'), null)
     await storage.set('derived:key', 'secret')
     assert.equal(await storage.get('derived:key'), 'secret')
-    assert.equal(globalThis.sessionStorage.getItem('atoll_sec:derived:key'), 'secret')
     await storage.delete('derived:key')
     assert.equal(await storage.get('derived:key'), null)
     await storage.set('another', 'value')
     await storage.clear()
     assert.equal(await storage.get('another'), null)
   })
-  delete globalThis.sessionStorage
 })
 
 test('native secure storage failures are non-fatal', async () => {
-  globalThis.sessionStorage = memoryStorage()
   await withWindow({
     Capacitor: {
       getPlatform: () => 'android',
@@ -170,7 +155,6 @@ test('native secure storage failures are non-fatal', async () => {
     assert.equal(await storage.delete('token'), true)
     assert.equal(await storage.clear(), true)
   })
-  delete globalThis.sessionStorage
 })
 
 test('deepLink listens to Tauri atoll:deep-link events and calls UnlistenFn on cleanup', async () => {
