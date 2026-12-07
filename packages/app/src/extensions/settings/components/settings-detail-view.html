@@ -53,6 +53,10 @@
         <span class="c-setting-row__label">Blocked users</span>
         <button type="button" class="c-btn c-btn--secondary" ref="blockedBtn" data-action="open-blocked">Manage blocked</button>
       </div>
+      <div class="c-setting-row">
+        <span class="c-setting-row__label">Emergency wipe</span>
+        <button type="button" class="c-btn c-btn--danger" ref="wipeBtn" data-action="open-wipe">Wipe device</button>
+      </div>
     </div>
 
     <div class="c-stack c-stack--xs" hidden="{{ hideNotifications }}">
@@ -174,6 +178,7 @@
     refs('recoveryBtn').addEventListener('click', () => router.present({ route: 'settings-recovery' }), { signal })
     refs('deleteAccountBtn').addEventListener('click', () => router.present({ route: 'settings-delete-account' }), { signal })
     refs('blockedBtn').addEventListener('click', () => router.present({ route: 'settings-blocked' }), { signal })
+    refs('wipeBtn').addEventListener('click', () => router.present({ route: 'settings-wipe' }), { signal })
     refs('switchInstanceBtn').addEventListener('click', () => router.present({ route: 'settings-instance' }), { signal })
     refs('backExtBtn').addEventListener('click', () => {
       router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'extensions' })

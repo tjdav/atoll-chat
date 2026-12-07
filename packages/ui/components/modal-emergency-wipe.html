@@ -1,14 +1,17 @@
 <template id="modal-emergency-wipe">
   <section class="nested-view" aria-label="Emergency wipe">
     <header class="nested-view__header">
-      <button class="nested-view__back" aria-label="Back" data-testid="back">←</button>
+      <button class="nested-view__back" aria-label="Back" data-testid="back" ref="backBtn">←</button>
       <h1>Emergency wipe</h1>
     </header>
     <div class="nested-view__body">
-      <label class="c-field"><span class="c-field__label">Wipe after N biometric failures</span><input class="c-input" type="number" min="1" max="10" value="3" data-testid="threshold"></label>
-      <label class="c-field"><span class="c-field__label">Wipe PIN</span><input class="c-input" type="password" placeholder="Enter wipe PIN" data-testid="wipe-pin"></label>
-      <p class="wipe-warning">Warning: exceeding the failure threshold or entering the wipe PIN immediately erases all local encrypted data on this device.</p>
-      <button class="c-btn c-btn--primary nested-view__submit" data-testid="save">Save</button>
+      <p class="wipe-warning">Warning: this immediately erases all local encrypted data on this device, signs you out, and returns to the auth gate. It cannot be undone.</p>
+      <label class="c-field">
+        <span class="c-field__label">Type WIPE to confirm</span>
+        <input class="c-input" type="text" autocomplete="off" data-testid="confirm" ref="confirmInput">
+      </label>
+      <p class="wipe-error" hidden="{{ hideError }}" data-testid="error">{{ errorText }}</p>
+      <button class="c-btn c-btn--danger nested-view__submit" data-testid="save" ref="wipeBtn">Wipe this device</button>
     </div>
   </section>
 </template>
@@ -20,5 +23,32 @@
   .nested-view__header h1 { margin: 0; font-size: var(--font-size-xl); font-weight: 700; }
   .nested-view__body { flex: 1; overflow-y: auto; padding: var(--space-6); max-width: 520px; width: 100%; }
   .wipe-warning { margin: var(--space-2) 0 var(--space-6); font-size: var(--font-size-sm); color: var(--color-danger); }
+  .wipe-error { margin: 0 0 var(--space-4); font-size: var(--font-size-sm); color: var(--color-danger); }
   .nested-view__submit { width: 100%; }
 </style>
+
+<script type="module">
+  export const state = {
+    errorText: '',
+    hideError: true
+  }
+
+  export const getters = {
+    errorText: ({ state }) => state.errorText,
+    hideError: ({ state }) => state.hideError
+  }
+
+  export async function client({ state, refs, router, security, signal }) {
+    refs('backBtn').addEventListener('click', () => router.dismiss(), { signal })
+
+    refs('wipeBtn').addEventListener('click', async () => {
+      state.hideError = true
+      try {
+        await security.executeWipe({ confirm: String(refs('confirmInput').value ?? '') })
+      } catch (error) {
+        state.errorText = error?.message ?? 'Emergency wipe failed'
+        state.hideError = false
+      }
+    }, { signal })
+  }
+</script>
