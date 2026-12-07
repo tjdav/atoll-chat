@@ -44,6 +44,29 @@ export default definePlugin({
         return Uint8Array.from(atob(b64), (char) => char.charCodeAt(0))
       }
 
+      const encodeBase64Url = (bytes) => btoa(String.fromCharCode(...bytes))
+        .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+
+      /** Decrypts the room's RMK from room_secrets, or null. */
+      const roomRmk = async (instanceContext, roomId) => {
+        const userId = instanceContext?.auth?.session?.()?.user_id
+        if (!userId) return null
+        try {
+          const { decryptJson } = await import('../lib/crypto/rmk.js')
+          const sqlite = await instanceContext?.storage?.openSqlite?.(userId)
+          const secret = await sqlite?.repos?.roomSecrets?.get?.(roomId)
+          if (!secret?.rmk_encrypted) return null
+          const rawExportKey = await instanceContext?.secureStorage?.get?.('derived:identity_private_key')
+          const exportBytes = typeof rawExportKey === 'string' ? decodeBase64Url(rawExportKey) : rawExportKey
+          const key = instanceContext?.auth?.roomSecretsKey?.(exportBytes)
+          const sealed = JSON.parse(new TextDecoder().decode(secret.rmk_encrypted))
+          const encoded = await decryptJson(key, sealed)
+          return typeof encoded === 'string' ? decodeBase64Url(encoded) : new Uint8Array(encoded)
+        } catch {
+          return null
+        }
+      }
+
       const getClientId = async (token) => {
         if (!token || typeof globalThis.fetch !== 'function') return 'client-web'
         try {
@@ -57,26 +80,37 @@ export default definePlugin({
         }
       }
 
-      const encodeMetadata = ({ name, icon, description }) => {
-        const payload = JSON.stringify({
+      /**
+       * Session metadata is encrypted with the RMK-derived key when the room
+       * key is available, and falls back to plain base64 JSON otherwise.
+       */
+      const encodeMetadata = async (instanceContext, roomId, { name, icon, description }) => {
+        const payload = {
           schema_version: 1,
           name: String(name || 'The Lounge').trim(),
           icon: icon || 'headphones-round',
           description: String(description || '').trim()
-        })
-        const bytes = new TextEncoder().encode(payload)
-        return btoa(String.fromCharCode(...bytes))
-          .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+        }
+        const rmk = await roomRmk(instanceContext, roomId)
+        if (rmk) {
+          const { deriveSessionMetadataKey, encryptJson } = await import('../lib/crypto/rmk.js')
+          const sealed = await encryptJson(deriveSessionMetadataKey(rmk), payload)
+          return encodeBase64Url(new TextEncoder().encode(JSON.stringify(sealed)))
+        }
+        return encodeBase64Url(new TextEncoder().encode(JSON.stringify(payload)))
       }
 
-      const decodeMetadata = (raw) => {
+      const decodeMetadata = async (instanceContext, roomId, raw) => {
         if (!raw || typeof raw !== 'string') return {}
         try {
-          const padded = raw.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (raw.length % 4)) % 4)
-          const bin = atob(padded)
-          const bytes = new Uint8Array(bin.length)
-          for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i)
+          const bytes = decodeBase64Url(raw)
           const parsed = JSON.parse(new TextDecoder().decode(bytes))
+          if (parsed?.iv && parsed?.ct) {
+            const rmk = await roomRmk(instanceContext, roomId)
+            if (!rmk) return {}
+            const { deriveSessionMetadataKey, decryptJson } = await import('../lib/crypto/rmk.js')
+            return await decryptJson(deriveSessionMetadataKey(rmk), parsed)
+          }
           return {
             name: parsed.name || parsed.title || undefined,
             icon: parsed.icon || undefined,
@@ -122,7 +156,7 @@ export default definePlugin({
 
         // Receive side: verify + decrypt session.signal, then feed the peer.
         if (instanceContext?.socket?.on && !signalUnsub) {
-          const signaling = await createSignaler(roomId, sessionId).catch(() => null)
+          const signaling = await createSignaler(instanceContext, roomId, sessionId).catch(() => null)
           if (signaling) {
             signalUnsub = instanceContext.socket.on('session.signal', async (event) => {
               if (event?.room_id && event.room_id !== roomId) return
@@ -189,12 +223,11 @@ export default definePlugin({
        * identity key are available. Reverse map: /kt/user/:id is the source of
        * a peer's identity public key.
        */
-      const createSignaler = async (roomId, sessionId, ed25519PrivateKey) => {
+      const createSignaler = async (instanceContext, roomId, sessionId, ed25519PrivateKey) => {
         const userId = instanceContext?.auth?.session?.()?.user_id ?? null
         if (!userId) return null
 
         const { createSessionSignaler } = await import('../lib/crypto/session-signaling.js')
-        const { decryptJson } = await import('../lib/crypto/rmk.js')
         const rawExportKey = await instanceContext?.secureStorage?.get?.('derived:identity_private_key')
         const exportBytes = typeof rawExportKey === 'string' ? decodeBase64Url(rawExportKey) : rawExportKey
         const identityPrivateKey = ed25519PrivateKey ??
@@ -202,15 +235,7 @@ export default definePlugin({
         const clientId = await getClientId(getToken())
 
         const signaler = createSessionSignaler({
-          getRmk: async (targetRoomId) => {
-            const sqlite = await instanceContext?.storage?.openSqlite?.(userId)
-            const secret = await sqlite?.repos?.roomSecrets?.get?.(targetRoomId)
-            if (!secret?.rmk_encrypted) return null
-            const key = instanceContext?.auth?.roomSecretsKey?.(exportBytes)
-            const sealed = JSON.parse(new TextDecoder().decode(secret.rmk_encrypted))
-            const encoded = await decryptJson(key, sealed)
-            return typeof encoded === 'string' ? decodeBase64Url(encoded) : new Uint8Array(encoded)
-          },
+          getRmk: (targetRoomId) => roomRmk(instanceContext, targetRoomId),
           getIdentityPrivateKey: async () => identityPrivateKey,
           getIdentityPublicKey: async (senderUserId) => {
             const token = getToken()
@@ -307,7 +332,7 @@ export default definePlugin({
                     if (!s?.id) continue
                     seenIds.add(s.id)
                     const existing = sessionsById.get(s.id)
-                    const decoded = decodeMetadata(s.metadata)
+                    const decoded = await decodeMetadata(instanceContext, roomId, s.metadata)
                     const name = decoded.name || existing?.name || existing?.title || 'Session'
                     const icon = decoded.icon || existing?.icon || 'headphones-round'
                     const description = decoded.description ?? existing?.description ?? ''
@@ -352,7 +377,7 @@ export default definePlugin({
 
             if (token && typeof globalThis.fetch === 'function') {
               try {
-                const metaB64Url = encodeMetadata({ name, icon, description })
+                const metaB64Url = await encodeMetadata(instanceContext, roomId, { name, icon, description })
                 const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/sessions`, {
                   method: 'POST',
                   headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
@@ -544,7 +569,7 @@ export default definePlugin({
             let body = null
 
             try {
-              const signaling = await createSignaler(roomId, sessionId, ed25519PrivateKey)
+              const signaling = await createSignaler(instanceContext, roomId, sessionId, ed25519PrivateKey)
               if (signaling) {
                 body = await signaling.signaler.seal({ roomId, sessionId, signal: signalObj, targetClientId })
               }
