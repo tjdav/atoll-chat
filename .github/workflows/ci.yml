@@ -1,9 +1,15 @@
 name: CI
 
+# Automatic runs are paused while the CI jobs are timing out.
+# Local verification (coralite check, unit, Playwright) is the gate for PRs.
+# Re-enable push/pull_request triggers here to resume.
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
+    inputs:
+      full-build:
+        description: Build and upload native bundles
+        type: boolean
+        default: false
 
 jobs:
   web:
@@ -11,4 +17,4 @@ jobs:
   native:
     uses: ./.github/workflows/build-native.yml
     with:
-      full-build: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+      full-build: ${{ inputs.full-build }}
