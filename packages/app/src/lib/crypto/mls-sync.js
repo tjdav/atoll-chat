@@ -91,10 +91,14 @@ export async function ensureKeyPackages({
     const countRes = await fetchFn('/api/v1/keypackages/count', { headers: authHeaders(token) })
     if (countRes.ok) {
       const body = await countRes.json().catch(() => ({}))
+      // The server returns { total, by_client: { [client_id]: n } }; older
+      // shapes used { devices: [{ client_id, unconsumed_count }] }.
       const match = Array.isArray(body.devices)
         ? body.devices.find((d) => d.client_id === clientId)
         : null
-      existingCount = Number(match?.unconsumed_count ?? body.unconsumed_count ?? 0)
+      existingCount = Number(
+        body.by_client?.[clientId] ?? match?.unconsumed_count ?? body.total ?? body.unconsumed_count ?? 0
+      )
     }
   } catch {}
 

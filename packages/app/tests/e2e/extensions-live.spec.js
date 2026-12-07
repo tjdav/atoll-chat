@@ -31,6 +31,13 @@ test('owner boot hydrates /api/v1/users/me, unlocks core.admin in rail, and load
   await page.locator('admin-list [data-section="key-transparency"]').click()
   await expect(page.locator('admin-detail .admin-detail__status')).toContainText('/api/v1/admin/key-transparency (live)')
 
+  // Boot publishes this device's MLS key packages
+  await expect.poll(async () => {
+    const headers = await pageAuth(page)
+    const body = await (await fetch(`${BASE_URL}/api/v1/keypackages/count`, { headers })).json()
+    return Number(body.total ?? body.unconsumed_count ?? 0)
+  }, { timeout: 15_000 }).toBeGreaterThan(0)
+
   guard.assertClean()
 })
 
