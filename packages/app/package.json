@@ -16,6 +16,7 @@
     "test:e2e": "playwright test --config playwright.e2e.config.js",
     "test:e2e:ui": "playwright test --config playwright.e2e.config.js --ui",
     "extensions:vocab": "node ../extend/src/cli.js vocab --extensions ./src/extensions/index.js --components ../ui/components --components ./src/extensions",
+    "migrations:embed": "node scripts/embed-migrations.mjs",
     "dev:ui": "coralite dev",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
