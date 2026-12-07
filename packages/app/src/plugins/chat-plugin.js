@@ -609,6 +609,9 @@ export default definePlugin({
 
           const decodePayloadText = async (roomId, ciphertext) => {
             if (typeof ciphertext !== 'string' || !ciphertext) return ''
+            try {
+              await instanceContext?.crypto?.mlsSync?.restoreRoomGroup?.(roomId)
+            } catch {}
             const mls = instanceContext?.crypto?.mls?.()
             if (mls && mls.hasGroup(roomId)) {
               try {

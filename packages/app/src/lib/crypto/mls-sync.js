@@ -11,6 +11,16 @@ const authHeaders = (token, extra = {}) => (
   token ? { ...extra, authorization: `Bearer ${token}` } : extra
 )
 
+const toBase64 = (bytes) => btoa(String.fromCharCode(...bytes))
+
+const fromBase64 = (value) => {
+  const base64 = String(value).replace(/-/g, '+').replace(/_/g, '/')
+  return Uint8Array.from(atob(base64 + '='.repeat((4 - (base64.length % 4)) % 4)), (char) => char.charCodeAt(0))
+}
+
+/** CoreCrypto owns its keystore and commit delivery; ts-mls needs local snapshots. */
+const isCoreEngine = (mls) => mls?.engineKind === 'corecrypto'
+
 /**
  * Load locally persisted private KeyPackages from per-user encrypted storage.
  */
@@ -31,9 +41,11 @@ async function saveLocalKeyPackages(db, list) {
 }
 
 /**
- * Persist an MLS group's ClientState snapshot into per-user encrypted storage.
+ * Persist an MLS group's state. CoreCrypto persists itself, so this is a no-op
+ * for it; the ts-mls engine writes a ClientState snapshot.
  */
 export async function persistRoomGroup({ mls, db, roomId }) {
+  if (isCoreEngine(mls)) return
   if (!db || typeof db.put !== 'function') return
   const snapshot = mls.exportGroupState(roomId)
   if (snapshot) {
@@ -42,10 +54,18 @@ export async function persistRoomGroup({ mls, db, roomId }) {
 }
 
 /**
- * Restore an MLS group's ClientState snapshot from per-user encrypted storage.
+ * Restore an MLS group. CoreCrypto checks its own database; ts-mls imports the
+ * stored snapshot.
  */
 export async function restoreRoomGroup({ mls, db, roomId }) {
   if (mls.hasGroup(roomId)) return true
+  if (typeof mls.ensureGroup === 'function') {
+    try {
+      return await mls.ensureGroup(roomId)
+    } catch {
+      return false
+    }
+  }
   if (!db || typeof db.get !== 'function') return false
   const snapshot = await db.get('meta', groupMetaKey(roomId))
   if (!snapshot) return false
@@ -81,25 +101,36 @@ export async function ensureKeyPackages({
   const needed = Math.max(0, minCount - existingCount)
   if (needed === 0) return { uploaded: 0, unconsumed_count: existingCount }
 
-  const stored = await loadLocalKeyPackages(db)
+  const core = isCoreEngine(mls)
+  const stored = core ? [] : await loadLocalKeyPackages(db)
   const batch = []
 
   for (let i = 0; i < needed; i++) {
     const kp = await mls.generateKeyPackage(`${userId}:${clientId}`)
-    stored.push({
-      keyPackage: kp.keyPackage,
-      privateKeyPackage: kp.privateKeyPackage,
-      encodedKeyPackage: kp.encodedKeyPackage
-    })
-    batch.push({
-      client_id: clientId,
-      cipher_suite: ATOLL_MLS_CIPHERSUITE_ID,
-      key_package_data: kp.encodedKeyPackage,
-      is_last_resort: existingCount === 0 && i === needed - 1
-    })
+    const isLastResort = existingCount === 0 && i === needed - 1
+    if (core) {
+      batch.push({
+        client_id: clientId,
+        cipher_suite: ATOLL_MLS_CIPHERSUITE_ID,
+        key_package_data: toBase64(kp.serialize()),
+        is_last_resort: isLastResort
+      })
+    } else {
+      stored.push({
+        keyPackage: kp.keyPackage,
+        privateKeyPackage: kp.privateKeyPackage,
+        encodedKeyPackage: kp.encodedKeyPackage
+      })
+      batch.push({
+        client_id: clientId,
+        cipher_suite: ATOLL_MLS_CIPHERSUITE_ID,
+        key_package_data: kp.encodedKeyPackage,
+        is_last_resort: isLastResort
+      })
+    }
   }
 
-  await saveLocalKeyPackages(db, stored)
+  if (!core) await saveLocalKeyPackages(db, stored)
 
   const uploadRes = await fetchFn('/api/v1/keypackages', {
     method: 'POST',
@@ -113,9 +144,12 @@ export async function ensureKeyPackages({
 }
 
 /**
- * Initialize a new MLS group for a room and persist its state.
+ * Initialize a new MLS group for a room.
  */
 export async function createEncryptedRoomGroup({ mls, db, roomId, userId }) {
+  if (isCoreEngine(mls)) {
+    return mls.createGroup(roomId)
+  }
   const creatorKp = await mls.generateKeyPackage(userId)
   const info = await mls.createGroup(roomId, creatorKp)
   await persistRoomGroup({ mls, db, roomId })
@@ -123,8 +157,11 @@ export async function createEncryptedRoomGroup({ mls, db, roomId, userId }) {
 }
 
 /**
- * Claim a target user's KeyPackage, add them to the room's MLS group,
- * deliver the Welcome via POST /api/v1/rooms/{id}/members, and submit the Commit.
+ * Claim a target user's KeyPackage and add them to the room's MLS group.
+ *
+ * With CoreCrypto the commit bundle (welcome + commit) is delivered by the
+ * engine's transport; with ts-mls the welcome is posted to the members endpoint
+ * and the commit to the messages endpoint here.
  */
 export async function addMemberByUserId({
   mls,
@@ -146,6 +183,19 @@ export async function addMemberByUserId({
     throw new Error(`KeyPackage claim failed with ${claimRes.status}`)
   }
   const claimed = await claimRes.json()
+
+  if (isCoreEngine(mls)) {
+    if (typeof mls.ready === 'function') await mls.ready()
+    const cc = mls.module
+    const keyPackageBytes = fromBase64(claimed.key_package_data)
+    const bundle = await mls.addMember(roomId, new cc.KeyPackage(keyPackageBytes), { targetUserId })
+    return {
+      roomId,
+      targetUserId,
+      claimedKeyPackageId: claimed.id,
+      welcome: Boolean(bundle?.welcome)
+    }
+  }
 
   const added = await mls.addMember(roomId, claimed.key_package_data)
 
@@ -186,8 +236,7 @@ export async function addMemberByUserId({
 }
 
 /**
- * Poll GET /api/v1/welcomes, join each pending MLS group using stored local KeyPackages,
- * persist the joined ClientState, and consume each Welcome on the server.
+ * Poll pending welcomes, join each MLS group, and consume the welcome.
  */
 export async function pollAndJoinWelcomes({
   mls,
@@ -203,7 +252,8 @@ export async function pollAndJoinWelcomes({
   const pending = Array.isArray(listBody.welcomes) ? listBody.welcomes : []
   if (pending.length === 0) return []
 
-  const localKps = await loadLocalKeyPackages(db)
+  const core = isCoreEngine(mls)
+  const localKps = core ? [] : await loadLocalKeyPackages(db)
   const joinedRooms = []
 
   for (const item of pending) {
@@ -214,20 +264,29 @@ export async function pollAndJoinWelcomes({
     const detail = await detailRes.json().catch(() => null)
     if (!detail?.welcome_data || !detail?.room_id) continue
 
-    const { welcome, ratchetTree } = mls.decodeWelcomeEnvelope(detail.welcome_data)
-
     let joined = null
-    for (const kp of localKps) {
+    if (core) {
       try {
-        joined = await mls.joinFromWelcome(detail.room_id, {
-          welcome,
-          keyPackage: kp.keyPackage,
-          privateKeyPackage: kp.privateKeyPackage,
-          ratchetTree
-        })
-        break
+        if (typeof mls.ready === 'function') await mls.ready()
+        const welcome = new mls.module.Welcome(fromBase64(detail.welcome_data))
+        joined = await mls.joinFromWelcome(detail.room_id, welcome)
       } catch {
-        // Try next stored KeyPackage
+        joined = null
+      }
+    } else {
+      const { welcome, ratchetTree } = mls.decodeWelcomeEnvelope(detail.welcome_data)
+      for (const kp of localKps) {
+        try {
+          joined = await mls.joinFromWelcome(detail.room_id, {
+            welcome,
+            keyPackage: kp.keyPackage,
+            privateKeyPackage: kp.privateKeyPackage,
+            ratchetTree
+          })
+          break
+        } catch {
+          // Try next stored KeyPackage
+        }
       }
     }
 
