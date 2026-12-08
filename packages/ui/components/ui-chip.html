@@ -1,0 +1,56 @@
+<template id="ui-chip">
+  <span class="ui-chip" data-variant="{{ variantName }}">
+    <span class="ui-chip__label">{{ label }}</span>
+    <button
+      type="button"
+      class="ui-chip__remove"
+      ref="removeBtn"
+      aria-label="Remove {{ label }}"
+      hidden="{{ hideRemove }}"
+      data-testid="chip-remove"
+    >×</button>
+  </span>
+</template>
+
+<style>
+  :host { display: inline-block; }
+  .ui-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-height: 28px;
+    padding: 0 var(--space-2);
+    border-radius: 9999px;
+    background: var(--color-surface-2);
+    color: var(--color-text-primary);
+    font-size: var(--font-size-sm);
+  }
+  .ui-chip[data-variant="accent"] { background: var(--color-accent-tint); color: var(--color-accent-700); }
+  .ui-chip__remove {
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 2px;
+  }
+  .ui-chip__remove:focus-visible { outline: 2px solid var(--color-accent-500); border-radius: 50%; }
+</style>
+
+<script type="module">
+  export const attributes = {
+    label: { type: String, default: '' },
+    variant: { type: String, default: 'default' },
+    removable: { type: Boolean, default: false }
+  }
+
+  export const getters = {
+    variantName: ({ state }) => state.variant || 'default',
+    hideRemove: ({ state }) => !state.removable
+  }
+
+  export function client({ refs, emit, signal }) {
+    refs('removeBtn').addEventListener('click', () => emit('remove', {}), { signal })
+  }
+</script>

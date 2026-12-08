@@ -1,0 +1,32 @@
+<template id="ui-card">
+  <section class="ui-card" data-variant="{{ variantName }}" data-padding="{{ paddingName }}">
+    <slot></slot>
+  </section>
+</template>
+
+<style>
+  :host { display: block; }
+  .ui-card {
+    background: var(--color-surface-0);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-pane);
+    padding: var(--space-4);
+  }
+  .ui-card[data-variant="outlined"] { border: 1px solid var(--color-border); box-shadow: none; }
+  .ui-card[data-variant="flat"] { background: var(--color-surface-1); box-shadow: none; }
+  .ui-card[data-padding="none"] { padding: 0; }
+  .ui-card[data-padding="sm"] { padding: var(--space-2); }
+  .ui-card[data-padding="lg"] { padding: var(--space-6); }
+</style>
+
+<script type="module">
+  export const attributes = {
+    variant: { type: String, default: 'default' },
+    padding: { type: String, default: 'md' }
+  }
+
+  export const getters = {
+    variantName: ({ state }) => state.variant || 'default',
+    paddingName: ({ state }) => state.padding || 'md'
+  }
+</script>

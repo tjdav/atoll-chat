@@ -79,16 +79,21 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
  | `<ui-avatar>` | `packages/ui/components/ui-avatar.html` | `initials`, `label`, `size` | — | — | — | 
  | `<ui-badge>` | `packages/ui/components/ui-badge.html` | — | — | — | — | 
  | `<ui-button>` | `packages/ui/components/ui-button.html` | `label`, `variant`, `type`, `disabled` | — | `button` | — | 
+ | `<ui-card>` | `packages/ui/components/ui-card.html` | — | — | — | — | 
  | `<ui-checkbox>` | `packages/ui/components/ui-checkbox.html` | — | — | `checkbox` | — | 
+ | `<ui-chip>` | `packages/ui/components/ui-chip.html` | — | — | `chip-remove` | — | 
  | `<ui-divider>` | `packages/ui/components/ui-divider.html` | — | — | — | — | 
  | `<ui-icon>` | `packages/ui/components/ui-icon.html` | — | — | — | — | 
+ | `<ui-image>` | `packages/ui/components/ui-image.html` | — | — | `image` | — | 
  | `<ui-list-item>` | `packages/ui/components/ui-list-item.html` | — | — | — | `c-avatar`, `c-avatar--md` | 
  | `<ui-modal-body>` | `packages/ui/components/ui-modal-body.html` | — | — | — | — | 
  | `<ui-panel>` | `packages/ui/components/ui-panel.html` | — | — | — | — | 
+ | `<ui-profile-group>` | `packages/ui/components/ui-profile-group.html` | — | — | — | — | 
  | `<ui-radio>` | `packages/ui/components/ui-radio.html` | — | — | `radio` | — | 
  | `<ui-search-bar>` | `packages/ui/components/ui-search-bar.html` | — | — | — | — | 
  | `<ui-select>` | `packages/ui/components/ui-select.html` | — | — | `select` | — | 
  | `<ui-slider>` | `packages/ui/components/ui-slider.html` | — | — | `slider` | — | 
+ | `<ui-stack>` | `packages/ui/components/ui-stack.html` | — | — | — | — | 
  | `<ui-switch>` | `packages/ui/components/ui-switch.html` | — | — | `switch` | — | 
  | `<ui-text-field>` | `packages/ui/components/ui-text-field.html` | `label`, `name`, `type`, `placeholder`, `value`, `error`, `invalid`, `autocomplete` | `hideError` | `input` | `c-field`, `c-field__label`, `c-input`, `c-field__error` | 
  | `<ui-text>` | `packages/ui/components/ui-text.html` | — | — | — | — | 

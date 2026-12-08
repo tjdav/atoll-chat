@@ -1,0 +1,44 @@
+<template id="ui-profile-group">
+  <div class="ui-profile-group" data-size="{{ sizeName }}" role="group" aria-label="{{ label }}">
+    <slot></slot>
+    <span class="ui-profile-group__overflow" hidden="{{ hideOverflow }}">+{{ overflowCount }}</span>
+  </div>
+</template>
+
+<style>
+  :host { display: inline-block; }
+  .ui-profile-group { display: inline-flex; align-items: center; }
+  .ui-profile-group ::slotted(*) {
+    margin-left: -8px;
+    border: 2px solid var(--color-surface-0);
+    border-radius: 50%;
+  }
+  .ui-profile-group ::slotted(:first-child) { margin-left: 0; }
+  .ui-profile-group__overflow {
+    display: inline-grid;
+    place-items: center;
+    min-width: 32px;
+    height: 32px;
+    margin-left: -8px;
+    border: 2px solid var(--color-surface-0);
+    border-radius: 50%;
+    background: var(--color-surface-2);
+    color: var(--color-text-muted);
+    font-size: 11px;
+    font-weight: 600;
+  }
+</style>
+
+<script type="module">
+  export const attributes = {
+    label: { type: String, default: 'Group members' },
+    overflow: { type: Number, default: 0 },
+    size: { type: String, default: 'md' }
+  }
+
+  export const getters = {
+    hideOverflow: ({ state }) => !(Number(state.overflow) > 0),
+    overflowCount: ({ state }) => Number(state.overflow) || 0,
+    sizeName: ({ state }) => state.size || 'md'
+  }
+</script>
