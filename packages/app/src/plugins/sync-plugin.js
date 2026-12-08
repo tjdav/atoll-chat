@@ -51,7 +51,6 @@ export default definePlugin({
           setStatus('syncing')
           try {
             const userId = options.userId ?? instanceContext?.auth?.session?.()?.user_id ?? '__anon__'
-            const db = instanceContext?.storage?.open?.(userId)
             const sqlite = instanceContext?.auth?.session?.()?.user_id && instanceContext?.storage?.openSqlite
               ? await instanceContext.storage.openSqlite(userId).catch(() => null)
               : null
@@ -59,11 +58,6 @@ export default definePlugin({
             if (sqlite) {
               const saved = Number(await sqlite.meta.get('last_user_seq'))
               if (Number.isFinite(saved) && saved > currentCursor) {
-                currentCursor = saved
-              }
-            } else if (db && typeof db.get === 'function') {
-              const saved = await db.get('meta', 'user_seq')
-              if (typeof saved === 'number' && saved > currentCursor) {
                 currentCursor = saved
               }
             }
@@ -107,26 +101,11 @@ export default definePlugin({
               }
             }
 
-            if (db && typeof db.put === 'function') {
-              for (const room of delta.rooms ?? []) {
-                if (room?.id) await db.put('rooms', room.id, room)
-              }
-              for (const msg of delta.messages ?? []) {
-                const msgId = msg?.id ?? msg?.message_id
-                if (msgId) await db.put('messages', msgId, msg)
-              }
-              for (const rs of delta.read_states ?? []) {
-                if (rs?.room_id) await db.put('read_state', rs.room_id, rs)
-              }
-            }
-
             const nextSeq = delta.next_seq ?? delta.latest_seq ?? delta.user_seq
             if (typeof nextSeq === 'number' && nextSeq >= currentCursor) {
               currentCursor = nextSeq
               if (sqlite) {
                 await sqlite.meta.set('last_user_seq', currentCursor)
-              } else if (db && typeof db.put === 'function') {
-                await db.put('meta', 'user_seq', currentCursor)
               }
             }
 

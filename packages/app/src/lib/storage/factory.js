@@ -9,7 +9,8 @@
  * @returns {Promise<import('./driver.js').SqliteDriver>}
  */
 export async function createStorageDriver(options = {}) {
-  const { userId = 'anon', platform = 'web', web = {} } = options
+  const { userId = 'anon', platform = 'web', web = {}, driver = null } = options
+  if (driver) return driver
 
   if (platform === 'tauri') {
     const { createTauriSqliteDriver } = await import('./drivers/tauri.js')
@@ -22,7 +23,7 @@ export async function createStorageDriver(options = {}) {
   }
 
   const { createWebSqliteDriver } = await import('./drivers/web.js')
-  const driver = createWebSqliteDriver(web)
-  await driver.open()
-  return driver
+  const webDriver = createWebSqliteDriver(web)
+  await webDriver.open()
+  return webDriver
 }
