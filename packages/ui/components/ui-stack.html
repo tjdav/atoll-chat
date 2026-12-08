@@ -1,0 +1,26 @@
+<template id="ui-stack">
+  <div class="ui-stack" data-gap="{{ gapName }}" data-direction="{{ directionName }}">
+    <slot></slot>
+  </div>
+</template>
+
+<style>
+  :host { display: block; }
+  .ui-stack { display: flex; flex-direction: column; gap: var(--space-3); }
+  .ui-stack[data-direction="horizontal"] { flex-direction: row; align-items: center; }
+  .ui-stack[data-gap="xs"] { gap: var(--space-1); }
+  .ui-stack[data-gap="sm"] { gap: var(--space-2); }
+  .ui-stack[data-gap="lg"] { gap: var(--space-6); }
+</style>
+
+<script type="module">
+  export const attributes = {
+    gap: { type: String, default: 'md' },
+    direction: { type: String, default: 'vertical' }
+  }
+
+  export const getters = {
+    gapName: ({ state }) => state.gap || 'md',
+    directionName: ({ state }) => state.direction === 'horizontal' ? 'horizontal' : 'vertical'
+  }
+</script>

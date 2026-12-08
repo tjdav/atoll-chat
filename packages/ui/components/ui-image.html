@@ -1,0 +1,44 @@
+<template id="ui-image">
+  <img
+    class="ui-image"
+    src="{{ source }}"
+    alt="{{ altText }}"
+    loading="lazy"
+    data-ratio="{{ ratioName }}"
+    data-fit="{{ fitName }}"
+    data-testid="image"
+  >
+</template>
+
+<style>
+  :host { display: block; }
+  .ui-image {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: var(--radius-control);
+    background: var(--color-surface-2);
+  }
+  .ui-image[data-ratio="square"] { aspect-ratio: 1; }
+  .ui-image[data-ratio="video"] { aspect-ratio: 16 / 9; }
+  .ui-image[data-ratio="portrait"] { aspect-ratio: 3 / 4; }
+  .ui-image[data-ratio="auto"] { aspect-ratio: auto; }
+  .ui-image[data-fit="contain"] { object-fit: contain; }
+</style>
+
+<script type="module">
+  export const attributes = {
+    src: { type: String, default: '' },
+    alt: { type: String, default: '' },
+    ratio: { type: String, default: 'auto' },
+    fit: { type: String, default: 'cover' }
+  }
+
+  export const getters = {
+    source: ({ state }) => state.src || '',
+    altText: ({ state }) => state.alt || '',
+    ratioName: ({ state }) => state.ratio || 'auto',
+    fitName: ({ state }) => state.fit === 'contain' ? 'contain' : 'cover'
+  }
+</script>
