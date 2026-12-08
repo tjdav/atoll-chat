@@ -8,6 +8,16 @@ const outDir = join(root, 'public', 'assets')
 mkdirSync(outDir, { recursive: true })
 
 await build({
+  entryPoints: [join(root, 'tests', 'support', 'corecrypto-probe.js')],
+  bundle: true,
+  format: 'esm',
+  platform: 'browser',
+  target: 'es2022',
+  outfile: join(outDir, 'corecrypto-probe.js'),
+  logLevel: 'warning'
+})
+
+await build({
   entryPoints: [join(root, 'src', 'lib', 'storage', 'workers', 'sqlite.worker.js')],
   bundle: true,
   format: 'esm',
