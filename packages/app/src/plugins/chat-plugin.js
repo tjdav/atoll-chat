@@ -134,6 +134,14 @@ export default definePlugin({
         return null
       }
 
+      /** Stores a room-key message's RMK; returns true when it was one. */
+      const handleRoomKey = async (instanceContext, roomId, plaintext) => {
+        const roomKey = parseRoomKey(plaintext)
+        if (!roomKey) return false
+        await storeRoomKey(instanceContext, roomId, roomKey)
+        return true
+      }
+
       /** Stores a received RMK encrypted at rest; returns true when stored. */
       const storeRoomKey = async (instanceContext, roomId, roomKey) => {
         const sqlite = await getSqlite(instanceContext)
@@ -154,6 +162,27 @@ export default definePlugin({
         const sealed = JSON.parse(new TextDecoder().decode(secret.rmk_encrypted))
         const encoded = await decryptJson(key, sealed)
         return typeof encoded === 'string' ? decodeBase64Url(encoded) : new Uint8Array(encoded)
+      }
+
+      /** Re-decrypts a room's metadata and updates its local display name. */
+      const refreshRoomMetadata = async (instanceContext, sqlite, roomId) => {
+        try {
+          const secret = await sqlite.repos.roomSecrets.get(roomId)
+          const row = await sqlite.repos.rooms.get(roomId)
+          if (!secret || !row?.metadata_blob) return false
+          const rmk = await openRoomSecretsKey(instanceContext, secret)
+          if (!rmk) return false
+          const metadata = await decryptRoomMetadata(
+            rmk,
+            JSON.parse(new TextDecoder().decode(row.metadata_blob))
+          )
+          if (metadata?.name) {
+            await sqlite.driver.run('UPDATE rooms SET name = ? WHERE room_id = ?', [metadata.name, roomId])
+          }
+          return true
+        } catch {
+          return false
+        }
       }
 
       const toRoomRow = (room) => ({
@@ -477,6 +506,7 @@ export default definePlugin({
               .sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0))
 
             // Decrypt history once and cache the plaintext back into the row.
+            const roomKeyIds = new Set()
             const mls = instanceContext?.crypto?.mls?.()
             if (mls?.hasGroup(roomId)) {
               for (const row of roomRows) {
@@ -484,11 +514,15 @@ export default definePlugin({
                 try {
                   const decrypted = await mls.decryptMessage(roomId, row.ciphertext)
                   if (decrypted?.plaintext) {
-                    row.plaintext = decrypted.plaintext
+                    const isRoomKey = await handleRoomKey(instanceContext, roomId, decrypted.plaintext)
+                    // Room-key messages are protocol payloads, not chat bubbles.
+                    if (isRoomKey) roomKeyIds.add(row.message_id)
+                    row.plaintext = isRoomKey ? '' : decrypted.plaintext
                     await sqlite.driver.run(
                       'UPDATE messages SET plaintext = ? WHERE message_id = ?',
-                      [decrypted.plaintext, row.message_id]
+                      [row.plaintext, row.message_id]
                     )
+                    if (isRoomKey) await refreshRoomMetadata(instanceContext, sqlite, roomId)
                   }
                 } catch {}
               }
@@ -496,6 +530,7 @@ export default definePlugin({
 
             return roomRows
               .filter((row) => !excluded.has(row.sender_id))
+              .filter((row) => !roomKeyIds.has(row.message_id))
               .map((row) => toMessage(row, rows, attachmentRows, reactionRows, me, excluded))
           }
           const db = getDb(instanceContext)
@@ -726,11 +761,7 @@ export default definePlugin({
             const plaintext = payload.plaintext ?? await decodePayloadText(roomId, payload.ciphertext)
 
             // Room Metadata Key delivery: store it, never render it as a message.
-            const roomKey = parseRoomKey(plaintext)
-            if (roomKey) {
-              await storeRoomKey(instanceContext, roomId, roomKey)
-              return
-            }
+            if (await handleRoomKey(instanceContext, roomId, plaintext)) return
 
             const msg = {
               id: msgId,

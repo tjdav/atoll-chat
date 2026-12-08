@@ -23,9 +23,25 @@ const createContext = async () => {
     repos: {
       rooms: repo(rooms, 'room_id'),
       roomSecrets: repo(roomSecrets, 'room_id'),
-      messages: repo(messages, 'message_id')
+      messages: repo(messages, 'message_id'),
+      attachments: repo(new Map(), 'attachment_id'),
+      reactions: repo(new Map(), 'reaction_id')
     },
-    driver: { run: async () => ({ changes: 1 }), exec: async () => {}, all: async () => [], transaction: async (fn) => fn() },
+    driver: {
+      run: async (sql, params = []) => {
+        if (sql.includes('UPDATE rooms SET name')) {
+          const row = rooms.get(params[1])
+          if (row) row.name = params[0]
+        } else if (sql.includes('UPDATE messages SET plaintext')) {
+          const row = messages.get(params[1])
+          if (row) row.plaintext = params[0]
+        }
+        return { changes: 1 }
+      },
+      exec: async () => {},
+      all: async () => [],
+      transaction: async (fn) => fn()
+    },
     meta: { get: async () => null, set: async () => {} }
   }
   const secureStorage = { get: async (key) => (key === 'derived:identity_private_key' ? exportKeyB64 : null) }
@@ -111,4 +127,40 @@ test('an incoming room-key message is stored, not rendered', async () => {
   const sealed = JSON.parse(Buffer.from(stored.rmk_encrypted).toString())
   const recovered = await decryptJson(instanceContext.auth.roomSecretsKey(exportKey), sealed)
   assert.equal(recovered, Buffer.from(rmk).toString('base64url'))
+})
+
+test('a room-key message in history is consumed, hidden and restores the room name', async () => {
+  const { rooms, roomSecrets, messages, instanceContext } = await createContext()
+  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const room = await chat.createRoom('Secret Room')
+
+  // The RMK carried by the protocol message is the room's own key.
+  const secret = roomSecrets.get(room.id)
+  const sealed = JSON.parse(Buffer.from(secret.rmk_encrypted).toString())
+  const rmkB64 = await decryptJson(instanceContext.auth.roomSecretsKey(exportKey), sealed)
+
+  instanceContext.crypto = {
+    mls: () => ({
+      hasGroup: () => true,
+      decryptMessage: async () => ({
+        plaintext: JSON.stringify({ type: 'room-key', version: 1, rmk: rmkB64 })
+      })
+    })
+  }
+
+  // Local display name was lost (fresh joiner) - it must come back.
+  rooms.get(room.id).name = null
+  messages.set('m1', {
+    message_id: 'm1',
+    room_id: room.id,
+    sender_id: 'u2',
+    ciphertext: new Uint8Array([1, 2, 3]),
+    plaintext: null,
+    created_at: 2
+  })
+
+  const list = await chat.listMessages(room.id)
+  assert.equal(list.some((message) => message.id === 'm1'), false, 'room-key is not a bubble')
+  assert.equal(messages.get('m1').plaintext, '')
+  assert.equal(rooms.get(room.id).name, 'Secret Room')
 })
