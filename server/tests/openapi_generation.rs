@@ -12,7 +12,7 @@ fn test_openapi_doc_validity() {
 
     // Assert metadata
     assert_eq!(parsed["info"]["title"], "Atoll Encrypted Chat API");
-    assert_eq!(parsed["info"]["version"], "3.0.4");
+    assert_eq!(parsed["info"]["version"], "3.0.6");
 
     // Assert path items exist
     let paths = parsed["paths"].as_object().unwrap();
@@ -737,7 +737,7 @@ fn test_openapi_cli_subcommand_out_flag() {
     let parsed: serde_json::Value = serde_json::from_str(&content).unwrap();
 
     assert_eq!(parsed["info"]["title"], "Atoll Encrypted Chat API");
-    assert_eq!(parsed["info"]["version"], "3.0.4");
+    assert_eq!(parsed["info"]["version"], "3.0.6");
 
     // Self-consistency check: file contents match ApiDoc::openapi() serialized
     let doc = ApiDoc::openapi();
