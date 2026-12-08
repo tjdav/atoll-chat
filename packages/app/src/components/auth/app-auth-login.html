@@ -207,7 +207,8 @@
         }
 
         const exportBytes = authClient.base64UrlToBytes(result.exportKey)
-        const identityPub = await auth.deriveIdentityKey(exportBytes)
+        const identityPub = auth.identityPublicKey(exportBytes)
+        await auth.deriveIdentityKey(exportBytes)
         await secureStorage.set('derived:identity_private_key', result.exportKey)
 
         const finished = await authClient.postAuthJson('/api/v1/auth/login/finish', {
