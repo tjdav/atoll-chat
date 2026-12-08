@@ -472,10 +472,30 @@ export default definePlugin({
               sqlite.repos.attachments.all(),
               sqlite.repos.reactions.all()
             ])
-            return rows
+            const roomRows = rows
               .filter((row) => row.room_id === roomId)
-              .filter((row) => !excluded.has(row.sender_id))
               .sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0))
+
+            // Decrypt history once and cache the plaintext back into the row.
+            const mls = instanceContext?.crypto?.mls?.()
+            if (mls?.hasGroup(roomId)) {
+              for (const row of roomRows) {
+                if (row.plaintext != null || !row.ciphertext) continue
+                try {
+                  const decrypted = await mls.decryptMessage(roomId, row.ciphertext)
+                  if (decrypted?.plaintext) {
+                    row.plaintext = decrypted.plaintext
+                    await sqlite.driver.run(
+                      'UPDATE messages SET plaintext = ? WHERE message_id = ?',
+                      [decrypted.plaintext, row.message_id]
+                    )
+                  }
+                } catch {}
+              }
+            }
+
+            return roomRows
+              .filter((row) => !excluded.has(row.sender_id))
               .map((row) => toMessage(row, rows, attachmentRows, reactionRows, me, excluded))
           }
           const db = getDb(instanceContext)
