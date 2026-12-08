@@ -20,11 +20,17 @@ function stubFetch(responses = []) {
 
 const chat = async () => (await chatPlugin.client.context({}))({})
 
-test('read state posts the exact server payload', async () => {
+test('read state is debounced and then posts the exact server payload', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   const api = await chat()
   const { calls, restore } = stubFetch()
   try {
-    await api.readState('room-1', 'message-42')
+    assert.equal(await api.readState('room-1', 'message-42'), true)
+    assert.equal(calls.length, 0, 'not sent immediately')
+
+    t.mock.timers.tick(30_000)
+    await new Promise((resolve) => setImmediate(resolve))
+
     assert.equal(calls[0].url, '/api/v1/users/me/read-state')
     assert.deepEqual(JSON.parse(calls[0].options.body), {
       room_id: 'room-1',
