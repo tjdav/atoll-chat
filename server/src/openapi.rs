@@ -58,8 +58,8 @@ impl Modify for SecurityAddon {
 #[openapi(
     info(
         title = "Atoll Encrypted Chat API",
-        version = "3.0.4",
-        description = "OpenAPI specification for the Atoll server API. Derived from code annotations. Source of truth remains Server Spec v3.0.4. Endpoints without a security requirement are unauthenticated. Endpoints with the bearer security requirement accept a session token or a bot token where applicable. The auth endpoints are the entry points; the bearer scheme applies after registration or login."
+        version = "3.0.6",
+        description = "OpenAPI specification for the Atoll server API. Derived from code annotations. Source of truth remains Server Spec v3.0.6. Endpoints without a security requirement are unauthenticated. Endpoints with the bearer security requirement accept a session token or a bot token where applicable. The auth endpoints are the entry points; the bearer scheme applies after registration or login."
     ),
     paths(
         crate::routes::health::handler,

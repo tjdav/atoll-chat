@@ -209,7 +209,7 @@ pub async fn handler(State(state): State<AppState>) -> impl IntoResponse {
     };
 
     Json(CapabilitiesResponse {
-        version: env!("CARGO_PKG_VERSION").to_string(),
+        version: crate::API_VERSION.to_string(),
         calling: state.config.calling_enabled,
         call_max_participants: state.config.call_max_participants,
         sessions_enabled,

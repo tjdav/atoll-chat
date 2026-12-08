@@ -2,11 +2,11 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Atoll Encrypted Chat API",
-    "description": "OpenAPI specification for the Atoll server API. Derived from code annotations. Source of truth remains Server Spec v3.0.4. Endpoints without a security requirement are unauthenticated. Endpoints with the bearer security requirement accept a session token or a bot token where applicable. The auth endpoints are the entry points; the bearer scheme applies after registration or login.",
+    "description": "OpenAPI specification for the Atoll server API. Derived from code annotations. Source of truth remains Server Spec v3.0.6. Endpoints without a security requirement are unauthenticated. Endpoints with the bearer security requirement accept a session token or a bot token where applicable. The auth endpoints are the entry points; the bearer scheme applies after registration or login.",
     "license": {
       "name": ""
     },
-    "version": "3.0.4"
+    "version": "3.0.6"
   },
   "paths": {
     "/api/v1/admin/altcha/rotate": {
@@ -12586,7 +12586,8 @@
       "JoinCallResponse": {
         "type": "object",
         "required": [
-          "ice_servers"
+          "ice_servers",
+          "participants"
         ],
         "properties": {
           "ice_servers": {
@@ -12594,6 +12595,13 @@
             "items": {
               "$ref": "#/components/schemas/CallIceServer"
             }
+          },
+          "participants": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "User ids currently in the call, including the caller. Clients use this\nto exchange ephemeral keys for call-signal encryption."
           }
         }
       },
@@ -14250,6 +14258,13 @@
               "null"
             ]
           },
+          "identity_pubkey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Base64url encoded Ed25519 identity public key (§7.11)"
+          },
           "invite_code": {
             "type": [
               "string",
@@ -14308,7 +14323,20 @@
               "null"
             ]
           },
+          "client_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Device identity for the session issued at registration."
+          },
           "lookup_token": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "platform": {
             "type": [
               "string",
               "null"

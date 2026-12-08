@@ -1,3 +1,6 @@
+/// Published API/spec version reported by capabilities and OpenAPI.
+pub const API_VERSION: &str = "3.0.6";
+
 pub mod altcha;
 pub mod attachments;
 pub mod audit;
