@@ -153,3 +153,13 @@ a { color: var(--color-accent-700); }
   flex-shrink: 0;
 }
 .session-card__join:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Privacy screen: covers content while the app is backgrounded. */
+html[data-privacy="hidden"] body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  background: color-mix(in srgb, var(--color-surface-0) 96%, transparent);
+  backdrop-filter: blur(24px);
+}

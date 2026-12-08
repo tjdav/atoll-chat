@@ -434,3 +434,25 @@ test('settings account/security modals and chat room modals operate live', async
   await expect(page.locator('chat-room-nicknames-modal .modal-status')).toContainText('Captain')
   await page.getByRole('dialog', { name: 'Room nicknames' }).getByRole('button', { name: 'Close' }).click()
 })
+
+test('backgrounding engages the privacy screen', async ({ page }) => {
+  await page.goto('/app/')
+  const html = page.locator('html')
+  await expect(html).toHaveAttribute('data-privacy', 'visible')
+
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect(html).toHaveAttribute('data-privacy', 'hidden')
+  const cover = await page.evaluate(() => getComputedStyle(document.body, '::after').position)
+  expect(cover).toBe('fixed')
+
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false })
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect(html).toHaveAttribute('data-privacy', 'visible')
+})

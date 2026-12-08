@@ -137,10 +137,16 @@
     overlayTitle: ({ state }) => state.modalTitle
   }
 
-  export function client({ state, refs, extensions, router, auth, chat, socket, signal }) {
+  export function client({ state, refs, extensions, router, auth, chat, socket, lifecycle, signal }) {
     const listPane = refs('listPane')
     const detailPane = refs('detailPane')
     const overlayBackdrop = refs('overlayBackdrop')
+
+    // Privacy screen: cover content while backgrounded so app-switcher
+    // snapshots never show messages (client spec §7.10).
+    document.documentElement.dataset.privacy = 'visible'
+    lifecycle?.onBackground?.(() => { document.documentElement.dataset.privacy = 'hidden' }, signal)
+    lifecycle?.onForeground?.(() => { document.documentElement.dataset.privacy = 'visible' }, signal)
     const overlayBody = refs('overlayBody')
     const overlayCloseBtn = refs('overlayCloseBtn')
     const mobileBackBtn = refs('mobileBackBtn')
