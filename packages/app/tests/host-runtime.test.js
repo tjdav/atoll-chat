@@ -173,8 +173,8 @@ test('resolveHostServices wires X25519 proxy fetch (fail-closed when disabled), 
     await assert.rejects(() => rssCtx.fetch('https://feeds.example.com/feed.xml'), /Extension proxy is disabled/)
 
     // Storage + write-only secret
-    rssCtx.storage.set('cursor', 'c1')
-    assert.equal(rssCtx.storage.get('cursor'), 'c1')
+    await rssCtx.storage.set('cursor', 'c1')
+    assert.equal(await rssCtx.storage.get('cursor'), 'c1')
     rssCtx.preferences.set('apiKey', 'secret-123')
     assert.equal(await rssCtx.preferences.get('apiKey'), true)
 
@@ -199,4 +199,30 @@ test('resolveHostServices wires X25519 proxy fetch (fail-closed when disabled), 
   } finally {
     globalThis.fetch = origFetch
   }
+})
+
+test('extension storage persists through the ext_storage repository', async () => {
+  const rows = new Map()
+  const repo = {
+    get: async (extensionId, key) => rows.get(`${extensionId}:${key}`) ?? null,
+    upsert: async (row) => rows.set(`${row.extension_id}:${row.key}`, row),
+    remove: async (extensionId, key) => rows.delete(`${extensionId}:${key}`),
+    all: async () => [...rows.values()]
+  }
+  const services = resolveHostServices({
+    auth: { session: () => ({ user_id: 'u1' }) },
+    storage: { openSqlite: async () => ({ repos: { extStorage: repo } }) }
+  })
+
+  await services.storage.set('ext:core.rss:cursor', { seq: 3 })
+  assert.deepEqual(await services.storage.get('ext:core.rss:cursor'), { seq: 3 })
+  assert.equal(rows.get('core.rss:cursor').extension_id, 'core.rss')
+
+  await services.storage.set('ext:core.links:filter', 'docs')
+  await services.storage.clear('ext:core.rss:')
+  assert.equal(await services.storage.get('ext:core.rss:cursor'), null)
+  assert.equal(await services.storage.get('ext:core.links:filter'), 'docs')
+
+  await services.storage.delete('ext:core.links:filter')
+  assert.equal(await services.storage.get('ext:core.links:filter'), null)
 })
