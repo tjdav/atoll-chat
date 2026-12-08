@@ -1,0 +1,66 @@
+<template id="ui-switch">
+  <button
+    type="button"
+    class="ui-switch"
+    role="switch"
+    ref="control"
+    aria-checked="{{ ariaChecked }}"
+    aria-label="{{ label }}"
+    disabled="{{ isDisabled }}"
+    data-testid="switch"
+  >
+    <span class="ui-switch__thumb"></span>
+  </button>
+</template>
+
+<style>
+  :host { display: inline-block; }
+  .ui-switch {
+    position: relative;
+    width: 40px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 9999px;
+    background: var(--color-surface-3);
+    cursor: pointer;
+    transition: background 120ms ease-out;
+  }
+  .ui-switch[aria-checked="true"] { background: var(--color-accent-500); }
+  .ui-switch__thumb {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--color-surface-0);
+    transition: transform 120ms ease-out;
+  }
+  .ui-switch[aria-checked="true"] .ui-switch__thumb { transform: translateX(16px); }
+  .ui-switch:disabled { opacity: 0.5; cursor: not-allowed; }
+  @media (prefers-reduced-motion: reduce) {
+    .ui-switch, .ui-switch__thumb { transition: none; }
+  }
+</style>
+
+<script type="module">
+  export const attributes = {
+    checked: { type: Boolean, default: false },
+    disabled: { type: Boolean, default: false },
+    label: { type: String, default: 'Toggle' }
+  }
+
+  export const getters = {
+    ariaChecked: ({ state }) => String(Boolean(state.checked)),
+    isDisabled: ({ state }) => Boolean(state.disabled)
+  }
+
+  export function client({ state, refs, emit, signal }) {
+    refs('control').addEventListener('click', () => {
+      if (state.disabled) return
+      state.checked = !state.checked
+      emit('change', { checked: state.checked })
+    }, { signal })
+  }
+</script>

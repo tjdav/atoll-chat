@@ -56,6 +56,7 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
  | `<room-nicknames>` | `packages/ui/components/room-nicknames.html` | — | `sheetLabel` | `nick-alice`, `nick-bob`, `nick-carol`, `save`, `cancel` | `c-field`, `c-field__label`, `c-input`, `c-btn`, `c-btn--primary`, `c-btn--secondary` | 
  | `<room-settings>` | `packages/ui/components/room-settings.html` | — | `drawerClass`, `sectionTitle`, `sectionBody`, `hideMemberRows`, `hideConversation` | `leave` | `c-avatar`, `c-avatar--md`, `c-btn`, `c-btn--secondary` | 
  | `<room-transfer>` | `packages/ui/components/room-transfer.html` | — | `hideInitiate`, `hideWaiting`, `hideReceived`, `hideAccepted`, `hideCancelled` | `confirm`, `cancel`, `accept`, `decline` | `c-btn`, `c-btn--primary`, `c-btn--secondary` | 
+ | `<safety-number-modal>` | `packages/ui/components/safety-number-modal.html` | — | — | `status`, `kt-status`, `safety-digits` | `c-meta`, `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
  | `<session-bar>` | `packages/ui/components/session-bar.html` | — | `hideDisclosure` | `mic`, `camera`, `speaker`, `expand`, `leave`, `help` | — | 
  | `<session-create>` | `packages/ui/components/session-create.html` | — | `hideDisclosureText` | `name`, `icon`, `create`, `cancel`, `disclosure` | `c-field`, `c-field__label`, `c-input`, `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
  | `<session-full>` | `packages/ui/components/session-full.html` | — | `layout`, `focusLabel` | `minimize`, `leave` | — | 
@@ -82,7 +83,9 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
  | `<ui-modal-body>` | `packages/ui/components/ui-modal-body.html` | — | — | — | — | 
  | `<ui-panel>` | `packages/ui/components/ui-panel.html` | — | — | — | — | 
  | `<ui-search-bar>` | `packages/ui/components/ui-search-bar.html` | — | — | — | — | 
+ | `<ui-switch>` | `packages/ui/components/ui-switch.html` | — | — | `switch` | — | 
  | `<ui-text-field>` | `packages/ui/components/ui-text-field.html` | `label`, `name`, `type`, `placeholder`, `value`, `error`, `invalid`, `autocomplete` | `hideError` | `input` | `c-field`, `c-field__label`, `c-input`, `c-field__error` | 
+ | `<ui-textarea>` | `packages/ui/components/ui-textarea.html` | — | — | `textarea` | — | 
  | `<ui-toast>` | `packages/ui/components/ui-toast.html` | — | `toastClass`, `toastIcon`, `toastMessage` | `toast` | — | 
  | `<util-empty-state>` | `packages/ui/components/util-empty-state.html` | `modes`, `voices` | — | — | — | 
  | `<util-error-state>` | `packages/ui/components/util-error-state.html` | — | — | `retry` | `c-btn`, `c-btn--secondary` | 
