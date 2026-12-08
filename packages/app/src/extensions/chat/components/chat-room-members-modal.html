@@ -29,20 +29,35 @@
     refs('backBtn').addEventListener('click', () => router.present({ route: 'room-settings', id: roomId }), { signal })
 
     const patchRow = (li, item) => {
-      li.firstElementChild.textContent = item.name
-      li.lastElementChild.textContent = item.role
+      li.querySelector('.member-name').textContent = item.name
+      li.querySelector('.c-badge').textContent = item.role
+      const verify = li.querySelector('[data-action="verify-member"]')
+      verify.dataset.userId = item.userId ?? ''
+      verify.hidden = !item.userId
     }
 
     const createRow = (item) => {
       const li = document.createElement('li')
       li.className = 'c-modal-list__row'
       const name = document.createElement('span')
+      name.className = 'member-name'
       const badge = document.createElement('span')
       badge.className = 'c-badge'
-      li.append(name, badge)
+      const verify = document.createElement('button')
+      verify.type = 'button'
+      verify.className = 'c-btn c-btn--secondary c-btn--sm'
+      verify.dataset.action = 'verify-member'
+      verify.textContent = 'Verify'
+      li.append(name, badge, verify)
       patchRow(li, item)
       return li
     }
+
+    listEl.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-action="verify-member"]')
+      if (!button?.dataset.userId) return
+      router.present({ route: 'safety-number', id: button.dataset.userId })
+    }, { signal })
 
     const store = lists.createStore({ key: 'key' })
     lists.bind({
@@ -74,6 +89,7 @@
     state.statusMsg = `${members.length} member(s)`
     store.set(members.map((m, idx) => ({
       key: m.user_id || m.id || `member-${idx}`,
+      userId: m.user_id && m.user_id !== 'You' ? m.user_id : null,
       name: m.display_name || m.user_id || m.id || 'Member',
       role: m.role || 'member'
     })))

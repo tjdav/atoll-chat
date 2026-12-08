@@ -28,26 +28,28 @@
 </style>
 
 <script type="module">
-  export const state = {
-    errorText: '',
-    hideError: true
+  export function server() {
+    return {
+      errorMessage: '',
+      showError: false
+    }
   }
 
   export const getters = {
-    errorText: ({ state }) => state.errorText,
-    hideError: ({ state }) => state.hideError
+    errorText: ({ state }) => state.errorMessage,
+    hideError: ({ state }) => !state.showError
   }
 
   export async function client({ state, refs, router, security, signal }) {
     refs('backBtn').addEventListener('click', () => router.dismiss(), { signal })
 
     refs('wipeBtn').addEventListener('click', async () => {
-      state.hideError = true
+      state.showError = false
       try {
         await security.executeWipe({ confirm: String(refs('confirmInput').value ?? '') })
       } catch (error) {
-        state.errorText = error?.message ?? 'Emergency wipe failed'
-        state.hideError = false
+        state.errorMessage = error?.message ?? 'Emergency wipe failed'
+        state.showError = true
       }
     }, { signal })
   }
