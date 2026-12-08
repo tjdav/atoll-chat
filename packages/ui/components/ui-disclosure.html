@@ -1,0 +1,60 @@
+<template id="ui-disclosure">
+  <div class="ui-disclosure">
+    <button
+      type="button"
+      class="ui-disclosure__trigger"
+      ref="trigger"
+      aria-expanded="{{ ariaExpanded }}"
+      aria-controls="{{ contentId }}"
+      data-testid="disclosure-trigger"
+    >
+      <span class="ui-disclosure__label">{{ label }}</span>
+      <span class="ui-disclosure__chevron" aria-hidden="true">{{ chevron }}</span>
+    </button>
+    <div class="ui-disclosure__content" id="{{ contentId }}" role="region" hidden="{{ hideContent }}" data-testid="disclosure-content">
+      <slot></slot>
+    </div>
+  </div>
+</template>
+
+<style>
+  :host { display: block; }
+  .ui-disclosure__trigger {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-2) 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-text-primary);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+  }
+  .ui-disclosure__trigger:focus-visible { outline: 2px solid var(--color-accent-500); outline-offset: 2px; }
+  .ui-disclosure__content { padding: var(--space-2) 0 var(--space-3); color: var(--color-text-primary); }
+</style>
+
+<script type="module">
+  export const attributes = {
+    label: { type: String, default: 'Details' },
+    name: { type: String, default: '' },
+    open: { type: Boolean, default: false }
+  }
+
+  export const getters = {
+    ariaExpanded: ({ state }) => String(Boolean(state.open)),
+    hideContent: ({ state }) => !state.open,
+    chevron: ({ state }) => (state.open ? '▾' : '▸'),
+    contentId: ({ state }) => (state.name ? `disclosure-${state.name}` : '')
+  }
+
+  export function client({ state, refs, signal }) {
+    refs('trigger').addEventListener('click', () => {
+      state.open = !state.open
+    }, { signal })
+  }
+</script>
