@@ -164,3 +164,38 @@ test('a room-key message in history is consumed, hidden and restores the room na
   assert.equal(messages.get('m1').plaintext, '')
   assert.equal(rooms.get(room.id).name, 'Secret Room')
 })
+
+test('welcomes are polled at boot, on the ping event, and stop after teardown', async () => {
+  const { instanceContext } = await createContext()
+  const handlers = {}
+  let polls = 0
+  instanceContext.socket = {
+    on: (event, cb) => {
+      handlers[event] = cb
+      return () => { delete handlers[event] }
+    },
+    subscribeUser: () => {},
+    connect: () => {}
+  }
+  instanceContext.sync = { sync: async () => {} }
+  instanceContext.outbox = { flush: async () => {} }
+  instanceContext.crypto = {
+    mlsSync: {
+      ensureKeyPackages: async () => {},
+      pollWelcomes: async () => { polls += 1; return [] }
+    }
+  }
+
+  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const stop = chat.startRealtime()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.ok(polls >= 1, 'boot poll')
+
+  const afterBoot = polls
+  handlers['mls.welcome_ready']()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(polls, afterBoot + 1, 'event poll')
+
+  stop()
+  assert.equal(handlers['mls.welcome_ready'], undefined, 'unsubscribed')
+})
