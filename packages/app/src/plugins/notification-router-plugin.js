@@ -1,25 +1,122 @@
 import { definePlugin } from 'coralite'
 
-/** Level 3, position 28 — notification dispatch. */
+/**
+ * Level 3, position 28 - notification dispatch.
+ *
+ * Routes incoming notifications: suppressed when they are blocked, muted, the
+ * sender is the user, or the matching chat is focused; shown as an in-app
+ * banner while foregrounded (queued, max 5, auto-dismissed); pushed to the
+ * transport while backgrounded.
+ */
 export default definePlugin({
   name: 'notificationRouter',
-  server: { context: (pluginContext) => (instanceContext) => ({ route: () => null }) },
+  server: {
+    context: (_pluginContext) => (_instanceContext) => ({ route: () => null })
+  },
   client: {
-    context: (pluginContext) => {
+    context: (_pluginContext) => {
+      const MAX_BANNERS = 5
+      const AUTO_DISMISS_MS = 5000
+
       const categories = Object.freeze({
-        message: { border: 'standard', durationMs: 5000 },
-        mention: { border: 'accent', durationMs: 10000 },
+        message: { border: 'standard', durationMs: AUTO_DISMISS_MS },
+        mention: { border: 'accent', durationMs: 10_000 },
         call: { border: 'danger', durationMs: null },
-        'member-change': { border: 'muted', durationMs: 5000 }
+        'member-change': { border: 'muted', durationMs: AUTO_DISMISS_MS }
       })
-      return (instanceContext) => ({
+
+      let queue = []
+      const listeners = new Set()
+      const timers = new Map()
+
+      const notify = () => {
+        for (const listener of listeners) listener([...queue])
+      }
+
+      const remove = (id) => {
+        const timer = timers.get(id)
+        if (timer) clearTimeout(timer)
+        timers.delete(id)
+        const next = queue.filter((banner) => banner.id !== id)
+        if (next.length === queue.length) return false
+        queue = next
+        notify()
+        return true
+      }
+
+      const enqueue = (notification, category) => {
+        const id = notification.id ?? `notification-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+        const banner = { ...notification, id, category }
+        queue = [...queue, banner].slice(-MAX_BANNERS)
+        for (const dropped of [...timers.keys()]) {
+          if (!queue.some((item) => item.id === dropped)) remove(dropped)
+        }
+        const duration = categories[category]?.durationMs
+        if (duration) {
+          timers.set(id, setTimeout(() => remove(id), duration))
+          timers.get(id)?.unref?.()
+        }
+        notify()
+        return banner
+      }
+
+      return (_instanceContext) => ({
         categories: () => categories,
-        route: (notification) => notification?.category ?? 'message',
+        banners: () => [...queue],
+        onChange: (callback, signal) => {
+          listeners.add(callback)
+          const unsub = () => listeners.delete(callback)
+          signal?.addEventListener?.('abort', unsub, { once: true })
+          return unsub
+        },
+        dismiss: (id) => remove(id),
+        clear: () => {
+          for (const timer of timers.values()) clearTimeout(timer)
+          timers.clear()
+          queue = []
+          notify()
+        },
+
+        /**
+         * Decides what to do with a notification.
+         *
+         * @param {{ id?: string, roomId?: string, senderUserId?: string, category?: string }} notification
+         * @param {{ appState?: 'foreground'|'background', activeRoomId?: string | null,
+         *   mutedRooms?: string[], blockedSenders?: string[], ownUserId?: string | null }} [context]
+         * @returns {{ action: 'suppress'|'banner'|'push', reason?: string, banner?: object }}
+         */
+        route(notification, context = {}) {
+          const {
+            appState = 'foreground',
+            activeRoomId = null,
+            mutedRooms = [],
+            blockedSenders = [],
+            ownUserId = null
+          } = context
+
+          if (!notification) return { action: 'suppress', reason: 'empty' }
+          if (notification.senderUserId && blockedSenders.includes(notification.senderUserId)) {
+            return { action: 'suppress', reason: 'blocked' }
+          }
+          if (ownUserId && notification.senderUserId === ownUserId) {
+            return { action: 'suppress', reason: 'own' }
+          }
+          if (notification.roomId && mutedRooms.includes(notification.roomId)) {
+            return { action: 'suppress', reason: 'muted' }
+          }
+          if (appState === 'foreground' && activeRoomId && notification.roomId === activeRoomId) {
+            return { action: 'suppress', reason: 'focused' }
+          }
+          if (appState === 'foreground') {
+            return { action: 'banner', banner: enqueue(notification, notification.category ?? 'message') }
+          }
+          return { action: 'push' }
+        },
+
         present: (notification) => ({
           ...notification,
           style: categories[notification?.category ?? 'message']
-        }),
-        show: () => {}
+        })
       })
     }
   }
