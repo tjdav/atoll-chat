@@ -201,6 +201,28 @@ pub struct Config {
     pub push_fcm_service_account_json: Option<String>,
 }
 
+/// Enforces the C2SP startup invariant:
+/// `limit >= top_bucket + 56 + 16 * ceil(top_bucket / chunk_size)`.
+pub fn validate_attachment_limit(
+    max_file_size_bytes: u64,
+    attachment_bucket_sizes: &[u64],
+    attachment_chunk_size: u64,
+) -> anyhow::Result<()> {
+    let Some(&top_bucket) = attachment_bucket_sizes.last() else {
+        anyhow::bail!("Attachment bucket sizes must not be empty");
+    };
+    let top_overhead = 56 + 16 * top_bucket.div_ceil(attachment_chunk_size);
+    if max_file_size_bytes < top_bucket + top_overhead {
+        anyhow::bail!(
+            "MAX_FILE_SIZE_BYTES ({}) must be at least top bucket ({}) + C2SP overhead ({})",
+            max_file_size_bytes,
+            top_bucket,
+            top_overhead
+        );
+    }
+    Ok(())
+}
+
 impl Config {
     pub fn from_env() -> anyhow::Result<Self> {
         let app_env = env::var("APP_ENV").unwrap_or_else(|_| "production".to_string());
@@ -1231,16 +1253,11 @@ impl Config {
             .unwrap_or(256);
 
         // Startup invariant: the effective file-size limit must accommodate the top bucket plus C2SP overhead.
-        let top_bucket = *attachment_bucket_sizes.last().unwrap();
-        let top_overhead = 56 + 16 * top_bucket.div_ceil(attachment_chunk_size);
-        if max_file_size_bytes < top_bucket + top_overhead {
-            anyhow::bail!(
-                "MAX_FILE_SIZE_BYTES ({}) must be at least top bucket ({}) + C2SP overhead ({})",
-                max_file_size_bytes,
-                top_bucket,
-                top_overhead
-            );
-        }
+        validate_attachment_limit(
+            max_file_size_bytes,
+            &attachment_bucket_sizes,
+            attachment_chunk_size,
+        )?;
 
         let backup_enabled = env::var("BACKUP_ENABLED")
             .map(|v| v.trim().eq_ignore_ascii_case("true") || v.trim() == "1")
@@ -1691,5 +1708,36 @@ impl Config {
             push_apns_use_sandbox: false,
             push_fcm_service_account_json: None,
         }
+    }
+}
+
+
+#[cfg(test)]
+mod attachment_limit_tests {
+    use super::validate_attachment_limit;
+
+    const BUCKETS: [u64; 7] = [
+        65536, 524288, 4194304, 16777216, 33554432, 67108864, 134217728,
+    ];
+    const CHUNK: u64 = 16384;
+
+    #[test]
+    fn the_documented_default_limit_satisfies_the_invariant() {
+        // top bucket 128 MiB + 56 + 16*8192 overhead
+        assert!(validate_attachment_limit(157_286_400, &BUCKETS, CHUNK).is_ok());
+        // the old 100 MiB default no longer fits the top bucket
+        assert!(validate_attachment_limit(104_857_600, &BUCKETS, CHUNK).is_err());
+    }
+
+    #[test]
+    fn the_invariant_tracks_the_top_bucket_and_chunk_size() {
+        let exact = 134_217_728 + 56 + 16 * (134_217_728 / CHUNK);
+        assert!(validate_attachment_limit(exact, &BUCKETS, CHUNK).is_ok());
+        assert!(validate_attachment_limit(exact - 1, &BUCKETS, CHUNK).is_err());
+
+        // a larger chunk size needs less overhead
+        assert!(validate_attachment_limit(exact, &BUCKETS, 32768).is_ok());
+
+        assert!(validate_attachment_limit(0, &[], CHUNK).is_err());
     }
 }
