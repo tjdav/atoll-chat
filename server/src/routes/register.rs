@@ -62,6 +62,8 @@ pub struct RegisterFinishRequest {
     /// Base64url encoded OPAQUE registration upload (Server Spec v3.0.4 §6.2)
     #[schema(value_type = String, format = Byte)]
     pub registration_upload: String,
+    /// Base64url encoded Ed25519 identity public key (§7.11)
+    pub identity_pubkey: Option<String>,
     pub invite_code: Option<String>,
     pub encrypted_display: Option<String>,
     pub altcha: Option<String>,
@@ -343,7 +345,7 @@ pub async fn register_finish(
     rand::thread_rng().fill_bytes(&mut id_bytes);
     let user_id = URL_SAFE_NO_PAD.encode(id_bytes);
 
-    let initial_identity_pubkey = "";
+    let initial_identity_pubkey = body.identity_pubkey.as_deref().unwrap_or("");
 
     // Insert user into DB
     sqlx::query(
