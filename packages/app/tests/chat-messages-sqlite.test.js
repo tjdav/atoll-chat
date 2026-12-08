@@ -229,3 +229,44 @@ test('blocked senders are excluded from messages and reaction counts', async () 
   assert.equal(unfiltered.length, 2)
   assert.equal(unfiltered[1].reactions[0].count, 2)
 })
+
+test('synced ciphertext history is decrypted once and cached in the row', async () => {
+  const { messages, instanceContext } = createChatContext()
+  const updates = []
+  const sqlite = await instanceContext.storage.openSqlite('u1')
+  sqlite.driver.run = async (sql, params) => {
+    updates.push([sql, params])
+    return { changes: 1 }
+  }
+
+  let decryptCalls = 0
+  instanceContext.crypto = {
+    mls: () => ({
+      hasGroup: () => true,
+      decryptMessage: async (_roomId, bytes) => {
+        decryptCalls += 1
+        return { plaintext: new TextDecoder().decode(bytes) }
+      }
+    })
+  }
+  messages.rows.set('m1', {
+    message_id: 'm1',
+    room_id: 'r1',
+    sender_id: 'u2',
+    ciphertext: new TextEncoder().encode('secret text'),
+    plaintext: null,
+    created_at: 1,
+    send_state: 'sent'
+  })
+
+  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const first = await chat.listMessages('r1')
+  assert.equal(first[0].plaintext, 'secret text')
+  assert.equal(decryptCalls, 1)
+  assert.equal(updates.length, 1)
+  assert.match(updates[0][0], /UPDATE messages SET plaintext = \?/)
+
+  const second = await chat.listMessages('r1')
+  assert.equal(second[0].plaintext, 'secret text')
+  assert.equal(decryptCalls, 1, 'no second decryption')
+})
