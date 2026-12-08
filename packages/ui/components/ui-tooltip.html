@@ -1,0 +1,41 @@
+<template id="ui-tooltip">
+  <span class="ui-tooltip" ref="trigger" tabindex="0" data-testid="tooltip-trigger"><slot></slot></span>
+</template>
+
+<style>
+  :host { display: inline-block; }
+  .ui-tooltip { display: inline-flex; align-items: center; }
+  .ui-tooltip:focus-visible { outline: 2px solid var(--color-accent-500); outline-offset: 2px; border-radius: 4px; }
+</style>
+
+<script type="module">
+  export const attributes = {
+    text: { type: String, default: '' },
+    placement: { type: String, default: '' }
+  }
+
+  export function client({ state, refs, floating, signal }) {
+    let handle = null
+
+    const show = async () => {
+      if (!state.text || handle) return
+      handle = await floating.openSurface('tooltip', {
+        reference: refs('trigger'),
+        content: state.text,
+        placement: state.placement || undefined
+      })
+    }
+
+    const hide = () => {
+      handle?.close?.()
+      handle = null
+    }
+
+    const trigger = refs('trigger')
+    trigger.addEventListener('mouseenter', show, { signal })
+    trigger.addEventListener('focus', show, { signal })
+    trigger.addEventListener('mouseleave', hide, { signal })
+    trigger.addEventListener('blur', hide, { signal })
+    signal.addEventListener('abort', hide, { once: true })
+  }
+</script>

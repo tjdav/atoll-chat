@@ -82,6 +82,7 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
  | `<ui-card>` | `packages/ui/components/ui-card.html` | — | — | — | — | 
  | `<ui-checkbox>` | `packages/ui/components/ui-checkbox.html` | — | — | `checkbox` | — | 
  | `<ui-chip>` | `packages/ui/components/ui-chip.html` | — | — | `chip-remove` | — | 
+ | `<ui-disclosure>` | `packages/ui/components/ui-disclosure.html` | — | — | `disclosure-trigger`, `disclosure-content` | — | 
  | `<ui-divider>` | `packages/ui/components/ui-divider.html` | — | — | — | — | 
  | `<ui-icon>` | `packages/ui/components/ui-icon.html` | — | — | — | — | 
  | `<ui-image>` | `packages/ui/components/ui-image.html` | — | — | `image` | — | 
@@ -100,6 +101,7 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
  | `<ui-textarea>` | `packages/ui/components/ui-textarea.html` | — | — | `textarea` | — | 
  | `<ui-timestamp>` | `packages/ui/components/ui-timestamp.html` | — | — | — | — | 
  | `<ui-toast>` | `packages/ui/components/ui-toast.html` | — | `toastClass`, `toastIcon`, `toastMessage` | `toast` | — | 
+ | `<ui-tooltip>` | `packages/ui/components/ui-tooltip.html` | — | — | `tooltip-trigger` | — | 
  | `<util-empty-state>` | `packages/ui/components/util-empty-state.html` | `modes`, `voices` | — | — | — | 
  | `<util-error-state>` | `packages/ui/components/util-error-state.html` | — | — | `retry` | `c-btn`, `c-btn--secondary` | 
  | `<util-progress-ring>` | `packages/ui/components/util-progress-ring.html` | — | — | `progress-ring` | — | 

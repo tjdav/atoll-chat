@@ -547,6 +547,22 @@ const screens = [
     ]
   },
   {
+    id: '4.12.2-overlays',
+    path: '/4-12-2-overlays/',
+    states: [
+      { name: 'default', ready: 'text=Content that starts visible.' },
+      {
+        name: 'expanded',
+        action: async (page) => {
+          const trigger = page.locator('.ui-disclosure__trigger').first()
+          await trigger.waitFor()
+          await trigger.click()
+        },
+        ready: 'text=Hidden content revealed by the trigger.'
+      }
+    ]
+  },
+  {
     id: '4.12.1-primitives',
     path: '/4-12-1-primitives/',
     states: [
@@ -585,10 +601,11 @@ const screens = [
 ]
 
 for (const screen of screens) {
-  for (const { name, ready } of screen.states) {
+  for (const { name, ready, action } of screen.states ?? []) {
     test(`${screen.id} — ${name}`, async ({ page }, testInfo) => {
       await page.goto(`${screen.path}#${name}`)
       await page.evaluate(() => window.__coralite__?.lifecycle?.hydrated)
+      if (action) await action(page)
       await expect(page.locator(ready).first()).toBeVisible()
 
       await page.screenshot({

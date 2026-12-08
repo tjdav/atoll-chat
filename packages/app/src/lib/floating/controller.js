@@ -150,7 +150,8 @@ export function createFloatingController(options = {}) {
       ? (() => {
           const wrapper = doc.createElement('div')
           wrapper.innerHTML = content
-          return wrapper.firstElementChild
+          // Plain text has no element child: surface the wrapper itself.
+          return wrapper.firstElementChild ?? wrapper
         })()
       : content
     if (!element) throw new Error('Floating content is required')
