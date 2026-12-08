@@ -35,10 +35,13 @@ export default definePlugin({
 
       const tsEngine = createMlsEngine()
 
+      // Plugin-wide: exactly one CoreCrypto engine may open the keystore.
+      let coreEngine = null
+      let coreUserId = null
+      let coreEnginePromise = null
+      const roomEpochs = new Map()
+
       return (instanceContext) => {
-        let coreEngine = null
-        let coreUserId = null
-        const roomEpochs = new Map()
 
         const getToken = () => getSessionToken()
         const getUserId = () => instanceContext?.auth?.session?.()?.user_id ?? null
@@ -92,23 +95,41 @@ export default definePlugin({
           const userId = getUserId()
           if (!userId) throw new Error('MLS requires an authenticated session')
           if (coreEngine && coreUserId === userId) return coreEngine
+          // One engine per user: the browser keystore VFS cannot be opened twice.
+          coreEnginePromise ??= (async () => {
+            const { createCoreCryptoEngine } = await import('../lib/crypto/corecrypto-engine.js')
+            const { getClientId: readClientId } = await import('../lib/auth/client-id.js')
+            const clientId = readClientId()
+            let deviceId = 0n
+            for (const char of clientId) {
+              deviceId = BigInt.asUintN(64, deviceId * 0x100000001b3n ^ BigInt(char.charCodeAt(0)))
+            }
 
-          const { createCoreCryptoEngine } = await import('../lib/crypto/corecrypto-engine.js')
-          const { getClientId: readClientId } = await import('../lib/auth/client-id.js')
-          const clientId = readClientId()
-          let deviceId = 0n
-          for (const char of clientId) {
-            deviceId = BigInt.asUintN(64, deviceId * 0x100000001b3n ^ BigInt(char.charCodeAt(0)))
-          }
+            let databaseKey = null
+            try {
+              const raw = await instanceContext?.secureStorage?.get?.('derived:identity_private_key')
+              if (raw) {
+                const padded = String(raw).replace(/-/g, '+').replace(/_/g, '/')
+                const exportBytes = Uint8Array.from(
+                  atob(padded + '='.repeat((4 - (padded.length % 4)) % 4)),
+                  (char) => char.charCodeAt(0)
+                )
+                databaseKey = instanceContext?.auth?.mlsKeystoreKey?.(exportBytes) ?? null
+              }
+            } catch {}
 
-          coreEngine = await createCoreCryptoEngine({
-            userId,
-            deviceId,
-            domain: globalThis.location?.hostname || 'atoll.chat',
-            transport
-          })
-          coreUserId = userId
-          return coreEngine
+            coreEngine = await createCoreCryptoEngine({
+              userId,
+              deviceId,
+              domain: globalThis.location?.hostname || 'atoll.chat',
+              transport,
+              databaseKey,
+              databaseName: `atoll-mls-${userId}`
+            })
+            coreUserId = userId
+            return coreEngine
+          })()
+          return coreEnginePromise
         }
 
         const coreFacade = {

@@ -97,6 +97,14 @@ export default definePlugin({
           new TextEncoder().encode('room-secrets-v1'),
           32
         ),
+        /** Key for the encrypted CoreCrypto keystore (MLS state at rest). */
+        mlsKeystoreKey: (exportKey) => hkdf(
+          sha256,
+          exportKey,
+          new Uint8Array(32),
+          new TextEncoder().encode('mls-keystore-v1'),
+          32
+        ),
         async sealProfile(plaintext) {
           const key = await resolveProfileKey(instanceContext)
           if (!key) return null

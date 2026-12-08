@@ -73,7 +73,14 @@ export async function createCoreCryptoEngine(options) {
   } = options
 
   const cc = await loadModule({ wasmUrl, moduleImport })
-  const database = options.database ?? await cc.Database.inMemory()
+  let database = options.database
+  if (!database && options.databaseKey) {
+    database = await cc.Database.open(
+      options.databaseName ?? 'atoll-corecrypto',
+      new cc.DatabaseKey(options.databaseKey)
+    )
+  }
+  database = database ?? await cc.Database.inMemory()
   const core = cc.CoreCrypto.new(database)
   const clientId = new cc.ClientId(new cc.Uuid(await asUuid(userId)), new cc.DeviceId(deviceId), domain)
   const suite = cc.CipherSuite.Mls128Dhkemx25519Aes128gcmSha256Ed25519
@@ -97,6 +104,15 @@ export async function createCoreCryptoEngine(options) {
 
   const conversationId = (roomId) => new cc.ConversationId(encoder.encode(String(roomId)))
 
+  // CoreCrypto allows only one transaction at a time: every public operation
+  // goes through this queue.
+  let queue = Promise.resolve()
+  const serialize = (fn) => {
+    const result = queue.then(fn)
+    queue = result.then(() => {}, () => {})
+    return result
+  }
+
   // Re-attaches a group that already exists in the CoreCrypto database.
   const ensureGroup = async (roomId) => {
     if (conversations.has(roomId)) return true
@@ -110,6 +126,41 @@ export async function createCoreCryptoEngine(options) {
     return ctx.addCredential(cc.Credential.basic(suite, clientId))
   })
 
+  const addMemberInternal = async (roomId, keyPackage, meta = {}) => {
+    lastBundle = null
+    pendingMeta = { roomId, targetUserId: meta.targetUserId ?? null }
+    try {
+      epoch = Number(await core.transaction((ctx) => ctx.conversationEpoch(conversationId(roomId))))
+      pendingMeta.epoch = epoch
+      await core.transaction(async (ctx) => {
+        await ctx.addClientsToConversation(conversationId(roomId), [keyPackage])
+        await ctx.commitPendingProposals(conversationId(roomId))
+      })
+      epoch = Number(await core.transaction((ctx) => ctx.conversationEpoch(conversationId(roomId))))
+    } finally {
+      pendingMeta = {}
+    }
+    return lastBundle
+  }
+
+  const encryptInternal = async (roomId, plaintext) => {
+    await ensureGroup(roomId)
+    const ciphertext = await core.transaction(
+      (ctx) => ctx.encryptMessage(conversationId(roomId), encoder.encode(plaintext))
+    )
+    return { ciphertext: toBase64(ciphertext), epoch }
+  }
+
+  const decryptInternal = async (roomId, wireOrMessage) => {
+    await ensureGroup(roomId)
+    const bytes = typeof wireOrMessage === 'string'
+      ? fromBase64Url(wireOrMessage)
+      : (wireOrMessage?.ciphertext ? fromBase64Url(wireOrMessage.ciphertext) : wireOrMessage)
+    const decrypted = await core.transaction((ctx) => ctx.decryptMessage(conversationId(roomId), bytes))
+    const text = decrypted.inner?.plaintext ?? decrypted.plaintext
+    return { plaintext: text ? decoder.decode(text) : '' }
+  }
+
   return {
     engineKind: 'corecrypto',
     module: cc,
@@ -120,64 +171,36 @@ export async function createCoreCryptoEngine(options) {
 
     hasGroup: (roomId) => conversations.has(roomId),
 
-    ensureGroup,
+    ensureGroup: (roomId) => serialize(() => ensureGroup(roomId)),
 
     generateKeyPackage() {
       return core.transaction((ctx) => ctx.generateKeyPackage(credential))
     },
 
-    async createGroup(roomId) {
-      if (!(await ensureGroup(roomId))) {
-        await core.transaction((ctx) => ctx.createConversation(conversationId(roomId), credential))
+    createGroup(roomId) {
+      return serialize(async () => {
+        if (!(await ensureGroup(roomId))) {
+          await core.transaction((ctx) => ctx.createConversation(conversationId(roomId), credential))
+          conversations.add(roomId)
+        }
+        return { roomId }
+      })
+    },
+
+    /** Adds a member. The transport delivers the welcome and commit before CoreCrypto merges. */
+    addMember: (roomId, keyPackage, meta) => serialize(() => addMemberInternal(roomId, keyPackage, meta)),
+
+    joinFromWelcome(roomId, welcome) {
+      return serialize(async () => {
+        const joined = await core.transaction((ctx) => ctx.processWelcomeMessage(welcome))
         conversations.add(roomId)
-      }
-      return { roomId }
+        return joined
+      })
     },
 
-    /**
-     * Adds a member. The transport delivers the welcome and commit before
-     * CoreCrypto merges the pending commit.
-     */
-    async addMember(roomId, keyPackage, meta = {}) {
-      lastBundle = null
-      pendingMeta = { roomId, targetUserId: meta.targetUserId ?? null }
-      try {
-        epoch = Number(await core.transaction((ctx) => ctx.conversationEpoch(conversationId(roomId))))
-        pendingMeta.epoch = epoch
-        await core.transaction(async (ctx) => {
-          await ctx.addClientsToConversation(conversationId(roomId), [keyPackage])
-          await ctx.commitPendingProposals(conversationId(roomId))
-        })
-        epoch = Number(await core.transaction((ctx) => ctx.conversationEpoch(conversationId(roomId))))
-      } finally {
-        pendingMeta = {}
-      }
-      return lastBundle
-    },
+    encryptMessage: (roomId, plaintext) => serialize(() => encryptInternal(roomId, plaintext)),
 
-    async joinFromWelcome(roomId, welcome) {
-      const joined = await core.transaction((ctx) => ctx.processWelcomeMessage(welcome))
-      conversations.add(roomId)
-      return joined
-    },
-
-    async encryptMessage(roomId, plaintext) {
-      await ensureGroup(roomId)
-      const ciphertext = await core.transaction(
-        (ctx) => ctx.encryptMessage(conversationId(roomId), encoder.encode(plaintext))
-      )
-      return { ciphertext: toBase64(ciphertext), epoch }
-    },
-
-    async decryptMessage(roomId, wireOrMessage) {
-      await ensureGroup(roomId)
-      const bytes = typeof wireOrMessage === 'string'
-        ? fromBase64Url(wireOrMessage)
-        : (wireOrMessage?.ciphertext ? fromBase64Url(wireOrMessage.ciphertext) : wireOrMessage)
-      const decrypted = await core.transaction((ctx) => ctx.decryptMessage(conversationId(roomId), bytes))
-      const text = decrypted.inner?.plaintext ?? decrypted.plaintext
-      return { plaintext: text ? decoder.decode(text) : '' }
-    },
+    decryptMessage: (roomId, wireOrMessage) => serialize(() => decryptInternal(roomId, wireOrMessage)),
 
     /** CoreCrypto persists its own state in its database. */
     exportGroupState: () => null,
