@@ -1,0 +1,42 @@
+<template id="ui-timestamp">
+  <time class="ui-timestamp" datetime="{{ isoTime }}" title="{{ absolute }}">{{ display }}</time>
+</template>
+
+<style>
+  :host { display: inline; }
+  .ui-timestamp { font-size: var(--font-size-sm); color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+</style>
+
+<script type="module">
+  const MINUTE = 60_000
+  const HOUR = 60 * MINUTE
+  const DAY = 24 * HOUR
+
+  export const attributes = {
+    timestamp: { type: Number, default: 0 },
+    mode: { type: String, default: 'relative' }
+  }
+
+  export const getters = {
+    isoTime: ({ state }) => {
+      const date = new Date(Number(state.timestamp) || 0)
+      return Number.isNaN(date.getTime()) ? '' : date.toISOString()
+    },
+    absolute: ({ state }) => {
+      const date = new Date(Number(state.timestamp) || 0)
+      return Number.isNaN(date.getTime()) ? '' : date.toLocaleString()
+    },
+    display: ({ state }) => {
+      const value = Number(state.timestamp)
+      if (!Number.isFinite(value) || value <= 0) return ''
+      const date = new Date(value)
+      if (state.mode === 'absolute') return date.toLocaleString()
+      const elapsed = Math.max(0, Date.now() - value)
+      if (elapsed < MINUTE) return 'now'
+      if (elapsed < HOUR) return `${Math.floor(elapsed / MINUTE)}m`
+      if (elapsed < DAY) return `${Math.floor(elapsed / HOUR)}h`
+      if (elapsed < 7 * DAY) return `${Math.floor(elapsed / DAY)}d`
+      return date.toLocaleDateString()
+    }
+  }
+</script>

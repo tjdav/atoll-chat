@@ -77,8 +77,10 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
  | `<settings-sign-out>` | `packages/ui/components/settings-sign-out.html` | — | — | — | — | 
  | `<settings-transcription>` | `packages/ui/components/settings-transcription.html` | — | — | — | — | 
  | `<ui-avatar>` | `packages/ui/components/ui-avatar.html` | `initials`, `label`, `size` | — | — | — | 
+ | `<ui-badge>` | `packages/ui/components/ui-badge.html` | — | — | — | — | 
  | `<ui-button>` | `packages/ui/components/ui-button.html` | `label`, `variant`, `type`, `disabled` | — | `button` | — | 
  | `<ui-checkbox>` | `packages/ui/components/ui-checkbox.html` | — | — | `checkbox` | — | 
+ | `<ui-divider>` | `packages/ui/components/ui-divider.html` | — | — | — | — | 
  | `<ui-icon>` | `packages/ui/components/ui-icon.html` | — | — | — | — | 
  | `<ui-list-item>` | `packages/ui/components/ui-list-item.html` | — | — | — | `c-avatar`, `c-avatar--md` | 
  | `<ui-modal-body>` | `packages/ui/components/ui-modal-body.html` | — | — | — | — | 
@@ -89,7 +91,9 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
  | `<ui-slider>` | `packages/ui/components/ui-slider.html` | — | — | `slider` | — | 
  | `<ui-switch>` | `packages/ui/components/ui-switch.html` | — | — | `switch` | — | 
  | `<ui-text-field>` | `packages/ui/components/ui-text-field.html` | `label`, `name`, `type`, `placeholder`, `value`, `error`, `invalid`, `autocomplete` | `hideError` | `input` | `c-field`, `c-field__label`, `c-input`, `c-field__error` | 
+ | `<ui-text>` | `packages/ui/components/ui-text.html` | — | — | — | — | 
  | `<ui-textarea>` | `packages/ui/components/ui-textarea.html` | — | — | `textarea` | — | 
+ | `<ui-timestamp>` | `packages/ui/components/ui-timestamp.html` | — | — | — | — | 
  | `<ui-toast>` | `packages/ui/components/ui-toast.html` | — | `toastClass`, `toastIcon`, `toastMessage` | `toast` | — | 
  | `<util-empty-state>` | `packages/ui/components/util-empty-state.html` | `modes`, `voices` | — | — | — | 
  | `<util-error-state>` | `packages/ui/components/util-error-state.html` | — | — | `retry` | `c-btn`, `c-btn--secondary` | 
