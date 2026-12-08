@@ -1,0 +1,52 @@
+<template id="ui-slider">
+  <label class="ui-slider">
+    <span class="ui-slider__label" hidden="{{ hideLabel }}">{{ label }}</span>
+    <input
+      type="range"
+      class="ui-slider__input"
+      ref="input"
+      min="{{ minValue }}"
+      max="{{ maxValue }}"
+      step="{{ stepValue }}"
+      value="{{ currentValue }}"
+      disabled="{{ isDisabled }}"
+      data-testid="slider"
+    >
+    <span class="ui-slider__value" aria-hidden="true">{{ currentValue }}</span>
+  </label>
+</template>
+
+<style>
+  :host { display: block; }
+  .ui-slider { display: flex; align-items: center; gap: var(--space-2); }
+  .ui-slider__label { font-size: var(--font-size-sm); color: var(--color-text-muted); }
+  .ui-slider__input { flex: 1; accent-color: var(--color-accent-500); }
+  .ui-slider__value { min-width: 3ch; font-variant-numeric: tabular-nums; font-size: var(--font-size-sm); color: var(--color-text-muted); }
+</style>
+
+<script type="module">
+  export const attributes = {
+    value: { type: Number, default: 0 },
+    min: { type: Number, default: 0 },
+    max: { type: Number, default: 100 },
+    step: { type: Number, default: 1 },
+    label: { type: String, default: '' },
+    disabled: { type: Boolean, default: false }
+  }
+
+  export const getters = {
+    hideLabel: ({ state }) => !state.label,
+    currentValue: ({ state }) => Number(state.value) || 0,
+    minValue: ({ state }) => Number(state.min) || 0,
+    maxValue: ({ state }) => Number(state.max) || 100,
+    stepValue: ({ state }) => Number(state.step) || 1,
+    isDisabled: ({ state }) => Boolean(state.disabled)
+  }
+
+  export function client({ state, refs, emit, signal }) {
+    refs('input').addEventListener('input', () => {
+      state.value = Number(refs('input').value)
+      emit('input', { value: state.value })
+    }, { signal })
+  }
+</script>

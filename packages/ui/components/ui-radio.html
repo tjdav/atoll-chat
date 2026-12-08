@@ -1,0 +1,70 @@
+<template id="ui-radio">
+  <button
+    type="button"
+    class="ui-radio"
+    role="radio"
+    ref="control"
+    aria-checked="{{ ariaChecked }}"
+    disabled="{{ isDisabled }}"
+    data-testid="radio"
+  >
+    <span class="ui-radio__dot" aria-hidden="true"></span>
+    <span class="ui-radio__label">{{ label }}</span>
+  </button>
+</template>
+
+<style>
+  :host { display: inline-block; }
+  .ui-radio {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-1);
+    border: 0;
+    background: transparent;
+    color: var(--color-text-primary);
+    font: inherit;
+    cursor: pointer;
+  }
+  .ui-radio__dot {
+    width: 20px;
+    height: 20px;
+    border: 2px solid var(--color-border);
+    border-radius: 50%;
+    background: var(--color-surface-0);
+    position: relative;
+    flex-shrink: 0;
+  }
+  .ui-radio[aria-checked="true"] .ui-radio__dot { border-color: var(--color-accent-500); }
+  .ui-radio[aria-checked="true"] .ui-radio__dot::after {
+    content: '';
+    position: absolute;
+    inset: 4px;
+    border-radius: 50%;
+    background: var(--color-accent-500);
+  }
+  .ui-radio:focus-visible { outline: 2px solid var(--color-accent-500); outline-offset: 2px; border-radius: 9999px; }
+  .ui-radio:disabled { opacity: 0.5; cursor: not-allowed; }
+</style>
+
+<script type="module">
+  export const attributes = {
+    checked: { type: Boolean, default: false },
+    disabled: { type: Boolean, default: false },
+    label: { type: String, default: '' },
+    value: { type: String, default: '' }
+  }
+
+  export const getters = {
+    ariaChecked: ({ state }) => String(Boolean(state.checked)),
+    isDisabled: ({ state }) => Boolean(state.disabled)
+  }
+
+  export function client({ state, refs, emit, signal }) {
+    refs('control').addEventListener('click', () => {
+      if (state.disabled || state.checked) return
+      state.checked = true
+      emit('change', { value: state.value })
+    }, { signal })
+  }
+</script>
