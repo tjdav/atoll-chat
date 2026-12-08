@@ -8442,13 +8442,13 @@
         ]
       }
     },
-    "/api/v1/rooms/{id}/transfer": {
+    "/api/v1/rooms/{id}/transfer-ownership": {
       "post": {
         "tags": [
           "Rooms"
         ],
-        "description": "Transfers ownership of a room immediately to another member. Note: V3 §3.5 specifies a three-step transfer flow (initiate/accept/cancel); this single-step endpoint is an implementation variation.",
-        "operationId": "transfer_ownership",
+        "description": "Initiates a three-step ownership transfer. The target user must accept it (V3 §3.5).",
+        "operationId": "initiate_transfer",
         "parameters": [
           {
             "name": "id",
@@ -8472,7 +8472,7 @@
         },
         "responses": {
           "204": {
-            "description": "Room ownership transferred successfully"
+            "description": "Transfer initiated"
           },
           "401": {
             "description": "Unauthorized",
@@ -8496,6 +8496,126 @@
           },
           "404": {
             "description": "Room not found or target user not a member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/rooms/{id}/transfer-ownership/accept": {
+      "post": {
+        "tags": [
+          "Rooms"
+        ],
+        "description": "Accepts a pending ownership transfer (target user only).",
+        "operationId": "accept_transfer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Room ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Ownership transferred"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (not the transfer target)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No pending transfer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/rooms/{id}/transfer-ownership/cancel": {
+      "post": {
+        "tags": [
+          "Rooms"
+        ],
+        "description": "Cancels a pending ownership transfer (either party).",
+        "operationId": "cancel_transfer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Room ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Transfer cancelled"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (not a party to the transfer)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No pending transfer",
             "content": {
               "application/json": {
                 "schema": {

@@ -825,27 +825,84 @@ pub async fn retention_preview(
 
 #[utoipa::path(
     post,
-    path = "/api/v1/rooms/{id}/transfer",
+    path = "/api/v1/rooms/{id}/transfer-ownership",
     tag = "Rooms",
-    description = "Transfers ownership of a room immediately to another member. Note: V3 §3.5 specifies a three-step transfer flow (initiate/accept/cancel); this single-step endpoint is an implementation variation.",
+    description = "Initiates a three-step ownership transfer. The target user must accept it (V3 §3.5).",
     params(
         ("id" = String, Path, description = "Room ID")
     ),
     request_body = TransferOwnershipRequest,
     responses(
-        (status = 204, description = "Room ownership transferred successfully"),
+        (status = 204, description = "Transfer initiated"),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
         (status = 403, description = "Forbidden (non-owner)", body = ErrorResponse),
         (status = 404, description = "Room not found or target user not a member", body = ErrorResponse),
     ),
     security(("bearer_auth" = []))
 )]
-pub async fn transfer_ownership(
+pub async fn initiate_transfer(
     State(state): State<AppState>,
     auth: AuthUser,
     Path(id): Path<String>,
     Json(payload): Json<TransferOwnershipRequest>,
 ) -> Result<StatusCode, ApiError> {
-    rooms::transfer_ownership(&state.pool, &id, &auth.user_id, &payload.user_id).await?;
+    rooms::initiate_ownership_transfer(
+        &state.pool,
+        &state.publisher,
+        &id,
+        &auth.user_id,
+        &payload.user_id,
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/rooms/{id}/transfer-ownership/accept",
+    tag = "Rooms",
+    description = "Accepts a pending ownership transfer (target user only).",
+    params(
+        ("id" = String, Path, description = "Room ID")
+    ),
+    responses(
+        (status = 204, description = "Ownership transferred"),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 403, description = "Forbidden (not the transfer target)", body = ErrorResponse),
+        (status = 404, description = "No pending transfer", body = ErrorResponse),
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn accept_transfer(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    rooms::accept_ownership_transfer(&state.pool, &state.publisher, &id, &auth.user_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/rooms/{id}/transfer-ownership/cancel",
+    tag = "Rooms",
+    description = "Cancels a pending ownership transfer (either party).",
+    params(
+        ("id" = String, Path, description = "Room ID")
+    ),
+    responses(
+        (status = 204, description = "Transfer cancelled"),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 403, description = "Forbidden (not a party to the transfer)", body = ErrorResponse),
+        (status = 404, description = "No pending transfer", body = ErrorResponse),
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn cancel_transfer(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    rooms::cancel_ownership_transfer(&state.pool, &state.publisher, &id, &auth.user_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }

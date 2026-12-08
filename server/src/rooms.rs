@@ -226,6 +226,8 @@ pub enum RoomError {
     AlreadyOwner,
     #[error("cannot transfer ownership to yourself")]
     CannotTransferToSelf,
+    #[error("no pending ownership transfer")]
+    NoPendingTransfer,
     #[error("target user has no registered devices")]
     TargetHasNoDevice,
     #[error("pending remove not found")]
@@ -1825,67 +1827,196 @@ pub async fn demote_member(
     Ok(())
 }
 
-pub async fn transfer_ownership(
+async fn apply_ownership_swap(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    room_id: &str,
+    from_user_id: &str,
+    to_user_id: &str,
+) -> Result<(), RoomError> {
+    sqlx::query("UPDATE room_members SET role = 'owner' WHERE room_id = ? AND user_id = ?")
+        .bind(room_id)
+        .bind(to_user_id)
+        .execute(&mut **tx)
+        .await?;
+
+    sqlx::query("UPDATE room_members SET role = 'member' WHERE room_id = ? AND user_id = ?")
+        .bind(room_id)
+        .bind(from_user_id)
+        .execute(&mut **tx)
+        .await?;
+
+    sqlx::query("UPDATE rooms SET owner_id = ? WHERE id = ?")
+        .bind(to_user_id)
+        .bind(room_id)
+        .execute(&mut **tx)
+        .await?;
+
+    Ok(())
+}
+
+async fn require_room_owner(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    room_id: &str,
+    user_id: &str,
+) -> Result<(), RoomError> {
+    let role: Option<(String,)> =
+        sqlx::query_as("SELECT role FROM room_members WHERE room_id = ? AND user_id = ?")
+            .bind(room_id)
+            .bind(user_id)
+            .fetch_optional(&mut **tx)
+            .await?;
+    match role {
+        Some((role,)) if role == "owner" => Ok(()),
+        Some(_) => Err(RoomError::Forbidden),
+        None => Err(RoomError::NotAMember),
+    }
+}
+
+async fn allocate_transfer_seqs(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    first: &str,
+    second: &str,
+) -> Result<Vec<(String, i64)>, RoomError> {
+    let mut targets = Vec::new();
+    for user_id in [first, second] {
+        if targets.iter().any(|(uid, _)| uid == user_id) {
+            continue;
+        }
+        let seq = crate::sync::allocate_user_seq(tx, user_id)
+            .await
+            .map_err(|e| RoomError::Database(sqlx::Error::Protocol(e.to_string())))?;
+        targets.push((user_id.to_string(), seq));
+    }
+    Ok(targets)
+}
+
+async fn publish_transfer_event(
+    publisher: &Publisher,
+    event: &str,
+    room_id: &str,
+    from_user_id: &str,
+    to_user_id: &str,
+    targets: &[(String, i64)],
+) {
+    for (uid, user_seq) in targets {
+        let payload = serde_json::json!({
+            "room_id": room_id,
+            "from_user_id": from_user_id,
+            "to_user_id": to_user_id,
+            "user_seq": user_seq,
+        });
+        let envelope = crate::sync::UserEventEnvelope::new(event, *user_seq, payload);
+        if let Err(e) = crate::sync::publish_user_event(publisher, uid, &envelope).await {
+            tracing::warn!(error = %e, user_id = %uid, event, "ownership transfer publish failed");
+        }
+    }
+}
+
+/// Starts a three-step ownership transfer (initiate / accept / cancel).
+pub async fn initiate_ownership_transfer(
     pool: &SqlitePool,
+    publisher: &Publisher,
     room_id: &str,
     requester_id: &str,
     target_user_id: &str,
 ) -> Result<(), RoomError> {
-    let mut tx = pool.begin().await?;
-
-    // 1. Fetch requester's membership
-    let requester_role: Option<(String,)> =
-        sqlx::query_as("SELECT role FROM room_members WHERE room_id = ? AND user_id = ?")
-            .bind(room_id)
-            .bind(requester_id)
-            .fetch_optional(&mut *tx)
-            .await?;
-
-    let req_role = match requester_role {
-        Some((r,)) => r,
-        None => return Err(RoomError::NotAMember),
-    };
-
-    if req_role != "owner" {
-        return Err(RoomError::Forbidden);
-    }
-
-    // 2. Target checks
-    if target_user_id == requester_id {
+    if requester_id == target_user_id {
         return Err(RoomError::CannotTransferToSelf);
     }
 
-    let target_role: Option<(String,)> =
+    let mut tx = pool.begin().await?;
+    require_room_owner(&mut tx, room_id, requester_id).await?;
+
+    let target: Option<(String,)> =
         sqlx::query_as("SELECT role FROM room_members WHERE room_id = ? AND user_id = ?")
             .bind(room_id)
             .bind(target_user_id)
             .fetch_optional(&mut *tx)
             .await?;
-
-    if target_role.is_none() {
+    if target.is_none() {
         return Err(RoomError::TargetNotAMember);
     }
 
-    // 3. Updates
-    sqlx::query("UPDATE room_members SET role = 'owner' WHERE room_id = ? AND user_id = ?")
-        .bind(room_id)
-        .bind(target_user_id)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "INSERT INTO room_transfers (room_id, from_user_id, to_user_id) VALUES (?, ?, ?)
+         ON CONFLICT (room_id) DO UPDATE SET
+           from_user_id = excluded.from_user_id,
+           to_user_id = excluded.to_user_id,
+           created_at = CURRENT_TIMESTAMP",
+    )
+    .bind(room_id)
+    .bind(requester_id)
+    .bind(target_user_id)
+    .execute(&mut *tx)
+    .await?;
 
-    sqlx::query("UPDATE room_members SET role = 'member' WHERE room_id = ? AND user_id = ?")
-        .bind(room_id)
-        .bind(requester_id)
-        .execute(&mut *tx)
-        .await?;
-
-    sqlx::query("UPDATE rooms SET owner_id = ? WHERE id = ?")
-        .bind(target_user_id)
-        .bind(room_id)
-        .execute(&mut *tx)
-        .await?;
-
+    let targets = allocate_transfer_seqs(&mut tx, requester_id, target_user_id).await?;
     tx.commit().await?;
 
+    publish_transfer_event(publisher, "room.transfer_initiated", room_id, requester_id, target_user_id, &targets).await;
     Ok(())
 }
+
+/// The target accepts; ownership swaps atomically.
+pub async fn accept_ownership_transfer(
+    pool: &SqlitePool,
+    publisher: &Publisher,
+    room_id: &str,
+    requester_id: &str,
+) -> Result<(), RoomError> {
+    let mut tx = pool.begin().await?;
+
+    let pending: Option<(String, String)> =
+        sqlx::query_as("SELECT from_user_id, to_user_id FROM room_transfers WHERE room_id = ?")
+            .bind(room_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let (from_user_id, to_user_id) = pending.ok_or(RoomError::NoPendingTransfer)?;
+    if to_user_id != requester_id {
+        return Err(RoomError::Forbidden);
+    }
+
+    apply_ownership_swap(&mut tx, room_id, &from_user_id, &to_user_id).await?;
+    sqlx::query("DELETE FROM room_transfers WHERE room_id = ?")
+        .bind(room_id)
+        .execute(&mut *tx)
+        .await?;
+
+    let targets = allocate_transfer_seqs(&mut tx, &from_user_id, &to_user_id).await?;
+    tx.commit().await?;
+
+    publish_transfer_event(publisher, "room.transfer_accepted", room_id, &from_user_id, &to_user_id, &targets).await;
+    Ok(())
+}
+
+/// Either party cancels a pending transfer.
+pub async fn cancel_ownership_transfer(
+    pool: &SqlitePool,
+    publisher: &Publisher,
+    room_id: &str,
+    requester_id: &str,
+) -> Result<(), RoomError> {
+    let mut tx = pool.begin().await?;
+
+    let pending: Option<(String, String)> =
+        sqlx::query_as("SELECT from_user_id, to_user_id FROM room_transfers WHERE room_id = ?")
+            .bind(room_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let (from_user_id, to_user_id) = pending.ok_or(RoomError::NoPendingTransfer)?;
+    if requester_id != from_user_id && requester_id != to_user_id {
+        return Err(RoomError::Forbidden);
+    }
+
+    sqlx::query("DELETE FROM room_transfers WHERE room_id = ?")
+        .bind(room_id)
+        .execute(&mut *tx)
+        .await?;
+
+    let targets = allocate_transfer_seqs(&mut tx, &from_user_id, &to_user_id).await?;
+    tx.commit().await?;
+
+    publish_transfer_event(publisher, "room.transfer_cancelled", room_id, &from_user_id, &to_user_id, &targets).await;
+    Ok(())
+}
+
