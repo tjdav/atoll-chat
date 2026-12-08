@@ -86,10 +86,11 @@
       state.titleText = room?.name ?? (roomId === 'default' ? 'General' : roomId)
 
       await blocked?.ready?.()
+      const blockedIds = blocked?.list?.() ?? []
       const isBlocked = (message) => Boolean(blocked?.isBlocked?.(message?.sender))
 
       const [messages, localMessages] = await Promise.all([
-        chat.listMessages(roomId),
+        chat.listMessages(roomId, { excludeSenders: blockedIds }),
         chat.listLocal(roomId)
       ])
       state.hasLocal = localMessages.length > 0

@@ -215,10 +215,11 @@ export default definePlugin({
         createdAt: row.downloaded_at ?? Date.now()
       })
 
-      const aggregateReactions = (rows, me) => {
+      const aggregateReactions = (rows, me, excluded = new Set()) => {
         const grouped = new Map()
         for (const reaction of rows) {
           if (reaction.deleted_at != null) continue
+          if (excluded.has(reaction.sender_id)) continue
           const entry = grouped.get(reaction.emoji) ?? { emoji: reaction.emoji, count: 0, byMe: false }
           entry.count += 1
           if (me && reaction.sender_id === me) entry.byMe = true
@@ -227,7 +228,7 @@ export default definePlugin({
         return [...grouped.values()]
       }
 
-      const toMessage = (row, allRows, attachmentRows, reactionRows, me) => {
+      const toMessage = (row, allRows, attachmentRows, reactionRows, me, excluded = new Set()) => {
         const attachment = attachmentRows.find((item) => item.message_id === row.message_id)
         const original = row.reply_to ? allRows.find((item) => item.message_id === row.reply_to) : null
         return {
@@ -248,7 +249,8 @@ export default definePlugin({
           editedAt: row.edited_at ?? null,
           reactions: aggregateReactions(
             reactionRows.filter((item) => item.message_id === row.message_id),
-            me
+            me,
+            excluded
           ),
           createdAt: row.created_at,
           expiresAt: row.expires_at ?? null,
@@ -460,7 +462,8 @@ export default definePlugin({
           return unsub
         },
 
-        async listMessages(roomId) {
+        async listMessages(roomId, options = {}) {
+          const excluded = new Set(options.excludeSenders ?? [])
           const sqlite = await getSqlite(instanceContext)
           if (sqlite) {
             const me = instanceContext?.auth?.session?.()?.user_id ?? null
@@ -471,8 +474,9 @@ export default definePlugin({
             ])
             return rows
               .filter((row) => row.room_id === roomId)
+              .filter((row) => !excluded.has(row.sender_id))
               .sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0))
-              .map((row) => toMessage(row, rows, attachmentRows, reactionRows, me))
+              .map((row) => toMessage(row, rows, attachmentRows, reactionRows, me, excluded))
           }
           const db = getDb(instanceContext)
           if (!db || typeof db.getAll !== 'function') return []
