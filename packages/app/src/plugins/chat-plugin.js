@@ -18,6 +18,7 @@ export default definePlugin({
         downloadRange,
         bytesToBase64Url
       } = await import('../lib/c2sp.js')
+      const { createReadStateFlusher } = await import('../lib/chat/read-state.js')
       const {
         generateRmk,
         encryptJson,
@@ -43,6 +44,13 @@ export default definePlugin({
         if (!response.ok) throw new Error(`${path} failed with ${response.status}`)
         return response.json().catch(() => ({}))
       }
+
+      const readStateFlusher = createReadStateFlusher({
+        send: (roomId, messageId) => post('/api/v1/users/me/read-state', {
+          room_id: roomId,
+          last_read_message_id: messageId
+        })
+      })
 
       const getDb = (instanceContext) => {
         const userId = instanceContext?.auth?.session?.()?.user_id ?? '__anon__'
@@ -352,7 +360,16 @@ export default definePlugin({
         for (const cb of roomListeners) cb()
       }
 
-      return (instanceContext) => ({
+      return (instanceContext) => {
+        let lastRoomId = instanceContext?.router?.getRoute?.()?.id ?? null
+        instanceContext?.router?.subscribe?.((route) => {
+          const roomId = route?.id ?? null
+          if (lastRoomId && lastRoomId !== roomId) readStateFlusher.flush(lastRoomId)
+          lastRoomId = roomId
+        })
+        instanceContext?.lifecycle?.onBackground?.(() => { readStateFlusher.flushAll() })
+
+        return {
         async listRooms() {
           const db = getDb(instanceContext)
           const sqlite = await getSqlite(instanceContext)
@@ -1028,10 +1045,19 @@ export default definePlugin({
           return { bytes: fallback, status: fallback ? 200 : 404, contentRange: null }
         },
 
-        readState: (roomId, lastReadMessageId) => post('/api/v1/users/me/read-state', {
-          room_id: roomId,
-          last_read_message_id: lastReadMessageId
-        }),
+        /** Advances locally at once; the server call is debounced per room. */
+        readState: async (roomId, lastReadMessageId) => {
+          const sqlite = await getSqlite(instanceContext)
+          try {
+            await sqlite?.repos.readState.upsert({
+              room_id: roomId,
+              last_read_message_id: lastReadMessageId,
+              updated_at: Date.now()
+            })
+          } catch {}
+          readStateFlusher.push(roomId, lastReadMessageId)
+          return true
+        },
 
         react: (messageId, emoji) => post(`/api/v1/messages/${encodeURIComponent(messageId)}/reactions`, { emoji }),
         reply: (messageId, text) => post(`/api/v1/messages/${encodeURIComponent(messageId)}/reply`, { text }),
@@ -1040,7 +1066,8 @@ export default definePlugin({
 
         linkPreview: (url, publicKey) => seal({ url }, publicKey, 'link-preview-v1'),
         extensionProxy: (payload, publicKey) => seal(payload, publicKey, 'extension-proxy-v1')
-      })
+        }
+      }
     }
   }
 })
