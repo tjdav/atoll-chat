@@ -1,0 +1,49 @@
+<template id="ui-select">
+  <label class="ui-select">
+    <span class="ui-select__label" hidden="{{ hideLabel }}">{{ label }}</span>
+    <select
+      class="ui-select__input"
+      ref="input"
+      disabled="{{ isDisabled }}"
+      aria-label="{{ label }}"
+      data-testid="select"
+    >
+      <slot></slot>
+    </select>
+  </label>
+</template>
+
+<style>
+  :host { display: block; }
+  .ui-select { display: flex; flex-direction: column; gap: var(--space-1); }
+  .ui-select__label { font-size: var(--font-size-sm); color: var(--color-text-muted); }
+  .ui-select__input {
+    height: 48px;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface-0);
+    color: var(--color-text-primary);
+    font: inherit;
+  }
+  .ui-select__input:focus { outline: none; border: 2px solid var(--color-accent-500); }
+  .ui-select__input:disabled { opacity: 0.5; cursor: not-allowed; }
+</style>
+
+<script type="module">
+  export const attributes = {
+    label: { type: String, default: '' },
+    disabled: { type: Boolean, default: false }
+  }
+
+  export const getters = {
+    hideLabel: ({ state }) => !state.label,
+    isDisabled: ({ state }) => Boolean(state.disabled)
+  }
+
+  export function client({ refs, emit, signal }) {
+    refs('input').addEventListener('change', () => {
+      emit('change', { value: refs('input').value })
+    }, { signal })
+  }
+</script>

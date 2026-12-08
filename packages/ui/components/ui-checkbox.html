@@ -1,0 +1,76 @@
+<template id="ui-checkbox">
+  <button
+    type="button"
+    class="ui-checkbox"
+    role="checkbox"
+    ref="control"
+    aria-checked="{{ ariaChecked }}"
+    disabled="{{ isDisabled }}"
+    data-testid="checkbox"
+  >
+    <span class="ui-checkbox__box" aria-hidden="true"></span>
+    <span class="ui-checkbox__label">{{ label }}</span>
+  </button>
+</template>
+
+<style>
+  :host { display: inline-block; }
+  .ui-checkbox {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-1);
+    border: 0;
+    background: transparent;
+    color: var(--color-text-primary);
+    font: inherit;
+    cursor: pointer;
+  }
+  .ui-checkbox__box {
+    width: 20px;
+    height: 20px;
+    border: 2px solid var(--color-border);
+    border-radius: 4px;
+    background: var(--color-surface-0);
+    position: relative;
+    flex-shrink: 0;
+  }
+  .ui-checkbox[aria-checked="true"] .ui-checkbox__box {
+    background: var(--color-accent-500);
+    border-color: var(--color-accent-500);
+  }
+  .ui-checkbox[aria-checked="true"] .ui-checkbox__box::after {
+    content: '';
+    position: absolute;
+    left: 5px;
+    top: 1px;
+    width: 5px;
+    height: 10px;
+    border: solid var(--color-text-inverse);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+  .ui-checkbox:focus-visible { outline: 2px solid var(--color-accent-500); outline-offset: 2px; border-radius: 4px; }
+  .ui-checkbox:disabled { opacity: 0.5; cursor: not-allowed; }
+</style>
+
+<script type="module">
+  export const attributes = {
+    checked: { type: Boolean, default: false },
+    disabled: { type: Boolean, default: false },
+    label: { type: String, default: '' }
+  }
+
+  export const getters = {
+    ariaChecked: ({ state }) => String(Boolean(state.checked)),
+    isDisabled: ({ state }) => Boolean(state.disabled)
+  }
+
+  export function client({ state, refs, emit, signal }) {
+    refs('control').addEventListener('click', () => {
+      if (state.disabled) return
+      state.checked = !state.checked
+      emit('change', { checked: state.checked })
+    }, { signal })
+  }
+</script>
