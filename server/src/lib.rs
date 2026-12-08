@@ -451,8 +451,16 @@ pub fn build_app(state: AppState) -> Router {
             post(routes::rooms::retention_preview),
         )
         .route(
-            "/rooms/{id}/transfer",
-            post(routes::rooms::transfer_ownership),
+            "/rooms/{id}/transfer-ownership",
+            post(routes::rooms::initiate_transfer),
+        )
+        .route(
+            "/rooms/{id}/transfer-ownership/accept",
+            post(routes::rooms::accept_transfer),
+        )
+        .route(
+            "/rooms/{id}/transfer-ownership/cancel",
+            post(routes::rooms::cancel_transfer),
         )
         .route("/keypackages", post(routes::key_packages::upload))
         .route("/keypackages/count", get(routes::key_packages::count))

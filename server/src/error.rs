@@ -362,6 +362,9 @@ impl From<RoomError> for ApiError {
             RoomError::CannotTransferToSelf => {
                 ApiError::BadRequest("cannot_transfer_to_self".to_string())
             }
+            RoomError::NoPendingTransfer => {
+                ApiError::NotFound("no_pending_transfer".to_string())
+            }
             RoomError::TargetHasNoDevice => {
                 ApiError::BadRequest("target_has_no_device".to_string())
             }
