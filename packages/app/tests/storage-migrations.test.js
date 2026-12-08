@@ -68,15 +68,15 @@ test('all eleven migrations apply in order on a fresh database', async () => {
   try {
     const appliedAt = []
     const result = await applyMigrations(driver, { now: () => 1700000000000 + appliedAt.length, onApply: (name) => appliedAt.push(name) })
-    assert.equal(SCHEMA_VERSION, 11)
+    assert.equal(SCHEMA_VERSION, 12)
     assert.deepEqual(result.applied, MIGRATIONS.map((m) => m.name))
     assert.deepEqual(appliedAt, result.applied)
-    assert.equal(result.version, 11)
+    assert.equal(result.version, 12)
 
     const rows = db.prepare('SELECT name, applied_at FROM _migrations ORDER BY id').all()
-    assert.equal(rows.length, 11)
+    assert.equal(rows.length, 12)
     assert.equal(rows[0].name, '0001_init.sql')
-    assert.equal(rows[10].name, '0011_sync.sql')
+    assert.equal(rows[11].name, '0012_ext_storage.sql')
     assert.equal(rows[0].applied_at, 1700000000000)
   } finally {
     await driver.close()
@@ -94,7 +94,7 @@ test('all expected tables and indexes exist', async () => {
       'messages', 'message_versions', 'reactions', 'local_messages',
       'attachments', 'read_state', 'drafts', 'outbox', 'blocked_users',
       'user_preferences', 'nicknames', 'device_names', 'sessions', 'calls',
-      'mls_rooms', 'room_secrets', 'sync_state', 'processed_events'
+      'mls_rooms', 'room_secrets', 'sync_state', 'processed_events', 'ext_storage'
     ]) {
       assert.ok(tables.includes(table), `missing table ${table}`)
     }
@@ -169,7 +169,7 @@ test('re-running migrations is a no-op', async () => {
     await applyMigrations(driver)
     const second = await applyMigrations(driver)
     assert.deepEqual(second.applied, [])
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM _migrations').get().n, 11)
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM _migrations').get().n, 12)
     assert.deepEqual(await appliedMigrations(driver), MIGRATIONS.map((m) => m.name))
   } finally {
     await driver.close()
@@ -182,7 +182,7 @@ test('a failing migration rolls back and is not recorded', async () => {
     await applyMigrations(driver)
     const broken = { name: '0012_broken.sql', sql: 'CREATE TABLE ok_table (id TEXT); THIS IS NOT SQL;' }
     await assert.rejects(() => applyMigrations(driver, { migrations: [...MIGRATIONS, broken] }))
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM _migrations').get().n, 11)
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM _migrations').get().n, 12)
     assert.ok(!tableNames(db).includes('ok_table'))
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM _migrations WHERE name = ?').get(broken.name).n, 0)
   } finally {

@@ -28,6 +28,30 @@ export function resolveHostServices(instanceContext = {}) {
     return localKvFallback
   }
 
+  // Keys arrive pre-scoped by the SDK as `ext:<extensionId>:<key>`.
+  const parseExtensionKey = (fullKey) => {
+    const match = /^ext:([^:]+):(.*)$/.exec(String(fullKey))
+    return match ? { extensionId: match[1], key: match[2] } : { extensionId: 'host', key: String(fullKey) }
+  }
+
+  const getStorageRepo = async () => {
+    const userId = instanceContext.auth?.session?.()?.user_id ?? '__anon__'
+    try {
+      const sqlite = await instanceContext.storage?.openSqlite?.(userId)
+      return sqlite?.repos?.extStorage ?? null
+    } catch {
+      return null
+    }
+  }
+
+  const decodeValue = (blob) => {
+    try {
+      return JSON.parse(new TextDecoder().decode(blob))
+    } catch {
+      return null
+    }
+  }
+
   const getAuthToken = async () => {
     const secure = await instanceContext.secureStorage?.get?.('session_token')
     if (secure) return secure
@@ -133,13 +157,43 @@ export function resolveHostServices(instanceContext = {}) {
       : undefined,
 
     storage: {
-      get: (key) => getKvStore().get(key) ?? null,
-      set: (key, value) => getKvStore().set(key, value),
-      delete: (key) => getKvStore().delete(key),
-      clear: (prefix) => {
-        const kv = getKvStore()
-        for (const k of [...kv.keys()]) {
-          if (!prefix || k.startsWith(prefix)) kv.delete(k)
+      async get(key) {
+        const repo = await getStorageRepo()
+        if (!repo) return getKvStore().get(key) ?? null
+        const { extensionId, key: localKey } = parseExtensionKey(key)
+        const row = await repo.get(extensionId, localKey)
+        return row ? decodeValue(row.value) : null
+      },
+      async set(key, value) {
+        const repo = await getStorageRepo()
+        if (!repo) return getKvStore().set(key, value)
+        const { extensionId, key: localKey } = parseExtensionKey(key)
+        await repo.upsert({
+          extension_id: extensionId,
+          key: localKey,
+          value: new TextEncoder().encode(JSON.stringify(value)),
+          updated_at: Date.now()
+        })
+        return value
+      },
+      async delete(key) {
+        const repo = await getStorageRepo()
+        if (!repo) return getKvStore().delete(key)
+        const { extensionId, key: localKey } = parseExtensionKey(key)
+        await repo.remove(extensionId, localKey)
+      },
+      async clear(prefix) {
+        const repo = await getStorageRepo()
+        if (!repo) {
+          const kv = getKvStore()
+          for (const k of [...kv.keys()]) {
+            if (!prefix || k.startsWith(prefix)) kv.delete(k)
+          }
+          return
+        }
+        for (const row of await repo.all()) {
+          const fullKey = `ext:${row.extension_id}:${row.key}`
+          if (!prefix || fullKey.startsWith(prefix)) await repo.remove(row.extension_id, row.key)
         }
       }
     },
