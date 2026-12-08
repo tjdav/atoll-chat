@@ -1,0 +1,118 @@
+<template id="safety-number-modal">
+  <ui-modal-body>
+    <p class="c-meta" data-testid="status">{{ statusText }}</p>
+
+    <div class="kt-status" data-state="{{ ktState }}" data-testid="kt-status" hidden="{{ hideKt }}">
+      <span class="kt-status__dot"></span>
+      <span>{{ ktText }}</span>
+    </div>
+
+    <div class="safety-number" ref="digits" data-testid="safety-digits" hidden="{{ hideNumber }}"></div>
+
+    <p class="c-meta safety-number__hint" hidden="{{ hideHint }}">
+      Compare these digits with the other person in person or on a call. If they match, confirm below.
+    </p>
+
+    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="dismissBtn" data-action="dismiss">Dismiss</button>
+    <button slot="footer" class="c-btn c-btn--primary" type="button" ref="confirmBtn" data-action="confirm" hidden="{{ hideConfirm }}">Confirm match</button>
+  </ui-modal-body>
+</template>
+
+<style>
+  :host { display: block; }
+  .kt-status { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-3) 0; font-size: var(--font-size-sm); }
+  .kt-status__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--color-warning); }
+  .kt-status[data-state="verified"] .kt-status__dot { background: var(--color-success); }
+  .kt-status[data-state="error"] .kt-status__dot { background: var(--color-danger); }
+  .safety-number { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); margin: var(--space-4) 0; font-family: var(--font-mono); font-size: var(--font-size-lg); letter-spacing: 0.08em; }
+  .safety-number__group { padding: var(--space-2); text-align: center; background: var(--color-surface-1); border-radius: var(--radius-control); }
+  .safety-number__hint { margin-bottom: var(--space-4); }
+</style>
+
+<script type="module">
+  export function server() {
+    return {
+      statusMsg: 'Computing safety number…',
+      ktStatus: 'unverified',
+      ktMessage: '',
+      safetyNumber: '',
+      showKt: false,
+      showNumber: false,
+      showHint: false,
+      showConfirm: false
+    }
+  }
+
+  export const getters = {
+    statusText: ({ state }) => state.statusMsg,
+    ktState: ({ state }) => state.ktStatus,
+    ktText: ({ state }) => state.ktMessage,
+    hideKt: ({ state }) => !state.showKt,
+    hideNumber: ({ state }) => !state.showNumber,
+    hideHint: ({ state }) => !state.showHint,
+    hideConfirm: ({ state }) => !state.showConfirm
+  }
+
+  export async function client({ state, refs, router, auth, secureStorage, kt, security, storage, signal }) {
+    const targetUserId = router.getRoute().id || ''
+
+    const decode = (value) => {
+      let b64 = String(value).replace(/-/g, '+').replace(/_/g, '/')
+      while (b64.length % 4) b64 += '='
+      return Uint8Array.from(atob(b64), (char) => char.charCodeAt(0))
+    }
+
+    refs('dismissBtn').addEventListener('click', () => router.dismiss(), { signal })
+
+    let number = ''
+    try {
+      if (!targetUserId) throw new Error('No contact selected')
+      const exportKey = await secureStorage.get('derived:identity_private_key')
+      const mine = auth.identityPublicKey(typeof exportKey === 'string' ? decode(exportKey) : exportKey)
+
+      const token = auth.getToken?.()
+      const res = await fetch(`/api/v1/kt/user/${encodeURIComponent(targetUserId)}`, {
+        headers: token ? { authorization: `Bearer ${token}` } : {}
+      })
+      if (!res.ok) throw new Error(`Key transparency lookup failed (${res.status})`)
+      const verification = await kt.verifyUser(await res.json())
+
+      state.ktStatus = verification.included ? 'verified' : 'error'
+      state.ktMessage = verification.included
+        ? (verification.auditors > 0
+            ? `Verified by ${verification.auditors} auditor(s)`
+            : 'Not independently verified')
+        : 'Key transparency check failed'
+      state.showKt = true
+
+      if (!verification.identityPublicKey) throw new Error('No identity key in the KT response')
+      number = await security.safetyNumber(decode(verification.identityPublicKey), mine)
+      state.safetyNumber = number
+      state.statusMsg = 'Compare these digits out of band'
+      state.showNumber = true
+      state.showHint = true
+      state.showConfirm = true
+
+      refs('digits').replaceChildren(...number.split(' ').map((group) => {
+        const span = document.createElement('span')
+        span.className = 'safety-number__group'
+        span.textContent = group
+        return span
+      }))
+    } catch (error) {
+      state.statusMsg = error?.message ?? 'Could not compute a safety number'
+      state.showConfirm = false
+    }
+
+    refs('confirmBtn').addEventListener('click', async () => {
+      try {
+        const userId = auth.session()?.user_id
+        if (userId && number) {
+          const sqlite = await storage.openSqlite(userId)
+          await sqlite.meta.set(`safety_number_verified:${targetUserId}`, number)
+        }
+      } catch {}
+      router.dismiss()
+    }, { signal })
+  }
+</script>

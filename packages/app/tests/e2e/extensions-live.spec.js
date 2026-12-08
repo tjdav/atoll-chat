@@ -317,3 +317,23 @@ test('2-client RFC 9420 MLS KeyPackage, Welcome, Commit, and encrypted message r
   await bobDb.destroy()
   await bobContext.close()
 })
+
+test('member verification opens the safety number modal', async ({ page }) => {
+  await ensureOwnerSession(page)
+
+  await page.locator('[data-action="create-room"]').first().click()
+  await page.locator('chat-room-create input[type="text"]').fill('Verify Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-thread-view h2')).toHaveText('Verify Room')
+  const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
+
+  await page.goto(`/app/?rail=core.chat&list=chats&detail=chat&id=${encodeURIComponent(roomId)}&overlay=room-members`)
+  const verify = page.locator('[data-action="verify-member"]').first()
+  await expect(verify).toBeVisible()
+  await verify.click()
+
+  const digits = page.locator('[data-testid="safety-digits"]')
+  await expect(digits).toBeVisible()
+  await expect(digits).toContainText(/\d{5}/)
+  await expect(page.locator('[data-testid="kt-status"]')).toBeVisible()
+})
