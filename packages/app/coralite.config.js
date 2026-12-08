@@ -106,7 +106,8 @@ export default defineConfig({
   incremental: true,
   assets: [
     { src: '../ui/styles/tokens.css', dest: 'assets/css/tokens.css' },
-    { src: '../ui/styles/base.css', dest: 'assets/css/base.css' }
+    { src: '../ui/styles/base.css', dest: 'assets/css/base.css' },
+    { src: '../ui/styles/floating.css', dest: 'assets/css/floating.css' }
   ],
   csp: {
     enabled: true,
