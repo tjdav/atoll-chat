@@ -227,10 +227,9 @@ pub async fn submit_message(
                     });
                 }
 
-                let transcript_hash = match req.transcript_hash.clone() {
-                    Some(th) => th,
-                    None => return Err(RoomMessageError::MissingTranscriptHash),
-                };
+                // Optional: CoreCrypto clients cannot compute the confirmed
+                // transcript hash. The epoch check above is authoritative.
+                let transcript_hash = req.transcript_hash.clone();
 
                 let message_id = Ulid::new().to_string();
 
@@ -254,7 +253,7 @@ pub async fn submit_message(
                 sqlx::query(
                     r#"
                     UPDATE room_epochs
-                    SET epoch = ?, sequence = 0, confirmed_transcript_hash = ?, updated_at = CURRENT_TIMESTAMP
+                    SET epoch = ?, sequence = 0, confirmed_transcript_hash = COALESCE(?, confirmed_transcript_hash), updated_at = CURRENT_TIMESTAMP
                     WHERE room_id = ?
                     "#,
                 )
@@ -273,7 +272,7 @@ pub async fn submit_message(
                 Ok(SubmitOutcome::Commit {
                     message_id,
                     new_epoch,
-                    transcript_hash: Some(transcript_hash),
+                    transcript_hash,
                     created_at,
                 })
             }
