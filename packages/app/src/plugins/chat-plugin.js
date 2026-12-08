@@ -749,6 +749,7 @@ export default definePlugin({
           }
 
           const unsubs = []
+          let welcomeTimer = null
 
           unsubs.push(sock.on('message.new', async (payload) => {
             const roomId = payload?.room_id ?? payload?.roomId
@@ -846,14 +847,25 @@ export default definePlugin({
             })).catch(() => {})
 
             // Publish device key packages and join any pending MLS welcomes.
+            const pollWelcomes = () => Promise
+              .resolve(instanceContext?.crypto?.mlsSync?.pollWelcomes?.())
+              .catch(() => {})
             Promise.resolve((async () => {
               const { getClientId } = await import('../lib/auth/client-id.js')
               await instanceContext?.crypto?.mlsSync?.ensureKeyPackages?.({ clientId: getClientId() })
-              await instanceContext?.crypto?.mlsSync?.pollWelcomes?.()
+              await pollWelcomes()
             })()).catch(() => {})
+
+            // Welcomes can arrive at any time: poll periodically and on the
+            // server's ping event.
+            welcomeTimer = setInterval(() => { pollWelcomes() }, 60_000)
+            welcomeTimer?.unref?.()
+            unsubs.push(sock.on('mls.welcome_ready', () => { pollWelcomes() }, signal))
           }
 
           return () => {
+            if (welcomeTimer) clearInterval(welcomeTimer)
+            welcomeTimer = null
             for (const unsub of unsubs) {
               if (typeof unsub === 'function') unsub()
             }
