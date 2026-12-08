@@ -547,6 +547,13 @@ const screens = [
     ]
   },
   {
+    id: '4.12.1-primitives',
+    path: '/4-12-1-primitives/',
+    states: [
+      { name: 'default', ready: 'textarea' }
+    ]
+  },
+  {
     id: '4.11.2-empty-state',
     path: '/4-11-2-empty-state/',
     states: [
