@@ -141,8 +141,25 @@ test('Sockudo client authorizes private channels via /ws/auth, answers pings, an
   client.disconnect()
 })
 
-test('sync plugin fetches since_seq delta and persists rooms, messages, and cursor in storage', async () => {
+test('sync plugin fetches since_seq delta and persists rooms, messages, and cursor in SQLite', async () => {
+  const { DatabaseSync } = await import('node:sqlite')
+  const sqliteDb = new DatabaseSync(':memory:')
+  let depth = 0
+  const nodeDriver = {
+    async exec (sql) { sqliteDb.exec(sql) },
+    async all (sql, params = []) { return sqliteDb.prepare(sql).all(...params) },
+    async run (sql, params = []) { return { changes: Number(sqliteDb.prepare(sql).run(...params).changes) } },
+    async transaction (fn) {
+      if (depth > 0) return fn()
+      depth += 1
+      sqliteDb.exec('BEGIN')
+      try { const result = await fn(); sqliteDb.exec('COMMIT'); return result } catch (error) { sqliteDb.exec('ROLLBACK'); throw error } finally { depth -= 1 }
+    },
+    async close () { sqliteDb.close() }
+  }
+
   const storageApi = (await storagePlugin.client.context({}))({})
+  await storageApi.openSqlite('u1', { driver: nodeDriver })
   const syncApi = (await syncPlugin.client.context({}))({
     auth: { session: () => ({ user_id: 'u1' }) },
     storage: storageApi
@@ -170,10 +187,10 @@ test('sync plugin fetches since_seq delta and persists rooms, messages, and curs
     assert.equal(res.cursor, 42)
     assert.equal(syncApi.cursor(), 42)
 
-    const db = storageApi.open('u1')
-    assert.equal((await db.get('rooms', 'room-1')).name, 'Alpha')
-    assert.equal((await db.get('messages', 'msg-1')).ciphertext, 'abc')
-    assert.equal(await db.get('meta', 'user_seq'), 42)
+    const sqlite = await storageApi.openSqlite('u1')
+    assert.equal((await sqlite.repos.rooms.get('room-1')).name, 'Alpha')
+    assert.equal((await sqlite.repos.messages.get('msg-1')).room_id, 'room-1')
+    assert.equal(await sqlite.meta.get('last_user_seq'), '42')
   } finally {
     globalThis.fetch = origFetch
   }
