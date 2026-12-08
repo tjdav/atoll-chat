@@ -1,6 +1,12 @@
 <template id="chat-room-members-modal">
   <ui-modal-body>
-    <p class="c-meta">{{ statusText }}</p>
+    <p class="c-meta" data-testid="status">{{ statusText }}</p>
+
+    <form class="add-member" ref="addForm">
+      <input class="c-input" type="text" placeholder="Username" ref="addInput" data-testid="add-member-input">
+      <button class="c-btn c-btn--primary c-btn--sm" type="submit" data-testid="add-member">Add</button>
+    </form>
+
     <ul class="c-modal-list modal-list" ref="listEl"></ul>
 
     <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="backBtn">Back</button>
@@ -10,6 +16,8 @@
 
 <style>
   :host { display: block; }
+  .add-member { display: flex; gap: var(--space-2); margin: var(--space-3) 0; }
+  .add-member .c-input { flex: 1; }
 </style>
 
 <script type="module">
@@ -21,7 +29,7 @@
     statusText: ({ state }) => state.statusMsg
   }
 
-  export async function client({ state, refs, lists, router, auth, signal }) {
+  export async function client({ state, refs, lists, router, auth, crypto, signal }) {
     const roomId = router.getRoute().id || ''
     const listEl = refs('listEl')
 
@@ -68,30 +76,66 @@
       signal
     })
 
-    const token = auth.getToken?.()
-    let members = []
-    if (token && roomId) {
+    const loadMembers = async () => {
+      const token = auth.getToken?.()
+      let members = []
+      if (token && roomId) {
+        try {
+          const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/members`, {
+            headers: { authorization: `Bearer ${token}` }
+          })
+          if (res.ok) {
+            const body = await res.json().catch(() => ({}))
+            members = Array.isArray(body) ? body : (body.members ?? [])
+          }
+        } catch {}
+      }
+
+      if (members.length === 0) {
+        members = [{ user_id: 'You', role: 'owner' }]
+      }
+
+      state.statusMsg = `${members.length} member(s)`
+      store.set(members.map((m, idx) => ({
+        key: m.user_id || m.id || `member-${idx}`,
+        userId: m.user_id && m.user_id !== 'You' ? m.user_id : null,
+        name: m.display_name || m.user_id || m.id || 'Member',
+        role: m.role || 'member'
+      })))
+    }
+
+    await loadMembers()
+
+    refs('addForm').addEventListener('submit', async (event) => {
+      event.preventDefault()
+      const username = String(refs('addInput').value ?? '').trim()
+      if (!username) return
+
+      const token = auth.getToken?.()
+      state.statusMsg = `Adding ${username}…`
       try {
-        const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/members`, {
-          headers: { authorization: `Bearer ${token}` }
+        const { resolveUsernameToken } = await import('../../../lib/auth/auth-client.js')
+        const usernameToken = await resolveUsernameToken(username)
+        const res = await fetch('/api/v1/users/lookup', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            ...(token ? { authorization: `Bearer ${token}` } : {})
+          },
+          body: JSON.stringify({ username_token: usernameToken })
         })
-        if (res.ok) {
-          const body = await res.json().catch(() => ({}))
-          members = Array.isArray(body) ? body : (body.members ?? [])
-        }
-      } catch {}
-    }
+        if (!res.ok) throw new Error(`User lookup failed (${res.status})`)
+        const target = await res.json().catch(() => ({}))
+        const targetUserId = target.user_id ?? target.id
+        if (!targetUserId) throw new Error('User not found')
 
-    if (members.length === 0) {
-      members = [{ user_id: 'You', role: 'owner' }]
-    }
-
-    state.statusMsg = `${members.length} member(s)`
-    store.set(members.map((m, idx) => ({
-      key: m.user_id || m.id || `member-${idx}`,
-      userId: m.user_id && m.user_id !== 'You' ? m.user_id : null,
-      name: m.display_name || m.user_id || m.id || 'Member',
-      role: m.role || 'member'
-    })))
+        await crypto?.mlsSync?.addMember?.({ roomId, targetUserId })
+        refs('addInput').value = ''
+        await loadMembers()
+        state.statusMsg = `Added ${username}`
+      } catch (error) {
+        state.statusMsg = error?.message ?? 'Could not add member'
+      }
+    }, { signal })
   }
 </script>

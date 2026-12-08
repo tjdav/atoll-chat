@@ -336,4 +336,10 @@ test('member verification opens the safety number modal', async ({ page }) => {
   await expect(digits).toBeVisible()
   await expect(digits).toContainText(/\d{5}/)
   await expect(page.locator('[data-testid="kt-status"]')).toBeVisible()
+
+  // Adding an unknown username goes through OPRF + /users/lookup and reports the failure
+  await page.goto(`/app/?rail=core.chat&list=chats&detail=chat&id=${encodeURIComponent(roomId)}&overlay=room-members`)
+  await page.locator('[data-testid="add-member-input"]').fill(`no-such-user-${Date.now()}`)
+  await page.locator('[data-testid="add-member"]').click()
+  await expect(page.locator('chat-room-members-modal [data-testid="status"]')).toContainText(/lookup failed|not found/i, { timeout: 15_000 })
 })
