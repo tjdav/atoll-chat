@@ -1,0 +1,44 @@
+<template id="ui-divider">
+  <div class="ui-divider" role="separator" aria-label="{{ label }}" data-orientation="{{ orientationName }}">
+    <span class="ui-divider__label" hidden="{{ hideLabel }}">{{ label }}</span>
+  </div>
+</template>
+
+<style>
+  :host { display: block; }
+  .ui-divider {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+  }
+  .ui-divider::before, .ui-divider::after {
+    content: '';
+    flex: 1;
+    border-top: 1px solid var(--color-divider);
+  }
+  .ui-divider[data-orientation="vertical"] {
+    flex-direction: column;
+    height: 100%;
+    min-height: 24px;
+  }
+  .ui-divider[data-orientation="vertical"]::before, .ui-divider[data-orientation="vertical"]::after {
+    border-top: 0;
+    border-left: 1px solid var(--color-divider);
+    width: 0;
+  }
+  .ui-divider__label { white-space: nowrap; }
+</style>
+
+<script type="module">
+  export const attributes = {
+    label: { type: String, default: '' },
+    orientation: { type: String, default: 'horizontal' }
+  }
+
+  export const getters = {
+    hideLabel: ({ state }) => !state.label,
+    orientationName: ({ state }) => state.orientation === 'vertical' ? 'vertical' : 'horizontal'
+  }
+</script>
