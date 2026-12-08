@@ -164,25 +164,25 @@ pub async fn submit(
         None
     };
 
-    // 6. Validate transcript_hash if commit
+    // 6. Validate transcript_hash if provided. It is optional for commits:
+    // CoreCrypto does not expose the confirmed transcript hash, and the
+    // server cannot verify it anyway (it holds no group keys). The epoch
+    // check remains authoritative.
     let transcript_hash_bytes = match content_type {
-        MessageContentType::Commit => {
-            let th_str = payload
-                .transcript_hash
-                .as_deref()
-                .ok_or_else(|| ApiError::BadRequest("missing_transcript_hash".to_string()))?;
-
-            let bytes = BASE64
-                .decode(th_str.trim())
-                .map_err(|_| ApiError::BadRequest("invalid_transcript_hash_base64".to_string()))?;
-
-            if bytes.len() != 32 {
-                return Err(ApiError::BadRequest(
-                    "invalid_transcript_hash_length".to_string(),
-                ));
+        MessageContentType::Commit => match payload.transcript_hash.as_deref() {
+            Some(th_str) => {
+                let bytes = BASE64.decode(th_str.trim()).map_err(|_| {
+                    ApiError::BadRequest("invalid_transcript_hash_base64".to_string())
+                })?;
+                if bytes.len() != 32 {
+                    return Err(ApiError::BadRequest(
+                        "invalid_transcript_hash_length".to_string(),
+                    ));
+                }
+                Some(bytes)
             }
-            Some(bytes)
-        }
+            None => None,
+        },
         _ => None,
     };
 

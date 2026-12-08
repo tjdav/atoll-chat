@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { attachStrictApiGuard, BASE_URL, ensureOwnerSession, loginUser, pageAuth, readSessionToken, registerUser } from './helpers.js'
+import { attachStrictApiGuard, BASE_URL, ensureOwnerSession, loginUser, pageAuth, readSessionToken, registerUser, waitForAppShell } from './helpers.js'
 import { createMlsEngine } from '../../src/lib/crypto/mls-engine.js'
 import {
   ensureKeyPackages,
@@ -342,4 +342,79 @@ test('member verification opens the safety number modal', async ({ page }) => {
   await page.locator('[data-testid="add-member-input"]').fill(`no-such-user-${Date.now()}`)
   await page.locator('[data-testid="add-member"]').click()
   await expect(page.locator('chat-room-members-modal [data-testid="status"]')).toContainText(/lookup failed|not found/i, { timeout: 15_000 })
+})
+
+test('a member added by username joins the MLS group and exchanges messages', async ({ page, browser }) => {
+  test.setTimeout(120_000)
+  await ensureOwnerSession(page)
+  const aliceHeaders = { ...(await pageAuth(page)), 'content-type': 'application/json' }
+
+  // Alice creates a room (MLS group + RMK).
+  await page.locator('[data-action="create-room"]').first().click()
+  await page.locator('chat-room-create input[type="text"]').fill('Two User Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-thread-view h2')).toHaveText('Two User Room')
+  const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
+
+  // Bob registers in a second browser context.
+  const invite = await (await fetch(`${BASE_URL}/api/v1/admin/invites`, {
+    method: 'POST',
+    headers: aliceHeaders,
+    body: JSON.stringify({ max_uses: 1, expires_in_hours: 24 })
+  })).json()
+  const bobContext = await browser.newContext()
+  const bobPage = await bobContext.newPage()
+  const bobUsername = `e2e-bob-${Date.now()}`
+  const bobPassword = 'correct horse battery staple'
+  try {
+    await registerUser(bobPage, bobUsername, bobPassword, invite.code)
+    await loginUser(bobPage, bobUsername, bobPassword)
+    await waitForAppShell(bobPage)
+
+    // Bob's device publishes key packages at boot.
+    await expect.poll(async () => {
+      const headers = await pageAuth(bobPage)
+      const body = await (await fetch(`${BASE_URL}/api/v1/keypackages/count`, { headers })).json()
+      return Number(body.total ?? 0)
+    }, { timeout: 20_000 }).toBeGreaterThan(0)
+
+    // Alice adds Bob by username without leaving the SPA.
+    await page.locator('[data-action="room-settings"]').click()
+    await page.locator('[data-action="open-room-members"]').click()
+    await page.locator('[data-testid="add-member-input"]').fill(bobUsername)
+    await page.locator('[data-testid="add-member"]').click()
+    await expect(page.locator('chat-room-members-modal [data-testid="status"]'))
+      .toContainText(`Added ${bobUsername}`, { timeout: 30_000 })
+
+    // Bob processes the welcome at boot (the app polls welcomes on boot;
+    // a periodic poll / mls.welcome_ready handler is still a product gap).
+    await bobPage.reload()
+    await waitForAppShell(bobPage)
+    await expect.poll(async () => {
+      const headers = await pageAuth(bobPage)
+      const body = await (await fetch(`${BASE_URL}/api/v1/welcomes`, { headers })).json()
+      return (body.welcomes ?? []).length
+    }, { timeout: 20_000 }).toBe(0)
+
+    // Bob sees the room under its id: the name is encrypted metadata he
+    // cannot decrypt yet (RMK delivery to joiners is still open).
+    await bobPage.goto(`/app/?rail=core.chat&list=chats&detail=chat&id=${encodeURIComponent(roomId)}`)
+    await waitForAppShell(bobPage)
+    await expect(bobPage.locator('chat-thread-view')).toBeVisible()
+
+    const bobComposer = bobPage.locator('chat-composer-bar input[type="text"]')
+    await bobComposer.fill('hello from bob')
+    await bobComposer.press('Enter')
+    await expect(bobPage.locator('.chat-msg', { hasText: 'hello from bob' })).toBeVisible()
+
+    // The MLS-encrypted message reached the server.
+    await expect.poll(async () => {
+      const headers = await pageAuth(bobPage)
+      const body = await (await fetch(`${BASE_URL}/api/v1/rooms/${encodeURIComponent(roomId)}/messages`, { headers })).json()
+      const messages = Array.isArray(body) ? body : (body.messages ?? [])
+      return messages.filter((message) => message.content_type === 'application').length
+    }, { timeout: 20_000 }).toBeGreaterThanOrEqual(1)
+  } finally {
+    await bobContext.close()
+  }
 })
