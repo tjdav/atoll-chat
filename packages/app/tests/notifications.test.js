@@ -13,7 +13,48 @@ test('notification categories carry the documented borders and durations', () =>
   assert.equal(api.categories().mention.durationMs, 10000)
   assert.equal(api.categories().call.durationMs, null)
   assert.equal(api.present({ category: 'mention', title: 'Alice mentioned you' }).style.border, 'accent')
-  assert.equal(api.route({}), 'message')
+})
+
+test('notifications are suppressed for blocked, own, muted and focused chats', () => {
+  const api = router()
+  const message = { roomId: 'r1', senderUserId: 'u2' }
+
+  assert.equal(api.route(message, { blockedSenders: ['u2'] }).reason, 'blocked')
+  assert.equal(api.route(message, { ownUserId: 'u2' }).reason, 'own')
+  assert.equal(api.route(message, { mutedRooms: ['r1'] }).reason, 'muted')
+  assert.equal(api.route(message, { appState: 'foreground', activeRoomId: 'r1' }).reason, 'focused')
+  assert.equal(api.route(null).reason, 'empty')
+})
+
+test('foreground notifications queue as banners and expire', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const api = router()
+  const seen = []
+  api.onChange((banners) => seen.push(banners.length))
+
+  const first = api.route({ id: 'n1', roomId: 'r1', senderUserId: 'u2' })
+  assert.equal(first.action, 'banner')
+  assert.deepEqual(api.banners().map((banner) => banner.id), ['n1'])
+
+  for (let i = 0; i < 6; i += 1) api.route({ id: `n${i + 2}`, roomId: 'r1', senderUserId: 'u2' })
+  assert.equal(api.banners().length, 5, 'queue is capped at five')
+  assert.equal(api.banners().at(-1).id, 'n7')
+
+  t.mock.timers.tick(5000)
+  assert.equal(api.banners().length, 0, 'auto-dismissed')
+  assert.ok(seen.length > 0)
+
+  api.route({ id: 'manual', roomId: 'r1' })
+  assert.equal(api.dismiss('manual'), true)
+  assert.equal(api.dismiss('manual'), false)
+  api.clear()
+})
+
+test('background notifications are pushed instead of bannered', () => {
+  const api = router()
+  const result = api.route({ id: 'n1', roomId: 'r1' }, { appState: 'background' })
+  assert.equal(result.action, 'push')
+  assert.equal(api.banners().length, 0)
 })
 
 test('inline reply bridge forwards REPLY_FROM_NOTIFICATION into JS', () => {
