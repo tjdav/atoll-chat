@@ -140,5 +140,12 @@
         state.statusMsg = error?.message ?? 'Could not add member'
       }
     }, { signal })
+
+    // Load after the add handler is attached so an early submit is not lost.
+    try {
+      await loadMembers()
+    } catch (error) {
+      state.statusMsg = error?.message ?? 'Could not load members'
+    }
   }
 </script>
