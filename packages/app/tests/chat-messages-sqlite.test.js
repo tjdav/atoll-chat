@@ -203,3 +203,29 @@ test('sync mirrors server messages and advances the SQLite cursor', async () => 
   assert.equal(row.created_at, Date.parse('2026-01-02T03:04:05Z'))
   assert.equal(cursor, '42')
 })
+
+test('blocked senders are excluded from messages and reaction counts', async () => {
+  const { messages, reactions, instanceContext } = createChatContext()
+  const chat = (await chatPlugin.client.context({}))(instanceContext)
+
+  messages.rows.set('m-blocked', {
+    message_id: 'm-blocked', room_id: 'r1', sender_id: 'u-blocked', plaintext: 'spam', created_at: 1, send_state: 'sent'
+  })
+  messages.rows.set('m-friend', {
+    message_id: 'm-friend', room_id: 'r1', sender_id: 'u-friend', plaintext: 'hello', created_at: 2, send_state: 'sent'
+  })
+  reactions.rows.set('rx-blocked', {
+    reaction_id: 'rx-blocked', room_id: 'r1', message_id: 'm-friend', sender_id: 'u-blocked', emoji: '👍', created_at: 1
+  })
+  reactions.rows.set('rx-friend', {
+    reaction_id: 'rx-friend', room_id: 'r1', message_id: 'm-friend', sender_id: 'u-friend', emoji: '👍', created_at: 2
+  })
+
+  const list = await chat.listMessages('r1', { excludeSenders: ['u-blocked'] })
+  assert.deepEqual(list.map((message) => message.id), ['m-friend'])
+  assert.deepEqual(list[0].reactions, [{ emoji: '👍', count: 1, byMe: false }])
+
+  const unfiltered = await chat.listMessages('r1')
+  assert.equal(unfiltered.length, 2)
+  assert.equal(unfiltered[1].reactions[0].count, 2)
+})
