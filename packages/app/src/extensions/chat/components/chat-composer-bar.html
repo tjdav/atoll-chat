@@ -1,9 +1,19 @@
 <template id="chat-composer-bar">
-  <section class="composer-bar" data-testid="chat-composer-bar">
+  <section class="composer-bar" ref="composerEl" data-testid="chat-composer-bar">
     <slot-host name="chat.composer.above"></slot-host>
     <div class="composer-strip" hidden="{{ hideContextStrip }}" data-composer-mode="{{ contextMode }}">
       <span class="composer-strip__text">{{ contextLabel }}</span>
       <button type="button" class="composer-strip__cancel" ref="cancelContextBtn" aria-label="Cancel"><ui-icon name="close-circle" size="sm" aria-hidden="true"></ui-icon></button>
+    </div>
+    <div class="composer-attachment" hidden="{{ hideAttachment }}" data-testid="composer-attachment" data-status="{{ attachmentStatus }}">
+      <ui-icon name="{{ attachmentIcon }}" size="sm" aria-hidden="true"></ui-icon>
+      <div class="composer-attachment__info">
+        <span class="composer-attachment__name">{{ attachmentName }}</span>
+        <span class="composer-attachment__meta">{{ attachmentMeta }}</span>
+        <progress class="composer-attachment__progress" max="100" value="{{ attachmentProgress }}" hidden="{{ hideAttachmentProgress }}" aria-label="Attachment progress"></progress>
+      </div>
+      <button type="button" class="composer-attachment__retry" ref="retryAttachmentBtn" hidden="{{ hideAttachmentRetry }}">Retry</button>
+      <button type="button" class="composer-attachment__remove" ref="removeAttachmentBtn" aria-label="Remove attachment"><ui-icon name="close-circle" size="sm" aria-hidden="true"></ui-icon></button>
     </div>
     <div class="composer-palette" ref="paletteEl" hidden="{{ hidePalette }}" role="listbox" aria-label="Slash commands"></div>
     <form class="composer-bar__form" ref="formEl">
@@ -34,18 +44,40 @@
   .composer-bar__attach:hover { background: var(--color-surface-1); color: var(--color-text-primary); }
   .composer-bar__input { flex: 1; min-width: 0; height: 40px; border: 0; outline: none; background: transparent; color: var(--color-text-primary); font: inherit; }
   .composer-bar__send { width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--color-accent-500); color: var(--color-text-inverse); cursor: pointer; flex-shrink: 0; }
+  .composer-attachment { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-0); box-shadow: var(--shadow-panel); font-size: var(--font-size-xs); }
+  .composer-attachment[data-status="failed"] { border: 1px solid var(--color-danger); }
+  .composer-attachment__info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .composer-attachment__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .composer-attachment__meta { color: var(--color-text-muted); }
+  .composer-attachment__progress { width: 100%; height: 4px; accent-color: var(--color-accent-500); }
+  .composer-attachment__retry { border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-1); color: var(--color-text-primary); font: inherit; font-size: 11px; padding: 2px 8px; cursor: pointer; }
+  .composer-attachment__remove { border: 0; background: transparent; color: var(--color-text-muted); display: grid; place-items: center; cursor: pointer; padding: 2px; }
 </style>
 
 <script type="module">
   export function server() {
-    return { paletteOpen: false, stripMode: 'none', stripText: '' }
+    return {
+      paletteOpen: false,
+      stripMode: 'none',
+      stripText: '',
+      attachmentState: 'none',
+      attachmentName: '',
+      attachmentMeta: '',
+      attachmentPercent: 0
+    }
   }
 
   export const getters = {
     hidePalette: ({ state }) => !state.paletteOpen,
     hideContextStrip: ({ state }) => state.stripMode === 'none',
     contextMode: ({ state }) => state.stripMode,
-    contextLabel: ({ state }) => state.stripText
+    contextLabel: ({ state }) => state.stripText,
+    hideAttachment: ({ state }) => state.attachmentState === 'none',
+    attachmentStatus: ({ state }) => state.attachmentState,
+    attachmentIcon: ({ state }) => state.attachmentState === 'failed' ? 'danger-triangle' : 'paperclip',
+    attachmentProgress: ({ state }) => String(state.attachmentPercent),
+    hideAttachmentProgress: ({ state }) => state.attachmentState !== 'processing',
+    hideAttachmentRetry: ({ state }) => state.attachmentState !== 'failed'
   }
 
   export function client({ state, refs, chat, command, router, extensions, storeActions, signal }) {
@@ -54,12 +86,14 @@
     const paletteEl = refs('paletteEl')
     const attachInput = refs('attachInput')
     const cancelContextBtn = refs('cancelContextBtn')
+    const composerEl = refs('composerEl')
 
     const activeRoomId = () => router.getRoute().id || 'default'
 
     let activeReply = null
     let activeEdit = null
-    let uploadAbort = null
+    let attachmentToken = 0
+    let pendingAttachment = null
     let paletteAbort = new AbortController()
     signal.addEventListener('abort', () => paletteAbort.abort(), { once: true })
 
@@ -73,8 +107,6 @@
     }
 
     cancelContextBtn.addEventListener('click', () => {
-      uploadAbort?.abort()
-      uploadAbort = null
       clearContext()
       inputEl.value = ''
     }, { signal })
@@ -185,36 +217,92 @@
       done: 'Preparing'
     }
 
-    attachInput.addEventListener('change', async () => {
-      const file = attachInput.files?.[0]
-      if (!file) return
-      const roomId = activeRoomId()
+    const clearAttachment = () => {
+      attachmentToken += 1
+      pendingAttachment?.controller?.abort()
+      pendingAttachment = null
+      state.attachmentState = 'none'
+      state.attachmentName = ''
+      state.attachmentMeta = ''
+      state.attachmentPercent = 0
+    }
+
+    /**
+     * Starts transcode + upload in the background so the send is instant once
+     * the user finishes the caption (V2-84).
+     */
+    const startAttachment = (file, preset = 'balanced') => {
+      attachmentToken += 1
+      const token = attachmentToken
+      pendingAttachment?.controller?.abort()
       const controller = new AbortController()
-      uploadAbort = controller
-      state.stripMode = 'upload'
-      state.stripText = `Preparing ${file.name}…`
-      try {
-        const meta = await chat.uploadAttachment(roomId, file, {
-          signal: controller.signal,
-          onProgress: ({ percent, stage }) => {
-            if (state.stripMode !== 'upload') return
-            const label = STAGE_LABELS[stage] ?? 'Processing'
-            state.stripText = `${label} ${file.name} · ${percent}%`
-          }
-        })
-        attachInput.value = ''
-        const sent = await chat.send(roomId, `Shared ${meta.name}`, { attachment: meta })
-        await extensions.emit('core.chat', 'chat:message-sent', { roomId, messageId: sent.id })
-      } catch (err) {
-        if (err?.name !== 'AbortError') throw err
-      } finally {
-        if (uploadAbort === controller) uploadAbort = null
-        if (state.stripMode === 'upload') {
-          state.stripMode = 'none'
-          state.stripText = ''
+      const entry = { file, preset, controller, meta: null, promise: null }
+      pendingAttachment = entry
+
+      state.attachmentState = 'processing'
+      state.attachmentName = file.name
+      state.attachmentMeta = 'Preparing…'
+      state.attachmentPercent = 0
+
+      entry.promise = chat.uploadAttachment(activeRoomId(), file, {
+        preset,
+        signal: controller.signal,
+        onProgress: ({ percent, stage }) => {
+          if (token !== attachmentToken) return
+          state.attachmentPercent = percent
+          state.attachmentMeta = `${STAGE_LABELS[stage] ?? 'Processing'} · ${percent}%`
         }
+      }).then(async (meta) => {
+        if (token !== attachmentToken) return null
+        const { formatBytes } = await import('../../../lib/media/attachment-display.js')
+        entry.meta = meta
+        state.attachmentState = 'ready'
+        state.attachmentPercent = 100
+        state.attachmentMeta = `${formatBytes(meta.size)} · Ready to send`
+        return meta
+      }).catch((err) => {
+        if (token !== attachmentToken || err?.name === 'AbortError') return null
+        state.attachmentState = 'failed'
+        state.attachmentMeta = err?.message || 'Upload failed'
+        return null
+      })
+    }
+
+    attachInput.addEventListener('change', () => {
+      const file = attachInput.files?.[0]
+      attachInput.value = ''
+      if (file) startAttachment(file)
+    }, { signal })
+
+    refs('removeAttachmentBtn').addEventListener('click', clearAttachment, { signal })
+
+    refs('retryAttachmentBtn').addEventListener('click', () => {
+      if (pendingAttachment?.file) startAttachment(pendingAttachment.file, pendingAttachment.preset)
+    }, { signal })
+
+    composerEl.addEventListener('dragover', (event) => event.preventDefault(), { signal })
+    composerEl.addEventListener('drop', (event) => {
+      event.preventDefault()
+      const file = event.dataTransfer?.files?.[0]
+      if (file) startAttachment(file)
+    }, { signal })
+    composerEl.addEventListener('paste', (event) => {
+      const item = [...(event.clipboardData?.items ?? [])].find((entry) => entry.kind === 'file')
+      const file = item?.getAsFile?.()
+      if (file) {
+        event.preventDefault()
+        startAttachment(file)
       }
     }, { signal })
+
+    let lastRoomId = activeRoomId()
+    router.subscribe((route) => {
+      const roomId = route?.id || 'default'
+      if (roomId !== lastRoomId) {
+        lastRoomId = roomId
+        clearAttachment()
+      }
+    }, signal)
 
     storeActions.subscribe('composerInsert', (payload) => {
       if (!payload || typeof payload.text !== 'string') return
@@ -226,11 +314,29 @@
     formEl.addEventListener('submit', async (e) => {
       e.preventDefault()
       const text = inputEl.value.trim()
+      const roomId = activeRoomId()
+
+      const attachment = pendingAttachment
+      if (attachment) {
+        if (state.attachmentState === 'failed') return
+        if (!attachment.meta) {
+          state.attachmentMeta = 'Waiting for upload…'
+          await attachment.promise
+        }
+        if (!attachment.meta) return
+        const caption = text || `Shared ${attachment.meta.name}`
+        inputEl.value = ''
+        state.paletteOpen = false
+        clearAttachment()
+        const sent = await chat.send(roomId, caption, { attachment: attachment.meta })
+        await extensions.emit('core.chat', 'chat:message-sent', { roomId, messageId: sent.id })
+        return
+      }
+
       if (!text) return
       inputEl.value = ''
       state.paletteOpen = false
 
-      const roomId = activeRoomId()
       if (activeEdit) {
         const targetId = activeEdit.id
         clearContext()

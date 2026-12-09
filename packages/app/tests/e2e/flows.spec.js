@@ -168,6 +168,9 @@ test('C2SP encrypted attachment upload and 206 ranged download work end to end',
   const uploadBody = await uploadRes.json()
   expect(uploadBody.plaintext_size).toBe(65536)
 
+  // Attachments are previewed, not auto-sent: send the queued file explicitly.
+  await page.locator('chat-composer-bar button[type="submit"]').click()
+
   // Verify the encrypted attachment card is visible in the thread view
   const attachmentCard = page.locator('chat-thread-view [data-attachment-id]').last()
   await expect(attachmentCard).toBeVisible()
@@ -220,6 +223,10 @@ test('the composer runs images through the media pipeline before upload', async 
   })
   const uploadRes = await uploadPromise
   expect(uploadRes.status()).toBe(201)
+
+  // The preview holds the file until the user sends it.
+  await expect(page.locator('chat-composer-bar [data-testid="composer-attachment"]')).toBeVisible()
+  await page.locator('chat-composer-bar button[type="submit"]').click()
 
   const attachmentCard = page.locator('chat-thread-view [data-attachment-id]').last()
   await expect(attachmentCard).toBeVisible()
