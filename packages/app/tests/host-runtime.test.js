@@ -37,8 +37,8 @@ test('router plugin supports structured ?rail=&list=&detail=&overlay=&id= naviga
   assert.equal(seen.length, 3)
 })
 
-test('preferences plugin supports subscribe and forExtension scoping', () => {
-  const prefs = preferencesPlugin.client.context({})({})
+test('preferences plugin supports subscribe and forExtension scoping', async () => {
+  const prefs = (await preferencesPlugin.client.context({}))({})
   const updates = []
   const ac = new AbortController()
   const extPrefs = prefs.forExtension('vendor.rss')
@@ -118,7 +118,7 @@ test('resolveHostServices wires X25519 proxy fetch (fail-closed when disabled), 
       platform: platformPlugin.client.context({})({}),
       storage: (await storagePlugin.client.context({}))({}),
       secureStorage: (await secureStoragePlugin.client.context({}))({}),
-      preferences: preferencesPlugin.client.context({})({}),
+      preferences: (await preferencesPlugin.client.context({}))({}),
       i18n: i18nPlugin.client.context({})({}),
       router: routerPlugin.client.context({})({}),
       storeActions: storeActionsPlugin.client.context({})({}),

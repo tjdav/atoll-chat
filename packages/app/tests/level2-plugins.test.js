@@ -7,8 +7,8 @@ import outboxPlugin from '../src/plugins/outbox-plugin.js'
 import preferencesPlugin from '../src/plugins/preferences-plugin.js'
 import socketPlugin from '../src/plugins/socket-plugin.js'
 
-test('preferences reject underscore-prefixed keys', () => {
-  const api = preferencesPlugin.client.context({})({})
+test('preferences reject underscore-prefixed keys', async () => {
+  const api = (await preferencesPlugin.client.context({}))({})
   assert.throws(() => api.set('_system:thing', 1), /cannot start with _/)
   api.set('app:theme', 'auto')
   assert.equal(api.get('app:theme'), 'auto')

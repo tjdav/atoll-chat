@@ -53,7 +53,7 @@ export async function registerUser(page, username, password, inviteCode = null) 
       await inviteInput.first().fill(inviteCode)
     }
   }
-  await page.locator('input[name="username"]').fill(await lookupToken(username))
+  await page.locator('input[name="username"]').fill(username)
   await page.locator('input[name="password"]').fill(password)
   await page.locator('button[type="submit"]').click()
   await assertUrl(page, '/recovery-codes')
@@ -83,7 +83,7 @@ export async function loginUser(page, username, password) {
   })
   await page.goto('/')
   await waitForHydrated(page)
-  await page.locator('input[name="username"]').fill(await lookupToken(username))
+  await page.locator('input[name="username"]').fill(username)
   await page.locator('input[name="password"]').fill(password)
   await page.locator('button[type="submit"]').click()
   await waitForAppShell(page)
@@ -101,7 +101,7 @@ export async function ensureOwnerSession(page) {
     return
   }
 
-  await page.locator('input[name="username"]').fill(await lookupToken(OWNER_USER.username))
+  await page.locator('input[name="username"]').fill(OWNER_USER.username)
   await page.locator('input[name="password"]').fill(OWNER_USER.password)
   await page.locator('button[type="submit"]').click()
 

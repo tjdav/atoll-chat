@@ -199,6 +199,8 @@
       input.addEventListener('change', () => {
         settings.set(key, input.checked)
       }, { signal })
+      // Persisted values may load after this view mounts.
+      settings.subscribe(key, (value) => { input.checked = Boolean(value) }, signal)
     }
     bindToggle(compactModeInput, 'compactMode')
     bindToggle(readReceiptsInput, 'readReceipts')

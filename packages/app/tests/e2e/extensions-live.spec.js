@@ -418,3 +418,18 @@ test('a member added by username joins the MLS group and exchanges messages', as
     await bobContext.close()
   }
 })
+
+test('settings persist across a reload', async ({ page }) => {
+  await ensureOwnerSession(page)
+  await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=chats')
+
+  const toggle = page.locator('[data-setting-key="enterToSend"]')
+  await expect(toggle).toBeVisible()
+  const before = await toggle.isChecked()
+  await toggle.click()
+  await expect(toggle).toBeChecked({ checked: !before })
+  await page.waitForTimeout(500)
+
+  await page.reload()
+  await expect(page.locator('[data-setting-key="enterToSend"]')).toBeChecked({ checked: !before })
+})
