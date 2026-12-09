@@ -40,6 +40,9 @@ export const deriveSessionMetadataKey = (rmk) => expand(rmk, encoder.encode('ses
 export const deriveSessionSignalKey = (rmk, sessionId) =>
   expand(rmk, concat(encoder.encode('session-signal-v1'), encoder.encode(String(sessionId ?? ''))))
 
+/** `p2p_signal_key = HKDF(RMK, "p2p-signal-v1", 32)` */
+export const deriveP2pSignalKey = (rmk) => expand(rmk, encoder.encode('p2p-signal-v1'))
+
 const importKey = (raw, usages) => crypto.subtle.importKey('raw', raw, 'AES-GCM', false, usages)
 
 /**
