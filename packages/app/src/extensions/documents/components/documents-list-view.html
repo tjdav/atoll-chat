@@ -33,6 +33,7 @@
     const searchBar = refs('searchBar')
 
     const getDb = async () => storage.openCuration(auth.session()?.user_id ?? '__anon__')
+    const activeRoomId = () => router.getRoute().params?.roomId ?? null
 
     const patchRow = (btn, item) => {
       const row = btn.firstElementChild
@@ -76,7 +77,7 @@
 
     const sync = async () => {
       const seq = ++renderSeq
-      const { documents } = await indexRoomAttachments(await getDb())
+      const { documents } = await indexRoomAttachments(await getDb(), activeRoomId())
       if (seq !== renderSeq || signal.aborted) return
 
       state.hasQuery = query.length > 0

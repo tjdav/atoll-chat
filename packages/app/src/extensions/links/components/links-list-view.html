@@ -31,6 +31,7 @@
     const linksPrefs = preferences.forExtension('core.links')
 
     const getDb = async () => storage.openCuration(auth.session()?.user_id ?? '__anon__')
+    const activeRoomId = () => router.getRoute().params?.roomId ?? null
 
     const patchRow = (btn, item) => {
       const row = btn.firstElementChild
@@ -75,7 +76,7 @@
     const sync = async () => {
       const seq = ++renderSeq
       const prefVal = await linksPrefs.get('showPreviews')
-      const links = await indexRoomLinks(await getDb())
+      const links = await indexRoomLinks(await getDb(), activeRoomId())
       if (seq !== renderSeq || signal.aborted) return
 
       state.previewsEnabled = prefVal !== false
