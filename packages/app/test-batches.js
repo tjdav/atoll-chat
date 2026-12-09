@@ -73,6 +73,7 @@ export const TEST_BATCHES = Object.freeze({
     'tests/settings-profile-instance.test.js'
   ]),
   platform: Object.freeze([
+    'tests/deep-link.test.js',
     'tests/level1-plugins.test.js',
     'tests/native-capabilities.test.js',
     'tests/native-config.test.js',
