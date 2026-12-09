@@ -322,6 +322,7 @@ export default definePlugin({
               callerName: opts.callerName || opts.roomName || roomId,
               direction: opts.direction || 'outgoing',
               clientId,
+              userId: myUserId,
               mode,
               muted: initialMuted,
               videoEnabled: initialVideo,
