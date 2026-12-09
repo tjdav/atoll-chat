@@ -73,6 +73,35 @@ export default definePlugin({
       }
 
       return (instanceContext) => {
+        const myUserId = instanceContext?.auth?.session?.()?.user_id ?? 'local'
+        let ringtone = null
+
+        const stopRingtone = () => {
+          if (!ringtone) return
+          clearInterval(ringtone.timer)
+          try { void ringtone.context.close?.() } catch {}
+          ringtone = null
+        }
+
+        const startRingtone = () => {
+          if (ringtone || typeof globalThis.AudioContext !== 'function') return
+          try {
+            const context = new globalThis.AudioContext()
+            const gain = context.createGain()
+            gain.gain.value = 0.05
+            gain.connect(context.destination)
+            const beep = () => {
+              const oscillator = context.createOscillator()
+              oscillator.frequency.value = 440
+              oscillator.connect(gain)
+              oscillator.start()
+              oscillator.stop(context.currentTime + 0.4)
+            }
+            beep()
+            ringtone = { context, timer: setInterval(beep, 1500) }
+          } catch {}
+        }
+
         const api = {
           active: () => active,
           incoming: () => incomingCall,
@@ -103,6 +132,10 @@ export default definePlugin({
               mode: payload.mode === 'video' ? 'video' : 'voice',
               receivedAt: Date.now()
             }
+            startRingtone()
+            if (instanceContext?.router?.getRoute?.().overlay !== 'call-incoming') {
+              instanceContext?.router?.present?.({ route: 'call-incoming', id: incomingCall.roomId })
+            }
             notify()
             return incomingCall
           },
@@ -110,6 +143,7 @@ export default definePlugin({
             if (!incomingCall) return null
             const pending = incomingCall
             incomingCall = null
+            stopRingtone()
             return api.start(pending.roomId, pending.mode, {
               callId: pending.callId,
               roomName: pending.roomName,
@@ -121,6 +155,7 @@ export default definePlugin({
             if (!incomingCall) return null
             const declined = incomingCall
             incomingCall = null
+            stopRingtone()
             callHistory.unshift({
               callId: declined.callId,
               roomId: declined.roomId,
@@ -338,6 +373,7 @@ export default definePlugin({
           async end() {
             if (!active) return
             const ended = active
+            stopRingtone()
             signalUnsub?.()
             signalUnsub = null
             peerManager?.closeAll()
@@ -362,6 +398,25 @@ export default definePlugin({
             notify()
           }
         }
+
+        // Incoming calls arrive as room events; without this they never reach
+        // the incoming-call modal.
+        if (typeof instanceContext.socket?.on === 'function') {
+          instanceContext.socket.on('call.started', (event) => {
+            if (!event?.call_id || !event?.room_id) return
+            if (active && (active.callId === event.call_id || active.call_id === event.call_id)) return
+            if (event.initiator_id && event.initiator_id === myUserId) return
+            if (incomingCall?.callId === event.call_id) return
+            api.receiveIncoming({
+              callId: event.call_id,
+              roomId: event.room_id,
+              roomName: event.room_name ?? event.room_id,
+              callerName: event.initiator_name ?? event.initiator_id ?? 'Caller',
+              mode: event.mode ?? 'voice'
+            })
+          })
+        }
+
         return api
       }
     }
