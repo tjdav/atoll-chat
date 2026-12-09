@@ -3,6 +3,8 @@
 :root {
   --color-accent-500: #2FB6AA;
   --color-accent-700: #297370;
+  /* Background for primary controls that carry white text (AA contrast). */
+  --color-accent-contrast: #297370;
   --color-accent-warm: #EC7562;
   --color-accent-tint: #E6F7F6;
 
@@ -79,6 +81,7 @@
 [data-theme="dark"] {
   --color-accent-500: #4DD0C4;
   --color-accent-700: #297370;
+  --color-accent-contrast: #4DD0C4;
   --color-accent-tint: rgba(77, 208, 196, 0.15);
 
   --color-gutter: #111111;

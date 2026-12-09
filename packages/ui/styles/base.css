@@ -85,7 +85,7 @@ a { color: var(--color-accent-700); }
   font-weight: 600;
 }
 
-.c-btn--primary { background: var(--color-accent-500); color: var(--color-text-inverse); }
+.c-btn--primary { background: var(--color-accent-contrast); color: var(--color-text-inverse); }
 .c-btn--secondary { background: transparent; border-color: var(--color-border); color: var(--color-text-primary); }
 .c-btn--danger { background: var(--color-danger); color: var(--color-text-inverse); }
 .c-btn--sm { min-height: 32px; padding: 0 var(--space-3); font-size: var(--font-size-xs); }

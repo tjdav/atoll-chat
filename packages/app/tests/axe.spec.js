@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test'
 const audit = async (page, name) => {
   const results = await new AxeBuilder({ page }).analyze()
   const violations = results.violations.map(
-    (violation) => `${violation.id} (${violation.impact}): ${violation.nodes.length} node(s) — ${violation.nodes[0]?.target?.join(' ')}`
+    (violation) => `${violation.id} (${violation.impact}): ${violation.nodes.length} node(s) - ${violation.nodes.map((node) => node.target.join(' ')).join(' | ')}`
   )
   expect(violations, `${name}:\n${violations.join('\n')}`).toEqual([])
 }
@@ -25,8 +25,7 @@ test('auth pages have no axe violations', async ({ page }) => {
   await audit(page, 'recover')
 })
 
-test('chat thread and settings have no axe violations', async ({ page }) => {
-  await page.goto('/app/')
+test('chat thread and settings have no axe violations', async ({ page }) => {  await page.goto('/app/')
   await page.locator('rail-host .rail-host').waitFor()
   await page.locator('[data-action="create-room"]').click()
   await page.locator('chat-room-create input').fill('Axe Room')
@@ -42,4 +41,22 @@ test('chat thread and settings have no axe violations', async ({ page }) => {
   await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
   await expect(page.locator('settings-detail-view')).toBeVisible()
   await audit(page, 'settings')
+})
+
+test('curation and calls surfaces have no axe violations', async ({ page }) => {
+  await page.goto('/app/?rail=core.media&list=media&detail=media-viewer')
+  await expect(page.locator('media-grid-view')).toBeVisible()
+  await audit(page, 'media')
+
+  await page.goto('/app/?rail=core.documents&list=documents&detail=document')
+  await expect(page.locator('documents-list-view')).toBeVisible()
+  await audit(page, 'documents')
+
+  await page.goto('/app/?rail=core.links&list=links&detail=link')
+  await expect(page.locator('links-list-view')).toBeVisible()
+  await audit(page, 'links')
+
+  await page.goto('/app/?rail=core.calls&list=calls&detail=call')
+  await expect(page.locator('calls-history-view')).toBeVisible()
+  await audit(page, 'calls')
 })
