@@ -137,7 +137,8 @@ export function receiveTransfer(channel, options = {}) {
     onComplete,
     windowSize = 10,
     initialChunks = [],
-    onResume
+    onResume,
+    onFrame
   } = options
 
   const chunks = new Map(initialChunks.map((chunk) => [chunk.index, chunk]))
@@ -157,6 +158,8 @@ export function receiveTransfer(channel, options = {}) {
     channel.onmessage = (event) => {
       const frame = parseFrame(event)
       if (!frame) return
+      // Control frames (e.g. the file header) can be consumed by the caller.
+      if (onFrame?.(frame)) return
       if (frame.type === 'chunk') {
         chunks.set(frame.index, { index: frame.index, nonce: frame.nonce, data: frame.data })
         const total = frame.total ?? null

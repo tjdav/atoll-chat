@@ -5,6 +5,7 @@ import { x25519 } from '@noble/curves/ed25519.js'
 
 import { decryptChunks, encryptForRecipient } from '../src/lib/p2p/encryption.js'
 import { establishDataChannel } from '../src/lib/p2p/connection.js'
+import { receiveFile, sendFile } from '../src/lib/p2p/session.js'
 import {
   cancelTransfer,
   receiveTransfer,
@@ -251,4 +252,109 @@ test('establishDataChannel aborts and closes the peer connection', async () => {
   }), { name: 'AbortError' })
 
   assert.equal(FakePeerConnection.instances.at(-1).closed, true)
+})
+
+test('sendFile encrypts for the recipient key from the answer', async () => {
+  const recipient = keyPair()
+  const bytes = crypto.getRandomValues(new Uint8Array(30_000))
+  const channel = {
+    sent: [],
+    closed: false,
+    onmessage: null,
+    send(data) {
+      this.sent.push(data)
+      const frame = JSON.parse(data)
+      if (frame.type === 'chunk') {
+        queueMicrotask(() => this.onmessage?.({ data: JSON.stringify({ type: 'ack', index: frame.index }) }))
+      }
+    },
+    close() { this.closed = true }
+  }
+  const pc = { closed: false, close() { this.closed = true } }
+  const relayed = []
+  const signals = [
+    { transfer_id: 't1', type: 'answer', sdp: 'answer', public_key: Buffer.from(recipient.publicKey).toString('base64url') }
+  ]
+
+  const result = await sendFile({
+    file: new File([bytes], 'report.bin', { type: 'application/octet-stream' }),
+    transferId: 't1',
+    signalBus: { send: (message) => relayed.push(message), next: async () => signals.shift() },
+    establishChannel: async ({ waitForSignal, sendSignal }) => {
+      sendSignal({ type: 'offer', sdp: 'offer' })
+      await waitForSignal({})
+      return { pc, channel }
+    }
+  })
+
+  assert.equal(result.transferId, 't1')
+  assert.equal(relayed[0].type, 'offer')
+  const header = JSON.parse(channel.sent[0])
+  assert.equal(header.type, 'header')
+  assert.equal(header.name, 'report.bin')
+  assert.equal(header.size, bytes.length)
+
+  const chunks = channel.sent.slice(1)
+    .map((frame) => JSON.parse(frame))
+    .filter((frame) => frame.type === 'chunk')
+  assert.equal(chunks.length, header.total)
+  assert.deepEqual(await decryptChunks({
+    ephemeralPublicKey: header.ephemeral_public_key,
+    total: header.total,
+    size: header.size,
+    chunkSize: header.chunk_size,
+    chunks
+  }, recipient.privateKey), bytes)
+  assert.equal(channel.closed, true)
+  assert.equal(pc.closed, true)
+})
+
+test('receiveFile reassembles and decrypts a transfer', async () => {
+  const bytes = crypto.getRandomValues(new Uint8Array(20_000))
+  const channel = { onmessage: null, onclose: null, send() {}, close() {} }
+  const pc = { close() {} }
+  let answerResolve
+  const answerSent = new Promise((resolve) => { answerResolve = resolve })
+  const signalBus = {
+    send(message) {
+      if (message.type === 'answer') answerResolve(message)
+    },
+    next: async () => ({ transfer_id: 't1', type: 'offer', sdp: 'offer' })
+  }
+
+  const receiving = receiveFile({
+    signalBus,
+    establishChannel: async ({ sendSignal }) => {
+      sendSignal({ type: 'answer', sdp: 'answer' })
+      return { pc, channel }
+    }
+  })
+
+  const answer = await answerSent
+  await Promise.resolve()
+  const recipientPublicKey = new Uint8Array(Buffer.from(answer.public_key, 'base64url'))
+  const envelope = await encryptForRecipient(bytes, recipientPublicKey)
+  channel.onmessage({
+    data: JSON.stringify({
+      type: 'header',
+      transfer_id: 't1',
+      name: 'photo.bin',
+      mime_type: 'application/octet-stream',
+      size: bytes.length,
+      ephemeral_public_key: envelope.ephemeralPublicKey,
+      total: envelope.total,
+      chunk_size: envelope.chunkSize
+    })
+  })
+  for (const chunk of envelope.chunks) {
+    channel.onmessage({
+      data: JSON.stringify({ type: 'chunk', index: chunk.index, total: envelope.total, nonce: chunk.nonce, data: chunk.data })
+    })
+  }
+  channel.onmessage({ data: JSON.stringify({ type: 'complete', total: envelope.total }) })
+
+  const result = await receiving
+  assert.equal(result.transferId, 't1')
+  assert.equal(result.name, 'photo.bin')
+  assert.deepEqual(result.bytes, bytes)
 })
