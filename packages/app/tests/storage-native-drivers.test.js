@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
+import { createStorageDriver } from '../src/lib/storage/factory.js'
 import { wrapCapacitorDatabase } from '../src/lib/storage/drivers/capacitor.js'
 import { wrapTauriDatabase } from '../src/lib/storage/drivers/tauri.js'
 
@@ -86,5 +87,32 @@ test('capacitor driver maps query/run/transaction', async () => {
     ['begin'],
     ['rollback'],
     ['close']
+  ])
+})
+
+test('storage driver factory selects the platform backend', async () => {
+  const made = []
+  const loaders = {
+    tauri: async () => (userId) => { made.push(['tauri', userId]); return { name: 'tauri' } },
+    capacitor: async () => (userId) => { made.push(['capacitor', userId]); return { name: 'capacitor' } },
+    web: async () => (options) => {
+      made.push(['web', options.openConfig.filename])
+      return { open: async () => { made.push(['web-open']) } }
+    }
+  }
+
+  assert.deepEqual(await createStorageDriver({ userId: 'u1', platform: 'tauri', loaders }), { name: 'tauri' })
+  assert.deepEqual(await createStorageDriver({ userId: 'u1', platform: 'ios', loaders }), { name: 'capacitor' })
+  await createStorageDriver({ userId: 'u1', platform: 'web', loaders })
+  // Web is the default when no native platform is present (Node).
+  await createStorageDriver({ userId: 'u2', loaders })
+
+  assert.deepEqual(made, [
+    ['tauri', 'u1'],
+    ['capacitor', 'u1'],
+    ['web', '/atoll_u1.db'],
+    ['web-open'],
+    ['web', '/atoll_u2.db'],
+    ['web-open']
   ])
 })
