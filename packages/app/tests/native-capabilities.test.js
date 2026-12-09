@@ -181,3 +181,48 @@ test('deepLink listens to Tauri atoll:deep-link events and calls UnlistenFn on c
     assert.equal(unlistened, true)
   })
 })
+
+test('biometrics falls back to a WebAuthn platform credential', async () => {
+  const stored = new Map()
+  const credential = { rawId: Uint8Array.from([1, 2, 3]).buffer }
+  const credentials = {
+    create: async () => credential,
+    get: async () => ({ id: 'assertion' })
+  }
+  const previousCredentials = Object.getOwnPropertyDescriptor(globalThis.navigator, 'credentials')
+  const previousPublicKeyCredential = globalThis.PublicKeyCredential
+  Object.defineProperty(globalThis.navigator, 'credentials', { configurable: true, value: credentials })
+  globalThis.PublicKeyCredential = { isUserVerifyingPlatformAuthenticatorAvailable: async () => true }
+  try {
+    const api = (await biometricsPlugin.client.context({}))({
+      auth: { session: () => ({ user_id: 'u1' }) },
+      secureStorage: {
+        get: async (key) => stored.get(key) ?? null,
+        set: async (key, value) => stored.set(key, value),
+        delete: async (key) => stored.delete(key)
+      }
+    })
+
+    assert.equal(await api.available(), true)
+    assert.equal(await api.enrol(), true)
+    assert.equal(api.enrolled(), true)
+    assert.equal(stored.get('biometrics_credential_id'), 'AQID')
+    assert.equal(await api.verify(), true)
+    assert.equal(api.failureCount(), 0)
+
+    credentials.get = async () => { throw new Error('cancelled') }
+    assert.equal(await api.verify(), false)
+    assert.equal(api.failureCount(), 1)
+    api.resetFailures()
+    assert.equal(api.failureCount(), 0)
+
+    await api.wipePIN()
+    assert.equal(api.enrolled(), false)
+    assert.equal(stored.has('biometrics_credential_id'), false)
+  } finally {
+    if (previousCredentials) Object.defineProperty(globalThis.navigator, 'credentials', previousCredentials)
+    else delete globalThis.navigator.credentials
+    if (previousPublicKeyCredential === undefined) delete globalThis.PublicKeyCredential
+    else globalThis.PublicKeyCredential = previousPublicKeyCredential
+  }
+})
