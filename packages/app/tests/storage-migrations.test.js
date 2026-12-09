@@ -63,20 +63,20 @@ test('generated migrations match the SQL files on disk', () => {
   }
 })
 
-test('all eleven migrations apply in order on a fresh database', async () => {
+test('all migrations apply in order on a fresh database', async () => {
   const { db, driver } = createNodeDriver()
   try {
     const appliedAt = []
     const result = await applyMigrations(driver, { now: () => 1700000000000 + appliedAt.length, onApply: (name) => appliedAt.push(name) })
-    assert.equal(SCHEMA_VERSION, 12)
+    assert.equal(SCHEMA_VERSION, MIGRATIONS.length)
     assert.deepEqual(result.applied, MIGRATIONS.map((m) => m.name))
     assert.deepEqual(appliedAt, result.applied)
-    assert.equal(result.version, 12)
+    assert.equal(result.version, MIGRATIONS.length)
 
     const rows = db.prepare('SELECT name, applied_at FROM _migrations ORDER BY id').all()
-    assert.equal(rows.length, 12)
+    assert.equal(rows.length, MIGRATIONS.length)
     assert.equal(rows[0].name, '0001_init.sql')
-    assert.equal(rows[11].name, '0012_ext_storage.sql')
+    assert.equal(rows.at(-1).name, '0013_attachment_thumbnails.sql')
     assert.equal(rows[0].applied_at, 1700000000000)
   } finally {
     await driver.close()
@@ -169,7 +169,7 @@ test('re-running migrations is a no-op', async () => {
     await applyMigrations(driver)
     const second = await applyMigrations(driver)
     assert.deepEqual(second.applied, [])
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM _migrations').get().n, 12)
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM _migrations').get().n, MIGRATIONS.length)
     assert.deepEqual(await appliedMigrations(driver), MIGRATIONS.map((m) => m.name))
   } finally {
     await driver.close()
@@ -180,9 +180,9 @@ test('a failing migration rolls back and is not recorded', async () => {
   const { db, driver } = createNodeDriver()
   try {
     await applyMigrations(driver)
-    const broken = { name: '0012_broken.sql', sql: 'CREATE TABLE ok_table (id TEXT); THIS IS NOT SQL;' }
+    const broken = { name: '9999_broken.sql', sql: 'CREATE TABLE ok_table (id TEXT); THIS IS NOT SQL;' }
     await assert.rejects(() => applyMigrations(driver, { migrations: [...MIGRATIONS, broken] }))
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM _migrations').get().n, 12)
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM _migrations').get().n, MIGRATIONS.length)
     assert.ok(!tableNames(db).includes('ok_table'))
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM _migrations WHERE name = ?').get(broken.name).n, 0)
   } finally {

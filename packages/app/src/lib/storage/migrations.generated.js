@@ -292,5 +292,14 @@ CREATE TABLE IF NOT EXISTS ext_storage (
 
 CREATE INDEX IF NOT EXISTS idx_ext_storage_extension ON ext_storage(extension_id);
 `
+  },
+  {
+    name: "0013_attachment_thumbnails.sql",
+    sql: `-- Thumbnail metadata for attachment previews (V2-83): the thumbnail is
+-- uploaded as its own encrypted blob, keyed independently from the file.
+ALTER TABLE attachments ADD COLUMN thumbnail_size INTEGER;
+ALTER TABLE attachments ADD COLUMN thumbnail_padded_size INTEGER;
+ALTER TABLE attachments ADD COLUMN thumbnail_key BLOB;
+`
   }
 ])
