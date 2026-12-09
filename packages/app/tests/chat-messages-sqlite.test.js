@@ -3,6 +3,7 @@ import { test } from 'node:test'
 
 import chatPlugin from '../src/plugins/chat-plugin.js'
 import syncPlugin from '../src/plugins/sync-plugin.js'
+import { encodeMessage } from '../src/lib/chat/message-envelope.js'
 
 const createTable = (key) => {
   const rows = new Map()
@@ -286,4 +287,42 @@ test('synced ciphertext history is decrypted once and cached in the row', async 
   const second = await chat.listMessages('r1')
   assert.equal(second[0].plaintext, 'secret text')
   assert.equal(decryptCalls, 1, 'no second decryption')
+})
+
+test('synced messages unwrap the attachment manifest into rows', async () => {
+  const { messages, attachments, instanceContext } = createChatContext()
+  const manifest = encodeMessage('photo', [{
+    id: 'att-1',
+    serverAttachmentId: 'att-1',
+    name: 'photo.webp',
+    mimeType: 'image/webp',
+    size: 512,
+    paddedSize: 65536,
+    inputKey: 'a2V5',
+    encrypted: true
+  }])
+  await messages.repo.upsert({
+    message_id: 'm1',
+    room_id: 'r1',
+    sender_id: 'u2',
+    content_type: 'application',
+    ciphertext: new TextEncoder().encode('ciphertext'),
+    plaintext: null,
+    created_at: 1
+  })
+  instanceContext.crypto = {
+    mls: () => ({ hasGroup: () => true, decryptMessage: async () => ({ plaintext: manifest }) })
+  }
+
+  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const [message] = await chat.listMessages('r1')
+
+  assert.equal(message.plaintext, 'photo')
+  assert.equal(message.attachments.length, 1)
+  assert.equal(message.attachments[0].name, 'photo.webp')
+  assert.equal(message.attachments[0].inputKey, 'a2V5')
+  const row = attachments.rows.get('att-1')
+  assert.equal(row.message_id, 'm1')
+  assert.equal(row.room_id, 'r1')
+  assert.equal(row.file_size, 512)
 })
