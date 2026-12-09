@@ -364,6 +364,34 @@ export default definePlugin({
         })
         instanceContext?.lifecycle?.onBackground?.(() => { readStateFlusher.flushAll() })
 
+        /** Fetches, decrypts and caches attachment bytes; never throws on a miss. */
+        const readAttachment = async (meta, opts = {}) => {
+          const token = getToken()
+          const cached = opts.forceRemote ? null : blobCache.get(meta?.id)
+          if (cached) return { bytes: cached, status: 200, contentRange: null }
+
+          if (meta?.serverAttachmentId && token && typeof globalThis.fetch === 'function') {
+            const endByte = Math.max(0, (meta.encryptedSize ?? 65536) - 1)
+            const res = await downloadRange(meta.serverAttachmentId, 0, endByte, token)
+            if (res.ok) {
+              const ciphertext = new Uint8Array(await res.arrayBuffer())
+              const bytes = meta.inputKey
+                ? await decryptAttachment(ciphertext, {
+                    inputKey: meta.inputKey,
+                    originalPlaintextSize: meta.originalPlaintextSize,
+                    purpose: meta.purpose ?? 'message',
+                    roomId: meta.roomId ?? ''
+                  })
+                : ciphertext
+              blobCache.put(meta.id, bytes, meta.mimeType)
+              return { bytes, status: res.status, contentRange: res.headers.get('content-range') }
+            }
+          }
+
+          const fallback = blobCache.get(meta?.id)
+          return { bytes: fallback, status: fallback ? 200 : 404, contentRange: null }
+        }
+
         return {
         async listRooms() {
           const sqlite = await getSqlite(instanceContext)
@@ -970,32 +998,23 @@ export default definePlugin({
         },
 
         async downloadAttachment(meta, opts = {}) {
-          const token = getToken()
-          const cached = opts.forceRemote ? null : blobCache.get(meta?.id)
-          if (cached) {
-            return { bytes: cached, status: 200, contentRange: null }
-          }
+          return readAttachment(meta, opts)
+        },
 
-          if (meta?.serverAttachmentId && token && typeof globalThis.fetch === 'function') {
-            const endByte = Math.max(0, (meta.encryptedSize ?? 65536) - 1)
-            const res = await downloadRange(meta.serverAttachmentId, 0, endByte, token)
-            if (res.ok) {
-              const ciphertext = new Uint8Array(await res.arrayBuffer())
-              const bytes = meta.inputKey
-                ? await decryptAttachment(ciphertext, {
-                    inputKey: meta.inputKey,
-                    originalPlaintextSize: meta.originalPlaintextSize,
-                    purpose: meta.purpose ?? 'message',
-                    roomId: meta.roomId ?? ''
-                  })
-                : ciphertext
-              blobCache.put(meta.id, bytes, meta.mimeType)
-              return { bytes, status: res.status, contentRange: res.headers.get('content-range') }
-            }
-          }
+        /** Synchronous object URL for an already cached attachment, or null. */
+        attachmentPreviewUrl: (meta) => (meta?.id ? blobCache.url(meta.id) : null),
 
-          const fallback = blobCache.get(meta.id)
-          return { bytes: fallback, status: fallback ? 200 : 404, contentRange: null }
+        /** Downloads and decrypts an attachment for inline rendering. */
+        async loadAttachmentPreview(meta) {
+          if (!meta?.id) return null
+          const cached = blobCache.get(meta.id)
+          if (cached) return blobCache.url(meta.id)
+          const { bytes } = await readAttachment(meta, {
+            forceRemote: Boolean(meta.serverAttachmentId)
+          })
+          if (!bytes) return null
+          blobCache.put(meta.id, bytes, meta.mimeType)
+          return blobCache.url(meta.id)
         },
 
         /** Advances locally at once; the server call is debounced per room. */

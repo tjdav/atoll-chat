@@ -12,6 +12,14 @@ import { generateThumbnail } from '../src/lib/media/thumbnail.js'
 import { extractPoster } from '../src/lib/media/poster.js'
 import { stripAudioTags, stripMetadata } from '../src/lib/media/strip-metadata.js'
 import { processAttachment, processAttachments } from '../src/lib/media/pipeline.js'
+import {
+  attachmentDisplay,
+  attachmentKind,
+  documentCategory,
+  formatBytes,
+  formatDuration,
+  sanitizeFilename
+} from '../src/lib/media/attachment-display.js'
 
 const fakeBitmap = (width, height) => ({
   width,
@@ -320,6 +328,34 @@ test('processing honours an aborted signal', async () => {
     processAttachment(new Blob(['x'], { type: 'text/plain' }), { signal: controller.signal }),
     { name: 'AbortError' }
   )
+})
+
+test('attachment display helpers classify documents', () => {
+  assert.equal(attachmentKind('image/png'), 'image')
+  assert.equal(attachmentKind('video/webm'), 'video')
+  assert.equal(attachmentKind('audio/ogg'), 'audio')
+  assert.equal(attachmentKind('application/pdf'), 'document')
+  assert.deepEqual(documentCategory('report.pdf', 'application/pdf'), { tone: 'document', icon: 'document-text' })
+  assert.deepEqual(documentCategory('data.csv', ''), { tone: 'sheet', icon: 'document-text' })
+  assert.deepEqual(documentCategory('deck.key', ''), { tone: 'presentation', icon: 'clapperboard-play' })
+  assert.deepEqual(documentCategory('main.rs', 'text/plain'), { tone: 'code', icon: 'document-text' })
+  assert.deepEqual(documentCategory('bundle.zip', ''), { tone: 'archive', icon: 'paperclip' })
+  assert.deepEqual(documentCategory('mockup.fig', ''), { tone: 'design', icon: 'palette' })
+  assert.deepEqual(documentCategory('song.mp3', ''), { tone: 'audio', icon: 'music-note' })
+  assert.deepEqual(documentCategory('mystery.bin', ''), { tone: 'generic', icon: 'paperclip' })
+  assert.deepEqual(attachmentDisplay('pixel.webp', 'image/webp'), { tone: 'image', icon: 'gallery' })
+})
+
+test('attachment display helpers format names, sizes and durations', () => {
+  assert.equal(sanitizeFilename('a/b\\c:d?.txt'), 'a-b-c-d-.txt')
+  assert.equal(sanitizeFilename(''), 'Attachment')
+  assert.equal(sanitizeFilename('x'.repeat(200)).length, 100)
+  assert.equal(formatBytes(0), '0 B')
+  assert.equal(formatBytes(999), '999 B')
+  assert.equal(formatBytes(65536), '64 KB')
+  assert.equal(formatBytes(1_500_000), '1.4 MB')
+  assert.equal(formatDuration(0), '0:00')
+  assert.equal(formatDuration(75), '1:15')
 })
 
 test('processAttachments preserves input order', async () => {
