@@ -29,7 +29,10 @@
   .chat-msg__meta { display: flex; align-items: center; gap: var(--space-2); font-size: 11px; margin-bottom: 4px; }
   .chat-msg__reply { padding: var(--space-1) var(--space-2); margin-bottom: var(--space-2); border-left: 2px solid currentColor; border-radius: var(--radius-sm); background: rgba(0, 0, 0, 0.08); font-size: var(--font-size-xs); }
   .chat-msg__body { white-space: pre-wrap; word-break: break-word; font-size: var(--font-size-base); }
-  .chat-msg__attachment { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: rgba(0, 0, 0, 0.1); font-size: var(--font-size-xs); }
+  .chat-msg__attachments { display: grid; gap: var(--space-1); margin-top: var(--space-2); position: relative; }
+  .chat-msg__attachments[data-count="2"], .chat-msg__attachments[data-count="3"], .chat-msg__attachments[data-count="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .chat-msg__attachments-more { position: absolute; right: var(--space-2); bottom: var(--space-2); padding: 1px 8px; border-radius: var(--radius-pill); background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 11px; font-weight: 700; }
+  .chat-msg__attachment { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: rgba(0, 0, 0, 0.1); font-size: var(--font-size-xs); }
   .chat-msg__attachment-preview { flex-basis: 100%; display: block; width: 100%; max-height: 240px; margin-bottom: var(--space-2); border-radius: var(--radius-control); object-fit: cover; background: rgba(0, 0, 0, 0.15); }
   .chat-msg__attachment-load { flex-basis: 100%; margin-bottom: var(--space-2); padding: var(--space-2); border: 1px dashed currentColor; border-radius: var(--radius-control); background: transparent; color: inherit; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; opacity: 0.9; }
   .chat-msg__attachment-icon[data-tone="document"] { color: var(--color-danger); }
@@ -166,8 +169,15 @@
           body.textContent = msg.plaintext ?? ''
           bubble.appendChild(body)
 
-          if (msg.attachment) {
-            const meta = msg.attachment
+          const attachmentList = msg.attachments?.length
+            ? msg.attachments
+            : (msg.attachment ? [msg.attachment] : [])
+          if (attachmentList.length > 0) {
+            const grid = document.createElement('div')
+            grid.className = 'chat-msg__attachments'
+            grid.dataset.count = String(attachmentList.length)
+            bubble.appendChild(grid)
+            for (const meta of attachmentList.slice(0, 4)) {
             const kind = attachmentKind(meta.mimeType)
             const display = attachmentDisplay(meta.name, meta.mimeType)
             const att = document.createElement('div')
@@ -246,7 +256,7 @@
             nameWrap.append(nameSpan, sizeSpan)
             info.appendChild(nameWrap)
 
-            if (msg.attachment.encrypted) {
+            if (meta.encrypted) {
               const badge = document.createElement('span')
               badge.className = 'chat-msg__attachment-badge'
               badge.textContent = 'E2EE'
@@ -257,21 +267,21 @@
             dlBtn.type = 'button'
             dlBtn.className = 'chat-msg__attachment-dl'
             dlBtn.dataset.action = 'download-attachment'
-            dlBtn.setAttribute('aria-label', `Download ${msg.attachment.name}`)
+            dlBtn.setAttribute('aria-label', `Download ${meta.name}`)
             dlBtn.textContent = 'Download'
             dlBtn.addEventListener('click', async () => {
               dlBtn.disabled = true
               dlBtn.textContent = 'Downloading…'
               try {
-                const { bytes } = await chat.downloadAttachment(msg.attachment, {
-                  forceRemote: Boolean(msg.attachment.serverAttachmentId)
+                const { bytes } = await chat.downloadAttachment(meta, {
+                  forceRemote: Boolean(meta.serverAttachmentId)
                 })
                 if (bytes) {
-                  const blob = new Blob([bytes], { type: msg.attachment.mimeType || 'application/octet-stream' })
+                  const blob = new Blob([bytes], { type: meta.mimeType || 'application/octet-stream' })
                   const url = URL.createObjectURL(blob)
                   const a = document.createElement('a')
                   a.href = url
-                  a.download = msg.attachment.name || msg.attachment.id
+                  a.download = meta.name || meta.id
                   a.click()
                   setTimeout(() => URL.revokeObjectURL(url), 1000)
                   dlBtn.textContent = 'Downloaded'
@@ -284,7 +294,14 @@
             }, { signal: renderAbort.signal })
 
             att.append(info, dlBtn)
-            bubble.appendChild(att)
+            grid.appendChild(att)
+            }
+            if (attachmentList.length > 4) {
+              const more = document.createElement('span')
+              more.className = 'chat-msg__attachments-more'
+              more.textContent = `+${attachmentList.length - 4}`
+              grid.appendChild(more)
+            }
           }
 
           const footer = document.createElement('div')

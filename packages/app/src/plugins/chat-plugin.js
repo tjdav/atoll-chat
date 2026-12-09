@@ -261,7 +261,10 @@ export default definePlugin({
       }
 
       const toMessage = (row, allRows, attachmentRows, reactionRows, me, excluded = new Set()) => {
-        const attachment = attachmentRows.find((item) => item.message_id === row.message_id)
+        const attachments = attachmentRows
+          .filter((item) => item.message_id === row.message_id)
+          .map(toAttachmentMeta)
+        const attachment = attachments[0] ?? null
         const original = row.reply_to ? allRows.find((item) => item.message_id === row.reply_to) : null
         return {
           id: row.message_id,
@@ -276,7 +279,8 @@ export default definePlugin({
                 plaintext: original?.plaintext ?? ''
               }
             : null,
-          attachment: attachment ? toAttachmentMeta(attachment) : null,
+          attachment,
+          attachments,
           edited: row.edited_at != null,
           editedAt: row.edited_at ?? null,
           reactions: aggregateReactions(
@@ -563,6 +567,7 @@ export default definePlugin({
         },
 
         async send(roomId, plaintext, opts = {}) {
+          const attachments = opts.attachments ?? (opts.attachment ? [opts.attachment] : [])
           const msg = {
             id: opts.id ?? `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
             roomId,
@@ -570,7 +575,8 @@ export default definePlugin({
             sendState: 'sending',
             sender: opts.sender ?? 'You',
             replyTo: opts.replyTo ?? null,
-            attachment: opts.attachment ?? null,
+            attachment: attachments[0] ?? null,
+            attachments,
             edited: false,
             reactions: [],
             createdAt: Date.now()
@@ -578,16 +584,19 @@ export default definePlugin({
 
           await mirrorMessage(instanceContext, msg)
 
-          if (opts.attachment?.id) {
+          if (attachments.length > 0) {
             const sqlite = await getSqlite(instanceContext)
-            try {
-              // The attachment is linked to its message only once the message
-              // exists: attachments.message_id is NOT NULL with a foreign key.
-              await sqlite?.repos.attachments.upsert(toAttachmentRow({
-                ...opts.attachment,
-                messageId: msg.id
-              }))
-            } catch {}
+            for (const attachment of attachments) {
+              if (!attachment?.id) continue
+              try {
+                // Attachments are linked to their message only once the message
+                // exists: attachments.message_id is NOT NULL with a foreign key.
+                await sqlite?.repos.attachments.upsert(toAttachmentRow({
+                  ...attachment,
+                  messageId: msg.id
+                }))
+              } catch {}
+            }
           }
 
           for (const cb of messageListeners) cb(msg)

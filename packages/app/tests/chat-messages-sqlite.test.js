@@ -98,6 +98,23 @@ test('attachments are linked to their message when sent', async () => {
   assert.equal(message.attachment.name, 'report.txt')
 })
 
+test('multiple attachments are linked to one message', async () => {
+  const { attachments, instanceContext } = createChatContext()
+  const chat = (await chatPlugin.client.context({}))(instanceContext)
+
+  const first = await chat.uploadAttachment('r1', new File([new Uint8Array(100)], 'a.txt', { type: 'text/plain' }))
+  const second = await chat.uploadAttachment('r1', new File([new Uint8Array(200)], 'b.txt', { type: 'text/plain' }))
+  const sent = await chat.send('r1', 'two files', { dispatch: false, attachments: [first, second] })
+
+  assert.equal(attachments.rows.size, 2)
+  assert.equal(attachments.rows.get(first.id).message_id, sent.id)
+  assert.equal(attachments.rows.get(second.id).message_id, sent.id)
+
+  const message = (await chat.listMessages('r1')).find((item) => item.id === sent.id)
+  assert.deepEqual(message.attachments.map((item) => item.name), ['a.txt', 'b.txt'])
+  assert.equal(message.attachment.name, 'a.txt')
+})
+
 test('reactions are mirrored as rows and removed when toggled off', async () => {
   const { reactions, instanceContext } = createChatContext()
   const chat = (await chatPlugin.client.context({}))(instanceContext)
