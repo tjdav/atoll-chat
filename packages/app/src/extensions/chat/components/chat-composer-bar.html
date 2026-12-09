@@ -87,7 +87,7 @@
     hideAttachmentQuality: ({ state }) => state.attachmentState === 'none'
   }
 
-  export function client({ state, refs, chat, command, router, extensions, storeActions, signal }) {
+  export function client({ state, refs, chat, command, router, extensions, storeActions, i18n, signal }) {
     const formEl = refs('formEl')
     const inputEl = refs('inputEl')
     const paletteEl = refs('paletteEl')
@@ -215,14 +215,10 @@
       renderPalette(inputEl.value)
     }, { signal })
 
-    const STAGE_LABELS = {
-      probing: 'Inspecting',
-      transcoding: 'Transcoding',
-      stripping: 'Removing metadata',
-      thumbnailing: 'Generating preview',
-      encrypting: 'Encrypting',
-      uploading: 'Uploading',
-      done: 'Preparing'
+    const stageLabel = (stage) => {
+      const key = `composer.stage.${stage}`
+      const label = i18n.t(key)
+      return label === key ? i18n.t('composer.stage.processing') : label
     }
 
     const clearAttachment = () => {
@@ -259,7 +255,7 @@
         onProgress: ({ percent, stage }) => {
           if (token !== attachmentToken) return
           state.attachmentPercent = percent
-          state.attachmentMeta = `${STAGE_LABELS[stage] ?? 'Processing'} · ${percent}%`
+          state.attachmentMeta = i18n.t('composer.progress', { label: stageLabel(stage), percent })
         }
       }).then(async (meta) => {
         if (token !== attachmentToken) return null
@@ -267,12 +263,12 @@
         entry.meta = meta
         state.attachmentState = 'ready'
         state.attachmentPercent = 100
-        state.attachmentMeta = `${formatBytes(meta.size)} · Ready to send`
+        state.attachmentMeta = i18n.t('composer.readyToSend', { size: formatBytes(meta.size) })
         return meta
       }).catch((err) => {
         if (token !== attachmentToken || err?.name === 'AbortError') return null
         state.attachmentState = 'failed'
-        state.attachmentMeta = err?.message || 'Upload failed'
+        state.attachmentMeta = err?.message || i18n.t('composer.uploadFailed')
         return null
       })
     }
@@ -333,7 +329,7 @@
       if (attachment) {
         if (state.attachmentState === 'failed') return
         if (!attachment.meta) {
-          state.attachmentMeta = 'Waiting for upload…'
+          state.attachmentMeta = i18n.t('composer.waitingForUpload')
           await attachment.promise
         }
         if (!attachment.meta) return
