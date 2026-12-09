@@ -18,6 +18,7 @@ export default definePlugin({
         downloadRange,
         bytesToBase64Url
       } = await import('../lib/c2sp.js')
+      const { decodeMessage, encodeMessage } = await import('../lib/chat/message-envelope.js')
       const { createReadStateFlusher } = await import('../lib/chat/read-state.js')
       const {
         generateRmk,
@@ -246,6 +247,20 @@ export default definePlugin({
         roomId: row.room_id,
         createdAt: row.downloaded_at ?? Date.now()
       })
+
+      /** Persists attachment manifests that arrived inside an MLS payload. */
+      const persistAttachmentManifest = async (sqlite, messageId, roomId, attachments) => {
+        for (const manifest of attachments ?? []) {
+          if (!manifest?.id) continue
+          try {
+            await sqlite.repos.attachments.upsert(toAttachmentRow({
+              ...manifest,
+              messageId,
+              roomId
+            }))
+          } catch {}
+        }
+      }
 
       const aggregateReactions = (rows, me, excluded = new Set()) => {
         const grouped = new Map()
@@ -526,17 +541,19 @@ export default definePlugin({
           const sqlite = await getSqlite(instanceContext)
           if (sqlite) {
             const me = instanceContext?.auth?.session?.()?.user_id ?? null
-            const [rows, attachmentRows, reactionRows] = await Promise.all([
+            const [rows, initialAttachmentRows, reactionRows] = await Promise.all([
               sqlite.repos.messages.all(),
               sqlite.repos.attachments.all(),
               sqlite.repos.reactions.all()
             ])
+            let attachmentRows = initialAttachmentRows
             const roomRows = rows
               .filter((row) => row.room_id === roomId)
               .sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0))
 
             // Decrypt history once and cache the plaintext back into the row.
             const roomKeyIds = new Set()
+            let manifestStored = false
             const mls = instanceContext?.crypto?.mls?.()
             if (mls?.hasGroup(roomId)) {
               for (const row of roomRows) {
@@ -547,7 +564,14 @@ export default definePlugin({
                     const isRoomKey = await handleRoomKey(instanceContext, roomId, decrypted.plaintext)
                     // Room-key messages are protocol payloads, not chat bubbles.
                     if (isRoomKey) roomKeyIds.add(row.message_id)
-                    row.plaintext = isRoomKey ? '' : decrypted.plaintext
+                    const decoded = isRoomKey
+                      ? { text: '', attachments: [] }
+                      : decodeMessage(decrypted.plaintext)
+                    if (decoded.attachments.length > 0) {
+                      await persistAttachmentManifest(sqlite, row.message_id, roomId, decoded.attachments)
+                      manifestStored = true
+                    }
+                    row.plaintext = decoded.text
                     await sqlite.driver.run(
                       'UPDATE messages SET plaintext = ? WHERE message_id = ?',
                       [row.plaintext, row.message_id]
@@ -557,6 +581,7 @@ export default definePlugin({
                 } catch {}
               }
             }
+            if (manifestStored) attachmentRows = await sqlite.repos.attachments.all()
 
             return roomRows
               .filter((row) => !excluded.has(row.sender_id))
@@ -628,7 +653,9 @@ export default definePlugin({
               if (!mls?.hasGroup(roomId)) {
                 throw new Error('MLS group unavailable for this room')
               }
-              const sealed = await mls.encryptMessage(roomId, plaintext)
+              // Attachment manifests travel inside the MLS plaintext.
+              const wirePlaintext = attachments.length > 0 ? encodeMessage(plaintext, attachments) : plaintext
+              const sealed = await mls.encryptMessage(roomId, wirePlaintext)
               const ciphertext = sealed.ciphertext
               const epoch = sealed.epoch
               const res = await post(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages`, {
@@ -646,7 +673,7 @@ export default definePlugin({
                 for (const cb of messageListeners) cb(msg)
               }
             } catch {
-              instanceContext?.outbox?.enqueue?.({ id: msg.id, roomId, plaintext })
+              instanceContext?.outbox?.enqueue?.({ id: msg.id, roomId, plaintext: attachments.length > 0 ? encodeMessage(plaintext, attachments) : plaintext })
             }
           }
 
@@ -779,10 +806,16 @@ export default definePlugin({
             if (!sqlite) return
             const existing = await sqlite.repos.messages.get(msgId)
             if (existing) return
-            const plaintext = payload.plaintext ?? await decodePayloadText(roomId, payload.ciphertext)
+            const rawPlaintext = payload.plaintext ?? await decodePayloadText(roomId, payload.ciphertext)
 
             // Room Metadata Key delivery: store it, never render it as a message.
-            if (await handleRoomKey(instanceContext, roomId, plaintext)) return
+            if (await handleRoomKey(instanceContext, roomId, rawPlaintext)) return
+
+            const decoded = decodeMessage(rawPlaintext)
+            if (decoded.attachments.length > 0) {
+              await persistAttachmentManifest(sqlite, msgId, roomId, decoded.attachments)
+            }
+            const plaintext = decoded.text
 
             const msg = {
               id: msgId,
@@ -807,8 +840,12 @@ export default definePlugin({
             if (!sqlite) return
             const existing = await sqlite.repos.messages.get(msgId)
             if (!existing) return
-            const plaintext = payload.plaintext ?? await decodePayloadText(roomId, payload.ciphertext)
-            const updated = { ...toMessage(existing, [existing], [], [], null), plaintext, edited: true, editedAt: Date.now() }
+            const rawPlaintext = payload.plaintext ?? await decodePayloadText(roomId, payload.ciphertext)
+            const decoded = decodeMessage(rawPlaintext)
+            if (decoded.attachments.length > 0) {
+              await persistAttachmentManifest(sqlite, msgId, roomId, decoded.attachments)
+            }
+            const updated = { ...toMessage(existing, [existing], [], [], null), plaintext: decoded.text, edited: true, editedAt: Date.now() }
             await mirrorMessage(instanceContext, updated)
             for (const cb of messageListeners) cb(updated)
           }, signal))
