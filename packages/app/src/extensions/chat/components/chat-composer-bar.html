@@ -22,8 +22,9 @@
     </div>
     <div class="composer-palette" ref="paletteEl" hidden="{{ hidePalette }}" role="listbox" aria-label="Slash commands"></div>
     <form class="composer-bar__form" ref="formEl">
-      <label class="composer-bar__attach" aria-label="Attach file">
+      <label class="composer-bar__attach">
         <ui-icon name="paperclip" size="sm" aria-hidden="true"></ui-icon>
+        <span class="composer-bar__sr">Attach file</span>
         <input type="file" ref="attachInput" hidden />
       </label>
       <slot-host name="chat.composerToolbar"></slot-host>
@@ -47,6 +48,7 @@
   .composer-bar__form { display: flex; align-items: center; gap: var(--space-2); min-height: 48px; padding: var(--space-1) var(--space-2); border-radius: var(--radius-pill); background: var(--color-surface-0); box-shadow: var(--shadow-float); }
   .composer-bar__attach { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: var(--color-text-muted); font-size: 18px; cursor: pointer; flex-shrink: 0; }
   .composer-bar__attach:hover { background: var(--color-surface-1); color: var(--color-text-primary); }
+  .composer-bar__sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   .composer-bar__input { flex: 1; min-width: 0; height: 40px; border: 0; outline: none; background: transparent; color: var(--color-text-primary); font: inherit; }
   .composer-bar__send { width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--color-accent-500); color: var(--color-text-inverse); cursor: pointer; flex-shrink: 0; }
   .composer-attachment { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-0); box-shadow: var(--shadow-panel); font-size: var(--font-size-xs); }

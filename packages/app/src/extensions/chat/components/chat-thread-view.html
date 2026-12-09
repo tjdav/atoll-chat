@@ -1,7 +1,7 @@
 <template id="chat-thread-view">
   <section class="chat-thread" data-testid="chat-thread-view">
     <header class="chat-thread__header">
-      <h2 class="chat-thread__title">{{ roomTitle }}</h2>
+      <h2 class="chat-thread__title" aria-level="1">{{ roomTitle }}</h2>
       <div class="chat-thread__actions">
         <slot-host name="chat.headerActions"></slot-host>
         <button type="button" class="chat-thread__btn" ref="clearLocalBtn" hidden="{{ hideClearLocal }}" data-action="clear-local">Clear local</button>
@@ -25,8 +25,8 @@
   .chat-thread__date { position: sticky; top: 0; z-index: 1; align-self: center; padding: 2px var(--space-3); border-radius: var(--radius-pill); background: var(--color-surface-2); font-size: var(--font-size-xs); color: var(--color-text-muted); }
   .chat-thread__empty { flex: 1; display: grid; place-items: center; color: var(--color-text-muted); font-size: var(--font-size-sm); }
   .chat-msg { max-width: min(75%, 600px); padding: var(--space-3); border-radius: var(--radius-bubble); border-bottom-left-radius: var(--radius-bubble-inner); background: var(--color-surface-0); color: var(--color-text-primary); align-self: flex-start; box-shadow: var(--shadow-panel); }
-  .chat-msg--own { align-self: flex-end; border-bottom-left-radius: var(--radius-bubble); border-bottom-right-radius: var(--radius-bubble-inner); background: var(--color-accent-500); color: var(--color-text-inverse); }
-  .chat-msg__meta { display: flex; align-items: center; gap: var(--space-2); font-size: 11px; opacity: 0.8; margin-bottom: 4px; }
+  .chat-msg--own { align-self: flex-end; border-bottom-left-radius: var(--radius-bubble); border-bottom-right-radius: var(--radius-bubble-inner); background: var(--color-accent-700); color: var(--color-text-inverse); }
+  .chat-msg__meta { display: flex; align-items: center; gap: var(--space-2); font-size: 11px; margin-bottom: 4px; }
   .chat-msg__reply { padding: var(--space-1) var(--space-2); margin-bottom: var(--space-2); border-left: 2px solid currentColor; border-radius: var(--radius-sm); background: rgba(0, 0, 0, 0.08); font-size: var(--font-size-xs); }
   .chat-msg__body { white-space: pre-wrap; word-break: break-word; font-size: var(--font-size-base); }
   .chat-msg__attachment { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: rgba(0, 0, 0, 0.1); font-size: var(--font-size-xs); }

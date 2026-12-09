@@ -1,0 +1,45 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test } from '@playwright/test'
+
+const audit = async (page, name) => {
+  const results = await new AxeBuilder({ page }).analyze()
+  const violations = results.violations.map(
+    (violation) => `${violation.id} (${violation.impact}): ${violation.nodes.length} node(s) — ${violation.nodes[0]?.target?.join(' ')}`
+  )
+  expect(violations, `${name}:\n${violations.join('\n')}`).toEqual([])
+}
+
+test('app shell has no axe violations', async ({ page }) => {
+  await page.goto('/app/')
+  await page.locator('rail-host .rail-host').waitFor()
+  await audit(page, 'app shell')
+})
+
+test('auth pages have no axe violations', async ({ page }) => {
+  await page.goto('/register/')
+  await page.locator('app-auth-register').waitFor()
+  await audit(page, 'register')
+
+  await page.goto('/recover/')
+  await page.locator('app-auth-recover').waitFor()
+  await audit(page, 'recover')
+})
+
+test('chat thread and settings have no axe violations', async ({ page }) => {
+  await page.goto('/app/')
+  await page.locator('rail-host .rail-host').waitFor()
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input').fill('Axe Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-thread-view h2')).toHaveText('Axe Room')
+
+  const composer = page.locator('chat-composer-bar input[type="text"]')
+  await composer.fill('Accessible message')
+  await composer.press('Enter')
+  await expect(page.locator('.chat-msg', { hasText: 'Accessible message' })).toBeVisible()
+  await audit(page, 'chat thread')
+
+  await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
+  await expect(page.locator('settings-detail-view')).toBeVisible()
+  await audit(page, 'settings')
+})

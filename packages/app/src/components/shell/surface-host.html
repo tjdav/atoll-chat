@@ -1,12 +1,12 @@
 <template id="surface-host">
-  <div class="surface-host" data-extension-id="{{ activeExtId }}" data-mobile-view="{{ mobileView }}" data-testid="surface-host">
+  <div class="surface-host" role="main" data-extension-id="{{ activeExtId }}" data-mobile-view="{{ mobileView }}" data-testid="surface-host">
     <section class="surface-host__list" ref="listPane" hidden="{{ hideList }}" aria-label="List panel"></section>
-    <main class="surface-host__detail" aria-label="Detail panel">
+    <section class="surface-host__detail" aria-label="Detail panel">
       <div class="surface-host__mobile-bar" hidden="{{ hideMobileBack }}">
         <button type="button" class="surface-host__back-btn" ref="mobileBackBtn" data-action="mobile-back" aria-label="Back">← Back</button>
       </div>
       <div class="surface-host__detail-body" ref="detailPane"></div>
-    </main>
+    </section>
     <div class="surface-host__overlay" ref="overlayBackdrop" hidden="{{ hideOverlay }}" data-testid="surface-overlay">
       <div class="surface-host__overlay-card" role="dialog" aria-modal="true" aria-label="{{ overlayTitle }}">
         <header class="surface-host__overlay-header">
