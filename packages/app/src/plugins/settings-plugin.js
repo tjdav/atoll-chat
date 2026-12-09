@@ -1,29 +1,38 @@
 import { definePlugin } from 'coralite'
 
-/** Level 3, position 33 — settings facade over app: keys. */
+/**
+ * Level 3, position 33 - settings facade over `app:` preferences.
+ *
+ * Persistence, encryption and subscriptions come from the preferences
+ * plugin; this layer only owns the `app:` namespace rules.
+ */
 export default definePlugin({
   name: 'settings',
-  server: { context: (pluginContext) => (instanceContext) => ({ get: () => null }) },
+  server: {
+    context: (_pluginContext) => (_instanceContext) => ({ get: () => null })
+  },
   client: {
-    context: (pluginContext) => {
-      const values = new Map()
-      const subscribers = new Map()
-      return (instanceContext) => ({
-        get: (key) => values.get(`app:${key}`) ?? null,
+    context: (_pluginContext) => (instanceContext) => {
+      const preferences = instanceContext?.preferences
+      const assertKey = (key) => {
+        if (typeof key !== 'string' || !key) throw new Error('Setting key must be a non-empty string')
+        if (key.startsWith('_') || key.startsWith('ext:')) {
+          throw new Error('Settings plugin only writes app: keys')
+        }
+      }
+      return {
+        get: (key) => preferences.get(`app:${key}`),
         set: (key, value) => {
-          if (key.startsWith('_') || key.startsWith('ext:')) {
-            throw new Error('Settings plugin only writes app: keys')
-          }
-          values.set(`app:${key}`, value)
-          for (const callback of subscribers.get(key) ?? []) callback(value)
+          assertKey(key)
+          // preferences notifies subscribers synchronously (including late loads).
+          preferences.set(`app:${key}`, value)
         },
         subscribe: (key, callback, signal) => {
-          if (!subscribers.has(key)) subscribers.set(key, new Set())
-          subscribers.get(key).add(callback)
-          signal?.addEventListener('abort', () => subscribers.get(key)?.delete(callback), { once: true })
+          assertKey(key)
+          return preferences.subscribe(`app:${key}`, callback, { signal })
         },
-        list: () => [...values.keys()]
-      })
+        list: () => preferences.keys().filter((key) => key.startsWith('app:'))
+      }
     }
   }
 })

@@ -187,7 +187,7 @@
         ])
         await opaque.ready
 
-        const usernameToken = await authClient.resolveUsernameToken(username)
+        const { token: oprfToken, lookupToken: usernameToken } = await authClient.resolveUsernameKeys(username)
         const { clientLoginState, startLoginRequest } = opaque.client.startLogin({ password })
         const challenge = await authClient.postAuthJson('/api/v1/auth/login/start', {
           credential_request: startLoginRequest,
@@ -217,6 +217,7 @@
           identity_pubkey: authClient.bytesToBase64Url(identityPub)
         })
 
+        await auth.storeDerivedKeys(oprfToken)
         auth.setSession({ session_token: finished.session_token, user_id: finished.user_id })
         await secureStorage.set('session_token', finished.session_token)
         if (finished.device_id) localStorage.setItem('atoll_device_id', finished.device_id)

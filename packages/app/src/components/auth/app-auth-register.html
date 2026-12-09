@@ -269,7 +269,7 @@
         ])
         await opaque.ready
 
-        const usernameToken = await authClient.resolveUsernameToken(rawUsername)
+        const { token: oprfToken, lookupToken: usernameToken } = await authClient.resolveUsernameKeys(rawUsername)
         const { clientRegistrationState, registrationRequest } = opaque.client.startRegistration({ password })
         const challenge = await authClient.postAuthJson('/api/v1/auth/register/start', {
           registration_request: registrationRequest,
@@ -303,6 +303,7 @@
           ...(altchaPayload ? { altcha: altchaPayload } : {})
         })
 
+        await auth.storeDerivedKeys(oprfToken)
         auth.setSession({ session_token: finished.session_token, user_id: finished.user_id })
         await secureStorage.set('session_token', finished.session_token)
         if (Array.isArray(finished.recovery_codes) && finished.recovery_codes.length > 0) {

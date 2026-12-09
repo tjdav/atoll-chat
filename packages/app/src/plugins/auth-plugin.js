@@ -27,7 +27,7 @@ export default definePlugin({
     context: async (_pluginContext) => {
       const { getSessionToken, setSessionToken, clearSessionToken } = await import('../lib/auth/token-store.js')
       const { ed25519 } = await import('@noble/curves/ed25519.js')
-      const { hkdf } = await import('@noble/hashes/hkdf.js')
+      const { hkdf, expand } = await import('@noble/hashes/hkdf.js')
       const { sha256 } = await import('@noble/hashes/sha2.js')
 
       // Public half of the derived identity key from the same HKDF output
@@ -35,6 +35,15 @@ export default definePlugin({
       const deriveIdentityPublicKey = (exportKey) => ed25519.getPublicKey(
         hkdf(sha256, exportKey, new Uint8Array(32), new TextEncoder().encode('identity-ed25519-v1'), 32)
       )
+
+      const decodeBase64Url = (value) => {
+        let b64 = String(value).replace(/-/g, '+').replace(/_/g, '/')
+        while (b64.length % 4) b64 += '='
+        return Uint8Array.from(atob(b64), (char) => char.charCodeAt(0))
+      }
+
+      const encodeBase64Url = (bytes) => btoa(String.fromCharCode(...bytes))
+        .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 
       // Populate the in-memory token before any component runs (Phase 1 is
       // awaited during plugin initialization). Legacy Web Storage tokens are
@@ -97,6 +106,21 @@ export default definePlugin({
           new TextEncoder().encode('room-secrets-v1'),
           32
         ),
+        /**
+         * Derives the token-based symmetric keys (spec §3.3) and stores them in
+         * secure storage. The raw OPRF token itself is never persisted.
+         *
+         * @param {string | Uint8Array} token
+         */
+        async storeDerivedKeys(token) {
+          if (!token) return false
+          const tokenBytes = typeof token === 'string' ? decodeBase64Url(token) : token
+          const derive = (info) => expand(sha256, tokenBytes, new TextEncoder().encode(info), 32)
+          await instanceContext?.secureStorage?.set?.('derived:display_name_key', encodeBase64Url(derive('display-name-encryption-v1')))
+          await instanceContext?.secureStorage?.set?.('derived:device_name_key', encodeBase64Url(derive('device-name-encryption-v1')))
+          await instanceContext?.secureStorage?.set?.('derived:preferences_key', encodeBase64Url(derive('preferences-encryption-v1')))
+          return true
+        },
         /** Key for the encrypted CoreCrypto keystore (MLS state at rest). */
         mlsKeystoreKey: (exportKey) => hkdf(
           sha256,

@@ -127,7 +127,7 @@
         ])
         await opaque.ready
 
-        const lookupToken = await authClient.resolveUsernameToken(username)
+        const { token: oprfToken, lookupToken } = await authClient.resolveUsernameKeys(username)
         const started = await authClient.postAuthJson('/api/v1/auth/recover/start', {
           recovery_code: code,
           lookup_token: lookupToken
@@ -146,6 +146,7 @@
         const exportBytes = authClient.base64UrlToBytes(upload.exportKey)
         await auth.deriveIdentityKey(exportBytes)
         await secureStorage.set('derived:identity_private_key', upload.exportKey)
+        await auth.storeDerivedKeys(oprfToken)
         auth.setSession({ session_token: finished.session_token, user_id: finished.user_id })
         await secureStorage.set('session_token', finished.session_token)
         location.assign('/app/')

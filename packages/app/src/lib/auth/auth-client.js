@@ -50,6 +50,17 @@ export function isPrecomputedLookupToken(value) {
  * Pre-computed 86-character base64url tokens are returned unchanged.
  */
 export async function resolveUsernameToken(username, fetchImpl = globalThis.fetch) {
+  const { lookupToken } = await resolveUsernameKeys(username, fetchImpl)
+  return lookupToken
+}
+
+/**
+ * Resolves both the OPRF token and the server lookup token. The raw token is
+ * memory-only; callers use it to derive the symmetric keys (client spec §3.3).
+ *
+ * @returns {Promise<{ token: string, lookupToken: string }>}
+ */
+export async function resolveUsernameKeys(username, fetchImpl = globalThis.fetch) {
   const trimmed = String(username ?? '').trim()
   if (!trimmed) {
     const err = new Error('Username is required')
@@ -57,7 +68,7 @@ export async function resolveUsernameToken(username, fetchImpl = globalThis.fetc
     throw err
   }
   if (isPrecomputedLookupToken(trimmed)) {
-    return trimmed
+    return { token: '', lookupToken: trimmed }
   }
 
   const input = encoder.encode(trimmed)
@@ -96,7 +107,10 @@ export async function resolveUsernameToken(username, fetchImpl = globalThis.fetc
     salt: new Uint8Array(0),
     info: encoder.encode('username-lookup-v1')
   }, key, 512)
-  return bytesToBase64Url(new Uint8Array(lookupBits))
+  return {
+    token: bytesToBase64Url(output),
+    lookupToken: bytesToBase64Url(new Uint8Array(lookupBits))
+  }
 }
 
 export async function fetchAuthCapabilities(fetchImpl = globalThis.fetch) {
