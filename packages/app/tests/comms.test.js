@@ -26,6 +26,7 @@ test('call start uses TURN urls array from the shared credentials plugin', async
   try {
     const call = await api.start('room-1', 'video')
     assert.equal(call.call_id, 'call-1')
+    assert.equal(call.userId, 'local')
     assert.match(calls[0].url, /^\/api\/v1\/rooms\/room-1\/calls\/call-[^/]+\/join$/)
     const body = JSON.parse(calls[0].options.body)
     assert.deepEqual(body.ice_servers[0].urls, ['stun:1', 'turn:2'])

@@ -79,6 +79,7 @@
 
     let renderAbort = new AbortController()
     let durationTimer = null
+    const connectedPeers = new Set()
     signal.addEventListener('abort', () => {
       renderAbort.abort()
       if (durationTimer) clearInterval(durationTimer)
@@ -118,6 +119,18 @@
         return
       }
       state.isActive = true
+
+      // Connect the mesh: only the lexicographically smaller user id offers,
+      // which avoids WebRTC glare between two impolite offerers.
+      const participants = Array.isArray(active.participants) ? active.participants : []
+      for (const participant of participants) {
+        if (!participant || participant === active.userId || connectedPeers.has(participant)) continue
+        if (String(active.userId) >= String(participant)) continue
+        connectedPeers.add(participant)
+        Promise.resolve(call.connectPeer(participant, 'default'))
+          .then((peer) => { if (!peer) connectedPeers.delete(participant) })
+          .catch(() => connectedPeers.delete(participant))
+      }
 
       const localStream = call.localStream()
       const remoteStreams = call.remoteStreams()
