@@ -222,3 +222,30 @@ test('session-plugin sendSignal signs with Ed25519 and verifySignal/decodeVerifi
     globalThis.fetch = originalFetch
   }
 })
+
+test('call plugin surfaces incoming calls from call.started events', async () => {
+  const handlers = new Map()
+  const api = (await callPlugin.client.context({}))({
+    auth: { session: () => ({ user_id: 'u1' }) },
+    socket: {
+      on: (event, handler) => {
+        handlers.set(event, handler)
+        return () => {}
+      }
+    }
+  })
+
+  handlers.get('call.started')({ call_id: 'c1', room_id: 'r1', initiator_id: 'u2', mode: 'video' })
+  assert.equal(api.incoming()?.callId, 'c1')
+  assert.equal(api.incoming()?.roomId, 'r1')
+  assert.equal(api.incoming()?.mode, 'video')
+
+  // Own calls are ignored.
+  handlers.get('call.started')({ call_id: 'c2', room_id: 'r1', initiator_id: 'u1' })
+  assert.equal(api.incoming()?.callId, 'c1')
+
+  const declined = api.declineIncoming()
+  assert.equal(declined.callId, 'c1')
+  assert.equal(api.incoming(), null)
+  assert.equal(api.history()[0].status, 'declined')
+})
