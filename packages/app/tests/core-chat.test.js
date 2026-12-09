@@ -5,9 +5,11 @@ import chatPlugin from '../src/plugins/chat-plugin.js'
 import storagePlugin from '../src/plugins/storage-plugin.js'
 import cryptoPlugin from '../src/plugins/crypto-plugin.js'
 import outboxPlugin from '../src/plugins/outbox-plugin.js'
+import { createNodeDriver } from './helpers/sqlite.js'
 
 test('chat plugin persists rooms, messages, and local message dismiss / bulk clear in per-user storage', async () => {
   const storage = (await storagePlugin.client.context({}))({})
+  await storage.openSqlite('u-chat', { driver: createNodeDriver() })
   const cryptoApi = (await cryptoPlugin.client.context({}))({})
   const outbox = (await outboxPlugin.client.context({}))({
     auth: { session: () => ({ user_id: 'u-chat' }) },

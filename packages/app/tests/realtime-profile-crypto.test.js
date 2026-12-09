@@ -5,6 +5,7 @@ import { deriveProfileKey, sealProfileField, openProfileField } from '../src/lib
 import chatPlugin from '../src/plugins/chat-plugin.js'
 import storagePlugin from '../src/plugins/storage-plugin.js'
 import cryptoPlugin from '../src/plugins/crypto-plugin.js'
+import { createNodeDriver } from './helpers/sqlite.js'
 
 test('profile-crypto seals and opens display names with AES-256-GCM (>=28 bytes base64url) and rejects tampering', async () => {
   const exportKey = crypto.getRandomValues(new Uint8Array(32))
@@ -26,6 +27,7 @@ test('profile-crypto seals and opens display names with AES-256-GCM (>=28 bytes 
 
 test('chat.startRealtime dispatches Sockudo message.new, message.edited, reaction.added, and message.deleted into storage', async () => {
   const storage = (await storagePlugin.client.context({}))({})
+  await storage.openSqlite('u-rt', { driver: createNodeDriver() })
   const cryptoApi = (await cryptoPlugin.client.context({}))({})
   const handlers = new Map()
   const subscribed = []
