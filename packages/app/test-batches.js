@@ -53,6 +53,7 @@ export const TEST_BATCHES = Object.freeze({
   ]),
   media: Object.freeze([
     'tests/attachments.test.js',
+    'tests/media-pipeline.test.js',
     'tests/webrtc-media.test.js'
   ]),
   comms: Object.freeze([
