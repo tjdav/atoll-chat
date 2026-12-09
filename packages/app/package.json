@@ -51,6 +51,7 @@
     "ts-mls": "^2.0.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@capacitor/android": "^7.6.11",
     "@capacitor/cli": "^7.6.11",
     "@capacitor/ios": "^7.6.11",
