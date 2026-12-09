@@ -52,11 +52,6 @@ export default definePlugin({
         })
       })
 
-      const getDb = (instanceContext) => {
-        const userId = instanceContext?.auth?.session?.()?.user_id ?? '__anon__'
-        return instanceContext?.storage?.open?.(userId) ?? null
-      }
-
       /**
        * SQLite-backed storage when the platform driver is available, else null
        * (Node unit tests and any environment without a native backend fall
@@ -371,7 +366,6 @@ export default definePlugin({
 
         return {
         async listRooms() {
-          const db = getDb(instanceContext)
           const sqlite = await getSqlite(instanceContext)
           const token = getToken()
           if (token && typeof globalThis.fetch === 'function') {
@@ -394,12 +388,6 @@ export default definePlugin({
                          updated_at = MAX(rooms.updated_at, excluded.updated_at)`,
                       [r.id, r.name ?? null, r.created_at ? Date.parse(r.created_at) || now : now, now]
                     )
-                  } else if (db && typeof db.put === 'function') {
-                    const existing = typeof db.get === 'function' ? await db.get('rooms', r.id) : null
-                    const merged = { ...(existing || {}), ...r }
-                    if (!merged.name && existing?.name) merged.name = existing.name
-                    if (!merged.createdAt) merged.createdAt = existing?.createdAt ?? Date.now()
-                    await db.put('rooms', r.id, merged)
                   }
                 }
               }
@@ -409,16 +397,11 @@ export default definePlugin({
             const all = (await sqlite.repos.rooms.all()).map(toRoom)
             return all.sort((a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0))
           }
-          if (db && typeof db.getAll === 'function') {
-            const all = await db.getAll('rooms')
-            return all.sort((a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0))
-          }
           return []
         },
 
         async createRoom(name = 'New Room') {
           const trimmed = String(name || 'New Room').trim()
-          const db = getDb(instanceContext)
           const token = getToken()
           let room = null
 
@@ -446,8 +429,6 @@ export default definePlugin({
           if (sqlite) {
             const metadata = await ensureRoomSecrets(instanceContext, sqlite, room)
             await sqlite.repos.rooms.upsert({ ...toRoomRow(room), ...metadata })
-          } else if (db && typeof db.put === 'function') {
-            await db.put('rooms', room.id, room)
           }
           notifyRooms()
           return room
@@ -550,12 +531,7 @@ export default definePlugin({
               .filter((row) => !roomKeyIds.has(row.message_id))
               .map((row) => toMessage(row, rows, attachmentRows, reactionRows, me, excluded))
           }
-          const db = getDb(instanceContext)
-          if (!db || typeof db.getAll !== 'function') return []
-          const all = await db.getAll('messages')
-          return all
-            .filter((m) => m && m.roomId === roomId)
-            .sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0))
+          return []
         },
 
         async send(roomId, plaintext, opts = {}) {
@@ -572,10 +548,6 @@ export default definePlugin({
             createdAt: Date.now()
           }
 
-          const db = getDb(instanceContext)
-          if (db && typeof db.put === 'function') {
-            await db.put('messages', msg.id, msg)
-          }
           await mirrorMessage(instanceContext, msg)
 
           if (opts.attachment?.id) {
@@ -632,12 +604,6 @@ export default definePlugin({
                 const localId = msg.id
                 msg.serverMessageId = res.message_id
                 msg.sendState = 'sent'
-                if (db && typeof db.put === 'function') {
-                  if (typeof db.delete === 'function' && res.message_id !== localId) {
-                    await db.delete('messages', localId)
-                  }
-                  await db.put('messages', res.message_id, { ...msg, id: res.message_id })
-                }
                 await promoteMessageId(instanceContext, localId, res.message_id)
                 msg.id = res.message_id
                 for (const cb of messageListeners) cb(msg)
@@ -651,12 +617,11 @@ export default definePlugin({
         },
 
         async updateMessage(roomId, messageId, nextPlaintext) {
-          const db = getDb(instanceContext)
-          if (!db || typeof db.get !== 'function') return null
-          const existing = await db.get('messages', messageId)
-          if (!existing) return null
+          const sqlite = await getSqlite(instanceContext)
+          const existingRow = await sqlite?.repos.messages.get(messageId)
+          if (!existingRow) return null
+          const existing = toMessage(existingRow, [existingRow], [], [], null)
           const updated = { ...existing, plaintext: nextPlaintext, edited: true, editedAt: Date.now() }
-          await db.put('messages', messageId, updated)
           await mirrorMessage(instanceContext, updated)
           for (const cb of messageListeners) cb(updated)
 
@@ -677,10 +642,13 @@ export default definePlugin({
         },
 
         async toggleReaction(roomId, messageId, emoji) {
-          const db = getDb(instanceContext)
-          if (!db || typeof db.get !== 'function') return null
-          const existing = await db.get('messages', messageId)
-          if (!existing) return null
+          const sqlite = await getSqlite(instanceContext)
+          const existingRow = await sqlite?.repos.messages.get(messageId)
+          if (!existingRow) return null
+          const me = instanceContext?.auth?.session?.()?.user_id ?? 'you'
+          const reactionRows = (await sqlite?.repos?.reactions?.all?.() ?? [])
+            .filter((row) => row.message_id === messageId)
+          const existing = toMessage(existingRow, [existingRow], [], reactionRows, me)
           const reactions = Array.isArray(existing.reactions) ? [...existing.reactions] : []
           const idx = reactions.findIndex((r) => r.emoji === emoji)
           if (idx >= 0) {
@@ -694,12 +662,10 @@ export default definePlugin({
             reactions.push({ emoji, count: 1, byMe: true })
           }
           const updated = { ...existing, reactions }
-          await db.put('messages', messageId, updated)
           await mirrorMessage(instanceContext, updated)
           for (const cb of messageListeners) cb(updated)
 
           const token = getToken()
-          const me = instanceContext?.auth?.session?.()?.user_id ?? 'you'
           const own = reactions.find((reaction) => reaction.emoji === emoji && reaction.byMe)
           let reactionId = `local:${messageId}:${emoji}:${me}`
 
@@ -772,9 +738,9 @@ export default definePlugin({
             const roomId = payload?.room_id ?? payload?.roomId
             const msgId = payload?.message_id ?? payload?.id
             if (!roomId || !msgId) return
-            const db = getDb(instanceContext)
-            if (!db || typeof db.put !== 'function') return
-            const existing = await db.get('messages', msgId)
+            const sqlite = await getSqlite(instanceContext)
+            if (!sqlite) return
+            const existing = await sqlite.repos.messages.get(msgId)
             if (existing) return
             const plaintext = payload.plaintext ?? await decodePayloadText(roomId, payload.ciphertext)
 
@@ -792,7 +758,6 @@ export default definePlugin({
               reactions: Array.isArray(payload.reactions) ? payload.reactions : [],
               createdAt: payload.created_at ? Date.parse(payload.created_at) : Date.now()
             }
-            await db.put('messages', msg.id, msg)
             await mirrorMessage(instanceContext, msg)
             for (const cb of messageListeners) cb(msg)
           }, signal))
@@ -801,13 +766,12 @@ export default definePlugin({
             const roomId = payload?.room_id ?? payload?.roomId
             const msgId = payload?.message_id ?? payload?.id
             if (!roomId || !msgId) return
-            const db = getDb(instanceContext)
-            if (!db || typeof db.get !== 'function') return
-            const existing = await db.get('messages', msgId)
+            const sqlite = await getSqlite(instanceContext)
+            if (!sqlite) return
+            const existing = await sqlite.repos.messages.get(msgId)
             if (!existing) return
             const plaintext = payload.plaintext ?? await decodePayloadText(roomId, payload.ciphertext)
-            const updated = { ...existing, plaintext, edited: true, editedAt: Date.now() }
-            await db.put('messages', msgId, updated)
+            const updated = { ...toMessage(existing, [existing], [], [], null), plaintext, edited: true, editedAt: Date.now() }
             await mirrorMessage(instanceContext, updated)
             for (const cb of messageListeners) cb(updated)
           }, signal))
@@ -815,9 +779,6 @@ export default definePlugin({
           unsubs.push(sock.on('message.deleted', async (payload) => {
             const msgId = payload?.message_id ?? payload?.id
             if (!msgId) return
-            const db = getDb(instanceContext)
-            if (!db || typeof db.delete !== 'function') return
-            await db.delete('messages', msgId)
             const sqlite = await getSqlite(instanceContext)
             await sqlite?.repos.messages.remove(msgId).catch(() => {})
             for (const cb of messageListeners) cb({ id: msgId, deleted: true })
@@ -827,16 +788,16 @@ export default definePlugin({
             const msgId = payload?.message_id ?? payload?.id
             const emoji = payload?.emoji
             if (!msgId || !emoji) return
-            const db = getDb(instanceContext)
-            if (!db || typeof db.get !== 'function') return
-            const existing = await db.get('messages', msgId)
-            if (!existing) return
+            const sqlite = await getSqlite(instanceContext)
+            if (!sqlite) return
+            const existingRow = await sqlite.repos.messages.get(msgId)
+            if (!existingRow) return
+            const existing = toMessage(existingRow, [existingRow], [], [], null)
             const reactions = Array.isArray(existing.reactions) ? [...existing.reactions] : []
             const idx = reactions.findIndex((r) => r.emoji === emoji)
             if (idx >= 0) reactions[idx] = { ...reactions[idx], count: reactions[idx].count + 1 }
             else reactions.push({ emoji, count: 1, byMe: false })
             const updated = { ...existing, reactions }
-            await db.put('messages', msgId, updated)
             await mirrorMessage(instanceContext, updated)
             await mirrorReaction(instanceContext, {
               id: payload.id ?? `remote:${msgId}:${emoji}:${payload.sender_user_id ?? 'member'}`,
@@ -899,12 +860,7 @@ export default definePlugin({
               .map(toLocalMessage)
               .sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0))
           }
-          const db = getDb(instanceContext)
-          if (!db || typeof db.getAll !== 'function') return []
-          const all = await db.getAll('local_messages')
-          return all
-            .filter((m) => m && m.roomId === roomId)
-            .sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0))
+          return []
         },
 
         async addLocal(roomId, content, sourceExtId = 'core.chat') {
@@ -918,11 +874,6 @@ export default definePlugin({
           const sqlite = await getSqlite(instanceContext)
           if (sqlite) {
             await sqlite.repos.localMessages.upsert(toLocalRow(entry))
-          } else {
-            const db = getDb(instanceContext)
-            if (db && typeof db.put === 'function') {
-              await db.put('local_messages', entry.id, entry)
-            }
           }
           notifyLocal(roomId)
           return entry
@@ -932,11 +883,6 @@ export default definePlugin({
           const sqlite = await getSqlite(instanceContext)
           if (sqlite) {
             await sqlite.repos.localMessages.remove(messageId)
-          } else {
-            const db = getDb(instanceContext)
-            if (db && typeof db.delete === 'function') {
-              await db.delete('local_messages', messageId)
-            }
           }
           notifyLocal(roomId)
         },
@@ -948,16 +894,6 @@ export default definePlugin({
             for (const row of rows) {
               if (row.room_id === roomId) {
                 await sqlite.repos.localMessages.remove(row.id)
-              }
-            }
-          } else {
-            const db = getDb(instanceContext)
-            if (db && typeof db.getAll === 'function' && typeof db.delete === 'function') {
-              const all = await db.getAll('local_messages')
-              for (const m of all) {
-                if (m && m.roomId === roomId) {
-                  await db.delete('local_messages', m.id)
-                }
               }
             }
           }
@@ -972,7 +908,6 @@ export default definePlugin({
         },
 
         async uploadAttachment(roomId, file) {
-          const db = getDb(instanceContext)
           const bytes = new Uint8Array(await file.arrayBuffer())
           const encrypted = await encryptAttachment(bytes, { roomId })
           const token = getToken()
@@ -1011,7 +946,6 @@ export default definePlugin({
           }
 
           blobCache.put(id, bytes, meta.mimeType)
-          if (db && typeof db.put === 'function') await db.put('attachments', id, meta)
 
           return meta
         },
