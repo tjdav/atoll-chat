@@ -11,6 +11,11 @@
         <span class="composer-attachment__name">{{ attachmentName }}</span>
         <span class="composer-attachment__meta">{{ attachmentMeta }}</span>
         <progress class="composer-attachment__progress" max="100" value="{{ attachmentProgress }}" hidden="{{ hideAttachmentProgress }}" aria-label="Attachment progress"></progress>
+        <select class="composer-attachment__quality" ref="qualitySelect" aria-label="Attachment quality" hidden="{{ hideAttachmentQuality }}">
+          <option value="high">High</option>
+          <option value="balanced">Balanced</option>
+          <option value="small">Small</option>
+        </select>
       </div>
       <button type="button" class="composer-attachment__retry" ref="retryAttachmentBtn" hidden="{{ hideAttachmentRetry }}">Retry</button>
       <button type="button" class="composer-attachment__remove" ref="removeAttachmentBtn" aria-label="Remove attachment"><ui-icon name="close-circle" size="sm" aria-hidden="true"></ui-icon></button>
@@ -50,6 +55,7 @@
   .composer-attachment__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
   .composer-attachment__meta { color: var(--color-text-muted); }
   .composer-attachment__progress { width: 100%; height: 4px; accent-color: var(--color-accent-500); }
+  .composer-attachment__quality { align-self: flex-start; margin-top: 2px; padding: 1px 4px; border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-1); color: var(--color-text-primary); font: inherit; font-size: 10px; }
   .composer-attachment__retry { border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-1); color: var(--color-text-primary); font: inherit; font-size: 11px; padding: 2px 8px; cursor: pointer; }
   .composer-attachment__remove { border: 0; background: transparent; color: var(--color-text-muted); display: grid; place-items: center; cursor: pointer; padding: 2px; }
 </style>
@@ -77,7 +83,8 @@
     attachmentIcon: ({ state }) => state.attachmentState === 'failed' ? 'danger-triangle' : 'paperclip',
     attachmentProgress: ({ state }) => String(state.attachmentPercent),
     hideAttachmentProgress: ({ state }) => state.attachmentState !== 'processing',
-    hideAttachmentRetry: ({ state }) => state.attachmentState !== 'failed'
+    hideAttachmentRetry: ({ state }) => state.attachmentState !== 'failed',
+    hideAttachmentQuality: ({ state }) => state.attachmentState === 'none'
   }
 
   export function client({ state, refs, chat, command, router, extensions, storeActions, signal }) {
@@ -87,6 +94,7 @@
     const attachInput = refs('attachInput')
     const cancelContextBtn = refs('cancelContextBtn')
     const composerEl = refs('composerEl')
+    const qualitySelect = refs('qualitySelect')
 
     const activeRoomId = () => router.getRoute().id || 'default'
 
@@ -243,6 +251,7 @@
       state.attachmentName = file.name
       state.attachmentMeta = 'Preparing…'
       state.attachmentPercent = 0
+      qualitySelect.value = preset
 
       entry.promise = chat.uploadAttachment(activeRoomId(), file, {
         preset,
@@ -278,6 +287,10 @@
 
     refs('retryAttachmentBtn').addEventListener('click', () => {
       if (pendingAttachment?.file) startAttachment(pendingAttachment.file, pendingAttachment.preset)
+    }, { signal })
+
+    qualitySelect.addEventListener('change', () => {
+      if (pendingAttachment?.file) startAttachment(pendingAttachment.file, qualitySelect.value)
     }, { signal })
 
     composerEl.addEventListener('dragover', (event) => event.preventDefault(), { signal })
