@@ -1,6 +1,6 @@
 import { definePlugin } from 'coralite'
 
-/** Level 0, position 1 — per-user database (atoll_${userId}). */
+/** Level 0, position 1 - per-user SQLite database (atoll_<userId>). */
 export default definePlugin({
   name: 'storage',
   server: {
@@ -10,17 +10,8 @@ export default definePlugin({
   },
   client: {
     context: async (_pluginContext) => {
-      const { createUserDatabase } = await import('../lib/storage/idb-store.js')
       const { createCurationStore } = await import('../lib/storage/curation-store.js')
-      const openDatabases = new Map()
       const sqliteDatabases = new Map()
-
-      const open = (userId, options) => {
-        if (!openDatabases.has(userId)) {
-          openDatabases.set(userId, createUserDatabase(userId, options))
-        }
-        return openDatabases.get(userId)
-      }
 
       const openSqlite = (userId, options = {}) => {
         if (!sqliteDatabases.has(userId)) {
@@ -37,36 +28,31 @@ export default definePlugin({
         return sqliteDatabases.get(userId)
       }
 
+      /** Read-only attachment/message view for curation surfaces. */
       const openCuration = async (userId) => {
         let sqlite = null
         try {
           sqlite = await openSqlite(userId)
         } catch {}
-        return createCurationStore({ legacy: open(userId), sqlite })
+        return createCurationStore({ legacy: null, sqlite })
       }
 
       const close = async (userId) => {
-        const db = openDatabases.get(userId)
-        openDatabases.delete(userId)
-        await db?.close?.()
-
         const sqlite = sqliteDatabases.get(userId)
         sqliteDatabases.delete(userId)
         await (await sqlite)?.close?.()
       }
 
       const remove = async (userId) => {
-        const db = openDatabases.get(userId) ?? createUserDatabase(userId)
-        openDatabases.delete(userId)
-        await db.destroy()
-
         const sqlite = sqliteDatabases.get(userId)
         sqliteDatabases.delete(userId)
-        await (await sqlite)?.close?.()
+        if (!sqlite) return
+        const session = await sqlite
+        if (typeof session?.driver?.destroy === 'function') await session.driver.destroy()
+        else await session?.close?.()
       }
 
       return (_instanceContext) => ({
-        open,
         openSqlite,
         openCuration,
         close,
