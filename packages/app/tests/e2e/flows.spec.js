@@ -228,7 +228,7 @@ test('the composer runs images through the media pipeline before upload', async 
   const reuploadPromise = page.waitForResponse(
     (res) => res.request().method() === 'POST' && /\/api\/v1\/rooms\/[^/]+\/attachments$/.test(res.url())
   )
-  await page.locator('chat-composer-bar select[aria-label="Attachment quality"]').selectOption('small')
+  await page.locator('chat-composer-bar .composer-attachment__quality').first().selectOption('small')
   expect((await reuploadPromise).status()).toBe(201)
 
   // The preview holds the file until the user sends it.
@@ -265,6 +265,32 @@ test('the composer runs images through the media pipeline before upload', async 
   await expect(loadPreview).toBeVisible()
   await loadPreview.click()
   await expect(reloadedCard.locator('img.chat-msg__attachment-preview')).toBeVisible()
+
+  guard.assertClean()
+})
+
+test('the composer sends multiple attachments in one message', async ({ page }) => {
+  await ensureOwnerSession(page)
+  const guard = attachStrictApiGuard(page)
+
+  await page.locator('[data-action="create-room"]').first().click()
+  const roomNameInput = page.locator('chat-room-create input[type="text"]')
+  await expect(roomNameInput).toBeVisible()
+  await roomNameInput.fill('Multi Attachment Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-thread-view h2')).toHaveText('Multi Attachment Room')
+
+  await page.locator('chat-composer-bar input[type="file"]').setInputFiles([
+    { name: 'first.txt', mimeType: 'text/plain', buffer: Buffer.from('first payload') },
+    { name: 'second.txt', mimeType: 'text/plain', buffer: Buffer.from('second payload') }
+  ])
+  await expect(page.locator('chat-composer-bar .composer-attachment')).toHaveCount(2)
+
+  await page.locator('chat-composer-bar button[type="submit"]').click()
+  const cards = page.locator('chat-thread-view .chat-msg__attachments[data-count="2"] .chat-msg__attachment')
+  await expect(cards).toHaveCount(2, { timeout: 15_000 })
+  await expect(cards.nth(0)).toContainText('first.txt')
+  await expect(cards.nth(1)).toContainText('second.txt')
 
   guard.assertClean()
 })
