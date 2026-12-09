@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { PRESETS, guessMimeType, mimeCategory, resolvePreset } from '../src/lib/media/presets.js'
+import { PRESETS, fileNameForMime, guessMimeType, mimeCategory, resolvePreset } from '../src/lib/media/presets.js'
 import { probe } from '../src/lib/media/probe.js'
 import { createWorkerPool } from '../src/lib/media/worker-pool.js'
 import { fitWithin, transcodeImage } from '../src/lib/media/transcode/image.js'
@@ -85,6 +85,10 @@ test('mime helpers classify and guess types', () => {
   assert.equal(mimeCategory(''), 'file')
   assert.equal(guessMimeType('photo.JPG'), 'image/jpeg')
   assert.equal(guessMimeType('archive.zip'), 'application/octet-stream')
+  assert.equal(fileNameForMime('photo.png', 'image/webp'), 'photo.webp')
+  assert.equal(fileNameForMime('notes.txt', 'text/plain'), 'notes.txt')
+  assert.equal(fileNameForMime('noext', 'image/avif'), 'noext.avif')
+  assert.equal(fileNameForMime('', 'application/pdf'), 'attachment.pdf')
 })
 
 test('fitWithin scales down but never up', () => {

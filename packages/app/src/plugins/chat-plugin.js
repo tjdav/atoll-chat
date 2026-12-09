@@ -907,37 +907,56 @@ export default definePlugin({
           return unsub
         },
 
-        async uploadAttachment(roomId, file) {
-          const bytes = new Uint8Array(await file.arrayBuffer())
+        async uploadAttachment(roomId, file, opts = {}) {
+          const { processAttachment } = await import('../lib/media/pipeline.js')
+          const { fileNameForMime } = await import('../lib/media/presets.js')
+          const processed = await processAttachment(file, {
+            preset: opts.preset,
+            signal: opts.signal,
+            onProgress: opts.onProgress
+          })
+          opts.onProgress?.({ percent: 0, stage: 'encrypting' })
+
+          const bytes = new Uint8Array(await processed.blob.arrayBuffer())
           const encrypted = await encryptAttachment(bytes, { roomId })
+          const name = fileNameForMime(file.name, processed.mimeType)
           const token = getToken()
           let serverAttachmentId = null
 
+          opts.onProgress?.({ percent: 50, stage: 'uploading' })
           if (token && typeof globalThis.fetch === 'function') {
             try {
-              const form = buildUploadForm(encrypted, file)
+              const form = buildUploadForm(encrypted, { name, type: processed.mimeType })
               const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/attachments`, {
                 method: 'POST',
                 headers: { authorization: `Bearer ${token}` },
-                body: form
+                body: form,
+                signal: opts.signal
               })
               if (res.ok) {
                 const body = await res.json().catch(() => ({}))
                 serverAttachmentId = body.id ?? encrypted.fileId
               }
-            } catch {}
+            } catch (err) {
+              if (err?.name === 'AbortError') throw err
+            }
           }
+          opts.onProgress?.({ percent: 100, stage: 'uploading' })
 
           const id = serverAttachmentId ?? `att-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
           const meta = {
             id,
             serverAttachmentId,
-            name: file.name,
-            mimeType: file.type || 'application/octet-stream',
-            size: file.size ?? bytes.byteLength,
+            name,
+            mimeType: processed.mimeType,
+            size: bytes.byteLength,
             paddedSize: encrypted.paddedSize,
             encryptedSize: encrypted.encryptedSize,
             originalPlaintextSize: encrypted.originalPlaintextSize,
+            width: processed.width,
+            height: processed.height,
+            duration: processed.duration,
+            quality: processed.quality,
             inputKey: bytesToBase64Url(encrypted.inputKey),
             encrypted: true,
             roomId,
