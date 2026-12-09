@@ -94,3 +94,25 @@ test('the deep-link plugin ignores invalid URLs and routes push payloads', async
     assert.equal(navigations[0].route.id, 'r_9')
   }, { session: { user_id: 'u1' } })
 })
+
+test('the deep-link plugin consumes native URL events once mounted', async () => {
+  const bus = new EventTarget()
+  const previousAdd = globalThis.addEventListener
+  const previousRemove = globalThis.removeEventListener
+  globalThis.addEventListener = bus.addEventListener.bind(bus)
+  globalThis.removeEventListener = bus.removeEventListener.bind(bus)
+  try {
+    await withGlobals(async ({ instanceContext, navigations }) => {
+      (await deepLinkPlugin.client.context({}))(instanceContext)
+      bus.dispatchEvent(new CustomEvent('atoll:deep-link', { detail: { url: 'atoll://app/chat/r_5' } }))
+      assert.equal(navigations.length, 1)
+      assert.equal(navigations[0].route.rail, 'core.chat')
+      assert.equal(navigations[0].route.id, 'r_5')
+    }, { session: { user_id: 'u1' } })
+  } finally {
+    if (previousAdd === undefined) delete globalThis.addEventListener
+    else globalThis.addEventListener = previousAdd
+    if (previousRemove === undefined) delete globalThis.removeEventListener
+    else globalThis.removeEventListener = previousRemove
+  }
+})

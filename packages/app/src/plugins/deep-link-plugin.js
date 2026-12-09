@@ -140,6 +140,13 @@ export default definePlugin({
           }
         }
 
+        // Native URL delivery feeds the same queue/router path.
+        void (async () => {
+          await api.onOpenUrl((url) => { void api.receive(url, 'native') })
+          const launchUrl = await api.getLaunchUrl()
+          if (launchUrl) await api.receive(launchUrl, 'launch')
+        })()
+
         instanceContext?.auth?.onSessionChange?.((session) => {
           if (session) consume()
         })
