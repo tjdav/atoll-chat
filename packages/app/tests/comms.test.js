@@ -35,20 +35,14 @@ test('call start uses TURN urls array from the shared credentials plugin', async
   }
 })
 
-test('P2P signalling posts to the room endpoint and listens on p2p.signal', async () => {
+test('P2P signalling requires a target and listens on p2p.signal', async () => {
   const events = []
   const api = (await p2pPlugin.client.context({}))({
     socket: { on: (event, callback) => events.push([event, callback]) }
   })
-  const { calls, restore } = stubFetch()
-  try {
-    await api.signal('room-2', { type: 'offer', sdp: 'x' })
-    assert.equal(calls[0].url, '/api/v1/rooms/room-2/p2p/signal')
-    api.onSignal((payload) => events.push(payload))
-    assert.equal(events[0][0], 'p2p.signal')
-  } finally {
-    restore()
-  }
+  await assert.rejects(api.signal('room-2', { type: 'offer', sdp: 'x' }), /target user and client/)
+  api.onSignal((payload) => events.push(payload))
+  assert.equal(events[0][0], 'p2p.signal')
 })
 
 test('session signals are verified client-side against the KT identity key', async () => {
