@@ -20,3 +20,49 @@ self.addEventListener('message', (event) => {
     })
   })())
 })
+
+self.addEventListener('push', (event) => {
+  let payload = {}
+  try {
+    payload = event.data?.json?.() ?? {}
+  } catch {
+    payload = { body: event.data?.text?.() ?? '' }
+  }
+
+  const isCall = payload.type === 'call'
+  const roomId = payload.room_id ?? payload.roomId ?? null
+  const options = {
+    body: payload.body ?? '',
+    icon: payload.icon ?? '/android-chrome-192x192.png',
+    badge: payload.badge ?? '/favicon-32x32.png',
+    tag: payload.tag ?? payload.notification_id ?? undefined,
+    renotify: Boolean(payload.tag),
+    data: {
+      url: payload.url ?? (roomId ? `/app/?rail=core.chat&list=chats&detail=chat&id=${encodeURIComponent(roomId)}` : '/app/'),
+      roomId,
+      callId: payload.call_id ?? null,
+      type: payload.type ?? 'message'
+    },
+    ...(isCall
+      ? { requireInteraction: true, actions: [{ action: 'answer', title: 'Answer' }, { action: 'decline', title: 'Decline' }] }
+      : {})
+  }
+
+  event.waitUntil(self.registration.showNotification(payload.title ?? 'Atoll Chat', options))
+})
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  if (event.action === 'decline') return
+
+  const url = event.notification.data?.url ?? '/app/'
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    for (const client of windows) {
+      if (!('focus' in client)) continue
+      try { await client.navigate?.(url) } catch {}
+      return client.focus()
+    }
+    return self.clients.openWindow(url)
+  })())
+})
