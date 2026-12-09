@@ -224,6 +224,13 @@ test('the composer runs images through the media pipeline before upload', async 
   const uploadRes = await uploadPromise
   expect(uploadRes.status()).toBe(201)
 
+  // The preview's quality override re-runs the pipeline with the chosen preset.
+  const reuploadPromise = page.waitForResponse(
+    (res) => res.request().method() === 'POST' && /\/api\/v1\/rooms\/[^/]+\/attachments$/.test(res.url())
+  )
+  await page.locator('chat-composer-bar select[aria-label="Attachment quality"]').selectOption('small')
+  expect((await reuploadPromise).status()).toBe(201)
+
   // The preview holds the file until the user sends it.
   await expect(page.locator('chat-composer-bar [data-testid="composer-attachment"]')).toBeVisible()
   await page.locator('chat-composer-bar button[type="submit"]').click()
