@@ -9,11 +9,11 @@ import {
   addMemberByUserId,
   pollAndJoinWelcomes
 } from '../src/lib/crypto/mls-sync.js'
-import { createUserDatabase } from '../src/lib/storage/idb-store.js'
+import { createMemoryKv } from './helpers/memory-kv.js'
 
 test('MLS group state serializes cleanly across reload and continues encrypting/decrypting', async () => {
-  const aliceDb = createUserDatabase('u-alice-reload', { backend: 'memory' })
-  const bobDb = createUserDatabase('u-bob-reload', { backend: 'memory' })
+  const aliceDb = createMemoryKv()
+  const bobDb = createMemoryKv()
 
   const alice1 = createMlsEngine()
   const bob1 = createMlsEngine()
@@ -48,8 +48,8 @@ test('MLS group state serializes cleanly across reload and continues encrypting/
 })
 
 test('2-client mls-sync orchestrates KeyPackage upload/claim, Welcome/Commit, and encrypted messaging', async () => {
-  const aliceDb = createUserDatabase('u-alice-sync', { backend: 'memory' })
-  const bobDb = createUserDatabase('u-bob-sync', { backend: 'memory' })
+  const aliceDb = createMemoryKv()
+  const bobDb = createMemoryKv()
   const aliceMls = createMlsEngine()
   const bobMls = createMlsEngine()
 

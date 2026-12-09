@@ -9,6 +9,7 @@ import sqlite3InitModule from '@sqlite.org/sqlite-wasm'
 
 let db = null
 let pool = null
+let openedFile = null
 
 const reply = (id, ok, payload) => {
   self.postMessage(ok ? { id, ok, result: payload } : { id, ok, error: String(payload?.message ?? payload) })
@@ -23,6 +24,7 @@ async function open({ directory = '/atoll', filename = '/app.db', capacity = 8 }
     initialCapacity: capacity
   })
   db = new pool.OpfsSAHPoolDb(filename)
+  openedFile = filename
   return true
 }
 
@@ -44,6 +46,17 @@ async function handle(type, args = {}) {
   if (type === 'close') {
     db?.close()
     db = null
+    return true
+  }
+  if (type === 'destroy') {
+    db?.close()
+    db = null
+    if (pool && openedFile) {
+      try {
+        await pool.unlink(openedFile)
+      } catch {}
+    }
+    openedFile = null
     return true
   }
   throw new Error(`Unknown SQLite worker request '${type}'`)

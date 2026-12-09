@@ -8,7 +8,7 @@ import {
   indexRoomLinks,
   fetchLinkPreview
 } from '../src/lib/curation.js'
-import { createUserDatabase } from '../src/lib/storage/idb-store.js'
+import { createMemoryKv } from './helpers/memory-kv.js'
 import { seal, open } from '../src/lib/x25519-envelope.js'
 
 test('extractLinks extracts unique normalized http(s) URLs and strips trailing punctuation', () => {
@@ -28,7 +28,7 @@ test('classifyAttachment separates media (image/video/audio) from documents', ()
 })
 
 test('indexRoomAttachments and indexRoomLinks index encrypted per-user storage records', async () => {
-  const db = createUserDatabase('u-curation-test', { backend: 'memory' })
+  const db = createMemoryKv()
   await db.put('attachments', 'a1', { id: 'a1', name: 'photo.jpg', mimeType: 'image/jpeg', size: 1200, roomId: 'r1', createdAt: 10 })
   await db.put('attachments', 'a2', { id: 'a2', name: 'plan.pdf', mimeType: 'application/pdf', size: 4096, roomId: 'r1', createdAt: 20 })
   await db.put('messages', 'm1', { id: 'm1', roomId: 'r1', plaintext: 'Read https://atoll.chat/security for details.', sender: 'Alice', createdAt: 30 })

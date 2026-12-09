@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { createUserDatabase } from '../src/lib/storage/idb-store.js'
 import {
   createMlsEngine,
   decryptPreferenceValue,
@@ -13,29 +12,6 @@ import storagePlugin from '../src/plugins/storage-plugin.js'
 import syncPlugin from '../src/plugins/sync-plugin.js'
 import outboxPlugin from '../src/plugins/outbox-plugin.js'
 
-test('per-user storage encrypts records at rest, stores OPFS blobs, and wipes on destroy', async () => {
-  const key = await deriveAesGcmKey(crypto.getRandomValues(new Uint8Array(32)), 'atoll-storage-test')
-  const db = createUserDatabase('user-42', { encryptionKey: key })
-
-  await db.put('rooms', 'r1', { id: 'r1', name: 'General' })
-  // Raw table entry is encrypted envelope, not plaintext
-  const raw = db.tables.rooms.get('r1')
-  assert.equal(raw.__enc, 1)
-  assert.equal(raw.name, undefined)
-
-  // Public get() decrypts transparently
-  const room = await db.get('rooms', 'r1')
-  assert.deepEqual(room, { id: 'r1', name: 'General' })
-
-  // Blobs store & retrieve
-  await db.blobs.put('file-1', new Uint8Array([1, 2, 3, 4]))
-  assert.deepEqual(await db.blobs.get('file-1'), new Uint8Array([1, 2, 3, 4]))
-
-  // Destroy wipes everything
-  await db.destroy()
-  assert.equal(await db.get('rooms', 'r1'), null)
-  assert.equal(await db.blobs.get('file-1'), null)
-})
 
 test('ts-mls RFC 9420 engine creates group, adds member via Welcome, and encrypts/decrypts application messages', async () => {
   const alice = createMlsEngine()

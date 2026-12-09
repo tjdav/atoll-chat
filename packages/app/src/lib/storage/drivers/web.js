@@ -76,6 +76,10 @@ export function createWebSqliteDriver(options = {}) {
         }
       })
     },
+    async destroy() {
+      await schedule(() => send('destroy'))
+      worker.terminate?.()
+    },
     async close() {
       await schedule(() => send('close'))
       worker.removeEventListener?.('message', onMessage)

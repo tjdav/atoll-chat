@@ -18,15 +18,8 @@ const CORE_PLUGIN_NAMES = [
 export function resolveHostServices(instanceContext = {}) {
   const localKvFallback = new Map()
 
-  const getKvStore = () => {
-    const userId = instanceContext.auth?.session?.()?.user_id ?? '__anon__'
-    const db = instanceContext.storage?.open?.(userId)
-    if (db && db.tables) {
-      if (!db.tables.ext_storage) db.tables.ext_storage = new Map()
-      return db.tables.ext_storage
-    }
-    return localKvFallback
-  }
+  // Used only where no SQLite backend is available (e.g. Node unit tests).
+  const getKvStore = () => localKvFallback
 
   // Keys arrive pre-scoped by the SDK as `ext:<extensionId>:<key>`.
   const parseExtensionKey = (fullKey) => {

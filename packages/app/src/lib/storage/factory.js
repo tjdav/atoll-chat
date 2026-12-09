@@ -23,7 +23,11 @@ export async function createStorageDriver(options = {}) {
   }
 
   const { createWebSqliteDriver } = await import('./drivers/web.js')
-  const webDriver = createWebSqliteDriver(web)
+  // One OPFS database file per user.
+  const webDriver = createWebSqliteDriver({
+    ...web,
+    openConfig: { ...(web.openConfig ?? {}), filename: `/atoll_${userId}.db` }
+  })
   await webDriver.open()
   return webDriver
 }

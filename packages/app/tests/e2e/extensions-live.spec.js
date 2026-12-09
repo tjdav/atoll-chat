@@ -7,7 +7,7 @@ import {
   addMemberByUserId,
   pollAndJoinWelcomes
 } from '../../src/lib/crypto/mls-sync.js'
-import { createUserDatabase } from '../../src/lib/storage/idb-store.js'
+import { createMemoryKv } from '../helpers/memory-kv.js'
 
 test('owner boot hydrates /api/v1/users/me, unlocks core.admin in rail, and loads live admin endpoints', async ({ page }) => {
   await ensureOwnerSession(page)
@@ -250,8 +250,8 @@ test('2-client RFC 9420 MLS KeyPackage, Welcome, Commit, and encrypted message r
   const liveFetch = (path, opts) => fetch(`${BASE_URL}${path}`, opts)
   const aliceMls = createMlsEngine()
   const bobMls = createMlsEngine()
-  const aliceDb = createUserDatabase(aliceMe.id, { backend: 'memory' })
-  const bobDb = createUserDatabase(bobMe.id, { backend: 'memory' })
+  const aliceDb = createMemoryKv()
+  const bobDb = createMemoryKv()
 
   const uploaded = await ensureKeyPackages({
     mls: bobMls,
