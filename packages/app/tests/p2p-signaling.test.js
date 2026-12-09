@@ -2,11 +2,13 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { ed25519 } from '@noble/curves/ed25519.js'
+import { x25519 } from '@noble/curves/ed25519.js'
 import { hkdf } from '@noble/hashes/hkdf.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 
 import { encryptJson } from '../src/lib/crypto/rmk.js'
 import { openP2pSignal, sealP2pSignal } from '../src/lib/crypto/p2p-signaling.js'
+import { decryptChunks, encryptForRecipient } from '../src/lib/p2p/encryption.js'
 import p2pPlugin from '../src/plugins/p2p-plugin.js'
 
 const encoder = new TextEncoder()
@@ -150,6 +152,181 @@ test('p2p plugin seals outgoing signals and opens incoming ones', async () => {
     assert.deepEqual(received[0].signal, signal)
     assert.equal(received[0].sender_user_id, 'u2')
     assert.equal(received[0].target_user_id, 'u1')
+  } finally {
+    context.restore()
+  }
+})
+
+test('p2p plugin send uses the sealed signal bus', async () => {
+  const context = await setupPlugin()
+  try {
+    const p2p = p2pPlugin.client.context({})(context.instanceContext)
+    const recipientPrivateKey = crypto.getRandomValues(new Uint8Array(32))
+    const recipientPublicKey = x25519.getPublicKey(recipientPrivateKey)
+    const bytes = crypto.getRandomValues(new Uint8Array(12_000))
+    const channel = {
+      sent: [],
+      onmessage: null,
+      closed: false,
+      send(data) {
+        this.sent.push(data)
+        const frame = JSON.parse(data)
+        if (frame.type === 'chunk') {
+          queueMicrotask(() => this.onmessage?.({ data: JSON.stringify({ type: 'ack', index: frame.index }) }))
+        }
+      },
+      close() { this.closed = true }
+    }
+    const pc = { close() {} }
+
+    const result = await p2p.send('r1', {
+      file: new File([bytes], 'note.bin', { type: 'application/octet-stream' }),
+      recipientUserId: 'u2',
+      recipientClientId: 'c2',
+      transferId: 't1',
+      establishChannel: async ({ sendSignal, waitForSignal }) => {
+        sendSignal({ type: 'offer', sdp: 'offer' })
+        const answer = await sealP2pSignal({
+          rmk: context.rmk,
+          signal: {
+            transfer_id: 't1',
+            type: 'answer',
+            sdp: 'answer',
+            public_key: encode(recipientPublicKey)
+          },
+          roomId: 'r1',
+          senderUserId: 'u2',
+          senderClientId: 'c2',
+          targetClientId: 'c1',
+          privateKey: context.peerSeed
+        })
+        await context.handlers['p2p.signal']({
+          room_id: 'r1',
+          sender_user_id: 'u2',
+          sender_client_id: 'c2',
+          target_client_id: 'c1',
+          envelope: answer
+        })
+        await waitForSignal({})
+        return { pc, channel }
+      }
+    })
+
+    assert.equal(result.transferId, 't1')
+    const header = JSON.parse(channel.sent[0])
+    assert.equal(header.type, 'header')
+    assert.equal(header.name, 'note.bin')
+    const chunks = channel.sent.slice(1).map(JSON.parse).filter((frame) => frame.type === 'chunk')
+    assert.deepEqual(await decryptChunks({
+      ephemeralPublicKey: header.ephemeral_public_key,
+      total: header.total,
+      size: header.size,
+      chunkSize: header.chunk_size,
+      chunks
+    }, recipientPrivateKey), bytes)
+  } finally {
+    context.restore()
+  }
+})
+
+test('p2p plugin cancel aborts the in-flight send', async () => {
+  const context = await setupPlugin()
+  try {
+    const p2p = p2pPlugin.client.context({})(context.instanceContext)
+    const sending = p2p.send('r1', {
+      file: new File([new Uint8Array(4)], 'x.bin', { type: 'application/octet-stream' }),
+      recipientUserId: 'u2',
+      recipientClientId: 'c2',
+      transferId: 't2',
+      establishChannel: ({ signal }) => new Promise((_, reject) => {
+        signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })))
+      })
+    })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    await p2p.cancel('t2')
+    await assert.rejects(sending, { name: 'AbortError' })
+  } finally {
+    context.restore()
+  }
+})
+
+test('p2p plugin receive answers an offer and returns the decrypted file', async () => {
+  const context = await setupPlugin()
+  try {
+    const p2p = p2pPlugin.client.context({})(context.instanceContext)
+    const bytes = crypto.getRandomValues(new Uint8Array(9_000))
+    const channel = { onmessage: null, onclose: null, send() {}, close() {} }
+    const pc = { close() {} }
+
+    const receiving = p2p.receive('r1', {
+      establishChannel: async ({ sendSignal, waitForSignal }) => {
+        await waitForSignal({})
+        sendSignal({ type: 'answer', sdp: 'answer' })
+        return { pc, channel }
+      }
+    })
+
+    // The transfer starts when the sealed offer reaches the socket handler.
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const offer = await sealP2pSignal({
+      rmk: context.rmk,
+      signal: { transfer_id: 't9', type: 'offer', sdp: 'offer' },
+      roomId: 'r1',
+      senderUserId: 'u2',
+      senderClientId: 'c2',
+      targetClientId: 'c1',
+      privateKey: context.peerSeed
+    })
+    await context.handlers['p2p.signal']({
+      room_id: 'r1',
+      sender_user_id: 'u2',
+      sender_client_id: 'c2',
+      target_client_id: 'c1',
+      envelope: offer
+    })
+
+    // Wait for the answer to be relayed, then read the recipient key from it.
+    let answer = null
+    for (let attempt = 0; attempt < 100 && !answer; attempt += 1) {
+      const posted = context.requests.filter((request) => request.url.includes('/p2p/signal')).at(-1)
+      if (posted) {
+        const body = JSON.parse(posted.init.body)
+        answer = await openP2pSignal({
+          rmk: context.rmk,
+          wire: body.envelope,
+          roomId: 'r1',
+          senderUserId: 'u1',
+          senderClientId: 'c1',
+          targetClientId: 'c2',
+          publicKey: context.ownerPublicKey
+        })
+      } else {
+        await new Promise((resolve) => setTimeout(resolve, 5))
+      }
+    }
+    assert.ok(answer?.public_key)
+
+    while (!channel.onmessage) await new Promise((resolve) => setTimeout(resolve, 5))
+    const envelope = await encryptForRecipient(bytes, decode(answer.public_key))
+    channel.onmessage({ data: JSON.stringify({
+      type: 'header',
+      transfer_id: 't9',
+      name: 'incoming.bin',
+      mime_type: 'application/octet-stream',
+      size: bytes.length,
+      ephemeral_public_key: envelope.ephemeralPublicKey,
+      total: envelope.total,
+      chunk_size: envelope.chunkSize
+    }) })
+    for (const chunk of envelope.chunks) {
+      channel.onmessage({ data: JSON.stringify({ type: 'chunk', index: chunk.index, total: envelope.total, nonce: chunk.nonce, data: chunk.data }) })
+    }
+    channel.onmessage({ data: JSON.stringify({ type: 'complete', total: envelope.total }) })
+
+    const result = await receiving
+    assert.equal(result.transferId, 't9')
+    assert.equal(result.name, 'incoming.bin')
+    assert.deepEqual(result.bytes, bytes)
   } finally {
     context.restore()
   }
