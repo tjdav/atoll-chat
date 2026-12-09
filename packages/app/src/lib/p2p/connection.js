@@ -117,8 +117,32 @@ export async function establishDataChannel(options = {}) {
       await pc.addIceCandidate(candidate)
     }
 
-    await waitForChannelOpen(channel ?? await incoming, { signal })
-    return { pc, channel }
+    // Candidates keep arriving after the answer: pump them until the channel
+    // opens or the caller aborts.
+    const pumpAbort = new AbortController()
+    const onExternalAbort = () => pumpAbort.abort()
+    signal?.addEventListener('abort', onExternalAbort, { once: true })
+    if (signal?.aborted) pumpAbort.abort()
+    const pump = (async () => {
+      while (!pumpAbort.signal.aborted) {
+        const message = await waitForSignal({ signal: pumpAbort.signal })
+        if (!message) return
+        if (message.type !== 'candidate') continue
+        try {
+          if (pc.remoteDescription) await pc.addIceCandidate(message.candidate)
+          else pendingCandidates.push(message.candidate)
+        } catch {}
+      }
+    })().catch(() => {})
+
+    try {
+      await waitForChannelOpen(channel ?? await incoming, { signal: pumpAbort.signal })
+      return { pc, channel }
+    } finally {
+      pumpAbort.abort()
+      signal?.removeEventListener('abort', onExternalAbort)
+      void pump
+    }
   } catch (err) {
     try { pc.close() } catch {}
     throw err
