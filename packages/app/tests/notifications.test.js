@@ -83,3 +83,11 @@ test('service worker posts read-state with the IndexedDB session token', () => {
   assert.match(source, /authorization/)
   assert.match(source, /MARK_AS_READ/)
 })
+
+test('service worker renders pushes and focuses the app on click', () => {
+  const source = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8')
+  assert.match(source, /addEventListener\('push'/)
+  assert.match(source, /showNotification/)
+  assert.match(source, /addEventListener\('notificationclick'/)
+  assert.match(source, /openWindow/)
+})

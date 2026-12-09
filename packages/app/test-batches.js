@@ -65,6 +65,7 @@ export const TEST_BATCHES = Object.freeze({
     'tests/session-signaling.test.js',
     'tests/signaling.test.js',
     'tests/notifications.test.js',
+    'tests/push-transport.test.js',
     'tests/realtime-profile-crypto.test.js'
   ]),
   settings: Object.freeze([
