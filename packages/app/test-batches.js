@@ -79,6 +79,7 @@ export const TEST_BATCHES = Object.freeze({
     'tests/lifecycle.test.js',
     'tests/native-capabilities.test.js',
     'tests/native-config.test.js',
+    'tests/release-versioning.test.js',
     'tests/storage-native-drivers.test.js'
   ]),
   extensions: Object.freeze([

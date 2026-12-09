@@ -1,0 +1,103 @@
+name: Release
+
+# The single entry point for a tagged release: validate the tag against every
+# manifest, then build web + native and open a draft GitHub Release.
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to release (e.g. v1.0.0)
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.30.3
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify tag format and version consistency
+        run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid tag '$TAG'. Expected vX.Y.Z" >&2
+            exit 1
+          fi
+          node .github/scripts/version-bump.mjs "${TAG#v}" --check
+
+      - name: Local test gate
+        run: |
+          pnpm --filter @atoll/app test:unit
+          CI=true pnpm --filter @atoll/app check
+
+  build-web:
+    needs: validate
+    uses: ./.github/workflows/build-web.yml
+
+  build-native:
+    needs: validate
+    uses: ./.github/workflows/build-native.yml
+    with:
+      full-build: true
+      macos: true
+
+  create-release:
+    needs: [build-native]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download desktop bundles
+        uses: actions/download-artifact@v7
+        with:
+          pattern: desktop-*
+          path: artifacts
+          merge-multiple: true
+
+      - name: Compute checksums
+        run: |
+          cd artifacts
+          find . -type f \( -name "*.dmg" -o -name "*.msi" -o -name "*.exe" -o -name "*.AppImage" -o -name "*.deb" -o -name "*.apk" \) \
+            -exec sha256sum {} \; | sort > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create draft GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          name: "Atoll Chat ${{ inputs.tag || github.ref_name }}"
+          draft: true
+          prerelease: false
+          generate_release_notes: true
+          files: |
+            artifacts/**/*.dmg
+            artifacts/**/*.msi
+            artifacts/**/*.exe
+            artifacts/**/*.AppImage
+            artifacts/**/*.deb
+            artifacts/**/*.apk
+            artifacts/SHA256SUMS.txt

@@ -21,8 +21,6 @@ on:
         description: Run the macOS desktop and iOS jobs
         type: boolean
         default: true
-  push:
-    tags: ['v*']
 
 jobs:
   desktop:
