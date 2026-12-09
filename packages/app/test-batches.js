@@ -75,6 +75,7 @@ export const TEST_BATCHES = Object.freeze({
   platform: Object.freeze([
     'tests/deep-link.test.js',
     'tests/level1-plugins.test.js',
+    'tests/lifecycle.test.js',
     'tests/native-capabilities.test.js',
     'tests/native-config.test.js',
     'tests/storage-native-drivers.test.js'

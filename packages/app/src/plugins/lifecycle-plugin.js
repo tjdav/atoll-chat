@@ -4,50 +4,45 @@ import { definePlugin } from 'coralite'
  * Level 1, position 10 - foreground/background lifecycle hooks.
  *
  * Consumers (the shell) decide what backgrounding means; the plugin only
- * reports foreground/background transitions.
+ * reports foreground/background transitions. Web, Capacitor and Tauri each
+ * have a small implementation in lib/lifecycle.
  */
 export default definePlugin({
   name: 'lifecycle',
   server: {
-    context: (_pluginContext) => (_instanceContext) => ({ state: () => 'active' })
+    context: (_pluginContext) => (_instanceContext) => ({
+      state: () => 'active',
+      isForeground: () => true,
+      currentState: () => 'foreground',
+      onForeground: () => () => {},
+      onBackground: () => () => {},
+      onMemoryWarning: () => () => {}
+    })
   },
   client: {
-    context: (_pluginContext) => {
-      const listeners = new Set()
+    context: async (_pluginContext) => {
+      const { nativePlatform } = await import('../lib/native-bridges.js')
+      const platform = nativePlatform()
+      let lifecycle
 
-      const apply = () => {
-        const event = document?.hidden ? 'background' : 'foreground'
-        for (const listener of listeners) listener(event)
+      if (platform === 'tauri') {
+        const { createTauriLifecycle } = await import('../lib/lifecycle/tauri.js')
+        lifecycle = createTauriLifecycle({
+          currentWindow: globalThis.window?.__TAURI__?.window?.getCurrentWindow?.() ?? null
+        })
+      } else if (platform !== 'web') {
+        const { App } = await import('@capacitor/app')
+        const { createCapacitorLifecycle } = await import('../lib/lifecycle/capacitor.js')
+        lifecycle = createCapacitorLifecycle({ app: App })
+      } else {
+        const { createWebLifecycle } = await import('../lib/lifecycle/web.js')
+        lifecycle = createWebLifecycle()
       }
 
-      document?.addEventListener?.('visibilitychange', apply)
-      globalThis.addEventListener?.('pagehide', () => {
-        for (const listener of listeners) listener('background')
-      })
-      globalThis.addEventListener?.('pageshow', apply)
-
       return (_instanceContext) => ({
-        isForeground: () => !document?.hidden,
-        onForeground(callback, signal) {
-          const wrapped = (event) => { if (event === 'foreground') callback() }
-          listeners.add(wrapped)
-          signal?.addEventListener?.('abort', () => listeners.delete(wrapped), { once: true })
-        },
-        onBackground(callback, signal) {
-          const wrapped = (event) => { if (event === 'background') callback() }
-          listeners.add(wrapped)
-          signal?.addEventListener?.('abort', () => listeners.delete(wrapped), { once: true })
-        },
-        onResume(callback, signal) {
-          const wrapped = (event) => { if (event === 'foreground') callback() }
-          listeners.add(wrapped)
-          signal?.addEventListener?.('abort', () => listeners.delete(wrapped), { once: true })
-        },
-        onPause(callback, signal) {
-          const wrapped = (event) => { if (event === 'background') callback() }
-          listeners.add(wrapped)
-          signal?.addEventListener?.('abort', () => listeners.delete(wrapped), { once: true })
-        }
+        ...lifecycle,
+        onResume: (callback, signal) => lifecycle.onForeground(callback, signal),
+        onPause: (callback, signal) => lifecycle.onBackground(callback, signal)
       })
     }
   }
