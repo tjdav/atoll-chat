@@ -1,0 +1,56 @@
+<template id="notification-banner">
+  <article class="notification-banner" data-category="{{ categoryName }}" role="status" data-testid="notification-banner">
+    <span class="notification-banner__dot" aria-hidden="true"></span>
+    <div class="notification-banner__body">
+      <strong class="notification-banner__title">{{ title }}</strong>
+      <span class="notification-banner__text">{{ body }}</span>
+    </div>
+    <button type="button" class="notification-banner__dismiss" ref="dismissBtn" aria-label="Dismiss notification">×</button>
+  </article>
+</template>
+
+<style>
+  :host { display: block; }
+  .notification-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    background: var(--color-surface-0);
+    border: 1px solid var(--color-border);
+    border-left: 3px solid var(--color-border);
+    border-radius: var(--radius-control);
+    box-shadow: var(--shadow-floating);
+    cursor: pointer;
+  }
+  .notification-banner[data-category="mention"] { border-left-color: var(--color-accent-500); }
+  .notification-banner[data-category="call"] { border-left-color: var(--color-danger); }
+  .notification-banner[data-category="member-change"] { border-left-color: var(--color-text-muted); }
+  .notification-banner[data-category="message"] { border-left-color: var(--color-accent-700); }
+  .notification-banner__dot { width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--color-accent-500); flex-shrink: 0; }
+  .notification-banner__body { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+  .notification-banner__title { font-size: var(--font-size-sm); }
+  .notification-banner__text { font-size: var(--font-size-sm); color: var(--color-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .notification-banner__dismiss { border: 0; background: transparent; color: var(--color-text-muted); font-size: 18px; line-height: 1; cursor: pointer; padding: 2px 4px; }
+  .notification-banner__dismiss:focus-visible { outline: 2px solid var(--color-accent-500); border-radius: 4px; }
+</style>
+
+<script type="module">
+  export const attributes = {
+    title: { type: String, default: '' },
+    body: { type: String, default: '' },
+    category: { type: String, default: 'message' },
+    notificationId: { type: String, default: '' }
+  }
+
+  export const getters = {
+    categoryName: ({ state }) => state.category || 'message'
+  }
+
+  export function client({ state, refs, emit, signal }) {
+    refs('dismissBtn').addEventListener('click', (event) => {
+      event.stopPropagation()
+      emit('dismiss', { id: state.notificationId })
+    }, { signal })
+  }
+</script>

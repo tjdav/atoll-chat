@@ -1,0 +1,51 @@
+<template id="notification-host">
+  <div class="notification-host" ref="host" aria-live="polite" data-testid="notification-host"></div>
+</template>
+
+<style>
+  :host { display: block; }
+  .notification-host {
+    position: fixed;
+    top: calc(16px + env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    width: min(420px, calc(100vw - 32px));
+    z-index: 800;
+    pointer-events: none;
+  }
+  .notification-host > * { pointer-events: auto; }
+</style>
+
+<script type="module">
+  export function server() {
+    return {}
+  }
+
+  export function client({ refs, notificationRouter, router, signal }) {
+    const host = refs('host')
+
+    const render = (banners) => {
+      host.replaceChildren(...banners.map((banner) => {
+        const element = document.createElement('notification-banner')
+        element.setAttribute('title', banner.title ?? 'New message')
+        element.setAttribute('body', banner.body ?? '')
+        element.setAttribute('category', banner.category ?? 'message')
+        element.setAttribute('notification-id', banner.id)
+        element.addEventListener('dismiss', () => notificationRouter.dismiss(banner.id))
+        element.addEventListener('click', () => {
+          notificationRouter.dismiss(banner.id)
+          if (banner.roomId) {
+            router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: banner.roomId })
+          }
+        })
+        return element
+      }))
+    }
+
+    notificationRouter.onChange(render, signal)
+    render(notificationRouter.banners())
+  }
+</script>

@@ -137,7 +137,7 @@
     overlayTitle: ({ state }) => state.modalTitle
   }
 
-  export function client({ state, refs, extensions, router, auth, chat, socket, lifecycle, signal }) {
+  export function client({ state, refs, extensions, router, auth, chat, socket, lifecycle, notificationRouter, blocked, signal }) {
     const listPane = refs('listPane')
     const detailPane = refs('detailPane')
     const overlayBackdrop = refs('overlayBackdrop')
@@ -147,6 +147,27 @@
     document.documentElement.dataset.privacy = 'visible'
     lifecycle?.onBackground?.(() => { document.documentElement.dataset.privacy = 'hidden' }, signal)
     lifecycle?.onForeground?.(() => { document.documentElement.dataset.privacy = 'visible' }, signal)
+
+    // Route incoming user-channel events into in-app banners (the router
+    // suppresses the focused room, blocked senders, own messages and mutes).
+    socket?.on?.('message.new', (payload) => {
+      const roomId = payload?.room_id ?? payload?.roomId
+      if (!roomId) return
+      notificationRouter?.route?.({
+        id: `msg-${payload?.message_id ?? payload?.id ?? Date.now()}`,
+        roomId,
+        senderUserId: payload?.sender_id ?? null,
+        category: 'message',
+        title: payload?.sender ?? payload?.sender_id ?? 'New message',
+        body: payload?.plaintext ?? 'New message'
+      }, {
+        appState: lifecycle?.isForeground?.() ? 'foreground' : 'background',
+        activeRoomId: router?.getRoute?.()?.id ?? null,
+        mutedRooms: [],
+        blockedSenders: blocked?.list?.() ?? [],
+        ownUserId: auth?.session?.()?.user_id ?? null
+      })
+    }, signal)
     const overlayBody = refs('overlayBody')
     const overlayCloseBtn = refs('overlayCloseBtn')
     const mobileBackBtn = refs('mobileBackBtn')
