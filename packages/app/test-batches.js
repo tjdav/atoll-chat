@@ -11,6 +11,7 @@ export const TEST_BATCHES = Object.freeze({
     'tests/build-config.test.js',
     'tests/capabilities-plugin.test.js',
     'tests/core-engines.test.js',
+    'tests/docs-links.test.js',
     'tests/host-runtime.test.js',
     'tests/i18n.test.js',
     'tests/level2-plugins.test.js',
