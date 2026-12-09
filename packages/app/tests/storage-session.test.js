@@ -3,6 +3,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 
 import { createSqliteStorage } from '../src/lib/storage/session.js'
+import { MIGRATIONS } from '../src/lib/storage/migrations.js'
 
 function nodeDriver (db = new DatabaseSync(':memory:')) {
   let depth = 0
@@ -39,7 +40,7 @@ test('createSqliteStorage migrates, exposes repos and closes', async () => {
   const storage = await createSqliteStorage({ userId: 'u1', createDriver: async () => driver })
 
   assert.equal(storage.userId, 'u1')
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM _migrations').get().n, 12)
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM _migrations').get().n, MIGRATIONS.length)
   assert.equal(typeof storage.repos.rooms.upsert, 'function')
   assert.equal(typeof storage.meta.set, 'function')
 

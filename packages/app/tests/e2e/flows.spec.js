@@ -257,14 +257,16 @@ test('the composer runs images through the media pipeline before upload', async 
   // Own bytes are cached, so the inline image preview renders immediately.
   await expect(page.locator('chat-thread-view img.chat-msg__attachment-preview')).toBeVisible()
 
-  // After a reload the cache is cold: media loads only when the user asks for it.
+  // After a reload the cache is cold: the small thumbnail loads automatically.
   await page.reload()
   const reloadedCard = page.locator('chat-thread-view [data-attachment-id]').last()
   await expect(reloadedCard).toBeVisible({ timeout: 15_000 })
-  const loadPreview = reloadedCard.locator('[data-action="load-preview"]')
-  await expect(loadPreview).toBeVisible()
-  await loadPreview.click()
-  await expect(reloadedCard.locator('img.chat-msg__attachment-preview')).toBeVisible()
+  const thumbnail = reloadedCard.locator('img.chat-msg__attachment-preview[data-thumbnail="true"]')
+  await expect(thumbnail).toBeVisible()
+
+  // Clicking the thumbnail fetches the full image on demand.
+  await thumbnail.click()
+  await expect(reloadedCard.locator('img.chat-msg__attachment-preview:not([data-thumbnail])')).toBeVisible()
 
   guard.assertClean()
 })

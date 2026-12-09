@@ -9,6 +9,10 @@
 export const toAttachmentMeta = (row) => ({
   id: row.attachment_id,
   serverAttachmentId: row.file_id,
+  thumbnailFileId: row.thumbnail_file_id,
+  thumbnailSize: row.thumbnail_size,
+  thumbnailPaddedSize: row.thumbnail_padded_size,
+  thumbnailKey: row.thumbnail_key ? new TextDecoder().decode(row.thumbnail_key) : null,
   name: row.file_name,
   mimeType: row.content_type,
   size: row.file_size,
@@ -34,6 +38,9 @@ export const toAttachmentRow = (meta) => ({
   file_name: meta.name ?? null,
   encryption_key: meta.inputKey ? new TextEncoder().encode(meta.inputKey) : null,
   encryption_salt: null,
+  thumbnail_size: meta.thumbnailSize ?? null,
+  thumbnail_padded_size: meta.thumbnailPaddedSize ?? null,
+  thumbnail_key: meta.thumbnailKey ? new TextEncoder().encode(meta.thumbnailKey) : null,
   downloaded_at: meta.downloadedAt ?? null
 })
 

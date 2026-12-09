@@ -121,7 +121,7 @@ export default defineConfig({
       'style-src': ["'self'", "'unsafe-inline'"],
       'worker-src': ["'self'", 'blob:'],
       'media-src': ["'self'", 'blob:'],
-      'img-src': ["'self'", 'https:', process.env.S3_ORIGIN ?? 'https://storage.atoll.chat'],
+      'img-src': ["'self'", 'data:', 'blob:', 'https:', process.env.S3_ORIGIN ?? 'https://storage.atoll.chat'],
       'connect-src': ["'self'", process.env.S3_ORIGIN ?? 'https://storage.atoll.chat']
     }
   },

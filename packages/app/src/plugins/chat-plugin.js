@@ -230,12 +230,19 @@ export default definePlugin({
         file_name: meta.name ?? null,
         encryption_key: meta.inputKey ? textBytes(meta.inputKey) : null,
         encryption_salt: null,
+        thumbnail_size: meta.thumbnailSize ?? null,
+        thumbnail_padded_size: meta.thumbnailPaddedSize ?? null,
+        thumbnail_key: meta.thumbnailKey ? textBytes(meta.thumbnailKey) : null,
         downloaded_at: meta.downloadedAt ?? null
       })
 
       const toAttachmentMeta = (row) => ({
         id: row.attachment_id,
         serverAttachmentId: row.file_id,
+        thumbnailFileId: row.thumbnail_file_id,
+        thumbnailSize: row.thumbnail_size,
+        thumbnailPaddedSize: row.thumbnail_padded_size,
+        thumbnailKey: row.thumbnail_key ? new TextDecoder().decode(row.thumbnail_key) : null,
         name: row.file_name,
         mimeType: row.content_type,
         size: row.file_size,
@@ -383,9 +390,30 @@ export default definePlugin({
         })
         instanceContext?.lifecycle?.onBackground?.(() => { readStateFlusher.flushAll() })
 
-        /** Fetches, decrypts and caches attachment bytes; never throws on a miss. */
-        const readAttachment = async (meta, opts = {}) => {
+        /** Encrypts and uploads one blob; returns the server id (null when offline). */
+        const uploadBlob = async (roomId, bytes, { name, type }, signal) => {
+          const encrypted = await encryptAttachment(bytes, { roomId })
           const token = getToken()
+          if (!token || typeof globalThis.fetch !== 'function') return { id: null, encrypted }
+          const form = buildUploadForm(encrypted, { name, type })
+          const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/attachments`, {
+            method: 'POST',
+            headers: { authorization: `Bearer ${token}` },
+            body: form,
+            signal
+          })
+          if (!res.ok) {
+            const body = await res.json().catch(() => ({}))
+            const err = new Error(body.error || `Attachment upload failed (${res.status})`)
+            err.status = res.status
+            throw err
+          }
+          const body = await res.json().catch(() => ({}))
+          return { id: body.id ?? encrypted.fileId, encrypted }
+        }
+
+        /** Fetches, decrypts and caches attachment bytes; never throws on a miss. */
+        const readAttachment = async (meta, opts = {}) => {          const token = getToken()
           const cached = opts.forceRemote ? null : blobCache.get(meta?.id)
           if (cached) return { bytes: cached, status: 200, contentRange: null }
 
@@ -992,28 +1020,34 @@ export default definePlugin({
           opts.onProgress?.({ percent: 0, stage: 'encrypting' })
 
           const bytes = new Uint8Array(await processed.blob.arrayBuffer())
-          const encrypted = await encryptAttachment(bytes, { roomId })
           const name = fileNameForMime(file.name, processed.mimeType)
-          const token = getToken()
-          let serverAttachmentId = null
 
           opts.onProgress?.({ percent: 50, stage: 'uploading' })
-          if (token && typeof globalThis.fetch === 'function') {
-            const form = buildUploadForm(encrypted, { name, type: processed.mimeType })
-            const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/attachments`, {
-              method: 'POST',
-              headers: { authorization: `Bearer ${token}` },
-              body: form,
-              signal: opts.signal
-            })
-            if (!res.ok) {
-              const body = await res.json().catch(() => ({}))
-              const err = new Error(body.error || `Attachment upload failed (${res.status})`)
-              err.status = res.status
-              throw err
+          const uploaded = await uploadBlob(roomId, bytes, { name, type: processed.mimeType }, opts.signal)
+          const encrypted = uploaded.encrypted
+          const serverAttachmentId = uploaded.id
+
+          let thumbnailMeta = null
+          if (processed.thumbnail && serverAttachmentId) {
+            try {
+              const thumbnailBytes = new Uint8Array(await processed.thumbnail.arrayBuffer())
+              const thumbnailUpload = await uploadBlob(
+                roomId,
+                thumbnailBytes,
+                { name: `${name}.thumb`, type: processed.thumbnail.type || 'image/webp' },
+                opts.signal
+              )
+              if (thumbnailUpload.id) {
+                thumbnailMeta = {
+                  thumbnailFileId: thumbnailUpload.id,
+                  thumbnailSize: thumbnailBytes.length,
+                  thumbnailPaddedSize: thumbnailUpload.encrypted.paddedSize,
+                  thumbnailKey: bytesToBase64Url(thumbnailUpload.encrypted.inputKey)
+                }
+              }
+            } catch (err) {
+              if (err?.name === 'AbortError') throw err
             }
-            const body = await res.json().catch(() => ({}))
-            serverAttachmentId = body.id ?? encrypted.fileId
           }
           opts.onProgress?.({ percent: 100, stage: 'uploading' })
 
@@ -1035,7 +1069,8 @@ export default definePlugin({
             encrypted: true,
             roomId,
             sender: 'You',
-            createdAt: Date.now()
+            createdAt: Date.now(),
+            ...(thumbnailMeta ?? {})
           }
 
           blobCache.put(id, bytes, meta.mimeType)
@@ -1061,6 +1096,24 @@ export default definePlugin({
           if (!bytes) return null
           blobCache.put(meta.id, bytes, meta.mimeType)
           return blobCache.url(meta.id)
+        },
+
+        /** Downloads and decrypts the small preview image, or null. */
+        async downloadAttachmentThumbnail(meta) {
+          if (!meta?.thumbnailFileId || !meta.thumbnailKey) return null
+          const token = getToken()
+          if (!token || typeof globalThis.fetch !== 'function') return null
+          const padded = meta.thumbnailPaddedSize ?? 65536
+          const endByte = Math.max(0, padded + 56 + 16 * Math.ceil(padded / 16384) - 1)
+          const res = await downloadRange(meta.thumbnailFileId, 0, endByte, token)
+          if (!res.ok) return null
+          const ciphertext = new Uint8Array(await res.arrayBuffer())
+          return decryptAttachment(ciphertext, {
+            inputKey: meta.thumbnailKey,
+            originalPlaintextSize: meta.thumbnailSize ?? 0,
+            purpose: meta.purpose ?? 'message',
+            roomId: meta.roomId ?? ''
+          })
         },
 
         /** Advances locally at once; the server call is debounced per room. */

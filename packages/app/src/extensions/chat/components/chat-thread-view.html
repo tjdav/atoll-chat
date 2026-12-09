@@ -186,9 +186,21 @@
             att.dataset.attachmentKind = kind
 
             let previewEl = null
-            const showPreview = (url) => {
-              if (!url) return
+            let previewUrl = null
+            let previewOwned = false
+            const releasePreview = () => {
+              if (previewOwned && previewUrl) URL.revokeObjectURL(previewUrl)
+              previewUrl = null
+              previewOwned = false
+            }
+            renderAbort.signal.addEventListener('abort', releasePreview, { once: true })
+
+            const showPreview = (url, { owned = false } = {}) => {
+              if (!url) return null
               if (previewEl) previewEl.remove()
+              releasePreview()
+              previewUrl = url
+              previewOwned = owned
               const el = document.createElement(kind === 'image' ? 'img' : kind === 'video' ? 'video' : 'audio')
               el.className = 'chat-msg__attachment-preview'
               el.dataset.attachmentPreview = 'true'
@@ -197,12 +209,29 @@
               else el.controls = true
               previewEl = el
               att.prepend(el)
+              return el
             }
 
             if (kind !== 'document') {
               const cached = chat.attachmentPreviewUrl?.(meta)
               if (cached) {
                 showPreview(cached)
+              } else if (kind === 'image' && meta.thumbnailFileId) {
+                // Small thumbnails load automatically; the full image on click.
+                void (async () => {
+                  try {
+                    const thumb = await chat.downloadAttachmentThumbnail(meta)
+                    if (!thumb || renderAbort.signal.aborted) return
+                    const blob = new Blob([thumb], { type: 'image/webp' })
+                    const el = showPreview(URL.createObjectURL(blob), { owned: true })
+                    if (!el) return
+                    el.dataset.thumbnail = 'true'
+                    el.addEventListener('click', async () => {
+                      const url = await chat.loadAttachmentPreview(meta)
+                      if (url && !renderAbort.signal.aborted) showPreview(url)
+                    }, { signal: renderAbort.signal })
+                  } catch {}
+                })()
               } else {
                 // Full media is only fetched on request (client spec §11.6).
                 const loadBtn = document.createElement('button')
