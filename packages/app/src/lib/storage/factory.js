@@ -1,3 +1,5 @@
+import { nativePlatform } from '../native-bridges.js'
+
 /**
  * Selects the SQLite driver for the current platform.
  *
@@ -5,26 +7,35 @@
  * - Capacitor (iOS/Android) → @capacitor-community/sqlite
  * - Web → sqlite-wasm in an OPFS worker
  *
- * @param {{ userId?: string, platform?: string, web?: object }} [options]
+ * @param {{ userId?: string, platform?: string, web?: object, driver?: object, loaders?: object }} [options]
  * @returns {Promise<import('./driver.js').SqliteDriver>}
  */
 export async function createStorageDriver(options = {}) {
-  const { userId = 'anon', platform = 'web', web = {}, driver = null } = options
+  const {
+    userId = 'anon',
+    platform = nativePlatform(),
+    web = {},
+    driver = null,
+    loaders = {}
+  } = options
   if (driver) return driver
 
+  const load = {
+    tauri: async () => (await import('./drivers/tauri.js')).createTauriSqliteDriver,
+    capacitor: async () => (await import('./drivers/capacitor.js')).createCapacitorSqliteDriver,
+    web: async () => (await import('./drivers/web.js')).createWebSqliteDriver,
+    ...loaders
+  }
+
   if (platform === 'tauri') {
-    const { createTauriSqliteDriver } = await import('./drivers/tauri.js')
-    return createTauriSqliteDriver(userId)
+    return (await load.tauri())(userId)
   }
 
   if (platform !== 'web' && platform !== 'unknown') {
-    const { createCapacitorSqliteDriver } = await import('./drivers/capacitor.js')
-    return createCapacitorSqliteDriver(userId)
+    return (await load.capacitor())(userId)
   }
 
-  const { createWebSqliteDriver } = await import('./drivers/web.js')
-  // One OPFS database file per user.
-  const webDriver = createWebSqliteDriver({
+  const webDriver = (await load.web())({
     ...web,
     openConfig: { ...(web.openConfig ?? {}), filename: `/atoll_${userId}.db` }
   })
