@@ -953,21 +953,21 @@ export default definePlugin({
 
           opts.onProgress?.({ percent: 50, stage: 'uploading' })
           if (token && typeof globalThis.fetch === 'function') {
-            try {
-              const form = buildUploadForm(encrypted, { name, type: processed.mimeType })
-              const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/attachments`, {
-                method: 'POST',
-                headers: { authorization: `Bearer ${token}` },
-                body: form,
-                signal: opts.signal
-              })
-              if (res.ok) {
-                const body = await res.json().catch(() => ({}))
-                serverAttachmentId = body.id ?? encrypted.fileId
-              }
-            } catch (err) {
-              if (err?.name === 'AbortError') throw err
+            const form = buildUploadForm(encrypted, { name, type: processed.mimeType })
+            const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/attachments`, {
+              method: 'POST',
+              headers: { authorization: `Bearer ${token}` },
+              body: form,
+              signal: opts.signal
+            })
+            if (!res.ok) {
+              const body = await res.json().catch(() => ({}))
+              const err = new Error(body.error || `Attachment upload failed (${res.status})`)
+              err.status = res.status
+              throw err
             }
+            const body = await res.json().catch(() => ({}))
+            serverAttachmentId = body.id ?? encrypted.fileId
           }
           opts.onProgress?.({ percent: 100, stage: 'uploading' })
 
