@@ -49,6 +49,8 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
  | `<modal-recovery-codes-regenerate>` | `packages/ui/components/modal-recovery-codes-regenerate.html` | — | — | `regenerate`, `cancel` | `c-btn`, `c-btn--primary`, `c-btn--secondary` | 
  | `<modal-wallpaper-picker>` | `packages/ui/components/modal-wallpaper-picker.html` | — | — | `apply`, `cancel` | `c-btn`, `c-btn--primary`, `c-btn--secondary` | 
  | `<notice-banner>` | `packages/ui/components/notice-banner.html` | — | `category`, `bannerTitle`, `bannerMessage`, `duration` | `banner`, `dismiss` | — | 
+ | `<notification-banner>` | `packages/ui/components/notification-banner.html` | — | — | `notification-banner` | — | 
+ | `<notification-host>` | `packages/ui/components/notification-host.html` | — | — | `notification-host` | — | 
  | `<room-create>` | `packages/ui/components/room-create.html` | — | `hideStepOne`, `hideStepTwo` | `member-search`, `room-name`, `avatar`, `create`, `cancel` | `c-input`, `c-field`, `c-field__label`, `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
  | `<room-delete>` | `packages/ui/components/room-delete.html` | — | `confirmValue`, `deleteDisabled`, `hideHint`, `hintLabel` | `confirm-input`, `delete`, `cancel` | `c-input`, `c-btn`, `c-btn--danger`, `c-btn--secondary` | 
  | `<room-invite>` | `packages/ui/components/room-invite.html` | — | `copyLabel`, `linkLabel`, `expiryLabel` | `qr`, `link`, `copy`, `share`, `regenerate`, `close` | `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
