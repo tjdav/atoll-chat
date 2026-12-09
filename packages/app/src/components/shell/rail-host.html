@@ -187,11 +187,18 @@
 
       btn.addEventListener('click', () => {
         state.moreOpen = false
+        const current = router.getRoute()
+        const activeRail = router.getActiveRail()
+        // Curation surfaces are room-scoped: carry the active chat room along.
+        const roomId = activeRail === 'core.chat' ? current.id : current.params?.roomId
+        const options = ext.id === 'core.chat'
+          ? (current.params?.roomId ? { params: { roomId: null } } : {})
+          : (roomId ? { params: { roomId } } : {})
         router.navigate({
           rail: ext.id,
           list: ext.list?.route ?? null,
           detail: ext.detail?.route ?? null
-        })
+        }, options)
       }, { signal: renderAbort.signal })
 
       return btn

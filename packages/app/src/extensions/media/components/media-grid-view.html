@@ -36,6 +36,7 @@
     const fileInput = refs('fileInput')
 
     const getDb = async () => storage.openCuration(auth.session()?.user_id ?? '__anon__')
+    const activeRoomId = () => router.getRoute().params?.roomId ?? null
 
     const patchTile = (btn, item) => {
       const [badgeEl, nameEl, sizeEl] = btn.children
@@ -82,7 +83,7 @@
 
     const sync = async () => {
       const seq = ++renderSeq
-      const { media } = await indexRoomAttachments(await getDb())
+      const { media } = await indexRoomAttachments(await getDb(), activeRoomId())
       if (seq !== renderSeq || signal.aborted) return
 
       const route = router.getRoute()
@@ -135,7 +136,7 @@
         name: file.name,
         mimeType: file.type || 'image/png',
         size: file.size,
-        roomId: router.getRoute().params?.roomId ?? 'general',
+        roomId: activeRoomId() ?? 'general',
         sender: 'You',
         createdAt: Date.now()
       })
