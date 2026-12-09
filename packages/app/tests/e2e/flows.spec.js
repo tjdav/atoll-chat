@@ -194,6 +194,55 @@ test('C2SP encrypted attachment upload and 206 ranged download work end to end',
   guard.assertClean()
 })
 
+test('the composer runs images through the media pipeline before upload', async ({ page }) => {
+  await ensureOwnerSession(page)
+  const guard = attachStrictApiGuard(page)
+
+  await page.locator('[data-action="create-room"]').first().click()
+  const roomNameInput = page.locator('chat-room-create input[type="text"]')
+  await expect(roomNameInput).toBeVisible()
+  await roomNameInput.fill('Media Pipeline Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-thread-view h2')).toHaveText('Media Pipeline Room')
+
+  // Images are re-encoded, renamed and stripped before they are encrypted and uploaded.
+  const uploadPromise = page.waitForResponse(
+    (res) => res.request().method() === 'POST' && /\/api\/v1\/rooms\/[^/]+\/attachments$/.test(res.url())
+  )
+  // 1x1 transparent PNG.
+  await page.locator('chat-composer-bar input[type="file"]').setInputFiles({
+    name: 'pixel.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+      'base64'
+    )
+  })
+  const uploadRes = await uploadPromise
+  expect(uploadRes.status()).toBe(201)
+
+  const attachmentCard = page.locator('chat-thread-view [data-attachment-id]').last()
+  await expect(attachmentCard).toBeVisible()
+  await expect(attachmentCard).toContainText(/pixel\.(avif|webp)/)
+
+  // The stored bytes are the re-encoded image, not the original PNG.
+  const downloadPromise = page.waitForEvent('download')
+  await attachmentCard.locator('[data-action="download-attachment"]').click()
+  const download = await downloadPromise
+  const filename = download.suggestedFilename()
+  expect(filename).toMatch(/pixel\.(avif|webp)/)
+  const bytes = await readFile(await download.path())
+  if (filename.endsWith('.webp')) {
+    expect(bytes.subarray(0, 4).toString('latin1')).toBe('RIFF')
+    expect(bytes.subarray(8, 12).toString('latin1')).toBe('WEBP')
+  } else {
+    expect(bytes.subarray(4, 12).toString('latin1')).toMatch(/ftypavi/)
+  }
+  expect(bytes.subarray(0, 8)).not.toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+
+  guard.assertClean()
+})
+
 test('TURN credentials, call join, signal, and end work end to end', async ({ page }) => {
   await ensureOwnerSession(page)
   const guard = attachStrictApiGuard(page)

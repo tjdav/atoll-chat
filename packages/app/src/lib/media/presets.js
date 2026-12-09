@@ -69,7 +69,11 @@ const MIME_EXTENSION = Object.freeze({
   'audio/webm': 'weba',
   'audio/mp4': 'm4a',
   'audio/mpeg': 'mp3',
-  'audio/ogg': 'ogg'
+  'audio/ogg': 'ogg',
+  'application/pdf': 'pdf',
+  'text/plain': 'txt',
+  'application/json': 'json',
+  'text/markdown': 'md'
 })
 
 export function guessMimeType(fileName) {
@@ -79,4 +83,13 @@ export function guessMimeType(fileName) {
 
 export function extensionForMime(mimeType) {
   return MIME_EXTENSION[String(mimeType ?? '').toLowerCase()] ?? 'bin'
+}
+
+/** Replace a file name's extension so it matches the encoded MIME type. */
+export function fileNameForMime(name, mimeType) {
+  const original = String(name ?? 'attachment')
+  // Keep the original name when the type did not change (e.g. text/plain).
+  if (guessMimeType(original) === mimeType) return original
+  const base = original.replace(/\.[^./\\]+$/, '') || 'attachment'
+  return `${base}.${extensionForMime(mimeType)}`
 }

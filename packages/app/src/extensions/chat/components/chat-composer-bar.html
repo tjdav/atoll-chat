@@ -59,6 +59,7 @@
 
     let activeReply = null
     let activeEdit = null
+    let uploadAbort = null
     let paletteAbort = new AbortController()
     signal.addEventListener('abort', () => paletteAbort.abort(), { once: true })
 
@@ -72,6 +73,8 @@
     }
 
     cancelContextBtn.addEventListener('click', () => {
+      uploadAbort?.abort()
+      uploadAbort = null
       clearContext()
       inputEl.value = ''
     }, { signal })
@@ -172,18 +175,40 @@
       renderPalette(inputEl.value)
     }, { signal })
 
+    const STAGE_LABELS = {
+      probing: 'Inspecting',
+      transcoding: 'Transcoding',
+      stripping: 'Removing metadata',
+      thumbnailing: 'Generating preview',
+      encrypting: 'Encrypting',
+      uploading: 'Uploading',
+      done: 'Preparing'
+    }
+
     attachInput.addEventListener('change', async () => {
       const file = attachInput.files?.[0]
       if (!file) return
       const roomId = activeRoomId()
+      const controller = new AbortController()
+      uploadAbort = controller
       state.stripMode = 'upload'
-      state.stripText = `Encrypting & uploading ${file.name}…`
+      state.stripText = `Preparing ${file.name}…`
       try {
-        const meta = await chat.uploadAttachment(roomId, file)
+        const meta = await chat.uploadAttachment(roomId, file, {
+          signal: controller.signal,
+          onProgress: ({ percent, stage }) => {
+            if (state.stripMode !== 'upload') return
+            const label = STAGE_LABELS[stage] ?? 'Processing'
+            state.stripText = `${label} ${file.name} · ${percent}%`
+          }
+        })
         attachInput.value = ''
-        const sent = await chat.send(roomId, `Shared ${file.name}`, { attachment: meta })
+        const sent = await chat.send(roomId, `Shared ${meta.name}`, { attachment: meta })
         await extensions.emit('core.chat', 'chat:message-sent', { roomId, messageId: sent.id })
+      } catch (err) {
+        if (err?.name !== 'AbortError') throw err
       } finally {
+        if (uploadAbort === controller) uploadAbort = null
         if (state.stripMode === 'upload') {
           state.stripMode = 'none'
           state.stripText = ''
