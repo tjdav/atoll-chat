@@ -1,0 +1,57 @@
+name: Deploy Web
+
+# Automatic deploys stay off while CI is paused; run this from the Actions tab
+# (or re-enable the push trigger below once CI is green again).
+on:
+  workflow_dispatch:
+#  push:
+#    branches: [main]
+#    paths:
+#      - 'packages/app/**'
+#      - '.github/workflows/deploy-web.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.30.3
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Build
+        run: ./.github/scripts/build-web.sh
+
+      - name: Deploy to CDN
+        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+        uses: cloudflare/wrangler-action@v3
+        id: deploy
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy packages/app/dist --project-name=atoll-chat
+
+      - name: Health check
+        if: ${{ steps.deploy.outputs.deployment-url != '' }}
+        run: |
+          url="${{ steps.deploy.outputs.deployment-url }}"
+          for attempt in $(seq 1 12); do
+            if curl -sf -o /dev/null "$url"; then
+              echo "Deployed and reachable: $url"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Deployment not reachable after 60s: $url" >&2
+          exit 1

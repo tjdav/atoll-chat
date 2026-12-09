@@ -1,0 +1,53 @@
+name: Preview Deploy
+
+# Manual by default (CI is paused). Re-enable the pull_request trigger below
+# once preview infrastructure is configured.
+on:
+  workflow_dispatch:
+    inputs:
+      pr-number:
+        description: Pull request number to deploy as a preview
+        required: true
+#  pull_request:
+#    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.30.3
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Build
+        run: ./.github/scripts/build-web.sh
+
+      - name: Deploy preview
+        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+        id: deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy packages/app/dist --project-name=atoll-chat --branch=pr-${{ inputs.pr-number }}
+
+      - name: Comment preview URL
+        if: ${{ steps.deploy.outputs.deployment-url != '' }}
+        uses: marocchino/sticky-pull-request-comment@v2
+        with:
+          number: ${{ inputs.pr-number }}
+          message: |
+            Preview deployment: ${{ steps.deploy.outputs.deployment-url }}
+            Commit: ${{ github.sha }}
