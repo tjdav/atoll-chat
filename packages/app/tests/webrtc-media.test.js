@@ -249,3 +249,35 @@ test('call plugin surfaces incoming calls from call.started events', async () =>
   assert.equal(api.incoming(), null)
   assert.equal(api.history()[0].status, 'declined')
 })
+
+test('call plugin honours the default call mode and ringtone preferences', async () => {
+  let audioContexts = 0
+  const previousAudioContext = globalThis.AudioContext
+  globalThis.AudioContext = class {
+    constructor() { audioContexts += 1 }
+    createGain() { return { gain: { value: 0 }, connect() {} } }
+    createOscillator() { return { frequency: { value: 0 }, connect() {}, start() {}, stop() {} } }
+    get currentTime() { return 0 }
+    close() {}
+  }
+  try {
+    const api = (await callPlugin.client.context({}))({
+      auth: { session: () => ({ user_id: 'u1' }) },
+      preferences: {
+        get: (key) => ({
+          'app:defaultCallMode': 'video',
+          'app:ringtoneEnabled': false
+        })[key]
+      },
+      socket: { on: () => () => {} }
+    })
+
+    assert.equal(api.preCallDraft().mode, 'video')
+    api.receiveIncoming({ callId: 'c1', roomId: 'r1' })
+    assert.equal(audioContexts, 0)
+    api.declineIncoming()
+  } finally {
+    if (previousAudioContext === undefined) delete globalThis.AudioContext
+    else globalThis.AudioContext = previousAudioContext
+  }
+})

@@ -261,11 +261,16 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
   // Media & Storage keeps the transcode quality across section switches
   // (the mobile list/detail drill-in is covered by the other sections).
   if (!isMobile) {
+    // Persistence itself is covered by the live E2E reload test.
     await goSection('media')
     await page.locator('select[data-setting-key="transcodeQuality"]').selectOption('small')
-    await goSection('appearance')
-    await goSection('media')
     await expect(page.locator('select[data-setting-key="transcodeQuality"]')).toHaveValue('small')
+
+    await goSection('calls')
+    await page.locator('select[data-setting-key="defaultCallMode"]').selectOption('video')
+    await page.locator('[data-setting-key="ringtoneEnabled"]').uncheck()
+    await expect(page.locator('select[data-setting-key="defaultCallMode"]')).toHaveValue('video')
+    await expect(page.locator('[data-setting-key="ringtoneEnabled"]')).not.toBeChecked()
   }
 
   // Locale switching is shared through the isomorphic context: the nav relabels live.

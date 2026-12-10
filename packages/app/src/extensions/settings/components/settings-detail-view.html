@@ -92,6 +92,20 @@
       </label>
     </div>
 
+    <div class="c-stack c-stack--xs" hidden="{{ hideCalls }}">
+      <label class="c-setting-row">
+        <span class="c-setting-row__label">{{ defaultCallModeLabel }}</span>
+        <select class="c-input" ref="defaultCallModeSelect" data-setting-key="defaultCallMode">
+          <option value="voice">{{ callModeVoice }}</option>
+          <option value="video">{{ callModeVideo }}</option>
+        </select>
+      </label>
+      <label class="c-setting-row">
+        <span class="c-setting-row__label">{{ ringtoneLabel }}</span>
+        <input type="checkbox" ref="ringtoneInput" data-setting-key="ringtoneEnabled">
+      </label>
+    </div>
+
     <div class="c-stack c-stack--xs" hidden="{{ hideInstance }}">
       <div class="c-setting-row">
         <span class="c-setting-row__label" data-active-instance="true">{{ activeInstanceText }}</span>
@@ -158,6 +172,7 @@
       privacy: i18n.t('settings.privacy'),
       notifications: i18n.t('settings.notifications'),
       chats: i18n.t('settings.chats'),
+      calls: i18n.t('settings.calls'),
       instance: i18n.t('settings.instance'),
       extensions: i18n.t('settings.extensions'),
       'sign-out': i18n.t('settings.signOut'),
@@ -170,6 +185,11 @@
     hidePrivacy: ({ state }) => state.sectionKey !== 'privacy',
     hideNotifications: ({ state }) => state.sectionKey !== 'notifications',
     hideChats: ({ state }) => state.sectionKey !== 'chats',
+    hideCalls: ({ state }) => state.sectionKey !== 'calls',
+    defaultCallModeLabel: ({ i18n }) => i18n.t('settings.defaultCallMode'),
+    callModeVoice: ({ i18n }) => i18n.t('settings.callModeVoice'),
+    callModeVideo: ({ i18n }) => i18n.t('settings.callModeVideo'),
+    ringtoneLabel: ({ i18n }) => i18n.t('settings.ringtone'),
     hideInstance: ({ state }) => state.sectionKey !== 'instance',
     hideExtensions: ({ state }) => state.sectionKey !== 'extensions',
     hideSignOut: ({ state }) => state.sectionKey !== 'sign-out',
@@ -256,6 +276,34 @@
     transcodeQualitySelect.addEventListener('change', () => {
       settings.set('transcodeQuality', transcodeQualitySelect.value)
     }, { signal })
+
+    refs('defaultCallModeSelect').addEventListener('change', () => {
+      settings.set('defaultCallMode', refs('defaultCallModeSelect').value)
+    }, { signal })
+
+    refs('ringtoneInput').addEventListener('change', () => {
+      settings.set('ringtoneEnabled', refs('ringtoneInput').checked)
+    }, { signal })
+
+    // Preferences load asynchronously after boot: keep the selects in sync.
+    settings.subscribe('transcodeQuality', (value) => {
+      if (value != null) transcodeQualitySelect.value = value
+    }, signal)
+
+    settings.subscribe('theme', (value) => {
+      if (value == null) return
+      themeSelect.value = value
+      document.documentElement.dataset.theme = value
+    }, signal)
+
+    settings.subscribe('defaultCallMode', (value) => {
+      if (value != null) refs('defaultCallModeSelect').value = value
+    }, signal)
+
+    settings.subscribe('ringtoneEnabled', (value) => {
+      if (value == null) return
+      refs('ringtoneInput').checked = Boolean(value)
+    }, signal)
 
     localeSelect.addEventListener('change', () => {
       i18n.setLocale(localeSelect.value)
@@ -348,6 +396,8 @@
       themeSelect.value = settings.get('theme') ?? 'system'
       localeSelect.value = i18n.getLocale()
       transcodeQualitySelect.value = settings.get('transcodeQuality') ?? 'balanced'
+      refs('defaultCallModeSelect').value = settings.get('defaultCallMode') ?? 'voice'
+      refs('ringtoneInput').checked = settings.get('ringtoneEnabled') !== false
       compactModeInput.checked = Boolean(settings.get('compactMode') ?? false)
       readReceiptsInput.checked = Boolean(settings.get('readReceipts') ?? true)
       typingIndicatorsInput.checked = Boolean(settings.get('typingIndicators') ?? true)

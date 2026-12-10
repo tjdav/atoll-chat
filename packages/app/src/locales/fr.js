@@ -418,4 +418,9 @@ export default Object.freeze({
   "chatroomedithistorymodal.text.empty": "Aucune version précédente enregistrée pour ce message.",
   "chatroomedithistorymodal.text.version": "Version {seq} · {time}",
   'p2p.progressLabel': "Réception du fichier",
+  "settings.calls": "Appels",
+  "settings.defaultCallMode": "Mode d’appel par défaut",
+  "settings.callModeVoice": "Voix",
+  "settings.callModeVideo": "Vidéo",
+  "settings.ringtone": "Sonnerie d’appel entrant",
 })

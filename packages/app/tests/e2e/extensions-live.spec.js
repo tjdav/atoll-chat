@@ -434,4 +434,13 @@ test('settings persist across a reload', async ({ page }) => {
 
   await page.reload()
   await expect(page.locator('[data-setting-key="enterToSend"]')).toBeChecked({ checked: !before })
+
+  // Another section persists through the encrypted preferences store too.
+  await page.locator('[data-settings-section="media"]').click()
+  const quality = page.locator('select[data-setting-key="transcodeQuality"]')
+  await expect(quality).toBeVisible()
+  await quality.selectOption('small')
+  await page.waitForTimeout(500)
+  await page.reload()
+  await expect(page.locator('select[data-setting-key="transcodeQuality"]')).toHaveValue('small')
 })
