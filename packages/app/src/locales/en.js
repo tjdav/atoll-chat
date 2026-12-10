@@ -143,5 +143,22 @@ export default Object.freeze({
   'auth.unlockBiometrics': 'Unlock with biometrics',
   'auth.createAccount': 'Create an account',
   'auth.lostAccess': 'Lost access? Use a recovery code',
-  'auth.footer': 'Self-hosted · End-to-end encrypted'
+  'auth.footer': 'Self-hosted · End-to-end encrypted',
+  'auth.createAccountTitle': 'Create your account',
+  'auth.createAccountSubtitle': 'End-to-end encrypted by default',
+  'auth.inviteCode': 'Invite code (if required)',
+  'auth.retry': 'Retry',
+  'auth.usernameMode': 'Username mode',
+  'auth.chooseOwn': 'Choose your own',
+  'auth.generateOne': 'Generate one',
+  'auth.theme': 'Theme',
+  'auth.themeOcean': 'Ocean',
+  'auth.themeForest': 'Forest',
+  'auth.suggestedUsernames': 'Suggested usernames',
+  'auth.reroll': 'Reroll',
+  'auth.displayNameOptional': 'Display name (optional)',
+  'auth.displayName': 'Display name',
+  'auth.alreadyHaveAccount': 'Already have an account? Sign in',
+  'auth.createAccountAction': 'Create account',
+  'auth.creatingAccount': 'Creating account…'
 })

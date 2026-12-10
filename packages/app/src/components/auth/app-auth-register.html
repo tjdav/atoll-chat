@@ -6,51 +6,51 @@
     </div>
 
     <div class="auth-card auth-card--wide">
-      <h2 class="auth-card__title">Create your account</h2>
-      <p class="auth-card__subtitle">End-to-end encrypted by default</p>
+      <h2 class="auth-card__title">{{ createTitle }}</h2>
+      <p class="auth-card__subtitle">{{ createSubtitle }}</p>
 
       <form class="auth-form" ref="form" novalidate>
         <label class="c-field">
-          <span class="c-field__label">Invite code (if required)</span>
+          <span class="c-field__label">{{ inviteCodeLabel }}</span>
           <input class="c-input" ref="invite" name="invite" placeholder="ABC12345" autocomplete="off" data-testid="invite">
         </label>
 
         <div class="altcha" hidden="{{ hideAltcha }}" data-state="{{ altchaStatus }}">
           <button class="altcha__box" type="button" ref="altchaBtn" data-testid="altcha">{{ altchaLabel }}</button>
-          <button class="altcha__retry" type="button" ref="altchaRetry" hidden="{{ hideAltchaRetry }}" data-testid="altcha-retry">Retry</button>
+          <button class="altcha__retry" type="button" ref="altchaRetry" hidden="{{ hideAltchaRetry }}" data-testid="altcha-retry">{{ retryLabel }}</button>
         </div>
 
-        <div class="segmented" role="group" aria-label="Username mode">
-          <button class="segmented__item {{ ownTabClass }}" type="button" ref="modeOwn" data-testid="mode-own">Choose your own</button>
-          <button class="segmented__item {{ generateTabClass }}" type="button" ref="modeGenerate" data-testid="mode-generate">Generate one</button>
+        <div class="segmented" role="group" aria-label="{{ usernameModeLabel }}">
+          <button class="segmented__item {{ ownTabClass }}" type="button" ref="modeOwn" data-testid="mode-own">{{ chooseOwnLabel }}</button>
+          <button class="segmented__item {{ generateTabClass }}" type="button" ref="modeGenerate" data-testid="mode-generate">{{ generateOneLabel }}</button>
         </div>
 
         <div hidden="{{ hideOwnFields }}">
           <label class="c-field">
-            <span class="c-field__label">Username</span>
-            <input class="c-input" ref="username" name="username" autocomplete="username" placeholder="Username" data-testid="username">
+            <span class="c-field__label">{{ usernameLabel }}</span>
+            <input class="c-input" ref="username" name="username" autocomplete="username" placeholder="{{ usernameLabel }}" data-testid="username">
           </label>
         </div>
 
         <div class="generate-panel" hidden="{{ hideGenerateFields }}">
-          <p class="auth-section-label">Theme</p>
+          <p class="auth-section-label">{{ themeLabel }}</p>
           <div class="theme-picker">
-            <button class="theme-card theme-card--ocean {{ oceanCardClass }}" type="button" ref="themeOcean" data-testid="theme-ocean">Ocean</button>
-            <button class="theme-card theme-card--forest {{ forestCardClass }}" type="button" ref="themeForest" data-testid="theme-forest">Forest</button>
+            <button class="theme-card theme-card--ocean {{ oceanCardClass }}" type="button" ref="themeOcean" data-testid="theme-ocean">{{ themeOceanLabel }}</button>
+            <button class="theme-card theme-card--forest {{ forestCardClass }}" type="button" ref="themeForest" data-testid="theme-forest">{{ themeForestLabel }}</button>
           </div>
-          <p class="auth-section-label">Suggested usernames</p>
+          <p class="auth-section-label">{{ suggestedLabel }}</p>
           <ul class="candidate-list" ref="candidateList" data-testid="candidate-list"></ul>
-          <button class="c-btn c-btn--secondary reroll-btn" type="button" ref="reroll" data-testid="reroll">Reroll</button>
+          <button class="c-btn c-btn--secondary reroll-btn" type="button" ref="reroll" data-testid="reroll">{{ rerollLabel }}</button>
         </div>
 
         <label class="c-field">
-          <span class="c-field__label">Display name (optional)</span>
-          <input class="c-input" ref="displayName" name="displayName" placeholder="Display name" data-testid="display-name">
+          <span class="c-field__label">{{ displayNameOptionalLabel }}</span>
+          <input class="c-input" ref="displayName" name="displayName" placeholder="{{ displayNameLabel }}" data-testid="display-name">
         </label>
 
         <label class="c-field">
-          <span class="c-field__label">Password</span>
-          <input class="c-input" ref="password" name="password" type="password" autocomplete="new-password" placeholder="Password" data-testid="password">
+          <span class="c-field__label">{{ passwordLabel }}</span>
+          <input class="c-input" ref="password" name="password" type="password" autocomplete="new-password" placeholder="{{ passwordLabel }}" data-testid="password">
         </label>
 
         <p class="auth-form__message auth-form__message--error" role="alert" hidden="{{ hideError }}" data-testid="error">{{ errorMessage }}</p>
@@ -58,10 +58,10 @@
         <button class="c-btn c-btn--primary auth-submit" type="submit" ref="submit" disabled="{{ submitDisabled }}" data-testid="submit">{{ submitLabel }}</button>
       </form>
 
-      <p class="auth-card__links"><a href="/" data-testid="link-login">Already have an account? Sign in</a></p>
+      <p class="auth-card__links"><a href="/" data-testid="link-login">{{ alreadyHaveAccount }}</a></p>
     </div>
 
-    <p class="auth-footer">Self-hosted · End-to-end encrypted</p>
+    <p class="auth-footer">{{ footerText }}</p>
   </main>
 </template>
 
@@ -146,7 +146,25 @@
       error: 'Verification failed. Try again.'
     })[state.altchaStatus] ?? "I'm not a robot",
     hideError: ({ state }) => state.errorMessage === '',
-    submitLabel: ({ state }) => state.submitting ? 'Creating account…' : 'Create account',
+    createTitle: ({ i18n }) => i18n.t('auth.createAccountTitle'),
+    createSubtitle: ({ i18n }) => i18n.t('auth.createAccountSubtitle'),
+    inviteCodeLabel: ({ i18n }) => i18n.t('auth.inviteCode'),
+    retryLabel: ({ i18n }) => i18n.t('auth.retry'),
+    usernameModeLabel: ({ i18n }) => i18n.t('auth.usernameMode'),
+    chooseOwnLabel: ({ i18n }) => i18n.t('auth.chooseOwn'),
+    generateOneLabel: ({ i18n }) => i18n.t('auth.generateOne'),
+    usernameLabel: ({ i18n }) => i18n.t('auth.username'),
+    themeLabel: ({ i18n }) => i18n.t('auth.theme'),
+    themeOceanLabel: ({ i18n }) => i18n.t('auth.themeOcean'),
+    themeForestLabel: ({ i18n }) => i18n.t('auth.themeForest'),
+    suggestedLabel: ({ i18n }) => i18n.t('auth.suggestedUsernames'),
+    rerollLabel: ({ i18n }) => i18n.t('auth.reroll'),
+    displayNameOptionalLabel: ({ i18n }) => i18n.t('auth.displayNameOptional'),
+    displayNameLabel: ({ i18n }) => i18n.t('auth.displayName'),
+    passwordLabel: ({ i18n }) => i18n.t('auth.password'),
+    alreadyHaveAccount: ({ i18n }) => i18n.t('auth.alreadyHaveAccount'),
+    footerText: ({ i18n }) => i18n.t('auth.footer'),
+    submitLabel: ({ state, i18n }) => state.submitting ? i18n.t('auth.creatingAccount') : i18n.t('auth.createAccountAction'),
     submitDisabled: ({ state }) => state.submitting
   }
 
