@@ -523,14 +523,14 @@ test('rooms can be reordered with the keyboard and keep the order', async ({ pag
     await expect(page.locator('chat-room-create')).toHaveCount(0)
     const back = page.locator('[data-action="mobile-back"]')
     if (await back.isVisible()) await back.click()
+    await expect(page.locator('chat-room-list')).toBeVisible()
   }
 
   const rows = page.locator('chat-room-list li[data-room-id]')
   const firstId = await rows.first().getAttribute('data-room-id')
   const secondId = await rows.nth(1).getAttribute('data-room-id')
 
-  await rows.first().locator('button.c-list-btn').focus()
-  await page.keyboard.press('Alt+ArrowDown')
+  await rows.first().locator('button.c-list-btn').press('Alt+ArrowDown')
 
   await expect(rows.first()).toHaveAttribute('data-room-id', secondId)
   await expect(rows.nth(1)).toHaveAttribute('data-room-id', firstId)

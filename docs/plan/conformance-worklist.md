@@ -172,9 +172,9 @@ allows). The C–D row above reflects that.
 
 ### P1-11. Primitives
 - **IDs:** V2-15a, V2-15b, V2-15c, V2-15d
-- **State:** 21 of the 27 spec'd primitives exist in `packages/ui/components` (`ui-progress`
-  landed with the composer and P2P-offer consumers). Missing:
-  `ui-context-menu`, `ui-input`, `ui-profile`, `ui-sheet`, `ui-skeleton`,
+- **State:** 22 of the 27 spec'd primitives exist in `packages/ui/components` (`ui-progress`
+  and `ui-input` landed with real consumers). Missing:
+  `ui-context-menu`, `ui-profile`, `ui-sheet`, `ui-skeleton`,
   `ui-spinner`. No JSON schemas; axe audits now cover the main app surfaces but not the
   primitives themselves. `ui-icon` uses inline `style=""` contrary to the authoring rules.
 - **Follow-up:** add the 6 missing primitives (each with real consumers, per `AGENTS.md`),
