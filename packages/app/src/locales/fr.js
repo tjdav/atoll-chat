@@ -424,4 +424,8 @@ export default Object.freeze({
   "settings.callModeVideo": "Vidéo",
   "settings.ringtone": "Sonnerie d’appel entrant",
   'chat.readAloud': "Lire à voix haute",
+  "settings.readAloud": "Lecture à voix haute",
+  "settings.speechRate": "Vitesse de lecture",
+  "settings.speechVoice": "Voix",
+  "settings.voiceDefault": "Voix du système",
 })
