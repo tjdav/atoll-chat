@@ -8,7 +8,7 @@
     <div class="auth-card">
       <h2 class="auth-card__title">{{ heading }}</h2>
       <p class="auth-card__subtitle">{{ message }}</p>
-      <button class="c-btn c-btn--primary auth-submit" type="button" ref="startOverBtn" hidden="{{ hideAction }}" data-testid="start-over">Start over</button>
+      <button class="c-btn c-btn--primary auth-submit" type="button" ref="startOverBtn" hidden="{{ hideAction }}" data-testid="start-over">{{ startOverLabel }}</button>
     </div>
   </main>
 </template>
@@ -51,10 +51,11 @@
   }
 
   export const getters = {
-    heading: ({ state }) => state.accountState === 'deleted' ? 'Account deleted' : 'Account disabled',
-    message: ({ state }) => state.accountState === 'deleted'
-      ? 'This account no longer exists.'
-      : 'This account has been disabled by an administrator.',
+    startOverLabel: ({ i18n }) => i18n.t('auth.startOver'),
+    heading: ({ state, i18n }) => state.accountState === 'deleted' ? i18n.t('auth.accountDeleted') : i18n.t('auth.accountDisabled'),
+    message: ({ state, i18n }) => state.accountState === 'deleted'
+      ? i18n.t('auth.accountDeletedMessage')
+      : i18n.t('auth.accountDisabledMessage'),
     hideAction: ({ state }) => state.accountState !== 'deleted'
   }
 

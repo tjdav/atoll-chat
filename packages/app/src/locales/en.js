@@ -178,5 +178,19 @@ export default Object.freeze({
   'auth.downloaded': 'Downloaded',
   'auth.downloadAll': 'Download all codes',
   'auth.copied': 'Copied',
-  'auth.copyAll': 'Copy all'
+  'auth.copyAll': 'Copy all',
+  'auth.usernameSaveWarning': "This is the only time you'll see this username. Save it now — it cannot be recovered.",
+  'auth.yourUsername': 'Your username',
+  'auth.usernameSaveHelper': 'Copy or download your username before continuing.',
+  'auth.confirmUsernameLabel': "Type the last two words to confirm you've saved it",
+  'auth.usernameMismatch': "That doesn't match. Check your saved file.",
+  'auth.continue': 'Continue',
+  'auth.confirmExample': 'e.g., {tail}',
+  'auth.copy': 'Copy',
+  'auth.downloadTxt': 'Download .txt',
+  'auth.startOver': 'Start over',
+  'auth.accountDeleted': 'Account deleted',
+  'auth.accountDisabled': 'Account disabled',
+  'auth.accountDeletedMessage': 'This account no longer exists.',
+  'auth.accountDisabledMessage': 'This account has been disabled by an administrator.'
 })

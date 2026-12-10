@@ -177,5 +177,19 @@ export default Object.freeze({
   'auth.downloaded': 'Téléchargé',
   'auth.downloadAll': 'Télécharger tous les codes',
   'auth.copied': 'Copié',
-  'auth.copyAll': 'Tout copier'
+  'auth.copyAll': 'Tout copier',
+  'auth.usernameSaveWarning': 'C’est la seule fois où vous verrez ce nom d’utilisateur. Enregistrez-le maintenant — il ne pourra pas être récupéré.',
+  'auth.yourUsername': 'Votre nom d’utilisateur',
+  'auth.usernameSaveHelper': 'Copiez ou téléchargez votre nom d’utilisateur avant de continuer.',
+  'auth.confirmUsernameLabel': 'Saisissez les deux derniers mots pour confirmer l’enregistrement',
+  'auth.usernameMismatch': 'Cela ne correspond pas. Vérifiez votre fichier enregistré.',
+  'auth.continue': 'Continuer',
+  'auth.confirmExample': 'ex. : {tail}',
+  'auth.copy': 'Copier',
+  'auth.downloadTxt': 'Télécharger .txt',
+  'auth.startOver': 'Recommencer',
+  'auth.accountDeleted': 'Compte supprimé',
+  'auth.accountDisabled': 'Compte désactivé',
+  'auth.accountDeletedMessage': 'Ce compte n’existe plus.',
+  'auth.accountDisabledMessage': 'Ce compte a été désactivé par un administrateur.'
 })
