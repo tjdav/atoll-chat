@@ -48,5 +48,22 @@ export default Object.freeze({
   'links.emptyBody': 'Aucun lien partagé dans les conversations.',
   'links.noMatches': 'Aucun lien correspondant.',
   'links.previewsOn': 'Aperçus activés',
-  'links.previewsOff': 'Aperçus désactivés'
+  'links.previewsOff': 'Aperçus désactivés',
+  'calls.title': 'Appels',
+  'calls.newCall': '+ Nouvel appel',
+  'calls.historyLabel': 'Historique des appels',
+  'calls.today': 'Aujourd’hui',
+  'calls.yesterday': 'Hier',
+  'calls.earlier': 'Plus tôt',
+  'calls.emptyHeading': 'Aucun appel',
+  'calls.emptyBody': 'Vos appels entrants et sortants apparaîtront ici.',
+  'calls.video': 'Vidéo',
+  'calls.voice': 'Voix',
+  'calls.metaDuration': '{arrow} {mode} · {duration}',
+  'calls.metaActive': '{arrow} {mode} · En cours',
+  'calls.metaMissed': '↓ Manqué · {mode}',
+  'calls.metaDeclined': '↓ Refusé · {mode}',
+  'calls.durationMinutes': '{minutes} min {seconds} s',
+  'calls.durationSeconds': '{seconds} s',
+  'calls.redial': 'Appeler {name}'
 })

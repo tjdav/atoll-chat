@@ -49,5 +49,22 @@ export default Object.freeze({
   'links.emptyBody': 'No links shared in chats yet.',
   'links.noMatches': 'No matching links.',
   'links.previewsOn': 'Previews on',
-  'links.previewsOff': 'Previews off'
+  'links.previewsOff': 'Previews off',
+  'calls.title': 'Calls',
+  'calls.newCall': '+ New call',
+  'calls.historyLabel': 'Call history',
+  'calls.today': 'Today',
+  'calls.yesterday': 'Yesterday',
+  'calls.earlier': 'Earlier',
+  'calls.emptyHeading': 'No calls yet',
+  'calls.emptyBody': 'Calls you make or receive will appear here.',
+  'calls.video': 'Video',
+  'calls.voice': 'Voice',
+  'calls.metaDuration': '{arrow} {mode} · {duration}',
+  'calls.metaActive': '{arrow} {mode} · Active',
+  'calls.metaMissed': '↓ Missed · {mode}',
+  'calls.metaDeclined': '↓ Declined · {mode}',
+  'calls.durationMinutes': '{minutes}m {seconds}s',
+  'calls.durationSeconds': '{seconds}s',
+  'calls.redial': 'Call {name}'
 })
