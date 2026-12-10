@@ -106,6 +106,24 @@
       </label>
     </div>
 
+    <div class="c-stack c-stack--xs" hidden="{{ hideReadAloud }}">
+      <label class="c-setting-row">
+        <span class="c-setting-row__label">{{ speechRateLabel }}</span>
+        <select class="c-input" ref="speechRateSelect" data-setting-key="speechRate">
+          <option value="0.75">0.75×</option>
+          <option value="1">1×</option>
+          <option value="1.25">1.25×</option>
+          <option value="1.5">1.5×</option>
+        </select>
+      </label>
+      <label class="c-setting-row">
+        <span class="c-setting-row__label">{{ speechVoiceLabel }}</span>
+        <select class="c-input" ref="speechVoiceSelect" data-setting-key="speechVoice">
+          <option value="">{{ voiceDefaultLabel }}</option>
+        </select>
+      </label>
+    </div>
+
     <div class="c-stack c-stack--xs" hidden="{{ hideInstance }}">
       <div class="c-setting-row">
         <span class="c-setting-row__label" data-active-instance="true">{{ activeInstanceText }}</span>
@@ -173,6 +191,7 @@
       notifications: i18n.t('settings.notifications'),
       chats: i18n.t('settings.chats'),
       calls: i18n.t('settings.calls'),
+      'read-aloud': i18n.t('settings.readAloud'),
       instance: i18n.t('settings.instance'),
       extensions: i18n.t('settings.extensions'),
       'sign-out': i18n.t('settings.signOut'),
@@ -186,6 +205,10 @@
     hideNotifications: ({ state }) => state.sectionKey !== 'notifications',
     hideChats: ({ state }) => state.sectionKey !== 'chats',
     hideCalls: ({ state }) => state.sectionKey !== 'calls',
+    hideReadAloud: ({ state }) => state.sectionKey !== 'read-aloud',
+    speechRateLabel: ({ i18n }) => i18n.t('settings.speechRate'),
+    speechVoiceLabel: ({ i18n }) => i18n.t('settings.speechVoice'),
+    voiceDefaultLabel: ({ i18n }) => i18n.t('settings.voiceDefault'),
     defaultCallModeLabel: ({ i18n }) => i18n.t('settings.defaultCallMode'),
     callModeVoice: ({ i18n }) => i18n.t('settings.callModeVoice'),
     callModeVideo: ({ i18n }) => i18n.t('settings.callModeVideo'),
@@ -236,7 +259,7 @@
     statCommands: ({ state }) => state.commandsCount
   }
 
-  export async function client({ state, refs, lists, settings, extensions, command, router, auth, storage, storeActions, i18n, signal }) {
+  export async function client({ state, refs, lists, settings, extensions, command, router, auth, storage, storeActions, i18n, speech, signal }) {
     const { getActiveInstance } = await import('../../../lib/instance.js')
 
     const themeSelect = refs('themeSelect')
@@ -285,6 +308,14 @@
       settings.set('ringtoneEnabled', refs('ringtoneInput').checked)
     }, { signal })
 
+    refs('speechRateSelect').addEventListener('change', () => {
+      settings.set('speechRate', Number(refs('speechRateSelect').value))
+    }, { signal })
+
+    refs('speechVoiceSelect').addEventListener('change', () => {
+      settings.set('speechVoice', refs('speechVoiceSelect').value)
+    }, { signal })
+
     // Preferences load asynchronously after boot: keep the selects in sync.
     settings.subscribe('transcodeQuality', (value) => {
       if (value != null) transcodeQualitySelect.value = value
@@ -298,6 +329,14 @@
 
     settings.subscribe('defaultCallMode', (value) => {
       if (value != null) refs('defaultCallModeSelect').value = value
+    }, signal)
+
+    settings.subscribe('speechRate', (value) => {
+      if (value != null) refs('speechRateSelect').value = String(value)
+    }, signal)
+
+    settings.subscribe('speechVoice', (value) => {
+      if (value != null) refs('speechVoiceSelect').value = value
     }, signal)
 
     settings.subscribe('ringtoneEnabled', (value) => {
@@ -365,6 +404,25 @@
 
     let mountedExtId = null
 
+    // Voices may arrive asynchronously from the platform.
+    const populateVoices = () => {
+      const select = refs('speechVoiceSelect')
+      const current = select.value
+      for (const voice of speech?.voices?.() ?? []) {
+        if ([...select.options].some((option) => option.value === voice.name)) continue
+        const option = document.createElement('option')
+        option.value = voice.name
+        option.textContent = voice.name
+        select.appendChild(option)
+      }
+      select.value = current
+    }
+    populateVoices()
+    globalThis.speechSynthesis?.addEventListener?.('voiceschanged', populateVoices)
+    signal.addEventListener('abort', () => {
+      globalThis.speechSynthesis?.removeEventListener?.('voiceschanged', populateVoices)
+    }, { once: true })
+
     const sync = () => {
       const id = router.getRoute().id || 'account'
       const isExt = id.startsWith('ext:')
@@ -398,6 +456,8 @@
       transcodeQualitySelect.value = settings.get('transcodeQuality') ?? 'balanced'
       refs('defaultCallModeSelect').value = settings.get('defaultCallMode') ?? 'voice'
       refs('ringtoneInput').checked = settings.get('ringtoneEnabled') !== false
+      refs('speechRateSelect').value = String(settings.get('speechRate') ?? 1)
+      refs('speechVoiceSelect').value = settings.get('speechVoice') ?? ''
       compactModeInput.checked = Boolean(settings.get('compactMode') ?? false)
       readReceiptsInput.checked = Boolean(settings.get('readReceipts') ?? true)
       typingIndicatorsInput.checked = Boolean(settings.get('typingIndicators') ?? true)

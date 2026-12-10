@@ -271,6 +271,10 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
     await page.locator('[data-setting-key="ringtoneEnabled"]').uncheck()
     await expect(page.locator('select[data-setting-key="defaultCallMode"]')).toHaveValue('video')
     await expect(page.locator('[data-setting-key="ringtoneEnabled"]')).not.toBeChecked()
+
+    await goSection('read-aloud')
+    await page.locator('select[data-setting-key="speechRate"]').selectOption('1.25')
+    await expect(page.locator('select[data-setting-key="speechRate"]')).toHaveValue('1.25')
   }
 
   // Locale switching is shared through the isomorphic context: the nav relabels live.
