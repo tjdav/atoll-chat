@@ -41,6 +41,7 @@
     emptyCreateBtn.addEventListener('click', openCreate, { signal })
 
     const patchRow = (li, item) => {
+      li.dataset.roomId = item.id
       const btn = li.firstElementChild
       const row = btn.firstElementChild
       btn.dataset.roomId = item.id
@@ -53,6 +54,7 @@
 
     const createRow = (item) => {
       const li = document.createElement('li')
+      li.draggable = true
       const btn = document.createElement('button')
       btn.type = 'button'
       btn.className = 'c-list-btn'
@@ -84,7 +86,7 @@
     let query = ''
     let renderSeq = 0
 
-    const sync = async () => {
+    const sync = async ({ reset = false } = {}) => {
       const seq = ++renderSeq
       const rooms = await chat.listRooms()
       if (seq !== renderSeq || signal.aborted) return
@@ -106,6 +108,9 @@
       const nextIds = new Set(nextItems.map((item) => item.id))
 
       store.batch(() => {
+        if (reset) {
+          for (const existing of store.all()) store.remove(existing.id)
+        }
         for (const existing of store.all()) {
           if (!nextIds.has(existing.id)) {
             store.remove(existing.id)
@@ -130,6 +135,49 @@
     searchBar.addEventListener('search', (e) => {
       query = (e.detail?.value ?? '').trim().toLowerCase()
       void sync()
+    }, { signal })
+
+    const persistOrder = async (orderedIds) => {
+      await chat.reorderRooms(orderedIds)
+      await sync({ reset: true })
+    }
+
+    let dragRoomId = null
+    roomList.addEventListener('dragstart', (event) => {
+      const li = event.target.closest('li[data-room-id]')
+      if (!li) return
+      dragRoomId = li.dataset.roomId
+      event.dataTransfer?.setData('text/plain', dragRoomId)
+    }, { signal })
+    roomList.addEventListener('dragover', (event) => {
+      if (dragRoomId) event.preventDefault()
+    }, { signal })
+    roomList.addEventListener('drop', (event) => {
+      event.preventDefault()
+      const target = event.target.closest('li[data-room-id]')?.dataset.roomId
+      const ids = store.all().map((item) => item.id)
+      const from = ids.indexOf(dragRoomId)
+      const to = ids.indexOf(target)
+      dragRoomId = null
+      if (from < 0 || to < 0 || from === to) return
+      ids.splice(to, 0, ids.splice(from, 1)[0])
+      void persistOrder(ids)
+    }, { signal })
+
+    // Keyboard equivalent (Alt+Arrow) for the same reorder.
+    roomList.addEventListener('keydown', (event) => {
+      if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
+      const btn = event.target.closest('button.c-list-btn')
+      if (!btn) return
+      const ids = store.all().map((item) => item.id)
+      const index = ids.indexOf(btn.dataset.roomId)
+      const next = index + (event.key === 'ArrowUp' ? -1 : 1)
+      if (index < 0 || next < 0 || next >= ids.length) return
+      event.preventDefault()
+      ids.splice(next, 0, ids.splice(index, 1)[0])
+      void persistOrder(ids).then(() => {
+        roomList.querySelector(`li[data-room-id="${ids[next]}"] button`)?.focus()
+      })
     }, { signal })
 
     chat.onRoomsChange(sync, signal)

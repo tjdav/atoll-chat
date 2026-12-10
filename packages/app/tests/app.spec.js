@@ -513,3 +513,25 @@ test('backgrounding engages the privacy screen', async ({ page }) => {
   })
   await expect(html).toHaveAttribute('data-privacy', 'visible')
 })
+
+test('rooms can be reordered with the keyboard and keep the order', async ({ page }) => {
+  await page.goto('/app/')
+  for (const name of ['First Room', 'Second Room']) {
+    await page.locator('[data-action="create-room"]').first().click()
+    await page.locator('chat-room-create input').fill(name)
+    await page.locator('chat-room-create button[type="submit"]').click()
+    await expect(page.locator('chat-room-create')).toHaveCount(0)
+    const back = page.locator('[data-action="mobile-back"]')
+    if (await back.isVisible()) await back.click()
+  }
+
+  const rows = page.locator('chat-room-list li[data-room-id]')
+  const firstId = await rows.first().getAttribute('data-room-id')
+  const secondId = await rows.nth(1).getAttribute('data-room-id')
+
+  await rows.first().locator('button.c-list-btn').focus()
+  await page.keyboard.press('Alt+ArrowDown')
+
+  await expect(rows.first()).toHaveAttribute('data-room-id', secondId)
+  await expect(rows.nth(1)).toHaveAttribute('data-room-id', firstId)
+})
