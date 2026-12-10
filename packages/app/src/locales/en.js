@@ -160,5 +160,14 @@ export default Object.freeze({
   'auth.displayName': 'Display name',
   'auth.alreadyHaveAccount': 'Already have an account? Sign in',
   'auth.createAccountAction': 'Create account',
-  'auth.creatingAccount': 'Creating account…'
+  'auth.creatingAccount': 'Creating account…',
+  'auth.recoverTitle': 'Recover your account',
+  'auth.recoverSubtitle': 'Enter your username and one of your recovery codes.',
+  'auth.recoveryCode': 'Recovery code',
+  'auth.newPassword': 'New password',
+  'auth.confirmNewPassword': 'Confirm new password',
+  'auth.recoverWarning': 'Recovering your account will log you out of all other devices.',
+  'auth.rememberedPassword': 'Remembered your password? Sign in',
+  'auth.recovering': 'Recovering…',
+  'auth.recoverAccount': 'Recover account'
 })

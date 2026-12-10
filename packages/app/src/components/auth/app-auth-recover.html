@@ -6,28 +6,28 @@
     </div>
 
     <div class="auth-card">
-      <h2 class="auth-card__title">Recover your account</h2>
-      <p class="auth-card__subtitle">Enter your username and one of your recovery codes.</p>
+      <h2 class="auth-card__title">{{ recoverTitle }}</h2>
+      <p class="auth-card__subtitle">{{ recoverSubtitle }}</p>
 
       <form class="auth-form" ref="form" novalidate>
         <label class="c-field">
-          <span class="c-field__label">Username</span>
-          <input class="c-input" ref="username" name="username" autocomplete="username" placeholder="Username" data-testid="username">
+          <span class="c-field__label">{{ usernameLabel }}</span>
+          <input class="c-input" ref="username" name="username" autocomplete="username" placeholder="{{ usernameLabel }}" data-testid="username">
         </label>
 
         <label class="c-field">
-          <span class="c-field__label">Recovery code</span>
+          <span class="c-field__label">{{ recoveryCodeLabel }}</span>
           <input class="c-input auth-mono" ref="recoveryCode" name="code" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" data-testid="recovery-code">
         </label>
 
         <label class="c-field">
-          <span class="c-field__label">New password</span>
-          <input class="c-input" ref="password" name="newPassword" type="password" autocomplete="new-password" placeholder="New password" data-testid="password">
+          <span class="c-field__label">{{ newPasswordLabel }}</span>
+          <input class="c-input" ref="password" name="newPassword" type="password" autocomplete="new-password" placeholder="{{ newPasswordLabel }}" data-testid="password">
         </label>
 
         <label class="c-field">
-          <span class="c-field__label">Confirm new password</span>
-          <input class="c-input" ref="confirmPassword" name="confirmPassword" type="password" autocomplete="new-password" placeholder="Confirm new password" data-testid="confirm-password">
+          <span class="c-field__label">{{ confirmPasswordLabel }}</span>
+          <input class="c-input" ref="confirmPassword" name="confirmPassword" type="password" autocomplete="new-password" placeholder="{{ confirmPasswordLabel }}" data-testid="confirm-password">
         </label>
 
         <p class="auth-form__message auth-form__message--error" role="alert" hidden="{{ hideError }}" data-testid="error">{{ errorMessage }}</p>
@@ -36,11 +36,11 @@
         <button class="c-btn c-btn--primary auth-submit" type="submit" ref="submit" disabled="{{ submitDisabled }}" data-testid="submit">{{ submitLabel }}</button>
       </form>
 
-      <p class="recovery-warning">Recovering your account will log you out of all other devices.</p>
-      <p class="auth-card__links"><a href="/" data-testid="link-login">Remembered your password? Sign in</a></p>
+      <p class="recovery-warning">{{ recoverWarning }}</p>
+      <p class="auth-card__links"><a href="/" data-testid="link-login">{{ rememberedPassword }}</a></p>
     </div>
 
-    <p class="auth-footer">Self-hosted · End-to-end encrypted</p>
+    <p class="auth-footer">{{ footerText }}</p>
   </main>
 </template>
 
@@ -92,7 +92,16 @@
   export const getters = {
     hideError: ({ state }) => state.status !== 'error',
     hideRateLimit: ({ state }) => state.status !== 'rate-limited',
-    submitLabel: ({ state }) => state.status === 'validating' ? 'Recovering…' : 'Recover account',
+    recoverTitle: ({ i18n }) => i18n.t('auth.recoverTitle'),
+    recoverSubtitle: ({ i18n }) => i18n.t('auth.recoverSubtitle'),
+    usernameLabel: ({ i18n }) => i18n.t('auth.username'),
+    recoveryCodeLabel: ({ i18n }) => i18n.t('auth.recoveryCode'),
+    newPasswordLabel: ({ i18n }) => i18n.t('auth.newPassword'),
+    confirmPasswordLabel: ({ i18n }) => i18n.t('auth.confirmNewPassword'),
+    recoverWarning: ({ i18n }) => i18n.t('auth.recoverWarning'),
+    rememberedPassword: ({ i18n }) => i18n.t('auth.rememberedPassword'),
+    footerText: ({ i18n }) => i18n.t('auth.footer'),
+    submitLabel: ({ state, i18n }) => state.status === 'validating' ? i18n.t('auth.recovering') : i18n.t('auth.recoverAccount'),
     submitDisabled: ({ state }) => state.status === 'validating' || state.status === 'rate-limited'
   }
 
