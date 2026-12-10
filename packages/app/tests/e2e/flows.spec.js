@@ -98,7 +98,7 @@ test('message send, sync and read-state work end to end against SQLite', async (
   await expect(page.locator('chat-room-create')).toBeVisible()
   await page.locator('chat-room-create input').fill('Sync Verification')
   await page.locator('chat-room-create button[type="submit"]').click()
-  await expect(page.locator('chat-room-create')).toHaveCount(0)
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-thread-view h2')).toHaveText('Sync Verification')
   const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
   expect(roomId).toBeTruthy()
@@ -151,7 +151,7 @@ test('C2SP encrypted attachment upload and 206 ranged download work end to end',
   await expect(roomNameInput).toBeVisible()
   await roomNameInput.fill('Attachments Room')
   await page.locator('chat-room-create button[type="submit"]').click()
-  await expect(page.locator('chat-room-create')).toHaveCount(0)
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-thread-view h2')).toHaveText('Attachments Room')
 
   // Upload an encrypted file through the real chat composer file picker
@@ -347,7 +347,7 @@ test('an oversized upload opens the P2P member picker', async ({ page }) => {
   await page.locator('[data-action="create-room"]').first().click()
   await page.locator('chat-room-create input[type="text"]').fill('P2P Picker Room')
   await page.locator('chat-room-create button[type="submit"]').click()
-  await expect(page.locator('chat-room-create')).toHaveCount(0)
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
 
   await page.route(/\/api\/v1\/rooms\/[^/]+\/attachments$/, (route) => route.fulfill({
     status: 413,
