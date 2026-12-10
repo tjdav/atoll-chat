@@ -106,7 +106,7 @@ allows). The C–D row above reflects that.
   rotation, and sessions use the RMK-derived key with client-side signature verification.
 
 ### P0-6. Fix destructive account flows
-**Audit (2026-12-10): partially fixed.** Recovery-code regeneration now calls the real server endpoint (`POST /users/me/recovery-codes/regenerate`, which invalidates the old set transactionally). The password modal still rotates a key locally; the server has no password-change endpoint yet.
+**Audit (2026-12-10): partially fixed.** Recovery-code regeneration now calls the real server endpoint (`POST /users/me/recovery-codes/regenerate`, which invalidates the old set transactionally). Password change is blocked on missing server infrastructure: per spec §3.3 it rotates the identity key and KT leaf, but there is no identity-rotation endpoint, KT leaf update or MLS credential re-issue. An OPAQUE-only change would leave devices with mismatched identity keys, so the client stub stays until that design lands.
 - **IDs:** V2-95 (password, recovery codes)
 - **State:** Password change rotates a key locally and never calls the server (also calls a
   nonexistent `security.recordIdentity`); recovery-code regeneration invents local codes.
@@ -169,14 +169,15 @@ allows). The C–D row above reflects that.
 
 ### P1-9. Calls and sessions
 - **IDs:** V2-62, V2-63, V2-64, V2-65, V2-66, V2-67, V2-68, V2-70, V2-71, V2-72
-- **State:** Single-user UI works; no production caller connects peers; incoming path unreachable;
-  no ringtone; CallKit/ConnectionService M; video components P; PiP is a chat slot only.
+- **State (2026-12-10):** Incoming calls are routed from `call.started` with a ringtone,
+  the in-call view connects the peer mesh (glare-free), and the minimized PiP is global.
+  Still missing: CallKit/ConnectionService, a two-client call E2E, and video polish.
 
 ### P1-10. Native boundary
 - **IDs:** V2-02c, V2-02d-native, V2-02e-native, V2-51-native, V2-54-native, V2-133, V2-134
-- **State:** No native storage backends; deep links received but never consumed; lifecycle is web
-  visibility only; "biometrics" on desktop is a PIN compare; pickers return paths; device linking M;
-  auth edge cases S.
+- **State (2026-12-10):** Native SQLite driver selection, deep-link routing/consumption, lifecycle
+  for web/Capacitor/Tauri and WebAuthn biometrics are implemented. Still missing: device linking
+  (no server endpoints), picker return values, native push registration and auth edge cases.
 
 ### P1-11. Primitives
 - **IDs:** V2-15a, V2-15b, V2-15c, V2-15d
