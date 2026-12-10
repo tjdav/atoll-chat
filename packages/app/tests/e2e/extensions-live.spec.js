@@ -324,6 +324,7 @@ test('member verification opens the safety number modal', async ({ page }) => {
   await page.locator('[data-action="create-room"]').first().click()
   await page.locator('chat-room-create input[type="text"]').fill('Verify Room')
   await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0)
   await expect(page.locator('chat-thread-view h2')).toHaveText('Verify Room')
   const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
 
@@ -353,6 +354,7 @@ test('a member added by username joins the MLS group and exchanges messages', as
   await page.locator('[data-action="create-room"]').first().click()
   await page.locator('chat-room-create input[type="text"]').fill('Two User Room')
   await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0)
   await expect(page.locator('chat-thread-view h2')).toHaveText('Two User Room')
   const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
 

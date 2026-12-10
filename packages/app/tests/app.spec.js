@@ -121,6 +121,7 @@ test('core.chat supports room creation overlay, sending messages, slash palette 
   await expect(page.locator('chat-room-create')).toBeVisible()
   await page.locator('chat-room-create input').fill('Engineering')
   await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0)
 
   // On mobile, creating a room drills straight into the detail thread and hides bottom nav
   await expect(page.locator('chat-thread-view h2')).toHaveText('Engineering')
@@ -192,6 +193,7 @@ test('rail navigation switches curation extensions (core.media, core.documents, 
   await page.locator('[data-action="create-room"]').click()
   await page.locator('chat-room-create input').fill('Design')
   await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0)
   const composerInput = page.locator('chat-composer-bar input[type="text"]')
   await composerInput.fill('Check out https://atoll.chat/docs for the spec')
   await composerInput.press('Enter')
@@ -285,6 +287,7 @@ test('core.calls and core.hangouts support starting/ending calls and creating/le
     await page.locator('[data-action="create-room"]').click()
     await page.locator('chat-room-create input').fill('Lounge')
     await page.locator('chat-room-create button[type="submit"]').click()
+    await expect(page.locator('chat-room-create')).toHaveCount(0)
   }
 
   // 1. No sessions yet: passive strip is hidden; open Sessions sheet via header headphones button
@@ -430,6 +433,7 @@ test('settings account/security modals and chat room modals operate live', async
   await page.locator('[data-action="create-room"]').click()
   await page.locator('chat-room-create input').fill('Modal Room')
   await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0)
 
   await page.locator('[data-action="room-settings"]').click()
   await expect(page.getByRole('dialog', { name: 'Room settings' })).toBeVisible()
