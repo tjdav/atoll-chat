@@ -37,3 +37,10 @@
 - **Avoid Markup Duplication**: When the project provides a custom element for a pattern (such as a navigation bar, card, dialog, or theme toggle), compose using that custom element rather than copy-pasting duplicate markup across pages.
 - **When to Create Components**: Author a new custom element in `src/components/` when creating an interactive or reusable UI widget/pattern that will be used across multiple pages. For page-specific static structure and text content, use standard semantic HTML.
 - **Respect Slots**: When using custom elements that accept nested content, project child content into their declared `<slot>`s.
+
+## Primitives vs Components
+- `packages/ui` is the shared design system: `styles/tokens.css`, `styles/base.css` (`c-*` utility classes) and the `ui-*` primitives from client spec §11.1. `packages/design` is its gallery.
+- **Add a primitive** (`ui-*` in `packages/ui/components`) only when it is generic, has no app domain knowledge (no rooms, messages, calls, settings or plugin APIs), is configured through String/Number/Boolean attributes, slots or `lists`, and is reused by at least two surfaces or extensions.
+- **Anything domain-specific is an app component** (`packages/app/src/extensions/<ext>/components`), even when it is reused inside the app. Compose existing primitives instead of duplicating their markup or restyling them locally.
+- **Reuse before creating**: check `packages/ui/components`, the extension's own components and the design gallery first.
+- **Register every new component** in `packages/app/coralite.config.js`; the build does not discover new files on its own.
