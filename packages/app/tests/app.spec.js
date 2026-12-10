@@ -321,7 +321,7 @@ test('core.calls and core.hangouts support starting/ending calls and creating/le
   await expect(page.locator('[data-call-muted="true"]')).toBeVisible()
   await page.locator('[data-action="toggle-speaker"]').click()
 
-  // Minimize to floating PiP in core.chat, then expand back and end call
+  // Minimize to floating PiP, then expand back and end call
   await page.locator('[data-action="minimize-call"]').click()
   await expect(page.locator('calls-pip-banner [data-pip-active="true"]')).toBeVisible()
   await page.locator('[data-action="pip-expand"]').click()

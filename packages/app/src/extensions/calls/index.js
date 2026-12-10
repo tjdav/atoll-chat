@@ -39,10 +39,9 @@ export default defineExtension({
       order: 10
     },
     {
-      slot: 'chat.roomBanner',
+      slot: 'chat.global',
       component: 'calls-pip-banner',
-      order: 10,
-      visible: (ctx) => Boolean(ctx.call?.active?.())
+      order: 10
     }
   ],
   emits: [
