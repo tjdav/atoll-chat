@@ -36,6 +36,8 @@ test('chat thread and settings have no axe violations', async ({ page }) => {  a
   await composer.fill('Accessible message')
   await composer.press('Enter')
   await expect(page.locator('.chat-msg', { hasText: 'Accessible message' })).toBeVisible()
+  await expect(page.locator('chat-composer-bar')).not.toContainText('{{')
+  await expect(page.locator('chat-composer-bar input[type="text"]')).toHaveAttribute('placeholder', 'Message or /command…')
   await audit(page, 'chat thread')
 
   await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=account')

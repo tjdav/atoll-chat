@@ -3,19 +3,19 @@
     <slot-host name="chat.composer.above"></slot-host>
     <div class="composer-strip" hidden="{{ hideContextStrip }}" data-composer-mode="{{ contextMode }}">
       <span class="composer-strip__text">{{ contextLabel }}</span>
-      <button type="button" class="composer-strip__cancel" ref="cancelContextBtn" aria-label="Cancel"><ui-icon name="close-circle" size="sm" aria-hidden="true"></ui-icon></button>
+      <button type="button" class="composer-strip__cancel" ref="cancelContextBtn" aria-label="{{ cancelLabel }}"><ui-icon name="close-circle" size="sm" aria-hidden="true"></ui-icon></button>
     </div>
     <div class="composer-attachments" ref="attachmentsEl" hidden="{{ hideAttachments }}" data-testid="composer-attachment" data-count="{{ attachmentCount }}"></div>
     <div class="composer-palette" ref="paletteEl" hidden="{{ hidePalette }}" role="listbox" aria-label="Slash commands"></div>
     <form class="composer-bar__form" ref="formEl">
       <label class="composer-bar__attach">
         <ui-icon name="paperclip" size="sm" aria-hidden="true"></ui-icon>
-        <span class="composer-bar__sr">Attach file</span>
+        <span class="composer-bar__sr">{{ attachLabel }}</span>
         <input type="file" ref="attachInput" multiple hidden />
       </label>
       <slot-host name="chat.composerToolbar"></slot-host>
-      <input class="composer-bar__input" ref="inputEl" type="text" placeholder="Message or /command…" aria-label="Message input">
-      <button type="submit" class="composer-bar__send" ref="sendBtn" aria-label="Send message"><ui-icon name="send-square" size="sm" aria-hidden="true"></ui-icon></button>
+      <input class="composer-bar__input" ref="inputEl" type="text" placeholder="{{ messagePlaceholder }}" aria-label="{{ messageInputLabel }}">
+      <button type="submit" class="composer-bar__send" ref="sendBtn" aria-label="{{ sendLabel }}"><ui-icon name="send-square" size="sm" aria-hidden="true"></ui-icon></button>
     </form>
   </section>
 </template>
@@ -64,7 +64,12 @@
     hideContextStrip: ({ state }) => state.stripMode === 'none',
     contextMode: ({ state }) => state.stripMode,
     contextLabel: ({ state }) => state.stripText,
-    hideAttachments: ({ state }) => state.attachmentCount === 0
+    hideAttachments: ({ state }) => state.attachmentCount === 0,
+    cancelLabel: ({ i18n }) => i18n.t('composer.cancel'),
+    attachLabel: ({ i18n }) => i18n.t('composer.attach'),
+    messagePlaceholder: ({ i18n }) => i18n.t('composer.messagePlaceholder'),
+    messageInputLabel: ({ i18n }) => i18n.t('composer.messageInput'),
+    sendLabel: ({ i18n }) => i18n.t('composer.send')
   }
 
   export function client({ state, refs, chat, command, router, extensions, storeActions, settings, i18n, signal }) {
@@ -232,17 +237,17 @@
         progress.className = 'composer-attachment__progress'
         progress.max = 100
         progress.value = entry.percent
-        progress.setAttribute('aria-label', 'Attachment progress')
+        progress.setAttribute('aria-label', i18n.t('composer.attachmentProgress'))
         if (entry.status !== 'processing') progress.hidden = true
         info.appendChild(progress)
 
         const quality = document.createElement('select')
         quality.className = 'composer-attachment__quality'
-        quality.setAttribute('aria-label', `Quality for ${entry.file.name}`)
+        quality.setAttribute('aria-label', i18n.t('composer.qualityFor', { name: entry.file.name }))
         for (const preset of ['high', 'balanced', 'small']) {
           const option = document.createElement('option')
           option.value = preset
-          option.textContent = preset[0].toUpperCase() + preset.slice(1)
+          option.textContent = i18n.t(`composer.quality${preset[0].toUpperCase()}${preset.slice(1)}`)
           quality.appendChild(option)
         }
         quality.value = entry.preset
@@ -255,7 +260,7 @@
           const retry = document.createElement('button')
           retry.type = 'button'
           retry.className = 'composer-attachment__retry'
-          retry.textContent = 'Retry'
+          retry.textContent = i18n.t('composer.retry')
           retry.addEventListener('click', () => startAttachment(entry, entry.preset), { signal })
           row.appendChild(retry)
         }
@@ -263,7 +268,7 @@
         const remove = document.createElement('button')
         remove.type = 'button'
         remove.className = 'composer-attachment__remove'
-        remove.setAttribute('aria-label', `Remove ${entry.file.name}`)
+        remove.setAttribute('aria-label', i18n.t('composer.removeAttachment', { name: entry.file.name }))
         const removeIcon = document.createElement('ui-icon')
         removeIcon.setAttribute('name', 'close-circle')
         removeIcon.setAttribute('size', 'sm')
@@ -301,7 +306,7 @@
       entry.meta = null
       entry.status = 'processing'
       entry.percent = 0
-      entry.detail = 'Preparing…'
+      entry.detail = i18n.t('composer.preparing')
       renderAttachments()
 
       entry.promise = chat.uploadAttachment(activeRoomId(), entry.file, {
