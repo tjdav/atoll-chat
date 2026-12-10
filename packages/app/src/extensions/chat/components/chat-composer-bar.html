@@ -360,11 +360,11 @@
         metaText.textContent = entry.detail
         info.append(name, metaText)
 
-        const progress = document.createElement('progress')
+        const progress = document.createElement('ui-progress')
         progress.className = 'composer-attachment__progress'
-        progress.max = 100
-        progress.value = entry.percent
-        progress.setAttribute('aria-label', i18n.t('composer.attachmentProgress'))
+        progress.setAttribute('max', '100')
+        progress.setAttribute('value', String(entry.percent))
+        progress.setAttribute('label', i18n.t('composer.attachmentProgress'))
         if (entry.status !== 'processing') progress.hidden = true
         info.appendChild(progress)
 
