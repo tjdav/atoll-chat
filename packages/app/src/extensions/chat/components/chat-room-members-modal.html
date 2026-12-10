@@ -22,7 +22,7 @@
 
 <script type="module">
   export function server() {
-    return { statusMsg: 'Loading members…' }
+    return { statusMsg: 'Loading members…', statusError: false }
   }
 
   export const getters = {
@@ -104,7 +104,8 @@
         members = [{ user_id: 'You', role: 'owner' }]
       }
 
-      state.statusMsg = `${members.length} member(s)`
+      // A lookup error stays visible until the next user action.
+      if (!state.statusError) state.statusMsg = `${members.length} member(s)`
       store.set(members.map((m, idx) => ({
         key: m.user_id || m.id || `member-${idx}`,
         userId: m.user_id && m.user_id !== 'You' ? m.user_id : null,
@@ -119,6 +120,7 @@
       if (!username) return
 
       const token = auth.getToken?.()
+      state.statusError = false
       state.statusMsg = `Adding ${username}…`
       try {
         const { resolveUsernameToken } = await import('../../../lib/auth/auth-client.js')
@@ -139,8 +141,10 @@
         await crypto?.mlsSync?.addMember?.({ roomId, targetUserId })
         refs('addInput').value = ''
         await loadMembers()
+        state.statusError = false
         state.statusMsg = `Added ${username}`
       } catch (error) {
+        state.statusError = true
         state.statusMsg = error?.message ?? 'Could not add member'
       }
     }, { signal })
