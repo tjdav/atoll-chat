@@ -26,15 +26,21 @@
 
   export function client({ state, refs, extensions, router, signal }) {
     const container = refs('container')
+    const host = container.parentElement
+    // The shell mounts this element from static markup; read the declaration
+    // from the element itself rather than relying on attribute-to-state binding.
+    const slotName = () => state.name || host?.getAttribute?.('name') || ''
+    const scopeRoomId = () => state.roomId || host?.getAttribute?.('roomId') || host?.getAttribute?.('room-id') || ''
 
     const renderFillers = () => {
-      if (!state.name) return
+      const name = slotName()
+      if (!name) return
       const route = router.getRoute()
       const scope = {
         ...(route.params ?? {}),
-        roomId: state.roomId || route.id || null
+        roomId: scopeRoomId() || route.id || null
       }
-      const fillers = extensions.getSlotFillers(state.name, { scope })
+      const fillers = extensions.getSlotFillers(name, { scope })
       container.replaceChildren()
 
       for (const filler of fillers) {
@@ -42,7 +48,7 @@
         extensions.registerMount(el, {
           extensionId: filler.extensionId,
           surface: 'slot',
-          slot: state.name,
+          slot: name,
           scope
         })
         container.appendChild(el)

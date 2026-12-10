@@ -1,5 +1,5 @@
 <template id="calls-pip-banner">
-  <div class="pip-window" ref="pipEl" data-pip-active="true">
+  <div class="pip-window" ref="pipEl" data-pip-active="{{ pipActive }}" hidden="{{ hidePip }}">
     <span class="pip-window__media" ref="mediaEl"></span>
     <span class="pip-window__label">{{ pipSummary }}</span>
     <span class="pip-window__actions">
@@ -47,11 +47,13 @@
 
 <script type="module">
   export function server() {
-    return { summaryText: 'Active call · 00:00', isMuted: false }
+    return { summaryText: 'Active call · 00:00', isMuted: false, isActive: false }
   }
 
   export const getters = {
     pipSummary: ({ state }) => state.summaryText,
+    pipActive: ({ state }) => String(state.isActive),
+    hidePip: ({ state }) => !state.isActive,
     muteIcon: ({ state }) => (state.isMuted ? 'muted' : 'microphone'),
     muteColor: ({ state }) => (state.isMuted ? 'var(--color-danger)' : 'currentColor')
   }
@@ -69,6 +71,9 @@
 
     const sync = () => {
       const active = call.active()
+      // The floating window is the minimized-call state, not a second view of
+      // the full call surface.
+      state.isActive = Boolean(active?.minimized)
       if (!active) {
         state.summaryText = 'Call ended'
         return

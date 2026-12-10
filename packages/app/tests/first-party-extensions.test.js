@@ -66,27 +66,25 @@ test('first-party extensions wire slots, publicEvents, listeners, and /roll comm
 
   const store = storeActionsPlugin.client.context({})({})
   const cmd = commandPlugin.client.context({})({})
-  let activeCall = null
 
   const runtime = new ExtensionRuntime({
     registry,
     mode: 'testing',
     services: resolveHostServices({
-      storeActions: store,
-      call: { active: () => activeCall }
+      storeActions: store
     })
   })
   runtime.registerCommands(cmd)
 
-  // Slot fillers for chat.roomBanner: calls-pip-banner is hidden until active call, hangouts-strip-banner is visible
+  // The calls pip lives in the global slot and hides itself until a call is
+  // active; chat.roomBanner keeps the hangouts strip.
+  assert.deepEqual(
+    runtime.getSlotFillers('chat.global').map((f) => f.component),
+    ['calls-pip-banner']
+  )
   assert.deepEqual(
     runtime.getSlotFillers('chat.roomBanner').map((f) => f.component),
     ['hangouts-strip-banner']
-  )
-  activeCall = { callId: 'c1' }
-  assert.deepEqual(
-    runtime.getSlotFillers('chat.roomBanner').map((f) => f.component),
-    ['calls-pip-banner', 'hangouts-strip-banner']
   )
 
   // chat:room-selected propagates to media/documents/links listeners

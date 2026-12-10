@@ -29,6 +29,7 @@ export default defineExtension({
     slots: {
       headerActions: { multiple: true },
       roomBanner: { multiple: true },
+      global: { multiple: true },
       'composer.above': { multiple: true },
       'composer.attachMenu': { multiple: true },
       composerToolbar: { multiple: true },
