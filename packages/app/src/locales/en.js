@@ -412,4 +412,10 @@ export default Object.freeze({
   "chatroomtransfermodal.text.cancelled": "Pending transfer cancelled.",
   "chatroomtransfermodal.text.noPending": "No pending transfer.",
   "chatroomtransfermodal.text.failed": "Could not start the transfer.",
+  "chat.history": "History",
+  "chat.editHistory": "Edit history",
+  "chatroomedithistorymodal.text.intro": "Previous versions of this message, stored on this device.",
+  "chatroomedithistorymodal.text.back": "Back",
+  "chatroomedithistorymodal.text.empty": "No previous versions stored for this message.",
+  "chatroomedithistorymodal.text.version": "Version {seq} · {time}",
 })

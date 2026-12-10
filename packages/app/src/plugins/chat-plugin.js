@@ -721,7 +721,25 @@ export default definePlugin({
           const existingRow = await sqlite?.repos.messages.get(messageId)
           if (!existingRow) return null
           const existing = toMessage(existingRow, [existingRow], [], [], null)
-          const updated = { ...existing, plaintext: nextPlaintext, edited: true, editedAt: Date.now() }
+          const nextSeq = Number(existingRow.edit_sequence ?? 0)
+          // The server keeps no versions, so archive the previous content locally.
+          try {
+            await sqlite?.repos?.messageVersions?.upsert?.({
+              message_id: messageId,
+              version_seq: nextSeq + 1,
+              ciphertext: existingRow.ciphertext ?? new Uint8Array(),
+              plaintext: existingRow.plaintext ?? '',
+              edit_sequence: nextSeq,
+              edited_at: Date.now()
+            })
+          } catch {}
+          const updated = {
+            ...existing,
+            plaintext: nextPlaintext,
+            edited: true,
+            editSequence: nextSeq + 1,
+            editedAt: Date.now()
+          }
           await mirrorMessage(instanceContext, updated)
           for (const cb of messageListeners) cb(updated)
 
@@ -739,6 +757,21 @@ export default definePlugin({
             } catch {}
           }
           return updated
+        },
+
+        /** Locally archived versions of an edited message (oldest first). */
+        async messageHistory(messageId) {
+          const sqlite = await getSqlite(instanceContext)
+          const rows = (await sqlite?.repos?.messageVersions?.all?.()) ?? []
+          return rows
+            .filter((row) => row.message_id === messageId)
+            .sort((a, b) => a.version_seq - b.version_seq)
+            .map((row) => ({
+              seq: row.version_seq,
+              plaintext: row.plaintext ?? '',
+              editSequence: row.edit_sequence,
+              editedAt: row.edited_at
+            }))
         },
 
         async toggleReaction(roomId, messageId, emoji) {

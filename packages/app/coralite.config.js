@@ -29,6 +29,7 @@ const extensionComponents = [
   resolve(__dirname, 'src/extensions/chat/components/chat-room-nicknames-modal.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-room-delete-modal.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-room-transfer-modal.html'),
+  resolve(__dirname, 'src/extensions/chat/components/chat-edit-history-modal.html'),
   resolve(__dirname, 'src/extensions/chat/components/p2p-offers.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-nav-list.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-detail-view.html'),

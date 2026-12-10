@@ -48,7 +48,7 @@ export default defineExtension({
     { route: 'room-nicknames', title: 'Room nicknames', component: 'chat-room-nicknames-modal', scope: { roomId: 'string' } },
     { route: 'room-transfer', title: 'Transfer ownership', component: 'chat-room-transfer-modal', scope: { roomId: 'string' } },
     { route: 'room-delete', title: 'Leave or delete room', component: 'chat-room-delete-modal', scope: { roomId: 'string' } },
-    { route: 'edit-history', title: 'Edit history', component: 'chat-edit-history', scope: { roomId: 'string' } },
+    { route: 'edit-history', title: 'Edit history', component: 'chat-edit-history-modal', scope: { roomId: 'string' } },
     { route: 'safety-number', title: 'Safety number', component: 'safety-number-modal', scope: { userId: 'string' } }
   ],
   slots: [
