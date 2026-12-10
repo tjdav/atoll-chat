@@ -14,7 +14,7 @@
   :host { display: block; }
   .pip-window {
     position: fixed;
-    right: var(--space-6);
+    inset-inline-end: var(--space-6);
     bottom: var(--space-6);
     z-index: 900;
     width: 220px;
@@ -30,7 +30,7 @@
   }
   @media (max-width: 767px) {
     .pip-window {
-      right: var(--space-3);
+      inset-inline-end: var(--space-3);
       top: var(--space-12);
       bottom: auto;
       width: 164px;

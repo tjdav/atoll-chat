@@ -59,7 +59,7 @@
     gap: 2px;
     padding: var(--space-2) 2px;
     border: 0;
-    border-left: 3px solid transparent;
+    border-inline-start: 3px solid transparent;
     background: transparent;
     font: inherit;
     font-size: 10px;
@@ -75,12 +75,12 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .rail-host[data-mode="bottom"] .rail__item { flex: 1; border-left: 0; padding: var(--space-1) 0; }
-  .rail__item--active { border-left-color: var(--color-accent-500); color: var(--color-accent-700); font-weight: 600; }
+  .rail-host[data-mode="bottom"] .rail__item { flex: 1; border-inline-start: 0; padding: var(--space-1) 0; }
+  .rail__item--active { border-inline-start-color: var(--color-accent-500); color: var(--color-accent-700); font-weight: 600; }
   .rail__badge {
     position: absolute;
     top: 4px;
-    right: 8px;
+    inset-inline-end: 8px;
     min-width: 16px;
     height: 16px;
     padding: 0 4px;
@@ -93,7 +93,7 @@
   }
   .rail__more-sheet {
     position: fixed;
-    right: var(--space-3);
+    inset-inline-end: var(--space-3);
     bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + var(--space-2));
     z-index: var(--z-popover);
     min-width: 180px;
@@ -118,7 +118,7 @@
     color: var(--color-text-primary);
     font: inherit;
     font-size: var(--font-size-sm);
-    text-align: left;
+    text-align: start;
     cursor: pointer;
   }
   .rail__more-item[data-active="true"] {
