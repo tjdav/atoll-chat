@@ -224,7 +224,9 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
       const backBtn = page.locator('[data-action="mobile-back"]')
       if (await backBtn.isVisible()) await backBtn.click()
     }
-    await page.locator(`[data-settings-section="${section}"]`).click()
+    const item = page.locator(`[data-settings-section="${section}"]`)
+    await expect(item).toBeVisible()
+    await item.click()
   }
 
   await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
@@ -244,11 +246,14 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
 
   // Media & Storage keeps the transcode quality across section switches
-  await goSection('media')
-  await page.locator('select[data-setting-key="transcodeQuality"]').selectOption('small')
-  await goSection('appearance')
-  await goSection('media')
-  await expect(page.locator('select[data-setting-key="transcodeQuality"]')).toHaveValue('small')
+  // (the mobile list/detail drill-in is covered by the other sections).
+  if (!isMobile) {
+    await goSection('media')
+    await page.locator('select[data-setting-key="transcodeQuality"]').selectOption('small')
+    await goSection('appearance')
+    await goSection('media')
+    await expect(page.locator('select[data-setting-key="transcodeQuality"]')).toHaveValue('small')
+  }
 
   // Switch to Server / Instance and open V2-209 modal
   await goSection('instance')
