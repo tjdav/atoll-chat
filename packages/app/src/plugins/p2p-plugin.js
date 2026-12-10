@@ -165,6 +165,96 @@ export default definePlugin({
       }
 
       const activeTransfers = new Map()
+      const incomingOffers = new Map()
+      const offerListeners = new Set()
+      const OFFER_TTL_MS = 5 * 60 * 1000
+      let offerListenerStarted = false
+
+      /** Buffered offers, dropping stale ones. */
+      const liveOffers = () => {
+        const now = Date.now()
+        for (const [id, offer] of incomingOffers) {
+          if (now - offer.receivedAt > OFFER_TTL_MS) incomingOffers.delete(id)
+        }
+        return [...incomingOffers.values()]
+      }
+
+      const notifyOffers = () => {
+        const list = liveOffers()
+        for (const callback of offerListeners) callback(list)
+      }
+
+      /**
+       * Keeps incoming offers buffered so a recipient can accept them later
+       * (signals are ephemeral and would otherwise be lost).
+       */
+      const startOfferListener = (instanceContext) => {
+        if (offerListenerStarted) return
+        offerListenerStarted = true
+        instanceContext.socket?.on?.('p2p.signal', async (event) => {
+          try {
+            const message = await openEvent(instanceContext, event)
+            if (!message || message.type !== 'offer') return
+            incomingOffers.set(message.transfer_id, {
+              transferId: message.transfer_id,
+              roomId: event.room_id,
+              fromUserId: event.sender_user_id,
+              fromClientId: event.sender_client_id,
+              message,
+              receivedAt: Date.now()
+            })
+            notifyOffers()
+          } catch {}
+        })
+      }
+
+      const runReceive = async (instanceContext, roomId, options = {}) => {
+        const { initialOffer = null, signal, onProgress, establishChannel } = options
+        const { receiveFile } = await import('../lib/p2p/session.js')
+        const controller = new AbortController()
+        const abortExternal = () => controller.abort()
+        signal?.addEventListener('abort', abortExternal, { once: true })
+        if (signal?.aborted) controller.abort()
+        const key = `receive-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+        activeTransfers.set(key, controller)
+
+        const queue = createSignalQueue()
+        let peer = initialOffer
+          ? { userId: initialOffer.fromUserId, clientId: initialOffer.fromClientId }
+          : null
+        if (initialOffer?.message) queue.push(initialOffer.message)
+
+        const unsub = instanceContext.socket?.on?.('p2p.signal', async (event) => {
+          try {
+            const message = await openEvent(instanceContext, event)
+            if (!message) return
+            if (initialOffer && message.transfer_id !== initialOffer.transferId) return
+            peer = { userId: event.sender_user_id, clientId: event.sender_client_id }
+            queue.push(message)
+          } catch {}
+        })
+
+        try {
+          return await receiveFile({
+            iceServers: await turnServers(instanceContext),
+            signal: controller.signal,
+            onProgress,
+            establishChannel,
+            signalBus: {
+              send: (message) => relaySignal(instanceContext, roomId, message, {
+                targetUserId: peer?.userId,
+                targetClientId: peer?.clientId
+              }),
+              next: (opts) => queue.next(opts)
+            }
+          })
+        } finally {
+          activeTransfers.delete(key)
+          unsub?.()
+          signal?.removeEventListener('abort', abortExternal)
+          queue.close()
+        }
+      }
 
       return (instanceContext) => ({
         supported: () => typeof RTCPeerConnection !== 'undefined',
@@ -249,53 +339,46 @@ export default definePlugin({
           }
         },
 
-        /**
-         * Waits for an incoming offer, receives the file and returns it.
-         *
-         * @param {string} roomId
-         * @param {{ signal?: AbortSignal, onProgress?: Function }} [options]
-         */
-        receive: async (roomId, options = {}) => {
-          const { signal, onProgress, establishChannel } = options
-          const { receiveFile } = await import('../lib/p2p/session.js')
-          const controller = new AbortController()
-          const abortExternal = () => controller.abort()
-          signal?.addEventListener('abort', abortExternal, { once: true })
-          if (signal?.aborted) controller.abort()
-          const key = `receive-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
-          activeTransfers.set(key, controller)
+        /** Waits for an incoming offer, receives the file and returns it. */
+        receive: (roomId, options = {}) => runReceive(instanceContext, roomId, options),
 
-          const queue = createSignalQueue()
-          let peer = null
-          const unsub = instanceContext.socket?.on?.('p2p.signal', async (event) => {
-            try {
-              const message = await openEvent(instanceContext, event)
-              if (!message) return
-              peer = { userId: event.sender_user_id, clientId: event.sender_client_id }
-              queue.push(message)
-            } catch {}
-          })
+        /** Buffered incoming offers waiting for accept/decline. */
+        offers: () => {
+          startOfferListener(instanceContext)
+          return liveOffers()
+        },
 
+        onOffersChange(callback, signal) {
+          startOfferListener(instanceContext)
+          offerListeners.add(callback)
+          const unsub = () => offerListeners.delete(callback)
+          signal?.addEventListener?.('abort', unsub, { once: true })
+          callback(liveOffers())
+          return unsub
+        },
+
+        /** Accepts a buffered offer and receives the file. */
+        async accept(transferId, options = {}) {
+          const offer = incomingOffers.get(transferId)
+          if (!offer) return null
+          incomingOffers.delete(transferId)
+          notifyOffers()
+          return runReceive(instanceContext, offer.roomId, { ...options, initialOffer: offer })
+        },
+
+        /** Declines a buffered offer and tells the sender. */
+        async decline(transferId) {
+          const offer = incomingOffers.get(transferId)
+          if (!offer) return false
+          incomingOffers.delete(transferId)
+          notifyOffers()
           try {
-            return await receiveFile({
-              iceServers: await turnServers(instanceContext),
-              signal: controller.signal,
-              onProgress,
-              establishChannel,
-              signalBus: {
-                send: (message) => relaySignal(instanceContext, roomId, message, {
-                  targetUserId: peer?.userId,
-                  targetClientId: peer?.clientId
-                }),
-                next: (opts) => queue.next(opts)
-              }
+            await relaySignal(instanceContext, offer.roomId, { transfer_id: transferId, type: 'decline' }, {
+              targetUserId: offer.fromUserId,
+              targetClientId: offer.fromClientId
             })
-          } finally {
-            activeTransfers.delete(key)
-            unsub?.()
-            signal?.removeEventListener('abort', abortExternal)
-            queue.close()
-          }
+          } catch {}
+          return true
         },
 
         /** Aborts an in-flight send started with this transfer id. */

@@ -331,3 +331,79 @@ test('p2p plugin receive answers an offer and returns the decrypted file', async
     context.restore()
   }
 })
+
+const bufferOffer = async (context, p2p, transferId) => {
+  const envelope = await sealP2pSignal({
+    rmk: context.rmk,
+    signal: { transfer_id: transferId, type: 'offer', sdp: 'offer' },
+    roomId: 'r1',
+    senderUserId: 'u2',
+    senderClientId: 'c2',
+    targetClientId: 'c1',
+    privateKey: context.peerSeed
+  })
+  await context.handlers['p2p.signal']({
+    room_id: 'r1',
+    sender_user_id: 'u2',
+    sender_client_id: 'c2',
+    target_client_id: 'c1',
+    envelope
+  })
+}
+
+test('p2p plugin buffers offers and accept feeds them into the receive session', async () => {
+  const context = await setupPlugin()
+  try {
+    const p2p = p2pPlugin.client.context({})(context.instanceContext)
+    const counts = []
+    p2p.onOffersChange((offers) => counts.push(offers.length))
+    await bufferOffer(context, p2p, 't5')
+
+    assert.deepEqual(p2p.offers().map((offer) => offer.transferId), ['t5'])
+    assert.deepEqual(counts, [0, 1])
+    assert.equal(p2p.offers()[0].fromUserId, 'u2')
+
+    let seenOffer = null
+    await assert.rejects(p2p.accept('t5', {
+      establishChannel: async ({ waitForSignal }) => {
+        seenOffer = await waitForSignal({})
+        throw Object.assign(new Error('stop'), { name: 'AbortError' })
+      }
+    }), { name: 'AbortError' })
+
+    assert.equal(seenOffer.type, 'offer')
+    assert.equal(seenOffer.sdp, 'offer')
+    assert.equal(p2p.offers().length, 0)
+  } finally {
+    context.restore()
+  }
+})
+
+test('p2p plugin decline notifies the sender and clears the offer', async () => {
+  const context = await setupPlugin()
+  try {
+    const p2p = p2pPlugin.client.context({})(context.instanceContext)
+    p2p.offers() // starts the offer listener
+    await bufferOffer(context, p2p, 't6')
+
+    assert.equal(await p2p.decline('t6'), true)
+    assert.equal(p2p.offers().length, 0)
+
+    const posted = context.requests.filter((request) => request.url.includes('/p2p/signal')).at(-1)
+    const body = JSON.parse(posted.init.body)
+    assert.equal(body.target_user_id, 'u2')
+    assert.equal(body.target_client_id, 'c2')
+    const signal = await openP2pSignal({
+      rmk: context.rmk,
+      wire: body.envelope,
+      roomId: 'r1',
+      senderUserId: 'u1',
+      senderClientId: 'c1',
+      targetClientId: 'c2',
+      publicKey: context.ownerPublicKey
+    })
+    assert.deepEqual(signal, { transfer_id: 't6', type: 'decline' })
+  } finally {
+    context.restore()
+  }
+})

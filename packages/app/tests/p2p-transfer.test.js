@@ -358,3 +358,19 @@ test('receiveFile reassembles and decrypts a transfer', async () => {
   assert.equal(result.name, 'photo.bin')
   assert.deepEqual(result.bytes, bytes)
 })
+
+test('sendFile surfaces a recipient decline', async () => {
+  const signalBus = {
+    send: () => {},
+    next: async () => ({ transfer_id: 't1', type: 'decline' })
+  }
+  await assert.rejects(sendFile({
+    file: new File([new Uint8Array(4)], 'x.bin', { type: 'application/octet-stream' }),
+    transferId: 't1',
+    signalBus,
+    establishChannel: async ({ waitForSignal }) => {
+      await waitForSignal({})
+      return { pc: { close() {} }, channel: { send() {}, close() {} } }
+    }
+  }), { name: 'TransferCancelledError' })
+})
