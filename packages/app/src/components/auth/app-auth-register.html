@@ -26,10 +26,7 @@
         </div>
 
         <div hidden="{{ hideOwnFields }}">
-          <label class="c-field">
-            <span class="c-field__label">{{ usernameLabel }}</span>
-            <input class="c-input" ref="username" name="username" autocomplete="username" placeholder="{{ usernameLabel }}" data-testid="username">
-          </label>
+          <ui-input ref="username" name="username" autocomplete="username" label="{{ usernameLabel }}" placeholder="{{ usernameLabel }}" data-testid="username"></ui-input>
         </div>
 
         <div class="generate-panel" hidden="{{ hideGenerateFields }}">
@@ -43,15 +40,9 @@
           <button class="c-btn c-btn--secondary reroll-btn" type="button" ref="reroll" data-testid="reroll">{{ rerollLabel }}</button>
         </div>
 
-        <label class="c-field">
-          <span class="c-field__label">{{ displayNameOptionalLabel }}</span>
-          <input class="c-input" ref="displayName" name="displayName" placeholder="{{ displayNameLabel }}" data-testid="display-name">
-        </label>
+        <ui-input ref="displayName" name="displayName" placeholder="{{ displayNameLabel }}" label="{{ displayNameOptionalLabel }}" data-testid="display-name"></ui-input>
 
-        <label class="c-field">
-          <span class="c-field__label">{{ passwordLabel }}</span>
-          <input class="c-input" ref="password" name="password" type="password" autocomplete="new-password" placeholder="{{ passwordLabel }}" data-testid="password">
-        </label>
+        <ui-input ref="password" name="password" type="password" autocomplete="new-password" label="{{ passwordLabel }}" placeholder="{{ passwordLabel }}" data-testid="password"></ui-input>
 
         <p class="auth-form__message auth-form__message--error" role="alert" hidden="{{ hideError }}" data-testid="error">{{ errorMessage }}</p>
 
