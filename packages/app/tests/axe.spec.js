@@ -86,3 +86,28 @@ test('room overlay modals have no axe violations', async ({ page }) => {
   await expect(page.getByRole('dialog', { name: 'Room members' })).toBeVisible()
   await audit(page, 'room members')
 })
+
+test('settings overlay modals have no axe violations', async ({ page }) => {
+  await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
+  await expect(page.locator('settings-detail-view')).toBeVisible()
+
+  await page.locator('[data-action="open-devices"]').click()
+  await expect(page.getByRole('dialog', { name: 'Linked devices' })).toBeVisible()
+  await audit(page, 'linked devices')
+  await page.keyboard.press('Escape')
+
+  await page.locator('[data-action="open-password"]').click()
+  await expect(page.getByRole('dialog', { name: 'Change password' })).toBeVisible()
+  await audit(page, 'change password')
+  await page.keyboard.press('Escape')
+
+  await page.locator('[data-action="open-recovery"]').click()
+  await expect(page.getByRole('dialog', { name: 'Regenerate recovery codes' })).toBeVisible()
+  await audit(page, 'recovery codes')
+  await page.keyboard.press('Escape')
+
+  await page.locator('[data-action="open-delete-account"]').click()
+  await expect(page.getByRole('dialog', { name: 'Delete account' })).toBeVisible()
+  await audit(page, 'delete account')
+  await page.keyboard.press('Escape')
+})
