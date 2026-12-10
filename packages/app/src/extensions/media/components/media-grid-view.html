@@ -26,8 +26,7 @@
       panelHeadingText: '',
       addLabelText: '',
       emptyHeadingText: '',
-      emptyBodyText: '',
-      countLabelText: ''
+      emptyBodyText: ''
     }
   }
 
@@ -36,7 +35,9 @@
     addLabel: ({ state }) => state.addLabelText,
     emptyHeading: ({ state }) => state.emptyHeadingText,
     emptyBody: ({ state }) => state.emptyBodyText,
-    countLabel: ({ state }) => state.countLabelText,
+    countLabel: ({ state, i18n }) => (state.itemCount === 1
+      ? i18n.t('media.countOne', { count: state.itemCount })
+      : i18n.t('media.countMany', { count: state.itemCount })),
     variantAttr: ({ state }) => (state.itemCount === 0 ? 'empty' : 'populated')
   }
 
@@ -49,18 +50,11 @@
     const getDb = async () => storage.openCuration(auth.session()?.user_id ?? '__anon__')
     const activeRoomId = () => router.getRoute().params?.roomId ?? null
 
-    const updateCountLabel = () => {
-      state.countLabelText = state.itemCount === 1
-        ? i18n.t('media.countOne', { count: state.itemCount })
-        : i18n.t('media.countMany', { count: state.itemCount })
-    }
-
     const localize = () => {
       state.panelHeadingText = i18n.t('media.title')
       state.addLabelText = i18n.t('media.add')
       state.emptyHeadingText = i18n.t('media.emptyHeading')
       state.emptyBodyText = i18n.t('media.emptyBody')
-      updateCountLabel()
     }
     localize()
     i18n.subscribe(localize, signal)
@@ -115,7 +109,6 @@
 
       const route = router.getRoute()
       state.itemCount = media.length
-      updateCountLabel()
 
       const nextItems = media.map((item) => {
         const mime = item.mimeType || ''

@@ -24,7 +24,7 @@ test('detectLocale matches the navigator prefix', () => {
 })
 
 test('i18n plugin switches locale, notifies subscribers and honours abort', async () => {
-  const i18n = (await i18nPlugin.client.context({}))({})
+  const i18n = (await i18nPlugin.context({}))({})
   i18n.setLocale('en')
   assert.equal(i18n.locale, 'en')
   assert.equal(i18n.t('composer.waitingForUpload'), 'Waiting for upload…')
@@ -45,11 +45,24 @@ test('i18n plugin switches locale, notifies subscribers and honours abort', asyn
 })
 
 test('i18n plugin formats numbers, dates and relative time', async () => {
-  const i18n = (await i18nPlugin.client.context({}))({})
+  const i18n = (await i18nPlugin.context({}))({})
   assert.equal(i18n.formatNumber(1234.5, { maximumFractionDigits: 0 }), '1,235')
   assert.match(
     i18n.formatDate(Date.UTC(2026, 0, 2), { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' }),
     /2026/
   )
   assert.equal(i18n.formatRelativeTime(-2, 'day'), '2 days ago')
+})
+
+test('isomorphic context exposes live translations to getters', async () => {
+  const factory = await i18nPlugin.context({})
+  const getterCtx = factory({})
+  const clientCtx = factory({})
+  assert.equal(getterCtx, clientCtx, 'one api is shared by getters and client code')
+
+  clientCtx.setLocale('en')
+  assert.equal(getterCtx.t('app.name'), 'Atoll Chat')
+  assert.equal(clientCtx.setLocale('fr'), true)
+  assert.equal(getterCtx.t('composer.waitingForUpload'), 'En attente de l’envoi…')
+  assert.equal(clientCtx.setLocale('en'), true)
 })
