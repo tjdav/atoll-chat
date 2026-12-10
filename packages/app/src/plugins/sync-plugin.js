@@ -66,7 +66,14 @@ export default definePlugin({
               (await instanceContext?.secureStorage?.get?.('session_token')) ??
               getSessionToken()
 
-            const headers = token ? { authorization: `Bearer ${token}` } : {}
+            // No session yet: keep local data instead of sending an
+            // unauthenticated request (the server answers 401).
+            if (!token) {
+              setStatus('idle')
+              return { cursor: currentCursor, delta: null, synced: false }
+            }
+
+            const headers = { authorization: `Bearer ${token}` }
             const res = await fetch(`/api/v1/users/me/sync?since_seq=${encodeURIComponent(currentCursor)}`, { headers })
             if (!res.ok) throw new Error(`Sync failed with ${res.status}`)
             const delta = await res.json().catch(() => ({}))

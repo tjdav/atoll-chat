@@ -6,6 +6,7 @@ import commandPlugin from '../src/plugins/command-plugin.js'
 import outboxPlugin from '../src/plugins/outbox-plugin.js'
 import preferencesPlugin from '../src/plugins/preferences-plugin.js'
 import socketPlugin from '../src/plugins/socket-plugin.js'
+import syncPlugin from '../src/plugins/sync-plugin.js'
 
 test('preferences reject underscore-prefixed keys', async () => {
   const api = (await preferencesPlugin.client.context({}))({})
@@ -48,4 +49,25 @@ test('chat message listeners clean up on abort', async () => {
   controller.abort()
   assert.equal(typeof api.onMessage, 'function')
   assert.deepEqual(seen, [])
+})
+
+test('sync skips the network without a session token', async () => {
+  const api = (await syncPlugin.client.context({}))({
+    auth: { session: () => null },
+    secureStorage: { get: async () => null }
+  })
+  const originalFetch = globalThis.fetch
+  let calls = 0
+  globalThis.fetch = async () => {
+    calls += 1
+    return new Response('{}', { status: 200 })
+  }
+  try {
+    const result = await api.sync()
+    assert.equal(calls, 0)
+    assert.equal(result.synced, false)
+    assert.equal(api.status(), 'idle')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
 })
