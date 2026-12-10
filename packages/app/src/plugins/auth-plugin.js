@@ -210,6 +210,17 @@ export default definePlugin({
           notify(next)
         },
         getToken: () => getSessionToken(),
+        /** Invalidates all previous recovery codes and returns the new set. */
+        async regenerateRecoveryCodes() {
+          const token = getSessionToken()
+          const response = await fetch('/api/v1/users/me/recovery-codes/regenerate', {
+            method: 'POST',
+            headers: token ? { authorization: `Bearer ${token}` } : {}
+          })
+          if (!response.ok) throw new Error(`Recovery code regeneration failed with ${response.status}`)
+          const body = await response.json().catch(() => ({}))
+          return Array.isArray(body.recovery_codes) ? body.recovery_codes : []
+        },
         async logout() {
           const token = getSessionToken()
           if (token && typeof globalThis.fetch === 'function') {

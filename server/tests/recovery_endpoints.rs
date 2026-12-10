@@ -778,3 +778,40 @@ async fn test_recovery_start_token_fallback_and_precedence() {
     let json_empty: Value = serde_json::from_slice(&body_empty_bytes).unwrap();
     assert_eq!(json_empty["error"], "invalid_credentials");
 }
+
+#[tokio::test]
+async fn test_regenerate_recovery_codes_replaces_the_old_set() {
+    let (app, pool) = setup_test_app().await;
+    let (user_id, _username_token) = register_user(&app, "alice_regen", b"old_password").await;
+    let session_token = server::session::create_session(&pool, &user_id, None, 30)
+        .await
+        .unwrap();
+
+    let old_code = recovery_code::persist_for_user(&pool, &user_id).await.unwrap();
+
+    let request = Request::builder()
+        .method("POST")
+        .uri("/api/v1/users/me/recovery-codes/regenerate")
+        .header(header::AUTHORIZATION, format!("Bearer {}", session_token.raw))
+        .body(Body::empty())
+        .unwrap();
+
+    let response = app.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let json: Value = serde_json::from_slice(&body).unwrap();
+    let codes: Vec<&str> = json["recovery_codes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|code| code.as_str().unwrap())
+        .collect();
+    assert_eq!(codes.len(), 8);
+
+    // The previous code is consumed; every new code verifies.
+    assert!(recovery_code::verify_for_user(&pool, &user_id, &old_code).await.unwrap().is_none());
+    for code in codes {
+        assert!(recovery_code::verify_for_user(&pool, &user_id, code).await.unwrap().is_some());
+    }
+}

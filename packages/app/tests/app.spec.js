@@ -427,6 +427,11 @@ test('settings account/security modals and chat room modals operate live', async
   await expect(page.locator('settings-password-modal .modal-msg')).toContainText('Passwords do not match')
   await page.getByRole('button', { name: 'Cancel' }).click()
 
+  await page.route('**/api/v1/users/me/recovery-codes/regenerate', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ recovery_codes: Array.from({ length: 8 }, (_, index) => `CODE${index}-0000`) })
+  }))
   await page.locator('[data-action="open-recovery"]').click()
   await expect(page.getByRole('dialog', { name: 'Regenerate recovery codes' })).toBeVisible()
   await page.getByRole('button', { name: 'Generate new codes' }).click()

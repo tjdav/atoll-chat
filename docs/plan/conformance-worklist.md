@@ -106,7 +106,7 @@ allows). The C–D row above reflects that.
   rotation, and sessions use the RMK-derived key with client-side signature verification.
 
 ### P0-6. Fix destructive account flows
-**Audit (2026-12-10): STILL OPEN / blocked.** The password modal rotates a key locally and the recovery modal invents local codes; the server has no password-change or recovery-code-regeneration endpoints yet.
+**Audit (2026-12-10): partially fixed.** Recovery-code regeneration now calls the real server endpoint (`POST /users/me/recovery-codes/regenerate`, which invalidates the old set transactionally). The password modal still rotates a key locally; the server has no password-change endpoint yet.
 - **IDs:** V2-95 (password, recovery codes)
 - **State:** Password change rotates a key locally and never calls the server (also calls a
   nonexistent `security.recordIdentity`); recovery-code regeneration invents local codes.

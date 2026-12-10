@@ -23,6 +23,7 @@ pub mod publisher_keys;
 pub mod push_subscriptions;
 pub mod reactions;
 pub mod read_state;
+pub mod recovery_codes;
 pub mod ready;
 pub mod recover;
 pub mod register;

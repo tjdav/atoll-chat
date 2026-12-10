@@ -94,6 +94,7 @@ impl Modify for SecurityAddon {
         crate::routes::push_subscriptions::register,
         crate::routes::push_subscriptions::list,
         crate::routes::push_subscriptions::revoke,
+        crate::routes::recovery_codes::regenerate,
         crate::routes::sync::get_sync,
         crate::routes::read_state::write,
         crate::routes::room_order::patch_room_order,

@@ -33,7 +33,7 @@
     done: ({ i18n }) => i18n.t('settingsrecoverymodal.text.done'),
 }
 
-  export async function client({ state, refs, lists, router, signal }) {
+  export async function client({ state, refs, lists, router, auth, signal }) {
     const { downloadTextFile } = await import('../../../lib/auth/auth-client.js')
     const codeGrid = refs('codeGrid')
     const downloadBtn = refs('downloadBtn')
@@ -60,14 +60,6 @@
       signal
     })
 
-    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-    const makeLocalCode = () => {
-      const bytes = crypto.getRandomValues(new Uint8Array(16))
-      let raw = ''
-      for (let i = 0; i < 16; i += 1) raw += alphabet[bytes[i] % alphabet.length]
-      return `${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8, 12)}-${raw.slice(12, 16)}`
-    }
-
     let codes = []
     const syncCodes = () => {
       store.set(codes.map((code) => ({ code })))
@@ -76,9 +68,15 @@
       state.copied = false
     }
 
-    refs('regenBtn').addEventListener('click', () => {
-      codes = Array.from({ length: 8 }, makeLocalCode)
-      syncCodes()
+    refs('regenBtn').addEventListener('click', async () => {
+      const regenBtn = refs('regenBtn')
+      regenBtn.disabled = true
+      try {
+        codes = await auth.regenerateRecoveryCodes()
+        syncCodes()
+      } finally {
+        regenBtn.disabled = false
+      }
     }, { signal })
 
     downloadBtn.addEventListener('click', () => {
