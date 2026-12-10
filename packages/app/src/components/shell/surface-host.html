@@ -9,10 +9,10 @@
     </section>
     <div class="surface-host__overlay" ref="overlayBackdrop" hidden="{{ hideOverlay }}" data-testid="surface-overlay">
       <div class="surface-host__overlay-card" role="dialog" aria-modal="true" aria-label="{{ overlayTitle }}">
-        <header class="surface-host__overlay-header">
+        <div class="surface-host__overlay-header">
           <h2 class="surface-host__overlay-title">{{ overlayTitle }}</h2>
           <button type="button" class="c-btn--icon surface-host__overlay-close" ref="overlayCloseBtn" aria-label="{{ close }}"><ui-icon name="close-circle" size="sm" aria-hidden="true"></ui-icon></button>
-        </header>
+        </div>
         <div class="surface-host__overlay-body" ref="overlayBody"></div>
       </div>
     </div>
