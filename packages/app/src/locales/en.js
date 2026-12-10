@@ -123,6 +123,7 @@ export default Object.freeze({
   'settings.mediaQuality': 'Media quality',
   'settings.mediaQualityHint': 'Images and media are re-encoded at this quality before they are encrypted and uploaded.',
   'settings.theme': 'Theme',
+  'settings.language': 'Language',
   'settings.themeSystem': 'system',
   'settings.themeLight': 'light',
   'settings.themeDark': 'dark',

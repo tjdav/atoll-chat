@@ -48,17 +48,29 @@ export default definePlugin({
     }
 
     let locale = readStoredLocale() ?? detectLocale()
+    const RTL_LOCALES = new Set(['ar', 'fa', 'he', 'ur'])
+    const directionFor = (value) => (RTL_LOCALES.has(value) ? 'rtl' : 'ltr')
+    const applyDocumentLocale = (value) => {
+      const root = globalThis.document?.documentElement
+      if (!root) return
+      root.lang = value
+      root.dir = directionFor(value)
+    }
+    applyDocumentLocale(locale)
     const listeners = new Set()
 
     const api = {
       get locale() { return locale },
       t: (key, params) => translate(locale, key, params),
       getLocale: () => locale,
+      isRtl: () => directionFor(locale) === 'rtl',
+      direction: () => directionFor(locale),
       availableLocales: () => Object.keys(locales),
       setLocale(next) {
         if (!Object.hasOwn(locales, next) || next === locale) return false
         locale = next
         storeLocale(next)
+        applyDocumentLocale(next)
         for (const callback of listeners) callback(next)
         return true
       },
