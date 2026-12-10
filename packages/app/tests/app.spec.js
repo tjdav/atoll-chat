@@ -535,3 +535,11 @@ test('rooms can be reordered with the keyboard and keep the order', async ({ pag
   await expect(rows.first()).toHaveAttribute('data-room-id', secondId)
   await expect(rows.nth(1)).toHaveAttribute('data-room-id', firstId)
 })
+
+test('a pending generated username gates the app', async ({ page }) => {
+  await page.goto('/')
+  await page.evaluate(() => sessionStorage.setItem('atoll_pending_username', 'coral-dolphin-lagoon-4729'))
+  await page.goto('/app/')
+  await page.waitForURL(/\/username-save\//)
+  await expect(page.locator('app-auth-username-save')).toBeVisible()
+})

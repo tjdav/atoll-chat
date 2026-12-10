@@ -144,6 +144,13 @@
 }
 
   export function client({ state, refs, extensions, router, auth, chat, socket, lifecycle, notificationRouter, blocked, signal }) {
+    // A generated username must be saved before the app opens; the save
+    // screen clears this key (see lib/auth/auth-client.js PENDING_USERNAME_KEY).
+    if (globalThis.sessionStorage?.getItem?.('atoll_pending_username')) {
+      globalThis.location?.assign?.('/username-save/')
+      return
+    }
+
     const listPane = refs('listPane')
     const detailPane = refs('detailPane')
     const overlayBackdrop = refs('overlayBackdrop')
