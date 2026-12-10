@@ -65,5 +65,16 @@ export default Object.freeze({
   'calls.metaDeclined': '↓ Refusé · {mode}',
   'calls.durationMinutes': '{minutes} min {seconds} s',
   'calls.durationSeconds': '{seconds} s',
-  'calls.redial': 'Appeler {name}'
+  'calls.redial': 'Appeler {name}',
+  'settings.title': 'Paramètres',
+  'settings.account': 'Compte',
+  'settings.privacy': 'Confidentialité et sécurité',
+  'settings.notifications': 'Notifications',
+  'settings.chats': 'Conversations',
+  'settings.media': 'Médias et stockage',
+  'settings.appearance': 'Apparence',
+  'settings.instance': 'Serveur / Instance',
+  'settings.extensions': 'Extensions',
+  'settings.signOut': 'Déconnexion',
+  'settings.extensionSettings': 'Paramètres des extensions'
 })
