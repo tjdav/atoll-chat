@@ -57,7 +57,10 @@ export async function sendFile(options) {
       transfer_id: transferId,
       type: message.type,
       ...(message.sdp ? { sdp: message.sdp } : {}),
-      ...(message.candidate ? { candidate: message.candidate } : {})
+      ...(message.candidate ? { candidate: message.candidate } : {}),
+      ...(message.type === 'offer'
+        ? { file: { name: file.name, size: file.size, mime_type: file.type } }
+        : {})
     }),
     waitForSignal: async ({ signal: abortSignal }) => {
       while (true) {
