@@ -158,7 +158,7 @@ test('sync plugin fetches since_seq delta and persists rooms, messages, and curs
   }
 
   try {
-    const res = await syncApi.sync()
+    const res = await syncApi.sync({ token: 'test-token' })
     assert.equal(requestedUrls[0], '/api/v1/users/me/sync?since_seq=0')
     assert.equal(res.cursor, 42)
     assert.equal(syncApi.cursor(), 42)

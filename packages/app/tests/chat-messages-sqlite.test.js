@@ -207,7 +207,7 @@ test('sync mirrors server messages and advances the SQLite cursor', async () => 
 
   try {
     const sync = (await syncPlugin.client.context({}))(instanceContext)
-    await sync.sync()
+    await sync.sync({ token: 'test-token' })
   } finally {
     globalThis.fetch = originalFetch
   }
