@@ -1,7 +1,7 @@
 <template id="media-viewer-panel">
   <ui-panel surface="detail" heading="{{ panelHeading }}" variant="{{ panelVariant }}">
     <article class="c-card c-stack">
-      <h2 class="media-viewer__title" data-media-title="{{ true }}">{{ mediaTitle }}</h2>
+      <h2 class="media-viewer__title" data-media-title="true">{{ mediaTitle }}</h2>
       <p class="c-meta">{{ mediaMeta }}</p>
       <img class="media-viewer__preview" ref="previewImg" alt="{{ mediaAlt }}" hidden="{{ hidePreview }}">
       <div class="c-actions">
@@ -36,7 +36,6 @@
       return state.status === 'missing' ? 'This media item may have been deleted.' : 'Select a media item from the grid to preview.'
     },
       delete: ({ i18n }) => i18n.t('mediaviewerpanel.text.delete'),
-    true: ({ i18n }) => i18n.t('mediaviewerpanel.title.true'),
 }
 
   export async function client({ state, refs, auth, storage, router, signal }) {
