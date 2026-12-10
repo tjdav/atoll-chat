@@ -80,7 +80,7 @@ test('first-party extensions wire slots, publicEvents, listeners, and /roll comm
   // active; chat.roomBanner keeps the hangouts strip.
   assert.deepEqual(
     runtime.getSlotFillers('chat.global').map((f) => f.component),
-    ['calls-pip-banner']
+    ['calls-pip-banner', 'p2p-offers']
   )
   assert.deepEqual(
     runtime.getSlotFillers('chat.roomBanner').map((f) => f.component),

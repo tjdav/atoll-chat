@@ -289,6 +289,8 @@ test('sendFile encrypts for the recipient key from the answer', async () => {
 
   assert.equal(result.transferId, 't1')
   assert.equal(relayed[0].type, 'offer')
+  assert.equal(relayed[0].file.name, 'report.bin')
+  assert.equal(relayed[0].file.size, bytes.length)
   const header = JSON.parse(channel.sent[0])
   assert.equal(header.type, 'header')
   assert.equal(header.name, 'report.bin')

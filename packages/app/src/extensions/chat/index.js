@@ -51,9 +51,11 @@ export default defineExtension({
     { route: 'edit-history', title: 'Edit history', component: 'chat-edit-history', scope: { roomId: 'string' } },
     { route: 'safety-number', title: 'Safety number', component: 'safety-number-modal', scope: { userId: 'string' } }
   ],
+  slots: [
+    { slot: 'chat.global', component: 'p2p-offers', order: 20 }
+  ],
   emits: [
-    { event: 'chat:room-selected', schema: { roomId: 'string' } },
-    { event: 'chat:message-sent', schema: { roomId: 'string', messageId: 'string' } },
+    { event: 'chat:room-selected', schema: { roomId: 'string' } },    { event: 'chat:message-sent', schema: { roomId: 'string', messageId: 'string' } },
     { event: 'chat:message-received', schema: { roomId: 'string', messageId: 'string' } }
   ],
   publicEvents: [
