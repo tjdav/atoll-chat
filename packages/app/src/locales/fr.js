@@ -133,5 +133,14 @@ export default Object.freeze({
   'chat.edit': 'Modifier',
   'chat.dismissLocal': 'Masquer le message local',
   'chat.clearLocal': 'Effacer les messages locaux',
-  'chat.roomSettings': 'Paramètres du salon'
+  'chat.roomSettings': 'Paramètres du salon',
+  'auth.signIn': 'Se connecter',
+  'auth.signingIn': 'Connexion…',
+  'auth.welcomeBack': 'Bon retour',
+  'auth.username': 'Nom d’utilisateur',
+  'auth.password': 'Mot de passe',
+  'auth.unlockBiometrics': 'Déverrouiller avec la biométrie',
+  'auth.createAccount': 'Créer un compte',
+  'auth.lostAccess': 'Accès perdu ? Utilisez un code de récupération',
+  'auth.footer': 'Auto-hébergé · Chiffré de bout en bout'
 })

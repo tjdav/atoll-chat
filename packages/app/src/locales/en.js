@@ -134,5 +134,14 @@ export default Object.freeze({
   'chat.edit': 'Edit',
   'chat.dismissLocal': 'Dismiss local message',
   'chat.clearLocal': 'Clear local',
-  'chat.roomSettings': 'Room settings'
+  'chat.roomSettings': 'Room settings',
+  'auth.signIn': 'Sign in',
+  'auth.signingIn': 'Signing in…',
+  'auth.welcomeBack': 'Welcome back',
+  'auth.username': 'Username',
+  'auth.password': 'Password',
+  'auth.unlockBiometrics': 'Unlock with biometrics',
+  'auth.createAccount': 'Create an account',
+  'auth.lostAccess': 'Lost access? Use a recovery code',
+  'auth.footer': 'Self-hosted · End-to-end encrypted'
 })
