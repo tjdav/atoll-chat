@@ -77,7 +77,7 @@
     roomSettingsLabel: ({ i18n }) => i18n.t('chat.roomSettings')
   }
 
-  export async function client({ state, refs, chat, router, storeActions, blocked, i18n, signal }) {
+  export async function client({ state, refs, chat, router, storeActions, blocked, i18n, speech, signal }) {
     const messagesEl = refs('messagesEl')
     const clearLocalBtn = refs('clearLocalBtn')
     const settingsBtn = refs('settingsBtn')
@@ -370,7 +370,17 @@
             storeActions.set('composerReply', { id: msg.id, sender: msg.sender ?? 'You', plaintext: msg.plaintext ?? '' })
           }, { signal: renderAbort.signal })
 
-          actions.append(reactBtn, replyBtn)
+          const speakBtn = document.createElement('button')
+          speakBtn.type = 'button'
+          speakBtn.className = 'chat-msg__act-btn'
+          speakBtn.dataset.action = 'read-aloud'
+          speakBtn.setAttribute('aria-label', i18n.t('chat.readAloud'))
+          speakBtn.textContent = i18n.t('chat.readAloud')
+          speakBtn.addEventListener('click', () => {
+            void speech?.speak?.(msg.plaintext ?? '')
+          }, { signal: renderAbort.signal })
+
+          actions.append(reactBtn, replyBtn, speakBtn)
 
           if (isOwn) {
             const editBtn = document.createElement('button')

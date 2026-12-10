@@ -424,4 +424,5 @@ export default Object.freeze({
   "settings.callModeVoice": "Voice",
   "settings.callModeVideo": "Video",
   "settings.ringtone": "Incoming call ringtone",
+  'chat.readAloud': "Read aloud",
 })
