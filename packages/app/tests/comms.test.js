@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import callPlugin from '../src/plugins/call-plugin.js'
+import chatPlugin from '../src/plugins/chat-plugin.js'
 import p2pPlugin from '../src/plugins/p2p-plugin.js'
 import pushPlugin from '../src/plugins/push-plugin.js'
 import sessionPlugin from '../src/plugins/session-plugin.js'
@@ -137,6 +138,25 @@ test('push registration posts the token to the user endpoint', async () => {
     assert.equal(calls[0].url, '/api/v1/users/me/push-token')
     assert.deepEqual(JSON.parse(calls[0].options.body), { token: 'token-123' })
     assert.equal(api.token(), 'token-123')
+  } finally {
+    restore()
+  }
+})
+
+test('ownership transfer methods post to the room endpoints', async () => {
+  const { calls, restore } = stubFetch()
+  try {
+    const chat = (await chatPlugin.client.context({}))({})
+    await chat.initiateOwnershipTransfer('r1', 'u2')
+    await chat.acceptOwnershipTransfer('r1')
+    await chat.cancelOwnershipTransfer('r1')
+
+    assert.deepEqual(calls.map((call) => call.url), [
+      '/api/v1/rooms/r1/transfer-ownership',
+      '/api/v1/rooms/r1/transfer-ownership/accept',
+      '/api/v1/rooms/r1/transfer-ownership/cancel'
+    ])
+    assert.deepEqual(JSON.parse(calls[0].options.body), { user_id: 'u2' })
   } finally {
     restore()
   }

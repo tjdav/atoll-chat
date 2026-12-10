@@ -1,0 +1,114 @@
+<template id="chat-room-transfer-modal">
+  <form ref="form">
+    <ui-modal-body>
+      <p class="c-meta">{{ transferIntro }}</p>
+
+      <div class="transfer-members" ref="memberList"></div>
+
+      <p class="modal-status" hidden="{{ hideStatus }}" data-testid="transfer-status">{{ statusText }}</p>
+
+      <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="backBtn" data-action="transfer-back">{{ back }}</button>
+      <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="cancelTransferBtn" data-action="cancel-transfer">{{ cancelTransfer }}</button>
+      <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="acceptTransferBtn" data-action="accept-transfer">{{ acceptTransfer }}</button>
+      <button slot="footer" class="c-btn c-btn--primary" type="submit" ref="submitBtn" disabled="{{ transferDisabled }}">{{ transferOwnership }}</button>
+    </ui-modal-body>
+  </form>
+</template>
+
+<style>
+  :host { display: block; }
+  .transfer-members { display: flex; flex-direction: column; gap: var(--space-1); max-height: 240px; overflow-y: auto; }
+  .transfer-member { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-sm); }
+  .modal-status { margin: 0; font-size: var(--font-size-xs); color: var(--color-text-muted); }
+</style>
+
+<script type="module">
+  export function server() {
+    return { statusMsg: '', selectedUserId: '' }
+  }
+
+  export const getters = {
+    hideStatus: ({ state }) => !state.statusMsg,
+    statusText: ({ state }) => state.statusMsg,
+    transferDisabled: ({ state }) => !state.selectedUserId,
+    transferIntro: ({ i18n }) => i18n.t('chatroomtransfermodal.text.intro'),
+    back: ({ i18n }) => i18n.t('chatroomtransfermodal.text.back'),
+    transferOwnership: ({ i18n }) => i18n.t('chatroomtransfermodal.text.transfer'),
+    acceptTransfer: ({ i18n }) => i18n.t('chatroomtransfermodal.text.accept'),
+    cancelTransfer: ({ i18n }) => i18n.t('chatroomtransfermodal.text.cancelTransfer')
+  }
+
+  export async function client({ state, refs, chat, auth, router, i18n, signal }) {
+    const roomId = router.getRoute().id || router.getRoute().params?.roomId || 'default'
+    const listEl = refs('memberList')
+    let selected = null
+
+    const setStatus = (message) => { state.statusMsg = message }
+
+    refs('backBtn').addEventListener('click', () => {
+      router.present({ route: 'room-settings', id: roomId })
+    }, { signal })
+
+    try {
+      const token = auth.getToken?.()
+      const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/members`, {
+        headers: token ? { authorization: `Bearer ${token}` } : {}
+      })
+      const body = res.ok ? await res.json().catch(() => ({})) : {}
+      const members = Array.isArray(body) ? body : (body.members ?? [])
+      for (const member of members) {
+        const userId = member.user_id ?? member.id
+        if (!userId || userId === 'You') continue
+        const row = document.createElement('label')
+        row.className = 'transfer-member'
+        const radio = document.createElement('input')
+        radio.type = 'radio'
+        radio.name = 'transferTarget'
+        radio.value = userId
+        radio.addEventListener('change', () => {
+          selected = userId
+          state.selectedUserId = userId
+        }, { signal })
+        const name = document.createElement('span')
+        name.textContent = member.display_name || userId
+        row.append(radio, name)
+        listEl.appendChild(row)
+      }
+      if (listEl.children.length === 0) {
+        const note = document.createElement('p')
+        note.className = 'c-meta'
+        note.textContent = i18n.t('chatroomtransfermodal.text.noMembers')
+        listEl.appendChild(note)
+      }
+    } catch {}
+
+    refs('form').addEventListener('submit', async (event) => {
+      event.preventDefault()
+      if (!selected) return
+      try {
+        await chat.initiateOwnershipTransfer(roomId, selected)
+        setStatus(i18n.t('chatroomtransfermodal.text.requested', { name: selected }))
+      } catch (error) {
+        setStatus(error?.message ?? i18n.t('chatroomtransfermodal.text.failed'))
+      }
+    }, { signal })
+
+    refs('acceptTransferBtn').addEventListener('click', async () => {
+      try {
+        await chat.acceptOwnershipTransfer(roomId)
+        setStatus(i18n.t('chatroomtransfermodal.text.accepted'))
+      } catch (error) {
+        setStatus(error?.message ?? i18n.t('chatroomtransfermodal.text.noPending'))
+      }
+    }, { signal })
+
+    refs('cancelTransferBtn').addEventListener('click', async () => {
+      try {
+        await chat.cancelOwnershipTransfer(roomId)
+        setStatus(i18n.t('chatroomtransfermodal.text.cancelled'))
+      } catch (error) {
+        setStatus(error?.message ?? i18n.t('chatroomtransfermodal.text.noPending'))
+      }
+    }, { signal })
+  }
+</script>

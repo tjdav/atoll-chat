@@ -12,6 +12,9 @@
       <button class="c-list-btn" type="button" ref="nicknamesBtn" data-action="open-room-nicknames">
         <ui-list-item density="compact" interactive="true" label="{{ nicknames }}"><span slot="trailing" class="c-meta">›</span></ui-list-item>
       </button>
+      <button class="c-list-btn" type="button" ref="transferBtn" data-action="open-room-transfer">
+        <ui-list-item density="compact" interactive="true" label="{{ transferOwnership }}"><span slot="trailing" class="c-meta">›</span></ui-list-item>
+      </button>
     </div>
 
     <label class="c-field">
@@ -58,6 +61,7 @@
     members: ({ i18n }) => i18n.t('chatroomsettingsmodal.label.members'),
     inviteLinks: ({ i18n }) => i18n.t('chatroomsettingsmodal.label.inviteLinks'),
     nicknames: ({ i18n }) => i18n.t('chatroomsettingsmodal.label.nicknames'),
+    transferOwnership: ({ i18n }) => i18n.t('chatroomsettingsmodal.label.transferOwnership'),
 }
 
   export async function client({ state, refs, router, chat, signal }) {
@@ -68,6 +72,7 @@
     refs('membersBtn').addEventListener('click', () => router.present({ route: 'room-members', id: roomId }), { signal })
     refs('inviteBtn').addEventListener('click', () => router.present({ route: 'room-invite', id: roomId }), { signal })
     refs('nicknamesBtn').addEventListener('click', () => router.present({ route: 'room-nicknames', id: roomId }), { signal })
+    refs('transferBtn').addEventListener('click', () => router.present({ route: 'room-transfer', id: roomId }), { signal })
     refs('deleteBtn').addEventListener('click', () => router.present({ route: 'room-delete', id: roomId }), { signal })
 
     refs('timerSelect').addEventListener('change', async () => {
