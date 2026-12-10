@@ -54,6 +54,7 @@ allows). The C–D row above reflects that.
 ## P0 - Trust boundary (the app currently makes promises it does not keep)
 
 ### P0-1. Close the plaintext message path
+**Audit (2026-12-10): closed for the send path.** `chat.send` refuses to send without an MLS group and receive renders `[Unable to decrypt]`; CoreCrypto is the engine and welcomes/commits are processed. Remaining: typed MLS errors, recovery and `requires_rejoin` polish.
 - **IDs:** V2-88, V2-90, V2-91, V2-92, V2-93, V2-204
 - **State:** No MLS group is created at room creation, so `chat.send` falls back to
   `btoa(plaintext)` (`packages/app/src/plugins/chat-plugin.js:178`). Receive falls back to
@@ -63,6 +64,7 @@ allows). The C–D row above reflects that.
   decrypt failures render an error state, and a two-client E2E asserts ciphertext-on-the-wire.
 
 ### P0-2. Encrypt secrets and storage at rest
+**Audit (2026-12-10): done on web.** The session token lives in encrypted IndexedDB (E2E asserts no Web Storage), SQLite opens with the device key and the MLS keystore is encrypted. Native keychain/keyring backends remain.
 - **IDs:** V2-02b, V2-02b-native, V2-88 (keystore)
 - **State:** Session token in `localStorage`, read by ~15 modules; secure-storage cache in plaintext
   `sessionStorage`; `storage.open()` never receives an encryption key; MLS state and messages sit in
@@ -71,12 +73,14 @@ allows). The C–D row above reflects that.
   no token in web storage; database opened with the device key.
 
 ### P0-3. Stop persisting decrypted attachments
+**Audit (2026-12-10): done.** Decrypted bytes live in the in-memory refcounted blob cache; object URLs are revoked on eviction and nothing plaintext is written to disk.
 - **IDs:** V2-85 (and V2-81/V2-82)
 - **State:** Decrypted bytes are written to OPFS (`chat-plugin.js:470,494`); no LRU/refcounted blob
   cache, no revocation on unmount or room switch.
 - **Done when:** an in-memory refcounted cache owns blob URLs and nothing plaintext touches disk.
 
 ### P0-4. Make the safety-critical screens real
+**Audit (2026-12-10): done on web.** Emergency wipe, privacy screen and persisted blocks (filtering messages, reactions, notifications) are implemented. Native privacy screen and P2P filtering remain.
 - **IDs:** V2-202, V2-202-native, V2-53, V2-130
 - **State:** Emergency wipe screen is static, unreachable, and has no `executeWipe`; privacy screen
   absent on all platforms; blocked users are an in-memory set enforced nowhere.
@@ -85,6 +89,7 @@ allows). The C–D row above reflects that.
   notifications, members and P2P.
 
 ### P0-2b. Verify identities instead of pretending
+**Audit (2026-12-10): done/partial.** KT inclusion proofs are verified and cached, and safety numbers are shown and verifiable. The full two-party construction and QR/mode UX remain.
 - **IDs:** V2-128, V2-129
 - **State:** KT has only hashing primitives (no inclusion proof, cache, badge, UI; server
   `verifySnapshot` always false). Safety numbers hash one key once into 18 digits, with no display,
@@ -93,6 +98,7 @@ allows). The C–D row above reflects that.
   safety numbers use the full two-party construction and are shown/verifiable.
 
 ### P0-5. Encrypt call and session signaling
+**Audit (2026-12-10): done.** Call key exchange, session signaling (RMK key + Ed25519 signature) and P2P signaling (RMK key + Ed25519 signature) are implemented and unit tested.
 - **IDs:** V2-62, V2-72
 - **State:** Plain base64 JSON for calls; sessions post `{payload, signature}` while the server
   expects `{sender_client_id, target_client_id?, envelope}` and listen on the wrong channel name.
@@ -100,12 +106,14 @@ allows). The C–D row above reflects that.
   rotation, and sessions use the RMK-derived key with client-side signature verification.
 
 ### P0-6. Fix destructive account flows
+**Audit (2026-12-10): STILL OPEN / blocked.** The password modal rotates a key locally and the recovery modal invents local codes; the server has no password-change or recovery-code-regeneration endpoints yet.
 - **IDs:** V2-95 (password, recovery codes)
 - **State:** Password change rotates a key locally and never calls the server (also calls a
   nonexistent `security.recordIdentity`); recovery-code regeneration invents local codes.
 - **Done when:** both call the real server endpoints, revoke sessions, and clear secure storage.
 
 ### P0-7. Attachment manifest and C2SP correctness
+**Audit (2026-12-10): done.** C2SP key/nonce derivation matches the spec with test vectors, and the attachment manifest now crosses the MLS payload (server id, key, sizes).
 - **IDs:** V2-80, V2-81
 - **State:** The HKDF context is not the C2SP spec's (`'c2sp-v1'` info, purpose/room unbound), the
   nonce counter overwrites instead of XOR, and attachment metadata is never included in the MLS
