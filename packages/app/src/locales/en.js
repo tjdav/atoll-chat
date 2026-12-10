@@ -12,5 +12,11 @@ export default Object.freeze({
   'composer.progress': '{label} · {percent}%',
   'composer.readyToSend': '{size} · Ready to send',
   'composer.waitingForUpload': 'Waiting for upload…',
-  'composer.uploadFailed': 'Upload failed'
+  'composer.uploadFailed': 'Upload failed',
+  'media.countOne': '{count} media item',
+  'media.countMany': '{count} media items',
+  'media.title': 'Media',
+  'media.add': '+ Add',
+  'media.emptyHeading': 'No shared media yet',
+  'media.emptyBody': 'Use "+ Add" to store encrypted media locally.'
 })

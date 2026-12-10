@@ -1,12 +1,12 @@
 <template id="media-grid-view">
-  <ui-panel heading="Media" variant="{{ variantAttr }}">
+  <ui-panel heading="{{ panelHeading }}" variant="{{ variantAttr }}">
     <label class="c-btn c-btn--primary c-btn--sm" slot="header-actions">
-      <span>+ Add</span>
+      <span>{{ addLabel }}</span>
       <input type="file" accept="image/*,video/*,audio/*" ref="fileInput" hidden />
     </label>
     <p class="media-grid-view__meta" slot="toolbar">{{ countLabel }}</p>
     <div class="media-grid-view__grid" ref="gridEl"></div>
-    <util-empty-state slot="empty" icon="gallery" heading="No shared media yet" body="Use &quot;+ Add&quot; to store encrypted media locally."></util-empty-state>
+    <util-empty-state slot="empty" icon="gallery" heading="{{ emptyHeading }}" body="{{ emptyBody }}"></util-empty-state>
   </ui-panel>
 </template>
 
@@ -25,7 +25,13 @@
   }
 
   export const getters = {
-    countLabel: ({ state }) => `${state.itemCount} media ${state.itemCount === 1 ? 'item' : 'items'}`,
+    panelHeading: ({ i18n }) => i18n.t('media.title'),
+    addLabel: ({ i18n }) => i18n.t('media.add'),
+    emptyHeading: ({ i18n }) => i18n.t('media.emptyHeading'),
+    emptyBody: ({ i18n }) => i18n.t('media.emptyBody'),
+    countLabel: ({ state, i18n }) => (state.itemCount === 1
+      ? i18n.t('media.countOne', { count: state.itemCount })
+      : i18n.t('media.countMany', { count: state.itemCount })),
     variantAttr: ({ state }) => (state.itemCount === 0 ? 'empty' : 'populated')
   }
 
