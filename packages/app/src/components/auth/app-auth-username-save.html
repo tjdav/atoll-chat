@@ -1,27 +1,27 @@
 <template id="app-auth-username-save">
   <main class="save-screen">
-    <p class="save-warning">This is the only time you'll see this username. Save it now — it cannot be recovered.</p>
+    <p class="save-warning">{{ saveWarning }}</p>
 
     <section class="save-card">
-      <p class="save-label">Your username</p>
+      <p class="save-label">{{ yourUsername }}</p>
       <p class="save-username" data-testid="username">{{ displayUsername }}</p>
 
       <div class="save-actions">
         <button class="c-btn c-btn--secondary" type="button" ref="copyBtn" data-testid="copy">{{ copyLabel }}</button>
         <button class="c-btn c-btn--secondary" type="button" ref="downloadBtn" data-testid="download">{{ downloadLabel }}</button>
       </div>
-      <p class="save-helper" hidden="{{ hideHelper }}">Copy or download your username before continuing.</p>
+      <p class="save-helper" hidden="{{ hideHelper }}">{{ saveHelper }}</p>
 
       <hr>
 
       <label class="c-field" for="username-confirm">
-        <span class="c-field__label">Type the last two words to confirm you've saved it</span>
+        <span class="c-field__label">{{ confirmLabel }}</span>
         <input class="c-input" id="username-confirm" ref="confirmInput" data-testid="confirm" placeholder="{{ confirmPlaceholder }}" autocomplete="off">
-        <span class="c-field__error" role="alert" hidden="{{ hideConfirmError }}" data-testid="confirm-error">That doesn't match. Check your saved file.</span>
+        <span class="c-field__error" role="alert" hidden="{{ hideConfirmError }}" data-testid="confirm-error">{{ mismatchError }}</span>
       </label>
     </section>
 
-    <button class="c-btn c-btn--primary save-continue" type="button" ref="continueBtn" disabled="{{ continueDisabled }}" data-testid="continue">Continue</button>
+    <button class="c-btn c-btn--primary save-continue" type="button" ref="continueBtn" disabled="{{ continueDisabled }}" data-testid="continue">{{ continueLabel }}</button>
   </main>
 </template>
 
@@ -52,13 +52,19 @@
 
   export const getters = {
     displayUsername: ({ state }) => state.username || 'coral-dolphin-lagoon-4729',
-    confirmPlaceholder: ({ state }) => {
+    saveWarning: ({ i18n }) => i18n.t('auth.usernameSaveWarning'),
+    yourUsername: ({ i18n }) => i18n.t('auth.yourUsername'),
+    saveHelper: ({ i18n }) => i18n.t('auth.usernameSaveHelper'),
+    confirmLabel: ({ i18n }) => i18n.t('auth.confirmUsernameLabel'),
+    mismatchError: ({ i18n }) => i18n.t('auth.usernameMismatch'),
+    continueLabel: ({ i18n }) => i18n.t('auth.continue'),
+    confirmPlaceholder: ({ state, i18n }) => {
       const parts = (state.username || 'coral-dolphin-lagoon-4729').split('-').filter(Boolean)
       const tail = parts.length <= 2 ? parts.join('-') : parts.slice(-2).join('-')
-      return `e.g., ${tail}`
+      return i18n.t('auth.confirmExample', { tail })
     },
-    copyLabel: ({ state }) => state.copied ? 'Copied' : 'Copy',
-    downloadLabel: ({ state }) => state.downloaded ? 'Downloaded' : 'Download .txt',
+    copyLabel: ({ state, i18n }) => state.copied ? i18n.t('auth.copied') : i18n.t('auth.copy'),
+    downloadLabel: ({ state, i18n }) => state.downloaded ? i18n.t('auth.downloaded') : i18n.t('auth.downloadTxt'),
     hideHelper: ({ state }) => state.copied || state.downloaded,
     hideConfirmError: ({ state }) => !state.confirmError,
     continueDisabled: ({ state }) => !state.confirmed
