@@ -69,3 +69,20 @@ test('curation and calls surfaces have no axe violations', async ({ page }) => {
   await expect(page.locator('calls-history-view')).not.toContainText('{{')
   await audit(page, 'calls')
 })
+
+test('room overlay modals have no axe violations', async ({ page }) => {
+  await page.goto('/app/')
+  await page.locator('rail-host .rail-host').waitFor()
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input').fill('Axe Overlay Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0)
+
+  await page.locator('[data-action="room-settings"]').click()
+  await expect(page.getByRole('dialog', { name: 'Room settings' })).toBeVisible()
+  await audit(page, 'room settings')
+
+  await page.locator('[data-action="open-room-members"]').click()
+  await expect(page.getByRole('dialog', { name: 'Room members' })).toBeVisible()
+  await audit(page, 'room members')
+})
