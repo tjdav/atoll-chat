@@ -111,3 +111,10 @@ test('settings overlay modals have no axe violations', async ({ page }) => {
   await audit(page, 'delete account')
   await page.keyboard.press('Escape')
 })
+
+test('join overlay has no axe violations', async ({ page }) => {
+  await page.goto('/app/?rail=core.join&detail=join&id=ATOLL-42')
+  await expect(page.locator('join-room-view')).toBeVisible()
+  await expect(page.locator('join-room-view')).not.toContainText('{{')
+  await audit(page, 'join')
+})
