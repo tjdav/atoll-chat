@@ -122,6 +122,7 @@ export default Object.freeze({
   'settings.mediaQuality': 'Qualité des médias',
   'settings.mediaQualityHint': 'Les images et médias sont ré-encodés à cette qualité avant chiffrement et envoi.',
   'settings.theme': 'Thème',
+  'settings.language': 'Langue',
   'settings.themeSystem': 'système',
   'settings.themeLight': 'clair',
   'settings.themeDark': 'sombre',

@@ -30,6 +30,7 @@ test('chat thread and settings have no axe violations', async ({ page }) => {  a
   await page.locator('[data-action="create-room"]').click()
   await page.locator('chat-room-create input').fill('Axe Room')
   await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0)
   await expect(page.locator('chat-thread-view h2')).toHaveText('Axe Room')
 
   const composer = page.locator('chat-composer-bar input[type="text"]')

@@ -260,6 +260,15 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
     await expect(page.locator('select[data-setting-key="transcodeQuality"]')).toHaveValue('small')
   }
 
+  // Locale switching is shared through the isomorphic context: the nav relabels live.
+  if (!isMobile) {
+    await goSection('appearance')
+    await page.locator('select[data-setting-key="locale"]').selectOption('fr')
+    await expect(page.locator('settings-nav-list')).toContainText('Compte')
+    await page.locator('select[data-setting-key="locale"]').selectOption('en')
+    await expect(page.locator('settings-nav-list')).toContainText('Account')
+  }
+
   // Switch to Server / Instance and open V2-209 modal
   await goSection('instance')
   await page.locator('[data-action="switch-instance"]').click()

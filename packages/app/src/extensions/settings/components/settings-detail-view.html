@@ -39,6 +39,13 @@
 
     <div class="c-stack c-stack--xs" hidden="{{ hideAppearance }}">
       <label class="c-setting-row">
+        <span class="c-setting-row__label">{{ languageLabel }}</span>
+        <select class="c-input" ref="localeSelect" data-setting-key="locale">
+          <option value="en">English</option>
+          <option value="fr">Français</option>
+        </select>
+      </label>
+      <label class="c-setting-row">
         <span class="c-setting-row__label">{{ themeLabel }}</span>
         <select class="c-input" ref="themeSelect" data-setting-key="theme">
           <option value="system">{{ themeSystemLabel }}</option>
@@ -158,6 +165,7 @@
     }[state.sectionKey] ?? i18n.t('settings.title')),
     hideAccount: ({ state }) => state.sectionKey !== 'account',
     hideAppearance: ({ state }) => state.sectionKey !== 'appearance',
+    languageLabel: ({ i18n }) => i18n.t('settings.language'),
     hideMedia: ({ state }) => state.sectionKey !== 'media',
     hidePrivacy: ({ state }) => state.sectionKey !== 'privacy',
     hideNotifications: ({ state }) => state.sectionKey !== 'notifications',
@@ -208,10 +216,11 @@
     statCommands: ({ state }) => state.commandsCount
   }
 
-  export async function client({ state, refs, lists, settings, extensions, command, router, auth, storage, storeActions, signal }) {
+  export async function client({ state, refs, lists, settings, extensions, command, router, auth, storage, storeActions, i18n, signal }) {
     const { getActiveInstance } = await import('../../../lib/instance.js')
 
     const themeSelect = refs('themeSelect')
+    const localeSelect = refs('localeSelect')
     const transcodeQualitySelect = refs('transcodeQualitySelect')
     const compactModeInput = refs('compactModeInput')
     const readReceiptsInput = refs('readReceiptsInput')
@@ -246,6 +255,11 @@
 
     transcodeQualitySelect.addEventListener('change', () => {
       settings.set('transcodeQuality', transcodeQualitySelect.value)
+    }, { signal })
+
+    localeSelect.addEventListener('change', () => {
+      i18n.setLocale(localeSelect.value)
+      settings.set('locale', localeSelect.value)
     }, { signal })
 
     const bindToggle = (input, key) => {
@@ -332,6 +346,7 @@
       state.activeInstance = getActiveInstance()
 
       themeSelect.value = settings.get('theme') ?? 'system'
+      localeSelect.value = i18n.getLocale()
       transcodeQualitySelect.value = settings.get('transcodeQuality') ?? 'balanced'
       compactModeInput.checked = Boolean(settings.get('compactMode') ?? false)
       readReceiptsInput.checked = Boolean(settings.get('readReceipts') ?? true)
