@@ -48,7 +48,7 @@ const createContext = async () => {
       secureStorage,
       storage: {
         openSqlite: async () => ({
-          repos: { rooms: roomsRepo, roomSecrets: roomSecretsRepo },
+          repos: { rooms: roomsRepo, roomSecrets: roomSecretsRepo, roomOrder: { all: async () => [] } },
           driver: {
             run: async (sql, params) => {
               if (!sql.includes('INSERT INTO rooms')) return { changes: 0 }

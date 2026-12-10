@@ -470,9 +470,29 @@ export default definePlugin({
           }
           if (sqlite) {
             const all = (await sqlite.repos.rooms.all()).map(toRoom)
-            return all.sort((a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0))
+            const positions = new Map((await sqlite.repos.roomOrder.all()).map((row) => [row.room_id, row.position]))
+            return all.sort((a, b) => {
+              const pa = positions.get(a.id)
+              const pb = positions.get(b.id)
+              if (pa != null && pb != null) return pa - pb
+              if (pa != null) return -1
+              if (pb != null) return 1
+              return (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0)
+            })
           }
           return []
+        },
+
+        /** Persists the user's room order (local to this device). */
+        async reorderRooms(roomIds = []) {
+          const sqlite = await getSqlite(instanceContext)
+          if (!sqlite) return false
+          const now = Date.now()
+          for (const [position, roomId] of [...roomIds].entries()) {
+            await sqlite.repos.roomOrder.upsert({ room_id: roomId, position, updated_at: now })
+          }
+          notifyRooms()
+          return true
         },
 
         async createRoom(name = 'New Room') {

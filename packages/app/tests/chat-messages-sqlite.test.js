@@ -23,6 +23,8 @@ const createChatContext = () => {
   const messages = createTable('message_id')
   const attachments = createTable('attachment_id')
   const reactions = createTable('reaction_id')
+  const rooms = createTable('room_id')
+  const roomOrder = createTable('room_id')
   const versions = new Map()
   const messageVersions = {
     rows: versions,
@@ -42,7 +44,7 @@ const createChatContext = () => {
     getAll: async () => [...legacy.values()]
   }
   const sqlite = {
-    repos: { messages: messages.repo, attachments: attachments.repo, reactions: reactions.repo, messageVersions: messageVersions.repo },
+    repos: { messages: messages.repo, attachments: attachments.repo, reactions: reactions.repo, messageVersions: messageVersions.repo, rooms: rooms.repo, roomOrder: roomOrder.repo },
     driver: {
       exec: async () => {},
       all: async () => [],
@@ -62,6 +64,8 @@ const createChatContext = () => {
   return {
     messages,
     attachments,
+    rooms,
+    roomOrder,
     reactions,
     legacy,
     instanceContext: {
@@ -349,4 +353,17 @@ test('edits archive previous versions locally', async () => {
   const history = await chat.messageHistory(sent.id)
   assert.deepEqual(history.map((version) => version.plaintext), ['first version', 'second version'])
   assert.deepEqual(history.map((version) => version.seq), [1, 2])
+})
+
+test('reordering rooms persists positions and listRooms honours them', async () => {
+  const { instanceContext, rooms, roomOrder } = createChatContext()
+  const chat = (await chatPlugin.client.context({}))(instanceContext)
+
+  for (const id of ['r1', 'r2', 'r3']) {
+    await rooms.repo.upsert({ room_id: id, name: id.toUpperCase(), created_at: 1, updated_at: 1 })
+  }
+  await chat.reorderRooms(['r3', 'r1', 'r2'])
+
+  assert.equal(roomOrder.rows.size, 3)
+  assert.deepEqual((await chat.listRooms()).map((room) => room.id), ['r3', 'r1', 'r2'])
 })
