@@ -6,18 +6,18 @@
     </div>
 
     <div class="auth-card">
-      <h2 class="auth-card__title">Sign in</h2>
-      <p class="auth-card__subtitle">Welcome back</p>
+      <h2 class="auth-card__title">{{ signInTitle }}</h2>
+      <p class="auth-card__subtitle">{{ welcomeBack }}</p>
 
       <form class="auth-form" ref="form" novalidate>
         <label class="c-field">
-          <span class="c-field__label">Username</span>
-          <input class="c-input" ref="username" name="username" autocomplete="username" placeholder="Username" data-testid="username">
+          <span class="c-field__label">{{ usernameLabel }}</span>
+          <input class="c-input" ref="username" name="username" autocomplete="username" placeholder="{{ usernameLabel }}" data-testid="username">
         </label>
 
         <label class="c-field">
-          <span class="c-field__label">Password</span>
-          <input class="c-input" ref="password" name="password" type="password" autocomplete="current-password" placeholder="Password" data-testid="password">
+          <span class="c-field__label">{{ passwordLabel }}</span>
+          <input class="c-input" ref="password" name="password" type="password" autocomplete="current-password" placeholder="{{ passwordLabel }}" data-testid="password">
         </label>
 
         <p class="auth-form__message auth-form__message--error" role="alert" hidden="{{ hideError }}" data-testid="error">{{ errorMessage }}</p>
@@ -25,19 +25,19 @@
         <p class="auth-form__message auth-form__message--network" role="alert" hidden="{{ hideNetworkError }}" data-testid="network-error">{{ errorMessage }}</p>
 
         <button class="c-btn c-btn--primary auth-submit" type="submit" ref="submit" disabled="{{ submitDisabled }}" data-testid="submit">{{ submitLabel }}</button>
-        <button class="c-btn c-btn--secondary auth-biometric" type="button" ref="biometricBtn" hidden="{{ hideBiometric }}" data-testid="biometric-unlock">Unlock with biometrics</button>
+        <button class="c-btn c-btn--secondary auth-biometric" type="button" ref="biometricBtn" hidden="{{ hideBiometric }}" data-testid="biometric-unlock">{{ unlockBiometrics }}</button>
       </form>
 
       <div class="auth-card__links">
-        <a href="/register/" data-testid="link-register">Create an account</a>
-        <a href="/recover/" data-testid="link-recover">Lost access? Use a recovery code</a>
+        <a href="/register/" data-testid="link-register">{{ createAccountLink }}</a>
+        <a href="/recover/" data-testid="link-recover">{{ lostAccessLink }}</a>
       </div>
       <div class="auth-card__instance">
         <button class="auth-instance-trigger" type="button" ref="instanceTrigger" data-testid="change-instance">{{ instanceLabel }}</button>
       </div>
     </div>
 
-    <p class="auth-footer">Self-hosted · End-to-end encrypted</p>
+    <p class="auth-footer">{{ footerText }}</p>
     <div ref="modalHost" hidden="{{ hideInstanceModal }}">
       <app-auth-instance-modal></app-auth-instance-modal>
     </div>
@@ -100,7 +100,15 @@
     hideNetworkError: ({ state }) => state.status !== 'network-error',
     hideBiometric: ({ state }) => !state.biometricReady,
     hideInstanceModal: ({ state }) => !state.showInstanceModal,
-    submitLabel: ({ state }) => state.status === 'validating' ? 'Signing in…' : 'Sign in',
+    signInTitle: ({ i18n }) => i18n.t('auth.signIn'),
+    welcomeBack: ({ i18n }) => i18n.t('auth.welcomeBack'),
+    usernameLabel: ({ i18n }) => i18n.t('auth.username'),
+    passwordLabel: ({ i18n }) => i18n.t('auth.password'),
+    unlockBiometrics: ({ i18n }) => i18n.t('auth.unlockBiometrics'),
+    createAccountLink: ({ i18n }) => i18n.t('auth.createAccount'),
+    lostAccessLink: ({ i18n }) => i18n.t('auth.lostAccess'),
+    footerText: ({ i18n }) => i18n.t('auth.footer'),
+    submitLabel: ({ state, i18n }) => state.status === 'validating' ? i18n.t('auth.signingIn') : i18n.t('auth.signIn'),
     submitDisabled: ({ state }) => state.status === 'validating' || state.status === 'rate-limited',
     instanceLabel: ({ state }) => `Server / instance: ${state.instanceHost}`
   }
