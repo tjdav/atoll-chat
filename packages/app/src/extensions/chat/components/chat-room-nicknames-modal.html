@@ -1,17 +1,17 @@
 <template id="chat-room-nicknames-modal">
   <form ref="form">
     <ui-modal-body>
-      <p class="c-meta">Set an encrypted local nickname for this room.</p>
+      <p class="c-meta">{{ setAnEncryptedLocalNicknameForThisRoom }}</p>
 
       <label class="c-field">
-        <span class="c-field__label">Nickname</span>
-        <input class="c-input" ref="nickInput" name="nickname" placeholder="e.g., Captain">
+        <span class="c-field__label">{{ nickname }}</span>
+        <input class="c-input" ref="nickInput" name="nickname" placeholder="{{ eGCaptain }}">
       </label>
 
       <p class="modal-status" hidden="{{ hideStatus }}">{{ statusText }}</p>
 
-      <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="backBtn">Back</button>
-      <button slot="footer" class="c-btn c-btn--primary" type="submit">Save nickname</button>
+      <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="backBtn">{{ back }}</button>
+      <button slot="footer" class="c-btn c-btn--primary" type="submit">{{ saveNickname }}</button>
     </ui-modal-body>
   </form>
 </template>
@@ -28,8 +28,13 @@
 
   export const getters = {
     hideStatus: ({ state }) => !state.statusMsg,
-    statusText: ({ state }) => state.statusMsg
-  }
+    statusText: ({ state }) => state.statusMsg,
+      setAnEncryptedLocalNicknameForThisRoom: ({ i18n }) => i18n.t('chatroomnicknamesmodal.text.setAnEncryptedLocalNicknameForThisRoom'),
+    nickname: ({ i18n }) => i18n.t('chatroomnicknamesmodal.text.nickname'),
+    back: ({ i18n }) => i18n.t('chatroomnicknamesmodal.text.back'),
+    saveNickname: ({ i18n }) => i18n.t('chatroomnicknamesmodal.text.saveNickname'),
+    eGCaptain: ({ i18n }) => i18n.t('chatroomnicknamesmodal.placeholder.eGCaptain'),
+}
 
   export async function client({ state, refs, preferences, router, signal }) {
     const roomId = router.getRoute().id || 'default'

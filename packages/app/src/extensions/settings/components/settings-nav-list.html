@@ -1,6 +1,6 @@
 <template id="settings-nav-list">
-  <ui-panel data-testid="settings-nav-list" heading="Settings">
-    <nav class="settings-nav__items" ref="navEl" aria-label="Settings sections"></nav>
+  <ui-panel data-testid="settings-nav-list" heading="{{ settings }}">
+    <nav class="settings-nav__items" ref="navEl" aria-label="{{ settingsSections }}"></nav>
   </ui-panel>
 </template>
 
@@ -84,5 +84,10 @@
     router.subscribe(sync, signal)
     i18n.subscribe(sync, signal)
     sync()
+  }
+
+  export const getters = {
+    settingsSections: ({ i18n }) => i18n.t('settingsnavlist.arialabel.settingsSections'),
+    settings: ({ i18n }) => i18n.t('settingsnavlist.heading.settings'),
   }
 </script>

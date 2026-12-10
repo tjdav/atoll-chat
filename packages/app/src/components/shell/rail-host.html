@@ -1,9 +1,9 @@
 <template id="rail-host">
   <aside class="rail-host" data-mode="{{ railMode }}" hidden="{{ hideRailBar }}" data-testid="rail-host">
     <h1 class="rail__title">Atoll Chat</h1>
-    <button type="button" class="rail__avatar" ref="avatarBtn" data-testid="rail-avatar" aria-label="Profile: AT">AT</button>
-    <nav class="rail__nav" aria-label="Primary navigation" ref="railList" data-testid="rail"></nav>
-    <div class="rail__more-sheet" ref="moreSheet" hidden="{{ hideMoreMenu }}" role="menu" aria-label="More destinations"></div>
+    <button type="button" class="rail__avatar" ref="avatarBtn" data-testid="rail-avatar" aria-label="{{ profileAT }}">{{ at }}</button>
+    <nav class="rail__nav" aria-label="{{ primaryNavigation }}" ref="railList" data-testid="rail"></nav>
+    <div class="rail__more-sheet" ref="moreSheet" hidden="{{ hideMoreMenu }}" role="menu" aria-label="{{ moreDestinations }}"></div>
   </aside>
 </template>
 
@@ -140,10 +140,14 @@
   export const getters = {
     railMode: ({ state }) => state.navMode,
     hideRailBar: ({ state }) => state.hideBar,
-    hideMoreMenu: ({ state }) => !state.moreOpen
-  }
+    hideMoreMenu: ({ state }) => !state.moreOpen,
+      at: ({ i18n }) => i18n.t('railhost.text.at'),
+    profileAT: ({ i18n }) => i18n.t('railhost.arialabel.profileAT'),
+    primaryNavigation: ({ i18n }) => i18n.t('railhost.arialabel.primaryNavigation'),
+    moreDestinations: ({ i18n }) => i18n.t('railhost.arialabel.moreDestinations'),
+}
 
-  export function client({ state, refs, extensions, router, auth, storeActions, signal }) {
+  export function client({ state, refs, extensions, router, auth, storeActions, i18n, signal }) {
     const listEl = refs('railList')
     const avatarBtn = refs('avatarBtn')
     const moreSheet = refs('moreSheet')
@@ -261,7 +265,7 @@
         iconSpan.setAttribute('name', 'menu-dots')
         iconSpan.setAttribute('size', 'sm')
         const labelSpan = document.createElement('span')
-        labelSpan.textContent = 'More'
+        labelSpan.textContent = i18n.t('railhost.text.more')
         moreBtn.append(iconSpan, labelSpan)
 
         moreBtn.addEventListener('click', () => {

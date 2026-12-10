@@ -3,34 +3,34 @@
     <header class="session-full__header">
       <div class="session-full__title-wrap">
         <ui-icon name="{{ sessionIcon }}" size="md" aria-hidden="true"></ui-icon>
-        <strong data-hangout-title="true">{{ sessionTitle }}</strong>
+        <strong data-hangout-title="{{ true }}">{{ sessionTitle }}</strong>
         <span class="session-full__count">{{ participantLabel }}</span>
       </div>
       <div class="session-full__header-actions">
         <button type="button" class="session-full__hdr-btn" ref="layoutBtn" data-action="toggle-layout">{{ layoutToggleLabel }}</button>
-        <button type="button" class="session-full__hdr-btn" ref="minimizeBtn" data-action="minimize-session" aria-label="Minimize session"><ui-icon name="minimize" size="sm" aria-hidden="true"></ui-icon></button>
+        <button type="button" class="session-full__hdr-btn" ref="minimizeBtn" data-action="minimize-session" aria-label="{{ minimizeSession }}"><ui-icon name="minimize" size="sm" aria-hidden="true"></ui-icon></button>
       </div>
     </header>
 
     <div class="session-full__disconnected" hidden="{{ hideDisconnected }}">
-      <span>Disconnected from session.</span>
-      <button type="button" class="session-full__rejoin" ref="rejoinBtn" data-action="rejoin-session">Rejoin</button>
+      <span>{{ disconnectedFromSession }}</span>
+      <button type="button" class="session-full__rejoin" ref="rejoinBtn" data-action="rejoin-session">{{ rejoin }}</button>
     </div>
 
     <div class="session-full__stage" ref="stageEl">
       <div class="session-full__focus" hidden="{{ hideFocus }}">{{ focusName }}</div>
       <div class="session-full__grid" ref="gridEl"></div>
-      <p class="session-full__empty" hidden="{{ hideEmpty }}">No active session joined. Open a room's Sessions sheet to join one.</p>
+      <p class="session-full__empty" hidden="{{ hideEmpty }}">{{ noActiveSessionJoinedOpenARoomSSessionsSheetToJo }}</p>
     </div>
 
-    <p class="session-full__disclosure" hidden="{{ hideDisclosure }}">Session signaling is encrypted so the server cannot read it. It is not confidential from other participants — anyone in this session can decrypt any signal. If you would not share something with everyone in this session, do not send it through session signaling.</p>
+    <p class="session-full__disclosure" hidden="{{ hideDisclosure }}">{{ sessionSignalingIsEncryptedSoTheServerCannotRead }}</p>
 
     <footer class="session-full__footer" hidden="{{ hideControls }}">
-      <button type="button" class="session-full__ctrl" ref="micBtn" data-active="{{ micActiveAttr }}" data-action="session-toggle-mic" aria-label="Toggle microphone"><ui-icon name="{{ micIcon }}" color="{{ micColor }}" size="sm" aria-hidden="true"></ui-icon></button>
-      <button type="button" class="session-full__ctrl" ref="speakerBtn" data-active="{{ speakerActiveAttr }}" data-action="session-toggle-speaker" aria-label="Toggle speaker"><ui-icon name="{{ speakerIcon }}" color="{{ speakerColor }}" size="sm" aria-hidden="true"></ui-icon></button>
-      <button type="button" class="session-full__ctrl" ref="cameraBtn" data-active="{{ cameraActiveAttr }}" data-action="session-toggle-camera" aria-label="Toggle camera"><ui-icon name="{{ cameraIcon }}" color="{{ cameraColor }}" size="sm" aria-hidden="true"></ui-icon></button>
-      <button type="button" class="session-full__ctrl" ref="helpBtn" data-action="session-disclosure" aria-label="Session confidentiality info"><ui-icon name="question-circle" size="sm" aria-hidden="true"></ui-icon></button>
-      <button type="button" class="session-full__leave" ref="leaveBtn" data-action="leave-hangout">Leave</button>
+      <button type="button" class="session-full__ctrl" ref="micBtn" data-active="{{ micActiveAttr }}" data-action="session-toggle-mic" aria-label="{{ toggleMicrophone }}"><ui-icon name="{{ micIcon }}" color="{{ micColor }}" size="sm" aria-hidden="true"></ui-icon></button>
+      <button type="button" class="session-full__ctrl" ref="speakerBtn" data-active="{{ speakerActiveAttr }}" data-action="session-toggle-speaker" aria-label="{{ toggleSpeaker }}"><ui-icon name="{{ speakerIcon }}" color="{{ speakerColor }}" size="sm" aria-hidden="true"></ui-icon></button>
+      <button type="button" class="session-full__ctrl" ref="cameraBtn" data-active="{{ cameraActiveAttr }}" data-action="session-toggle-camera" aria-label="{{ toggleCamera }}"><ui-icon name="{{ cameraIcon }}" color="{{ cameraColor }}" size="sm" aria-hidden="true"></ui-icon></button>
+      <button type="button" class="session-full__ctrl" ref="helpBtn" data-action="session-disclosure" aria-label="{{ sessionConfidentialityInfo }}"><ui-icon name="question-circle" size="sm" aria-hidden="true"></ui-icon></button>
+      <button type="button" class="session-full__leave" ref="leaveBtn" data-action="leave-hangout">{{ leave }}</button>
     </footer>
   </section>
 </template>
@@ -99,10 +99,21 @@
     cameraIcon: ({ state }) => (state.cameraOn ? 'chat-round-video' : 'videocamera-off'),
     cameraColor: ({ state }) => (state.cameraOn ? 'currentColor' : 'var(--color-danger)'),
     speakerIcon: ({ state }) => (state.speakerOn ? 'volume-loud' : 'volume-cross'),
-    speakerColor: ({ state }) => (state.speakerOn ? 'currentColor' : 'var(--color-danger)')
-  }
+    speakerColor: ({ state }) => (state.speakerOn ? 'currentColor' : 'var(--color-danger)'),
+      disconnectedFromSession: ({ i18n }) => i18n.t('hangoutsfullview.text.disconnectedFromSession'),
+    rejoin: ({ i18n }) => i18n.t('hangoutsfullview.text.rejoin'),
+    noActiveSessionJoinedOpenARoomSSessionsSheetToJo: ({ i18n }) => i18n.t('hangoutsfullview.text.noActiveSessionJoinedOpenARoomSSessionsSheetToJo'),
+    sessionSignalingIsEncryptedSoTheServerCannotRead: ({ i18n }) => i18n.t('hangoutsfullview.text.sessionSignalingIsEncryptedSoTheServerCannotRead'),
+    leave: ({ i18n }) => i18n.t('hangoutsfullview.text.leave'),
+    minimizeSession: ({ i18n }) => i18n.t('hangoutsfullview.arialabel.minimizeSession'),
+    toggleMicrophone: ({ i18n }) => i18n.t('hangoutsfullview.arialabel.toggleMicrophone'),
+    toggleSpeaker: ({ i18n }) => i18n.t('hangoutsfullview.arialabel.toggleSpeaker'),
+    toggleCamera: ({ i18n }) => i18n.t('hangoutsfullview.arialabel.toggleCamera'),
+    sessionConfidentialityInfo: ({ i18n }) => i18n.t('hangoutsfullview.arialabel.sessionConfidentialityInfo'),
+    true: ({ i18n }) => i18n.t('hangoutsfullview.title.true'),
+}
 
-  export function client({ state, refs, session, router, signal }) {
+  export function client({ state, refs, session, router, i18n, signal }) {
     const gridEl = refs('gridEl')
     const layoutBtn = refs('layoutBtn')
     const minimizeBtn = refs('minimizeBtn')
@@ -174,7 +185,7 @@
         video.srcObject = localStream
         const label = document.createElement('span')
         label.className = 'session-full__label'
-        label.textContent = 'You'
+        label.textContent = i18n.t('hangoutsfullview.text.you')
         tile.append(video, label)
         gridEl.appendChild(tile)
       }

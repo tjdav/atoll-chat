@@ -1,6 +1,6 @@
 <template id="hangouts-header-action">
   <span class="hangouts-hdr">
-    <button type="button" class="hangouts-hdr__btn" ref="sessionsBtn" data-action="open-sessions" data-has-active="{{ hasActiveAttr }}" aria-label="Sessions">
+    <button type="button" class="hangouts-hdr__btn" ref="sessionsBtn" data-action="open-sessions" data-has-active="{{ hasActiveAttr }}" aria-label="{{ sessions }}">
       <ui-icon name="headphones-round" size="sm" aria-hidden="true"></ui-icon>
       <span class="hangouts-hdr__badge" hidden="{{ hideBadge }}">{{ badgeCount }}</span>
     </button>
@@ -24,8 +24,9 @@
   export const getters = {
     hideBadge: ({ state }) => state.activeCount === 0,
     badgeCount: ({ state }) => String(state.activeCount),
-    hasActiveAttr: ({ state }) => String(state.activeCount > 0)
-  }
+    hasActiveAttr: ({ state }) => String(state.activeCount > 0),
+      sessions: ({ i18n }) => i18n.t('hangoutsheaderaction.arialabel.sessions'),
+}
 
   export function client({ state, refs, session, router, signal }) {
     const sessionsBtn = refs('sessionsBtn')

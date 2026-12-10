@@ -3,9 +3,9 @@
     <span class="pip-window__media" ref="mediaEl"></span>
     <span class="pip-window__label">{{ pipSummary }}</span>
     <span class="pip-window__actions">
-      <button type="button" ref="muteBtn" data-action="pip-mute" aria-label="Mute"><ui-icon name="{{ muteIcon }}" color="{{ muteColor }}" size="xs" aria-hidden="true"></ui-icon></button>
-      <button type="button" ref="returnBtn" data-action="pip-expand" aria-label="Expand call"><ui-icon name="maximize" size="xs" aria-hidden="true"></ui-icon></button>
-      <button type="button" class="pip-window__end" ref="endBtn" data-action="pip-end" aria-label="End call"><ui-icon name="close-circle" size="xs" aria-hidden="true"></ui-icon></button>
+      <button type="button" ref="muteBtn" data-action="pip-mute" aria-label="{{ mute }}"><ui-icon name="{{ muteIcon }}" color="{{ muteColor }}" size="xs" aria-hidden="true"></ui-icon></button>
+      <button type="button" ref="returnBtn" data-action="pip-expand" aria-label="{{ expandCall }}"><ui-icon name="maximize" size="xs" aria-hidden="true"></ui-icon></button>
+      <button type="button" class="pip-window__end" ref="endBtn" data-action="pip-end" aria-label="{{ endCall }}"><ui-icon name="close-circle" size="xs" aria-hidden="true"></ui-icon></button>
     </span>
   </div>
 </template>
@@ -55,8 +55,11 @@
     pipActive: ({ state }) => String(state.isActive),
     hidePip: ({ state }) => !state.isActive,
     muteIcon: ({ state }) => (state.isMuted ? 'muted' : 'microphone'),
-    muteColor: ({ state }) => (state.isMuted ? 'var(--color-danger)' : 'currentColor')
-  }
+    muteColor: ({ state }) => (state.isMuted ? 'var(--color-danger)' : 'currentColor'),
+      mute: ({ i18n }) => i18n.t('callspipbanner.arialabel.mute'),
+    expandCall: ({ i18n }) => i18n.t('callspipbanner.arialabel.expandCall'),
+    endCall: ({ i18n }) => i18n.t('callspipbanner.arialabel.endCall'),
+}
 
   export function client({ state, refs, call, router, signal }) {
     const returnBtn = refs('returnBtn')

@@ -1,6 +1,6 @@
 <template id="admin-detail">
   <ui-panel surface="detail" heading="{{ sectionTitle }}" data-testid="admin-detail">
-    <button slot="header-actions" type="button" class="c-btn c-btn--primary c-btn--sm" ref="createInviteBtn" data-action="create-admin-invite" hidden="{{ hideCreateInvite }}">+ Create invite</button>
+    <button slot="header-actions" type="button" class="c-btn c-btn--primary c-btn--sm" ref="createInviteBtn" data-action="create-admin-invite" hidden="{{ hideCreateInvite }}">{{ createInvite }}</button>
     <p class="c-meta admin-detail__status">{{ statusText }}</p>
     <p class="c-card c-meta admin-detail__notice" hidden="{{ hideCreatedNotice }}">{{ createdNotice }}</p>
     <pre class="c-card admin-detail__pre">{{ payloadJson }}</pre>
@@ -23,8 +23,9 @@
     hideCreateInvite: ({ state }) => state.sectionKey !== 'invites',
     hideCreatedNotice: ({ state }) => !state.createdMsg,
     createdNotice: ({ state }) => state.createdMsg,
-    payloadJson: ({ state }) => state.payload
-  }
+    payloadJson: ({ state }) => state.payload,
+      createInvite: ({ i18n }) => i18n.t('admindetail.text.createInvite'),
+}
 
   export async function client({ state, refs, router, signal }) {
     const { fetchAdminSection, createAdminInvite } = await import('../../../lib/admin-api.js')

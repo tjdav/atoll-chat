@@ -1,7 +1,7 @@
 <template id="calls-header-actions">
   <span class="calls-hdr">
-    <button type="button" class="calls-hdr__btn" ref="voiceBtn" data-action="room-voice-call" aria-label="Start voice call"><ui-icon name="phone" size="sm" aria-hidden="true"></ui-icon></button>
-    <button type="button" class="calls-hdr__btn" ref="videoBtn" data-action="room-video-call" aria-label="Start video call"><ui-icon name="chat-round-video" size="sm" aria-hidden="true"></ui-icon></button>
+    <button type="button" class="calls-hdr__btn" ref="voiceBtn" data-action="room-voice-call" aria-label="{{ startVoiceCall }}"><ui-icon name="phone" size="sm" aria-hidden="true"></ui-icon></button>
+    <button type="button" class="calls-hdr__btn" ref="videoBtn" data-action="room-video-call" aria-label="{{ startVideoCall }}"><ui-icon name="chat-round-video" size="sm" aria-hidden="true"></ui-icon></button>
   </span>
 </template>
 
@@ -32,5 +32,10 @@
 
     refs('voiceBtn').addEventListener('click', () => { void openPreCall('voice') }, { signal })
     refs('videoBtn').addEventListener('click', () => { void openPreCall('video') }, { signal })
+  }
+
+  export const getters = {
+    startVoiceCall: ({ i18n }) => i18n.t('callsheaderactions.arialabel.startVoiceCall'),
+    startVideoCall: ({ i18n }) => i18n.t('callsheaderactions.arialabel.startVideoCall'),
   }
 </script>

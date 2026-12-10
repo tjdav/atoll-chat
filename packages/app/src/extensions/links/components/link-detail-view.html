@@ -1,15 +1,15 @@
 <template id="link-detail-view">
   <ui-panel surface="detail" heading="{{ panelHeading }}" variant="{{ panelVariant }}">
-    <a slot="header-actions" class="c-btn c-btn--primary c-btn--sm" ref="openLink" target="_blank" rel="noopener noreferrer" hidden="{{ hideOpenLink }}">Open external link</a>
+    <a slot="header-actions" class="c-btn c-btn--primary c-btn--sm" ref="openLink" target="_blank" rel="noopener noreferrer" hidden="{{ hideOpenLink }}">{{ openExternalLink }}</a>
     <p class="c-meta link-detail__url" data-link-href="{{ linkUrl }}">{{ linkUrl }}</p>
-    <p class="c-meta" data-link-preview="disabled" hidden="{{ hideDisabledNote }}">Link previews are disabled in Links settings.</p>
+    <p class="c-meta" data-link-preview="disabled" hidden="{{ hideDisabledNote }}">{{ linkPreviewsAreDisabledInLinksSettings }}</p>
     <article class="c-card c-stack c-stack--sm" data-link-preview="enabled" hidden="{{ hidePreviewCard }}">
       <strong hidden="{{ hidePreviewContent }}">{{ previewTitle }}</strong>
       <p class="link-detail__desc" hidden="{{ hidePreviewContent }}">{{ previewDesc }}</p>
       <p class="c-meta" hidden="{{ hidePreviewContent }}">{{ previewMode }}</p>
-      <p class="c-meta" hidden="{{ hidePreviewError }}">Unable to parse link preview.</p>
+      <p class="c-meta" hidden="{{ hidePreviewError }}">{{ unableToParseLinkPreview }}</p>
     </article>
-    <util-empty-state slot="empty" icon="link" heading="No link selected" body="Select a shared link to inspect its preview."></util-empty-state>
+    <util-empty-state slot="empty" icon="link" heading="{{ noLinkSelected }}" body="{{ selectASharedLinkToInspectItsPreview }}"></util-empty-state>
   </ui-panel>
 </template>
 
@@ -43,8 +43,13 @@
     hidePreviewError: ({ state }) => state.previewState !== 'error',
     previewTitle: ({ state }) => state.title,
     previewDesc: ({ state }) => state.description,
-    previewMode: ({ state }) => (state.sealed ? 'Fetched via X25519 sealed link-preview-v1' : 'Metadata preview (offline / direct)')
-  }
+    previewMode: ({ state }) => (state.sealed ? 'Fetched via X25519 sealed link-preview-v1' : 'Metadata preview (offline / direct)'),
+      openExternalLink: ({ i18n }) => i18n.t('linkdetailview.text.openExternalLink'),
+    linkPreviewsAreDisabledInLinksSettings: ({ i18n }) => i18n.t('linkdetailview.text.linkPreviewsAreDisabledInLinksSettings'),
+    unableToParseLinkPreview: ({ i18n }) => i18n.t('linkdetailview.text.unableToParseLinkPreview'),
+    noLinkSelected: ({ i18n }) => i18n.t('linkdetailview.heading.noLinkSelected'),
+    selectASharedLinkToInspectItsPreview: ({ i18n }) => i18n.t('linkdetailview.body.selectASharedLinkToInspectItsPreview'),
+}
 
   export async function client({ state, refs, preferences, capabilities, chat, router, signal }) {
     const { fetchLinkPreview } = await import('../../../lib/curation.js')

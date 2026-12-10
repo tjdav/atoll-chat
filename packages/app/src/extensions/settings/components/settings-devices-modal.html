@@ -1,10 +1,10 @@
 <template id="settings-devices-modal">
   <ui-modal-body>
-    <p class="c-meta">Devices signed in to your account.</p>
+    <p class="c-meta">{{ devicesSignedInToYourAccount }}</p>
     <p class="c-meta">{{ statusText }}</p>
     <ul class="c-modal-list modal-list" ref="listEl"></ul>
 
-    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="doneBtn">Done</button>
+    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="doneBtn">{{ done }}</button>
   </ui-modal-body>
 </template>
 
@@ -20,10 +20,12 @@
   }
 
   export const getters = {
-    statusText: ({ state }) => state.statusMsg
-  }
+    statusText: ({ state }) => state.statusMsg,
+      devicesSignedInToYourAccount: ({ i18n }) => i18n.t('settingsdevicesmodal.text.devicesSignedInToYourAccount'),
+    done: ({ i18n }) => i18n.t('settingsdevicesmodal.text.done'),
+}
 
-  export async function client({ state, refs, lists, router, auth, signal }) {
+  export async function client({ state, refs, lists, router, auth, i18n, signal }) {
     const listEl = refs('listEl')
     const currentDeviceId = localStorage.getItem('atoll_device_id')
 
@@ -49,7 +51,7 @@
       const revokeBtn = document.createElement('button')
       revokeBtn.type = 'button'
       revokeBtn.className = 'c-btn c-btn--secondary c-btn--sm'
-      revokeBtn.textContent = 'Revoke'
+      revokeBtn.textContent = i18n.t('settingsdevicesmodal.text.revoke')
       li.append(meta, revokeBtn)
       patchRow(li, item)
       return li

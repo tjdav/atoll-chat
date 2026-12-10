@@ -6,7 +6,7 @@
       <button type="button" class="composer-strip__cancel" ref="cancelContextBtn" aria-label="{{ cancelLabel }}"><ui-icon name="close-circle" size="sm" aria-hidden="true"></ui-icon></button>
     </div>
     <div class="composer-attachments" ref="attachmentsEl" hidden="{{ hideAttachments }}" data-testid="composer-attachment" data-count="{{ attachmentCount }}"></div>
-    <div class="composer-palette" ref="paletteEl" hidden="{{ hidePalette }}" role="listbox" aria-label="Slash commands"></div>
+    <div class="composer-palette" ref="paletteEl" hidden="{{ hidePalette }}" role="listbox" aria-label="{{ slashCommands }}"></div>
     <form class="composer-bar__form" ref="formEl">
       <label class="composer-bar__attach">
         <ui-icon name="paperclip" size="sm" aria-hidden="true"></ui-icon>
@@ -69,8 +69,9 @@
     attachLabel: ({ i18n }) => i18n.t('composer.attach'),
     messagePlaceholder: ({ i18n }) => i18n.t('composer.messagePlaceholder'),
     messageInputLabel: ({ i18n }) => i18n.t('composer.messageInput'),
-    sendLabel: ({ i18n }) => i18n.t('composer.send')
-  }
+    sendLabel: ({ i18n }) => i18n.t('composer.send'),
+      slashCommands: ({ i18n }) => i18n.t('chatcomposerbar.arialabel.slashCommands'),
+}
 
   export function client({ state, refs, chat, command, router, extensions, storeActions, settings, i18n, signal }) {
     const formEl = refs('formEl')
