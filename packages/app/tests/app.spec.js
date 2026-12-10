@@ -243,6 +243,13 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
   await page.locator('select[data-setting-key="theme"]').selectOption('dark')
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
 
+  // Media & Storage keeps the transcode quality across section switches
+  await goSection('media')
+  await page.locator('select[data-setting-key="transcodeQuality"]').selectOption('small')
+  await goSection('appearance')
+  await goSection('media')
+  await expect(page.locator('select[data-setting-key="transcodeQuality"]')).toHaveValue('small')
+
   // Switch to Server / Instance and open V2-209 modal
   await goSection('instance')
   await page.locator('[data-action="switch-instance"]').click()

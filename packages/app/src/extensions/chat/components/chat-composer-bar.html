@@ -67,7 +67,7 @@
     hideAttachments: ({ state }) => state.attachmentCount === 0
   }
 
-  export function client({ state, refs, chat, command, router, extensions, storeActions, i18n, signal }) {
+  export function client({ state, refs, chat, command, router, extensions, storeActions, settings, i18n, signal }) {
     const formEl = refs('formEl')
     const inputEl = refs('inputEl')
     const paletteEl = refs('paletteEl')
@@ -340,7 +340,7 @@
         const entry = {
           key: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           file,
-          preset: 'balanced',
+          preset: settings.get('transcodeQuality') ?? 'balanced',
           controller: null,
           meta: null,
           promise: null,

@@ -25,6 +25,18 @@
       </div>
     </div>
 
+    <div class="c-stack c-stack--xs" hidden="{{ hideMedia }}">
+      <label class="c-setting-row">
+        <span class="c-setting-row__label">Media quality</span>
+        <select class="c-input" ref="transcodeQualitySelect" data-setting-key="transcodeQuality">
+          <option value="high">High</option>
+          <option value="balanced">Balanced</option>
+          <option value="small">Small</option>
+        </select>
+      </label>
+      <p class="c-meta">Images and media are re-encoded at this quality before they are encrypted and uploaded.</p>
+    </div>
+
     <div class="c-stack c-stack--xs" hidden="{{ hideAppearance }}">
       <label class="c-setting-row">
         <span class="c-setting-row__label">Theme</span>
@@ -135,6 +147,7 @@
     panelHeading: ({ state }) => ({
       account: 'Account',
       appearance: 'Appearance',
+      media: 'Media & Storage',
       privacy: 'Privacy & Security',
       notifications: 'Notifications',
       chats: 'Chats',
@@ -145,6 +158,7 @@
     }[state.sectionKey] ?? 'Settings'),
     hideAccount: ({ state }) => state.sectionKey !== 'account',
     hideAppearance: ({ state }) => state.sectionKey !== 'appearance',
+    hideMedia: ({ state }) => state.sectionKey !== 'media',
     hidePrivacy: ({ state }) => state.sectionKey !== 'privacy',
     hideNotifications: ({ state }) => state.sectionKey !== 'notifications',
     hideChats: ({ state }) => state.sectionKey !== 'chats',
@@ -164,6 +178,7 @@
     const { getActiveInstance } = await import('../../../lib/instance.js')
 
     const themeSelect = refs('themeSelect')
+    const transcodeQualitySelect = refs('transcodeQualitySelect')
     const compactModeInput = refs('compactModeInput')
     const readReceiptsInput = refs('readReceiptsInput')
     const typingIndicatorsInput = refs('typingIndicatorsInput')
@@ -193,6 +208,10 @@
     themeSelect.addEventListener('change', () => {
       settings.set('theme', themeSelect.value)
       document.documentElement.dataset.theme = themeSelect.value
+    }, { signal })
+
+    transcodeQualitySelect.addEventListener('change', () => {
+      settings.set('transcodeQuality', transcodeQualitySelect.value)
     }, { signal })
 
     const bindToggle = (input, key) => {
@@ -279,6 +298,7 @@
       state.activeInstance = getActiveInstance()
 
       themeSelect.value = settings.get('theme') ?? 'system'
+      transcodeQualitySelect.value = settings.get('transcodeQuality') ?? 'balanced'
       compactModeInput.checked = Boolean(settings.get('compactMode') ?? false)
       readReceiptsInput.checked = Boolean(settings.get('readReceipts') ?? true)
       typingIndicatorsInput.checked = Boolean(settings.get('typingIndicators') ?? true)
