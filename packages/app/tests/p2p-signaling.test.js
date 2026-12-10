@@ -407,3 +407,61 @@ test('p2p plugin decline notifies the sender and clears the offer', async () => 
     context.restore()
   }
 })
+
+test('p2p plugin sendToMembers settles each recipient', async () => {
+  const context = await setupPlugin()
+  try {
+    const p2p = p2pPlugin.client.context({})(context.instanceContext)
+    const recipientPrivateKey = crypto.getRandomValues(new Uint8Array(32))
+    const recipientPublicKey = x25519.getPublicKey(recipientPrivateKey)
+    const channel = {
+      sent: [],
+      onmessage: null,
+      send(data) {
+        this.sent.push(data)
+        const frame = JSON.parse(data)
+        if (frame.type === 'chunk') {
+          queueMicrotask(() => this.onmessage?.({ data: JSON.stringify({ type: 'ack', index: frame.index }) }))
+        }
+      },
+      close() {}
+    }
+    const progress = []
+    let calls = 0
+
+    const results = await p2p.sendToMembers('r1', {
+      file: new File([new Uint8Array(4000)], 'fan.bin', { type: 'application/octet-stream' }),
+      members: ['u2', 'u3'],
+      transferId: 'fan',
+      onProgress: (event) => progress.push(event.recipientUserId),
+      establishChannel: async ({ sendSignal, waitForSignal }) => {
+        calls += 1
+        if (calls === 2) throw new Error('peer offline')
+        sendSignal({ type: 'offer', sdp: 'offer' })
+        const answer = await sealP2pSignal({
+          rmk: context.rmk,
+          signal: { transfer_id: 'fan-u2', type: 'answer', sdp: 'answer', public_key: encode(recipientPublicKey) },
+          roomId: 'r1',
+          senderUserId: 'u2',
+          senderClientId: 'c2',
+          targetClientId: 'c1',
+          privateKey: context.peerSeed
+        })
+        await context.handlers['p2p.signal']({
+          room_id: 'r1', sender_user_id: 'u2', sender_client_id: 'c2', target_client_id: 'c1', envelope: answer
+        })
+        await waitForSignal({})
+        return { pc: { close() {} }, channel }
+      }
+    })
+
+    assert.deepEqual(results.map((result) => [result.recipientUserId, result.status]), [
+      ['u2', 'complete'],
+      ['u3', 'failed']
+    ])
+    assert.ok(progress.length > 0 && progress.every((id) => id === 'u2'))
+    assert.ok(channel.sent.length > 1)
+  } finally {
+    context.restore()
+  }
+})
