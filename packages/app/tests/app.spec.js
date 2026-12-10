@@ -479,6 +479,8 @@ test('settings account/security modals and chat room modals operate live', async
   await page.getByRole('button', { name: 'Save nickname' }).click()
   await expect(page.locator('chat-room-nicknames-modal .modal-status')).toContainText('Captain')
   await page.getByRole('dialog', { name: 'Room nicknames' }).getByRole('button', { name: 'Close' }).click()
+  // The saved nickname is the thread title
+  await expect(page.locator('chat-thread-view h2')).toHaveText('Captain')
 
   // Ownership transfer is a real modal, not the design mock
   await page.locator('[data-action="room-settings"]').click()
