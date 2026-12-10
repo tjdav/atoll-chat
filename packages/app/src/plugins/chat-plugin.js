@@ -509,6 +509,14 @@ export default definePlugin({
           return room
         },
 
+        /** Three-step ownership transfer (the target must accept). */
+        initiateOwnershipTransfer: (roomId, userId) =>
+          post(`/api/v1/rooms/${encodeURIComponent(roomId)}/transfer-ownership`, { user_id: userId }),
+        acceptOwnershipTransfer: (roomId) =>
+          post(`/api/v1/rooms/${encodeURIComponent(roomId)}/transfer-ownership/accept`),
+        cancelOwnershipTransfer: (roomId) =>
+          post(`/api/v1/rooms/${encodeURIComponent(roomId)}/transfer-ownership/cancel`),
+
         /** Sends the room's RMK to the group as an MLS-encrypted message. */
         async shareRoomKey(roomId) {
           const sqlite = await getSqlite(instanceContext)

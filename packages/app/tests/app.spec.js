@@ -462,6 +462,15 @@ test('settings account/security modals and chat room modals operate live', async
   await page.getByRole('button', { name: 'Save nickname' }).click()
   await expect(page.locator('chat-room-nicknames-modal .modal-status')).toContainText('Captain')
   await page.getByRole('dialog', { name: 'Room nicknames' }).getByRole('button', { name: 'Close' }).click()
+
+  // Ownership transfer is a real modal, not the design mock
+  await page.locator('[data-action="room-settings"]').click()
+  await expect(page.getByRole('dialog', { name: 'Room settings' })).toBeVisible()
+  await page.locator('[data-action="open-room-transfer"]').click()
+  const transferDialog = page.getByRole('dialog', { name: 'Transfer ownership' })
+  await expect(transferDialog).toBeVisible()
+  await expect(transferDialog.locator('[data-testid="transfer-status"]')).toBeHidden()
+  await transferDialog.locator('[data-action="transfer-back"]').click()
 })
 
 test('backgrounding engages the privacy screen', async ({ page }) => {
