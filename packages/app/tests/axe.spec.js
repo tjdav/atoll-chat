@@ -52,10 +52,12 @@ test('curation and calls surfaces have no axe violations', async ({ page }) => {
 
   await page.goto('/app/?rail=core.documents&list=documents&detail=document')
   await expect(page.locator('documents-list-view')).toBeVisible()
+  await expect(page.locator('documents-list-view')).not.toContainText('{{')
   await audit(page, 'documents')
 
   await page.goto('/app/?rail=core.links&list=links&detail=link')
   await expect(page.locator('links-list-view')).toBeVisible()
+  await expect(page.locator('links-list-view')).not.toContainText('{{')
   await audit(page, 'links')
 
   await page.goto('/app/?rail=core.calls&list=calls&detail=call')

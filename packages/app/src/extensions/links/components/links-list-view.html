@@ -1,9 +1,9 @@
 <template id="links-list-view">
-  <ui-panel heading="Links" variant="{{ variantAttr }}">
+  <ui-panel heading="{{ panelHeading }}" variant="{{ variantAttr }}">
     <span class="c-badge" slot="header-actions" data-preview-pref="{{ previewStatus }}">{{ previewLabel }}</span>
-    <ui-search-bar slot="toolbar" ref="searchBar" placeholder="Filter links…" label="Filter links"></ui-search-bar>
-    <nav class="links-list-view__items" ref="listEl" aria-label="Shared links"></nav>
-    <util-empty-state slot="empty" icon="link" heading="No links yet" body="{{ emptyMessage }}"></util-empty-state>
+    <ui-search-bar slot="toolbar" ref="searchBar" placeholder="{{ filterPlaceholder }}" label="{{ filterLabel }}"></ui-search-bar>
+    <nav class="links-list-view__items" ref="listEl" aria-label="{{ listLabel }}"></nav>
+    <util-empty-state slot="empty" icon="link" heading="{{ emptyHeading }}" body="{{ emptyMessage }}"></util-empty-state>
   </ui-panel>
 </template>
 
@@ -18,10 +18,15 @@
   }
 
   export const getters = {
+    panelHeading: ({ i18n }) => i18n.t('links.title'),
+    filterPlaceholder: ({ i18n }) => i18n.t('links.filterPlaceholder'),
+    filterLabel: ({ i18n }) => i18n.t('links.filterLabel'),
+    listLabel: ({ i18n }) => i18n.t('links.listLabel'),
+    emptyHeading: ({ i18n }) => i18n.t('links.emptyHeading'),
     previewStatus: ({ state }) => (state.previewsEnabled ? 'on' : 'off'),
-    previewLabel: ({ state }) => (state.previewsEnabled ? 'Previews on' : 'Previews off'),
+    previewLabel: ({ state, i18n }) => (state.previewsEnabled ? i18n.t('links.previewsOn') : i18n.t('links.previewsOff')),
     variantAttr: ({ state }) => (state.isEmpty ? 'empty' : 'populated'),
-    emptyMessage: ({ state }) => (state.hasQuery ? 'No matching links.' : 'No links shared in chats yet.')
+    emptyMessage: ({ state, i18n }) => (state.hasQuery ? i18n.t('links.noMatches') : i18n.t('links.emptyBody'))
   }
 
   export async function client({ state, refs, lists, auth, storage, chat, preferences, router, signal }) {

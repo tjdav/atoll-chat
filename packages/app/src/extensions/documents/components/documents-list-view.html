@@ -1,12 +1,12 @@
 <template id="documents-list-view">
-  <ui-panel heading="Documents" variant="{{ variantAttr }}">
+  <ui-panel heading="{{ panelHeading }}" variant="{{ variantAttr }}">
     <label class="c-btn c-btn--primary c-btn--sm" slot="header-actions">
-      <span>+ Add</span>
+      <span>{{ addLabel }}</span>
       <input type="file" ref="fileInput" hidden />
     </label>
-    <ui-search-bar slot="toolbar" ref="searchBar" placeholder="Filter documents…" label="Filter documents"></ui-search-bar>
-    <nav class="docs-list-view__items" ref="listEl" aria-label="Documents list"></nav>
-    <util-empty-state slot="empty" icon="document-text" heading="No documents yet" body="{{ emptyMessage }}"></util-empty-state>
+    <ui-search-bar slot="toolbar" ref="searchBar" placeholder="{{ filterPlaceholder }}" label="{{ filterLabel }}"></ui-search-bar>
+    <nav class="docs-list-view__items" ref="listEl" aria-label="{{ listLabel }}"></nav>
+    <util-empty-state slot="empty" icon="document-text" heading="{{ emptyHeading }}" body="{{ emptyMessage }}"></util-empty-state>
   </ui-panel>
 </template>
 
@@ -21,8 +21,16 @@
   }
 
   export const getters = {
+    panelHeading: ({ i18n }) => i18n.t('documents.title'),
+    addLabel: ({ i18n }) => i18n.t('documents.add'),
+    filterPlaceholder: ({ i18n }) => i18n.t('documents.filterPlaceholder'),
+    filterLabel: ({ i18n }) => i18n.t('documents.filterLabel'),
+    listLabel: ({ i18n }) => i18n.t('documents.listLabel'),
+    emptyHeading: ({ i18n }) => i18n.t('documents.emptyHeading'),
     variantAttr: ({ state }) => (state.isEmpty ? 'empty' : 'populated'),
-    emptyMessage: ({ state }) => (state.hasQuery ? 'No matching documents.' : 'No shared documents yet.')
+    emptyMessage: ({ state, i18n }) => (state.hasQuery
+      ? i18n.t('documents.noMatches')
+      : i18n.t('documents.emptyBody'))
   }
 
   export async function client({ state, refs, lists, auth, storage, router, signal }) {

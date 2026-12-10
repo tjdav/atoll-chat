@@ -4,6 +4,10 @@ import { test } from 'node:test'
 import { DEFAULT_LOCALE, LOCALES, detectLocale, translate } from '../src/locales/index.js'
 import i18nPlugin from '../src/plugins/i18n-plugin.js'
 
+const isoContext = async () =>
+  (await i18nPlugin.context({ config: { locales: LOCALES, defaultLocale: DEFAULT_LOCALE } }))({})
+
+
 test('translate interpolates and falls back to English', () => {
   assert.equal(translate('en', 'composer.readyToSend', { size: '1 KB' }), '1 KB · Ready to send')
   assert.equal(translate('fr', 'composer.readyToSend', { size: '1 KB' }), '1 KB · Prêt à envoyer')
@@ -24,7 +28,7 @@ test('detectLocale matches the navigator prefix', () => {
 })
 
 test('i18n plugin switches locale, notifies subscribers and honours abort', async () => {
-  const i18n = (await i18nPlugin.context({}))({})
+  const i18n = await isoContext()
   i18n.setLocale('en')
   assert.equal(i18n.locale, 'en')
   assert.equal(i18n.t('composer.waitingForUpload'), 'Waiting for upload…')
@@ -45,7 +49,7 @@ test('i18n plugin switches locale, notifies subscribers and honours abort', asyn
 })
 
 test('i18n plugin formats numbers, dates and relative time', async () => {
-  const i18n = (await i18nPlugin.context({}))({})
+  const i18n = await isoContext()
   assert.equal(i18n.formatNumber(1234.5, { maximumFractionDigits: 0 }), '1,235')
   assert.match(
     i18n.formatDate(Date.UTC(2026, 0, 2), { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' }),
@@ -55,7 +59,7 @@ test('i18n plugin formats numbers, dates and relative time', async () => {
 })
 
 test('isomorphic context exposes live translations to getters', async () => {
-  const factory = await i18nPlugin.context({})
+  const factory = await i18nPlugin.context({ config: { locales: LOCALES, defaultLocale: DEFAULT_LOCALE } })
   const getterCtx = factory({})
   const clientCtx = factory({})
   assert.equal(getterCtx, clientCtx, 'one api is shared by getters and client code')
