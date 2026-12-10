@@ -62,10 +62,11 @@
           i18n.t('p2p.fromUser', { name: offer.fromUserId ?? '…' }),
           file.size !== undefined ? sizeLabel(file.size) : null
         ].filter(Boolean).join(' · ')
-        const progress = document.createElement('progress')
+        const progress = document.createElement('ui-progress')
         progress.className = 'p2p-offer__progress'
-        progress.max = 100
-        progress.value = 0
+        progress.setAttribute('max', '100')
+        progress.setAttribute('value', '0')
+        progress.setAttribute('label', i18n.t('p2p.progressLabel'))
         progress.hidden = true
         info.append(name, meta, progress)
 
@@ -88,7 +89,7 @@
           try {
             const received = await p2p.accept(offer.transferId, {
               onProgress: ({ percent }) => {
-                if (typeof percent === 'number') progress.value = percent
+                if (typeof percent === 'number') progress.setAttribute('value', String(percent))
               }
             })
             if (received?.bytes) {

@@ -417,4 +417,5 @@ export default Object.freeze({
   "chatroomedithistorymodal.text.back": "Retour",
   "chatroomedithistorymodal.text.empty": "Aucune version précédente enregistrée pour ce message.",
   "chatroomedithistorymodal.text.version": "Version {seq} · {time}",
+  'p2p.progressLabel': "Réception du fichier",
 })
