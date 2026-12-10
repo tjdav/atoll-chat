@@ -6,6 +6,18 @@
       <button type="button" class="composer-strip__cancel" ref="cancelContextBtn" aria-label="{{ cancelLabel }}"><ui-icon name="close-circle" size="sm" aria-hidden="true"></ui-icon></button>
     </div>
     <div class="composer-attachments" ref="attachmentsEl" hidden="{{ hideAttachments }}" data-testid="composer-attachment" data-count="{{ attachmentCount }}"></div>
+    <div class="composer-picker" hidden="{{ hidePicker }}" data-testid="p2p-picker" role="dialog" aria-label="{{ pickerLabel }}">
+      <div class="composer-picker__header">
+        <span class="composer-picker__title">{{ pickerTitle }}</span>
+        <span class="composer-picker__file">{{ pickerFileName }}</span>
+      </div>
+      <p class="composer-picker__status">{{ pickerStatus }}</p>
+      <div class="composer-picker__members" ref="pickerListEl"></div>
+      <div class="composer-picker__actions">
+        <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="pickerCancelBtn">{{ pickerCancelLabel }}</button>
+        <button type="button" class="c-btn c-btn--primary c-btn--sm" ref="pickerSendBtn" disabled>{{ pickerSendLabel }}</button>
+      </div>
+    </div>
     <div class="composer-palette" ref="paletteEl" hidden="{{ hidePalette }}" role="listbox" aria-label="{{ slashCommands }}"></div>
     <form class="composer-bar__form" ref="formEl">
       <label class="composer-bar__attach">
@@ -47,6 +59,14 @@
   .composer-attachment__quality { align-self: flex-start; margin-top: 2px; padding: 1px 4px; border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-1); color: var(--color-text-primary); font: inherit; font-size: 10px; }
   .composer-attachment__retry { border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-1); color: var(--color-text-primary); font: inherit; font-size: 11px; padding: 2px 8px; cursor: pointer; }
   .composer-attachment__remove { border: 0; background: transparent; color: var(--color-text-muted); display: grid; place-items: center; cursor: pointer; padding: 2px; }
+  .composer-picker { margin-bottom: var(--space-2); padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-float); display: flex; flex-direction: column; gap: var(--space-2); }
+  .composer-picker__header { display: flex; justify-content: space-between; gap: var(--space-2); font-size: var(--font-size-xs); }
+  .composer-picker__title { font-weight: 700; }
+  .composer-picker__file { color: var(--color-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .composer-picker__status { margin: 0; color: var(--color-text-muted); font-size: 11px; }
+  .composer-picker__members { display: flex; flex-direction: column; gap: var(--space-1); max-height: 160px; overflow-y: auto; }
+  .composer-picker__member { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-sm); }
+  .composer-picker__actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
 </style>
 
 <script type="module">
@@ -55,7 +75,10 @@
       paletteOpen: false,
       stripMode: 'none',
       stripText: '',
-      attachmentCount: 0
+      attachmentCount: 0,
+      pickerOpen: false,
+      pickerFileName: '',
+      pickerStatus: ''
     }
   }
 
@@ -65,6 +88,11 @@
     contextMode: ({ state }) => state.stripMode,
     contextLabel: ({ state }) => state.stripText,
     hideAttachments: ({ state }) => state.attachmentCount === 0,
+    hidePicker: ({ state }) => !state.pickerOpen,
+    pickerTitle: ({ i18n }) => i18n.t('p2p.pickerTitle'),
+    pickerLabel: ({ i18n }) => i18n.t('p2p.pickerLabel'),
+    pickerCancelLabel: ({ i18n }) => i18n.t('p2p.pickerCancel'),
+    pickerSendLabel: ({ i18n }) => i18n.t('p2p.pickerSend'),
     cancelLabel: ({ i18n }) => i18n.t('composer.cancel'),
     attachLabel: ({ i18n }) => i18n.t('composer.attach'),
     messagePlaceholder: ({ i18n }) => i18n.t('composer.messagePlaceholder'),
@@ -73,7 +101,7 @@
       slashCommands: ({ i18n }) => i18n.t('chatcomposerbar.arialabel.slashCommands'),
 }
 
-  export function client({ state, refs, chat, command, router, extensions, storeActions, settings, i18n, signal }) {
+  export function client({ state, refs, chat, command, router, extensions, storeActions, settings, i18n, auth, p2p, signal }) {
     const formEl = refs('formEl')
     const inputEl = refs('inputEl')
     const paletteEl = refs('paletteEl')
@@ -81,6 +109,104 @@
     const cancelContextBtn = refs('cancelContextBtn')
     const composerEl = refs('composerEl')
     const attachmentsEl = refs('attachmentsEl')
+
+    const pickerListEl = refs('pickerListEl')
+    const pickerSendBtn = refs('pickerSendBtn')
+    const pickerCancelBtn = refs('pickerCancelBtn')
+
+    let pickerFile = null
+    let pickerEntryKey = null
+    const pickerSelected = new Set()
+
+    const closePicker = () => {
+      state.pickerOpen = false
+      state.pickerStatus = ''
+      pickerFile = null
+      pickerEntryKey = null
+      pickerSelected.clear()
+      pickerListEl.replaceChildren()
+    }
+
+    const updatePickerSend = () => {
+      pickerSendBtn.disabled = pickerSelected.size === 0
+    }
+
+    /** Offers an oversized file to selected members over P2P (V2-87). */
+    const openPicker = async (file, entryKey) => {
+      pickerFile = file
+      pickerEntryKey = entryKey
+      pickerSelected.clear()
+      state.pickerOpen = true
+      state.pickerFileName = file.name
+      state.pickerStatus = i18n.t('p2p.pickerHint')
+      pickerListEl.replaceChildren()
+      updatePickerSend()
+
+      let members = []
+      try {
+        const token = auth.getToken?.()
+        const res = await fetch(`/api/v1/rooms/${encodeURIComponent(activeRoomId())}/members`, {
+          headers: token ? { authorization: `Bearer ${token}` } : {}
+        })
+        const body = res.ok ? await res.json().catch(() => ({})) : {}
+        members = Array.isArray(body) ? body : (body.members ?? [])
+      } catch {}
+
+      for (const member of members) {
+        const userId = member.user_id ?? member.id
+        if (!userId || userId === 'You') continue
+        const row = document.createElement('label')
+        row.className = 'composer-picker__member'
+        const checkbox = document.createElement('input')
+        checkbox.type = 'checkbox'
+        checkbox.value = userId
+        checkbox.addEventListener('change', () => {
+          if (checkbox.checked) pickerSelected.add(userId)
+          else pickerSelected.delete(userId)
+          updatePickerSend()
+        }, { signal })
+        const name = document.createElement('span')
+        name.textContent = member.display_name || userId
+        row.append(checkbox, name)
+        pickerListEl.appendChild(row)
+      }
+
+      if (pickerListEl.children.length === 0) {
+        const note = document.createElement('p')
+        note.className = 'c-meta'
+        note.textContent = i18n.t('p2p.noMembers')
+        pickerListEl.appendChild(note)
+      }
+    }
+
+    pickerCancelBtn.addEventListener('click', () => {
+      if (pickerEntryKey) removeAttachment(pickerEntryKey)
+      closePicker()
+    }, { signal })
+
+    pickerSendBtn.addEventListener('click', async () => {
+      if (!pickerFile || pickerSelected.size === 0) return
+      pickerSendBtn.disabled = true
+      const results = await p2p.sendToMembers(activeRoomId(), {
+        file: pickerFile,
+        members: [...pickerSelected].map((userId) => ({ userId, clientId: 'default' })),
+        onProgress: (event) => {
+          state.pickerStatus = i18n.t('p2p.progress', {
+            name: event.recipientUserId,
+            percent: event.percent ?? 0
+          })
+        }
+      })
+      if (results.some((result) => result.status === 'complete')) {
+        const caption = i18n.t('p2p.sentNotice', { name: pickerFile.name })
+        const sent = await chat.send(activeRoomId(), caption, {})
+        await extensions.emit('core.chat', 'chat:message-sent', { roomId: activeRoomId(), messageId: sent.id })
+        closePicker()
+        return
+      }
+      state.pickerStatus = i18n.t('p2p.sendFailed')
+      pickerSendBtn.disabled = false
+    }, { signal })
 
     const MAX_ATTACHMENTS = 10
     const activeRoomId = () => router.getRoute().id || 'default'
@@ -330,6 +456,11 @@
         return meta
       }).catch((err) => {
         if (entry.controller !== controller || err?.name === 'AbortError') return null
+        if (err?.status === 413) {
+          void openPicker(entry.file, null)
+          removeAttachment(entry.key)
+          return null
+        }
         entry.status = 'failed'
         entry.detail = err?.message || i18n.t('composer.uploadFailed')
         renderAttachments()
