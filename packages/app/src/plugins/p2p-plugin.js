@@ -256,6 +256,59 @@ export default definePlugin({
         }
       }
 
+      const runSend = async (instanceContext, roomId, options = {}) => {
+        const {
+          file,
+          recipientUserId,
+          recipientClientId,
+          transferId,
+          signal,
+          onProgress,
+          establishChannel
+        } = options
+        if (!file || !recipientUserId || !recipientClientId) {
+          throw new Error('P2P send requires a file and a target user and client')
+        }
+        const { newTransferId, sendFile } = await import('../lib/p2p/session.js')
+        const id = transferId ?? newTransferId()
+        const controller = new AbortController()
+        const abortExternal = () => controller.abort()
+        signal?.addEventListener('abort', abortExternal, { once: true })
+        if (signal?.aborted) controller.abort()
+        activeTransfers.set(id, controller)
+
+        const queue = createSignalQueue()
+        const unsub = instanceContext.socket?.on?.('p2p.signal', async (event) => {
+          try {
+            const message = await openEvent(instanceContext, event)
+            if (message?.transfer_id === id) queue.push(message)
+          } catch {}
+        })
+
+        try {
+          return await sendFile({
+            file,
+            transferId: id,
+            iceServers: await turnServers(instanceContext),
+            signal: controller.signal,
+            onProgress,
+            establishChannel,
+            signalBus: {
+              send: (message) => relaySignal(instanceContext, roomId, message, {
+                targetUserId: recipientUserId,
+                targetClientId: recipientClientId
+              }),
+              next: (opts) => queue.next(opts)
+            }
+          })
+        } finally {
+          activeTransfers.delete(id)
+          unsub?.()
+          signal?.removeEventListener('abort', abortExternal)
+          queue.close()
+        }
+      }
+
       return (instanceContext) => ({
         supported: () => typeof RTCPeerConnection !== 'undefined',
 
@@ -286,57 +339,39 @@ export default definePlugin({
          * @param {string} roomId
          * @param {{ file: File, recipientUserId: string, recipientClientId: string, transferId?: string, signal?: AbortSignal, onProgress?: Function }} options
          */
-        send: async (roomId, options = {}) => {
-          const {
-            file,
-            recipientUserId,
-            recipientClientId,
-            transferId,
-            signal,
-            onProgress,
-            establishChannel
-          } = options
-          if (!file || !recipientUserId || !recipientClientId) {
-            throw new Error('P2P send requires a file and a target user and client')
-          }
-          const { newTransferId, sendFile } = await import('../lib/p2p/session.js')
-          const id = transferId ?? newTransferId()
-          const controller = new AbortController()
-          const abortExternal = () => controller.abort()
-          signal?.addEventListener('abort', abortExternal, { once: true })
-          if (signal?.aborted) controller.abort()
-          activeTransfers.set(id, controller)
+        send: (roomId, options = {}) => runSend(instanceContext, roomId, options),
 
-          const queue = createSignalQueue()
-          const unsub = instanceContext.socket?.on?.('p2p.signal', async (event) => {
+        /**
+         * Sends one file to several members, settling per recipient.
+         *
+         * @returns {Promise<Array<{ recipientUserId: string, status: 'complete'|'failed'|'cancelled' }>>}
+         */
+        sendToMembers: async (roomId, options = {}) => {
+          const { members = [], signal, onProgress, transferId } = options
+          const { newTransferId } = await import('../lib/p2p/session.js')
+          const sharedId = transferId ?? newTransferId()
+          const results = []
+          for (const member of members) {
+            if (signal?.aborted) break
+            const memberId = typeof member === 'string' ? member : (member.userId ?? member.user_id)
+            const clientId = (typeof member === 'object' && (member.clientId ?? member.client_id)) || 'default'
+            if (!memberId) continue
             try {
-              const message = await openEvent(instanceContext, event)
-              if (message?.transfer_id === id) queue.push(message)
-            } catch {}
-          })
-
-          try {
-            return await sendFile({
-              file,
-              transferId: id,
-              iceServers: await turnServers(instanceContext),
-              signal: controller.signal,
-              onProgress,
-              establishChannel,
-              signalBus: {
-                send: (message) => relaySignal(instanceContext, roomId, message, {
-                  targetUserId: recipientUserId,
-                  targetClientId: recipientClientId
-                }),
-                next: (opts) => queue.next(opts)
-              }
-            })
-          } finally {
-            activeTransfers.delete(id)
-            unsub?.()
-            signal?.removeEventListener('abort', abortExternal)
-            queue.close()
+              const result = await runSend(instanceContext, roomId, {
+                ...options,
+                recipientUserId: memberId,
+                recipientClientId: clientId,
+                transferId: `${sharedId}-${memberId}`,
+                onProgress: (event) => onProgress?.({ ...event, recipientUserId: memberId })
+              })
+              results.push({ recipientUserId: memberId, status: 'complete', ...result })
+            } catch (err) {
+              const status = err?.name === 'AbortError' ? 'cancelled' : 'failed'
+              results.push({ recipientUserId: memberId, status, error: err?.message ?? String(err) })
+              if (status === 'cancelled') break
+            }
           }
+          return results
         },
 
         /** Waits for an incoming offer, receives the file and returns it. */
