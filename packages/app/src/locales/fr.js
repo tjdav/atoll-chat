@@ -17,5 +17,22 @@ export default Object.freeze({
   'media.title': 'Médias',
   'media.add': '+ Ajouter',
   'media.emptyHeading': 'Aucun média partagé',
-  'media.emptyBody': 'Utilisez « + Ajouter » pour stocker des médias chiffrés localement.'
+  'media.emptyBody': 'Utilisez « + Ajouter » pour stocker des médias chiffrés localement.',
+  'documents.title': 'Documents',
+  'documents.add': '+ Ajouter',
+  'documents.filterPlaceholder': 'Filtrer les documents…',
+  'documents.filterLabel': 'Filtrer les documents',
+  'documents.listLabel': 'Liste des documents',
+  'documents.emptyHeading': 'Aucun document',
+  'documents.emptyBody': 'Aucun document partagé.',
+  'documents.noMatches': 'Aucun document correspondant.',
+  'links.title': 'Liens',
+  'links.filterPlaceholder': 'Filtrer les liens…',
+  'links.filterLabel': 'Filtrer les liens',
+  'links.listLabel': 'Liens partagés',
+  'links.emptyHeading': 'Aucun lien',
+  'links.emptyBody': 'Aucun lien partagé dans les conversations.',
+  'links.noMatches': 'Aucun lien correspondant.',
+  'links.previewsOn': 'Aperçus activés',
+  'links.previewsOff': 'Aperçus désactivés'
 })

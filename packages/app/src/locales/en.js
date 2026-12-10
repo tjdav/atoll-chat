@@ -18,5 +18,22 @@ export default Object.freeze({
   'media.title': 'Media',
   'media.add': '+ Add',
   'media.emptyHeading': 'No shared media yet',
-  'media.emptyBody': 'Use "+ Add" to store encrypted media locally.'
+  'media.emptyBody': 'Use "+ Add" to store encrypted media locally.',
+  'documents.title': 'Documents',
+  'documents.add': '+ Add',
+  'documents.filterPlaceholder': 'Filter documents…',
+  'documents.filterLabel': 'Filter documents',
+  'documents.listLabel': 'Documents list',
+  'documents.emptyHeading': 'No documents yet',
+  'documents.emptyBody': 'No shared documents yet.',
+  'documents.noMatches': 'No matching documents.',
+  'links.title': 'Links',
+  'links.filterPlaceholder': 'Filter links…',
+  'links.filterLabel': 'Filter links',
+  'links.listLabel': 'Shared links',
+  'links.emptyHeading': 'No links yet',
+  'links.emptyBody': 'No links shared in chats yet.',
+  'links.noMatches': 'No matching links.',
+  'links.previewsOn': 'Previews on',
+  'links.previewsOff': 'Previews off'
 })
