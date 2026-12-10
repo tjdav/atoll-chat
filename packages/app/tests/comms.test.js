@@ -6,6 +6,7 @@ import chatPlugin from '../src/plugins/chat-plugin.js'
 import p2pPlugin from '../src/plugins/p2p-plugin.js'
 import pushPlugin from '../src/plugins/push-plugin.js'
 import sessionPlugin from '../src/plugins/session-plugin.js'
+import speechPlugin from '../src/plugins/speech-plugin.js'
 
 const ok = (body = {}) => ({ ok: true, status: 200, json: async () => body })
 
@@ -159,5 +160,35 @@ test('ownership transfer methods post to the room endpoints', async () => {
     assert.deepEqual(JSON.parse(calls[0].options.body), { user_id: 'u2' })
   } finally {
     restore()
+  }
+})
+
+test('speech plugin speaks and stops through the Web Speech API', async () => {
+  const spoken = []
+  let cancelled = 0
+  const previousSynth = globalThis.speechSynthesis
+  const previousUtterance = globalThis.SpeechSynthesisUtterance
+  globalThis.speechSynthesis = {
+    getVoices: () => [{ name: 'Test voice' }],
+    speaking: false,
+    speak: (utterance) => spoken.push(utterance),
+    cancel: () => { cancelled += 1 }
+  }
+  globalThis.SpeechSynthesisUtterance = class {
+    constructor (text) { this.text = text }
+  }
+  try {
+    const speech = (await speechPlugin.client.context({}))({})
+    assert.equal(speech.voices().length, 1)
+    assert.equal(await speech.speak('hello', { rate: 1.2 }), true)
+    assert.equal(spoken[0].text, 'hello')
+    assert.equal(spoken[0].rate, 1.2)
+    speech.stop()
+    assert.equal(cancelled, 2, 'cancelled before speaking and on stop')
+  } finally {
+    if (previousSynth === undefined) delete globalThis.speechSynthesis
+    else globalThis.speechSynthesis = previousSynth
+    if (previousUtterance === undefined) delete globalThis.SpeechSynthesisUtterance
+    else globalThis.SpeechSynthesisUtterance = previousUtterance
   }
 })
