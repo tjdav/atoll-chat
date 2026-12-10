@@ -16,12 +16,15 @@ test('app shell has no axe violations', async ({ page }) => {
 })
 
 test('auth pages have no axe violations', async ({ page }) => {
+  // The auth-ready marker is set after the field primitives hydrate.
   await page.goto('/register/')
   await page.locator('app-auth-register').waitFor()
+  await page.locator('[data-auth-ready="true"]').waitFor()
   await audit(page, 'register')
 
   await page.goto('/recover/')
   await page.locator('app-auth-recover').waitFor()
+  await page.locator('[data-auth-ready="true"]').waitFor()
   await audit(page, 'recover')
 })
 

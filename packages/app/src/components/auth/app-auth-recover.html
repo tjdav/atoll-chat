@@ -10,25 +10,13 @@
       <p class="auth-card__subtitle">{{ recoverSubtitle }}</p>
 
       <form class="auth-form" ref="form" novalidate>
-        <label class="c-field">
-          <span class="c-field__label">{{ usernameLabel }}</span>
-          <input class="c-input" ref="username" name="username" autocomplete="username" placeholder="{{ usernameLabel }}" data-testid="username">
-        </label>
+        <ui-input ref="username" name="username" autocomplete="username" label="{{ usernameLabel }}" placeholder="{{ usernameLabel }}" data-testid="username"></ui-input>
 
-        <label class="c-field">
-          <span class="c-field__label">{{ recoveryCodeLabel }}</span>
-          <input class="c-input auth-mono" ref="recoveryCode" name="code" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" data-testid="recovery-code">
-        </label>
+        <ui-input ref="recoveryCode" name="code" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" label="{{ recoveryCodeLabel }}" data-testid="recovery-code"></ui-input>
 
-        <label class="c-field">
-          <span class="c-field__label">{{ newPasswordLabel }}</span>
-          <input class="c-input" ref="password" name="newPassword" type="password" autocomplete="new-password" placeholder="{{ newPasswordLabel }}" data-testid="password">
-        </label>
+        <ui-input ref="password" name="newPassword" type="password" autocomplete="new-password" label="{{ newPasswordLabel }}" placeholder="{{ newPasswordLabel }}" data-testid="password"></ui-input>
 
-        <label class="c-field">
-          <span class="c-field__label">{{ confirmPasswordLabel }}</span>
-          <input class="c-input" ref="confirmPassword" name="confirmPassword" type="password" autocomplete="new-password" placeholder="{{ confirmPasswordLabel }}" data-testid="confirm-password">
-        </label>
+        <ui-input ref="confirmPassword" name="confirmPassword" type="password" autocomplete="new-password" label="{{ confirmPasswordLabel }}" placeholder="{{ confirmPasswordLabel }}" data-testid="confirm-password"></ui-input>
 
         <p class="auth-form__message auth-form__message--error" role="alert" hidden="{{ hideError }}" data-testid="error">{{ errorMessage }}</p>
         <p class="auth-form__message auth-form__message--rate" role="alert" hidden="{{ hideRateLimit }}" data-testid="rate-limit">{{ errorMessage }}</p>

@@ -1,0 +1,60 @@
+<template id="ui-input">
+  <label class="ui-input">
+    <span class="ui-input__label c-field__label" ref="labelEl" hidden></span>
+    <input class="ui-input__control c-input" ref="control">
+    <span class="ui-input__error c-field__error" ref="errorEl" role="alert" hidden></span>
+  </label>
+</template>
+
+<style>
+  :host { display: block; }
+  .ui-input { display: flex; flex-direction: column; gap: var(--space-1); }
+  .ui-input__control { width: 100%; }
+</style>
+
+<script type="module">
+  /**
+   * Primitive text field. Host attributes (label, name, type, placeholder,
+   * autocomplete, error, value) are read directly and observed, because a
+   * parent template can set them after this element has initialized.
+   */
+  export function client({ refs, root, signal }) {
+    const control = refs('control')
+    const labelEl = refs('labelEl')
+    const errorEl = refs('errorEl')
+    const host = root?.host ?? root
+    if (!host) return
+
+    control.value = host.getAttribute('value') ?? ''
+
+    const apply = () => {
+      const attr = (name, fallback = '') => host.getAttribute(name) ?? fallback
+      control.type = attr('type', 'text')
+      control.name = attr('name')
+      control.placeholder = attr('placeholder')
+      control.autocomplete = attr('autocomplete', 'off')
+
+      const label = attr('label')
+      labelEl.textContent = label
+      labelEl.hidden = !label
+
+      const error = attr('error')
+      errorEl.textContent = error
+      errorEl.hidden = !error
+      control.setAttribute('aria-invalid', error ? 'true' : 'false')
+    }
+    apply()
+
+    const observer = new MutationObserver(apply)
+    observer.observe(host, { attributes: true })
+    signal.addEventListener('abort', () => observer.disconnect(), { once: true })
+
+    // Keep `refs('field').value` working after migrating from a raw <input>.
+    Object.defineProperty(host, 'value', {
+      configurable: true,
+      get: () => control.value,
+      set: (next) => { control.value = String(next ?? '') }
+    })
+    host.focus = () => control.focus()
+  }
+</script>

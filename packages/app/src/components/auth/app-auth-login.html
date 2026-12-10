@@ -10,15 +10,9 @@
       <p class="auth-card__subtitle">{{ welcomeBack }}</p>
 
       <form class="auth-form" ref="form" novalidate>
-        <label class="c-field">
-          <span class="c-field__label">{{ usernameLabel }}</span>
-          <input class="c-input" ref="username" name="username" autocomplete="username" placeholder="{{ usernameLabel }}" data-testid="username">
-        </label>
+        <ui-input ref="username" name="username" autocomplete="username" label="{{ usernameLabel }}" placeholder="{{ usernameLabel }}" data-testid="username"></ui-input>
 
-        <label class="c-field">
-          <span class="c-field__label">{{ passwordLabel }}</span>
-          <input class="c-input" ref="password" name="password" type="password" autocomplete="current-password" placeholder="{{ passwordLabel }}" data-testid="password">
-        </label>
+        <ui-input ref="password" name="password" type="password" autocomplete="current-password" label="{{ passwordLabel }}" placeholder="{{ passwordLabel }}" data-testid="password"></ui-input>
 
         <p class="auth-form__message auth-form__message--error" role="alert" hidden="{{ hideError }}" data-testid="error">{{ errorMessage }}</p>
         <p class="auth-form__message auth-form__message--rate" role="alert" hidden="{{ hideRateLimit }}" data-testid="rate-limit">{{ errorMessage }}</p>
