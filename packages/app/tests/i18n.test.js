@@ -70,3 +70,8 @@ test('isomorphic context exposes live translations to getters', async () => {
   assert.equal(getterCtx.t('composer.waitingForUpload'), 'En attente de l’envoi…')
   assert.equal(clientCtx.setLocale('en'), true)
 })
+
+test('the French catalog covers every English key except the brand', () => {
+  const missing = Object.keys(LOCALES.en).filter((key) => !(key in LOCALES.fr))
+  assert.deepEqual(missing, ['app.name'])
+})

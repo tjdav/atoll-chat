@@ -3,7 +3,7 @@
     <header class="session-full__header">
       <div class="session-full__title-wrap">
         <ui-icon name="{{ sessionIcon }}" size="md" aria-hidden="true"></ui-icon>
-        <strong data-hangout-title="{{ true }}">{{ sessionTitle }}</strong>
+        <strong data-hangout-title="true">{{ sessionTitle }}</strong>
         <span class="session-full__count">{{ participantLabel }}</span>
       </div>
       <div class="session-full__header-actions">
@@ -110,7 +110,6 @@
     toggleSpeaker: ({ i18n }) => i18n.t('hangoutsfullview.arialabel.toggleSpeaker'),
     toggleCamera: ({ i18n }) => i18n.t('hangoutsfullview.arialabel.toggleCamera'),
     sessionConfidentialityInfo: ({ i18n }) => i18n.t('hangoutsfullview.arialabel.sessionConfidentialityInfo'),
-    true: ({ i18n }) => i18n.t('hangoutsfullview.title.true'),
 }
 
   export function client({ state, refs, session, router, i18n, signal }) {
