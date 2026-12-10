@@ -1,5 +1,4 @@
 import { definePlugin } from 'coralite'
-import { DEFAULT_LOCALE, LOCALES } from '../locales/index.js'
 
 /**
  * Level 0, position 2 - locale lookup, switching and formatting.
@@ -11,7 +10,7 @@ import { DEFAULT_LOCALE, LOCALES } from '../locales/index.js'
  */
 export default definePlugin({
   name: 'i18n',
-  config: { locales: LOCALES, defaultLocale: DEFAULT_LOCALE },
+  config: { locales: Object, defaultLocale: String },
   context: (pluginContext) => {
     const { locales = {}, defaultLocale = 'en' } = pluginContext?.config ?? {}
     const STORAGE_KEY = 'atoll_locale'

@@ -62,6 +62,7 @@ const extensionComponents = [
 import platformPlugin from './src/plugins/platform-plugin.js'
 import storagePlugin from './src/plugins/storage-plugin.js'
 import i18nPlugin from './src/plugins/i18n-plugin.js'
+import { DEFAULT_LOCALE, LOCALES } from './src/locales/index.js'
 import iconsPlugin from './src/plugins/icons-plugin.js'
 import secureStoragePlugin from './src/plugins/secure-storage-plugin.js'
 import capabilitiesPlugin from './src/plugins/capabilities-plugin.js'
@@ -131,7 +132,7 @@ export default defineConfig({
     listsPlugin(),
     platformPlugin(),
     storagePlugin(),
-    i18nPlugin(),
+    i18nPlugin({ locales: LOCALES, defaultLocale: DEFAULT_LOCALE }),
     iconsPlugin(),
     secureStoragePlugin(),
     capabilitiesPlugin(),
