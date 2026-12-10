@@ -21,21 +21,26 @@
 
 <script type="module">
   export function server() {
-    return { itemCount: 0 }
+    return {
+      itemCount: 0,
+      panelHeadingText: '',
+      addLabelText: '',
+      emptyHeadingText: '',
+      emptyBodyText: '',
+      countLabelText: ''
+    }
   }
 
   export const getters = {
-    panelHeading: ({ i18n }) => i18n.t('media.title'),
-    addLabel: ({ i18n }) => i18n.t('media.add'),
-    emptyHeading: ({ i18n }) => i18n.t('media.emptyHeading'),
-    emptyBody: ({ i18n }) => i18n.t('media.emptyBody'),
-    countLabel: ({ state, i18n }) => (state.itemCount === 1
-      ? i18n.t('media.countOne', { count: state.itemCount })
-      : i18n.t('media.countMany', { count: state.itemCount })),
+    panelHeading: ({ state }) => state.panelHeadingText,
+    addLabel: ({ state }) => state.addLabelText,
+    emptyHeading: ({ state }) => state.emptyHeadingText,
+    emptyBody: ({ state }) => state.emptyBodyText,
+    countLabel: ({ state }) => state.countLabelText,
     variantAttr: ({ state }) => (state.itemCount === 0 ? 'empty' : 'populated')
   }
 
-  export async function client({ state, refs, lists, auth, storage, router, signal }) {
+  export async function client({ state, refs, lists, auth, storage, router, i18n, signal }) {
     const { blobCache } = await import('../../../lib/blob-cache.js')
     const { indexRoomAttachments, formatBytes } = await import('../../../lib/curation.js')
     const gridEl = refs('gridEl')
@@ -43,6 +48,22 @@
 
     const getDb = async () => storage.openCuration(auth.session()?.user_id ?? '__anon__')
     const activeRoomId = () => router.getRoute().params?.roomId ?? null
+
+    const updateCountLabel = () => {
+      state.countLabelText = state.itemCount === 1
+        ? i18n.t('media.countOne', { count: state.itemCount })
+        : i18n.t('media.countMany', { count: state.itemCount })
+    }
+
+    const localize = () => {
+      state.panelHeadingText = i18n.t('media.title')
+      state.addLabelText = i18n.t('media.add')
+      state.emptyHeadingText = i18n.t('media.emptyHeading')
+      state.emptyBodyText = i18n.t('media.emptyBody')
+      updateCountLabel()
+    }
+    localize()
+    i18n.subscribe(localize, signal)
 
     const patchTile = (btn, item) => {
       const [badgeEl, nameEl, sizeEl] = btn.children
@@ -94,6 +115,7 @@
 
       const route = router.getRoute()
       state.itemCount = media.length
+      updateCountLabel()
 
       const nextItems = media.map((item) => {
         const mime = item.mimeType || ''

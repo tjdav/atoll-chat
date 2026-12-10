@@ -46,6 +46,8 @@ test('chat thread and settings have no axe violations', async ({ page }) => {  a
 test('curation and calls surfaces have no axe violations', async ({ page }) => {
   await page.goto('/app/?rail=core.media&list=media&detail=media-viewer')
   await expect(page.locator('media-grid-view')).toBeVisible()
+  await expect(page.locator('media-grid-view')).toContainText('0 media items')
+  await expect(page.locator('media-grid-view')).not.toContainText('{{')
   await audit(page, 'media')
 
   await page.goto('/app/?rail=core.documents&list=documents&detail=document')

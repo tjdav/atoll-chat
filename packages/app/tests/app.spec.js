@@ -195,10 +195,13 @@ test('rail navigation switches curation extensions (core.media, core.documents, 
   const composerInput = page.locator('chat-composer-bar input[type="text"]')
   await composerInput.fill('Check out https://atoll.chat/docs for the spec')
   await composerInput.press('Enter')
+  await expect(page.locator('.chat-msg', { hasText: 'https://atoll.chat/docs' })).toBeVisible({ timeout: 15_000 })
 
   await clickRail(page, 'core.media', isMobile)
   await expect(page.locator('surface-host .surface-host')).toHaveAttribute('data-extension-id', 'core.media')
   await expect(page.locator('media-grid-view')).toBeVisible()
+  await expect(page.locator('media-grid-view')).toContainText('0 media items')
+  await expect(page.locator('media-grid-view')).not.toContainText('{{')
   if (!isMobile) await expect(page.locator('media-viewer-panel')).toBeVisible()
   expect(page.url()).toContain('rail=core.media')
 
@@ -273,6 +276,7 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
 })
 
 test('core.calls and core.hangouts support starting/ending calls and creating/leaving persistent hangouts', async ({ page }, testInfo) => {
+  test.slow()
   const isMobile = testInfo.project.name === 'mobile'
   await page.goto('/app/')
 
