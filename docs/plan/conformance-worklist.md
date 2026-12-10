@@ -171,8 +171,12 @@ allows). The C–D row above reflects that.
 
 ### P1-11. Primitives
 - **IDs:** V2-15a, V2-15b, V2-15c, V2-15d
-- **State:** ~7 of 27 spec'd primitives exist; no JSON schemas, no axe tests; `ui-icon` uses inline
-  `style=""` contrary to the authoring rules.
+- **State:** 20 of the 27 spec'd primitives exist in `packages/ui/components`. Missing:
+  `ui-context-menu`, `ui-input`, `ui-profile`, `ui-progress`, `ui-sheet`, `ui-skeleton`,
+  `ui-spinner`. No JSON schemas; axe audits now cover the main app surfaces but not the
+  primitives themselves. `ui-icon` uses inline `style=""` contrary to the authoring rules.
+- **Follow-up:** add the 7 missing primitives, then generate JSON schemas and primitive-level
+  axe tests. The primitive-vs-component decision rule is now in `AGENTS.md`.
 
 ---
 
