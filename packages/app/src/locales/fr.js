@@ -142,5 +142,22 @@ export default Object.freeze({
   'auth.unlockBiometrics': 'Déverrouiller avec la biométrie',
   'auth.createAccount': 'Créer un compte',
   'auth.lostAccess': 'Accès perdu ? Utilisez un code de récupération',
-  'auth.footer': 'Auto-hébergé · Chiffré de bout en bout'
+  'auth.footer': 'Auto-hébergé · Chiffré de bout en bout',
+  'auth.createAccountTitle': 'Créer votre compte',
+  'auth.createAccountSubtitle': 'Chiffré de bout en bout par défaut',
+  'auth.inviteCode': 'Code d’invitation (si requis)',
+  'auth.retry': 'Réessayer',
+  'auth.usernameMode': 'Mode de nom d’utilisateur',
+  'auth.chooseOwn': 'Choisir le vôtre',
+  'auth.generateOne': 'En générer un',
+  'auth.theme': 'Thème',
+  'auth.themeOcean': 'Océan',
+  'auth.themeForest': 'Forêt',
+  'auth.suggestedUsernames': 'Noms d’utilisateur suggérés',
+  'auth.reroll': 'Regénérer',
+  'auth.displayNameOptional': 'Nom affiché (facultatif)',
+  'auth.displayName': 'Nom affiché',
+  'auth.alreadyHaveAccount': 'Vous avez déjà un compte ? Se connecter',
+  'auth.createAccountAction': 'Créer le compte',
+  'auth.creatingAccount': 'Création du compte…'
 })
