@@ -1,11 +1,11 @@
 <template id="media-viewer-panel">
   <ui-panel surface="detail" heading="{{ panelHeading }}" variant="{{ panelVariant }}">
     <article class="c-card c-stack">
-      <h2 class="media-viewer__title" data-media-title="true">{{ mediaTitle }}</h2>
+      <h2 class="media-viewer__title" data-media-title="{{ true }}">{{ mediaTitle }}</h2>
       <p class="c-meta">{{ mediaMeta }}</p>
       <img class="media-viewer__preview" ref="previewImg" alt="{{ mediaAlt }}" hidden="{{ hidePreview }}">
       <div class="c-actions">
-        <button type="button" class="c-btn c-btn--secondary" ref="deleteBtn" data-action="delete-media">Delete</button>
+        <button type="button" class="c-btn c-btn--secondary" ref="deleteBtn" data-action="delete-media">{{ delete }}</button>
       </div>
     </article>
     <util-empty-state slot="empty" icon="gallery" heading="{{ emptyHeading }}" body="{{ emptyBody }}"></util-empty-state>
@@ -34,8 +34,10 @@
     emptyBody: ({ state }) => {
       if (state.scopeMismatch) return 'This media item belongs to another room.'
       return state.status === 'missing' ? 'This media item may have been deleted.' : 'Select a media item from the grid to preview.'
-    }
-  }
+    },
+      delete: ({ i18n }) => i18n.t('mediaviewerpanel.text.delete'),
+    true: ({ i18n }) => i18n.t('mediaviewerpanel.title.true'),
+}
 
   export async function client({ state, refs, auth, storage, router, signal }) {
     const { blobCache } = await import('../../../lib/blob-cache.js')

@@ -1,11 +1,11 @@
 <template id="document-detail-view">
   <ui-panel surface="detail" heading="{{ panelHeading }}" variant="{{ panelVariant }}">
     <article class="c-card c-stack">
-      <h2 class="doc-detail__title" data-doc-title="true">{{ docTitle }}</h2>
+      <h2 class="doc-detail__title" data-doc-title="{{ true }}">{{ docTitle }}</h2>
       <p class="c-meta">{{ docMeta }}</p>
       <div class="c-actions">
-        <button type="button" class="c-btn c-btn--primary" ref="downloadBtn">Download</button>
-        <button type="button" class="c-btn c-btn--secondary" ref="deleteBtn" data-action="delete-document">Delete</button>
+        <button type="button" class="c-btn c-btn--primary" ref="downloadBtn">{{ download }}</button>
+        <button type="button" class="c-btn c-btn--secondary" ref="deleteBtn" data-action="delete-document">{{ delete }}</button>
       </div>
     </article>
     <util-empty-state slot="empty" icon="document-text" heading="{{ emptyHeading }}" body="{{ emptyBody }}"></util-empty-state>
@@ -31,8 +31,11 @@
     emptyBody: ({ state }) => {
       if (state.scopeMismatch) return 'This document belongs to another room.'
       return state.status === 'missing' ? 'This document may have been deleted.' : 'Select a document to view details.'
-    }
-  }
+    },
+      download: ({ i18n }) => i18n.t('documentdetailview.text.download'),
+    delete: ({ i18n }) => i18n.t('documentdetailview.text.delete'),
+    true: ({ i18n }) => i18n.t('documentdetailview.title.true'),
+}
 
   export async function client({ state, refs, auth, storage, router, signal }) {
     const { blobCache } = await import('../../../lib/blob-cache.js')

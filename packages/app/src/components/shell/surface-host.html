@@ -1,9 +1,9 @@
 <template id="surface-host">
   <div class="surface-host" role="main" data-extension-id="{{ activeExtId }}" data-mobile-view="{{ mobileView }}" data-testid="surface-host">
-    <section class="surface-host__list" ref="listPane" hidden="{{ hideList }}" aria-label="List panel"></section>
-    <section class="surface-host__detail" aria-label="Detail panel">
+    <section class="surface-host__list" ref="listPane" hidden="{{ hideList }}" aria-label="{{ listPanel }}"></section>
+    <section class="surface-host__detail" aria-label="{{ detailPanel }}">
       <div class="surface-host__mobile-bar" hidden="{{ hideMobileBack }}">
-        <button type="button" class="surface-host__back-btn" ref="mobileBackBtn" data-action="mobile-back" aria-label="Back">← Back</button>
+        <button type="button" class="surface-host__back-btn" ref="mobileBackBtn" data-action="mobile-back" aria-label="{{ back2 }}">{{ back }}</button>
       </div>
       <div class="surface-host__detail-body" ref="detailPane"></div>
     </section>
@@ -11,7 +11,7 @@
       <div class="surface-host__overlay-card" role="dialog" aria-modal="true" aria-label="{{ overlayTitle }}">
         <header class="surface-host__overlay-header">
           <h2 class="surface-host__overlay-title">{{ overlayTitle }}</h2>
-          <button type="button" class="c-btn--icon surface-host__overlay-close" ref="overlayCloseBtn" aria-label="Close"><ui-icon name="close-circle" size="sm" aria-hidden="true"></ui-icon></button>
+          <button type="button" class="c-btn--icon surface-host__overlay-close" ref="overlayCloseBtn" aria-label="{{ close }}"><ui-icon name="close-circle" size="sm" aria-hidden="true"></ui-icon></button>
         </header>
         <div class="surface-host__overlay-body" ref="overlayBody"></div>
       </div>
@@ -135,8 +135,13 @@
     mobileView: ({ state }) => (!state.hasList || state.hasDetailId ? 'detail' : 'list'),
     hideMobileBack: ({ state }) => !state.hasList || !state.hasDetailId,
     hideOverlay: ({ state }) => !state.modalTitle,
-    overlayTitle: ({ state }) => state.modalTitle
-  }
+    overlayTitle: ({ state }) => state.modalTitle,
+      back: ({ i18n }) => i18n.t('surfacehost.text.back'),
+    listPanel: ({ i18n }) => i18n.t('surfacehost.arialabel.listPanel'),
+    detailPanel: ({ i18n }) => i18n.t('surfacehost.arialabel.detailPanel'),
+    back2: ({ i18n }) => i18n.t('surfacehost.arialabel.back2'),
+    close: ({ i18n }) => i18n.t('surfacehost.arialabel.close'),
+}
 
   export function client({ state, refs, extensions, router, auth, chat, socket, lifecycle, notificationRouter, blocked, signal }) {
     const listPane = refs('listPane')

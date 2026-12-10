@@ -1,18 +1,18 @@
 <template id="join-room-view">
   <section class="join-room">
     <header class="join-room__header">
-      <h1>Join Room</h1>
-      <p class="join-room__subtitle">Enter an invite code or deep-link URL to join an encrypted room.</p>
+      <h1>{{ joinRoom }}</h1>
+      <p class="join-room__subtitle">{{ enterAnInviteCodeOrDeepLinkURLToJoinAnEncryptedR }}</p>
     </header>
     <form class="join-room__form" ref="form">
       <label class="join-room__field">
-        <span>Invite code or link</span>
-        <input type="text" class="c-input" ref="codeInput" placeholder="ATOLL-42 or https://..." required />
+        <span>{{ inviteCodeOrLink }}</span>
+        <input type="text" class="c-input" ref="codeInput" placeholder="{{ atoll42OrHttps }}" required />
       </label>
       <p class="join-room__preview" data-join-preview="{{ previewState }}">{{ previewText }}</p>
       <div class="join-room__actions">
-        <button type="button" class="c-btn c-btn--secondary" ref="cancelBtn">Cancel</button>
-        <button type="submit" class="c-btn c-btn--primary" data-action="join-room">Join room</button>
+        <button type="button" class="c-btn c-btn--secondary" ref="cancelBtn">{{ cancel }}</button>
+        <button type="submit" class="c-btn c-btn--primary" data-action="join-room">{{ joinRoom2 }}</button>
       </div>
     </form>
   </section>
@@ -36,8 +36,14 @@
 
   export const getters = {
     previewState: ({ state }) => state.statusKind,
-    previewText: ({ state }) => state.statusMsg
-  }
+    previewText: ({ state }) => state.statusMsg,
+      joinRoom: ({ i18n }) => i18n.t('joinroomview.text.joinRoom'),
+    enterAnInviteCodeOrDeepLinkURLToJoinAnEncryptedR: ({ i18n }) => i18n.t('joinroomview.text.enterAnInviteCodeOrDeepLinkURLToJoinAnEncryptedR'),
+    inviteCodeOrLink: ({ i18n }) => i18n.t('joinroomview.text.inviteCodeOrLink'),
+    cancel: ({ i18n }) => i18n.t('joinroomview.text.cancel'),
+    joinRoom2: ({ i18n }) => i18n.t('joinroomview.text.joinRoom2'),
+    atoll42OrHttps: ({ i18n }) => i18n.t('joinroomview.placeholder.atoll42OrHttps'),
+}
 
   export async function client({ state, refs, chat, router, signal }) {
     const { parseInviteCode, inspectInvite, joinRoomByInvite } = await import('../../../lib/invite-join.js')

@@ -3,14 +3,14 @@
     <p class="c-meta" data-testid="status">{{ statusText }}</p>
 
     <form class="add-member" ref="addForm">
-      <input class="c-input" type="text" placeholder="Username" ref="addInput" data-testid="add-member-input">
-      <button class="c-btn c-btn--primary c-btn--sm" type="submit" data-testid="add-member">Add</button>
+      <input class="c-input" type="text" placeholder="{{ username }}" ref="addInput" data-testid="add-member-input">
+      <button class="c-btn c-btn--primary c-btn--sm" type="submit" data-testid="add-member">{{ add }}</button>
     </form>
 
     <ul class="c-modal-list modal-list" ref="listEl"></ul>
 
-    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="backBtn">Back</button>
-    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="doneBtn">Done</button>
+    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="backBtn">{{ back }}</button>
+    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="doneBtn">{{ done }}</button>
   </ui-modal-body>
 </template>
 
@@ -26,10 +26,14 @@
   }
 
   export const getters = {
-    statusText: ({ state }) => state.statusMsg
-  }
+    statusText: ({ state }) => state.statusMsg,
+      add: ({ i18n }) => i18n.t('chatroommembersmodal.text.add'),
+    back: ({ i18n }) => i18n.t('chatroommembersmodal.text.back'),
+    done: ({ i18n }) => i18n.t('chatroommembersmodal.text.done'),
+    username: ({ i18n }) => i18n.t('chatroommembersmodal.placeholder.username'),
+}
 
-  export async function client({ state, refs, lists, router, auth, crypto, blocked, signal }) {
+  export async function client({ state, refs, lists, router, auth, crypto, blocked, i18n, signal }) {
     const roomId = router.getRoute().id || ''
     const listEl = refs('listEl')
 
@@ -55,7 +59,7 @@
       verify.type = 'button'
       verify.className = 'c-btn c-btn--secondary c-btn--sm'
       verify.dataset.action = 'verify-member'
-      verify.textContent = 'Verify'
+      verify.textContent = i18n.t('chatroommembersmodal.text.verify')
       li.append(name, badge, verify)
       patchRow(li, item)
       return li

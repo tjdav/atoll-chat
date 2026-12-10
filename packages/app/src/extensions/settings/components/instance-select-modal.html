@@ -1,17 +1,17 @@
 <template id="instance-select-modal">
   <form ref="formEl" data-testid="instance-select-modal">
     <ui-modal-body>
-      <p class="c-callout">Switching instances signs you out of the current server and switches to a separate local database.</p>
+      <p class="c-callout">{{ switchingInstancesSignsYouOutOfTheCurrentServerA }}</p>
 
       <label class="c-field">
-        <span class="c-field__label">Server domain or URL</span>
-        <input class="c-input" ref="urlInput" type="text" placeholder="chat.example.com" required>
+        <span class="c-field__label">{{ serverDomainOrURL }}</span>
+        <input class="c-input" ref="urlInput" type="text" placeholder="{{ chatExampleCom }}" required>
       </label>
 
       <p class="c-field__error" hidden="{{ hideError }}">{{ errorText }}</p>
 
-      <button slot="footer" type="button" class="c-btn c-btn--secondary" ref="cancelBtn">Cancel</button>
-      <button slot="footer" type="submit" class="c-btn c-btn--primary">Switch instance</button>
+      <button slot="footer" type="button" class="c-btn c-btn--secondary" ref="cancelBtn">{{ cancel }}</button>
+      <button slot="footer" type="submit" class="c-btn c-btn--primary">{{ switchInstance }}</button>
     </ui-modal-body>
   </form>
 </template>
@@ -27,8 +27,13 @@
 
   export const getters = {
     hideError: ({ state }) => !state.errMsg,
-    errorText: ({ state }) => state.errMsg
-  }
+    errorText: ({ state }) => state.errMsg,
+      switchingInstancesSignsYouOutOfTheCurrentServerA: ({ i18n }) => i18n.t('instanceselectmodal.text.switchingInstancesSignsYouOutOfTheCurrentServerA'),
+    serverDomainOrURL: ({ i18n }) => i18n.t('instanceselectmodal.text.serverDomainOrURL'),
+    cancel: ({ i18n }) => i18n.t('instanceselectmodal.text.cancel'),
+    switchInstance: ({ i18n }) => i18n.t('instanceselectmodal.text.switchInstance'),
+    chatExampleCom: ({ i18n }) => i18n.t('instanceselectmodal.placeholder.chatExampleCom'),
+}
 
   export async function client({ state, refs, router, auth, secureStorage, capabilities, signal }) {
     const { getActiveInstance, setActiveInstance, validateInstance } = await import('../../../lib/instance.js')

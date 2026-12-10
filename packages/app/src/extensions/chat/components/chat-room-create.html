@@ -2,12 +2,12 @@
   <form ref="formEl" data-testid="chat-room-create">
     <ui-modal-body>
       <label class="c-field">
-        <span class="c-field__label">Room name</span>
-        <input class="c-input" ref="nameInput" type="text" placeholder="e.g. Design Team" required>
+        <span class="c-field__label">{{ roomName }}</span>
+        <input class="c-input" ref="nameInput" type="text" placeholder="{{ eGDesignTeam }}" required>
       </label>
 
-      <button slot="footer" type="button" class="c-btn c-btn--secondary" ref="cancelBtn">Cancel</button>
-      <button slot="footer" type="submit" class="c-btn c-btn--primary">Create room</button>
+      <button slot="footer" type="button" class="c-btn c-btn--secondary" ref="cancelBtn">{{ cancel }}</button>
+      <button slot="footer" type="submit" class="c-btn c-btn--primary">{{ createRoom }}</button>
     </ui-modal-body>
   </form>
 </template>
@@ -40,5 +40,12 @@
       router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: room.id, overlay: null })
       await extensions.emit('core.chat', 'chat:room-selected', { roomId: room.id })
     }, { signal })
+  }
+
+  export const getters = {
+    roomName: ({ i18n }) => i18n.t('chatroomcreate.text.roomName'),
+    cancel: ({ i18n }) => i18n.t('chatroomcreate.text.cancel'),
+    createRoom: ({ i18n }) => i18n.t('chatroomcreate.text.createRoom'),
+    eGDesignTeam: ({ i18n }) => i18n.t('chatroomcreate.placeholder.eGDesignTeam'),
   }
 </script>

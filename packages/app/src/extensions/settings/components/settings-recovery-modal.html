@@ -1,16 +1,16 @@
 <template id="settings-recovery-modal">
   <ui-modal-body>
-    <p class="c-callout c-callout--warning">Generating new recovery codes invalidates all previously issued codes.</p>
+    <p class="c-callout c-callout--warning">{{ generatingNewRecoveryCodesInvalidatesAllPrevious }}</p>
 
     <ul class="code-grid" ref="codeGrid"></ul>
 
     <div class="c-actions">
-      <button class="c-btn c-btn--primary" type="button" ref="regenBtn">Generate new codes</button>
-      <button class="c-btn c-btn--secondary" type="button" ref="downloadBtn" disabled>Download .txt</button>
+      <button class="c-btn c-btn--primary" type="button" ref="regenBtn">{{ generateNewCodes }}</button>
+      <button class="c-btn c-btn--secondary" type="button" ref="downloadBtn" disabled>{{ downloadTxt }}</button>
       <button class="c-btn c-btn--secondary" type="button" ref="copyBtn" disabled>{{ copyLabel }}</button>
     </div>
 
-    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="doneBtn">Done</button>
+    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="doneBtn">{{ done }}</button>
   </ui-modal-body>
 </template>
 
@@ -26,8 +26,12 @@
   }
 
   export const getters = {
-    copyLabel: ({ state }) => (state.copied ? 'Copied' : 'Copy all')
-  }
+    copyLabel: ({ state }) => (state.copied ? 'Copied' : 'Copy all'),
+      generatingNewRecoveryCodesInvalidatesAllPrevious: ({ i18n }) => i18n.t('settingsrecoverymodal.text.generatingNewRecoveryCodesInvalidatesAllPrevious'),
+    generateNewCodes: ({ i18n }) => i18n.t('settingsrecoverymodal.text.generateNewCodes'),
+    downloadTxt: ({ i18n }) => i18n.t('settingsrecoverymodal.text.downloadTxt'),
+    done: ({ i18n }) => i18n.t('settingsrecoverymodal.text.done'),
+}
 
   export async function client({ state, refs, lists, router, signal }) {
     const { downloadTextFile } = await import('../../../lib/auth/auth-client.js')

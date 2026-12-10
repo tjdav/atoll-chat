@@ -2,31 +2,31 @@
   <form ref="form">
     <ui-modal-body no-footer>
       <label class="c-field">
-        <span class="c-field__label">Name</span>
-        <input type="text" class="c-input" ref="nameInput" name="name" placeholder="The Lounge" required />
+        <span class="c-field__label">{{ name }}</span>
+        <input type="text" class="c-input" ref="nameInput" name="name" placeholder="{{ theLounge }}" required />
       </label>
       <div class="c-field">
-        <span class="c-field__label">Icon</span>
-        <div class="session-modal__icons" ref="iconPicker" role="radiogroup" aria-label="Choose session icon">
-          <button type="button" class="session-modal__icon-btn" data-icon="headphones-round" data-selected="true" aria-label="Headphones"><ui-icon name="headphones-round" size="sm" aria-hidden="true"></ui-icon></button>
-          <button type="button" class="session-modal__icon-btn" data-icon="sun" data-selected="false" aria-label="Sun"><ui-icon name="sun" size="sm" aria-hidden="true"></ui-icon></button>
-          <button type="button" class="session-modal__icon-btn" data-icon="gamepad" data-selected="false" aria-label="Gamepad"><ui-icon name="gamepad" size="sm" aria-hidden="true"></ui-icon></button>
-          <button type="button" class="session-modal__icon-btn" data-icon="palette" data-selected="false" aria-label="Palette"><ui-icon name="palette" size="sm" aria-hidden="true"></ui-icon></button>
-          <button type="button" class="session-modal__icon-btn" data-icon="cup-hot" data-selected="false" aria-label="Coffee"><ui-icon name="cup-hot" size="sm" aria-hidden="true"></ui-icon></button>
-          <button type="button" class="session-modal__icon-btn" data-icon="music-note" data-selected="false" aria-label="Music"><ui-icon name="music-note" size="sm" aria-hidden="true"></ui-icon></button>
+        <span class="c-field__label">{{ icon }}</span>
+        <div class="session-modal__icons" ref="iconPicker" role="radiogroup" aria-label="{{ chooseSessionIcon }}">
+          <button type="button" class="session-modal__icon-btn" data-icon="headphones-round" data-selected="true" aria-label="{{ headphones }}"><ui-icon name="headphones-round" size="sm" aria-hidden="true"></ui-icon></button>
+          <button type="button" class="session-modal__icon-btn" data-icon="sun" data-selected="false" aria-label="{{ sun }}"><ui-icon name="sun" size="sm" aria-hidden="true"></ui-icon></button>
+          <button type="button" class="session-modal__icon-btn" data-icon="gamepad" data-selected="false" aria-label="{{ gamepad }}"><ui-icon name="gamepad" size="sm" aria-hidden="true"></ui-icon></button>
+          <button type="button" class="session-modal__icon-btn" data-icon="palette" data-selected="false" aria-label="{{ palette }}"><ui-icon name="palette" size="sm" aria-hidden="true"></ui-icon></button>
+          <button type="button" class="session-modal__icon-btn" data-icon="cup-hot" data-selected="false" aria-label="{{ coffee }}"><ui-icon name="cup-hot" size="sm" aria-hidden="true"></ui-icon></button>
+          <button type="button" class="session-modal__icon-btn" data-icon="music-note" data-selected="false" aria-label="{{ music }}"><ui-icon name="music-note" size="sm" aria-hidden="true"></ui-icon></button>
         </div>
       </div>
       <label class="c-field">
-        <span class="c-field__label">Description (optional)</span>
-        <input type="text" class="c-input" ref="descInput" name="description" placeholder="What's this session for?" />
+        <span class="c-field__label">{{ descriptionOptional }}</span>
+        <input type="text" class="c-input" ref="descInput" name="description" placeholder="{{ whatSThisSessionFor }}" />
       </label>
       <div class="session-modal__actions">
-        <button type="submit" class="c-btn c-btn--primary">Create</button>
-        <button type="button" class="c-btn c-btn--secondary" ref="cancelBtn">Cancel</button>
+        <button type="submit" class="c-btn c-btn--primary">{{ create }}</button>
+        <button type="button" class="c-btn c-btn--secondary" ref="cancelBtn">{{ cancel }}</button>
       </div>
       <details class="session-disclosure">
-        <summary class="session-disclosure__summary">How this works</summary>
-        <p class="session-disclosure__body">Session signaling is encrypted so the server cannot read it. It is not confidential from other participants — anyone in this session can decrypt any signal. If you would not share something with everyone in this session, do not send it through session signaling.</p>
+        <summary class="session-disclosure__summary">{{ howThisWorks }}</summary>
+        <p class="session-disclosure__body">{{ sessionSignalingIsEncryptedSoTheServerCannotRead }}</p>
       </details>
     </ui-modal-body>
   </form>
@@ -86,5 +86,24 @@
       })
       router.dismiss()
     }, { signal })
+  }
+
+  export const getters = {
+    name: ({ i18n }) => i18n.t('hangoutscreatemodal.text.name'),
+    icon: ({ i18n }) => i18n.t('hangoutscreatemodal.text.icon'),
+    descriptionOptional: ({ i18n }) => i18n.t('hangoutscreatemodal.text.descriptionOptional'),
+    create: ({ i18n }) => i18n.t('hangoutscreatemodal.text.create'),
+    cancel: ({ i18n }) => i18n.t('hangoutscreatemodal.text.cancel'),
+    howThisWorks: ({ i18n }) => i18n.t('hangoutscreatemodal.text.howThisWorks'),
+    sessionSignalingIsEncryptedSoTheServerCannotRead: ({ i18n }) => i18n.t('hangoutscreatemodal.text.sessionSignalingIsEncryptedSoTheServerCannotRead'),
+    theLounge: ({ i18n }) => i18n.t('hangoutscreatemodal.placeholder.theLounge'),
+    whatSThisSessionFor: ({ i18n }) => i18n.t('hangoutscreatemodal.placeholder.whatSThisSessionFor'),
+    chooseSessionIcon: ({ i18n }) => i18n.t('hangoutscreatemodal.arialabel.chooseSessionIcon'),
+    headphones: ({ i18n }) => i18n.t('hangoutscreatemodal.arialabel.headphones'),
+    sun: ({ i18n }) => i18n.t('hangoutscreatemodal.arialabel.sun'),
+    gamepad: ({ i18n }) => i18n.t('hangoutscreatemodal.arialabel.gamepad'),
+    palette: ({ i18n }) => i18n.t('hangoutscreatemodal.arialabel.palette'),
+    coffee: ({ i18n }) => i18n.t('hangoutscreatemodal.arialabel.coffee'),
+    music: ({ i18n }) => i18n.t('hangoutscreatemodal.arialabel.music'),
   }
 </script>

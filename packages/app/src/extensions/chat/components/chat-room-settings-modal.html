@@ -4,32 +4,32 @@
 
     <div class="c-stack c-stack--xs">
       <button class="c-list-btn" type="button" ref="membersBtn" data-action="open-room-members">
-        <ui-list-item density="compact" interactive="true" label="Members"><span slot="trailing" class="c-meta">›</span></ui-list-item>
+        <ui-list-item density="compact" interactive="true" label="{{ members }}"><span slot="trailing" class="c-meta">›</span></ui-list-item>
       </button>
       <button class="c-list-btn" type="button" ref="inviteBtn" data-action="open-room-invite">
-        <ui-list-item density="compact" interactive="true" label="Invite links"><span slot="trailing" class="c-meta">›</span></ui-list-item>
+        <ui-list-item density="compact" interactive="true" label="{{ inviteLinks }}"><span slot="trailing" class="c-meta">›</span></ui-list-item>
       </button>
       <button class="c-list-btn" type="button" ref="nicknamesBtn" data-action="open-room-nicknames">
-        <ui-list-item density="compact" interactive="true" label="Nicknames"><span slot="trailing" class="c-meta">›</span></ui-list-item>
+        <ui-list-item density="compact" interactive="true" label="{{ nicknames }}"><span slot="trailing" class="c-meta">›</span></ui-list-item>
       </button>
     </div>
 
     <label class="c-field">
-      <span class="c-field__label">Disappearing messages</span>
+      <span class="c-field__label">{{ disappearingMessages }}</span>
       <select class="c-input" ref="timerSelect" name="disappearingTimer">
-        <option value="0">Off</option>
-        <option value="300">5 minutes</option>
-        <option value="3600">1 hour</option>
-        <option value="86400">24 hours</option>
-        <option value="604800">7 days</option>
+        <option value="0">{{ off }}</option>
+        <option value="300">{{ minutes5 }}</option>
+        <option value="3600">{{ hour1 }}</option>
+        <option value="86400">{{ hours24 }}</option>
+        <option value="604800">{{ days7 }}</option>
       </select>
     </label>
 
     <div class="room-settings__danger">
-      <button class="c-btn c-btn--secondary room-settings__danger-btn" type="button" ref="deleteBtn" data-action="open-room-delete">Leave or delete room</button>
+      <button class="c-btn c-btn--secondary room-settings__danger-btn" type="button" ref="deleteBtn" data-action="open-room-delete">{{ leaveOrDeleteRoom }}</button>
     </div>
 
-    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="doneBtn">Done</button>
+    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="doneBtn">{{ done }}</button>
   </ui-modal-body>
 </template>
 
@@ -46,8 +46,19 @@
   }
 
   export const getters = {
-    roomMetaText: ({ state }) => state.roomMeta
-  }
+    roomMetaText: ({ state }) => state.roomMeta,
+      disappearingMessages: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.disappearingMessages'),
+    off: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.off'),
+    minutes5: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.5Minutes'),
+    hour1: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.1Hour'),
+    hours24: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.24Hours'),
+    days7: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.7Days'),
+    leaveOrDeleteRoom: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.leaveOrDeleteRoom'),
+    done: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.done'),
+    members: ({ i18n }) => i18n.t('chatroomsettingsmodal.label.members'),
+    inviteLinks: ({ i18n }) => i18n.t('chatroomsettingsmodal.label.inviteLinks'),
+    nicknames: ({ i18n }) => i18n.t('chatroomsettingsmodal.label.nicknames'),
+}
 
   export async function client({ state, refs, router, chat, signal }) {
     const roomId = router.getRoute().id || ''

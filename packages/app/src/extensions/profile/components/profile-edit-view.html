@@ -2,12 +2,12 @@
   <form ref="formEl" data-testid="profile-edit-view">
     <ui-modal-body>
       <label class="c-field">
-        <span class="c-field__label">Display name</span>
-        <input class="c-input" ref="nameInput" type="text" placeholder="Your display name" required>
+        <span class="c-field__label">{{ displayName }}</span>
+        <input class="c-input" ref="nameInput" type="text" placeholder="{{ yourDisplayName }}" required>
       </label>
 
-      <button slot="footer" type="button" class="c-btn c-btn--secondary" ref="cancelBtn">Cancel</button>
-      <button slot="footer" type="submit" class="c-btn c-btn--primary">Save profile</button>
+      <button slot="footer" type="button" class="c-btn c-btn--secondary" ref="cancelBtn">{{ cancel }}</button>
+      <button slot="footer" type="submit" class="c-btn c-btn--primary">{{ saveProfile }}</button>
     </ui-modal-body>
   </form>
 </template>
@@ -51,5 +51,12 @@
       }
       router.dismiss()
     }, { signal })
+  }
+
+  export const getters = {
+    displayName: ({ i18n }) => i18n.t('profileeditview.text.displayName'),
+    cancel: ({ i18n }) => i18n.t('profileeditview.text.cancel'),
+    saveProfile: ({ i18n }) => i18n.t('profileeditview.text.saveProfile'),
+    yourDisplayName: ({ i18n }) => i18n.t('profileeditview.placeholder.yourDisplayName'),
   }
 </script>

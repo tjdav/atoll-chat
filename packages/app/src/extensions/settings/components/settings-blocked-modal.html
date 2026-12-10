@@ -1,18 +1,18 @@
 <template id="settings-blocked-modal">
   <ui-modal-body>
-    <p class="c-meta">Blocked users cannot send you direct messages or calls.</p>
+    <p class="c-meta">{{ blockedUsersCannotSendYouDirectMessagesOrCalls }}</p>
 
     <form class="blocked-form" ref="form">
-      <input class="c-input" ref="userInput" name="blockUser" placeholder="Enter user ID or handle">
-      <button class="c-btn c-btn--primary" type="submit">Block</button>
+      <input class="c-input" ref="userInput" name="blockUser" placeholder="{{ enterUserIDOrHandle }}">
+      <button class="c-btn c-btn--primary" type="submit">{{ block }}</button>
     </form>
 
     <div class="modal-list">
       <ul class="c-modal-list" ref="listEl" hidden="{{ hideList }}"></ul>
-      <p class="c-meta" hidden="{{ hideEmpty }}">No blocked users.</p>
+      <p class="c-meta" hidden="{{ hideEmpty }}">{{ noBlockedUsers }}</p>
     </div>
 
-    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="doneBtn">Done</button>
+    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="doneBtn">{{ done }}</button>
   </ui-modal-body>
 </template>
 
@@ -29,10 +29,15 @@
 
   export const getters = {
     hideList: ({ state }) => !state.hasBlocked,
-    hideEmpty: ({ state }) => state.hasBlocked
-  }
+    hideEmpty: ({ state }) => state.hasBlocked,
+      blockedUsersCannotSendYouDirectMessagesOrCalls: ({ i18n }) => i18n.t('settingsblockedmodal.text.blockedUsersCannotSendYouDirectMessagesOrCalls'),
+    block: ({ i18n }) => i18n.t('settingsblockedmodal.text.block'),
+    noBlockedUsers: ({ i18n }) => i18n.t('settingsblockedmodal.text.noBlockedUsers'),
+    done: ({ i18n }) => i18n.t('settingsblockedmodal.text.done'),
+    enterUserIDOrHandle: ({ i18n }) => i18n.t('settingsblockedmodal.placeholder.enterUserIDOrHandle'),
+}
 
-  export async function client({ state, refs, lists, blocked, router, signal }) {
+  export async function client({ state, refs, lists, blocked, router, i18n, signal }) {
     const listEl = refs('listEl')
     const userInput = refs('userInput')
 
@@ -50,7 +55,7 @@
       const unblockBtn = document.createElement('button')
       unblockBtn.type = 'button'
       unblockBtn.className = 'c-btn c-btn--secondary c-btn--sm'
-      unblockBtn.textContent = 'Unblock'
+      unblockBtn.textContent = i18n.t('settingsblockedmodal.text.unblock')
       li.append(span, unblockBtn)
       patchRow(li, item)
       return li

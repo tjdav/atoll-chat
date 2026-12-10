@@ -1,6 +1,6 @@
 <template id="admin-list">
   <ui-panel data-testid="admin-list" heading="{{ heading }}">
-    <nav class="admin-list__nav" ref="navEl" aria-label="Admin sections"></nav>
+    <nav class="admin-list__nav" ref="navEl" aria-label="{{ adminSections }}"></nav>
   </ui-panel>
 </template>
 
@@ -15,8 +15,9 @@
   }
 
   export const getters = {
-    heading: ({ state }) => state.titleText
-  }
+    heading: ({ state }) => state.titleText,
+      adminSections: ({ i18n }) => i18n.t('adminlist.arialabel.adminSections'),
+}
 
   export function client({ refs, lists, router, signal }) {
     const SECTIONS = [

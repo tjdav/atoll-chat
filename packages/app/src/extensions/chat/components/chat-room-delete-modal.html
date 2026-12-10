@@ -1,10 +1,10 @@
 <template id="chat-room-delete-modal">
   <ui-modal-body>
-    <p class="c-callout c-callout--danger">Leaving or deleting removes this room from your conversation list.</p>
+    <p class="c-callout c-callout--danger">{{ leavingOrDeletingRemovesThisRoomFromYourConversa }}</p>
 
-    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="cancelBtn">Cancel</button>
-    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="leaveBtn">Leave room</button>
-    <button slot="footer" class="c-btn c-btn--danger" type="button" ref="deleteBtn">Delete room</button>
+    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="cancelBtn">{{ cancel }}</button>
+    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="leaveBtn">{{ leaveRoom }}</button>
+    <button slot="footer" class="c-btn c-btn--danger" type="button" ref="deleteBtn">{{ deleteRoom }}</button>
   </ui-modal-body>
 </template>
 
@@ -55,5 +55,12 @@
       router.dismiss()
       router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat' })
     }, { signal })
+  }
+
+  export const getters = {
+    leavingOrDeletingRemovesThisRoomFromYourConversa: ({ i18n }) => i18n.t('chatroomdeletemodal.text.leavingOrDeletingRemovesThisRoomFromYourConversa'),
+    cancel: ({ i18n }) => i18n.t('chatroomdeletemodal.text.cancel'),
+    leaveRoom: ({ i18n }) => i18n.t('chatroomdeletemodal.text.leaveRoom'),
+    deleteRoom: ({ i18n }) => i18n.t('chatroomdeletemodal.text.deleteRoom'),
   }
 </script>

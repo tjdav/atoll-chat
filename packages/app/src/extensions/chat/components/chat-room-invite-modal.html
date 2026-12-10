@@ -1,16 +1,16 @@
 <template id="chat-room-invite-modal">
   <ui-modal-body>
-    <p class="c-meta">Create a shareable invite code or deep link for this room.</p>
+    <p class="c-meta">{{ createAShareableInviteCodeOrDeepLinkForThisRoom }}</p>
 
     <div class="c-actions">
-      <button class="c-btn c-btn--primary" type="button" ref="createBtn">Create invite link</button>
+      <button class="c-btn c-btn--primary" type="button" ref="createBtn">{{ createInviteLink }}</button>
     </div>
 
     <p class="c-meta">{{ statusText }}</p>
     <ul class="c-modal-list modal-list" ref="listEl"></ul>
 
-    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="backBtn">Back</button>
-    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="doneBtn">Done</button>
+    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="backBtn">{{ back }}</button>
+    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="doneBtn">{{ done }}</button>
   </ui-modal-body>
 </template>
 
@@ -25,8 +25,12 @@
   }
 
   export const getters = {
-    statusText: ({ state }) => state.statusMsg
-  }
+    statusText: ({ state }) => state.statusMsg,
+      createAShareableInviteCodeOrDeepLinkForThisRoom: ({ i18n }) => i18n.t('chatroominvitemodal.text.createAShareableInviteCodeOrDeepLinkForThisRoom'),
+    createInviteLink: ({ i18n }) => i18n.t('chatroominvitemodal.text.createInviteLink'),
+    back: ({ i18n }) => i18n.t('chatroominvitemodal.text.back'),
+    done: ({ i18n }) => i18n.t('chatroominvitemodal.text.done'),
+}
 
   export async function client({ state, refs, lists, router, auth, signal }) {
     const roomId = router.getRoute().id || ''

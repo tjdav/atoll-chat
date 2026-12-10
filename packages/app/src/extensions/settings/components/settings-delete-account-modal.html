@@ -1,14 +1,14 @@
 <template id="settings-delete-account-modal">
   <ui-modal-body>
-    <p class="c-callout c-callout--danger">This permanently deletes your account and wipes all local encrypted data. This action cannot be undone.</p>
+    <p class="c-callout c-callout--danger">{{ thisPermanentlyDeletesYourAccountAndWipesAllLoca }}</p>
 
     <label class="c-field">
-      <span class="c-field__label">Type DELETE to confirm</span>
+      <span class="c-field__label">{{ typeDELETEToConfirm }}</span>
       <input class="c-input" ref="confirmInput" name="confirmDelete" placeholder="DELETE" autocomplete="off">
     </label>
 
-    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="cancelBtn">Cancel</button>
-    <button slot="footer" class="c-btn c-btn--danger" type="button" ref="deleteBtn" disabled>Delete permanently</button>
+    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="cancelBtn">{{ cancel }}</button>
+    <button slot="footer" class="c-btn c-btn--danger" type="button" ref="deleteBtn" disabled>{{ deletePermanently }}</button>
   </ui-modal-body>
 </template>
 
@@ -47,5 +47,12 @@
       auth.logout()
       location.assign('/account/?state=deleted')
     }, { signal })
+  }
+
+  export const getters = {
+    thisPermanentlyDeletesYourAccountAndWipesAllLoca: ({ i18n }) => i18n.t('settingsdeleteaccountmodal.text.thisPermanentlyDeletesYourAccountAndWipesAllLoca'),
+    typeDELETEToConfirm: ({ i18n }) => i18n.t('settingsdeleteaccountmodal.text.typeDELETEToConfirm'),
+    cancel: ({ i18n }) => i18n.t('settingsdeleteaccountmodal.text.cancel'),
+    deletePermanently: ({ i18n }) => i18n.t('settingsdeleteaccountmodal.text.deletePermanently'),
   }
 </script>

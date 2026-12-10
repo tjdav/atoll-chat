@@ -1,10 +1,10 @@
 <template id="chat-room-list">
-  <ui-panel class="chat-rooms" data-testid="chat-room-list" heading="Chats" variant="{{ variantAttr }}">
-    <button type="button" class="c-btn--icon" slot="header-actions" ref="newRoomBtn" data-action="create-room" aria-label="Create room"><ui-icon name="add-circle" size="sm" aria-hidden="true"></ui-icon></button>
-    <ui-search-bar slot="toolbar" ref="searchBar" placeholder="Search rooms…" label="Search rooms"></ui-search-bar>
+  <ui-panel class="chat-rooms" data-testid="chat-room-list" heading="{{ chats }}" variant="{{ variantAttr }}">
+    <button type="button" class="c-btn--icon" slot="header-actions" ref="newRoomBtn" data-action="create-room" aria-label="{{ createRoom2 }}"><ui-icon name="add-circle" size="sm" aria-hidden="true"></ui-icon></button>
+    <ui-search-bar slot="toolbar" ref="searchBar" placeholder="{{ searchRooms }}" label="{{ searchRooms2 }}"></ui-search-bar>
     <ul class="chat-rooms__list" ref="roomList"></ul>
-    <util-empty-state slot="empty" icon="chat-round-line" heading="No chats yet" body="Create a room or join with an invite link.">
-      <button type="button" class="c-btn c-btn--primary" slot="action" ref="emptyCreateBtn">Create room</button>
+    <util-empty-state slot="empty" icon="chat-round-line" heading="{{ noChatsYet }}" body="{{ createARoomOrJoinWithAnInviteLink }}">
+      <button type="button" class="c-btn c-btn--primary" slot="action" ref="emptyCreateBtn">{{ createRoom }}</button>
     </util-empty-state>
   </ui-panel>
 </template>
@@ -20,8 +20,15 @@
   }
 
   export const getters = {
-    variantAttr: ({ state }) => (state.isEmpty ? 'empty' : 'populated')
-  }
+    variantAttr: ({ state }) => (state.isEmpty ? 'empty' : 'populated'),
+      createRoom: ({ i18n }) => i18n.t('chatroomlist.text.createRoom'),
+    searchRooms: ({ i18n }) => i18n.t('chatroomlist.placeholder.searchRooms'),
+    createRoom2: ({ i18n }) => i18n.t('chatroomlist.arialabel.createRoom2'),
+    chats: ({ i18n }) => i18n.t('chatroomlist.heading.chats'),
+    noChatsYet: ({ i18n }) => i18n.t('chatroomlist.heading.noChatsYet'),
+    createARoomOrJoinWithAnInviteLink: ({ i18n }) => i18n.t('chatroomlist.body.createARoomOrJoinWithAnInviteLink'),
+    searchRooms2: ({ i18n }) => i18n.t('chatroomlist.label.searchRooms2'),
+}
 
   export function client({ state, refs, lists, chat, router, extensions, signal }) {
     const searchBar = refs('searchBar')
