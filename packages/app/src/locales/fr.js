@@ -159,5 +159,14 @@ export default Object.freeze({
   'auth.displayName': 'Nom affiché',
   'auth.alreadyHaveAccount': 'Vous avez déjà un compte ? Se connecter',
   'auth.createAccountAction': 'Créer le compte',
-  'auth.creatingAccount': 'Création du compte…'
+  'auth.creatingAccount': 'Création du compte…',
+  'auth.recoverTitle': 'Récupérer votre compte',
+  'auth.recoverSubtitle': 'Saisissez votre nom d’utilisateur et un code de récupération.',
+  'auth.recoveryCode': 'Code de récupération',
+  'auth.newPassword': 'Nouveau mot de passe',
+  'auth.confirmNewPassword': 'Confirmer le nouveau mot de passe',
+  'auth.recoverWarning': 'La récupération de votre compte vous déconnectera de tous les autres appareils.',
+  'auth.rememberedPassword': 'Mot de passe retrouvé ? Se connecter',
+  'auth.recovering': 'Récupération…',
+  'auth.recoverAccount': 'Récupérer le compte'
 })
