@@ -151,6 +151,7 @@ test('C2SP encrypted attachment upload and 206 ranged download work end to end',
   await expect(roomNameInput).toBeVisible()
   await roomNameInput.fill('Attachments Room')
   await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0)
   await expect(page.locator('chat-thread-view h2')).toHaveText('Attachments Room')
 
   // Upload an encrypted file through the real chat composer file picker

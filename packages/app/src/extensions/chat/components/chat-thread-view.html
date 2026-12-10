@@ -4,8 +4,8 @@
       <h2 class="chat-thread__title" aria-level="1">{{ roomTitle }}</h2>
       <div class="chat-thread__actions">
         <slot-host name="chat.headerActions"></slot-host>
-        <button type="button" class="chat-thread__btn" ref="clearLocalBtn" hidden="{{ hideClearLocal }}" data-action="clear-local">Clear local</button>
-        <button type="button" class="chat-thread__btn" ref="settingsBtn" data-action="room-settings" aria-label="Room settings"><ui-icon name="settings" size="sm" aria-hidden="true"></ui-icon></button>
+        <button type="button" class="chat-thread__btn" ref="clearLocalBtn" hidden="{{ hideClearLocal }}" data-action="clear-local">{{ clearLocalLabel }}</button>
+        <button type="button" class="chat-thread__btn" ref="settingsBtn" data-action="room-settings" aria-label="{{ roomSettingsLabel }}"><ui-icon name="settings" size="sm" aria-hidden="true"></ui-icon></button>
       </div>
     </header>
     <slot-host name="chat.roomBanner"></slot-host>
@@ -72,10 +72,12 @@
 
   export const getters = {
     roomTitle: ({ state }) => state.titleText,
-    hideClearLocal: ({ state }) => !state.hasLocal
+    hideClearLocal: ({ state }) => !state.hasLocal,
+    clearLocalLabel: ({ i18n }) => i18n.t('chat.clearLocal'),
+    roomSettingsLabel: ({ i18n }) => i18n.t('chat.roomSettings')
   }
 
-  export async function client({ state, refs, chat, router, storeActions, blocked, signal }) {
+  export async function client({ state, refs, chat, router, storeActions, blocked, i18n, signal }) {
     const messagesEl = refs('messagesEl')
     const clearLocalBtn = refs('clearLocalBtn')
     const settingsBtn = refs('settingsBtn')
@@ -131,14 +133,14 @@
       if (timeline.length === 0) {
         const empty = document.createElement('div')
         empty.className = 'chat-thread__empty'
-        empty.textContent = 'This is the beginning of the room.'
+        empty.textContent = i18n.t('chat.roomStart')
         messagesEl.appendChild(empty)
         return
       }
 
       const datePill = document.createElement('div')
       datePill.className = 'chat-thread__date'
-      datePill.textContent = 'Today'
+      datePill.textContent = i18n.t('chat.today')
       messagesEl.appendChild(datePill)
 
       for (const item of timeline) {
@@ -160,7 +162,7 @@
             const quote = document.createElement('div')
             quote.className = 'chat-msg__reply'
             quote.dataset.replyQuote = msg.replyTo.id
-            quote.textContent = `Replying to ${msg.replyTo.sender}: ${msg.replyTo.plaintext}`
+            quote.textContent = i18n.t('chat.replyingTo', { sender: msg.replyTo.sender, text: msg.replyTo.plaintext })
             bubble.appendChild(quote)
           }
 
@@ -238,21 +240,21 @@
                 loadBtn.type = 'button'
                 loadBtn.className = 'chat-msg__attachment-load'
                 loadBtn.dataset.action = 'load-preview'
-                loadBtn.setAttribute('aria-label', `Load preview of ${sanitizeFilename(meta.name)}`)
-                loadBtn.textContent = kind === 'image' ? 'Load image' : kind === 'video' ? 'Load video' : 'Load audio'
+                loadBtn.setAttribute('aria-label', i18n.t('chat.loadPreview', { name: sanitizeFilename(meta.name) }))
+                loadBtn.textContent = i18n.t(kind === 'image' ? 'chat.loadImage' : kind === 'video' ? 'chat.loadVideo' : 'chat.loadAudio')
                 loadBtn.addEventListener('click', async () => {
                   loadBtn.disabled = true
-                  loadBtn.textContent = 'Loading…'
+                  loadBtn.textContent = i18n.t('chat.loading')
                   try {
                     const url = await chat.loadAttachmentPreview(meta)
                     if (url) {
                       showPreview(url)
                       loadBtn.remove()
                     } else {
-                      loadBtn.textContent = 'Unavailable'
+                      loadBtn.textContent = i18n.t('chat.unavailable')
                     }
                   } catch {
-                    loadBtn.textContent = 'Unable to decrypt'
+                    loadBtn.textContent = i18n.t('chat.unableToDecrypt')
                   }
                 }, { signal: renderAbort.signal })
                 att.prepend(loadBtn)
@@ -296,11 +298,11 @@
             dlBtn.type = 'button'
             dlBtn.className = 'chat-msg__attachment-dl'
             dlBtn.dataset.action = 'download-attachment'
-            dlBtn.setAttribute('aria-label', `Download ${meta.name}`)
-            dlBtn.textContent = 'Download'
+            dlBtn.setAttribute('aria-label', i18n.t('chat.downloadNamed', { name: meta.name }))
+            dlBtn.textContent = i18n.t('chat.download')
             dlBtn.addEventListener('click', async () => {
               dlBtn.disabled = true
-              dlBtn.textContent = 'Downloading…'
+              dlBtn.textContent = i18n.t('chat.downloading')
               try {
                 const { bytes } = await chat.downloadAttachment(meta, {
                   forceRemote: Boolean(meta.serverAttachmentId)
@@ -313,9 +315,9 @@
                   a.download = meta.name || meta.id
                   a.click()
                   setTimeout(() => URL.revokeObjectURL(url), 1000)
-                  dlBtn.textContent = 'Downloaded'
+                  dlBtn.textContent = i18n.t('chat.downloaded')
                 } else {
-                  dlBtn.textContent = 'Unavailable'
+                  dlBtn.textContent = i18n.t('chat.unavailable')
                 }
               } finally {
                 dlBtn.disabled = false
@@ -340,7 +342,7 @@
           editedTag.className = 'chat-msg__edited'
           if (msg.edited) {
             editedTag.dataset.messageEdited = 'true'
-            editedTag.textContent = '(edited)'
+            editedTag.textContent = i18n.t('chat.edited')
           }
           footer.appendChild(editedTag)
 
@@ -351,7 +353,7 @@
           reactBtn.type = 'button'
           reactBtn.className = 'chat-msg__act-btn'
           reactBtn.dataset.action = 'react-msg'
-          reactBtn.setAttribute('aria-label', 'React thumbs up')
+          reactBtn.setAttribute('aria-label', i18n.t('chat.reactThumbsUp'))
           reactBtn.textContent = '👍'
           reactBtn.addEventListener('click', () => {
             chat.toggleReaction(roomId, msg.id, '👍')
@@ -361,8 +363,8 @@
           replyBtn.type = 'button'
           replyBtn.className = 'chat-msg__act-btn'
           replyBtn.dataset.action = 'reply-msg'
-          replyBtn.setAttribute('aria-label', 'Reply to message')
-          replyBtn.textContent = 'Reply'
+          replyBtn.setAttribute('aria-label', i18n.t('chat.replyToMessage'))
+          replyBtn.textContent = i18n.t('chat.reply')
           replyBtn.addEventListener('click', () => {
             storeActions.set('composerEdit', null)
             storeActions.set('composerReply', { id: msg.id, sender: msg.sender ?? 'You', plaintext: msg.plaintext ?? '' })
@@ -375,8 +377,8 @@
             editBtn.type = 'button'
             editBtn.className = 'chat-msg__act-btn'
             editBtn.dataset.action = 'edit-msg'
-            editBtn.setAttribute('aria-label', 'Edit message')
-            editBtn.textContent = 'Edit'
+            editBtn.setAttribute('aria-label', i18n.t('chat.editMessage'))
+            editBtn.textContent = i18n.t('chat.edit')
             editBtn.addEventListener('click', () => {
               storeActions.set('composerReply', null)
               storeActions.set('composerEdit', { id: msg.id, plaintext: msg.plaintext ?? '' })
@@ -414,7 +416,7 @@
           const contentWrap = document.createElement('div')
           const source = document.createElement('div')
           source.className = 'chat-local-msg__source'
-          source.textContent = `${loc.sourceExtId || 'System'} (local)`
+          source.textContent = i18n.t('chat.localSource', { source: loc.sourceExtId || i18n.t('chat.system') })
 
           const body = document.createElement('div')
           body.className = 'chat-msg__body'
@@ -426,7 +428,7 @@
           dismissBtn.type = 'button'
           dismissBtn.className = 'chat-local-msg__dismiss'
           dismissBtn.dataset.dismissLocal = loc.id
-          dismissBtn.setAttribute('aria-label', 'Dismiss local message')
+          dismissBtn.setAttribute('aria-label', i18n.t('chat.dismissLocal'))
           const dismissIcon = document.createElement('ui-icon')
           dismissIcon.setAttribute('name', 'close-circle')
           dismissIcon.setAttribute('size', 'sm')
