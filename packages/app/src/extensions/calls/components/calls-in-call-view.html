@@ -3,11 +3,11 @@
     <util-empty-state
       data-call-state="idle"
       icon="phone"
-      heading="No active call"
-      body="Start a voice or video call from a chat room or the Calls panel."
+      heading="{{ noActiveHeading }}"
+      body="{{ noActiveBody }}"
       hidden="{{ hideIdle }}"
     >
-      <button slot="action" type="button" class="c-btn c-btn--primary" ref="startCallBtn">Start a call</button>
+      <button slot="action" type="button" class="c-btn c-btn--primary" ref="startCallBtn">{{ startCallLabel }}</button>
     </util-empty-state>
     <div class="calls-stage__active" ref="bodyEl" hidden="{{ hideActive }}"></div>
   </section>
@@ -63,11 +63,14 @@
   }
 
   export const getters = {
+    noActiveHeading: ({ i18n }) => i18n.t('calls.noActiveHeading'),
+    noActiveBody: ({ i18n }) => i18n.t('calls.noActiveBody'),
+    startCallLabel: ({ i18n }) => i18n.t('calls.startCall'),
     hideIdle: ({ state }) => state.isActive,
     hideActive: ({ state }) => !state.isActive
   }
 
-  export function client({ state, refs, call, extensions, router, signal }) {
+  export function client({ state, refs, call, extensions, router, i18n, signal }) {
     const bodyEl = refs('bodyEl')
     const startCallBtn = refs('startCallBtn')
     const ctx = extensions.createCtxFor('core.calls', { surface: 'detail', signal })
@@ -99,9 +102,9 @@
     }
 
     const formatMediaBadge = (mediaState) => {
-      if (mediaState === 'live') return 'Live DTLS-SRTP media'
-      if (mediaState === 'denied') return 'Permission denied — listen-only'
-      return 'No mic/camera — listen-only'
+      if (mediaState === 'live') return i18n.t('calls.mediaLive')
+      if (mediaState === 'denied') return i18n.t('calls.mediaDenied')
+      return i18n.t('calls.mediaNoDevice')
     }
 
     const render = () => {
@@ -152,7 +155,7 @@
       const topLeft = document.createElement('div')
       topLeft.className = 'incall__top-left'
       const modeSpan = document.createElement('span')
-      modeSpan.textContent = `${isVideoMode ? 'Video call' : 'Voice call'} · ${active.roomName || active.roomId}`
+      modeSpan.textContent = i18n.t('calls.callWithRoom', { type: i18n.t(isVideoMode ? 'calls.videoCall' : 'calls.voiceCall'), room: active.roomName || active.roomId })
       const badge = document.createElement('span')
       badge.className = 'incall__badge'
       badge.dataset.mediaState = active.mediaState ?? 'no-device'
@@ -186,7 +189,7 @@
       } else {
         const bigLabel = document.createElement('span')
         bigLabel.className = 'incall__big-label'
-        bigLabel.textContent = isVideoMode ? 'Waiting for remote video…' : ''
+        bigLabel.textContent = isVideoMode ? i18n.t('calls.waitingVideo') : ''
         const avatar = document.createElement('span')
         avatar.className = 'incall__avatar'
         avatar.textContent = initialsOf(active.callerName || active.roomName || active.roomId)
@@ -229,7 +232,7 @@
         selfVideo.srcObject = localStream
         self.appendChild(selfVideo)
       } else {
-        self.textContent = active.videoEnabled ? 'You' : 'Cam off'
+        self.textContent = active.videoEnabled ? i18n.t('calls.you') : i18n.t('calls.cameraOff')
       }
       stage.appendChild(self)
       incall.appendChild(stage)
@@ -252,7 +255,7 @@
       muteBtn.className = 'incall__ctrl'
       muteBtn.dataset.action = 'toggle-mute'
       muteBtn.dataset.muted = String(active.muted)
-      muteBtn.setAttribute('aria-label', active.muted ? 'Unmute microphone' : 'Mute microphone')
+      muteBtn.setAttribute('aria-label', i18n.t(active.muted ? 'calls.unmuteMic' : 'calls.muteMic'))
       muteBtn.appendChild(createCtrlIcon(active.muted ? 'muted' : 'microphone', active.muted ? 'var(--color-danger)' : 'currentColor'))
       muteBtn.addEventListener('click', () => call.toggleMute(), { signal: renderAbort.signal })
 
@@ -261,7 +264,7 @@
       speakerBtn.className = 'incall__ctrl'
       speakerBtn.dataset.action = 'toggle-speaker'
       speakerBtn.dataset.active = String(active.speakerOn !== false)
-      speakerBtn.setAttribute('aria-label', 'Toggle speaker')
+      speakerBtn.setAttribute('aria-label', i18n.t('calls.toggleSpeaker'))
       speakerBtn.appendChild(createCtrlIcon(active.speakerOn === false ? 'volume-cross' : 'volume-loud', active.speakerOn === false ? 'var(--color-danger)' : 'currentColor'))
       speakerBtn.addEventListener('click', () => call.toggleSpeaker(), { signal: renderAbort.signal })
 
@@ -270,7 +273,7 @@
       videoBtn.className = 'incall__ctrl'
       videoBtn.dataset.action = 'toggle-video'
       videoBtn.dataset.active = String(active.videoEnabled)
-      videoBtn.setAttribute('aria-label', active.videoEnabled ? 'Turn camera off' : 'Turn camera on')
+      videoBtn.setAttribute('aria-label', i18n.t(active.videoEnabled ? 'calls.cameraOffAction' : 'calls.cameraOnAction'))
       videoBtn.appendChild(createCtrlIcon(active.videoEnabled ? 'chat-round-video' : 'videocamera-off', active.videoEnabled ? 'currentColor' : 'var(--color-danger)'))
       videoBtn.addEventListener('click', () => call.toggleVideo(), { signal: renderAbort.signal })
 
@@ -278,7 +281,7 @@
       minBtn.type = 'button'
       minBtn.className = 'incall__ctrl'
       minBtn.dataset.action = 'minimize-call'
-      minBtn.setAttribute('aria-label', 'Minimize call')
+      minBtn.setAttribute('aria-label', i18n.t('calls.minimize'))
       minBtn.appendChild(createCtrlIcon('minimize'))
       minBtn.addEventListener('click', () => {
         call.setMinimized(true)
@@ -289,7 +292,7 @@
       endBtn.type = 'button'
       endBtn.className = 'incall__ctrl incall__end'
       endBtn.dataset.action = 'end-call'
-      endBtn.setAttribute('aria-label', 'End call')
+      endBtn.setAttribute('aria-label', i18n.t('calls.endCall'))
       endBtn.appendChild(createCtrlIcon('close-circle'))
       endBtn.addEventListener('click', async () => {
         const endedRoom = active.roomId
