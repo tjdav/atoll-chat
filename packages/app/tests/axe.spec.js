@@ -64,5 +64,6 @@ test('curation and calls surfaces have no axe violations', async ({ page }) => {
 
   await page.goto('/app/?rail=core.calls&list=calls&detail=call')
   await expect(page.locator('calls-history-view')).toBeVisible()
+  await expect(page.locator('calls-history-view')).not.toContainText('{{')
   await audit(page, 'calls')
 })

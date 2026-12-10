@@ -1,21 +1,21 @@
 <template id="calls-history-view">
-  <ui-panel heading="Calls" variant="{{ variantAttr }}">
-    <button type="button" class="c-btn c-btn--primary c-btn--sm" slot="header-actions" ref="newCallBtn" data-action="start-call">+ New call</button>
-    <div class="history-page__body" ref="bodyEl" aria-label="Call history">
+  <ui-panel heading="{{ panelHeading }}" variant="{{ variantAttr }}">
+    <button type="button" class="c-btn c-btn--primary c-btn--sm" slot="header-actions" ref="newCallBtn" data-action="start-call">{{ newCallLabel }}</button>
+    <div class="history-page__body" ref="bodyEl" aria-label="{{ historyLabel }}">
       <div class="history-group" hidden="{{ hideToday }}">
-        <h2 class="{{ todayTitleClass }}">Today</h2>
+        <h2 class="{{ todayTitleClass }}">{{ todayLabel }}</h2>
         <div class="history-group__items" ref="todayList"></div>
       </div>
       <div class="history-group" hidden="{{ hideYesterday }}">
-        <h2 class="{{ yesterdayTitleClass }}">Yesterday</h2>
+        <h2 class="{{ yesterdayTitleClass }}">{{ yesterdayLabel }}</h2>
         <div class="history-group__items" ref="yesterdayList"></div>
       </div>
       <div class="history-group" hidden="{{ hideEarlier }}">
-        <h2 class="{{ earlierTitleClass }}">Earlier</h2>
+        <h2 class="{{ earlierTitleClass }}">{{ earlierLabel }}</h2>
         <div class="history-group__items" ref="earlierList"></div>
       </div>
     </div>
-    <util-empty-state slot="empty" icon="phone" heading="No calls yet" body="Calls you make or receive will appear here."></util-empty-state>
+    <util-empty-state slot="empty" icon="phone" heading="{{ emptyHeading }}" body="{{ emptyBody }}"></util-empty-state>
   </ui-panel>
 </template>
 
@@ -40,6 +40,14 @@
   }
 
   export const getters = {
+    panelHeading: ({ i18n }) => i18n.t('calls.title'),
+    newCallLabel: ({ i18n }) => i18n.t('calls.newCall'),
+    historyLabel: ({ i18n }) => i18n.t('calls.historyLabel'),
+    todayLabel: ({ i18n }) => i18n.t('calls.today'),
+    yesterdayLabel: ({ i18n }) => i18n.t('calls.yesterday'),
+    earlierLabel: ({ i18n }) => i18n.t('calls.earlier'),
+    emptyHeading: ({ i18n }) => i18n.t('calls.emptyHeading'),
+    emptyBody: ({ i18n }) => i18n.t('calls.emptyBody'),
     variantAttr: ({ state }) => (state.hasToday || state.hasYesterday || state.hasEarlier ? 'populated' : 'empty'),
     hideToday: ({ state }) => !state.hasToday,
     hideYesterday: ({ state }) => !state.hasYesterday,
@@ -49,7 +57,7 @@
     earlierTitleClass: ({ state }) => (state.hasEarlier ? 'history-group-title' : '')
   }
 
-  export function client({ state, refs, lists, call, router, signal }) {
+  export function client({ state, refs, lists, call, router, i18n, signal }) {
     const bodyEl = refs('bodyEl')
     const newCallBtn = refs('newCallBtn')
     const todayList = refs('todayList')
@@ -71,7 +79,9 @@
       const total = Math.max(0, Number(sec) || 0)
       const m = Math.floor(total / 60)
       const s = total % 60
-      return m > 0 ? `${m}m ${s}s` : `${s}s`
+      return m > 0
+        ? i18n.t('calls.durationMinutes', { minutes: m, seconds: s })
+        : i18n.t('calls.durationSeconds', { seconds: s })
     }
 
     const formatTime = (ts) => {
@@ -83,9 +93,9 @@
       const now = new Date()
       const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
       const startYesterday = startToday - 86_400_000
-      if (!ts || ts >= startToday) return 'Today'
-      if (ts >= startYesterday) return 'Yesterday'
-      return 'Earlier'
+      if (!ts || ts >= startToday) return 'today'
+      if (ts >= startYesterday) return 'yesterday'
+      return 'earlier'
     }
 
     const patchRow = (row, item) => {
@@ -99,7 +109,7 @@
       const timeEl = row.querySelector('.history-time')
       const redialBtn = row.querySelector('.history-redial')
       timeEl.textContent = item.timeLabel
-      redialBtn.setAttribute('aria-label', `Call ${item.displayName}`)
+      redialBtn.setAttribute('aria-label', i18n.t('calls.redial', { name: item.displayName }))
       const redialIcon = document.createElement('ui-icon')
       redialIcon.setAttribute('name', item.mode === 'video' ? 'chat-round-video' : 'phone')
       redialIcon.setAttribute('size', 'sm')
@@ -185,17 +195,17 @@
     const sync = () => {
       const history = call.history()
       const activeId = router.getRoute().id
-      const buckets = { Today: [], Yesterday: [], Earlier: [] }
+      const buckets = { today: [], yesterday: [], earlier: [] }
 
       for (const item of history) {
         const isMissed = item.status === 'missed'
         const displayName = item.roomName || item.roomId || 'General'
         const arrow = item.direction === 'incoming' ? '↓' : '↑'
-        const modeLabel = item.mode === 'video' ? 'Video' : 'Voice'
-        let meta = `${arrow} ${modeLabel} · ${formatDuration(item.durationSec)}`
-        if (item.status === 'active') meta = `${arrow} ${modeLabel} · Active`
-        else if (isMissed) meta = `↓ Missed · ${modeLabel}`
-        else if (item.status === 'declined') meta = `↓ Declined · ${modeLabel}`
+        const modeLabel = item.mode === 'video' ? i18n.t('calls.video') : i18n.t('calls.voice')
+        let meta = i18n.t('calls.metaDuration', { arrow, mode: modeLabel, duration: formatDuration(item.durationSec) })
+        if (item.status === 'active') meta = i18n.t('calls.metaActive', { arrow, mode: modeLabel })
+        else if (isMissed) meta = i18n.t('calls.metaMissed', { mode: modeLabel })
+        else if (item.status === 'declined') meta = i18n.t('calls.metaDeclined', { mode: modeLabel })
 
         buckets[bucketFor(item.startedAt)].push({
           id: item.callId,
@@ -210,13 +220,13 @@
         })
       }
 
-      state.hasToday = buckets.Today.length > 0
-      state.hasYesterday = buckets.Yesterday.length > 0
-      state.hasEarlier = buckets.Earlier.length > 0
+      state.hasToday = buckets.today.length > 0
+      state.hasYesterday = buckets.yesterday.length > 0
+      state.hasEarlier = buckets.earlier.length > 0
 
-      diffStore(todayStore, buckets.Today)
-      diffStore(yesterdayStore, buckets.Yesterday)
-      diffStore(earlierStore, buckets.Earlier)
+      diffStore(todayStore, buckets.today)
+      diffStore(yesterdayStore, buckets.yesterday)
+      diffStore(earlierStore, buckets.earlier)
     }
 
     call.onChange(sync, signal)
