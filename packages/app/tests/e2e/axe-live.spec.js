@@ -1,0 +1,24 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test } from '@playwright/test'
+
+import { ensureOwnerSession } from './helpers.js'
+
+const audit = async (page, name) => {
+  const results = await new AxeBuilder({ page }).analyze()
+  const violations = results.violations.map(
+    (violation) => `${violation.id} (${violation.impact}): ${violation.nodes.length} node(s) - ${violation.nodes.map((node) => node.target.join(' ')).join(' | ')}`
+  )
+  expect(violations, `${name}:\n${violations.join('\n')}`).toEqual([])
+}
+
+test('admin surface has no axe violations', async ({ page }) => {
+  await ensureOwnerSession(page)
+
+  await page.locator('[data-rail-id="core.admin"]').click()
+  await expect(page.locator('admin-list')).toBeVisible()
+  await audit(page, 'admin list')
+
+  await page.locator('admin-list [data-section="invites"]').click()
+  await expect(page.locator('admin-detail')).toBeVisible()
+  await audit(page, 'admin detail')
+})
