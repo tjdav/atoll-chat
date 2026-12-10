@@ -341,3 +341,45 @@ test('TURN credentials, call join, signal, and end work end to end', async ({ pa
 
   guard.assertClean()
 })
+
+test('an oversized upload opens the P2P member picker', async ({ page }) => {
+  await ensureOwnerSession(page)
+  await page.locator('[data-action="create-room"]').first().click()
+  await page.locator('chat-room-create input[type="text"]').fill('P2P Picker Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0)
+
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/attachments$/, (route) => route.fulfill({
+    status: 413,
+    contentType: 'application/json',
+    body: JSON.stringify({ error: 'file_too_large' })
+  }))
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/members$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify([
+      { user_id: 'member-one', display_name: 'Member One' },
+      { user_id: 'member-two', display_name: 'Member Two' }
+    ])
+  }))
+
+  await page.locator('chat-composer-bar input[type="file"]').setInputFiles({
+    name: 'huge.bin',
+    mimeType: 'application/octet-stream',
+    buffer: Buffer.alloc(1024)
+  })
+
+  const picker = page.locator('[data-testid="p2p-picker"]')
+  await expect(picker).toBeVisible()
+  await expect(picker).toContainText('huge.bin')
+  await expect(picker).toContainText('Member One')
+  await expect(picker).toContainText('Member Two')
+
+  const send = picker.locator('[data-action="p2p-picker-send"]')
+  await expect(send).toBeDisabled()
+  await picker.locator('input[type="checkbox"]').first().check()
+  await expect(send).toBeEnabled()
+
+  await picker.locator('[data-action="p2p-picker-cancel"]').click()
+  await expect(picker).toBeHidden()
+})

@@ -14,8 +14,8 @@
       <p class="composer-picker__status">{{ pickerStatus }}</p>
       <div class="composer-picker__members" ref="pickerListEl"></div>
       <div class="composer-picker__actions">
-        <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="pickerCancelBtn">{{ pickerCancelLabel }}</button>
-        <button type="button" class="c-btn c-btn--primary c-btn--sm" ref="pickerSendBtn" disabled>{{ pickerSendLabel }}</button>
+        <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="pickerCancelBtn" data-action="p2p-picker-cancel">{{ pickerCancelLabel }}</button>
+        <button type="button" class="c-btn c-btn--primary c-btn--sm" ref="pickerSendBtn" data-action="p2p-picker-send" disabled>{{ pickerSendLabel }}</button>
       </div>
     </div>
     <div class="composer-palette" ref="paletteEl" hidden="{{ hidePalette }}" role="listbox" aria-label="{{ slashCommands }}"></div>
