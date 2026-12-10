@@ -76,6 +76,12 @@ export default definePlugin({
         const myUserId = instanceContext?.auth?.session?.()?.user_id ?? 'local'
         let ringtone = null
 
+        // User preferences (settings UI) drive the initial draft and ringtone.
+        const defaultMode = instanceContext?.preferences?.get?.('app:defaultCallMode')
+        if (defaultMode === 'video' || defaultMode === 'voice') {
+          preCallDraftState = { ...preCallDraftState, mode: defaultMode }
+        }
+
         const stopRingtone = () => {
           if (!ringtone) return
           clearInterval(ringtone.timer)
@@ -85,6 +91,7 @@ export default definePlugin({
 
         const startRingtone = () => {
           if (ringtone || typeof globalThis.AudioContext !== 'function') return
+          if (instanceContext?.preferences?.get?.('app:ringtoneEnabled') === false) return
           try {
             const context = new globalThis.AudioContext()
             const gain = context.createGain()
