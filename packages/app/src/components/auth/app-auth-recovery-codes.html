@@ -1,7 +1,7 @@
 <template id="app-auth-recovery-codes">
   <main class="save-screen">
-    <h1 class="recovery-title">Save your recovery codes</h1>
-    <p class="save-warning">These codes are shown only once. If you lose them and forget your password, you will lose access to your account.</p>
+    <h1 class="recovery-title">{{ saveCodesTitle }}</h1>
+    <p class="save-warning">{{ saveCodesWarning }}</p>
 
     <section class="save-card">
       <ul class="code-grid" ref="codeGrid" data-testid="codes"></ul>
@@ -14,12 +14,12 @@
     <hr>
 
     <label class="c-field" for="recovery-confirm">
-      <span class="c-field__label">Type the 3rd code to confirm you've saved them</span>
+      <span class="c-field__label">{{ confirmCodeLabel }}</span>
       <input class="c-input recovery-confirm-input" id="recovery-confirm" ref="confirmInput" data-testid="confirm" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off">
-      <span class="c-field__error" role="alert" hidden="{{ hideConfirmError }}" data-testid="confirm-error">Code doesn't match. Check your download.</span>
+      <span class="c-field__error" role="alert" hidden="{{ hideConfirmError }}" data-testid="confirm-error">{{ codeMismatch }}</span>
     </label>
 
-    <button class="c-btn c-btn--primary save-continue" type="button" ref="continueBtn" disabled="{{ continueDisabled }}" data-testid="continue">Continue to app</button>
+    <button class="c-btn c-btn--primary save-continue" type="button" ref="continueBtn" disabled="{{ continueDisabled }}" data-testid="continue">{{ continueToApp }}</button>
   </main>
 </template>
 
@@ -49,8 +49,13 @@
   }
 
   export const getters = {
-    downloadLabel: ({ state }) => state.downloaded ? 'Downloaded' : 'Download all codes',
-    copyLabel: ({ state }) => state.copied ? 'Copied' : 'Copy all',
+    saveCodesTitle: ({ i18n }) => i18n.t('auth.saveCodesTitle'),
+    saveCodesWarning: ({ i18n }) => i18n.t('auth.saveCodesWarning'),
+    confirmCodeLabel: ({ i18n }) => i18n.t('auth.confirmCodeLabel'),
+    codeMismatch: ({ i18n }) => i18n.t('auth.codeMismatch'),
+    continueToApp: ({ i18n }) => i18n.t('auth.continueToApp'),
+    downloadLabel: ({ state, i18n }) => state.downloaded ? i18n.t('auth.downloaded') : i18n.t('auth.downloadAll'),
+    copyLabel: ({ state, i18n }) => state.copied ? i18n.t('auth.copied') : i18n.t('auth.copyAll'),
     continueDisabled: ({ state }) => !state.confirmed,
     hideConfirmError: ({ state }) => !state.confirmError
   }

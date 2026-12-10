@@ -168,5 +168,14 @@ export default Object.freeze({
   'auth.recoverWarning': 'La récupération de votre compte vous déconnectera de tous les autres appareils.',
   'auth.rememberedPassword': 'Mot de passe retrouvé ? Se connecter',
   'auth.recovering': 'Récupération…',
-  'auth.recoverAccount': 'Récupérer le compte'
+  'auth.recoverAccount': 'Récupérer le compte',
+  'auth.saveCodesTitle': 'Enregistrez vos codes de récupération',
+  'auth.saveCodesWarning': 'Ces codes ne sont affichés qu’une fois. Si vous les perdez et oubliez votre mot de passe, vous perdrez l’accès à votre compte.',
+  'auth.confirmCodeLabel': 'Saisissez le 3e code pour confirmer leur enregistrement',
+  'auth.codeMismatch': 'Le code ne correspond pas. Vérifiez votre téléchargement.',
+  'auth.continueToApp': 'Continuer vers l’application',
+  'auth.downloaded': 'Téléchargé',
+  'auth.downloadAll': 'Télécharger tous les codes',
+  'auth.copied': 'Copié',
+  'auth.copyAll': 'Tout copier'
 })

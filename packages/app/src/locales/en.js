@@ -169,5 +169,14 @@ export default Object.freeze({
   'auth.recoverWarning': 'Recovering your account will log you out of all other devices.',
   'auth.rememberedPassword': 'Remembered your password? Sign in',
   'auth.recovering': 'Recovering…',
-  'auth.recoverAccount': 'Recover account'
+  'auth.recoverAccount': 'Recover account',
+  'auth.saveCodesTitle': 'Save your recovery codes',
+  'auth.saveCodesWarning': 'These codes are shown only once. If you lose them and forget your password, you will lose access to your account.',
+  'auth.confirmCodeLabel': "Type the 3rd code to confirm you've saved them",
+  'auth.codeMismatch': "Code doesn't match. Check your download.",
+  'auth.continueToApp': 'Continue to app',
+  'auth.downloaded': 'Downloaded',
+  'auth.downloadAll': 'Download all codes',
+  'auth.copied': 'Copied',
+  'auth.copyAll': 'Copy all'
 })
