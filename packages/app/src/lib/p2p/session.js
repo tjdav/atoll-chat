@@ -64,6 +64,11 @@ export async function sendFile(options) {
         const message = await signalBus.next({ signal: abortSignal })
         if (!message) throw new Error('P2P signaling ended')
         if (message.transfer_id !== transferId) continue
+        if (message.type === 'decline') {
+          const err = new Error('The recipient declined the transfer')
+          err.name = 'TransferCancelledError'
+          throw err
+        }
         if (message.type === 'answer') recipientPublicKey = message.public_key
         return message
       }
