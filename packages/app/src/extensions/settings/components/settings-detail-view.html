@@ -1,86 +1,86 @@
 <template id="settings-detail-view">
   <ui-panel surface="detail" heading="{{ panelHeading }}" data-section="{{ activeSection }}" data-testid="settings-detail-view">
-    <button slot="header-actions" type="button" class="c-btn c-btn--secondary c-btn--sm" ref="backExtBtn" data-action="back-to-extensions" hidden="{{ hideExtSettings }}">← Extensions</button>
+    <button slot="header-actions" type="button" class="c-btn c-btn--secondary c-btn--sm" ref="backExtBtn" data-action="back-to-extensions" hidden="{{ hideExtSettings }}">{{ backToExtensionsLabel }}</button>
 
     <div class="c-stack c-stack--xs" hidden="{{ hideAccount }}">
       <div class="c-setting-row">
         <span class="c-setting-row__label" data-profile-name="true">{{ profileNameText }}</span>
-        <button type="button" class="c-btn c-btn--secondary" ref="editProfileBtn" data-action="edit-profile">Edit profile</button>
+        <button type="button" class="c-btn c-btn--secondary" ref="editProfileBtn" data-action="edit-profile">{{ editProfileLabel }}</button>
       </div>
       <div class="c-setting-row">
-        <span class="c-setting-row__label">Linked devices</span>
-        <button type="button" class="c-btn c-btn--secondary" ref="devicesBtn" data-action="open-devices">Manage devices</button>
+        <span class="c-setting-row__label">{{ linkedDevicesLabel }}</span>
+        <button type="button" class="c-btn c-btn--secondary" ref="devicesBtn" data-action="open-devices">{{ manageDevicesLabel }}</button>
       </div>
       <div class="c-setting-row">
-        <span class="c-setting-row__label">Password</span>
-        <button type="button" class="c-btn c-btn--secondary" ref="passwordBtn" data-action="open-password">Change password</button>
+        <span class="c-setting-row__label">{{ passwordLabel }}</span>
+        <button type="button" class="c-btn c-btn--secondary" ref="passwordBtn" data-action="open-password">{{ changePasswordLabel }}</button>
       </div>
       <div class="c-setting-row">
-        <span class="c-setting-row__label">Recovery codes</span>
-        <button type="button" class="c-btn c-btn--secondary" ref="recoveryBtn" data-action="open-recovery">Regenerate codes</button>
+        <span class="c-setting-row__label">{{ recoveryCodesLabel }}</span>
+        <button type="button" class="c-btn c-btn--secondary" ref="recoveryBtn" data-action="open-recovery">{{ regenerateCodesLabel }}</button>
       </div>
       <div class="c-setting-row">
-        <span class="c-setting-row__label">Danger zone</span>
-        <button type="button" class="c-btn c-btn--secondary" ref="deleteAccountBtn" data-action="open-delete-account">Delete account</button>
+        <span class="c-setting-row__label">{{ dangerZoneLabel }}</span>
+        <button type="button" class="c-btn c-btn--secondary" ref="deleteAccountBtn" data-action="open-delete-account">{{ deleteAccountLabel }}</button>
       </div>
     </div>
 
     <div class="c-stack c-stack--xs" hidden="{{ hideMedia }}">
       <label class="c-setting-row">
-        <span class="c-setting-row__label">Media quality</span>
+        <span class="c-setting-row__label">{{ mediaQualityLabel }}</span>
         <select class="c-input" ref="transcodeQualitySelect" data-setting-key="transcodeQuality">
-          <option value="high">High</option>
-          <option value="balanced">Balanced</option>
-          <option value="small">Small</option>
+          <option value="high">{{ qualityHighLabel }}</option>
+          <option value="balanced">{{ qualityBalancedLabel }}</option>
+          <option value="small">{{ qualitySmallLabel }}</option>
         </select>
       </label>
-      <p class="c-meta">Images and media are re-encoded at this quality before they are encrypted and uploaded.</p>
+      <p class="c-meta">{{ mediaQualityHint }}</p>
     </div>
 
     <div class="c-stack c-stack--xs" hidden="{{ hideAppearance }}">
       <label class="c-setting-row">
-        <span class="c-setting-row__label">Theme</span>
+        <span class="c-setting-row__label">{{ themeLabel }}</span>
         <select class="c-input" ref="themeSelect" data-setting-key="theme">
-          <option value="system">system</option>
-          <option value="light">light</option>
-          <option value="dark">dark</option>
+          <option value="system">{{ themeSystemLabel }}</option>
+          <option value="light">{{ themeLightLabel }}</option>
+          <option value="dark">{{ themeDarkLabel }}</option>
         </select>
       </label>
       <label class="c-setting-row">
-        <span class="c-setting-row__label">Compact mode</span>
+        <span class="c-setting-row__label">{{ compactModeLabel }}</span>
         <input type="checkbox" ref="compactModeInput" data-setting-key="compactMode">
       </label>
     </div>
 
     <div class="c-stack c-stack--xs" hidden="{{ hidePrivacy }}">
       <label class="c-setting-row">
-        <span class="c-setting-row__label">Send read receipts</span>
+        <span class="c-setting-row__label">{{ readReceiptsLabel }}</span>
         <input type="checkbox" ref="readReceiptsInput" data-setting-key="readReceipts">
       </label>
       <label class="c-setting-row">
-        <span class="c-setting-row__label">Typing indicators</span>
+        <span class="c-setting-row__label">{{ typingIndicatorsLabel }}</span>
         <input type="checkbox" ref="typingIndicatorsInput" data-setting-key="typingIndicators">
       </label>
       <div class="c-setting-row">
-        <span class="c-setting-row__label">Blocked users</span>
-        <button type="button" class="c-btn c-btn--secondary" ref="blockedBtn" data-action="open-blocked">Manage blocked</button>
+        <span class="c-setting-row__label">{{ blockedUsersLabel }}</span>
+        <button type="button" class="c-btn c-btn--secondary" ref="blockedBtn" data-action="open-blocked">{{ manageBlockedLabel }}</button>
       </div>
       <div class="c-setting-row">
-        <span class="c-setting-row__label">Emergency wipe</span>
-        <button type="button" class="c-btn c-btn--danger" ref="wipeBtn" data-action="open-wipe">Wipe device</button>
+        <span class="c-setting-row__label">{{ emergencyWipeLabel }}</span>
+        <button type="button" class="c-btn c-btn--danger" ref="wipeBtn" data-action="open-wipe">{{ wipeDeviceLabel }}</button>
       </div>
     </div>
 
     <div class="c-stack c-stack--xs" hidden="{{ hideNotifications }}">
       <label class="c-setting-row">
-        <span class="c-setting-row__label">Desktop notifications</span>
+        <span class="c-setting-row__label">{{ desktopNotificationsLabel }}</span>
         <input type="checkbox" ref="desktopNotificationsInput" data-setting-key="desktopNotifications">
       </label>
     </div>
 
     <div class="c-stack c-stack--xs" hidden="{{ hideChats }}">
       <label class="c-setting-row">
-        <span class="c-setting-row__label">Press Enter to send</span>
+        <span class="c-setting-row__label">{{ enterToSendLabel }}</span>
         <input type="checkbox" ref="enterToSendInput" data-setting-key="enterToSend">
       </label>
     </div>
@@ -88,34 +88,34 @@
     <div class="c-stack c-stack--xs" hidden="{{ hideInstance }}">
       <div class="c-setting-row">
         <span class="c-setting-row__label" data-active-instance="true">{{ activeInstanceText }}</span>
-        <button type="button" class="c-btn c-btn--secondary" ref="switchInstanceBtn" data-action="switch-instance">Change server</button>
+        <button type="button" class="c-btn c-btn--secondary" ref="switchInstanceBtn" data-action="switch-instance">{{ changeServerLabel }}</button>
       </div>
     </div>
 
     <div class="c-stack c-stack--xs" hidden="{{ hideExtensions }}">
       <div class="c-setting-row">
-        <span class="c-setting-row__label">Installed extensions</span>
+        <span class="c-setting-row__label">{{ installedExtensionsLabel }}</span>
         <span class="c-setting-row__value" data-ext-stat="installed">{{ statInstalled }}</span>
       </div>
       <div class="c-setting-row">
-        <span class="c-setting-row__label">Network permissions</span>
+        <span class="c-setting-row__label">{{ networkPermissionsLabel }}</span>
         <span class="c-setting-row__value" data-ext-stat="network">{{ statNetwork }}</span>
       </div>
       <div class="c-setting-row">
-        <span class="c-setting-row__label">Session types</span>
+        <span class="c-setting-row__label">{{ sessionTypesLabel }}</span>
         <span class="c-setting-row__value" data-ext-stat="sessions">{{ statSessions }}</span>
       </div>
       <div class="c-setting-row">
-        <span class="c-setting-row__label">Commands</span>
+        <span class="c-setting-row__label">{{ commandsLabel }}</span>
         <span class="c-setting-row__value" data-ext-stat="commands">{{ statCommands }}</span>
       </div>
       <slot-host name="settings.extensions.rows"></slot-host>
-      <nav class="c-stack c-stack--xs settings-ext-list" ref="extListEl" aria-label="Installed extensions"></nav>
+      <nav class="c-stack c-stack--xs settings-ext-list" ref="extListEl" aria-label="{{ installedExtensionsLabel }}"></nav>
     </div>
 
     <div class="c-stack c-stack--xs" hidden="{{ hideSignOut }}">
       <div class="c-setting-row">
-        <button type="button" class="c-btn c-btn--secondary" ref="logoutClearBtn" data-action="logout-clear">Sign out and clear local data</button>
+        <button type="button" class="c-btn c-btn--secondary" ref="logoutClearBtn" data-action="logout-clear">{{ signOutClearLabel }}</button>
       </div>
     </div>
 
@@ -166,6 +166,40 @@
     hideExtensions: ({ state }) => state.sectionKey !== 'extensions',
     hideSignOut: ({ state }) => state.sectionKey !== 'sign-out',
     hideExtSettings: ({ state }) => state.sectionKey !== 'ext-settings',
+    backToExtensionsLabel: ({ i18n }) => i18n.t('settings.backToExtensions'),
+    editProfileLabel: ({ i18n }) => i18n.t('settings.editProfile'),
+    linkedDevicesLabel: ({ i18n }) => i18n.t('settings.linkedDevices'),
+    manageDevicesLabel: ({ i18n }) => i18n.t('settings.manageDevices'),
+    passwordLabel: ({ i18n }) => i18n.t('settings.password'),
+    changePasswordLabel: ({ i18n }) => i18n.t('settings.changePassword'),
+    recoveryCodesLabel: ({ i18n }) => i18n.t('settings.recoveryCodes'),
+    regenerateCodesLabel: ({ i18n }) => i18n.t('settings.regenerateCodes'),
+    dangerZoneLabel: ({ i18n }) => i18n.t('settings.dangerZone'),
+    deleteAccountLabel: ({ i18n }) => i18n.t('settings.deleteAccount'),
+    mediaQualityLabel: ({ i18n }) => i18n.t('settings.mediaQuality'),
+    qualityHighLabel: ({ i18n }) => i18n.t('composer.qualityHigh'),
+    qualityBalancedLabel: ({ i18n }) => i18n.t('composer.qualityBalanced'),
+    qualitySmallLabel: ({ i18n }) => i18n.t('composer.qualitySmall'),
+    mediaQualityHint: ({ i18n }) => i18n.t('settings.mediaQualityHint'),
+    themeLabel: ({ i18n }) => i18n.t('settings.theme'),
+    themeSystemLabel: ({ i18n }) => i18n.t('settings.themeSystem'),
+    themeLightLabel: ({ i18n }) => i18n.t('settings.themeLight'),
+    themeDarkLabel: ({ i18n }) => i18n.t('settings.themeDark'),
+    compactModeLabel: ({ i18n }) => i18n.t('settings.compactMode'),
+    readReceiptsLabel: ({ i18n }) => i18n.t('settings.readReceipts'),
+    typingIndicatorsLabel: ({ i18n }) => i18n.t('settings.typingIndicators'),
+    blockedUsersLabel: ({ i18n }) => i18n.t('settings.blockedUsers'),
+    manageBlockedLabel: ({ i18n }) => i18n.t('settings.manageBlocked'),
+    emergencyWipeLabel: ({ i18n }) => i18n.t('settings.emergencyWipe'),
+    wipeDeviceLabel: ({ i18n }) => i18n.t('settings.wipeDevice'),
+    desktopNotificationsLabel: ({ i18n }) => i18n.t('settings.desktopNotifications'),
+    enterToSendLabel: ({ i18n }) => i18n.t('settings.enterToSend'),
+    changeServerLabel: ({ i18n }) => i18n.t('settings.changeServer'),
+    installedExtensionsLabel: ({ i18n }) => i18n.t('settings.installedExtensions'),
+    networkPermissionsLabel: ({ i18n }) => i18n.t('settings.networkPermissions'),
+    sessionTypesLabel: ({ i18n }) => i18n.t('settings.sessionTypes'),
+    commandsLabel: ({ i18n }) => i18n.t('settings.commands'),
+    signOutClearLabel: ({ i18n }) => i18n.t('settings.signOutClear'),
     profileNameText: ({ state }) => `Display name: ${state.displayName || 'Not set'}`,
     activeInstanceText: ({ state }) => state.activeInstance,
     statInstalled: ({ state }) => state.installedCount,
