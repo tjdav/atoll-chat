@@ -387,6 +387,10 @@ pub fn build_app(state: AppState) -> Router {
             "/users/me/push-subscriptions/{id}",
             delete(routes::push_subscriptions::revoke),
         )
+        .route(
+            "/users/me/recovery-codes/regenerate",
+            post(routes::recovery_codes::regenerate),
+        )
         .route("/users/me/sync", get(routes::sync::get_sync))
         .route(
             "/users/me/bots/{bot_id}/settings",
