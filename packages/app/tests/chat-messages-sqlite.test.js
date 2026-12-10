@@ -23,6 +23,17 @@ const createChatContext = () => {
   const messages = createTable('message_id')
   const attachments = createTable('attachment_id')
   const reactions = createTable('reaction_id')
+  const versions = new Map()
+  const messageVersions = {
+    rows: versions,
+    repo: {
+      all: async () => [...versions.values()],
+      get: async (messageId, seq) => versions.get(`${messageId}:${seq}`) ?? null,
+      upsert: async (row) => { versions.set(`${row.message_id}:${row.version_seq}`, row) },
+      remove: async (messageId, seq) => { versions.delete(`${messageId}:${seq}`) },
+      clear: async () => versions.clear()
+    }
+  }
   const legacy = new Map()
   const legacyDb = {
     get: async (_table, key) => legacy.get(key) ?? null,
@@ -31,7 +42,7 @@ const createChatContext = () => {
     getAll: async () => [...legacy.values()]
   }
   const sqlite = {
-    repos: { messages: messages.repo, attachments: attachments.repo, reactions: reactions.repo },
+    repos: { messages: messages.repo, attachments: attachments.repo, reactions: reactions.repo, messageVersions: messageVersions.repo },
     driver: {
       exec: async () => {},
       all: async () => [],
@@ -325,4 +336,17 @@ test('synced messages unwrap the attachment manifest into rows', async () => {
   assert.equal(row.message_id, 'm1')
   assert.equal(row.room_id, 'r1')
   assert.equal(row.file_size, 512)
+})
+
+test('edits archive previous versions locally', async () => {
+  const { instanceContext } = createChatContext()
+  const chat = (await chatPlugin.client.context({}))(instanceContext)
+
+  const sent = await chat.send('r1', 'first version', { dispatch: false })
+  await chat.updateMessage('r1', sent.id, 'second version')
+  await chat.updateMessage('r1', sent.id, 'third version')
+
+  const history = await chat.messageHistory(sent.id)
+  assert.deepEqual(history.map((version) => version.plaintext), ['first version', 'second version'])
+  assert.deepEqual(history.map((version) => version.seq), [1, 2])
 })

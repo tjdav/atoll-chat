@@ -386,6 +386,19 @@
             actions.appendChild(editBtn)
           }
 
+          if (msg.edited) {
+            const historyBtn = document.createElement('button')
+            historyBtn.type = 'button'
+            historyBtn.className = 'chat-msg__act-btn'
+            historyBtn.dataset.action = 'edit-history'
+            historyBtn.setAttribute('aria-label', i18n.t('chat.editHistory'))
+            historyBtn.textContent = i18n.t('chat.history')
+            historyBtn.addEventListener('click', () => {
+              router.present({ route: 'edit-history', params: { roomId, messageId: msg.id } })
+            }, { signal: renderAbort.signal })
+            actions.appendChild(historyBtn)
+          }
+
           footer.appendChild(actions)
           bubble.appendChild(footer)
 

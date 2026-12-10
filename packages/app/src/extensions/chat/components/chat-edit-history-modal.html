@@ -1,0 +1,59 @@
+<template id="chat-edit-history-modal">
+  <ui-modal-body>
+    <p class="c-meta">{{ intro }}</p>
+    <div class="edit-history" ref="listEl" data-testid="edit-history-list"></div>
+    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="backBtn" data-action="edit-history-back">{{ back }}</button>
+  </ui-modal-body>
+</template>
+
+<style>
+  :host { display: block; }
+  .edit-history { display: flex; flex-direction: column; gap: var(--space-2); }
+  .edit-version { padding: var(--space-2); border-radius: var(--radius-control); background: var(--color-surface-1); font-size: var(--font-size-sm); white-space: pre-wrap; word-break: break-word; }
+  .edit-version__meta { display: block; color: var(--color-text-muted); font-size: 11px; margin-bottom: 2px; }
+</style>
+
+<script type="module">
+  export function server() {
+    return { count: 0 }
+  }
+
+  export const getters = {
+    intro: ({ i18n }) => i18n.t('chatroomedithistorymodal.text.intro'),
+    back: ({ i18n }) => i18n.t('chatroomedithistorymodal.text.back')
+  }
+
+  export async function client({ state, refs, chat, router, i18n, signal }) {
+    const listEl = refs('listEl')
+    const route = router.getRoute()
+    const messageId = route.params?.messageId ?? route.id
+    const history = messageId ? await chat.messageHistory(messageId) : []
+    state.count = history.length
+
+    listEl.replaceChildren()
+    if (history.length === 0) {
+      const empty = document.createElement('p')
+      empty.className = 'c-meta'
+      empty.textContent = i18n.t('chatroomedithistorymodal.text.empty')
+      listEl.appendChild(empty)
+    }
+
+    for (const version of history) {
+      const row = document.createElement('div')
+      row.className = 'edit-version'
+      row.dataset.versionSeq = String(version.seq)
+      const meta = document.createElement('span')
+      meta.className = 'edit-version__meta'
+      meta.textContent = i18n.t('chatroomedithistorymodal.text.version', {
+        seq: version.seq,
+        time: new Date(version.editedAt ?? Date.now()).toLocaleString()
+      })
+      const text = document.createElement('span')
+      text.textContent = version.plaintext || '∅'
+      row.append(meta, text)
+      listEl.appendChild(row)
+    }
+
+    refs('backBtn').addEventListener('click', () => router.dismiss(), { signal })
+  }
+</script>

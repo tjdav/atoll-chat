@@ -113,6 +113,7 @@ test('app shell renders rail-host and surface-host with core.chat active by defa
 })
 
 test('core.chat supports room creation overlay, sending messages, slash palette /roll, and local message dismiss + bulk clear', async ({ page }, testInfo) => {
+  test.slow()
   const isMobile = testInfo.project.name === 'mobile'
   await page.goto('/app/')
 
@@ -148,6 +149,13 @@ test('core.chat supports room creation overlay, sending messages, slash palette 
   await composerInput.press('Enter')
   const editedMsg = page.locator('.chat-msg', { hasText: 'Hello edited chat!' })
   await expect(editedMsg.locator('[data-message-edited="true"]')).toHaveText('(edited)')
+
+  // The local edit history modal lists the previous version
+  await editedMsg.locator('[data-action="edit-history"]').click()
+  const historyDialog = page.getByRole('dialog', { name: 'Edit history' })
+  await expect(historyDialog).toBeVisible()
+  await expect(historyDialog).toContainText('Hello extension chat!')
+  await historyDialog.locator('[data-action="edit-history-back"]').click()
 
   await editedMsg.locator('[data-action="reply-msg"]').click()
   await expect(page.locator('[data-composer-mode="reply"]')).toBeVisible()
