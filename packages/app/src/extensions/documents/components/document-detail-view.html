@@ -19,7 +19,7 @@
 
 <script type="module">
   export function server() {
-    return { status: 'empty', title: '', meta: '' }
+    return { status: 'empty', title: '', meta: '', scopeMismatch: false }
   }
 
   export const getters = {
@@ -28,7 +28,10 @@
     docTitle: ({ state }) => state.title,
     docMeta: ({ state }) => state.meta,
     emptyHeading: ({ state }) => (state.status === 'missing' ? 'Document not found' : 'No document selected'),
-    emptyBody: ({ state }) => (state.status === 'missing' ? 'This document may have been deleted.' : 'Select a document to view details.')
+    emptyBody: ({ state }) => {
+      if (state.scopeMismatch) return 'This document belongs to another room.'
+      return state.status === 'missing' ? 'This document may have been deleted.' : 'Select a document to view details.'
+    }
   }
 
   export async function client({ state, refs, auth, storage, router, signal }) {
@@ -64,24 +67,31 @@
 
     const render = async () => {
       const seq = ++renderSeq
-      const id = router.getRoute().id
+      const route = router.getRoute()
+      const id = route.id
+      const roomId = route.params?.roomId ?? null
       if (!id) {
         currentItem = null
         state.title = ''
         state.meta = ''
         state.status = 'empty'
+        state.scopeMismatch = false
         return
       }
 
       const item = await (await getDb()).get('attachments', id)
       if (seq !== renderSeq) return
-      if (!item) {
+      // Deep links must not expose another room's documents.
+      const outOfScope = Boolean(item && roomId && item.roomId && item.roomId !== roomId)
+      if (!item || outOfScope) {
         currentItem = null
         state.title = ''
         state.meta = ''
         state.status = 'missing'
+        state.scopeMismatch = outOfScope
         return
       }
+      state.scopeMismatch = false
 
       currentItem = item
       state.title = item.name || item.id
