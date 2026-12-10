@@ -14,17 +14,17 @@
     return {}
   }
 
-  export function client({ refs, lists, router, signal }) {
-    const SECTIONS = [
-      { id: 'account', label: 'Account' },
-      { id: 'privacy', label: 'Privacy & Security' },
-      { id: 'notifications', label: 'Notifications' },
-      { id: 'chats', label: 'Chats' },
-      { id: 'media', label: 'Media & Storage' },
-      { id: 'appearance', label: 'Appearance' },
-      { id: 'instance', label: 'Server / Instance' },
-      { id: 'extensions', label: 'Extensions' },
-      { id: 'sign-out', label: 'Sign Out' }
+  export function client({ refs, lists, router, i18n, signal }) {
+    const SECTIONS = () => [
+      { id: 'account', label: i18n.t('settings.account') },
+      { id: 'privacy', label: i18n.t('settings.privacy') },
+      { id: 'notifications', label: i18n.t('settings.notifications') },
+      { id: 'chats', label: i18n.t('settings.chats') },
+      { id: 'media', label: i18n.t('settings.media') },
+      { id: 'appearance', label: i18n.t('settings.appearance') },
+      { id: 'instance', label: i18n.t('settings.instance') },
+      { id: 'extensions', label: i18n.t('settings.extensions') },
+      { id: 'sign-out', label: i18n.t('settings.signOut') }
     ]
 
     const navEl = refs('navEl')
@@ -69,12 +69,12 @@
       const activeId = router.getRoute().id || 'account'
       const normalizedActive = activeId.startsWith('ext:') ? 'extensions' : activeId
       store.batch(() => {
-        for (const sec of SECTIONS) {
+        for (const sec of SECTIONS()) {
           const next = { id: sec.id, label: sec.label, isActive: sec.id === normalizedActive }
           const prev = store.get(sec.id)
           if (!prev) {
             store.append(next)
-          } else if (prev.isActive !== next.isActive) {
+          } else if (prev.isActive !== next.isActive || prev.label !== next.label) {
             store.update(sec.id, next)
           }
         }
@@ -82,6 +82,7 @@
     }
 
     router.subscribe(sync, signal)
+    i18n.subscribe(sync, signal)
     sync()
   }
 </script>

@@ -144,18 +144,18 @@
 
   export const getters = {
     activeSection: ({ state }) => state.sectionKey,
-    panelHeading: ({ state }) => ({
-      account: 'Account',
-      appearance: 'Appearance',
-      media: 'Media & Storage',
-      privacy: 'Privacy & Security',
-      notifications: 'Notifications',
-      chats: 'Chats',
-      instance: 'Server / Instance',
-      extensions: 'Extensions',
-      'sign-out': 'Sign Out',
-      'ext-settings': state.extHeading
-    }[state.sectionKey] ?? 'Settings'),
+    panelHeading: ({ state, i18n }) => ({
+      account: i18n.t('settings.account'),
+      appearance: i18n.t('settings.appearance'),
+      media: i18n.t('settings.media'),
+      privacy: i18n.t('settings.privacy'),
+      notifications: i18n.t('settings.notifications'),
+      chats: i18n.t('settings.chats'),
+      instance: i18n.t('settings.instance'),
+      extensions: i18n.t('settings.extensions'),
+      'sign-out': i18n.t('settings.signOut'),
+      'ext-settings': state.extHeading || i18n.t('settings.extensionSettings')
+    }[state.sectionKey] ?? i18n.t('settings.title')),
     hideAccount: ({ state }) => state.sectionKey !== 'account',
     hideAppearance: ({ state }) => state.sectionKey !== 'appearance',
     hideMedia: ({ state }) => state.sectionKey !== 'media',

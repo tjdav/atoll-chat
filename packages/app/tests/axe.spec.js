@@ -42,6 +42,7 @@ test('chat thread and settings have no axe violations', async ({ page }) => {  a
 
   await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
   await expect(page.locator('settings-detail-view')).toBeVisible()
+  await expect(page.locator('settings-nav-list')).not.toContainText('{{')
   await audit(page, 'settings')
 })
 
