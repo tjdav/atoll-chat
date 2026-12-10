@@ -6,11 +6,11 @@
     <p class="incoming-type">{{ callTypeLabel }}</p>
 
     <div class="incoming-actions">
-      <button type="button" class="c-btn c-btn--danger" ref="declineBtn" data-action="incoming-decline">Decline</button>
-      <button type="button" class="c-btn c-btn--primary" ref="acceptBtn" data-action="incoming-accept">Accept</button>
+      <button type="button" class="c-btn c-btn--danger" ref="declineBtn" data-action="incoming-decline">{{ declineLabel }}</button>
+      <button type="button" class="c-btn c-btn--primary" ref="acceptBtn" data-action="incoming-accept">{{ acceptLabel }}</button>
     </div>
 
-    <button type="button" class="incoming-message" ref="messageBtn" data-action="incoming-message">Message</button>
+    <button type="button" class="incoming-message" ref="messageBtn" data-action="incoming-message">{{ messageLabel }}</button>
     <p class="incoming-timeout" hidden="{{ hideTimeout }}" data-testid="timeout">{{ timeoutLabel }}</p>
   </div>
 </template>
@@ -40,15 +40,18 @@
   }
 
   export const getters = {
+    declineLabel: ({ i18n }) => i18n.t('calls.decline'),
+    acceptLabel: ({ i18n }) => i18n.t('calls.accept'),
+    messageLabel: ({ i18n }) => i18n.t('calls.message'),
     callKind: ({ state }) => state.mode === 'video' ? 'video' : 'voice',
-    callTypeLabel: ({ state }) => state.mode === 'video' ? 'Incoming video call' : 'Incoming voice call',
+    callTypeLabel: ({ state, i18n }) => state.mode === 'video' ? i18n.t('calls.incomingVideo') : i18n.t('calls.incomingVoice'),
     callerInitials: ({ state }) => {
       const parts = String(state.callerName || 'CA').trim().split(/\s+/).filter(Boolean)
       if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase()
       return String(state.callerName || 'CA').slice(0, 2).toUpperCase()
     },
     hideTimeout: ({ state }) => !state.timedOut,
-    timeoutLabel: ({ state }) => state.timedOut ? 'Auto-declined after 30s' : `Ringing… ${state.secondsLeft}s`
+    timeoutLabel: ({ state, i18n }) => state.timedOut ? i18n.t('calls.autoDeclined') : i18n.t('calls.ringing', { seconds: state.secondsLeft })
   }
 
   export function client({ refs, state, call, router, signal }) {
