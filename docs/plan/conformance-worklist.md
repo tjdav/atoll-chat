@@ -106,7 +106,7 @@ allows). The C–D row above reflects that.
   rotation, and sessions use the RMK-derived key with client-side signature verification.
 
 ### P0-6. Fix destructive account flows
-**Audit (2026-12-10): partially fixed.** Recovery-code regeneration now calls the real server endpoint (`POST /users/me/recovery-codes/regenerate`, which invalidates the old set transactionally). Password change is blocked on missing server infrastructure: per spec §3.3 it rotates the identity key and KT leaf, but there is no identity-rotation endpoint, KT leaf update or MLS credential re-issue. An OPAQUE-only change would leave devices with mismatched identity keys, so the client stub stays until that design lands.
+**Audit (2026-12-10): partially fixed.** Recovery-code regeneration now calls the real server endpoint (`POST /users/me/recovery-codes/regenerate`, which invalidates the old set transactionally). Password change is blocked on missing server infrastructure: per spec §3.3 it rotates the identity key and KT leaf, but there is no identity-rotation endpoint, KT leaf update or MLS credential re-issue. An OPAQUE-only change would leave devices with mismatched identity keys, so the client stub stays until that design lands (design: `docs/identity-rotation.md`).
 - **IDs:** V2-95 (password, recovery codes)
 - **State:** Password change rotates a key locally and never calls the server (also calls a
   nonexistent `security.recordIdentity`); recovery-code regeneration invents local codes.
