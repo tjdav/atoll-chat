@@ -51,6 +51,18 @@ const createContext = async () => {
           repos: { rooms: roomsRepo, roomSecrets: roomSecretsRepo, roomOrder: { all: async () => [] } },
           driver: {
             run: async (sql, params) => {
+              if (sql.includes('UPDATE rooms SET metadata_blob')) {
+                const [blob, name, updatedAt, roomId] = params
+                const existing = rooms.get(roomId) ?? { room_id: roomId, metadata_version: 1 }
+                rooms.set(roomId, {
+                  ...existing,
+                  metadata_blob: blob,
+                  metadata_version: (existing.metadata_version ?? 1) + 1,
+                  name: name ?? existing.name ?? null,
+                  updated_at: updatedAt
+                })
+                return { changes: 1 }
+              }
               if (!sql.includes('INSERT INTO rooms')) return { changes: 0 }
               const [roomId, name, createdAt, updatedAt] = params
               const existing = rooms.get(roomId)
@@ -134,4 +146,38 @@ test('createRoom stores the RMK encrypted and the metadata encrypted', async () 
 
   const viaPlugin = await chat.roomMetadata(room.id)
   assert.equal(viaPlugin.name, 'Ops')
+})
+
+test('updateRoomMetadata re-encrypts metadata and PATCHes the server', async () => {
+  const { rooms, instanceContext } = await createContext()
+  const calls = []
+  const originalFetch = globalThis.fetch
+  setSessionToken('token')
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url, options })
+    return { ok: true, json: async () => ({ room_id: 'r', metadata_version: 2 }) }
+  }
+  try {
+    const chat = (await chatPlugin.client.context({}))(instanceContext)
+    const room = await chat.createRoom('Ops')
+    const next = await chat.updateRoomMetadata(room.id, { name: 'Renamed', description: 'daily' })
+
+    assert.equal(next.name, 'Renamed')
+    assert.equal(rooms.get(room.id).name, 'Renamed')
+    assert.deepEqual(
+      { name: (await chat.roomMetadata(room.id)).name, description: (await chat.roomMetadata(room.id)).description },
+      { name: 'Renamed', description: 'daily' }
+    )
+
+    const patch = calls.find((call) => call.options?.method === 'PATCH')
+    assert.ok(patch, 'server was patched')
+    // The server stores the metadata as a base64url blob.
+    assert.equal(
+      JSON.parse(patch.options.body).metadata,
+      Buffer.from(rooms.get(room.id).metadata_blob).toString('base64url')
+    )
+  } finally {
+    globalThis.fetch = originalFetch
+    setSessionToken(null)
+  }
 })

@@ -218,6 +218,8 @@
           .map((m) => ({ kind: 'message', ts: m.createdAt ?? 0, data: m })),
         ...localMessages.map((m) => ({ kind: 'local', ts: m.createdAt ?? 0, data: m }))
       ].sort((a, b) => a.ts - b.ts)
+      // Every await above can have let a newer render run: only the latest
+      // render may write to the DOM.
       if (renderSignal.aborted) return
 
       messagesEl.replaceChildren()
@@ -248,7 +250,7 @@
       const firstUnreadId = dividerIndex >= 0 ? visibleMessages[dividerIndex]?.id : null
       let dividerEl = null
       const appendDivider = () => {
-        if (dividerEl) return
+        if (dividerEl || messagesEl.querySelector('[data-new-messages-divider]')) return
         dividerEl = document.createElement('div')
         dividerEl.className = 'chat-thread__new-divider'
         dividerEl.dataset.newMessagesDivider = 'true'
@@ -264,6 +266,10 @@
         if (item.kind === 'message') {
           const msg = item.data
           const isOwn = msg.sender === 'You'
+          // One bubble per message id, even if two renders race.
+          for (const stale of messagesEl.querySelectorAll('[data-message-id]')) {
+            if (stale.dataset.messageId === msg.id) stale.remove()
+          }
           const bubble = document.createElement('article')
           bubble.className = isOwn ? 'chat-msg chat-msg--own' : 'chat-msg'
           bubble.dataset.messageId = msg.id
@@ -998,6 +1004,16 @@
       reactionSurface?.close()
       void chat.toggleReaction(activeRoomId(), payload.messageId, payload.emoji)
     }, { signal })
+
+    // Pull the server's encrypted metadata once per room open (cross-device
+    // renames); the guard keeps the room notification from looping.
+    let lastRefreshedRoomId = null
+    router.subscribe((route) => {
+      const roomId = route?.id || 'default'
+      if (roomId === lastRefreshedRoomId) return
+      lastRefreshedRoomId = roomId
+      void chat.refreshRoomMetadata?.(roomId)?.catch?.(() => null)
+    }, signal)
 
     chat.onMessage(render, signal)
     chat.onLocalChange(render, signal)

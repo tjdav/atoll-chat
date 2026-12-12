@@ -527,6 +527,40 @@ test('the conversation list shows the last message preview without an unread bad
   await expect(row.locator('.chat-rooms__badge')).toBeHidden()
 })
 
+test('renaming a room in settings updates the encrypted metadata and the thread title', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile'
+  // Room metadata is encrypted with keys derived from the identity key.
+  await page.addInitScript(() => {
+    localStorage.setItem('atoll_session_token', 'test-session-token')
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+  })
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
+
+  await page.goto('/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input').fill('Ops')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0)
+  await expect(page.locator('chat-thread-view h2')).toHaveText('Ops')
+
+  await page.locator('[data-action="room-settings"]').click()
+  const dialog = page.getByRole('dialog', { name: 'Room settings' })
+  await expect(dialog).toBeVisible()
+  const rename = dialog.locator('input[name="roomName"]')
+  await expect(rename).toHaveValue('Ops')
+  await rename.fill('Ops Renamed')
+  await dialog.locator('[data-action="rename-room"]').click()
+
+  await expect(page.locator('chat-thread-view h2')).toHaveText('Ops Renamed')
+  if (!isMobile) {
+    await expect(page.locator('chat-room-list button', { hasText: 'Ops Renamed' })).toBeVisible()
+  }
+})
+
 test('a failed send shows retry and discard actions', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('atoll_session_token', 'test-session-token')
