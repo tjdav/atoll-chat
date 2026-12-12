@@ -786,6 +786,34 @@ export default definePlugin({
           }
         },
 
+        /** Per-member aliases for a room, as `{ user_id, nickname }` rows. */
+        async listNicknames(roomId) {
+          const sqlite = await getSqlite(instanceContext)
+          const rows = (await sqlite?.repos.nicknames.all()) ?? []
+          return rows
+            .filter((row) => row.room_id === roomId)
+            .map((row) => ({ user_id: row.user_id, nickname: row.nickname }))
+        },
+
+        async setNickname(roomId, userId, nickname) {
+          const sqlite = await getSqlite(instanceContext)
+          await sqlite?.repos.nicknames.upsert({
+            room_id: roomId,
+            user_id: userId,
+            nickname,
+            updated_at: Date.now()
+          })
+          notifyRooms()
+          return true
+        },
+
+        async removeNickname(roomId, userId) {
+          const sqlite = await getSqlite(instanceContext)
+          await sqlite?.repos.nicknames.remove(roomId, userId)
+          notifyRooms()
+          return true
+        },
+
         onRoomsChange(callback, signal) {
           roomListeners.add(callback)
           const unsub = () => roomListeners.delete(callback)

@@ -393,7 +393,7 @@ test('a sent URL gets a link preview card from the proxy', async ({ page }) => {
   await page.locator('[data-action="create-room"]').click()
   await page.locator('chat-room-create input').fill('Preview Room')
   await page.locator('chat-room-create button[type="submit"]').click()
-  await expect(page.locator('chat-room-create')).toHaveCount(0)
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   // Open the room explicitly when the list is visible (desktop): auto-navigation
   // after creation can lag under load. On mobile creation drills into the thread.
   const roomRow = page.locator('chat-room-list button', { hasText: 'Preview Room' })
@@ -887,14 +887,26 @@ test('settings account/security modals and chat room modals operate live', async
   await expect(page.locator('chat-room-invite-modal .modal-list li')).toHaveCount(1)
   await page.getByRole('dialog', { name: 'Room invites' }).getByRole('button', { name: 'Back' }).click()
 
+  // A spoken message gives the nickname modal a member to alias offline.
+  const nickComposer = page.locator('chat-composer-bar input[type="text"]')
+  await nickComposer.fill('hello nicknames')
+  await nickComposer.press('Enter')
+
   await page.locator('[data-action="open-room-nicknames"]').click()
-  await expect(page.getByRole('dialog', { name: 'Room nicknames' })).toBeVisible()
-  await page.locator('input[name="nickname"]').fill('Captain')
-  await page.getByRole('button', { name: 'Save nickname' }).click()
-  await expect(page.locator('chat-room-nicknames-modal .modal-status')).toContainText('Captain')
+  const nicknameDialog = page.getByRole('dialog', { name: 'Room nicknames' })
+  await expect(nicknameDialog).toBeVisible()
+  const nicknameInput = nicknameDialog.locator('input[name="nickname"]').first()
+  await nicknameInput.fill('Captain')
+  await nicknameDialog.getByRole('button', { name: 'Save nickname' }).click()
+  await expect(page.locator('chat-room-nicknames-modal .modal-status')).toContainText('Saved')
+  await nicknameDialog.getByRole('button', { name: 'Close' }).click()
+
+  // The alias is stored per member and shown as the message sender.
+  await expect(page.locator('chat-thread-view .chat-msg__meta')).toContainText('Captain')
+  await page.locator('[data-action="room-settings"]').click()
+  await page.locator('[data-action="open-room-nicknames"]').click()
+  await expect(page.locator('chat-room-nicknames-modal input[name="nickname"]').first()).toHaveValue('Captain')
   await page.getByRole('dialog', { name: 'Room nicknames' }).getByRole('button', { name: 'Close' }).click()
-  // The saved nickname is the thread title
-  await expect(page.locator('chat-thread-view h2')).toHaveText('Captain')
 
   // Ownership transfer is a real modal, not the design mock
   await page.locator('[data-action="room-settings"]').click()

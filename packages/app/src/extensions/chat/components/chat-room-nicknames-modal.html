@@ -3,15 +3,13 @@
     <ui-modal-body>
       <p class="c-meta">{{ setAnEncryptedLocalNicknameForThisRoom }}</p>
 
-      <label class="c-field">
-        <span class="c-field__label">{{ nickname }}</span>
-        <input class="c-input" ref="nickInput" name="nickname" placeholder="{{ eGCaptain }}">
-      </label>
+      <div class="nickname-list" ref="listEl"></div>
+      <p class="c-meta" ref="emptyEl" hidden="{{ hideEmpty }}">{{ noMembers }}</p>
 
-      <p class="modal-status" hidden="{{ hideStatus }}">{{ statusText }}</p>
+      <p class="modal-status" ref="statusEl" role="status" hidden="{{ hideStatus }}">{{ statusText }}</p>
 
       <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="backBtn">{{ back }}</button>
-      <button slot="footer" class="c-btn c-btn--primary" type="submit">{{ saveNickname }}</button>
+      <button slot="footer" class="c-btn c-btn--primary" type="submit" ref="saveBtn">{{ saveNickname }}</button>
     </ui-modal-body>
   </form>
 </template>
@@ -19,36 +17,92 @@
 <style>
   :host { display: block; }
   .modal-status { margin: 0; font-size: var(--font-size-xs); color: var(--color-success); }
+  .nickname-list { display: flex; flex-direction: column; gap: var(--space-2); max-height: 320px; overflow-y: auto; }
+  .nickname-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: var(--space-2); align-items: center; }
+  .nickname-row__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-sm); }
 </style>
 
 <script type="module">
   export function server() {
-    return { statusMsg: '' }
+    return { statusMsg: '', hasMembers: false }
   }
 
   export const getters = {
     hideStatus: ({ state }) => !state.statusMsg,
     statusText: ({ state }) => state.statusMsg,
-      setAnEncryptedLocalNicknameForThisRoom: ({ i18n }) => i18n.t('chatroomnicknamesmodal.text.setAnEncryptedLocalNicknameForThisRoom'),
-    nickname: ({ i18n }) => i18n.t('chatroomnicknamesmodal.text.nickname'),
+    hideEmpty: ({ state }) => state.hasMembers,
+    setAnEncryptedLocalNicknameForThisRoom: ({ i18n }) => i18n.t('chatroomnicknamesmodal.text.setAnEncryptedLocalNicknameForThisRoom'),
+    noMembers: ({ i18n }) => i18n.t('chatroomnicknamesmodal.text.noMembers'),
     back: ({ i18n }) => i18n.t('chatroomnicknamesmodal.text.back'),
-    saveNickname: ({ i18n }) => i18n.t('chatroomnicknamesmodal.text.saveNickname'),
-    eGCaptain: ({ i18n }) => i18n.t('chatroomnicknamesmodal.placeholder.eGCaptain'),
-}
+    saveNickname: ({ i18n }) => i18n.t('chatroomnicknamesmodal.text.saveNickname')
+  }
 
-  export async function client({ state, refs, preferences, router, signal }) {
+  export async function client({ state, refs, chat, auth, router, signal }) {
     const roomId = router.getRoute().id || 'default'
-    const prefKey = `room:nickname:${roomId}`
-    const existing = preferences.get(prefKey)
-    if (existing) refs('nickInput').value = String(existing)
+    const listEl = refs('listEl')
+
+    const aliases = new Map((await chat.listNicknames?.(roomId) ?? []).map((row) => [row.user_id, row.nickname]))
+
+    let members = []
+    try {
+      const token = auth.getToken?.()
+      const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/members`, {
+        headers: token ? { authorization: `Bearer ${token}` } : {}
+      })
+      const body = res.ok ? await res.json().catch(() => ({})) : {}
+      members = Array.isArray(body) ? body : (body.members ?? [])
+    } catch {}
+
+    // Offline fallback: everyone who has spoken in the room.
+    if (members.length === 0) {
+      const messages = await chat.listMessages?.(roomId).catch?.(() => []) ?? []
+      const ids = [...new Set(messages.map((message) => message.sender).filter(Boolean))]
+      members = ids.map((id) => ({ user_id: id, display_name: id }))
+    }
+
+    members = members
+      .map((member, index) => ({
+        userId: String(member.user_id ?? member.id ?? `member-${index}`),
+        name: String(member.display_name ?? member.user_id ?? member.id ?? 'Member')
+      }))
+      .filter((member, index, all) => all.findIndex((other) => other.userId === member.userId) === index)
+
+    state.hasMembers = members.length > 0
+    listEl.replaceChildren()
+    for (const member of members) {
+      const row = document.createElement('label')
+      row.className = 'nickname-row'
+      const name = document.createElement('span')
+      name.className = 'nickname-row__name'
+      name.textContent = member.name
+      const input = document.createElement('input')
+      input.className = 'c-input'
+      input.name = 'nickname'
+      input.type = 'text'
+      input.dataset.userId = member.userId
+      input.placeholder = member.name
+      input.value = aliases.get(member.userId) ?? ''
+      row.append(name, input)
+      listEl.appendChild(row)
+    }
 
     refs('backBtn').addEventListener('click', () => router.present({ route: 'room-settings', id: roomId }), { signal })
 
-    refs('form').addEventListener('submit', async (e) => {
-      e.preventDefault()
-      const val = String(refs('nickInput').value ?? '').trim()
-      await preferences.set(prefKey, val)
-      state.statusMsg = val ? `Saved nickname "${val}".` : 'Nickname cleared.'
+    refs('form').addEventListener('submit', async (event) => {
+      event.preventDefault()
+      let saved = 0
+      for (const input of listEl.querySelectorAll('input[name="nickname"]')) {
+        const userId = input.dataset.userId
+        const value = String(input.value ?? '').trim()
+        if (!userId) continue
+        if (value) {
+          await chat.setNickname?.(roomId, userId, value)
+          saved += 1
+        } else if (aliases.has(userId)) {
+          await chat.removeNickname?.(roomId, userId)
+        }
+      }
+      state.statusMsg = saved > 0 ? `Saved ${saved} nickname(s).` : 'Nicknames cleared.'
     }, { signal })
   }
 </script>
