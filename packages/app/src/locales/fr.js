@@ -435,4 +435,12 @@ export default Object.freeze({
   "settingspasswordmodal.text.reauthRequired": "Reconnectez-vous pour changer votre mot de passe.",
   "settingspasswordmodal.text.changeFailed": "Impossible de changer le mot de passe. Réessayez.",
   "settingspasswordmodal.text.passwordChanged": "Mot de passe modifié. Déconnexion…",
+  "applinkdevice.text.title": "Lier cet appareil",
+  "applinkdevice.text.subtitle": "Saisissez ce code sur un appareil déjà connecté.",
+  "applinkdevice.text.manual": "Saisir les détails manuellement",
+  "applinkdevice.text.linkId": "ID du lien",
+  "applinkdevice.text.linkSecret": "Secret du lien",
+  "applinkdevice.text.waiting": "En attente d’approbation…",
+  "applinkdevice.text.linked": "Appareil lié. Ouverture de l’application…",
+  "applinkdevice.text.failed": "Impossible de démarrer la liaison. Réessayez.",
 })

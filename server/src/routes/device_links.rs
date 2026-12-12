@@ -42,6 +42,10 @@ pub struct StartLinkResponse {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct LinkStatusResponse {
     pub status: String,
+    /// Platform of the requesting device, for the approver's confirmation.
+    pub platform: String,
+    /// Human confirmation code; both devices must show the same value.
+    pub code: String,
     pub approver_pubkey: Option<String>,
     pub sealed_bundle: Option<String>,
 }
@@ -129,6 +133,7 @@ fn validate_client_id(client_id: &str) -> Result<(), ApiError> {
 struct LinkRow {
     client_id: String,
     platform: String,
+    code: String,
     approver_pubkey: Option<String>,
     approver_session_id: Option<String>,
     session_id: Option<String>,
@@ -154,6 +159,10 @@ async fn load_link(state: &AppState, link_id: &str) -> Result<(LinkRow, Vec<u8>)
         LinkRow {
             client_id: row.0,
             platform: row.1,
+            code: sqlx::query_scalar("SELECT code FROM device_links WHERE id = ?")
+                .bind(link_id)
+                .fetch_one(&state.pool)
+                .await?,
             approver_pubkey: row.3,
             approver_session_id: row.4,
             session_id: row.5,
@@ -273,6 +282,8 @@ pub async fn link_status(
     let approved = status == "approved";
     Ok(Json(LinkStatusResponse {
         status: status.to_string(),
+        platform: link.platform,
+        code: link.code,
         approver_pubkey: if approved { link.approver_pubkey } else { None },
         sealed_bundle: if approved { link.sealed_bundle } else { None },
     }))

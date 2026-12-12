@@ -547,3 +547,22 @@ test('a pending generated username gates the app', async ({ page }) => {
   await page.waitForURL(/\/username-save\//)
   await expect(page.locator('app-auth-username-save')).toBeVisible()
 })
+
+
+test('the link page shows the code and waits for approval', async ({ page }) => {
+  await page.route('**/api/v1/devices/link', (route) => route.fulfill({
+    status: 201,
+    contentType: 'application/json',
+    body: JSON.stringify({ link_id: 'lnk_test', code: 'ABCD-1234', expires_at: '2030-01-01T00:00:00Z' })
+  }))
+  await page.route('**/api/v1/devices/link/lnk_test', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ status: 'pending', platform: 'web', code: 'ABCD-1234', approver_pubkey: null, sealed_bundle: null })
+  }))
+
+  await page.goto('/link/')
+  await expect(page.locator('.link-code')).toHaveText(/^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/)
+  await expect(page.locator('.link-manual dd').first()).toHaveText('lnk_test')
+  await expect(page.locator('.auth-form__message')).toContainText('Waiting for approval')
+})

@@ -1,0 +1,138 @@
+<template id="app-link-device">
+  <main class="auth-screen">
+    <div class="auth-brand">
+      <img class="auth-brand__logo" src="/logo.svg" alt="Atoll Chat" width="48" height="48">
+      <h1 class="auth-brand__title">Atoll Chat</h1>
+    </div>
+
+    <div class="auth-card">
+      <h2 class="auth-card__title">{{ title }}</h2>
+      <p class="auth-card__subtitle">{{ subtitle }}</p>
+
+      <div class="link-code" data-testid="link-code" hidden="{{ hideCode }}">{{ codeText }}</div>
+
+      <details class="link-manual" hidden="{{ hideCode }}">
+        <summary>{{ manualLabel }}</summary>
+        <dl>
+          <dt>{{ linkIdLabel }}</dt><dd data-testid="link-id">{{ linkIdText }}</dd>
+          <dt>{{ linkSecretLabel }}</dt><dd data-testid="link-secret">{{ linkSecretText }}</dd>
+        </dl>
+      </details>
+
+      <p class="auth-form__message" data-kind="{{ statusKind }}" role="status" data-testid="link-status">{{ statusText }}</p>
+    </div>
+  </main>
+</template>
+
+<style>
+  :host { display: block; }
+  .auth-screen { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-6); padding: var(--space-6); background: var(--color-surface-0); }
+  .auth-brand { text-align: center; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
+  .auth-brand__logo { border-radius: var(--radius-control); display: block; }
+  .auth-brand__title { margin: 0; font-size: var(--font-size-xl); font-weight: 700; }
+  .auth-card { width: 100%; max-width: 420px; padding: var(--space-8); border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-panel); text-align: center; }
+  .auth-card__title { margin: 0; font-size: 24px; font-weight: 700; }
+  .auth-card__subtitle { margin: var(--space-2) 0 var(--space-6); color: var(--color-text-muted); }
+  .link-code { font-family: var(--font-mono); font-size: 28px; font-weight: 700; letter-spacing: 2px; padding: var(--space-4); border-radius: var(--radius-control); background: var(--color-surface-1); }
+  .link-manual { margin-top: var(--space-4); text-align: start; font-size: var(--font-size-xs); color: var(--color-text-muted); }
+  .link-manual dl { display: grid; grid-template-columns: auto 1fr; gap: var(--space-1) var(--space-2); word-break: break-all; }
+  .link-manual dt { font-weight: 600; }
+  .link-manual dd { margin: 0; font-family: var(--font-mono); }
+  .auth-form__message { margin: var(--space-4) 0 0; font-size: 14px; color: var(--color-text-muted); }
+  .auth-form__message[data-kind="error"] { color: var(--color-danger); }
+  .auth-form__message[data-kind="ok"] { color: var(--color-success); }
+</style>
+
+<script type="module">
+  export function server() {
+    return {
+      hasCode: false,
+      codeText: '',
+      linkIdText: '',
+      linkSecretText: '',
+      statusKind: 'waiting',
+      statusText: ''
+    }
+  }
+
+  export const getters = {
+    hideCode: ({ state }) => !state.hasCode,
+    title: ({ i18n }) => i18n.t('applinkdevice.text.title'),
+    subtitle: ({ i18n }) => i18n.t('applinkdevice.text.subtitle'),
+    manualLabel: ({ i18n }) => i18n.t('applinkdevice.text.manual'),
+    linkIdLabel: ({ i18n }) => i18n.t('applinkdevice.text.linkId'),
+    linkSecretLabel: ({ i18n }) => i18n.t('applinkdevice.text.linkSecret')
+  }
+
+  export async function client({ state, auth, secureStorage, i18n, signal }) {
+    const [{ getClientId, getClientPlatform }, crypto] = await Promise.all([
+      import('../../lib/auth/client-id.js'),
+      import('../../lib/device-link/crypto.js')
+    ])
+
+    const keys = crypto.createLinkKeys()
+    const secret = crypto.createLinkSecret()
+    const setStatus = (kind, text) => {
+      state.statusKind = kind
+      state.statusText = text
+    }
+
+    let pollTimer = null
+    const stopPolling = () => {
+      if (pollTimer) clearInterval(pollTimer)
+      pollTimer = null
+    }
+    signal.addEventListener('abort', stopPolling, { once: true })
+
+    try {
+      const res = await fetch('/api/v1/devices/link', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          client_id: await getClientId(),
+          platform: getClientPlatform(),
+          ephemeral_pubkey: crypto.toBase64Url(keys.publicKey),
+          secret_hash: await crypto.secretHash(secret)
+        })
+      })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const link = await res.json()
+
+      // The code is derived locally from our own key: a lying server cannot
+      // make the other device confirm a different key.
+      state.codeText = crypto.linkCode(keys.publicKey)
+      state.linkIdText = link.link_id
+      state.linkSecretText = crypto.toBase64Url(secret)
+      state.hasCode = true
+      setStatus('waiting', i18n.t('applinkdevice.text.waiting'))
+
+      pollTimer = setInterval(async () => {
+        try {
+          const statusRes = await fetch(`/api/v1/devices/link/${encodeURIComponent(link.link_id)}`, {
+            headers: { authorization: `Link ${crypto.toBase64Url(secret)}` }
+          })
+          if (!statusRes.ok) return
+          const status = await statusRes.json()
+          if (status.status !== 'approved' || !status.sealed_bundle) return
+
+          stopPolling()
+          const bundle = await crypto.openBundle({
+            sealed: status.sealed_bundle,
+            linkId: link.link_id,
+            newDevicePrivateKey: keys.privateKey,
+            approverPublicKey: crypto.fromBase64Url(status.approver_pubkey)
+          })
+          for (const key of ['identity_private_key', 'preferences_key', 'display_name_key', 'device_name_key']) {
+            if (bundle[key]) await secureStorage.set(`derived:${key}`, bundle[key])
+          }
+          await secureStorage.set('session_token', bundle.session_token)
+          auth.setSession({ session_token: bundle.session_token, user_id: bundle.user_id })
+          setStatus('ok', i18n.t('applinkdevice.text.linked'))
+          globalThis.location?.assign?.('/app/')
+        } catch {}
+      }, 2000)
+    } catch {
+      setStatus('error', i18n.t('applinkdevice.text.failed'))
+    }
+  }
+</script>

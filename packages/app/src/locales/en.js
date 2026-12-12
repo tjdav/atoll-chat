@@ -436,4 +436,12 @@ export default Object.freeze({
   "settingspasswordmodal.text.reauthRequired": "Sign in again to change your password.",
   "settingspasswordmodal.text.changeFailed": "Could not change the password. Try again.",
   "settingspasswordmodal.text.passwordChanged": "Password changed. Signing you out…",
+  "applinkdevice.text.title": "Link this device",
+  "applinkdevice.text.subtitle": "Enter this code on a device that is already signed in.",
+  "applinkdevice.text.manual": "Enter details manually",
+  "applinkdevice.text.linkId": "Link ID",
+  "applinkdevice.text.linkSecret": "Link secret",
+  "applinkdevice.text.waiting": "Waiting for approval…",
+  "applinkdevice.text.linked": "Device linked. Opening the app…",
+  "applinkdevice.text.failed": "Could not start linking. Try again.",
 })
