@@ -45,6 +45,13 @@ test('chat thread and settings have no axe violations', async ({ page }) => {  a
   await expect(page.locator('chat-message-body strong', { hasText: 'Accessible' })).toBeVisible()
   await expect(page.locator('chat-composer-bar')).not.toContainText('{{')
   await expect(page.locator('chat-composer-bar input[type="text"]')).toHaveAttribute('placeholder', 'Message or /command…')
+
+  // The emoji picker is a floating surface; audit it while open.
+  await page.locator('chat-composer-bar [data-action="emoji"]').click()
+  await expect(page.locator('chat-emoji-picker emoji-picker')).toBeVisible({ timeout: 15_000 })
+  await audit(page, 'emoji picker')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('chat-emoji-picker')).toHaveCount(0)
   await audit(page, 'chat thread')
 
   await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=account')

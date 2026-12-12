@@ -97,7 +97,7 @@
     }
   }
 
-  export async function client({ state, refs, chat, router, storeActions, blocked, i18n, speech, settings, preferences, signal }) {
+  export async function client({ state, refs, chat, router, storeActions, blocked, i18n, speech, settings, preferences, floating, signal }) {
     const messagesEl = refs('messagesEl')
     const clearLocalBtn = refs('clearLocalBtn')
     const settingsBtn = refs('settingsBtn')
@@ -122,6 +122,7 @@
     let renderAbort = new AbortController()
     let nicknameKey = null
     let nicknameUnsub = null
+    let reactionSurface = null
     signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
 
     const render = async () => {
@@ -392,6 +393,23 @@
             chat.toggleReaction(roomId, msg.id, '👍')
           }, { signal: renderAbort.signal })
 
+          const reactMoreBtn = document.createElement('button')
+          reactMoreBtn.type = 'button'
+          reactMoreBtn.className = 'chat-msg__act-btn'
+          reactMoreBtn.dataset.action = 'react-more'
+          reactMoreBtn.setAttribute('aria-label', i18n.t('chat.reactWithEmoji'))
+          reactMoreBtn.textContent = '＋'
+          reactMoreBtn.addEventListener('click', async () => {
+            const content = document.createElement('chat-emoji-picker')
+            content.setAttribute('context', 'reaction')
+            content.setAttribute('message-id', msg.id)
+            reactionSurface = await floating.openSurface('picker', {
+              reference: reactMoreBtn,
+              content,
+              onClose: () => { reactionSurface = null }
+            })
+          }, { signal: renderAbort.signal })
+
           const replyBtn = document.createElement('button')
           replyBtn.type = 'button'
           replyBtn.className = 'chat-msg__act-btn'
@@ -417,7 +435,7 @@
             })
           }, { signal: renderAbort.signal })
 
-          actions.append(reactBtn, replyBtn, speakBtn)
+          actions.append(reactBtn, reactMoreBtn, replyBtn, speakBtn)
 
           if (isOwn) {
             const editBtn = document.createElement('button')
@@ -535,6 +553,12 @@
       if (roomId === activeRoomId()) refreshTyping()
     }, signal)
     router.subscribe(refreshTyping, signal)
+
+    storeActions.subscribe('emojiSelected', (payload) => {
+      if (payload?.context !== 'reaction' || !payload.messageId || !payload.emoji) return
+      reactionSurface?.close()
+      void chat.toggleReaction(activeRoomId(), payload.messageId, payload.emoji)
+    }, { signal })
 
     chat.onMessage(render, signal)
     chat.onLocalChange(render, signal)

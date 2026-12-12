@@ -266,6 +266,35 @@ test('mentioning a room member renders a pill and avoids code spans', async ({ p
   await expect(pill).toHaveAttribute('aria-label', 'Mention of Alex')
 })
 
+test('the emoji picker inserts into the composer and reacts to a message', async ({ page }) => {
+  await page.goto('/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input').fill('Emoji Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-thread-view h2')).toHaveText('Emoji Room')
+
+  // Composer: the picker opens from the toolbar and inserts at the cursor.
+  const composer = page.locator('chat-composer-bar input[type="text"]')
+  await composer.fill('hello ')
+  await page.locator('chat-composer-bar [data-action="emoji"]').click()
+  const picker = page.locator('chat-emoji-picker emoji-picker')
+  await expect(picker).toBeVisible({ timeout: 15_000 })
+  await picker.evaluate((el) => el.dispatchEvent(new CustomEvent('emoji-click', { detail: { unicode: '😀' } })))
+  await expect(composer).toHaveValue('hello 😀')
+  await expect(picker).toHaveCount(0)
+
+  await composer.press('Enter')
+  await expect(page.locator('.chat-msg', { hasText: 'hello 😀' })).toBeVisible()
+
+  // Reactions: the per-message picker adds the chosen emoji.
+  const message = page.locator('.chat-msg', { hasText: 'hello 😀' })
+  await message.locator('[data-action="react-more"]').click()
+  const reactionPicker = page.locator('chat-emoji-picker emoji-picker')
+  await expect(reactionPicker).toBeVisible({ timeout: 15_000 })
+  await reactionPicker.evaluate((el) => el.dispatchEvent(new CustomEvent('emoji-click', { detail: { unicode: '🎉' } })))
+  await expect(message.locator('[data-reaction-emoji="🎉"]')).toContainText('🎉 1')
+})
+
 test('rail navigation switches curation extensions (core.media, core.documents, core.links) and indexes shared chat links', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
   await page.goto('/app/')
