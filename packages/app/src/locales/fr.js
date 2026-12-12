@@ -176,6 +176,8 @@ export default Object.freeze({
   'sendState.failed': 'Échec de l’envoi',
   'sendState.retry': 'Réessayer',
   'sendState.discard': 'Supprimer',
+  'chatroomsettingsmodal.text.roomName': 'Nom du salon',
+  'chatroomsettingsmodal.text.saveName': 'Enregistrer',
   'chatMenu.label': 'Actions du message',
   'chatMenu.copy': 'Copier',
   'chatMenu.react': 'Réagir',

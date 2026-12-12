@@ -35,6 +35,7 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 | 2026-12-12 | V2-107 message context menu: generic `ui-menu` primitive, right-click/long-press/overflow triggers, and actions (copy, reply, react, edit, unsend, delete for me, read aloud, show original) with sender/age permissions. Adds unsend and delete-for-me chat APIs, a `--color-danger-text` token for menu contrast, and an rtl-ignore escape hatch for pointer coordinates. |
 | 2026-12-12 | V2-44 conversation list indicators: per-room unread/mention summary from read state, a trailing unread/mention badge, last-message preview with typing fallback, and live refresh on new messages. Fixed a render loop caused by notifying room listeners from read-state writes. |
 | 2026-12-12 | V2-208 curation detail views: document detail previews cached image/video/audio/PDF/text bytes, explains when a file must first be opened in chat, and links back to the room; link detail adds host/path info, OG image and site name, copy feedback and view-in-chat. |
+| 2026-12-12 | V2-136 room metadata reaches the server: create and rename PATCH the RMK-encrypted base64url metadata, room open refreshes it, and `room.updated` updates it live; the room-settings modal gained a rename field. Also made thread appends idempotent per message id to stop duplicate bubbles from racing renders. |
 
 **Status note (2026-12-12):** P1 and P2 were re-audited against the current code and tests. Their group states and the P1/P2 summary table below are current; P0 keeps its dated audit notes and P3 remains at baseline. The phase table counts above are retained as the 2026-12-08 baseline only. See the progress log and group sections for the merged PRs and remaining gaps.
 
@@ -198,8 +199,10 @@ allows). The C–D row above reflects that.
 - **IDs:** V2-135, V2-136
 - **Audit (2026-12-12): both partial (P).** The RMK is generated, derived, stored encrypted at
   room creation and delivered by the MLS `room-key` fallback; the local metadata blob is
-  encrypted and tested. The client never PATCHes `metadata_blob`, sync does not copy it, there is
-  no `room.updated` handler or version tracking, and a joiner cannot decrypt the room name.
+  encrypted and tested. Metadata now reaches the server: creation and the room-settings rename
+  PATCH the base64url blob, room open refreshes it for the device, and `room.updated` updates it
+  live. Remaining: joiners only decrypt the name after the RMK arrives (delivery still uses the
+  history fallback), and there is no server-side sync of rooms in `/users/me/sync`.
 - **Done when:** metadata is written, synced and versioned end to end for every member.
 
 ### P1-5. Notifications (Phase M)

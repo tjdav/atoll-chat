@@ -17,6 +17,14 @@
       </button>
     </div>
 
+    <div class="c-field">
+      <label class="c-field__label" for="room-name">{{ roomNameLabel }}</label>
+      <div class="room-settings__rename">
+        <input class="c-input" id="room-name" ref="renameInput" type="text" name="roomName">
+        <button class="c-btn c-btn--secondary c-btn--sm" type="button" ref="renameBtn" data-action="rename-room">{{ saveName }}</button>
+      </div>
+    </div>
+
     <label class="c-field">
       <span class="c-field__label">{{ disappearingMessages }}</span>
       <select class="c-input" ref="timerSelect" name="disappearingTimer">
@@ -42,6 +50,8 @@
   .room-settings__id { font-family: var(--font-mono); }
   .room-settings__danger { padding-top: var(--space-2); border-top: 1px solid var(--color-divider); }
   .room-settings__danger-btn { color: var(--color-danger); width: 100%; }
+  .room-settings__rename { display: flex; gap: var(--space-2); align-items: center; }
+  .room-settings__rename input { flex: 1; min-width: 0; }
 </style>
 
 <script type="module">
@@ -52,6 +62,8 @@
   export const getters = {
     roomMetaText: ({ state }) => state.roomMeta,
       disappearingMessages: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.disappearingMessages'),
+    roomNameLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.roomName'),
+    saveName: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.saveName'),
     off: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.off'),
     minutes5: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.5Minutes'),
     hour1: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.1Hour'),
@@ -79,11 +91,21 @@
 
     // Reflect the stored timer; it persists per room across reloads.
     refs('timerSelect').value = String(chat.disappearingTimer?.(roomId) ?? 0)
-
     refs('timerSelect').addEventListener('change', async () => {
       if (!roomId) return
       const seconds = Number(refs('timerSelect').value) || 0
       await chat.setDisappearingTimer(roomId, seconds).catch(() => {})
+    }, { signal })
+
+    // Metadata is read after the listeners: the read awaits storage and must
+    // not delay interactions.
+    const metadata = await chat.roomMetadata?.(roomId).catch?.(() => null)
+    refs('renameInput').value = metadata?.name && metadata.name !== 'Untitled room' ? metadata.name : ''
+    refs('renameBtn').addEventListener('click', async () => {
+      const name = refs('renameInput').value.trim()
+      if (!roomId || !name) return
+      await chat.updateRoomMetadata?.(roomId, { name }).catch?.(() => null)
+      router.dismiss()
     }, { signal })
   }
 </script>

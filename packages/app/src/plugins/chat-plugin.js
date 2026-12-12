@@ -207,6 +207,65 @@ export default definePlugin({
         updated_at: room.updatedAt ?? room.createdAt ?? Date.now()
       })
 
+      // The server stores room metadata as a base64url string; locally it is
+      // kept as the raw JSON bytes so it can be decryptd directly.
+      const metadataToWire = (blob) => {
+        const bytes = blob instanceof Uint8Array ? blob : new TextEncoder().encode(String(blob))
+        let binary = ''
+        for (const byte of bytes) binary += String.fromCharCode(byte)
+        return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+      }
+      const metadataFromWire = (value) => {
+        let base64 = String(value).replace(/-/g, '+').replace(/_/g, '/')
+        while (base64.length % 4) base64 += '='
+        return Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
+      }
+
+      /** Ensures a rooms row exists before metadata columns are updated. */
+      const ensureRoomRow = async (sqlite, roomId) => {
+        const now = Date.now()
+        await sqlite.driver.run(
+          'INSERT INTO rooms (room_id, created_at, updated_at) VALUES (?, ?, ?) ON CONFLICT (room_id) DO NOTHING',
+          [roomId, now, now]
+        )
+        return now
+      }
+
+      /** Decrypts a room's metadata from its RMK, or null. */
+      const readRoomMetadata = async (ctx, roomId) => {
+        const sqlite = await getSqlite(ctx)
+        if (!sqlite) return null
+        const secret = await sqlite.repos.roomSecrets.get(roomId)
+        const row = await sqlite.repos.rooms.get(roomId)
+        if (!secret || !row?.metadata_blob) return null
+        const rmk = await openRoomSecretsKey(ctx, secret)
+        if (!rmk) return null
+        try {
+          return await decryptRoomMetadata(rmk, JSON.parse(new TextDecoder().decode(row.metadata_blob)))
+        } catch {
+          return null
+        }
+      }
+
+      /**
+       * Encrypts metadata with the room RMK and stores it locally.
+       * @returns {Promise<string | null>} the wire blob, or null without an RMK
+       */
+      const storeRoomMetadata = async (ctx, roomId, metadata) => {
+        const sqlite = await getSqlite(ctx)
+        const secret = await sqlite?.repos.roomSecrets.get(roomId)
+        if (!sqlite || !secret) return null
+        const rmk = await openRoomSecretsKey(ctx, secret)
+        if (!rmk) return null
+        const blob = new TextEncoder().encode(JSON.stringify(await encryptRoomMetadata(rmk, metadata)))
+        const now = await ensureRoomRow(sqlite, roomId)
+        await sqlite.driver.run(
+          'UPDATE rooms SET metadata_blob = ?, metadata_version = metadata_version + 1, name = COALESCE(?, name), updated_at = ? WHERE room_id = ?',
+          [blob, metadata?.name ?? null, now, roomId]
+        )
+        return blob
+      }
+
       const textBytes = (value) => new TextEncoder().encode(value ?? '')
 
       const toMessageRow = (msg) => ({
@@ -656,15 +715,75 @@ export default definePlugin({
         },
 
         /** Decrypts a room's metadata (name, avatar, description) from its RMK. */
-        async roomMetadata(roomId) {
+        roomMetadata: (roomId) => readRoomMetadata(instanceContext, roomId),
+
+        /**
+         * Merges a metadata patch, stores it encrypted and PATCHes it to the
+         * server (the only path by which a room name leaves the device).
+         */
+        async updateRoomMetadata(roomId, patch = {}) {
+          const current = (await readRoomMetadata(instanceContext, roomId)) ?? {}
+          const next = { ...current, ...patch }
+          const wire = await storeRoomMetadata(instanceContext, roomId, next)
+          if (!wire) return null
+          notifyRooms()
+
+          const token = getToken()
+          if (token && typeof globalThis.fetch === 'function') {
+            try {
+              const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}`, {
+                method: 'PATCH',
+                headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+                body: JSON.stringify({ metadata: metadataToWire(wire) })
+              })
+              if (res.ok) {
+                const body = await res.json().catch(() => ({}))
+                if (body.metadata_version) {
+                  const sqlite = await getSqlite(instanceContext)
+                  await sqlite?.driver.run(
+                    'UPDATE rooms SET metadata_version = ? WHERE room_id = ?',
+                    [body.metadata_version, roomId]
+                  )
+                }
+              }
+            } catch {}
+          }
+          return next
+        },
+
+        /** Pulls the room's metadata from the server and decrypts its name. */
+        async refreshRoomMetadata(roomId) {
+          const token = getToken()
+          if (!token || typeof globalThis.fetch !== 'function') return null
           const sqlite = await getSqlite(instanceContext)
           if (!sqlite) return null
-          const secret = await sqlite.repos.roomSecrets.get(roomId)
-          const row = await sqlite.repos.rooms.get(roomId)
-          if (!secret || !row?.metadata_blob) return null
-          const rmk = await openRoomSecretsKey(instanceContext, secret)
-          if (!rmk) return null
-          return decryptRoomMetadata(rmk, JSON.parse(new TextDecoder().decode(row.metadata_blob)))
+          const stored = await sqlite.repos.rooms.get(roomId)
+          // Local-only rooms (e.g. the default room) do not exist on the server.
+          if (!stored) return null
+          try {
+            const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}`, {
+              headers: { authorization: `Bearer ${token}` }
+            })
+            if (!res.ok) return null
+            const body = await res.json().catch(() => ({}))
+            const room = body.room ?? body
+            const metadata = room?.metadata
+            if (metadata == null || metadata === '') return null
+            const version = Number(room?.metadata_version ?? 0)
+            if (stored?.metadata_blob && stored.metadata_version === version) {
+              return readRoomMetadata(instanceContext, roomId)
+            }
+            const now = await ensureRoomRow(sqlite, roomId)
+            await sqlite.driver.run(
+              'UPDATE rooms SET metadata_blob = ?, metadata_version = ?, updated_at = ? WHERE room_id = ?',
+              [metadataFromWire(metadata), version, now, roomId]
+            )
+            await refreshRoomMetadata(instanceContext, sqlite, roomId)
+            notifyRooms()
+            return readRoomMetadata(instanceContext, roomId)
+          } catch {
+            return null
+          }
         },
 
         onRoomsChange(callback, signal) {
@@ -1209,6 +1328,21 @@ export default definePlugin({
               createdAt: payload.created_at ? Date.parse(payload.created_at) : Date.now()
             })
             for (const cb of messageListeners) cb(updated)
+          }, signal))
+
+          unsubs.push(sock.on('room.updated', async (payload) => {
+            const roomId = payload?.room_id
+            const metadata = payload?.metadata
+            if (!roomId || metadata == null) return
+            const sqlite = await getSqlite(instanceContext)
+            if (!sqlite) return
+            const now = await ensureRoomRow(sqlite, roomId)
+            await sqlite.driver.run(
+              'UPDATE rooms SET metadata_blob = ?, metadata_version = metadata_version + 1, updated_at = ? WHERE room_id = ?',
+              [metadataFromWire(metadata), now, roomId]
+            )
+            await refreshRoomMetadata(instanceContext, sqlite, roomId)
+            notifyRooms()
           }, signal))
 
           unsubs.push(sock.on('epoch.updated', async () => {

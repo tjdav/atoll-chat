@@ -33,6 +33,8 @@
       const name = nameInput.value.trim()
       if (!name) return
       const room = await chat.createRoom(name)
+      // Publish the encrypted metadata so other members can decrypt the name.
+      await chat.updateRoomMetadata?.(room.id, { name }).catch?.(() => null)
       await crypto?.mlsSync?.createRoomGroup?.(
         room.id,
         auth?.session?.()?.user_id ?? 'anon'
