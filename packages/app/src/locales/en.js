@@ -429,4 +429,11 @@ export default Object.freeze({
   "settings.speechRate": "Reading speed",
   "settings.speechVoice": "Voice",
   "settings.voiceDefault": "System default",
+  "settingspasswordmodal.text.passphraseHint": "Tip: a long passphrase is easier to remember and harder to guess.",
+  "settingspasswordmodal.text.enterNewPassword": "Enter and confirm the new password.",
+  "settingspasswordmodal.text.passwordsDoNotMatch": "Passwords do not match",
+  "settingspasswordmodal.text.passwordTooShort": "New password must be at least 12 characters.",
+  "settingspasswordmodal.text.reauthRequired": "Sign in again to change your password.",
+  "settingspasswordmodal.text.changeFailed": "Could not change the password. Try again.",
+  "settingspasswordmodal.text.passwordChanged": "Password changed. Signing you out…",
 })

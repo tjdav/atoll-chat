@@ -35,3 +35,22 @@ test('auth session changes notify subscribers and honour abort', async () => {
   assert.deepEqual(sessions, [{ session_token: 'abc' }])
   assert.equal(api.isAuthenticated(), true)
 })
+
+test('the rotation payload is the canonical length-prefixed byte string', async () => {
+  const { rotationPayload } = await import('../src/lib/auth/identity-rotation.js')
+  const encoder = new TextEncoder()
+  const expected = new Uint8Array([
+    ...encoder.encode('atoll-identity-rotation-v1'),
+    0, 0, 0, 2, ...encoder.encode('u1'),
+    0, 0, 0, 32, ...new Uint8Array(32).fill(1),
+    0, 0, 0, 32, ...new Uint8Array(32).fill(2),
+    0, 0, 0, 5, ...encoder.encode('rot_x')
+  ])
+  const actual = rotationPayload({
+    userId: 'u1',
+    newIdentityPublicKey: new Uint8Array(32).fill(1),
+    uploadHash: new Uint8Array(32).fill(2),
+    rotationId: 'rot_x'
+  })
+  assert.deepEqual(actual, expected)
+})
