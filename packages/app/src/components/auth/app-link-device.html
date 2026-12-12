@@ -126,6 +126,7 @@
             if (bundle[key]) await secureStorage.set(`derived:${key}`, bundle[key])
           }
           await secureStorage.set('session_token', bundle.session_token)
+          if (bundle.device_id) localStorage.setItem('atoll_device_id', bundle.device_id)
           auth.setSession({ session_token: bundle.session_token, user_id: bundle.user_id })
           setStatus('ok', i18n.t('applinkdevice.text.linked'))
           globalThis.location?.assign?.('/app/')

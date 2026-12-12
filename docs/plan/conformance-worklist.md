@@ -39,7 +39,7 @@ extension `ctx.storage` data (the legacy store had `ext_storage`). Decide whethe
 | J | Attachments / curation | 0 | 7 | 4 | 2 | Framing and upload plumbing exist; media pipeline, P2P, blob lifecycle absent |
 | K | Comms | 0 | 9 | 0 | 2 | Real WebRTC peer manager; no production caller; signaling unencrypted; CallKit absent |
 | L–M–N | Settings / notifications / extensions | 0 | 7 | 6 | 4 | Settings do not persist; Phase M effectively absent; authoring guide absent |
-| O–P | Security / native | 0 | 6 | 5 | 5 | Wipe, privacy screen, device linking missing; KT/safety/blocking are scaffolds |
+| O–P | Security / native | 0 | 6 | 5 | 5 | Wipe and privacy screen landed; web device linking works with manual entry; KT/safety/blocking are scaffolds |
 | Q | Build / release | 0 | 2 | 3 | 1 | Builds run in CI; nothing deploys, signs or releases |
 
 The only requirement judged fully implemented is **V2-69 TURN credentials** (core contract; TTL-based
@@ -175,9 +175,11 @@ allows). The C–D row above reflects that.
 
 ### P1-10. Native boundary
 - **IDs:** V2-02c, V2-02d-native, V2-02e-native, V2-51-native, V2-54-native, V2-133, V2-134
-- **State (2026-12-10):** Native SQLite driver selection, deep-link routing/consumption, lifecycle
-  for web/Capacitor/Tauri and WebAuthn biometrics are implemented. Still missing: device linking
-  (no server endpoints), picker return values, native push registration and auth edge cases.
+- **State (2026-12-12):** Native SQLite driver selection, deep-link routing/consumption, lifecycle
+  for web/Capacitor/Tauri and WebAuthn biometrics are implemented. Device linking now has the
+  server relay, the new-device page, the approving-device UI and a two-context web E2E (manual
+  link entry); QR scanning and native shells remain. Still missing: picker return values, native
+  push registration and auth edge cases.
 
 ### P1-11. Primitives
 - **IDs:** V2-15a, V2-15b, V2-15c, V2-15d

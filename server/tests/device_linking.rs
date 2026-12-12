@@ -83,6 +83,7 @@ async fn device_link_relays_an_end_to_end_bundle() {
     let (status, pending) = get_link(&app, &link_id, &secret).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(pending["status"], "pending");
+    assert_eq!(pending["ephemeral_pubkey"], b64(&new_device_pubkey));
     assert!(pending["sealed_bundle"].is_null());
 
     // A wrong secret is rejected.
@@ -104,6 +105,7 @@ async fn device_link_relays_an_end_to_end_bundle() {
     })).await;
     assert_eq!(status, StatusCode::OK, "{approved:?}");
     assert!(approved["session_token"].as_str().unwrap().len() > 20);
+    assert!(approved["device_id"].as_str().unwrap().starts_with("dev_"));
 
     let (status, _) = post(&app, &format!("/api/v1/devices/link/{link_id}/approve"), Some(&approver.raw), json!({
         "code": code,
@@ -111,12 +113,12 @@ async fn device_link_relays_an_end_to_end_bundle() {
     })).await;
     assert_eq!(status, StatusCode::CONFLICT);
 
-    let device_exists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM devices WHERE client_id = ?")
+    let device_id: String = sqlx::query_scalar("SELECT id FROM devices WHERE client_id = ?")
         .bind(client_id)
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(device_exists, 1);
+    assert_eq!(approved["device_id"], device_id);
 
     // The approver uploads the sealed bundle; the new device can then fetch it.
     let sealed = b64(b"sealed-bundle-bytes");

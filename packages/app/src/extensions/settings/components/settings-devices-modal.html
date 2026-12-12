@@ -4,6 +4,30 @@
     <p class="c-meta">{{ statusText }}</p>
     <ul class="c-modal-list modal-list" ref="listEl"></ul>
 
+    <section class="approve-device" aria-labelledby="approve-device-heading">
+      <h3 id="approve-device-heading" class="approve-device__title">{{ approveDeviceHeading }}</h3>
+      <p class="c-meta">{{ approveDeviceHint }}</p>
+
+      <ui-input ref="linkIdInput" name="linkId" label="{{ linkIdLabel }}" autocomplete="off"></ui-input>
+      <ui-input ref="linkSecretInput" name="linkSecret" label="{{ linkSecretLabel }}" autocomplete="off"></ui-input>
+      <button class="c-btn c-btn--secondary" type="button" ref="checkBtn" data-action="check-device-link" disabled="{{ checkDisabled }}">{{ checkLink }}</button>
+
+      <div class="approve-device__details" hidden="{{ hideApproveDetails }}">
+        <dl class="approve-device__meta">
+          <dt>{{ platformLabel }}</dt><dd>{{ linkPlatform }}</dd>
+          <dt>{{ codeLabel }}</dt><dd class="approve-device__code" data-testid="approve-device-code">{{ linkCode }}</dd>
+        </dl>
+        <p class="c-callout c-callout--warning">{{ codeWarning }}</p>
+        <details class="approve-device__key">
+          <summary>{{ newDeviceKeyLabel }}</summary>
+          <code>{{ linkPubkey }}</code>
+        </details>
+        <button class="c-btn c-btn--primary" type="button" ref="approveBtn" data-action="approve-device" disabled="{{ approveDisabled }}">{{ approveDeviceLabel }}</button>
+      </div>
+
+      <p class="modal-msg" data-kind="{{ approveMsgKindAttr }}" role="status" aria-live="polite" hidden="{{ hideApproveMsg }}">{{ approveMsg }}</p>
+    </section>
+
     <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="doneBtn">{{ done }}</button>
   </ui-modal-body>
 </template>
@@ -12,24 +36,89 @@
   :host { display: block; }
   .device-meta { display: flex; flex-direction: column; gap: 2px; font-size: var(--font-size-xs); }
   .device-meta small { color: var(--color-text-muted); }
+  .approve-device { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
+  .approve-device__title { margin: 0; font-size: var(--font-size-lg); }
+  .approve-device__meta { display: grid; grid-template-columns: auto 1fr; gap: var(--space-1) var(--space-3); margin: 0; }
+  .approve-device__meta dt { color: var(--color-text-muted); }
+  .approve-device__meta dd { margin: 0; }
+  .approve-device__code { font-family: var(--font-mono); font-size: var(--font-size-lg); font-weight: 700; letter-spacing: 1px; }
+  .approve-device__key { font-size: var(--font-size-xs); color: var(--color-text-muted); }
+  .approve-device__key code { display: block; margin-top: var(--space-1); font-family: var(--font-mono); word-break: break-all; }
+  .modal-msg { margin: 0; font-size: var(--font-size-xs); color: var(--color-danger); }
+  .modal-msg[data-kind="ok"] { color: var(--color-success); }
 </style>
 
 <script type="module">
   export function server() {
-    return { statusMsg: 'Loading devices…' }
+    return {
+      statusMsg: 'Loading devices…',
+      approveMsg: '',
+      approveMsgKind: 'error',
+      linkPlatform: '',
+      linkCode: '',
+      linkPubkey: '',
+      linkReady: false,
+      checkBusy: false,
+      approveBusy: false,
+      approveRetry: false
+    }
   }
 
   export const getters = {
     statusText: ({ state }) => state.statusMsg,
-      devicesSignedInToYourAccount: ({ i18n }) => i18n.t('settingsdevicesmodal.text.devicesSignedInToYourAccount'),
+    devicesSignedInToYourAccount: ({ i18n }) => i18n.t('settingsdevicesmodal.text.devicesSignedInToYourAccount'),
     done: ({ i18n }) => i18n.t('settingsdevicesmodal.text.done'),
-}
+    approveDeviceHeading: ({ i18n }) => i18n.t('settingsdevicesmodal.text.approveDeviceHeading'),
+    approveDeviceHint: ({ i18n }) => i18n.t('settingsdevicesmodal.text.approveDeviceHint'),
+    linkIdLabel: ({ i18n }) => i18n.t('settingsdevicesmodal.text.linkId'),
+    linkSecretLabel: ({ i18n }) => i18n.t('settingsdevicesmodal.text.linkSecret'),
+    checkLink: ({ i18n }) => i18n.t('settingsdevicesmodal.text.checkLink'),
+    platformLabel: ({ i18n }) => i18n.t('settingsdevicesmodal.text.platform'),
+    codeLabel: ({ i18n }) => i18n.t('settingsdevicesmodal.text.confirmationCode'),
+    codeWarning: ({ i18n }) => i18n.t('settingsdevicesmodal.text.codeWarning'),
+    newDeviceKeyLabel: ({ i18n }) => i18n.t('settingsdevicesmodal.text.newDeviceKey'),
+    approveDeviceLabel: ({ state, i18n }) => i18n.t(state.approveRetry
+      ? 'settingsdevicesmodal.text.retryUpload'
+      : 'settingsdevicesmodal.text.approveDevice'),
+    approveMsgKindAttr: ({ state }) => state.approveMsgKind,
+    hideApproveMsg: ({ state }) => !state.approveMsg,
+    hideApproveDetails: ({ state }) => !state.linkReady,
+    checkDisabled: ({ state }) => state.checkBusy || state.approveBusy,
+    approveDisabled: ({ state }) => !state.linkReady || state.checkBusy || state.approveBusy
+  }
 
-  export async function client({ state, refs, lists, router, auth, i18n, signal }) {
+  export async function client({ state, refs, lists, router, auth, secureStorage, i18n, signal }) {
     const listEl = refs('listEl')
+    const linkIdInput = refs('linkIdInput')
+    const linkSecretInput = refs('linkSecretInput')
+    const checkBtn = refs('checkBtn')
+    const approveBtn = refs('approveBtn')
     const currentDeviceId = localStorage.getItem('atoll_device_id')
 
+    const loadCrypto = () => import('../../../lib/device-link/crypto.js')
+
+    let checkedLink = null
+    let pendingBundle = null
+    let checkGeneration = 0
+
     refs('doneBtn').addEventListener('click', () => router.dismiss(), { signal })
+
+    const setApproveMessage = (kind, text) => {
+      state.approveMsgKind = kind
+      state.approveMsg = text
+    }
+
+    const resetLinkCheck = () => {
+      checkGeneration += 1
+      checkedLink = null
+      pendingBundle = null
+      state.linkReady = false
+      state.linkPlatform = ''
+      state.linkCode = ''
+      state.linkPubkey = ''
+      state.approveRetry = false
+      setApproveMessage('error', '')
+    }
 
     const patchRow = (li, item) => {
       const meta = li.firstElementChild
@@ -102,6 +191,235 @@
         }
       }))
     }
+
+    const normaliseLinkId = () => String(linkIdInput.value ?? '').trim()
+    const normaliseSecret = () => String(linkSecretInput.value ?? '')
+      .trim()
+      .replace(/^Link\s+/i, '')
+      .replace(/\s+/g, '')
+
+    const checkLink = async () => {
+      if (state.checkBusy || state.approveBusy) return
+      const linkId = normaliseLinkId()
+      const secret = normaliseSecret()
+      resetLinkCheck()
+      if (!linkId || !secret) {
+        setApproveMessage('error', i18n.t('settingsdevicesmodal.text.enterLinkDetails'))
+        return
+      }
+
+      const generation = checkGeneration
+      state.checkBusy = true
+      try {
+        const crypto = await loadCrypto()
+        const res = await fetch(`/api/v1/devices/link/${encodeURIComponent(linkId)}`, {
+          headers: { authorization: `Link ${secret}` },
+          signal
+        })
+        if (generation !== checkGeneration) return
+        const body = await res.json().catch(() => ({}))
+        if (res.status === 401) {
+          setApproveMessage('error', i18n.t('settingsdevicesmodal.text.invalidLinkSecret'))
+          return
+        }
+        if (res.status === 404) {
+          setApproveMessage('error', i18n.t('settingsdevicesmodal.text.linkNotFound'))
+          return
+        }
+        if (!res.ok) {
+          setApproveMessage('error', i18n.t('settingsdevicesmodal.text.checkFailed'))
+          return
+        }
+        if (body.status === 'expired') {
+          setApproveMessage('error', i18n.t('settingsdevicesmodal.text.linkExpired'))
+          return
+        }
+        if (body.status === 'approved') {
+          setApproveMessage('error', i18n.t('settingsdevicesmodal.text.linkAlreadyApproved'))
+          return
+        }
+        if (body.status === 'cancelled') {
+          setApproveMessage('error', i18n.t('settingsdevicesmodal.text.linkCancelled'))
+          return
+        }
+        if (body.status !== 'pending' || !body.ephemeral_pubkey) {
+          setApproveMessage('error', i18n.t('settingsdevicesmodal.text.linkInvalid'))
+          return
+        }
+
+        let newDevicePublicKey
+        try {
+          newDevicePublicKey = crypto.fromBase64Url(body.ephemeral_pubkey)
+        } catch {
+          setApproveMessage('error', i18n.t('settingsdevicesmodal.text.linkInvalid'))
+          return
+        }
+        if (newDevicePublicKey.length !== 32) {
+          setApproveMessage('error', i18n.t('settingsdevicesmodal.text.linkInvalid'))
+          return
+        }
+
+        // Derive the code locally from the public key: a lying server cannot
+        // make the approver confirm a different key than the new device shows.
+        checkedLink = {
+          linkId,
+          newDevicePublicKey,
+          code: crypto.linkCode(newDevicePublicKey)
+        }
+        const platform = String(body.platform ?? '')
+        state.linkPlatform = ['web', 'ios', 'android', 'desktop'].includes(platform) ? platform : 'unknown'
+        state.linkCode = checkedLink.code
+        state.linkPubkey = body.ephemeral_pubkey
+        state.linkReady = true
+        linkSecretInput.value = ''
+      } catch (error) {
+        if (error?.name !== 'AbortError') {
+          setApproveMessage('error', i18n.t('settingsdevicesmodal.text.networkError'))
+        }
+      } finally {
+        state.checkBusy = false
+      }
+    }
+
+    const uploadBundle = async () => {
+      const token = auth.getToken?.()
+      if (!token || !pendingBundle) {
+        setApproveMessage('error', i18n.t('settingsdevicesmodal.text.reauthRequired'))
+        return false
+      }
+      const res = await fetch(`/api/v1/devices/link/${encodeURIComponent(pendingBundle.linkId)}/bundle`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+        body: JSON.stringify({ sealed_bundle: pendingBundle.sealed }),
+        signal
+      })
+      if (res.status === 204 || res.status === 409) {
+        pendingBundle = null
+        checkedLink = null
+        state.linkReady = false
+        state.linkPlatform = ''
+        state.linkCode = ''
+        state.linkPubkey = ''
+        state.approveRetry = false
+        linkIdInput.value = ''
+        linkSecretInput.value = ''
+        setApproveMessage('ok', i18n.t('settingsdevicesmodal.text.deviceApproved'))
+        await loadDevices()
+        return true
+      }
+      if (res.status === 404) {
+        setApproveMessage('error', i18n.t('settingsdevicesmodal.text.linkExpired'))
+      } else if (res.status === 403) {
+        setApproveMessage('error', i18n.t('settingsdevicesmodal.text.approverMismatch'))
+      } else {
+        state.approveRetry = true
+        setApproveMessage('error', i18n.t('settingsdevicesmodal.text.bundleUploadFailed'))
+      }
+      return false
+    }
+
+    const approve = async () => {
+      if (!checkedLink || state.approveBusy) return
+      state.approveBusy = true
+      try {
+        if (pendingBundle) {
+          await uploadBundle()
+          return
+        }
+
+        const token = auth.getToken?.()
+        if (!token) {
+          setApproveMessage('error', i18n.t('settingsdevicesmodal.text.reauthRequired'))
+          return
+        }
+        const session = auth.session() ?? await auth.boot()
+        const userId = session?.user_id
+        if (!userId) {
+          setApproveMessage('error', i18n.t('settingsdevicesmodal.text.reauthRequired'))
+          return
+        }
+
+        // Read every key before approving: approval consumes the link.
+        const [identityKey, preferencesKey, displayNameKey, deviceNameKey] = await Promise.all([
+          secureStorage.get('derived:identity_private_key'),
+          secureStorage.get('derived:preferences_key'),
+          secureStorage.get('derived:display_name_key'),
+          secureStorage.get('derived:device_name_key')
+        ])
+        if (!identityKey || !preferencesKey || !displayNameKey || !deviceNameKey) {
+          setApproveMessage('error', i18n.t('settingsdevicesmodal.text.missingKeys'))
+          return
+        }
+
+        const crypto = await loadCrypto()
+        const approverKeys = crypto.createLinkKeys()
+        const res = await fetch(`/api/v1/devices/link/${encodeURIComponent(checkedLink.linkId)}/approve`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+          body: JSON.stringify({
+            code: checkedLink.code,
+            approver_pubkey: crypto.toBase64Url(approverKeys.publicKey)
+          }),
+          signal
+        })
+        const body = await res.json().catch(() => ({}))
+        if (res.status === 400) {
+          setApproveMessage('error', i18n.t('settingsdevicesmodal.text.invalidCode'))
+          return
+        }
+        if (res.status === 401) {
+          setApproveMessage('error', i18n.t('settingsdevicesmodal.text.reauthRequired'))
+          return
+        }
+        if (res.status === 404) {
+          setApproveMessage('error', i18n.t('settingsdevicesmodal.text.linkExpired'))
+          return
+        }
+        if (res.status === 409) {
+          setApproveMessage('error', i18n.t('settingsdevicesmodal.text.linkAlreadyApproved'))
+          return
+        }
+        if (!res.ok || !body.session_token) {
+          setApproveMessage('error', i18n.t('settingsdevicesmodal.text.approveFailed'))
+          return
+        }
+
+        const bundle = {
+          identity_private_key: identityKey,
+          preferences_key: preferencesKey,
+          display_name_key: displayNameKey,
+          device_name_key: deviceNameKey,
+          session_token: body.session_token,
+          user_id: userId
+        }
+        if (body.device_id) bundle.device_id = body.device_id
+
+        const sealed = await crypto.sealBundle({
+          bundle,
+          linkId: checkedLink.linkId,
+          newDevicePublicKey: checkedLink.newDevicePublicKey,
+          approverPrivateKey: approverKeys.privateKey
+        })
+        pendingBundle = { linkId: checkedLink.linkId, sealed: sealed.sealed }
+        await uploadBundle()
+      } catch (error) {
+        if (error?.name !== 'AbortError') {
+          if (pendingBundle) {
+            state.approveRetry = true
+            setApproveMessage('error', i18n.t('settingsdevicesmodal.text.bundleUploadFailed'))
+          } else {
+            setApproveMessage('error', i18n.t('settingsdevicesmodal.text.approveFailed'))
+          }
+        }
+      } finally {
+        state.approveBusy = false
+      }
+    }
+
+    checkBtn.addEventListener('click', checkLink, { signal })
+    approveBtn.addEventListener('click', approve, { signal })
+    linkIdInput.addEventListener('input', resetLinkCheck, { signal })
+    linkSecretInput.addEventListener('input', resetLinkCheck, { signal })
 
     listEl.addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-revoke-id]')

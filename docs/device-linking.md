@@ -1,7 +1,7 @@
 # Device Linking
 
 Design for signing a new device into an existing account without typing the password.
-Status: **proposal** (not implemented). Related: [identity-rotation.md](identity-rotation.md), client spec §3.10, §19.
+Status: **implemented for the web client** (manual link entry); QR scanning and native shells are follow-ups. Related: [identity-rotation.md](identity-rotation.md), client spec §3.10, §19.
 
 ## Context
 
@@ -54,7 +54,9 @@ The approver generates `(a_priv, a_pub)` when approving. The bundle is:
   "preferences_key": "...",
   "display_name_key": "...",
   "device_name_key": "...",
-  "session_token": "..."
+  "session_token": "...",
+  "user_id": "...",
+  "device_id": "..."
 }
 ```
 
@@ -79,8 +81,17 @@ The server stores `(link_id, client_id, platform, ephemeral_pubkey, secret_hash 
 ### `GET /api/v1/devices/link/{link_id}` (unauthenticated, `Authorization: Link <L>`)
 
 ```json
-{ "status": "pending" | "approved" | "expired", "approver_pubkey": "...", "sealed_bundle": "..." }
+{
+  "status": "pending" | "approved" | "expired",
+  "platform": "web",
+  "code": "K7QM-2XPD",
+  "ephemeral_pubkey": "<base64url 32B>",
+  "approver_pubkey": null,
+  "sealed_bundle": null
+}
 ```
+
+`ephemeral_pubkey` is the new device's public key. The approving device derives the confirmation code from it locally, so it never has to trust the server's `code` value.
 
 ### `POST /api/v1/devices/link/{link_id}/approve` (authenticated existing device)
 
@@ -89,10 +100,10 @@ The server stores `(link_id, client_id, platform, ephemeral_pubkey, secret_hash 
 ```
 
 ```json
-{ "session_token": "<new session for the new device>" }
+{ "session_token": "<new session for the new device>", "device_id": "dev_..." }
 ```
 
-The server verifies the code, creates the device row for the new client id and a session bound to it, and returns the session token to the approver. The approver seals the bundle and uploads it:
+The server verifies the code, creates the device row for the new client id and a session bound to it, and returns the session token and device id to the approver. The approver seals the bundle and uploads it:
 
 ### `POST /api/v1/devices/link/{link_id}/bundle` (authenticated existing device)
 
@@ -112,7 +123,7 @@ Cancels from either side.
 1. Generate `(n_priv, n_pub)` and `L`; `POST /devices/link`.
 2. Show the QR (link id + L) and the 8-character code; keep `L` in memory only.
 3. Poll `GET /devices/link/{id}` every 2s with `L`.
-4. On `approved`: derive `key`, decrypt the bundle, store the four keys + session token in secure storage, `auth.setSession`, navigate to `/app/`.
+4. On `approved`: derive `key`, decrypt the bundle, store the four keys + session token in secure storage, persist `device_id` as `atoll_device_id`, `auth.setSession`, navigate to `/app/`.
 
 **Existing device** (Settings → Linked devices → "Approve a device"):
 1. Scan/enter the link id + secret (or scan the QR).
