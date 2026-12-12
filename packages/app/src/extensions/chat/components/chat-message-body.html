@@ -12,17 +12,64 @@
   .message-body blockquote { margin-inline: 0; padding-inline-start: var(--space-3); border-inline-start: 2px solid currentColor; opacity: 0.9; }
   .message-body ul, .message-body ol { padding-inline-start: var(--space-4); }
   .message-body li { margin-block: 2px; }
+  .chat-mention { padding: 1px 6px; border-radius: var(--radius-pill); background: rgba(127, 127, 127, 0.2); font-weight: 600; }
+  .chat-mention[data-self="true"] { box-shadow: inset 0 0 0 1px currentColor; font-weight: 700; }
 </style>
 
 <script type="module">
-  export function client({ refs, root, platform, signal }) {
+  // Everything client() closes over is defined inside it: module-level helpers
+  // are not available once the client is serialized into the runtime.
+  export function client({ refs, root, platform, auth, i18n, signal }) {
     const output = refs('output')
     const host = root?.host ?? root
     if (!host) return
 
+    const parseMentions = (value) => {
+      try {
+        const parsed = JSON.parse(value ?? '[]')
+        return Array.isArray(parsed) ? parsed : []
+      } catch {
+        return []
+      }
+    }
+
+    const decorateMentions = (container, text, mentions, selfId) => {
+      for (const mention of mentions) {
+        const offset = Number(mention?.offset)
+        const length = Number(mention?.length)
+        if (!Number.isInteger(offset) || !Number.isInteger(length) || length < 2) continue
+        const token = text.slice(offset, offset + length)
+        if (!token.startsWith('@')) continue
+
+        const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT)
+        let node = walker.nextNode()
+        while (node) {
+          const index = node.nodeValue.indexOf(token)
+          const blocked = node.parentElement?.closest('code, pre, .chat-mention')
+          if (index >= 0 && !blocked) {
+            const before = node.nodeValue.slice(0, index)
+            const after = node.nodeValue.slice(index + token.length)
+            const pill = document.createElement('span')
+            pill.className = 'chat-mention'
+            pill.dataset.self = String(mention.user_id === selfId)
+            pill.setAttribute('aria-label', i18n.t('message.mentionOf', { name: token.slice(1) }))
+            pill.textContent = token
+            const parent = node.parentNode
+            if (before) parent.insertBefore(document.createTextNode(before), node)
+            parent.insertBefore(pill, node)
+            if (after) parent.insertBefore(document.createTextNode(after), node)
+            parent.removeChild(node)
+            break
+          }
+          node = walker.nextNode()
+        }
+      }
+    }
+
     let generation = 0
     const apply = async () => {
       const text = host.getAttribute('text') ?? ''
+      const mentions = parseMentions(host.getAttribute('mentions'))
       const current = ++generation
       output.textContent = text
       try {
@@ -34,15 +81,18 @@
           anchor.target = '_blank'
           anchor.rel = 'noopener noreferrer'
         }
+        if (mentions.length > 0) {
+          decorateMentions(output, text, mentions, auth?.session?.()?.user_id ?? null)
+        }
       } catch {
         if (current === generation) output.textContent = text
       }
     }
 
     const observer = new MutationObserver((records) => {
-      if (records.some((record) => record.attributeName === 'text')) void apply()
+      if (records.some((record) => record.attributeName === 'text' || record.attributeName === 'mentions')) void apply()
     })
-    observer.observe(host, { attributes: true, attributeFilter: ['text'] })
+    observer.observe(host, { attributes: true, attributeFilter: ['text', 'mentions'] })
     signal.addEventListener('abort', () => observer.disconnect(), { once: true })
 
     output.addEventListener('click', (event) => {
