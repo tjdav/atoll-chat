@@ -28,6 +28,7 @@
       </label>
       <slot-host name="chat.composerToolbar"></slot-host>
       <input class="composer-bar__input" ref="inputEl" type="text" role="combobox" placeholder="{{ messagePlaceholder }}" aria-label="{{ messageInputLabel }}" aria-autocomplete="list" aria-expanded="false" aria-controls="mention-listbox">
+      <chat-voice-recorder></chat-voice-recorder>
       <button type="button" class="composer-bar__emoji" ref="emojiBtn" data-action="emoji" aria-label="{{ emojiLabel }}"><ui-icon name="smile-circle" size="sm" aria-hidden="true"></ui-icon></button>
       <button type="submit" class="composer-bar__send" ref="sendBtn" aria-label="{{ sendLabel }}"><ui-icon name="send-square" size="sm" aria-hidden="true"></ui-icon></button>
     </form>

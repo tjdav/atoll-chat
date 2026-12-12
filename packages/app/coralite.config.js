@@ -24,6 +24,7 @@ const extensionComponents = [
   resolve(__dirname, 'src/extensions/chat/components/chat-thread-view.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-message-body.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-emoji-picker.html'),
+  resolve(__dirname, 'src/extensions/chat/components/chat-voice-recorder.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-composer-bar.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-room-create.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-room-settings-modal.html'),

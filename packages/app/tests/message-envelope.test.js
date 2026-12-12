@@ -5,7 +5,7 @@ import { ENVELOPE_PREFIX, decodeMessage, encodeMessage, isEnvelope } from '../sr
 
 test('plain text stays untouched', () => {
   assert.equal(encodeMessage('hello'), 'hello')
-  assert.deepEqual(decodeMessage('hello'), { text: 'hello', attachments: [], mentions: [], wrapped: false })
+  assert.deepEqual(decodeMessage('hello'), { text: 'hello', attachments: [], mentions: [], voice: null, wrapped: false })
   assert.equal(isEnvelope('hello'), false)
 })
 
@@ -48,8 +48,20 @@ test('mentions are wrapped without attachments and invalid spans are dropped', (
     text: 'Hey @Alex',
     attachments: [],
     mentions: [{ user_id: 'u-alex', offset: 4, length: 5 }],
+    voice: null,
     wrapped: true
   })
+})
+
+test('voice metadata is normalized and round-trips', () => {
+  const wire = encodeMessage('', [], [], { durationMs: 15200.4, peaks: [0.2, 2, -1, 'x'] })
+  const decoded = decodeMessage(wire)
+  assert.deepEqual(decoded.voice, { durationMs: 15200, peaks: [0.2, 1, 0] })
+  assert.equal(decoded.wrapped, true)
+
+  // Invalid metadata is dropped rather than failing the whole message.
+  assert.equal(encodeMessage('hi', [], [], { durationMs: 0 }), 'hi')
+  assert.equal(decodeMessage(encodeMessage('hi', [], [], { durationMs: -5 })).voice, null)
 })
 
 test('malformed envelopes degrade to the raw text', () => {
@@ -59,4 +71,5 @@ test('malformed envelopes degrade to the raw text', () => {
   assert.equal(decoded.text, raw)
   assert.deepEqual(decoded.attachments, [])
   assert.deepEqual(decoded.mentions, [])
+  assert.equal(decoded.voice, null)
 })
