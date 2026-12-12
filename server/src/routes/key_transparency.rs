@@ -49,6 +49,10 @@ pub struct UserKtResponse {
     /// User Ed25519 identity public key, base64url encoded. Reference: §7.11
     #[schema(value_type = String, format = Binary)]
     pub identity_pubkey: String,
+    /// Why this leaf was written (e.g. `password-rotation`), when known.
+    pub reason: Option<String>,
+    /// Previous leaf for this user, when this leaf is a rotation.
+    pub previous_leaf_index: Option<i64>,
     /// Merkle inclusion proof hashes, base64url encoded.
     #[schema(value_type = Vec<String>)]
     pub inclusion_proof: Vec<String>,
@@ -147,7 +151,7 @@ pub async fn get_user_kt_handler(
     // 1. Fetch all leaves in leaf_index ASC order to construct Merkle tree
     let rows = sqlx::query(
         r#"
-        SELECT leaf_index, user_id, bot_id, username_token, bot_identity_pubkey, identity_pubkey, command_pubkey, leaf_hash
+        SELECT leaf_index, user_id, bot_id, username_token, bot_identity_pubkey, identity_pubkey, command_pubkey, leaf_hash, reason, previous_leaf_index
         FROM key_transparency_log
         ORDER BY leaf_index ASC
         "#,
@@ -158,6 +162,8 @@ pub async fn get_user_kt_handler(
     let mut target_index_in_tree = None;
     let mut target_leaf_index_db = 0i64;
     let mut target_identity_pubkey = String::new();
+    let mut target_reason: Option<String> = None;
+    let mut target_previous_leaf_index: Option<i64> = None;
     let mut target_leaf_hash_bytes = Vec::new();
     let mut leaf_hashes = Vec::with_capacity(rows.len());
 
@@ -215,6 +221,8 @@ pub async fn get_user_kt_handler(
             target_index_in_tree = Some(idx);
             target_leaf_index_db = leaf_index;
             target_identity_pubkey = identity_pubkey.clone().unwrap_or_default();
+            target_reason = row.get("reason");
+            target_previous_leaf_index = row.get("previous_leaf_index");
             target_leaf_hash_bytes = hash.to_vec();
         }
 
@@ -279,6 +287,8 @@ pub async fn get_user_kt_handler(
         leaf_index: target_leaf_index_db,
         leaf_hash: URL_SAFE_NO_PAD.encode(&target_leaf_hash_bytes),
         identity_pubkey: target_identity_pubkey,
+        reason: target_reason,
+        previous_leaf_index: target_previous_leaf_index,
         inclusion_proof,
         tree_head,
         auditor_signatures: Vec::new(),
@@ -322,7 +332,7 @@ pub async fn get_bot_kt_handler(
 
     let rows = sqlx::query(
         r#"
-        SELECT leaf_index, user_id, bot_id, username_token, bot_identity_pubkey, identity_pubkey, command_pubkey, leaf_hash
+        SELECT leaf_index, user_id, bot_id, username_token, bot_identity_pubkey, identity_pubkey, command_pubkey, leaf_hash, reason, previous_leaf_index
         FROM key_transparency_log
         ORDER BY leaf_index ASC
         "#,

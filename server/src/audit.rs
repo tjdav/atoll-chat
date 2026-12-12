@@ -27,6 +27,7 @@ pub mod action {
     pub const REACTION_CREATE: &str = "reaction.create";
     pub const REACTION_DELETE: &str = "reaction.delete";
     pub const RECOVER_START: &str = "recover.start";
+    pub const IDENTITY_ROTATE: &str = "identity.rotate";
     pub const RECOVER_FINISH: &str = "recover.finish";
     pub const KT_SNAPSHOT: &str = "kt.snapshot";
     pub const SESSION_TYPES_RELOAD: &str = "session_types.reload";
