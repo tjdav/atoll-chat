@@ -405,6 +405,38 @@ test('a sent URL gets a link preview card from the proxy', async ({ page }) => {
   expect(proxyRequests).toBe(1)
 })
 
+test('a disappearing timer badges new messages and shows a dismissible banner', async ({ page }) => {
+  await page.goto('/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input').fill('Disappearing Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-thread-view h2')).toHaveText('Disappearing Room')
+
+  await page.locator('[data-action="room-settings"]').click()
+  await expect(page.getByRole('dialog', { name: 'Room settings' })).toBeVisible()
+  await page.locator('select[name="disappearingTimer"]').selectOption('86400')
+  await page.getByRole('button', { name: 'Done' }).click()
+
+  const composer = page.locator('chat-composer-bar input[type="text"]')
+  await composer.fill('this will expire')
+  await composer.press('Enter')
+
+  const badge = page.locator('[data-disappearing-badge]').last()
+  await expect(badge).toBeVisible()
+  await expect(badge).toHaveAttribute('aria-label', /^Disappears in/)
+  await expect(page.locator('[data-disappearing-banner]')).toBeVisible()
+
+  // Dismissed for the session: it does not come back on the next render.
+  await page.locator('.chat-thread__disappearing-close').click()
+  await expect(page.locator('[data-disappearing-banner]')).toHaveCount(0)
+  await composer.fill('second message')
+  await composer.press('Enter')
+  await expect(page.locator('[data-disappearing-banner]')).toHaveCount(0)
+
+  // The timer still applies to new messages in the room.
+  await expect(page.locator('[data-disappearing-badge]')).toHaveCount(2)
+})
+
 test('rail navigation switches curation extensions (core.media, core.documents, core.links) and indexes shared chat links', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
   await page.goto('/app/')

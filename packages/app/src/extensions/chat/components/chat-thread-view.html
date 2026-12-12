@@ -78,6 +78,9 @@
   .chat-msg__attachment-dl { border: 1px solid currentColor; background: transparent; color: inherit; border-radius: var(--radius-control); padding: 2px 8px; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; flex-shrink: 0; }
   .chat-msg__footer { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-1); font-size: 11px; }
   .chat-msg__edited { font-style: italic; opacity: 0.85; }
+  .chat-msg__timer { font-size: 11px; opacity: 0.8; }
+  .chat-thread__disappearing { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); align-self: stretch; padding: var(--space-1) var(--space-3); border-radius: var(--radius-control); background: var(--color-accent-tint); color: var(--color-accent-700); font-size: var(--font-size-xs); }
+  .chat-thread__disappearing-close { border: 0; background: transparent; color: inherit; font-size: 14px; cursor: pointer; padding: 0 4px; }
   .chat-msg__actions { display: flex; gap: 4px; }
   .chat-msg__act-btn { border: 0; background: rgba(0, 0, 0, 0.08); color: inherit; border-radius: var(--radius-pill); padding: 2px 6px; font-size: 11px; cursor: pointer; }
   .chat-msg__reactions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: var(--space-1); }
@@ -167,14 +170,43 @@
       ])
       state.hasLocal = localMessages.length > 0
 
+      const { isExpired, formatRemaining } = await import('../../../lib/chat/disappearing.js')
+      const now = Date.now()
+      const visibleMessages = messages.filter((m) => !isBlocked(m) && !isExpired(m, now))
+
+      // Room timer banner, dismissible for this session (V2-116).
+      const timerSeconds = Number(chat.disappearingTimer?.(roomId)) || 0
+      const bannerKey = `atoll:disappearing-dismissed:${roomId}`
+      const createBanner = () => {
+        const banner = document.createElement('div')
+        banner.className = 'chat-thread__disappearing'
+        banner.dataset.disappearingBanner = 'true'
+        const label = document.createElement('span')
+        label.textContent = i18n.t('disappearing.banner', { duration: formatRemaining(timerSeconds * 1000) })
+        const close = document.createElement('button')
+        close.type = 'button'
+        close.className = 'chat-thread__disappearing-close'
+        close.setAttribute('aria-label', i18n.t('disappearing.dismiss'))
+        close.textContent = '×'
+        close.addEventListener('click', () => {
+          sessionStorage.setItem(bannerKey, '1')
+          banner.remove()
+        }, { signal: renderAbort.signal })
+        banner.append(label, close)
+        return banner
+      }
+
       const timeline = [
-        ...messages
-          .filter((m) => !isBlocked(m))
+        ...visibleMessages
           .map((m) => ({ kind: 'message', ts: m.createdAt ?? 0, data: m })),
         ...localMessages.map((m) => ({ kind: 'local', ts: m.createdAt ?? 0, data: m }))
       ].sort((a, b) => a.ts - b.ts)
 
       messagesEl.replaceChildren()
+
+      if (timerSeconds > 0 && !sessionStorage.getItem(bannerKey)) {
+        messagesEl.appendChild(createBanner())
+      }
 
       if (timeline.length === 0) {
         const empty = document.createElement('div')
@@ -208,7 +240,11 @@
             const quote = document.createElement('div')
             quote.className = 'chat-msg__reply'
             quote.dataset.replyQuote = msg.replyTo.id
-            quote.textContent = i18n.t('chat.replyingTo', { sender: msg.replyTo.sender, text: msg.replyTo.plaintext })
+            const originalExpired = msg.replyTo.expired ||
+              (Number(msg.replyTo.expiresAt) > 0 && Number(msg.replyTo.expiresAt) <= now)
+            quote.textContent = originalExpired
+              ? i18n.t('disappearing.expired')
+              : i18n.t('chat.replyingTo', { sender: msg.replyTo.sender, text: msg.replyTo.plaintext })
             bubble.appendChild(quote)
           }
 
@@ -502,6 +538,17 @@
             editedTag.textContent = i18n.t('chat.edited')
           }
           footer.appendChild(editedTag)
+
+          if (Number(msg.expiresAt) > 0) {
+            const timer = document.createElement('span')
+            timer.className = 'chat-msg__timer'
+            timer.dataset.disappearingBadge = 'true'
+            timer.setAttribute('aria-label', i18n.t('disappearing.badge', {
+              duration: formatRemaining(Number(msg.expiresAt) - now)
+            }))
+            timer.textContent = '⏱'
+            footer.appendChild(timer)
+          }
 
           const actions = document.createElement('div')
           actions.className = 'chat-msg__actions'

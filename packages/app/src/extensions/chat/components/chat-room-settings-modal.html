@@ -25,6 +25,7 @@
         <option value="3600">{{ hour1 }}</option>
         <option value="86400">{{ hours24 }}</option>
         <option value="604800">{{ days7 }}</option>
+        <option value="7776000">{{ days90 }}</option>
       </select>
     </label>
 
@@ -56,6 +57,7 @@
     hour1: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.1Hour'),
     hours24: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.24Hours'),
     days7: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.7Days'),
+    days90: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.90Days'),
     leaveOrDeleteRoom: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.leaveOrDeleteRoom'),
     done: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.done'),
     members: ({ i18n }) => i18n.t('chatroomsettingsmodal.label.members'),
@@ -74,6 +76,9 @@
     refs('nicknamesBtn').addEventListener('click', () => router.present({ route: 'room-nicknames', id: roomId }), { signal })
     refs('transferBtn').addEventListener('click', () => router.present({ route: 'room-transfer', id: roomId }), { signal })
     refs('deleteBtn').addEventListener('click', () => router.present({ route: 'room-delete', id: roomId }), { signal })
+
+    // Reflect the stored timer; it persists per room across reloads.
+    refs('timerSelect').value = String(chat.disappearingTimer?.(roomId) ?? 0)
 
     refs('timerSelect').addEventListener('change', async () => {
       if (!roomId) return

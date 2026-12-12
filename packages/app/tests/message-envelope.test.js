@@ -5,7 +5,7 @@ import { ENVELOPE_PREFIX, decodeMessage, encodeMessage, isEnvelope } from '../sr
 
 test('plain text stays untouched', () => {
   assert.equal(encodeMessage('hello'), 'hello')
-  assert.deepEqual(decodeMessage('hello'), { text: 'hello', attachments: [], mentions: [], voice: null, linkPreview: null, wrapped: false })
+  assert.deepEqual(decodeMessage('hello'), { text: 'hello', attachments: [], mentions: [], voice: null, linkPreview: null, expiresAt: null, wrapped: false })
   assert.equal(isEnvelope('hello'), false)
 })
 
@@ -50,6 +50,7 @@ test('mentions are wrapped without attachments and invalid spans are dropped', (
     mentions: [{ user_id: 'u-alex', offset: 4, length: 5 }],
     voice: null,
     linkPreview: null,
+    expiresAt: null,
     wrapped: true
   })
 })
@@ -86,6 +87,13 @@ test('link previews are normalized and round-trip', () => {
 
   // A non-http URL is rejected entirely.
   assert.equal(encodeMessage('x', [], [], null, { url: 'javascript:alert(1)', title: 't' }), 'x')
+})
+
+test('the expiry timestamp round-trips', () => {
+  const wire = encodeMessage('bye', [], [], null, null, 1700000000000)
+  assert.equal(decodeMessage(wire).expiresAt, 1700000000000)
+  assert.equal(encodeMessage('bye', [], [], null, null, 0), 'bye')
+  assert.equal(decodeMessage('bye').expiresAt, null)
 })
 
 test('malformed envelopes degrade to the raw text', () => {
