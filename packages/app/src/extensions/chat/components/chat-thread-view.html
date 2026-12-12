@@ -35,6 +35,8 @@
   @keyframes typing-dot { 0%, 60%, 100% { opacity: 0.35; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-2px); } }
   @media (prefers-reduced-motion: reduce) { .chat-thread__typing-dots span { animation: none; opacity: 0.7; } }
   .chat-thread__date { position: sticky; top: 0; z-index: 1; align-self: center; padding: 2px var(--space-3); border-radius: var(--radius-pill); background: var(--color-surface-2); font-size: var(--font-size-xs); color: var(--color-text-muted); }
+  .chat-thread__new-divider { display: flex; align-items: center; gap: var(--space-2); color: var(--color-accent-700); font-size: var(--font-size-xs); font-weight: 600; }
+  .chat-thread__new-divider::before, .chat-thread__new-divider::after { content: ""; flex: 1; height: 1px; background: currentColor; opacity: 0.5; }
   .chat-thread__empty { flex: 1; display: grid; place-items: center; color: var(--color-text-muted); font-size: var(--font-size-sm); }
   .chat-msg { max-width: min(75%, 600px); padding: var(--space-3); border-radius: var(--radius-bubble); border-bottom-left-radius: var(--radius-bubble-inner); background: var(--color-surface-0); color: var(--color-text-primary); align-self: flex-start; box-shadow: var(--shadow-panel); }
   .chat-msg--own { align-self: flex-end; border-bottom-left-radius: var(--radius-bubble); border-bottom-right-radius: var(--radius-bubble-inner); background: var(--color-accent-700); color: var(--color-text-inverse); }
@@ -144,9 +146,14 @@
     const render = async () => {
       renderAbort.abort()
       renderAbort = new AbortController()
+      // Snapshot the signal: a later render reassigns renderAbort, and this
+      // render must still see itself as aborted.
+      const renderSignal = renderAbort.signal
 
       const roomId = activeRoomId()
       const rooms = await chat.listRooms()
+      // A newer render aborts this one: never append stale content.
+      if (renderSignal.aborted) return
       const room = rooms.find((r) => r.id === roomId)
       // A locally saved room nickname wins over the server-provided name.
       const baseTitle = room?.name || (roomId === 'default' ? 'General' : roomId)
@@ -168,6 +175,7 @@
         chat.listMessages(roomId, { excludeSenders: blockedIds }),
         chat.listLocal(roomId)
       ])
+      if (renderSignal.aborted) return
       state.hasLocal = localMessages.length > 0
 
       const { isExpired, formatRemaining } = await import('../../../lib/chat/disappearing.js')
@@ -191,7 +199,7 @@
         close.addEventListener('click', () => {
           sessionStorage.setItem(bannerKey, '1')
           banner.remove()
-        }, { signal: renderAbort.signal })
+        }, { signal: renderSignal })
         banner.append(label, close)
         return banner
       }
@@ -201,6 +209,7 @@
           .map((m) => ({ kind: 'message', ts: m.createdAt ?? 0, data: m })),
         ...localMessages.map((m) => ({ kind: 'local', ts: m.createdAt ?? 0, data: m }))
       ].sort((a, b) => a.ts - b.ts)
+      if (renderSignal.aborted) return
 
       messagesEl.replaceChildren()
 
@@ -221,7 +230,28 @@
       datePill.textContent = i18n.t('chat.today')
       messagesEl.appendChild(datePill)
 
+      // New-messages divider: marks the first unread message, then clears as
+      // soon as it is scrolled into view and the room is marked read.
+      const { dividerIndexFor } = await import('../../../lib/chat/divider.js')
+      let lastReadId = null
+      try { lastReadId = await chat.lastReadMessageId?.(roomId) ?? null } catch {}
+      const dividerIndex = dividerIndexFor(visibleMessages, lastReadId)
+      const firstUnreadId = dividerIndex >= 0 ? visibleMessages[dividerIndex]?.id : null
+      let dividerEl = null
+      const appendDivider = () => {
+        if (dividerEl) return
+        dividerEl = document.createElement('div')
+        dividerEl.className = 'chat-thread__new-divider'
+        dividerEl.dataset.newMessagesDivider = 'true'
+        dividerEl.setAttribute('role', 'separator')
+        dividerEl.textContent = i18n.t('chat.newMessages')
+        messagesEl.appendChild(dividerEl)
+      }
+
       for (const item of timeline) {
+        if (item.kind === 'message' && firstUnreadId && item.data.id === firstUnreadId) {
+          appendDivider()
+        }
         if (item.kind === 'message') {
           const msg = item.data
           const isOwn = msg.sender === 'You'
@@ -345,7 +375,7 @@
               playBtn.setAttribute('aria-label', i18n.t('voice.play'))
               paint(0)
             }
-            renderAbort.signal.addEventListener('abort', stopVoice, { once: true })
+            renderSignal.addEventListener('abort', stopVoice, { once: true })
 
             playBtn.addEventListener('click', async () => {
               if (voiceAudio) {
@@ -353,7 +383,7 @@
                 return
               }
               const url = chat.attachmentPreviewUrl?.(voiceMeta) ?? await chat.loadAttachmentPreview(voiceMeta)
-              if (!url || renderAbort.signal.aborted) return
+              if (!url || renderSignal.aborted) return
               voiceAudio = new Audio(url)
               playBtn.textContent = '❚❚'
               playBtn.setAttribute('aria-label', i18n.t('voice.pause'))
@@ -363,7 +393,7 @@
               })
               voiceAudio.addEventListener('ended', stopVoice)
               await voiceAudio.play().catch(() => stopVoice())
-            }, { signal: renderAbort.signal })
+            }, { signal: renderSignal })
           }
 
           const attachmentList = msg.voice ? allAttachments.slice(1) : allAttachments
@@ -388,7 +418,7 @@
               previewUrl = null
               previewOwned = false
             }
-            renderAbort.signal.addEventListener('abort', releasePreview, { once: true })
+            renderSignal.addEventListener('abort', releasePreview, { once: true })
 
             const showPreview = (url, { owned = false } = {}) => {
               if (!url) return null
@@ -416,15 +446,15 @@
                 void (async () => {
                   try {
                     const thumb = await chat.downloadAttachmentThumbnail(meta)
-                    if (!thumb || renderAbort.signal.aborted) return
+                    if (!thumb || renderSignal.aborted) return
                     const blob = new Blob([thumb], { type: 'image/webp' })
                     const el = showPreview(URL.createObjectURL(blob), { owned: true })
                     if (!el) return
                     el.dataset.thumbnail = 'true'
                     el.addEventListener('click', async () => {
                       const url = await chat.loadAttachmentPreview(meta)
-                      if (url && !renderAbort.signal.aborted) showPreview(url)
-                    }, { signal: renderAbort.signal })
+                      if (url && !renderSignal.aborted) showPreview(url)
+                    }, { signal: renderSignal })
                   } catch {}
                 })()
               } else {
@@ -449,7 +479,7 @@
                   } catch {
                     loadBtn.textContent = i18n.t('chat.unableToDecrypt')
                   }
-                }, { signal: renderAbort.signal })
+                }, { signal: renderSignal })
                 att.prepend(loadBtn)
               }
             }
@@ -515,7 +545,7 @@
               } finally {
                 dlBtn.disabled = false
               }
-            }, { signal: renderAbort.signal })
+            }, { signal: renderSignal })
 
             att.append(info, dlBtn)
             grid.appendChild(att)
@@ -561,7 +591,7 @@
           reactBtn.textContent = '👍'
           reactBtn.addEventListener('click', () => {
             chat.toggleReaction(roomId, msg.id, '👍')
-          }, { signal: renderAbort.signal })
+          }, { signal: renderSignal })
 
           const reactMoreBtn = document.createElement('button')
           reactMoreBtn.type = 'button'
@@ -578,7 +608,7 @@
               content,
               onClose: () => { reactionSurface = null }
             })
-          }, { signal: renderAbort.signal })
+          }, { signal: renderSignal })
 
           const replyBtn = document.createElement('button')
           replyBtn.type = 'button'
@@ -589,7 +619,7 @@
           replyBtn.addEventListener('click', () => {
             storeActions.set('composerEdit', null)
             storeActions.set('composerReply', { id: msg.id, sender: msg.sender ?? 'You', plaintext: msg.plaintext ?? '' })
-          }, { signal: renderAbort.signal })
+          }, { signal: renderSignal })
 
           const speakBtn = document.createElement('button')
           speakBtn.type = 'button'
@@ -603,7 +633,7 @@
               rate: Number(settings.get('speechRate')) || 1,
               voice: speech.voices().find((voice) => voice.name === voiceName) ?? null
             })
-          }, { signal: renderAbort.signal })
+          }, { signal: renderSignal })
 
           actions.append(reactBtn, reactMoreBtn, replyBtn, speakBtn)
 
@@ -617,7 +647,7 @@
             editBtn.addEventListener('click', () => {
               storeActions.set('composerReply', null)
               storeActions.set('composerEdit', { id: msg.id, plaintext: msg.plaintext ?? '' })
-            }, { signal: renderAbort.signal })
+            }, { signal: renderSignal })
             actions.appendChild(editBtn)
           }
 
@@ -630,7 +660,7 @@
             historyBtn.textContent = i18n.t('chat.history')
             historyBtn.addEventListener('click', () => {
               router.present({ route: 'edit-history', params: { roomId, messageId: msg.id } })
-            }, { signal: renderAbort.signal })
+            }, { signal: renderSignal })
             actions.appendChild(historyBtn)
           }
 
@@ -648,7 +678,7 @@
               pill.textContent = `${rx.emoji} ${rx.count}`
               pill.addEventListener('click', () => {
                 chat.toggleReaction(roomId, msg.id, rx.emoji)
-              }, { signal: renderAbort.signal })
+              }, { signal: renderSignal })
               rxWrap.appendChild(pill)
             }
             bubble.appendChild(rxWrap)
@@ -684,7 +714,7 @@
           dismissBtn.appendChild(dismissIcon)
           dismissBtn.addEventListener('click', () => {
             chat.dismissLocal(loc.id, roomId)
-          }, { signal: renderAbort.signal })
+          }, { signal: renderSignal })
 
           // V2-39 swipe-left pointer gesture (80px threshold)
           let startX = 0
@@ -694,25 +724,62 @@
             startX = e.clientX
             startY = e.clientY
             tracking = true
-          }, { signal: renderAbort.signal })
+          }, { signal: renderSignal })
           card.addEventListener('pointermove', (e) => {
             if (!tracking) return
             const dx = e.clientX - startX
             const dy = Math.abs(e.clientY - startY)
             if (dy > Math.abs(dx)) { tracking = false; return }
             if (dx < 0) card.style.transform = `translateX(${Math.max(dx, -120)}px)`
-          }, { signal: renderAbort.signal })
+          }, { signal: renderSignal })
           card.addEventListener('pointerup', (e) => {
             if (!tracking) return
             const dx = e.clientX - startX
             card.style.transform = ''
             tracking = false
             if (dx < -80) chat.dismissLocal(loc.id, roomId)
-          }, { signal: renderAbort.signal })
+          }, { signal: renderSignal })
 
           card.append(contentWrap, dismissBtn)
           messagesEl.appendChild(card)
         }
+      }
+
+      // Start reading where the user left off.
+      if (dividerEl) dividerEl.scrollIntoView({ block: 'start' })
+
+      let markedReadId = null
+      const markRead = (messageId) => {
+        if (!messageId || markedReadId === messageId) return
+        markedReadId = messageId
+        void chat.readState(roomId, messageId)
+      }
+      const clearDivider = () => {
+        if (!dividerEl) return
+        dividerEl.remove()
+        dividerEl = null
+        markRead(visibleMessages[dividerIndex]?.id)
+      }
+
+      messagesEl.addEventListener('scroll', () => {
+        // Scrolled past the divider: everything from there on is being read.
+        if (dividerEl) {
+          const containerRect = messagesEl.getBoundingClientRect()
+          if (dividerEl.getBoundingClientRect().bottom < containerRect.top) clearDivider()
+        }
+        if (messagesEl.scrollTop + messagesEl.clientHeight < messagesEl.scrollHeight - 8) return
+        // Everything is visible (or the user reached the end): the divider is
+        // no longer relevant and the room is read.
+        if (dividerEl) {
+          dividerEl.remove()
+          dividerEl = null
+        }
+        markRead(visibleMessages.at(-1)?.id)
+      }, { signal: renderSignal, passive: true })
+
+      // A short room shows everything at once: all of it is read.
+      if (!dividerEl && messagesEl.scrollHeight <= messagesEl.clientHeight + 8) {
+        markRead(visibleMessages.at(-1)?.id)
       }
     }
 

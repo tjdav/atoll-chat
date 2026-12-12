@@ -168,6 +168,7 @@ export default Object.freeze({
   'chat.dismissLocal': 'Dismiss local message',
   'chat.clearLocal': 'Clear local',
   'chat.roomSettings': 'Room settings',
+  'chat.newMessages': 'New messages',
   'typing.one': '{name} is typing…',
   'typing.two': '{name1} and {name2} are typing…',
   'typing.many': 'Several people are typing…',

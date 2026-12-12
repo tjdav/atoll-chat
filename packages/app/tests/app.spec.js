@@ -205,6 +205,7 @@ test('markdown message bodies render the supported subset and strip raw HTML', a
   await page.locator('[data-action="create-room"]').click()
   await page.locator('chat-room-create input').fill('Markdown Room')
   await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0)
   await expect(page.locator('chat-thread-view h2')).toHaveText('Markdown Room')
 
   const composer = page.locator('chat-composer-bar input[type="text"]')
@@ -234,6 +235,7 @@ test('mentioning a room member renders a pill and avoids code spans', async ({ p
   await page.locator('[data-action="create-room"]').click()
   await page.locator('chat-room-create input').fill('Mentions Room')
   await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0)
   await expect(page.locator('chat-thread-view h2')).toHaveText('Mentions Room')
 
   await page.route(/\/api\/v1\/rooms\/[^/]+\/members$/, (route) => route.fulfill({
@@ -277,6 +279,7 @@ test('the emoji picker inserts into the composer and reacts to a message', async
   await page.locator('[data-action="create-room"]').click()
   await page.locator('chat-room-create input').fill('Emoji Room')
   await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0)
   await expect(page.locator('chat-thread-view h2')).toHaveText('Emoji Room')
 
   // Composer: the picker opens from the toolbar and inserts at the cursor.
@@ -306,6 +309,7 @@ test('a recorded voice message previews and sends with a waveform', async ({ pag
   await page.locator('[data-action="create-room"]').click()
   await page.locator('chat-room-create input').fill('Voice Room')
   await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0)
   await expect(page.locator('chat-thread-view h2')).toHaveText('Voice Room')
 
   // Pointer press starts recording; a short press keeps it going hands-free.
@@ -389,6 +393,7 @@ test('a sent URL gets a link preview card from the proxy', async ({ page }) => {
   await page.locator('[data-action="create-room"]').click()
   await page.locator('chat-room-create input').fill('Preview Room')
   await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0)
   await expect(page.locator('chat-thread-view h2')).toHaveText('Preview Room')
 
   const composer = page.locator('chat-composer-bar input[type="text"]')
@@ -410,6 +415,7 @@ test('a disappearing timer badges new messages and shows a dismissible banner', 
   await page.locator('[data-action="create-room"]').click()
   await page.locator('chat-room-create input').fill('Disappearing Room')
   await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0)
   await expect(page.locator('chat-thread-view h2')).toHaveText('Disappearing Room')
 
   await page.locator('[data-action="room-settings"]').click()
