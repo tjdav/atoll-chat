@@ -10,6 +10,7 @@ export const TEST_BATCHES = Object.freeze({
     'tests/blob-cache.test.js',
     'tests/build-config.test.js',
     'tests/capabilities-plugin.test.js',
+    'tests/contexts.test.js',
     'tests/core-engines.test.js',
     'tests/docs-links.test.js',
     'tests/host-runtime.test.js',
