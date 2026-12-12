@@ -3,8 +3,20 @@
     <article class="c-card c-stack">
       <h2 class="media-viewer__title" data-media-title="true">{{ mediaTitle }}</h2>
       <p class="c-meta">{{ mediaMeta }}</p>
-      <img class="media-viewer__preview" ref="previewImg" alt="{{ mediaAlt }}" hidden="{{ hidePreview }}">
+      <div class="media-viewer__stage" ref="stageEl" hidden="{{ hidePreview }}">
+        <button type="button" class="media-viewer__nav media-viewer__nav--prev" ref="prevBtn" data-action="media-prev" aria-label="{{ previous }}" hidden="{{ hidePrev }}">‹</button>
+        <img class="media-viewer__preview" ref="previewImg" alt="{{ mediaAlt }}">
+        <button type="button" class="media-viewer__nav media-viewer__nav--next" ref="nextBtn" data-action="media-next" aria-label="{{ next }}" hidden="{{ hideNext }}">›</button>
+      </div>
+      <div class="media-viewer__zoom" hidden="{{ hideZoom }}">
+        <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="zoomOut" data-action="zoom-out" aria-label="{{ zoomOut }}">−</button>
+        <span class="c-meta" data-zoom-label="true">{{ zoomLabel }}</span>
+        <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="zoomIn" data-action="zoom-in" aria-label="{{ zoomIn }}">+</button>
+      </div>
+      <div class="media-viewer__strip" ref="stripEl" aria-label="{{ thumbnails }}"></div>
       <div class="c-actions">
+        <button type="button" class="c-btn c-btn--secondary" ref="downloadBtn" data-action="download-media">{{ download }}</button>
+        <button type="button" class="c-btn c-btn--secondary" ref="openChatBtn" data-action="open-media-chat" hidden>{{ openInChat }}</button>
         <button type="button" class="c-btn c-btn--secondary" ref="deleteBtn" data-action="delete-media">{{ delete }}</button>
       </div>
     </article>
@@ -15,12 +27,31 @@
 <style>
   :host { display: block; height: 100%; }
   .media-viewer__title { margin: 0; font-size: var(--font-size-lg); }
-  .media-viewer__preview { max-width: 100%; max-height: 360px; object-fit: contain; border-radius: var(--radius-panel); border: 1px solid var(--color-divider); background: var(--color-surface-0); }
+  .media-viewer__stage { position: relative; display: flex; align-items: center; justify-content: center; gap: var(--space-2); max-height: 380px; overflow: auto; border-radius: var(--radius-panel); border: 1px solid var(--color-divider); background: var(--color-surface-0); }
+  .media-viewer__preview { max-width: 100%; max-height: 360px; object-fit: contain; transition: transform var(--motion-duration-fast) ease; }
+  .media-viewer__nav { position: absolute; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--color-surface-2); color: var(--color-text-primary); font-size: 20px; line-height: 1; cursor: pointer; }
+  .media-viewer__nav--prev { inset-inline-start: var(--space-2); }
+  .media-viewer__nav--next { inset-inline-end: var(--space-2); }
+  .media-viewer__zoom { display: flex; align-items: center; gap: var(--space-2); }
+  .media-viewer__strip { display: flex; gap: var(--space-1); overflow-x: auto; padding: var(--space-1) 0; }
+  .media-viewer__thumb { flex-shrink: 0; width: 56px; height: 56px; padding: 0; border: 2px solid transparent; border-radius: var(--radius-control); background: var(--color-surface-1); overflow: hidden; cursor: pointer; }
+  .media-viewer__thumb[aria-current="true"] { border-color: var(--color-accent-500); }
+  .media-viewer__thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .media-viewer__thumb span { display: grid; place-items: center; width: 100%; height: 100%; font-size: 11px; font-weight: 700; color: var(--color-text-muted); }
 </style>
 
 <script type="module">
   export function server() {
-    return { status: 'empty', title: '', meta: '', hasPreview: false, scopeMismatch: false }
+    return {
+      status: 'empty',
+      title: '',
+      meta: '',
+      hasPreview: false,
+      scopeMismatch: false,
+      zoom: 1,
+      hasPrev: false,
+      hasNext: false
+    }
   }
 
   export const getters = {
@@ -30,24 +61,40 @@
     mediaMeta: ({ state }) => state.meta,
     mediaAlt: ({ state }) => state.title || 'Media preview',
     hidePreview: ({ state }) => !state.hasPreview,
+    hidePrev: ({ state }) => !state.hasPrev,
+    hideNext: ({ state }) => !state.hasNext,
+    hideZoom: ({ state }) => !state.hasPreview,
+    zoomLabel: ({ state }) => `${state.zoom}×`,
     emptyHeading: ({ state }) => (state.status === 'missing' ? 'Media item not found' : 'No media selected'),
     emptyBody: ({ state }) => {
       if (state.scopeMismatch) return 'This media item belongs to another room.'
       return state.status === 'missing' ? 'This media item may have been deleted.' : 'Select a media item from the grid to preview.'
     },
-      delete: ({ i18n }) => i18n.t('mediaviewerpanel.text.delete'),
-}
+    delete: ({ i18n }) => i18n.t('mediaviewerpanel.text.delete'),
+    download: ({ i18n }) => i18n.t('mediaviewerpanel.text.download'),
+    openInChat: ({ i18n }) => i18n.t('mediaviewerpanel.text.openInChat'),
+    previous: ({ i18n }) => i18n.t('mediaviewerpanel.arialabel.previous'),
+    next: ({ i18n }) => i18n.t('mediaviewerpanel.arialabel.next'),
+    zoomIn: ({ i18n }) => i18n.t('mediaviewerpanel.arialabel.zoomIn'),
+    zoomOut: ({ i18n }) => i18n.t('mediaviewerpanel.arialabel.zoomOut'),
+    thumbnails: ({ i18n }) => i18n.t('mediaviewerpanel.arialabel.thumbnails')
+  }
 
-  export async function client({ state, refs, auth, storage, router, signal }) {
+  export async function client({ state, refs, auth, storage, router, i18n, signal }) {
     const { blobCache } = await import('../../../lib/blob-cache.js')
     const { formatBytes } = await import('../../../lib/curation.js')
     const previewImg = refs('previewImg')
     const deleteBtn = refs('deleteBtn')
+    const downloadBtn = refs('downloadBtn')
+    const openChatBtn = refs('openChatBtn')
+    const stripEl = refs('stripEl')
+    const stageEl = refs('stageEl')
     const getDb = async () => storage.openCuration(auth.session()?.user_id ?? '__anon__')
 
     let currentItem = null
     let activeBlobUrl = null
     let renderSeq = 0
+    let siblings = []
 
     const revokeBlob = () => {
       if (activeBlobUrl) {
@@ -55,9 +102,95 @@
         activeBlobUrl = null
       }
       previewImg.removeAttribute('src')
+      previewImg.style.transform = ''
       state.hasPreview = false
     }
     signal.addEventListener('abort', revokeBlob, { once: true })
+
+    const goTo = (id) => {
+      if (!id) return
+      router.navigate({ rail: 'core.media', list: 'media', detail: 'media-viewer', id })
+    }
+
+    const index = () => siblings.findIndex((item) => item.id === currentItem?.id)
+
+    const updateNeighbours = () => {
+      const at = index()
+      state.hasPrev = at > 0
+      state.hasNext = at >= 0 && at < siblings.length - 1
+    }
+
+    const renderStrip = () => {
+      stripEl.replaceChildren()
+      for (const item of siblings.slice(0, 40)) {
+        const thumb = document.createElement('button')
+        thumb.type = 'button'
+        thumb.className = 'media-viewer__thumb'
+        thumb.dataset.mediaId = item.id
+        thumb.setAttribute('aria-label', item.name || item.id)
+        thumb.setAttribute('aria-current', String(item.id === currentItem?.id))
+        const bytes = blobCache.get(item.id)
+        if (bytes && String(item.mimeType || '').startsWith('image/')) {
+          const url = URL.createObjectURL(new Blob([bytes], { type: item.mimeType }))
+          const img = document.createElement('img')
+          img.src = url
+          img.alt = ''
+          img.addEventListener('load', () => URL.revokeObjectURL(url), { once: true })
+          thumb.appendChild(img)
+        } else {
+          const label = document.createElement('span')
+          label.textContent = (item.name || item.id).slice(0, 2).toUpperCase()
+          thumb.appendChild(label)
+        }
+        thumb.addEventListener('click', () => goTo(item.id), { signal })
+        stripEl.appendChild(thumb)
+      }
+    }
+
+    const setZoom = (next) => {
+      state.zoom = Math.min(5, Math.max(1, next))
+      previewImg.style.transform = state.zoom === 1 ? '' : `scale(${state.zoom})`
+    }
+
+    refs('zoomIn').addEventListener('click', () => setZoom(state.zoom + 0.5), { signal })
+    refs('zoomOut').addEventListener('click', () => setZoom(state.zoom - 0.5), { signal })
+    refs('prevBtn').addEventListener('click', () => goTo(siblings[index() - 1]?.id), { signal })
+    refs('nextBtn').addEventListener('click', () => goTo(siblings[index() + 1]?.id), { signal })
+
+    document.addEventListener('keydown', (event) => {
+      if (state.status !== 'ready') return
+      if (event.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return
+      if (event.key === 'ArrowLeft' && state.hasPrev) goTo(siblings[index() - 1]?.id)
+      else if (event.key === 'ArrowRight' && state.hasNext) goTo(siblings[index() + 1]?.id)
+    }, { signal })
+
+    // Horizontal swipe moves between items.
+    let pressX = null
+    stageEl.addEventListener('pointerdown', (event) => { pressX = event.clientX }, { signal })
+    stageEl.addEventListener('pointerup', (event) => {
+      if (pressX === null) return
+      const dx = event.clientX - pressX
+      pressX = null
+      if (Math.abs(dx) < 60) return
+      if (dx > 0 && state.hasPrev) goTo(siblings[index() - 1]?.id)
+      else if (dx < 0 && state.hasNext) goTo(siblings[index() + 1]?.id)
+    }, { signal })
+
+    downloadBtn.addEventListener('click', () => {
+      const bytes = currentItem ? blobCache.get(currentItem.id) : null
+      if (!bytes) return
+      const url = URL.createObjectURL(new Blob([bytes], { type: currentItem.mimeType || 'application/octet-stream' }))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = currentItem.name || currentItem.id
+      a.click()
+      URL.revokeObjectURL(url)
+    }, { signal })
+
+    openChatBtn.addEventListener('click', () => {
+      if (!currentItem?.roomId) return
+      router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: currentItem.roomId })
+    }, { signal })
 
     deleteBtn.addEventListener('click', async () => {
       if (!currentItem) return
@@ -72,6 +205,7 @@
     const render = async () => {
       const seq = ++renderSeq
       revokeBlob()
+      state.zoom = 1
 
       const route = router.getRoute()
       const id = route.id
@@ -82,6 +216,9 @@
         state.meta = ''
         state.status = 'empty'
         state.scopeMismatch = false
+        siblings = []
+        stripEl.replaceChildren()
+        updateNeighbours()
         return
       }
 
@@ -104,6 +241,13 @@
       state.title = item.name || item.id
       state.meta = `${item.mimeType || 'application/octet-stream'} • ${formatBytes(item.size)} • Shared by ${item.sender || 'Unknown'}`
       state.status = 'ready'
+      openChatBtn.hidden = !item.roomId
+
+      const all = await db.getAll('attachments')
+      if (seq !== renderSeq) return
+      siblings = all.filter((entry) => !roomId || entry.roomId === roomId)
+      updateNeighbours()
+      renderStrip()
 
       const bytes = blobCache.get(item.id)
       if (seq !== renderSeq) return

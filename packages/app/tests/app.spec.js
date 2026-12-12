@@ -398,7 +398,7 @@ test('a sent URL gets a link preview card from the proxy', async ({ page }) => {
   // after creation can lag under load. On mobile creation drills into the thread.
   const roomRow = page.locator('chat-room-list button', { hasText: 'Preview Room' })
   if (await roomRow.isVisible()) await roomRow.click()
-  await expect(page.locator('chat-thread-view h2')).toHaveText('Preview Room')
+  await expect(page.locator('chat-thread-view h2')).toHaveText('Preview Room', { timeout: 15_000 })
 
   const composer = page.locator('chat-composer-bar input[type="text"]')
   await composer.fill('Check this out https://example.com/article')
@@ -612,7 +612,10 @@ test('rail navigation switches curation extensions (core.media, core.documents, 
   await expect(page.locator('media-grid-view')).toBeVisible()
   await expect(page.locator('media-grid-view')).toContainText('0 media items')
   await expect(page.locator('media-grid-view')).not.toContainText('{{')
-  if (!isMobile) await expect(page.locator('media-viewer-panel')).toBeVisible()
+  if (!isMobile) {
+    await expect(page.locator('media-viewer-panel')).toBeVisible()
+    await expect(page.locator('media-viewer-panel')).toContainText('No media selected')
+  }
   expect(page.url()).toContain('rail=core.media')
 
   await clickRail(page, 'core.documents', isMobile)
