@@ -41,6 +41,12 @@
   .chat-msg__meta { display: flex; align-items: center; gap: var(--space-2); font-size: 11px; margin-bottom: 4px; }
   .chat-msg__reply { padding: var(--space-1) var(--space-2); margin-bottom: var(--space-2); border-inline-start: 2px solid currentColor; border-radius: var(--radius-sm); background: rgba(0, 0, 0, 0.08); font-size: var(--font-size-xs); }
   .chat-msg__body { white-space: pre-wrap; word-break: break-word; font-size: var(--font-size-base); }
+  .chat-msg__voice { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
+  .chat-msg__voice-play { width: 32px; height: 32px; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, 0.12); color: inherit; font-size: 12px; cursor: pointer; flex-shrink: 0; }
+  .chat-msg__voice-bars { display: flex; align-items: center; gap: 2px; height: 22px; flex: 1; min-width: 60px; }
+  .chat-msg__voice-bars span { width: 3px; border-radius: 2px; background: currentColor; opacity: 0.35; }
+  .chat-msg__voice-bars span[data-played="true"] { opacity: 1; }
+  .chat-msg__voice-duration { font-size: 11px; font-variant-numeric: tabular-nums; }
   .chat-msg__attachments { display: grid; gap: var(--space-1); margin-top: var(--space-2); position: relative; }
   .chat-msg__attachments[data-count="2"], .chat-msg__attachments[data-count="3"], .chat-msg__attachments[data-count="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .chat-msg__attachments-more { position: absolute; right: var(--space-2); bottom: var(--space-2); padding: 1px 8px; border-radius: var(--radius-pill); background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 11px; font-weight: 700; }
@@ -205,9 +211,80 @@
           if (msg.mentions?.length) body.setAttribute('mentions', JSON.stringify(msg.mentions))
           bubble.appendChild(body)
 
-          const attachmentList = msg.attachments?.length
+          const allAttachments = msg.attachments?.length
             ? msg.attachments
             : (msg.attachment ? [msg.attachment] : [])
+
+          // Voice messages render a waveform player; the audio attachment is
+          // its payload and is not repeated as a generic file row.
+          if (msg.voice && allAttachments.length > 0) {
+            const voiceMeta = allAttachments[0]
+            const wrap = document.createElement('div')
+            wrap.className = 'chat-msg__voice'
+
+            const playBtn = document.createElement('button')
+            playBtn.type = 'button'
+            playBtn.className = 'chat-msg__voice-play'
+            playBtn.dataset.action = 'play-voice'
+            playBtn.setAttribute('aria-label', i18n.t('voice.play'))
+            playBtn.textContent = '▶'
+
+            const barsEl = document.createElement('div')
+            barsEl.className = 'chat-msg__voice-bars'
+            barsEl.setAttribute('aria-hidden', 'true')
+            const peaks = Array.isArray(msg.voice.peaks) && msg.voice.peaks.length > 0
+              ? msg.voice.peaks.slice(0, 60)
+              : Array.from({ length: 24 }, () => 0.3)
+            const barEls = peaks.map((peak) => {
+              const bar = document.createElement('span')
+              bar.style.height = `${Math.max(2, Math.round(Math.min(1, Number(peak) || 0) * 20))}px`
+              barsEl.appendChild(bar)
+              return bar
+            })
+
+            const durationEl = document.createElement('span')
+            durationEl.className = 'chat-msg__voice-duration'
+            const seconds = Math.max(0, Math.round((Number(msg.voice.durationMs) || 0) / 1000))
+            durationEl.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+
+            wrap.append(playBtn, barsEl, durationEl)
+            bubble.appendChild(wrap)
+
+            let voiceAudio = null
+            const paint = (fraction) => {
+              barEls.forEach((bar, index) => {
+                bar.dataset.played = String(index / barEls.length <= fraction)
+              })
+            }
+            const stopVoice = () => {
+              voiceAudio?.pause?.()
+              voiceAudio = null
+              playBtn.textContent = '▶'
+              playBtn.setAttribute('aria-label', i18n.t('voice.play'))
+              paint(0)
+            }
+            renderAbort.signal.addEventListener('abort', stopVoice, { once: true })
+
+            playBtn.addEventListener('click', async () => {
+              if (voiceAudio) {
+                stopVoice()
+                return
+              }
+              const url = chat.attachmentPreviewUrl?.(voiceMeta) ?? await chat.loadAttachmentPreview(voiceMeta)
+              if (!url || renderAbort.signal.aborted) return
+              voiceAudio = new Audio(url)
+              playBtn.textContent = '❚❚'
+              playBtn.setAttribute('aria-label', i18n.t('voice.pause'))
+              voiceAudio.addEventListener('timeupdate', () => {
+                const total = voiceAudio.duration || ((Number(msg.voice.durationMs) || 0) / 1000) || 1
+                paint(voiceAudio.currentTime / total)
+              })
+              voiceAudio.addEventListener('ended', stopVoice)
+              await voiceAudio.play().catch(() => stopVoice())
+            }, { signal: renderAbort.signal })
+          }
+
+          const attachmentList = msg.voice ? allAttachments.slice(1) : allAttachments
           if (attachmentList.length > 0) {
             const grid = document.createElement('div')
             grid.className = 'chat-msg__attachments'

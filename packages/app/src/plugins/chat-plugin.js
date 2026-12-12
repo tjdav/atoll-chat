@@ -18,7 +18,7 @@ export default definePlugin({
         downloadRange,
         bytesToBase64Url
       } = await import('../lib/c2sp.js')
-      const { decodeMessage, encodeMessage } = await import('../lib/chat/message-envelope.js')
+      const { decodeMessage, encodeMessage, normalizeVoice } = await import('../lib/chat/message-envelope.js')
       const { normalizeMentions } = await import('../lib/chat/mentions.js')
       const { createReadStateFlusher } = await import('../lib/chat/read-state.js')
       const {
@@ -226,7 +226,8 @@ export default definePlugin({
         expires_at: msg.expiresAt ?? null,
         mentions: Array.isArray(msg.mentions) && msg.mentions.length > 0
           ? JSON.stringify(msg.mentions)
-          : null
+          : null,
+        voice: msg.voice ? JSON.stringify(msg.voice) : null
       })
 
       const toAttachmentRow = (meta) => ({
@@ -303,6 +304,16 @@ export default definePlugin({
         }
       }
 
+      const parseVoice = (value) => {
+        if (!value) return null
+        try {
+          const parsed = JSON.parse(value)
+          return parsed && typeof parsed === 'object' ? parsed : null
+        } catch {
+          return null
+        }
+      }
+
       const toMessage = (row, allRows, attachmentRows, reactionRows, me, excluded = new Set()) => {
         const attachments = attachmentRows
           .filter((item) => item.message_id === row.message_id)
@@ -325,6 +336,7 @@ export default definePlugin({
           attachment,
           attachments,
           mentions: parseMentions(row.mentions),
+          voice: parseVoice(row.voice),
           edited: row.edited_at != null,
           editedAt: row.edited_at ?? null,
           reactions: aggregateReactions(
@@ -651,9 +663,10 @@ export default definePlugin({
                     }
                     row.plaintext = decoded.text
                     row.mentions = decoded.mentions.length > 0 ? JSON.stringify(decoded.mentions) : null
+                    row.voice = decoded.voice ? JSON.stringify(decoded.voice) : null
                     await sqlite.driver.run(
-                      'UPDATE messages SET plaintext = ?, mentions = ? WHERE message_id = ?',
-                      [row.plaintext, row.mentions, row.message_id]
+                      'UPDATE messages SET plaintext = ?, mentions = ?, voice = ? WHERE message_id = ?',
+                      [row.plaintext, row.mentions, row.voice, row.message_id]
                     )
                     if (isRoomKey) await refreshRoomMetadata(instanceContext, sqlite, roomId)
                   }
@@ -673,11 +686,13 @@ export default definePlugin({
         async send(roomId, plaintext, opts = {}) {
           const attachments = opts.attachments ?? (opts.attachment ? [opts.attachment] : [])
           const mentions = normalizeMentions(plaintext, opts.mentions ?? [])
+          const voice = normalizeVoice(opts.voice)
           const msg = {
             id: opts.id ?? `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
             roomId,
             plaintext,
             mentions,
+            voice,
             sendState: 'sending',
             sender: opts.sender ?? 'You',
             replyTo: opts.replyTo ?? null,
@@ -734,9 +749,9 @@ export default definePlugin({
               if (!mls?.hasGroup(roomId)) {
                 throw new Error('MLS group unavailable for this room')
               }
-              // Attachment manifests and mention spans travel inside the MLS plaintext.
-              const wirePlaintext = attachments.length > 0 || mentions.length > 0
-                ? encodeMessage(plaintext, attachments, mentions)
+              // Attachment manifests, mention spans and voice metadata travel inside the MLS plaintext.
+              const wirePlaintext = attachments.length > 0 || mentions.length > 0 || voice
+                ? encodeMessage(plaintext, attachments, mentions, voice)
                 : plaintext
               const sealed = await mls.encryptMessage(roomId, wirePlaintext)
               const ciphertext = sealed.ciphertext
@@ -759,8 +774,8 @@ export default definePlugin({
               instanceContext?.outbox?.enqueue?.({
                 id: msg.id,
                 roomId,
-                plaintext: attachments.length > 0 || mentions.length > 0
-                  ? encodeMessage(plaintext, attachments, mentions)
+                plaintext: attachments.length > 0 || mentions.length > 0 || voice
+                  ? encodeMessage(plaintext, attachments, mentions, voice)
                   : plaintext
               })
             }
@@ -995,6 +1010,7 @@ export default definePlugin({
               roomId,
               plaintext,
               mentions: decoded.mentions,
+              voice: decoded.voice,
               sendState: 'sent',
               sender: payload.sender ?? payload.sender_id ?? 'Member',
               edited: false,

@@ -34,23 +34,43 @@ const pick = (attachment) => {
   return manifest
 }
 
-/** Wraps text + attachment manifests + mention spans, or returns the text untouched. */
-export function encodeMessage(text, attachments = [], mentions = []) {
+/**
+ * Normalizes voice metadata: a positive duration and a bounded peak series.
+ *
+ * @returns {{ durationMs: number, peaks: number[] } | null}
+ */
+export function normalizeVoice (voice) {
+  const durationMs = Number(voice?.durationMs)
+  if (!Number.isFinite(durationMs) || durationMs <= 0) return null
+  const peaks = Array.isArray(voice?.peaks)
+    ? voice.peaks.map(Number).filter((value) => Number.isFinite(value)).slice(0, 200).map((value) => Math.min(1, Math.max(0, value)))
+    : []
+  return { durationMs: Math.round(durationMs), peaks }
+}
+
+/** Wraps text + attachment manifests + mention spans + voice metadata, or returns the text untouched. */
+export function encodeMessage(text, attachments = [], mentions = [], voice = null) {
   const manifests = (attachments ?? []).map(pick).filter((manifest) => manifest.id)
   const spans = normalizeMentions(text ?? '', mentions)
-  if (manifests.length === 0 && spans.length === 0) return text
-  return `${ENVELOPE_PREFIX}${JSON.stringify({ text: text ?? '', attachments: manifests, mentions: spans })}`
+  const voiceMeta = normalizeVoice(voice)
+  if (manifests.length === 0 && spans.length === 0 && !voiceMeta) return text
+  return `${ENVELOPE_PREFIX}${JSON.stringify({
+    text: text ?? '',
+    attachments: manifests,
+    mentions: spans,
+    ...(voiceMeta ? { voice: voiceMeta } : {})
+  })}`
 }
 
 /**
  * Splits a decrypted payload.
  *
  * @param {string} plaintext
- * @returns {{ text: string, attachments: object[], mentions: object[], wrapped: boolean }}
+ * @returns {{ text: string, attachments: object[], mentions: object[], voice: object | null, wrapped: boolean }}
  */
 export function decodeMessage(plaintext) {
   if (typeof plaintext !== 'string' || !plaintext.startsWith(ENVELOPE_PREFIX)) {
-    return { text: plaintext ?? '', attachments: [], mentions: [], wrapped: false }
+    return { text: plaintext ?? '', attachments: [], mentions: [], voice: null, wrapped: false }
   }
   try {
     const parsed = JSON.parse(plaintext.slice(ENVELOPE_PREFIX.length))
@@ -59,10 +79,11 @@ export function decodeMessage(plaintext) {
       text,
       attachments: Array.isArray(parsed.attachments) ? parsed.attachments : [],
       mentions: normalizeMentions(text, parsed.mentions),
+      voice: normalizeVoice(parsed.voice),
       wrapped: true
     }
   } catch {
-    return { text: plaintext, attachments: [], mentions: [], wrapped: false }
+    return { text: plaintext, attachments: [], mentions: [], voice: null, wrapped: false }
   }
 }
 

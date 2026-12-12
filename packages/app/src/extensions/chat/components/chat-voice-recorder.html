@@ -1,0 +1,248 @@
+<template id="chat-voice-recorder">
+  <div class="voice" data-mode="{{ modeAttr }}">
+    <button type="button" class="voice__mic" ref="micBtn" data-action="record-voice" hidden="{{ hideMic }}" aria-label="{{ recordLabel }}">
+      <ui-icon name="microphone" size="sm" aria-hidden="true"></ui-icon>
+    </button>
+
+    <div class="voice__bar" ref="recordingBar" hidden="{{ hideRecording }}">
+      <span class="voice__timer" data-testid="voice-timer">{{ timerLabel }}</span>
+      <div class="voice__live" ref="liveEl" aria-hidden="true"></div>
+      <span class="voice__hint" hidden="{{ hideCancelHint }}">{{ cancelHint }}</span>
+      <button type="button" class="c-btn c-btn--secondary c-btn--sm" data-action="cancel-voice">{{ discardLabel }}</button>
+      <button type="button" class="c-btn c-btn--primary c-btn--sm" data-action="stop-voice">{{ stopLabel }}</button>
+    </div>
+
+    <div class="voice__bar voice__preview" ref="previewBar" hidden="{{ hidePreview }}">
+      <audio class="voice__audio" ref="audioEl" controls></audio>
+      <span class="voice__timer">{{ previewDuration }}</span>
+      <button type="button" class="c-btn c-btn--secondary c-btn--sm" data-action="discard-voice">{{ discardLabel }}</button>
+      <button type="button" class="c-btn c-btn--primary c-btn--sm" data-action="send-voice" disabled="{{ sendDisabled }}">{{ sendLabel }}</button>
+    </div>
+
+    <p class="voice__error" ref="errorEl" role="alert" hidden="{{ hideError }}">{{ errorText }}</p>
+  </div>
+</template>
+
+<style>
+  :host { display: block; }
+  .voice { display: flex; flex-direction: column; gap: var(--space-1); }
+  .voice__mic { width: 40px; height: 40px; border: 0; border-radius: 50%; display: grid; place-items: center; background: transparent; color: var(--color-text-muted); cursor: pointer; flex-shrink: 0; }
+  .voice__mic:hover { background: var(--color-surface-1); color: var(--color-text-primary); }
+  .voice[data-mode="recording"] .voice__mic { background: var(--color-danger); color: var(--color-text-inverse); }
+  /* The bars float above the composer row (the composer bar is positioned). */
+  .voice__bar { position: absolute; left: var(--space-4); right: var(--space-4); bottom: calc(100% - var(--space-2)); z-index: 1; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); border-radius: var(--radius-control); background: var(--color-surface-0); box-shadow: var(--shadow-float); font-size: var(--font-size-xs); }
+  .voice__timer { font-family: var(--font-mono); font-weight: 600; min-width: 4ch; }
+  .voice__live { flex: 1; display: flex; align-items: center; gap: 2px; height: 24px; overflow: hidden; }
+  .voice__live span { width: 3px; border-radius: 2px; background: var(--color-accent-500); min-height: 2px; }
+  .voice__hint { color: var(--color-danger); font-weight: 600; }
+  .voice__audio { max-width: 220px; height: 32px; }
+  .voice__error { margin: 0; color: var(--color-danger); font-size: var(--font-size-xs); }
+</style>
+
+<script type="module">
+  export function server() {
+    return {
+      mode: 'idle',
+      timerMs: 0,
+      previewDuration: '',
+      errorText: '',
+      cancelling: false,
+      sending: false
+    }
+  }
+
+  export const getters = {
+    modeAttr: ({ state }) => state.mode,
+    hideMic: ({ state }) => state.mode === 'preview',
+    hideRecording: ({ state }) => state.mode !== 'recording',
+    hidePreview: ({ state }) => state.mode !== 'preview',
+    hideCancelHint: ({ state }) => !state.cancelling,
+    hideError: ({ state }) => !state.errorText,
+    sendDisabled: ({ state }) => state.sending,
+    timerLabel: ({ state }) => {
+      const total = Math.max(0, Math.round(state.timerMs / 1000))
+      return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
+    },
+    recordLabel: ({ i18n }) => i18n.t('voice.record'),
+    stopLabel: ({ i18n }) => i18n.t('voice.stop'),
+    discardLabel: ({ i18n }) => i18n.t('voice.discard'),
+    sendLabel: ({ i18n }) => i18n.t('voice.send'),
+    cancelHint: ({ i18n }) => i18n.t('voice.releaseToCancel')
+  }
+
+  export function client({ state, refs, chat, router, extensions, i18n, signal }) {
+    const micBtn = refs('micBtn')
+    const liveEl = refs('liveEl')
+    const audioEl = refs('audioEl')
+
+    let recorder = null
+    let previewUrl = null
+    let previewBlob = null
+    let previewPeaks = []
+    let previewMs = 0
+    let pressStartedAt = 0
+    let recordingAtPress = false
+    let cancelling = false
+    let pressStartX = 0
+
+    const cleanupPreview = () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl)
+      previewUrl = null
+      previewBlob = null
+      previewPeaks = []
+      previewMs = 0
+      audioEl.removeAttribute('src')
+      audioEl.load?.()
+    }
+
+    const reset = () => {
+      cleanupPreview()
+      state.mode = 'idle'
+      state.timerMs = 0
+      state.previewDuration = ''
+      state.cancelling = false
+      state.sending = false
+      liveEl.replaceChildren()
+    }
+
+    const fail = (message) => {
+      state.errorText = message
+      reset()
+    }
+
+    const showLevel = (level) => {
+      const bar = document.createElement('span')
+      bar.style.height = `${Math.max(2, Math.round(level * 22))}px`
+      liveEl.appendChild(bar)
+      while (liveEl.childElementCount > 40) liveEl.firstElementChild.remove()
+    }
+
+    const startRecording = async () => {
+      if (state.mode !== 'idle') return
+      state.errorText = ''
+      try {
+        const { createVoiceRecorder } = await import('../../../lib/media/recorder.js')
+        recorder = createVoiceRecorder({
+          onLevel: showLevel,
+          onElapsed: (ms) => { state.timerMs = ms },
+          onLimit: () => { void stopRecording() }
+        })
+        await recorder.start()
+        state.mode = 'recording'
+        state.timerMs = 0
+      } catch (error) {
+        fail(error?.name === 'NotAllowedError' || error?.name === 'SecurityError'
+          ? i18n.t('voice.micDenied')
+          : i18n.t('voice.unavailable'))
+      }
+    }
+
+    const stopRecording = async () => {
+      if (!recorder || state.mode !== 'recording') return
+      const result = await recorder.stop()
+      recorder = null
+      if (!result) {
+        reset()
+        state.errorText = i18n.t('voice.tooShort')
+        return
+      }
+      previewBlob = result.blob
+      previewPeaks = result.peaks
+      previewMs = result.durationMs
+      previewUrl = URL.createObjectURL(result.blob)
+      audioEl.src = previewUrl
+      const seconds = Math.max(0, Math.round(previewMs / 1000))
+      state.previewDuration = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+      state.mode = 'preview'
+      state.cancelling = false
+      state.timerMs = 0
+      liveEl.replaceChildren()
+    }
+
+    const cancelRecording = async () => {
+      if (recorder) {
+        await recorder.cancel()
+        recorder = null
+      }
+      reset()
+    }
+
+    const sendVoice = async () => {
+      if (!previewBlob || state.sending) return
+      const roomId = router.getRoute().id || 'default'
+      state.sending = true
+      try {
+        const file = new File([previewBlob], `voice-${Date.now()}.webm`, { type: previewBlob.type })
+        const meta = await chat.uploadAttachment(roomId, file, { preset: 'balanced' })
+        const sent = await chat.send(roomId, '', {
+          attachments: meta ? [meta] : [],
+          voice: { durationMs: previewMs, peaks: previewPeaks }
+        })
+        await extensions.emit('core.chat', 'chat:message-sent', { roomId, messageId: sent.id })
+        reset()
+      } catch {
+        state.sending = false
+        state.errorText = i18n.t('voice.sendFailed')
+      }
+    }
+
+    // Press-and-hold starts recording; a quick tap keeps it going (hands-free)
+    // and the next tap stops it. Sliding left while holding cancels.
+    micBtn.addEventListener('pointerdown', (event) => {
+      pressStartedAt = performance.now()
+      pressStartX = event.clientX
+      recordingAtPress = state.mode === 'recording'
+      if (!recordingAtPress) void startRecording()
+    }, { signal })
+
+    micBtn.addEventListener('pointermove', (event) => {
+      if (!recorder || recordingAtPress) return
+      cancelling = event.clientX - pressStartX < -100
+      state.cancelling = cancelling
+    }, { signal })
+
+    micBtn.addEventListener('pointerup', () => {
+      const held = performance.now() - pressStartedAt
+      if (recordingAtPress) {
+        void stopRecording()
+        return
+      }
+      if (!recorder) return
+      if (cancelling) {
+        void cancelRecording()
+        return
+      }
+      // Held long enough: release ends the recording. A quick tap switches to
+      // hands-free, where the next tap stops.
+      if (held >= 500) void stopRecording()
+      state.cancelling = false
+    }, { signal })
+
+    // Keyboard activation has no pointer sequence.
+    micBtn.addEventListener('click', (event) => {
+      if (event.detail !== 0) return
+      if (state.mode === 'recording') void stopRecording()
+      else void startRecording()
+    }, { signal })
+
+    refs('recordingBar').querySelector('[data-action="stop-voice"]')
+      .addEventListener('click', () => { void stopRecording() }, { signal })
+    refs('recordingBar').querySelector('[data-action="cancel-voice"]')
+      .addEventListener('click', () => { void cancelRecording() }, { signal })
+    refs('previewBar').querySelector('[data-action="discard-voice"]')
+      .addEventListener('click', reset, { signal })
+    refs('previewBar').querySelector('[data-action="send-voice"]')
+      .addEventListener('click', () => { void sendVoice() }, { signal })
+
+    router.subscribe(() => {
+      if (state.mode === 'recording') void cancelRecording()
+      else if (state.mode === 'preview') reset()
+    }, { signal })
+
+    signal.addEventListener('abort', () => {
+      void recorder?.cancel()
+      recorder = null
+      cleanupPreview()
+    }, { once: true })
+  }
+</script>

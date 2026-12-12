@@ -10,7 +10,12 @@ export default defineConfig({
   reporter: 'list',
   use: {
     baseURL: 'http://127.0.0.1:4174',
-    reducedMotion: 'reduce'
+    reducedMotion: 'reduce',
+    permissions: ['microphone'],
+    // A fake microphone lets voice-message tests record in headless Chromium.
+    launchOptions: {
+      args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']
+    }
   },
   projects: [
     { name: 'mobile', use: { viewport: { width: 390, height: 844 }, hasTouch: true } },

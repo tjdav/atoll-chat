@@ -295,6 +295,31 @@ test('the emoji picker inserts into the composer and reacts to a message', async
   await expect(message.locator('[data-reaction-emoji="🎉"]')).toContainText('🎉 1')
 })
 
+test('a recorded voice message previews and sends with a waveform', async ({ page }) => {
+  await page.goto('/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input').fill('Voice Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-thread-view h2')).toHaveText('Voice Room')
+
+  // Pointer press starts recording; a short press keeps it going hands-free.
+  await page.locator('chat-voice-recorder [data-action="record-voice"]').click()
+  await expect(page.locator('[data-action="stop-voice"]')).toBeVisible()
+  await page.waitForTimeout(900)
+  await page.locator('[data-action="stop-voice"]').click()
+
+  // Preview: audio is available and the duration is shown.
+  const preview = page.locator('chat-voice-recorder audio')
+  await expect(preview).toBeVisible()
+  await expect(page.locator('.voice__preview .voice__timer')).toHaveText(/0:0[01]/)
+
+  await page.locator('[data-action="send-voice"]').click()
+  const voice = page.locator('chat-thread-view .chat-msg__voice').last()
+  await expect(voice).toBeVisible()
+  await expect(voice.locator('.chat-msg__voice-bars span')).not.toHaveCount(0)
+  await expect(voice.locator('[data-action="play-voice"]')).toBeVisible()
+})
+
 test('rail navigation switches curation extensions (core.media, core.documents, core.links) and indexes shared chat links', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
   await page.goto('/app/')

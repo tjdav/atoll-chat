@@ -307,5 +307,11 @@ ALTER TABLE attachments ADD COLUMN thumbnail_key BLOB;
     sql: `-- Mention spans cached from the MLS plaintext envelope (V2-115).
 ALTER TABLE messages ADD COLUMN mentions TEXT;
 `
+  },
+  {
+    name: "0015_message_voice.sql",
+    sql: `-- Voice-message metadata cached from the MLS plaintext envelope (V2-119).
+ALTER TABLE messages ADD COLUMN voice TEXT;
+`
   }
 ])
