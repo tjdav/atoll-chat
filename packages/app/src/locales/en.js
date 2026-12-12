@@ -174,6 +174,8 @@ export default Object.freeze({
   'mention.title': 'Mention someone',
   'mention.noMatch': 'No members match',
   'message.mentionOf': 'Mention of {name}',
+  'composer.emoji': 'Insert emoji',
+  'chat.reactWithEmoji': 'React with another emoji',
   'p2p.title': 'Incoming files',
   'p2p.sectionLabel': 'Incoming file transfers',
   'p2p.accept': 'Accept',

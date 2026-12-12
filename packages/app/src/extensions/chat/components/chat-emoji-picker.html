@@ -1,0 +1,58 @@
+<template id="chat-emoji-picker">
+  <div class="emoji-picker" ref="container"></div>
+</template>
+
+<style>
+  :host { display: block; }
+  .emoji-picker { display: block; }
+  .emoji-picker emoji-picker {
+    --num-columns: 8;
+    --border-radius: var(--radius-panel);
+    --background: var(--color-surface-0);
+    --border-color: var(--color-border);
+    --input-border-color: var(--color-border);
+    --input-font-color: var(--color-text-primary);
+    --category-font-color: var(--color-text-muted);
+    --button-active-background: var(--color-surface-2);
+    --button-hover-background: var(--color-surface-1);
+    width: min(320px, calc(100vw - var(--space-8)));
+    height: 380px;
+  }
+</style>
+
+<script type="module">
+  /**
+   * Emoji picker for the composer and reactions (V2-122).
+   *
+   * Emoji data is served locally (public/assets/emoji-data.json, from
+   * emoji-picker-element-data@1.9.0 en/cldr-native) instead of the library's
+   * CDN default, keeping the app offline-capable and privacy-first.
+   * The selection is broadcast through the shared store as `emojiSelected`
+   * because component attributes cannot carry callbacks.
+   */
+  export function client({ refs, root, storeActions, i18n, signal }) {
+    const container = refs('container')
+    const host = root?.host ?? root
+    if (!host) return
+    const context = host.getAttribute('context') || 'composer'
+    const messageId = host.getAttribute('message-id') || null
+
+    void (async () => {
+      try {
+        await import('emoji-picker-element')
+        if (signal.aborted) return
+        const picker = document.createElement('emoji-picker')
+        picker.dataset.source = '/assets/emoji-data.json'
+        picker.setAttribute('locale', i18n?.locale === 'fr' ? 'fr' : 'en')
+        picker.addEventListener('emoji-click', (event) => {
+          const emoji = event.detail?.unicode
+          if (!emoji) return
+          storeActions?.set?.('emojiSelected', { emoji, context, messageId, ts: Date.now() })
+        }, { signal })
+        container.appendChild(picker)
+      } catch {
+        // The picker is an enhancement: leave the surface empty if it fails.
+      }
+    })()
+  }
+</script>
