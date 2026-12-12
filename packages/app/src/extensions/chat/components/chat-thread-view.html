@@ -81,6 +81,8 @@
   .chat-msg__footer { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-1); font-size: 11px; }
   .chat-msg__edited { font-style: italic; opacity: 0.85; }
   .chat-msg__timer { font-size: 11px; opacity: 0.8; }
+  .chat-msg__state { font-size: 11px; opacity: 0.85; }
+  .chat-msg__state[data-send-state="failed"] { color: var(--color-danger); opacity: 1; }
   .chat-thread__disappearing { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); align-self: stretch; padding: var(--space-1) var(--space-3); border-radius: var(--radius-control); background: var(--color-accent-tint); color: var(--color-accent-700); font-size: var(--font-size-xs); }
   .chat-thread__disappearing-close { border: 0; background: transparent; color: inherit; font-size: 14px; cursor: pointer; padding: 0 4px; }
   .chat-msg__actions { display: flex; gap: 4px; }
@@ -578,6 +580,49 @@
             }))
             timer.textContent = '⏱'
             footer.appendChild(timer)
+          }
+
+          // Delivery state for messages this device sent (V2-110).
+          if (isOwn) {
+            const sendState = msg.sendState ?? 'sent'
+            const stateKey = sendState === 'failed'
+              ? 'sendState.failed'
+              : sendState === 'sent' ? 'sendState.sent' : 'sendState.sending'
+            const stateEl = document.createElement('span')
+            stateEl.className = 'chat-msg__state'
+            stateEl.dataset.sendState = sendState
+            stateEl.setAttribute('aria-label', i18n.t(stateKey))
+            stateEl.textContent = sendState === 'failed' ? '⚠' : sendState === 'sent' ? '✓' : '⏳'
+            footer.appendChild(stateEl)
+
+            if (sendState === 'failed') {
+              const retryBtn = document.createElement('button')
+              retryBtn.type = 'button'
+              retryBtn.className = 'chat-msg__act-btn'
+              retryBtn.dataset.action = 'retry-send'
+              retryBtn.textContent = i18n.t('sendState.retry')
+
+              const discardBtn = document.createElement('button')
+              discardBtn.type = 'button'
+              discardBtn.className = 'chat-msg__act-btn'
+              discardBtn.dataset.action = 'discard-send'
+              discardBtn.textContent = i18n.t('sendState.discard')
+
+              // A retry re-sends and re-renders the row: block discard until it settles.
+              retryBtn.addEventListener('click', async () => {
+                retryBtn.disabled = true
+                discardBtn.disabled = true
+                try {
+                  await chat.retrySend?.(msg.id)
+                } finally {
+                  retryBtn.disabled = false
+                  discardBtn.disabled = false
+                }
+              }, { signal: renderSignal })
+              discardBtn.addEventListener('click', () => { void chat.discardSend?.(msg.id) }, { signal: renderSignal })
+
+              footer.append(retryBtn, discardBtn)
+            }
           }
 
           const actions = document.createElement('div')

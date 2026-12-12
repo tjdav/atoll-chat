@@ -835,17 +835,44 @@ export default definePlugin({
                 for (const cb of messageListeners) cb(msg)
               }
             } catch {
-              instanceContext?.outbox?.enqueue?.({
-                id: msg.id,
-                roomId,
-                plaintext: attachments.length > 0 || mentions.length > 0 || voice || linkPreview || expiresAt
-                  ? encodeMessage(plaintext, attachments, mentions, voice, linkPreview, expiresAt)
-                  : plaintext
-              })
+              const box = instanceContext?.outbox
+              // A retry flush re-sends an entry that is already queued.
+              if (!box?.list?.().some((entry) => entry.id === msg.id)) {
+                box?.enqueue?.({
+                  id: msg.id,
+                  roomId,
+                  plaintext: attachments.length > 0 || mentions.length > 0 || voice || linkPreview || expiresAt
+                    ? encodeMessage(plaintext, attachments, mentions, voice, linkPreview, expiresAt)
+                    : plaintext
+                })
+              }
+              // Surface the failure in the thread: retry or discard from there.
+              msg.sendState = 'failed'
+              await mirrorMessage(instanceContext, msg)
+              for (const cb of messageListeners) cb(msg)
             }
           }
 
           return msg
+        },
+
+        /** Retries a failed send from the outbox once. */
+        async retrySend(messageId) {
+          const box = instanceContext?.outbox
+          if (!box?.retry?.(messageId)) return false
+          await box.flush(async (item) => {
+            await this.send(item.roomId, item.plaintext, { id: item.id })
+          })
+          return true
+        },
+
+        /** Drops a failed send and its local message row. */
+        async discardSend(messageId) {
+          instanceContext?.outbox?.discard?.(messageId)
+          const sqlite = await getSqlite(instanceContext)
+          await sqlite?.repos.messages.remove(messageId).catch(() => {})
+          for (const cb of messageListeners) cb({ id: messageId, deleted: true })
+          return true
         },
 
         async updateMessage(roomId, messageId, nextPlaintext, opts = {}) {
