@@ -594,6 +594,13 @@ test('rail navigation switches curation extensions (core.media, core.documents, 
   await expect(linkRow).toBeVisible()
   await linkRow.click()
   await expect(page.locator('link-detail-view [data-link-preview="enabled"]')).toBeVisible()
+
+  // Detail metadata comes from the URL, and the source message is reachable.
+  const detail = page.locator('link-detail-view')
+  await expect(detail.locator('dd').first()).toHaveText('atoll.chat')
+  await expect(detail.locator('dd').nth(1)).toHaveText('/docs')
+  await expect(detail.locator('[data-action="copy-link"]')).toBeVisible()
+  await expect(detail.locator('[data-action="view-in-chat"]')).toBeVisible()
 })
 
 test('settings dispatch uses canonical query-param routes, live settings, profile edit, and declarative extension settings', async ({ page }, testInfo) => {

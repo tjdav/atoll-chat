@@ -3,8 +3,11 @@
     <article class="c-card c-stack">
       <h2 class="doc-detail__title" data-doc-title="true">{{ docTitle }}</h2>
       <p class="c-meta">{{ docMeta }}</p>
+      <div class="doc-detail__preview" ref="previewEl" data-doc-preview="true"></div>
+      <p class="c-meta" ref="previewHint" role="status" hidden></p>
       <div class="c-actions">
         <button type="button" class="c-btn c-btn--primary" ref="downloadBtn">{{ download }}</button>
+        <button type="button" class="c-btn c-btn--secondary" ref="viewInChatBtn" data-action="open-in-chat" hidden>{{ viewInChat }}</button>
         <button type="button" class="c-btn c-btn--secondary" ref="deleteBtn" data-action="delete-document">{{ delete }}</button>
       </div>
     </article>
@@ -15,6 +18,11 @@
 <style>
   :host { display: block; height: 100%; }
   .doc-detail__title { margin: 0; font-size: var(--font-size-lg); }
+  .doc-detail__preview:empty { display: none; }
+  .doc-detail__preview img, .doc-detail__preview video { display: block; max-width: 100%; max-height: 320px; border-radius: var(--radius-control); }
+  .doc-detail__preview audio { width: 100%; }
+  .doc-detail__preview iframe { width: 100%; height: 420px; border: 1px solid var(--color-border); border-radius: var(--radius-control); }
+  .doc-detail__text { max-height: 320px; overflow: auto; margin: 0; padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-1); font-family: var(--font-mono); font-size: var(--font-size-xs); white-space: pre-wrap; word-break: break-word; }
 </style>
 
 <script type="module">
@@ -34,17 +42,76 @@
     },
       download: ({ i18n }) => i18n.t('documentdetailview.text.download'),
     delete: ({ i18n }) => i18n.t('documentdetailview.text.delete'),
+    viewInChat: ({ i18n }) => i18n.t('documentdetailview.text.viewInChat'),
 }
 
-  export async function client({ state, refs, auth, storage, router, signal }) {
+  export async function client({ state, refs, auth, storage, router, i18n, signal }) {
     const { blobCache } = await import('../../../lib/blob-cache.js')
     const { formatBytes } = await import('../../../lib/curation.js')
     const downloadBtn = refs('downloadBtn')
     const deleteBtn = refs('deleteBtn')
+    const viewInChatBtn = refs('viewInChatBtn')
+    const previewEl = refs('previewEl')
+    const previewHint = refs('previewHint')
     const getDb = async () => storage.openCuration(auth.session()?.user_id ?? '__anon__')
 
     let currentItem = null
     let renderSeq = 0
+    let previewUrl = null
+
+    const releasePreview = () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl)
+      previewUrl = null
+      previewEl.replaceChildren()
+    }
+    signal.addEventListener('abort', releasePreview, { once: true })
+
+    const textish = (mime) =>
+      mime.startsWith('text/') ||
+      ['application/json', 'application/xml', 'application/javascript', 'application/x-yaml'].includes(mime)
+
+    /** Renders whatever the cached decrypted bytes allow without fetching. */
+    const renderPreview = (item) => {
+      releasePreview()
+      previewHint.hidden = true
+      const bytes = item ? blobCache.get(item.id) : null
+      if (!item) return
+      if (!bytes) {
+        previewHint.hidden = false
+        previewHint.textContent = i18n.t('documentdetailview.text.previewUnavailable')
+        return
+      }
+
+      const mime = String(item.mimeType || '')
+      let element = null
+      if (mime.startsWith('image/') || mime.startsWith('video/') || mime.startsWith('audio/') || mime === 'application/pdf') {
+        previewUrl = URL.createObjectURL(new Blob([bytes], { type: mime }))
+        element = document.createElement(
+          mime.startsWith('image/') ? 'img'
+            : mime.startsWith('video/') ? 'video'
+              : mime.startsWith('audio/') ? 'audio'
+                : 'iframe'
+        )
+        element.src = previewUrl
+        if (element.tagName === 'IMG') element.alt = item.name ?? ''
+        if (element.tagName === 'VIDEO' || element.tagName === 'AUDIO') element.controls = true
+        if (element.tagName === 'IFRAME') element.title = item.name ?? ''
+      } else if (textish(mime)) {
+        const pre = document.createElement('pre')
+        pre.className = 'doc-detail__text'
+        pre.textContent = new TextDecoder().decode(bytes.slice(0, 100_000))
+        element = pre
+      } else {
+        previewHint.hidden = false
+        previewHint.textContent = i18n.t('documentdetailview.text.noPreview')
+      }
+      if (element) previewEl.appendChild(element)
+    }
+
+    viewInChatBtn.addEventListener('click', () => {
+      if (!currentItem?.roomId) return
+      router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: currentItem.roomId })
+    }, { signal })
 
     downloadBtn.addEventListener('click', async () => {
       if (!currentItem) return
@@ -78,6 +145,9 @@
         state.meta = ''
         state.status = 'empty'
         state.scopeMismatch = false
+        viewInChatBtn.hidden = true
+        releasePreview()
+        previewHint.hidden = true
         return
       }
 
@@ -91,6 +161,9 @@
         state.meta = ''
         state.status = 'missing'
         state.scopeMismatch = outOfScope
+        viewInChatBtn.hidden = true
+        releasePreview()
+        previewHint.hidden = true
         return
       }
       state.scopeMismatch = false
@@ -99,6 +172,8 @@
       state.title = item.name || item.id
       state.meta = `${item.mimeType || 'application/octet-stream'} • ${formatBytes(item.size)} • Shared by ${item.sender || 'Unknown'}`
       state.status = 'ready'
+      viewInChatBtn.hidden = !item.roomId
+      renderPreview(item)
     }
 
     router.subscribe(() => { render() }, signal)
