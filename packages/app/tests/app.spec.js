@@ -509,6 +509,24 @@ test('the message context menu opens on right-click and routes actions', async (
   await expect(page.locator('.chat-msg', { hasText: 'menu target' })).toHaveCount(0)
 })
 
+test('the conversation list shows the last message preview without an unread badge for own messages', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile'
+  await page.goto('/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input').fill('Indicators Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0)
+
+  const composer = page.locator('chat-composer-bar input[type="text"]')
+  await composer.fill('hello from indicators')
+  await composer.press('Enter')
+  if (isMobile) await page.locator('[data-action="mobile-back"]').click()
+
+  const row = page.locator('chat-room-list button', { hasText: 'Indicators Room' })
+  await expect(row).toContainText('hello from indicators')
+  await expect(row.locator('.chat-rooms__badge')).toBeHidden()
+})
+
 test('a failed send shows retry and discard actions', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('atoll_session_token', 'test-session-token')

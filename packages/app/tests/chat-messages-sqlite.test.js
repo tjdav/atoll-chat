@@ -25,6 +25,7 @@ const createChatContext = () => {
   const reactions = createTable('reaction_id')
   const rooms = createTable('room_id')
   const roomOrder = createTable('room_id')
+  const readState = createTable('room_id')
   const versions = new Map()
   const messageVersions = {
     rows: versions,
@@ -44,7 +45,7 @@ const createChatContext = () => {
     getAll: async () => [...legacy.values()]
   }
   const sqlite = {
-    repos: { messages: messages.repo, attachments: attachments.repo, reactions: reactions.repo, messageVersions: messageVersions.repo, rooms: rooms.repo, roomOrder: roomOrder.repo },
+    repos: { messages: messages.repo, attachments: attachments.repo, reactions: reactions.repo, messageVersions: messageVersions.repo, rooms: rooms.repo, roomOrder: roomOrder.repo, readState: readState.repo },
     driver: {
       exec: async () => {},
       all: async () => [],
@@ -67,6 +68,7 @@ const createChatContext = () => {
     rooms,
     roomOrder,
     reactions,
+    readState,
     legacy,
     instanceContext: {
       auth: { session: () => ({ user_id: 'u1' }) },
@@ -394,6 +396,33 @@ test('expired messages are purged in full and announced', async () => {
   assert.equal(messages.rows.has('none'), true)
   assert.equal(seen.length, 1)
   assert.deepEqual({ id: seen[0].id, deleted: seen[0].deleted, expired: seen[0].expired }, { id: 'old', deleted: true, expired: true })
+})
+
+test('room summaries expose unread counts, mentions and the last preview', async () => {
+  const { messages, readState, instanceContext } = createChatContext()
+  const chat = (await chatPlugin.client.context({}))(instanceContext)
+
+  messages.rows.set('m1', { message_id: 'm1', room_id: 'r1', sender_id: 'u2', plaintext: 'first', created_at: 1 })
+  messages.rows.set('m2', {
+    message_id: 'm2',
+    room_id: 'r1',
+    sender_id: 'u2',
+    plaintext: '@me ping',
+    mentions: JSON.stringify([{ user_id: 'u1', offset: 1, length: 3 }]),
+    created_at: 2
+  })
+  messages.rows.set('m3', { message_id: 'm3', room_id: 'r1', sender_id: 'u1', plaintext: 'mine', created_at: 3 })
+  messages.rows.set('other', { message_id: 'other', room_id: 'r2', sender_id: 'u2', plaintext: 'elsewhere', created_at: 4 })
+
+  // No read state yet: every message from someone else is unread.
+  assert.deepEqual(await chat.roomSummary('r1'), { unread: 2, mention: true, preview: 'mine' })
+
+  readState.rows.set('r1', { room_id: 'r1', last_read_message_id: 'm2', updated_at: 5 })
+  assert.deepEqual(await chat.roomSummary('r1'), { unread: 0, mention: false, preview: 'mine' })
+
+  // A read marker that no longer exists is treated as read, not as a flood.
+  messages.rows.delete('m2')
+  assert.equal((await chat.roomSummary('r1')).unread, 0)
 })
 
 test('reordering rooms persists positions and listRooms honours them', async () => {

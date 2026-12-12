@@ -12,6 +12,8 @@
 <style>
   :host { display: block; height: 100%; }
   .chat-rooms__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+  .chat-rooms__badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-pill); display: grid; place-items: center; flex-shrink: 0; background: var(--color-accent-500); color: var(--color-text-inverse); font-size: 11px; font-weight: 700; }
+  .chat-rooms__badge[data-kind="mention"] { background: var(--color-danger); }
 </style>
 
 <script type="module">
@@ -50,6 +52,12 @@
       row.setAttribute('subtitle', item.subtitle)
       row.setAttribute('active', String(item.isActive))
       row.setAttribute('interactive', 'true')
+      const badge = row.querySelector('.chat-rooms__badge')
+      if (badge) {
+        badge.hidden = !item.badgeText
+        badge.textContent = item.badgeText ?? ''
+        badge.dataset.kind = item.badgeKind ?? ''
+      }
     }
 
     const createRow = (item) => {
@@ -59,6 +67,11 @@
       btn.type = 'button'
       btn.className = 'c-list-btn'
       const row = document.createElement('ui-list-item')
+      const badge = document.createElement('span')
+      badge.className = 'chat-rooms__badge'
+      badge.slot = 'trailing'
+      badge.hidden = true
+      row.appendChild(badge)
       btn.appendChild(row)
       li.appendChild(btn)
       patchRow(li, item)
@@ -102,16 +115,26 @@
         : rooms
 
       const activeId = router.getRoute().id
-      const nextItems = filtered.map((room) => {
+      const nextItems = []
+      for (const room of filtered) {
         const typing = chat.typingUsers?.(room.id) ?? []
-        return {
+        const summary = (await chat.roomSummary?.(room.id)) ?? { unread: 0, mention: false, preview: '' }
+        nextItems.push({
           id: room.id,
           avatar: (room.name || room.id).slice(0, 2).toUpperCase(),
           label: room.name || room.id,
-          subtitle: typing.length > 0 ? typingText(typing) : 'End-to-end encrypted',
-          isActive: room.id === activeId
-        }
-      })
+          subtitle: summary.mention
+            ? i18n.t('chat.mentionedYou')
+            : summary.unread > 0
+              ? i18n.t('chat.unreadMessages', { count: summary.unread })
+              : typing.length > 0
+                ? typingText(typing)
+                : summary.preview || i18n.t('chat.endToEndEncrypted'),
+          isActive: room.id === activeId,
+          badgeKind: summary.mention ? 'mention' : summary.unread > 0 ? 'unread' : '',
+          badgeText: summary.mention ? '@' : summary.unread > 9 ? '9+' : summary.unread > 0 ? String(summary.unread) : ''
+        })
+      }
 
       state.isEmpty = nextItems.length === 0
       const nextIds = new Set(nextItems.map((item) => item.id))
@@ -133,7 +156,9 @@
             prev.avatar !== item.avatar ||
             prev.label !== item.label ||
             prev.subtitle !== item.subtitle ||
-            prev.isActive !== item.isActive
+            prev.isActive !== item.isActive ||
+            prev.badgeText !== item.badgeText ||
+            prev.badgeKind !== item.badgeKind
           ) {
             store.update(item.id, item)
           }
@@ -191,6 +216,8 @@
 
     chat.onRoomsChange(sync, signal)
     chat.onTyping?.(() => { void sync() }, signal)
+    // Unread counts and previews change with every message.
+    chat.onMessage?.(() => { void sync() }, signal)
     router.subscribe(sync, signal)
     void sync()
   }
