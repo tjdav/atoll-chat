@@ -30,7 +30,7 @@
     searchRooms2: ({ i18n }) => i18n.t('chatroomlist.label.searchRooms2'),
 }
 
-  export function client({ state, refs, lists, chat, router, extensions, signal }) {
+  export function client({ state, refs, lists, chat, router, extensions, i18n, signal }) {
     const searchBar = refs('searchBar')
     const newRoomBtn = refs('newRoomBtn')
     const emptyCreateBtn = refs('emptyCreateBtn')
@@ -86,6 +86,12 @@
     let query = ''
     let renderSeq = 0
 
+    const typingText = (users) => {
+      if (users.length === 1) return i18n.t('typing.one', { name: users[0] })
+      if (users.length === 2) return i18n.t('typing.two', { name1: users[0], name2: users[1] })
+      return i18n.t('typing.many')
+    }
+
     const sync = async ({ reset = false } = {}) => {
       const seq = ++renderSeq
       const rooms = await chat.listRooms()
@@ -96,13 +102,16 @@
         : rooms
 
       const activeId = router.getRoute().id
-      const nextItems = filtered.map((room) => ({
-        id: room.id,
-        avatar: (room.name || room.id).slice(0, 2).toUpperCase(),
-        label: room.name || room.id,
-        subtitle: 'End-to-end encrypted',
-        isActive: room.id === activeId
-      }))
+      const nextItems = filtered.map((room) => {
+        const typing = chat.typingUsers?.(room.id) ?? []
+        return {
+          id: room.id,
+          avatar: (room.name || room.id).slice(0, 2).toUpperCase(),
+          label: room.name || room.id,
+          subtitle: typing.length > 0 ? typingText(typing) : 'End-to-end encrypted',
+          isActive: room.id === activeId
+        }
+      })
 
       state.isEmpty = nextItems.length === 0
       const nextIds = new Set(nextItems.map((item) => item.id))
@@ -181,6 +190,7 @@
     }, { signal })
 
     chat.onRoomsChange(sync, signal)
+    chat.onTyping?.(() => { void sync() }, signal)
     router.subscribe(sync, signal)
     void sync()
   }
