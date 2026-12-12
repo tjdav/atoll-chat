@@ -389,6 +389,13 @@ pub fn build_app(state: AppState) -> Router {
             "/users/me/devices/{id}",
             patch(routes::devices::update_name).delete(routes::devices::revoke),
         )
+        .route("/devices/link", post(routes::device_links::start_link))
+        .route(
+            "/devices/link/{id}",
+            get(routes::device_links::link_status).delete(routes::device_links::cancel_link),
+        )
+        .route("/devices/link/{id}/approve", post(routes::device_links::approve_link))
+        .route("/devices/link/{id}/bundle", post(routes::device_links::upload_bundle))
         .route(
             "/users/me/push-subscriptions",
             get(routes::push_subscriptions::list).post(routes::push_subscriptions::register),
