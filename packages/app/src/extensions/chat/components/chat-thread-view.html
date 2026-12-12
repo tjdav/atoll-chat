@@ -147,8 +147,6 @@
     }, { signal })
 
     let renderAbort = new AbortController()
-    let nicknameKey = null
-    let nicknameUnsub = null
     let reactionSurface = null
     signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
 
@@ -164,28 +162,21 @@
       // A newer render aborts this one: never append stale content.
       if (renderSignal.aborted) return
       const room = rooms.find((r) => r.id === roomId)
-      // A locally saved room nickname wins over the server-provided name.
-      const baseTitle = room?.name || (roomId === 'default' ? 'General' : roomId)
-      const nickname = preferences.get(`room:nickname:${roomId}`)
-      state.titleText = nickname || baseTitle
-      if (nicknameKey !== roomId) {
-        nicknameUnsub?.()
-        nicknameKey = roomId
-        nicknameUnsub = preferences.subscribe(`room:nickname:${roomId}`, (value) => {
-          state.titleText = value || baseTitle
-        }, signal)
-      }
+      // The decrypted metadata name is cached into rooms.name on refresh.
+      state.titleText = room?.name || (roomId === 'default' ? 'General' : roomId)
 
       await blocked?.ready?.()
       const blockedIds = blocked?.list?.() ?? []
       const isBlocked = (message) => Boolean(blocked?.isBlocked?.(message?.sender))
 
-      const [messages, localMessages] = await Promise.all([
+      const [messages, localMessages, nicknameRows] = await Promise.all([
         chat.listMessages(roomId, { excludeSenders: blockedIds }),
-        chat.listLocal(roomId)
+        chat.listLocal(roomId),
+        chat.listNicknames?.(roomId) ?? []
       ])
       if (renderSignal.aborted) return
       state.hasLocal = localMessages.length > 0
+      const memberNicknames = new Map(nicknameRows.map((row) => [row.user_id, row.nickname]))
 
       const { isExpired, formatRemaining } = await import('../../../lib/chat/disappearing.js')
       const now = Date.now()
@@ -277,7 +268,8 @@
           const meta = document.createElement('div')
           meta.className = 'chat-msg__meta'
           const senderSpan = document.createElement('span')
-          senderSpan.textContent = msg.sender ?? 'You'
+          // Per-member aliases win over the raw sender id.
+          senderSpan.textContent = memberNicknames.get(msg.sender) ?? msg.sender ?? 'You'
           meta.appendChild(senderSpan)
           bubble.appendChild(meta)
 

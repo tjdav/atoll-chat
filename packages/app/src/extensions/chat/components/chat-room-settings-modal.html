@@ -97,15 +97,15 @@
       await chat.setDisappearingTimer(roomId, seconds).catch(() => {})
     }, { signal })
 
-    // Metadata is read after the listeners: the read awaits storage and must
-    // not delay interactions.
-    const metadata = await chat.roomMetadata?.(roomId).catch?.(() => null)
-    refs('renameInput').value = metadata?.name && metadata.name !== 'Untitled room' ? metadata.name : ''
+    // The listener attaches before the metadata read so a fast user cannot
+    // click an inert button; the input is only pre-filled once the read lands.
     refs('renameBtn').addEventListener('click', async () => {
       const name = refs('renameInput').value.trim()
       if (!roomId || !name) return
       await chat.updateRoomMetadata?.(roomId, { name }).catch?.(() => null)
       router.dismiss()
     }, { signal })
+    const metadata = await chat.roomMetadata?.(roomId).catch?.(() => null)
+    refs('renameInput').value = metadata?.name && metadata.name !== 'Untitled room' ? metadata.name : ''
   }
 </script>
