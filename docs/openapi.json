@@ -1671,6 +1671,153 @@
         ]
       }
     },
+    "/api/v1/auth/password/change/finish": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Finish a password change",
+        "description": "Completes OPAQUE re-registration, updates the identity key, appends a KT leaf and revokes sessions (docs/identity-rotation.md).",
+        "operationId": "change_finish",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeFinishRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Password and identity rotated"
+          },
+          "400": {
+            "description": "Invalid upload or signature",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized or re-authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or expired rotation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The stored identity changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/password/change/start": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Start a password change",
+        "description": "Starts OPAQUE re-registration for a new password on a fresh session (docs/identity-rotation.md).",
+        "operationId": "change_start",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeStartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Registration challenge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeStartResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid registration request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized or re-authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/auth/recover/finish": {
       "post": {
         "tags": [
@@ -3362,6 +3509,304 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/devices/link": {
+      "post": {
+        "tags": [
+          "Devices"
+        ],
+        "summary": "Start linking a new device",
+        "description": "Creates a short-lived link record; the server stores only the hash of the link secret (docs/device-linking.md).",
+        "operationId": "start_link",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Link created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartLinkResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/devices/link/{id}": {
+      "get": {
+        "tags": [
+          "Devices"
+        ],
+        "summary": "Poll a device link",
+        "description": "Requires `Authorization: Link <secret>`. Returns the approval state and, once approved, the sealed bundle.",
+        "operationId": "link_status",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Link ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Link status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkStatusResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid link secret",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Devices"
+        ],
+        "summary": "Cancel a device link",
+        "description": "The new device cancels with its link secret; any session minted for it is revoked.",
+        "operationId": "cancel_link",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Link ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Cancelled"
+          },
+          "401": {
+            "description": "Missing or invalid link secret",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/devices/link/{id}/approve": {
+      "post": {
+        "tags": [
+          "Devices"
+        ],
+        "summary": "Approve a device link",
+        "description": "The signed-in device confirms the code and mints a session for the new device.",
+        "operationId": "approve_link",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Link ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Session created for the new device",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApproveLinkResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or expired link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already approved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/devices/link/{id}/bundle": {
+      "post": {
+        "tags": [
+          "Devices"
+        ],
+        "summary": "Upload the sealed bundle",
+        "description": "The approving session uploads the end-to-end sealed key bundle for the new device.",
+        "operationId": "upload_bundle",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Link ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadBundleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Bundle stored"
+          },
+          "403": {
+            "description": "Not the approving session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or expired link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Bundle already uploaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
       }
     },
     "/api/v1/extensions/proxy": {
@@ -9894,6 +10339,43 @@
         ]
       }
     },
+    "/api/v1/users/me/recovery-codes/regenerate": {
+      "post": {
+        "tags": [
+          "User"
+        ],
+        "summary": "Regenerate recovery codes",
+        "description": "Invalidates every previous recovery code and returns a fresh set once (Server Spec v3.0.4 §8.2).",
+        "operationId": "regenerate",
+        "responses": {
+          "200": {
+            "description": "New recovery codes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegenerateRecoveryCodesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/users/me/room-order": {
       "patch": {
         "tags": [
@@ -11085,6 +11567,38 @@
           }
         }
       },
+      "ApproveLinkRequest": {
+        "type": "object",
+        "required": [
+          "code",
+          "approver_pubkey"
+        ],
+        "properties": {
+          "approver_pubkey": {
+            "type": "string",
+            "description": "base64url 32-byte X25519 public key of the approving device."
+          },
+          "code": {
+            "type": "string"
+          }
+        }
+      },
+      "ApproveLinkResponse": {
+        "type": "object",
+        "required": [
+          "session_token",
+          "device_id"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "description": "Device row created for the new device; the linked client stores it locally."
+          },
+          "session_token": {
+            "type": "string"
+          }
+        }
+      },
       "AttachmentView": {
         "type": "object",
         "required": [
@@ -11899,6 +12413,59 @@
           },
           "websocket": {
             "$ref": "#/components/schemas/WebSocketCapability"
+          }
+        }
+      },
+      "ChangeFinishRequest": {
+        "type": "object",
+        "required": [
+          "rotation_id",
+          "registration_upload",
+          "new_identity_pubkey",
+          "old_signature",
+          "new_signature"
+        ],
+        "properties": {
+          "new_identity_pubkey": {
+            "type": "string"
+          },
+          "new_signature": {
+            "type": "string"
+          },
+          "old_signature": {
+            "type": "string"
+          },
+          "registration_upload": {
+            "type": "string"
+          },
+          "rotation_id": {
+            "type": "string"
+          }
+        }
+      },
+      "ChangeStartRequest": {
+        "type": "object",
+        "required": [
+          "registration_request"
+        ],
+        "properties": {
+          "registration_request": {
+            "type": "string"
+          }
+        }
+      },
+      "ChangeStartResponse": {
+        "type": "object",
+        "required": [
+          "rotation_id",
+          "registration_response"
+        ],
+        "properties": {
+          "registration_response": {
+            "type": "string"
+          },
+          "rotation_id": {
+            "type": "string"
           }
         }
       },
@@ -12959,6 +13526,44 @@
             }
           }
         ]
+      },
+      "LinkStatusResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "ephemeral_pubkey",
+          "platform",
+          "code"
+        ],
+        "properties": {
+          "approver_pubkey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "description": "Human confirmation code; both devices must show the same value."
+          },
+          "ephemeral_pubkey": {
+            "type": "string",
+            "description": "Ephemeral X25519 public key of the new device (public; needed by the approver to seal the bundle)."
+          },
+          "platform": {
+            "type": "string",
+            "description": "Platform of the requesting device, for the approver's confirmation."
+          },
+          "sealed_bundle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          }
+        }
       },
       "ListDevicesResponse": {
         "type": "object",
@@ -14356,6 +14961,20 @@
             "type": "string",
             "format": "byte",
             "description": "Base64url encoded OPAQUE registration challenge (Server Spec v3.0.4 §6.23)"
+          }
+        }
+      },
+      "RegenerateRecoveryCodesResponse": {
+        "type": "object",
+        "required": [
+          "recovery_codes"
+        ],
+        "properties": {
+          "recovery_codes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -15791,6 +16410,51 @@
           }
         }
       },
+      "StartLinkRequest": {
+        "type": "object",
+        "required": [
+          "client_id",
+          "platform",
+          "ephemeral_pubkey",
+          "secret_hash"
+        ],
+        "properties": {
+          "client_id": {
+            "type": "string"
+          },
+          "ephemeral_pubkey": {
+            "type": "string",
+            "description": "base64url 32-byte X25519 public key of the new device."
+          },
+          "platform": {
+            "type": "string"
+          },
+          "secret_hash": {
+            "type": "string",
+            "description": "base64url SHA-256 of the 128-bit link secret (never sent itself)."
+          }
+        }
+      },
+      "StartLinkResponse": {
+        "type": "object",
+        "required": [
+          "link_id",
+          "code",
+          "expires_at"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Human confirmation code derived from the ephemeral public key."
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "link_id": {
+            "type": "string"
+          }
+        }
+      },
       "SubmitMessageRequest": {
         "type": "object",
         "required": [
@@ -16024,6 +16688,17 @@
           }
         }
       },
+      "UploadBundleRequest": {
+        "type": "object",
+        "required": [
+          "sealed_bundle"
+        ],
+        "properties": {
+          "sealed_bundle": {
+            "type": "string"
+          }
+        }
+      },
       "UploadKeyPackagesRequest": {
         "type": "object",
         "required": [
@@ -16176,6 +16851,21 @@
           "leaf_index": {
             "type": "integer",
             "format": "int64"
+          },
+          "previous_leaf_index": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Previous leaf for this user, when this leaf is a rotation."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why this leaf was written (e.g. `password-rotation`), when known."
           },
           "tree_head": {
             "$ref": "#/components/schemas/KtTreeHead"

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { createLinkKeys, fromBase64Url, linkCode, openBundle, toBase64Url } from '../src/lib/device-link/crypto.js'
 
 const MORE_RAIL_IDS = new Set(['core.links', 'core.calls', 'core.settings', 'core.admin'])
 
@@ -565,4 +566,97 @@ test('the link page shows the code and waits for approval', async ({ page }) => 
   await expect(page.locator('.link-code')).toHaveText(/^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/)
   await expect(page.locator('.link-manual dd').first()).toHaveText('lnk_test')
   await expect(page.locator('.auth-form__message')).toContainText('Waiting for approval')
+})
+
+test('approving a linked device mints a session and seals the key bundle', async ({ page }) => {
+  const newDevice = createLinkKeys()
+  const linkId = 'lnk_approve'
+  const linkSecret = 'test-link-secret'
+  const newSessionToken = 'new-session-token'
+  const deviceId = 'dev_new_device'
+  const expectedCode = linkCode(newDevice.publicKey)
+  let approveBody = null
+  let bundleBody = null
+
+  await page.addInitScript(() => {
+    localStorage.setItem('atoll_session_token', 'test-session-token')
+    // A valid base64url key: auth boot derives the profile key from it.
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+    sessionStorage.setItem('atoll_sec:derived:preferences_key', 'test-preferences-key')
+    sessionStorage.setItem('atoll_sec:derived:display_name_key', 'test-display-name-key')
+    sessionStorage.setItem('atoll_sec:derived:device_name_key', 'test-device-name-key')
+  })
+
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
+  await page.route('**/api/v1/users/me/devices', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ devices: [] })
+  }))
+  await page.route(`**/api/v1/devices/link/${linkId}`, async (route) => {
+    expect(route.request().headers().authorization).toBe(`Link ${linkSecret}`)
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        status: 'pending',
+        platform: 'web',
+        code: 'IGNORED-SERVER-CODE',
+        ephemeral_pubkey: toBase64Url(newDevice.publicKey),
+        approver_pubkey: null,
+        sealed_bundle: null
+      })
+    })
+  })
+  await page.route(`**/api/v1/devices/link/${linkId}/approve`, async (route) => {
+    expect(route.request().headers().authorization).toBe('Bearer test-session-token')
+    approveBody = route.request().postDataJSON()
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ session_token: newSessionToken, device_id: deviceId })
+    })
+  })
+  await page.route(`**/api/v1/devices/link/${linkId}/bundle`, async (route) => {
+    expect(route.request().headers().authorization).toBe('Bearer test-session-token')
+    bundleBody = route.request().postDataJSON()
+    await route.fulfill({ status: 204, body: '' })
+  })
+
+  await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
+  await page.locator('[data-action="open-devices"]').click()
+  const modal = page.locator('settings-devices-modal')
+  await expect(modal).toBeVisible()
+  await modal.locator('input[name="linkId"]').fill(linkId)
+  await modal.locator('input[name="linkSecret"]').fill(linkSecret)
+  await modal.locator('[data-action="check-device-link"]').click()
+
+  // The code is derived locally from the new device's public key.
+  await expect(modal.locator('.approve-device__code')).toHaveText(expectedCode)
+  await modal.locator('[data-action="approve-device"]').click()
+  await expect(modal.locator('.modal-msg')).toContainText('Device approved')
+
+  expect(approveBody.code).toBe(expectedCode)
+  expect(fromBase64Url(approveBody.approver_pubkey)).toHaveLength(32)
+  expect(bundleBody.sealed_bundle).toBeTruthy()
+
+  const bundle = await openBundle({
+    sealed: bundleBody.sealed_bundle,
+    linkId,
+    newDevicePrivateKey: newDevice.privateKey,
+    approverPublicKey: fromBase64Url(approveBody.approver_pubkey)
+  })
+  expect(bundle).toEqual({
+    identity_private_key: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+    preferences_key: 'test-preferences-key',
+    display_name_key: 'test-display-name-key',
+    device_name_key: 'test-device-name-key',
+    session_token: newSessionToken,
+    user_id: 'user-test',
+    device_id: deviceId
+  })
 })

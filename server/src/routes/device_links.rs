@@ -42,6 +42,8 @@ pub struct StartLinkResponse {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct LinkStatusResponse {
     pub status: String,
+    /// Ephemeral X25519 public key of the new device (public; needed by the approver to seal the bundle).
+    pub ephemeral_pubkey: String,
     /// Platform of the requesting device, for the approver's confirmation.
     pub platform: String,
     /// Human confirmation code; both devices must show the same value.
@@ -60,6 +62,8 @@ pub struct ApproveLinkRequest {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ApproveLinkResponse {
     pub session_token: String,
+    /// Device row created for the new device; the linked client stores it locally.
+    pub device_id: String,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -134,6 +138,7 @@ struct LinkRow {
     client_id: String,
     platform: String,
     code: String,
+    ephemeral_pubkey: String,
     approver_pubkey: Option<String>,
     approver_session_id: Option<String>,
     session_id: Option<String>,
@@ -143,10 +148,10 @@ struct LinkRow {
 }
 
 async fn load_link(state: &AppState, link_id: &str) -> Result<(LinkRow, Vec<u8>), ApiError> {
-    let row = sqlx::query_as::<_, (String, String, Vec<u8>, Option<String>, Option<String>, Option<String>, Option<String>, String, bool)>(
+    let row = sqlx::query_as::<_, (String, String, Vec<u8>, Option<String>, Option<String>, Option<String>, Option<String>, String, bool, String)>(
         r#"
         SELECT client_id, platform, secret_hash, approver_pubkey, approver_session_id, session_id,
-               sealed_bundle, status, expires_at <= datetime('now') AS expired
+               sealed_bundle, status, expires_at <= datetime('now') AS expired, ephemeral_pubkey
         FROM device_links WHERE id = ?
         "#,
     )
@@ -169,6 +174,7 @@ async fn load_link(state: &AppState, link_id: &str) -> Result<(LinkRow, Vec<u8>)
             sealed_bundle: row.6,
             status: row.7,
             expired: row.8,
+            ephemeral_pubkey: row.9,
         },
         row.2,
     ))
@@ -282,6 +288,7 @@ pub async fn link_status(
     let approved = status == "approved";
     Ok(Json(LinkStatusResponse {
         status: status.to_string(),
+        ephemeral_pubkey: link.ephemeral_pubkey,
         platform: link.platform,
         code: link.code,
         approver_pubkey: if approved { link.approver_pubkey } else { None },
@@ -370,7 +377,10 @@ pub async fn approve_link(
     .execute(&state.pool)
     .await?;
 
-    Ok(Json(ApproveLinkResponse { session_token: token.raw }))
+    Ok(Json(ApproveLinkResponse {
+        session_token: token.raw,
+        device_id,
+    }))
 }
 
 #[utoipa::path(

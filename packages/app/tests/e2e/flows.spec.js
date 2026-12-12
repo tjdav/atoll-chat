@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import { attachStrictApiGuard, ensureOwnerSession, pageAuth } from './helpers.js'
+import { attachStrictApiGuard, ensureOwnerSession, pageAuth, waitForAppShell } from './helpers.js'
 
 test('registration / login completes real OPAQUE against Rust + SQLite and enters the app', async ({ page }) => {
   await ensureOwnerSession(page)
@@ -382,4 +382,50 @@ test('an oversized upload opens the P2P member picker', async ({ page }) => {
 
   await picker.locator('[data-action="p2p-picker-cancel"]').click()
   await expect(picker).toBeHidden()
+})
+
+test('a new device links from an approval on an existing device', async ({ page, browser }) => {
+  test.slow()
+  await ensureOwnerSession(page)
+
+  const newContext = await browser.newContext()
+  const newPage = await newContext.newPage()
+  try {
+    await newPage.goto('/link/')
+    await newPage.locator('.link-code').waitFor({ timeout: 15_000 })
+    await newPage.locator('.link-manual summary').click()
+    const linkId = (await newPage.locator('[data-testid="link-id"]').textContent()).trim()
+    const linkSecret = (await newPage.locator('[data-testid="link-secret"]').textContent()).trim()
+    const newDeviceCode = (await newPage.locator('.link-code').textContent()).trim()
+
+    await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
+    await page.locator('[data-action="open-devices"]').click()
+    const modal = page.locator('settings-devices-modal')
+    await expect(modal).toBeVisible()
+    await modal.locator('input[name="linkId"]').fill(linkId)
+    await modal.locator('input[name="linkSecret"]').fill(linkSecret)
+    await modal.locator('[data-action="check-device-link"]').click()
+    await expect(modal.locator('.approve-device__code')).toHaveText(newDeviceCode)
+    await modal.locator('[data-action="approve-device"]').click()
+    await expect(modal.locator('.modal-msg')).toContainText('Device approved')
+
+    await expect(newPage).toHaveURL(/\/app\//, { timeout: 30_000 })
+    await waitForAppShell(newPage)
+
+    const deviceId = await newPage.evaluate(() => localStorage.getItem('atoll_device_id'))
+    expect(deviceId).toMatch(/^dev_/)
+
+    // A linked device is a real client: it can create a room and send a message.
+    await newPage.locator('[data-action="create-room"]').first().click()
+    await newPage.locator('chat-room-create input[type="text"]').fill('Linked Device Room')
+    await newPage.locator('chat-room-create button[type="submit"]').click()
+    await expect(newPage.locator('chat-thread-view h2')).toHaveText('Linked Device Room')
+
+    const composer = newPage.locator('chat-composer-bar input[type="text"]')
+    await composer.fill('Hello from the linked device')
+    await composer.press('Enter')
+    await expect(newPage.locator('chat-thread-view .chat-msg--own')).toContainText('Hello from the linked device')
+  } finally {
+    await newContext.close()
+  }
 })
