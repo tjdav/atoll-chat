@@ -428,4 +428,11 @@ export default Object.freeze({
   "settings.speechRate": "Vitesse de lecture",
   "settings.speechVoice": "Voix",
   "settings.voiceDefault": "Voix du système",
+  "settingspasswordmodal.text.passphraseHint": "Astuce : une longue phrase de passe est plus facile à retenir et plus difficile à deviner.",
+  "settingspasswordmodal.text.enterNewPassword": "Saisissez et confirmez le nouveau mot de passe.",
+  "settingspasswordmodal.text.passwordsDoNotMatch": "Les mots de passe ne correspondent pas",
+  "settingspasswordmodal.text.passwordTooShort": "Le nouveau mot de passe doit contenir au moins 12 caractères.",
+  "settingspasswordmodal.text.reauthRequired": "Reconnectez-vous pour changer votre mot de passe.",
+  "settingspasswordmodal.text.changeFailed": "Impossible de changer le mot de passe. Réessayez.",
+  "settingspasswordmodal.text.passwordChanged": "Mot de passe modifié. Déconnexion…",
 })

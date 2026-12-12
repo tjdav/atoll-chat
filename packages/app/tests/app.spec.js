@@ -420,7 +420,6 @@ test('settings account/security modals and chat room modals operate live', async
 
   await page.locator('[data-action="open-password"]').click()
   await expect(page.getByRole('dialog', { name: 'Change password' })).toBeVisible()
-  await page.locator('input[name="currentPassword"]').fill('old-pass-123')
   await page.locator('input[name="newPassword"]').fill('new-pass-1234')
   await page.locator('input[name="confirmPassword"]').fill('mismatch')
   await page.getByRole('button', { name: 'Update password' }).click()
