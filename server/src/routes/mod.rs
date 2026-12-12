@@ -5,6 +5,7 @@ pub mod attachments;
 pub mod bots;
 pub mod calls;
 pub mod capabilities;
+pub mod device_links;
 pub mod devices;
 pub mod extensions_proxy;
 pub mod health;

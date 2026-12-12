@@ -51,6 +51,7 @@ pub enum RateLimitKey {
     WebSocketAuth { identity: String },
     P2pSignal { user_id: String, room_id: String },
     PasswordChange { user_id: String },
+    DeviceLink { ip: String },
 }
 
 #[derive(Debug, Clone)]
@@ -552,6 +553,10 @@ pub async fn check(
                 reset,
                 config.rate_websocket_auth_per_min,
             )
+        }
+        RateLimitKey::DeviceLink { ip } => {
+            let (start, reset) = compute_window(now, Window::Minute);
+            (format!("device_link:{ip}:min"), start, reset, 10)
         }
         RateLimitKey::PasswordChange { user_id } => {
             // Five attempts per fixed 15-minute bucket.
