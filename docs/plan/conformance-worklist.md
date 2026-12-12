@@ -34,6 +34,7 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 | 2026-12-12 | V2-123 bundled stickers: SVG default pack + manifest loader, sticker tab in the emoji picker, sticker messages in the envelope (options-object refactor) cached in migration 0017, and thread rendering with pop entrance, reduced-motion support and alt text. The floating controller now repositions surfaces when async content resizes. |
 | 2026-12-12 | V2-107 message context menu: generic `ui-menu` primitive, right-click/long-press/overflow triggers, and actions (copy, reply, react, edit, unsend, delete for me, read aloud, show original) with sender/age permissions. Adds unsend and delete-for-me chat APIs, a `--color-danger-text` token for menu contrast, and an rtl-ignore escape hatch for pointer coordinates. |
 | 2026-12-12 | V2-44 conversation list indicators: per-room unread/mention summary from read state, a trailing unread/mention badge, last-message preview with typing fallback, and live refresh on new messages. Fixed a render loop caused by notifying room listeners from read-state writes. |
+| 2026-12-12 | V2-208 curation detail views: document detail previews cached image/video/audio/PDF/text bytes, explains when a file must first be opened in chat, and links back to the room; link detail adds host/path info, OG image and site name, copy feedback and view-in-chat. |
 
 **Status note (2026-12-12):** P1 and P2 were re-audited against the current code and tests. Their group states and the P1/P2 summary table below are current; P0 keeps its dated audit notes and P3 remains at baseline. The phase table counts above are retained as the 2026-12-08 baseline only. See the progress log and group sections for the merged PRs and remaining gaps.
 
@@ -241,7 +242,7 @@ allows). The C–D row above reflects that.
 
 ### Curation
 - **IDs:** V2-205, V2-206, V2-207, V2-208
-- **Audit (2026-12-12): all four partial (P).** Views now read the SQLite curation store, filter by route `roomId`, and detail views reject out-of-room items. Remaining gaps are §7.6 richness: media grouping/hover preview and date grouping, viewer gestures/zoom/thumbnail strip, document previews and "Open in app", and link OG image/favicon/chips/view-in-chat. The `curation-*` design mocks remain unused demo components.
+- **Audit (2026-12-12): all four partial (P).** Views now read the SQLite curation store, filter by route `roomId`, and detail views reject out-of-room items. The document detail previews cached bytes (image/video/audio/PDF/text), hints when the file has not been opened in chat, and links back to its room; the link detail shows host/path, the OG image and site name from the stored preview, copy-link feedback and a view-in-chat action. Remaining gaps are §7.6 richness: media grouping/hover preview and date grouping, viewer gestures/zoom/thumbnail strip. The `curation-*` design mocks remain unused demo components.
 
 ### Cross-cutting UI
 - **IDs:** V2-137, V2-138
