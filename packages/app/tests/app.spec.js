@@ -194,6 +194,35 @@ test('core.chat supports room creation overlay, sending messages, slash palette 
   }
 })
 
+test('markdown message bodies render the supported subset and strip raw HTML', async ({ page }) => {
+  await page.goto('/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input').fill('Markdown Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-thread-view h2')).toHaveText('Markdown Room')
+
+  const composer = page.locator('chat-composer-bar input[type="text"]')
+  await composer.fill('**bold** *italic* ~~strike~~ `code` [link](https://example.com)')
+  await composer.press('Enter')
+
+  const body = page.locator('chat-message-body').last()
+  await expect(body.locator('strong')).toHaveText('bold')
+  await expect(body.locator('em')).toHaveText('italic')
+  await expect(body.locator('del')).toHaveText('strike')
+  await expect(body.locator('code')).toHaveText('code')
+  const link = body.locator('a')
+  await expect(link).toHaveAttribute('href', 'https://example.com')
+  await expect(link).toHaveAttribute('target', '_blank')
+  await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+
+  await composer.fill('hello <img src=x onerror="window.__markdownXss = true"> world')
+  await composer.press('Enter')
+  const sanitized = page.locator('chat-message-body').last()
+  await expect(sanitized).toContainText('hello')
+  await expect(sanitized.locator('img')).toHaveCount(0)
+  expect(await page.evaluate(() => window.__markdownXss)).toBeUndefined()
+})
+
 test('rail navigation switches curation extensions (core.media, core.documents, core.links) and indexes shared chat links', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
   await page.goto('/app/')

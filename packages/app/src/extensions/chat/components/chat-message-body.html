@@ -1,0 +1,57 @@
+<template id="chat-message-body">
+  <div class="message-body" ref="output"></div>
+</template>
+
+<style>
+  :host { display: block; }
+  .message-body { white-space: pre-wrap; word-break: break-word; font-size: inherit; line-height: inherit; }
+  .message-body :is(p, ul, ol, blockquote) { margin: 0 0 var(--space-2); }
+  .message-body > :last-child { margin-bottom: 0; }
+  .message-body a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+  .message-body code { padding: 1px 4px; border-radius: var(--radius-sm); background: rgba(0, 0, 0, 0.12); font-family: var(--font-mono); font-size: 0.95em; }
+  .message-body blockquote { margin-inline: 0; padding-inline-start: var(--space-3); border-inline-start: 2px solid currentColor; opacity: 0.9; }
+  .message-body ul, .message-body ol { padding-inline-start: var(--space-4); }
+  .message-body li { margin-block: 2px; }
+</style>
+
+<script type="module">
+  export function client({ refs, root, platform, signal }) {
+    const output = refs('output')
+    const host = root?.host ?? root
+    if (!host) return
+
+    let generation = 0
+    const apply = async () => {
+      const text = host.getAttribute('text') ?? ''
+      const current = ++generation
+      output.textContent = text
+      try {
+        const { renderMarkdown } = await import('../../../lib/markdown/render.js')
+        const html = await renderMarkdown(text)
+        if (signal.aborted || current !== generation) return
+        output.innerHTML = html
+        for (const anchor of output.querySelectorAll('a[href]')) {
+          anchor.target = '_blank'
+          anchor.rel = 'noopener noreferrer'
+        }
+      } catch {
+        if (current === generation) output.textContent = text
+      }
+    }
+
+    const observer = new MutationObserver((records) => {
+      if (records.some((record) => record.attributeName === 'text')) void apply()
+    })
+    observer.observe(host, { attributes: true, attributeFilter: ['text'] })
+    signal.addEventListener('abort', () => observer.disconnect(), { once: true })
+
+    output.addEventListener('click', (event) => {
+      const anchor = event.target.closest?.('a[href]')
+      if (!anchor || platform?.runtime !== 'web') return
+      event.preventDefault()
+      globalThis.open?.(anchor.href, '_blank', 'noopener,noreferrer')
+    }, { signal })
+
+    void apply()
+  }
+</script>
