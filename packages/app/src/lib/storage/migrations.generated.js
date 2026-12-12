@@ -313,5 +313,11 @@ ALTER TABLE messages ADD COLUMN mentions TEXT;
     sql: `-- Voice-message metadata cached from the MLS plaintext envelope (V2-119).
 ALTER TABLE messages ADD COLUMN voice TEXT;
 `
+  },
+  {
+    name: "0016_message_link_preview.sql",
+    sql: `-- Link-preview card cached from the MLS plaintext envelope (V2-118).
+ALTER TABLE messages ADD COLUMN link_preview TEXT;
+`
   }
 ])

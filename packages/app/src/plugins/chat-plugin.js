@@ -18,7 +18,7 @@ export default definePlugin({
         downloadRange,
         bytesToBase64Url
       } = await import('../lib/c2sp.js')
-      const { decodeMessage, encodeMessage, normalizeVoice } = await import('../lib/chat/message-envelope.js')
+      const { decodeMessage, encodeMessage, isEnvelope, normalizeLinkPreview, normalizeVoice } = await import('../lib/chat/message-envelope.js')
       const { normalizeMentions } = await import('../lib/chat/mentions.js')
       const { createReadStateFlusher } = await import('../lib/chat/read-state.js')
       const {
@@ -227,7 +227,8 @@ export default definePlugin({
         mentions: Array.isArray(msg.mentions) && msg.mentions.length > 0
           ? JSON.stringify(msg.mentions)
           : null,
-        voice: msg.voice ? JSON.stringify(msg.voice) : null
+        voice: msg.voice ? JSON.stringify(msg.voice) : null,
+        link_preview: msg.linkPreview ? JSON.stringify(msg.linkPreview) : null
       })
 
       const toAttachmentRow = (meta) => ({
@@ -314,6 +315,15 @@ export default definePlugin({
         }
       }
 
+      const parseLinkPreview = (value) => {
+        if (!value) return null
+        try {
+          return normalizeLinkPreview(JSON.parse(value))
+        } catch {
+          return null
+        }
+      }
+
       const toMessage = (row, allRows, attachmentRows, reactionRows, me, excluded = new Set()) => {
         const attachments = attachmentRows
           .filter((item) => item.message_id === row.message_id)
@@ -337,6 +347,7 @@ export default definePlugin({
           attachments,
           mentions: parseMentions(row.mentions),
           voice: parseVoice(row.voice),
+          linkPreview: parseLinkPreview(row.link_preview),
           edited: row.edited_at != null,
           editedAt: row.edited_at ?? null,
           reactions: aggregateReactions(
@@ -664,9 +675,10 @@ export default definePlugin({
                     row.plaintext = decoded.text
                     row.mentions = decoded.mentions.length > 0 ? JSON.stringify(decoded.mentions) : null
                     row.voice = decoded.voice ? JSON.stringify(decoded.voice) : null
+                    row.link_preview = decoded.linkPreview ? JSON.stringify(decoded.linkPreview) : null
                     await sqlite.driver.run(
-                      'UPDATE messages SET plaintext = ?, mentions = ?, voice = ? WHERE message_id = ?',
-                      [row.plaintext, row.mentions, row.voice, row.message_id]
+                      'UPDATE messages SET plaintext = ?, mentions = ?, voice = ?, link_preview = ? WHERE message_id = ?',
+                      [row.plaintext, row.mentions, row.voice, row.link_preview, row.message_id]
                     )
                     if (isRoomKey) await refreshRoomMetadata(instanceContext, sqlite, roomId)
                   }
@@ -687,12 +699,31 @@ export default definePlugin({
           const attachments = opts.attachments ?? (opts.attachment ? [opts.attachment] : [])
           const mentions = normalizeMentions(plaintext, opts.mentions ?? [])
           const voice = normalizeVoice(opts.voice)
+
+          // Sender-side preview: the first URL is fetched through the server
+          // proxy (if enabled) before encryption, so receivers never contact
+          // the linked site. Replayed envelopes already carry their preview.
+          let linkPreview = normalizeLinkPreview(opts.linkPreview)
+          if (!linkPreview && !isEnvelope(plaintext)) {
+            const { extractFirstUrl, fetchLinkPreview } = await import('../lib/links/preview.js')
+            const url = extractFirstUrl(plaintext)
+            const token = getToken()
+            if (url && token) {
+              try {
+                const caps = await instanceContext?.capabilities?.get?.()
+                const publicKey = caps?.extension_proxy_key ?? caps?.link_preview_key ?? null
+                if (publicKey) linkPreview = await fetchLinkPreview(url, { serverPublicKey: publicKey, token })
+              } catch {}
+            }
+          }
+
           const msg = {
             id: opts.id ?? `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
             roomId,
             plaintext,
             mentions,
             voice,
+            linkPreview,
             sendState: 'sending',
             sender: opts.sender ?? 'You',
             replyTo: opts.replyTo ?? null,
@@ -749,9 +780,10 @@ export default definePlugin({
               if (!mls?.hasGroup(roomId)) {
                 throw new Error('MLS group unavailable for this room')
               }
-              // Attachment manifests, mention spans and voice metadata travel inside the MLS plaintext.
-              const wirePlaintext = attachments.length > 0 || mentions.length > 0 || voice
-                ? encodeMessage(plaintext, attachments, mentions, voice)
+              // Attachment manifests, mention spans, voice metadata and the link
+              // preview travel inside the MLS plaintext.
+              const wirePlaintext = attachments.length > 0 || mentions.length > 0 || voice || linkPreview
+                ? encodeMessage(plaintext, attachments, mentions, voice, linkPreview)
                 : plaintext
               const sealed = await mls.encryptMessage(roomId, wirePlaintext)
               const ciphertext = sealed.ciphertext
@@ -774,8 +806,8 @@ export default definePlugin({
               instanceContext?.outbox?.enqueue?.({
                 id: msg.id,
                 roomId,
-                plaintext: attachments.length > 0 || mentions.length > 0 || voice
-                  ? encodeMessage(plaintext, attachments, mentions, voice)
+                plaintext: attachments.length > 0 || mentions.length > 0 || voice || linkPreview
+                  ? encodeMessage(plaintext, attachments, mentions, voice, linkPreview)
                   : plaintext
               })
             }
@@ -1011,6 +1043,7 @@ export default definePlugin({
               plaintext,
               mentions: decoded.mentions,
               voice: decoded.voice,
+              linkPreview: decoded.linkPreview,
               sendState: 'sent',
               sender: payload.sender ?? payload.sender_id ?? 'Member',
               edited: false,

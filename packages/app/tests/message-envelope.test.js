@@ -5,7 +5,7 @@ import { ENVELOPE_PREFIX, decodeMessage, encodeMessage, isEnvelope } from '../sr
 
 test('plain text stays untouched', () => {
   assert.equal(encodeMessage('hello'), 'hello')
-  assert.deepEqual(decodeMessage('hello'), { text: 'hello', attachments: [], mentions: [], voice: null, wrapped: false })
+  assert.deepEqual(decodeMessage('hello'), { text: 'hello', attachments: [], mentions: [], voice: null, linkPreview: null, wrapped: false })
   assert.equal(isEnvelope('hello'), false)
 })
 
@@ -49,6 +49,7 @@ test('mentions are wrapped without attachments and invalid spans are dropped', (
     attachments: [],
     mentions: [{ user_id: 'u-alex', offset: 4, length: 5 }],
     voice: null,
+    linkPreview: null,
     wrapped: true
   })
 })
@@ -62,6 +63,29 @@ test('voice metadata is normalized and round-trips', () => {
   // Invalid metadata is dropped rather than failing the whole message.
   assert.equal(encodeMessage('hi', [], [], { durationMs: 0 }), 'hi')
   assert.equal(decodeMessage(encodeMessage('hi', [], [], { durationMs: -5 })).voice, null)
+})
+
+test('link previews are normalized and round-trip', () => {
+  const wire = encodeMessage('read https://example.com/a', [], [], null, {
+    url: 'https://example.com/a',
+    title: 'Title',
+    description: 'Desc',
+    image: 'javascript:alert(1)',
+    site_name: 'Example',
+    fallback: false
+  })
+  const decoded = decodeMessage(wire)
+  assert.deepEqual(decoded.linkPreview, {
+    url: 'https://example.com/a',
+    title: 'Title',
+    description: 'Desc',
+    image: '',
+    site_name: 'Example',
+    fallback: false
+  })
+
+  // A non-http URL is rejected entirely.
+  assert.equal(encodeMessage('x', [], [], null, { url: 'javascript:alert(1)', title: 't' }), 'x')
 })
 
 test('malformed envelopes degrade to the raw text', () => {
