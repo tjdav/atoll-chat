@@ -20,6 +20,7 @@ export default definePlugin({
       } = await import('../lib/c2sp.js')
       const { decodeMessage, encodeMessage, isEnvelope, normalizeLinkPreview, normalizeVoice } = await import('../lib/chat/message-envelope.js')
       const { normalizeMentions } = await import('../lib/chat/mentions.js')
+      const { expiresAtFor, partitionExpired } = await import('../lib/chat/disappearing.js')
       const { createReadStateFlusher } = await import('../lib/chat/read-state.js')
       const {
         generateRmk,
@@ -31,6 +32,8 @@ export default definePlugin({
       const messageListeners = new Set()
       const localListeners = new Set()
       const roomListeners = new Set()
+      // Room disappearing timers for this page session; preferences persist them.
+      const retentionTimers = new Map()
       const typingListeners = new Set()
       const { createTypingTracker } = await import('../lib/chat/typing.js')
       const typingTracker = createTypingTracker({
@@ -340,7 +343,9 @@ export default definePlugin({
             ? {
                 id: row.reply_to,
                 sender: original?.sender_id ?? 'Member',
-                plaintext: original?.plaintext ?? ''
+                plaintext: original?.plaintext ?? '',
+                expiresAt: original?.expires_at ?? null,
+                expired: !original
               }
             : null,
           attachment,
@@ -424,6 +429,27 @@ export default definePlugin({
 
       const notifyRooms = () => {
         for (const cb of roomListeners) cb()
+      }
+
+      /** Deletes expired messages in full (their attachments/reactions cascade). */
+      const purgeExpiredRows = async (ctx, now = Date.now()) => {
+        const sqlite = await getSqlite(ctx)
+        if (!sqlite) return []
+        const rows = await sqlite.driver.all(
+          'SELECT message_id, room_id, expires_at FROM messages WHERE expires_at IS NOT NULL AND expires_at <= ?',
+          [now]
+        )
+        const { expired } = partitionExpired(rows, now)
+        for (const row of expired) {
+          await sqlite.repos.messages.remove(row.message_id)
+        }
+        if (expired.length > 0) {
+          for (const row of expired) {
+            for (const cb of messageListeners) cb({ id: row.message_id, roomId: row.room_id, deleted: true, expired: true })
+          }
+          notifyRooms()
+        }
+        return expired.map((row) => row.message_id)
       }
 
       return (instanceContext) => {
@@ -676,9 +702,10 @@ export default definePlugin({
                     row.mentions = decoded.mentions.length > 0 ? JSON.stringify(decoded.mentions) : null
                     row.voice = decoded.voice ? JSON.stringify(decoded.voice) : null
                     row.link_preview = decoded.linkPreview ? JSON.stringify(decoded.linkPreview) : null
+                    if (decoded.expiresAt) row.expires_at = decoded.expiresAt
                     await sqlite.driver.run(
-                      'UPDATE messages SET plaintext = ?, mentions = ?, voice = ?, link_preview = ? WHERE message_id = ?',
-                      [row.plaintext, row.mentions, row.voice, row.link_preview, row.message_id]
+                      'UPDATE messages SET plaintext = ?, mentions = ?, voice = ?, link_preview = ?, expires_at = ? WHERE message_id = ?',
+                      [row.plaintext, row.mentions, row.voice, row.link_preview, row.expires_at ?? null, row.message_id]
                     )
                     if (isRoomKey) await refreshRoomMetadata(instanceContext, sqlite, roomId)
                   }
@@ -717,6 +744,10 @@ export default definePlugin({
             }
           }
 
+          const timerSeconds = retentionTimers.has(roomId)
+            ? retentionTimers.get(roomId)
+            : Number(instanceContext?.preferences?.get?.(`room:retention:${roomId}`)) || 0
+          const expiresAt = expiresAtFor(timerSeconds)
           const msg = {
             id: opts.id ?? `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
             roomId,
@@ -724,6 +755,7 @@ export default definePlugin({
             mentions,
             voice,
             linkPreview,
+            expiresAt,
             sendState: 'sending',
             sender: opts.sender ?? 'You',
             replyTo: opts.replyTo ?? null,
@@ -782,8 +814,8 @@ export default definePlugin({
               }
               // Attachment manifests, mention spans, voice metadata and the link
               // preview travel inside the MLS plaintext.
-              const wirePlaintext = attachments.length > 0 || mentions.length > 0 || voice || linkPreview
-                ? encodeMessage(plaintext, attachments, mentions, voice, linkPreview)
+              const wirePlaintext = attachments.length > 0 || mentions.length > 0 || voice || linkPreview || expiresAt
+                ? encodeMessage(plaintext, attachments, mentions, voice, linkPreview, expiresAt)
                 : plaintext
               const sealed = await mls.encryptMessage(roomId, wirePlaintext)
               const ciphertext = sealed.ciphertext
@@ -806,8 +838,8 @@ export default definePlugin({
               instanceContext?.outbox?.enqueue?.({
                 id: msg.id,
                 roomId,
-                plaintext: attachments.length > 0 || mentions.length > 0 || voice || linkPreview
-                  ? encodeMessage(plaintext, attachments, mentions, voice, linkPreview)
+                plaintext: attachments.length > 0 || mentions.length > 0 || voice || linkPreview || expiresAt
+                  ? encodeMessage(plaintext, attachments, mentions, voice, linkPreview, expiresAt)
                   : plaintext
               })
             }
@@ -995,7 +1027,14 @@ export default definePlugin({
           const unsubs = []
           let welcomeTimer = null
           let typingTimer = null
+          let expiryTimer = null
           const selfUserId = instanceContext?.auth?.session?.()?.user_id
+
+          // Disappearing messages are discarded locally every minute (V2-116).
+          const purge = () => Promise.resolve(purgeExpiredRows(instanceContext)).catch(() => {})
+          purge()
+          expiryTimer = setInterval(purge, 60_000)
+          expiryTimer?.unref?.()
 
           const typingRoomId = (payload) => {
             const explicit = payload?.room_id ?? payload?.roomId
@@ -1044,6 +1083,7 @@ export default definePlugin({
               mentions: decoded.mentions,
               voice: decoded.voice,
               linkPreview: decoded.linkPreview,
+              expiresAt: decoded.expiresAt ?? undefined,
               sendState: 'sent',
               sender: payload.sender ?? payload.sender_id ?? 'Member',
               edited: false,
@@ -1141,6 +1181,8 @@ export default definePlugin({
             welcomeTimer = null
             if (typingTimer) clearInterval(typingTimer)
             typingTimer = null
+            if (expiryTimer) clearInterval(expiryTimer)
+            expiryTimer = null
             for (const unsub of unsubs) {
               if (typeof unsub === 'function') unsub()
             }
@@ -1328,7 +1370,25 @@ export default definePlugin({
         react: (messageId, emoji) => post(`/api/v1/messages/${encodeURIComponent(messageId)}/reactions`, { emoji }),
         reply: (messageId, text) => post(`/api/v1/messages/${encodeURIComponent(messageId)}/reply`, { text }),
         editMessage: (messageId, text) => post(`/api/v1/messages/${encodeURIComponent(messageId)}`, { text }),
-        setDisappearingTimer: (roomId, seconds) => post(`/api/v1/rooms/${encodeURIComponent(roomId)}/retention`, { seconds }),
+        /**
+         * Stores the room's disappearing timer locally (so sends can stamp
+         * `expires_at`) and informs the server for retention previews. The
+         * server never enforces expiry: only the client discards messages.
+         */
+        setDisappearingTimer: async (roomId, seconds) => {
+          const value = Math.max(0, Number(seconds) || 0)
+          retentionTimers.set(roomId, value)
+          instanceContext?.preferences?.set?.(`room:retention:${roomId}`, value)
+          notifyRooms()
+          await post(`/api/v1/rooms/${encodeURIComponent(roomId)}/retention`, { seconds: value }).catch(() => {})
+          return value
+        },
+
+        disappearingTimer: (roomId) => (retentionTimers.has(roomId)
+          ? retentionTimers.get(roomId)
+          : Number(instanceContext?.preferences?.get?.(`room:retention:${roomId}`)) || 0),
+
+        purgeExpired: (now) => purgeExpiredRows(instanceContext, now),
 
         linkPreview: (url, publicKey) => seal({ url }, publicKey, 'link-preview-v1'),
         extensionProxy: (payload, publicKey) => seal(payload, publicKey, 'extension-proxy-v1')

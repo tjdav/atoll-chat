@@ -68,19 +68,24 @@ export function normalizeLinkPreview (preview) {
   }
 }
 
-/** Wraps text + attachment manifests + mention spans + voice metadata + link preview, or returns the text untouched. */
-export function encodeMessage(text, attachments = [], mentions = [], voice = null, linkPreview = null) {
+/**
+ * Wraps text + attachment manifests + mention spans + voice metadata + link
+ * preview + expiry timestamp, or returns the text untouched.
+ */
+export function encodeMessage (text, attachments = [], mentions = [], voice = null, linkPreview = null, expiresAt = null) {
   const manifests = (attachments ?? []).map(pick).filter((manifest) => manifest.id)
   const spans = normalizeMentions(text ?? '', mentions)
   const voiceMeta = normalizeVoice(voice)
   const preview = normalizeLinkPreview(linkPreview)
-  if (manifests.length === 0 && spans.length === 0 && !voiceMeta && !preview) return text
+  const expiry = Number(expiresAt) > 0 ? Math.round(Number(expiresAt)) : null
+  if (manifests.length === 0 && spans.length === 0 && !voiceMeta && !preview && !expiry) return text
   return `${ENVELOPE_PREFIX}${JSON.stringify({
     text: text ?? '',
     attachments: manifests,
     mentions: spans,
     ...(voiceMeta ? { voice: voiceMeta } : {}),
-    ...(preview ? { link_preview: preview } : {})
+    ...(preview ? { link_preview: preview } : {}),
+    ...(expiry ? { expires_at: expiry } : {})
   })}`
 }
 
@@ -89,11 +94,11 @@ export function encodeMessage(text, attachments = [], mentions = [], voice = nul
  *
  * @param {string} plaintext
  * @returns {{ text: string, attachments: object[], mentions: object[], voice: object | null,
- *   linkPreview: object | null, wrapped: boolean }}
+ *   linkPreview: object | null, expiresAt: number | null, wrapped: boolean }}
  */
 export function decodeMessage(plaintext) {
   if (typeof plaintext !== 'string' || !plaintext.startsWith(ENVELOPE_PREFIX)) {
-    return { text: plaintext ?? '', attachments: [], mentions: [], voice: null, linkPreview: null, wrapped: false }
+    return { text: plaintext ?? '', attachments: [], mentions: [], voice: null, linkPreview: null, expiresAt: null, wrapped: false }
   }
   try {
     const parsed = JSON.parse(plaintext.slice(ENVELOPE_PREFIX.length))
@@ -104,10 +109,11 @@ export function decodeMessage(plaintext) {
       mentions: normalizeMentions(text, parsed.mentions),
       voice: normalizeVoice(parsed.voice),
       linkPreview: normalizeLinkPreview(parsed.link_preview),
+      expiresAt: Number(parsed.expires_at) > 0 ? Number(parsed.expires_at) : null,
       wrapped: true
     }
   } catch {
-    return { text: plaintext, attachments: [], mentions: [], voice: null, linkPreview: null, wrapped: false }
+    return { text: plaintext, attachments: [], mentions: [], voice: null, linkPreview: null, expiresAt: null, wrapped: false }
   }
 }
 

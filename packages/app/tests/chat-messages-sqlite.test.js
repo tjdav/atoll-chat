@@ -170,7 +170,7 @@ test('listMessages reconstructs messages and aggregates reactions from SQLite', 
     replyTo: { id: second.id, sender: 'You', plaintext: 'second' }
   })
   const reply = (await chat.listMessages('r1')).find((message) => message.plaintext === 'reply text')
-  assert.deepEqual(reply.replyTo, { id: second.id, sender: 'You', plaintext: 'second' })
+  assert.deepEqual(reply.replyTo, { id: second.id, sender: 'You', plaintext: 'second', expiresAt: null, expired: false })
 })
 
 test('sync mirrors server messages and advances the SQLite cursor', async () => {
@@ -353,6 +353,47 @@ test('edits archive previous versions locally', async () => {
   const history = await chat.messageHistory(sent.id)
   assert.deepEqual(history.map((version) => version.plaintext), ['first version', 'second version'])
   assert.deepEqual(history.map((version) => version.seq), [1, 2])
+})
+
+test('a room timer stamps expires_at on new messages only', async () => {
+  const { messages, instanceContext } = createChatContext()
+  const chat = (await chatPlugin.client.context({}))(instanceContext)
+
+  const before = await chat.send('r1', 'no timer yet', { dispatch: false })
+  assert.equal(messages.rows.get(before.id).expires_at, null)
+
+  instanceContext.preferences = { get: (key) => (key === 'room:retention:r1' ? 3600 : undefined) }
+  const startedAt = Date.now()
+  const timed = await chat.send('r1', 'expires later', { dispatch: false })
+  const expiresAt = messages.rows.get(timed.id).expires_at
+  assert.ok(expiresAt >= startedAt + 3600 * 1000)
+  assert.equal(messages.rows.get(before.id).expires_at, null, 'existing messages are untouched')
+})
+
+test('expired messages are purged in full and announced', async () => {
+  const { messages, instanceContext } = createChatContext()
+  const sqlite = await instanceContext.storage.openSqlite('u1')
+  sqlite.driver.all = async (sql, params = []) => {
+    if (!sql.includes('FROM messages WHERE expires_at')) return []
+    return [...messages.rows.values()]
+      .filter((row) => row.expires_at != null && row.expires_at <= params[0])
+      .map((row) => ({ message_id: row.message_id, room_id: row.room_id, expires_at: row.expires_at }))
+  }
+  const chat = (await chatPlugin.client.context({}))(instanceContext)
+
+  messages.rows.set('old', { message_id: 'old', room_id: 'r1', expires_at: 100 })
+  messages.rows.set('future', { message_id: 'future', room_id: 'r1', expires_at: Date.now() + 60_000 })
+  messages.rows.set('none', { message_id: 'none', room_id: 'r1', expires_at: null })
+
+  const seen = []
+  chat.onMessage((message) => seen.push(message))
+
+  assert.deepEqual(await chat.purgeExpired(1000), ['old'])
+  assert.equal(messages.rows.has('old'), false, 'the whole row is deleted')
+  assert.equal(messages.rows.has('future'), true)
+  assert.equal(messages.rows.has('none'), true)
+  assert.equal(seen.length, 1)
+  assert.deepEqual({ id: seen[0].id, deleted: seen[0].deleted, expired: seen[0].expired }, { id: 'old', deleted: true, expired: true })
 })
 
 test('reordering rooms persists positions and listRooms honours them', async () => {
