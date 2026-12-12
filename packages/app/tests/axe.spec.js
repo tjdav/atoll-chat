@@ -1,8 +1,10 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
-const audit = async (page, name) => {
-  const results = await new AxeBuilder({ page }).analyze()
+const audit = async (page, name, { disableRules = [] } = {}) => {
+  let builder = new AxeBuilder({ page })
+  if (disableRules.length) builder = builder.disableRules(disableRules)
+  const results = await builder.analyze()
   const violations = results.violations.map(
     (violation) => `${violation.id} (${violation.impact}): ${violation.nodes.length} node(s) - ${violation.nodes.map((node) => node.target.join(' ')).join(' | ')}`
   )
@@ -54,6 +56,14 @@ test('chat thread and settings have no axe violations', async ({ page }) => {  a
   await page.locator('chat-emoji-picker [data-tab="stickers"]').click()
   await expect(page.locator('chat-emoji-picker .sticker-cell').first()).toBeVisible()
   await audit(page, 'sticker picker')
+  await page.keyboard.press('Escape')
+
+  // The message context menu is a floating role=menu surface.
+  await page.locator('.chat-msg').last().click({ button: 'right' })
+  await expect(page.locator('ui-menu[role="menu"]').last()).toBeVisible()
+  // Floating popups live outside the page landmarks by design; the menu
+  // itself carries role=menu, so only the page-level 'region' rule is skipped.
+  await audit(page, 'message menu', { disableRules: ['region'] })
   await page.keyboard.press('Escape')
   await expect(page.locator('chat-emoji-picker')).toHaveCount(0)
   await audit(page, 'chat thread')

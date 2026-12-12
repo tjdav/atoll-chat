@@ -870,6 +870,29 @@ export default definePlugin({
           return msg
         },
 
+        /** Unsend (sender) or moderate-delete a message for everyone. */
+        async deleteMessage(roomId, messageId) {
+          const token = getToken()
+          if (token && typeof globalThis.fetch === 'function') {
+            await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(messageId)}`, {
+              method: 'DELETE',
+              headers: { authorization: `Bearer ${token}` }
+            }).catch(() => {})
+          }
+          const sqlite = await getSqlite(instanceContext)
+          await sqlite?.repos.messages.remove(messageId).catch(() => {})
+          for (const cb of messageListeners) cb({ id: messageId, deleted: true })
+          return true
+        },
+
+        /** Hides a message on this device only (a full resync could restore it). */
+        async deleteForMe(messageId) {
+          const sqlite = await getSqlite(instanceContext)
+          await sqlite?.repos.messages.remove(messageId).catch(() => {})
+          for (const cb of messageListeners) cb({ id: messageId, deleted: true })
+          return true
+        },
+
         /** Retries a failed send from the outbox once. */
         async retrySend(messageId) {
           const box = instanceContext?.outbox

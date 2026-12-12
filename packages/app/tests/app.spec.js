@@ -471,6 +471,44 @@ test('a sticker from the picker sends a sticker message', async ({ page }) => {
   await expect(sticker.locator('img')).toHaveAttribute('data-entrance', 'pop')
 })
 
+test('the message context menu opens on right-click and routes actions', async ({ page }) => {
+  await page.goto('/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input').fill('Menu Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0)
+  await expect(page.locator('chat-thread-view h2')).toHaveText('Menu Room')
+
+  const composer = page.locator('chat-composer-bar input[type="text"]')
+  await composer.fill('menu target')
+  await composer.press('Enter')
+  const bubble = page.locator('.chat-msg', { hasText: 'menu target' }).last()
+  await expect(bubble).toBeVisible()
+
+  // Right-click opens the menu at the pointer.
+  await bubble.click({ button: 'right' })
+  const menu = page.locator('ui-menu[role="menu"]').last()
+  await expect(menu).toBeVisible()
+  await expect(menu).toContainText('Copy')
+  await expect(menu).toContainText('Reply')
+  await expect(menu).toContainText('Delete for me')
+
+  // Reply routes into the composer.
+  await menu.getByRole('menuitem', { name: 'Reply' }).click()
+  await expect(page.locator('[data-composer-mode="reply"]')).toBeVisible()
+
+  // Escape closes the menu and a second open still works.
+  await bubble.click({ button: 'right' })
+  await expect(page.locator('ui-menu[role="menu"]').last()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('ui-menu')).toHaveCount(0)
+
+  // The overflow button opens it too, and Delete for me removes the message.
+  await bubble.locator('[data-action="message-menu"]').click()
+  await page.locator('ui-menu').last().getByRole('menuitem', { name: 'Delete for me' }).click()
+  await expect(page.locator('.chat-msg', { hasText: 'menu target' })).toHaveCount(0)
+})
+
 test('a failed send shows retry and discard actions', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('atoll_session_token', 'test-session-token')
@@ -482,12 +520,10 @@ test('a failed send shows retry and discard actions', async ({ page }) => {
     body: JSON.stringify({ id: 'user-test' })
   }))
 
-  await page.goto('/app/')
-  await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input').fill('Failed Send Room')
-  await page.locator('chat-room-create button[type="submit"]').click()
-  await expect(page.locator('chat-room-create')).toHaveCount(0)
-  await expect(page.locator('chat-thread-view h2')).toHaveText('Failed Send Room')
+  // The default room is enough: no room-creation race, same send path.
+  // The explicit id opens the thread on mobile too.
+  await page.goto('/app/?rail=core.chat&list=chats&detail=chat&id=default')
+  await expect(page.locator('chat-thread-view h2')).toHaveText('General')
 
   // No MLS group can be created against the static server, so the send fails.
   const composer = page.locator('chat-composer-bar input[type="text"]')
