@@ -713,6 +713,16 @@
       })
     }, { signal })
 
+    storeActions.subscribe('stickerSelected', async (payload) => {
+      if (!payload?.pack_id || !payload?.sticker_id) return
+      emojiSurface?.close()
+      const roomId = activeRoomId()
+      const sent = await chat.send(roomId, '', {
+        sticker: { pack_id: payload.pack_id, sticker_id: payload.sticker_id }
+      })
+      await extensions.emit('core.chat', 'chat:message-sent', { roomId, messageId: sent.id })
+    }, { signal })
+
     storeActions.subscribe('emojiSelected', (payload) => {
       if (payload?.context !== 'composer' || !payload.emoji) return
       emojiSurface?.close()

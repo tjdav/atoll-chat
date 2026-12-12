@@ -1,10 +1,24 @@
 <template id="chat-emoji-picker">
-  <div class="emoji-picker" ref="container"></div>
+  <div class="picker">
+    <div class="picker-tabs" hidden="{{ hideTabs }}">
+      <button type="button" class="picker-tab" ref="emojiTab" data-tab="emoji" aria-pressed="{{ emojiPressed }}">{{ emojiTabLabel }}</button>
+      <button type="button" class="picker-tab" ref="stickerTab" data-tab="stickers" aria-pressed="{{ stickerPressed }}">{{ stickerTabLabel }}</button>
+    </div>
+    <div class="emoji-picker" ref="container" hidden="{{ hideEmoji }}"></div>
+    <div class="sticker-grid" ref="stickerGrid" hidden="{{ hideStickers }}"></div>
+  </div>
 </template>
 
 <style>
   :host { display: block; }
-  .emoji-picker { display: block; }
+  .picker { display: flex; flex-direction: column; gap: var(--space-1); }
+  .picker-tabs { display: flex; gap: var(--space-1); padding: 0 var(--space-1); }
+  .picker-tab { flex: 1; padding: var(--space-1) var(--space-2); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-text-muted); font: inherit; font-size: var(--font-size-xs); font-weight: 600; cursor: pointer; }
+  .picker-tab[aria-pressed="true"] { background: var(--color-surface-2); color: var(--color-text-primary); }
+  .sticker-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-1); padding: var(--space-2); width: min(320px, calc(100vw - var(--space-8))); max-height: 380px; overflow-y: auto; }
+  .sticker-cell { border: 0; border-radius: var(--radius-control); background: transparent; padding: var(--space-1); cursor: pointer; }
+  .sticker-cell:hover, .sticker-cell:focus-visible { background: var(--color-surface-1); }
+  .sticker-cell img { display: block; width: 100%; height: auto; }
   .emoji-picker emoji-picker {
     --num-columns: 8;
     --border-radius: var(--radius-panel);
@@ -22,20 +36,34 @@
 
 <script type="module">
   /**
-   * Emoji picker for the composer and reactions (V2-122).
+   * Emoji and sticker picker for the composer and reactions (V2-122, V2-123).
    *
-   * Emoji data is served locally (public/assets/emoji-data.json, from
-   * emoji-picker-element-data@1.9.0 en/cldr-native) instead of the library's
-   * CDN default, keeping the app offline-capable and privacy-first.
-   * The selection is broadcast through the shared store as `emojiSelected`
-   * because component attributes cannot carry callbacks.
+   * Emoji data is served locally (public/assets/emoji-data.json) instead of the
+   * library's CDN default, keeping the app offline-capable and privacy-first.
+   * Selections are broadcast through the shared store as `emojiSelected` /
+   * `stickerSelected` because component attributes cannot carry callbacks.
    */
-  export function client({ refs, root, storeActions, i18n, signal }) {
+  export function server() {
+    return { tab: 'emoji', canStickers: false, stickersLoaded: false }
+  }
+
+  export const getters = {
+    hideTabs: ({ state }) => !state.canStickers,
+    hideEmoji: ({ state }) => state.tab !== 'emoji',
+    hideStickers: ({ state }) => state.tab !== 'stickers',
+    emojiPressed: ({ state }) => String(state.tab === 'emoji'),
+    stickerPressed: ({ state }) => String(state.tab === 'stickers'),
+    emojiTabLabel: ({ i18n }) => i18n.t('sticker.emojiTab'),
+    stickerTabLabel: ({ i18n }) => i18n.t('sticker.tab')
+  }
+
+  export function client({ state, refs, root, storeActions, i18n, signal }) {
     const container = refs('container')
+    const grid = refs('stickerGrid')
     const host = root?.host ?? root
     if (!host) return
     const context = host.getAttribute('context') || 'composer'
-    const messageId = host.getAttribute('message-id') || null
+    state.canStickers = context === 'composer'
 
     void (async () => {
       try {
@@ -47,12 +75,49 @@
         picker.addEventListener('emoji-click', (event) => {
           const emoji = event.detail?.unicode
           if (!emoji) return
-          storeActions?.set?.('emojiSelected', { emoji, context, messageId, ts: Date.now() })
+          storeActions?.set?.('emojiSelected', { emoji, context, messageId: host.getAttribute('message-id') || null, ts: Date.now() })
         }, { signal })
         container.appendChild(picker)
       } catch {
         // The picker is an enhancement: leave the surface empty if it fails.
       }
     })()
+
+    const renderStickers = async () => {
+      if (state.stickersLoaded || !state.canStickers) return
+      const { loadStickerPack } = await import('../../../lib/stickers/loader.js')
+      const manifest = await loadStickerPack()
+      if (!manifest || signal.aborted) return
+      state.stickersLoaded = true
+      grid.replaceChildren()
+      for (const sticker of manifest.stickers) {
+        const cell = document.createElement('button')
+        cell.type = 'button'
+        cell.className = 'sticker-cell'
+        cell.dataset.stickerId = sticker.id
+        cell.setAttribute('aria-label', i18n.t('sticker.alt', { name: sticker.name ?? sticker.id }))
+        const img = document.createElement('img')
+        img.src = sticker.file
+        img.alt = ''
+        img.loading = 'lazy'
+        img.width = 64
+        img.height = 64
+        cell.appendChild(img)
+        cell.addEventListener('click', () => {
+          storeActions?.set?.('stickerSelected', {
+            pack_id: manifest.id,
+            sticker_id: sticker.id,
+            ts: Date.now()
+          })
+        }, { signal })
+        grid.appendChild(cell)
+      }
+    }
+
+    refs('emojiTab').addEventListener('click', () => { state.tab = 'emoji' }, { signal })
+    refs('stickerTab').addEventListener('click', () => {
+      state.tab = 'stickers'
+      void renderStickers()
+    }, { signal })
   }
 </script>

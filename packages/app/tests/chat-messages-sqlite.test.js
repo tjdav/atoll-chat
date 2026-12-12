@@ -306,7 +306,7 @@ test('synced ciphertext history is decrypted once and cached in the row', async 
 
 test('synced messages unwrap the attachment manifest into rows', async () => {
   const { messages, attachments, instanceContext } = createChatContext()
-  const manifest = encodeMessage('photo', [{
+  const manifest = encodeMessage('photo', { attachments: [{
     id: 'att-1',
     serverAttachmentId: 'att-1',
     name: 'photo.webp',
@@ -315,7 +315,7 @@ test('synced messages unwrap the attachment manifest into rows', async () => {
     paddedSize: 65536,
     inputKey: 'a2V5',
     encrypted: true
-  }])
+  }] })
   await messages.repo.upsert({
     message_id: 'm1',
     room_id: 'r1',

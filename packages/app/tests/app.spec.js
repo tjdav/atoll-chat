@@ -447,6 +447,30 @@ test('a disappearing timer badges new messages and shows a dismissible banner', 
   await expect(page.locator('[data-disappearing-badge]')).toHaveCount(2)
 })
 
+test('a sticker from the picker sends a sticker message', async ({ page }) => {
+  await page.goto('/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input').fill('Sticker Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0)
+  await expect(page.locator('chat-thread-view h2')).toHaveText('Sticker Room')
+
+  await page.locator('chat-composer-bar [data-action="emoji"]').click()
+  const picker = page.locator('chat-emoji-picker')
+  await expect(picker).toBeVisible()
+  await picker.locator('[data-tab="stickers"]').click()
+
+  const cell = picker.locator('.sticker-cell').first()
+  await expect(cell).toBeVisible()
+  await cell.click()
+  await expect(picker).toHaveCount(0)
+
+  const sticker = page.locator('chat-thread-view .chat-msg__sticker').last()
+  await expect(sticker).toBeVisible()
+  await expect(sticker.locator('img')).toHaveAttribute('alt', /^Sticker: /)
+  await expect(sticker.locator('img')).toHaveAttribute('data-entrance', 'pop')
+})
+
 test('a failed send shows retry and discard actions', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('atoll_session_token', 'test-session-token')

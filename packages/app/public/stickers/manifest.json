@@ -1,0 +1,85 @@
+{
+  "id": "atoll-default",
+  "name": "Atoll",
+  "publisher": "atoll",
+  "version": 1,
+  "tray_image": "/stickers/wave.svg",
+  "stickers": [
+    {
+      "id": "wave",
+      "file": "/stickers/wave.svg",
+      "name": "Hello!",
+      "tags": [
+        "wave",
+        "hi",
+        "hello"
+      ]
+    },
+    {
+      "id": "laugh",
+      "file": "/stickers/laugh.svg",
+      "name": "Laughing",
+      "tags": [
+        "lol",
+        "haha",
+        "laugh"
+      ]
+    },
+    {
+      "id": "heart",
+      "file": "/stickers/heart.svg",
+      "name": "Love",
+      "tags": [
+        "love",
+        "heart"
+      ]
+    },
+    {
+      "id": "thumbs-up",
+      "file": "/stickers/thumbs-up.svg",
+      "name": "Nice",
+      "tags": [
+        "nice",
+        "ok",
+        "yes"
+      ]
+    },
+    {
+      "id": "party",
+      "file": "/stickers/party.svg",
+      "name": "Celebrate",
+      "tags": [
+        "party",
+        "yay",
+        "celebrate"
+      ]
+    },
+    {
+      "id": "thinking",
+      "file": "/stickers/thinking.svg",
+      "name": "Thinking",
+      "tags": [
+        "think",
+        "hmm"
+      ]
+    },
+    {
+      "id": "sad",
+      "file": "/stickers/sad.svg",
+      "name": "Sad",
+      "tags": [
+        "sad",
+        "cry"
+      ]
+    },
+    {
+      "id": "sleepy",
+      "file": "/stickers/sleepy.svg",
+      "name": "Sleepy",
+      "tags": [
+        "tired",
+        "sleep"
+      ]
+    }
+  ]
+}

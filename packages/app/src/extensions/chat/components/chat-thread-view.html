@@ -43,6 +43,10 @@
   .chat-msg__meta { display: flex; align-items: center; gap: var(--space-2); font-size: 11px; margin-bottom: 4px; }
   .chat-msg__reply { padding: var(--space-1) var(--space-2); margin-bottom: var(--space-2); border-inline-start: 2px solid currentColor; border-radius: var(--radius-sm); background: rgba(0, 0, 0, 0.08); font-size: var(--font-size-xs); }
   .chat-msg__body { white-space: pre-wrap; word-break: break-word; font-size: var(--font-size-base); }
+  .chat-msg__sticker img { display: block; width: 128px; height: 128px; animation: sticker-pop 220ms ease-out; }
+  .chat-msg__sticker-unknown { padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: rgba(0, 0, 0, 0.1); font-size: var(--font-size-xs); font-style: italic; }
+  @keyframes sticker-pop { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .chat-msg__sticker img { animation: none; } }
   .chat-msg__preview { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-2); padding: var(--space-2); border-radius: var(--radius-control); background: rgba(0, 0, 0, 0.1); color: inherit; text-decoration: none; border-inline-start: 3px solid currentColor; }
   .chat-msg__preview[data-fallback="true"] { opacity: 0.85; }
   .chat-msg__preview-image { width: 100%; max-height: 140px; object-fit: cover; border-radius: var(--radius-sm); }
@@ -128,6 +132,9 @@
       formatDuration,
       sanitizeFilename
     } = await import('../../../lib/media/attachment-display.js')
+    // Loaded once per thread; the loader caches the bundled pack.
+    const { loadStickerPack, findSticker } = await import('../../../lib/stickers/loader.js')
+    const stickerManifest = await loadStickerPack()
 
     const activeRoomId = () => router.getRoute().id || 'default'
 
@@ -280,11 +287,35 @@
             bubble.appendChild(quote)
           }
 
-          const body = document.createElement('chat-message-body')
-          body.className = 'chat-msg__body'
-          body.setAttribute('text', msg.plaintext ?? '')
-          if (msg.mentions?.length) body.setAttribute('mentions', JSON.stringify(msg.mentions))
-          bubble.appendChild(body)
+          if (msg.sticker) {
+            const stickerEl = document.createElement('div')
+            stickerEl.className = 'chat-msg__sticker'
+            stickerEl.dataset.stickerPack = msg.sticker.pack_id
+            stickerEl.dataset.stickerId = msg.sticker.sticker_id
+            const entry = findSticker(stickerManifest, msg.sticker.pack_id, msg.sticker.sticker_id)
+            if (entry) {
+              const img = document.createElement('img')
+              img.src = entry.file
+              img.alt = i18n.t('sticker.alt', { name: entry.name ?? entry.id })
+              img.width = 128
+              img.height = 128
+              img.loading = 'lazy'
+              img.dataset.entrance = 'pop'
+              stickerEl.appendChild(img)
+            } else {
+              const unknown = document.createElement('span')
+              unknown.className = 'chat-msg__sticker-unknown'
+              unknown.textContent = i18n.t('sticker.unknown')
+              stickerEl.appendChild(unknown)
+            }
+            bubble.appendChild(stickerEl)
+          } else {
+            const body = document.createElement('chat-message-body')
+            body.className = 'chat-msg__body'
+            body.setAttribute('text', msg.plaintext ?? '')
+            if (msg.mentions?.length) body.setAttribute('mentions', JSON.stringify(msg.mentions))
+            bubble.appendChild(body)
+          }
 
           if (msg.linkPreview?.url) {
             const card = document.createElement('a')
