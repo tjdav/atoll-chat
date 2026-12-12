@@ -1418,6 +1418,35 @@ export default definePlugin({
           })
         },
 
+        /**
+         * Unread/mention/last-message summary for the conversation list (V2-44).
+         * Own messages never count as unread; without a session the local
+         * sender label 'You' is treated as self.
+         */
+        async roomSummary(roomId) {
+          const sqlite = await getSqlite(instanceContext)
+          if (!sqlite) return { unread: 0, mention: false, preview: '' }
+          const me = instanceContext?.auth?.session?.()?.user_id ?? null
+          const isSelf = (senderId) => (me ? senderId === me : senderId === 'You')
+          const [rows, readRow] = await Promise.all([
+            sqlite.repos.messages.all(),
+            sqlite.repos.readState.get(roomId).catch(() => null)
+          ])
+          const roomRows = rows
+            .filter((row) => row.room_id === roomId)
+            .sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0))
+          const lastRead = readRow?.last_read_message_id ?? null
+          const index = lastRead ? roomRows.findIndex((row) => row.message_id === lastRead) : -1
+          // No read state yet: everything is unread. A read marker that no
+          // longer exists (deleted/expired) is treated as read to avoid floods.
+          const start = lastRead ? (index >= 0 ? index + 1 : roomRows.length) : 0
+          const unreadRows = roomRows.slice(start).filter((row) => !isSelf(row.sender_id))
+          const mention = Boolean(me) && unreadRows.some((row) =>
+            parseMentions(row.mentions).some((item) => item.user_id === me)
+          )
+          return { unread: unreadRows.length, mention, preview: roomRows.at(-1)?.plaintext ?? '' }
+        },
+
         /** Last message the user read in a room, or null when unknown. */
         async lastReadMessageId(roomId) {
           const sqlite = await getSqlite(instanceContext)
@@ -1436,6 +1465,9 @@ export default definePlugin({
             })
           } catch {}
           readStateFlusher.push(roomId, lastReadMessageId)
+          // No room notification here: the thread marks read while rendering,
+          // and re-rendering from that would loop. The list re-syncs on route
+          // changes and new messages instead.
           return true
         },
 
