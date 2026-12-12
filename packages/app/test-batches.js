@@ -51,6 +51,7 @@ export const TEST_BATCHES = Object.freeze({
     'tests/corecrypto-engine.test.js',
     'tests/floating-controller.test.js',
     'tests/markdown.test.js',
+    'tests/mentions.test.js',
     'tests/messaging.test.js',
     'tests/outbox-plugin.test.js',
     'tests/typing.test.js',

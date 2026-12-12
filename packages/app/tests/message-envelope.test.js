@@ -5,7 +5,7 @@ import { ENVELOPE_PREFIX, decodeMessage, encodeMessage, isEnvelope } from '../sr
 
 test('plain text stays untouched', () => {
   assert.equal(encodeMessage('hello'), 'hello')
-  assert.deepEqual(decodeMessage('hello'), { text: 'hello', attachments: [], wrapped: false })
+  assert.deepEqual(decodeMessage('hello'), { text: 'hello', attachments: [], mentions: [], wrapped: false })
   assert.equal(isEnvelope('hello'), false)
 })
 
@@ -38,10 +38,25 @@ test('attachments are wrapped and unwrapped with their manifest fields', () => {
   }])
 })
 
+test('mentions are wrapped without attachments and invalid spans are dropped', () => {
+  const wire = encodeMessage('Hey @Alex', [], [
+    { user_id: 'u-alex', offset: 4, length: 5 },
+    { user_id: 'u-bad', offset: 2, length: 3 }
+  ])
+  assert.equal(isEnvelope(wire), true)
+  assert.deepEqual(decodeMessage(wire), {
+    text: 'Hey @Alex',
+    attachments: [],
+    mentions: [{ user_id: 'u-alex', offset: 4, length: 5 }],
+    wrapped: true
+  })
+})
+
 test('malformed envelopes degrade to the raw text', () => {
   const raw = `${ENVELOPE_PREFIX}{not json`
   const decoded = decodeMessage(raw)
   assert.equal(decoded.wrapped, false)
   assert.equal(decoded.text, raw)
   assert.deepEqual(decoded.attachments, [])
+  assert.deepEqual(decoded.mentions, [])
 })

@@ -297,7 +297,7 @@ test('synced ciphertext history is decrypted once and cached in the row', async 
   assert.equal(first[0].plaintext, 'secret text')
   assert.equal(decryptCalls, 1)
   assert.equal(updates.length, 1)
-  assert.match(updates[0][0], /UPDATE messages SET plaintext = \?/)
+  assert.match(updates[0][0], /UPDATE messages SET plaintext = \?, mentions = \?/)
 
   const second = await chat.listMessages('r1')
   assert.equal(second[0].plaintext, 'secret text')

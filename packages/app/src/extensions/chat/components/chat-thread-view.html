@@ -201,6 +201,7 @@
           const body = document.createElement('chat-message-body')
           body.className = 'chat-msg__body'
           body.setAttribute('text', msg.plaintext ?? '')
+          if (msg.mentions?.length) body.setAttribute('mentions', JSON.stringify(msg.mentions))
           bubble.appendChild(body)
 
           const attachmentList = msg.attachments?.length

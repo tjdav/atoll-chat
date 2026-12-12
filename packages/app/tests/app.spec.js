@@ -223,6 +223,49 @@ test('markdown message bodies render the supported subset and strip raw HTML', a
   expect(await page.evaluate(() => window.__markdownXss)).toBeUndefined()
 })
 
+test('mentioning a room member renders a pill and avoids code spans', async ({ page }) => {
+  await page.goto('/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input').fill('Mentions Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-thread-view h2')).toHaveText('Mentions Room')
+
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/members$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify([
+      { user_id: 'u-alex', display_name: 'Alex' },
+      { user_id: 'u-bob', display_name: 'Bob' }
+    ])
+  }))
+
+  const composer = page.locator('chat-composer-bar input[type="text"]')
+  const popover = page.locator('composer-bar .composer-mentions, chat-composer-bar #mention-listbox')
+
+  // Inside an inline code span, @ is not a mention trigger.
+  await composer.fill('`@Al')
+  await expect(popover).toBeHidden()
+  await composer.fill('')
+
+  await composer.fill('@')
+  await expect(popover).toBeVisible()
+  await expect(popover.locator('[role="option"]')).toHaveCount(2)
+
+  await composer.fill('@Al')
+  await expect(popover.locator('[role="option"]')).toHaveCount(1)
+  await expect(popover).toContainText('Alex')
+
+  await composer.press('Enter')
+  await expect(composer).toHaveValue('@Alex ')
+  await expect(popover).toBeHidden()
+
+  await composer.fill('@Alex hello there')
+  await composer.press('Enter')
+  const pill = page.locator('chat-thread-view .chat-mention').last()
+  await expect(pill).toHaveText('@Alex')
+  await expect(pill).toHaveAttribute('aria-label', 'Mention of Alex')
+})
+
 test('rail navigation switches curation extensions (core.media, core.documents, core.links) and indexes shared chat links', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
   await page.goto('/app/')

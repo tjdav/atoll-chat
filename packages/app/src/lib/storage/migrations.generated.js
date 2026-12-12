@@ -301,5 +301,11 @@ ALTER TABLE attachments ADD COLUMN thumbnail_size INTEGER;
 ALTER TABLE attachments ADD COLUMN thumbnail_padded_size INTEGER;
 ALTER TABLE attachments ADD COLUMN thumbnail_key BLOB;
 `
+  },
+  {
+    name: "0014_message_mentions.sql",
+    sql: `-- Mention spans cached from the MLS plaintext envelope (V2-115).
+ALTER TABLE messages ADD COLUMN mentions TEXT;
+`
   }
 ])
