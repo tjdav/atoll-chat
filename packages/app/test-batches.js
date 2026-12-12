@@ -25,6 +25,7 @@ export const TEST_BATCHES = Object.freeze({
   ]),
   auth: Object.freeze([
     'tests/auth-client.test.js',
+    'tests/device-link.test.js',
     'tests/blocked-plugin.test.js',
     'tests/security-wipe.test.js',
     'tests/identity-public-key.test.js',

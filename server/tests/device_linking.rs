@@ -60,6 +60,9 @@ async fn device_link_relays_an_end_to_end_bundle() {
         .await
         .unwrap();
 
+    // Cross-language vector, pinned identically in packages/app/tests/device-link.test.js.
+    assert_eq!(server::routes::device_links::link_code(&[0u8; 32]), "CSM7-NBFR");
+
     let new_device_pubkey = random_bytes(32);
     let secret = random_bytes(32);
     let secret_hash = Sha256::digest(&secret);
