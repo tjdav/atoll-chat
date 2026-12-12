@@ -76,7 +76,7 @@ test('all migrations apply in order on a fresh database', async () => {
     const rows = db.prepare('SELECT name, applied_at FROM _migrations ORDER BY id').all()
     assert.equal(rows.length, MIGRATIONS.length)
     assert.equal(rows[0].name, '0001_init.sql')
-    assert.equal(rows.at(-1).name, '0015_message_voice.sql')
+    assert.equal(rows.at(-1).name, MIGRATIONS.at(-1).name)
     assert.equal(rows[0].applied_at, 1700000000000)
   } finally {
     await driver.close()
@@ -123,6 +123,7 @@ test('amendment columns and tables are present', async () => {
     assert.ok(columns('messages').includes('send_state'))
     assert.ok(columns('messages').includes('mentions'))
     assert.ok(columns('messages').includes('voice'))
+    assert.ok(columns('messages').includes('link_preview'))
     assert.ok(columns('mls_rooms').includes('welcome_processed'))
     assert.ok(columns('local_messages').includes('speaker'))
     assert.ok(columns('local_messages').includes('content_type'))

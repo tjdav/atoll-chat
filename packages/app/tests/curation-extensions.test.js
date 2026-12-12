@@ -9,7 +9,6 @@ import {
   fetchLinkPreview
 } from '../src/lib/curation.js'
 import { createMemoryKv } from './helpers/memory-kv.js'
-import { seal, open } from '../src/lib/x25519-envelope.js'
 
 test('extractLinks extracts unique normalized http(s) URLs and strips trailing punctuation', () => {
   const links = extractLinks('Check https://atoll.chat/docs. Also http://example.org/a?b=1, and https://atoll.chat/docs!')
@@ -47,26 +46,24 @@ test('indexRoomAttachments and indexRoomLinks index encrypted per-user storage r
   await db.destroy()
 })
 
-test('fetchLinkPreview seals request with X25519 link-preview-v1 when link_preview_key is present', async () => {
-  const serverPriv = crypto.getRandomValues(new Uint8Array(32))
-  const serverPub = x25519.getPublicKey(serverPriv)
+test('fetchLinkPreview posts a sealed request when the proxy key is advertised', async () => {
+  const serverPub = Buffer.from(x25519.getPublicKey(crypto.getRandomValues(new Uint8Array(32)))).toString('base64')
   let capturedBody = null
 
   const preview = await fetchLinkPreview('https://atoll.chat/docs', {
-    capabilities: { get: () => ({ link_preview_key: serverPub }) },
-    chat: { linkPreview: (url, pub) => seal({ url }, pub, 'link-preview-v1') },
-    fetchFn: async (_url, opts) => {
+    capabilities: { get: () => ({ extension_proxy_key: serverPub }) },
+    fetchFn: async (url, opts) => {
+      assert.equal(url, '/api/v1/link-preview/proxy')
       capturedBody = JSON.parse(opts.body)
-      return {
-        ok: true,
-        json: async () => ({ title: 'Atoll Docs', description: 'End-to-end encrypted chat docs' })
-      }
+      // Fail the fetch after capturing: the fallback card must still return.
+      return { ok: false, status: 502 }
     }
   })
 
-  assert.equal(preview.sealed, true)
-  assert.equal(preview.title, 'Atoll Docs')
   assert.ok(capturedBody.ephemeral_pubkey)
-  const decrypted = JSON.parse(await open(capturedBody, serverPriv, 'link-preview-v1'))
-  assert.equal(decrypted.url, 'https://atoll.chat/docs')
+  assert.ok(capturedBody.nonce)
+  assert.ok(capturedBody.ciphertext)
+  assert.equal(preview.sealed, false)
+  assert.equal(preview.title, 'atoll.chat')
+  assert.equal(preview.hostname, 'atoll.chat')
 })

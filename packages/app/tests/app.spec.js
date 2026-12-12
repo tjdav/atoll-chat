@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test'
+import { x25519 } from '@noble/curves/ed25519.js'
+import { hkdf } from '@noble/hashes/hkdf.js'
+import { sha256 } from '@noble/hashes/sha2.js'
 import { createLinkKeys, fromBase64Url, linkCode, openBundle, toBase64Url } from '../src/lib/device-link/crypto.js'
+
+const toBase64 = (bytes) => Buffer.from(bytes).toString('base64')
+const fromBase64 = (value) => Uint8Array.from(Buffer.from(value, 'base64'))
 
 const MORE_RAIL_IDS = new Set(['core.links', 'core.calls', 'core.settings', 'core.admin'])
 
@@ -318,6 +324,85 @@ test('a recorded voice message previews and sends with a waveform', async ({ pag
   await expect(voice).toBeVisible()
   await expect(voice.locator('.chat-msg__voice-bars span')).not.toHaveCount(0)
   await expect(voice.locator('[data-action="play-voice"]')).toBeVisible()
+})
+
+test('a sent URL gets a link preview card from the proxy', async ({ page }) => {
+  const serverPrivate = crypto.getRandomValues(new Uint8Array(32))
+  const serverPublic = x25519.getPublicKey(serverPrivate)
+  const encoder = new TextEncoder()
+
+  await page.addInitScript(() => {
+    localStorage.setItem('atoll_session_token', 'test-session-token')
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+  })
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
+  await page.route('**/api/v1/users/me/devices', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ devices: [] })
+  }))
+  await page.route('**/api/v1/capabilities', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ version: '3.0.6', extension_proxy_key: toBase64(serverPublic) })
+  }))
+
+  let proxyRequests = 0
+  await page.route('**/api/v1/link-preview/proxy', async (route) => {
+    proxyRequests += 1
+    const body = route.request().postDataJSON()
+    const shared = x25519.getSharedSecret(serverPrivate, fromBase64Url(body.ephemeral_pubkey))
+    const raw = hkdf(sha256, shared, undefined, encoder.encode('link-preview-content-key-v1'), 32)
+    const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt'])
+
+    const request = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: fromBase64Url(body.nonce) },
+      key,
+      fromBase64Url(body.ciphertext)
+    )))
+    expect(request.url).toBe('https://example.com/article')
+
+    const payload = JSON.stringify({
+      status: 200,
+      headers: { 'content-type': 'text/html' },
+      body: Buffer.from(
+        '<meta property="og:title" content="Proxied title"><meta property="og:description" content="Proxied description"><meta property="og:site_name" content="Example"><meta property="og:image" content="https://example.com/og.png">'
+      ).toString('base64'),
+      request_id: null
+    })
+    const nonce = crypto.getRandomValues(new Uint8Array(12))
+    const ciphertext = new Uint8Array(await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv: nonce }, key, encoder.encode(payload)
+    ))
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ nonce: toBase64(nonce), ciphertext: toBase64(ciphertext) })
+    })
+  })
+
+  await page.goto('/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input').fill('Preview Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-thread-view h2')).toHaveText('Preview Room')
+
+  const composer = page.locator('chat-composer-bar input[type="text"]')
+  await composer.fill('Check this out https://example.com/article')
+  await composer.press('Enter')
+
+  const card = page.locator('chat-thread-view .chat-msg__preview').last()
+  await expect(card).toBeVisible()
+  await expect(card).toHaveAttribute('href', 'https://example.com/article')
+  await expect(card.locator('.chat-msg__preview-title')).toHaveText('Proxied title')
+  await expect(card.locator('.chat-msg__preview-desc')).toHaveText('Proxied description')
+  await expect(card.locator('.chat-msg__preview-site')).toHaveText('Example')
+  await expect(card.locator('img')).toHaveAttribute('loading', 'lazy')
+  expect(proxyRequests).toBe(1)
 })
 
 test('rail navigation switches curation extensions (core.media, core.documents, core.links) and indexes shared chat links', async ({ page }, testInfo) => {

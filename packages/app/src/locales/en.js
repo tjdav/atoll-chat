@@ -187,6 +187,8 @@ export default Object.freeze({
   'voice.sendFailed': 'Could not send the voice message.',
   'voice.play': 'Play',
   'voice.pause': 'Pause',
+  'linkPreview.noTitle': 'Open link',
+  'linkPreview.error': 'Unable to load preview',
   'p2p.title': 'Incoming files',
   'p2p.sectionLabel': 'Incoming file transfers',
   'p2p.accept': 'Accept',

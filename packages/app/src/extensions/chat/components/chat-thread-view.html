@@ -41,6 +41,13 @@
   .chat-msg__meta { display: flex; align-items: center; gap: var(--space-2); font-size: 11px; margin-bottom: 4px; }
   .chat-msg__reply { padding: var(--space-1) var(--space-2); margin-bottom: var(--space-2); border-inline-start: 2px solid currentColor; border-radius: var(--radius-sm); background: rgba(0, 0, 0, 0.08); font-size: var(--font-size-xs); }
   .chat-msg__body { white-space: pre-wrap; word-break: break-word; font-size: var(--font-size-base); }
+  .chat-msg__preview { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-2); padding: var(--space-2); border-radius: var(--radius-control); background: rgba(0, 0, 0, 0.1); color: inherit; text-decoration: none; border-inline-start: 3px solid currentColor; }
+  .chat-msg__preview[data-fallback="true"] { opacity: 0.85; }
+  .chat-msg__preview-image { width: 100%; max-height: 140px; object-fit: cover; border-radius: var(--radius-sm); }
+  .chat-msg__preview-content { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .chat-msg__preview-site { font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.8; }
+  .chat-msg__preview-title { font-size: var(--font-size-sm); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chat-msg__preview-desc { font-size: var(--font-size-xs); opacity: 0.85; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .chat-msg__voice { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
   .chat-msg__voice-play { width: 32px; height: 32px; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, 0.12); color: inherit; font-size: 12px; cursor: pointer; flex-shrink: 0; }
   .chat-msg__voice-bars { display: flex; align-items: center; gap: 2px; height: 22px; flex: 1; min-width: 60px; }
@@ -210,6 +217,45 @@
           body.setAttribute('text', msg.plaintext ?? '')
           if (msg.mentions?.length) body.setAttribute('mentions', JSON.stringify(msg.mentions))
           bubble.appendChild(body)
+
+          if (msg.linkPreview?.url) {
+            const card = document.createElement('a')
+            card.className = 'chat-msg__preview'
+            card.dataset.linkPreview = 'true'
+            card.dataset.fallback = String(Boolean(msg.linkPreview.fallback))
+            card.href = msg.linkPreview.url
+            card.target = '_blank'
+            card.rel = 'noopener noreferrer'
+            if (msg.linkPreview.image) {
+              const img = document.createElement('img')
+              img.className = 'chat-msg__preview-image'
+              img.src = msg.linkPreview.image
+              img.alt = ''
+              img.loading = 'lazy'
+              img.addEventListener('error', () => img.remove(), { once: true })
+              card.appendChild(img)
+            }
+            const content = document.createElement('div')
+            content.className = 'chat-msg__preview-content'
+            if (msg.linkPreview.site_name) {
+              const site = document.createElement('div')
+              site.className = 'chat-msg__preview-site'
+              site.textContent = msg.linkPreview.site_name
+              content.appendChild(site)
+            }
+            const title = document.createElement('div')
+            title.className = 'chat-msg__preview-title'
+            title.textContent = msg.linkPreview.title || i18n.t('linkPreview.noTitle')
+            content.appendChild(title)
+            if (msg.linkPreview.description) {
+              const desc = document.createElement('div')
+              desc.className = 'chat-msg__preview-desc'
+              desc.textContent = msg.linkPreview.description
+              content.appendChild(desc)
+            }
+            card.appendChild(content)
+            bubble.appendChild(card)
+          }
 
           const allAttachments = msg.attachments?.length
             ? msg.attachments

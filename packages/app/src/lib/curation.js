@@ -107,45 +107,19 @@ export async function indexRoomLinks(db, roomId = null) {
 }
 
 /**
- * Fetch a link preview via X25519 sealed envelope (`link-preview-v1`) when the
- * server advertises `link_preview_key` in capabilities; gracefully degrades offline.
+ * Fetch a link preview through the server's encrypted proxy when the instance
+ * advertises a proxy key; gracefully degrades to a domain-only card offline.
  */
-export async function fetchLinkPreview(url, { capabilities, chat, fetchFn = globalThis.fetch } = {}) {
+export async function fetchLinkPreview(url, { capabilities, fetchFn = globalThis.fetch } = {}) {
   const parsed = new URL(url)
-  const caps = capabilities?.get?.() ?? {}
-  const publicKey = caps.link_preview_key ?? null
+  const caps = (await capabilities?.get?.()) ?? {}
+  const publicKey = caps.extension_proxy_key ?? caps.link_preview_key ?? null
 
-  if (publicKey && typeof chat?.linkPreview === 'function' && typeof fetchFn === 'function') {
-    try {
-      const envelope = await chat.linkPreview(parsed.href, publicKey)
-      const token = getSessionToken()
-      const res = await fetchFn('/api/v1/link-preview/proxy', {
-        method: 'POST',
-        headers: token
-          ? { 'content-type': 'application/json', authorization: `Bearer ${token}` }
-          : { 'content-type': 'application/json' },
-        body: JSON.stringify(envelope)
-      })
-      if (res.ok) {
-        const data = await res.json().catch(() => ({}))
-        return {
-          url: parsed.href,
-          hostname: parsed.hostname,
-          title: data.title || parsed.hostname,
-          description: data.description || '',
-          sealed: true
-        }
-      }
-    } catch {
-      // Fall through to metadata-only preview
-    }
-  }
-
-  return {
-    url: parsed.href,
-    hostname: parsed.hostname,
-    title: parsed.hostname,
-    description: parsed.pathname && parsed.pathname !== '/' ? parsed.pathname : 'Direct link',
-    sealed: false
-  }
+  const { fetchLinkPreview: fetchPreview } = await import('./links/preview.js')
+  const preview = await fetchPreview(parsed.href, {
+    serverPublicKey: publicKey,
+    token: getSessionToken(),
+    fetchImpl: fetchFn
+  })
+  return { ...preview, hostname: parsed.hostname, sealed: !preview.fallback }
 }

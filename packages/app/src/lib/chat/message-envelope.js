@@ -48,17 +48,39 @@ export function normalizeVoice (voice) {
   return { durationMs: Math.round(durationMs), peaks }
 }
 
-/** Wraps text + attachment manifests + mention spans + voice metadata, or returns the text untouched. */
-export function encodeMessage(text, attachments = [], mentions = [], voice = null) {
+/**
+ * Normalizes a link-preview card: strings only, bounded lengths, http(s) URLs.
+ *
+ * @returns {{ url: string, title: string, description: string, image: string, site_name: string, fallback: boolean } | null}
+ */
+export function normalizeLinkPreview (preview) {
+  const url = String(preview?.url ?? '').trim()
+  if (!/^https?:\/\//i.test(url)) return null
+  const text = (value, max) => String(value ?? '').slice(0, max)
+  const image = String(preview?.image ?? '')
+  return {
+    url: text(url, 2048),
+    title: text(preview?.title, 300),
+    description: text(preview?.description, 500),
+    image: /^https?:\/\//i.test(image) ? text(image, 2048) : '',
+    site_name: text(preview?.site_name, 200),
+    fallback: Boolean(preview?.fallback)
+  }
+}
+
+/** Wraps text + attachment manifests + mention spans + voice metadata + link preview, or returns the text untouched. */
+export function encodeMessage(text, attachments = [], mentions = [], voice = null, linkPreview = null) {
   const manifests = (attachments ?? []).map(pick).filter((manifest) => manifest.id)
   const spans = normalizeMentions(text ?? '', mentions)
   const voiceMeta = normalizeVoice(voice)
-  if (manifests.length === 0 && spans.length === 0 && !voiceMeta) return text
+  const preview = normalizeLinkPreview(linkPreview)
+  if (manifests.length === 0 && spans.length === 0 && !voiceMeta && !preview) return text
   return `${ENVELOPE_PREFIX}${JSON.stringify({
     text: text ?? '',
     attachments: manifests,
     mentions: spans,
-    ...(voiceMeta ? { voice: voiceMeta } : {})
+    ...(voiceMeta ? { voice: voiceMeta } : {}),
+    ...(preview ? { link_preview: preview } : {})
   })}`
 }
 
@@ -66,11 +88,12 @@ export function encodeMessage(text, attachments = [], mentions = [], voice = nul
  * Splits a decrypted payload.
  *
  * @param {string} plaintext
- * @returns {{ text: string, attachments: object[], mentions: object[], voice: object | null, wrapped: boolean }}
+ * @returns {{ text: string, attachments: object[], mentions: object[], voice: object | null,
+ *   linkPreview: object | null, wrapped: boolean }}
  */
 export function decodeMessage(plaintext) {
   if (typeof plaintext !== 'string' || !plaintext.startsWith(ENVELOPE_PREFIX)) {
-    return { text: plaintext ?? '', attachments: [], mentions: [], voice: null, wrapped: false }
+    return { text: plaintext ?? '', attachments: [], mentions: [], voice: null, linkPreview: null, wrapped: false }
   }
   try {
     const parsed = JSON.parse(plaintext.slice(ENVELOPE_PREFIX.length))
@@ -80,10 +103,11 @@ export function decodeMessage(plaintext) {
       attachments: Array.isArray(parsed.attachments) ? parsed.attachments : [],
       mentions: normalizeMentions(text, parsed.mentions),
       voice: normalizeVoice(parsed.voice),
+      linkPreview: normalizeLinkPreview(parsed.link_preview),
       wrapped: true
     }
   } catch {
-    return { text: plaintext, attachments: [], mentions: [], voice: null, wrapped: false }
+    return { text: plaintext, attachments: [], mentions: [], voice: null, linkPreview: null, wrapped: false }
   }
 }
 
