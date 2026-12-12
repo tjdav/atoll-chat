@@ -1353,6 +1353,13 @@ export default definePlugin({
           })
         },
 
+        /** Last message the user read in a room, or null when unknown. */
+        async lastReadMessageId(roomId) {
+          const sqlite = await getSqlite(instanceContext)
+          const row = await sqlite?.repos.readState.get(roomId).catch(() => null)
+          return row?.last_read_message_id ?? null
+        },
+
         /** Advances locally at once; the server call is debounced per room. */
         readState: async (roomId, lastReadMessageId) => {
           const sqlite = await getSqlite(instanceContext)

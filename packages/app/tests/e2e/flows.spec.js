@@ -384,6 +384,53 @@ test('an oversized upload opens the P2P member picker', async ({ page }) => {
   await expect(picker).toBeHidden()
 })
 
+test('the new-messages divider marks unread messages and clears when read', async ({ page }) => {
+  test.slow()
+  await ensureOwnerSession(page)
+
+  // One message sent through the UI marks the room read.
+  await page.locator('[data-action="create-room"]').first().click()
+  await page.locator('chat-room-create input[type="text"]').fill('Divider Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-thread-view h2')).toHaveText('Divider Room')
+  const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
+  expect(roomId).toBeTruthy()
+
+  const composer = page.locator('chat-composer-bar input[type="text"]')
+  await composer.fill('already read')
+  await composer.press('Enter')
+  await expect(page.locator('.chat-msg', { hasText: 'already read' }).last()).toBeVisible()
+
+  // A later message arrives behind the thread's back (raw API post).
+  const clientId = await page.evaluate(async (headers) => (
+    await (await fetch('/api/v1/users/me/devices', { headers })).json()
+  ).devices?.[0]?.client_id, await pageAuth(page))
+  const status = await page.evaluate(async ({ roomId, clientId, headers }) => (
+    await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ sender_client_id: clientId, epoch: 0, content_type: 'application', ciphertext: 'AAAA' })
+    })
+  ).status, { roomId, clientId, headers: await pageAuth(page, { 'content-type': 'application/json' }) })
+  expect(status).toBeLessThan(300)
+
+  // Reload, wait for the boot sync, then reopen the room: the divider appears.
+  const synced = page.waitForResponse((res) => res.url().includes('/api/v1/users/me/sync'))
+  await page.goto('/app/?rail=core.chat&list=chats')
+  await synced
+  await page.locator('chat-room-list button', { hasText: 'Divider Room' }).click()
+
+  const divider = page.locator('[data-new-messages-divider]').last()
+  await expect(divider).toBeVisible({ timeout: 15_000 })
+
+  // Scrolling through the unread messages clears it.
+  await page.locator('chat-thread-view .chat-thread__messages').last().evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+    el.dispatchEvent(new Event('scroll'))
+  })
+  await expect(divider).toHaveCount(0)
+})
+
 test('a new device links from an approval on an existing device', async ({ page, browser }) => {
   test.slow()
   await ensureOwnerSession(page)
