@@ -20,16 +20,19 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 | 2026-12-09 | Settings persistence over encrypted preferences (#533); media pipeline V2-79 (#534); composer media processing, preview and quality override V2-84 (#535, #537, #538); inline attachment rendering and server-backed thumbnails V2-83 (#536, #557); P2P primitives, sealed signaling, transfer session and plugin wiring V2-86 (#539–#542); i18n infrastructure V2-05 (#543); curation room-scoping V2-205–208 (#544); Web Push transport (#545); deep-link routing, lifecycle and native URL consumption V2-02d/e (#546–#548); native SQLite driver selection V2-02c (#549); WebAuthn biometrics V2-51 (#550). |
 | 2026-12-10 | Axe audits for shell/auth/chat/settings/media/documents/links/calls plus contrast fixes V2-137/138 (#551, #561); web deploy pipeline V2-60 (#552); release playbook V2-203 (#553); tag-driven release orchestrator V2-61 (#554); multi-attachment messages (#555); attachment manifest inside MLS payloads V2-81 (#556); extension authoring guide V2-43 (#558); reachable incoming calls and peer-mesh connection (#559, #560); global minimized call PiP (#562); curation detail-view room scope (#563); Media & Storage settings with transcode quality (#564). |
 | 2026-12-10 | i18n completed: every template string routed through the catalogs, French catalog at 100% (brand name excepted), locale switcher with document lang/dir sync, RTL-ready logical CSS (#566–#585, #590). P2P flow completed end to end: offer buffer with accept/decline, recipient UI, multi-recipient send, oversized-file picker, picker E2E (#586–#589, #591). Axe coverage extended to overlays, join, settings modals and the live admin console, with landmark/contrast fixes (#592, #595–#597). Ownership transfer and edit history are real components now (design mocks removed) and new components must be registered in `coralite.config.js` (#598, #599). Primitive-vs-component rule documented; `ui-progress` added with two consumers (#600, #601). Calls/Read Aloud settings, real speech synthesis, room nickname titles and persistent room ordering (#602–#606). Sync no longer calls the API without a token and member lookup errors stay visible (#593, #594). |
+| 2026-12-12 | Device linking completed end to end: approving-device UI, relay public key, device ID propagation, sealed-bundle retry, mocked relay test and two-context live E2E (#620). |
+| 2026-12-12 | Full P1/P2 conformance re-audit: every P1/P2 group reclassified from code and tests. Notable moves: registration and pre/incoming call UI to D; media/P2P, outbox, key packages, RMK/metadata, notifications, settings, i18n, foundational plugins, calls/sessions, native boundary, primitives, chat core, curation and cross-cutting UI to P; contexts remains M. |
 
-**Status note (2026-12-10):** the phase table and gap lists below still reflect the 2026-12-08 audit. Most P0 sections have since moved to done or partial (plaintext path, secrets at rest, decrypted attachment persistence, safety screens, identity verification, signaling encryption, destructive account flows, C2SP manifest), along with large parts of P1 (settings persistence, media pipeline, composer, P2P transfer, i18n infrastructure, notifications, calls, foundational plugins) and P2 (curation room scope, axe audits). See the progress log for the merged PRs. A full re-audit is still needed to move individual IDs; treat the tables below as the 2026-12-08 baseline.
-
-**Status note (2026-12-08):** the phase table above predates this work. Since then: V2-10 is done; V2-128 (KT proofs), V2-129 (safety numbers), V2-202 (emergency wipe), V2-53 (privacy screen, web) and V2-88 (CoreCrypto engine) have moved to implemented/partial; V2-135/V2-136 are partially done (RMK storage, metadata encryption, history delivery); V2-72 sends and receives encrypted session signals. Multi-user MLS works end to end (13/13 E2E).
+**Status note (2026-12-12):** P1 and P2 were re-audited against the current code and tests. Their group states and the P1/P2 summary table below are current; P0 keeps its dated audit notes and P3 remains at baseline. The phase table counts above are retained as the 2026-12-08 baseline only. See the progress log and group sections for the merged PRs and remaining gaps.
 
 Open follow-up discovered during the storage port: the 0001–0011 schema has no home for
 extension `ctx.storage` data (the legacy store had `ext_storage`). Decide whether it maps onto
 `user_preferences` with the `ext:` prefix or needs its own table in a later migration.
 
-## Phase summary
+## Phase summary (2026-12-08 baseline; P1/P2 superseded below)
+
+The counts and headlines in this table predate the 2026-12-12 P1/P2 re-audit. Use the P1/P2 summary
+below for current state; this table is retained for the P0/P3 baseline.
 
 | Phase | Area | D | P | S | M | Headline |
 |---|---|---|---|---|---|---|
@@ -42,8 +45,30 @@ extension `ctx.storage` data (the legacy store had `ext_storage`). Decide whethe
 | O–P | Security / native | 0 | 6 | 5 | 5 | Wipe and privacy screen landed; web device linking works with manual entry; KT/safety/blocking are scaffolds |
 | Q | Build / release | 0 | 2 | 3 | 1 | Builds run in CI; nothing deploys, signs or releases |
 
-The only requirement judged fully implemented is **V2-69 TURN credentials** (core contract; TTL-based
-refresh still missing).
+The P1/P2 re-audit found three fully implemented IDs: **V2-48b registration**, **V2-64 pre-call /
+incoming call UI**, and **V2-69 TURN credentials** (the latter moved to Phase D; TTL-based refresh
+still missing). Every other audited P1/P2 ID is P, S or M.
+
+### P1/P2 re-audit summary (2026-12-12)
+
+| Group | D | P | S | M | Headline |
+|---|---|---|---|---|---|
+| P1-1 Messaging features | 0 | 6 | 6 | 6 | Edits, history, reactions, replies, receipts and TTS are P; markdown, mentions, typing, voice and stickers are M |
+| P1-2 Media and P2P | 0 | 5 | 0 | 0 | Real image pipeline and P2P primitives; video/audio transcode, resume, presence and full E2E remain |
+| P1-3 Outbox and key packages | 0 | 3 | 0 | 0 | Persistent outbox and optimistic sends; no backoff/triggers/UI, key packages only top up to 5 |
+| P1-4 RMK and metadata | 0 | 2 | 0 | 0 | RMK and local metadata encryption; no server write/sync/versioning/joiner decrypt |
+| P1-5 Notifications | 0 | 3 | 3 | 1 | Web Push, banner and routing logic; native APNs/FCM/Tauri and actions incomplete |
+| P1-6 Settings | 0 | 4 | 1 | 0 | Encrypted persistence and most sections; Transcription absent, `setting-field` unused |
+| P1-7 i18n | 0 | 1 | 0 | 0 | Full infrastructure and near-complete fr catalog; scattered hardcoded English |
+| P1-8 Foundational plugins | 0 | 8 | 0 | 1 | Storage/sync/preferences/store/socket partial; contexts entirely missing |
+| P1-9 Calls and sessions | 1 | 7 | 0 | 2 | Pre/incoming UI D; CallKit and ConnectionService M |
+| P1-10 Native boundary | 0 | 4 | 3 | 0 | Native drivers/deep links/lifecycle/device link P; biometrics/pickers/auth edge cases S |
+| P1-11 Primitives | 0 | 4 | 0 | 0 | Four category IDs P; 22/27 primitives, five missing, no schemas or primitive axe |
+| P2 Chat core and rooms | 1 | 15 | 2 | 2 | Registration D; pagination and room avatar M; commands and nicknames S |
+| P2 Curation | 0 | 4 | 0 | 0 | Room-scoped SQLite views; rich media/viewer/document/link UI incomplete |
+| P2 Cross-cutting UI | 0 | 2 | 0 | 0 | Shared empty-state base and partial axe coverage; no full variants or manual a11y pass |
+
+Counts are IDs per group (P1-11 counts its four primitive-category IDs, not individual primitives).
 
 **Update (2026-12-07): V2-10 migrations is now done** — the eleven migrations, runner, driver
 contract and repository layer are on `main` (feature repositories are added per port as the task
@@ -128,69 +153,70 @@ allows). The C–D row above reflects that.
 ### P1-1. Messaging features
 - **IDs:** V2-105, V2-106, V2-107, V2-108, V2-109, V2-110, V2-112, V2-113, V2-114, V2-115,
   V2-116, V2-117, V2-118, V2-119, V2-120, V2-121, V2-122, V2-123
-- **State:** Markdown, mentions, typing, emoji picker, voice messages, stickers: M. Context menu,
-  sending states, divider, edit history: S. Edits/replies/reactions/read receipts/link previews: P.
+- **Audit (2026-12-12): 0 D · 6 P · 6 S · 6 M.** P: V2-105 edits (version archive + PATCH; missing window/cancel/unchanged guards and MLS ciphertext), V2-106 edit history (real modal over local versions; no original/current labels or axe), V2-108 reactions (pills/realtime; no picker/highlight/tooltips), V2-109 replies (strip/quote; no swipe/scroll/deleted placeholder), V2-113 read receipts (debounced state; no `read.count` display), V2-121 read-aloud (Web Speech + per-message button; no composer toggle/highlight). S: V2-107 context menu (design mock only), V2-110 sending states (tracked, not rendered), V2-116 disappearing messages (timer stored, never enforced), V2-118 link previews (sealed URL only), V2-120 STT (stub), V2-122 emoji picker (design mock only). M: V2-112 new-messages divider, V2-114 typing indicators, V2-115 mentions, V2-117 Markdown, V2-119 voice messages, V2-123 stickers.
 - **Done when:** each feature is wired to the plugin data layer with behavioral tests.
 
 ### P1-2. Media and P2P
 - **IDs:** V2-79, V2-83, V2-84, V2-86, V2-87
-- **State:** Media pipeline M (no dependencies installed); rendering/composer S; P2P `send` returns
-  `null`, no data channel, picker is an unused static mock.
+- **Audit (2026-12-12): all five partial (P).** The real media pipeline is wired from
+  `chat.uploadAttachment` and tested: probe, image AVIF/WebP transcode, thumbnail, ID3 strip,
+  passthrough, abort and worker pool. Video/audio still pass through because no transcoder
+  dependency is installed, and poster/EXIF-JPEG coverage is missing. Inline rendering, the
+  composer preview/quality override and multi-file send are real and covered by E2E, but the
+  specced attachment components do not exist and the picker menu/voice path are absent. P2P has
+  real WebRTC channels, sealed signaling, per-recipient encryption, ack/resume primitives,
+  offers/accept/decline and a wired oversized-file picker with unit tests. Still missing: resume
+  wiring, a full two-client transfer E2E, presence/offline gating, non-recipient placeholders,
+  a real recipient client id (currently `'default'`) and attachment axe/screenshot coverage.
+- **Done when:** each feature is wired to the plugin data layer with behavioral tests.
 
 ### P1-3. Outbox and key packages
 - **IDs:** V2-89, V2-103, V2-104
-- **State:** In-memory FIFO with no backoff/cap/ordering/retry UI; key packages have no
-  replenishment loop and are never called by the app.
+- **Audit (2026-12-12): all three partial (P).** The outbox is a persistent SQLite FIFO with
+  per-room ordering, a 5-attempt cap, retry/discard APIs and unit tests. It still lacks
+  exponential backoff, flush on enqueue/reconnect/timer, online handling and failed-item UI.
+  Key packages are generated and uploaded at boot, but only to 5 (not 20), with no periodic
+  replenishment, 30-day rotation or retry policy. Sends are mirrored optimistically as
+  `sending` and settle on ack, but there is no queued/failed row state, sending-state icon or
+  retry/delete UI; a failed send is silently enqueued.
+- **Done when:** each feature is wired to the plugin data layer with behavioral tests.
 
 ### P1-4. RMK and room metadata
 - **IDs:** V2-135, V2-136
-- **State:** M. Room names are sent to the server in plaintext.
+- **Audit (2026-12-12): both partial (P).** The RMK is generated, derived, stored encrypted at
+  room creation and delivered by the MLS `room-key` fallback; the local metadata blob is
+  encrypted and tested. The client never PATCHes `metadata_blob`, sync does not copy it, there is
+  no `room.updated` handler or version tracking, and a joiner cannot decrypt the room name.
+- **Done when:** metadata is written, synced and versioned end to end for every member.
 
 ### P1-5. Notifications (Phase M)
 - **IDs:** V2-50a, V2-50b, V2-50c, V2-50d, V2-131, V2-200, V2-132
-- **State:** token POST stub, no-op router, category map, unused inline-reply bridge. No push
-  transports, banner host, SW registration, or action wiring.
+- **Audit (2026-12-12): group P.** V2-50a P (Web Push subscribe/unsubscribe/permission and server rows are tested, but it is web-only, has no action/category API and no boot-time SW registration); V2-50b S (Capacitor plugin installed, no APNs bridge/registration/token upload); V2-50c S (plugin listed, no FCM config, permission, channels or JS bridge); V2-50d M (no Tauri notification plugin/bridge); V2-131 P (banner host is mounted with queue/cap/category timing and tap navigation, but renders all queued banners, has no swipe/Escape dismiss, reduced-motion handling, i18n, axe or screenshots); V2-200 P (suppression/banner/push routing tested, wired only to `message.new`, with hardcoded muted rooms and no per-room preferences, mention override or 30-second rule); V2-132 S (unused inline-reply bridge; SW has call/deep-link actions but no message Reply/Mark-read actions or native categories).
 
 ### P1-6. Settings
 - **IDs:** V2-94, V2-94b, V2-95, V2-96, V2-97
-- **State:** Both settings and preferences are in-memory maps (nothing persists). 8 sections vs 11;
-  Media/Transcription/Read Aloud unreachable; `setting-field` is dead code; Calls section absent.
+- **Audit (2026-12-12): group P.** V2-94 P (settings shell/nav/detail are real and E2E-tested over encrypted preference persistence, but there is no `store.settings` registry, the nav has 11 entries with Transcription missing and Instance extra, and sections use bespoke markup instead of shared settings components); V2-94b S (`setting-field` dispatcher is legacy and has zero consumers); V2-95 P (account/privacy/notifications work; biometrics, passkeys, message previews, screen lock, push/sound/vibration, per-room overrides and muted-room UI are missing); V2-96 P (Chats has only enter-to-send, Media only transcode quality, Read Aloud only rate/voice; no Transcription section); V2-97 P (Calls, Appearance, Extensions exist; no plain sign-out row).
 
 ### P1-7. i18n
 - **IDs:** V2-05
-- **State:** `t(key) => key`; every string is hardcoded English. Locale files, loader, formatter,
-  `setLocale`, and subscription are absent.
+- **Audit (2026-12-12): P, near D.** The plugin provides en/fr catalogs, interpolation, fallback, `setLocale`, subscriptions, document `lang`/`dir`, Intl formatting and RTL-ready logical CSS, with the French catalog complete except the brand. Hardcoded English remains in some shared notification and settings strings (for example the notification banner/host, settings detail headings and recovery-modal copy).
 
 ### P1-8. Foundational plugins
 - **IDs:** V2-02, V2-03, V2-04, V2-08, V2-09, V2-11, V2-36, V2-36a, V2-36b
-- **State:** Migrations (V2-10) landed on 2026-12-07 (schema, runner, repos, drivers). Contexts
-  (V2-09) M; reconnect tracker (V2-36a) M; floating controller S; storage/preferences/store/sync/
-  capabilities/socket P.
+- **Audit (2026-12-12):** V2-02 P (per-user SQLite with migrations, repos and three drivers, but the spec interface and session lifecycle differ); V2-03 P (rooms/messages/cursor sync, no read-state/preferences/device-state/room-order apply, transaction, full-resync or boot call); V2-04 P (encrypted local preferences with subscribers, but no server PATCH/DELETE, `preference.updated`, 96 KB limit or async API); V2-08 P (Map store with subscribe, but no declared store, actions, selectors or persistence); V2-09 M (no contexts library); V2-11 P (floating controller with tiers/focus/dismissal and tests, but no consumers and missing toggle/config/autoUpdate/arrow middleware); V2-36 P (capabilities fetch/cache/has/version tested, but lazy, no incompatible halt/UI and no defaults on failure); V2-36a P (reconnect signal and max attempts tested, no tracker state machine/`state()` API); V2-36b P (socket auth, backoff, subscribe/trigger/dispatch tested, but no lifecycle background handling, boot connect, event constants and it is hand-rolled rather than pusher-js).
 
 ### P1-9. Calls and sessions
 - **IDs:** V2-62, V2-63, V2-64, V2-65, V2-66, V2-67, V2-68, V2-70, V2-71, V2-72
-- **State (2026-12-10):** Incoming calls are routed from `call.started` with a ringtone,
-  the in-call view connects the peer mesh (glare-free), and the minimized PiP is global.
-  Still missing: CallKit/ConnectionService, a two-client call E2E, and video polish.
+- **Audit (2026-12-12): 1 D · 7 P · 0 S · 2 M.** V2-64 pre-call/incoming UI is D. P: V2-62 (mesh WebRTC, call-key exchange and sealed signals, but no `CallTransport`, key signatures/rotation or server call feed), V2-63 (getUserMedia only; no permissions module and no native mic/camera permission declarations), V2-65 (no group-voice variant and speaker toggle does not change audio route), V2-66 (no participant/self/focus/grid components, speaking detection or filmstrip), V2-67 (fixed global banner, not draggable/resizable or native PiP), V2-68 (in-memory history only; no server history), V2-72 (sessions with heartbeat, KT-verified signaling and disclosure, but no edit, `session.deleted` teardown, background heartbeat pause and the session UI components are unused). M: V2-70 CallKit, V2-71 ConnectionService.
 
 ### P1-10. Native boundary
 - **IDs:** V2-02c, V2-02d-native, V2-02e-native, V2-51-native, V2-54-native, V2-133, V2-134
-- **State (2026-12-12):** Native SQLite driver selection, deep-link routing/consumption, lifecycle
-  for web/Capacitor/Tauri and WebAuthn biometrics are implemented. Device linking now has the
-  server relay, the new-device page, the approving-device UI and a two-context web E2E (manual
-  link entry); QR scanning and native shells remain. Still missing: picker return values, native
-  push registration and auth edge cases.
+- **Audit (2026-12-12): 0 D · 4 P · 3 S.** P: V2-02c (driver dispatch exists, but Capacitor opens unencrypted SQLite, PRAGMAs are incomplete and there is no native-shell E2E), V2-02d-native (custom-scheme deep links queue/dedupe; no Universal Links/App Links or native E2E), V2-02e-native (lifecycle is real, but no Android back handling, socket pause or session-heartbeat pause), V2-133 (server relay, new-device page, approving UI and two-context web E2E; no QR or native shell). S: V2-51-native (Tauri biometrics is a stored PIN, no Capacitor/mobile plugin; only web WebAuthn works), V2-54-native (no native camera/contact picker and no app consumer), V2-134 (account-state page only; no global 401 interceptor, revoked/disabled/deleted listeners or return-route preservation).
 
 ### P1-11. Primitives
 - **IDs:** V2-15a, V2-15b, V2-15c, V2-15d
-- **State:** 22 of the 27 spec'd primitives exist in `packages/ui/components` (`ui-progress`
-  and `ui-input` landed with real consumers). Missing:
-  `ui-context-menu`, `ui-profile`, `ui-sheet`, `ui-skeleton`,
-  `ui-spinner`. No JSON schemas; axe audits now cover the main app surfaces but not the
-  primitives themselves. `ui-icon` uses inline `style=""` contrary to the authoring rules.
-- **Follow-up:** add the 6 missing primitives (each with real consumers, per `AGENTS.md`),
-  then generate JSON schemas and primitive-level axe tests. The primitive-vs-component
-  decision rule is now in `AGENTS.md`.
+- **Audit (2026-12-12): all four partial (P), 22 of 27 spec'd primitives present.** Form primitives exist but only `ui-input` has an app consumer; missing `ui-skeleton`; `ui-sheet` and `ui-context-menu` are missing and `ui-toast` is a legacy demo rather than a global manager; `ui-profile` and `ui-spinner` are missing (`util-spinner` is different). No JSON schemas, no primitive-level axe tests, most primitives are only used by the design gallery (app consumers: `ui-input`, `ui-icon`, `ui-progress`), and `ui-icon` uses inline `style=""` contrary to the authoring rules.
+- **Follow-up:** add the 5 missing primitives (`ui-context-menu`, `ui-profile`, `ui-sheet`, `ui-skeleton`, `ui-spinner`) with real consumers per `AGENTS.md`, then generate JSON schemas and primitive-level axe tests. The primitive-vs-component decision rule is in `AGENTS.md`.
 
 ---
 
@@ -199,18 +225,15 @@ allows). The C–D row above reflects that.
 ### Chat core and rooms
 - **IDs:** V2-12, V2-13, V2-14, V2-16, V2-20, V2-44, V2-45, V2-46, V2-47a, V2-47b, V2-47c,
   V2-47d, V2-47e, V2-47f, V2-48a, V2-48b, V2-48c, V2-49, V2-124, V2-125
-- Highlights: `list-page-control` M; room ordering M; room avatar upload M; nicknames S (saved but
-  never read); ownership transfer mounts a dead mock in production; unauthenticated `/app` does not
-  redirect to the auth gate; generated usernames are 3 words + 4 digits with no save-screen gating.
+- **Audit (2026-12-12): 1 D · 15 P · 2 S · 2 M.** V2-48b register is D (real OPAQUE registration, recovery-code gate, E2E and axe). M: V2-16 `list-page-control`/pagination and V2-47e room avatar upload. S: V2-14 core commands (no-op `/leave` and `/theme`, fixed `/status`/`/whoami`) and V2-125 nicknames (the modal stores a room rename in preferences; the per-member `nicknames` table is unused). All other IDs are P. Notable gaps: command registry lacks duplicate rejection/history; slash palette lacks keyboard navigation; conversation list lacks unread/mute/preview/typing/draft; thread lacks pagination/day grouping/avatars/timestamps/tombstones/unread divider; composer lacks drafts/auto-grow/mic toggle; room creation lacks member add/default naming/1:1 detection; member management lacks kick/permission matrix; invite lacks QR/share/expiry; room settings lacks avatar, mute, privacy, retention and persistence; transfer/leave/delete are wired but lack confirmation and socket updates; unauthenticated `/app` still does not redirect to the auth gate; room ordering is local-only (server room-order endpoint unused); recovery has no two-context revocation check.
 
 ### Curation
 - **IDs:** V2-205, V2-206, V2-207, V2-208
-- Views read only local IndexedDB, ignore room scope, and do not consume the `curation-*` components.
+- **Audit (2026-12-12): all four partial (P).** Views now read the SQLite curation store, filter by route `roomId`, and detail views reject out-of-room items. Remaining gaps are §7.6 richness: media grouping/hover preview and date grouping, viewer gestures/zoom/thumbnail strip, document previews and "Open in app", and link OG image/favicon/chips/view-in-chat. The `curation-*` design mocks remain unused demo components.
 
 ### Cross-cutting UI
 - **IDs:** V2-137, V2-138
-- Empty states are inconsistent (no unified variant API); no axe audit exists anywhere despite every
-  acceptance criterion requiring one.
+- **Audit (2026-12-12): both partial (P).** V2-137: `util-empty-state` provides a reusable base with an action slot on ~11 surfaces, but no `variant` API (`empty`/`no-results`/`error`), no action event and not the full spec variant set. V2-138: axe now covers shell/auth/chat/settings/curation/calls/overlays and the live admin console, but not every batch or the primitives; reduced-motion support is sparse and there is no recorded manual keyboard/screen-reader pass.
 
 ---
 
@@ -230,18 +253,20 @@ allows). The C–D row above reflects that.
 
 ## Cross-cutting debt
 
-1. **Test depth.** No axe, no screenshots, many existence-only assertions. The spec's
-   `packages/app/test-batches.js` manifest and `pnpm test:batch` do not exist. Add behavioral tests
-   per work item above.
-2. **Shared-component consolidation.** `@atoll/ui` design mocks are mounted as production routes
-   (`room-transfer`, `chat-edit-history`) and the real chat UI is duplicated in `packages/app`,
-   contradicting "the real app consumes shared components".
-3. **Architectural deviations to ratify or rework** (record in an amendments round):
-   IndexedDB instead of SQLite-WASM, `ts-mls` instead of Wire CoreCrypto, hand-rolled Sockudo client
-   instead of pusher-js, 35 plugins instead of 34 (`lists`), `--color-*` token names vs the spec's
-   `--*` names.
-4. **Documentation drift.** `packages/design/INVENTORY.md` documents 75 components vs 87 present;
-   `client00-phase-index.md` and spec §11.3 mark phases complete that are not.
+1. **Test depth.** Axe audits now cover the shell, auth, chat, settings, media, documents, links,
+   calls, room/settings overlays, join and the live admin console, and the `test-batches.js`
+   manifest plus `pnpm test:batch` exist. There is still no screenshot coverage, and several
+   surfaces rely on existence-only assertions. Add screenshots and behavioral tests per work item.
+2. **Shared-component consolidation.** The production `room-transfer` and `chat-edit-history`
+   routes now use real app components instead of `@atoll/ui` design mocks. The chat UI is still
+   duplicated between `packages/ui` and `packages/app`; consolidate it in the shared layer.
+3. **Architectural deviations to ratify or rework** (record in an amendments round): hand-rolled
+   Sockudo client instead of pusher-js, 35 plugins instead of 34 (`lists`), and `--color-*` token
+   names vs the spec's `--*` names. SQLite-WASM and CoreCrypto now match the intended stack;
+   `ts-mls` remains only for engine-parity tests.
+4. **Documentation drift.** `packages/design/INVENTORY.md` documents 107 components vs 109 present
+   (`ui-input` and `ui-progress` are missing); `client00-phase-index.md` and spec §11.3 still mark
+   Phases K/M/O/P complete despite the gaps tracked above.
 5. **Silent stubs.** No TODO/FIXME markers exist despite dozens of stubs; consider a lint rule or
    an explicit `STUB` annotation convention.
 
