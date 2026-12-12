@@ -394,6 +394,10 @@ test('a sent URL gets a link preview card from the proxy', async ({ page }) => {
   await page.locator('chat-room-create input').fill('Preview Room')
   await page.locator('chat-room-create button[type="submit"]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0)
+  // Open the room explicitly when the list is visible (desktop): auto-navigation
+  // after creation can lag under load. On mobile creation drills into the thread.
+  const roomRow = page.locator('chat-room-list button', { hasText: 'Preview Room' })
+  if (await roomRow.isVisible()) await roomRow.click()
   await expect(page.locator('chat-thread-view h2')).toHaveText('Preview Room')
 
   const composer = page.locator('chat-composer-bar input[type="text"]')
@@ -441,6 +445,40 @@ test('a disappearing timer badges new messages and shows a dismissible banner', 
 
   // The timer still applies to new messages in the room.
   await expect(page.locator('[data-disappearing-badge]')).toHaveCount(2)
+})
+
+test('a failed send shows retry and discard actions', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('atoll_session_token', 'test-session-token')
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+  })
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
+
+  await page.goto('/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input').fill('Failed Send Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0)
+  await expect(page.locator('chat-thread-view h2')).toHaveText('Failed Send Room')
+
+  // No MLS group can be created against the static server, so the send fails.
+  const composer = page.locator('chat-composer-bar input[type="text"]')
+  await composer.fill('this will fail')
+  await composer.press('Enter')
+
+  await expect(page.locator('[data-send-state="failed"]').last()).toBeVisible()
+  await expect(page.locator('[data-action="retry-send"]').last()).toBeVisible()
+
+  // Retrying still cannot reach the server, so the failed state stays.
+  await page.locator('[data-action="retry-send"]').last().click()
+  await expect(page.locator('[data-send-state="failed"]').last()).toBeVisible()
+
+  await page.locator('[data-action="discard-send"]').last().click()
+  await expect(page.locator('.chat-msg', { hasText: 'this will fail' })).toHaveCount(0)
 })
 
 test('rail navigation switches curation extensions (core.media, core.documents, core.links) and indexes shared chat links', async ({ page }, testInfo) => {
