@@ -1,0 +1,93 @@
+<template id="ui-menu">
+  <div class="ui-menu" ref="menuEl"></div>
+</template>
+
+<style>
+  :host { display: block; }
+  .ui-menu { min-width: 200px; max-width: 280px; padding: var(--space-1); border-radius: var(--radius-control); background: var(--color-surface-0); box-shadow: var(--shadow-float); }
+  .ui-menu__item { display: block; width: 100%; min-height: 40px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-text-primary); font: inherit; font-size: var(--font-size-sm); text-align: start; cursor: pointer; }
+  .ui-menu__item:hover, .ui-menu__item:focus-visible { background: var(--color-surface-2); outline: none; }
+  .ui-menu__item[data-variant="danger"] { color: var(--color-danger-text); }
+  .ui-menu__separator { height: 1px; margin: var(--space-1) var(--space-2); background: var(--color-divider); }
+</style>
+
+<script type="module">
+  /**
+   * Generic menu primitive (V2-107). Items arrive as a JSON string attribute
+   * and selection is emitted as a `select` event with `{ id }`.
+   */
+  export const attributes = {
+    items: { type: String, default: '[]' },
+    label: { type: String, default: 'Menu' }
+  }
+
+  export function server() {
+    return {}
+  }
+
+  export function client({ refs, root, emit, signal }) {
+    const menuEl = refs('menuEl')
+    const host = root?.host ?? root
+    if (!host) return
+
+    // The menu role lives on the host so the whole surface is one widget
+    // (floating surfaces are appended outside the page landmarks).
+    host.setAttribute('role', 'menu')
+    host.setAttribute('aria-label', host.getAttribute('label') ?? 'Menu')
+
+    let rows = []
+    const render = () => {
+      let items = []
+      try {
+        items = JSON.parse(host.getAttribute('items') ?? '[]')
+      } catch {}
+      menuEl.replaceChildren()
+      rows = []
+      for (const item of Array.isArray(items) ? items : []) {
+        if (!item) continue
+        if (item.separator) {
+          const separator = document.createElement('div')
+          separator.className = 'ui-menu__separator'
+          separator.setAttribute('role', 'separator')
+          menuEl.appendChild(separator)
+          continue
+        }
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'ui-menu__item'
+        button.dataset.menuId = item.id
+        button.dataset.variant = item.variant ?? 'default'
+        button.setAttribute('role', 'menuitem')
+        button.setAttribute('tabindex', '-1')
+        button.textContent = item.label ?? item.id
+        button.addEventListener('click', () => emit('select', { id: item.id }), { signal })
+        menuEl.appendChild(button)
+        rows.push(button)
+      }
+      rows[0]?.focus?.()
+    }
+
+    const observer = new MutationObserver(render)
+    observer.observe(host, { attributes: true, attributeFilter: ['items'] })
+    signal.addEventListener('abort', () => observer.disconnect(), { once: true })
+
+    menuEl.addEventListener('keydown', (event) => {
+      const index = rows.indexOf(document.activeElement)
+      if (event.key === 'ArrowDown') {
+        event.preventDefault()
+        rows[Math.min(rows.length - 1, index + 1)]?.focus()
+      } else if (event.key === 'ArrowUp') {
+        event.preventDefault()
+        rows[Math.max(0, index - 1)]?.focus()
+      } else if (event.key === 'Home') {
+        event.preventDefault()
+        rows[0]?.focus()
+      } else if (event.key === 'End') {
+        event.preventDefault()
+        rows.at(-1)?.focus()
+      }
+    }, { signal })
+
+    render()
+  }
+</script>

@@ -711,7 +711,15 @@
             })
           }, { signal: renderSignal })
 
-          actions.append(reactBtn, reactMoreBtn, replyBtn, speakBtn)
+          const moreBtn = document.createElement('button')
+          moreBtn.type = 'button'
+          moreBtn.className = 'chat-msg__act-btn'
+          moreBtn.dataset.action = 'message-menu'
+          moreBtn.setAttribute('aria-label', i18n.t('chatMenu.label'))
+          moreBtn.textContent = '⋯'
+          moreBtn.addEventListener('click', () => { void openMessageMenu(msg, bubble) }, { signal: renderSignal })
+
+          actions.append(reactBtn, reactMoreBtn, moreBtn, replyBtn, speakBtn)
 
           if (isOwn) {
             const editBtn = document.createElement('button')
@@ -759,6 +767,33 @@
             }
             bubble.appendChild(rxWrap)
           }
+
+          // Context menu triggers: right-click (desktop) and long-press (touch).
+          bubble.addEventListener('contextmenu', (event) => {
+            event.preventDefault()
+            void openMessageMenu(msg, bubble, { x: event.clientX, y: event.clientY })
+          }, { signal: renderSignal })
+
+          let pressTimer = null
+          let pressStart = null
+          const cancelPress = () => {
+            if (pressTimer) clearTimeout(pressTimer)
+            pressTimer = null
+          }
+          bubble.addEventListener('pointerdown', (event) => {
+            if (event.pointerType === 'mouse') return
+            pressStart = { x: event.clientX, y: event.clientY }
+            pressTimer = setTimeout(() => {
+              pressTimer = null
+              void openMessageMenu(msg, bubble, pressStart)
+            }, 500)
+          }, { signal: renderSignal })
+          bubble.addEventListener('pointerup', cancelPress, { signal: renderSignal })
+          bubble.addEventListener('pointercancel', cancelPress, { signal: renderSignal })
+          bubble.addEventListener('pointermove', (event) => {
+            if (!pressTimer || !pressStart) return
+            if (Math.abs(event.clientX - pressStart.x) > 10 || Math.abs(event.clientY - pressStart.y) > 10) cancelPress()
+          }, { signal: renderSignal })
 
           messagesEl.appendChild(bubble)
         } else {
@@ -866,6 +901,97 @@
       if (roomId === activeRoomId()) refreshTyping()
     }, signal)
     router.subscribe(refreshTyping, signal)
+
+    // ---- message context menu (V2-107) ----
+    const handleMessageAction = async (msg, bubble, action) => {
+      switch (action) {
+        case 'copy':
+          await navigator.clipboard?.writeText?.(msg.plaintext ?? '').catch?.(() => {})
+          break
+        case 'reply':
+          storeActions.set('composerEdit', null)
+          storeActions.set('composerReply', { id: msg.id, sender: msg.sender ?? 'You', plaintext: msg.plaintext ?? '' })
+          break
+        case 'edit':
+          storeActions.set('composerReply', null)
+          storeActions.set('composerEdit', { id: msg.id, plaintext: msg.plaintext ?? '' })
+          break
+        case 'react': {
+          const content = document.createElement('chat-emoji-picker')
+          content.setAttribute('context', 'reaction')
+          content.setAttribute('message-id', msg.id)
+          reactionSurface = await floating.openSurface('picker', {
+            reference: bubble,
+            content,
+            onClose: () => { reactionSurface = null }
+          })
+          break
+        }
+        case 'show-original':
+          router.present({ route: 'edit-history', params: { roomId: activeRoomId(), messageId: msg.id } })
+          break
+        case 'unsend':
+          await chat.deleteMessage(activeRoomId(), msg.id)
+          break
+        case 'delete-for-me':
+          await chat.deleteForMe(msg.id)
+          break
+        case 'read-aloud':
+          void speech.speak(msg.plaintext ?? '', {
+            rate: Number(settings.get('speechRate')) || 1,
+            voice: speech.voices().find((voice) => voice.name === settings.get('speechVoice')) ?? null
+          })
+          break
+      }
+    }
+
+    const openMessageMenu = async (msg, bubble, point = null) => {
+      const isOwn = msg.sender === 'You'
+      const age = Date.now() - (Number(msg.createdAt) || 0)
+      const canEdit = isOwn && !msg.deleted && age < 15 * 60 * 1000
+      const canUnsend = isOwn && !msg.deleted && age < 24 * 60 * 60 * 1000
+
+      const items = []
+      if (msg.plaintext) items.push({ id: 'copy', label: i18n.t('chatMenu.copy') })
+      items.push({ id: 'reply', label: i18n.t('chat.reply') })
+      items.push({ id: 'react', label: i18n.t('chatMenu.react') })
+      if (msg.edited) items.push({ id: 'show-original', label: i18n.t('chatMenu.showOriginal') })
+      if (canEdit) items.push({ id: 'edit', label: i18n.t('chat.edit') })
+      if (canUnsend) items.push({ id: 'unsend', label: i18n.t('chatMenu.unsend'), variant: 'danger' })
+      items.push({ id: 'delete-for-me', label: i18n.t('chatMenu.deleteForMe'), variant: 'danger' })
+      if (msg.plaintext) items.push({ id: 'read-aloud', label: i18n.t('chat.readAloud') })
+
+      let virtual = null
+      let reference = bubble
+      if (point) {
+        virtual = document.createElement('span')
+        Object.assign(virtual.style, {
+          position: 'fixed',
+          left: `${point.x}px`, // rtl-ignore: pointer-anchored, not direction-dependent
+          top: `${point.y}px`,
+          width: '1px',
+          height: '1px',
+          pointerEvents: 'none'
+        })
+        document.body.appendChild(virtual)
+        reference = virtual
+      }
+
+      const content = document.createElement('ui-menu')
+      content.setAttribute('items', JSON.stringify(items))
+      content.setAttribute('label', i18n.t('chatMenu.label'))
+
+      const surface = await floating.openSurface('contextmenu', {
+        reference,
+        content,
+        onClose: () => virtual?.remove()
+      })
+      content.addEventListener('select', (event) => {
+        const action = event.detail?.id
+        surface.close()
+        void handleMessageAction(msg, bubble, action)
+      }, { signal })
+    }
 
     storeActions.subscribe('emojiSelected', (payload) => {
       if (payload?.context !== 'reaction' || !payload.messageId || !payload.emoji) return

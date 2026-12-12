@@ -20,6 +20,9 @@ test('app styles use logical properties for RTL readiness', () => {
   for (const file of walk(SRC)) {
     const lines = readFileSync(file, 'utf8').split('\n')
     for (const [index, line] of lines.entries()) {
+      // Pointer-anchored coordinates are direction-independent: allow an
+      // explicit `// rtl-ignore` marker with a reason.
+      if (line.includes('// rtl-ignore')) continue
       if (PHYSICAL.test(line)) offenders.push(`${file.replace(SRC, '')}:${index + 1}: ${line.trim()}`)
     }
   }

@@ -21,6 +21,8 @@
   --color-divider: #EEEEEE;
 
   --color-danger: #E55050;
+  /* Danger text on surfaces: 4.5:1 contrast (the accent danger is for fills). */
+  --color-danger-text: #B42318;
   --color-success: #4CAF50;
   --color-warning: #FFA726;
   --color-info: #2196F3;
@@ -97,6 +99,7 @@
   --color-divider: #2A2A2A;
 
   --color-danger: #FF6B6B;
+  --color-danger-text: #FF9B9B;
   --color-success: #66BB6A;
   --color-warning: #FFB74D;
   --color-info: #64B5F6;
