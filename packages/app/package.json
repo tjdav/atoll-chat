@@ -48,6 +48,8 @@
     "@sqlite.org/sqlite-wasm": "^3.54.1-build1",
     "@tauri-apps/plugin-sql": "^2.7.0",
     "@wireapp/core-crypto": "10.5.2",
+    "dompurify": "^3.5.1",
+    "snarkdown": "^2.0.0",
     "ts-mls": "^2.0.0"
   },
   "devDependencies": {

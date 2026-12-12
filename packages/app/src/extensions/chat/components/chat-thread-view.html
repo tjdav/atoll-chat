@@ -178,9 +178,9 @@
             bubble.appendChild(quote)
           }
 
-          const body = document.createElement('div')
+          const body = document.createElement('chat-message-body')
           body.className = 'chat-msg__body'
-          body.textContent = msg.plaintext ?? ''
+          body.setAttribute('text', msg.plaintext ?? '')
           bubble.appendChild(body)
 
           const attachmentList = msg.attachments?.length
