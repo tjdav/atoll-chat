@@ -15,11 +15,26 @@ test('chat plugin persists rooms, messages, and local message dismiss / bulk cle
     auth: { session: () => ({ user_id: 'u-chat' }) },
     storage
   })
+  const socketHandlers = new Map()
+  const triggered = []
+  const socket = {
+    on: (event, callback) => {
+      socketHandlers.set(event, callback)
+      return () => socketHandlers.delete(event)
+    },
+    trigger: (...args) => triggered.push(args),
+    subscribeUser: () => {},
+    connect: () => {}
+  }
+  const settingValues = new Map()
+  const settings = { get: (key) => settingValues.get(key) }
   const chat = (await chatPlugin.client.context({}))({
     auth: { session: () => ({ user_id: 'u-chat' }) },
     storage,
     crypto: cryptoApi,
-    outbox
+    outbox,
+    socket,
+    settings
   })
 
   const room = await chat.createRoom('Design Team')
@@ -66,4 +81,39 @@ test('chat plugin persists rooms, messages, and local message dismiss / bulk cle
   // Other room's local messages untouched
   assert.equal((await chat.listLocal('other-room')).length, 1)
   assert.equal((await chat.listLocal('other-room'))[0].id, otherRoomLoc.id)
+
+  // V2-114: outgoing client events and incoming per-room typing state.
+  const stopRealtime = chat.startRealtime(new AbortController().signal)
+  const typingSeen = []
+  chat.onTyping(({ roomId, users }) => typingSeen.push([roomId, [...users]]))
+
+  assert.equal(chat.sendTyping(room.id, true), true)
+  assert.deepEqual(triggered.at(-1), [
+    'client-typing.start',
+    { user_id: 'u-chat' },
+    `private-room-${room.id}`
+  ])
+
+  socketHandlers.get('client-typing.start')({
+    user_id: 'bob',
+    channel: `private-room-${room.id}`
+  })
+  assert.deepEqual(chat.typingUsers(room.id), ['bob'])
+  assert.deepEqual(typingSeen.at(-1), [room.id, ['bob']])
+
+  socketHandlers.get('client-typing.stop')({
+    user_id: 'bob',
+    channel: `private-room-${room.id}`
+  })
+  assert.deepEqual(chat.typingUsers(room.id), [])
+
+  // The privacy setting suppresses both emission and display.
+  settingValues.set('typingIndicators', false)
+  assert.equal(chat.sendTyping(room.id, true), false)
+  socketHandlers.get('client-typing.start')({
+    user_id: 'carol',
+    channel: `private-room-${room.id}`
+  })
+  assert.deepEqual(chat.typingUsers(room.id), [])
+  stopRealtime()
 })

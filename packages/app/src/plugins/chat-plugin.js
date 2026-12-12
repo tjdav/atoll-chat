@@ -30,6 +30,13 @@ export default definePlugin({
       const messageListeners = new Set()
       const localListeners = new Set()
       const roomListeners = new Set()
+      const typingListeners = new Set()
+      const { createTypingTracker } = await import('../lib/chat/typing.js')
+      const typingTracker = createTypingTracker({
+        onChange: (roomId, users) => {
+          for (const callback of typingListeners) callback({ roomId, users })
+        }
+      })
 
       const getToken = () => getSessionToken()
 
@@ -846,6 +853,32 @@ export default definePlugin({
           return updated
         },
 
+        onTyping(callback, signal) {
+          typingListeners.add(callback)
+          const unsub = () => typingListeners.delete(callback)
+          signal?.addEventListener?.('abort', unsub, { once: true })
+          return unsub
+        },
+
+        typingUsers(roomId) {
+          if (instanceContext?.settings?.get?.('typingIndicators') === false) return []
+          return typingTracker.list(roomId)
+        },
+
+        /** Publishes an ephemeral typing event on the room channel (V2-114). */
+        sendTyping(roomId, active) {
+          const sock = instanceContext?.socket
+          const userId = instanceContext?.auth?.session?.()?.user_id
+          if (!sock || !userId || !roomId) return false
+          if (instanceContext?.settings?.get?.('typingIndicators') === false) return false
+          sock.trigger(
+            `client-typing.${active ? 'start' : 'stop'}`,
+            { user_id: userId },
+            `private-room-${roomId}`
+          )
+          return true
+        },
+
         onMessage(callback, signal) {
           messageListeners.add(callback)
           const unsub = () => messageListeners.delete(callback)
@@ -886,6 +919,28 @@ export default definePlugin({
 
           const unsubs = []
           let welcomeTimer = null
+          let typingTimer = null
+          const selfUserId = instanceContext?.auth?.session?.()?.user_id
+
+          const typingRoomId = (payload) => {
+            const explicit = payload?.room_id ?? payload?.roomId
+            if (explicit) return explicit
+            const channel = payload?.channel
+            return typeof channel === 'string' && channel.startsWith('private-room-')
+              ? channel.slice('private-room-'.length)
+              : null
+          }
+          const onTyping = (active) => (payload) => {
+            const roomId = typingRoomId(payload)
+            const userId = payload?.user_id
+            if (!roomId || !userId || userId === selfUserId) return
+            if (active) typingTracker.start(roomId, userId)
+            else typingTracker.stop(roomId, userId)
+          }
+          unsubs.push(sock.on('client-typing.start', onTyping(true), signal))
+          unsubs.push(sock.on('client-typing.stop', onTyping(false), signal))
+          typingTimer = setInterval(() => typingTracker.prune(), 1000)
+          typingTimer?.unref?.()
 
           unsubs.push(sock.on('message.new', async (payload) => {
             const roomId = payload?.room_id ?? payload?.roomId
@@ -978,9 +1033,8 @@ export default definePlugin({
           }, signal))
 
           // Kick off initial delta sync + outbox flush when authenticated
-          const userId = instanceContext?.auth?.session?.()?.user_id
-          if (userId) {
-            sock.subscribeUser?.(userId)
+          if (selfUserId) {
+            sock.subscribeUser?.(selfUserId)
             Promise.resolve(sock.connect?.()).catch(() => {})
             Promise.resolve(instanceContext?.sync?.sync?.()).catch(() => {})
             Promise.resolve(instanceContext?.outbox?.flush?.(async (item) => {
@@ -1007,6 +1061,8 @@ export default definePlugin({
           return () => {
             if (welcomeTimer) clearInterval(welcomeTimer)
             welcomeTimer = null
+            if (typingTimer) clearInterval(typingTimer)
+            typingTimer = null
             for (const unsub of unsubs) {
               if (typeof unsub === 'function') unsub()
             }

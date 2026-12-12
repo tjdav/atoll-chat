@@ -211,6 +211,30 @@
     const MAX_ATTACHMENTS = 10
     const activeRoomId = () => router.getRoute().id || 'default'
 
+    // Typing is best effort and must never block composer hydration.
+    let typingEmitter = null
+    let pendingTyping = null
+    const setTyping = (hasText) => {
+      const roomId = activeRoomId()
+      if (!typingEmitter) {
+        pendingTyping = { roomId, hasText }
+        return
+      }
+      typingEmitter.input(roomId, hasText)
+    }
+    const stopTyping = () => {
+      pendingTyping = null
+      typingEmitter?.stop()
+    }
+    void import('../../../lib/chat/typing.js').then(({ createTypingEmitter }) => {
+      if (signal.aborted) return
+      typingEmitter = createTypingEmitter({
+        emit: (roomId, active) => { chat.sendTyping?.(roomId, active) }
+      })
+      if (pendingTyping) typingEmitter.input(pendingTyping.roomId, pendingTyping.hasText)
+    }).catch(() => {})
+    signal.addEventListener('abort', () => typingEmitter?.dispose(), { once: true })
+
     let activeReply = null
     let activeEdit = null
     /** @type {Array<{ key: string, file: File, preset: string, controller: AbortController, meta: object | null, promise: Promise<object | null> | null, status: string, percent: number, detail: string }>} */
@@ -230,6 +254,7 @@
     cancelContextBtn.addEventListener('click', () => {
       clearContext()
       inputEl.value = ''
+      stopTyping()
     }, { signal })
 
     storeActions.subscribe('composerReply', (payload) => {
@@ -326,7 +351,9 @@
 
     inputEl.addEventListener('input', () => {
       renderPalette(inputEl.value)
+      setTyping(inputEl.value.trim().length > 0)
     }, { signal })
+    inputEl.addEventListener('blur', stopTyping, { signal })
 
     const stageLabel = (stage) => {
       const key = `composer.stage.${stage}`
@@ -517,6 +544,7 @@
       const roomId = route?.id || 'default'
       if (roomId !== lastRoomId) {
         lastRoomId = roomId
+        stopTyping()
         clearAttachments()
       }
     }, signal)
@@ -526,10 +554,12 @@
       if (payload.roomId && payload.roomId !== activeRoomId()) return
       inputEl.value = inputEl.value ? `${inputEl.value}${payload.text}` : payload.text
       renderPalette(inputEl.value)
+      setTyping(inputEl.value.trim().length > 0)
     }, { signal })
 
     formEl.addEventListener('submit', async (e) => {
       e.preventDefault()
+      stopTyping()
       const text = inputEl.value.trim()
       const roomId = activeRoomId()
 

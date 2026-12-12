@@ -53,6 +53,7 @@ export const TEST_BATCHES = Object.freeze({
     'tests/markdown.test.js',
     'tests/messaging.test.js',
     'tests/outbox-plugin.test.js',
+    'tests/typing.test.js',
     'tests/mls.test.js',
     'tests/multi-client-mls.test.js'
   ]),
