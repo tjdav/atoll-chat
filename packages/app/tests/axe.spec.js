@@ -50,6 +50,10 @@ test('chat thread and settings have no axe violations', async ({ page }) => {  a
   await page.locator('chat-composer-bar [data-action="emoji"]').click()
   await expect(page.locator('chat-emoji-picker emoji-picker')).toBeVisible({ timeout: 15_000 })
   await audit(page, 'emoji picker')
+
+  await page.locator('chat-emoji-picker [data-tab="stickers"]').click()
+  await expect(page.locator('chat-emoji-picker .sticker-cell').first()).toBeVisible()
+  await audit(page, 'sticker picker')
   await page.keyboard.press('Escape')
   await expect(page.locator('chat-emoji-picker')).toHaveCount(0)
   await audit(page, 'chat thread')

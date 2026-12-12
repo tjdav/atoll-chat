@@ -319,5 +319,11 @@ ALTER TABLE messages ADD COLUMN voice TEXT;
     sql: `-- Link-preview card cached from the MLS plaintext envelope (V2-118).
 ALTER TABLE messages ADD COLUMN link_preview TEXT;
 `
+  },
+  {
+    name: "0017_message_sticker.sql",
+    sql: `-- Bundled-sticker reference cached from the MLS plaintext envelope (V2-123).
+ALTER TABLE messages ADD COLUMN sticker TEXT;
+`
   }
 ])

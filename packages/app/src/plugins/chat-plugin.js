@@ -18,7 +18,7 @@ export default definePlugin({
         downloadRange,
         bytesToBase64Url
       } = await import('../lib/c2sp.js')
-      const { decodeMessage, encodeMessage, isEnvelope, normalizeLinkPreview, normalizeVoice } = await import('../lib/chat/message-envelope.js')
+      const { decodeMessage, encodeMessage, isEnvelope, normalizeLinkPreview, normalizeSticker, normalizeVoice } = await import('../lib/chat/message-envelope.js')
       const { normalizeMentions } = await import('../lib/chat/mentions.js')
       const { expiresAtFor, partitionExpired } = await import('../lib/chat/disappearing.js')
       const { createReadStateFlusher } = await import('../lib/chat/read-state.js')
@@ -231,7 +231,8 @@ export default definePlugin({
           ? JSON.stringify(msg.mentions)
           : null,
         voice: msg.voice ? JSON.stringify(msg.voice) : null,
-        link_preview: msg.linkPreview ? JSON.stringify(msg.linkPreview) : null
+        link_preview: msg.linkPreview ? JSON.stringify(msg.linkPreview) : null,
+        sticker: msg.sticker ? JSON.stringify(msg.sticker) : null
       })
 
       const toAttachmentRow = (meta) => ({
@@ -327,6 +328,15 @@ export default definePlugin({
         }
       }
 
+      const parseSticker = (value) => {
+        if (!value) return null
+        try {
+          return normalizeSticker(JSON.parse(value))
+        } catch {
+          return null
+        }
+      }
+
       const toMessage = (row, allRows, attachmentRows, reactionRows, me, excluded = new Set()) => {
         const attachments = attachmentRows
           .filter((item) => item.message_id === row.message_id)
@@ -353,6 +363,7 @@ export default definePlugin({
           mentions: parseMentions(row.mentions),
           voice: parseVoice(row.voice),
           linkPreview: parseLinkPreview(row.link_preview),
+          sticker: parseSticker(row.sticker),
           edited: row.edited_at != null,
           editedAt: row.edited_at ?? null,
           reactions: aggregateReactions(
@@ -702,10 +713,11 @@ export default definePlugin({
                     row.mentions = decoded.mentions.length > 0 ? JSON.stringify(decoded.mentions) : null
                     row.voice = decoded.voice ? JSON.stringify(decoded.voice) : null
                     row.link_preview = decoded.linkPreview ? JSON.stringify(decoded.linkPreview) : null
+                    row.sticker = decoded.sticker ? JSON.stringify(decoded.sticker) : null
                     if (decoded.expiresAt) row.expires_at = decoded.expiresAt
                     await sqlite.driver.run(
-                      'UPDATE messages SET plaintext = ?, mentions = ?, voice = ?, link_preview = ?, expires_at = ? WHERE message_id = ?',
-                      [row.plaintext, row.mentions, row.voice, row.link_preview, row.expires_at ?? null, row.message_id]
+                      'UPDATE messages SET plaintext = ?, mentions = ?, voice = ?, link_preview = ?, sticker = ?, expires_at = ? WHERE message_id = ?',
+                      [row.plaintext, row.mentions, row.voice, row.link_preview, row.sticker, row.expires_at ?? null, row.message_id]
                     )
                     if (isRoomKey) await refreshRoomMetadata(instanceContext, sqlite, roomId)
                   }
@@ -726,6 +738,7 @@ export default definePlugin({
           const attachments = opts.attachments ?? (opts.attachment ? [opts.attachment] : [])
           const mentions = normalizeMentions(plaintext, opts.mentions ?? [])
           const voice = normalizeVoice(opts.voice)
+          const sticker = normalizeSticker(opts.sticker)
 
           // Sender-side preview: the first URL is fetched through the server
           // proxy (if enabled) before encryption, so receivers never contact
@@ -755,6 +768,7 @@ export default definePlugin({
             mentions,
             voice,
             linkPreview,
+            sticker,
             expiresAt,
             sendState: 'sending',
             sender: opts.sender ?? 'You',
@@ -814,8 +828,8 @@ export default definePlugin({
               }
               // Attachment manifests, mention spans, voice metadata and the link
               // preview travel inside the MLS plaintext.
-              const wirePlaintext = attachments.length > 0 || mentions.length > 0 || voice || linkPreview || expiresAt
-                ? encodeMessage(plaintext, attachments, mentions, voice, linkPreview, expiresAt)
+              const wirePlaintext = attachments.length > 0 || mentions.length > 0 || voice || linkPreview || expiresAt || sticker
+                ? encodeMessage(plaintext, { attachments, mentions, voice, linkPreview, expiresAt, sticker })
                 : plaintext
               const sealed = await mls.encryptMessage(roomId, wirePlaintext)
               const ciphertext = sealed.ciphertext
@@ -841,8 +855,8 @@ export default definePlugin({
                 box?.enqueue?.({
                   id: msg.id,
                   roomId,
-                  plaintext: attachments.length > 0 || mentions.length > 0 || voice || linkPreview || expiresAt
-                    ? encodeMessage(plaintext, attachments, mentions, voice, linkPreview, expiresAt)
+                  plaintext: attachments.length > 0 || mentions.length > 0 || voice || linkPreview || expiresAt || sticker
+                    ? encodeMessage(plaintext, { attachments, mentions, voice, linkPreview, expiresAt, sticker })
                     : plaintext
                 })
               }
@@ -1110,6 +1124,7 @@ export default definePlugin({
               mentions: decoded.mentions,
               voice: decoded.voice,
               linkPreview: decoded.linkPreview,
+              sticker: decoded.sticker,
               expiresAt: decoded.expiresAt ?? undefined,
               sendState: 'sent',
               sender: payload.sender ?? payload.sender_id ?? 'Member',

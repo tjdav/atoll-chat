@@ -186,6 +186,13 @@ export function createFloatingController(options = {}) {
     surfaces.set(id, surface)
     await updatePosition(surface)
 
+    // Async content (emoji picker, sticker grid, lists) changes the size after
+    // the first position: keep the surface anchored to its reference.
+    const resizeObserver = typeof ResizeObserver === 'function'
+      ? new ResizeObserver(() => { void updatePosition(surface) })
+      : null
+    resizeObserver?.observe(element)
+
     if (modal) {
       const focusable = element.querySelector(FOCUSABLE)
       ;(focusable ?? element).focus?.()
@@ -227,6 +234,7 @@ export function createFloatingController(options = {}) {
     signal?.addEventListener?.('abort', onAbort, { once: true })
 
     surface.cleanup = () => {
+      resizeObserver?.disconnect()
       doc.removeEventListener('keydown', onKeyDown)
       doc.removeEventListener('pointerdown', onPointerDown, true)
       backdrop?.removeEventListener('click', onBackdrop)

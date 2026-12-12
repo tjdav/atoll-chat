@@ -68,24 +68,46 @@ export function normalizeLinkPreview (preview) {
   }
 }
 
+/** Normalizes a bundled-sticker reference. */
+export function normalizeSticker (sticker) {
+  const packId = String(sticker?.pack_id ?? sticker?.packId ?? '').trim()
+  const stickerId = String(sticker?.sticker_id ?? sticker?.stickerId ?? '').trim()
+  if (!packId || !stickerId) return null
+  return { pack_id: packId.slice(0, 100), sticker_id: stickerId.slice(0, 100) }
+}
+
 /**
- * Wraps text + attachment manifests + mention spans + voice metadata + link
- * preview + expiry timestamp, or returns the text untouched.
+ * Wraps text plus optional rich fields (attachments, mentions, voice, link
+ * preview, expiry, sticker), or returns the text untouched.
+ *
+ * @param {string} text
+ * @param {{ attachments?: object[], mentions?: object[], voice?: object | null,
+ *   linkPreview?: object | null, expiresAt?: number | null, sticker?: object | null }} [options]
  */
-export function encodeMessage (text, attachments = [], mentions = [], voice = null, linkPreview = null, expiresAt = null) {
+export function encodeMessage (text, options = {}) {
+  const {
+    attachments = [],
+    mentions = [],
+    voice = null,
+    linkPreview = null,
+    expiresAt = null,
+    sticker = null
+  } = options ?? {}
   const manifests = (attachments ?? []).map(pick).filter((manifest) => manifest.id)
   const spans = normalizeMentions(text ?? '', mentions)
   const voiceMeta = normalizeVoice(voice)
   const preview = normalizeLinkPreview(linkPreview)
   const expiry = Number(expiresAt) > 0 ? Math.round(Number(expiresAt)) : null
-  if (manifests.length === 0 && spans.length === 0 && !voiceMeta && !preview && !expiry) return text
+  const stickerRef = normalizeSticker(sticker)
+  if (manifests.length === 0 && spans.length === 0 && !voiceMeta && !preview && !expiry && !stickerRef) return text
   return `${ENVELOPE_PREFIX}${JSON.stringify({
     text: text ?? '',
     attachments: manifests,
     mentions: spans,
     ...(voiceMeta ? { voice: voiceMeta } : {}),
     ...(preview ? { link_preview: preview } : {}),
-    ...(expiry ? { expires_at: expiry } : {})
+    ...(expiry ? { expires_at: expiry } : {}),
+    ...(stickerRef ? { sticker: stickerRef } : {})
   })}`
 }
 
@@ -94,11 +116,11 @@ export function encodeMessage (text, attachments = [], mentions = [], voice = nu
  *
  * @param {string} plaintext
  * @returns {{ text: string, attachments: object[], mentions: object[], voice: object | null,
- *   linkPreview: object | null, expiresAt: number | null, wrapped: boolean }}
+ *   linkPreview: object | null, expiresAt: number | null, sticker: object | null, wrapped: boolean }}
  */
 export function decodeMessage(plaintext) {
   if (typeof plaintext !== 'string' || !plaintext.startsWith(ENVELOPE_PREFIX)) {
-    return { text: plaintext ?? '', attachments: [], mentions: [], voice: null, linkPreview: null, expiresAt: null, wrapped: false }
+    return { text: plaintext ?? '', attachments: [], mentions: [], voice: null, linkPreview: null, expiresAt: null, sticker: null, wrapped: false }
   }
   try {
     const parsed = JSON.parse(plaintext.slice(ENVELOPE_PREFIX.length))
@@ -110,10 +132,11 @@ export function decodeMessage(plaintext) {
       voice: normalizeVoice(parsed.voice),
       linkPreview: normalizeLinkPreview(parsed.link_preview),
       expiresAt: Number(parsed.expires_at) > 0 ? Number(parsed.expires_at) : null,
+      sticker: normalizeSticker(parsed.sticker),
       wrapped: true
     }
   } catch {
-    return { text: plaintext, attachments: [], mentions: [], voice: null, linkPreview: null, expiresAt: null, wrapped: false }
+    return { text: plaintext, attachments: [], mentions: [], voice: null, linkPreview: null, expiresAt: null, sticker: null, wrapped: false }
   }
 }
 

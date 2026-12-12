@@ -5,12 +5,12 @@ import { ENVELOPE_PREFIX, decodeMessage, encodeMessage, isEnvelope } from '../sr
 
 test('plain text stays untouched', () => {
   assert.equal(encodeMessage('hello'), 'hello')
-  assert.deepEqual(decodeMessage('hello'), { text: 'hello', attachments: [], mentions: [], voice: null, linkPreview: null, expiresAt: null, wrapped: false })
+  assert.deepEqual(decodeMessage('hello'), { text: 'hello', attachments: [], mentions: [], voice: null, linkPreview: null, expiresAt: null, sticker: null, wrapped: false })
   assert.equal(isEnvelope('hello'), false)
 })
 
 test('attachments are wrapped and unwrapped with their manifest fields', () => {
-  const wire = encodeMessage('caption', [{
+  const wire = encodeMessage('caption', { attachments: [{
     id: 'a1',
     serverAttachmentId: 'a1',
     name: 'x.webp',
@@ -20,7 +20,7 @@ test('attachments are wrapped and unwrapped with their manifest fields', () => {
     inputKey: 'key',
     encrypted: true,
     secret: 'drop-me'
-  }])
+  }] })
 
   assert.equal(isEnvelope(wire), true)
   const decoded = decodeMessage(wire)
@@ -39,10 +39,10 @@ test('attachments are wrapped and unwrapped with their manifest fields', () => {
 })
 
 test('mentions are wrapped without attachments and invalid spans are dropped', () => {
-  const wire = encodeMessage('Hey @Alex', [], [
+  const wire = encodeMessage('Hey @Alex', { mentions: [
     { user_id: 'u-alex', offset: 4, length: 5 },
     { user_id: 'u-bad', offset: 2, length: 3 }
-  ])
+  ] })
   assert.equal(isEnvelope(wire), true)
   assert.deepEqual(decodeMessage(wire), {
     text: 'Hey @Alex',
@@ -51,30 +51,31 @@ test('mentions are wrapped without attachments and invalid spans are dropped', (
     voice: null,
     linkPreview: null,
     expiresAt: null,
+    sticker: null,
     wrapped: true
   })
 })
 
 test('voice metadata is normalized and round-trips', () => {
-  const wire = encodeMessage('', [], [], { durationMs: 15200.4, peaks: [0.2, 2, -1, 'x'] })
+  const wire = encodeMessage('', { voice: { durationMs: 15200.4, peaks: [0.2, 2, -1, 'x'] } })
   const decoded = decodeMessage(wire)
   assert.deepEqual(decoded.voice, { durationMs: 15200, peaks: [0.2, 1, 0] })
   assert.equal(decoded.wrapped, true)
 
   // Invalid metadata is dropped rather than failing the whole message.
-  assert.equal(encodeMessage('hi', [], [], { durationMs: 0 }), 'hi')
-  assert.equal(decodeMessage(encodeMessage('hi', [], [], { durationMs: -5 })).voice, null)
+  assert.equal(encodeMessage('hi', { voice: { durationMs: 0 } }), 'hi')
+  assert.equal(decodeMessage(encodeMessage('hi', { voice: { durationMs: -5 } })).voice, null)
 })
 
 test('link previews are normalized and round-trip', () => {
-  const wire = encodeMessage('read https://example.com/a', [], [], null, {
+  const wire = encodeMessage('read https://example.com/a', { linkPreview: {
     url: 'https://example.com/a',
     title: 'Title',
     description: 'Desc',
     image: 'javascript:alert(1)',
     site_name: 'Example',
     fallback: false
-  })
+  } })
   const decoded = decodeMessage(wire)
   assert.deepEqual(decoded.linkPreview, {
     url: 'https://example.com/a',
@@ -86,13 +87,19 @@ test('link previews are normalized and round-trip', () => {
   })
 
   // A non-http URL is rejected entirely.
-  assert.equal(encodeMessage('x', [], [], null, { url: 'javascript:alert(1)', title: 't' }), 'x')
+  assert.equal(encodeMessage('x', { linkPreview: { url: 'javascript:alert(1)', title: 't' } }), 'x')
+})
+
+test('sticker references are normalized and round-trip', () => {
+  const wire = encodeMessage('', { sticker: { pack_id: 'atoll-default', sticker_id: 'wave', extra: 'drop' } })
+  assert.deepEqual(decodeMessage(wire).sticker, { pack_id: 'atoll-default', sticker_id: 'wave' })
+  assert.equal(encodeMessage('', { sticker: { pack_id: '', sticker_id: 'wave' } }), '')
 })
 
 test('the expiry timestamp round-trips', () => {
-  const wire = encodeMessage('bye', [], [], null, null, 1700000000000)
+  const wire = encodeMessage('bye', { expiresAt: 1700000000000 })
   assert.equal(decodeMessage(wire).expiresAt, 1700000000000)
-  assert.equal(encodeMessage('bye', [], [], null, null, 0), 'bye')
+  assert.equal(encodeMessage('bye', { expiresAt: 0 }), 'bye')
   assert.equal(decodeMessage('bye').expiresAt, null)
 })
 
