@@ -36,6 +36,7 @@ pub mod proxy_common;
 pub mod push;
 pub mod rate_limit;
 pub mod reactions;
+pub mod password_change;
 pub mod recovery;
 pub mod recovery_code;
 pub mod registration;
@@ -118,6 +119,7 @@ pub struct AppState {
     pub pool: SqlitePool,
     pub opaque_server: Arc<OpaqueServer>,
     pub registration_store: Arc<RegistrationStore>,
+    pub password_change_store: Arc<password_change::PasswordRotationStore>,
     pub login_store: Arc<LoginStore>,
     pub recovery_store: Arc<RecoveryStore>,
     pub altcha_config: Arc<AltchaConfig>,
@@ -335,6 +337,14 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/auth/register/finish",
             post(routes::register::register_finish),
+        )
+        .route(
+            "/auth/password/change/start",
+            post(routes::password_change::change_start),
+        )
+        .route(
+            "/auth/password/change/finish",
+            post(routes::password_change::change_finish),
         )
         .route("/auth/recover/start", post(routes::recover::recover_start))
         .route(

@@ -225,6 +225,7 @@ async fn main() -> anyhow::Result<()> {
         warn!("OPRF blind endpoint is disabled while username OPRF is enabled.");
     }
     let registration_store = Arc::new(RegistrationStore::new());
+    let password_change_store = Arc::new(server::password_change::PasswordRotationStore::new());
     let login_store = Arc::new(LoginStore::new());
     let recovery_store = Arc::new(RecoveryStore::new());
     let altcha_config = Arc::new(AltchaConfig::from_env(&config, &pool).await?);
@@ -342,6 +343,7 @@ async fn main() -> anyhow::Result<()> {
         pool: pool.clone(),
         opaque_server,
         registration_store: registration_store.clone(),
+        password_change_store: password_change_store.clone(),
         login_store: login_store.clone(),
         recovery_store: recovery_store.clone(),
         altcha_config,
