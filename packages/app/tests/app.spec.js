@@ -362,7 +362,7 @@ test('the member list groups roles and kicks a member', async ({ page }) => {
   expect(deletedUrl).toContain(`/rooms/${roomId}/members/u-member`)
 })
 
-test('room privacy toggles persist and owner retention changes PATCH the room', async ({ page }) => {
+test('room privacy toggles persist and owner retention changes PATCH the room', async ({ page }, testInfo) => {
   await page.addInitScript(() => {
     localStorage.setItem('atoll_session_token', 'test-session-token')
   })
@@ -376,6 +376,18 @@ test('room privacy toggles persist and owner retention changes PATCH the room', 
   await page.locator('[data-action="room-settings"]').click()
   const dialog = page.getByRole('dialog', { name: 'Room settings' })
   await expect(dialog).toBeVisible()
+
+  // Presentation (client spec §7.4.4): a right-anchored drawer on desktop,
+  // a centered modal on tablet/mobile.
+  const viewport = page.viewportSize()
+  await expect(page.locator('surface-host .surface-host__overlay')).toHaveAttribute('data-presentation', 'drawer')
+  const box = await dialog.boundingBox()
+  if (!testInfo.project.name.includes('mobile') && viewport.width >= 1024) {
+    expect(box.x + box.width).toBeGreaterThan(viewport.width - 40)
+    expect(box.height).toBeGreaterThan(viewport.height * 0.9)
+  } else {
+    expect(box.width).toBeLessThanOrEqual(560)
+  }
 
   // Per-room privacy defaults follow the global settings (both on).
   const readToggle = dialog.locator('[data-action="room-read-receipts"]')

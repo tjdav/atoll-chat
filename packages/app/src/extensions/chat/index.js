@@ -42,7 +42,7 @@ export default defineExtension({
   },
   overlays: [
     { route: 'room-create', title: 'Create room', component: 'chat-room-create' },
-    { route: 'room-settings', title: 'Room settings', component: 'chat-room-settings-modal', scope: { roomId: 'string' } },
+    { route: 'room-settings', title: 'Room settings', component: 'chat-room-settings-modal', scope: { roomId: 'string' }, presentation: 'drawer' },
     { route: 'room-members', title: 'Room members', component: 'chat-room-members-modal', scope: { roomId: 'string' } },
     { route: 'room-invite', title: 'Room invites', component: 'chat-room-invite-modal', scope: { roomId: 'string' } },
     { route: 'room-nicknames', title: 'Room nicknames', component: 'chat-room-nicknames-modal', scope: { roomId: 'string' } },

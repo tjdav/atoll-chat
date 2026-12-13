@@ -7,8 +7,8 @@
       </div>
       <div class="surface-host__detail-body" ref="detailPane"></div>
     </section>
-    <div class="surface-host__overlay" ref="overlayBackdrop" hidden="{{ hideOverlay }}" data-testid="surface-overlay">
-      <div class="surface-host__overlay-card" role="dialog" aria-modal="true" aria-label="{{ overlayTitle }}">
+    <div class="surface-host__overlay" ref="overlayBackdrop" hidden="{{ hideOverlay }}" data-testid="surface-overlay" data-presentation="{{ overlayPresentation }}">
+      <div class="surface-host__overlay-card" role="dialog" aria-modal="true" aria-label="{{ overlayTitle }}" data-presentation="{{ overlayPresentation }}">
         <div class="surface-host__overlay-header">
           <h2 class="surface-host__overlay-title">{{ overlayTitle }}</h2>
           <button type="button" class="c-btn--icon surface-host__overlay-close" ref="overlayCloseBtn" aria-label="{{ close }}"><ui-icon name="close-circle" size="sm" aria-hidden="true"></ui-icon></button>
@@ -117,6 +117,31 @@
   .surface-host__overlay-title { margin: 0; font-size: var(--font-size-base); font-weight: 600; }
   .surface-host__overlay-close { font-size: var(--font-size-lg); color: var(--color-text-muted); }
   .surface-host__overlay-body { flex: 1; overflow-y: auto; }
+
+  /*
+   * Drawer presentation (client spec §7.4.4): on desktop the overlay is an
+   * off-canvas panel anchored to the inline end with no scrim; below 1024px
+   * (tablet/mobile) it stays a centered modal.
+   */
+  @media (min-width: 1024px) {
+    .surface-host__overlay[data-presentation="drawer"] {
+      background: transparent;
+      padding: 0;
+      place-items: stretch end;
+    }
+    .surface-host__overlay-card[data-presentation="drawer"] {
+      width: min(480px, 40vw);
+      max-height: none;
+      border-radius: 0;
+      border-start-start-radius: var(--radius-modal);
+      border-end-start-radius: var(--radius-modal);
+      animation: surface-overlay-fade 150ms ease-out;
+    }
+  }
+  @keyframes surface-overlay-fade { from { opacity: 0; } to { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) {
+    .surface-host__overlay-card { animation: none !important; }
+  }
 </style>
 
 <script type="module">
@@ -125,7 +150,8 @@
       extId: 'core.chat',
       hasList: true,
       hasDetailId: false,
-      modalTitle: ''
+      modalTitle: '',
+      overlayKind: 'modal'
     }
   }
 
@@ -136,6 +162,7 @@
     hideMobileBack: ({ state }) => !state.hasList || !state.hasDetailId,
     hideOverlay: ({ state }) => !state.modalTitle,
     overlayTitle: ({ state }) => state.modalTitle,
+    overlayPresentation: ({ state }) => state.overlayKind,
       back: ({ i18n }) => i18n.t('surfacehost.text.back'),
     listPanel: ({ i18n }) => i18n.t('surfacehost.arialabel.listPanel'),
     detailPanel: ({ i18n }) => i18n.t('surfacehost.arialabel.detailPanel'),
@@ -288,6 +315,7 @@
             overlayBody.appendChild(el)
             mountedOverlayEl = el
             mountedOverlayRoute = route.overlay
+            state.overlayKind = resolved.config.presentation === 'drawer' ? 'drawer' : 'modal'
             const ctx = extensions.createCtxFor(resolved.extension.id, { surface: 'overlay', scope })
             state.modalTitle = typeof resolved.config.title === 'function'
               ? resolved.config.title(ctx)
@@ -301,6 +329,7 @@
         mountedOverlayRoute = null
         mountedOverlayEl = null
         state.modalTitle = ''
+        state.overlayKind = 'modal'
       }
     }
 
