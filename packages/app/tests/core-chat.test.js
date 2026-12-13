@@ -435,3 +435,27 @@ test('composer drafts are stored per room and cleared when empty', async () => {
     await harness.close()
   }
 })
+
+test('delete for everyone keeps an in-place tombstone; delete for me removes it', async () => {
+  const harness = await createHarness()
+  try {
+    const room = await harness.chat.createRoom('Tombstones')
+    const sent = await harness.chat.send(room.id, 'this will be deleted', { dispatch: false })
+
+    await harness.chat.deleteMessage(room.id, sent.id)
+    const row = await harness.db.repos.messages.get(sent.id)
+    assert.ok(row?.deleted_at, 'row kept with deleted_at')
+    assert.equal(row.plaintext, null, 'content cleared')
+
+    const messages = await harness.chat.listMessages(room.id)
+    assert.equal(messages.length, 1)
+    assert.equal(messages[0].deleted, true)
+    assert.equal(messages[0].plaintext, '')
+
+    // A local delete-for-me removes the row entirely (no tombstone).
+    await harness.chat.deleteForMe(sent.id)
+    assert.equal(await harness.db.repos.messages.get(sent.id), null)
+  } finally {
+    await harness.close()
+  }
+})

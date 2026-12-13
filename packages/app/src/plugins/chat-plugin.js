@@ -1218,7 +1218,10 @@ export default definePlugin({
             }).catch(() => {})
           }
           const sqlite = await getSqlite(instanceContext)
-          await sqlite?.repos.messages.remove(messageId).catch(() => {})
+          // Keep the row so the bubble becomes an in-place tombstone.
+          await sqlite?.driver
+            .run('UPDATE messages SET deleted_at = ?, plaintext = NULL WHERE message_id = ?', [Date.now(), messageId])
+            .catch(() => {})
           for (const cb of messageListeners) cb({ id: messageId, deleted: true })
           return true
         },
@@ -1519,7 +1522,10 @@ export default definePlugin({
             const msgId = payload?.message_id ?? payload?.id
             if (!msgId) return
             const sqlite = await getSqlite(instanceContext)
-            await sqlite?.repos.messages.remove(msgId).catch(() => {})
+            // Tombstone in place; the row is kept for history.
+            await sqlite?.driver
+              .run('UPDATE messages SET deleted_at = ?, plaintext = NULL WHERE message_id = ?', [Date.now(), msgId])
+              .catch(() => {})
             for (const cb of messageListeners) cb({ id: msgId, deleted: true })
           }, signal))
 

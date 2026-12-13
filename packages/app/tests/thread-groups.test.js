@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import { dayKey, dayLabel, sameSenderRun } from '../src/lib/chat/thread-groups.js'
+
+const at = (hours, minutes = 0, day = 13) => new Date(2026, 11, day, hours, minutes).getTime()
+
+test('dayKey uses the local calendar day', () => {
+  assert.equal(dayKey(at(0)), dayKey(at(23, 59)))
+  assert.notEqual(dayKey(at(23, 59)), dayKey(at(0, 1, 14)))
+})
+
+test('sameSenderRun groups same-sender messages under five minutes', () => {
+  const first = { kind: 'message', sender: 'u-a', createdAt: at(12, 0) }
+  assert.equal(sameSenderRun(first, { kind: 'message', sender: 'u-a', createdAt: at(12, 4) + 59_000 }), true)
+  assert.equal(sameSenderRun(first, { kind: 'message', sender: 'u-a', createdAt: at(12, 5) + 1_000 }), false)
+  assert.equal(sameSenderRun(first, { kind: 'message', sender: 'u-b', createdAt: at(12, 1) }), false)
+  // Day boundaries break a run even within the time window.
+  assert.equal(sameSenderRun(
+    { kind: 'message', sender: 'u-a', createdAt: at(23, 58) },
+    { kind: 'message', sender: 'u-a', createdAt: at(0, 2, 14) }
+  ), false)
+  // Local messages always break visual runs.
+  assert.equal(sameSenderRun(first, { kind: 'local', sender: 'u-a', createdAt: at(12, 1) }), false)
+  assert.equal(sameSenderRun(null, first), false)
+  assert.equal(sameSenderRun(first, null), false)
+})
+
+test('dayLabel returns Today, Yesterday, then a formatted date', () => {
+  const now = at(12)
+  const formatDate = (date, options) => {
+    assert.equal(options.month, 'short')
+    return `formatted:${date.getDate()}`
+  }
+  assert.equal(dayLabel(at(8), { now, todayLabel: 'Today', yesterdayLabel: 'Yesterday', formatDate }), 'Today')
+  assert.equal(dayLabel(at(8, 0, 12), { now, todayLabel: 'Today', yesterdayLabel: 'Yesterday', formatDate }), 'Yesterday')
+  assert.equal(dayLabel(at(8, 0, 10), { now, todayLabel: 'Today', yesterdayLabel: 'Yesterday', formatDate }), 'formatted:10')
+})

@@ -501,6 +501,50 @@ test('the composer autogrows, keeps a per-room draft and toggles the mic', async
   await expect(page.locator('chat-room-list button', { hasText: 'Draft Room' })).not.toContainText('Draft:')
 })
 
+test('messages group by sender and become tombstones when deleted', async ({ page }) => {
+  await page.goto('/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input').fill('Grouping Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+  await expect(page.locator('chat-thread-view h2')).toHaveText('Grouping Room')
+
+  const composer = page.locator('chat-composer-bar textarea')
+  await composer.fill('first message')
+  await composer.press('Enter')
+  await expect(page.locator('.chat-msg', { hasText: 'first message' })).toBeVisible()
+  await composer.fill('second message')
+  await composer.press('Enter')
+  await expect(page.locator('.chat-msg', { hasText: 'second message' })).toBeVisible()
+
+  // One sticky day separator; both bubbles carry a timestamp; only the run's
+  // first bubble repeats the sender name.
+  const dates = page.locator('chat-thread-view .chat-thread__date')
+  await expect(dates).toHaveCount(1)
+  await expect(dates).toHaveText('Today')
+  const bubbles = page.locator('chat-thread-view .chat-msg')
+  await expect(bubbles).toHaveCount(2)
+  for (const bubble of await bubbles.all()) {
+    await expect(bubble.locator('time.chat-msg__time')).toHaveCount(1)
+  }
+  await expect(bubbles.nth(0).locator('.chat-msg__meta')).toHaveCount(1)
+  await expect(bubbles.nth(1).locator('.chat-msg__meta')).toHaveCount(0)
+  await expect(bubbles.nth(0)).toHaveAttribute('data-group-first', 'true')
+  await expect(bubbles.nth(1)).toHaveAttribute('data-group-first', 'false')
+  // Own messages never show a sender avatar.
+  await expect(page.locator('chat-thread-view .chat-msg__avatar')).toHaveCount(0)
+
+  // Unsend keeps the row and renders an in-place tombstone.
+  await bubbles.nth(0).click({ button: 'right' })
+  const menu = page.locator('ui-menu')
+  await expect(menu).toBeVisible()
+  await menu.locator('[data-menu-id="unsend"]').click()
+  const tombstone = page.locator('chat-thread-view .chat-msg__tombstone')
+  await expect(tombstone).toHaveCount(1)
+  await expect(tombstone).toHaveText('This message was deleted.')
+  await expect(page.locator('chat-thread-view')).not.toContainText('first message')
+})
+
 test('a sent URL gets a link preview card from the proxy', async ({ page }) => {
   const serverPrivate = crypto.getRandomValues(new Uint8Array(32))
   const serverPublic = x25519.getPublicKey(serverPrivate)
