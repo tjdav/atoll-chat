@@ -2,6 +2,8 @@
   <ui-modal-body>
     <p class="c-meta room-settings__id">{{ roomMetaText }}</p>
 
+    <p class="c-meta room-settings__hint" hidden="{{ hidePermissionHint }}">{{ permissionHint }}</p>
+
     <div class="c-stack c-stack--xs">
       <button class="c-list-btn" type="button" ref="membersBtn" data-action="open-room-members">
         <ui-list-item density="compact" interactive="true" label="{{ members }}"><span slot="trailing" class="c-meta">›</span></ui-list-item>
@@ -12,12 +14,12 @@
       <button class="c-list-btn" type="button" ref="nicknamesBtn" data-action="open-room-nicknames">
         <ui-list-item density="compact" interactive="true" label="{{ nicknames }}"><span slot="trailing" class="c-meta">›</span></ui-list-item>
       </button>
-      <button class="c-list-btn" type="button" ref="transferBtn" data-action="open-room-transfer">
+      <button class="c-list-btn" type="button" ref="transferBtn" data-action="open-room-transfer" hidden="{{ hideTransfer }}">
         <ui-list-item density="compact" interactive="true" label="{{ transferOwnership }}"><span slot="trailing" class="c-meta">›</span></ui-list-item>
       </button>
     </div>
 
-    <div class="c-field">
+    <div class="c-field" hidden="{{ hideManage }}">
       <label class="c-field__label" for="room-name">{{ roomNameLabel }}</label>
       <div class="room-settings__rename">
         <input class="c-input" id="room-name" ref="renameInput" type="text" name="roomName">
@@ -25,7 +27,7 @@
       </div>
     </div>
 
-    <div class="c-field">
+    <div class="c-field" hidden="{{ hideManage }}">
       <span class="c-field__label">{{ roomAvatarLabel }}</span>
       <div class="room-settings__avatar">
         <img class="room-settings__avatar-img" ref="avatarPreview" alt="" hidden>
@@ -39,7 +41,7 @@
       <input type="checkbox" ref="muteToggle" data-action="mute-room">
     </label>
 
-    <label class="c-field">
+    <label class="c-field" hidden="{{ hideTimer }}">
       <span class="c-field__label">{{ disappearingMessages }}</span>
       <select class="c-input" ref="timerSelect" name="disappearingTimer">
         <option value="0">{{ off }}</option>
@@ -62,21 +64,34 @@
 <style>
   :host { display: block; }
   .room-settings__id { font-family: var(--font-mono); }
+  .room-settings__hint { margin: 0 0 var(--space-2); }
   .room-settings__danger { padding-top: var(--space-2); border-top: 1px solid var(--color-divider); }
   .room-settings__danger-btn { color: var(--color-danger); width: 100%; }
   .room-settings__rename { display: flex; gap: var(--space-2); align-items: center; }
   .room-settings__rename input { flex: 1; min-width: 0; }
   .room-settings__avatar { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
   .room-settings__avatar-img { width: 48px; height: 48px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+  [hidden] { display: none !important; }
 </style>
 
 <script type="module">
   export function server() {
-    return { roomMeta: '' }
+    return {
+      roomMeta: '',
+      canManage: false,
+      canTransfer: false,
+      canChangeTimer: false,
+      permissionHintText: ''
+    }
   }
 
   export const getters = {
     roomMetaText: ({ state }) => state.roomMeta,
+    hideManage: ({ state }) => !state.canManage,
+    hideTransfer: ({ state }) => !state.canTransfer,
+    hideTimer: ({ state }) => !state.canChangeTimer,
+    hidePermissionHint: ({ state }) => !state.permissionHintText,
+    permissionHint: ({ state }) => state.permissionHintText,
       disappearingMessages: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.disappearingMessages'),
     muteNotifications: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.muteNotifications'),
     roomNameLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.roomName'),
@@ -97,7 +112,7 @@
     transferOwnership: ({ i18n }) => i18n.t('chatroomsettingsmodal.label.transferOwnership'),
 }
 
-  export async function client({ state, refs, router, chat, signal }) {
+  export async function client({ state, refs, router, chat, capabilities, i18n, signal }) {
     const roomId = router.getRoute().id || ''
     state.roomMeta = roomId ? `Room ID: ${roomId}` : 'Active room'
 
@@ -166,9 +181,29 @@
       await chat.updateRoomMetadata?.(roomId, { avatar: null }).catch?.(() => null)
     }, { signal })
 
+    // Permission matrix (V2-47b): owner-only settings are hidden, not just
+    // rejected by the server. The role is cached by the chat plugin from the
+    // last /rooms payload; capabilities refine moderator powers.
+    // Applied after every listener is attached (async client race); the
+    // template defaults to hidden so members never see owner controls.
+    const { canDo, moderationModeFromCapabilities } = await import('../../../lib/chat/permissions.js')
+    const role = chat.roomRole?.(roomId) ?? null
+    const applyPermissions = (mode) => {
+      state.canManage = canDo(role, 'editMetadata', mode)
+      state.canTransfer = canDo(role, 'transferOwnership', mode)
+      state.canChangeTimer = canDo(role, 'changeDisappearingTimer', mode)
+      state.permissionHintText = state.canManage ? '' : i18n.t('chatroomsettingsmodal.text.ownerOnly')
+    }
+    // Messenger mode is the server default; this keeps controls stable before
+    // the capabilities fetch resolves.
+    applyPermissions('messenger')
+
     // Initial values last: the read awaits storage and must not gate input.
     const metadata = await chat.roomMetadata?.(roomId).catch?.(() => null)
     refs('renameInput').value = metadata?.name && metadata.name !== 'Untitled room' ? metadata.name : ''
     showAvatar(metadata?.avatar ?? null)
+
+    const capabilitiesValue = await capabilities?.get?.().catch?.(() => null)
+    applyPermissions(moderationModeFromCapabilities(capabilitiesValue))
   }
 </script>

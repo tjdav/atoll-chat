@@ -15,6 +15,14 @@ test('notification categories carry the documented borders and durations', () =>
   assert.equal(api.present({ category: 'mention', title: 'Alice mentioned you' }).style.border, 'accent')
 })
 
+test('show enqueues a banner without mute or focus suppression', () => {
+  const api = router()
+  api.show({ id: 'member-removed:r1', roomId: 'r1', title: 'Removed', body: 'You were removed', category: 'member-change' })
+  assert.deepEqual(api.banners().map((banner) => [banner.id, banner.category]), [['member-removed:r1', 'member-change']])
+  assert.equal(api.show({ message: 'Extension notice' }).title, 'Extension notice')
+  api.clear()
+})
+
 test('notifications are suppressed for blocked, own, muted and focused chats', () => {
   const api = router()
   const message = { roomId: 'r1', senderUserId: 'u2' }
@@ -29,8 +37,7 @@ test('notifications are suppressed for blocked, own, muted and focused chats', (
   assert.equal(api.route(null).reason, 'empty')
 })
 
-test('foreground notifications queue as banners and expire', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] })
+test('foreground notifications queue as banners and expire', async (t) => {  t.mock.timers.enable({ apis: ['setTimeout'] })
   const api = router()
   const seen = []
   api.onChange((banners) => seen.push(banners.length))

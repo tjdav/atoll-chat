@@ -5,6 +5,7 @@ import chatPlugin from '../src/plugins/chat-plugin.js'
 import storagePlugin from '../src/plugins/storage-plugin.js'
 import cryptoPlugin from '../src/plugins/crypto-plugin.js'
 import outboxPlugin from '../src/plugins/outbox-plugin.js'
+import { setSessionToken } from '../src/lib/auth/token-store.js'
 import { createNodeDriver } from './helpers/sqlite.js'
 
 test('chat plugin persists rooms, messages, and local message dismiss / bulk clear in per-user storage', async () => {
@@ -116,4 +117,132 @@ test('chat plugin persists rooms, messages, and local message dismiss / bulk cle
   })
   assert.deepEqual(chat.typingUsers(room.id), [])
   stopRealtime()
+})
+
+const createHarness = async ({ notifications = [], i18n = null } = {}) => {
+  const storage = (await storagePlugin.client.context({}))({})
+  const db = await storage.openSqlite('u-chat', { driver: createNodeDriver() })
+  const cryptoApi = (await cryptoPlugin.client.context({}))({})
+  const outbox = (await outboxPlugin.client.context({}))({
+    auth: { session: () => ({ user_id: 'u-chat' }) },
+    storage
+  })
+  const socketHandlers = new Map()
+  const socket = {
+    on: (event, callback) => {
+      socketHandlers.set(event, callback)
+      return () => socketHandlers.delete(event)
+    },
+    trigger: () => {},
+    subscribeUser: () => {},
+    connect: () => {}
+  }
+  const chat = (await chatPlugin.client.context({}))({
+    auth: { session: () => ({ user_id: 'u-chat' }) },
+    storage,
+    crypto: cryptoApi,
+    outbox,
+    socket,
+    settings: { get: () => undefined },
+    notificationRouter: { show: (notification) => notifications.push(notification) },
+    i18n: i18n ?? { t: (key) => key }
+  })
+  return { chat, db, socketHandlers, close: () => storage.close('u-chat') }
+}
+
+test('room roles come from /rooms and locally created rooms are owner-owned', async () => {
+  const harness = await createHarness()
+  const originalFetch = globalThis.fetch
+  setSessionToken('token')
+  globalThis.fetch = async (url, options = {}) => {
+    if (options.method === 'POST') return { ok: true, json: async () => ({}) }
+    return {
+      ok: true,
+      json: async () => ({
+        rooms: [{ id: 'abcdefghijklmnopqrstuv', current_user_role: 'moderator', created_at: '2026-01-01T00:00:00Z' }]
+      })
+    }
+  }
+  try {
+    assert.equal(harness.chat.roomRole('abcdefghijklmnopqrstuv'), null, 'server roles fail closed before a fetch')
+    await harness.chat.listRooms()
+    assert.equal(harness.chat.roomRole('abcdefghijklmnopqrstuv'), 'moderator')
+
+    const local = await harness.chat.createRoom('Local room')
+    assert.equal(local.id.startsWith('room-'), true)
+    assert.equal(harness.chat.roomRole(local.id), 'owner')
+    assert.equal(harness.chat.roomRole('default'), 'owner')
+  } finally {
+    globalThis.fetch = originalFetch
+    setSessionToken(null)
+    await harness.close()
+  }
+})
+
+test('listRooms marks server rooms missing from the authoritative list as left', async () => {
+  const notifications = []
+  const harness = await createHarness({ notifications })
+  const originalFetch = globalThis.fetch
+  setSessionToken('token')
+  try {
+    // A server room cached earlier, and a locally created room that the server
+    // has never heard of.
+    await harness.db.driver.run(
+      'INSERT INTO rooms (room_id, name, created_at, updated_at, server_room) VALUES (?, ?, ?, ?, 1)',
+      ['abcdefghijklmnopqrstuv', 'Kicked room', 1, 1]
+    )
+    globalThis.fetch = async () => ({ ok: false, json: async () => ({}) })
+    const local = await harness.chat.createRoom('Local room')
+
+    globalThis.fetch = async () => ({ ok: true, json: async () => ({ rooms: [] }) })
+    const rooms = await harness.chat.listRooms()
+    assert.deepEqual(rooms.map((room) => room.id), [local.id])
+
+    const kicked = await harness.db.repos.rooms.get('abcdefghijklmnopqrstuv')
+    assert.ok(kicked.left_at, 'server room marked left')
+    assert.equal(await harness.chat.roomRole('abcdefghijklmnopqrstuv'), null)
+    assert.equal(notifications.length, 1)
+    assert.equal(notifications[0].category, 'member-change')
+    assert.equal(notifications[0].roomId, 'abcdefghijklmnopqrstuv')
+
+    // Running again is idempotent: no extra banner, still hidden.
+    assert.deepEqual((await harness.chat.listRooms()).map((room) => room.id), [local.id])
+    assert.equal(notifications.length, 1)
+  } finally {
+    globalThis.fetch = originalFetch
+    setSessionToken(null)
+    await harness.close()
+  }
+})
+
+test('a self removal marks the room left, banners and notifies membership listeners', async () => {
+  const notifications = []
+  const harness = await createHarness({ notifications })
+  try {
+    const room = await harness.chat.createRoom('Kick me')
+    const events = []
+    harness.chat.onMembershipChange((event) => events.push(event))
+
+    const stop = harness.chat.startRealtime(new AbortController().signal)
+    const handler = harness.socketHandlers.get('room.member_removed')
+    assert.equal(typeof handler, 'function')
+
+    // Other members leaving only notify listeners.
+    await handler({ room_id: room.id, user_id: 'u-other' })
+    assert.deepEqual(events.at(-1), { roomId: room.id, type: 'removed', userId: 'u-other' })
+    assert.equal(notifications.length, 0)
+
+    await handler({ room_id: room.id, user_id: 'u-chat' })
+    assert.deepEqual(events.at(-1), { roomId: room.id, type: 'self-removed' })
+    assert.equal(notifications.length, 1)
+    assert.equal(notifications[0].category, 'member-change')
+    assert.equal(await harness.chat.roomRole(room.id), 'owner')
+
+    const row = await harness.db.repos.rooms.get(room.id)
+    assert.ok(row.left_at, 'local history kept, room marked left')
+    assert.deepEqual((await harness.chat.listRooms()).map((item) => item.id), [])
+    stop()
+  } finally {
+    await harness.close()
+  }
 })

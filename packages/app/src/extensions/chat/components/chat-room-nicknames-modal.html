@@ -37,34 +37,37 @@
     saveNickname: ({ i18n }) => i18n.t('chatroomnicknamesmodal.text.saveNickname')
   }
 
-  export async function client({ state, refs, chat, auth, router, signal }) {
+  export async function client({ state, refs, chat, auth, router, i18n, signal }) {
     const roomId = router.getRoute().id || 'default'
     const listEl = refs('listEl')
+    const selfId = auth.session?.()?.user_id ?? null
 
     const aliases = new Map((await chat.listNicknames?.(roomId) ?? []).map((row) => [row.user_id, row.nickname]))
 
+    const { fetchRoomMembers, displayNameFor, normalizeMember } =
+      await import('../../../lib/chat/room-members.js')
     let members = []
     try {
       const token = auth.getToken?.()
-      const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/members`, {
-        headers: token ? { authorization: `Bearer ${token}` } : {}
-      })
-      const body = res.ok ? await res.json().catch(() => ({})) : {}
-      members = Array.isArray(body) ? body : (body.members ?? [])
+      members = (await fetchRoomMembers(roomId, { token })).members
     } catch {}
 
-    // Offline fallback: everyone who has spoken in the room.
+    // Offline fallback: everyone who has spoken in the room (including the
+    // local sender, which is how a nickname for "You" is possible offline).
     if (members.length === 0) {
       const messages = await chat.listMessages?.(roomId).catch?.(() => []) ?? []
       const ids = [...new Set(messages.map((message) => message.sender).filter(Boolean))]
-      members = ids.map((id) => ({ user_id: id, display_name: id }))
+      members = ids.map((id, index) => normalizeMember({ user_id: id }, index))
     }
 
     members = members
-      .map((member, index) => ({
-        userId: String(member.user_id ?? member.id ?? `member-${index}`),
-        name: String(member.display_name ?? member.user_id ?? member.id ?? 'Member')
+      .map((member) => ({
+        userId: String(member.userId ?? ''),
+        name: member.userId === 'You'
+          ? i18n.t('chat.you')
+          : displayNameFor(member, { selfId })
       }))
+      .filter((member) => member.userId)
       .filter((member, index, all) => all.findIndex((other) => other.userId === member.userId) === index)
 
     state.hasMembers = members.length > 0

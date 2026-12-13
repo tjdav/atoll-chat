@@ -89,8 +89,20 @@ pub struct CapabilitiesResponse {
     )
 )]
 pub async fn handler(State(state): State<AppState>) -> impl IntoResponse {
-    let safety_number_mode = env::var("SAFETY_NUMBER_MODE").unwrap_or_else(|_| "warn".to_string());
-    let moderation_mode = env::var("MODERATION_MODE").unwrap_or_else(|_| "messenger".to_string());
+    // Instance config lives in the database and is editable from the admin
+    // console; the environment only seeds the defaults. Reading env first made
+    // clients keep a stale moderation/safety mode until a restart.
+    let instance_config = crate::config_ops::get_config(&state.pool).await.ok();
+    let safety_number_mode = instance_config
+        .as_ref()
+        .map(|config| config.safety_number_mode.clone())
+        .or_else(|| env::var("SAFETY_NUMBER_MODE").ok())
+        .unwrap_or_else(|| "warn".to_string());
+    let moderation_mode = instance_config
+        .as_ref()
+        .map(|config| config.moderation_mode.clone())
+        .or_else(|| env::var("MODERATION_MODE").ok())
+        .unwrap_or_else(|| "messenger".to_string());
 
     let websocket_url = if state.config.app_env == "production" {
         let app_url = state

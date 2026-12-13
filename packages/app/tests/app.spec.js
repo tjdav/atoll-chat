@@ -274,6 +274,57 @@ test('mentioning a room member renders a pill and avoids code spans', async ({ p
   await expect(pill).toHaveAttribute('aria-label', 'Mention of Alex')
 })
 
+test('the member list groups roles and kicks a member', async ({ page }) => {
+  await page.goto('/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input').fill('Member Roles Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0)
+  const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
+
+  const members = [
+    { type: 'user', user_id: 'u-owner', role: 'owner', display_name: 'Alice Owner' },
+    { type: 'user', user_id: 'u-mod', role: 'moderator' },
+    { type: 'user', user_id: 'u-member', role: 'member' },
+    { type: 'bot', bot_id: 'bot-1', display_name: 'Helper Bot' }
+  ]
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/members(\?.*)?$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ members, next_cursor: null })
+  }))
+  let deletedUrl = ''
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/members\/[^/]+$/, (route) => {
+    if (route.request().method() !== 'DELETE') return route.continue()
+    deletedUrl = route.request().url()
+    return route.fulfill({ status: 204, body: '' })
+  })
+
+  await page.goto(`/app/?rail=core.chat&list=chats&detail=chat&id=${encodeURIComponent(roomId)}&overlay=room-members`)
+  const dialog = page.getByRole('dialog', { name: 'Room members' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.locator('.members-group')).toHaveText(['Owners', 'Moderators', 'Members', 'Bots'])
+
+  // Role chips for owners, moderators and bots; members have no chip.
+  await expect(dialog.locator('.member-row', { hasText: 'Alice Owner' })).toContainText('Owner')
+  await expect(dialog.locator('.member-row', { hasText: '@u-mod' })).toContainText('Moderator')
+  await expect(dialog.locator('.member-row', { hasText: 'Helper Bot' })).toContainText('Bot')
+  await expect(dialog.locator('.member-row', { hasText: '@member' })).not.toContainText('Member')
+
+  // The unknown member can be removed; the owner row cannot.
+  const ownerRow = dialog.locator('.member-row', { hasText: 'Alice Owner' })
+  await expect(ownerRow.locator('[data-action="member-actions"]')).toHaveCount(0)
+  const memberRow = dialog.locator('.member-row', { hasText: '@member' })
+  await memberRow.locator('[data-action="member-actions"]').click()
+  await memberRow.locator('[data-action="kick-member"]').click()
+  await expect(memberRow.locator('.member-confirm')).toBeVisible()
+  await memberRow.locator('[data-action="confirm-kick"]').click()
+
+  await expect(memberRow).toHaveCount(0)
+  await expect(dialog.locator('[role="status"]')).toContainText('Removed')
+  expect(deletedUrl).toContain(`/rooms/${roomId}/members/u-member`)
+})
+
 test('the emoji picker inserts into the composer and reacts to a message', async ({ page }) => {
   await page.goto('/app/')
   await page.locator('[data-action="create-room"]').click()

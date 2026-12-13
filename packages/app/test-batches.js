@@ -47,7 +47,9 @@ export const TEST_BATCHES = Object.freeze({
     'tests/core-chat.test.js',
     'tests/message-envelope.test.js',
     'tests/read-state.test.js',
-    'tests/member-filter.test.js'
+    'tests/member-filter.test.js',
+    'tests/permissions.test.js',
+    'tests/room-members.test.js'
   ]),
   messaging: Object.freeze([
     'tests/corecrypto-engine.test.js',
