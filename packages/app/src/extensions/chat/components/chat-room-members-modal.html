@@ -396,6 +396,8 @@
 
       const nicknames = await chat.listNicknames?.(roomId).catch?.(() => []) ?? []
       const aliases = new Map(nicknames.map((row) => [row.user_id, row.nickname]))
+      // Peer names are learned from their encrypted messages, never the server.
+      const peerNames = await chat.listPeerNames?.().catch?.(() => ({})) ?? {}
       members = visibleMembers(members, (userId) => blocked?.isBlocked?.(userId) ?? false)
 
       moderationMode = await chat.effectiveModerationMode?.(roomId) ?? moderationMode
@@ -422,7 +424,11 @@
           group: member.role,
           name: fallbackSelf
             ? i18n.t('chatroommembersmodal.text.you')
-            : displayNameFor(member, { nickname: aliases.get(member.userId), selfId }),
+            : displayNameFor(member, {
+                nickname: aliases.get(member.userId),
+                peerName: peerNames[member.userId],
+                selfId
+              }),
           isSelf
         })
       }).sort((a, b) => {

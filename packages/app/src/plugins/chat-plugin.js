@@ -537,6 +537,27 @@ export default definePlugin({
       const autoDownloadGroupFor = (kind) =>
         ({ image: 'photos', photos: 'photos', video: 'videos', videos: 'videos' }[kind] ?? 'documents')
 
+      /** The local user's display name, as learned at login. */
+      const localSenderName = (ctx) =>
+        ctx?.storeActions?.get?.('user')?.displayName ??
+        ctx?.auth?.session?.()?.display_name ??
+        null
+
+      /** Caches a peer name learned from an encrypted envelope (never from the server). */
+      const cachePeerName = async (sqlite, userId, name) => {
+        if (!sqlite || !userId || !name || userId === 'You') return
+        try {
+          const existing = await sqlite.repos.users.get(userId)
+          if (existing?.display_name === name) return
+          await sqlite.repos.users.upsert({
+            user_id: userId,
+            display_name: name,
+            avatar_file_id: existing?.avatar_file_id ?? null,
+            updated_at: Date.now()
+          })
+        } catch {}
+      }
+
       const notifyMembership = (payload) => {
         for (const cb of membershipListeners) cb(payload)
       }
@@ -971,6 +992,17 @@ export default definePlugin({
           return Boolean(muted)
         },
 
+        /** Names peers shared inside their encrypted messages, `{ userId: name }`. */
+        async listPeerNames() {
+          const sqlite = await getSqlite(instanceContext)
+          const rows = (await sqlite?.repos.users.all()) ?? []
+          return Object.fromEntries(
+            rows
+              .filter((row) => row.user_id && row.display_name)
+              .map((row) => [row.user_id, row.display_name])
+          )
+        },
+
         /** Per-member aliases for a room, as `{ user_id, nickname }` rows. */
         async listNicknames(roomId) {
           const sqlite = await getSqlite(instanceContext)
@@ -1138,6 +1170,7 @@ export default definePlugin({
                       await persistAttachmentManifest(sqlite, row.message_id, roomId, decoded.attachments)
                       manifestStored = true
                     }
+                    await cachePeerName(sqlite, row.sender_id, decoded.senderName)
                     row.plaintext = decoded.text
                     row.mentions = decoded.mentions.length > 0 ? JSON.stringify(decoded.mentions) : null
                     row.voice = decoded.voice ? JSON.stringify(decoded.voice) : null
@@ -1169,6 +1202,9 @@ export default definePlugin({
           // showing the raw envelope.
           const replayed = isEnvelope(rawPlaintext) ? decodeMessage(rawPlaintext) : null
           const plaintext = replayed ? replayed.text : rawPlaintext
+          // Display names travel inside the encrypted envelope: the server
+          // never sees them, and this is how peers learn who is who.
+          const senderName = opts.senderName ?? replayed?.senderName ?? localSenderName(instanceContext)
           const attachments = opts.attachments ??
             (opts.attachment ? [opts.attachment] : (replayed?.attachments ?? []))
           const mentions = normalizeMentions(plaintext, opts.mentions ?? replayed?.mentions ?? [])
@@ -1264,9 +1300,9 @@ export default definePlugin({
               }
               // Attachment manifests, mention spans, voice metadata and the link
               // preview travel inside the MLS plaintext.
-              const wirePlaintext = attachments.length > 0 || mentions.length > 0 || voice || linkPreview || expiresAt || sticker
-                ? encodeMessage(plaintext, { attachments, mentions, voice, linkPreview, expiresAt, sticker })
-                : plaintext
+              const wirePlaintext = encodeMessage(plaintext, {
+                attachments, mentions, voice, linkPreview, expiresAt, sticker, senderName
+              })
               const sealed = await mls.encryptMessage(roomId, wirePlaintext)
               const ciphertext = sealed.ciphertext
               const epoch = sealed.epoch
@@ -1292,9 +1328,9 @@ export default definePlugin({
                 box?.enqueue?.({
                   id: msg.id,
                   roomId,
-                  plaintext: attachments.length > 0 || mentions.length > 0 || voice || linkPreview || expiresAt || sticker
-                    ? encodeMessage(plaintext, { attachments, mentions, voice, linkPreview, expiresAt, sticker })
-                    : plaintext
+                  plaintext: encodeMessage(plaintext, {
+                    attachments, mentions, voice, linkPreview, expiresAt, sticker, senderName
+                  })
                 })
               }
               // Surface the failure in the thread: retry or discard from there.
@@ -1578,6 +1614,8 @@ export default definePlugin({
             if (decoded.attachments.length > 0) {
               await persistAttachmentManifest(sqlite, msgId, roomId, decoded.attachments)
             }
+            const senderId = payload.sender ?? payload.sender_id
+            await cachePeerName(sqlite, senderId, decoded.senderName)
             const plaintext = decoded.text
 
             const msg = {

@@ -49,16 +49,19 @@ export function normalizeMember(item = {}, index = 0) {
 }
 
 /**
- * Display name chain: local nickname → server name (bots/future) → self label
- * → `@last6` placeholder. Nicknames always win (V2-125).
+ * Display name chain: local nickname → name learned from the peer's encrypted
+ * messages → server name (bots/future) → self label → `@last6` placeholder.
+ * Nicknames always win (V2-125); peer names are never sent by the server.
  *
  * @param {ReturnType<typeof normalizeMember> | null | undefined} member
- * @param {{ nickname?: string, selfId?: string | null, selfLabel?: string }} [options]
+ * @param {{ nickname?: string, peerName?: string, selfId?: string | null, selfLabel?: string }} [options]
  */
-export function displayNameFor(member, { nickname = '', selfId = null, selfLabel = 'You' } = {}) {
+export function displayNameFor(member, { nickname = '', peerName = '', selfId = null, selfLabel = 'You' } = {}) {
   if (!member) return ''
   const alias = String(nickname ?? '').trim()
   if (alias) return alias
+  const learned = String(peerName ?? '').trim()
+  if (learned) return learned
   const declared = String(member.displayName ?? '').trim()
   if (declared) return declared
   if (selfId && member.userId === selfId) return selfLabel

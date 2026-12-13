@@ -68,6 +68,18 @@ export function normalizeLinkPreview (preview) {
   }
 }
 
+/**
+ * Normalizes the sender's display name carried inside the envelope. Peer
+ * names are end-to-end encrypted by design: the server never sees them, so
+ * this is the only way a recipient can learn who sent a message.
+ *
+ * @returns {string | null}
+ */
+export function normalizeSenderName (name) {
+  const value = String(name ?? '').trim().replace(/\s+/g, ' ')
+  return value ? value.slice(0, 100) : null
+}
+
 /** Normalizes a bundled-sticker reference. */
 export function normalizeSticker (sticker) {
   const packId = String(sticker?.pack_id ?? sticker?.packId ?? '').trim()
@@ -82,7 +94,8 @@ export function normalizeSticker (sticker) {
  *
  * @param {string} text
  * @param {{ attachments?: object[], mentions?: object[], voice?: object | null,
- *   linkPreview?: object | null, expiresAt?: number | null, sticker?: object | null }} [options]
+ *   linkPreview?: object | null, expiresAt?: number | null, sticker?: object | null,
+ *   senderName?: string | null }} [options]
  */
 export function encodeMessage (text, options = {}) {
   const {
@@ -91,7 +104,8 @@ export function encodeMessage (text, options = {}) {
     voice = null,
     linkPreview = null,
     expiresAt = null,
-    sticker = null
+    sticker = null,
+    senderName = null
   } = options ?? {}
   const manifests = (attachments ?? []).map(pick).filter((manifest) => manifest.id)
   const spans = normalizeMentions(text ?? '', mentions)
@@ -99,7 +113,8 @@ export function encodeMessage (text, options = {}) {
   const preview = normalizeLinkPreview(linkPreview)
   const expiry = Number(expiresAt) > 0 ? Math.round(Number(expiresAt)) : null
   const stickerRef = normalizeSticker(sticker)
-  if (manifests.length === 0 && spans.length === 0 && !voiceMeta && !preview && !expiry && !stickerRef) return text
+  const sender = normalizeSenderName(senderName)
+  if (manifests.length === 0 && spans.length === 0 && !voiceMeta && !preview && !expiry && !stickerRef && !sender) return text
   return `${ENVELOPE_PREFIX}${JSON.stringify({
     text: text ?? '',
     attachments: manifests,
@@ -107,7 +122,8 @@ export function encodeMessage (text, options = {}) {
     ...(voiceMeta ? { voice: voiceMeta } : {}),
     ...(preview ? { link_preview: preview } : {}),
     ...(expiry ? { expires_at: expiry } : {}),
-    ...(stickerRef ? { sticker: stickerRef } : {})
+    ...(stickerRef ? { sticker: stickerRef } : {}),
+    ...(sender ? { sender_name: sender } : {})
   })}`
 }
 
@@ -116,11 +132,12 @@ export function encodeMessage (text, options = {}) {
  *
  * @param {string} plaintext
  * @returns {{ text: string, attachments: object[], mentions: object[], voice: object | null,
- *   linkPreview: object | null, expiresAt: number | null, sticker: object | null, wrapped: boolean }}
+ *   linkPreview: object | null, expiresAt: number | null, sticker: object | null,
+ *   senderName: string | null, wrapped: boolean }}
  */
 export function decodeMessage(plaintext) {
   if (typeof plaintext !== 'string' || !plaintext.startsWith(ENVELOPE_PREFIX)) {
-    return { text: plaintext ?? '', attachments: [], mentions: [], voice: null, linkPreview: null, expiresAt: null, sticker: null, wrapped: false }
+    return { text: plaintext ?? '', attachments: [], mentions: [], voice: null, linkPreview: null, expiresAt: null, sticker: null, senderName: null, wrapped: false }
   }
   try {
     const parsed = JSON.parse(plaintext.slice(ENVELOPE_PREFIX.length))
@@ -133,10 +150,11 @@ export function decodeMessage(plaintext) {
       linkPreview: normalizeLinkPreview(parsed.link_preview),
       expiresAt: Number(parsed.expires_at) > 0 ? Number(parsed.expires_at) : null,
       sticker: normalizeSticker(parsed.sticker),
+      senderName: normalizeSenderName(parsed.sender_name),
       wrapped: true
     }
   } catch {
-    return { text: plaintext, attachments: [], mentions: [], voice: null, linkPreview: null, expiresAt: null, sticker: null, wrapped: false }
+    return { text: plaintext, attachments: [], mentions: [], voice: null, linkPreview: null, expiresAt: null, sticker: null, senderName: null, wrapped: false }
   }
 }
 
