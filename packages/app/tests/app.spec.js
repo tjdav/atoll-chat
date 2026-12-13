@@ -175,6 +175,33 @@ test('core.chat supports room creation overlay, sending messages, slash palette 
   await expect(page.locator('[data-command-name="help"]')).toBeVisible()
   await expect(page.locator('[data-command-name="roll"]')).toBeVisible()
 
+  // Arrow keys move the active row (headers are skipped) and Enter inserts
+  // the command instead of sending. Escaping with `//` keeps the text.
+  const palette = page.locator('chat-composer-bar .composer-palette')
+  const activeName = () => palette.locator('[role="option"][aria-selected="true"]').getAttribute('data-command-name')
+  await expect(palette.locator('[role="option"][aria-selected="true"]')).toHaveCount(1)
+  const firstActive = await activeName()
+  await composerInput.press('ArrowDown')
+  const secondActive = await activeName()
+  expect(secondActive).not.toBe(firstActive)
+  await composerInput.press('ArrowUp')
+  await expect(palette.locator('[role="option"][aria-selected="true"]')).toHaveAttribute('data-command-name', firstActive)
+  expect(await palette.getAttribute('aria-activedescendant')).toBe(`cmd-${firstActive}`)
+
+  await composerInput.fill('/xyz')
+  await expect(palette).toContainText('No commands match.')
+
+  await composerInput.fill('//roll')
+  await expect(palette).toBeHidden()
+
+  // Prefix filtering + Enter inserts the command with a trailing space.
+  await composerInput.fill('/he')
+  await expect(palette.locator('[data-command-name="help"]')).toBeVisible()
+  await expect(palette.locator('[data-command-name="roll"]')).toHaveCount(0)
+  await expect(palette.locator('[role="option"][aria-selected="true"]')).toHaveAttribute('data-command-name', 'help')
+  await composerInput.press('Enter')
+  await expect(composerInput).toHaveValue('/help ')
+
   // 4. Execute /roll 2 and dismiss the resulting local message
   await composerInput.fill('/roll 2')
   await composerInput.press('Enter')

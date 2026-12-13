@@ -178,6 +178,7 @@ export default Object.freeze({
   'chat.clearLocal': 'Clear local',
   'chat.roomSettings': 'Room settings',
   'chat.newMessages': 'New messages',
+  'chat.noCommandMatch': 'No commands match.',
   'chat.jumpLatest': 'Jump to latest',
   'chat.jumpNew': '{count} new messages',
   'chat.loadOlder': 'Load earlier messages',

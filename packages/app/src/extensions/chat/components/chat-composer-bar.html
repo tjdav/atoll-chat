@@ -42,9 +42,11 @@
   .composer-strip__text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .composer-strip__cancel { border: 0; background: transparent; color: var(--color-text-muted); cursor: pointer; }
   .composer-palette { margin-bottom: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-float); max-height: 240px; overflow-y: auto; }
-  .composer-palette__group { padding: var(--space-1) var(--space-3); background: var(--color-surface-1); font-size: 11px; font-weight: 700; color: var(--color-text-muted); }
+  .composer-palette__group { position: sticky; top: 0; z-index: 1; padding: var(--space-1) var(--space-3); background: var(--color-surface-1); font-size: 11px; font-weight: 700; color: var(--color-text-muted); }
+  .composer-palette__empty { margin: 0; padding: var(--space-3); color: var(--color-text-muted); font-size: var(--font-size-xs); }
   .composer-palette__row { width: 100%; display: grid; grid-template-columns: 100px 1fr auto; gap: var(--space-2); align-items: center; padding: var(--space-2) var(--space-3); border: 0; background: transparent; color: var(--color-text-primary); font: inherit; font-size: 13px; text-align: start; cursor: pointer; }
-  .composer-palette__row:hover { background: var(--color-surface-1); }
+  .composer-palette__row:hover, .composer-palette__row[aria-selected="true"] { background: var(--color-surface-1); }
+  .composer-palette__row[aria-selected="true"] { outline: 2px solid var(--color-accent-500); outline-offset: -2px; }
   .composer-palette__tag { font-size: 11px; color: var(--color-accent-700); }
   .composer-mentions { margin-bottom: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-float); max-height: 200px; overflow-y: auto; }
   .composer-mentions__row { width: 100%; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 0; background: transparent; color: var(--color-text-primary); font: inherit; font-size: 13px; text-align: start; cursor: pointer; }
@@ -328,8 +330,6 @@
     }
     /** @type {Array<{ key: string, file: File, preset: string, controller: AbortController, meta: object | null, promise: Promise<object | null> | null, status: string, percent: number, detail: string }>} */
     let pendingAttachments = []
-    let paletteAbort = new AbortController()
-    signal.addEventListener('abort', () => paletteAbort.abort(), { once: true })
 
     const clearContext = () => {
       activeReply = null
@@ -382,63 +382,151 @@
       inputEl.focus()
     }, { signal })
 
-    const renderPalette = (raw) => {
-      if (!raw.startsWith('/')) {
-        state.paletteOpen = false
-        paletteEl.replaceChildren()
+    // ---- slash palette (V2-13) ----
+    // The palette is an inline listbox above the input (not a floating
+    // surface): it survives re-renders and stays inside the composer form.
+    // Rows are built from the tested slash-palette helpers; selection only
+    // lands on commands (never group headers) and wraps around the ends.
+    let paletteRows = []
+    let paletteActive = -1
+    let moveSelectionTo = () => -1
+    let paletteLib = null
+    let paletteAbort = new AbortController()
+    signal.addEventListener('abort', () => paletteAbort.abort(), { once: true })
+
+    const paletteActiveRow = () => (paletteActive >= 0 ? paletteRows[paletteActive] : null)
+
+    const paintPaletteSelection = () => {
+      const active = paletteActiveRow()
+      const activeId = active?.rowId ?? ''
+      if (activeId) paletteEl.setAttribute('aria-activedescendant', activeId)
+      else paletteEl.removeAttribute('aria-activedescendant')
+      for (const row of paletteEl.querySelectorAll('[data-command-name]')) {
+        const selected = row.id === activeId
+        row.setAttribute('aria-selected', String(selected))
+        if (selected) row.scrollIntoView({ block: 'nearest' })
+      }
+    }
+
+    const selectPaletteRow = (index = paletteActive) => {
+      const row = paletteRows[index]
+      const cmd = row?.type === 'command' ? row.command : null
+      if (!cmd) return false
+      inputEl.value = `/${cmd.name} `
+      inputEl.setSelectionRange(inputEl.value.length, inputEl.value.length)
+      inputEl.focus()
+      closePalette()
+      return true
+    }
+
+    const closePalette = () => {
+      paletteRows = []
+      paletteActive = -1
+      state.paletteOpen = false
+      paletteEl.replaceChildren()
+      paletteEl.removeAttribute('aria-activedescendant')
+    }
+
+    const renderPalette = async (raw) => {
+      // `//` is the escape: no palette, and the text stays literal.
+      if (!raw.startsWith('/') || raw.startsWith('//')) {
+        closePalette()
         return
       }
-      const prefix = raw.slice(1).split(/\s+/)[0].toLowerCase()
-      const all = command.list().filter((c) => !prefix || c.name.startsWith(prefix))
-      if (all.length === 0) {
-        state.paletteOpen = false
-        paletteEl.replaceChildren()
+      const query = raw.slice(1).split(/\s+/)[0].toLowerCase()
+      // A space ends the command token: the user is typing arguments now.
+      if (/\s/.test(raw.slice(1))) {
+        closePalette()
         return
       }
+
+      const { buildPaletteRows, firstSelectable, moveSelection } =
+        await (paletteLib ??= import('../../../lib/chat/slash-palette.js'))
+      if (signal.aborted) return
+      paletteRows = buildPaletteRows(command.list(), query)
+      paletteActive = firstSelectable(paletteRows)
+      moveSelectionTo = (delta) => moveSelection(paletteRows, paletteActive, delta)
 
       paletteAbort.abort()
       paletteAbort = new AbortController()
       paletteEl.replaceChildren()
 
-      const groups = [
-        { title: 'CORE', items: all.filter((c) => c.source === 'core') },
-        { title: "THIS ROOM'S EXTENSIONS", items: all.filter((c) => c.source !== 'core') }
-      ]
+      if (paletteRows.length === 0) {
+        const empty = document.createElement('p')
+        empty.className = 'composer-palette__empty'
+        empty.textContent = i18n.t('chat.noCommandMatch')
+        paletteEl.appendChild(empty)
+        state.paletteOpen = true
+        paintPaletteSelection()
+        return
+      }
 
-      for (const group of groups) {
-        if (group.items.length === 0) continue
-        const header = document.createElement('div')
-        header.className = 'composer-palette__group'
-        header.textContent = group.title
-        paletteEl.appendChild(header)
-
-        for (const cmd of group.items) {
-          const row = document.createElement('button')
-          row.type = 'button'
-          row.className = 'composer-palette__row'
-          row.dataset.commandName = cmd.name
-
-          const code = document.createElement('code')
-          code.textContent = `/${cmd.name}`
-
-          const desc = document.createElement('span')
-          desc.textContent = cmd.description || ''
-
-          const tag = document.createElement('span')
-          tag.className = 'composer-palette__tag'
-          tag.textContent = cmd.source || 'core'
-
-          row.append(code, desc, tag)
-          row.addEventListener('click', () => {
-            inputEl.value = `/${cmd.name} `
-            inputEl.focus()
-            state.paletteOpen = false
-          }, { signal: paletteAbort.signal })
-
-          paletteEl.appendChild(row)
+      for (const [index, item] of paletteRows.entries()) {
+        if (item.type === 'header') {
+          const header = document.createElement('div')
+          header.className = 'composer-palette__group'
+          header.setAttribute('role', 'presentation')
+          header.textContent = item.label
+          paletteEl.appendChild(header)
+          continue
         }
+        const cmd = item.command
+        const row = document.createElement('button')
+        row.type = 'button'
+        row.id = item.rowId
+        row.setAttribute('role', 'option')
+        row.setAttribute('aria-selected', 'false')
+        row.className = 'composer-palette__row'
+        row.dataset.commandName = cmd.name
+
+        const code = document.createElement('code')
+        code.textContent = `/${cmd.name}`
+
+        const desc = document.createElement('span')
+        desc.textContent = cmd.description || ''
+
+        const tag = document.createElement('span')
+        tag.className = 'composer-palette__tag'
+        tag.textContent = cmd.source || 'core'
+
+        row.append(code, desc, tag)
+        row.addEventListener('click', () => { selectPaletteRow(index) }, { signal: paletteAbort.signal })
+
+        paletteEl.appendChild(row)
       }
       state.paletteOpen = true
+      paintPaletteSelection()
+    }
+
+    // Palette keys take precedence over the mention list: while it is open,
+    // arrows move the command selection and Enter/Tab insert the command.
+    const paletteKeydown = (event) => {
+      if (!state.paletteOpen) return false
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault()
+        paletteActive = moveSelectionTo(event.key === 'ArrowDown' ? 1 : -1)
+        paintPaletteSelection()
+        return true
+      }
+      if (event.key === 'Enter' || event.key === 'Tab') {
+        if (paletteActive < 0) return false
+        const cmd = paletteActiveRow()?.command
+        // Enter on a fully typed command name runs it (the form submit does
+        // that); completing a partial name inserts it with a trailing space.
+        if (event.key === 'Enter' && cmd && inputEl.value.trim() === `/${cmd.name}`) {
+          closePalette()
+          return false
+        }
+        event.preventDefault()
+        selectPaletteRow()
+        return true
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        closePalette()
+        return true
+      }
+      return false
     }
 
     // ---- @mentions (V2-115) ----
@@ -560,6 +648,7 @@
     }
 
     inputEl.addEventListener('keydown', (event) => {
+      if (paletteKeydown(event)) return
       if (!state.mentionOpen) return
       if (mentionRows.length === 0 && (event.key === 'Enter' || event.key === 'Tab')) return
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -581,7 +670,7 @@
     }, { signal })
 
     inputEl.addEventListener('input', () => {
-      renderPalette(inputEl.value)
+      void renderPalette(inputEl.value)
       setTyping(inputEl.value.trim().length > 0)
       updateSendState()
       scheduleDraftSave()
