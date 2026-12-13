@@ -48,7 +48,7 @@ test('core.chat creates a room, persists a message to SQLite, and indexes shared
   // Create room via UI
   await page.locator('[data-action="create-room"]').click()
   await expect(page.locator('chat-room-create')).toBeVisible()
-  await page.locator('chat-room-create input').fill('E2E Live Room')
+  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('E2E Live Room')
   await page.locator('chat-room-create button[type="submit"]').click()
 
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
@@ -115,7 +115,7 @@ test('core.hangouts and core.calls operate live against SQLite sessions and TURN
 
   // Create a room first so roomId is a real SQLite room
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input').fill('Voice Lounge')
+  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Voice Lounge')
   await page.locator('chat-room-create button[type="submit"]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page).toHaveURL(/id=/)
@@ -322,7 +322,7 @@ test('member verification opens the safety number modal', async ({ page }) => {
   await ensureOwnerSession(page)
 
   await page.locator('[data-action="create-room"]').first().click()
-  await page.locator('chat-room-create input[type="text"]').fill('Verify Room')
+  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Verify Room')
   await page.locator('chat-room-create button[type="submit"]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-thread-view h2')).toHaveText('Verify Room')
@@ -352,7 +352,7 @@ test('a member added by username joins the MLS group and exchanges messages', as
 
   // Alice creates a room (MLS group + RMK).
   await page.locator('[data-action="create-room"]').first().click()
-  await page.locator('chat-room-create input[type="text"]').fill('Two User Room')
+  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Two User Room')
   await page.locator('chat-room-create button[type="submit"]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-thread-view h2')).toHaveText('Two User Room')
