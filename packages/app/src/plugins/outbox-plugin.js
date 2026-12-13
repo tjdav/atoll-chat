@@ -9,7 +9,13 @@ export default definePlugin({
   client: {
     context: async (_pluginContext) => {
       const MAX_ATTEMPTS = 5
+      const BASE_BACKOFF_MS = 2_000
+      const MAX_BACKOFF_MS = 30_000
       const sessions = new Map()
+
+      /** Exponential backoff between attempts: 2s, 4s, 8s … capped at 30s. */
+      const backoffFor = (retryCount = 0, { baseMs = BASE_BACKOFF_MS, maxMs = MAX_BACKOFF_MS } = {}) =>
+        Math.min(maxMs, baseMs * 2 ** Math.max(0, Number(retryCount) || 0))
 
       const session = (instanceContext) => {
         const userId = instanceContext?.auth?.session?.()?.user_id ?? '__anon__'
@@ -78,6 +84,9 @@ export default definePlugin({
             const repo = await hydrate(instanceContext)
             if (state.queue.includes(entry)) await repo.upsert(toRow(entry))
           })
+          // With the background runner active, a new message is sent at once
+          // (the backoff of earlier attempts still applies).
+          state.autoFlush?.kick?.()
           return state.queue.length
         },
 
@@ -99,10 +108,12 @@ export default definePlugin({
          * Attempts every eligible queued entry in FIFO order.
          *
          * Entries stop after MAX_ATTEMPTS failures and stay queued for
-         * retry()/discard(). After one entry of a room fails, later entries of
-         * the same room are skipped this pass to preserve per-room order.
+         * retry()/discard(). A failed entry waits out its exponential backoff
+         * (2s, 4s, … 30s) before the next attempt unless `force` is set. After
+         * one entry of a room fails, later entries of the same room are
+         * skipped this pass to preserve per-room order.
          */
-        async flush(senderFn) {
+        async flush(senderFn, { now = Date.now(), force = false } = {}) {
           if (typeof senderFn !== 'function') return { sent: 0, failed: 0, skipped: 0 }
           const state = session(instanceContext)
           const repo = await hydrate(instanceContext).catch(() => null)
@@ -113,7 +124,10 @@ export default definePlugin({
           const blockedRooms = new Set()
 
           for (const entry of state.queue.splice(0, state.queue.length)) {
-            if ((entry.retryCount ?? 0) >= MAX_ATTEMPTS || blockedRooms.has(entry.roomId)) {
+            const waiting = !force &&
+              entry.lastAttemptAt != null &&
+              now - entry.lastAttemptAt < backoffFor(entry.retryCount)
+            if ((entry.retryCount ?? 0) >= MAX_ATTEMPTS || blockedRooms.has(entry.roomId) || waiting) {
               remaining.push(entry)
               skipped += 1
               continue
@@ -129,7 +143,7 @@ export default definePlugin({
                 ...entry,
                 sendState: 'failed',
                 retryCount: (entry.retryCount ?? 0) + 1,
-                lastAttemptAt: Date.now()
+                lastAttemptAt: now
               }
               remaining.push(updated)
               await repo?.upsert(toRow(updated))
@@ -140,12 +154,15 @@ export default definePlugin({
           return { sent, failed, skipped }
         },
 
+        backoffFor,
+
         retry: (id) => {
           const state = session(instanceContext)
           const entry = state.queue.find((item) => item.id === id)
           if (!entry) return false
           entry.retryCount = 0
           entry.sendState = 'queued'
+          entry.lastAttemptAt = null
           track(state, async () => {
             const repo = await hydrate(instanceContext)
             await repo.upsert(toRow(entry))
@@ -163,6 +180,61 @@ export default definePlugin({
             await repo.remove(id)
           })
           return true
+        },
+
+        /**
+         * Runs the queue in the background: on start, after every enqueue, on
+         * socket reconnect, when the browser comes back online and every
+         * `intervalMs` while something is pending. Overlapping triggers share
+         * one in-flight flush.
+         *
+         * @param {{ send: (entry: object) => Promise<unknown>, signal?: AbortSignal,
+         *   intervalMs?: number, now?: () => number, timers?: { setInterval: Function, clearInterval: Function } }} options
+         */
+        startAutoFlush({
+          send,
+          signal,
+          intervalMs = 30_000,
+          now = () => Date.now(),
+          // Wrapped so the browser's window methods keep their receiver
+          // (`timers.setInterval` would otherwise be an illegal invocation).
+          timers = {
+            setInterval: (fn, ms) => globalThis.setInterval(fn, ms),
+            clearInterval: (id) => globalThis.clearInterval(id)
+          }
+        } = {}) {
+          const state = session(instanceContext)
+          if (typeof send !== 'function' || state.autoFlush) return state.autoFlush ?? null
+
+          let running = null
+          const kick = (options = {}) => {
+            if (running) return running
+            if (state.queue.length === 0) return null
+            running = this.flush(send, { now: now(), ...options })
+              .catch(() => ({ sent: 0, failed: 0, skipped: 0 }))
+              .finally(() => { running = null })
+            return running
+          }
+
+          const timer = timers.setInterval(() => { kick() }, intervalMs)
+          timer?.unref?.()
+
+          const unsubReconnect = instanceContext?.socket?.onReconnect?.(() => { kick() })
+          const onOnline = () => { kick() }
+          globalThis.addEventListener?.('online', onOnline)
+
+          const stop = () => {
+            timers.clearInterval(timer)
+            if (typeof unsubReconnect === 'function') unsubReconnect()
+            globalThis.removeEventListener?.('online', onOnline)
+            state.autoFlush = null
+          }
+          signal?.addEventListener?.('abort', stop, { once: true })
+
+          state.autoFlush = { kick, stop }
+          // Boot: deliver whatever survived the last session right away.
+          void kick()
+          return state.autoFlush
         }
       })
     }

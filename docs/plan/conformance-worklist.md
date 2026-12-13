@@ -44,6 +44,7 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 | 2026-12-13 | V2-200/V2-44 room mute: per-room mute in room settings, a mute indicator in the conversation list, muted rooms fed into the notification router (mentions override), and a preferences fix so component mounts without a session stop wiping the in-memory cache. |
 | 2026-12-13 | V2-47c invite links: per-invite QR code (on-demand QR library), share with clipboard fallback, copy feedback, and uses/expiry metadata; the invite row is fully i18n'd. |
 | 2026-12-13 | V2-47b member management: a tested `canDo` role matrix (owner/moderator/member, Discord vs Messenger), paginated role-grouped member list with chips and inline kick/promote/demote, owner/moderator UI gating (settings, delete, message menu), self-removal banners and left-room reconciliation via a `server_room` flag (migration 0018), and `/capabilities.moderation_mode` now reads the admin-editable config. |
+| 2026-12-13 | V2-103 outbox processor: exponential backoff between attempts (capped at 30s), background auto-flush on boot, enqueue, socket reconnect, browser online and a 30s interval, one shared in-flight flush, and `fromOutbox` sends that no longer reset their own retry bookkeeping. Fixes a browser-only illegal-invocation crash from unbound timer methods. |
 | 2026-12-13 | V2-89 KeyPackage lifecycle: target 20 with a low-water mark of 5, 30-day rotation (upload replacements, then delete the old set), three upload attempts, and boot/foreground/5-minute scheduling. Adds `DELETE /api/v1/keypackages` (client-id ownership, optional cutoff) with server tests, and a tested `ensureKeyPackages` covering top-up, rotation, quota ordering and failures. |
 | 2026-12-13 | V2-47c invite management: a tested `invites` helper (link, normalization, merge, list/create/revoke/regenerate transport) backs per-invite regenerate and revoke with inline confirmation, honest offline errors instead of a fabricated code, and hidden copy/share/QR for invites whose code the server no longer returns. |
 | 2026-12-13 | V2-47a room creation: member lookup (OPRF + `/users/lookup`) with removable chips, a default name derived from the other members (1:1 peer name, `A + B`, then `A + B + N` counting self), the name field hidden for 1:1 rooms, auto-focus at five participants, and a tested `room-create` helper. Failed invites no longer lose the created room: they are reported and retried from settings. |
@@ -85,7 +86,7 @@ still missing). Every other audited P1/P2 ID is P, S or M.
 |---|---|---|---|---|---|
 | P1-1 Messaging features | 0 | 17 | 1 | 0 | Every messaging feature is at least partial; only STT is still a scaffold |
 | P1-2 Media and P2P | 0 | 5 | 0 | 0 | Real image pipeline and P2P primitives; video/audio transcode, resume, presence and full E2E remain |
-| P1-3 Outbox and key packages | 0 | 3 | 0 | 0 | Persistent outbox and optimistic sends; no backoff/triggers/UI, key packages now target 20 with rotation |
+| P1-3 Outbox and key packages | 0 | 3 | 0 | 0 | Persistent outbox with backoff and auto-triggers, key packages at 20 with rotation |
 | P1-4 RMK and metadata | 0 | 2 | 0 | 0 | RMK and local metadata encryption; no server write/sync/versioning/joiner decrypt |
 | P1-5 Notifications | 0 | 3 | 3 | 1 | Web Push, banner and routing logic; native APNs/FCM/Tauri and actions incomplete |
 | P1-6 Settings | 0 | 4 | 1 | 0 | Encrypted persistence and most sections; Transcription absent, `setting-field` unused |
@@ -203,8 +204,9 @@ allows). The C–D row above reflects that.
 ### P1-3. Outbox and key packages
 - **IDs:** V2-89, V2-103, V2-104
 - **Audit (2026-12-12): all three partial (P).** The outbox is a persistent SQLite FIFO with
-  per-room ordering, a 5-attempt cap, retry/discard APIs and unit tests. It still lacks
-  exponential backoff, flush on enqueue/reconnect/timer, online handling and failed-item UI.
+  per-room ordering, a 5-attempt cap, retry/discard APIs and unit tests. It now backs off
+  exponentially (2s → 30s cap), flushes on boot, enqueue, reconnect, online and a 30s interval,
+  and shares one in-flight flush; the thread already shows failed sends with retry/discard.
   Key packages now keep 20 per device (low water 5), rotate after 30 days by uploading
   replacements before deleting the old ones through a new `DELETE /keypackages` endpoint, retry
   uploads three times, and run on boot, foreground and every five minutes; rotation metadata is
