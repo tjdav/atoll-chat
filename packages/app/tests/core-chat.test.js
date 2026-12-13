@@ -119,7 +119,7 @@ test('chat plugin persists rooms, messages, and local message dismiss / bulk cle
   stopRealtime()
 })
 
-const createHarness = async ({ notifications = [], i18n = null } = {}) => {
+const createHarness = async ({ notifications = [], i18n = null, settings = {} } = {}) => {
   const storage = (await storagePlugin.client.context({}))({})
   const db = await storage.openSqlite('u-chat', { driver: createNodeDriver() })
   const cryptoApi = (await cryptoPlugin.client.context({}))({})
@@ -128,14 +128,22 @@ const createHarness = async ({ notifications = [], i18n = null } = {}) => {
     storage
   })
   const socketHandlers = new Map()
+  const triggered = []
   const socket = {
     on: (event, callback) => {
       socketHandlers.set(event, callback)
       return () => socketHandlers.delete(event)
     },
-    trigger: () => {},
+    trigger: (...args) => triggered.push(args),
     subscribeUser: () => {},
     connect: () => {}
+  }
+  const preferenceValues = new Map()
+  const preferences = {
+    get: (key) => preferenceValues.get(key),
+    set: (key, value) => preferenceValues.set(key, value),
+    delete: (key) => preferenceValues.delete(key),
+    keys: () => [...preferenceValues.keys()]
   }
   const chat = (await chatPlugin.client.context({}))({
     auth: { session: () => ({ user_id: 'u-chat' }) },
@@ -143,11 +151,12 @@ const createHarness = async ({ notifications = [], i18n = null } = {}) => {
     crypto: cryptoApi,
     outbox,
     socket,
-    settings: { get: () => undefined },
+    settings: { get: (key) => settings[key] },
+    preferences,
     notificationRouter: { show: (notification) => notifications.push(notification) },
     i18n: i18n ?? { t: (key) => key }
   })
-  return { chat, db, socketHandlers, close: () => storage.close('u-chat') }
+  return { chat, db, socketHandlers, triggered, preferenceValues, close: () => storage.close('u-chat') }
 }
 
 test('room roles come from /rooms and locally created rooms are owner-owned', async () => {
@@ -243,6 +252,161 @@ test('a self removal marks the room left, banners and notifies membership listen
     assert.deepEqual((await harness.chat.listRooms()).map((item) => item.id), [])
     stop()
   } finally {
+    await harness.close()
+  }
+})
+
+test('per-room privacy overrides gate typing indicators and read receipts', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const settings = { typingIndicators: false, readReceipts: true }
+  const harness = await createHarness({ settings })
+  const originalFetch = globalThis.fetch
+  setSessionToken('token')
+  const calls = []
+  globalThis.fetch = async (url) => {
+    calls.push(String(url))
+    return { ok: true, status: 200, json: async () => ({}) }
+  }
+  try {
+    const room = await harness.chat.createRoom('Privacy Room')
+    harness.chat.startRealtime(new AbortController().signal)
+
+    // Global switching: typing indicators off, read receipts on.
+    assert.equal(harness.chat.typingIndicators(room.id), false)
+    assert.equal(harness.chat.sendTyping(room.id, true), false)
+    assert.equal(harness.chat.readReceipts(room.id), true)
+
+    // A room override can turn typing back on despite the global setting.
+    harness.chat.setRoomTypingIndicators(room.id, true)
+    assert.equal(harness.chat.typingIndicators(room.id), true)
+    assert.equal(harness.chat.sendTyping(room.id, true), true)
+    assert.deepEqual(harness.triggered.at(-1), [
+      'client-typing.start',
+      { user_id: 'u-chat' },
+      `private-room-${room.id}`
+    ])
+
+    // Read receipts: the server hears about reads only when enabled.
+    globalThis.fetch = originalFetch
+    const posts = []
+    globalThis.fetch = async (url, options = {}) => {
+      posts.push({ url: String(url), options })
+      return { ok: true, status: 200, json: async () => ({}) }
+    }
+    await harness.chat.readState(room.id, 'm1')
+    t.mock.timers.tick(30_000)
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(posts.filter((call) => call.url.includes('/users/me/read-state')).length, 1)
+
+    harness.chat.setRoomReadReceipts(room.id, false)
+    assert.equal(harness.chat.readReceipts(room.id), false)
+    await harness.chat.readState(room.id, 'm2')
+    t.mock.timers.tick(30_000)
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(posts.filter((call) => call.url.includes('/users/me/read-state')).length, 1)
+
+    // Local read state still advanced for the divider/badges.
+    assert.equal(await harness.chat.lastReadMessageId(room.id), 'm2')
+  } finally {
+    globalThis.fetch = originalFetch
+    setSessionToken(null)
+    await harness.close()
+  }
+})
+
+test('room limits are cached from /rooms and retention updates PATCH the room', async () => {
+  const harness = await createHarness()
+  const originalFetch = globalThis.fetch
+  setSessionToken('token')
+  const calls = []
+  const roomId = 'abcdefghijklmnopqrstuv'
+  try {
+    globalThis.fetch = async (url, options = {}) => {
+      calls.push({ url: String(url), options })
+      if (options.method === 'PATCH') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            room_id: roomId,
+            metadata_version: 1,
+            retention_days: 30,
+            effective_message_retention_days: 30
+          })
+        }
+      }
+      if (String(url).includes('/retention/preview')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ messages_affected: 4, attachments_affected: 2 })
+        }
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          rooms: [{
+            id: roomId,
+            current_user_role: 'owner',
+            retention_days: 0,
+            effective_message_retention_days: 0,
+            max_file_size_bytes: 1048576,
+            effective_max_file_size_bytes: 1048576
+          }]
+        })
+      }
+    }
+
+    await harness.chat.listRooms()
+    assert.deepEqual(harness.chat.roomLimits(roomId), {
+      retentionDays: 0,
+      effectiveRetentionDays: 0,
+      maxFileSizeBytes: 1048576,
+      effectiveMaxFileSizeBytes: 1048576
+    })
+
+    const preview = await harness.chat.roomRetentionPreview(roomId, 30)
+    assert.equal(preview.messages_affected, 4)
+    const previewCall = calls.find((call) => call.url.includes('/retention/preview'))
+    assert.equal(previewCall.options.method, 'POST')
+    assert.equal(JSON.parse(previewCall.options.body).retention_days, 30)
+
+    const result = await harness.chat.updateRoomRetention(roomId, 30)
+    assert.deepEqual(result, { retentionDays: 30, effectiveRetentionDays: 30 })
+    const patch = calls.find((call) => call.options.method === 'PATCH')
+    assert.equal(patch.url, `/api/v1/rooms/${roomId}`)
+    assert.deepEqual(JSON.parse(patch.options.body), { retention_days: 30 })
+    assert.equal(harness.chat.roomLimits(roomId).retentionDays, 30)
+
+    // null resets to the server default.
+    globalThis.fetch = async (url, options = {}) => {
+      calls.push({ url: String(url), options })
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ retention_days: null, effective_message_retention_days: 90 })
+      }
+    }
+    const reset = await harness.chat.updateRoomRetention(roomId, null)
+    assert.deepEqual(reset, { retentionDays: null, effectiveRetentionDays: 90 })
+    const resetPatch = calls.at(-1)
+    assert.deepEqual(JSON.parse(resetPatch.options.body), { retention_days: null })
+
+    // A forbidden response surfaces its status and error code.
+    globalThis.fetch = async () => ({
+      ok: false,
+      status: 403,
+      json: async () => ({ error: 'forbidden' })
+    })
+    await assert.rejects(harness.chat.updateRoomRetention(roomId, 30), (error) => {
+      assert.equal(error.status, 403)
+      assert.equal(error.code, 'forbidden')
+      return true
+    })
+  } finally {
+    globalThis.fetch = originalFetch
+    setSessionToken(null)
     await harness.close()
   }
 })

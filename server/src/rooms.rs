@@ -252,6 +252,8 @@ pub enum RoomMetadataError {
     NotAMember,
     #[error("insufficient privileges")]
     Forbidden,
+    #[error("invalid retention value")]
+    InvalidRetention,
 }
 
 /// Validates that the metadata blob is a well-formed base64url string
@@ -276,6 +278,16 @@ pub struct RoomMetadataResult {
     pub room_id: String,
     pub metadata: Option<String>,
     pub metadata_version: i64,
+    pub retention_days: Option<i64>,
+    pub effective_message_retention_days: i64,
+}
+
+/// A PATCH /rooms/:id body. `Some(None)` clears a nullable field, `None`
+/// leaves it untouched.
+#[derive(Debug, Default)]
+pub struct RoomUpdate {
+    pub metadata: Option<Option<String>>,
+    pub retention_days: Option<Option<i64>>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -389,78 +401,125 @@ pub async fn update_room_metadata(
     publisher: &Publisher,
     room_id: &str,
     requester_id: &str,
-    metadata: Option<&str>,
+    update: RoomUpdate,
     max_metadata_bytes: usize,
     instance_moderation_mode: &str,
+    limits: &InstanceLimits,
+    server_max: &ServerHardMax,
 ) -> Result<RoomMetadataResult, RoomMetadataError> {
     let mut tx = pool.begin().await?;
 
-    // 1. Verify requester membership and fetch current metadata & moderation_override
-    let member_row: Option<(String, Option<String>, i64, Option<String>)> = sqlx::query_as(
-        r#"
-        SELECT rm.role, r.metadata, r.metadata_version, r.moderation_override
-        FROM room_members rm
-        JOIN rooms r ON r.id = rm.room_id
-        WHERE rm.room_id = ? AND rm.user_id = ?
-        "#,
-    )
-    .bind(room_id)
-    .bind(requester_id)
-    .fetch_optional(&mut *tx)
-    .await?;
+    // 1. Verify requester membership and fetch current values.
+    let member_row: Option<(String, Option<String>, i64, Option<String>, Option<i64>)> =
+        sqlx::query_as(
+            r#"
+            SELECT rm.role, r.metadata, r.metadata_version, r.moderation_override, r.retention_days
+            FROM room_members rm
+            JOIN rooms r ON r.id = rm.room_id
+            WHERE rm.room_id = ? AND rm.user_id = ?
+            "#,
+        )
+        .bind(room_id)
+        .bind(requester_id)
+        .fetch_optional(&mut *tx)
+        .await?;
 
-    let (role, current_metadata, current_version, moderation_override) = match member_row {
-        Some(row) => row,
-        None => return Err(RoomMetadataError::RoomNotFound),
-    };
+    let (role, current_metadata, current_version, moderation_override, current_retention) =
+        match member_row {
+            Some(row) => row,
+            None => return Err(RoomMetadataError::RoomNotFound),
+        };
 
     // Effective moderation mode resolves per-room override, falling back to instance setting.
     let effective_moderation_mode = moderation_override
         .as_deref()
         .unwrap_or(instance_moderation_mode);
 
-    // 2. Authorization check per §3.2 (owner, or moderator in Discord mode)
-    let is_authorized =
+    // 2. Authorization per §3.2: metadata is owner or Discord moderator;
+    //    retention is owner-only.
+    let metadata_changing = update.metadata.is_some();
+    let retention_changing = update.retention_days.is_some();
+    let can_edit_metadata =
         role == "owner" || (role == "moderator" && effective_moderation_mode == "discord");
-    if !is_authorized {
+    if metadata_changing && !can_edit_metadata {
+        return Err(RoomMetadataError::Forbidden);
+    }
+    if retention_changing && role != "owner" {
         return Err(RoomMetadataError::Forbidden);
     }
 
-    // 3. Validate metadata blob if present
-    let clean_metadata = if let Some(m) = metadata {
-        validate_metadata_blob(m, max_metadata_bytes)?;
-        use base64::engine::general_purpose::{URL_SAFE, URL_SAFE_NO_PAD};
-        let decoded = URL_SAFE_NO_PAD
-            .decode(m)
-            .or_else(|_| URL_SAFE.decode(m))
-            .map_err(|_| RoomMetadataError::InvalidEncoding)?;
-        Some(URL_SAFE_NO_PAD.encode(decoded))
-    } else {
-        None
+    // 3. Validate the metadata blob when the field is present.
+    let clean_metadata = match &update.metadata {
+        Some(Some(m)) => {
+            validate_metadata_blob(m, max_metadata_bytes)?;
+            use base64::engine::general_purpose::{URL_SAFE, URL_SAFE_NO_PAD};
+            let decoded = URL_SAFE_NO_PAD
+                .decode(m)
+                .or_else(|_| URL_SAFE.decode(m))
+                .map_err(|_| RoomMetadataError::InvalidEncoding)?;
+            Some(URL_SAFE_NO_PAD.encode(decoded))
+        }
+        Some(None) => None,
+        None => current_metadata.clone(),
     };
 
-    // 4. No-Op check: if metadata is unchanged, do not bump version or publish event
-    if clean_metadata == current_metadata {
+    // 4. Validate and clamp retention (0 = forever, the least restrictive).
+    let next_retention = match update.retention_days {
+        Some(Some(retention)) => {
+            if !(0..=365).contains(&retention) {
+                return Err(RoomMetadataError::InvalidRetention);
+            }
+            let mut clamped = retention;
+            if limits.attachment_retention_days > 0 {
+                clamped = clamped.min(limits.attachment_retention_days);
+            }
+            if server_max.attachment_retention_days > 0 {
+                clamped = clamped.min(server_max.attachment_retention_days);
+            }
+            Some(clamped)
+        }
+        Some(None) => None,
+        None => current_retention,
+    };
+
+    let metadata_changed = metadata_changing && clean_metadata != current_metadata;
+    let retention_changed = retention_changing && next_retention != current_retention;
+    let effective_message_retention_days = effective_message_retention_days(
+        next_retention,
+        limits.attachment_retention_days,
+        server_max.attachment_retention_days,
+    );
+
+    // 5. No-Op: nothing actually changed; keep the version and skip the event.
+    if !metadata_changed && !retention_changed {
         tx.commit().await?;
         return Ok(RoomMetadataResult {
             room_id: room_id.to_string(),
-            metadata: current_metadata,
+            metadata: clean_metadata,
             metadata_version: current_version,
+            retention_days: next_retention,
+            effective_message_retention_days,
         });
     }
 
-    // 5. Update row and increment version
-    let new_version = current_version + 1;
+    // 6. Update row; the metadata version only moves for metadata changes.
+    let new_version = if metadata_changed {
+        current_version + 1
+    } else {
+        current_version
+    };
     sqlx::query(
         r#"
         UPDATE rooms
         SET metadata = ?,
-            metadata_version = ?
+            metadata_version = ?,
+            retention_days = ?
         WHERE id = ?
         "#,
     )
     .bind(&clean_metadata)
     .bind(new_version)
+    .bind(next_retention)
     .bind(room_id)
     .execute(&mut *tx)
     .await?;
@@ -471,15 +530,29 @@ pub async fn update_room_metadata(
         room_id: room_id.to_string(),
         metadata: clean_metadata,
         metadata_version: new_version,
+        retention_days: next_retention,
+        effective_message_retention_days,
     };
 
-    // 6. Post-commit: publish room.updated on private-room-{room_id} per §8.9
-    let payload = serde_json::json!({
-        "room_id": result.room_id,
-        "metadata": result.metadata,
-    });
+    // 7. Post-commit: publish room.updated on private-room-{room_id} per §8.9.
+    //    Only changed fields travel, so a retention change cannot clear an
+    //    unrelated encrypted metadata blob on receivers.
+    let mut payload = serde_json::Map::new();
+    payload.insert("room_id".to_string(), serde_json::json!(result.room_id));
+    if metadata_changed {
+        payload.insert("metadata".to_string(), serde_json::json!(result.metadata));
+    }
+    if retention_changed {
+        payload.insert(
+            "retention_days".to_string(),
+            serde_json::json!(result.retention_days),
+        );
+    }
     let channel = format!("private-room-{}", room_id);
-    if let Err(e) = publisher.publish(&channel, "room.updated", payload).await {
+    if let Err(e) = publisher
+        .publish(&channel, "room.updated", serde_json::Value::Object(payload))
+        .await
+    {
         tracing::warn!(error = %e, room_id = %room_id, "room.updated publish failed");
     }
 

@@ -35,6 +35,8 @@ export default definePlugin({
       const membershipListeners = new Set()
       // Last known role for the current user, per room (from /rooms payloads).
       const roomRoles = new Map()
+      // Effective limits per room, from `/rooms` and single-room GETs.
+      const roomLimits = new Map()
       // Room disappearing timers for this page session; preferences persist them.
       const retentionTimers = new Map()
       const typingListeners = new Set()
@@ -66,6 +68,16 @@ export default definePlugin({
           last_read_message_id: messageId
         })
       })
+
+      /**
+       * Per-room privacy flags: an explicit room override wins over the global
+       * setting; absent means follow the global setting.
+       */
+      const roomFlag = (ctx, roomId, key, globalSetting) => {
+        const override = ctx?.preferences?.get?.(`room:${key}:${roomId}`)
+        if (override != null) return Boolean(override)
+        return ctx?.settings?.get?.(globalSetting) !== false
+      }
 
       /**
        * SQLite-backed storage when the platform driver is available, else null
@@ -105,6 +117,17 @@ export default definePlugin({
         createdAt: row.created_at,
         updatedAt: row.updated_at
       })
+
+      /** Caches the limits and effective values from a `RoomWithRole` payload. */
+      const rememberRoomLimits = (room) => {
+        if (!room?.id) return
+        roomLimits.set(room.id, {
+          retentionDays: room.retention_days ?? null,
+          effectiveRetentionDays: Number(room.effective_message_retention_days ?? 0),
+          maxFileSizeBytes: room.max_file_size_bytes ?? null,
+          effectiveMaxFileSizeBytes: Number(room.effective_max_file_size_bytes ?? 0)
+        })
+      }
 
       const decodeBase64Url = (value) => {
         let b64 = String(value).replace(/-/g, '+').replace(/_/g, '/')
@@ -567,6 +590,9 @@ export default definePlugin({
         })
         instanceContext?.lifecycle?.onBackground?.(() => { readStateFlusher.flushAll() })
 
+        const readReceiptsFor = (roomId) => roomFlag(instanceContext, roomId, 'readReceipts', 'readReceipts')
+        const typingIndicatorsFor = (roomId) => roomFlag(instanceContext, roomId, 'typingIndicators', 'typingIndicators')
+
         /** Encrypts and uploads one blob; returns the server id (null when offline). */
         const uploadBlob = async (roomId, bytes, { name, type }, signal) => {
           const encrypted = await encryptAttachment(bytes, { roomId })
@@ -631,6 +657,7 @@ export default definePlugin({
                   if (!r?.id) continue
                   remoteIds.add(r.id)
                   if (r.current_user_role) roomRoles.set(r.id, String(r.current_user_role))
+                  rememberRoomLimits(r)
                   if (sqlite) {
                     // Atomic merge: a concurrent writer must not have its name
                     // cleared by a stale read of the remote room.
@@ -836,6 +863,7 @@ export default definePlugin({
             const body = await res.json().catch(() => ({}))
             const room = body.room ?? body
             if (room?.current_user_role) roomRoles.set(roomId, String(room.current_user_role))
+            if (room) rememberRoomLimits({ ...room, id: room.id ?? roomId })
             const metadata = room?.metadata
             if (metadata == null || metadata === '') return null
             const version = Number(room?.metadata_version ?? 0)
@@ -857,6 +885,25 @@ export default definePlugin({
 
         /** Muted rooms suppress banners/push (mentions still get through). */
         isRoomMuted: (roomId) => Boolean(instanceContext?.preferences?.get?.(`room:muted:${roomId}`)),
+
+        /**
+         * Per-room read receipts. An explicit room override wins over the
+         * global privacy setting; absent means follow the global setting.
+         */
+        readReceipts: (roomId) => readReceiptsFor(roomId),
+
+        setRoomReadReceipts(roomId, enabled) {
+          instanceContext?.preferences?.set?.(`room:readReceipts:${roomId}`, Boolean(enabled))
+          return Boolean(enabled)
+        },
+
+        /** Per-room typing indicators, with the same override semantics. */
+        typingIndicators: (roomId) => typingIndicatorsFor(roomId),
+
+        setRoomTypingIndicators(roomId, enabled) {
+          instanceContext?.preferences?.set?.(`room:typingIndicators:${roomId}`, Boolean(enabled))
+          return Boolean(enabled)
+        },
 
         mutedRooms: () => (instanceContext?.preferences?.keys?.() ?? [])
           .filter((key) => key.startsWith('room:muted:') && instanceContext?.preferences?.get?.(key))
@@ -914,6 +961,47 @@ export default definePlugin({
           const id = String(roomId ?? '')
           if (id === 'default' || id.startsWith('room-')) return 'owner'
           return null
+        },
+
+        /** Last known retention/limits for a room, or null before a fetch. */
+        roomLimits: (roomId) => roomLimits.get(roomId) ?? null,
+
+        /** Owner-only: preview how many messages/attachments a retention change prunes. */
+        roomRetentionPreview: (roomId, retentionDays) =>
+          post(`/api/v1/rooms/${encodeURIComponent(roomId)}/retention/preview`, {
+            retention_days: Number(retentionDays)
+          }),
+
+        /**
+         * Owner-only: applies a retention change (null resets to the instance
+         * default, 0 means forever). Returns the effective value.
+         */
+        async updateRoomRetention(roomId, retentionDays) {
+          const token = getToken()
+          if (!token || typeof globalThis.fetch !== 'function') {
+            throw new Error('not_authenticated')
+          }
+          const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}`, {
+            method: 'PATCH',
+            headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+            body: JSON.stringify({ retention_days: retentionDays == null ? null : Number(retentionDays) })
+          })
+          if (!res.ok) {
+            const body = await res.json().catch(() => ({}))
+            const error = new Error(body?.error ?? `retention_update_failed_${res.status}`)
+            error.status = res.status
+            error.code = body?.error ?? ''
+            throw error
+          }
+          const body = await res.json().catch(() => ({}))
+          const effectiveRetentionDays = Number(body?.effective_message_retention_days ?? 0)
+          roomLimits.set(roomId, {
+            ...(roomLimits.get(roomId) ?? {}),
+            retentionDays: body?.retention_days ?? null,
+            effectiveRetentionDays
+          })
+          notifyRooms()
+          return { retentionDays: body?.retention_days ?? null, effectiveRetentionDays }
         },
 
         /** Fires for member additions/removals; `type` is added/removed/self-removed. */
@@ -1282,7 +1370,7 @@ export default definePlugin({
         },
 
         typingUsers(roomId) {
-          if (instanceContext?.settings?.get?.('typingIndicators') === false) return []
+          if (!typingIndicatorsFor(roomId)) return []
           return typingTracker.list(roomId)
         },
 
@@ -1291,7 +1379,7 @@ export default definePlugin({
           const sock = instanceContext?.socket
           const userId = instanceContext?.auth?.session?.()?.user_id
           if (!sock || !userId || !roomId) return false
-          if (instanceContext?.settings?.get?.('typingIndicators') === false) return false
+          if (!typingIndicatorsFor(roomId)) return false
           sock.trigger(
             `client-typing.${active ? 'start' : 'stop'}`,
             { user_id: userId },
@@ -1463,16 +1551,28 @@ export default definePlugin({
 
           unsubs.push(sock.on('room.updated', async (payload) => {
             const roomId = payload?.room_id
-            const metadata = payload?.metadata
-            if (!roomId || metadata == null) return
+            const hasMetadata = payload?.metadata !== undefined && payload.metadata !== null
+            const hasRetention = payload?.retention_days !== undefined
+            if (!roomId || (!hasMetadata && !hasRetention)) return
             const sqlite = await getSqlite(instanceContext)
             if (!sqlite) return
-            const now = await ensureRoomRow(sqlite, roomId)
-            await sqlite.driver.run(
-              'UPDATE rooms SET metadata_blob = ?, metadata_version = metadata_version + 1, updated_at = ? WHERE room_id = ?',
-              [metadataFromWire(metadata), now, roomId]
-            )
-            await refreshRoomMetadata(instanceContext, sqlite, roomId)
+
+            if (hasMetadata) {
+              const now = await ensureRoomRow(sqlite, roomId)
+              await sqlite.driver.run(
+                'UPDATE rooms SET metadata_blob = ?, metadata_version = metadata_version + 1, updated_at = ? WHERE room_id = ?',
+                [metadataFromWire(payload.metadata), now, roomId]
+              )
+              await refreshRoomMetadata(instanceContext, sqlite, roomId)
+            }
+            if (hasRetention) {
+              // The event carries the raw override; refetch for effective limits.
+              roomLimits.set(roomId, {
+                ...(roomLimits.get(roomId) ?? {}),
+                retentionDays: payload.retention_days ?? null
+              })
+              await instanceContext?.chat?.refreshRoomMetadata?.(roomId).catch?.(() => null)
+            }
             notifyRooms()
           }, signal))
 
@@ -1761,7 +1861,9 @@ export default definePlugin({
               updated_at: Date.now()
             })
           } catch {}
-          readStateFlusher.push(roomId, lastReadMessageId)
+          // Read receipts are optional per room; local unread state still
+          // advances so the divider and badges behave.
+          if (readReceiptsFor(roomId)) readStateFlusher.push(roomId, lastReadMessageId)
           // No room notification here: the thread marks read while rendering,
           // and re-rendering from that would loop. The list re-syncs on route
           // changes and new messages instead.

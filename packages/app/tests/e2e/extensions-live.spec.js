@@ -417,26 +417,49 @@ test('a member added by username joins the MLS group and exchanges messages', as
       return messages.filter((message) => message.content_type === 'application').length
     }, { timeout: 20_000 }).toBeGreaterThanOrEqual(1)
 
-    // V2-47b: Bob is a plain member, so owner-only settings never render.
+    // V2-47b/V2-47d: Bob is a plain member, so owner-only settings never
+    // render, while per-room privacy remains available to everyone.
     await bobPage.locator('[data-action="room-settings"]').click()
     const bobSettings = bobPage.getByRole('dialog', { name: 'Room settings' })
     await expect(bobSettings).toBeVisible()
     await expect(bobSettings.locator('[data-action="open-room-transfer"]')).toBeHidden()
     await expect(bobSettings.locator('[data-action="rename-room"]')).toBeHidden()
+    await expect(bobSettings.locator('[data-action="save-retention"]')).toBeHidden()
+    await expect(bobSettings.locator('[data-action="room-read-receipts"]')).toBeVisible()
     await expect(bobSettings).toContainText('Only the room owner')
     await bobPage.keyboard.press('Escape')
 
-    // Alice kicks Bob from the role-grouped member list (the add modal is
-    // still open from above and already reloaded with the new member).
+    // Alice applies a retention change, then kicks Bob from the member list.
+    const aliceMembers = page.getByRole('dialog', { name: 'Room members' })
+    await aliceMembers.getByRole('button', { name: 'Done' }).click()
+    await page.locator('[data-action="room-settings"]').click()
+    const aliceSettings = page.getByRole('dialog', { name: 'Room settings' })
+    await expect(aliceSettings.locator('[data-action="save-retention"]')).toBeVisible()
+    await aliceSettings.locator('select[name="retentionDays"]').selectOption('30')
+    await aliceSettings.locator('[data-action="save-retention"]').click()
+    await expect(aliceSettings).toContainText('Retention updated to 30 days')
+    await aliceSettings.getByRole('button', { name: 'Done' }).click()
+    await expect.poll(async () => {
+      const res = await fetch(`${BASE_URL}/api/v1/rooms/${encodeURIComponent(roomId)}`, {
+        headers: aliceHeaders
+      })
+      const body = await res.json()
+      return body.retention_days
+    }, { timeout: 10_000 }).toBe(30)
+
+    await page.locator('[data-action="room-settings"]').click()
+    await page.locator('[data-action="open-room-members"]').click()
+    const membersDialog = page.getByRole('dialog', { name: 'Room members' })
+    await expect(membersDialog).toBeVisible()
     const bobMe = await (await fetch(`${BASE_URL}/api/v1/users/me`, { headers: await pageAuth(bobPage) })).json()
-    const bobRow = page.locator('chat-room-members-modal .member-row', {
+    const bobRow = membersDialog.locator('.member-row', {
       has: page.locator(`[data-user-id="${bobMe.id}"]`)
     })
     await expect(bobRow).toHaveCount(1)
     await bobRow.locator('[data-action="member-actions"]').click()
     await bobRow.locator('[data-action="kick-member"]').click()
     await bobRow.locator('[data-action="confirm-kick"]').click()
-    await expect(page.locator('chat-room-members-modal [data-testid="status"]')).toContainText(/Removed/i)
+    await expect(membersDialog.locator('[data-testid="status"]')).toContainText(/Removed/i)
 
     // The server revoked Bob's room access immediately.
     await expect.poll(async () => {
