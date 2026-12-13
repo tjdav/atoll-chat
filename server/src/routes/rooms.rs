@@ -33,6 +33,8 @@ pub struct CreateRoomRequest {
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct UpdateMetadataRequest {
     pub metadata: Option<Option<String>>,
+    /// Per-room message retention in days; `null` resets to the instance default.
+    pub retention_days: Option<Option<i64>>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -719,7 +721,7 @@ pub async fn update_metadata(
         .as_object()
         .ok_or_else(|| ApiError::BadRequest("invalid_body".to_string()))?;
 
-    if !obj.contains_key("metadata") {
+    if !obj.contains_key("metadata") && !obj.contains_key("retention_days") {
         return Err(ApiError::InternalWithDetails(
             StatusCode::BAD_REQUEST,
             "missing_field".to_string(),
@@ -727,11 +729,27 @@ pub async fn update_metadata(
         ));
     }
 
-    let metadata_val = &obj["metadata"];
-    let metadata_str = match metadata_val {
-        serde_json::Value::Null => None,
-        serde_json::Value::String(s) => Some(s.as_str()),
-        _ => return Err(ApiError::BadRequest("invalid_metadata".to_string())),
+    let metadata_update = if obj.contains_key("metadata") {
+        match &obj["metadata"] {
+            serde_json::Value::Null => Some(None),
+            serde_json::Value::String(s) => Some(Some(s.clone())),
+            _ => return Err(ApiError::BadRequest("invalid_metadata".to_string())),
+        }
+    } else {
+        None
+    };
+
+    let retention_update = if obj.contains_key("retention_days") {
+        match &obj["retention_days"] {
+            serde_json::Value::Null => Some(None),
+            serde_json::Value::Number(number) => match number.as_i64() {
+                Some(days) => Some(Some(days)),
+                None => return Err(ApiError::BadRequest("invalid_retention_days".to_string())),
+            },
+            _ => return Err(ApiError::BadRequest("invalid_retention_days".to_string())),
+        }
+    } else {
+        None
     };
 
     let limits = limits::get_limits(&state.pool, &state.server_hard_max).await?;
@@ -744,9 +762,14 @@ pub async fn update_metadata(
         &state.publisher,
         &id,
         &auth.user_id,
-        metadata_str,
+        rooms::RoomUpdate {
+            metadata: metadata_update,
+            retention_days: retention_update,
+        },
         effective_max_metadata_bytes,
         &config.moderation_mode,
+        &limits,
+        &state.server_hard_max,
     )
     .await?;
 

@@ -551,3 +551,188 @@ async fn test_effective_limits_on_get_room() {
     assert_eq!(json_g["effective_max_file_size_bytes"], 52428800);
     assert_eq!(json_g["effective_message_retention_days"], 30);
 }
+
+#[tokio::test]
+async fn test_owner_updates_retention_and_resets_to_instance_default() {
+    let (app, pool) = setup_test_app().await;
+
+    // Instance retention is 90 days; a 120-day request must clamp to it.
+    sqlx::query("INSERT INTO instance_limits (key, value) VALUES ('attachment_retention_days', '90') ON CONFLICT(key) DO UPDATE SET value = '90'")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let (_user_a_id, token_a) =
+        create_test_user(&app, &pool, "alice_ret", "device_client_id_a_ret").await;
+
+    let req_create = Request::builder()
+        .method("POST")
+        .uri("/api/v1/rooms")
+        .header(header::AUTHORIZATION, format!("Bearer {}", token_a))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(json!({}).to_string()))
+        .unwrap();
+    let resp_create = app.clone().oneshot(req_create).await.unwrap();
+    assert_eq!(resp_create.status(), StatusCode::CREATED);
+    let body_c = axum::body::to_bytes(resp_create.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json_c: Value = serde_json::from_slice(&body_c).unwrap();
+    let room_id = json_c["id"].as_str().unwrap().to_string();
+    assert_eq!(json_c["effective_message_retention_days"], 90);
+
+    // 1. Retention-only PATCH keeps the metadata version and clamps the value.
+    let req_patch_ret = Request::builder()
+        .method("PATCH")
+        .uri(format!("/api/v1/rooms/{}", room_id))
+        .header(header::AUTHORIZATION, format!("Bearer {}", token_a))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(json!({ "retention_days": 120 }).to_string()))
+        .unwrap();
+    let resp_patch_ret = app.clone().oneshot(req_patch_ret).await.unwrap();
+    assert_eq!(resp_patch_ret.status(), StatusCode::OK);
+    let body_ret = axum::body::to_bytes(resp_patch_ret.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json_ret: Value = serde_json::from_slice(&body_ret).unwrap();
+    assert_eq!(json_ret["retention_days"], 90);
+    assert_eq!(json_ret["effective_message_retention_days"], 90);
+    assert_eq!(
+        json_ret["metadata_version"], 1,
+        "retention changes do not bump the metadata version"
+    );
+
+    // GET reflects the stored value.
+    let req_get = Request::builder()
+        .method("GET")
+        .uri(format!("/api/v1/rooms/{}", room_id))
+        .header(header::AUTHORIZATION, format!("Bearer {}", token_a))
+        .body(Body::empty())
+        .unwrap();
+    let resp_get = app.clone().oneshot(req_get).await.unwrap();
+    let body_g = axum::body::to_bytes(resp_get.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json_g: Value = serde_json::from_slice(&body_g).unwrap();
+    assert_eq!(json_g["retention_days"], 90);
+    assert_eq!(json_g["effective_message_retention_days"], 90);
+
+    // 2. null resets to the instance default and is idempotent.
+    for expected_version in [1, 1] {
+        let req_reset = Request::builder()
+            .method("PATCH")
+            .uri(format!("/api/v1/rooms/{}", room_id))
+            .header(header::AUTHORIZATION, format!("Bearer {}", token_a))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(json!({ "retention_days": null }).to_string()))
+            .unwrap();
+        let resp_reset = app.clone().oneshot(req_reset).await.unwrap();
+        assert_eq!(resp_reset.status(), StatusCode::OK);
+        let body_reset = axum::body::to_bytes(resp_reset.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let json_reset: Value = serde_json::from_slice(&body_reset).unwrap();
+        assert_eq!(json_reset["retention_days"], Value::Null);
+        assert_eq!(json_reset["effective_message_retention_days"], 90);
+        assert_eq!(json_reset["metadata_version"], expected_version);
+    }
+
+    // 3. Invalid retention is rejected.
+    let req_bad = Request::builder()
+        .method("PATCH")
+        .uri(format!("/api/v1/rooms/{}", room_id))
+        .header(header::AUTHORIZATION, format!("Bearer {}", token_a))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(json!({ "retention_days": 366 }).to_string()))
+        .unwrap();
+    let resp_bad = app.clone().oneshot(req_bad).await.unwrap();
+    assert_eq!(resp_bad.status(), StatusCode::BAD_REQUEST);
+    let body_bad = axum::body::to_bytes(resp_bad.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json_bad: Value = serde_json::from_slice(&body_bad).unwrap();
+    assert_eq!(json_bad["error"], "invalid_retention_days");
+
+    // 4. Metadata and retention can change together.
+    let blob = "ZXhhbXBsZV9tZXRhZGF0YV9ibG9i";
+    let req_combo = Request::builder()
+        .method("PATCH")
+        .uri(format!("/api/v1/rooms/{}", room_id))
+        .header(header::AUTHORIZATION, format!("Bearer {}", token_a))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({ "metadata": blob, "retention_days": 30 }).to_string(),
+        ))
+        .unwrap();
+    let resp_combo = app.oneshot(req_combo).await.unwrap();
+    assert_eq!(resp_combo.status(), StatusCode::OK);
+    let body_combo = axum::body::to_bytes(resp_combo.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json_combo: Value = serde_json::from_slice(&body_combo).unwrap();
+    assert_eq!(json_combo["metadata_version"], 2);
+    assert_eq!(json_combo["metadata"], blob);
+    assert_eq!(json_combo["retention_days"], 30);
+    assert_eq!(json_combo["effective_message_retention_days"], 30);
+}
+
+#[tokio::test]
+async fn test_non_owner_cannot_change_retention_but_owner_metadata_still_works() {
+    let (app, pool) = setup_test_app().await;
+    let (_user_a_id, token_a) =
+        create_test_user(&app, &pool, "alice_ret_mod", "device_client_id_a_ret_mod").await;
+    let (user_b_id, token_b) =
+        create_test_user(&app, &pool, "bob_ret_mod", "device_client_id_b_ret_mod").await;
+
+    let req_create = Request::builder()
+        .method("POST")
+        .uri("/api/v1/rooms")
+        .header(header::AUTHORIZATION, format!("Bearer {}", token_a))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(json!({}).to_string()))
+        .unwrap();
+    let resp_create = app.clone().oneshot(req_create).await.unwrap();
+    let body_c = axum::body::to_bytes(resp_create.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json_c: Value = serde_json::from_slice(&body_c).unwrap();
+    let room_id = json_c["id"].as_str().unwrap().to_string();
+
+    let req_add = Request::builder()
+        .method("POST")
+        .uri(format!("/api/v1/rooms/{}/members", room_id))
+        .header(header::AUTHORIZATION, format!("Bearer {}", token_a))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(json!({ "user_id": user_b_id }).to_string()))
+        .unwrap();
+    app.clone().oneshot(req_add).await.unwrap();
+
+    let req_bob = Request::builder()
+        .method("PATCH")
+        .uri(format!("/api/v1/rooms/{}", room_id))
+        .header(header::AUTHORIZATION, format!("Bearer {}", token_b))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(json!({ "retention_days": 30 }).to_string()))
+        .unwrap();
+    let resp_bob = app.clone().oneshot(req_bob).await.unwrap();
+    assert_eq!(resp_bob.status(), StatusCode::FORBIDDEN);
+    let body_bob = axum::body::to_bytes(resp_bob.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json_bob: Value = serde_json::from_slice(&body_bob).unwrap();
+    assert_eq!(json_bob["error"], "forbidden");
+
+    // Bob still cannot smuggle retention through a metadata patch.
+    let req_combo = Request::builder()
+        .method("PATCH")
+        .uri(format!("/api/v1/rooms/{}", room_id))
+        .header(header::AUTHORIZATION, format!("Bearer {}", token_b))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({ "metadata": "ZXhhbXBsZV9tZXRhZGF0YV9ibG9i", "retention_days": 30 })
+                .to_string(),
+        ))
+        .unwrap();
+    let resp_combo = app.oneshot(req_combo).await.unwrap();
+    assert_eq!(resp_combo.status(), StatusCode::FORBIDDEN);
+}

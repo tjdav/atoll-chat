@@ -311,6 +311,9 @@ impl From<RoomMetadataError> for ApiError {
                 ApiError::NotFound("room_not_found".to_string())
             }
             RoomMetadataError::Forbidden => ApiError::Forbidden("forbidden".to_string()),
+            RoomMetadataError::InvalidRetention => {
+                ApiError::BadRequest("invalid_retention_days".to_string())
+            }
         }
     }
 }

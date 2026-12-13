@@ -41,6 +41,16 @@
       <input type="checkbox" ref="muteToggle" data-action="mute-room">
     </label>
 
+    <p class="c-field__label room-settings__section">{{ privacy }}</p>
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ readReceipts }}</span>
+      <input type="checkbox" ref="readReceiptsToggle" data-action="room-read-receipts">
+    </label>
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ typingIndicators }}</span>
+      <input type="checkbox" ref="typingIndicatorsToggle" data-action="room-typing-indicators">
+    </label>
+
     <label class="c-field" hidden="{{ hideTimer }}">
       <span class="c-field__label">{{ disappearingMessages }}</span>
       <select class="c-input" ref="timerSelect" name="disappearingTimer">
@@ -52,6 +62,33 @@
         <option value="7776000">{{ days90 }}</option>
       </select>
     </label>
+
+    <div class="room-settings__retention" hidden="{{ hideRetention }}">
+      <p class="c-field__label room-settings__section">{{ retentionLimits }}</p>
+      <p class="c-meta">{{ retentionCurrentText }}</p>
+      <p class="c-meta">{{ maxFileSizeText }}</p>
+
+      <label class="c-field">
+        <span class="c-field__label">{{ retentionLabel }}</span>
+        <select class="c-input" ref="retentionSelect" name="retentionDays">
+          <option value="">{{ retentionDefault }}</option>
+          <option value="0">{{ retentionForever }}</option>
+          <option value="7">{{ days7 }}</option>
+          <option value="30">{{ days30 }}</option>
+          <option value="90">{{ days90 }}</option>
+          <option value="180">{{ days180 }}</option>
+          <option value="365">{{ days365 }}</option>
+        </select>
+      </label>
+
+      <div class="room-settings__retention-actions">
+        <button class="c-btn c-btn--secondary c-btn--sm" type="button" ref="retentionPreviewBtn" data-action="preview-retention">{{ previewRetention }}</button>
+        <button class="c-btn c-btn--secondary c-btn--sm" type="button" ref="retentionSaveBtn" data-action="save-retention">{{ saveRetention }}</button>
+      </div>
+
+      <p class="c-meta" ref="retentionPreviewEl" hidden="{{ hideRetentionPreview }}">{{ retentionPreviewText }}</p>
+      <p class="c-meta" role="status" hidden="{{ hideRetentionStatus }}">{{ retentionStatusText }}</p>
+    </div>
 
     <div class="room-settings__danger">
       <button class="c-btn c-btn--secondary room-settings__danger-btn" type="button" ref="deleteBtn" data-action="open-room-delete">{{ leaveOrDeleteRoom }}</button>
@@ -65,12 +102,15 @@
   :host { display: block; }
   .room-settings__id { font-family: var(--font-mono); }
   .room-settings__hint { margin: 0 0 var(--space-2); }
+  .room-settings__section { margin: var(--space-3) 0 var(--space-1); }
   .room-settings__danger { padding-top: var(--space-2); border-top: 1px solid var(--color-divider); }
   .room-settings__danger-btn { color: var(--color-danger); width: 100%; }
   .room-settings__rename { display: flex; gap: var(--space-2); align-items: center; }
   .room-settings__rename input { flex: 1; min-width: 0; }
   .room-settings__avatar { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
   .room-settings__avatar-img { width: 48px; height: 48px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+  .room-settings__retention { display: flex; flex-direction: column; gap: var(--space-2); }
+  .room-settings__retention-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
   [hidden] { display: none !important; }
 </style>
 
@@ -81,7 +121,12 @@
       canManage: false,
       canTransfer: false,
       canChangeTimer: false,
-      permissionHintText: ''
+      canChangeRetention: false,
+      permissionHintText: '',
+      retentionCurrentLabel: '',
+      maxFileSizeLabel: '',
+      retentionPreviewMessage: '',
+      retentionStatusMessage: ''
     }
   }
 
@@ -90,10 +135,29 @@
     hideManage: ({ state }) => !state.canManage,
     hideTransfer: ({ state }) => !state.canTransfer,
     hideTimer: ({ state }) => !state.canChangeTimer,
+    hideRetention: ({ state }) => !state.canChangeRetention,
     hidePermissionHint: ({ state }) => !state.permissionHintText,
     permissionHint: ({ state }) => state.permissionHintText,
+    retentionCurrentText: ({ state }) => state.retentionCurrentLabel,
+    maxFileSizeText: ({ state }) => state.maxFileSizeLabel,
+    hideRetentionPreview: ({ state }) => !state.retentionPreviewMessage,
+    retentionPreviewText: ({ state }) => state.retentionPreviewMessage,
+    hideRetentionStatus: ({ state }) => !state.retentionStatusMessage,
+    retentionStatusText: ({ state }) => state.retentionStatusMessage,
+    retentionLimits: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.retentionLimits'),
+    retentionLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.retentionLabel'),
+    retentionDefault: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.retentionDefault'),
+    retentionForever: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.retentionForever'),
+    days30: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.30Days'),
+    days180: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.180Days'),
+    days365: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.365Days'),
+    previewRetention: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.previewRetention'),
+    saveRetention: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.saveRetention'),
       disappearingMessages: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.disappearingMessages'),
     muteNotifications: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.muteNotifications'),
+    privacy: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.privacy'),
+    readReceipts: ({ i18n }) => i18n.t('settings.readReceipts'),
+    typingIndicators: ({ i18n }) => i18n.t('settings.typingIndicators'),
     roomNameLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.roomName'),
     saveName: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.saveName'),
     roomAvatarLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.roomAvatar'),
@@ -116,6 +180,40 @@
     const roomId = router.getRoute().id || ''
     state.roomMeta = roomId ? `Room ID: ${roomId}` : 'Active room'
 
+    const formatSize = (bytes) => {
+      const value = Number(bytes) || 0
+      if (value <= 0) return ''
+      const mb = value / (1024 * 1024)
+      return mb >= 1
+        ? `${Math.round(mb * 10) / 10} MB`
+        : `${Math.max(1, Math.round(value / 1024))} KB`
+    }
+
+    const formatMax = (limits) => {
+      const size = formatSize(limits?.effectiveMaxFileSizeBytes)
+      return size
+        ? i18n.t('chatroomsettingsmodal.text.maxFileSize', { size })
+        : i18n.t('chatroomsettingsmodal.text.maxFileSizeDefault')
+    }
+
+    const currentRetentionText = (retentionDays, effectiveDays) => {
+      if (retentionDays === 0 || (retentionDays == null && !Number(effectiveDays))) {
+        return i18n.t('chatroomsettingsmodal.text.retentionCurrentForever')
+      }
+      if (retentionDays == null) {
+        return i18n.t('chatroomsettingsmodal.text.retentionCurrentDefault', { days: effectiveDays })
+      }
+      return i18n.t('chatroomsettingsmodal.text.retentionCurrent', { days: retentionDays })
+    }
+
+    const savedRetentionText = (retentionDays, effectiveDays) => {
+      if (retentionDays === 0) return i18n.t('chatroomsettingsmodal.text.retentionSavedForever')
+      if (retentionDays == null) {
+        return i18n.t('chatroomsettingsmodal.text.retentionSavedDefault', { days: effectiveDays })
+      }
+      return i18n.t('chatroomsettingsmodal.text.retentionSaved', { days: retentionDays })
+    }
+
     refs('doneBtn').addEventListener('click', () => router.dismiss(), { signal })
     refs('membersBtn').addEventListener('click', () => router.present({ route: 'room-members', id: roomId }), { signal })
     refs('inviteBtn').addEventListener('click', () => router.present({ route: 'room-invite', id: roomId }), { signal })
@@ -129,6 +227,83 @@
     refs('muteToggle').addEventListener('change', () => {
       chat.setRoomMuted?.(roomId, refs('muteToggle').checked)
     }, { signal })
+    refs('readReceiptsToggle').checked = chat.readReceipts?.(roomId) !== false
+    refs('typingIndicatorsToggle').checked = chat.typingIndicators?.(roomId) !== false
+    // The select is managed outside reactive state: every reactive write
+    // re-renders the modal and would reset it. A local value plus the keeper
+    // below survives those renders.
+    let retentionSelection = ''
+    let retentionTouched = false
+
+    // Delegated on the host: Coralite can re-render the modal after a state
+    // write, which would drop listeners attached to individual controls.
+    document.addEventListener('change', (event) => {
+      const target = event.target
+      if (!target) return
+      if (target.dataset?.action === 'room-read-receipts') {
+        chat.setRoomReadReceipts?.(roomId, target.checked)
+      } else if (target.dataset?.action === 'room-typing-indicators') {
+        chat.setRoomTypingIndicators?.(roomId, target.checked)
+      } else if (target.name === 'retentionDays') {
+        retentionTouched = true
+        retentionSelection = target.value
+      }
+    }, { signal })
+
+    // Coralite re-renders after state writes (preview/status), which resets
+    // the uncontrolled <select>; capture its value on each action instead of
+    // depending on change events surviving hydration.
+    const retentionValue = () => {
+      const current = refs('retentionSelect')?.value
+      if (current) retentionSelection = current
+      return retentionSelection
+    }
+
+    const previewRetention = async () => {
+      if (!roomId) return
+      const raw = retentionValue()
+      const effective = Number(chat.roomLimits?.(roomId)?.effectiveRetentionDays ?? 0)
+      const days = raw === '' ? effective : Number(raw)
+      state.retentionStatusMessage = ''
+      try {
+        const preview = await chat.roomRetentionPreview?.(roomId, days)
+        const messages = Number(preview?.messages_affected ?? 0)
+        const attachments = Number(preview?.attachments_affected ?? 0)
+        state.retentionPreviewMessage = messages + attachments === 0
+          ? i18n.t('chatroomsettingsmodal.text.retentionPreviewNone')
+          : i18n.t('chatroomsettingsmodal.text.retentionPreview', { messages, attachments })
+      } catch {
+        state.retentionPreviewMessage = i18n.t('chatroomsettingsmodal.text.retentionPreviewFailed')
+      }
+    }
+
+    const saveRetention = async () => {
+      if (!roomId) return
+      const raw = retentionValue()
+      const days = raw === '' ? null : Number(raw)
+      state.retentionPreviewMessage = ''
+      try {
+        const result = await chat.updateRoomRetention?.(roomId, days)
+        const savedRetention = result?.retentionDays ?? days
+        const effective = result?.effectiveRetentionDays ?? 0
+        retentionSelection = savedRetention == null ? '' : String(savedRetention)
+        refs('retentionSelect').value = retentionSelection
+        state.retentionCurrentLabel = currentRetentionText(savedRetention, effective)
+        state.retentionStatusMessage = savedRetentionText(savedRetention, effective)
+        state.maxFileSizeLabel = formatMax(chat.roomLimits?.(roomId))
+      } catch (error) {
+        state.retentionStatusMessage = error?.status === 403
+          ? i18n.t('chatroomsettingsmodal.text.retentionForbidden')
+          : i18n.t('chatroomsettingsmodal.text.retentionFailed')
+      }
+    }
+
+    document.addEventListener('click', (event) => {
+      const action = event.target?.closest?.('[data-action]')?.dataset.action
+      if (action === 'preview-retention') void previewRetention()
+      else if (action === 'save-retention') void saveRetention()
+    }, { signal })
+
     refs('timerSelect').addEventListener('change', async () => {
       if (!roomId) return
       const seconds = Number(refs('timerSelect').value) || 0
@@ -192,6 +367,7 @@
       state.canManage = canDo(role, 'editMetadata', mode)
       state.canTransfer = canDo(role, 'transferOwnership', mode)
       state.canChangeTimer = canDo(role, 'changeDisappearingTimer', mode)
+      state.canChangeRetention = canDo(role, 'changeRetention', mode)
       state.permissionHintText = state.canManage ? '' : i18n.t('chatroomsettingsmodal.text.ownerOnly')
     }
     // Messenger mode is the server default; this keeps controls stable before
@@ -202,6 +378,20 @@
     const metadata = await chat.roomMetadata?.(roomId).catch?.(() => null)
     refs('renameInput').value = metadata?.name && metadata.name !== 'Untitled room' ? metadata.name : ''
     showAvatar(metadata?.avatar ?? null)
+
+    // Limits live on the server (not in the encrypted metadata); refresh them
+    // once so the owner sees the current retention before editing.
+    await chat.refreshRoomMetadata?.(roomId).catch?.(() => null)
+    const limits = chat.roomLimits?.(roomId) ?? null
+    if (!retentionTouched) {
+      retentionSelection = limits?.retentionDays == null ? '' : String(limits.retentionDays)
+      refs('retentionSelect').value = retentionSelection
+    }
+    state.retentionCurrentLabel = currentRetentionText(
+      limits?.retentionDays ?? null,
+      limits?.effectiveRetentionDays ?? 0
+    )
+    state.maxFileSizeLabel = formatMax(limits)
 
     const capabilitiesValue = await capabilities?.get?.().catch?.(() => null)
     applyPermissions(moderationModeFromCapabilities(capabilitiesValue))

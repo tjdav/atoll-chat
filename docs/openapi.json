@@ -15797,9 +15797,14 @@
         "type": "object",
         "required": [
           "room_id",
-          "metadata_version"
+          "metadata_version",
+          "effective_message_retention_days"
         ],
         "properties": {
+          "effective_message_retention_days": {
+            "type": "integer",
+            "format": "int64"
+          },
           "metadata": {
             "type": [
               "string",
@@ -15808,6 +15813,13 @@
           },
           "metadata_version": {
             "type": "integer",
+            "format": "int64"
+          },
+          "retention_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64"
           },
           "room_id": {
@@ -16685,6 +16697,14 @@
               "string",
               "null"
             ]
+          },
+          "retention_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Per-room message retention in days; `null` resets to the instance default."
           }
         }
       },
