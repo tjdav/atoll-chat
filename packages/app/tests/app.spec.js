@@ -1468,6 +1468,16 @@ test('core.join deep-link pre-fills invite code and joins room into core.chat', 
   await expect(page.locator('join-room-view')).toBeVisible()
   await expect(page.locator('join-room-view input')).toHaveValue('ATOLL-42')
   await expect(page.locator('[data-join-preview="ready"]')).toBeVisible()
+
+  // QR scanning is optional: without a BarcodeDetector it says so, otherwise
+  // it tries the camera. Either way the panel is dismissible.
+  await page.locator('[data-action="scan-qr"]').click()
+  const scanner = page.locator('join-room-view .join-room__scanner')
+  await expect(scanner).toBeVisible()
+  await expect(scanner).toHaveAttribute('data-scan-state', /unsupported|starting|scanning|error/)
+  await page.locator('[data-action="stop-scan"]').click()
+  await expect(scanner).toHaveAttribute('data-scan-state', 'idle')
+
   await page.locator('[data-action="join-room"]').click()
 
   await expect(page.locator('surface-host .surface-host')).toHaveAttribute('data-extension-id', 'core.chat')

@@ -9,6 +9,16 @@
         <span>{{ inviteCodeOrLink }}</span>
         <input type="text" class="c-input" ref="codeInput" placeholder="{{ atoll42OrHttps }}" required />
       </label>
+      <div class="join-room__scan">
+        <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="scanBtn" data-action="scan-qr">{{ scanQr }}</button>
+        <div class="join-room__scanner" ref="scannerEl" data-scan-state="{{ scanState }}" hidden="{{ hideScanner }}">
+          <video class="join-room__video" ref="videoEl" playsinline muted aria-label="{{ scanPreview }}"></video>
+          <div class="join-room__scan-actions">
+            <span class="join-room__scan-status" ref="scanStatusEl" role="status">{{ scanStatusText }}</span>
+            <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="scanStopBtn" data-action="stop-scan">{{ cancelScan }}</button>
+          </div>
+        </div>
+      </div>
       <p class="join-room__preview" data-join-preview="{{ previewState }}">{{ previewText }}</p>
       <div class="join-room__actions">
         <button type="button" class="c-btn c-btn--secondary" ref="cancelBtn">{{ cancel }}</button>
@@ -27,16 +37,33 @@
   .join-room__field { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; font-weight: 600; }
   .join-room__preview { margin: 0; font-size: 13px; color: var(--color-text-muted); }
   .join-room__actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+  .join-room__scan { display: flex; flex-direction: column; gap: var(--space-2); }
+  .join-room__scanner { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-1); }
+  .join-room__video { width: 100%; max-height: 240px; border-radius: var(--radius-control); background: #000; object-fit: cover; }
+  .join-room__scan-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+  .join-room__scan-status { font-size: var(--font-size-xs); color: var(--color-text-muted); }
+  [hidden] { display: none !important; }
 </style>
 
 <script type="module">
   export function server() {
-    return { statusKind: 'idle', statusMsg: 'Paste an invite code to preview.' }
+    return {
+      statusKind: 'idle',
+      statusMsg: 'Paste an invite code to preview.',
+      scanPhase: 'idle',
+      scanStatus: ''
+    }
   }
 
   export const getters = {
     previewState: ({ state }) => state.statusKind,
     previewText: ({ state }) => state.statusMsg,
+    scanState: ({ state }) => state.scanPhase,
+    hideScanner: ({ state }) => state.scanPhase === 'idle' || state.scanPhase === 'done',
+    scanStatusText: ({ state }) => state.scanStatus,
+    scanQr: ({ i18n }) => i18n.t('joinroomview.text.scanQr'),
+    cancelScan: ({ i18n }) => i18n.t('joinroomview.text.cancelScan'),
+    scanPreview: ({ i18n }) => i18n.t('joinroomview.arialabel.scanPreview'),
       joinRoom: ({ i18n }) => i18n.t('joinroomview.text.joinRoom'),
     enterAnInviteCodeOrDeepLinkURLToJoinAnEncryptedR: ({ i18n }) => i18n.t('joinroomview.text.enterAnInviteCodeOrDeepLinkURLToJoinAnEncryptedR'),
     inviteCodeOrLink: ({ i18n }) => i18n.t('joinroomview.text.inviteCodeOrLink'),
@@ -50,6 +77,77 @@
     const form = refs('form')
     const codeInput = refs('codeInput')
     const cancelBtn = refs('cancelBtn')
+    const scanBtn = refs('scanBtn')
+    const scanStopBtn = refs('scanStopBtn')
+    const videoEl = refs('videoEl')
+    const { canScan, scanErrorKind, stopStream } = await import('../../../lib/join-scan.js')
+
+    // Camera scanning is optional: no QR decoder ships with the app, so it
+    // uses the platform BarcodeDetector and falls back to pasting the code.
+    let scanStream = null
+    let scanTimer = null
+    let scanAbort = null
+    const stopScan = (nextState = 'idle') => {
+      if (scanTimer) clearTimeout(scanTimer)
+      scanTimer = null
+      scanAbort?.abort()
+      scanAbort = null
+      stopStream(scanStream)
+      scanStream = null
+      videoEl.srcObject = null
+      state.scanPhase = nextState
+    }
+    signal.addEventListener('abort', () => stopScan(), { once: true })
+
+    scanBtn.addEventListener('click', async () => {
+      if (state.scanPhase !== 'idle') {
+        stopScan()
+        return
+      }
+      if (!canScan()) {
+        state.scanPhase = 'unsupported'
+        state.scanStatus = i18n.t('joinroomview.text.scanUnsupported')
+        return
+      }
+      state.scanPhase = 'starting'
+      state.scanStatus = i18n.t('joinroomview.text.scanStarting')
+      try {
+        scanStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment' },
+          audio: false
+        })
+        videoEl.srcObject = scanStream
+        const playing = videoEl.play?.()
+        if (playing?.catch) await playing.catch(() => {})
+        state.scanPhase = 'scanning'
+        state.scanStatus = i18n.t('joinroomview.text.scanPoint')
+
+        const detector = new globalThis.BarcodeDetector({ formats: ['qr_code'] })
+        scanAbort = new AbortController()
+        const detect = async () => {
+          if (scanAbort?.signal.aborted) return
+          try {
+            const codes = await detector.detect(videoEl)
+            const raw = codes?.[0]?.rawValue
+            if (raw) {
+              stopScan('done')
+              codeInput.value = raw
+              await refreshPreview(raw)
+              return
+            }
+          } catch {}
+          scanTimer = setTimeout(detect, 300)
+        }
+        scanTimer = setTimeout(detect, 300)
+      } catch (error) {
+        stopScan('error')
+        state.scanStatus = i18n.t({
+          denied: 'joinroomview.text.scanDenied',
+          missing: 'joinroomview.text.scanNoCamera'
+        }[scanErrorKind(error)] ?? 'joinroomview.text.scanFailed')
+      }
+    }, { signal })
+    scanStopBtn.addEventListener('click', () => stopScan(), { signal })
 
     const refreshPreview = async (raw) => {
       const code = parseInviteCode(raw)
