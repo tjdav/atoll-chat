@@ -193,3 +193,29 @@ test('a failing migration rolls back and is not recorded', async () => {
     await driver.close()
   }
 })
+
+test('attachments may exist without a message but still cascade when one is deleted', async () => {
+  const { db, driver } = createNodeDriver()
+  try {
+    await applyMigrations(driver)
+    db.exec(`
+      INSERT INTO rooms (room_id, created_at, updated_at) VALUES ('r1', 1, 1);
+      INSERT INTO messages (message_id, room_id, sender_id, sender_type, epoch, seq, content_type, ciphertext, created_at)
+        VALUES ('m1', 'r1', 'u1', 'user', 1, 1, 'text', x'00', 1);
+      INSERT INTO attachments (attachment_id, message_id, room_id, file_id, file_size, padded_size, content_type)
+        VALUES ('a-local', NULL, 'r1', 'f1', 10, 10, 'text/plain');
+      INSERT INTO attachments (attachment_id, message_id, room_id, file_id, file_size, padded_size, content_type)
+        VALUES ('a-linked', 'm1', 'r1', 'f2', 10, 10, 'text/plain');
+    `)
+
+    // A NULL message_id is allowed (local curation documents/media).
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM attachments WHERE message_id IS NULL").get().n, 1)
+
+    // Deleting the message still cascades to its attachment only.
+    db.exec("DELETE FROM messages WHERE message_id = 'm1'")
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM attachments').get().n, 1)
+    assert.equal(db.prepare('SELECT attachment_id FROM attachments').get().attachment_id, 'a-local')
+  } finally {
+    await driver.close()
+  }
+})
