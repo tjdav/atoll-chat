@@ -39,7 +39,17 @@
   .chat-thread__new-divider { display: flex; align-items: center; gap: var(--space-2); color: var(--color-accent-700); font-size: var(--font-size-xs); font-weight: 600; }
   .chat-thread__new-divider::before, .chat-thread__new-divider::after { content: ""; flex: 1; height: 1px; background: currentColor; opacity: 0.5; }
   .chat-thread__empty { flex: 1; display: grid; place-items: center; color: var(--color-text-muted); font-size: var(--font-size-sm); }
+  .chat-msg-row { display: flex; align-items: flex-end; gap: var(--space-2); width: 100%; }
+  .chat-msg-row--own { justify-content: flex-end; }
+  .chat-msg__avatar { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; background: var(--color-accent-tint); color: var(--color-accent-700); font-size: 10px; font-weight: 700; }
+  .chat-msg__avatar--spacer { background: transparent; }
   .chat-msg { max-width: min(75%, 600px); padding: var(--space-3); border-radius: var(--radius-bubble); border-bottom-left-radius: var(--radius-bubble-inner); background: var(--color-surface-0); color: var(--color-text-primary); align-self: flex-start; box-shadow: var(--shadow-panel); }
+  .chat-msg[data-group-first="false"] { border-top-left-radius: var(--radius-sm); }
+  .chat-msg[data-group-last="false"] { border-bottom-left-radius: var(--radius-sm); }
+  .chat-msg--own[data-group-first="false"] { border-top-right-radius: var(--radius-sm); }
+  .chat-msg--own[data-group-last="false"] { border-bottom-right-radius: var(--radius-sm); }
+  .chat-msg__tombstone { font-style: italic; opacity: 0.8; font-size: var(--font-size-sm); }
+  .chat-msg__time { opacity: 0.85; font-variant-numeric: tabular-nums; }
   .chat-msg--own { align-self: flex-end; border-bottom-left-radius: var(--radius-bubble); border-bottom-right-radius: var(--radius-bubble-inner); background: var(--color-accent-700); color: var(--color-text-inverse); }
   .chat-msg__meta { display: flex; align-items: center; gap: var(--space-2); font-size: 11px; margin-bottom: 4px; }
   .chat-msg__reply { padding: var(--space-1) var(--space-2); margin-bottom: var(--space-2); border-inline-start: 2px solid currentColor; border-radius: var(--radius-sm); background: rgba(0, 0, 0, 0.08); font-size: var(--font-size-xs); }
@@ -140,6 +150,7 @@
     const { loadStickerPack, findSticker } = await import('../../../lib/stickers/loader.js')
     const stickerManifest = await loadStickerPack()
     const { windowMessages } = await import('../../../lib/chat/pagination.js')
+    const { dayKey, dayLabel, sameSenderRun } = await import('../../../lib/chat/thread-groups.js')
 
     const activeRoomId = () => router.getRoute().id || 'default'
 
@@ -246,11 +257,6 @@
         return
       }
 
-      const datePill = document.createElement('div')
-      datePill.className = 'chat-thread__date'
-      datePill.textContent = i18n.t('chat.today')
-      messagesEl.appendChild(datePill)
-
       // New-messages divider: marks the first unread message, then clears as
       // soon as it is scrolled into view and the room is marked read.
       const { dividerIndexFor } = await import('../../../lib/chat/divider.js')
@@ -269,13 +275,65 @@
         messagesEl.appendChild(dividerEl)
       }
 
-      for (const item of timeline) {
+      // ---- day separators and 5-minute grouping (V2-45) ----
+      const dayLabelFor = (ts) => dayLabel(ts, {
+        todayLabel: i18n.t('chat.today'),
+        yesterdayLabel: i18n.t('chat.yesterday'),
+        formatDate: (date, options) => i18n.formatDate(date, options)
+      })
+      const sameGroup = (first, second) => sameSenderRun(
+        first ? { kind: first.kind, sender: first.data.sender, createdAt: first.data.createdAt } : null,
+        second ? { kind: second.kind, sender: second.data.sender, createdAt: second.data.createdAt } : null
+      )
+      const senderName = (msg) => memberNicknames.get(msg.sender) ?? msg.sender ?? i18n.t('chat.you')
+      const senderInitials = (msg) => {
+        const name = String(senderName(msg)).trim()
+        const parts = name.split(/\s+/).filter(Boolean)
+        return (parts.length > 1 ? `${parts[0][0]}${parts[1][0]}` : name.slice(0, 2)).toUpperCase()
+      }
+
+      const appendRow = (bubble, { isOwn, groupFirst, groupLast, msg }) => {
+        if (renderSignal.aborted) return
+        const row = document.createElement('div')
+        row.className = isOwn ? 'chat-msg-row chat-msg-row--own' : 'chat-msg-row'
+        row.dataset.groupFirst = String(groupFirst)
+        bubble.dataset.groupFirst = String(groupFirst)
+        bubble.dataset.groupLast = String(groupLast)
+        if (!isOwn) {
+          const avatar = document.createElement('span')
+          avatar.className = groupFirst ? 'chat-msg__avatar' : 'chat-msg__avatar chat-msg__avatar--spacer'
+          avatar.setAttribute('aria-hidden', 'true')
+          if (groupFirst) {
+            avatar.textContent = senderInitials(msg)
+            avatar.title = senderName(msg)
+          }
+          row.appendChild(avatar)
+        }
+        row.appendChild(bubble)
+        messagesEl.appendChild(row)
+      }
+
+      for (const [index, item] of timeline.entries()) {
+        // A newer render can start mid-loop; stop before writing stale nodes.
+        if (renderSignal.aborted) return
+        const previous = timeline[index - 1]
+        const next = timeline[index + 1]
+        if (!previous || dayKey(previous.ts) !== dayKey(item.ts)) {
+          if (renderSignal.aborted) return
+          const separator = document.createElement('div')
+          separator.className = 'chat-thread__date'
+          separator.setAttribute('role', 'separator')
+          separator.textContent = dayLabelFor(item.ts)
+          messagesEl.appendChild(separator)
+        }
         if (item.kind === 'message' && firstUnreadId && item.data.id === firstUnreadId) {
           appendDivider()
         }
         if (item.kind === 'message') {
           const msg = item.data
           const isOwn = msg.sender === 'You'
+          const groupFirst = !sameGroup(previous, item)
+          const groupLast = !sameGroup(item, next)
           // One bubble per message id, even if two renders race.
           for (const stale of messagesEl.querySelectorAll('[data-message-id]')) {
             if (stale.dataset.messageId === msg.id) stale.remove()
@@ -284,13 +342,29 @@
           bubble.className = isOwn ? 'chat-msg chat-msg--own' : 'chat-msg'
           bubble.dataset.messageId = msg.id
 
-          const meta = document.createElement('div')
-          meta.className = 'chat-msg__meta'
-          const senderSpan = document.createElement('span')
-          // Per-member aliases win over the raw sender id.
-          senderSpan.textContent = memberNicknames.get(msg.sender) ?? msg.sender ?? 'You'
-          meta.appendChild(senderSpan)
-          bubble.appendChild(meta)
+          if (msg.deleted) {
+            const tombstone = document.createElement('div')
+            tombstone.className = 'chat-msg__tombstone'
+            tombstone.textContent = i18n.t('chat.deletedMessage')
+            bubble.appendChild(tombstone)
+            const tombstoneTime = document.createElement('time')
+            tombstoneTime.className = 'chat-msg__time'
+            tombstoneTime.dateTime = new Date(msg.createdAt ?? Date.now()).toISOString()
+            tombstoneTime.textContent = i18n.formatDate(msg.createdAt ?? Date.now(), { hour: '2-digit', minute: '2-digit' })
+            bubble.appendChild(tombstoneTime)
+            appendRow(bubble, { isOwn, groupFirst, groupLast, msg })
+            continue
+          }
+
+          if (groupFirst) {
+            const meta = document.createElement('div')
+            meta.className = 'chat-msg__meta'
+            const senderSpan = document.createElement('span')
+            // Per-member aliases win over the raw sender id.
+            senderSpan.textContent = senderName(msg)
+            meta.appendChild(senderSpan)
+            bubble.appendChild(meta)
+          }
 
           if (msg.replyTo) {
             const quote = document.createElement('div')
@@ -611,6 +685,13 @@
           const footer = document.createElement('div')
           footer.className = 'chat-msg__footer'
 
+          const timeEl = document.createElement('time')
+          timeEl.className = 'chat-msg__time'
+          const createdTs = Number(msg.createdAt) || Date.now()
+          timeEl.dateTime = new Date(createdTs).toISOString()
+          timeEl.textContent = i18n.formatDate(createdTs, { hour: '2-digit', minute: '2-digit' })
+          footer.appendChild(timeEl)
+
           const editedTag = document.createElement('span')
           editedTag.className = 'chat-msg__edited'
           if (msg.edited) {
@@ -812,7 +893,7 @@
             if (Math.abs(event.clientX - pressStart.x) > 10 || Math.abs(event.clientY - pressStart.y) > 10) cancelPress()
           }, { signal: renderSignal })
 
-          messagesEl.appendChild(bubble)
+          appendRow(bubble, { isOwn, groupFirst, groupLast, msg })
         } else {
           const loc = item.data
           const card = document.createElement('div')
@@ -979,15 +1060,19 @@
       )
 
       const items = []
-      if (msg.plaintext) items.push({ id: 'copy', label: i18n.t('chatMenu.copy') })
-      items.push({ id: 'reply', label: i18n.t('chat.reply') })
-      items.push({ id: 'react', label: i18n.t('chatMenu.react') })
-      if (msg.edited) items.push({ id: 'show-original', label: i18n.t('chatMenu.showOriginal') })
-      if (canEdit) items.push({ id: 'edit', label: i18n.t('chat.edit') })
-      if (canUnsend) items.push({ id: 'unsend', label: i18n.t('chatMenu.unsend'), variant: 'danger' })
-      if (canDeleteAny) items.push({ id: 'unsend', label: i18n.t('chatMenu.deleteForEveryone'), variant: 'danger' })
-      items.push({ id: 'delete-for-me', label: i18n.t('chatMenu.deleteForMe'), variant: 'danger' })
-      if (msg.plaintext) items.push({ id: 'read-aloud', label: i18n.t('chat.readAloud') })
+      if (msg.deleted) {
+        items.push({ id: 'delete-for-me', label: i18n.t('chatMenu.deleteForMe'), variant: 'danger' })
+      } else {
+        if (msg.plaintext) items.push({ id: 'copy', label: i18n.t('chatMenu.copy') })
+        items.push({ id: 'reply', label: i18n.t('chat.reply') })
+        items.push({ id: 'react', label: i18n.t('chatMenu.react') })
+        if (msg.edited) items.push({ id: 'show-original', label: i18n.t('chatMenu.showOriginal') })
+        if (canEdit) items.push({ id: 'edit', label: i18n.t('chat.edit') })
+        if (canUnsend) items.push({ id: 'unsend', label: i18n.t('chatMenu.unsend'), variant: 'danger' })
+        if (canDeleteAny) items.push({ id: 'unsend', label: i18n.t('chatMenu.deleteForEveryone'), variant: 'danger' })
+        items.push({ id: 'delete-for-me', label: i18n.t('chatMenu.deleteForMe'), variant: 'danger' })
+        if (msg.plaintext) items.push({ id: 'read-aloud', label: i18n.t('chat.readAloud') })
+      }
 
       let virtual = null
       let reference = bubble

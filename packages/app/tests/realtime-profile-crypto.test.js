@@ -83,7 +83,9 @@ test('chat.startRealtime dispatches Sockudo message.new, message.edited, reactio
     await h({ room_id: 'r-rt', message_id: 'm-1' })
   }
   list = await chat.listMessages('r-rt')
-  assert.equal(list.length, 0)
+  assert.equal(list.length, 1)
+  assert.equal(list[0].deleted, true)
+  assert.equal(list[0].plaintext, '')
   assert.ok(received.length >= 4)
 
   ac.abort()

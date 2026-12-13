@@ -144,6 +144,8 @@ export default Object.freeze({
   'settings.signOutClear': 'Se déconnecter et effacer les données locales',
   'chat.roomStart': 'C’est le début de la conversation.',
   'chat.today': 'Aujourd’hui',
+  'chat.yesterday': 'Hier',
+  'chat.deletedMessage': 'Ce message a été supprimé.',
   'chat.you': 'Vous',
   'chat.draft': 'Brouillon : {text}',
   'chat.roleOwner': 'Propriétaire',
