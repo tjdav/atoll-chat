@@ -78,6 +78,20 @@ export default definePlugin({
         },
 
         /**
+         * Shows a banner without routing it through mute/focus checks. Used for
+         * app-generated notices (membership changes, extension `notify`).
+         *
+         * @param {{ id?: string, roomId?: string, title?: string, body?: string,
+         *   message?: string, category?: string }} notification
+         */
+        show(notification = {}) {
+          const banner = { ...notification }
+          if (!banner.title && banner.message) banner.title = banner.message
+          if (!banner.title) banner.title = 'Notification'
+          return enqueue(banner, banner.category ?? 'message')
+        },
+
+        /**
          * Decides what to do with a notification.
          *
          * @param {{ id?: string, roomId?: string, senderUserId?: string, category?: string }} notification

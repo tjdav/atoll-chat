@@ -232,3 +232,33 @@ async fn test_capabilities_custom_websocket_auth_path() {
     let json_val: Value = serde_json::from_slice(&body_bytes).unwrap();
     assert_eq!(json_val["websocket"]["auth_endpoint"], "/custom-path/auth");
 }
+
+#[tokio::test]
+async fn test_capabilities_reads_moderation_mode_from_config() {
+    let (app, pool) = common::setup_test_app().await;
+
+    // The admin console writes server_config; capabilities must reflect it
+    // without a restart (env only seeds the default).
+    sqlx::query(
+        "INSERT INTO server_config (key, value, is_secret) VALUES ('moderation_mode', 'discord', 0)
+         ON CONFLICT(key) DO UPDATE SET value = 'discord'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let req = Request::builder()
+        .method("GET")
+        .uri("/api/v1/capabilities")
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let body_bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json_val: Value = serde_json::from_slice(&body_bytes).unwrap();
+    assert_eq!(json_val["moderation_mode"], "discord");
+}

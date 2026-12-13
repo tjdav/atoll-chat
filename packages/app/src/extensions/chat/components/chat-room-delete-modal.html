@@ -4,21 +4,31 @@
 
     <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="cancelBtn">{{ cancel }}</button>
     <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="leaveBtn">{{ leaveRoom }}</button>
-    <button slot="footer" class="c-btn c-btn--danger" type="button" ref="deleteBtn">{{ deleteRoom }}</button>
+    <button slot="footer" class="c-btn c-btn--danger" type="button" ref="deleteBtn" hidden="{{ hideDelete }}">{{ deleteRoom }}</button>
   </ui-modal-body>
 </template>
 
 <style>
   :host { display: block; }
+  [hidden] { display: none !important; }
 </style>
 
 <script type="module">
   export function server() {
-    return {}
+    return { canDelete: false }
   }
 
-  export async function client({ refs, router, storage, auth, signal }) {
+  export const getters = {
+    hideDelete: ({ state }) => !state.canDelete,
+    leavingOrDeletingRemovesThisRoomFromYourConversa: ({ i18n }) => i18n.t('chatroomdeletemodal.text.leavingOrDeletingRemovesThisRoomFromYourConversa'),
+    cancel: ({ i18n }) => i18n.t('chatroomdeletemodal.text.cancel'),
+    leaveRoom: ({ i18n }) => i18n.t('chatroomdeletemodal.text.leaveRoom'),
+    deleteRoom: ({ i18n }) => i18n.t('chatroomdeletemodal.text.deleteRoom'),
+  }
+
+  export async function client({ state, refs, router, storage, auth, chat, signal }) {
     const roomId = router.getRoute().id || ''
+
     refs('cancelBtn').addEventListener('click', () => router.dismiss(), { signal })
 
     const cleanupLocal = async () => {
@@ -55,12 +65,9 @@
       router.dismiss()
       router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat' })
     }, { signal })
-  }
 
-  export const getters = {
-    leavingOrDeletingRemovesThisRoomFromYourConversa: ({ i18n }) => i18n.t('chatroomdeletemodal.text.leavingOrDeletingRemovesThisRoomFromYourConversa'),
-    cancel: ({ i18n }) => i18n.t('chatroomdeletemodal.text.cancel'),
-    leaveRoom: ({ i18n }) => i18n.t('chatroomdeletemodal.text.leaveRoom'),
-    deleteRoom: ({ i18n }) => i18n.t('chatroomdeletemodal.text.deleteRoom'),
+    // Deleting a room is owner-only; members still see the leave action.
+    const { canDo } = await import('../../../lib/chat/permissions.js')
+    state.canDelete = canDo(chat.roomRole?.(roomId), 'deleteRoom', 'messenger')
   }
 </script>

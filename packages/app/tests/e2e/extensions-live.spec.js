@@ -416,6 +416,43 @@ test('a member added by username joins the MLS group and exchanges messages', as
       const messages = Array.isArray(body) ? body : (body.messages ?? [])
       return messages.filter((message) => message.content_type === 'application').length
     }, { timeout: 20_000 }).toBeGreaterThanOrEqual(1)
+
+    // V2-47b: Bob is a plain member, so owner-only settings never render.
+    await bobPage.locator('[data-action="room-settings"]').click()
+    const bobSettings = bobPage.getByRole('dialog', { name: 'Room settings' })
+    await expect(bobSettings).toBeVisible()
+    await expect(bobSettings.locator('[data-action="open-room-transfer"]')).toBeHidden()
+    await expect(bobSettings.locator('[data-action="rename-room"]')).toBeHidden()
+    await expect(bobSettings).toContainText('Only the room owner')
+    await bobPage.keyboard.press('Escape')
+
+    // Alice kicks Bob from the role-grouped member list (the add modal is
+    // still open from above and already reloaded with the new member).
+    const bobMe = await (await fetch(`${BASE_URL}/api/v1/users/me`, { headers: await pageAuth(bobPage) })).json()
+    const bobRow = page.locator('chat-room-members-modal .member-row', {
+      has: page.locator(`[data-user-id="${bobMe.id}"]`)
+    })
+    await expect(bobRow).toHaveCount(1)
+    await bobRow.locator('[data-action="member-actions"]').click()
+    await bobRow.locator('[data-action="kick-member"]').click()
+    await bobRow.locator('[data-action="confirm-kick"]').click()
+    await expect(page.locator('chat-room-members-modal [data-testid="status"]')).toContainText(/Removed/i)
+
+    // The server revoked Bob's room access immediately.
+    await expect.poll(async () => {
+      const res = await fetch(`${BASE_URL}/api/v1/rooms/${encodeURIComponent(roomId)}/members`, {
+        headers: await pageAuth(bobPage)
+      })
+      return res.status
+    }, { timeout: 15_000 }).toBeGreaterThanOrEqual(400)
+
+    // On Bob's next boot the authoritative room list no longer contains the
+    // room: it is hidden (local history kept) instead of lingering forever.
+    await bobPage.reload()
+    await waitForAppShell(bobPage)
+    await bobPage.goto('/app/?rail=core.chat&list=chats&detail=chat')
+    await waitForAppShell(bobPage)
+    await expect(bobPage.locator(`[data-room-id="${roomId}"]`)).toHaveCount(0)
   } finally {
     await bobContext.close()
   }

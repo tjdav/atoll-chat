@@ -120,6 +120,7 @@ test('amendment columns and tables are present', async () => {
     const columns = (table) => db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name)
     assert.ok(columns('rooms').includes('left_at'))
     assert.ok(columns('rooms').includes('requires_rejoin'))
+    assert.ok(columns('rooms').includes('server_room'))
     assert.ok(columns('messages').includes('send_state'))
     assert.ok(columns('messages').includes('mentions'))
     assert.ok(columns('messages').includes('voice'))

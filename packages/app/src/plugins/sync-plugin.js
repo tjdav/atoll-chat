@@ -87,7 +87,8 @@ export default definePlugin({
                   created_at: room.created_at ?? room.createdAt ?? Date.now(),
                   updated_at: room.updated_at ?? room.updatedAt ?? Date.now(),
                   left_at: room.left_at ?? null,
-                  requires_rejoin: room.requires_rejoin ? 1 : 0
+                  requires_rejoin: room.requires_rejoin ? 1 : 0,
+                  server_room: 1
                 })
               }
               for (const msg of delta.messages ?? []) {

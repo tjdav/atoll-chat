@@ -325,5 +325,14 @@ ALTER TABLE messages ADD COLUMN link_preview TEXT;
     sql: `-- Bundled-sticker reference cached from the MLS plaintext envelope (V2-123).
 ALTER TABLE messages ADD COLUMN sticker TEXT;
 `
+  },
+  {
+    name: "0018_room_server_flag.sql",
+    sql: `-- Marks rooms that were created on (or cached from) the server. \`listRooms\`
+-- uses it to detect rooms the account is no longer a member of: the server's
+-- room list is authoritative, while locally created rooms use \`room-*\` ids and
+-- must never be reconciled away (V2-47b).
+ALTER TABLE rooms ADD COLUMN server_room INTEGER NOT NULL DEFAULT 0;
+`
   }
 ])

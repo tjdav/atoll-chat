@@ -1,13 +1,14 @@
 <template id="chat-room-members-modal">
   <ui-modal-body>
-    <p class="c-meta" data-testid="status">{{ statusText }}</p>
+    <p class="c-meta" role="status" data-testid="status">{{ statusText }}</p>
 
     <form class="add-member" ref="addForm">
       <input class="c-input" type="text" placeholder="{{ username }}" ref="addInput" data-testid="add-member-input">
       <button class="c-btn c-btn--primary c-btn--sm" type="submit" data-testid="add-member">{{ add }}</button>
     </form>
 
-    <ul class="c-modal-list modal-list" ref="listEl"></ul>
+    <ul class="members-list" ref="listEl"></ul>
+    <p class="c-meta members-empty" ref="emptyEl" hidden="{{ hideEmpty }}">{{ noMembers }}</p>
 
     <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="backBtn">{{ back }}</button>
     <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="doneBtn">{{ done }}</button>
@@ -18,100 +19,434 @@
   :host { display: block; }
   .add-member { display: flex; gap: var(--space-2); margin: var(--space-3) 0; }
   .add-member .c-input { flex: 1; }
+  .members-list { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow-y: auto; }
+  .members-group {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin: var(--space-3) 0 var(--space-1);
+    padding: var(--space-1) var(--space-2);
+    background: var(--color-surface-0);
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .member-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+  .member-row__main { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-2); }
+  .member-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .member-role { flex-shrink: 0; }
+  .member-you { color: var(--color-text-muted); font-size: var(--font-size-xs); }
+  .member-row__actions { display: flex; align-items: center; gap: var(--space-1); flex-shrink: 0; }
+  .member-actions {
+    flex-basis: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: var(--space-1);
+    border-radius: var(--radius-control);
+    background: var(--color-surface-1);
+  }
+  .member-actions__item {
+    border: 0;
+    background: transparent;
+    color: inherit;
+    text-align: start;
+    padding: var(--space-2);
+    border-radius: var(--radius-sm);
+    font: inherit;
+    font-size: var(--font-size-sm);
+    cursor: pointer;
+  }
+  .member-actions__item:hover,
+  .member-actions__item:focus-visible { background: var(--color-surface-2); outline: none; }
+  .member-actions__item--danger { color: var(--color-danger); }
+  .member-confirm {
+    flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2);
+    border-radius: var(--radius-control);
+    background: var(--color-surface-1);
+    font-size: var(--font-size-sm);
+  }
+  .member-confirm span { flex: 1; min-width: 0; }
+  .members-empty { margin: var(--space-3) 0; }
+  [hidden] { display: none !important; }
 </style>
 
 <script type="module">
   export function server() {
-    return { statusMsg: 'Loading members…', statusError: false }
+    return { statusMsg: 'Loading members…', hasMembers: false }
   }
 
   export const getters = {
     statusText: ({ state }) => state.statusMsg,
-      add: ({ i18n }) => i18n.t('chatroommembersmodal.text.add'),
+    hideEmpty: ({ state }) => state.hasMembers,
+    add: ({ i18n }) => i18n.t('chatroommembersmodal.text.add'),
     back: ({ i18n }) => i18n.t('chatroommembersmodal.text.back'),
     done: ({ i18n }) => i18n.t('chatroommembersmodal.text.done'),
     username: ({ i18n }) => i18n.t('chatroommembersmodal.placeholder.username'),
-}
+    noMembers: ({ i18n }) => i18n.t('chatroommembersmodal.text.noMembers')
+  }
 
-  export async function client({ state, refs, lists, router, auth, crypto, blocked, i18n, signal }) {
+  export async function client({ state, refs, lists, router, auth, crypto, blocked, capabilities, chat, i18n, signal }) {
     const roomId = router.getRoute().id || ''
     const listEl = refs('listEl')
+    const GROUP_RANK = { owner: 0, moderator: 1, member: 2, bot: 3 }
+    const GROUP_LABEL = {
+      owner: 'chatroommembersmodal.group.owners',
+      moderator: 'chatroommembersmodal.group.moderators',
+      member: 'chatroommembersmodal.group.members',
+      bot: 'chatroommembersmodal.group.bots'
+    }
+    const ROLE_LABEL = {
+      owner: 'chat.roleOwner',
+      moderator: 'chat.roleModerator',
+      bot: 'chat.roleBot'
+    }
+
+    const store = lists.createStore({ key: 'key' })
+    let myRole = null
+    let moderationMode = 'messenger'
+    // Monotonic status version: an in-flight load must not overwrite a newer
+    // action message (add/kick/error) with its member count.
+    let statusVersion = 0
+    const setStatus = (message) => {
+      statusVersion += 1
+      state.statusMsg = message
+    }
+    // Member ids this client just kicked: ignore the room broadcast so the
+    // confirmation status is not replaced by a member count.
+    const locallyRemoved = new Set()
 
     refs('doneBtn').addEventListener('click', () => router.dismiss(), { signal })
     refs('backBtn').addEventListener('click', () => router.present({ route: 'room-settings', id: roomId }), { signal })
 
-    const patchRow = (li, item) => {
-      li.querySelector('.member-name').textContent = item.name
-      li.querySelector('.c-badge').textContent = item.role
-      const verify = li.querySelector('[data-action="verify-member"]')
-      verify.dataset.userId = item.userId ?? ''
-      verify.hidden = !item.userId
+    // Listeners attach before any await: a fast user must never click an inert
+    // control while members load.
+    listEl.addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-action]')
+      if (!button) return
+      const row = button.closest('[data-member-key]')
+      const item = row ? store.get(row.dataset.memberKey) : null
+      const action = button.dataset.action
+
+      if (action === 'verify-member') {
+        const userId = button.dataset.userId
+        if (userId) router.present({ route: 'safety-number', id: userId })
+        return
+      }
+      if (!item) return
+
+      if (action === 'member-actions') {
+        closeTransient(row)
+        const menu = row.querySelector('.member-actions')
+        if (menu) {
+          menu.hidden = !menu.hidden
+          button.setAttribute('aria-expanded', String(!menu.hidden))
+        }
+        return
+      }
+      if (action === 'kick-member') {
+        closeTransient(row)
+        const confirm = row.querySelector('.member-confirm')
+        if (confirm) {
+          confirm.hidden = false
+          confirm.querySelector('button')?.focus()
+        }
+        return
+      }
+      if (action === 'cancel-kick') {
+        const confirm = row.querySelector('.member-confirm')
+        if (confirm) confirm.hidden = true
+        return
+      }
+      if (action === 'confirm-kick' || action === 'promote-member' || action === 'demote-member') {
+        void runMemberAction(action, item, row)
+      }
+    }, { signal })
+
+    const closeTransient = (row) => {
+      for (const menu of listEl.querySelectorAll('.member-actions')) {
+        if (!row || !row.contains(menu)) {
+          menu.hidden = true
+          menu.closest('[data-member-key]')
+            ?.querySelector('[data-action="member-actions"]')
+            ?.setAttribute('aria-expanded', 'false')
+        }
+      }
+      for (const confirm of listEl.querySelectorAll('.member-confirm')) {
+        if (!row || !row.contains(confirm)) confirm.hidden = true
+      }
+    }
+
+    const button = (action, label, item, extraClass = '') => {
+      const element = document.createElement('button')
+      element.type = 'button'
+      element.className = `c-btn c-btn--secondary c-btn--sm ${extraClass}`.trim()
+      element.dataset.action = action
+      element.textContent = label
+      if (item?.userId) element.dataset.userId = item.userId
+      return element
+    }
+
+    const withPermissions = (item) => {
+      const base = { ...item }
+      base.canKick = Boolean(
+        base.userId && !base.isBot && !base.isSelf && base.role !== 'owner' &&
+        canDoRole('kick')
+      )
+      base.canPromote = Boolean(
+        base.userId && !base.isBot && !base.isSelf && base.role === 'member' &&
+        canDoRole('promoteMember')
+      )
+      base.canDemote = Boolean(
+        base.userId && !base.isBot && !base.isSelf && base.role === 'moderator' &&
+        canDoRole('demoteMember')
+      )
+      return base
+    }
+
+    let canDo = () => false
+    const canDoRole = (action) => canDo(myRole, action, moderationMode)
+
+    const renderRow = (item) => {
+      const children = []
+
+      const main = document.createElement('span')
+      main.className = 'member-row__main'
+      const name = document.createElement('span')
+      name.className = 'member-name'
+      name.textContent = item.name
+      main.appendChild(name)
+      const roleKey = ROLE_LABEL[item.role]
+      if (roleKey) {
+        const chip = document.createElement('span')
+        chip.className = 'c-badge member-role'
+        chip.textContent = i18n.t(roleKey)
+        main.appendChild(chip)
+      }
+      if (item.isSelf) {
+        const you = document.createElement('span')
+        you.className = 'member-you'
+        you.textContent = i18n.t('chatroommembersmodal.text.you')
+        main.appendChild(you)
+      }
+      children.push(main)
+
+      const actions = document.createElement('span')
+      actions.className = 'member-row__actions'
+      if (item.userId && !item.isBot) {
+        actions.appendChild(button('verify-member', i18n.t('chatroommembersmodal.text.verify'), item))
+      }
+      if (item.canKick || item.canPromote || item.canDemote) {
+        const more = button('member-actions', '⋯', null, 'member-row__more')
+        more.setAttribute('aria-label', i18n.t('chatroommembersmodal.text.actions'))
+        more.setAttribute('aria-haspopup', 'menu')
+        more.setAttribute('aria-expanded', 'false')
+        actions.appendChild(more)
+      }
+      children.push(actions)
+
+      if (item.canKick || item.canPromote || item.canDemote) {
+        const menu = document.createElement('div')
+        menu.className = 'member-actions'
+        menu.setAttribute('role', 'menu')
+        menu.setAttribute('aria-label', i18n.t('chatroommembersmodal.text.actions'))
+        menu.hidden = true
+        const entries = []
+        if (item.canKick) entries.push(['kick-member', i18n.t('chatroommembersmodal.text.kick'), 'member-actions__item--danger'])
+        if (item.canPromote) entries.push(['promote-member', i18n.t('chatroommembersmodal.text.promote'), ''])
+        if (item.canDemote) entries.push(['demote-member', i18n.t('chatroommembersmodal.text.demote'), ''])
+        for (const [action, label, variant] of entries) {
+          const entry = document.createElement('button')
+          entry.type = 'button'
+          entry.className = `member-actions__item ${variant}`.trim()
+          entry.dataset.action = action
+          entry.dataset.userId = item.userId
+          entry.setAttribute('role', 'menuitem')
+          entry.textContent = label
+          menu.appendChild(entry)
+        }
+        children.push(menu)
+      }
+
+      if (item.canKick) {
+        const confirm = document.createElement('div')
+        confirm.className = 'member-confirm'
+        confirm.setAttribute('role', 'alertdialog')
+        confirm.setAttribute('aria-label', i18n.t('chatroommembersmodal.text.confirmKick', { name: item.name }))
+        confirm.hidden = true
+        const question = document.createElement('span')
+        question.textContent = i18n.t('chatroommembersmodal.text.confirmKick', { name: item.name })
+        const cancel = button('cancel-kick', i18n.t('chatroommembersmodal.text.cancel'), item)
+        const remove = button('confirm-kick', i18n.t('chatroommembersmodal.text.remove'), item, 'c-btn--danger')
+        confirm.append(question, cancel, remove)
+        children.push(confirm)
+      }
+
+      return children
+    }
+
+    const patchRow = (row, item) => {
+      row.dataset.memberKey = item.key
+      row.dataset.role = item.role
+      row.replaceChildren(...renderRow(item))
     }
 
     const createRow = (item) => {
-      const li = document.createElement('li')
-      li.className = 'c-modal-list__row'
-      const name = document.createElement('span')
-      name.className = 'member-name'
-      const badge = document.createElement('span')
-      badge.className = 'c-badge'
-      const verify = document.createElement('button')
-      verify.type = 'button'
-      verify.className = 'c-btn c-btn--secondary c-btn--sm'
-      verify.dataset.action = 'verify-member'
-      verify.textContent = i18n.t('chatroommembersmodal.text.verify')
-      li.append(name, badge, verify)
-      patchRow(li, item)
-      return li
+      const row = document.createElement('li')
+      row.className = 'c-modal-list__row member-row'
+      patchRow(row, item)
+      return row
     }
 
-    listEl.addEventListener('click', (event) => {
-      const button = event.target.closest('[data-action="verify-member"]')
-      if (!button?.dataset.userId) return
-      router.present({ route: 'safety-number', id: button.dataset.userId })
-    }, { signal })
-
-    const store = lists.createStore({ key: 'key' })
     lists.bind({
       container: listEl,
       store,
       create: createRow,
       update: patchRow,
+      groupBy: (item) => item.group,
+      createHeader: (group) => {
+        const header = document.createElement('li')
+        header.className = 'members-group'
+        header.textContent = i18n.t(GROUP_LABEL[group] ?? GROUP_LABEL.member)
+        return header
+      },
+      stickyGroups: true,
       signal
     })
 
-    const loadMembers = async () => {
-      await blocked?.ready?.()
+    const errorMessage = (result) => {
+      const messages = {
+        forbidden: 'chatroommembersmodal.error.forbidden',
+        room_not_found: 'chatroommembersmodal.error.notFound',
+        member_not_found: 'chatroommembersmodal.error.notFound',
+        cannot_kick_owner: 'chatroommembersmodal.error.cannotKickOwner',
+        cannot_kick_self: 'chatroommembersmodal.error.cannotKickSelf',
+        moderation_disabled: 'chatroommembersmodal.error.moderationDisabled',
+        already_moderator: 'chatroommembersmodal.error.alreadyModerator',
+        not_a_moderator: 'chatroommembersmodal.error.notAModerator',
+        cannot_modify_owner: 'chatroommembersmodal.error.cannotModifyOwner'
+      }
+      const key = messages[result.code] ??
+        (result.status === 403 ? messages.forbidden
+          : result.status === 404 ? messages.room_not_found
+            : 'chatroommembersmodal.error.actionFailed')
+      return i18n.t(key)
+    }
+
+    const runMemberAction = async (action, item, row) => {
+      closeTransient(row)
       const token = auth.getToken?.()
-      let members = []
-      if (token && roomId) {
-        try {
-          const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/members`, {
-            headers: { authorization: `Bearer ${token}` }
-          })
-          if (res.ok) {
-            const body = await res.json().catch(() => ({}))
-            members = Array.isArray(body) ? body : (body.members ?? [])
-          }
-        } catch {}
+      const options = { token }
+      const { kickMember, promoteMember, demoteMember } = await import('../../../lib/chat/room-members.js')
+      const result = action === 'confirm-kick'
+        ? await kickMember(roomId, item.userId, options)
+        : action === 'promote-member'
+          ? await promoteMember(roomId, item.userId, options)
+          : await demoteMember(roomId, item.userId, options)
+
+      if (!result.ok) {
+        setStatus(errorMessage(result))
+        return
       }
 
-      // Blocked users are hidden from the member list.
+      if (action === 'confirm-kick') {
+        locallyRemoved.add(item.userId)
+        store.remove(item.key)
+        state.hasMembers = store.all().length > 0
+        setStatus(i18n.t('chatroommembersmodal.text.kicked', { name: item.name }))
+        return
+      }
+
+      const next = withPermissions({
+        ...item,
+        role: action === 'promote-member' ? 'moderator' : 'member',
+        group: action === 'promote-member' ? 'moderator' : 'member'
+      })
+      store.update(item.key, next)
+      setStatus(i18n.t(action === 'promote-member'
+        ? 'chatroommembersmodal.text.promoted'
+        : 'chatroommembersmodal.text.demoted', { name: item.name }))
+    }
+
+    const load = async () => {
+      const loadVersion = statusVersion
+      await blocked?.ready?.()
+      const { fetchRoomMembers, displayNameFor, ownRole } = await import('../../../lib/chat/room-members.js')
+      const { moderationModeFromCapabilities } = await import('../../../lib/chat/permissions.js')
       const { visibleMembers } = await import('../../../lib/chat/member-filter.js')
+      const token = auth.getToken?.()
+      const selfId = auth.session?.()?.user_id ?? null
+      let members = []
+      let truncated = false
+      let failed = false
+
+      try {
+        const result = await fetchRoomMembers(roomId, { token })
+        members = result.members
+        truncated = result.truncated
+      } catch {
+        failed = true
+      }
+
+      const nicknames = await chat.listNicknames?.(roomId).catch?.(() => []) ?? []
+      const aliases = new Map(nicknames.map((row) => [row.user_id, row.nickname]))
       members = visibleMembers(members, (userId) => blocked?.isBlocked?.(userId) ?? false)
 
+      const capabilitiesValue = await capabilities?.get?.().catch?.(() => null)
+      moderationMode = moderationModeFromCapabilities(capabilitiesValue)
+      myRole = ownRole(members, selfId, chat.roomRole?.(roomId) ?? null)
+
+      let fallbackSelf = false
       if (members.length === 0) {
-        members = [{ user_id: 'You', role: 'owner' }]
+        fallbackSelf = true
+        members = [{
+          key: 'user:self',
+          userId: selfId,
+          isBot: false,
+          role: myRole ?? 'owner',
+          displayName: '',
+          joinedAt: null
+        }]
+        myRole = myRole ?? 'owner'
       }
 
-      // A lookup error stays visible until the next user action.
-      if (!state.statusError) state.statusMsg = `${members.length} member(s)`
-      store.set(members.map((m, idx) => ({
-        key: m.user_id || m.id || `member-${idx}`,
-        userId: m.user_id && m.user_id !== 'You' ? m.user_id : null,
-        name: m.display_name || m.user_id || m.id || 'Member',
-        role: m.role || 'member'
-      })))
+      const items = members.map((member) => {
+        const isSelf = !fallbackSelf && Boolean(selfId && member.userId === selfId)
+        return withPermissions({
+          ...member,
+          group: member.role,
+          name: fallbackSelf
+            ? i18n.t('chatroommembersmodal.text.you')
+            : displayNameFor(member, { nickname: aliases.get(member.userId), selfId }),
+          isSelf
+        })
+      }).sort((a, b) => {
+        const rank = (GROUP_RANK[a.group] ?? GROUP_RANK.member) - (GROUP_RANK[b.group] ?? GROUP_RANK.member)
+        return rank !== 0 ? rank : a.name.localeCompare(b.name)
+      })
+
+      state.hasMembers = items.length > 0
+      store.set(items)
+
+      if (loadVersion === statusVersion) {
+        if (failed) {
+          state.statusMsg = i18n.t('chatroommembersmodal.text.loadFailed')
+        } else {
+          state.statusMsg = i18n.t(
+            truncated
+              ? 'chatroommembersmodal.text.memberCountTruncated'
+              : 'chatroommembersmodal.text.memberCount',
+            { count: items.length }
+          )
+        }
+      }
     }
 
     refs('addForm').addEventListener('submit', async (event) => {
@@ -120,8 +455,7 @@
       if (!username) return
 
       const token = auth.getToken?.()
-      state.statusError = false
-      state.statusMsg = `Adding ${username}…`
+      setStatus(i18n.t('chatroommembersmodal.text.adding', { username }))
       try {
         const { resolveUsernameToken } = await import('../../../lib/auth/auth-client.js')
         const usernameToken = await resolveUsernameToken(username)
@@ -133,27 +467,45 @@
           },
           body: JSON.stringify({ username_token: usernameToken })
         })
-        if (!res.ok) throw new Error(`User lookup failed (${res.status})`)
+        if (!res.ok) {
+          const error = new Error('lookup')
+          error.status = res.status
+          throw error
+        }
         const target = await res.json().catch(() => ({}))
         const targetUserId = target.user_id ?? target.id
-        if (!targetUserId) throw new Error('User not found')
+        if (!targetUserId) {
+          const error = new Error('not_found')
+          error.code = 'not_found'
+          throw error
+        }
 
         await crypto?.mlsSync?.addMember?.({ roomId, targetUserId })
         refs('addInput').value = ''
-        await loadMembers()
-        state.statusError = false
-        state.statusMsg = `Added ${username}`
+        await load()
+        setStatus(i18n.t('chatroommembersmodal.text.added', { username }))
       } catch (error) {
-        state.statusError = true
-        state.statusMsg = error?.message ?? 'Could not add member'
+        setStatus(error?.code === 'not_found'
+          ? i18n.t('chatroommembersmodal.text.notFound')
+          : error?.status
+            ? i18n.t('chatroommembersmodal.text.lookupFailed', { status: error.status })
+            : i18n.t('chatroommembersmodal.text.addFailed'))
       }
     }, { signal })
 
-    // Load after the add handler is attached so an early submit is not lost.
+    chat.onMembershipChange?.((event) => {
+      if (event?.roomId !== roomId || event.type === 'self-removed') return
+      if (event.type === 'removed' && event.userId && locallyRemoved.delete(event.userId)) return
+      void load()
+    }, signal)
+
+    // Initial values last: the read awaits storage/network and must not gate input.
+    canDo = (await import('../../../lib/chat/permissions.js')).canDo
+
     try {
-      await loadMembers()
+      await load()
     } catch (error) {
-      state.statusMsg = error?.message ?? 'Could not load members'
+      setStatus(error?.message ?? i18n.t('chatroommembersmodal.text.loadFailed'))
     }
   }
 </script>

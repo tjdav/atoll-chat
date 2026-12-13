@@ -10,3 +10,19 @@
   .chat-detail-view { display: flex; flex-direction: column; height: 100%; min-height: 0; flex: 1; }
   .chat-detail-view chat-thread-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 </style>
+
+<script type="module">
+  export function server() {
+    return {}
+  }
+
+  export async function client({ chat, router, signal }) {
+    // A kick removes the room from the list (chat plugin keeps local history);
+    // never leave the removed conversation mounted.
+    chat.onMembershipChange?.((event) => {
+      if (event?.type !== 'self-removed') return
+      if (router.getRoute()?.id !== event.roomId) return
+      router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat' })
+    }, signal)
+  }
+</script>

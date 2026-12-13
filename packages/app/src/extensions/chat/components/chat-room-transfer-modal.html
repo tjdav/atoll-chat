@@ -51,26 +51,23 @@
 
     try {
       const token = auth.getToken?.()
-      const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/members`, {
-        headers: token ? { authorization: `Bearer ${token}` } : {}
-      })
-      const body = res.ok ? await res.json().catch(() => ({})) : {}
-      const members = Array.isArray(body) ? body : (body.members ?? [])
+      const { fetchRoomMembers, displayNameFor } = await import('../../../lib/chat/room-members.js')
+      const selfId = auth.session?.()?.user_id ?? null
+      const { members, truncated } = await fetchRoomMembers(roomId, { token })
       for (const member of members) {
-        const userId = member.user_id ?? member.id
-        if (!userId || userId === 'You') continue
+        if (!member.userId || member.isBot || member.userId === selfId) continue
         const row = document.createElement('label')
         row.className = 'transfer-member'
         const radio = document.createElement('input')
         radio.type = 'radio'
         radio.name = 'transferTarget'
-        radio.value = userId
+        radio.value = member.userId
         radio.addEventListener('change', () => {
-          selected = userId
-          state.selectedUserId = userId
+          selected = member.userId
+          state.selectedUserId = member.userId
         }, { signal })
         const name = document.createElement('span')
-        name.textContent = member.display_name || userId
+        name.textContent = displayNameFor(member, { selfId })
         row.append(radio, name)
         listEl.appendChild(row)
       }
@@ -80,6 +77,7 @@
         note.textContent = i18n.t('chatroomtransfermodal.text.noMembers')
         listEl.appendChild(note)
       }
+      if (truncated) setStatus(i18n.t('chatroomtransfermodal.text.truncated'))
     } catch {}
 
     refs('form').addEventListener('submit', async (event) => {

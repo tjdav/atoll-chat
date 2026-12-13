@@ -32,6 +32,9 @@ export default definePlugin({
       const messageListeners = new Set()
       const localListeners = new Set()
       const roomListeners = new Set()
+      const membershipListeners = new Set()
+      // Last known role for the current user, per room (from /rooms payloads).
+      const roomRoles = new Map()
       // Room disappearing timers for this page session; preferences persist them.
       const retentionTimers = new Map()
       const typingListeners = new Set()
@@ -501,6 +504,39 @@ export default definePlugin({
         for (const cb of roomListeners) cb()
       }
 
+      const notifyMembership = (payload) => {
+        for (const cb of membershipListeners) cb(payload)
+      }
+
+      /**
+       * Marks a room as left once. Returns false when it was already marked, so
+       * reconciliation and realtime events never double-announce a removal.
+       */
+      const markRoomLeft = async (sqlite, roomId) => {
+        const now = Date.now()
+        const result = await sqlite.driver.run(
+          'UPDATE rooms SET left_at = ?, updated_at = ? WHERE room_id = ? AND left_at IS NULL',
+          [now, now, roomId]
+        )
+        return Number(result?.changes ?? 0) > 0
+      }
+
+      /** Banners the local user when they are removed from a room. */
+      const announceRemoval = async (ctx, roomId) => {
+        const metadata = await readRoomMetadata(ctx, roomId).catch(() => null)
+        const roomName = metadata?.name || roomId
+        const translate = ctx?.i18n?.t?.bind(ctx.i18n)
+        ctx?.notificationRouter?.show?.({
+          id: `member-removed:${roomId}`,
+          roomId,
+          title: translate ? translate('chat.removedFromRoomTitle') : 'Removed from room',
+          body: translate
+            ? translate('chat.removedFromRoomBody', { room: roomName })
+            : `You are no longer a member of ${roomName}.`,
+          category: 'member-change'
+        })
+      }
+
       /** Deletes expired messages in full (their attachments/reactions cascade). */
       const purgeExpiredRows = async (ctx, now = Date.now()) => {
         const sqlite = await getSqlite(ctx)
@@ -590,27 +626,52 @@ export default definePlugin({
               if (res.ok) {
                 const body = await res.json().catch(() => ({}))
                 const remoteRooms = Array.isArray(body) ? body : (body.rooms ?? [])
+                const remoteIds = new Set()
                 for (const r of remoteRooms) {
                   if (!r?.id) continue
+                  remoteIds.add(r.id)
+                  if (r.current_user_role) roomRoles.set(r.id, String(r.current_user_role))
                   if (sqlite) {
                     // Atomic merge: a concurrent writer must not have its name
                     // cleared by a stale read of the remote room.
                     const now = Date.now()
                     await sqlite.driver.run(
-                      `INSERT INTO rooms (room_id, name, created_at, updated_at)
-                       VALUES (?, ?, ?, ?)
+                      `INSERT INTO rooms (room_id, name, created_at, updated_at, server_room)
+                       VALUES (?, ?, ?, ?, 1)
                        ON CONFLICT (room_id) DO UPDATE SET
                          name = COALESCE(excluded.name, rooms.name),
+                         server_room = 1,
                          updated_at = MAX(rooms.updated_at, excluded.updated_at)`,
                       [r.id, r.name ?? null, r.created_at ? Date.parse(r.created_at) || now : now, now]
                     )
                   }
                 }
+
+                // The server's room list is authoritative for server-backed
+                // rooms: a room that is missing means this account was kicked,
+                // left elsewhere or the room was deleted. Mark it left once,
+                // keep its local history, and banner the local user.
+                if (sqlite) {
+                  let removedAny = false
+                  for (const row of await sqlite.repos.rooms.all()) {
+                    if (!row.server_room || row.left_at || remoteIds.has(row.room_id)) continue
+                    if (await markRoomLeft(sqlite, row.room_id)) {
+                      roomRoles.delete(row.room_id)
+                      await announceRemoval(instanceContext, row.room_id)
+                      removedAny = true
+                    }
+                  }
+                  if (removedAny) notifyRooms()
+                }
               }
             } catch {}
           }
           if (sqlite) {
-            const all = (await sqlite.repos.rooms.all()).map(toRoom)
+            const all = (await sqlite.repos.rooms.all())
+              // Left rooms keep their rows (and local history) but are not part
+              // of the conversation list any more.
+              .filter((row) => !row.left_at)
+              .map(toRoom)
             const positions = new Map((await sqlite.repos.roomOrder.all()).map((row) => [row.room_id, row.position]))
             return all.sort((a, b) => {
               const pa = positions.get(a.id)
@@ -640,6 +701,7 @@ export default definePlugin({
           const trimmed = String(name || 'New Room').trim()
           const token = getToken()
           let room = null
+          let serverBacked = false
 
           if (token && typeof globalThis.fetch === 'function') {
             try {
@@ -650,6 +712,7 @@ export default definePlugin({
                 name: res.name || trimmed,
                 createdAt: Date.now()
               }
+              serverBacked = Boolean(res.id)
             } catch {}
           }
 
@@ -664,8 +727,13 @@ export default definePlugin({
           const sqlite = await getSqlite(instanceContext)
           if (sqlite) {
             const metadata = await ensureRoomSecrets(instanceContext, sqlite, room)
-            await sqlite.repos.rooms.upsert({ ...toRoomRow(room), ...metadata })
+            await sqlite.repos.rooms.upsert({
+              ...toRoomRow(room),
+              ...metadata,
+              server_room: serverBacked ? 1 : 0
+            })
           }
+          roomRoles.set(room.id, 'owner')
           notifyRooms()
           return room
         },
@@ -767,6 +835,7 @@ export default definePlugin({
             if (!res.ok) return null
             const body = await res.json().catch(() => ({}))
             const room = body.room ?? body
+            if (room?.current_user_role) roomRoles.set(roomId, String(room.current_user_role))
             const metadata = room?.metadata
             if (metadata == null || metadata === '') return null
             const version = Number(room?.metadata_version ?? 0)
@@ -831,6 +900,26 @@ export default definePlugin({
         onRoomsChange(callback, signal) {
           roomListeners.add(callback)
           const unsub = () => roomListeners.delete(callback)
+          signal?.addEventListener?.('abort', unsub, { once: true })
+          return unsub
+        },
+
+        /**
+         * The current user's role in a room, from the last `/rooms` payload.
+         * Server rooms fail closed (`null`) until the role is known; locally
+         * created rooms are owned by the local user.
+         */
+        roomRole(roomId) {
+          if (roomRoles.has(roomId)) return roomRoles.get(roomId)
+          const id = String(roomId ?? '')
+          if (id === 'default' || id.startsWith('room-')) return 'owner'
+          return null
+        },
+
+        /** Fires for member additions/removals; `type` is added/removed/self-removed. */
+        onMembershipChange(callback, signal) {
+          membershipListeners.add(callback)
+          const unsub = () => membershipListeners.delete(callback)
           signal?.addEventListener?.('abort', unsub, { once: true })
           return unsub
         },
@@ -1385,6 +1474,38 @@ export default definePlugin({
             )
             await refreshRoomMetadata(instanceContext, sqlite, roomId)
             notifyRooms()
+          }, signal))
+
+          unsubs.push(sock.on('room.member_added', (payload) => {
+            const roomId = payload?.room_id ?? payload?.roomId
+            if (!roomId) return
+            if (payload?.user_id && payload.user_id === selfUserId && payload.role) {
+              roomRoles.set(roomId, String(payload.role))
+            }
+            notifyMembership({ roomId, type: 'added', userId: payload?.user_id ?? null })
+          }, signal))
+
+          unsubs.push(sock.on('room.member_removed', async (payload) => {
+            const roomId = payload?.room_id ?? payload?.roomId
+            const userId = payload?.user_id ?? null
+            if (!roomId) return
+
+            // Someone else left or was kicked: open member lists refresh.
+            if (!userId || userId !== selfUserId) {
+              notifyMembership({ roomId, type: 'removed', userId })
+              return
+            }
+
+            // The local user lost access. Keep local history (left_at) but
+            // drop the room from the list and tell them why.
+            const sqlite = await getSqlite(instanceContext)
+            if (!sqlite) return
+            if (await markRoomLeft(sqlite, roomId)) {
+              roomRoles.delete(roomId)
+              await announceRemoval(instanceContext, roomId)
+              notifyRooms()
+            }
+            notifyMembership({ roomId, type: 'self-removed' })
           }, signal))
 
           unsubs.push(sock.on('epoch.updated', async () => {

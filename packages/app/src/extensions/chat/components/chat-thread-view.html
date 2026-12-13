@@ -125,7 +125,7 @@
     }
   }
 
-  export async function client({ state, refs, chat, router, storeActions, blocked, i18n, speech, settings, preferences, floating, signal }) {
+  export async function client({ state, refs, chat, router, storeActions, blocked, i18n, speech, settings, preferences, floating, capabilities, signal }) {
     const messagesEl = refs('messagesEl')
     const clearLocalBtn = refs('clearLocalBtn')
     const settingsBtn = refs('settingsBtn')
@@ -968,6 +968,16 @@
       const canEdit = isOwn && !msg.deleted && age < 15 * 60 * 1000
       const canUnsend = isOwn && !msg.deleted && age < 24 * 60 * 60 * 1000
 
+      // Owners can delete any message; moderators only in Discord mode
+      // (server spec §3.2, client spec §7.4.2).
+      const { canDo, moderationModeFromCapabilities } = await import('../../../lib/chat/permissions.js')
+      const capabilitiesValue = await capabilities?.get?.().catch?.(() => null)
+      const canDeleteAny = !isOwn && !msg.deleted && canDo(
+        chat.roomRole?.(activeRoomId()) ?? null,
+        'deleteAnyMessage',
+        moderationModeFromCapabilities(capabilitiesValue)
+      )
+
       const items = []
       if (msg.plaintext) items.push({ id: 'copy', label: i18n.t('chatMenu.copy') })
       items.push({ id: 'reply', label: i18n.t('chat.reply') })
@@ -975,6 +985,7 @@
       if (msg.edited) items.push({ id: 'show-original', label: i18n.t('chatMenu.showOriginal') })
       if (canEdit) items.push({ id: 'edit', label: i18n.t('chat.edit') })
       if (canUnsend) items.push({ id: 'unsend', label: i18n.t('chatMenu.unsend'), variant: 'danger' })
+      if (canDeleteAny) items.push({ id: 'unsend', label: i18n.t('chatMenu.deleteForEveryone'), variant: 'danger' })
       items.push({ id: 'delete-for-me', label: i18n.t('chatMenu.deleteForMe'), variant: 'danger' })
       if (msg.plaintext) items.push({ id: 'read-aloud', label: i18n.t('chat.readAloud') })
 
