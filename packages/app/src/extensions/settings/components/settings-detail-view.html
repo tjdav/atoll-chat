@@ -83,6 +83,15 @@
         <span class="c-setting-row__label">{{ desktopNotificationsLabel }}</span>
         <input type="checkbox" ref="desktopNotificationsInput" data-setting-key="desktopNotifications">
       </label>
+      <label class="c-setting-row">
+        <span class="c-setting-row__label">{{ messagePreviewsLabel }}</span>
+        <input type="checkbox" ref="messagePreviewsInput" data-setting-key="messagePreviews">
+      </label>
+      <div class="c-setting-row">
+        <span class="c-setting-row__label">{{ mutedRoomsLabel }}</span>
+        <span class="c-meta" hidden="{{ hideNoMuted }}">{{ noMutedRoomsLabel }}</span>
+      </div>
+      <ul class="settings-muted-rooms" ref="mutedListEl" aria-label="{{ mutedRoomsLabel }}"></ul>
     </div>
 
     <div class="c-stack c-stack--xs" hidden="{{ hideChats }}">
@@ -245,6 +254,10 @@
     wipeDeviceLabel: ({ i18n }) => i18n.t('settings.wipeDevice'),
     desktopNotificationsLabel: ({ i18n }) => i18n.t('settings.desktopNotifications'),
     enterToSendLabel: ({ i18n }) => i18n.t('settings.enterToSend'),
+    messagePreviewsLabel: ({ i18n }) => i18n.t('settings.messagePreviews'),
+    mutedRoomsLabel: ({ i18n }) => i18n.t('settings.mutedRooms'),
+    noMutedRoomsLabel: ({ i18n }) => i18n.t('settings.noMutedRooms'),
+    hideNoMuted: ({ state }) => state.hasMutedRooms,
     changeServerLabel: ({ i18n }) => i18n.t('settings.changeServer'),
     installedExtensionsLabel: ({ i18n }) => i18n.t('settings.installedExtensions'),
     networkPermissionsLabel: ({ i18n }) => i18n.t('settings.networkPermissions'),
@@ -259,7 +272,7 @@
     statCommands: ({ state }) => state.commandsCount
   }
 
-  export async function client({ state, refs, lists, settings, extensions, command, router, auth, storage, storeActions, i18n, speech, signal }) {
+  export async function client({ state, refs, lists, settings, extensions, command, router, auth, storage, storeActions, chat, i18n, speech, signal }) {
     const { getActiveInstance } = await import('../../../lib/instance.js')
 
     const themeSelect = refs('themeSelect')
@@ -270,6 +283,8 @@
     const typingIndicatorsInput = refs('typingIndicatorsInput')
     const desktopNotificationsInput = refs('desktopNotificationsInput')
     const enterToSendInput = refs('enterToSendInput')
+    const messagePreviewsInput = refs('messagePreviewsInput')
+    const mutedListEl = refs('mutedListEl')
     const extListEl = refs('extListEl')
     const extSettingsHost = refs('extSettingsHost')
 
@@ -361,6 +376,31 @@
     bindToggle(typingIndicatorsInput, 'typingIndicators')
     bindToggle(desktopNotificationsInput, 'desktopNotifications')
     bindToggle(enterToSendInput, 'enterToSend')
+    bindToggle(messagePreviewsInput, 'messagePreviews')
+
+    /** Muted rooms are managed right here instead of hunting for each room. */
+    const renderMutedRooms = async () => {
+      const muted = new Set(chat?.mutedRooms?.() ?? [])
+      const rooms = muted.size > 0 ? await chat.listRooms().catch(() => []) : []
+      const rows = rooms.filter((room) => muted.has(room.id))
+      state.hasMutedRooms = rows.length > 0
+      mutedListEl.replaceChildren(...rows.map((room) => {
+        const li = document.createElement('li')
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        btn.className = 'c-btn c-btn--secondary c-btn--sm'
+        btn.dataset.unmuteRoom = room.id
+        btn.textContent = i18n.t('settings.unmuteRoom', { name: room.name || room.id })
+        li.appendChild(btn)
+        return li
+      }))
+    }
+    mutedListEl.addEventListener('click', async (event) => {
+      const btn = event.target.closest('[data-unmute-room]')
+      if (!btn) return
+      chat.setRoomMuted?.(btn.dataset.unmuteRoom, false)
+      await renderMutedRooms()
+    }, { signal })
 
     const patchExtRow = (btn, item) => {
       btn.dataset.extSettingsId = item.id
@@ -463,6 +503,8 @@
       typingIndicatorsInput.checked = Boolean(settings.get('typingIndicators') ?? true)
       desktopNotificationsInput.checked = Boolean(settings.get('desktopNotifications') ?? true)
       enterToSendInput.checked = Boolean(settings.get('enterToSend') ?? true)
+      messagePreviewsInput.checked = Boolean(settings.get('messagePreviews') ?? true)
+      void renderMutedRooms()
 
       const all = extensions.list()
       state.installedCount = String(all.length)

@@ -1134,6 +1134,13 @@ test('a room avatar is stored in the encrypted metadata and shown in the list', 
 
 test('muting a room shows an indicator in the list and persists in settings', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
+  // The back button is only visible while mobile shows a detail pane, and the
+  // view can change between the check and the click.
+  const backIfVisible = async () => {
+    const back = page.locator('[data-action="mobile-back"]')
+    if (!(await back.isVisible().catch(() => false))) return
+    await back.click({ timeout: 2_000 }).catch(() => {})
+  }
   await page.goto('/app/')
   await page.locator('[data-action="create-room"]').click()
   await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Mute Room')
@@ -1147,7 +1154,7 @@ test('muting a room shows an indicator in the list and persists in settings', as
   await expect(toggle).not.toBeChecked()
   await toggle.check()
   await page.getByRole('button', { name: 'Done' }).click()
-  if (isMobile) await page.locator('[data-action="mobile-back"]').click()
+  if (isMobile) await backIfVisible()
 
   const row = page.locator('chat-room-list li', { hasText: 'Mute Room' })
   await expect(row.locator('.chat-rooms__mute')).toBeVisible()
@@ -1156,10 +1163,24 @@ test('muting a room shows an indicator in the list and persists in settings', as
   if (isMobile) await page.locator('chat-room-list button', { hasText: 'Mute Room' }).click()
   await page.locator('[data-action="room-settings"]').click()
   await expect(page.getByRole('dialog', { name: 'Room settings' }).locator('[data-action="mute-room"]')).toBeChecked()
-  await page.getByRole('dialog', { name: 'Room settings' }).locator('[data-action="mute-room"]').uncheck()
   await page.getByRole('button', { name: 'Done' }).click()
-  if (isMobile) await page.locator('[data-action="mobile-back"]').click()
-  await expect(page.locator('chat-room-list li', { hasText: 'Mute Room' }).locator('.chat-rooms__mute')).toBeHidden()
+  if (isMobile) await backIfVisible()
+
+  // Settings → Notifications lists the muted room and unmutes it from there.
+  // Inline rail navigation (instead of clickRail) so a hidden back button
+  // cannot stall the test.
+  if (isMobile) {
+    await backIfVisible()
+    await page.locator('[data-action="rail-more"]').click()
+  }
+  await page.locator('[data-rail-id="core.settings"]').click()
+  await page.locator('[data-settings-section="notifications"]').click()
+  const mutedRow = page.locator('settings-detail-view [data-unmute-room]', { hasText: 'Mute Room' })
+  await expect(mutedRow).toBeVisible()
+  await expect(page.locator('settings-detail-view [data-setting-key="messagePreviews"]')).toBeChecked()
+  await mutedRow.click()
+  await expect(mutedRow).toHaveCount(0)
+  await expect(page.locator('settings-detail-view .settings-muted-rooms li')).toHaveCount(0)
 })
 
 test('a failed send shows retry and discard actions', async ({ page }) => {

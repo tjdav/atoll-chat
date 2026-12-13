@@ -170,7 +170,7 @@
     close: ({ i18n }) => i18n.t('surfacehost.arialabel.close'),
 }
 
-  export function client({ state, refs, extensions, router, auth, chat, socket, lifecycle, notificationRouter, blocked, signal }) {
+  export function client({ state, refs, extensions, router, auth, chat, socket, lifecycle, notificationRouter, blocked, settings, signal }) {
     // A generated username must be saved before the app opens; the save
     // screen clears this key (see lib/auth/auth-client.js PENDING_USERNAME_KEY).
     if (globalThis.sessionStorage?.getItem?.('atoll_pending_username')) {
@@ -199,7 +199,8 @@
         senderUserId: payload?.sender_id ?? null,
         category: 'message',
         title: payload?.sender ?? payload?.sender_id ?? 'New message',
-        body: payload?.plaintext ?? 'New message'
+        // Message previews are a privacy setting: keep the sender, hide the text.
+        body: settings?.get?.('messagePreviews') === false ? '' : (payload?.plaintext ?? 'New message')
       }, {
         appState: lifecycle?.isForeground?.() ? 'foreground' : 'background',
         activeRoomId: router?.getRoute?.()?.id ?? null,
