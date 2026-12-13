@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { dayKey, dayLabel, sameSenderRun } from '../src/lib/chat/thread-groups.js'
+import { dayKey, dayLabel, sameSenderRun, unseenAfter } from '../src/lib/chat/thread-groups.js'
 
 const at = (hours, minutes = 0, day = 13) => new Date(2026, 11, day, hours, minutes).getTime()
 
@@ -35,4 +35,20 @@ test('dayLabel returns Today, Yesterday, then a formatted date', () => {
   assert.equal(dayLabel(at(8), { now, todayLabel: 'Today', yesterdayLabel: 'Yesterday', formatDate }), 'Today')
   assert.equal(dayLabel(at(8, 0, 12), { now, todayLabel: 'Today', yesterdayLabel: 'Yesterday', formatDate }), 'Yesterday')
   assert.equal(dayLabel(at(8, 0, 10), { now, todayLabel: 'Today', yesterdayLabel: 'Yesterday', formatDate }), 'formatted:10')
+})
+
+test('unseenAfter counts non-own messages after the last rendered id', () => {
+  const messages = [
+    { id: 'm1', sender: 'u-a' },
+    { id: 'm2', sender: 'u-a' },
+    { id: 'm3', sender: 'You' },
+    { id: 'm4', sender: 'u-b' }
+  ]
+  assert.equal(unseenAfter(messages, 'm1'), 2)
+  assert.equal(unseenAfter(messages, 'm3'), 1)
+  assert.equal(unseenAfter(messages, 'm4'), 0)
+  // A last id that vanished (deleted/expired) treats the whole page as fresh.
+  assert.equal(unseenAfter(messages, 'gone'), 3)
+  assert.equal(unseenAfter(messages, null), 0)
+  assert.equal(unseenAfter([], 'm1'), 0)
 })

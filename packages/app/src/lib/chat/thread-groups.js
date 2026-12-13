@@ -55,3 +55,18 @@ export function dayLabel(value, { now = Date.now(), todayLabel, yesterdayLabel, 
     day: 'numeric'
   })
 }
+
+/**
+ * Counts messages that arrived after `lastId` and deserve an unseen badge
+ * (own messages never count).
+ *
+ * @param {{ id: string, sender?: string }[]} messages
+ * @param {string | null} lastId
+ * @param {{ self?: string }} [options]
+ */
+export function unseenAfter(messages = [], lastId = null, { self = 'You' } = {}) {
+  if (!lastId) return 0
+  const index = messages.findIndex((message) => message.id === lastId)
+  const fresh = index >= 0 ? messages.slice(index + 1) : messages
+  return fresh.filter((message) => message.sender !== self).length
+}

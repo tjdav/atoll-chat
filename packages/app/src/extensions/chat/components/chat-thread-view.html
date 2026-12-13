@@ -11,6 +11,10 @@
     <slot-host name="chat.roomBanner"></slot-host>
     <list-page-control ref="loadOlder" label="{{ loadOlderLabel }}" hidden="{{ hideOlder }}"></list-page-control>
     <div class="chat-thread__messages" ref="messagesEl"></div>
+    <button type="button" class="chat-thread__fab" ref="latestBtn" hidden="{{ hideLatest }}" data-action="jump-latest" aria-label="{{ latestLabel }}">
+      <span aria-hidden="true">↓</span>
+      <span class="chat-thread__fab-count" hidden="{{ hideLatestCount }}">{{ unseenCount }}</span>
+    </button>
     <div class="chat-thread__typing" hidden="{{ hideTyping }}" role="status" aria-live="polite">
       <span class="chat-thread__typing-dots" aria-hidden="true"><span></span><span></span><span></span></span>
       <span>{{ typingText }}</span>
@@ -20,7 +24,7 @@
 
 <style>
   :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-  .chat-thread { display: flex; flex-direction: column; height: 100%; min-height: 0; flex: 1; background: var(--color-surface-1); }
+  .chat-thread { display: flex; flex-direction: column; height: 100%; min-height: 0; flex: 1; background: var(--color-surface-1); position: relative; }
   .chat-thread__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--header-height); padding: 0 var(--space-4); background: var(--color-surface-0); border-bottom: 1px solid var(--color-divider); }
   .chat-thread__title { margin: 0; font-size: var(--font-size-base); font-weight: 600; }
   .chat-thread__actions { display: flex; align-items: center; gap: var(--space-2); }
@@ -36,6 +40,9 @@
   @keyframes typing-dot { 0%, 60%, 100% { opacity: 0.35; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-2px); } }
   @media (prefers-reduced-motion: reduce) { .chat-thread__typing-dots span { animation: none; opacity: 0.7; } }
   .chat-thread__date { position: sticky; top: 0; z-index: 1; align-self: center; padding: 2px var(--space-3); border-radius: var(--radius-pill); background: var(--color-surface-2); font-size: var(--font-size-xs); color: var(--color-text-muted); }
+  .chat-thread__fab { position: absolute; inset-inline-end: var(--space-4); bottom: var(--space-4); z-index: 2; display: inline-flex; align-items: center; gap: var(--space-1); min-height: 32px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-pill); background: var(--color-accent-500); color: var(--color-text-inverse); box-shadow: var(--shadow-float); font: inherit; font-size: var(--font-size-xs); font-weight: 600; cursor: pointer; }
+  .chat-thread__fab-count { min-width: 1.5em; padding: 0 4px; border-radius: var(--radius-pill); background: rgba(255, 255, 255, 0.25); font-size: 10px; text-align: center; }
+  [hidden] { display: none !important; }
   .chat-thread__new-divider { display: flex; align-items: center; gap: var(--space-2); color: var(--color-accent-700); font-size: var(--font-size-xs); font-weight: 600; }
   .chat-thread__new-divider::before, .chat-thread__new-divider::after { content: ""; flex: 1; height: 1px; background: currentColor; opacity: 0.5; }
   .chat-thread__empty { flex: 1; display: grid; place-items: center; color: var(--color-text-muted); font-size: var(--font-size-sm); }
@@ -115,7 +122,9 @@
       titleText: 'General',
       hasLocal: false,
       hasOlder: false,
-      typingUsers: []
+      typingUsers: [],
+      atBottom: true,
+      unseen: 0
     }
   }
 
@@ -127,6 +136,12 @@
     hideOlder: ({ state }) => !state.hasOlder,
     loadOlderLabel: ({ i18n }) => i18n.t('chat.loadOlder'),
     hideTyping: ({ state }) => state.typingUsers.length === 0,
+    hideLatest: ({ state }) => state.atBottom,
+    hideLatestCount: ({ state }) => state.unseen === 0,
+    unseenCount: ({ state }) => String(state.unseen),
+    latestLabel: ({ state, i18n }) => (state.unseen > 0
+      ? i18n.t('chat.jumpNew', { count: state.unseen })
+      : i18n.t('chat.jumpLatest')),
     typingText: ({ state, i18n }) => {
       const users = state.typingUsers
       if (users.length === 1) return i18n.t('typing.one', { name: users[0] })
@@ -150,9 +165,19 @@
     const { loadStickerPack, findSticker } = await import('../../../lib/stickers/loader.js')
     const stickerManifest = await loadStickerPack()
     const { windowMessages } = await import('../../../lib/chat/pagination.js')
-    const { dayKey, dayLabel, sameSenderRun } = await import('../../../lib/chat/thread-groups.js')
+    const { dayKey, dayLabel, sameSenderRun, unseenAfter } = await import('../../../lib/chat/thread-groups.js')
 
     const activeRoomId = () => router.getRoute().id || 'default'
+
+    const pinToLatest = (smooth = false) => {
+      state.unseen = 0
+      state.atBottom = true
+      if (smooth) messagesEl.scrollTo({ top: messagesEl.scrollHeight, behavior: 'smooth' })
+      else messagesEl.scrollTop = messagesEl.scrollHeight
+    }
+
+    // Jump-to-latest FAB: visible whenever the user is scrolled up (V2-45).
+    refs('latestBtn').addEventListener('click', () => pinToLatest(true), { signal })
 
     settingsBtn.addEventListener('click', () => {
       router.present({ route: 'room-settings', id: activeRoomId() })
@@ -165,6 +190,12 @@
     let renderAbort = new AbortController()
     let reactionSurface = null
     let pageSize = 50
+    let lastRenderedId = null
+    let lastRenderRoomId = null
+    // Set by a fresh own send so the next successful render pins the end,
+    // even if the user was previously parked on an unread divider.
+    let forceBottomOnNextRender = false
+    let lastOwnMessageId = null
     signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
 
     refs('loadOlder').addEventListener('load-more', async () => {
@@ -182,8 +213,17 @@
       // Snapshot the signal: a later render reassigns renderAbort, and this
       // render must still see itself as aborted.
       const renderSignal = renderAbort.signal
+      const forceBottom = forceBottomOnNextRender
 
       const roomId = activeRoomId()
+      const roomChanged = roomId !== lastRenderRoomId
+      if (roomChanged) {
+        lastRenderRoomId = roomId
+        lastRenderedId = null
+        state.unseen = 0
+        state.atBottom = true
+      }
+      const wasAtBottom = state.atBottom
       const rooms = await chat.listRooms()
       // A newer render aborts this one: never append stale content.
       if (renderSignal.aborted) return
@@ -207,6 +247,23 @@
       const { isExpired, formatRemaining } = await import('../../../lib/chat/disappearing.js')
       const now = Date.now()
       const visibleMessages = messages.filter((m) => !isBlocked(m) && !isExpired(m, now))
+
+      // Unseen count for the jump-to-latest FAB: messages that arrived after
+      // the last render while the user was scrolled up.
+      if (lastRenderedId && !state.atBottom) {
+        const added = unseenAfter(visibleMessages, lastRenderedId)
+        if (added > 0) state.unseen += added
+      }
+      // Sending keeps the composer's view pinned to the end even if an unread
+      // divider is still on screen.
+      const previousNewestId = lastRenderedId
+      const newestMessage = visibleMessages.at(-1)
+      const ownSent = Boolean(
+        previousNewestId &&
+        newestMessage &&
+        newestMessage.id !== previousNewestId &&
+        newestMessage.sender === 'You'
+      )
 
       // Room timer banner, dismissible for this session (V2-116).
       const timerSeconds = Number(chat.disappearingTimer?.(roomId)) || 0
@@ -244,6 +301,7 @@
       if (renderSignal.aborted) return
 
       messagesEl.replaceChildren()
+      forceBottomOnNextRender = false
 
       if (timerSeconds > 0 && !sessionStorage.getItem(bannerKey)) {
         messagesEl.appendChild(createBanner())
@@ -954,8 +1012,20 @@
         }
       }
 
-      // Start reading where the user left off.
-      if (dividerEl) dividerEl.scrollIntoView({ block: 'start' })
+      // Start reading where the user left off; otherwise keep the end in view.
+      const fitsOnScreen = messagesEl.scrollHeight <= messagesEl.clientHeight + 8
+      const preferBottom = forceBottom || ownSent || fitsOnScreen || (wasAtBottom && !roomChanged)
+      if (preferBottom) {
+        state.atBottom = true
+        if (fitsOnScreen) state.unseen = 0
+        messagesEl.scrollTop = messagesEl.scrollHeight
+      } else if (dividerEl) {
+        state.atBottom = false
+        dividerEl.scrollIntoView({ block: 'start' })
+      } else if (state.atBottom) {
+        messagesEl.scrollTop = messagesEl.scrollHeight
+      }
+      lastRenderedId = visibleMessages.at(-1)?.id ?? lastRenderedId
 
       let markedReadId = null
       const markRead = (messageId) => {
@@ -971,12 +1041,15 @@
       }
 
       messagesEl.addEventListener('scroll', () => {
+        const atBottom = messagesEl.scrollTop + messagesEl.clientHeight >= messagesEl.scrollHeight - 8
+        if (state.atBottom !== atBottom) state.atBottom = atBottom
+        if (atBottom && state.unseen !== 0) state.unseen = 0
         // Scrolled past the divider: everything from there on is being read.
         if (dividerEl) {
           const containerRect = messagesEl.getBoundingClientRect()
           if (dividerEl.getBoundingClientRect().bottom < containerRect.top) clearDivider()
         }
-        if (messagesEl.scrollTop + messagesEl.clientHeight < messagesEl.scrollHeight - 8) return
+        if (!atBottom) return
         // Everything is visible (or the user reached the end): the divider is
         // no longer relevant and the room is read.
         if (dividerEl) {
@@ -1122,7 +1195,24 @@
       void chat.refreshRoomMetadata?.(roomId)?.catch?.(() => null)
     }, signal)
 
-    chat.onMessage(render, signal)
+    chat.onMessage((message) => {
+      // A freshly sent own message pins the thread to the end.
+      if (
+        message?.sender === 'You' &&
+        message.id &&
+        message.id !== lastOwnMessageId &&
+        Date.now() - Number(message.createdAt ?? 0) < 10_000
+      ) {
+        lastOwnMessageId = message.id
+        forceBottomOnNextRender = true
+        // The render above is async; pin again once it has painted so a race
+        // between renders cannot leave the new message below the fold.
+        setTimeout(() => {
+          requestAnimationFrame(() => pinToLatest(false))
+        }, 120)
+      }
+      render()
+    }, signal)
     chat.onLocalChange(render, signal)
     chat.onRoomsChange(render, signal)
     router.subscribe(render, signal)

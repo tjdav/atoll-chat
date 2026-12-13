@@ -545,6 +545,53 @@ test('messages group by sender and become tombstones when deleted', async ({ pag
   await expect(page.locator('chat-thread-view')).not.toContainText('first message')
 })
 
+test('the jump-to-latest FAB appears when scrolled up and returns to the end', async ({ page }) => {
+  await page.goto('/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input').fill('Scrolling Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+  await expect(page.locator('chat-thread-view h2')).toHaveText('Scrolling Room')
+
+  const composer = page.locator('chat-composer-bar textarea')
+  const body = Array.from({ length: 6 }, (_, index) => `line ${index + 1}`).join('\n')
+  for (let index = 1; index <= 8; index += 1) {
+    await composer.fill(`message ${index}\n${body}`)
+    await composer.press('Enter')
+    await page.waitForTimeout(100)
+  }
+  await expect(page.locator('.chat-msg')).toHaveCount(8)
+
+  const messages = page.locator('chat-thread-view .chat-thread__messages')
+  const fab = page.locator('chat-thread-view [data-action="jump-latest"]')
+
+  // At the end the FAB is hidden; scrolled up it appears.
+  await messages.evaluate((element) => { element.scrollTop = element.scrollHeight })
+  await expect(fab).toBeHidden()
+  await page.waitForTimeout(120)
+  await messages.evaluate((element) => { element.scrollTop = 0 })
+  await expect(fab).toBeVisible()
+  await expect(fab).toHaveAttribute('aria-label', 'Jump to latest')
+
+  // Sending while scrolled up pins the thread back to the end.
+  await composer.fill('bounce back')
+  await composer.press('Enter')
+  await expect.poll(() => messages.evaluate((element) =>
+    element.scrollTop + element.clientHeight >= element.scrollHeight - 8
+  )).toBe(true)
+  await expect(fab).toBeHidden()
+
+  // The FAB itself returns to the end after scrolling up again.
+  await page.waitForTimeout(120)
+  await messages.evaluate((element) => { element.scrollTop = 0 })
+  await expect(fab).toBeVisible()
+  await fab.click()
+  await expect(fab).toBeHidden()
+  await expect.poll(() => messages.evaluate((element) =>
+    element.scrollTop + element.clientHeight >= element.scrollHeight - 8
+  )).toBe(true)
+})
+
 test('a sent URL gets a link preview card from the proxy', async ({ page }) => {
   const serverPrivate = crypto.getRandomValues(new Uint8Array(32))
   const serverPublic = x25519.getPublicKey(serverPrivate)
