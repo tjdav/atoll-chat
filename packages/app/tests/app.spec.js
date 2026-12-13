@@ -1369,15 +1369,54 @@ test('settings account/security modals and chat room modals operate live', async
   await expect(page.getByRole('dialog', { name: 'Room members' })).toBeVisible()
   await page.getByRole('dialog', { name: 'Room members' }).getByRole('button', { name: 'Back' }).click()
 
+  // Invites are managed against the server: mock the three endpoints so the
+  // modal's create/regenerate/revoke flow runs without a backend.
+  let invites = [{ id: 'inv-1', max_uses: 10, current_uses: 0 }]
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/invites$/, (route) => {
+    if (route.request().method() === 'POST') {
+      const created = { id: `inv-${invites.length + 1}`, code: `CODE${invites.length + 1}`, max_uses: 10, current_uses: 0 }
+      invites = [created, ...invites]
+      return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(created) })
+    }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ invites }) })
+  })
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/invites\/[^/]+$/, (route) => {
+    const id = route.request().url().split('/').pop()
+    invites = invites.filter((invite) => invite.id !== id)
+    return route.fulfill({ status: 204, body: '' })
+  })
+
   await page.locator('[data-action="open-room-invite"]').click()
   await expect(page.getByRole('dialog', { name: 'Room invites' })).toBeVisible()
-  await page.getByRole('button', { name: 'Create invite link' }).click()
+  // The pre-existing invite has no code in this session (the server only
+  // returns codes on creation), so it renders without copy/share controls.
   await expect(page.locator('chat-room-invite-modal .modal-list li')).toHaveCount(1)
-  // QR and share are available per invite.
+  await expect(page.locator('chat-room-invite-modal .modal-list li').first()).toContainText('Code hidden')
+  await page.getByRole('button', { name: 'Create invite link' }).click()
+  await expect(page.locator('chat-room-invite-modal .modal-list li')).toHaveCount(2)
+  // QR and share are available per freshly created invite (the first row).
   await page.locator('chat-room-invite-modal [data-qr-code]').first().click()
   await expect(page.locator('chat-room-invite-modal .invite-row__qr img')).toBeVisible()
   await page.locator('chat-room-invite-modal [data-share-code]').first().click()
   await expect(page.locator('chat-room-invite-modal [data-copy-code]').first()).toHaveText('Copied')
+
+  // Regenerate is confirmed, creates the new link first and revokes the old.
+  const freshRow = page.locator('chat-room-invite-modal .modal-list li').first()
+  await freshRow.locator('[data-regenerate-code]').click()
+  await expect(freshRow.locator('.invite-row__confirm')).toBeVisible()
+  await freshRow.locator('[data-confirm-cancel]').click()
+  await expect(freshRow.locator('.invite-row__confirm')).toBeHidden()
+  await freshRow.locator('[data-regenerate-code]').click()
+  await freshRow.locator('[data-confirm-ok]').click()
+  await expect(page.locator('chat-room-invite-modal [role="status"]')).toContainText('revoked')
+  await expect(page.locator('chat-room-invite-modal .modal-list li')).toHaveCount(2)
+
+  // Revoke removes the invite from the list.
+  const revokeRow = page.locator('chat-room-invite-modal .modal-list li').first()
+  await revokeRow.locator('[data-revoke-code]').click()
+  await revokeRow.locator('[data-confirm-ok]').click()
+  await expect(page.locator('chat-room-invite-modal [role="status"]')).toContainText('Invite revoked')
+  await expect(page.locator('chat-room-invite-modal .modal-list li')).toHaveCount(1)
   await page.getByRole('dialog', { name: 'Room invites' }).getByRole('button', { name: 'Back' }).click()
 
   // A spoken message gives the nickname modal a member to alias offline.
