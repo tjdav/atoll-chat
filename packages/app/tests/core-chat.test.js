@@ -658,3 +658,42 @@ test('sender names learned from encrypted messages are cached per peer', async (
     await harness.close()
   }
 })
+
+test('room order is pushed to the server and applied from sync events', async () => {
+  const harness = await createHarness()
+  const originalFetch = globalThis.fetch
+  setSessionToken('token')
+  const calls = []
+  try {
+    const first = await harness.chat.createRoom('First')
+    const second = await harness.chat.createRoom('Second')
+
+    globalThis.fetch = async (url, options = {}) => {
+      calls.push({ url: String(url), options })
+      return { ok: true, status: 200, json: async () => ({ room_ids: [second.id, first.id], user_seq: 3 }) }
+    }
+
+    await harness.chat.reorderRooms([second.id, first.id])
+    const patch = calls.find((call) => call.options.method === 'PATCH')
+    assert.equal(patch.url, '/api/v1/users/me/room-order')
+    assert.deepEqual(JSON.parse(patch.options.body).room_ids, [second.id, first.id])
+
+    const localOrder = async () => (await harness.db.repos.roomOrder.all())
+      .sort((a, b) => a.position - b.position)
+      .map((row) => row.room_id)
+    assert.deepEqual(await localOrder(), [second.id, first.id])
+
+    // Another device's reorder arrives over the user channel.
+    const stop = harness.chat.startRealtime(new AbortController().signal)
+    await harness.socketHandlers.get('room_order.sync')({ room_ids: [first.id, second.id] })
+    assert.deepEqual(await localOrder(), [first.id, second.id])
+    // Stale rows for rooms no longer in the list are dropped.
+    await harness.socketHandlers.get('room_order.sync')({ room_ids: [second.id] })
+    assert.deepEqual(await localOrder(), [second.id])
+    stop()
+  } finally {
+    globalThis.fetch = originalFetch
+    setSessionToken(null)
+    await harness.close()
+  }
+})

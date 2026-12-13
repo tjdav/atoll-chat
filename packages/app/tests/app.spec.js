@@ -1624,6 +1624,18 @@ test('backgrounding engages the privacy screen', async ({ page }) => {
 })
 
 test('rooms can be reordered with the keyboard and keep the order', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('atoll_session_token', 'test-session-token')
+  })
+  let patchedOrder = null
+  await page.route('**/api/v1/users/me/room-order', (route) => {
+    patchedOrder = route.request().postDataJSON()?.room_ids ?? null
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ room_ids: patchedOrder ?? [], user_seq: 1 })
+    })
+  })
   await page.goto('/app/')
   for (const name of ['First Room', 'Second Room']) {
     await page.locator('[data-action="create-room"]').first().click()
@@ -1643,6 +1655,8 @@ test('rooms can be reordered with the keyboard and keep the order', async ({ pag
 
   await expect(rows.first()).toHaveAttribute('data-room-id', secondId)
   await expect(rows.nth(1)).toHaveAttribute('data-room-id', firstId)
+  // The new order is pushed to the server for the other devices.
+  await expect.poll(() => patchedOrder).toEqual([secondId, firstId])
 })
 
 test('a pending generated username gates the app', async ({ page }) => {

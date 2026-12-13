@@ -543,6 +543,18 @@ export default definePlugin({
         ctx?.auth?.session?.()?.display_name ??
         null
 
+      /** Makes `roomIds` the local display order (the server's list is authoritative). */
+      const applyRoomOrder = async (sqlite, roomIds) => {
+        if (!sqlite || !Array.isArray(roomIds)) return false
+        const now = Date.now()
+        await sqlite.driver.run('DELETE FROM room_order')
+        for (const [position, roomId] of roomIds.entries()) {
+          if (!roomId) continue
+          await sqlite.repos.roomOrder.upsert({ room_id: String(roomId), position, updated_at: now })
+        }
+        return true
+      }
+
       /** Caches a peer name learned from an encrypted envelope (never from the server). */
       const cachePeerName = async (sqlite, userId, name) => {
         if (!sqlite || !userId || !name || userId === 'You') return
@@ -744,14 +756,35 @@ export default definePlugin({
         },
 
         /** Persists the user's room order (local to this device). */
+        /** Reorders locally at once and pushes the order to the server. */
         async reorderRooms(roomIds = []) {
           const sqlite = await getSqlite(instanceContext)
           if (!sqlite) return false
+          const ids = [...roomIds].filter(Boolean)
           const now = Date.now()
-          for (const [position, roomId] of [...roomIds].entries()) {
+          for (const [position, roomId] of ids.entries()) {
             await sqlite.repos.roomOrder.upsert({ room_id: roomId, position, updated_at: now })
           }
           notifyRooms()
+
+          // The order syncs across devices (server spec §8.2.6); a failure
+          // keeps the local order and the next reorder retries.
+          const token = getToken()
+          if (token && typeof globalThis.fetch === 'function') {
+            try {
+              const res = await fetch('/api/v1/users/me/room-order', {
+                method: 'PATCH',
+                headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+                body: JSON.stringify({ room_ids: ids })
+              })
+              if (res.ok) {
+                const body = await res.json().catch(() => ({}))
+                const ordered = Array.isArray(body?.room_ids) ? body.room_ids : null
+                if (ordered) await applyRoomOrder(sqlite, ordered)
+                notifyRooms()
+              }
+            } catch {}
+          }
           return true
         },
 
@@ -1750,6 +1783,15 @@ export default definePlugin({
               notifyRooms()
             }
             notifyMembership({ roomId, type: 'self-removed' })
+          }, signal))
+
+          unsubs.push(sock.on('room_order.sync', async (payload) => {
+            // Another device reordered the conversation list.
+            const roomIds = payload?.room_ids ?? payload?.data?.room_ids
+            if (!Array.isArray(roomIds)) return
+            const sqlite = await getSqlite(instanceContext)
+            if (!(await applyRoomOrder(sqlite, roomIds))) return
+            notifyRooms()
           }, signal))
 
           unsubs.push(sock.on('epoch.updated', async () => {

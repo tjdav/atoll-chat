@@ -6,7 +6,9 @@ import commandPlugin from '../src/plugins/command-plugin.js'
 import outboxPlugin from '../src/plugins/outbox-plugin.js'
 import preferencesPlugin from '../src/plugins/preferences-plugin.js'
 import socketPlugin from '../src/plugins/socket-plugin.js'
+import storagePlugin from '../src/plugins/storage-plugin.js'
 import syncPlugin from '../src/plugins/sync-plugin.js'
+import { createNodeDriver } from './helpers/sqlite.js'
 
 test('preferences reject underscore-prefixed keys', async () => {
   const api = (await preferencesPlugin.client.context({}))({})
@@ -98,5 +100,38 @@ test('sync skips the network without a session token', async () => {
     assert.equal(api.status(), 'idle')
   } finally {
     globalThis.fetch = originalFetch
+  }
+})
+
+test('sync applies the server room order to local storage', async () => {
+  const storage = (await storagePlugin.client.context({}))({})
+  const sqlite = await storage.openSqlite('u-sync', { driver: createNodeDriver() })
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      room_order: { room_ids: ['r2', 'r1'], user_seq: 4 },
+      max_seq: 4
+    })
+  })
+  try {
+    const api = (await syncPlugin.client.context({}))({
+      auth: { session: () => ({ user_id: 'u-sync' }) },
+      secureStorage: { get: async () => null },
+      storage
+    })
+    const result = await api.sync({ token: 'token' })
+    assert.ok(result.delta, 'delta returned')
+    const rows = (await sqlite.repos.roomOrder.all()).sort((a, b) => a.position - b.position)
+    assert.deepEqual(rows.map((row) => [row.room_id, row.position]), [['r2', 0], ['r1', 1]])
+
+    // A delta without room_order leaves the local order untouched.
+    globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ max_seq: 5 }) })
+    await api.sync({ token: 'token' })
+    assert.equal((await sqlite.repos.roomOrder.all()).length, 2)
+  } finally {
+    globalThis.fetch = originalFetch
+    await storage.close('u-sync')
   }
 })
