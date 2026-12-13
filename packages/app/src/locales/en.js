@@ -169,6 +169,7 @@ export default Object.freeze({
   'chat.clearLocal': 'Clear local',
   'chat.roomSettings': 'Room settings',
   'chat.newMessages': 'New messages',
+  'chat.loadOlder': 'Load earlier messages',
   'chat.mentionedYou': 'Mentioned you',
   'chat.unreadMessages': '{count} unread',
   'chat.endToEndEncrypted': 'End-to-end encrypted',

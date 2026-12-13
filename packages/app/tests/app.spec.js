@@ -512,6 +512,38 @@ test('the message context menu opens on right-click and routes actions', async (
   await expect(page.locator('.chat-msg', { hasText: 'menu target' })).toHaveCount(0)
 })
 
+test('older messages are paginated behind an accessible control', async ({ page }) => {
+  test.slow()
+  await page.goto('/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input').fill('Pagination Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0)
+
+  const composer = page.locator('chat-composer-bar input[type="text"]')
+  for (let index = 0; index < 51; index += 1) {
+    await composer.fill(`message ${index}`)
+    await composer.press('Enter')
+    // Serialize each send with its render so the window is deterministic.
+    await expect(
+      page.locator('chat-thread-view .chat-msg', { hasText: `message ${index}` }).first()
+    ).toBeVisible({ timeout: 15_000 })
+  }
+
+  // More than one page: the oldest message is windowed out and the control appears.
+  await expect(page.locator('chat-thread-view .chat-msg').last()).toContainText('message 50', { timeout: 15_000 })
+  await expect(page.locator('chat-thread-view .chat-msg', { hasText: 'message 0' })).toHaveCount(0)
+  const control = page.locator('chat-thread-view list-page-control button')
+  await expect(control).toBeVisible()
+  await expect(control).toHaveAttribute('aria-label', 'Load earlier messages')
+
+  // Activating it (sr-only, so focus + Enter) loads the rest and hides itself.
+  await control.focus()
+  await control.press('Enter')
+  await expect(page.locator('chat-thread-view .chat-msg').first()).toContainText('message 0')
+  await expect(control).toBeHidden()
+})
+
 test('the conversation list shows the last message preview without an unread badge for own messages', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
   await page.goto('/app/')

@@ -18,6 +18,7 @@ const extensionComponents = [
   resolve(__dirname, 'src/components/shell/rail-host.html'),
   resolve(__dirname, 'src/components/shell/surface-host.html'),
   resolve(__dirname, 'src/components/shell/slot-host.html'),
+  resolve(__dirname, 'src/components/shell/list-page-control.html'),
   resolve(__dirname, 'src/components/shell/extension-settings-section.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-detail-view.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-room-list.html'),

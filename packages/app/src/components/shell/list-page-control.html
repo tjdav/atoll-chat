@@ -1,0 +1,56 @@
+<template id="list-page-control">
+  <button ref="button" class="page-control sr-only" type="button" aria-label="{{ label }}" disabled="{{ isDisabled }}">{{ label }}</button>
+</template>
+
+<style>
+  :host { display: block; }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  /* Sighted keyboard users see the control once it has focus. */
+  .sr-only:focus {
+    position: static;
+    width: auto;
+    height: auto;
+    padding: var(--space-2) var(--space-4);
+    margin: 0 auto;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
+    background: var(--color-surface-2);
+    border-radius: var(--radius-control);
+  }
+</style>
+
+<script type="module">
+  /**
+   * Accessible pagination control (V2-16): sr-only until focused, emits
+   * `load-more` when activated. Callers place it where the next page lives.
+   */
+  export const attributes = {
+    label: { type: String, default: 'Load more' },
+    disabled: { type: Boolean, default: false }
+  }
+
+  export function server() {
+    return {}
+  }
+
+  export const getters = {
+    isDisabled: ({ state }) => Boolean(state.disabled)
+  }
+
+  export function client({ refs, emit, signal }) {
+    refs('button').addEventListener('click', () => {
+      emit('load-more', {})
+    }, { signal })
+  }
+</script>
