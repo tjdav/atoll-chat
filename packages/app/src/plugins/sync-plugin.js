@@ -91,6 +91,16 @@ export default definePlugin({
                   server_room: 1
                 })
               }
+              // The server's room order is authoritative across devices.
+              const roomOrder = delta.room_order?.room_ids
+              if (Array.isArray(roomOrder)) {
+                const now = Date.now()
+                await sqlite.driver.run('DELETE FROM room_order')
+                for (const [position, roomId] of roomOrder.entries()) {
+                  if (!roomId) continue
+                  await sqlite.repos.roomOrder.upsert({ room_id: String(roomId), position, updated_at: now })
+                }
+              }
               for (const msg of delta.messages ?? []) {
                 const msgId = msg?.id ?? msg?.message_id
                 if (!msgId) continue
