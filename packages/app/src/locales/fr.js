@@ -165,6 +165,7 @@ export default Object.freeze({
   'chat.today': 'Aujourd’hui',
   'chat.yesterday': 'Hier',
   'chat.deletedMessage': 'Ce message a été supprimé.',
+  'notification.dismiss': 'Masquer la notification',
   'chat.you': 'Vous',
   'chat.draft': 'Brouillon : {text}',
   'chat.roleOwner': 'Propriétaire',

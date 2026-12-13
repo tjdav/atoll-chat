@@ -166,6 +166,7 @@ export default Object.freeze({
   'chat.today': 'Today',
   'chat.yesterday': 'Yesterday',
   'chat.deletedMessage': 'This message was deleted.',
+  'notification.dismiss': 'Dismiss notification',
   'chat.you': 'You',
   'chat.draft': 'Draft: {text}',
   'chat.roleOwner': 'Owner',

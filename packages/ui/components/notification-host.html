@@ -24,7 +24,7 @@
     return {}
   }
 
-  export function client({ refs, notificationRouter, router, signal }) {
+  export function client({ refs, notificationRouter, router, i18n, signal }) {
     const host = refs('host')
 
     const render = (banners) => {
@@ -34,6 +34,7 @@
         element.setAttribute('body', banner.body ?? '')
         element.setAttribute('category', banner.category ?? 'message')
         element.setAttribute('notification-id', banner.id)
+        element.setAttribute('dismiss-label', i18n?.t?.('notification.dismiss') ?? 'Dismiss notification')
         element.addEventListener('dismiss', () => notificationRouter.dismiss(banner.id))
         element.addEventListener('click', () => {
           notificationRouter.dismiss(banner.id)
@@ -44,6 +45,15 @@
         return element
       }))
     }
+
+    // Escape dismisses the newest banner without stealing focus.
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return
+      const newest = notificationRouter.banners().at(-1)
+      if (!newest) return
+      event.preventDefault()
+      notificationRouter.dismiss(newest.id)
+    }, { signal })
 
     notificationRouter.onChange(render, signal)
     render(notificationRouter.banners())
