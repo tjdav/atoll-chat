@@ -527,6 +527,13 @@ export default definePlugin({
         for (const cb of roomListeners) cb()
       }
 
+      /**
+       * Attachment kinds (and the stored group names themselves) map onto the
+       * three auto-download groups; anything else counts as a document.
+       */
+      const autoDownloadGroupFor = (kind) =>
+        ({ image: 'photos', photos: 'photos', video: 'videos', videos: 'videos' }[kind] ?? 'documents')
+
       const notifyMembership = (payload) => {
         for (const cb of membershipListeners) cb(payload)
       }
@@ -883,6 +890,51 @@ export default definePlugin({
           }
         },
 
+        /** Per-room auto-download preference for an attachment kind. */
+        autoDownload: (roomId, kind) => Boolean(
+          instanceContext?.preferences?.get?.(`room:autoDownload:${autoDownloadGroupFor(kind)}:${roomId}`)
+        ),
+
+        setAutoDownload: (roomId, kind, enabled) => {
+          instanceContext?.preferences?.set?.(
+            `room:autoDownload:${autoDownloadGroupFor(kind)}:${roomId}`,
+            Boolean(enabled)
+          )
+          return Boolean(enabled)
+        },
+
+        /** Bytes this room holds on disk plus what its decrypted blobs use in memory. */
+        async roomStorageUsage(roomId) {
+          const sqlite = await getSqlite(instanceContext)
+          if (!sqlite) return { attachmentCount: 0, attachmentBytes: 0, cachedEntries: 0, cachedBytes: 0 }
+          const rows = (await sqlite.repos.attachments.all()).filter((row) => row.room_id === roomId)
+          const attachmentBytes = rows.reduce(
+            (sum, row) => sum + Number(row.file_size ?? row.padded_size ?? 0),
+            0
+          )
+          let cachedEntries = 0
+          let cachedBytes = 0
+          for (const row of rows) {
+            const bytes = blobCache.get(row.attachment_id)
+            if (!bytes) continue
+            cachedEntries += 1
+            cachedBytes += bytes.byteLength ?? 0
+          }
+          return { attachmentCount: rows.length, attachmentBytes, cachedEntries, cachedBytes }
+        },
+
+        /** Revokes the decrypted media cached for this room (disk data is untouched). */
+        async clearRoomCache(roomId) {
+          const sqlite = await getSqlite(instanceContext)
+          if (!sqlite) return { cleared: 0 }
+          const rows = (await sqlite.repos.attachments.all()).filter((row) => row.room_id === roomId)
+          let cleared = 0
+          for (const row of rows) {
+            if (blobCache.remove(row.attachment_id)) cleared += 1
+          }
+          return { cleared }
+        },
+
         /** Muted rooms suppress banners/push (mentions still get through). */
         isRoomMuted: (roomId) => Boolean(instanceContext?.preferences?.get?.(`room:muted:${roomId}`)),
 
@@ -1072,17 +1124,23 @@ export default definePlugin({
           return []
         },
 
-        async send(roomId, plaintext, opts = {}) {
-          const attachments = opts.attachments ?? (opts.attachment ? [opts.attachment] : [])
-          const mentions = normalizeMentions(plaintext, opts.mentions ?? [])
-          const voice = normalizeVoice(opts.voice)
-          const sticker = normalizeSticker(opts.sticker)
+        async send(roomId, rawPlaintext, opts = {}) {
+          // Outbox replays hand back the wire envelope. Unwrap it first so the
+          // local row, preview and mentions stay human-readable instead of
+          // showing the raw envelope.
+          const replayed = isEnvelope(rawPlaintext) ? decodeMessage(rawPlaintext) : null
+          const plaintext = replayed ? replayed.text : rawPlaintext
+          const attachments = opts.attachments ??
+            (opts.attachment ? [opts.attachment] : (replayed?.attachments ?? []))
+          const mentions = normalizeMentions(plaintext, opts.mentions ?? replayed?.mentions ?? [])
+          const voice = normalizeVoice(opts.voice ?? replayed?.voice)
+          const sticker = normalizeSticker(opts.sticker ?? replayed?.sticker)
 
           // Sender-side preview: the first URL is fetched through the server
           // proxy (if enabled) before encryption, so receivers never contact
           // the linked site. Replayed envelopes already carry their preview.
-          let linkPreview = normalizeLinkPreview(opts.linkPreview)
-          if (!linkPreview && !isEnvelope(plaintext)) {
+          let linkPreview = normalizeLinkPreview(opts.linkPreview ?? replayed?.linkPreview)
+          if (!linkPreview && !replayed) {
             const { extractFirstUrl, fetchLinkPreview } = await import('../lib/links/preview.js')
             const url = extractFirstUrl(plaintext)
             const token = getToken()
@@ -1098,7 +1156,8 @@ export default definePlugin({
           const timerSeconds = retentionTimers.has(roomId)
             ? retentionTimers.get(roomId)
             : Number(instanceContext?.preferences?.get?.(`room:retention:${roomId}`)) || 0
-          const expiresAt = expiresAtFor(timerSeconds)
+          // A replay keeps the expiry stamped when it was first composed.
+          const expiresAt = replayed?.expiresAt ?? expiresAtFor(timerSeconds)
           const msg = {
             id: opts.id ?? `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
             roomId,

@@ -663,6 +663,9 @@
                   }
                 }, { signal: renderSignal })
                 att.prepend(loadBtn)
+                // Media & Storage: a room can pre-load media automatically
+                // (the click path above stays as the fallback).
+                if (!renderSignal.aborted && chat.autoDownload?.(roomId, kind)) loadBtn.click()
               }
             }
 

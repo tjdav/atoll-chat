@@ -501,3 +501,76 @@ test('leaving keeps local history while deleting drops it, and failures keep the
     await harness.close()
   }
 })
+
+test('auto-download preferences and room storage usage are per room', async () => {
+  const harness = await createHarness()
+  const { blobCache } = await import('../src/lib/blob-cache.js')
+  try {
+    const room = await harness.chat.createRoom('Media Room')
+    const other = await harness.chat.createRoom('Other Room')
+
+    assert.equal(harness.chat.autoDownload(room.id, 'image'), false)
+    harness.chat.setAutoDownload(room.id, 'image', true)
+    harness.chat.setAutoDownload(room.id, 'video', true)
+    harness.chat.setAutoDownload(room.id, 'document', true)
+    assert.equal(harness.chat.autoDownload(room.id, 'image'), true)
+    assert.equal(harness.chat.autoDownload(room.id, 'video'), true)
+    assert.equal(harness.chat.autoDownload(room.id, 'audio'), true, 'audio shares the documents group')
+    assert.equal(harness.chat.autoDownload(other.id, 'image'), false)
+    // The stored group names are accepted too (the settings UI uses them).
+    assert.equal(harness.chat.autoDownload(room.id, 'photos'), true)
+    harness.chat.setAutoDownload(room.id, 'image', false)
+    assert.equal(harness.chat.autoDownload(room.id, 'image'), false)
+
+    const sent = await harness.chat.send(room.id, 'attachment', { dispatch: false })
+    await harness.db.repos.attachments.upsert({
+      attachment_id: 'a1',
+      message_id: sent.id,
+      room_id: room.id,
+      file_id: 'f1',
+      file_size: 2048,
+      padded_size: 4096,
+      content_type: 'image/png'
+    })
+    blobCache.put('a1', new Uint8Array(100), 'image/png')
+
+    const usage = await harness.chat.roomStorageUsage(room.id)
+    assert.equal(usage.attachmentCount, 1)
+    assert.equal(usage.attachmentBytes, 2048)
+    assert.equal(usage.cachedEntries, 1)
+    assert.equal(usage.cachedBytes, 100)
+
+    // Another room sees nothing.
+    assert.equal((await harness.chat.roomStorageUsage(other.id)).attachmentCount, 0)
+
+    const cleared = await harness.chat.clearRoomCache(room.id)
+    assert.equal(cleared.cleared, 1)
+    assert.equal(blobCache.get('a1'), null)
+    assert.equal((await harness.chat.roomStorageUsage(room.id)).cachedEntries, 0)
+    // The stored attachment row is untouched.
+    assert.equal((await harness.chat.roomStorageUsage(room.id)).attachmentCount, 1)
+  } finally {
+    await harness.close()
+  }
+})
+
+test('an outbox replay unwraps its envelope instead of storing it raw', async () => {
+  const harness = await createHarness()
+  try {
+    const room = await harness.chat.createRoom('Replay Room')
+    const { encodeMessage } = await import('../src/lib/chat/message-envelope.js')
+    const envelope = encodeMessage('hello replay', {
+      linkPreview: { url: 'https://example.com/a', title: 'A' },
+      mentions: [],
+      expiresAt: Date.now() + 60_000
+    })
+    const sent = await harness.chat.send(room.id, envelope, { dispatch: false })
+    assert.equal(sent.plaintext, 'hello replay')
+    assert.equal(sent.linkPreview?.title, 'A')
+    assert.ok(sent.expiresAt > Date.now(), 'expiry preserved from the envelope')
+    const [stored] = await harness.chat.listMessages(room.id)
+    assert.equal(stored.plaintext, 'hello replay')
+  } finally {
+    await harness.close()
+  }
+})
