@@ -171,6 +171,8 @@ export default Object.freeze({
   'chat.newMessages': 'New messages',
   'chat.loadOlder': 'Load earlier messages',
   'chat.mentionedYou': 'Mentioned you',
+  'chat.muted': 'Muted',
+  'chatroomsettingsmodal.text.muteNotifications': 'Mute notifications',
   'chat.unreadMessages': '{count} unread',
   'chat.endToEndEncrypted': 'End-to-end encrypted',
   'sendState.sending': 'Sending…',

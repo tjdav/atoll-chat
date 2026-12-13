@@ -65,7 +65,9 @@ export default definePlugin({
 
       const loadFor = async (instanceContext, userId) => {
         if (!userId) {
-          values.clear()
+          // Only a sign-out (a previous user) discards values: components
+          // mount frequently without a session and must not wipe the cache.
+          if (loadedFor !== null) values.clear()
           loadedFor = null
           repo = null
           return

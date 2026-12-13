@@ -101,7 +101,9 @@ export default definePlugin({
           if (ownUserId && notification.senderUserId === ownUserId) {
             return { action: 'suppress', reason: 'own' }
           }
-          if (notification.roomId && mutedRooms.includes(notification.roomId)) {
+          // Mentions override a mute (client spec §18); a fully silent
+          // setting is not modelled yet.
+          if (notification.roomId && mutedRooms.includes(notification.roomId) && notification.category !== 'mention') {
             return { action: 'suppress', reason: 'muted' }
           }
           if (appState === 'foreground' && activeRoomId && notification.roomId === activeRoomId) {

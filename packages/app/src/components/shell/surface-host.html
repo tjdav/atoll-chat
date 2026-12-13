@@ -176,7 +176,7 @@
       }, {
         appState: lifecycle?.isForeground?.() ? 'foreground' : 'background',
         activeRoomId: router?.getRoute?.()?.id ?? null,
-        mutedRooms: [],
+        mutedRooms: chat?.mutedRooms?.() ?? [],
         blockedSenders: blocked?.list?.() ?? [],
         ownUserId: auth?.session?.()?.user_id ?? null
       })
