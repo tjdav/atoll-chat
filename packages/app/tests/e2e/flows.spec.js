@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import { attachStrictApiGuard, ensureOwnerSession, pageAuth, waitForAppShell } from './helpers.js'
+import { BASE_URL, attachStrictApiGuard, ensureOwnerSession, loginUser, pageAuth, readSessionToken, waitForAppShell } from './helpers.js'
 
 test('registration / login completes real OPAQUE against Rust + SQLite and enters the app', async ({ page }) => {
   await ensureOwnerSession(page)
@@ -31,7 +31,7 @@ test('registration / login completes real OPAQUE against Rust + SQLite and enter
   expect(stored?.iv).toBeTruthy()
 })
 
-test('human username OPRF registration, real recovery-code confirmation, and live account recovery', async ({ page }) => {
+test('human username OPRF registration, real recovery-code confirmation, and live account recovery', async ({ page, browser }) => {
   await ensureOwnerSession(page)
   // Create a real server invite as owner so a second human user can register
   const invite = await page.evaluate(async (headers) => {
@@ -74,19 +74,43 @@ test('human username OPRF registration, real recovery-code confirmation, and liv
   await continueBtn.click()
   await page.waitForFunction(() => location.pathname.startsWith('/app'), null, { timeout: 30_000 })
 
-  // Now test real account recovery using the human username + 1st recovery code
-  await page.evaluate(() => {
-    localStorage.clear()
-    sessionStorage.clear()
-  })
-  await page.goto('/recover/')
-  await page.locator('html[data-coralite-ready="true"]').waitFor()
-  await page.locator('input[name="username"]').fill(humanUser)
-  await page.locator('input[name="code"]').fill(firstCode)
-  await page.locator('input[name="newPassword"]').fill('recovered-passphrase-456')
-  await page.locator('input[name="confirmPassword"]').fill('recovered-passphrase-456')
-  await page.locator('button[type="submit"]').click()
-  await page.waitForFunction(() => location.pathname.startsWith('/app'), null, { timeout: 30_000 })
+  // A second device signs in before recovery: recovery must revoke it.
+  const secondContext = await browser.newContext()
+  const secondPage = await secondContext.newPage()
+  let secondToken = null
+  try {
+    await loginUser(secondPage, humanUser, 'initial-passphrase-123')
+    secondToken = await readSessionToken(secondPage)
+    expect(secondToken).toBeTruthy()
+    const before = await fetch(`${BASE_URL}/api/v1/users/me`, {
+      headers: { authorization: `Bearer ${secondToken}` }
+    })
+    expect(before.status).toBe(200)
+
+    // Now test real account recovery using the human username + 1st recovery code
+    await page.evaluate(() => {
+      localStorage.clear()
+      sessionStorage.clear()
+    })
+    await page.goto('/recover/')
+    await page.locator('html[data-coralite-ready="true"]').waitFor()
+    await page.locator('input[name="username"]').fill(humanUser)
+    await page.locator('input[name="code"]').fill(firstCode)
+    await page.locator('input[name="newPassword"]').fill('recovered-passphrase-456')
+    await page.locator('input[name="confirmPassword"]').fill('recovered-passphrase-456')
+    await page.locator('button[type="submit"]').click()
+    await page.waitForFunction(() => location.pathname.startsWith('/app'), null, { timeout: 30_000 })
+
+    // The session opened on the second device is dead after recovery.
+    await expect.poll(async () => {
+      const res = await fetch(`${BASE_URL}/api/v1/users/me`, {
+        headers: { authorization: `Bearer ${secondToken}` }
+      })
+      return res.status
+    }, { timeout: 15_000 }).toBe(401)
+  } finally {
+    await secondContext.close()
+  }
 })
 
 test('message send, sync and read-state work end to end against SQLite', async ({ page }) => {
