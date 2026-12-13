@@ -19,3 +19,24 @@ Playwright's `global-setup.js` automatically:
 ## Environment Overrides
 - `ATOLL_E2E_BASE_URL` — Target an already-running server instead of spawning a local one (default: `http://127.0.0.1:8080`).
 - `ATOLL_E2E_USERNAME` / `ATOLL_E2E_PASSWORD` — Override the seeded owner credentials.
+
+## Troubleshooting
+Sporadic failures are almost always stale state, not regressions. Reset before a full run:
+
+```sh
+pkill -f '[s]erver/target/debug/server'
+rm -f /tmp/opencode/atoll-e2e.db*
+```
+
+Common causes:
+- **A server left running from an earlier session.** `global-setup.js` reuses any healthy server at the base URL, so an old binary or old database silently serves the run. Kill it (or only reuse it deliberately through `ATOLL_E2E_BASE_URL`).
+- **Stale `dist`.** The harness rebuilds it, but a manual `coralite build` without `CORALITE_PRESERVE_TESTID=true` strips the test ids the specs rely on.
+- **Rate limits / duplicate usernames from a reused DB.** Registration and OPRF endpoints throttle per IP; a fresh DB avoids cascading login failures.
+- **Port 8080 busy.** Copy `scripts/start-e2e-server.sh` with 8080→8081 and set `ATOLL_E2E_BASE_URL=http://127.0.0.1:8081`.
+- **Disk full.** Check `df -h /home`; `cargo clean -p server` reclaims the build cache.
+
+Run a single spec or test to isolate:
+
+```sh
+pnpm --filter @atoll/app exec playwright test --config playwright.e2e.config.js tests/e2e/flows.spec.js -g "message send"
+```
