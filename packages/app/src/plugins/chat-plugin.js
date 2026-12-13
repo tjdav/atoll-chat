@@ -570,6 +570,11 @@ export default definePlugin({
         } catch {}
       }
 
+      /** Rooms the user muted (mentions still override in the router). */
+      const mutedRoomIds = (ctx) => (ctx?.preferences?.keys?.() ?? [])
+        .filter((key) => key.startsWith('room:muted:') && ctx?.preferences?.get?.(key))
+        .map((key) => key.slice('room:muted:'.length))
+
       const notifyMembership = (payload) => {
         for (const cb of membershipListeners) cb(payload)
       }
@@ -1014,9 +1019,7 @@ export default definePlugin({
           return Boolean(enabled)
         },
 
-        mutedRooms: () => (instanceContext?.preferences?.keys?.() ?? [])
-          .filter((key) => key.startsWith('room:muted:') && instanceContext?.preferences?.get?.(key))
-          .map((key) => key.slice('room:muted:'.length)),
+        mutedRooms: () => mutedRoomIds(instanceContext),
 
         setRoomMuted: (roomId, muted) => {
           if (muted) instanceContext?.preferences?.set?.(`room:muted:${roomId}`, true)
@@ -1669,6 +1672,26 @@ export default definePlugin({
             }
             await mirrorMessage(instanceContext, msg)
             for (const cb of messageListeners) cb(msg)
+
+            // In-app notification, routed here because only this point knows
+            // the decrypted text and mention spans (the server never does).
+            // A mention of the local user overrides a room mute.
+            const isMention = Boolean(selfUserId) &&
+              decoded.mentions.some((mention) => mention.user_id === selfUserId)
+            instanceContext?.notificationRouter?.route?.({
+              id: `msg-${msgId}`,
+              roomId,
+              senderUserId: senderId ?? null,
+              category: isMention ? 'mention' : 'message',
+              title: decoded.senderName || payload.sender || senderId || 'New message',
+              body: plaintext
+            }, {
+              appState: instanceContext?.lifecycle?.isForeground?.() === false ? 'background' : 'foreground',
+              activeRoomId: instanceContext?.router?.getRoute?.()?.id ?? null,
+              mutedRooms: mutedRoomIds(instanceContext),
+              blockedSenders: instanceContext?.blocked?.list?.() ?? [],
+              ownUserId: selfUserId
+            })
           }, signal))
 
           unsubs.push(sock.on('message.edited', async (payload) => {

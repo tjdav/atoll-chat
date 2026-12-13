@@ -119,7 +119,7 @@ test('chat plugin persists rooms, messages, and local message dismiss / bulk cle
   stopRealtime()
 })
 
-const createHarness = async ({ notifications = [], i18n = null, settings = {} } = {}) => {
+const createHarness = async ({ notifications = [], routed = [], i18n = null, settings = {} } = {}) => {
   const storage = (await storagePlugin.client.context({}))({})
   const db = await storage.openSqlite('u-chat', { driver: createNodeDriver() })
   const cryptoApi = (await cryptoPlugin.client.context({}))({})
@@ -153,10 +153,16 @@ const createHarness = async ({ notifications = [], i18n = null, settings = {} } 
     socket,
     settings: { get: (key) => settings[key] },
     preferences,
-    notificationRouter: { show: (notification) => notifications.push(notification) },
+    notificationRouter: {
+      show: (notification) => notifications.push(notification),
+      route: (notification, context) => {
+        routed.push({ notification, context })
+        return { action: 'banner' }
+      }
+    },
     i18n: i18n ?? { t: (key) => key }
   })
-  return { chat, db, socketHandlers, triggered, preferenceValues, close: () => storage.close('u-chat') }
+  return { chat, db, socketHandlers, triggered, preferenceValues, routed, close: () => storage.close('u-chat') }
 }
 
 test('room roles come from /rooms and locally created rooms are owner-owned', async () => {
@@ -694,6 +700,46 @@ test('room order is pushed to the server and applied from sync events', async ()
   } finally {
     globalThis.fetch = originalFetch
     setSessionToken(null)
+    await harness.close()
+  }
+})
+
+test('decrypted messages route notifications with a mention override', async () => {
+  const harness = await createHarness()
+  try {
+    const room = await harness.chat.createRoom('Notify Room')
+    harness.chat.setRoomMuted(room.id, true)
+    const stop = harness.chat.startRealtime(new AbortController().signal)
+    const { encodeMessage } = await import('../src/lib/chat/message-envelope.js')
+
+    // A plain message from another sender: routed as a message (the router
+    // will suppress it because the room is muted).
+    await harness.socketHandlers.get('message.new')({
+      room_id: room.id,
+      message_id: 'n-1',
+      sender_id: 'u-bob',
+      ciphertext: Buffer.from(encodeMessage('hello all', { senderName: 'Bob' })).toString('base64')
+    })
+    const plain = harness.routed.at(-1)
+    assert.equal(plain.notification.category, 'message')
+    assert.equal(plain.notification.title, 'Bob')
+    assert.equal(plain.notification.body, 'hello all')
+    assert.deepEqual(plain.context.mutedRooms, [room.id])
+    assert.equal(plain.context.ownUserId, 'u-chat')
+
+    // A mention of the local user upgrades the category.
+    await harness.socketHandlers.get('message.new')({
+      room_id: room.id,
+      message_id: 'n-2',
+      sender_id: 'u-bob',
+      ciphertext: Buffer.from(encodeMessage('hey @you', {
+        mentions: [{ user_id: 'u-chat', offset: 4, length: 4 }]
+      })).toString('base64')
+    })
+    const mention = harness.routed.at(-1)
+    assert.equal(mention.notification.category, 'mention')
+    stop()
+  } finally {
     await harness.close()
   }
 })
