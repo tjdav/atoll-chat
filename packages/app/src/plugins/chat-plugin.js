@@ -1851,6 +1851,43 @@ export default definePlugin({
           return row?.last_read_message_id ?? null
         },
 
+        /** Per-room unsent composer draft, or null. */
+        async getDraft(roomId) {
+          const sqlite = await getSqlite(instanceContext)
+          const row = await sqlite?.repos.drafts.get(roomId).catch(() => null)
+          if (!row) return null
+          return { text: row.text ?? '', replyTo: row.reply_to ?? null, updatedAt: row.updated_at ?? null }
+        },
+
+        /** Stores (or clears) a draft; called debounced by the composer. */
+        async saveDraft(roomId, text, replyTo = null) {
+          if (!roomId) return false
+          const sqlite = await getSqlite(instanceContext)
+          if (!sqlite) return false
+          const value = String(text ?? '')
+          if (!value.trim() && !replyTo) {
+            await sqlite.repos.drafts.remove(roomId).catch(() => {})
+            notifyRooms()
+            return false
+          }
+          await sqlite.repos.drafts.upsert({
+            room_id: roomId,
+            text: value,
+            reply_to: replyTo ?? null,
+            updated_at: Date.now()
+          })
+          notifyRooms()
+          return true
+        },
+
+        async clearDraft(roomId) {
+          if (!roomId) return false
+          const sqlite = await getSqlite(instanceContext)
+          await sqlite?.repos.drafts.remove(roomId).catch(() => {})
+          notifyRooms()
+          return true
+        },
+
         /** Advances locally at once; the server call is debounced per room. */
         readState: async (roomId, lastReadMessageId) => {
           const sqlite = await getSqlite(instanceContext)

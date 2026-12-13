@@ -141,7 +141,7 @@ test('core.chat supports room creation overlay, sending messages, slash palette 
   }
 
   // 2. Send a normal message, react, edit, and reply
-  const composerInput = page.locator('chat-composer-bar input[type="text"]')
+  const composerInput = page.locator('chat-composer-bar textarea')
   await composerInput.fill('Hello extension chat!')
   await composerInput.press('Enter')
   const firstMsg = page.locator('.chat-msg', { hasText: 'Hello extension chat!' })
@@ -208,7 +208,7 @@ test('markdown message bodies render the supported subset and strip raw HTML', a
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-thread-view h2')).toHaveText('Markdown Room')
 
-  const composer = page.locator('chat-composer-bar input[type="text"]')
+  const composer = page.locator('chat-composer-bar textarea')
   await composer.fill('**bold** *italic* ~~strike~~ `code` [link](https://example.com)')
   await composer.press('Enter')
 
@@ -247,7 +247,7 @@ test('mentioning a room member renders a pill and avoids code spans', async ({ p
     ])
   }))
 
-  const composer = page.locator('chat-composer-bar input[type="text"]')
+  const composer = page.locator('chat-composer-bar textarea')
   const popover = page.locator('composer-bar .composer-mentions, chat-composer-bar #mention-listbox')
 
   // Inside an inline code span, @ is not a mention trigger.
@@ -397,7 +397,7 @@ test('the emoji picker inserts into the composer and reacts to a message', async
   await expect(page.locator('chat-thread-view h2')).toHaveText('Emoji Room')
 
   // Composer: the picker opens from the toolbar and inserts at the cursor.
-  const composer = page.locator('chat-composer-bar input[type="text"]')
+  const composer = page.locator('chat-composer-bar textarea')
   await composer.fill('hello ')
   await page.locator('chat-composer-bar [data-action="emoji"]').click()
   const picker = page.locator('chat-emoji-picker emoji-picker')
@@ -426,8 +426,8 @@ test('a recorded voice message previews and sends with a waveform', async ({ pag
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-thread-view h2')).toHaveText('Voice Room')
 
-  // Pointer press starts recording; a short press keeps it going hands-free.
-  await page.locator('chat-voice-recorder [data-action="record-voice"]').click()
+  // The empty send button is the mic; a tap starts hands-free recording.
+  await page.locator('chat-composer-bar button[type="submit"]').click()
   await expect(page.locator('[data-action="stop-voice"]')).toBeVisible()
   await page.waitForTimeout(900)
   await page.locator('[data-action="stop-voice"]').click()
@@ -442,6 +442,63 @@ test('a recorded voice message previews and sends with a waveform', async ({ pag
   await expect(voice).toBeVisible()
   await expect(voice.locator('.chat-msg__voice-bars span')).not.toHaveCount(0)
   await expect(voice.locator('[data-action="play-voice"]')).toBeVisible()
+})
+
+test('the composer autogrows, keeps a per-room draft and toggles the mic', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile'
+  await page.goto('/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input').fill('Draft Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+  await expect(page.locator('chat-thread-view h2')).toHaveText('Draft Room')
+
+  const composer = page.locator('chat-composer-bar textarea')
+  const send = page.locator('chat-composer-bar button[type="submit"]')
+  await expect(send).toHaveAttribute('aria-label', 'Record voice message')
+
+  // The textarea grows with its content instead of scrolling a single line.
+  const single = await composer.evaluate((el) => el.getBoundingClientRect().height)
+  const many = Array.from({ length: 6 }, (_, index) => `line ${index + 1}`).join('\n')
+  await composer.fill(many)
+  const tall = await composer.evaluate((el) => el.getBoundingClientRect().height)
+  expect(tall).toBeGreaterThan(single + 20)
+  await expect(send).toHaveAttribute('aria-label', 'Send message')
+
+  if (!isMobile) {
+    // Shift+Enter inserts a newline and does not send.
+    await composer.fill('line one')
+    await composer.press('Shift+Enter')
+    await composer.type('line two')
+    await expect(composer).toHaveValue(/line one\nline two/)
+    await expect(page.locator('chat-thread-view .chat-msg')).toHaveCount(0)
+  } else {
+    await composer.fill('line one\nline two')
+  }
+
+  // Switching rooms flushes the draft; the list shows a draft preview.
+  if (isMobile) await page.locator('[data-action="mobile-back"]').click()
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input').fill('Second Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+  await expect(page.locator('chat-thread-view h2')).toHaveText('Second Room')
+  await expect(composer).toHaveValue('')
+
+  if (isMobile) await page.locator('[data-action="mobile-back"]').click()
+  const draftRow = page.locator('chat-room-list button', { hasText: 'Draft Room' })
+  await expect(draftRow).toContainText('Draft: line one')
+  await draftRow.click()
+  await expect(page.locator('chat-thread-view h2')).toHaveText('Draft Room')
+  await expect(composer).toHaveValue(/line one\nline two/)
+
+  // Sending consumes the draft and the empty composer shows the mic again.
+  if (isMobile) await send.click()
+  else await composer.press('Enter')
+  await expect(page.locator('chat-thread-view .chat-msg', { hasText: 'line one' })).toBeVisible()
+  await expect(composer).toHaveValue('')
+  await expect(send).toHaveAttribute('aria-label', 'Record voice message')
+  await expect(page.locator('chat-room-list button', { hasText: 'Draft Room' })).not.toContainText('Draft:')
 })
 
 test('a sent URL gets a link preview card from the proxy', async ({ page }) => {
@@ -517,7 +574,7 @@ test('a sent URL gets a link preview card from the proxy', async ({ page }) => {
   await page.goto('/app/?rail=core.chat&list=chats&detail=chat&id=default')
   await expect(page.locator('chat-thread-view h2')).toHaveText('General')
 
-  const composer = page.locator('chat-composer-bar input[type="text"]')
+  const composer = page.locator('chat-composer-bar textarea')
   await composer.fill('Check this out https://example.com/article')
   await composer.press('Enter')
 
@@ -544,7 +601,7 @@ test('a disappearing timer badges new messages and shows a dismissible banner', 
   await page.locator('select[name="disappearingTimer"]').selectOption('86400')
   await page.getByRole('button', { name: 'Done' }).click()
 
-  const composer = page.locator('chat-composer-bar input[type="text"]')
+  const composer = page.locator('chat-composer-bar textarea')
   await composer.fill('this will expire')
   await composer.press('Enter')
 
@@ -596,7 +653,7 @@ test('the message context menu opens on right-click and routes actions', async (
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-thread-view h2')).toHaveText('Menu Room')
 
-  const composer = page.locator('chat-composer-bar input[type="text"]')
+  const composer = page.locator('chat-composer-bar textarea')
   await composer.fill('menu target')
   await composer.press('Enter')
   const bubble = page.locator('.chat-msg', { hasText: 'menu target' }).last()
@@ -634,7 +691,7 @@ test('older messages are paginated behind an accessible control', async ({ page 
   await page.locator('chat-room-create button[type="submit"]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
 
-  const composer = page.locator('chat-composer-bar input[type="text"]')
+  const composer = page.locator('chat-composer-bar textarea')
   for (let index = 0; index < 51; index += 1) {
     await composer.fill(`message ${index}`)
     await composer.press('Enter')
@@ -666,7 +723,7 @@ test('the conversation list shows the last message preview without an unread bad
   await page.locator('chat-room-create button[type="submit"]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
 
-  const composer = page.locator('chat-composer-bar input[type="text"]')
+  const composer = page.locator('chat-composer-bar textarea')
   await composer.fill('hello from indicators')
   await composer.press('Enter')
   if (isMobile) await page.locator('[data-action="mobile-back"]').click()
@@ -801,7 +858,7 @@ test('a failed send shows retry and discard actions', async ({ page }) => {
   await expect(page.locator('chat-thread-view h2')).toHaveText('General')
 
   // No MLS group can be created against the static server, so the send fails.
-  const composer = page.locator('chat-composer-bar input[type="text"]')
+  const composer = page.locator('chat-composer-bar textarea')
   await composer.fill('this will fail')
   await composer.press('Enter')
 
@@ -825,7 +882,7 @@ test('rail navigation switches curation extensions (core.media, core.documents, 
   await page.locator('chat-room-create input').fill('Design')
   await page.locator('chat-room-create button[type="submit"]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
-  const composerInput = page.locator('chat-composer-bar input[type="text"]')
+  const composerInput = page.locator('chat-composer-bar textarea')
   await composerInput.fill('Check out https://atoll.chat/docs for the spec')
   await composerInput.press('Enter')
   await expect(page.locator('.chat-msg', { hasText: 'https://atoll.chat/docs' })).toBeVisible({ timeout: 15_000 })
@@ -1116,7 +1173,7 @@ test('settings account/security modals and chat room modals operate live', async
   await page.getByRole('dialog', { name: 'Room invites' }).getByRole('button', { name: 'Back' }).click()
 
   // A spoken message gives the nickname modal a member to alias offline.
-  const nickComposer = page.locator('chat-composer-bar input[type="text"]')
+  const nickComposer = page.locator('chat-composer-bar textarea')
   await nickComposer.fill('hello nicknames')
   await nickComposer.press('Enter')
 

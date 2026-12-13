@@ -43,6 +43,7 @@
   export function server() {
     return {
       mode: 'idle',
+      mic: true,
       timerMs: 0,
       previewDuration: '',
       errorText: '',
@@ -51,9 +52,13 @@
     }
   }
 
+  export const attributes = {
+    mic: { type: Boolean, default: true }
+  }
+
   export const getters = {
     modeAttr: ({ state }) => state.mode,
-    hideMic: ({ state }) => state.mode === 'preview',
+    hideMic: ({ state }) => state.mode === 'preview' || !state.mic,
     hideRecording: ({ state }) => state.mode !== 'recording',
     hidePreview: ({ state }) => state.mode !== 'preview',
     hideCancelHint: ({ state }) => !state.cancelling,
@@ -70,7 +75,7 @@
     cancelHint: ({ i18n }) => i18n.t('voice.releaseToCancel')
   }
 
-  export function client({ state, refs, chat, router, extensions, i18n, signal }) {
+  export function client({ state, refs, root, chat, router, extensions, i18n, signal }) {
     const micBtn = refs('micBtn')
     const liveEl = refs('liveEl')
     const audioEl = refs('audioEl')
@@ -233,6 +238,13 @@
       .addEventListener('click', reset, { signal })
     refs('previewBar').querySelector('[data-action="send-voice"]')
       .addEventListener('click', () => { void sendVoice() }, { signal })
+
+    // The composer's send button doubles as the mic while it is empty.
+    const host = root?.host ?? root
+    host?.addEventListener?.('request-record', () => {
+      if (state.mode === 'recording') void stopRecording()
+      else if (state.mode === 'idle') void startRecording()
+    }, { signal })
 
     router.subscribe(() => {
       if (state.mode === 'recording') void cancelRecording()

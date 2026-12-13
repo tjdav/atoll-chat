@@ -27,10 +27,10 @@
         <input type="file" ref="attachInput" multiple hidden />
       </label>
       <slot-host name="chat.composerToolbar"></slot-host>
-      <input class="composer-bar__input" ref="inputEl" type="text" role="combobox" placeholder="{{ messagePlaceholder }}" aria-label="{{ messageInputLabel }}" aria-autocomplete="list" aria-expanded="false" aria-controls="mention-listbox">
-      <chat-voice-recorder></chat-voice-recorder>
+      <textarea class="composer-bar__input" ref="inputEl" rows="1" placeholder="{{ messagePlaceholder }}" aria-label="{{ messageInputLabel }}" aria-autocomplete="list" aria-controls="mention-listbox"></textarea>
+      <chat-voice-recorder mic="false" ref="voiceEl"></chat-voice-recorder>
       <button type="button" class="composer-bar__emoji" ref="emojiBtn" data-action="emoji" aria-label="{{ emojiLabel }}"><ui-icon name="smile-circle" size="sm" aria-hidden="true"></ui-icon></button>
-      <button type="submit" class="composer-bar__send" ref="sendBtn" aria-label="{{ sendLabel }}"><ui-icon name="send-square" size="sm" aria-hidden="true"></ui-icon></button>
+      <button type="submit" class="composer-bar__send" ref="sendBtn" aria-label="{{ sendButtonLabel }}"><ui-icon name="{{ sendIcon }}" size="sm" aria-hidden="true"></ui-icon></button>
     </form>
   </section>
 </template>
@@ -51,11 +51,25 @@
   .composer-mentions__row[aria-selected="true"], .composer-mentions__row:hover { background: var(--color-surface-1); }
   .composer-mentions__avatar { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--color-accent-tint); color: var(--color-accent-700); font-size: 11px; font-weight: 700; flex-shrink: 0; }
   .composer-mentions__empty { margin: 0; padding: var(--space-2) var(--space-3); color: var(--color-text-muted); font-size: var(--font-size-xs); }
-  .composer-bar__form { display: flex; align-items: center; gap: var(--space-2); min-height: 48px; padding: var(--space-1) var(--space-2); border-radius: var(--radius-pill); background: var(--color-surface-0); box-shadow: var(--shadow-float); }
+  .composer-bar__form { display: flex; align-items: flex-end; gap: var(--space-2); min-height: 48px; padding: var(--space-1) var(--space-2); border-radius: var(--radius-pill); background: var(--color-surface-0); box-shadow: var(--shadow-float); }
   .composer-bar__attach { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: var(--color-text-muted); font-size: 18px; cursor: pointer; flex-shrink: 0; }
   .composer-bar__attach:hover { background: var(--color-surface-1); color: var(--color-text-primary); }
   .composer-bar__sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-  .composer-bar__input { flex: 1; min-width: 0; height: 40px; border: 0; outline: none; background: transparent; color: var(--color-text-primary); font: inherit; }
+  .composer-bar__input {
+    flex: 1;
+    min-width: 0;
+    min-height: 40px;
+    max-height: 144px;
+    padding: 10px 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--color-text-primary);
+    font: inherit;
+    line-height: 1.4;
+    resize: none;
+    overflow-y: hidden;
+  }
   .composer-bar__send { width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--color-accent-500); color: var(--color-text-inverse); cursor: pointer; flex-shrink: 0; }
   .composer-bar__emoji { width: 40px; height: 40px; border: 0; border-radius: 50%; display: grid; place-items: center; background: transparent; color: var(--color-text-muted); cursor: pointer; flex-shrink: 0; }
   .composer-bar__emoji:hover { background: var(--color-surface-1); color: var(--color-text-primary); }
@@ -89,7 +103,8 @@
       attachmentCount: 0,
       pickerOpen: false,
       pickerFileName: '',
-      pickerStatus: ''
+      pickerStatus: '',
+      hasText: false
     }
   }
 
@@ -111,18 +126,40 @@
     messagePlaceholder: ({ i18n }) => i18n.t('composer.messagePlaceholder'),
     messageInputLabel: ({ i18n }) => i18n.t('composer.messageInput'),
     sendLabel: ({ i18n }) => i18n.t('composer.send'),
+    sendIcon: ({ state }) => (state.hasText ? 'send-square' : 'microphone'),
+    sendButtonLabel: ({ state, i18n }) => (state.hasText ? i18n.t('composer.send') : i18n.t('composer.record')),
     emojiLabel: ({ i18n }) => i18n.t('composer.emoji'),
       slashCommands: ({ i18n }) => i18n.t('chatcomposerbar.arialabel.slashCommands'),
 }
 
-  export function client({ state, refs, chat, command, router, extensions, storeActions, settings, i18n, auth, p2p, floating, signal }) {
+  export function client({ state, refs, chat, command, router, extensions, storeActions, settings, platform, i18n, auth, p2p, floating, signal }) {
     const formEl = refs('formEl')
     const inputEl = refs('inputEl')
+    const voiceEl = refs('voiceEl')
     const paletteEl = refs('paletteEl')
     const attachInput = refs('attachInput')
     const cancelContextBtn = refs('cancelContextBtn')
     const composerEl = refs('composerEl')
     const attachmentsEl = refs('attachmentsEl')
+
+    /** Grows the textarea from one line to six, then scrolls internally. */
+    const autosize = () => {
+      inputEl.style.height = 'auto'
+      const max = 144
+      const height = Math.min(Math.max(inputEl.scrollHeight, 40), max)
+      inputEl.style.height = `${height}px`
+      inputEl.style.overflowY = inputEl.scrollHeight > max ? 'auto' : 'hidden'
+    }
+
+    /** The send button is a mic while the composer is empty. */
+    const updateSendState = () => {
+      state.hasText = inputEl.value.trim().length > 0
+      autosize()
+    }
+
+    const requestRecording = () => {
+      voiceEl?.dispatchEvent?.(new CustomEvent('request-record'))
+    }
 
     const pickerListEl = refs('pickerListEl')
     const pickerSendBtn = refs('pickerSendBtn')
@@ -251,6 +288,44 @@
 
     let activeReply = null
     let activeEdit = null
+
+    // ---- drafts (V2-46) ----
+    let draftTimer = null
+    let restoreSeq = 0
+    const draftRoomId = () => router.getRoute().id || 'default'
+    const saveDraftFor = (roomId) => {
+      if (activeEdit) return
+      void chat.saveDraft?.(roomId, inputEl.value, activeReply?.id ?? null)
+    }
+    const saveDraftNow = () => {
+      if (draftTimer) {
+        clearTimeout(draftTimer)
+        draftTimer = null
+      }
+      saveDraftFor(draftRoomId())
+    }
+    const scheduleDraftSave = () => {
+      if (draftTimer) clearTimeout(draftTimer)
+      draftTimer = setTimeout(saveDraftNow, 500)
+      draftTimer?.unref?.()
+    }
+    const restoreDraft = async (roomId) => {
+      const seq = ++restoreSeq
+      const draft = await chat.getDraft?.(roomId).catch?.(() => null)
+      if (seq !== restoreSeq || signal.aborted) return
+      inputEl.value = draft?.text ?? ''
+      updateSendState()
+      if (!draft?.replyTo) return
+      const messages = await chat.listMessages?.(roomId).catch?.(() => []) ?? []
+      if (seq !== restoreSeq || signal.aborted) return
+      const original = messages.find((message) => message.id === draft.replyTo)
+      if (!original) return
+      storeActions.set('composerReply', {
+        id: original.id,
+        sender: original.sender ?? 'Member',
+        plaintext: original.plaintext ?? ''
+      })
+    }
     /** @type {Array<{ key: string, file: File, preset: string, controller: AbortController, meta: object | null, promise: Promise<object | null> | null, status: string, percent: number, detail: string }>} */
     let pendingAttachments = []
     let paletteAbort = new AbortController()
@@ -268,6 +343,8 @@
     cancelContextBtn.addEventListener('click', () => {
       clearContext()
       inputEl.value = ''
+      updateSendState()
+      saveDraftNow()
       stopTyping()
     }, { signal })
 
@@ -301,6 +378,7 @@
       state.stripMode = 'edit'
       state.stripText = `Editing: ${payload.plaintext}`
       inputEl.value = payload.plaintext
+      updateSendState()
       inputEl.focus()
     }, { signal })
 
@@ -401,16 +479,14 @@
       mentionIndex = 0
       state.mentionOpen = false
       mentionEl.replaceChildren()
-      inputEl.setAttribute('aria-expanded', 'false')
-      inputEl.removeAttribute('aria-activedescendant')
+
     }
 
     const highlightMention = () => {
       mentionEl.querySelectorAll('[role="option"]').forEach((row, index) => {
         row.setAttribute('aria-selected', String(index === mentionIndex))
       })
-      const active = mentionEl.querySelectorAll('[role="option"]')[mentionIndex]
-      if (active) inputEl.setAttribute('aria-activedescendant', active.id)
+
     }
 
     const renderMentions = () => {
@@ -442,7 +518,6 @@
         mentionEl.appendChild(row)
       })
       state.mentionOpen = true
-      inputEl.setAttribute('aria-expanded', 'true')
       highlightMention()
     }
 
@@ -479,6 +554,8 @@
       ])
       closeMentions()
       inputEl.focus()
+      updateSendState()
+      scheduleDraftSave()
       renderPalette(inputEl.value)
     }
 
@@ -506,11 +583,30 @@
     inputEl.addEventListener('input', () => {
       renderPalette(inputEl.value)
       setTyping(inputEl.value.trim().length > 0)
+      updateSendState()
+      scheduleDraftSave()
       void updateMentions()
     }, { signal })
     inputEl.addEventListener('blur', () => {
       stopTyping()
       closeMentions()
+    }, { signal })
+
+    // Enter sends on desktop/tablet unless the global setting disables it.
+    // A phone with its soft keyboard open treats Enter as a newline; the send
+    // button sends. A hardware keyboard (or Playwright's mobile viewport)
+    // keeps Enter-to-send.
+    const softKeyboardOpen = () => {
+      const viewport = globalThis.visualViewport
+      return Boolean(viewport) && (globalThis.innerHeight - viewport.height) > 120
+    }
+    inputEl.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return
+      if (event.defaultPrevented) return
+      if (platform?.category?.() === 'mobile' && softKeyboardOpen()) return
+      if (settings.get('enterToSend') === false) return
+      event.preventDefault()
+      formEl.requestSubmit()
     }, { signal })
 
     const stageLabel = (stage) => {
@@ -738,13 +834,21 @@
     let lastRoomId = activeRoomId()
     router.subscribe((route) => {
       const roomId = route?.id || 'default'
-      if (roomId !== lastRoomId) {
-        lastRoomId = roomId
-        stopTyping()
-        closeMentions()
-        pendingMentions = []
-        clearAttachments()
-      }
+      if (roomId === lastRoomId) return
+      // Persist the text against the room it was typed in before switching.
+      saveDraftFor(lastRoomId)
+      clearTimeout(draftTimer)
+      draftTimer = null
+      lastRoomId = roomId
+      stopTyping()
+      closeMentions()
+      pendingMentions = []
+      clearAttachments()
+      clearContext()
+      inputEl.value = ''
+      state.paletteOpen = false
+      updateSendState()
+      void restoreDraft(roomId)
     }, signal)
 
     storeActions.subscribe('composerInsert', (payload) => {
@@ -753,6 +857,8 @@
       inputEl.value = inputEl.value ? `${inputEl.value}${payload.text}` : payload.text
       renderPalette(inputEl.value)
       setTyping(inputEl.value.trim().length > 0)
+      updateSendState()
+      scheduleDraftSave()
     }, { signal })
 
     formEl.addEventListener('submit', async (e) => {
@@ -774,15 +880,24 @@
         pendingMentions = []
         inputEl.value = ''
         state.paletteOpen = false
+        updateSendState()
+        void chat.clearDraft?.(roomId)
         clearAttachments()
         const sent = await chat.send(roomId, caption, { attachments, mentions })
         await extensions.emit('core.chat', 'chat:message-sent', { roomId, messageId: sent.id })
+        inputEl.focus()
         return
       }
 
-      if (!text) return
+      if (!text) {
+        // The send button shows a mic while the composer is empty.
+        if (!activeEdit) requestRecording()
+        return
+      }
       inputEl.value = ''
       state.paletteOpen = false
+      updateSendState()
+      void chat.clearDraft?.(roomId)
 
       if (activeEdit) {
         const targetId = activeEdit.id
@@ -812,6 +927,16 @@
         roomId,
         messageId: sent.id
       })
+      inputEl.focus()
     }, { signal })
+
+    // Flush the last keystrokes on route teardown, then restore this room's
+    // draft (if any). Empty composers show the mic affordance.
+    signal.addEventListener('abort', () => {
+      if (draftTimer) clearTimeout(draftTimer)
+      saveDraftFor(lastRoomId)
+    }, { once: true })
+    updateSendState()
+    void restoreDraft(activeRoomId())
   }
 </script>

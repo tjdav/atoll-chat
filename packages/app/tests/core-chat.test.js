@@ -410,3 +410,28 @@ test('room limits are cached from /rooms and retention updates PATCH the room', 
     await harness.close()
   }
 })
+
+test('composer drafts are stored per room and cleared when empty', async () => {
+  const harness = await createHarness()
+  try {
+    assert.equal(await harness.chat.getDraft('room-a'), null)
+    await harness.chat.saveDraft('room-a', 'hello draft')
+    await harness.chat.saveDraft('room-b', 'other draft', 'message-1')
+
+    const a = await harness.chat.getDraft('room-a')
+    assert.equal(a.text, 'hello draft')
+    assert.equal(a.replyTo, null)
+    const b = await harness.chat.getDraft('room-b')
+    assert.equal(b.text, 'other draft')
+    assert.equal(b.replyTo, 'message-1')
+
+    await harness.chat.clearDraft('room-a')
+    assert.equal(await harness.chat.getDraft('room-a'), null)
+
+    // Saving blank text without a reply removes the row instead of storing "".
+    await harness.chat.saveDraft('room-b', '   ', null)
+    assert.equal(await harness.chat.getDraft('room-b'), null)
+  } finally {
+    await harness.close()
+  }
+})
