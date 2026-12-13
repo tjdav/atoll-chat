@@ -382,6 +382,37 @@
       inputEl.focus()
     }, { signal })
 
+    // ---- command history (V2-14) ----
+    // ArrowUp/ArrowDown in an empty composer walk the recently executed
+    // command lines; the draft typed before browsing is restored on exit.
+    let historyIndex = -1
+    let historyDraft = ''
+    const browseHistory = (delta) => {
+      // delta: +1 walks to older entries (ArrowUp), -1 back to newer ones.
+      const entries = command.history?.() ?? []
+      if (entries.length === 0) return false
+      if (historyIndex === -1) {
+        if (delta < 0) return false
+        historyDraft = inputEl.value
+        historyIndex = 0
+      } else {
+        historyIndex += delta
+      }
+      if (historyIndex < 0) {
+        historyIndex = -1
+        inputEl.value = historyDraft
+      } else if (historyIndex >= entries.length) {
+        historyIndex = entries.length - 1
+        inputEl.value = entries[historyIndex]
+      } else {
+        inputEl.value = entries[historyIndex]
+      }
+      const end = inputEl.value.length
+      inputEl.setSelectionRange(end, end)
+      updateSendState()
+      return true
+    }
+
     // ---- slash palette (V2-13) ----
     // The palette is an inline listbox above the input (not a floating
     // surface): it survives re-renders and stays inside the composer form.
@@ -649,6 +680,20 @@
 
     inputEl.addEventListener('keydown', (event) => {
       if (paletteKeydown(event)) return
+      if (!state.mentionOpen && !state.paletteOpen && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+        // Only browse when the caret is on a single line so multiline editing
+        // keeps normal arrow behavior.
+        if (!inputEl.value.includes('\n') || historyIndex !== -1) {
+          if (browseHistory(event.key === 'ArrowUp' ? 1 : -1)) {
+            event.preventDefault()
+            return
+          }
+        }
+      }
+      if (historyIndex !== -1 && event.key !== 'ArrowUp' && event.key !== 'ArrowDown') {
+        historyIndex = -1
+        historyDraft = ''
+      }
       if (!state.mentionOpen) return
       if (mentionRows.length === 0 && (event.key === 'Enter' || event.key === 'Tab')) return
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {

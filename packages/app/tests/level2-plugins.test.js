@@ -35,6 +35,35 @@ test('command registry exposes core commands', () => {
   assert.ok(api.list().some((command) => command.name === 'help'))
 })
 
+test('command registration rejects duplicates and keeps the original', () => {
+  const api = commandPlugin.client.context({})({})
+  const original = api.get('help')
+  assert.equal(api.register({ name: 'Help', handler: () => ({ type: 'none' }) }), false)
+  assert.equal(api.get('help').handler, original.handler)
+
+  assert.equal(api.register({ name: '  Ping  ', source: 'ext', handler: () => ({ type: 'local_message', content: 'pong' }) }), true)
+  assert.equal(api.get('ping').name, 'ping')
+  assert.equal(api.register({ name: 'ping', handler: () => ({ type: 'none' }) }), false)
+  assert.equal(api.list({ source: 'ext' }).filter((c) => c.name === 'ping').length, 1)
+
+  assert.throws(() => api.register({ name: '   ' }), /non-empty name/)
+})
+
+test('command history records executed lines, newest first', async () => {
+  const api = commandPlugin.client.context({})({})
+  assert.deepEqual(api.history(), [])
+  await api.execute('status', [], {})
+  await api.execute('theme', ['dark'], {})
+  assert.deepEqual(api.history(), ['/theme dark', '/status'])
+
+  // Consecutive duplicates collapse; the cap keeps the newest.
+  await api.execute('theme', ['dark'], {})
+  assert.deepEqual(api.history(), ['/theme dark', '/status'])
+  for (let index = 0; index < 60; index += 1) api.recordHistory(`/roll ${index}`)
+  assert.equal(api.history().length, 50)
+  assert.equal(api.history()[0], '/roll 59')
+})
+
 test('chat send returns a sending state', async () => {
   const api = (await chatPlugin.client.context({}))({})
   const message = await api.send('r1', 'hello')

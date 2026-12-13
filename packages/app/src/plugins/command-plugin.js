@@ -10,6 +10,10 @@ export default definePlugin({
   },
   client: {
     context: (_pluginContext) => {
+      // Recent command lines for the composer's ArrowUp/ArrowDown history.
+      const HISTORY_LIMIT = 50
+      const history = []
+
       const commands = new Map([
         ['help', {
           name: 'help',
@@ -112,6 +116,16 @@ export default definePlugin({
         )
       })
 
+      /** Consecutive duplicates collapse; the oldest entries fall off. */
+      const recordHistory = (line) => {
+        const value = String(line ?? '').trim()
+        if (!value) return false
+        if (history[0] === value) return false
+        history.unshift(value)
+        if (history.length > HISTORY_LIMIT) history.length = HISTORY_LIMIT
+        return true
+      }
+
       return (instanceContext) => ({
         list: (filter) => {
           const all = [...commands.values()]
@@ -122,13 +136,27 @@ export default definePlugin({
           )
         },
         get: (name) => commands.get(name) ?? null,
+        /**
+         * Registers a command. Names are case-insensitive and unique: a
+         * duplicate (including a core command) is rejected and the existing
+         * handler is kept.
+         *
+         * @returns {boolean} true when the command was added
+         */
         register: (command) => {
-          if (!command || typeof command.name !== 'string' || !command.name) {
+          if (!command || typeof command.name !== 'string' || !command.name.trim()) {
             throw new Error('Command registration requires a non-empty name')
           }
-          commands.set(command.name, { source: 'core', args: [], ...command })
+          const name = command.name.trim().toLowerCase()
+          if (commands.has(name)) return false
+          commands.set(name, { source: 'core', args: [], ...command, name })
+          return true
         },
         run: (name, args) => commands.get(name)?.handler?.(args) ?? null,
+
+        recordHistory,
+        /** Most recent command lines, newest first. */
+        history: () => [...history],
         execute: async (name, rawArgs = [], invocation = {}) => {
           const cmd = commands.get(name)
           if (!cmd || typeof cmd.handler !== 'function') {
@@ -141,6 +169,8 @@ export default definePlugin({
           } catch (err) {
             return { type: 'local_message', content: `Invalid argument: ${err.message}`, isError: true }
           }
+
+          recordHistory(`/${cmd.name}${rawArgs.length ? ` ${rawArgs.join(' ')}` : ''}`)
 
           let result
           try {
