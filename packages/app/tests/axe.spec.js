@@ -33,7 +33,7 @@ test('auth pages have no axe violations', async ({ page }) => {
 test('chat thread and settings have no axe violations', async ({ page }) => {  await page.goto('/app/')
   await page.locator('rail-host .rail-host').waitFor()
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input').fill('Axe Room')
+  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Axe Room')
   await page.locator('chat-room-create button[type="submit"]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0)
   await expect(page.locator('chat-thread-view h2')).toHaveText('Axe Room')
@@ -101,7 +101,7 @@ test('room overlay modals have no axe violations', async ({ page }) => {
   await page.goto('/app/')
   await page.locator('rail-host .rail-host').waitFor()
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input').fill('Axe Overlay Room')
+  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Axe Overlay Room')
   await page.locator('chat-room-create button[type="submit"]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0)
 

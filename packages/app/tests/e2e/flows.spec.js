@@ -96,7 +96,7 @@ test('message send, sync and read-state work end to end against SQLite', async (
   // Create a room through the real styled UI
   await page.locator('[data-action="create-room"]').click()
   await expect(page.locator('chat-room-create')).toBeVisible()
-  await page.locator('chat-room-create input').fill('Sync Verification')
+  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Sync Verification')
   await page.locator('chat-room-create button[type="submit"]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-thread-view h2')).toHaveText('Sync Verification')
@@ -147,7 +147,7 @@ test('C2SP encrypted attachment upload and 206 ranged download work end to end',
 
   // Create a room through the styled UI
   await page.locator('[data-action="create-room"]').first().click()
-  const roomNameInput = page.locator('chat-room-create input[type="text"]')
+  const roomNameInput = page.locator('chat-room-create input[placeholder="e.g. Design Team"]')
   await expect(roomNameInput).toBeVisible()
   await roomNameInput.fill('Attachments Room')
   await page.locator('chat-room-create button[type="submit"]').click()
@@ -203,7 +203,7 @@ test('the composer runs images through the media pipeline before upload', async 
   const guard = attachStrictApiGuard(page)
 
   await page.locator('[data-action="create-room"]').first().click()
-  const roomNameInput = page.locator('chat-room-create input[type="text"]')
+  const roomNameInput = page.locator('chat-room-create input[placeholder="e.g. Design Team"]')
   await expect(roomNameInput).toBeVisible()
   await roomNameInput.fill('Media Pipeline Room')
   await page.locator('chat-room-create button[type="submit"]').click()
@@ -277,7 +277,7 @@ test('the composer sends multiple attachments in one message', async ({ page }) 
   const guard = attachStrictApiGuard(page)
 
   await page.locator('[data-action="create-room"]').first().click()
-  const roomNameInput = page.locator('chat-room-create input[type="text"]')
+  const roomNameInput = page.locator('chat-room-create input[placeholder="e.g. Design Team"]')
   await expect(roomNameInput).toBeVisible()
   await roomNameInput.fill('Multi Attachment Room')
   await page.locator('chat-room-create button[type="submit"]').click()
@@ -345,7 +345,7 @@ test('TURN credentials, call join, signal, and end work end to end', async ({ pa
 test('an oversized upload opens the P2P member picker', async ({ page }) => {
   await ensureOwnerSession(page)
   await page.locator('[data-action="create-room"]').first().click()
-  await page.locator('chat-room-create input[type="text"]').fill('P2P Picker Room')
+  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('P2P Picker Room')
   await page.locator('chat-room-create button[type="submit"]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
 
@@ -390,7 +390,7 @@ test('the new-messages divider marks unread messages and clears when read', asyn
 
   // One message sent through the UI marks the room read.
   await page.locator('[data-action="create-room"]').first().click()
-  await page.locator('chat-room-create input[type="text"]').fill('Divider Room')
+  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Divider Room')
   await page.locator('chat-room-create button[type="submit"]').click()
   await expect(page.locator('chat-thread-view h2')).toHaveText('Divider Room')
   const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
@@ -464,7 +464,7 @@ test('a new device links from an approval on an existing device', async ({ page,
 
     // A linked device is a real client: it can create a room and send a message.
     await newPage.locator('[data-action="create-room"]').first().click()
-    await newPage.locator('chat-room-create input[type="text"]').fill('Linked Device Room')
+    await newPage.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Linked Device Room')
     await newPage.locator('chat-room-create button[type="submit"]').click()
     await expect(newPage.locator('chat-thread-view h2')).toHaveText('Linked Device Room')
 

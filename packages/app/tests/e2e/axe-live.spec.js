@@ -16,6 +16,8 @@ test('admin surface has no axe violations', async ({ page }) => {
 
   await page.locator('[data-rail-id="core.admin"]').click()
   await expect(page.locator('admin-list')).toBeVisible()
+  // The rows' accessible names come from the hydrated ui-list-item labels.
+  await expect(page.locator('admin-list [data-section="config"]')).toContainText('Instance Config')
   await audit(page, 'admin list')
 
   await page.locator('admin-list [data-section="invites"]').click()

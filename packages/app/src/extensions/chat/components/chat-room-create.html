@@ -1,53 +1,203 @@
 <template id="chat-room-create">
   <form ref="formEl" data-testid="chat-room-create">
     <ui-modal-body>
-      <label class="c-field">
+      <label class="c-field room-create__name" hidden="{{ hideName }}">
         <span class="c-field__label">{{ roomName }}</span>
-        <input class="c-input" ref="nameInput" type="text" placeholder="{{ eGDesignTeam }}" required>
+        <input class="c-input" ref="nameInput" type="text" maxlength="100" placeholder="{{ eGDesignTeam }}">
       </label>
 
+      <div class="c-field">
+        <span class="c-field__label">{{ addMembers }}</span>
+        <div class="room-create__lookup">
+          <input class="c-input" ref="memberInput" type="text" placeholder="{{ username }}" aria-label="{{ username }}">
+          <button class="c-btn c-btn--secondary c-btn--sm" type="button" ref="addMemberBtn" data-action="add-member">{{ add }}</button>
+        </div>
+        <p class="c-meta room-create__hint">{{ membersHint }}</p>
+        <p class="c-meta room-create__error" ref="errorEl" role="alert" hidden="{{ hideError }}">{{ errorText }}</p>
+        <ul class="room-create__selected" ref="selectedEl" aria-label="{{ selectedMembers }}" hidden="{{ hideSelected }}"></ul>
+      </div>
+
       <button slot="footer" type="button" class="c-btn c-btn--secondary" ref="cancelBtn">{{ cancel }}</button>
-      <button slot="footer" type="submit" class="c-btn c-btn--primary">{{ createRoom }}</button>
+      <button slot="footer" type="submit" class="c-btn c-btn--primary" ref="createBtn">{{ createRoom }}</button>
     </ui-modal-body>
   </form>
 </template>
 
 <style>
   :host { display: block; }
+  .room-create__lookup { display: flex; gap: var(--space-2); }
+  .room-create__lookup .c-input { flex: 1; min-width: 0; }
+  .room-create__hint { margin: var(--space-1) 0 0; }
+  .room-create__error { margin: var(--space-1) 0 0; color: var(--color-danger); }
+  .room-create__selected { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-1); }
+  .room-create__member { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-1) 2px var(--space-2); border-radius: var(--radius-pill); background: var(--color-accent-tint); color: var(--color-accent-700); font-size: var(--font-size-xs); }
+  .room-create__member button { border: 0; background: transparent; color: inherit; cursor: pointer; font: inherit; padding: 0 4px; }
+  [hidden] { display: none !important; }
 </style>
 
 <script type="module">
   export function server() {
-    return {}
+    return {
+      memberCount: 0,
+      errorMessage: ''
+    }
   }
 
-  export function client({ refs, chat, router, extensions, crypto, auth, signal }) {
+  export const getters = {
+    hideName: ({ state }) => state.memberCount === 1,
+    hideError: ({ state }) => !state.errorMessage,
+    hideSelected: ({ state }) => state.memberCount === 0,
+    errorText: ({ state }) => state.errorMessage,
+    roomName: ({ i18n }) => i18n.t('chatroomcreate.text.roomName'),
+    addMembers: ({ i18n }) => i18n.t('chatroomcreate.text.addMembers'),
+    selectedMembers: ({ i18n }) => i18n.t('chatroomcreate.label.selectedMembers'),
+    membersHint: ({ i18n }) => i18n.t('chatroomcreate.text.membersHint'),
+    add: ({ i18n }) => i18n.t('chatroomcreate.text.add'),
+    cancel: ({ i18n }) => i18n.t('chatroomcreate.text.cancel'),
+    createRoom: ({ i18n }) => i18n.t('chatroomcreate.text.createRoom'),
+    username: ({ i18n }) => i18n.t('chatroommembersmodal.placeholder.username'),
+    eGDesignTeam: ({ i18n }) => i18n.t('chatroomcreate.placeholder.eGDesignTeam')
+  }
+
+  export function client({ state, refs, chat, router, extensions, crypto, auth, notificationRouter, i18n, signal }) {
     const formEl = refs('formEl')
     const nameInput = refs('nameInput')
+    const memberInput = refs('memberInput')
+    const selectedEl = refs('selectedEl')
     const cancelBtn = refs('cancelBtn')
+
+    let createRoomLib = null
+    const loadCreateRoomLib = () => (createRoomLib ??= import('../../../lib/chat/room-create.js'))
+    const selected = new Map()
+    let creating = false
+
+    const setError = (message) => { state.errorMessage = message ?? '' }
+
+    const renderSelected = async () => {
+      const { shouldNudge } = await loadCreateRoomLib()
+      selectedEl.replaceChildren()
+      for (const [userId, member] of selected) {
+        const chip = document.createElement('li')
+        chip.className = 'room-create__member'
+        chip.dataset.userId = userId
+        const label = document.createElement('span')
+        label.textContent = member.name
+        const remove = document.createElement('button')
+        remove.type = 'button'
+        remove.dataset.action = 'remove-member'
+        remove.dataset.userId = userId
+        remove.setAttribute('aria-label', i18n.t('chatroomcreate.text.removeMember', { name: member.name }))
+        remove.textContent = '×'
+        chip.append(label, remove)
+        selectedEl.appendChild(chip)
+      }
+      state.memberCount = selected.size
+      // Auto-nudge: a big group expands the name field and focuses it.
+      if (shouldNudge(selected.size + 1)) nameInput.focus()
+    }
+
+    const addMember = async () => {
+      const username = String(memberInput.value ?? '').trim()
+      if (!username) return
+      setError('')
+      const token = auth.getToken?.()
+      try {
+        const { resolveUsernameToken } = await import('../../../lib/auth/auth-client.js')
+        const usernameToken = await resolveUsernameToken(username)
+        const res = await fetch('/api/v1/users/lookup', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            ...(token ? { authorization: `Bearer ${token}` } : {})
+          },
+          body: JSON.stringify({ username_token: usernameToken })
+        })
+        if (!res.ok) {
+          setError(i18n.t('chatroomcreate.text.lookupFailed', { status: res.status }))
+          return
+        }
+        const target = await res.json().catch(() => ({}))
+        const userId = target.user_id ?? target.id
+        if (!userId) {
+          setError(i18n.t('chatroomcreate.text.notFound'))
+          return
+        }
+        if (selected.has(userId)) {
+          setError(i18n.t('chatroomcreate.text.alreadyAdded'))
+          return
+        }
+        // The server cannot share peers' encrypted display names; the typed
+        // username is the only honest label until a nickname exists.
+        selected.set(userId, { name: username })
+        memberInput.value = ''
+        void renderSelected()
+      } catch {
+        setError(i18n.t('chatroomcreate.text.lookupFailed', { status: '?' }))
+      }
+    }
+
+    refs('addMemberBtn').addEventListener('click', () => { void addMember() }, { signal })
+    memberInput.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return
+      event.preventDefault()
+      void addMember()
+    }, { signal })
+    selectedEl.addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-action="remove-member"]')
+      if (!button) return
+      selected.delete(button.dataset.userId)
+      void renderSelected()
+    }, { signal })
 
     cancelBtn.addEventListener('click', () => router.dismiss(), { signal })
 
     formEl.addEventListener('submit', async (e) => {
       e.preventDefault()
-      const name = nameInput.value.trim()
-      if (!name) return
-      const room = await chat.createRoom(name)
-      // Publish the encrypted metadata so other members can decrypt the name.
-      await chat.updateRoomMetadata?.(room.id, { name }).catch?.(() => null)
-      await crypto?.mlsSync?.createRoomGroup?.(
-        room.id,
-        auth?.session?.()?.user_id ?? 'anon'
-      ).catch(() => {})
-      router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: room.id, overlay: null })
-      await extensions.emit('core.chat', 'chat:room-selected', { roomId: room.id })
-    }, { signal })
-  }
+      if (creating) return
+      setError('')
 
-  export const getters = {
-    roomName: ({ i18n }) => i18n.t('chatroomcreate.text.roomName'),
-    cancel: ({ i18n }) => i18n.t('chatroomcreate.text.cancel'),
-    createRoom: ({ i18n }) => i18n.t('chatroomcreate.text.createRoom'),
-    eGDesignTeam: ({ i18n }) => i18n.t('chatroomcreate.placeholder.eGDesignTeam'),
+      const { defaultRoomName, sanitizeRoomName } = await loadCreateRoomLib()
+      const otherNames = [...selected.values()].map((member) => member.name)
+      const customName = sanitizeRoomName(nameInput.value)
+      const name = customName || defaultRoomName(otherNames) || i18n.t('chatroomcreate.text.untitled')
+
+      creating = true
+      try {
+        const room = await chat.createRoom(name)
+        // Publish the encrypted metadata so other members can decrypt the name.
+        await chat.updateRoomMetadata?.(room.id, { name }).catch?.(() => null)
+        await crypto?.mlsSync?.createRoomGroup?.(
+          room.id,
+          auth?.session?.()?.user_id ?? 'anon'
+        ).catch(() => {})
+
+        // Invite the selected members: each add posts the MLS welcome/commit.
+        const failed = []
+        for (const userId of selected.keys()) {
+          try {
+            await crypto?.mlsSync?.addMember?.({ roomId: room.id, targetUserId: userId })
+          } catch {
+            failed.push(userId)
+          }
+        }
+        // The room exists at this point: never lose it because one invite
+        // failed. Report the failures and let the user retry from settings.
+        if (failed.length > 0) {
+          notificationRouter?.show?.({
+            id: `room-invite-failed:${room.id}`,
+            roomId: room.id,
+            title: i18n.t('chatroomcreate.text.someMembersFailedTitle'),
+            body: i18n.t('chatroomcreate.text.someMembersFailed', { count: failed.length }),
+            category: 'member-change'
+          })
+        }
+
+        router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: room.id, overlay: null })
+        await extensions.emit('core.chat', 'chat:room-selected', { roomId: room.id })
+      } catch (error) {
+        setError(error?.message ?? i18n.t('chatroomcreate.text.createFailed'))
+        creating = false
+      }
+    }, { signal })
   }
 </script>
