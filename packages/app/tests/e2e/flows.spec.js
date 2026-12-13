@@ -269,6 +269,16 @@ test('the composer runs images through the media pipeline before upload', async 
   await thumbnail.click()
   await expect(reloadedCard.locator('img.chat-msg__attachment-preview:not([data-thumbnail])')).toBeVisible()
 
+  // The media grid groups by day and previews cached media on hover.
+  await page.locator('[data-rail-id="core.media"]').click()
+  const mediaTile = page.locator('media-grid-view button.media-tile').first()
+  await expect(mediaTile).toBeVisible()
+  await expect(page.locator('media-grid-view .media-grid-view__group').first()).toHaveText('Today')
+  await mediaTile.hover()
+  const mediaPreview = page.locator('media-grid-view .media-grid-view__preview')
+  await expect(mediaPreview).toContainText(/pixel\./)
+  await expect(mediaPreview.locator('img')).toBeVisible()
+
   guard.assertClean()
 })
 

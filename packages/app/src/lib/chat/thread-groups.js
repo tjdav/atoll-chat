@@ -70,3 +70,38 @@ export function unseenAfter(messages = [], lastId = null, { self = 'You' } = {})
   const fresh = index >= 0 ? messages.slice(index + 1) : messages
   return fresh.filter((message) => message.sender !== self).length
 }
+
+/**
+ * Splits an ordered list into consecutive calendar-day groups (newest-first
+ * input keeps newest-first groups). Used by the thread and the media grid.
+ *
+ * @template T
+ * @param {T[]} items
+ * @param {(item: T) => number | string | Date | null | undefined} getTime
+ * @returns {{ key: string, timestamp: number, items: T[] }[]}
+ */
+export function groupByDay(items = [], getTime = () => 0) {
+  const groups = []
+  let current = null
+  for (const item of items) {
+    const timestamp = Number(getTime(item)) || 0
+    const key = dayKey(timestamp)
+    if (!current || current.key !== key) {
+      current = { key, timestamp, items: [] }
+      groups.push(current)
+    }
+    current.items.push(item)
+  }
+  return groups
+}
+
+/**
+ * Start of the local calendar day for a timestamp (stable grouping key).
+ *
+ * @param {number | string | Date | null | undefined} value
+ */
+export function startOfDay(value) {
+  const date = new Date(Number(value) || 0)
+  date.setHours(0, 0, 0, 0)
+  return date.getTime()
+}

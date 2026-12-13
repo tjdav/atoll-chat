@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { dayKey, dayLabel, sameSenderRun, unseenAfter } from '../src/lib/chat/thread-groups.js'
+import { dayKey, dayLabel, sameSenderRun, startOfDay, unseenAfter } from '../src/lib/chat/thread-groups.js'
 
 const at = (hours, minutes = 0, day = 13) => new Date(2026, 11, day, hours, minutes).getTime()
 
@@ -51,4 +51,24 @@ test('unseenAfter counts non-own messages after the last rendered id', () => {
   assert.equal(unseenAfter(messages, 'gone'), 3)
   assert.equal(unseenAfter(messages, null), 0)
   assert.equal(unseenAfter([], 'm1'), 0)
+})
+
+test('groupByDay keeps order and splits on local days', async () => {
+  const { groupByDay } = await import('../src/lib/chat/thread-groups.js')
+  const items = [
+    { id: 'c', ts: at(9, 0, 13) },
+    { id: 'b', ts: at(18, 0, 12) },
+    { id: 'a', ts: at(8, 0, 12) }
+  ]
+  const groups = groupByDay(items, (item) => item.ts)
+  assert.deepEqual(groups.map((group) => group.items.map((item) => item.id)), [['c'], ['b', 'a']])
+  assert.equal(groups[0].key, dayKey(at(9, 0, 13)))
+  assert.equal(groups[1].timestamp, at(18, 0, 12))
+  assert.deepEqual(groupByDay([], () => 0), [])
+})
+
+test('startOfDay is a stable per-day grouping key', () => {
+  assert.equal(startOfDay(at(0, 1)), startOfDay(at(23, 59)))
+  assert.notEqual(startOfDay(at(23, 59)), startOfDay(at(0, 1, 14)))
+  assert.equal(new Date(startOfDay(at(15, 30))).getHours(), 0)
 })
