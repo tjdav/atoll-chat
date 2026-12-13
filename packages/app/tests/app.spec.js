@@ -216,6 +216,16 @@ test('core.chat supports room creation overlay, sending messages, slash palette 
   await composerInput.fill('/roll')
   await composerInput.press('Enter')
   await expect(page.locator('.chat-local-msg')).toHaveCount(2)
+
+  // 6. ArrowUp/ArrowDown walk the command history in the empty composer
+  await composerInput.press('ArrowUp')
+  await expect(composerInput).toHaveValue('/roll')
+  await composerInput.press('ArrowUp')
+  await expect(composerInput).toHaveValue('/roll 2')
+  await composerInput.press('ArrowDown')
+  await expect(composerInput).toHaveValue('/roll')
+  await composerInput.press('ArrowDown')
+  await expect(composerInput).toHaveValue('')
   await page.locator('[data-action="clear-local"]').click()
   await expect(page.locator('.chat-local-msg')).toHaveCount(0)
 
