@@ -1730,6 +1730,67 @@ export default definePlugin({
           return unsub
         },
 
+        /**
+         * Leaves a room and keeps its local history (hidden behind left_at).
+         * The server deletes the room when the last member leaves.
+         *
+         * @returns {Promise<{ ok: boolean, status: number, outcome: string | null, newOwnerId: string | null }>}
+         */
+        async leaveRoom(roomId) {
+          if (!roomId) return { ok: false, status: 0, outcome: null, newOwnerId: null }
+          const token = getToken()
+          let status = 0
+          let outcome = null
+          let newOwnerId = null
+          if (token && typeof globalThis.fetch === 'function') {
+            const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/leave`, {
+              method: 'POST',
+              headers: { authorization: `Bearer ${token}` }
+            }).catch(() => null)
+            status = res?.status ?? 0
+            // A failed leave (offline, 4xx) keeps the room: hiding it locally
+            // would be undone by the next authoritative room list anyway.
+            if (!res?.ok) return { ok: false, status, outcome: null, newOwnerId: null }
+            const body = await res.json().catch(() => ({}))
+            outcome = body?.outcome ?? null
+            newOwnerId = body?.new_owner_id ?? null
+          }
+          const sqlite = await getSqlite(instanceContext)
+          if (sqlite) await markRoomLeft(sqlite, roomId)
+          roomRoles.delete(roomId)
+          notifyMembership({ roomId, type: 'left' })
+          notifyRooms()
+          return { ok: status === 200 || status === 204, status, outcome, newOwnerId }
+        },
+
+        /**
+         * Deletes a room for every member (owner only) and drops the local copy.
+         *
+         * @returns {Promise<{ ok: boolean, status: number }>}
+         */
+        async deleteRoom(roomId) {
+          if (!roomId) return { ok: false, status: 0 }
+          const token = getToken()
+          let status = 0
+          if (token && typeof globalThis.fetch === 'function') {
+            const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}`, {
+              method: 'DELETE',
+              headers: { authorization: `Bearer ${token}` }
+            }).catch(() => null)
+            status = res?.status ?? 0
+            if (!res?.ok) return { ok: false, status }
+          }
+          const sqlite = await getSqlite(instanceContext)
+          // Deleting is explicit and permanent: drop the room (cascading its
+          // messages, attachments and secrets) instead of hiding it.
+          await sqlite?.repos.rooms.remove(roomId).catch(() => {})
+          roomRoles.delete(roomId)
+          roomLimits.delete(roomId)
+          notifyMembership({ roomId, type: 'deleted' })
+          notifyRooms()
+          return { ok: status === 204 || status === 200, status }
+        },
+
         async uploadAttachment(roomId, file, opts = {}) {
           const { processAttachment } = await import('../lib/media/pipeline.js')
           const { fileNameForMime } = await import('../lib/media/presets.js')

@@ -459,3 +459,45 @@ test('delete for everyone keeps an in-place tombstone; delete for me removes it'
     await harness.close()
   }
 })
+
+test('leaving keeps local history while deleting drops it, and failures keep the room', async () => {
+  const harness = await createHarness()
+  const originalFetch = globalThis.fetch
+  setSessionToken('token')
+  try {
+    const events = []
+    harness.chat.onMembershipChange((event) => events.push(event))
+
+    globalThis.fetch = async (_url, options = {}) => ({
+      ok: true,
+      status: options.method === 'DELETE' ? 204 : 200,
+      json: async () => ({ outcome: 'left' })
+    })
+
+    const left = await harness.chat.createRoom('Keep me')
+    const leaveResult = await harness.chat.leaveRoom(left.id)
+    assert.equal(leaveResult.ok, true)
+    assert.equal(leaveResult.outcome, 'left')
+    assert.ok((await harness.db.repos.rooms.get(left.id)).left_at, 'room marked left, row kept')
+    assert.deepEqual(await harness.chat.listRooms(), [])
+    assert.deepEqual(events.at(-1), { roomId: left.id, type: 'left' })
+
+    const deleted = await harness.chat.createRoom('Delete me')
+    const deleteResult = await harness.chat.deleteRoom(deleted.id)
+    assert.equal(deleteResult.ok, true)
+    assert.equal(await harness.db.repos.rooms.get(deleted.id), null)
+    assert.deepEqual(events.at(-1), { roomId: deleted.id, type: 'deleted' })
+
+    // A rejected server call never hides the room.
+    globalThis.fetch = async () => ({ ok: false, status: 403, json: async () => ({ error: 'forbidden' }) })
+    const kept = await harness.chat.createRoom('Stay')
+    const failed = await harness.chat.leaveRoom(kept.id)
+    assert.deepEqual([failed.ok, failed.status], [false, 403])
+    assert.equal((await harness.db.repos.rooms.get(kept.id)).left_at, null)
+    assert.equal((await harness.chat.listRooms()).length, 1)
+  } finally {
+    globalThis.fetch = originalFetch
+    setSessionToken(null)
+    await harness.close()
+  }
+})
