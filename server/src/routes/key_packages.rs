@@ -43,6 +43,19 @@ pub struct ClaimKeyPackageRequest {
     pub user_id: String,
 }
 
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct DeleteKeyPackagesRequest {
+    pub client_id: String,
+    /// RFC 3339 cutoff: only packages created before it are deleted. Omit to
+    /// delete every unconsumed package for the device.
+    pub before: Option<String>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct DeleteKeyPackagesResponse {
+    pub deleted: u64,
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ClaimKeyPackageResponse {
     pub id: String,
@@ -261,4 +274,58 @@ pub async fn claim(
     };
 
     Ok(Json(response))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/v1/keypackages",
+    tag = "Keypackages",
+    summary = "Delete unconsumed KeyPackages (§7.5)",
+    description = "Deletes the authenticated device's unconsumed MLS KeyPackages, optionally only those created before a cutoff. Used for client-side key-package rotation. Implementation-defined API route.",
+    security(("bearer_auth" = [])),
+    request_body = DeleteKeyPackagesRequest,
+    responses(
+        (status = 200, description = "KeyPackages deleted", body = DeleteKeyPackagesResponse),
+        (status = 400, description = "Invalid client ID or cutoff", body = ErrorResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse)
+    )
+)]
+pub async fn delete(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Json(payload): Json<DeleteKeyPackagesRequest>,
+) -> Result<Json<DeleteKeyPackagesResponse>, ApiError> {
+    let client_id = payload.client_id.trim();
+    if client_id.len() < 16
+        || client_id.len() > 64
+        || !client_id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    {
+        return Err(ApiError::BadRequest("invalid_client_id".into()));
+    }
+
+    let device_exists: Option<i64> =
+        sqlx::query_scalar("SELECT 1 FROM devices WHERE user_id = ? AND client_id = ?")
+            .bind(&auth.user_id)
+            .bind(client_id)
+            .fetch_optional(&state.pool)
+            .await?;
+    if device_exists.is_none() {
+        return Err(ApiError::BadRequest("unknown_client_id".into()));
+    }
+
+    let before = match payload.before.as_deref() {
+        Some(value) if !value.trim().is_empty() => Some(
+            chrono::DateTime::parse_from_rfc3339(value.trim())
+                .map_err(|_| ApiError::BadRequest("invalid_before".into()))?
+                .with_timezone(&chrono::Utc),
+        ),
+        _ => None,
+    };
+
+    let deleted =
+        key_packages::delete_unconsumed(&state.pool, &auth.user_id, client_id, before).await?;
+
+    Ok(Json(DeleteKeyPackagesResponse { deleted }))
 }

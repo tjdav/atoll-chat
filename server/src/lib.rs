@@ -483,7 +483,7 @@ pub fn build_app(state: AppState) -> Router {
             "/rooms/{id}/transfer-ownership/cancel",
             post(routes::rooms::cancel_transfer),
         )
-        .route("/keypackages", post(routes::key_packages::upload))
+        .route("/keypackages", post(routes::key_packages::upload).delete(routes::key_packages::delete))
         .route("/keypackages/count", get(routes::key_packages::count))
         .route("/keypackages/claim", post(routes::key_packages::claim))
         .route(

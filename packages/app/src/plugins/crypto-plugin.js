@@ -172,7 +172,14 @@ export default definePlugin({
               userId: opts.userId ?? getUserId() ?? 'anon',
               clientId: opts.clientId ?? (canUseCoreCrypto ? undefined : opts.clientId),
               token: opts.token ?? getToken(),
-              minCount: opts.minCount
+              minCount: opts.minCount,
+              // Rotation metadata outlives the page: preferences are the only
+              // encrypted per-user store available at this plugin level. The
+              // client id keeps each device's rotation clock separate.
+              meta: {
+                get: (key) => instanceContext?.preferences?.get?.(`crypto:${opts.clientId ?? 'anon'}:${key}`) ?? null,
+                put: (key, value) => instanceContext?.preferences?.set?.(`crypto:${opts.clientId ?? 'anon'}:${key}`, value)
+              }
             }),
             createRoomGroup: (roomId, userId) => createEncryptedRoomGroup({
               mls: mlsEngine,
@@ -206,6 +213,43 @@ export default definePlugin({
               mls: mlsEngine,
               db: instanceContext?.storage?.open?.(getUserId() ?? '__anon__') ?? null,
               token: opts.token ?? getToken()
+            })
+          },
+
+          /** KeyPackage lifecycle (V2-89): replenish, count and manual rotation. */
+          keyPackages: {
+            replenish: (opts = {}) => ensureKeyPackages({
+              mls: mlsEngine,
+              db: instanceContext?.storage?.open?.(getUserId() ?? '__anon__') ?? null,
+              meta: {
+                get: (key) => instanceContext?.preferences?.get?.(`crypto:${opts.clientId ?? 'anon'}:${key}`) ?? null,
+                put: (key, value) => instanceContext?.preferences?.set?.(`crypto:${opts.clientId ?? 'anon'}:${key}`, value)
+              },
+              userId: getUserId() ?? 'anon',
+              clientId: opts.clientId,
+              token: opts.token ?? getToken()
+            }),
+            getCount: async (opts = {}) => {
+              const token = opts.token ?? getToken()
+              if (!token) return 0
+              const res = await fetch('/api/v1/keypackages/count', { headers: { authorization: `Bearer ${token}` } })
+              if (!res.ok) return 0
+              const body = await res.json().catch(() => ({}))
+              return Number(body.by_client?.[opts.clientId] ?? body.total ?? 0)
+            },
+            rotate: (opts = {}) => ensureKeyPackages({
+              mls: mlsEngine,
+              db: instanceContext?.storage?.open?.(getUserId() ?? '__anon__') ?? null,
+              meta: {
+                get: (key) => instanceContext?.preferences?.get?.(`crypto:${opts.clientId ?? 'anon'}:${key}`) ?? null,
+                put: (key, value) => instanceContext?.preferences?.set?.(`crypto:${opts.clientId ?? 'anon'}:${key}`, value)
+              },
+              userId: getUserId() ?? 'anon',
+              clientId: opts.clientId,
+              token: opts.token ?? getToken(),
+              // A manual rotation ignores the 30-day clock.
+              rotateAfterMs: -1,
+              now: opts.now ?? Date.now()
             })
           },
 

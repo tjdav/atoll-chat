@@ -1431,6 +1431,7 @@ export default definePlugin({
 
           const unsubs = []
           let welcomeTimer = null
+          let keyPackageTimer = null
           let typingTimer = null
           let expiryTimer = null
           const selfUserId = instanceContext?.auth?.session?.()?.user_id
@@ -1631,11 +1632,20 @@ export default definePlugin({
             const pollWelcomes = () => Promise
               .resolve(instanceContext?.crypto?.mlsSync?.pollWelcomes?.())
               .catch(() => {})
-            Promise.resolve((async () => {
+            // KeyPackage lifecycle (V2-89): top up below the low-water mark,
+            // rotate after 30 days, on boot, on foreground and every 5 minutes.
+            const replenishKeyPackages = () => Promise.resolve((async () => {
               const { getClientId } = await import('../lib/auth/client-id.js')
-              await instanceContext?.crypto?.mlsSync?.ensureKeyPackages?.({ clientId: getClientId() })
+              return instanceContext?.crypto?.mlsSync?.ensureKeyPackages?.({ clientId: getClientId() })
+            })()).catch(() => {})
+            Promise.resolve((async () => {
+              await replenishKeyPackages()
               await pollWelcomes()
             })()).catch(() => {})
+
+            instanceContext?.lifecycle?.onForeground?.(() => { replenishKeyPackages() }, signal)
+            keyPackageTimer = setInterval(replenishKeyPackages, 5 * 60_000)
+            keyPackageTimer?.unref?.()
 
             // Welcomes can arrive at any time: poll periodically and on the
             // server's ping event.
@@ -1647,6 +1657,8 @@ export default definePlugin({
           return () => {
             if (welcomeTimer) clearInterval(welcomeTimer)
             welcomeTimer = null
+            if (keyPackageTimer) clearInterval(keyPackageTimer)
+            keyPackageTimer = null
             if (typingTimer) clearInterval(typingTimer)
             typingTimer = null
             if (expiryTimer) clearInterval(expiryTimer)
