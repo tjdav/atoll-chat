@@ -481,6 +481,12 @@ test('room privacy toggles persist and owner retention changes PATCH the room', 
 
 test('room creation adds members, derives the default name and nudges big groups', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
+  // The back button only exists while mobile shows a detail pane.
+  const backIfVisible = async () => {
+    const back = page.locator('[data-action="mobile-back"]')
+    if (!(await back.isVisible().catch(() => false))) return
+    await back.click({ timeout: 2_000 }).catch(() => {})
+  }
   // A deterministic OPRF: the server-side secret is fixed and evaluated
   // locally, so usernames resolve to stable lookup tokens without a backend.
   const { blindEvaluate, hashToGroup } = await import('../src/lib/oprf.js')
@@ -567,6 +573,12 @@ test('room creation adds members, derives the default name and nudges big groups
   await expect(dialog.locator('.room-create__member')).toHaveCount(4)
   await expect.poll(() => nameField.evaluate((el) => el === document.activeElement)).toBe(true)
   await dialog.locator('button[type="button"]', { hasText: 'Cancel' }).click()
+
+  // Invite-via-link shortcut: creates the room and opens its invite overlay.
+  if (isMobile) await backIfVisible()
+  await page.locator('[data-action="create-room"]').click()
+  await dialog.locator('[data-action="create-with-invite"]').click()
+  await expect(page.getByRole('dialog', { name: 'Room invites' })).toBeVisible({ timeout: 15_000 })
 })
 
 test('leaving and deleting a room require confirmation', async ({ page }) => {

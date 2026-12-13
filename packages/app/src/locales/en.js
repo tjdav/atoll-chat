@@ -339,6 +339,7 @@ export default Object.freeze({
   'chatroomcreate.text.addMembers': "Members",
   'chatroomcreate.text.membersHint': "Add people by username. The room opens once it is created.",
   'chatroomcreate.text.add': "Add",
+  'chatroomcreate.text.inviteViaLink': "Invite via link",
   'chatroomcreate.text.removeMember': "Remove {name}",
   'chatroomcreate.text.lookupFailed': "User lookup failed ({status}).",
   'chatroomcreate.text.notFound': "User not found.",
