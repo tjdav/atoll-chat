@@ -66,8 +66,6 @@
   export default defineComponent({
     server: () => ({ variant: 'default' }),
     getters: {
-      hideSearch: ({ state }) => state.variant === 'mobile',
-      hideMobileHeader: ({ state }) => state.variant !== 'mobile',
       hideList: ({ state }) => state.variant === 'empty' || state.variant === 'error',
       hideEmpty: ({ state }) => state.variant !== 'empty',
       hideError: ({ state }) => state.variant !== 'error',
