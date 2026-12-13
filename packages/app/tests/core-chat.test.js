@@ -624,3 +624,37 @@ test('room moderation override wins over the instance mode', async () => {
     await harness.close()
   }
 })
+
+test('sender names learned from encrypted messages are cached per peer', async () => {
+  const harness = await createHarness()
+  try {
+    const room = await harness.chat.createRoom('Names')
+    const stop = harness.chat.startRealtime(new AbortController().signal)
+    const { encodeMessage } = await import('../src/lib/chat/message-envelope.js')
+
+    // A plaintext envelope (no MLS group in this harness) carrying a name.
+    const wire = encodeMessage('hi from alice', { senderName: 'Alice' })
+    await harness.socketHandlers.get('message.new')({
+      room_id: room.id,
+      message_id: 'm-name-1',
+      sender_id: 'u-alice',
+      ciphertext: Buffer.from(wire).toString('base64')
+    })
+
+    assert.deepEqual(await harness.chat.listPeerNames(), { 'u-alice': 'Alice' })
+    const row = await harness.db.repos.users.get('u-alice')
+    assert.equal(row.display_name, 'Alice')
+
+    // Messages without a name keep the cached one.
+    await harness.socketHandlers.get('message.new')({
+      room_id: room.id,
+      message_id: 'm-name-2',
+      sender_id: 'u-alice',
+      ciphertext: Buffer.from('no envelope here').toString('base64')
+    })
+    assert.deepEqual(await harness.chat.listPeerNames(), { 'u-alice': 'Alice' })
+    stop()
+  } finally {
+    await harness.close()
+  }
+})

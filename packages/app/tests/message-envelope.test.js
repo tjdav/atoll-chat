@@ -5,7 +5,7 @@ import { ENVELOPE_PREFIX, decodeMessage, encodeMessage, isEnvelope } from '../sr
 
 test('plain text stays untouched', () => {
   assert.equal(encodeMessage('hello'), 'hello')
-  assert.deepEqual(decodeMessage('hello'), { text: 'hello', attachments: [], mentions: [], voice: null, linkPreview: null, expiresAt: null, sticker: null, wrapped: false })
+  assert.deepEqual(decodeMessage('hello'), { text: 'hello', attachments: [], mentions: [], voice: null, linkPreview: null, expiresAt: null, sticker: null, senderName: null, wrapped: false })
   assert.equal(isEnvelope('hello'), false)
 })
 
@@ -52,6 +52,7 @@ test('mentions are wrapped without attachments and invalid spans are dropped', (
     linkPreview: null,
     expiresAt: null,
     sticker: null,
+    senderName: null,
     wrapped: true
   })
 })
@@ -111,4 +112,18 @@ test('malformed envelopes degrade to the raw text', () => {
   assert.deepEqual(decoded.attachments, [])
   assert.deepEqual(decoded.mentions, [])
   assert.equal(decoded.voice, null)
+})
+
+test('the sender display name travels inside the envelope', () => {
+  const wire = encodeMessage('hello', { senderName: '  Alice   Morgan ' })
+  assert.equal(decodeMessage(wire).senderName, 'Alice Morgan')
+  // A name alone is enough to wrap a plain message.
+  const named = encodeMessage('just a name', { senderName: 'Bob' })
+  assert.equal(isEnvelope(named), true)
+  assert.equal(decodeMessage(named).text, 'just a name')
+  assert.equal(decodeMessage(named).senderName, 'Bob')
+  // Long names are bounded and empty ones are dropped.
+  assert.equal(decodeMessage(encodeMessage('x', { senderName: 'n'.repeat(300) })).senderName.length, 100)
+  assert.equal(encodeMessage('plain', { senderName: '   ' }), 'plain')
+  assert.equal(decodeMessage('plain').senderName, null)
 })

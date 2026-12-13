@@ -45,9 +45,11 @@ test('members normalize users, bots, unknown roles and duplicates', () => {
   assert.equal(normalizeMember({}, 3).key, 'user:unknown-3')
 })
 
-test('display names prefer nicknames, then server names, then self/placeholder', () => {
+test('display names prefer nicknames, then learned peer names, then server names', () => {
   const member = normalizeMember({ user_id: 'u-alice', display_name: 'Alice' })
-  assert.equal(displayNameFor(member, { nickname: 'Captain' }), 'Captain')
+  assert.equal(displayNameFor(member, { nickname: 'Captain', peerName: 'Alice M.' }), 'Captain')
+  assert.equal(displayNameFor(member, { peerName: 'Alice M.' }), 'Alice M.')
+  assert.equal(displayNameFor(member, { peerName: '   ' }), 'Alice')
   assert.equal(displayNameFor(member), 'Alice')
   assert.equal(displayNameFor(normalizeMember({ user_id: 'u-bob' })), '@u-bob')
   assert.equal(displayNameFor(normalizeMember({ user_id: 'u-bob' }), { selfId: 'u-bob' }), 'You')

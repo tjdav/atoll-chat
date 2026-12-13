@@ -235,10 +235,11 @@
       const blockedIds = blocked?.list?.() ?? []
       const isBlocked = (message) => Boolean(blocked?.isBlocked?.(message?.sender))
 
-      const [messages, localMessages, nicknameRows] = await Promise.all([
+      const [messages, localMessages, nicknameRows, peerNames] = await Promise.all([
         chat.listMessages(roomId, { excludeSenders: blockedIds }),
         chat.listLocal(roomId),
-        chat.listNicknames?.(roomId) ?? []
+        chat.listNicknames?.(roomId) ?? [],
+        chat.listPeerNames?.() ?? {}
       ])
       if (renderSignal.aborted) return
       state.hasLocal = localMessages.length > 0
@@ -343,7 +344,8 @@
         first ? { kind: first.kind, sender: first.data.sender, createdAt: first.data.createdAt } : null,
         second ? { kind: second.kind, sender: second.data.sender, createdAt: second.data.createdAt } : null
       )
-      const senderName = (msg) => memberNicknames.get(msg.sender) ?? msg.sender ?? i18n.t('chat.you')
+      const senderName = (msg) =>
+        memberNicknames.get(msg.sender) ?? peerNames[msg.sender] ?? msg.sender ?? i18n.t('chat.you')
       const senderInitials = (msg) => {
         const name = String(senderName(msg)).trim()
         const parts = name.split(/\s+/).filter(Boolean)
