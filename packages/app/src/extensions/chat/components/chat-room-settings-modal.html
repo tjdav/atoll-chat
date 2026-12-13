@@ -51,6 +51,25 @@
       <input type="checkbox" ref="typingIndicatorsToggle" data-action="room-typing-indicators">
     </label>
 
+    <p class="c-field__label room-settings__section">{{ mediaStorage }}</p>
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ autoDownloadPhotos }}</span>
+      <input type="checkbox" ref="autoPhotosToggle" data-action="auto-download" data-kind="photos">
+    </label>
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ autoDownloadVideos }}</span>
+      <input type="checkbox" ref="autoVideosToggle" data-action="auto-download" data-kind="videos">
+    </label>
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ autoDownloadDocuments }}</span>
+      <input type="checkbox" ref="autoDocsToggle" data-action="auto-download" data-kind="documents">
+    </label>
+    <p class="c-meta">{{ storageText }}</p>
+    <div class="room-settings__retention-actions">
+      <button class="c-btn c-btn--secondary c-btn--sm" type="button" ref="clearCacheBtn" data-action="clear-cache">{{ clearCache }}</button>
+    </div>
+    <p class="c-meta" role="status" hidden="{{ hideCacheStatus }}">{{ cacheStatusText }}</p>
+
     <label class="c-field" hidden="{{ hideTimer }}">
       <span class="c-field__label">{{ disappearingMessages }}</span>
       <select class="c-input" ref="timerSelect" name="disappearingTimer">
@@ -126,7 +145,9 @@
       retentionCurrentLabel: '',
       maxFileSizeLabel: '',
       retentionPreviewMessage: '',
-      retentionStatusMessage: ''
+      retentionStatusMessage: '',
+      storageLabel: '',
+      cacheStatusMessage: ''
     }
   }
 
@@ -144,6 +165,14 @@
     retentionPreviewText: ({ state }) => state.retentionPreviewMessage,
     hideRetentionStatus: ({ state }) => !state.retentionStatusMessage,
     retentionStatusText: ({ state }) => state.retentionStatusMessage,
+    hideCacheStatus: ({ state }) => !state.cacheStatusMessage,
+    cacheStatusText: ({ state }) => state.cacheStatusMessage,
+    storageText: ({ state }) => state.storageLabel,
+    mediaStorage: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.mediaStorage'),
+    autoDownloadPhotos: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.autoDownloadPhotos'),
+    autoDownloadVideos: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.autoDownloadVideos'),
+    autoDownloadDocuments: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.autoDownloadDocuments'),
+    clearCache: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.clearCache'),
     retentionLimits: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.retentionLimits'),
     retentionLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.retentionLabel'),
     retentionDefault: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.retentionDefault'),
@@ -247,6 +276,8 @@
       } else if (target.name === 'retentionDays') {
         retentionTouched = true
         retentionSelection = target.value
+      } else if (target.dataset?.action === 'auto-download') {
+        chat.setAutoDownload?.(roomId, target.dataset.kind, target.checked)
       }
     }, { signal })
 
@@ -298,10 +329,33 @@
       }
     }
 
+    const formatBytes = (bytes) => {
+      const value = Number(bytes) || 0
+      if (value < 1024) return `${value} B`
+      if (value < 1024 * 1024) return `${Math.round(value / 102.4) / 10} KB`
+      return `${Math.round(value / (1024 * 1024) * 10) / 10} MB`
+    }
+
+    const refreshStorage = async () => {
+      const usage = await chat.roomStorageUsage?.(roomId).catch?.(() => null)
+      state.storageLabel = i18n.t('chatroomsettingsmodal.text.storageUsed', {
+        files: formatBytes(usage?.attachmentBytes ?? 0),
+        count: usage?.attachmentCount ?? 0,
+        cached: formatBytes(usage?.cachedBytes ?? 0)
+      })
+    }
+
+    const clearCache = async () => {
+      const result = await chat.clearRoomCache?.(roomId).catch?.(() => null)
+      state.cacheStatusMessage = i18n.t('chatroomsettingsmodal.text.cacheCleared', { count: result?.cleared ?? 0 })
+      await refreshStorage()
+    }
+
     document.addEventListener('click', (event) => {
       const action = event.target?.closest?.('[data-action]')?.dataset.action
       if (action === 'preview-retention') void previewRetention()
       else if (action === 'save-retention') void saveRetention()
+      else if (action === 'clear-cache') void clearCache()
     }, { signal })
 
     refs('timerSelect').addEventListener('change', async () => {
@@ -392,6 +446,11 @@
       limits?.effectiveRetentionDays ?? 0
     )
     state.maxFileSizeLabel = formatMax(limits)
+
+    refs('autoPhotosToggle').checked = Boolean(chat.autoDownload?.(roomId, 'image'))
+    refs('autoVideosToggle').checked = Boolean(chat.autoDownload?.(roomId, 'video'))
+    refs('autoDocsToggle').checked = Boolean(chat.autoDownload?.(roomId, 'document'))
+    await refreshStorage()
 
     const capabilitiesValue = await capabilities?.get?.().catch?.(() => null)
     applyPermissions(moderationModeFromCapabilities(capabilitiesValue))

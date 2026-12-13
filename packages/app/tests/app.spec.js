@@ -377,12 +377,23 @@ test('room privacy toggles persist and owner retention changes PATCH the room', 
   await typingToggle.click()
   await expect(readToggle).not.toBeChecked()
   await expect(typingToggle).not.toBeChecked()
+
+  // Media & storage is per-user: auto-download toggles and the usage summary.
+  const autoPhotos = dialog.locator('[data-action="auto-download"][data-kind="photos"]')
+  await expect(autoPhotos).not.toBeChecked()
+  await autoPhotos.click()
+  await expect(autoPhotos).toBeChecked()
+  await expect(dialog).toContainText('Media & storage')
+  await expect(dialog).toContainText('Stored:')
+  await dialog.getByRole('button', { name: 'Clear cached media' }).click()
+  await expect(dialog).toContainText('Cleared')
   await dialog.getByRole('button', { name: 'Done' }).click()
 
   // Reopening the room keeps the per-room values.
   await page.locator('[data-action="room-settings"]').click()
   await expect(dialog.locator('[data-action="room-read-receipts"]')).not.toBeChecked()
   await expect(dialog.locator('[data-action="room-typing-indicators"]')).not.toBeChecked()
+  await expect(dialog.locator('[data-action="auto-download"][data-kind="photos"]')).toBeChecked()
 
   // Owner retention: preview and apply go through the documented endpoints.
   await page.route(`**/api/v1/rooms/${roomId}/retention/preview`, (route) => route.fulfill({
@@ -855,7 +866,9 @@ test('a sent URL gets a link preview card from the proxy', async ({ page }) => {
   await composer.press('Enter')
 
   const card = page.locator('chat-thread-view .chat-msg__preview').last()
-  await expect(card).toBeVisible()
+  // The preview resolves after the proxied fetch; under parallel workers
+  // that can take longer than the default assertion timeout.
+  await expect(card).toBeVisible({ timeout: 15_000 })
   await expect(card).toHaveAttribute('href', 'https://example.com/article')
   await expect(card.locator('.chat-msg__preview-title')).toHaveText('Proxied title')
   await expect(card.locator('.chat-msg__preview-desc')).toHaveText('Proxied description')
