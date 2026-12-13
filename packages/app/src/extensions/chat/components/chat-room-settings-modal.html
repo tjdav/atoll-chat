@@ -109,6 +109,20 @@
       <p class="c-meta" role="status" hidden="{{ hideRetentionStatus }}">{{ retentionStatusText }}</p>
     </div>
 
+    <div class="room-settings__moderation" hidden="{{ hideModeration }}">
+      <p class="c-field__label room-settings__section">{{ moderation }}</p>
+      <label class="c-field">
+        <span class="c-field__label">{{ moderationMode }}</span>
+        <select class="c-input" ref="moderationSelect" name="moderationMode">
+          <option value="">{{ moderationInherit }}</option>
+          <option value="messenger">{{ moderationMessenger }}</option>
+          <option value="discord">{{ moderationDiscord }}</option>
+        </select>
+      </label>
+      <button class="c-btn c-btn--secondary c-btn--sm" type="button" ref="moderationSaveBtn" data-action="save-moderation">{{ saveModeration }}</button>
+      <p class="c-meta" role="status" hidden="{{ hideModerationStatus }}">{{ moderationStatusMessage }}</p>
+    </div>
+
     <div class="room-settings__danger">
       <button class="c-btn c-btn--secondary room-settings__danger-btn" type="button" ref="deleteBtn" data-action="open-room-delete">{{ leaveOrDeleteRoom }}</button>
     </div>
@@ -129,6 +143,7 @@
   .room-settings__avatar { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
   .room-settings__avatar-img { width: 48px; height: 48px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
   .room-settings__retention { display: flex; flex-direction: column; gap: var(--space-2); }
+  .room-settings__moderation { display: flex; flex-direction: column; gap: var(--space-2); }
   .room-settings__retention-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
   [hidden] { display: none !important; }
 </style>
@@ -147,7 +162,9 @@
       retentionPreviewMessage: '',
       retentionStatusMessage: '',
       storageLabel: '',
-      cacheStatusMessage: ''
+      cacheStatusMessage: '',
+      canModerate: false,
+      moderationStatusMsg: ''
     }
   }
 
@@ -166,6 +183,15 @@
     hideRetentionStatus: ({ state }) => !state.retentionStatusMessage,
     retentionStatusText: ({ state }) => state.retentionStatusMessage,
     hideCacheStatus: ({ state }) => !state.cacheStatusMessage,
+    hideModeration: ({ state }) => !state.canModerate,
+    hideModerationStatus: ({ state }) => !state.moderationStatusMsg,
+    moderationStatusMessage: ({ state }) => state.moderationStatusMsg,
+    moderation: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.moderation'),
+    moderationMode: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.moderationMode'),
+    moderationInherit: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.moderationInherit'),
+    moderationMessenger: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.moderationMessenger'),
+    moderationDiscord: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.moderationDiscord'),
+    saveModeration: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.saveModeration'),
     cacheStatusText: ({ state }) => state.cacheStatusMessage,
     storageText: ({ state }) => state.storageLabel,
     mediaStorage: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.mediaStorage'),
@@ -345,6 +371,21 @@
       })
     }
 
+    const applyModeration = async () => {
+      if (!roomId) return
+      const raw = refs('moderationSelect').value
+      try {
+        const saved = await chat.updateRoomModeration?.(roomId, raw === '' ? null : raw)
+        state.moderationStatusMsg = i18n.t('chatroomsettingsmodal.text.moderationSaved', {
+          mode: saved ?? i18n.t('chatroomsettingsmodal.text.moderationInherit')
+        })
+      } catch (error) {
+        state.moderationStatusMsg = error?.status === 403
+          ? i18n.t('chatroomsettingsmodal.text.moderationForbidden')
+          : i18n.t('chatroomsettingsmodal.text.moderationFailed')
+      }
+    }
+
     const clearCache = async () => {
       const result = await chat.clearRoomCache?.(roomId).catch?.(() => null)
       state.cacheStatusMessage = i18n.t('chatroomsettingsmodal.text.cacheCleared', { count: result?.cleared ?? 0 })
@@ -356,6 +397,7 @@
       if (action === 'preview-retention') void previewRetention()
       else if (action === 'save-retention') void saveRetention()
       else if (action === 'clear-cache') void clearCache()
+      else if (action === 'save-moderation') void applyModeration()
     }, { signal })
 
     refs('timerSelect').addEventListener('change', async () => {
@@ -422,6 +464,7 @@
       state.canTransfer = canDo(role, 'transferOwnership', mode)
       state.canChangeTimer = canDo(role, 'changeDisappearingTimer', mode)
       state.canChangeRetention = canDo(role, 'changeRetention', mode)
+      state.canModerate = canDo(role, 'editMetadata', mode)
       state.permissionHintText = state.canManage ? '' : i18n.t('chatroomsettingsmodal.text.ownerOnly')
     }
     // Messenger mode is the server default; this keeps controls stable before
@@ -452,7 +495,10 @@
     refs('autoDocsToggle').checked = Boolean(chat.autoDownload?.(roomId, 'document'))
     await refreshStorage()
 
-    const capabilitiesValue = await capabilities?.get?.().catch?.(() => null)
-    applyPermissions(moderationModeFromCapabilities(capabilitiesValue))
+    refs('moderationSelect').value = chat.roomModerationOverride?.(roomId) ?? ''
+    // A room override wins over the instance mode for every permission check.
+    const effectiveMode = await chat.effectiveModerationMode?.(roomId).catch?.(() => null)
+      ?? moderationModeFromCapabilities(await capabilities?.get?.().catch?.(() => null))
+    applyPermissions(effectiveMode)
   }
 </script>

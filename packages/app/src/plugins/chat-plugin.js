@@ -37,6 +37,8 @@ export default definePlugin({
       const roomRoles = new Map()
       // Effective limits per room, from `/rooms` and single-room GETs.
       const roomLimits = new Map()
+      // Per-room moderation override (`messenger`/`discord`), or null.
+      const roomModeration = new Map()
       // Room disappearing timers for this page session; preferences persist them.
       const retentionTimers = new Map()
       const typingListeners = new Set()
@@ -121,6 +123,7 @@ export default definePlugin({
       /** Caches the limits and effective values from a `RoomWithRole` payload. */
       const rememberRoomLimits = (room) => {
         if (!room?.id) return
+        roomModeration.set(room.id, room.moderation_override ?? null)
         roomLimits.set(room.id, {
           retentionDays: room.retention_days ?? null,
           effectiveRetentionDays: Number(room.effective_message_retention_days ?? 0),
@@ -1017,6 +1020,42 @@ export default definePlugin({
 
         /** Last known retention/limits for a room, or null before a fetch. */
         roomLimits: (roomId) => roomLimits.get(roomId) ?? null,
+
+        /** The room's own moderation override, or null when it inherits. */
+        roomModerationOverride: (roomId) => roomModeration.get(roomId) ?? null,
+
+        /**
+         * Room override wins over the instance's moderation mode. Used by
+         * every surface that gates moderator powers.
+         */
+        async effectiveModerationMode(roomId) {
+          const override = roomModeration.get(roomId)
+          if (override) return override
+          const caps = await instanceContext?.capabilities?.get?.().catch?.(() => null)
+          return String(caps?.moderation_mode ?? '').toLowerCase() === 'discord' ? 'discord' : 'messenger'
+        },
+
+        /** Owner-only: sets (or clears with null) the per-room moderation mode. */
+        async updateRoomModeration(roomId, mode) {
+          const token = getToken()
+          if (!token || typeof globalThis.fetch !== 'function') throw new Error('not_authenticated')
+          const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}`, {
+            method: 'PATCH',
+            headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+            body: JSON.stringify({ moderation_override: mode == null ? null : String(mode) })
+          })
+          if (!res.ok) {
+            const body = await res.json().catch(() => ({}))
+            const error = new Error(body?.error ?? `moderation_update_failed_${res.status}`)
+            error.status = res.status
+            error.code = body?.error ?? ''
+            throw error
+          }
+          const body = await res.json().catch(() => ({}))
+          roomModeration.set(roomId, body?.moderation_override ?? null)
+          notifyRooms()
+          return body?.moderation_override ?? null
+        },
 
         /** Owner-only: preview how many messages/attachments a retention change prunes. */
         roomRetentionPreview: (roomId, retentionDays) =>

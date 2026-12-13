@@ -93,7 +93,7 @@
     noMembers: ({ i18n }) => i18n.t('chatroommembersmodal.text.noMembers')
   }
 
-  export async function client({ state, refs, lists, router, auth, crypto, blocked, capabilities, chat, i18n, signal }) {
+  export async function client({ state, refs, lists, router, auth, crypto, blocked, chat, i18n, signal }) {
     const roomId = router.getRoute().id || ''
     const listEl = refs('listEl')
     const GROUP_RANK = { owner: 0, moderator: 1, member: 2, bot: 3 }
@@ -379,7 +379,6 @@
       const loadVersion = statusVersion
       await blocked?.ready?.()
       const { fetchRoomMembers, displayNameFor, ownRole } = await import('../../../lib/chat/room-members.js')
-      const { moderationModeFromCapabilities } = await import('../../../lib/chat/permissions.js')
       const { visibleMembers } = await import('../../../lib/chat/member-filter.js')
       const token = auth.getToken?.()
       const selfId = auth.session?.()?.user_id ?? null
@@ -399,8 +398,7 @@
       const aliases = new Map(nicknames.map((row) => [row.user_id, row.nickname]))
       members = visibleMembers(members, (userId) => blocked?.isBlocked?.(userId) ?? false)
 
-      const capabilitiesValue = await capabilities?.get?.().catch?.(() => null)
-      moderationMode = moderationModeFromCapabilities(capabilitiesValue)
+      moderationMode = await chat.effectiveModerationMode?.(roomId) ?? moderationMode
       myRole = ownRole(members, selfId, chat.roomRole?.(roomId) ?? null)
 
       let fallbackSelf = false
