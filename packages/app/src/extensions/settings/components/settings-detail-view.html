@@ -87,9 +87,14 @@
         <span class="c-setting-row__label">{{ messagePreviewsLabel }}</span>
         <input type="checkbox" ref="messagePreviewsInput" data-setting-key="messagePreviews">
       </label>
+      <div class="c-setting-row" hidden="{{ hidePush }}">
+        <span class="c-setting-row__label">{{ pushNotificationsLabel }}</span>
+        <span class="c-meta" data-push-status="{{ pushStatusKind }}">{{ pushStatusLabel }}</span>
+        <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="pushBtn" data-action="toggle-push" hidden="{{ hidePushAction }}">{{ pushActionLabel }}</button>
+      </div>
       <div class="c-setting-row">
         <span class="c-setting-row__label">{{ mutedRoomsLabel }}</span>
-        <span class="c-meta" hidden="{{ hideNoMuted }}">{{ noMutedRoomsLabel }}</span>
+        <span class="c-meta" data-muted-empty hidden="{{ hideNoMuted }}">{{ noMutedRoomsLabel }}</span>
       </div>
       <ul class="settings-muted-rooms" ref="mutedListEl" aria-label="{{ mutedRoomsLabel }}"></ul>
     </div>
@@ -186,7 +191,14 @@
       installedCount: '0',
       networkCount: '0',
       sessionsCount: '0',
-      commandsCount: '0'
+      commandsCount: '0',
+      hasMutedRooms: false,
+      pushLabel: '',
+      pushKind: '',
+      pushAction: '',
+      pushHidden: true,
+      pushActionHidden: true,
+      pushActionKind: ''
     }
   }
 
@@ -255,6 +267,12 @@
     desktopNotificationsLabel: ({ i18n }) => i18n.t('settings.desktopNotifications'),
     enterToSendLabel: ({ i18n }) => i18n.t('settings.enterToSend'),
     messagePreviewsLabel: ({ i18n }) => i18n.t('settings.messagePreviews'),
+    pushNotificationsLabel: ({ i18n }) => i18n.t('settings.pushNotifications'),
+    pushStatusLabel: ({ state }) => state.pushLabel,
+    pushStatusKind: ({ state }) => state.pushKind,
+    pushActionLabel: ({ state }) => state.pushAction,
+    hidePush: ({ state }) => state.pushHidden,
+    hidePushAction: ({ state }) => state.pushActionHidden,
     mutedRoomsLabel: ({ i18n }) => i18n.t('settings.mutedRooms'),
     noMutedRoomsLabel: ({ i18n }) => i18n.t('settings.noMutedRooms'),
     hideNoMuted: ({ state }) => state.hasMutedRooms,
@@ -272,7 +290,7 @@
     statCommands: ({ state }) => state.commandsCount
   }
 
-  export async function client({ state, refs, lists, settings, extensions, command, router, auth, storage, storeActions, chat, i18n, speech, signal }) {
+  export async function client({ state, refs, lists, settings, extensions, command, router, auth, storage, storeActions, chat, push, i18n, speech, signal }) {
     const { getActiveInstance } = await import('../../../lib/instance.js')
 
     const themeSelect = refs('themeSelect')
@@ -378,6 +396,35 @@
     bindToggle(enterToSendInput, 'enterToSend')
     bindToggle(messagePreviewsInput, 'messagePreviews')
 
+    /** Push state: permission, existing browser subscription and action. */
+    const refreshPush = async () => {
+      state.pushHidden = true
+      state.pushActionHidden = true
+      if (!push?.supported?.()) {
+        state.pushHidden = false
+        state.pushKind = 'unsupported'
+        state.pushLabel = i18n.t('settings.pushUnsupported')
+        return
+      }
+      const permission = push.permission?.() ?? 'denied'
+      const subscription = await push.subscription?.().catch?.(() => null)
+      state.pushHidden = false
+      if (permission === 'denied') {
+        state.pushKind = 'blocked'
+        state.pushLabel = i18n.t('settings.pushBlocked')
+        return
+      }
+      state.pushKind = subscription ? 'enabled' : 'disabled'
+      state.pushLabel = subscription
+        ? i18n.t('settings.pushEnabled')
+        : i18n.t('settings.pushDisabled')
+      state.pushActionHidden = false
+      state.pushActionKind = subscription ? 'disable' : 'enable'
+      state.pushAction = subscription
+        ? i18n.t('settings.pushDisable')
+        : i18n.t('settings.pushEnable')
+    }
+
     /** Muted rooms are managed right here instead of hunting for each room. */
     const renderMutedRooms = async () => {
       const muted = new Set(chat?.mutedRooms?.() ?? [])
@@ -395,6 +442,14 @@
         return li
       }))
     }
+    refs('pushBtn').addEventListener('click', async () => {
+      try {
+        if (state.pushActionKind === 'disable') await push.unsubscribe?.()
+        else await push.subscribe?.()
+      } catch {}
+      await refreshPush()
+    }, { signal })
+
     mutedListEl.addEventListener('click', async (event) => {
       const btn = event.target.closest('[data-unmute-room]')
       if (!btn) return
@@ -505,6 +560,7 @@
       enterToSendInput.checked = Boolean(settings.get('enterToSend') ?? true)
       messagePreviewsInput.checked = Boolean(settings.get('messagePreviews') ?? true)
       void renderMutedRooms()
+      void refreshPush()
 
       const all = extensions.list()
       state.installedCount = String(all.length)

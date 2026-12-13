@@ -52,6 +52,7 @@ const withBrowserGlobals = async (run, { existing = false } = {}) => {
       userAgent: 'test-agent',
       serviceWorker: {
         register: async () => registration,
+        getRegistration: async () => registration,
         ready: Promise.resolve(registration),
         addEventListener: (type, handler) => listeners.set(type, handler),
         removeEventListener: (type) => listeners.delete(type)
@@ -102,6 +103,20 @@ test('web push subscribe registers the worker and stores the subscription', asyn
       restore()
     }
   })
+})
+
+test('web push reports the current subscription state', async () => {
+  await withBrowserGlobals(async () => {
+    const api = (await pushPlugin.client.context({}))({})
+    assert.equal(await api.subscription(), null)
+  })
+  await withBrowserGlobals(async () => {
+    const api = (await pushPlugin.client.context({}))({})
+    const current = await api.subscription()
+    assert.equal(current.endpoint, 'https://push.example/abc')
+    assert.equal(current.p256dh, 'p256dh-key')
+    assert.equal(current.auth, 'auth-key')
+  }, { existing: true })
 })
 
 test('web push subscribe is skipped without permission or a VAPID key', async () => {
