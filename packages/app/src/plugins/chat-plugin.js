@@ -1188,8 +1188,9 @@ export default definePlugin({
               }
             } catch {
               const box = instanceContext?.outbox
-              // A retry flush re-sends an entry that is already queued.
-              if (!box?.list?.().some((entry) => entry.id === msg.id)) {
+              // A retry flush re-sends an entry that is already queued; the
+              // outbox owns its own retry bookkeeping.
+              if (!opts.fromOutbox && !box?.list?.().some((entry) => entry.id === msg.id)) {
                 box?.enqueue?.({
                   id: msg.id,
                   roomId,
@@ -1624,9 +1625,12 @@ export default definePlugin({
             sock.subscribeUser?.(selfUserId)
             Promise.resolve(sock.connect?.()).catch(() => {})
             Promise.resolve(instanceContext?.sync?.sync?.()).catch(() => {})
-            Promise.resolve(instanceContext?.outbox?.flush?.(async (item) => {
-              await this.send(item.roomId, item.plaintext, { id: item.id })
-            })).catch(() => {})
+            // The outbox retries with exponential backoff on its own now:
+            // on boot, after each enqueue, on reconnect/online and every 30s.
+            instanceContext?.outbox?.startAutoFlush?.({
+              send: (item) => this.send(item.roomId, item.plaintext, { id: item.id, fromOutbox: true }),
+              signal
+            })
 
             // Publish device key packages and join any pending MLS welcomes.
             const pollWelcomes = () => Promise

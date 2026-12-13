@@ -102,13 +102,16 @@ test('entries stop after five attempts and can be retried or discarded', async (
   const outbox = (await outboxPlugin.client.context({}))(instanceContext)
 
   outbox.enqueue({ id: 'x', roomId: 'r1' })
+  // Each attempt waits out the previous backoff (now advances by 31s).
+  let now = 1_000_000
   for (let attempt = 0; attempt < 5; attempt += 1) {
-    await outbox.flush(async () => { throw new Error('offline') })
+    await outbox.flush(async () => { throw new Error('offline') }, { now })
+    now += 31_000
   }
   assert.equal(outbox.list()[0].retryCount, 5)
 
   const attempted = []
-  const capped = await outbox.flush(async (entry) => attempted.push(entry.id))
+  const capped = await outbox.flush(async (entry) => attempted.push(entry.id), { now })
   assert.deepEqual(attempted, [])
   assert.equal(capped.skipped, 1)
 
@@ -125,4 +128,96 @@ test('entries stop after five attempts and can be retried or discarded', async (
   await outbox.settled()
   assert.equal(outbox.pending(), 0)
   assert.equal(rows.has('y'), false)
+})
+
+test('failed entries back off exponentially, capped at 30 seconds', async () => {
+  const { instanceContext } = createContext()
+  const outbox = (await outboxPlugin.client.context({}))(instanceContext)
+  outbox.enqueue({ id: 'b', roomId: 'r1' })
+
+  const start = 1_000_000
+  await outbox.flush(async () => { throw new Error('offline') }, { now: start })
+  assert.equal(outbox.list()[0].lastAttemptAt, start)
+  assert.equal(outbox.backoffFor(outbox.list()[0].retryCount), 4_000)
+
+  // Inside the wait nothing is attempted.
+  const attempted = []
+  const early = await outbox.flush(async (entry) => attempted.push(entry.id), { now: start + 3_999 })
+  assert.deepEqual(attempted, [])
+  assert.equal(early.skipped, 1)
+
+  // Once the wait is over the next attempt runs and doubles the backoff.
+  await outbox.flush(async () => { throw new Error('offline') }, { now: start + 4_000 })
+  assert.equal(outbox.list()[0].retryCount, 2)
+  assert.equal(outbox.backoffFor(2), 8_000)
+
+  // `force` bypasses the wait (the manual retry path).
+  await outbox.flush(async (entry) => attempted.push(entry.id), { force: true })
+  assert.deepEqual(attempted, ['b'])
+
+  assert.equal(outbox.backoffFor(0), 2_000)
+  assert.equal(outbox.backoffFor(1), 4_000)
+  assert.equal(outbox.backoffFor(10), 30_000)
+})
+
+test('auto flush runs on start, enqueue, reconnect and the interval', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const { instanceContext } = createContext()
+  let reconnect = null
+  instanceContext.socket = {
+    onReconnect: (callback) => {
+      reconnect = callback
+      return () => { reconnect = null }
+    }
+  }
+  const outbox = (await outboxPlugin.client.context({}))(instanceContext)
+  let fakeNow = 1_000_000
+  const sent = []
+  let failNext = false
+  const send = async (entry) => {
+    sent.push(entry.id)
+    if (failNext) {
+      failNext = false
+      throw new Error('offline')
+    }
+  }
+  const tick = () => new Promise((resolve) => setImmediate(resolve))
+
+  // Boot flush of an entry queued before the runner started.
+  outbox.enqueue({ id: 'q1', roomId: 'r1' })
+  const controller = new AbortController()
+  const runner = outbox.startAutoFlush({ send, signal: controller.signal, now: () => fakeNow })
+  await runner.kick()
+  assert.deepEqual(sent, ['q1'])
+
+  // Enqueue triggers a flush.
+  outbox.enqueue({ id: 'q2', roomId: 'r1' })
+  await runner.kick()
+  assert.deepEqual(sent, ['q1', 'q2'])
+
+  // Reconnect triggers a flush.
+  outbox.enqueue({ id: 'q3', roomId: 'r1' })
+  reconnect?.()
+  await runner.kick()
+  assert.deepEqual(sent, ['q1', 'q2', 'q3'])
+
+  // A failure backs off; the 30s interval retries once the wait is over.
+  failNext = true
+  outbox.enqueue({ id: 'q4', roomId: 'r1' })
+  await runner.kick()
+  assert.deepEqual(sent, ['q1', 'q2', 'q3', 'q4'])
+  assert.equal(outbox.list().at(-1).retryCount, 1)
+
+  fakeNow += 31_000
+  t.mock.timers.tick(30_000)
+  await tick()
+  assert.deepEqual(sent, ['q1', 'q2', 'q3', 'q4', 'q4'])
+  assert.equal(outbox.pending(), 0)
+
+  // Aborting stops the timer and the event subscriptions.
+  controller.abort()
+  assert.equal(reconnect, null)
+  outbox.enqueue({ id: 'q5', roomId: 'r1' })
+  await tick()
+  assert.equal(sent.includes('q5'), false)
 })
