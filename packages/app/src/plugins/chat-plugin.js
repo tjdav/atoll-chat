@@ -2108,24 +2108,27 @@ export default definePlugin({
           const sqlite = await getSqlite(instanceContext)
           if (!sqlite) return { unread: 0, mention: false, preview: '' }
           const me = instanceContext?.auth?.session?.()?.user_id ?? null
-          const isSelf = (senderId) => (me ? senderId === me : senderId === 'You')
-          const [rows, readRow] = await Promise.all([
+          const [rows, attachmentRows, readRow] = await Promise.all([
             sqlite.repos.messages.all(),
+            sqlite.repos.attachments.all().catch(() => []),
             sqlite.repos.readState.get(roomId).catch(() => null)
           ])
-          const roomRows = rows
-            .filter((row) => row.room_id === roomId)
-            .sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0))
-          const lastRead = readRow?.last_read_message_id ?? null
-          const index = lastRead ? roomRows.findIndex((row) => row.message_id === lastRead) : -1
-          // No read state yet: everything is unread. A read marker that no
-          // longer exists (deleted/expired) is treated as read to avoid floods.
-          const start = lastRead ? (index >= 0 ? index + 1 : roomRows.length) : 0
-          const unreadRows = roomRows.slice(start).filter((row) => !isSelf(row.sender_id))
-          const mention = Boolean(me) && unreadRows.some((row) =>
-            parseMentions(row.mentions).some((item) => item.user_id === me)
+          const attachmentsByMessage = new Map()
+          for (const attachment of attachmentRows) {
+            if (attachment.room_id !== roomId) continue
+            const list = attachmentsByMessage.get(attachment.message_id) ?? []
+            list.push(attachment)
+            attachmentsByMessage.set(attachment.message_id, list)
+          }
+          const { summarizeRoom } = await import('../lib/chat/room-summary.js')
+          return summarizeRoom(
+            rows.filter((row) => row.room_id === roomId),
+            {
+              lastReadMessageId: readRow?.last_read_message_id ?? null,
+              selfId: me,
+              attachmentsByMessage
+            }
           )
-          return { unread: unreadRows.length, mention, preview: roomRows.at(-1)?.plaintext ?? '' }
         },
 
         /** Last message the user read in a room, or null when unknown. */
