@@ -50,7 +50,8 @@ export const TEST_BATCHES = Object.freeze({
     'tests/member-filter.test.js',
     'tests/permissions.test.js',
     'tests/room-members.test.js',
-    'tests/thread-groups.test.js'
+    'tests/thread-groups.test.js',
+    'tests/slash-palette.test.js'
   ]),
   messaging: Object.freeze([
     'tests/corecrypto-engine.test.js',

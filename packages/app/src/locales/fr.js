@@ -177,6 +177,7 @@ export default Object.freeze({
   'chat.clearLocal': 'Effacer les messages locaux',
   'chat.roomSettings': 'Paramètres du salon',
   'chat.newMessages': 'Nouveaux messages',
+  'chat.noCommandMatch': 'Aucune commande ne correspond.',
   'chat.jumpLatest': 'Aller au plus récent',
   'chat.jumpNew': '{count} nouveaux messages',
   'chat.loadOlder': 'Charger les messages précédents',
