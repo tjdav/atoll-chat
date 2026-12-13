@@ -5,6 +5,11 @@
       <input type="file" accept="image/*,video/*,audio/*" ref="fileInput" hidden />
     </label>
     <p class="media-grid-view__meta" slot="toolbar">{{ countLabel }}</p>
+    <div class="media-grid-view__preview" ref="previewEl" hidden="{{ hidePreview }}" aria-live="polite">
+      <img class="media-grid-view__preview-img" ref="previewImg" alt="">
+      <span class="media-grid-view__preview-name">{{ previewNameText }}</span>
+      <span class="media-grid-view__preview-hint">{{ previewHint }}</span>
+    </div>
     <div class="media-grid-view__grid" ref="gridEl"></div>
     <util-empty-state slot="empty" icon="gallery" heading="{{ emptyHeading }}" body="{{ emptyBody }}"></util-empty-state>
   </ui-panel>
@@ -13,7 +18,12 @@
 <style>
   :host { display: block; height: 100%; }
   .media-grid-view__meta { margin: 0; padding: var(--space-2) var(--space-4); font-size: var(--font-size-xs); color: var(--color-text-muted); border-bottom: 1px solid var(--color-divider); }
+  .media-grid-view__preview { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--color-divider); background: var(--color-surface-0); font-size: var(--font-size-xs); }
+  .media-grid-view__preview-img { width: 56px; height: 56px; object-fit: cover; border-radius: var(--radius-control); background: var(--color-surface-2); }
+  .media-grid-view__preview-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .media-grid-view__preview-hint { color: var(--color-text-muted); }
   .media-grid-view__grid { padding: var(--space-1); display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--space-2); align-content: start; }
+  .media-grid-view__group { position: sticky; top: 0; z-index: 1; grid-column: 1 / -1; margin: 0; padding: var(--space-1) var(--space-2); background: var(--color-surface-1); color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
   .media-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); padding: var(--space-2); border: 1px solid var(--color-divider); border-radius: var(--radius-control); background: var(--color-surface-1); color: var(--color-text-primary); cursor: pointer; font: inherit; font-size: var(--font-size-xs); text-align: center; min-height: 84px; }
   .media-tile[data-active="true"] { border-color: var(--color-accent-500); background: var(--color-accent-tint); }
   .media-tile__name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -26,7 +36,9 @@
       panelHeadingText: '',
       addLabelText: '',
       emptyHeadingText: '',
-      emptyBodyText: ''
+      emptyBodyText: '',
+      previewNameText: '',
+      hasPreviewImage: false
     }
   }
 
@@ -38,14 +50,76 @@
     countLabel: ({ state, i18n }) => (state.itemCount === 1
       ? i18n.t('media.countOne', { count: state.itemCount })
       : i18n.t('media.countMany', { count: state.itemCount })),
-    variantAttr: ({ state }) => (state.itemCount === 0 ? 'empty' : 'populated')
+    variantAttr: ({ state }) => (state.itemCount === 0 ? 'empty' : 'populated'),
+    hidePreview: ({ state }) => !state.previewNameText,
+    previewHint: ({ state, i18n }) => (state.hasPreviewImage
+      ? i18n.t('media.previewCached')
+      : i18n.t('media.previewUncached'))
   }
 
   export async function client({ state, refs, lists, auth, storage, router, i18n, signal }) {
     const { blobCache } = await import('../../../lib/blob-cache.js')
     const { indexRoomAttachments, formatBytes } = await import('../../../lib/curation.js')
+    const { dayLabel, startOfDay } = await import('../../../lib/chat/thread-groups.js')
     const gridEl = refs('gridEl')
     const fileInput = refs('fileInput')
+    const previewImg = refs('previewImg')
+    let previewUrl = null
+    let itemsById = new Map()
+
+    const dayLabelFor = (timestamp) => dayLabel(timestamp, {
+      todayLabel: i18n.t('media.today'),
+      yesterdayLabel: i18n.t('media.yesterday'),
+      formatDate: (date, options) => i18n.formatDate(date, options)
+    })
+
+    const hidePreview = () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl)
+      previewUrl = null
+      previewImg.removeAttribute('src')
+      previewImg.hidden = true
+      state.previewNameText = ''
+      state.hasPreviewImage = false
+    }
+    signal.addEventListener('abort', hidePreview, { once: true })
+
+    // Hover/focus preview: the image appears when its decrypted bytes are
+    // already cached (viewing it in chat); otherwise only the name shows.
+    const showPreview = (item) => {
+      if (!item) return hidePreview()
+      state.previewNameText = item.name || item.id
+      const bytes = blobCache.get(item.id)
+      const isImage = String(item.mimeType || '').startsWith('image/')
+      if (!bytes || !isImage) {
+        if (previewUrl) URL.revokeObjectURL(previewUrl)
+        previewUrl = null
+        previewImg.removeAttribute('src')
+        previewImg.hidden = true
+        state.hasPreviewImage = false
+        return
+      }
+      if (previewUrl) URL.revokeObjectURL(previewUrl)
+      previewUrl = URL.createObjectURL(new Blob([bytes], { type: item.mimeType }))
+      previewImg.src = previewUrl
+      previewImg.alt = item.name || item.id
+      previewImg.hidden = false
+      state.hasPreviewImage = true
+    }
+
+    gridEl.addEventListener('pointerover', (event) => {
+      const tile = event.target.closest('button.media-tile')
+      if (tile) showPreview(itemsById.get(tile.dataset.mediaId))
+    }, { signal })
+    gridEl.addEventListener('focusin', (event) => {
+      const tile = event.target.closest('button.media-tile')
+      if (tile) showPreview(itemsById.get(tile.dataset.mediaId))
+    }, { signal })
+    gridEl.addEventListener('pointerout', (event) => {
+      if (!gridEl.contains(event.relatedTarget)) hidePreview()
+    }, { signal })
+    gridEl.addEventListener('focusout', (event) => {
+      if (!gridEl.contains(event.relatedTarget)) hidePreview()
+    }, { signal })
 
     const getDb = async () => storage.openCuration(auth.session()?.user_id ?? '__anon__')
     const activeRoomId = () => router.getRoute().params?.roomId ?? null
@@ -89,6 +163,15 @@
       store,
       create: createTile,
       update: patchTile,
+      groupBy: (item) => item.group,
+      createHeader: (group) => {
+        const header = document.createElement('div')
+        header.className = 'media-grid-view__group'
+        header.setAttribute('role', 'presentation')
+        header.textContent = dayLabelFor(Number(group))
+        return header
+      },
+      stickyGroups: true,
       signal
     })
 
@@ -110,6 +193,7 @@
       const route = router.getRoute()
       state.itemCount = media.length
 
+      itemsById = new Map(media.map((item) => [item.id, item]))
       const nextItems = media.map((item) => {
         const mime = item.mimeType || ''
         return {
@@ -117,7 +201,8 @@
           badge: mime.startsWith('video/') ? 'clapperboard-play' : mime.startsWith('audio/') ? 'music-note' : 'gallery',
           name: item.name || item.id,
           sizeLabel: formatBytes(item.size),
-          isActive: route.id === item.id
+          isActive: route.id === item.id,
+          group: startOfDay(item.createdAt)
         }
       })
 
