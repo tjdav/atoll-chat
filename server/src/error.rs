@@ -314,6 +314,9 @@ impl From<RoomMetadataError> for ApiError {
             RoomMetadataError::InvalidRetention => {
                 ApiError::BadRequest("invalid_retention_days".to_string())
             }
+            RoomMetadataError::InvalidModerationMode => {
+                ApiError::BadRequest("invalid_moderation_mode".to_string())
+            }
         }
     }
 }

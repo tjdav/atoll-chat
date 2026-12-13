@@ -254,6 +254,8 @@ pub enum RoomMetadataError {
     Forbidden,
     #[error("invalid retention value")]
     InvalidRetention,
+    #[error("invalid moderation mode")]
+    InvalidModerationMode,
 }
 
 /// Validates that the metadata blob is a well-formed base64url string
@@ -280,6 +282,7 @@ pub struct RoomMetadataResult {
     pub metadata_version: i64,
     pub retention_days: Option<i64>,
     pub effective_message_retention_days: i64,
+    pub moderation_override: Option<String>,
 }
 
 /// A PATCH /rooms/:id body. `Some(None)` clears a nullable field, `None`
@@ -288,6 +291,8 @@ pub struct RoomMetadataResult {
 pub struct RoomUpdate {
     pub metadata: Option<Option<String>>,
     pub retention_days: Option<Option<i64>>,
+    /// Per-room moderation mode (`messenger`/`discord`); `null` clears it.
+    pub moderation_override: Option<Option<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -436,17 +441,32 @@ pub async fn update_room_metadata(
         .unwrap_or(instance_moderation_mode);
 
     // 2. Authorization per §3.2: metadata is owner or Discord moderator;
-    //    retention is owner-only.
+    //    retention and the moderation override are owner-only.
     let metadata_changing = update.metadata.is_some();
     let retention_changing = update.retention_days.is_some();
+    let moderation_changing = update.moderation_override.is_some();
     let can_edit_metadata =
         role == "owner" || (role == "moderator" && effective_moderation_mode == "discord");
     if metadata_changing && !can_edit_metadata {
         return Err(RoomMetadataError::Forbidden);
     }
-    if retention_changing && role != "owner" {
+    if (retention_changing || moderation_changing) && role != "owner" {
         return Err(RoomMetadataError::Forbidden);
     }
+
+    // The override is the room's own moderation mode or nothing (inherit).
+    let next_moderation = match update.moderation_override {
+        Some(Some(ref mode)) => {
+            let normalized = mode.trim().to_lowercase();
+            if normalized != "messenger" && normalized != "discord" {
+                return Err(RoomMetadataError::InvalidModerationMode);
+            }
+            Some(normalized)
+        }
+        Some(None) => None,
+        None => moderation_override.clone(),
+    };
+    let moderation_changed = moderation_changing && next_moderation != moderation_override;
 
     // 3. Validate the metadata blob when the field is present.
     let clean_metadata = match &update.metadata {
@@ -491,7 +511,7 @@ pub async fn update_room_metadata(
     );
 
     // 5. No-Op: nothing actually changed; keep the version and skip the event.
-    if !metadata_changed && !retention_changed {
+    if !metadata_changed && !retention_changed && !moderation_changed {
         tx.commit().await?;
         return Ok(RoomMetadataResult {
             room_id: room_id.to_string(),
@@ -499,6 +519,7 @@ pub async fn update_room_metadata(
             metadata_version: current_version,
             retention_days: next_retention,
             effective_message_retention_days,
+            moderation_override: next_moderation,
         });
     }
 
@@ -513,13 +534,15 @@ pub async fn update_room_metadata(
         UPDATE rooms
         SET metadata = ?,
             metadata_version = ?,
-            retention_days = ?
+            retention_days = ?,
+            moderation_override = ?
         WHERE id = ?
         "#,
     )
     .bind(&clean_metadata)
     .bind(new_version)
     .bind(next_retention)
+    .bind(&next_moderation)
     .bind(room_id)
     .execute(&mut *tx)
     .await?;
@@ -532,6 +555,7 @@ pub async fn update_room_metadata(
         metadata_version: new_version,
         retention_days: next_retention,
         effective_message_retention_days,
+        moderation_override: next_moderation.clone(),
     };
 
     // 7. Post-commit: publish room.updated on private-room-{room_id} per §8.9.
@@ -546,6 +570,12 @@ pub async fn update_room_metadata(
         payload.insert(
             "retention_days".to_string(),
             serde_json::json!(result.retention_days),
+        );
+    }
+    if moderation_changed {
+        payload.insert(
+            "moderation_override".to_string(),
+            serde_json::json!(result.moderation_override),
         );
     }
     let channel = format!("private-room-{}", room_id);

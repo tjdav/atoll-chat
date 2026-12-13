@@ -15901,6 +15901,12 @@
             "type": "integer",
             "format": "int64"
           },
+          "moderation_override": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "retention_days": {
             "type": [
               "integer",
@@ -16783,6 +16789,13 @@
               "string",
               "null"
             ]
+          },
+          "moderation_override": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Per-room moderation mode (`messenger`/`discord`); `null` inherits the instance setting."
           },
           "retention_days": {
             "type": [

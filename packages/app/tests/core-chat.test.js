@@ -574,3 +574,53 @@ test('an outbox replay unwraps its envelope instead of storing it raw', async ()
     await harness.close()
   }
 })
+
+test('room moderation override wins over the instance mode', async () => {
+  const harness = await createHarness()
+  const originalFetch = globalThis.fetch
+  setSessionToken('token')
+  const roomId = 'abcdefghijklmnopqrstuv'
+  try {
+    let override = null
+    globalThis.fetch = async (url, options = {}) => {
+      if (options.method === 'PATCH') {
+        const body = JSON.parse(options.body)
+        override = body.moderation_override
+        return { ok: true, status: 200, json: async () => ({ moderation_override: override }) }
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          rooms: [{ id: roomId, current_user_role: 'owner', moderation_override: override }]
+        })
+      }
+    }
+
+    await harness.chat.listRooms()
+    assert.equal(harness.chat.roomModerationOverride(roomId), null)
+
+    // Without an override the instance capability decides.
+    assert.equal(await harness.chat.effectiveModerationMode(roomId), 'messenger')
+
+    assert.equal(await harness.chat.updateRoomModeration(roomId, 'discord'), 'discord')
+    assert.equal(harness.chat.roomModerationOverride(roomId), 'discord')
+    assert.equal(await harness.chat.effectiveModerationMode(roomId), 'discord')
+
+    // Clearing it restores inheritance.
+    assert.equal(await harness.chat.updateRoomModeration(roomId, null), null)
+    assert.equal(await harness.chat.effectiveModerationMode(roomId), 'messenger')
+
+    // A forbidden response surfaces the status.
+    globalThis.fetch = async () => ({ ok: false, status: 403, json: async () => ({ error: 'forbidden' }) })
+    await assert.rejects(harness.chat.updateRoomModeration(roomId, 'discord'), (error) => {
+      assert.equal(error.status, 403)
+      assert.equal(error.code, 'forbidden')
+      return true
+    })
+  } finally {
+    globalThis.fetch = originalFetch
+    setSessionToken(null)
+    await harness.close()
+  }
+})

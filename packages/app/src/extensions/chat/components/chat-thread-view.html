@@ -1126,13 +1126,13 @@
       const canUnsend = isOwn && !msg.deleted && age < 24 * 60 * 60 * 1000
 
       // Owners can delete any message; moderators only in Discord mode
-      // (server spec §3.2, client spec §7.4.2).
-      const { canDo, moderationModeFromCapabilities } = await import('../../../lib/chat/permissions.js')
-      const capabilitiesValue = await capabilities?.get?.().catch?.(() => null)
+      // (server spec §3.2, client spec §7.4.2). A room override wins.
+      const { canDo } = await import('../../../lib/chat/permissions.js')
+      const moderationMode = await chat.effectiveModerationMode?.(activeRoomId()) ?? 'messenger'
       const canDeleteAny = !isOwn && !msg.deleted && canDo(
         chat.roomRole?.(activeRoomId()) ?? null,
         'deleteAnyMessage',
-        moderationModeFromCapabilities(capabilitiesValue)
+        moderationMode
       )
 
       const items = []

@@ -35,6 +35,8 @@ pub struct UpdateMetadataRequest {
     pub metadata: Option<Option<String>>,
     /// Per-room message retention in days; `null` resets to the instance default.
     pub retention_days: Option<Option<i64>>,
+    /// Per-room moderation mode (`messenger`/`discord`); `null` inherits the instance setting.
+    pub moderation_override: Option<Option<String>>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -721,7 +723,7 @@ pub async fn update_metadata(
         .as_object()
         .ok_or_else(|| ApiError::BadRequest("invalid_body".to_string()))?;
 
-    if !obj.contains_key("metadata") && !obj.contains_key("retention_days") {
+    if !obj.contains_key("metadata") && !obj.contains_key("retention_days") && !obj.contains_key("moderation_override") {
         return Err(ApiError::InternalWithDetails(
             StatusCode::BAD_REQUEST,
             "missing_field".to_string(),
@@ -752,6 +754,16 @@ pub async fn update_metadata(
         None
     };
 
+    let moderation_update = if obj.contains_key("moderation_override") {
+        match &obj["moderation_override"] {
+            serde_json::Value::Null => Some(None),
+            serde_json::Value::String(mode) => Some(Some(mode.clone())),
+            _ => return Err(ApiError::BadRequest("invalid_moderation_mode".to_string())),
+        }
+    } else {
+        None
+    };
+
     let limits = limits::get_limits(&state.pool, &state.server_hard_max).await?;
     let effective_max_metadata_bytes = limits.room_metadata_bytes as usize;
 
@@ -765,6 +777,7 @@ pub async fn update_metadata(
         rooms::RoomUpdate {
             metadata: metadata_update,
             retention_days: retention_update,
+            moderation_override: moderation_update,
         },
         effective_max_metadata_bytes,
         &config.moderation_mode,

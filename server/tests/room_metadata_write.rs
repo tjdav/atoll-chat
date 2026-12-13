@@ -736,3 +736,94 @@ async fn test_non_owner_cannot_change_retention_but_owner_metadata_still_works()
     let resp_combo = app.oneshot(req_combo).await.unwrap();
     assert_eq!(resp_combo.status(), StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn test_owner_sets_and_clears_the_room_moderation_override() {
+    let (app, pool) = setup_test_app().await;
+    let (_owner, token_a) =
+        create_test_user(&app, &pool, "alice_mod_override", "device_client_id_a_mo").await;
+    let (user_b, token_b) =
+        create_test_user(&app, &pool, "bob_mod_override", "device_client_id_b_mo").await;
+
+    let req_create = Request::builder()
+        .method("POST")
+        .uri("/api/v1/rooms")
+        .header(header::AUTHORIZATION, format!("Bearer {}", token_a))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(json!({}).to_string()))
+        .unwrap();
+    let resp_create = app.clone().oneshot(req_create).await.unwrap();
+    let body_c = axum::body::to_bytes(resp_create.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json_c: Value = serde_json::from_slice(&body_c).unwrap();
+    let room_id = json_c["id"].as_str().unwrap().to_string();
+    assert_eq!(json_c["moderation_override"], Value::Null);
+
+    let req_add = Request::builder()
+        .method("POST")
+        .uri(format!("/api/v1/rooms/{}/members", room_id))
+        .header(header::AUTHORIZATION, format!("Bearer {}", token_a))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(json!({ "user_id": user_b }).to_string()))
+        .unwrap();
+    app.clone().oneshot(req_add).await.unwrap();
+
+    let patch = |token: &str, body: Value| {
+        Request::builder()
+            .method("PATCH")
+            .uri(format!("/api/v1/rooms/{}", room_id))
+            .header(header::AUTHORIZATION, format!("Bearer {}", token))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap()
+    };
+
+    // Members cannot change it.
+    let resp = app.clone().oneshot(patch(&token_b, json!({ "moderation_override": "discord" }))).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+
+    // Invalid values are rejected.
+    let resp = app.clone().oneshot(patch(&token_a, json!({ "moderation_override": "anarchy" }))).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    let body_bad = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+    let json_bad: Value = serde_json::from_slice(&body_bad).unwrap();
+    assert_eq!(json_bad["error"], "invalid_moderation_mode");
+
+    // The owner sets it; the room payload exposes it.
+    let resp = app.clone().oneshot(patch(&token_a, json!({ "moderation_override": "Discord" }))).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body_set = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+    let json_set: Value = serde_json::from_slice(&body_set).unwrap();
+    assert_eq!(json_set["moderation_override"], "discord");
+
+    let req_get = Request::builder()
+        .method("GET")
+        .uri(format!("/api/v1/rooms/{}", room_id))
+        .header(header::AUTHORIZATION, format!("Bearer {}", token_a))
+        .body(Body::empty())
+        .unwrap();
+    let resp_get = app.clone().oneshot(req_get).await.unwrap();
+    let body_g = axum::body::to_bytes(resp_get.into_body(), usize::MAX).await.unwrap();
+    let json_g: Value = serde_json::from_slice(&body_g).unwrap();
+    assert_eq!(json_g["moderation_override"], "discord");
+
+    // A plain member still cannot edit metadata even with the override.
+    let resp = app.clone().oneshot(patch(&token_b, json!({ "metadata": "ZXhhbXBsZV9tZXRhZGF0YV9ibG9i" }))).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+
+    // Clearing it restores the instance default.
+    let resp = app.clone().oneshot(patch(&token_a, json!({ "moderation_override": null }))).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body_clear = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+    let json_clear: Value = serde_json::from_slice(&body_clear).unwrap();
+    assert_eq!(json_clear["moderation_override"], Value::Null);
+
+    let stored: Option<String> =
+        sqlx::query_scalar("SELECT moderation_override FROM rooms WHERE id = ?")
+            .bind(&room_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(stored, None);
+}
