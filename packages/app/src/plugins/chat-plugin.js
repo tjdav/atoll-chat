@@ -786,6 +786,20 @@ export default definePlugin({
           }
         },
 
+        /** Muted rooms suppress banners/push (mentions still get through). */
+        isRoomMuted: (roomId) => Boolean(instanceContext?.preferences?.get?.(`room:muted:${roomId}`)),
+
+        mutedRooms: () => (instanceContext?.preferences?.keys?.() ?? [])
+          .filter((key) => key.startsWith('room:muted:') && instanceContext?.preferences?.get?.(key))
+          .map((key) => key.slice('room:muted:'.length)),
+
+        setRoomMuted: (roomId, muted) => {
+          if (muted) instanceContext?.preferences?.set?.(`room:muted:${roomId}`, true)
+          else instanceContext?.preferences?.delete?.(`room:muted:${roomId}`)
+          notifyRooms()
+          return Boolean(muted)
+        },
+
         /** Per-member aliases for a room, as `{ user_id, nickname }` rows. */
         async listNicknames(roomId) {
           const sqlite = await getSqlite(instanceContext)

@@ -639,6 +639,36 @@ test('a room avatar is stored in the encrypted metadata and shown in the list', 
   await expect(page.locator('chat-room-settings-modal .room-settings__avatar-img')).toHaveAttribute('src', /^data:image\//)
 })
 
+test('muting a room shows an indicator in the list and persists in settings', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile'
+  await page.goto('/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input').fill('Mute Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0)
+
+  await page.locator('[data-action="room-settings"]').click()
+  const dialog = page.getByRole('dialog', { name: 'Room settings' })
+  await expect(dialog).toBeVisible()
+  const toggle = dialog.locator('[data-action="mute-room"]')
+  await expect(toggle).not.toBeChecked()
+  await toggle.check()
+  await page.getByRole('button', { name: 'Done' }).click()
+  if (isMobile) await page.locator('[data-action="mobile-back"]').click()
+
+  const row = page.locator('chat-room-list li', { hasText: 'Mute Room' })
+  await expect(row.locator('.chat-rooms__mute')).toBeVisible()
+
+  // The setting round-trips through the encrypted preferences store.
+  if (isMobile) await page.locator('chat-room-list button', { hasText: 'Mute Room' }).click()
+  await page.locator('[data-action="room-settings"]').click()
+  await expect(page.getByRole('dialog', { name: 'Room settings' }).locator('[data-action="mute-room"]')).toBeChecked()
+  await page.getByRole('dialog', { name: 'Room settings' }).locator('[data-action="mute-room"]').uncheck()
+  await page.getByRole('button', { name: 'Done' }).click()
+  if (isMobile) await page.locator('[data-action="mobile-back"]').click()
+  await expect(page.locator('chat-room-list li', { hasText: 'Mute Room' }).locator('.chat-rooms__mute')).toBeHidden()
+})
+
 test('a failed send shows retry and discard actions', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('atoll_session_token', 'test-session-token')

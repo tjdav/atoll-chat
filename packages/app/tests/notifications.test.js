@@ -22,6 +22,9 @@ test('notifications are suppressed for blocked, own, muted and focused chats', (
   assert.equal(api.route(message, { blockedSenders: ['u2'] }).reason, 'blocked')
   assert.equal(api.route(message, { ownUserId: 'u2' }).reason, 'own')
   assert.equal(api.route(message, { mutedRooms: ['r1'] }).reason, 'muted')
+  // Mentions still come through a muted room.
+  const mention = api.route({ ...message, category: 'mention' }, { mutedRooms: ['r1'] })
+  assert.equal(mention.action, 'banner')
   assert.equal(api.route(message, { appState: 'foreground', activeRoomId: 'r1' }).reason, 'focused')
   assert.equal(api.route(null).reason, 'empty')
 })

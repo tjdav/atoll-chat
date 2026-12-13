@@ -14,6 +14,7 @@
   .chat-rooms__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
   .chat-rooms__badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-pill); display: grid; place-items: center; flex-shrink: 0; background: var(--color-accent-500); color: var(--color-text-inverse); font-size: 11px; font-weight: 700; }
   .chat-rooms__badge[data-kind="mention"] { background: var(--color-danger); }
+  .chat-rooms__mute { font-size: 12px; opacity: 0.7; }
 </style>
 
 <script type="module">
@@ -59,6 +60,8 @@
         badge.textContent = item.badgeText ?? ''
         badge.dataset.kind = item.badgeKind ?? ''
       }
+      const mute = row.querySelector('.chat-rooms__mute')
+      if (mute) mute.hidden = !item.muted
     }
 
     const createRow = (item) => {
@@ -68,11 +71,17 @@
       btn.type = 'button'
       btn.className = 'c-list-btn'
       const row = document.createElement('ui-list-item')
+      const mute = document.createElement('span')
+      mute.className = 'chat-rooms__mute'
+      mute.slot = 'trailing'
+      mute.setAttribute('aria-label', i18n.t('chat.muted'))
+      mute.textContent = '🔕'
+      mute.hidden = true
       const badge = document.createElement('span')
       badge.className = 'chat-rooms__badge'
       badge.slot = 'trailing'
       badge.hidden = true
-      row.appendChild(badge)
+      row.append(mute, badge)
       btn.appendChild(row)
       li.appendChild(btn)
       patchRow(li, item)
@@ -134,6 +143,7 @@
                 ? typingText(typing)
                 : summary.preview || i18n.t('chat.endToEndEncrypted'),
           isActive: room.id === activeId,
+          muted: Boolean(chat.isRoomMuted?.(room.id)),
           badgeKind: summary.mention ? 'mention' : summary.unread > 0 ? 'unread' : '',
           badgeText: summary.mention ? '@' : summary.unread > 9 ? '9+' : summary.unread > 0 ? String(summary.unread) : ''
         })
@@ -161,6 +171,7 @@
             prev.avatarSrc !== item.avatarSrc ||
             prev.subtitle !== item.subtitle ||
             prev.isActive !== item.isActive ||
+            prev.muted !== item.muted ||
             prev.badgeText !== item.badgeText ||
             prev.badgeKind !== item.badgeKind
           ) {

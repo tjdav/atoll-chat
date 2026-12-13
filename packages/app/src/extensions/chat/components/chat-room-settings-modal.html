@@ -34,6 +34,11 @@
       </div>
     </div>
 
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ muteNotifications }}</span>
+      <input type="checkbox" ref="muteToggle" data-action="mute-room">
+    </label>
+
     <label class="c-field">
       <span class="c-field__label">{{ disappearingMessages }}</span>
       <select class="c-input" ref="timerSelect" name="disappearingTimer">
@@ -73,6 +78,7 @@
   export const getters = {
     roomMetaText: ({ state }) => state.roomMeta,
       disappearingMessages: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.disappearingMessages'),
+    muteNotifications: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.muteNotifications'),
     roomNameLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.roomName'),
     saveName: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.saveName'),
     roomAvatarLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.roomAvatar'),
@@ -102,8 +108,12 @@
     refs('transferBtn').addEventListener('click', () => router.present({ route: 'room-transfer', id: roomId }), { signal })
     refs('deleteBtn').addEventListener('click', () => router.present({ route: 'room-delete', id: roomId }), { signal })
 
-    // Reflect the stored timer; it persists per room across reloads.
+    // Reflect the stored timer and mute; both persist per room across reloads.
     refs('timerSelect').value = String(chat.disappearingTimer?.(roomId) ?? 0)
+    refs('muteToggle').checked = Boolean(chat.isRoomMuted?.(roomId))
+    refs('muteToggle').addEventListener('change', () => {
+      chat.setRoomMuted?.(roomId, refs('muteToggle').checked)
+    }, { signal })
     refs('timerSelect').addEventListener('change', async () => {
       if (!roomId) return
       const seconds = Number(refs('timerSelect').value) || 0
