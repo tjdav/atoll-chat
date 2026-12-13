@@ -10,6 +10,7 @@
 <style>
   :host { display: block; height: 100%; }
   .links-list-view__items { display: flex; flex-direction: column; gap: var(--space-1); }
+  .links-list-view__group { position: sticky; top: 0; z-index: 1; margin: var(--space-2) 0 0; padding: var(--space-1) var(--space-2); background: var(--color-surface-1); color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
 </style>
 
 <script type="module">
@@ -29,8 +30,14 @@
     emptyMessage: ({ state, i18n }) => (state.hasQuery ? i18n.t('links.noMatches') : i18n.t('links.emptyBody'))
   }
 
-  export async function client({ state, refs, lists, auth, storage, chat, preferences, router, signal }) {
+  export async function client({ state, refs, lists, auth, storage, chat, preferences, router, i18n, signal }) {
     const { indexRoomLinks } = await import('../../../lib/curation.js')
+    const { startOfDay, dayLabel } = await import('../../../lib/chat/thread-groups.js')
+    const dayLabelFor = (timestamp) => dayLabel(timestamp, {
+      todayLabel: i18n.t('links.today'),
+      yesterdayLabel: i18n.t('links.yesterday'),
+      formatDate: (date, options) => i18n.formatDate(date, options)
+    })
     const listEl = refs('listEl')
     const searchBar = refs('searchBar')
     const linksPrefs = preferences.forExtension('core.links')
@@ -64,6 +71,15 @@
       store,
       create: createRow,
       update: patchRow,
+      groupBy: (item) => item.group,
+      createHeader: (group) => {
+        const header = document.createElement('div')
+        header.className = 'links-list-view__group'
+        header.setAttribute('role', 'presentation')
+        header.textContent = dayLabelFor(Number(group))
+        return header
+      },
+      stickyGroups: true,
       signal
     })
 
@@ -94,7 +110,8 @@
       const nextItems = filtered.map((item) => ({
         url: item.url,
         hostname: item.hostname,
-        isActive: selectedUrl === item.url
+        isActive: selectedUrl === item.url,
+        group: startOfDay(item.createdAt)
       }))
 
       state.isEmpty = nextItems.length === 0
@@ -110,7 +127,11 @@
           const prev = store.get(item.url)
           if (!prev) {
             store.append(item)
-          } else if (prev.hostname !== item.hostname || prev.isActive !== item.isActive) {
+          } else if (
+            prev.hostname !== item.hostname ||
+            prev.isActive !== item.isActive ||
+            prev.group !== item.group
+          ) {
             store.update(item.url, item)
           }
         }

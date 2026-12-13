@@ -1198,6 +1198,7 @@ test('rail navigation switches curation extensions (core.media, core.documents, 
   await expect(page.locator('links-list-view')).toBeVisible()
   const linkRow = page.locator('[data-link-url="https://atoll.chat/docs"]')
   await expect(linkRow).toBeVisible()
+  await expect(page.locator('links-list-view .links-list-view__group')).toHaveText('Today')
   await linkRow.click()
   await expect(page.locator('link-detail-view [data-link-preview="enabled"]')).toBeVisible()
 
