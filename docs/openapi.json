@@ -4015,6 +4015,61 @@
             "bearer_auth": []
           }
         ]
+      },
+      "delete": {
+        "tags": [
+          "Keypackages"
+        ],
+        "summary": "Delete unconsumed KeyPackages (§7.5)",
+        "description": "Deletes the authenticated device's unconsumed MLS KeyPackages, optionally only those created before a cutoff. Used for client-side key-package rotation. Implementation-defined API route.",
+        "operationId": "delete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteKeyPackagesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "KeyPackages deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteKeyPackagesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid client ID or cutoff",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
       }
     },
     "/api/v1/keypackages/claim": {
@@ -12785,6 +12840,37 @@
           "confirm": {
             "type": "string",
             "example": "DELETE"
+          }
+        }
+      },
+      "DeleteKeyPackagesRequest": {
+        "type": "object",
+        "required": [
+          "client_id"
+        ],
+        "properties": {
+          "before": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "RFC 3339 cutoff: only packages created before it are deleted. Omit to\ndelete every unconsumed package for the device."
+          },
+          "client_id": {
+            "type": "string"
+          }
+        }
+      },
+      "DeleteKeyPackagesResponse": {
+        "type": "object",
+        "required": [
+          "deleted"
+        ],
+        "properties": {
+          "deleted": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },

@@ -198,6 +198,39 @@ pub async fn count_unconsumed(
     Ok(UnconsumedCount { total, by_client })
 }
 
+/// Deletes this device's unconsumed KeyPackages, optionally only those created
+/// before `before`. Used by the client's 30-day rotation: it uploads the
+/// replacements first and then drops the old ones.
+pub async fn delete_unconsumed(
+    pool: &SqlitePool,
+    user_id: &str,
+    client_id: &str,
+    before: Option<DateTime<Utc>>,
+) -> Result<u64, KeyPackageError> {
+    let result = match before {
+        Some(cutoff) => {
+            sqlx::query(
+                "DELETE FROM key_packages WHERE user_id = ? AND client_id = ? AND consumed = 0 AND created_at < ?",
+            )
+            .bind(user_id)
+            .bind(client_id)
+            .bind(cutoff)
+            .execute(pool)
+            .await?
+        }
+        None => {
+            sqlx::query(
+                "DELETE FROM key_packages WHERE user_id = ? AND client_id = ? AND consumed = 0",
+            )
+            .bind(user_id)
+            .bind(client_id)
+            .execute(pool)
+            .await?
+        }
+    };
+    Ok(result.rows_affected())
+}
+
 pub async fn claim_key_package(
     pool: &SqlitePool,
     target_user_id: &str,

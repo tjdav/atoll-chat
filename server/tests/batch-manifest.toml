@@ -54,6 +54,7 @@ name = "messaging"
 description = "Rooms, room messages, welcomes, key packages, moderation, room invites, message deletion, message sync, room metadata, message edit, reactions, retention preview"
 files = [
     "key_packages",
+    "key_packages_rotation",
     "message_deletion",
     "message_edit_events",
     "message_edit_validation",
