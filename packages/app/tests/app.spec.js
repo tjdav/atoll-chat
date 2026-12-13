@@ -562,6 +562,13 @@ test('room creation adds members, derives the default name and nudges big groups
   await expect(dialog).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-thread-view h2')).toHaveText('alex + bob')
 
+  // The failed invites surface as a banner; Escape dismisses it.
+  const banner = page.locator('notification-host notification-banner')
+  await expect(banner).toHaveCount(1, { timeout: 15_000 })
+  await expect(banner.locator('.notification-banner__dismiss')).toHaveAttribute('aria-label', 'Dismiss notification')
+  await page.keyboard.press('Escape')
+  await expect(banner).toHaveCount(0)
+
   // Five participants (four peers + self) auto-focus the name field.
   if (isMobile) await page.locator('[data-action="mobile-back"]').click()
   await page.locator('[data-action="create-room"]').click()

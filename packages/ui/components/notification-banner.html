@@ -5,7 +5,7 @@
       <strong class="notification-banner__title">{{ title }}</strong>
       <span class="notification-banner__text">{{ body }}</span>
     </div>
-    <button type="button" class="notification-banner__dismiss" ref="dismissBtn" aria-label="Dismiss notification">×</button>
+    <button type="button" class="notification-banner__dismiss" ref="dismissBtn" aria-label="{{ dismissLabelText }}">×</button>
   </article>
 </template>
 
@@ -33,6 +33,10 @@
   .notification-banner__text { font-size: var(--font-size-sm); color: var(--color-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .notification-banner__dismiss { border: 0; background: transparent; color: var(--color-text-muted); font-size: 18px; line-height: 1; cursor: pointer; padding: 2px 4px; }
   .notification-banner__dismiss:focus-visible { outline: 2px solid var(--color-accent-500); border-radius: 4px; }
+  .notification-banner[data-swiping="true"] { touch-action: pan-y; }
+  @media (prefers-reduced-motion: no-preference) {
+    .notification-banner { transition: transform 120ms ease-out, opacity 120ms ease-out; }
+  }
 </style>
 
 <script type="module">
@@ -40,17 +44,68 @@
     title: { type: String, default: '' },
     body: { type: String, default: '' },
     category: { type: String, default: 'message' },
-    notificationId: { type: String, default: '' }
+    notificationId: { type: String, default: '' },
+    dismissLabel: { type: String, default: 'Dismiss notification' }
   }
 
   export const getters = {
-    categoryName: ({ state }) => state.category || 'message'
+    categoryName: ({ state }) => state.category || 'message',
+    dismissLabelText: ({ state }) => state.dismissLabel || 'Dismiss notification'
   }
 
-  export function client({ state, refs, emit, signal }) {
+  export function client({ state, refs, root, emit, signal }) {
+    const host = root?.host ?? root
+    const article = host?.querySelector?.('.notification-banner') ?? host
+
     refs('dismissBtn').addEventListener('click', (event) => {
       event.stopPropagation()
       emit('dismiss', { id: state.notificationId })
     }, { signal })
+
+    // Swipe-away on touch: horizontal drags follow the finger and dismiss
+    // past the threshold; vertical drags are left to the page.
+    const THRESHOLD = 80
+    let startX = null
+    let startY = null
+    let dx = 0
+    let tracking = false
+    const reset = () => {
+      if (article?.style) {
+        article.style.transform = ''
+        article.style.opacity = ''
+        article.removeAttribute('data-swiping')
+      }
+      startX = null
+      startY = null
+      dx = 0
+      tracking = false
+    }
+
+    article?.addEventListener?.('pointerdown', (event) => {
+      if (event.pointerType === 'mouse') return
+      startX = event.clientX
+      startY = event.clientY
+      tracking = true
+    }, { signal })
+    article?.addEventListener?.('pointermove', (event) => {
+      if (!tracking) return
+      dx = event.clientX - startX
+      const dy = Math.abs(event.clientY - startY)
+      if (!article.hasAttribute('data-swiping')) {
+        if (Math.abs(dx) < 8 && dy < 8) return
+        if (dy > Math.abs(dx)) { tracking = false; return }
+        article.setAttribute('data-swiping', 'true')
+      }
+      article.style.transform = `translateX(${dx}px)`
+      article.style.opacity = String(Math.max(0.2, 1 - Math.abs(dx) / 200))
+    }, { signal })
+    article?.addEventListener?.('pointerup', () => {
+      if (!tracking) return reset()
+      if (Math.abs(dx) >= THRESHOLD) {
+        emit('dismiss', { id: state.notificationId })
+      }
+      reset()
+    }, { signal })
+    article?.addEventListener?.('pointercancel', reset, { signal })
   }
 </script>
