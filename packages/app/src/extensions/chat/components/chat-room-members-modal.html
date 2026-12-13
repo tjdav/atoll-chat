@@ -217,26 +217,23 @@
     const renderRow = (item) => {
       const children = []
 
-      const main = document.createElement('span')
-      main.className = 'member-row__main'
-      const name = document.createElement('span')
-      name.className = 'member-name'
-      name.textContent = item.name
-      main.appendChild(name)
+      // Shared profile primitive: avatar initials, name and a role chip in
+      // its trailing slot.
+      const profile = document.createElement('ui-profile')
+      profile.className = 'member-row__main'
+      profile.setAttribute('name', item.name)
+      profile.setAttribute('avatar', String(item.name ?? '').slice(0, 2).toUpperCase())
+      profile.setAttribute('size', 'sm')
+      if (item.isSelf) profile.setAttribute('subtitle', i18n.t('chatroommembersmodal.text.you'))
       const roleKey = ROLE_LABEL[item.role]
       if (roleKey) {
         const chip = document.createElement('span')
         chip.className = 'c-badge member-role'
+        chip.slot = 'trailing'
         chip.textContent = i18n.t(roleKey)
-        main.appendChild(chip)
+        profile.appendChild(chip)
       }
-      if (item.isSelf) {
-        const you = document.createElement('span')
-        you.className = 'member-you'
-        you.textContent = i18n.t('chatroommembersmodal.text.you')
-        main.appendChild(you)
-      }
-      children.push(main)
+      children.push(profile)
 
       const actions = document.createElement('span')
       actions.className = 'member-row__actions'

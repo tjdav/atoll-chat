@@ -3,10 +3,9 @@
     <button slot="header-actions" type="button" class="c-btn c-btn--secondary c-btn--sm" ref="backExtBtn" data-action="back-to-extensions" hidden="{{ hideExtSettings }}">{{ backToExtensionsLabel }}</button>
 
     <div class="c-stack c-stack--xs" hidden="{{ hideAccount }}">
-      <div class="c-setting-row">
-        <span class="c-setting-row__label" data-profile-name="true">{{ profileNameText }}</span>
-        <button type="button" class="c-btn c-btn--secondary" ref="editProfileBtn" data-action="edit-profile">{{ editProfileLabel }}</button>
-      </div>
+      <ui-profile name="{{ profileNameText }}" subtitle="{{ displayNameLabel }}" avatar="{{ profileInitials }}" data-profile-name="true">
+        <button slot="trailing" type="button" class="c-btn c-btn--secondary" ref="editProfileBtn" data-action="edit-profile">{{ editProfileLabel }}</button>
+      </ui-profile>
       <div class="c-setting-row">
         <span class="c-setting-row__label">{{ linkedDevicesLabel }}</span>
         <button type="button" class="c-btn c-btn--secondary" ref="devicesBtn" data-action="open-devices">{{ manageDevicesLabel }}</button>
@@ -282,7 +281,9 @@
     sessionTypesLabel: ({ i18n }) => i18n.t('settings.sessionTypes'),
     commandsLabel: ({ i18n }) => i18n.t('settings.commands'),
     signOutClearLabel: ({ i18n }) => i18n.t('settings.signOutClear'),
-    profileNameText: ({ state }) => `Display name: ${state.displayName || 'Not set'}`,
+    profileNameText: ({ state }) => state.displayName || 'Not set',
+    profileInitials: ({ state }) => String(state.displayName || '?').slice(0, 2).toUpperCase(),
+    displayNameLabel: ({ i18n }) => i18n.t('profileeditview.text.displayName'),
     activeInstanceText: ({ state }) => state.activeInstance,
     statInstalled: ({ state }) => state.installedCount,
     statNetwork: ({ state }) => state.networkCount,
