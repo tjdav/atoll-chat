@@ -17,6 +17,10 @@
 <style>
   :host { display: block; }
   .modal-list__code { font-family: var(--font-mono); font-size: var(--font-size-xs); }
+  .invite-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+  .invite-row__meta { flex-basis: 100%; font-size: 11px; color: var(--color-text-muted); }
+  .invite-row__qr { flex-basis: 100%; display: flex; justify-content: center; padding: var(--space-2); }
+  .invite-row__qr img { width: 180px; height: 180px; border-radius: var(--radius-control); }
 </style>
 
 <script type="module">
@@ -26,62 +30,137 @@
 
   export const getters = {
     statusText: ({ state }) => state.statusMsg,
-      createAShareableInviteCodeOrDeepLinkForThisRoom: ({ i18n }) => i18n.t('chatroominvitemodal.text.createAShareableInviteCodeOrDeepLinkForThisRoom'),
+    createAShareableInviteCodeOrDeepLinkForThisRoom: ({ i18n }) => i18n.t('chatroominvitemodal.text.createAShareableInviteCodeOrDeepLinkForThisRoom'),
     createInviteLink: ({ i18n }) => i18n.t('chatroominvitemodal.text.createInviteLink'),
     back: ({ i18n }) => i18n.t('chatroominvitemodal.text.back'),
-    done: ({ i18n }) => i18n.t('chatroominvitemodal.text.done'),
-}
+    done: ({ i18n }) => i18n.t('chatroominvitemodal.text.done')
+  }
 
-  export async function client({ state, refs, lists, router, auth, signal }) {
+  export async function client({ state, refs, lists, router, auth, i18n, signal }) {
     const roomId = router.getRoute().id || ''
     const listEl = refs('listEl')
 
     refs('doneBtn').addEventListener('click', () => router.dismiss(), { signal })
     refs('backBtn').addEventListener('click', () => router.present({ route: 'room-settings', id: roomId }), { signal })
 
-    const patchRow = (li, item) => {
-      li.firstElementChild.textContent = item.code
-      const copyBtn = li.lastElementChild
+    const linkFor = (code) => `${location.origin}/app/?rail=core.join&detail=join&id=${encodeURIComponent(code)}`
+
+    const metaText = (item) => {
+      const parts = []
+      if (item.expiresAt) parts.push(i18n.t('chatroominvitemodal.text.expiresAt', { date: new Date(item.expiresAt).toLocaleDateString(i18n.locale) }))
+      if (Number.isFinite(Number(item.maxUses))) {
+        parts.push(i18n.t('chatroominvitemodal.text.uses', { used: item.currentUses ?? 0, max: item.maxUses }))
+      }
+      return parts.join(' • ')
+    }
+
+    const rowFor = (item) => li => {
+      const codeSpan = li.querySelector('.modal-list__code')
+      const copyBtn = li.querySelector('[data-copy-code]')
+      const shareBtn = li.querySelector('[data-share-code]')
+      const qrBtn = li.querySelector('[data-qr-code]')
+      const meta = li.querySelector('.invite-row__meta')
+      const qr = li.querySelector('.invite-row__qr')
+      codeSpan.textContent = item.code
       copyBtn.dataset.copyCode = item.code
-      copyBtn.textContent = item.copied ? 'Copied' : 'Copy link'
+      copyBtn.textContent = item.copied ? i18n.t('chatroominvitemodal.text.copied') : i18n.t('chatroominvitemodal.text.copyLink')
+      shareBtn.dataset.shareCode = item.code
+      shareBtn.textContent = i18n.t('chatroominvitemodal.text.share')
+      qrBtn.dataset.qrCode = item.code
+      qrBtn.textContent = item.qrOpen ? i18n.t('chatroominvitemodal.text.hideQr') : i18n.t('chatroominvitemodal.text.showQr')
+      meta.textContent = metaText(item)
+      qr.hidden = !item.qrOpen
+      if (!item.qrOpen) qr.replaceChildren()
     }
 
     const createRow = (item) => {
       const li = document.createElement('li')
       li.className = 'c-modal-list__row'
+      const wrap = document.createElement('div')
+      wrap.className = 'invite-row'
       const codeSpan = document.createElement('span')
       codeSpan.className = 'modal-list__code'
+      const meta = document.createElement('span')
+      meta.className = 'invite-row__meta'
       const copyBtn = document.createElement('button')
       copyBtn.type = 'button'
       copyBtn.className = 'c-btn c-btn--secondary c-btn--sm'
-      li.append(codeSpan, copyBtn)
-      patchRow(li, item)
+      const shareBtn = document.createElement('button')
+      shareBtn.type = 'button'
+      shareBtn.className = 'c-btn c-btn--secondary c-btn--sm'
+      const qrBtn = document.createElement('button')
+      qrBtn.type = 'button'
+      qrBtn.className = 'c-btn c-btn--secondary c-btn--sm'
+      const qr = document.createElement('div')
+      qr.className = 'invite-row__qr'
+      qr.hidden = true
+      copyBtn.dataset.copyCode = item.code
+      shareBtn.dataset.shareCode = item.code
+      qrBtn.dataset.qrCode = item.code
+      wrap.append(codeSpan, meta, copyBtn, shareBtn, qrBtn, qr)
+      li.appendChild(wrap)
+      rowFor(item)(li)
       return li
     }
 
     const store = lists.createStore({ key: 'code' })
-    lists.bind({
-      container: listEl,
-      store,
-      create: createRow,
-      update: patchRow,
-      signal
-    })
+    lists.bind({ container: listEl, store, create: createRow, update: rowFor, signal })
 
     let invites = []
     const syncList = () => {
-      state.statusMsg = invites.length > 0 ? `${invites.length} active invite(s)` : 'No invites created yet.'
+      state.statusMsg = invites.length > 0 ? `${invites.length} active invite(s)` : i18n.t('chatroominvitemodal.text.noInvites')
       store.set(invites)
     }
 
-    listEl.addEventListener('click', async (e) => {
-      const btn = e.target.closest('[data-copy-code]')
-      if (!btn) return
-      const code = btn.dataset.copyCode
-      const link = `${location.origin}/app/?rail=core.join&detail=join&id=${encodeURIComponent(code)}`
-      try { await navigator.clipboard?.writeText?.(link) } catch {}
-      invites = invites.map((inv) => (inv.code === code ? { ...inv, copied: true } : inv))
+    const patchInvite = (code, patch) => {
+      invites = invites.map((invite) => (invite.code === code ? { ...invite, ...patch } : invite))
       syncList()
+    }
+
+    listEl.addEventListener('click', async (event) => {
+      const copyBtn = event.target.closest('[data-copy-code]')
+      if (copyBtn) {
+        try { await navigator.clipboard?.writeText?.(linkFor(copyBtn.dataset.copyCode)) } catch {}
+        patchInvite(copyBtn.dataset.copyCode, { copied: true })
+        return
+      }
+
+      const shareBtn = event.target.closest('[data-share-code]')
+      if (shareBtn) {
+        const url = linkFor(shareBtn.dataset.shareCode)
+        if (typeof navigator.share === 'function') {
+          await navigator.share({ url }).catch(() => {})
+        } else {
+          try { await navigator.clipboard?.writeText?.(url) } catch {}
+          patchInvite(shareBtn.dataset.shareCode, { copied: true })
+        }
+        return
+      }
+
+      const qrBtn = event.target.closest('[data-qr-code]')
+      if (qrBtn) {
+        const code = qrBtn.dataset.qrCode
+        const invite = invites.find((item) => item.code === code)
+        if (!invite) return
+        if (invite.qrOpen) {
+          patchInvite(code, { qrOpen: false })
+          return
+        }
+        patchInvite(code, { qrOpen: true })
+        try {
+          const { toQrDataUrl } = await import('../../../lib/qr.js')
+          const dataUrl = await toQrDataUrl(linkFor(code))
+          const container = [...listEl.querySelectorAll('[data-qr-code]')]
+            .find((button) => button.dataset.qrCode === code)
+            ?.closest('.invite-row')
+            ?.querySelector('.invite-row__qr')
+          if (!container) return
+          const img = document.createElement('img')
+          img.src = dataUrl
+          img.alt = i18n.t('chatroominvitemodal.text.qrAlt', { code })
+          container.replaceChildren(img)
+        } catch {}
+      }
     }, { signal })
 
     const token = auth.getToken?.()
@@ -93,7 +172,14 @@
         if (res.ok) {
           const body = await res.json().catch(() => ({}))
           const list = Array.isArray(body) ? body : (body.invites ?? [])
-          invites = list.filter((item) => item?.code).map((item) => ({ code: item.code, copied: false }))
+          invites = list.filter((item) => item?.code).map((item) => ({
+            code: item.code,
+            maxUses: item.max_uses,
+            currentUses: item.current_uses,
+            expiresAt: item.expires_at ?? null,
+            copied: false,
+            qrOpen: false
+          }))
         }
       } catch {}
     }
@@ -112,7 +198,14 @@
         } catch {}
       }
       const code = created?.code ?? `ROOM-${crypto.randomUUID().slice(0, 8).toUpperCase()}`
-      invites = [{ code, copied: false }, ...invites]
+      invites = [{
+        code,
+        maxUses: created?.max_uses,
+        currentUses: created?.current_uses ?? 0,
+        expiresAt: created?.expires_at ?? null,
+        copied: false,
+        qrOpen: false
+      }, ...invites]
       syncList()
     }, { signal })
   }
