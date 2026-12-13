@@ -57,7 +57,7 @@ test('core.chat creates a room, persists a message to SQLite, and indexes shared
   expect(roomId).toBeTruthy()
 
   // Send a message containing a URL via UI
-  const composerInput = page.locator('chat-composer-bar input[type="text"]')
+  const composerInput = page.locator('chat-composer-bar textarea')
   await composerInput.fill('Live E2E spec: https://atoll.chat/e2e-live')
   await composerInput.press('Enter')
   await expect(page.locator('.chat-msg', { hasText: 'https://atoll.chat/e2e-live' })).toBeVisible()
@@ -404,7 +404,7 @@ test('a member added by username joins the MLS group and exchanges messages', as
     await waitForAppShell(bobPage)
     await expect(bobPage.locator('chat-thread-view')).toBeVisible()
 
-    const bobComposer = bobPage.locator('chat-composer-bar input[type="text"]')
+    const bobComposer = bobPage.locator('chat-composer-bar textarea')
     await bobComposer.fill('hello from bob')
     await bobComposer.press('Enter')
     await expect(bobPage.locator('.chat-msg', { hasText: 'hello from bob' })).toBeVisible()

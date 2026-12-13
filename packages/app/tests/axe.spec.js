@@ -38,7 +38,7 @@ test('chat thread and settings have no axe violations', async ({ page }) => {  a
   await expect(page.locator('chat-room-create')).toHaveCount(0)
   await expect(page.locator('chat-thread-view h2')).toHaveText('Axe Room')
 
-  const composer = page.locator('chat-composer-bar input[type="text"]')
+  const composer = page.locator('chat-composer-bar textarea')
   await composer.fill('Accessible message')
   await composer.press('Enter')
   await expect(page.locator('.chat-msg', { hasText: 'Accessible message' })).toBeVisible()
@@ -46,7 +46,7 @@ test('chat thread and settings have no axe violations', async ({ page }) => {  a
   await composer.press('Enter')
   await expect(page.locator('chat-message-body strong', { hasText: 'Accessible' })).toBeVisible()
   await expect(page.locator('chat-composer-bar')).not.toContainText('{{')
-  await expect(page.locator('chat-composer-bar input[type="text"]')).toHaveAttribute('placeholder', 'Message or /command…')
+  await expect(page.locator('chat-composer-bar textarea')).toHaveAttribute('placeholder', 'Message or /command…')
 
   // The emoji picker is a floating surface; audit it while open.
   await page.locator('chat-composer-bar [data-action="emoji"]').click()

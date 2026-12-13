@@ -130,6 +130,7 @@
         const typing = chat.typingUsers?.(room.id) ?? []
         const summary = (await chat.roomSummary?.(room.id)) ?? { unread: 0, mention: false, preview: '' }
         const metadata = await chat.roomMetadata?.(room.id).catch?.(() => null)
+        const draft = await chat.getDraft?.(room.id).catch?.(() => null)
         nextItems.push({
           id: room.id,
           avatar: (room.name || room.id).slice(0, 2).toUpperCase(),
@@ -141,7 +142,9 @@
               ? i18n.t('chat.unreadMessages', { count: summary.unread })
               : typing.length > 0
                 ? typingText(typing)
-                : summary.preview || i18n.t('chat.endToEndEncrypted'),
+                : draft?.text
+                  ? i18n.t('chat.draft', { text: draft.text })
+                  : summary.preview || i18n.t('chat.endToEndEncrypted'),
           isActive: room.id === activeId,
           muted: Boolean(chat.isRoomMuted?.(room.id)),
           badgeKind: summary.mention ? 'mention' : summary.unread > 0 ? 'unread' : '',

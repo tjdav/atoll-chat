@@ -104,7 +104,7 @@ test('message send, sync and read-state work end to end against SQLite', async (
   expect(roomId).toBeTruthy()
 
   // Send a message through the real composer and verify styled bubble renders
-  const composer = page.locator('chat-composer-bar input[type="text"]')
+  const composer = page.locator('chat-composer-bar textarea')
   await composer.fill('Hello live SQLite sync!')
   await composer.press('Enter')
   await expect(page.locator('chat-thread-view .chat-msg--own')).toContainText('Hello live SQLite sync!')
@@ -396,7 +396,7 @@ test('the new-messages divider marks unread messages and clears when read', asyn
   const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
   expect(roomId).toBeTruthy()
 
-  const composer = page.locator('chat-composer-bar input[type="text"]')
+  const composer = page.locator('chat-composer-bar textarea')
   await composer.fill('already read')
   await composer.press('Enter')
   await expect(page.locator('.chat-msg', { hasText: 'already read' }).last()).toBeVisible()
@@ -468,7 +468,7 @@ test('a new device links from an approval on an existing device', async ({ page,
     await newPage.locator('chat-room-create button[type="submit"]').click()
     await expect(newPage.locator('chat-thread-view h2')).toHaveText('Linked Device Room')
 
-    const composer = newPage.locator('chat-composer-bar input[type="text"]')
+    const composer = newPage.locator('chat-composer-bar textarea')
     await composer.fill('Hello from the linked device')
     await composer.press('Enter')
     await expect(newPage.locator('chat-thread-view .chat-msg--own')).toContainText('Hello from the linked device')
