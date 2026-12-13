@@ -1177,7 +1177,11 @@ test('muting a room shows an indicator in the list and persists in settings', as
   await page.locator('[data-settings-section="notifications"]').click()
   const mutedRow = page.locator('settings-detail-view [data-unmute-room]', { hasText: 'Mute Room' })
   await expect(mutedRow).toBeVisible()
+  // The empty-state hint disappears while a muted room is listed.
+  await expect(page.locator('settings-detail-view [data-muted-empty]')).toBeHidden()
   await expect(page.locator('settings-detail-view [data-setting-key="messagePreviews"]')).toBeChecked()
+  // Push state renders from the browser (never opens a permission prompt here).
+  await expect(page.locator('settings-detail-view [data-push-status]')).toBeVisible()
   await mutedRow.click()
   await expect(mutedRow).toHaveCount(0)
   await expect(page.locator('settings-detail-view .settings-muted-rooms li')).toHaveCount(0)

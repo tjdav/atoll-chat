@@ -144,6 +144,18 @@ export default definePlugin({
             return subscription.unsubscribe()
           },
 
+          /**
+           * The browser's current Web Push subscription keys, or null.
+           * Reads the existing registration only (never registers the worker
+           * just to display the state, and never waits on `ready`).
+           */
+          async subscription() {
+            const container = globalThis.navigator?.serviceWorker
+            const ready = (await container?.getRegistration?.()) ?? null
+            const subscription = await ready?.pushManager?.getSubscription?.()
+            return subscription ? subscriptionKeys(subscription) : null
+          },
+
           /** Service-worker messages forwarded to the app. */
           onNotification(callback, signal) {
             const container = globalThis.navigator?.serviceWorker
