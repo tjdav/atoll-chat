@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import { colorFor, compositeAvatarDataUrl, initialsOf } from '../src/lib/chat/room-avatar.js'
+
+const decode = (dataUrl) => Buffer.from(dataUrl.split(',')[1], 'base64').toString('utf8')
+
+test('initials come from words, single names and placeholders', () => {
+  assert.equal(initialsOf('Alice Morgan'), 'AM')
+  assert.equal(initialsOf('bob'), 'BO')
+  assert.equal(initialsOf('@u-alice'), 'UA')
+  assert.equal(initialsOf('@abc123'), 'AB')
+  assert.equal(initialsOf('  '), '?')
+})
+
+test('colors are stable per identity and drawn from the palette', () => {
+  assert.equal(colorFor('u-alice'), colorFor('u-alice'))
+  assert.match(colorFor('u-alice'), /^#[0-9a-f]{6}$/)
+})
+
+test('the composite renders at most four rounded tiles', () => {
+  assert.equal(compositeAvatarDataUrl([]), '')
+
+  const one = compositeAvatarDataUrl([{ id: 'u-a', name: 'Alice' }])
+  assert.match(one, /^data:image\/svg\+xml;base64,/)
+  const oneSvg = decode(one)
+  assert.equal((oneSvg.match(/<rect/g) ?? []).length, 2) // clip rect + one tile
+  assert.match(oneSvg, />A<|>AL</)
+
+  const four = compositeAvatarDataUrl([
+    { id: 'u-a', name: 'Alice' },
+    { id: 'u-b', name: 'Bob' },
+    { id: 'u-c', name: 'Carol' },
+    { id: 'u-d', name: 'Dave' },
+    { id: 'u-e', name: 'Eve' }
+  ], { size: 80 })
+  const svg = decode(four)
+  assert.equal((svg.match(/<rect/g) ?? []).length, 5) // clip rect + four tiles
+  assert.doesNotMatch(svg, />EV</)
+  assert.match(svg, /width="80"/)
+})
+
+test('XML-significant characters in names are escaped', () => {
+  const svg = decode(compositeAvatarDataUrl([{ id: 'x', name: '<b> A&B "C"' }]))
+  assert.doesNotMatch(svg, /<b>/)
+  // Initials are '<' and 'A': the angle bracket is escaped.
+  assert.match(svg, />&lt;A</)
+  const quoted = decode(compositeAvatarDataUrl([{ id: 'y', name: '"quoted' }]))
+  assert.match(quoted, />&quot;Q</)
+})

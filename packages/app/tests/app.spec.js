@@ -365,6 +365,7 @@ test('the member list groups roles and kicks a member', async ({ page }) => {
 test('room privacy toggles persist and owner retention changes PATCH the room', async ({ page }, testInfo) => {
   await page.addInitScript(() => {
     localStorage.setItem('atoll_session_token', 'test-session-token')
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
   })
   await page.goto('/app/')
   await page.locator('[data-action="create-room"]').click()
@@ -373,9 +374,29 @@ test('room privacy toggles persist and owner retention changes PATCH the room', 
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
 
+  // Members feed the default composite avatar in the profile block.
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/members(\?.*)?$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      members: [
+        { type: 'user', user_id: 'u-a', role: 'owner' },
+        { type: 'user', user_id: 'u-b', role: 'member' }
+      ],
+      next_cursor: null
+    })
+  }))
+
   await page.locator('[data-action="room-settings"]').click()
   const dialog = page.getByRole('dialog', { name: 'Room settings' })
   await expect(dialog).toBeVisible()
+
+  // Profile block: room name, E2EE badge and the composite avatar.
+  await expect(dialog.locator('.room-settings__profile-name')).toHaveText('Privacy Room')
+  await expect(dialog.locator('.room-settings__profile-badge')).toHaveText('End-to-end encrypted')
+  const profileAvatar = dialog.locator('.room-settings__profile-avatar')
+  await expect(profileAvatar).toBeVisible()
+  await expect(profileAvatar).toHaveAttribute('src', /^data:image\/svg\+xml;base64,/)
 
   // Presentation (client spec §7.4.4): a right-anchored drawer on desktop,
   // a centered modal on tablet/mobile.

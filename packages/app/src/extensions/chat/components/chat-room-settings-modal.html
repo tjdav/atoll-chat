@@ -1,6 +1,13 @@
 <template id="chat-room-settings-modal">
   <ui-modal-body>
-    <p class="c-meta room-settings__id">{{ roomMetaText }}</p>
+    <div class="room-settings__profile">
+      <img class="room-settings__profile-avatar" ref="profileAvatar" alt="" hidden>
+      <div class="room-settings__profile-text">
+        <p class="room-settings__profile-name">{{ roomTitle }}</p>
+        <p class="c-meta room-settings__id">{{ roomMetaText }}</p>
+        <span class="c-badge room-settings__profile-badge">{{ e2eeBadge }}</span>
+      </div>
+    </div>
 
     <p class="c-meta room-settings__hint" hidden="{{ hidePermissionHint }}">{{ permissionHint }}</p>
 
@@ -140,6 +147,11 @@
 <style>
   :host { display: block; }
   .room-settings__id { font-family: var(--font-mono); }
+  .room-settings__profile { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
+  .room-settings__profile-avatar { width: 56px; height: 56px; border-radius: 50%; flex-shrink: 0; background: var(--color-surface-2); }
+  .room-settings__profile-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .room-settings__profile-name { margin: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .room-settings__profile-badge { align-self: flex-start; }
   .room-settings__hint { margin: 0 0 var(--space-2); }
   .room-settings__section { margin: var(--space-3) 0 var(--space-1); }
   .room-settings__danger { padding-top: var(--space-2); border-top: 1px solid var(--color-divider); }
@@ -163,6 +175,7 @@
   export function server() {
     return {
       roomMeta: '',
+      roomNameText: '',
       canManage: false,
       canTransfer: false,
       canChangeTimer: false,
@@ -184,6 +197,8 @@
 
   export const getters = {
     roomMetaText: ({ state }) => state.roomMeta,
+    roomTitle: ({ state }) => state.roomNameText,
+    e2eeBadge: ({ i18n }) => i18n.t('chat.endToEndEncrypted'),
     hideManage: ({ state }) => !state.canManage,
     hideTransfer: ({ state }) => !state.canTransfer,
     hideTimer: ({ state }) => !state.canChangeTimer,
@@ -251,7 +266,7 @@
     transferOwnership: ({ i18n }) => i18n.t('chatroomsettingsmodal.label.transferOwnership'),
 }
 
-  export async function client({ state, refs, router, chat, capabilities, preferences, i18n, signal }) {
+  export async function client({ state, refs, router, chat, capabilities, preferences, auth, i18n, signal }) {
     const roomId = router.getRoute().id || ''
     state.roomMeta = roomId ? `Room ID: ${roomId}` : 'Active room'
 
@@ -459,7 +474,10 @@
       else avatarPreview.removeAttribute('src')
     }
 
+    // The initial metadata read may resolve after a pick: never overwrite it.
+    let avatarDirty = false
     avatarInput.addEventListener('change', async () => {
+      avatarDirty = true
       const file = avatarInput.files?.[0]
       avatarInput.value = ''
       if (!file) return
@@ -504,8 +522,39 @@
 
     // Initial values last: the read awaits storage and must not gate input.
     const metadata = await chat.roomMetadata?.(roomId).catch?.(() => null)
+    state.roomNameText = metadata?.name || roomId || i18n.t('chatroomdeletemodal.text.thisRoom')
+    const showProfileAvatar = (src) => {
+      const img = refs('profileAvatar')
+      if (!src) return
+      img.src = src
+      img.alt = state.roomNameText
+      img.hidden = false
+    }
+    if (metadata?.avatar) {
+      showProfileAvatar(metadata.avatar)
+    } else if (roomId) {
+      // Default avatar (V2-47a): a local composite of member initials.
+      const { fetchRoomMembers, displayNameFor } = await import('../../../lib/chat/room-members.js')
+      const { compositeAvatarDataUrl } = await import('../../../lib/chat/room-avatar.js')
+      const [memberResult, nicknameRows, peerNames] = await Promise.all([
+        fetchRoomMembers(roomId, { token: auth?.getToken?.() }).catch(() => ({ members: [] })),
+        chat.listNicknames?.(roomId).catch?.(() => []) ?? [],
+        chat.listPeerNames?.().catch?.(() => ({})) ?? {}
+      ])
+      const aliases = new Map(nicknameRows.map((row) => [row.user_id, row.nickname]))
+      const selfId = auth?.session?.()?.user_id ?? null
+      const tiles = memberResult.members.map((member) => ({
+        id: member.userId ?? member.key,
+        name: displayNameFor(member, {
+          nickname: aliases.get(member.userId),
+          peerName: peerNames[member.userId],
+          selfId
+        })
+      }))
+      showProfileAvatar(compositeAvatarDataUrl(tiles))
+    }
     refs('renameInput').value = metadata?.name && metadata.name !== 'Untitled room' ? metadata.name : ''
-    showAvatar(metadata?.avatar ?? null)
+    if (!avatarDirty) showAvatar(metadata?.avatar ?? null)
 
     // Limits live on the server (not in the encrypted metadata); refresh them
     // once so the owner sees the current retention before editing.
