@@ -18,6 +18,7 @@
       </div>
 
       <button slot="footer" type="button" class="c-btn c-btn--secondary" ref="cancelBtn">{{ cancel }}</button>
+      <button slot="footer" type="button" class="c-btn c-btn--secondary" ref="inviteLinkBtn" data-action="create-with-invite">{{ inviteViaLink }}</button>
       <button slot="footer" type="submit" class="c-btn c-btn--primary" ref="createBtn">{{ createRoom }}</button>
     </ui-modal-body>
   </form>
@@ -55,6 +56,7 @@
     add: ({ i18n }) => i18n.t('chatroomcreate.text.add'),
     cancel: ({ i18n }) => i18n.t('chatroomcreate.text.cancel'),
     createRoom: ({ i18n }) => i18n.t('chatroomcreate.text.createRoom'),
+    inviteViaLink: ({ i18n }) => i18n.t('chatroomcreate.text.inviteViaLink'),
     username: ({ i18n }) => i18n.t('chatroommembersmodal.placeholder.username'),
     eGDesignTeam: ({ i18n }) => i18n.t('chatroomcreate.placeholder.eGDesignTeam')
   }
@@ -151,8 +153,7 @@
 
     cancelBtn.addEventListener('click', () => router.dismiss(), { signal })
 
-    formEl.addEventListener('submit', async (e) => {
-      e.preventDefault()
+    const createRoomFlow = async ({ openInvite = false } = {}) => {
       if (creating) return
       setError('')
 
@@ -192,12 +193,26 @@
           })
         }
 
-        router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: room.id, overlay: null })
+        router.navigate({
+          rail: 'core.chat',
+          list: 'chats',
+          detail: 'chat',
+          id: room.id,
+          overlay: openInvite ? 'room-invite' : null
+        })
         await extensions.emit('core.chat', 'chat:room-selected', { roomId: room.id })
       } catch (error) {
         setError(error?.message ?? i18n.t('chatroomcreate.text.createFailed'))
         creating = false
       }
+    }
+
+    formEl.addEventListener('submit', (e) => {
+      e.preventDefault()
+      void createRoomFlow()
     }, { signal })
+
+    // Shortcut: create the room and go straight to its invite link.
+    refs('inviteLinkBtn').addEventListener('click', () => { void createRoomFlow({ openInvite: true }) }, { signal })
   }
 </script>

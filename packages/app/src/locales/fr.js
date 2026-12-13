@@ -338,6 +338,7 @@ export default Object.freeze({
   "chatroomcreate.text.addMembers": "Membres",
   "chatroomcreate.text.membersHint": "Ajoutez des personnes par nom d’utilisateur. Le salon s’ouvre une fois créé.",
   "chatroomcreate.text.add": "Ajouter",
+  "chatroomcreate.text.inviteViaLink": "Inviter par lien",
   "chatroomcreate.text.removeMember": "Retirer {name}",
   "chatroomcreate.text.lookupFailed": "Échec de la recherche de l’utilisateur ({status}).",
   "chatroomcreate.text.notFound": "Utilisateur introuvable.",
