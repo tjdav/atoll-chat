@@ -112,6 +112,11 @@ test('room overlay modals have no axe violations', async ({ page }) => {
   await page.locator('[data-action="open-room-members"]').click()
   await expect(page.getByRole('dialog', { name: 'Room members' })).toBeVisible()
   await audit(page, 'room members')
+
+  await page.getByRole('dialog', { name: 'Room members' }).getByRole('button', { name: 'Back' }).click()
+  await page.locator('[data-action="open-room-invite"]').click()
+  await expect(page.getByRole('dialog', { name: 'Room invites' })).toBeVisible()
+  await audit(page, 'room invites')
 })
 
 test('settings overlay modals have no axe violations', async ({ page }) => {

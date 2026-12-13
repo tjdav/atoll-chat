@@ -3,10 +3,10 @@
     <p class="c-meta">{{ createAShareableInviteCodeOrDeepLinkForThisRoom }}</p>
 
     <div class="c-actions">
-      <button class="c-btn c-btn--primary" type="button" ref="createBtn">{{ createInviteLink }}</button>
+      <button class="c-btn c-btn--primary" type="button" ref="createBtn" data-action="create-invite">{{ createInviteLink }}</button>
     </div>
 
-    <p class="c-meta">{{ statusText }}</p>
+    <p class="c-meta" role="status">{{ statusText }}</p>
     <ul class="c-modal-list modal-list" ref="listEl"></ul>
 
     <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="backBtn">{{ back }}</button>
@@ -21,6 +21,8 @@
   .invite-row__meta { flex-basis: 100%; font-size: 11px; color: var(--color-text-muted); }
   .invite-row__qr { flex-basis: 100%; display: flex; justify-content: center; padding: var(--space-2); }
   .invite-row__qr img { width: 180px; height: 180px; border-radius: var(--radius-control); }
+  .invite-row__confirm { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2); border-radius: var(--radius-control); background: var(--color-surface-1); font-size: var(--font-size-sm); }
+  .invite-row__confirm span { flex: 1; min-width: 0; }
 </style>
 
 <script type="module">
@@ -36,14 +38,15 @@
     done: ({ i18n }) => i18n.t('chatroominvitemodal.text.done')
   }
 
-  export async function client({ state, refs, lists, router, auth, i18n, signal }) {
+  export async function client({ state, refs, router, auth, i18n, signal }) {
     const roomId = router.getRoute().id || ''
     const listEl = refs('listEl')
+    const token = auth.getToken?.()
+    const invitesLib = await import('../../../lib/chat/invites.js')
+    const linkFor = (code) => invitesLib.inviteLink(location.origin, code)
 
     refs('doneBtn').addEventListener('click', () => router.dismiss(), { signal })
     refs('backBtn').addEventListener('click', () => router.present({ route: 'room-settings', id: roomId }), { signal })
-
-    const linkFor = (code) => `${location.origin}/app/?rail=core.join&detail=join&id=${encodeURIComponent(code)}`
 
     const metaText = (item) => {
       const parts = []
@@ -54,23 +57,52 @@
       return parts.join(' • ')
     }
 
-    const rowFor = (item) => li => {
+    const rowFor = (li, item) => {
       const codeSpan = li.querySelector('.modal-list__code')
-      const copyBtn = li.querySelector('[data-copy-code]')
-      const shareBtn = li.querySelector('[data-share-code]')
-      const qrBtn = li.querySelector('[data-qr-code]')
+      const copyBtn = li.querySelector('[data-button="copy"]')
+      const shareBtn = li.querySelector('[data-button="share"]')
+      const qrBtn = li.querySelector('[data-button="qr"]')
+      const regenerateBtn = li.querySelector('[data-button="regenerate"]')
+      const revokeBtn = li.querySelector('[data-button="revoke"]')
       const meta = li.querySelector('.invite-row__meta')
       const qr = li.querySelector('.invite-row__qr')
-      codeSpan.textContent = item.code
-      copyBtn.dataset.copyCode = item.code
-      copyBtn.textContent = item.copied ? i18n.t('chatroominvitemodal.text.copied') : i18n.t('chatroominvitemodal.text.copyLink')
-      shareBtn.dataset.shareCode = item.code
-      shareBtn.textContent = i18n.t('chatroominvitemodal.text.share')
-      qrBtn.dataset.qrCode = item.code
-      qrBtn.textContent = item.qrOpen ? i18n.t('chatroominvitemodal.text.hideQr') : i18n.t('chatroominvitemodal.text.showQr')
+      const confirm = li.querySelector('.invite-row__confirm')
+
+      // The code is only known when this session created the invite.
+      codeSpan.textContent = item.code ?? i18n.t('chatroominvitemodal.text.codeHidden')
+      const hasCode = Boolean(item.code)
+      copyBtn.hidden = !hasCode
+      shareBtn.hidden = !hasCode
+      qrBtn.hidden = !hasCode
+      if (hasCode) {
+        copyBtn.dataset.copyCode = item.code
+        copyBtn.textContent = item.copied ? i18n.t('chatroominvitemodal.text.copied') : i18n.t('chatroominvitemodal.text.copyLink')
+        shareBtn.dataset.shareCode = item.code
+        shareBtn.textContent = i18n.t('chatroominvitemodal.text.share')
+        qrBtn.dataset.qrCode = item.code
+        qrBtn.textContent = item.qrOpen ? i18n.t('chatroominvitemodal.text.hideQr') : i18n.t('chatroominvitemodal.text.showQr')
+      }
+      regenerateBtn.dataset.regenerateCode = item.id
+      revokeBtn.dataset.revokeCode = item.id
       meta.textContent = metaText(item)
-      qr.hidden = !item.qrOpen
-      if (!item.qrOpen) qr.replaceChildren()
+      qr.hidden = !item.qrOpen || !hasCode
+      if (qr.hidden) qr.replaceChildren()
+
+      const pendingMode = item.pendingAction ?? null
+      confirm.hidden = !pendingMode
+      if (pendingMode) {
+        confirm.querySelector('span').textContent = pendingMode === 'revoke'
+          ? i18n.t('chatroominvitemodal.text.confirmRevoke')
+          : i18n.t('chatroominvitemodal.text.confirmRegenerate')
+        const cancel = confirm.querySelector('[data-confirm-cancel]')
+        const ok = confirm.querySelector('[data-confirm-ok]')
+        cancel.dataset.cancelId = item.id
+        ok.dataset.confirmId = item.id
+        ok.dataset.confirmAction = pendingMode
+        ok.textContent = pendingMode === 'revoke'
+          ? i18n.t('chatroominvitemodal.text.revoke')
+          : i18n.t('chatroominvitemodal.text.regenerate')
+      }
     }
 
     const createRow = (item) => {
@@ -78,50 +110,110 @@
       li.className = 'c-modal-list__row'
       const wrap = document.createElement('div')
       wrap.className = 'invite-row'
+      wrap.dataset.inviteId = item.id
       const codeSpan = document.createElement('span')
       codeSpan.className = 'modal-list__code'
       const meta = document.createElement('span')
       meta.className = 'invite-row__meta'
-      const copyBtn = document.createElement('button')
-      copyBtn.type = 'button'
-      copyBtn.className = 'c-btn c-btn--secondary c-btn--sm'
-      const shareBtn = document.createElement('button')
-      shareBtn.type = 'button'
-      shareBtn.className = 'c-btn c-btn--secondary c-btn--sm'
-      const qrBtn = document.createElement('button')
-      qrBtn.type = 'button'
-      qrBtn.className = 'c-btn c-btn--secondary c-btn--sm'
+      const makeButton = (kind) => {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'c-btn c-btn--secondary c-btn--sm'
+        // Stable hook: the update path queries by it before values exist.
+        button.dataset.button = kind
+        return button
+      }
+      const copyBtn = makeButton('copy')
+      const shareBtn = makeButton('share')
+      const qrBtn = makeButton('qr')
+      const regenerateBtn = makeButton('regenerate')
+      const revokeBtn = makeButton('revoke')
       const qr = document.createElement('div')
       qr.className = 'invite-row__qr'
       qr.hidden = true
-      copyBtn.dataset.copyCode = item.code
-      shareBtn.dataset.shareCode = item.code
-      qrBtn.dataset.qrCode = item.code
-      wrap.append(codeSpan, meta, copyBtn, shareBtn, qrBtn, qr)
+
+      const confirm = document.createElement('div')
+      confirm.className = 'invite-row__confirm'
+      confirm.setAttribute('role', 'alertdialog')
+      confirm.hidden = true
+      const question = document.createElement('span')
+      const cancel = document.createElement('button')
+      cancel.type = 'button'
+      cancel.className = 'c-btn c-btn--secondary c-btn--sm'
+      cancel.dataset.confirmCancel = ''
+      cancel.textContent = i18n.t('chatroominvitemodal.text.cancel')
+      const ok = document.createElement('button')
+      ok.type = 'button'
+      ok.className = 'c-btn c-btn--danger c-btn--sm'
+      ok.dataset.confirmOk = ''
+      confirm.append(question, cancel, ok)
+
+      wrap.append(codeSpan, meta, copyBtn, shareBtn, qrBtn, regenerateBtn, revokeBtn, qr, confirm)
       li.appendChild(wrap)
-      rowFor(item)(li)
+      rowFor(li, item)
       return li
     }
 
-    const store = lists.createStore({ key: 'code' })
-    lists.bind({ container: listEl, store, create: createRow, update: rowFor, signal })
-
     let invites = []
+    // The invite list is small and every change rebuilds it: plain rendering
+    // avoids the store-update path and keeps row state in one place.
     const syncList = () => {
-      state.statusMsg = invites.length > 0 ? `${invites.length} active invite(s)` : i18n.t('chatroominvitemodal.text.noInvites')
-      store.set(invites)
+      state.statusMsg = invites.length > 0
+        ? i18n.t('chatroominvitemodal.text.activeInvites', { count: invites.length })
+        : i18n.t('chatroominvitemodal.text.noInvites')
+      const rows = invites.map((invite) => createRow(invite))
+      listEl.replaceChildren(...rows)
     }
 
-    const patchInvite = (code, patch) => {
-      invites = invites.map((invite) => (invite.code === code ? { ...invite, ...patch } : invite))
+    const patchInvite = (id, patch) => {
+      invites = invites.map((invite) => (invite.id === id ? { ...invite, ...patch } : invite))
       syncList()
+    }
+
+    const errorMessage = (error) => {
+      if (error?.code === 'forbidden' || error?.status === 403) return i18n.t('chatroominvitemodal.text.forbidden')
+      if (error?.status === 404) return i18n.t('chatroominvitemodal.text.roomNotFound')
+      return i18n.t('chatroominvitemodal.text.requestFailed')
+    }
+
+    const runConfirmed = async (id, action) => {
+      const invite = invites.find((item) => item.id === id)
+      if (!invite) return
+      patchInvite(id, { pendingAction: null })
+      const options = { token }
+      try {
+        if (action === 'revoke') {
+          const result = await invitesLib.revokeRoomInvite(roomId, id, options)
+          if (!result.ok) {
+            state.statusMsg = i18n.t(result.status === 403
+              ? 'chatroominvitemodal.text.forbidden'
+              : 'chatroominvitemodal.text.requestFailed')
+            return
+          }
+          invites = invites.filter((item) => item.id !== id)
+          syncList()
+          state.statusMsg = i18n.t('chatroominvitemodal.text.revoked')
+          return
+        }
+        const result = await invitesLib.regenerateRoomInvite(roomId, id, options)
+        invites = [
+          { ...result.created, copied: false, qrOpen: false },
+          ...invites.filter((item) => item.id !== id)
+        ]
+        syncList()
+        state.statusMsg = result.revoked
+          ? i18n.t('chatroominvitemodal.text.regenerated')
+          : i18n.t('chatroominvitemodal.text.regeneratedOldKept')
+      } catch (error) {
+        state.statusMsg = errorMessage(error)
+      }
     }
 
     listEl.addEventListener('click', async (event) => {
       const copyBtn = event.target.closest('[data-copy-code]')
       if (copyBtn) {
         try { await navigator.clipboard?.writeText?.(linkFor(copyBtn.dataset.copyCode)) } catch {}
-        patchInvite(copyBtn.dataset.copyCode, { copied: true })
+        patchInvite(invites.find((item) => item.code === copyBtn.dataset.copyCode)?.id, { copied: true })
         return
       }
 
@@ -132,7 +224,7 @@
           await navigator.share({ url }).catch(() => {})
         } else {
           try { await navigator.clipboard?.writeText?.(url) } catch {}
-          patchInvite(shareBtn.dataset.shareCode, { copied: true })
+          patchInvite(invites.find((item) => item.code === shareBtn.dataset.shareCode)?.id, { copied: true })
         }
         return
       }
@@ -143,10 +235,10 @@
         const invite = invites.find((item) => item.code === code)
         if (!invite) return
         if (invite.qrOpen) {
-          patchInvite(code, { qrOpen: false })
+          patchInvite(invite.id, { qrOpen: false })
           return
         }
-        patchInvite(code, { qrOpen: true })
+        patchInvite(invite.id, { qrOpen: true })
         try {
           const { toQrDataUrl } = await import('../../../lib/qr.js')
           const dataUrl = await toQrDataUrl(linkFor(code))
@@ -160,53 +252,44 @@
           img.alt = i18n.t('chatroominvitemodal.text.qrAlt', { code })
           container.replaceChildren(img)
         } catch {}
+        return
+      }
+
+      const regenerateBtn = event.target.closest('[data-regenerate-code]')
+      if (regenerateBtn) {
+        patchInvite(regenerateBtn.dataset.regenerateCode, { pendingAction: 'regenerate' })
+        return
+      }
+      const revokeBtn = event.target.closest('[data-revoke-code]')
+      if (revokeBtn) {
+        patchInvite(revokeBtn.dataset.revokeCode, { pendingAction: 'revoke' })
+        return
+      }
+      const cancelBtn = event.target.closest('[data-cancel-id]')
+      if (cancelBtn) {
+        patchInvite(cancelBtn.dataset.cancelId, { pendingAction: null })
+        return
+      }
+      const confirmBtn = event.target.closest('[data-confirm-id]')
+      if (confirmBtn) {
+        await runConfirmed(confirmBtn.dataset.confirmId, confirmBtn.dataset.confirmAction)
       }
     }, { signal })
 
-    const token = auth.getToken?.()
-    if (token && roomId) {
-      try {
-        const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/invites`, {
-          headers: { authorization: `Bearer ${token}` }
-        })
-        if (res.ok) {
-          const body = await res.json().catch(() => ({}))
-          const list = Array.isArray(body) ? body : (body.invites ?? [])
-          invites = list.filter((item) => item?.code).map((item) => ({
-            code: item.code,
-            maxUses: item.max_uses,
-            currentUses: item.current_uses,
-            expiresAt: item.expires_at ?? null,
-            copied: false,
-            qrOpen: false
-          }))
-        }
-      } catch {}
-    }
+    try {
+      invites = (await invitesLib.listRoomInvites(roomId, { token }))
+        .map((invite) => ({ ...invite, copied: false, qrOpen: false }))
+    } catch {}
     syncList()
 
     refs('createBtn').addEventListener('click', async () => {
-      let created = null
-      if (token && roomId) {
-        try {
-          const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/invites`, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-            body: JSON.stringify({ max_uses: 10 })
-          })
-          if (res.ok) created = await res.json().catch(() => null)
-        } catch {}
+      try {
+        const created = await invitesLib.createRoomInvite(roomId, { token })
+        invites = [{ ...created, copied: false, qrOpen: false }, ...invites]
+        syncList()
+      } catch (error) {
+        state.statusMsg = errorMessage(error)
       }
-      const code = created?.code ?? `ROOM-${crypto.randomUUID().slice(0, 8).toUpperCase()}`
-      invites = [{
-        code,
-        maxUses: created?.max_uses,
-        currentUses: created?.current_uses ?? 0,
-        expiresAt: created?.expires_at ?? null,
-        copied: false,
-        qrOpen: false
-      }, ...invites]
-      syncList()
     }, { signal })
   }
 </script>

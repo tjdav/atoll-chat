@@ -51,6 +51,7 @@ export const TEST_BATCHES = Object.freeze({
     'tests/permissions.test.js',
     'tests/room-members.test.js',
     'tests/room-create.test.js',
+    'tests/invites.test.js',
     'tests/thread-groups.test.js',
     'tests/slash-palette.test.js'
   ]),
