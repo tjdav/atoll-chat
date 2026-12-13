@@ -505,6 +505,74 @@ test('room creation adds members, derives the default name and nudges big groups
   await dialog.locator('button[type="button"]', { hasText: 'Cancel' }).click()
 })
 
+test('leaving and deleting a room require confirmation', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('atoll_session_token', 'test-session-token')
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+  })
+  await page.goto('/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Confirmation Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+
+  let leaveCalls = 0
+  let deleteCalls = 0
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/leave$/, (route) => {
+    leaveCalls += 1
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ outcome: 'left' })
+    })
+  })
+  await page.route(/\/api\/v1\/rooms\/[^/]+$/, (route) => {
+    if (route.request().method() !== 'DELETE') return route.continue()
+    deleteCalls += 1
+    return route.fulfill({ status: 204, body: '' })
+  })
+
+  // Leave: the first click only asks, cancel keeps the room.
+  await page.locator('[data-action="room-settings"]').click()
+  await page.locator('[data-action="open-room-delete"]').click()
+  const dialog = page.getByRole('dialog', { name: 'Leave or delete room' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toContainText('Confirmation Room')
+  await dialog.locator('[data-action="leave"]').click()
+  await expect(dialog.locator('[data-action="confirm-leave"]')).toBeVisible()
+  await dialog.locator('[data-action="cancel-leave"]').click()
+  await expect(dialog.locator('[data-action="confirm-leave"]')).toBeHidden()
+  expect(leaveCalls).toBe(0)
+
+  await dialog.locator('[data-action="leave"]').click()
+  await dialog.locator('[data-action="confirm-leave"]').click()
+  await expect(dialog).toHaveCount(0)
+  expect(leaveCalls).toBe(1)
+  // The room is hidden but its local history is kept.
+  await expect(page.locator('chat-room-list button', { hasText: 'Confirmation Room' })).toHaveCount(0)
+
+  // Delete (owner): type-to-confirm.
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Delete Me Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+
+  await page.locator('[data-action="room-settings"]').click()
+  await page.locator('[data-action="open-room-delete"]').click()
+  const deleteDialog = page.getByRole('dialog', { name: 'Leave or delete room' })
+  await deleteDialog.locator('[data-action="delete"]').click()
+  const confirmBtn = deleteDialog.locator('[data-action="confirm-delete"]')
+  await expect(confirmBtn).toBeDisabled()
+  await deleteDialog.locator('input[aria-label="This deletes the room for everyone. Type the room name to confirm."]').fill('Delete Me Roo')
+  await expect(confirmBtn).toBeDisabled()
+  await deleteDialog.locator('input[aria-label="This deletes the room for everyone. Type the room name to confirm."]').fill('Delete Me Room')
+  await expect(confirmBtn).toBeEnabled()
+  await confirmBtn.click()
+  await expect(deleteDialog).toHaveCount(0)
+  expect(deleteCalls).toBe(1)
+  await expect(page.locator('chat-room-list button', { hasText: 'Delete Me Room' })).toHaveCount(0)
+})
+
 test('the emoji picker inserts into the composer and reacts to a message', async ({ page }) => {
   await page.goto('/app/')
   await page.locator('[data-action="create-room"]').click()
