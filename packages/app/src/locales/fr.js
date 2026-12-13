@@ -178,6 +178,8 @@ export default Object.freeze({
   'sendState.discard': 'Supprimer',
   'chatroomsettingsmodal.text.roomName': 'Nom du salon',
   'chatroomsettingsmodal.text.saveName': 'Enregistrer',
+  'chatroomsettingsmodal.text.roomAvatar': 'Avatar du salon',
+  'chatroomsettingsmodal.text.removeAvatar': 'Retirer l’avatar',
   'chatMenu.label': 'Actions du message',
   'chatMenu.copy': 'Copier',
   'chatMenu.react': 'Réagir',

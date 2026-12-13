@@ -355,6 +355,16 @@ test('a sent URL gets a link preview card from the proxy', async ({ page }) => {
     body: JSON.stringify({ version: '3.0.6', extension_proxy_key: toBase64(serverPublic) })
   }))
 
+  // A real 1x1 PNG so the preview image stays mounted (a failed load removes it).
+  await page.route('https://example.com/og.png', (route) => route.fulfill({
+    status: 200,
+    contentType: 'image/png',
+    body: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+      'base64'
+    )
+  }))
+
   let proxyRequests = 0
   await page.route('**/api/v1/link-preview/proxy', async (route) => {
     proxyRequests += 1
@@ -389,16 +399,9 @@ test('a sent URL gets a link preview card from the proxy', async ({ page }) => {
     })
   })
 
-  await page.goto('/app/')
-  await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input').fill('Preview Room')
-  await page.locator('chat-room-create button[type="submit"]').click()
-  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
-  // Open the room explicitly when the list is visible (desktop): auto-navigation
-  // after creation can lag under load. On mobile creation drills into the thread.
-  const roomRow = page.locator('chat-room-list button', { hasText: 'Preview Room' })
-  if (await roomRow.isVisible()) await roomRow.click()
-  await expect(page.locator('chat-thread-view h2')).toHaveText('Preview Room', { timeout: 15_000 })
+  // The default room is enough and avoids the room-creation race.
+  await page.goto('/app/?rail=core.chat&list=chats&detail=chat&id=default')
+  await expect(page.locator('chat-thread-view h2')).toHaveText('General')
 
   const composer = page.locator('chat-composer-bar input[type="text"]')
   await composer.fill('Check this out https://example.com/article')
@@ -559,6 +562,49 @@ test('renaming a room in settings updates the encrypted metadata and the thread 
   if (!isMobile) {
     await expect(page.locator('chat-room-list button', { hasText: 'Ops Renamed' })).toBeVisible()
   }
+})
+
+test('a room avatar is stored in the encrypted metadata and shown in the list', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile'
+  await page.addInitScript(() => {
+    localStorage.setItem('atoll_session_token', 'test-session-token')
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+  })
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
+
+  await page.goto('/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input').fill('Avatar Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0)
+
+  await page.locator('[data-action="room-settings"]').click()
+  await expect(page.getByRole('dialog', { name: 'Room settings' })).toBeVisible()
+  await page.locator('chat-room-settings-modal input[type="file"]').setInputFiles({
+    name: 'avatar.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+      'base64'
+    )
+  })
+  const preview = page.locator('chat-room-settings-modal .room-settings__avatar-img')
+  await expect(preview).toBeVisible({ timeout: 15_000 })
+  await expect(preview).toHaveAttribute('src', /^data:image\//)
+  await page.getByRole('button', { name: 'Done' }).click()
+
+  if (!isMobile) {
+    await expect(page.locator('chat-room-list ui-list-item img')).toHaveAttribute('src', /^data:image\//)
+  }
+
+  // The avatar survives a reload because it lives in the encrypted metadata.
+  await page.reload()
+  await page.locator('[data-action="room-settings"]').click()
+  await expect(page.locator('chat-room-settings-modal .room-settings__avatar-img')).toHaveAttribute('src', /^data:image\//)
 })
 
 test('a failed send shows retry and discard actions', async ({ page }) => {

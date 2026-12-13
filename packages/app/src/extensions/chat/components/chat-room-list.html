@@ -48,6 +48,7 @@
       const row = btn.firstElementChild
       btn.dataset.roomId = item.id
       row.setAttribute('avatar', item.avatar)
+      row.setAttribute('avatar-src', item.avatarSrc ?? '')
       row.setAttribute('label', item.label)
       row.setAttribute('subtitle', item.subtitle)
       row.setAttribute('active', String(item.isActive))
@@ -119,9 +120,11 @@
       for (const room of filtered) {
         const typing = chat.typingUsers?.(room.id) ?? []
         const summary = (await chat.roomSummary?.(room.id)) ?? { unread: 0, mention: false, preview: '' }
+        const metadata = await chat.roomMetadata?.(room.id).catch?.(() => null)
         nextItems.push({
           id: room.id,
           avatar: (room.name || room.id).slice(0, 2).toUpperCase(),
+          avatarSrc: metadata?.avatar ?? '',
           label: room.name || room.id,
           subtitle: summary.mention
             ? i18n.t('chat.mentionedYou')
@@ -155,6 +158,7 @@
           } else if (
             prev.avatar !== item.avatar ||
             prev.label !== item.label ||
+            prev.avatarSrc !== item.avatarSrc ||
             prev.subtitle !== item.subtitle ||
             prev.isActive !== item.isActive ||
             prev.badgeText !== item.badgeText ||

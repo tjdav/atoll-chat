@@ -25,6 +25,15 @@
       </div>
     </div>
 
+    <div class="c-field">
+      <span class="c-field__label">{{ roomAvatarLabel }}</span>
+      <div class="room-settings__avatar">
+        <img class="room-settings__avatar-img" ref="avatarPreview" alt="" hidden>
+        <input class="c-input" ref="avatarInput" type="file" accept="image/*" aria-label="{{ roomAvatarLabel }}">
+        <button class="c-btn c-btn--secondary c-btn--sm" type="button" ref="avatarRemove" data-action="remove-avatar" hidden>{{ removeAvatar }}</button>
+      </div>
+    </div>
+
     <label class="c-field">
       <span class="c-field__label">{{ disappearingMessages }}</span>
       <select class="c-input" ref="timerSelect" name="disappearingTimer">
@@ -52,6 +61,8 @@
   .room-settings__danger-btn { color: var(--color-danger); width: 100%; }
   .room-settings__rename { display: flex; gap: var(--space-2); align-items: center; }
   .room-settings__rename input { flex: 1; min-width: 0; }
+  .room-settings__avatar { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
+  .room-settings__avatar-img { width: 48px; height: 48px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
 </style>
 
 <script type="module">
@@ -64,6 +75,8 @@
       disappearingMessages: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.disappearingMessages'),
     roomNameLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.roomName'),
     saveName: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.saveName'),
+    roomAvatarLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.roomAvatar'),
+    removeAvatar: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.removeAvatar'),
     off: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.off'),
     minutes5: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.5Minutes'),
     hour1: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.1Hour'),
@@ -97,15 +110,55 @@
       await chat.setDisappearingTimer(roomId, seconds).catch(() => {})
     }, { signal })
 
-    // The listener attaches before the metadata read so a fast user cannot
-    // click an inert button; the input is only pre-filled once the read lands.
+    // Every listener attaches before any storage read: a fast user (or test)
+    // must never interact with an inert control while metadata loads.
     refs('renameBtn').addEventListener('click', async () => {
       const name = refs('renameInput').value.trim()
       if (!roomId || !name) return
       await chat.updateRoomMetadata?.(roomId, { name }).catch?.(() => null)
       router.dismiss()
     }, { signal })
+
+    // Avatar: a small square data URL stored inside the encrypted metadata,
+    // so every member gets it with the metadata and nothing extra is fetched.
+    const avatarInput = refs('avatarInput')
+    const avatarPreview = refs('avatarPreview')
+    const avatarRemove = refs('avatarRemove')
+
+    const showAvatar = (value) => {
+      avatarPreview.hidden = !value
+      avatarRemove.hidden = !value
+      if (value) avatarPreview.src = value
+      else avatarPreview.removeAttribute('src')
+    }
+
+    avatarInput.addEventListener('change', async () => {
+      const file = avatarInput.files?.[0]
+      avatarInput.value = ''
+      if (!file) return
+      try {
+        const { generateThumbnail } = await import('../../../lib/media/thumbnail.js')
+        const thumb = await generateThumbnail(file, { size: 96, quality: 0.65 })
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve(String(reader.result ?? ''))
+          reader.onerror = () => reject(reader.error)
+          reader.readAsDataURL(thumb)
+        })
+        if (dataUrl.length > 16_000) return
+        showAvatar(dataUrl)
+        await chat.updateRoomMetadata?.(roomId, { avatar: dataUrl }).catch?.(() => null)
+      } catch {}
+    }, { signal })
+
+    avatarRemove.addEventListener('click', async () => {
+      showAvatar(null)
+      await chat.updateRoomMetadata?.(roomId, { avatar: null }).catch?.(() => null)
+    }, { signal })
+
+    // Initial values last: the read awaits storage and must not gate input.
     const metadata = await chat.roomMetadata?.(roomId).catch?.(() => null)
     refs('renameInput').value = metadata?.name && metadata.name !== 'Untitled room' ? metadata.name : ''
+    showAvatar(metadata?.avatar ?? null)
   }
 </script>
