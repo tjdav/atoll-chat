@@ -28,7 +28,7 @@ export const toAttachmentMeta = (row) => ({
 
 export const toAttachmentRow = (meta) => ({
   attachment_id: meta.id,
-  message_id: meta.messageId ?? '',
+  message_id: meta.messageId ?? null,
   room_id: meta.roomId ?? '',
   file_id: meta.serverAttachmentId ?? meta.id,
   thumbnail_file_id: meta.thumbnailFileId ?? null,

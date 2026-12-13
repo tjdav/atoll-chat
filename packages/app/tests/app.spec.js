@@ -1193,6 +1193,18 @@ test('rail navigation switches curation extensions (core.media, core.documents, 
   if (!isMobile) await expect(page.locator('document-detail-view')).toBeVisible()
   expect(page.url()).toContain('rail=core.documents')
 
+  // Locally added documents have no owning message and are grouped by day.
+  // Desktop keeps the list mounted while the detail opens; mobile replaces it.
+  if (!isMobile) {
+    await page.locator('documents-list-view input[type="file"]').setInputFiles({
+      name: 'notes.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('hello curator')
+    })
+    await expect(page.locator('documents-list-view .docs-list-view__group')).toHaveText('Today')
+    await expect(page.locator('documents-list-view')).toContainText('notes.txt')
+  }
+
   await clickRail(page, 'core.links', isMobile)
   await expect(page.locator('surface-host .surface-host')).toHaveAttribute('data-extension-id', 'core.links')
   await expect(page.locator('links-list-view')).toBeVisible()

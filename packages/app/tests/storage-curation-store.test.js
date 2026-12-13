@@ -56,7 +56,8 @@ test('attachment metadata round-trips through the row mapping', () => {
   assert.equal(row.padded_size, 65536)
   assert.equal(row.content_type, 'image/png')
   assert.equal(row.file_name, 'photo.png')
-  assert.equal(row.message_id, '')
+  // Local-only attachments (no owning message) are stored as NULL.
+  assert.equal(row.message_id, null)
 
   const restored = toAttachmentMeta(row)
   assert.equal(restored.id, 'a1')
