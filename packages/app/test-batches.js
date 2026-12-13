@@ -18,6 +18,7 @@ export const TEST_BATCHES = Object.freeze({
     'tests/level2-plugins.test.js',
     'tests/plugin-order.test.js',
     'tests/preferences-persistence.test.js',
+    'tests/qr.test.js',
     'tests/storage-curation-store.test.js',
     'tests/storage-migrations.test.js',
     'tests/storage-repos.test.js',

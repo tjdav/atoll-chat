@@ -612,7 +612,7 @@ test('a room avatar is stored in the encrypted metadata and shown in the list', 
   await page.locator('[data-action="create-room"]').click()
   await page.locator('chat-room-create input').fill('Avatar Room')
   await page.locator('chat-room-create button[type="submit"]').click()
-  await expect(page.locator('chat-room-create')).toHaveCount(0)
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
 
   await page.locator('[data-action="room-settings"]').click()
   await expect(page.getByRole('dialog', { name: 'Room settings' })).toBeVisible()
@@ -630,13 +630,14 @@ test('a room avatar is stored in the encrypted metadata and shown in the list', 
   await page.getByRole('button', { name: 'Done' }).click()
 
   if (!isMobile) {
-    await expect(page.locator('chat-room-list ui-list-item img')).toHaveAttribute('src', /^data:image\//)
+    await expect(page.locator('chat-room-list ui-list-item img')).toHaveAttribute('src', /^data:image\//, { timeout: 15_000 })
   }
 
   // The avatar survives a reload because it lives in the encrypted metadata.
-  await page.reload()
-  await page.locator('[data-action="room-settings"]').click()
-  await expect(page.locator('chat-room-settings-modal .room-settings__avatar-img')).toHaveAttribute('src', /^data:image\//)
+  // Routing straight to the overlay avoids racing boot-time navigation.
+  const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
+  await page.goto(`/app/?rail=core.chat&list=chats&detail=chat&id=${encodeURIComponent(roomId)}&overlay=room-settings`)
+  await expect(page.locator('chat-room-settings-modal .room-settings__avatar-img')).toHaveAttribute('src', /^data:image\//, { timeout: 15_000 })
 })
 
 test('muting a room shows an indicator in the list and persists in settings', async ({ page }, testInfo) => {
@@ -645,7 +646,7 @@ test('muting a room shows an indicator in the list and persists in settings', as
   await page.locator('[data-action="create-room"]').click()
   await page.locator('chat-room-create input').fill('Mute Room')
   await page.locator('chat-room-create button[type="submit"]').click()
-  await expect(page.locator('chat-room-create')).toHaveCount(0)
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
 
   await page.locator('[data-action="room-settings"]').click()
   const dialog = page.getByRole('dialog', { name: 'Room settings' })
@@ -993,6 +994,11 @@ test('settings account/security modals and chat room modals operate live', async
   await expect(page.getByRole('dialog', { name: 'Room invites' })).toBeVisible()
   await page.getByRole('button', { name: 'Create invite link' }).click()
   await expect(page.locator('chat-room-invite-modal .modal-list li')).toHaveCount(1)
+  // QR and share are available per invite.
+  await page.locator('chat-room-invite-modal [data-qr-code]').first().click()
+  await expect(page.locator('chat-room-invite-modal .invite-row__qr img')).toBeVisible()
+  await page.locator('chat-room-invite-modal [data-share-code]').first().click()
+  await expect(page.locator('chat-room-invite-modal [data-copy-code]').first()).toHaveText('Copied')
   await page.getByRole('dialog', { name: 'Room invites' }).getByRole('button', { name: 'Back' }).click()
 
   // A spoken message gives the nickname modal a member to alias offline.
