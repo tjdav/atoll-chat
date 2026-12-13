@@ -179,6 +179,8 @@ export default Object.freeze({
   'sendState.discard': 'Discard',
   'chatroomsettingsmodal.text.roomName': 'Room name',
   'chatroomsettingsmodal.text.saveName': 'Save',
+  'chatroomsettingsmodal.text.roomAvatar': 'Room avatar',
+  'chatroomsettingsmodal.text.removeAvatar': 'Remove avatar',
   'chatMenu.label': 'Message actions',
   'chatMenu.copy': 'Copy',
   'chatMenu.react': 'React',

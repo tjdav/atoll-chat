@@ -3,6 +3,7 @@
     <span class="c-avatar c-avatar--md ui-list-item__avatar" hidden="{{ hideAvatar }}" aria-hidden="true">
       <span hidden="{{ hideAvatarText }}">{{ avatar }}</span>
       <ui-icon name="{{ icon }}" size="sm" hidden="{{ hideAvatarIcon }}"></ui-icon>
+      <img class="ui-list-item__avatar-img" ref="avatarImg" alt="" hidden="{{ hideAvatarImage }}">
     </span>
     <span class="ui-list-item__body">
       <span class="ui-list-item__label">{{ label }}</span>
@@ -40,7 +41,8 @@
     color: var(--color-accent-700);
     font-weight: 600;
   }
-  .ui-list-item__avatar { flex-shrink: 0; }
+  .ui-list-item__avatar { flex-shrink: 0; overflow: hidden; }
+  .ui-list-item__avatar-img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .ui-list-item__body {
     flex: 1;
     min-width: 0;
@@ -71,6 +73,7 @@
 <script type="module">
   export const attributes = {
     avatar: { type: String, default: '' },
+    avatarSrc: { type: String, default: '' },
     icon: { type: String, default: '' },
     label: { type: String, default: '' },
     subtitle: { type: String, default: '' },
@@ -85,9 +88,26 @@
   }
 
   export const getters = {
-    hideAvatar: ({ state }) => !state.avatar && !state.icon,
-    hideAvatarText: ({ state }) => !state.avatar || Boolean(state.icon),
+    hideAvatar: ({ state }) => !state.avatar && !state.icon && !state.avatarSrc,
+    hideAvatarText: ({ state }) => !state.avatar || Boolean(state.icon) || Boolean(state.avatarSrc),
     hideAvatarIcon: ({ state }) => !state.icon,
+    hideAvatarImage: ({ state }) => !state.avatarSrc,
     hideSubtitle: ({ state }) => !state.subtitle
+  }
+
+  export function client({ refs, root, signal }) {
+    const img = refs('avatarImg')
+    const host = root?.host ?? root
+    if (!host) return
+    const apply = () => {
+      const src = host.getAttribute('avatar-src') ?? ''
+      if (src) img.src = src
+      else img.removeAttribute('src')
+    }
+    // The parent may set attributes after this element initializes.
+    const observer = new MutationObserver(apply)
+    observer.observe(host, { attributes: true, attributeFilter: ['avatar-src'] })
+    signal.addEventListener('abort', () => observer.disconnect(), { once: true })
+    apply()
   }
 </script>
