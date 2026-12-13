@@ -401,6 +401,14 @@ test('room privacy toggles persist and owner retention changes PATCH the room', 
   await expect(typingToggle).not.toBeChecked()
 
   // Media & storage is per-user: auto-download toggles and the usage summary.
+  const openSection = async (section) => {
+    const toggle = dialog.locator(`[data-action="toggle-section"][data-section="${section}"]`)
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  }
+  // Collapsed by default, and the choice persists per room.
+  await expect(dialog.locator('[data-action="toggle-section"][data-section="media"]')).toHaveAttribute('aria-expanded', 'false')
+  await openSection('media')
   const autoPhotos = dialog.locator('[data-action="auto-download"][data-kind="photos"]')
   await expect(autoPhotos).not.toBeChecked()
   await autoPhotos.click()
@@ -415,6 +423,7 @@ test('room privacy toggles persist and owner retention changes PATCH the room', 
   await page.locator('[data-action="room-settings"]').click()
   await expect(dialog.locator('[data-action="room-read-receipts"]')).not.toBeChecked()
   await expect(dialog.locator('[data-action="room-typing-indicators"]')).not.toBeChecked()
+  await expect(dialog.locator('[data-action="toggle-section"][data-section="media"]')).toHaveAttribute('aria-expanded', 'true')
   await expect(dialog.locator('[data-action="auto-download"][data-kind="photos"]')).toBeChecked()
 
   // Owner retention: preview and apply go through the documented endpoints.
@@ -423,6 +432,7 @@ test('room privacy toggles persist and owner retention changes PATCH the room', 
     contentType: 'application/json',
     body: JSON.stringify({ messages_affected: 3, attachments_affected: 1 })
   }))
+  await openSection('retention')
   let patchBody = null
   await page.route(/\/api\/v1\/rooms\/[^/]+$/, (route) => {
     if (route.request().method() !== 'PATCH') return route.continue()

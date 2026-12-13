@@ -51,7 +51,8 @@
       <input type="checkbox" ref="typingIndicatorsToggle" data-action="room-typing-indicators">
     </label>
 
-    <p class="c-field__label room-settings__section">{{ mediaStorage }}</p>
+    <button type="button" class="room-settings__disclosure" data-action="toggle-section" data-section="media" aria-expanded="{{ mediaExpanded }}">{{ mediaStorage }}</button>
+    <div class="room-settings__section-body" hidden="{{ hideMediaSection }}">
     <label class="c-setting-row">
       <span class="c-setting-row__label">{{ autoDownloadPhotos }}</span>
       <input type="checkbox" ref="autoPhotosToggle" data-action="auto-download" data-kind="photos">
@@ -69,6 +70,7 @@
       <button class="c-btn c-btn--secondary c-btn--sm" type="button" ref="clearCacheBtn" data-action="clear-cache">{{ clearCache }}</button>
     </div>
     <p class="c-meta" role="status" hidden="{{ hideCacheStatus }}">{{ cacheStatusText }}</p>
+    </div>
 
     <label class="c-field" hidden="{{ hideTimer }}">
       <span class="c-field__label">{{ disappearingMessages }}</span>
@@ -83,7 +85,8 @@
     </label>
 
     <div class="room-settings__retention" hidden="{{ hideRetention }}">
-      <p class="c-field__label room-settings__section">{{ retentionLimits }}</p>
+      <button type="button" class="room-settings__disclosure" data-action="toggle-section" data-section="retention" aria-expanded="{{ retentionExpanded }}">{{ retentionLimits }}</button>
+      <div class="room-settings__section-body" hidden="{{ hideRetentionSection }}">
       <p class="c-meta">{{ retentionCurrentText }}</p>
       <p class="c-meta">{{ maxFileSizeText }}</p>
 
@@ -107,10 +110,12 @@
 
       <p class="c-meta" ref="retentionPreviewEl" hidden="{{ hideRetentionPreview }}">{{ retentionPreviewText }}</p>
       <p class="c-meta" role="status" hidden="{{ hideRetentionStatus }}">{{ retentionStatusText }}</p>
+      </div>
     </div>
 
     <div class="room-settings__moderation" hidden="{{ hideModeration }}">
-      <p class="c-field__label room-settings__section">{{ moderation }}</p>
+      <button type="button" class="room-settings__disclosure" data-action="toggle-section" data-section="moderation" aria-expanded="{{ moderationExpanded }}">{{ moderation }}</button>
+      <div class="room-settings__section-body" hidden="{{ hideModerationSection }}">
       <label class="c-field">
         <span class="c-field__label">{{ moderationMode }}</span>
         <select class="c-input" ref="moderationSelect" name="moderationMode">
@@ -121,6 +126,7 @@
       </label>
       <button class="c-btn c-btn--secondary c-btn--sm" type="button" ref="moderationSaveBtn" data-action="save-moderation">{{ saveModeration }}</button>
       <p class="c-meta" role="status" hidden="{{ hideModerationStatus }}">{{ moderationStatusMessage }}</p>
+      </div>
     </div>
 
     <div class="room-settings__danger">
@@ -144,6 +150,11 @@
   .room-settings__avatar-img { width: 48px; height: 48px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
   .room-settings__retention { display: flex; flex-direction: column; gap: var(--space-2); }
   .room-settings__moderation { display: flex; flex-direction: column; gap: var(--space-2); }
+  .room-settings__disclosure { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: var(--space-3) 0 var(--space-1); padding: var(--space-1) 0; border: 0; background: transparent; color: var(--color-text-muted); font: inherit; font-size: var(--font-size-xs); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; text-align: start; cursor: pointer; }
+  .room-settings__disclosure::after { content: '▸'; font-size: 10px; }
+  .room-settings__disclosure[aria-expanded="true"]::after { content: '▾'; }
+  .room-settings__disclosure:hover, .room-settings__disclosure:focus-visible { color: var(--color-text-primary); }
+  .room-settings__section-body { display: flex; flex-direction: column; gap: var(--space-2); }
   .room-settings__retention-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
   [hidden] { display: none !important; }
 </style>
@@ -164,7 +175,10 @@
       storageLabel: '',
       cacheStatusMessage: '',
       canModerate: false,
-      moderationStatusMsg: ''
+      moderationStatusMsg: '',
+      mediaOpen: false,
+      retentionOpen: false,
+      moderationOpen: false
     }
   }
 
@@ -183,6 +197,12 @@
     hideRetentionStatus: ({ state }) => !state.retentionStatusMessage,
     retentionStatusText: ({ state }) => state.retentionStatusMessage,
     hideCacheStatus: ({ state }) => !state.cacheStatusMessage,
+    mediaExpanded: ({ state }) => String(state.mediaOpen),
+    hideMediaSection: ({ state }) => !state.mediaOpen,
+    retentionExpanded: ({ state }) => String(state.retentionOpen),
+    hideRetentionSection: ({ state }) => !state.retentionOpen,
+    moderationExpanded: ({ state }) => String(state.moderationOpen),
+    hideModerationSection: ({ state }) => !state.moderationOpen,
     hideModeration: ({ state }) => !state.canModerate,
     hideModerationStatus: ({ state }) => !state.moderationStatusMsg,
     moderationStatusMessage: ({ state }) => state.moderationStatusMsg,
@@ -231,7 +251,7 @@
     transferOwnership: ({ i18n }) => i18n.t('chatroomsettingsmodal.label.transferOwnership'),
 }
 
-  export async function client({ state, refs, router, chat, capabilities, i18n, signal }) {
+  export async function client({ state, refs, router, chat, capabilities, preferences, i18n, signal }) {
     const roomId = router.getRoute().id || ''
     state.roomMeta = roomId ? `Room ID: ${roomId}` : 'Active room'
 
@@ -355,6 +375,16 @@
       }
     }
 
+    // Sections collapse independently and remember it per room.
+    const SECTION_STATE = { media: 'mediaOpen', retention: 'retentionOpen', moderation: 'moderationOpen' }
+    const sectionPreference = (section) => `room:settings:${section}:${roomId}`
+    const toggleSection = (section) => {
+      const key = SECTION_STATE[section]
+      if (!key) return
+      state[key] = !state[key]
+      preferences?.set?.(sectionPreference(section), state[key])
+    }
+
     const formatBytes = (bytes) => {
       const value = Number(bytes) || 0
       if (value < 1024) return `${value} B`
@@ -398,6 +428,7 @@
       else if (action === 'save-retention') void saveRetention()
       else if (action === 'clear-cache') void clearCache()
       else if (action === 'save-moderation') void applyModeration()
+      else if (action === 'toggle-section') toggleSection(event.target?.closest?.('[data-action]')?.dataset.section)
     }, { signal })
 
     refs('timerSelect').addEventListener('change', async () => {
@@ -495,6 +526,9 @@
     refs('autoDocsToggle').checked = Boolean(chat.autoDownload?.(roomId, 'document'))
     await refreshStorage()
 
+    for (const [section, key] of Object.entries(SECTION_STATE)) {
+      state[key] = Boolean(preferences?.get?.(sectionPreference(section)) ?? false)
+    }
     refs('moderationSelect').value = chat.roomModerationOverride?.(roomId) ?? ''
     // A room override wins over the instance mode for every permission check.
     const effectiveMode = await chat.effectiveModerationMode?.(roomId).catch?.(() => null)

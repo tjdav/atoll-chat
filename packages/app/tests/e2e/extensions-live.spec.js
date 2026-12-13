@@ -424,7 +424,7 @@ test('a member added by username joins the MLS group and exchanges messages', as
     await expect(bobSettings).toBeVisible()
     await expect(bobSettings.locator('[data-action="open-room-transfer"]')).toBeHidden()
     await expect(bobSettings.locator('[data-action="rename-room"]')).toBeHidden()
-    await expect(bobSettings.locator('[data-action="save-retention"]')).toBeHidden()
+    await expect(bobSettings.locator('[data-action="toggle-section"][data-section="retention"]')).toBeHidden()
     await expect(bobSettings.locator('[data-action="room-read-receipts"]')).toBeVisible()
     await expect(bobSettings).toContainText('Only the room owner')
     await bobPage.keyboard.press('Escape')
@@ -434,6 +434,8 @@ test('a member added by username joins the MLS group and exchanges messages', as
     await aliceMembers.getByRole('button', { name: 'Done' }).click()
     await page.locator('[data-action="room-settings"]').click()
     const aliceSettings = page.getByRole('dialog', { name: 'Room settings' })
+    // Sections start collapsed; expanding is persisted per room.
+    await aliceSettings.locator('[data-action="toggle-section"][data-section="retention"]').click()
     await expect(aliceSettings.locator('[data-action="save-retention"]')).toBeVisible()
     await aliceSettings.locator('select[name="retentionDays"]').selectOption('30')
     await aliceSettings.locator('[data-action="save-retention"]').click()
