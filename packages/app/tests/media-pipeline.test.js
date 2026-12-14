@@ -301,6 +301,16 @@ test('stripMetadata removes audio tags and leaves documents alone', async () => 
   assert.equal(await stripMetadata(document), document)
 })
 
+test('the pipeline keeps metadata when stripping is disabled', async () => {
+  const { bytes } = taggedMp3()
+  const file = new Blob([bytes], { type: 'audio/mpeg' })
+  const kept = await processAttachment(file, { stripMetadata: false })
+  assert.deepEqual([...new Uint8Array(await kept.blob.arrayBuffer())], [...bytes])
+
+  const stripped = await processAttachment(file, { stripMetadata: true })
+  assert.notDeepEqual([...new Uint8Array(await stripped.blob.arrayBuffer())], [...bytes])
+})
+
 test('documents pass through the pipeline untouched', async () => {
   const file = new Blob(['%PDF'], { type: 'application/pdf' })
   const events = []

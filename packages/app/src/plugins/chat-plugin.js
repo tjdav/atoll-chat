@@ -2022,6 +2022,8 @@ export default definePlugin({
           const { fileNameForMime } = await import('../lib/media/presets.js')
           const processed = await processAttachment(file, {
             preset: opts.preset,
+            // Metadata stripping is on unless the user turned it off.
+            stripMetadata: instanceContext?.settings?.get?.('stripMetadata') !== false,
             signal: opts.signal,
             onProgress: opts.onProgress
           })

@@ -46,6 +46,11 @@
         <span class="c-setting-row__label">{{ autoDownloadDocumentsLabel }}</span>
         <input type="checkbox" ref="autoDownloadDocumentsInput" data-setting-key="autoDownloadDocuments">
       </label>
+      <label class="c-setting-row">
+        <span class="c-setting-row__label">{{ stripMetadataLabel }}</span>
+        <input type="checkbox" checked ref="stripMetadataInput" data-setting-key="stripMetadata">
+      </label>
+      <p class="c-callout c-callout--warning" hidden="{{ hideStripMetadataHint }}">{{ stripMetadataHint }}</p>
     </div>
 
     <div class="c-stack c-stack--xs" hidden="{{ hideAppearance }}">
@@ -240,7 +245,8 @@
       pushAction: '',
       pushHidden: true,
       pushActionHidden: true,
-      pushActionKind: ''
+      pushActionKind: '',
+      stripMetadataOn: true
     }
   }
 
@@ -308,6 +314,9 @@
     autoDownloadPhotosLabel: ({ i18n }) => i18n.t('settings.autoDownloadPhotos'),
     autoDownloadVideosLabel: ({ i18n }) => i18n.t('settings.autoDownloadVideos'),
     autoDownloadDocumentsLabel: ({ i18n }) => i18n.t('settings.autoDownloadDocuments'),
+    stripMetadataLabel: ({ i18n }) => i18n.t('settings.stripMetadata'),
+    stripMetadataHint: ({ i18n }) => i18n.t('settings.stripMetadataHint'),
+    hideStripMetadataHint: ({ state }) => state.stripMetadataOn,
     themeLabel: ({ i18n }) => i18n.t('settings.theme'),
     themeSystemLabel: ({ i18n }) => i18n.t('settings.themeSystem'),
     themeLightLabel: ({ i18n }) => i18n.t('settings.themeLight'),
@@ -412,6 +421,11 @@
       }, { signal })
     }
 
+    refs('stripMetadataInput').addEventListener('change', () => {
+      state.stripMetadataOn = refs('stripMetadataInput').checked
+      settings.set('stripMetadata', state.stripMetadataOn)
+    }, { signal })
+
     refs('ringtoneInput').addEventListener('change', () => {
       settings.set('ringtoneEnabled', refs('ringtoneInput').checked)
     }, { signal })
@@ -488,6 +502,12 @@
         if (value != null) refs(ref).checked = Boolean(value)
       }, signal)
     }
+
+    settings.subscribe('stripMetadata', (value) => {
+      if (value == null) return
+      state.stripMetadataOn = Boolean(value)
+      refs('stripMetadataInput').checked = state.stripMetadataOn
+    }, signal)
 
     settings.subscribe('ringtoneEnabled', (value) => {
       if (value == null) return
@@ -673,6 +693,8 @@
       refs('autoDownloadPhotosInput').checked = Boolean(settings.get('autoDownloadPhotos') ?? false)
       refs('autoDownloadVideosInput').checked = Boolean(settings.get('autoDownloadVideos') ?? false)
       refs('autoDownloadDocumentsInput').checked = Boolean(settings.get('autoDownloadDocuments') ?? false)
+      state.stripMetadataOn = settings.get('stripMetadata') !== false
+      refs('stripMetadataInput').checked = state.stripMetadataOn
       refs('autoTranscribeInput').checked = Boolean(settings.get('autoTranscribeVoice') ?? false)
       refs('showTranscriptInput').checked = Boolean(settings.get('showTranscript') ?? true)
       refs('transcriptionModeSelect').value = settings.get('transcriptionMode') ?? 'fast'

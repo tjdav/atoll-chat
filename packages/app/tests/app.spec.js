@@ -1726,6 +1726,13 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
     // Global auto-download defaults feed the per-room toggles.
     await page.locator('[data-setting-key="autoDownloadPhotos"]').check()
     await expect(page.locator('[data-setting-key="autoDownloadPhotos"]')).toBeChecked()
+    // Turning metadata stripping off shows the privacy warning.
+    const stripWarning = page.locator('settings-detail-view .c-callout--warning')
+    await expect(stripWarning).toBeHidden()
+    await page.locator('[data-setting-key="stripMetadata"]').uncheck()
+    await expect(stripWarning).toBeVisible()
+    await page.locator('[data-setting-key="stripMetadata"]').check()
+    await expect(stripWarning).toBeHidden()
 
     await goSection('calls')
     await page.locator('select[data-setting-key="defaultCallMode"]').selectOption('video')

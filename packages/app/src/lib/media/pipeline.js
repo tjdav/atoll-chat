@@ -19,10 +19,10 @@ const report = (onProgress, percent, stage) =>
  * blocking the upload; cancellation is the only fatal outcome.
  *
  * @param {File | Blob} file
- * @param {{ preset?: string | object, signal?: AbortSignal, onProgress?: Function }} [options]
+ * @param {{ preset?: string | object, stripMetadata?: boolean, signal?: AbortSignal, onProgress?: Function }} [options]
  */
 export async function processAttachment(file, options = {}) {
-  const { preset = 'balanced', onProgress, signal } = options
+  const { preset = 'balanced', stripMetadata: shouldStrip = true, onProgress, signal } = options
   const target = resolvePreset(preset)
   throwIfAborted(signal)
 
@@ -59,11 +59,13 @@ export async function processAttachment(file, options = {}) {
       if (isAbortError(err)) throw err
       result.quality = 'passthrough'
     }
-    report(onProgress, 65, 'stripping')
-    try {
-      result.blob = await stripMetadata(result.blob, { signal })
-    } catch (err) {
-      if (isAbortError(err)) throw err
+    if (shouldStrip) {
+      report(onProgress, 65, 'stripping')
+      try {
+        result.blob = await stripMetadata(result.blob, { signal })
+      } catch (err) {
+        if (isAbortError(err)) throw err
+      }
     }
   } else if (meta.category === 'video') {
     try {
@@ -97,10 +99,12 @@ export async function processAttachment(file, options = {}) {
       if (isAbortError(err)) throw err
       result.quality = 'passthrough'
     }
-    try {
-      result.blob = await stripMetadata(result.blob, { signal })
-    } catch (err) {
-      if (isAbortError(err)) throw err
+    if (shouldStrip) {
+      try {
+        result.blob = await stripMetadata(result.blob, { signal })
+      } catch (err) {
+        if (isAbortError(err)) throw err
+      }
     }
   }
 
