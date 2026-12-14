@@ -1147,6 +1147,40 @@ test('a reply quotes its original, jumps to it, and shows a deleted placeholder'
   await expect(quote).toContainText('Original message deleted')
 })
 
+test('a horizontal touch swipe replies while a vertical drag scrolls', async ({ page }) => {
+  await page.goto('/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Swipe Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+
+  const composer = page.locator('chat-composer-bar textarea')
+  await composer.fill('swipe me')
+  await composer.press('Enter')
+  const bubble = page.locator('.chat-msg', { hasText: 'swipe me' }).last()
+  await expect(bubble).toBeVisible()
+
+  const gesture = async (points) => {
+    const [start, ...rest] = points
+    const init = ([clientX, clientY]) => ({ pointerType: 'touch', pointerId: 1, clientX, clientY, bubbles: true })
+    await bubble.dispatchEvent('pointerdown', init(start))
+    for (const point of rest) await bubble.dispatchEvent('pointermove', init(point))
+    await bubble.dispatchEvent('pointerup', init(points.at(-1)))
+  }
+
+  // Vertical intent belongs to the message scroller.
+  await gesture([[100, 100], [102, 160], [102, 200]])
+  await expect(page.locator('[data-composer-mode="reply"]')).toHaveCount(0)
+
+  // A horizontal drag past the threshold starts a reply.
+  await gesture([[100, 100], [140, 102], [180, 104]])
+  const strip = page.locator('[data-composer-mode="reply"]')
+  await expect(strip).toBeVisible()
+  await expect(strip).toContainText('swipe me')
+  await page.locator('.composer-strip__cancel').click()
+  await expect(strip).toHaveCount(0)
+})
+
 test('older messages are paginated behind an accessible control', async ({ page }) => {
   test.slow()
   await page.goto('/app/')
