@@ -75,6 +75,7 @@ export default definePlugin({
 
             const headers = { authorization: `Bearer ${token}` }
             let delta = {}
+            let fullResync = false
             // The server can ask for a full resync (schema or data reset):
             // discard the cursor, fetch from zero once, then apply normally.
             for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -83,75 +84,90 @@ export default definePlugin({
               delta = await res.json().catch(() => ({}))
               if (!delta.full_resync_required || currentCursor === 0) break
               currentCursor = 0
+              fullResync = true
               if (sqlite) await sqlite.meta.set('last_user_seq', 0)
             }
 
             let appliedPreferences = false
             if (sqlite) {
-              for (const room of delta.rooms ?? []) {
-                if (!room?.id) continue
-                await sqlite.repos.rooms.upsert({
-                  room_id: room.id,
-                  name: room.name ?? null,
-                  created_at: room.created_at ?? room.createdAt ?? Date.now(),
-                  updated_at: room.updated_at ?? room.updatedAt ?? Date.now(),
-                  left_at: room.left_at ?? null,
-                  requires_rejoin: room.requires_rejoin ? 1 : 0,
-                  server_room: 1
-                })
-              }
-              // The server's room order is authoritative across devices.
-              const roomOrder = delta.room_order?.room_ids
-              if (Array.isArray(roomOrder)) {
-                const now = Date.now()
-                await sqlite.driver.run('DELETE FROM room_order')
-                for (const [position, roomId] of roomOrder.entries()) {
-                  if (!roomId) continue
-                  await sqlite.repos.roomOrder.upsert({ room_id: String(roomId), position, updated_at: now })
+              // One transaction: a partial apply never advances the cursor.
+              await sqlite.driver.transaction(async () => {
+                for (const room of delta.rooms ?? []) {
+                  if (!room?.id) continue
+                  await sqlite.repos.rooms.upsert({
+                    room_id: room.id,
+                    name: room.name ?? null,
+                    created_at: room.created_at ?? room.createdAt ?? Date.now(),
+                    updated_at: room.updated_at ?? room.updatedAt ?? Date.now(),
+                    left_at: room.left_at ?? null,
+                    requires_rejoin: room.requires_rejoin ? 1 : 0,
+                    server_room: 1
+                  })
                 }
-              }
-              // Read markers are per user and sync across devices; a deleted
-              // row is removed locally rather than kept stale.
-              for (const read of delta.read_state ?? delta.read_states ?? []) {
-                if (!read?.room_id) continue
-                if (read.deleted_at) {
-                  await sqlite.repos.readState.remove(read.room_id).catch(() => {})
-                  continue
+                // The server's room order is authoritative across devices.
+                const roomOrder = delta.room_order?.room_ids
+                if (Array.isArray(roomOrder)) {
+                  const now = Date.now()
+                  await sqlite.driver.run('DELETE FROM room_order')
+                  for (const [position, roomId] of roomOrder.entries()) {
+                    if (!roomId) continue
+                    await sqlite.repos.roomOrder.upsert({ room_id: String(roomId), position, updated_at: now })
+                  }
                 }
-                await sqlite.repos.readState.upsert({
-                  room_id: read.room_id,
-                  last_read_message_id: read.last_read_message_id ?? null,
-                  updated_at: toMillis(read.updated_at)
-                })
-              }
-              // Preferences are opaque encrypted blobs; the preferences
-              // plugin decrypts them and notifies live subscribers.
-              for (const pref of delta.user_preferences ?? []) {
-                if (!pref?.key) continue
-                await sqlite.repos.userPreferences.upsert({
-                  key: pref.key,
-                  value_encrypted: toBytes(pref.value),
-                  user_seq: pref.user_seq ?? 0,
-                  updated_at: Date.now()
-                })
-                appliedPreferences = true
-              }
-              for (const msg of delta.messages ?? []) {
-                const msgId = msg?.id ?? msg?.message_id
-                if (!msgId) continue
-                await sqlite.repos.messages.upsert({
-                  message_id: msgId,
-                  room_id: msg.room_id ?? '',
-                  sender_id: msg.sender_id ?? 'member',
-                  sender_type: msg.sender_type ?? 'user',
-                  epoch: msg.epoch ?? 0,
-                  seq: msg.seq ?? 0,
-                  content_type: msg.content_type ?? 'application',
-                  ciphertext: toBytes(msg.ciphertext),
-                  plaintext: msg.plaintext ?? null,
-                  created_at: toMillis(msg.created_at)
-                })
-              }
+                // Read markers are per user and sync across devices; a deleted
+                // row is removed locally rather than kept stale.
+                for (const read of delta.read_state ?? delta.read_states ?? []) {
+                  if (!read?.room_id) continue
+                  if (read.deleted_at) {
+                    await sqlite.repos.readState.remove(read.room_id).catch(() => {})
+                    continue
+                  }
+                  await sqlite.repos.readState.upsert({
+                    room_id: read.room_id,
+                    last_read_message_id: read.last_read_message_id ?? null,
+                    updated_at: toMillis(read.updated_at)
+                  })
+                }
+                // Preferences are opaque encrypted blobs; the preferences
+                // plugin decrypts them and notifies live subscribers.
+                for (const pref of delta.user_preferences ?? []) {
+                  if (!pref?.key) continue
+                  await sqlite.repos.userPreferences.upsert({
+                    key: pref.key,
+                    value_encrypted: toBytes(pref.value),
+                    user_seq: pref.user_seq ?? 0,
+                    updated_at: Date.now()
+                  })
+                  appliedPreferences = true
+                }
+                for (const msg of delta.messages ?? []) {
+                  const msgId = msg?.id ?? msg?.message_id
+                  if (!msgId) continue
+                  await sqlite.repos.messages.upsert({
+                    message_id: msgId,
+                    room_id: msg.room_id ?? '',
+                    sender_id: msg.sender_id ?? 'member',
+                    sender_type: msg.sender_type ?? 'user',
+                    epoch: msg.epoch ?? 0,
+                    seq: msg.seq ?? 0,
+                    content_type: msg.content_type ?? 'application',
+                    ciphertext: toBytes(msg.ciphertext),
+                    plaintext: msg.plaintext ?? null,
+                    created_at: toMillis(msg.created_at)
+                  })
+                }
+
+  // After a full resync the server's room list is complete: server-backed
+  // rooms it no longer returns are gone locally.
+  if (fullResync) {
+    const roomIds = new Set((delta.rooms ?? []).map((room) => room?.id).filter(Boolean))
+    for (const room of await sqlite.repos.rooms.all()) {
+      if (room.server_room && !roomIds.has(room.room_id)) {
+        await sqlite.repos.rooms.remove(room.room_id)
+      }
+    }
+  }
+              })
             }
 
             if (appliedPreferences) await instanceContext?.preferences?.reload?.()
