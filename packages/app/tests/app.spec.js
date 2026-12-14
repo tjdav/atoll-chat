@@ -153,6 +153,9 @@ test('core.chat supports room creation overlay, sending messages, slash palette 
 
   await firstMsg.locator('[data-action="react-msg"]').click()
   await expect(firstMsg.locator('[data-reaction-emoji="👍"]')).toContainText('👍 1')
+  // Own reactions are highlighted and name the reactors.
+  await expect(firstMsg.locator('[data-reaction-emoji="👍"]')).toHaveAttribute('data-by-me', 'true')
+  await expect(firstMsg.locator('[data-reaction-emoji="👍"]')).toHaveAttribute('title', /You/)
 
   await firstMsg.locator('[data-action="edit-msg"]').click()
   await expect(page.locator('[data-composer-mode="edit"]')).toBeVisible()

@@ -82,6 +82,9 @@ test('chat plugin persists rooms, messages, and local message dismiss / bulk cle
 
   const reacted = await chat.toggleReaction(room.id, sent.id, '👍')
   assert.deepEqual(reacted.reactions, [{ emoji: '👍', count: 1, byMe: true }])
+  // The stored aggregation names who reacted.
+  const stored = (await chat.listMessages(room.id)).find((message) => message.id === sent.id)
+  assert.deepEqual(stored.reactions, [{ emoji: '👍', count: 1, byMe: true, by: ['u-chat'] }])
   const unReacted = await chat.toggleReaction(room.id, sent.id, '👍')
   assert.deepEqual(unReacted.reactions, [])
 

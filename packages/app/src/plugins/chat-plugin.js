@@ -379,9 +379,11 @@ export default definePlugin({
         for (const reaction of rows) {
           if (reaction.deleted_at != null) continue
           if (excluded.has(reaction.sender_id)) continue
-          const entry = grouped.get(reaction.emoji) ?? { emoji: reaction.emoji, count: 0, byMe: false }
+          const entry = grouped.get(reaction.emoji) ?? { emoji: reaction.emoji, count: 0, byMe: false, by: [] }
           entry.count += 1
-          if (me && reaction.sender_id === me) entry.byMe = true
+          entry.by.push(reaction.sender_id)
+          // Without a session the local sender convention is 'you'.
+          if (reaction.sender_id === (me ?? 'you')) entry.byMe = true
           grouped.set(reaction.emoji, entry)
         }
         return [...grouped.values()]
