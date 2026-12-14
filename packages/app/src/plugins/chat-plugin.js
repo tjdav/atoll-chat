@@ -1839,6 +1839,19 @@ export default definePlugin({
             notifyMembership({ roomId, type: 'self-removed' })
           }, signal))
 
+          unsubs.push(sock.on('room.deleted', async (payload) => {
+            const roomId = payload?.room_id
+            if (!roomId) return
+            // The room is gone for everyone: drop the local copy (and its
+            // cascaded messages) instead of keeping a dead conversation.
+            const sqlite = await getSqlite(instanceContext)
+            await sqlite?.repos.rooms.remove(roomId).catch(() => {})
+            roomRoles.delete(roomId)
+            roomLimits.delete(roomId)
+            notifyMembership({ roomId, type: 'deleted' })
+            notifyRooms()
+          }, signal))
+
           unsubs.push(sock.on('room_order.sync', async (payload) => {
             // Another device reordered the conversation list.
             const roomIds = payload?.room_ids ?? payload?.data?.room_ids

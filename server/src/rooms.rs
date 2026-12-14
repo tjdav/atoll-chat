@@ -792,6 +792,16 @@ pub async fn get_room_for_user(
     }
 }
 
+/// Tells room subscribers that the room itself is gone (deleted by the owner
+/// or because the last member left), so clients can drop it locally.
+async fn publish_room_deleted(publisher: &Publisher, room_id: &str) {
+    let channel = format!("private-room-{}", room_id);
+    let payload = serde_json::json!({ "room_id": room_id });
+    if let Err(e) = publisher.publish(&channel, "room.deleted", payload).await {
+        tracing::warn!(error = %e, room_id = %room_id, "room.deleted publish failed");
+    }
+}
+
 async fn publish_room_sessions_deleted(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     publisher: &Publisher,
@@ -874,6 +884,7 @@ pub async fn delete_room(
         .await?;
 
     tx.commit().await?;
+    publish_room_deleted(publisher, room_id).await;
 
     Ok(())
 }
@@ -1093,6 +1104,7 @@ pub async fn leave_room(
             .await?;
 
         tx.commit().await?;
+        publish_room_deleted(publisher, room_id).await;
         return Ok(LeaveOutcome::RoomDeleted);
     }
 
@@ -1137,6 +1149,7 @@ pub async fn leave_room(
                 .await?;
 
             tx.commit().await?;
+            publish_room_deleted(publisher, room_id).await;
             return Ok(LeaveOutcome::RoomDeleted);
         }
     };
