@@ -1711,6 +1711,20 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
     await expect(page.locator('[data-setting-key="autoTranscribeVoice"]')).toBeChecked()
     await expect(page.locator('select[data-setting-key="transcriptionMode"]')).toHaveValue('accurate')
     await expect(page.locator('select[data-setting-key="transcriptionLanguage"]')).toHaveValue('fr')
+
+    // Blocked users: the shared empty state, then add and remove a block.
+    await goSection('privacy')
+    await page.locator('[data-action="open-blocked"]').click()
+    const blockedDialog = page.getByRole('dialog', { name: 'Blocked users' })
+    await expect(blockedDialog).toBeVisible()
+    await expect(blockedDialog.locator('util-empty-state')).toContainText('No blocked users')
+    await blockedDialog.locator('input[name="blockUser"]').fill('u-blocked')
+    await blockedDialog.locator('button[type="submit"]').click()
+    const unblock = blockedDialog.locator('[data-unblock-id="u-blocked"]')
+    await expect(unblock).toBeVisible()
+    await unblock.click()
+    await expect(blockedDialog.locator('util-empty-state')).toBeVisible()
+    await blockedDialog.getByRole('button', { name: 'Done' }).click()
   }
 
   // Locale switching is shared through the isomorphic context: the nav relabels live.
