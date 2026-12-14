@@ -419,6 +419,8 @@ export default Object.freeze({
   "chatroomlist.arialabel.createRoom2": "Créer un salon",
   "chatroomlist.heading.chats": "Conversations",
   "chatroomlist.heading.noChatsYet": "Aucune conversation",
+  "chatroomlist.heading.noResults": "Aucune salle ne correspond à votre recherche",
+  "chatroomlist.body.noResults": "Essayez un autre nom ou effacez la recherche.",
   "chatroomlist.body.createARoomOrJoinWithAnInviteLink": "Créez un salon ou rejoignez-en un avec un lien d’invitation.",
   "chatroomlist.label.searchRooms2": "Rechercher des salons",
   "chatroommembersmodal.text.add": "Ajouter",

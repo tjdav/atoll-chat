@@ -815,6 +815,24 @@ test('the read-aloud toggle flips the composer state', async ({ page }, testInfo
   await expect(toggle).toHaveAttribute('aria-pressed', 'false')
 })
 
+test('the room list search explains when nothing matches', async ({ page }) => {
+  await page.goto('/app/')
+  const list = page.locator('chat-room-list')
+  const empty = list.locator('util-empty-state')
+  await expect(empty).toHaveAttribute('variant', 'empty')
+  await expect(empty).toHaveAttribute('heading', 'No chats yet')
+
+  const search = list.locator('ui-search-bar input')
+  await search.fill('zzz')
+  await expect(empty).toHaveAttribute('variant', 'no-results')
+  await expect(empty).toHaveAttribute('heading', 'No rooms match your search')
+  await expect(empty.locator('[slot="action"]')).toBeHidden()
+
+  await search.fill('')
+  await expect(empty).toHaveAttribute('variant', 'empty')
+  await expect(empty.locator('[slot="action"]')).toBeVisible()
+})
+
 test('the emoji picker inserts into the composer and reacts to a message', async ({ page }, testInfo) => {
   await page.goto('/app/')
   await page.locator('[data-action="create-room"]').click()
