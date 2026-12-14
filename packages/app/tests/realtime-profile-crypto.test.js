@@ -76,7 +76,7 @@ test('chat.startRealtime dispatches Sockudo message.new, message.edited, reactio
     await h({ room_id: 'r-rt', message_id: 'm-1', emoji: '🎉' })
   }
   list = await chat.listMessages('r-rt')
-  assert.deepEqual(list[0].reactions, [{ emoji: '🎉', count: 1, byMe: false }])
+  assert.deepEqual(list[0].reactions, [{ emoji: '🎉', count: 1, byMe: false, by: ['member'] }])
 
   // 4. Incoming message.deleted
   for (const h of handlers.get('message.deleted') ?? []) {

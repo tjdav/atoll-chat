@@ -132,6 +132,7 @@
   .chat-msg__act-btn { border: 0; background: rgba(0, 0, 0, 0.08); color: inherit; border-radius: var(--radius-pill); padding: 2px 6px; font-size: 11px; cursor: pointer; }
   .chat-msg__reactions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: var(--space-1); }
   .chat-msg__reaction { border: 1px solid var(--color-border); border-radius: var(--radius-pill); padding: 1px 8px; font-size: 12px; background: var(--color-surface-0); color: var(--color-text-primary); cursor: pointer; }
+  .chat-msg__reaction[data-by-me="true"] { border-color: var(--color-accent-500); background: var(--color-accent-tint); color: var(--color-accent-700); }
   .chat-local-msg { align-self: flex-end; max-width: min(85%, 600px); display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-bubble); background: var(--color-accent-tint); color: var(--color-accent-700); font-size: var(--font-size-sm); transition: transform var(--motion-duration-fast) ease; touch-action: pan-y; }
   .chat-local-msg__source { font-size: 11px; font-weight: 600; opacity: 0.85; margin-bottom: 2px; }
   .chat-local-msg__dismiss { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 14px; padding: 2px 6px; border-radius: var(--radius-control); }
@@ -995,6 +996,11 @@
               pill.type = 'button'
               pill.className = 'chat-msg__reaction'
               pill.dataset.reactionEmoji = rx.emoji
+              pill.dataset.byMe = String(Boolean(rx.byMe))
+              const reactors = (rx.by ?? []).map((id) =>
+                memberNicknames.get(id) ?? peerNames[id] ?? (String(id).toLowerCase() === 'you' ? i18n.t('chat.you') : id)
+              )
+              if (reactors.length) pill.title = reactors.join(', ')
               pill.textContent = `${rx.emoji} ${rx.count}`
               pill.addEventListener('click', () => {
                 chat.toggleReaction(roomId, msg.id, rx.emoji)

@@ -163,7 +163,7 @@ test('listMessages reconstructs messages and aggregates reactions from SQLite', 
 
   const list = await chat.listMessages('r1')
   assert.deepEqual(list.map((message) => message.plaintext), ['first', 'second'])
-  assert.deepEqual(list[1].reactions, [{ emoji: '👍', count: 1, byMe: true }])
+  assert.deepEqual(list[1].reactions, [{ emoji: '👍', count: 1, byMe: true, by: ['u1'] }])
   assert.deepEqual(list[0].reactions, [])
   assert.equal(list[0].sendState, 'sending')
 
@@ -258,7 +258,7 @@ test('blocked senders are excluded from messages and reaction counts', async () 
 
   const list = await chat.listMessages('r1', { excludeSenders: ['u-blocked'] })
   assert.deepEqual(list.map((message) => message.id), ['m-friend'])
-  assert.deepEqual(list[0].reactions, [{ emoji: '👍', count: 1, byMe: false }])
+  assert.deepEqual(list[0].reactions, [{ emoji: '👍', count: 1, byMe: false, by: ['u-friend'] }])
 
   const unfiltered = await chat.listMessages('r1')
   assert.equal(unfiltered.length, 2)
