@@ -50,6 +50,11 @@ test('chat plugin persists rooms, messages, and local message dismiss / bulk cle
   const room = await chat.createRoom('Design Team')
   assert.equal(room.name, 'Design Team')
 
+  // Local footprint summary reads the real SQLite session.
+  const usage = await chat.storageUsage()
+  assert.ok(usage.databaseBytes > 0)
+  assert.ok(Number.isInteger(usage.cachedEntries))
+
   // Auto-download: a per-room choice wins over the global setting.
   assert.equal(chat.autoDownload(room.id, 'image'), false)
   preferences.set('app:autoDownloadPhotos', true)

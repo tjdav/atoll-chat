@@ -51,6 +51,12 @@
         <input type="checkbox" checked ref="stripMetadataInput" data-setting-key="stripMetadata">
       </label>
       <p class="c-callout c-callout--warning" hidden="{{ hideStripMetadataHint }}">{{ stripMetadataHint }}</p>
+      <div class="c-setting-row">
+        <span class="c-setting-row__label">{{ storageUsageLabel }}</span>
+        <span class="c-meta" data-media-usage="true">{{ storageUsageText }}</span>
+      </div>
+      <button type="button" class="c-btn c-btn--secondary" ref="clearMediaBtn" data-action="clear-media-cache">{{ clearMediaLabel }}</button>
+      <p class="c-meta" data-clear-status="true" hidden="{{ hideClearStatus }}">{{ clearStatusText }}</p>
     </div>
 
     <div class="c-stack c-stack--xs" hidden="{{ hideAppearance }}">
@@ -252,6 +258,8 @@
       pushActionHidden: true,
       pushActionKind: '',
       stripMetadataOn: true,
+      storageUsageText: '',
+      clearStatusText: '',
       biometricAvailable: false,
       biometricEnrolled: false,
       biometricStatus: 'unavailable'
@@ -334,6 +342,9 @@
     autoDownloadVideosLabel: ({ i18n }) => i18n.t('settings.autoDownloadVideos'),
     autoDownloadDocumentsLabel: ({ i18n }) => i18n.t('settings.autoDownloadDocuments'),
     stripMetadataLabel: ({ i18n }) => i18n.t('settings.stripMetadata'),
+    storageUsageLabel: ({ i18n }) => i18n.t('settings.storageUsage'),
+    clearMediaLabel: ({ i18n }) => i18n.t('settings.clearMediaCache'),
+    hideClearStatus: ({ state }) => !state.clearStatusText,
     stripMetadataHint: ({ i18n }) => i18n.t('settings.stripMetadataHint'),
     hideStripMetadataHint: ({ state }) => state.stripMetadataOn,
     themeLabel: ({ i18n }) => i18n.t('settings.theme'),
@@ -415,6 +426,22 @@
       const userId = auth.session()?.user_id ?? '__anon__'
       await storage.remove(userId)
       auth.setSession(null)
+    }, { signal })
+
+    // Media & Storage: local footprint and the decrypted-blob cache.
+    const updateStorageUsage = async () => {
+      const { formatBytes } = await import('../../../lib/media/attachment-display.js')
+      const usage = await chat.storageUsage()
+      state.storageUsageText = [
+        i18n.t('settings.storageDatabase', { size: formatBytes(usage.databaseBytes) }),
+        i18n.t('settings.storageAttachments', { size: formatBytes(usage.attachmentBytes) }),
+        i18n.t('settings.storageCached', { size: formatBytes(usage.cachedBytes) })
+      ].join(' · ')
+    }
+    refs('clearMediaBtn').addEventListener('click', async () => {
+      const { cleared } = chat.clearCache()
+      state.clearStatusText = i18n.t('settings.cacheCleared', { count: cleared })
+      await updateStorageUsage()
     }, { signal })
 
     // Biometric unlock is managed here (the login screen only consumes it).
@@ -739,6 +766,7 @@
       enterToSendInput.checked = Boolean(settings.get('enterToSend') ?? true)
       messagePreviewsInput.checked = Boolean(settings.get('messagePreviews') ?? true)
       void refreshBiometrics()
+      void updateStorageUsage()
       void renderMutedRooms()
       void refreshPush()
 
