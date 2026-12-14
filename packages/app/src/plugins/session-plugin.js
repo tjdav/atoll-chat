@@ -23,6 +23,7 @@ export default definePlugin({
         verifySignalEnvelope
       } = await import('../lib/realtime/webrtc-media.js')
       const { interpretSessionEvent } = await import('../lib/sessions/events.js')
+      const { heartbeatOutcome } = await import('../lib/sessions/heartbeat.js')
 
       const HEARTBEAT_INTERVAL_MS = 15_000
       const MAX_HEARTBEAT_FAILURES = 3
@@ -187,22 +188,29 @@ export default definePlugin({
         if (token && typeof globalThis.fetch === 'function') {
           heartbeatTimer = setInterval(async () => {
             if (!joinedState || joinedState.sessionId !== sessionId || joinedState.state !== 'connected') return
+            // Backgrounded tabs spend no battery or data on heartbeats; the
+            // server may drop the participant and the next tick detects it.
+            if (instanceContext?.lifecycle?.isForeground?.() === false) return
+            let status = null
             try {
               const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/sessions/${encodeURIComponent(sessionId)}/heartbeat`, {
                 method: 'POST',
                 headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
                 body: JSON.stringify({ client_id: clientId })
               })
-              if (!res.ok) throw new Error(`heartbeat ${res.status}`)
+              status = res.status
+            } catch {}
+            if (!joinedState || joinedState.sessionId !== sessionId) return
+            if (status !== null && status >= 200 && status < 300) {
               joinedState.consecutiveHeartbeatFailures = 0
-            } catch {
-              if (!joinedState || joinedState.sessionId !== sessionId) return
-              joinedState.consecutiveHeartbeatFailures += 1
-              if (joinedState.consecutiveHeartbeatFailures >= MAX_HEARTBEAT_FAILURES) {
-                if (heartbeatTimer) clearInterval(heartbeatTimer)
-                joinedState.state = 'disconnected'
-                notify()
-              }
+              return
+            }
+            joinedState.consecutiveHeartbeatFailures += 1
+            const outcome = heartbeatOutcome(status, joinedState.consecutiveHeartbeatFailures, MAX_HEARTBEAT_FAILURES)
+            if (outcome === 'disconnect') {
+              if (heartbeatTimer) clearInterval(heartbeatTimer)
+              joinedState.state = 'disconnected'
+              notify()
             }
           }, HEARTBEAT_INTERVAL_MS)
           heartbeatTimer?.unref?.()
