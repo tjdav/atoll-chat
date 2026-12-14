@@ -169,6 +169,9 @@ test('core.chat supports room creation overlay, sending messages, slash palette 
   const historyDialog = page.getByRole('dialog', { name: 'Edit history' })
   await expect(historyDialog).toBeVisible()
   await expect(historyDialog).toContainText('Hello extension chat!')
+  await expect(historyDialog).toContainText('Original')
+  await expect(historyDialog.locator('[data-version-current="true"]')).toContainText('Hello edited chat!')
+  await expect(historyDialog).toContainText('Current')
   await historyDialog.locator('[data-action="edit-history-back"]').click()
 
   await editedMsg.locator('[data-action="reply-msg"]').click()
