@@ -269,6 +269,7 @@ export default Object.freeze({
   'voice.unavailable': 'L’enregistrement vocal n’est pas disponible sur cet appareil.',
   'voice.sendFailed': 'Impossible d’envoyer le message vocal.',
   'voice.play': 'Lire',
+  'voice.seek': 'Naviguer dans le message vocal',
   'voice.pause': 'Pause',
   'linkPreview.noTitle': 'Ouvrir le lien',
   'linkPreview.showImage': 'Afficher l’image d’aperçu',

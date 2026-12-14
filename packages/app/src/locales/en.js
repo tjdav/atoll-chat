@@ -270,6 +270,7 @@ export default Object.freeze({
   'voice.unavailable': 'Voice recording is not available on this device.',
   'voice.sendFailed': 'Could not send the voice message.',
   'voice.play': 'Play',
+  'voice.seek': 'Seek in voice message',
   'voice.pause': 'Pause',
   'linkPreview.noTitle': 'Open link',
   'linkPreview.showImage': 'Show preview image',

@@ -859,6 +859,15 @@ test('a recorded voice message previews and sends with a waveform', async ({ pag
   await expect(voice).toBeVisible()
   await expect(voice.locator('.chat-msg__voice-bars span')).not.toHaveCount(0)
   await expect(voice.locator('[data-action="play-voice"]')).toBeVisible()
+
+  // The waveform is a keyboard slider; arrows move the position.
+  const bars = voice.locator('.chat-msg__voice-bars')
+  await expect(bars).toHaveAttribute('role', 'slider')
+  await expect(bars).toHaveAttribute('aria-valuenow', '0')
+  await bars.press('ArrowRight')
+  await expect(bars).toHaveAttribute('aria-valuenow', '5')
+  await bars.press('ArrowLeft')
+  await expect(bars).toHaveAttribute('aria-valuenow', '0')
 })
 
 test('the composer autogrows, keeps a per-room draft and toggles the mic', async ({ page }, testInfo) => {

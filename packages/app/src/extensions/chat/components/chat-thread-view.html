@@ -603,7 +603,12 @@
 
             const barsEl = document.createElement('div')
             barsEl.className = 'chat-msg__voice-bars'
-            barsEl.setAttribute('aria-hidden', 'true')
+            barsEl.setAttribute('role', 'slider')
+            barsEl.setAttribute('tabindex', '0')
+            barsEl.setAttribute('aria-label', i18n.t('voice.seek'))
+            barsEl.setAttribute('aria-valuemin', '0')
+            barsEl.setAttribute('aria-valuemax', '100')
+            barsEl.setAttribute('aria-valuenow', '0')
             const peaks = Array.isArray(msg.voice.peaks) && msg.voice.peaks.length > 0
               ? msg.voice.peaks.slice(0, 60)
               : Array.from({ length: 24 }, () => 0.3)
@@ -623,11 +628,31 @@
             bubble.appendChild(wrap)
 
             let voiceAudio = null
+            let progress = 0
             const paint = (fraction) => {
+              progress = Math.max(0, Math.min(1, fraction))
               barEls.forEach((bar, index) => {
-                bar.dataset.played = String(index / barEls.length <= fraction)
+                bar.dataset.played = String(index / barEls.length <= progress)
               })
+              barsEl.setAttribute('aria-valuenow', String(Math.round(progress * 100)))
             }
+            const seekTo = (fraction) => {
+              const clamped = Math.max(0, Math.min(1, fraction))
+              paint(clamped)
+              if (!voiceAudio) return
+              const total = voiceAudio.duration || ((Number(msg.voice.durationMs) || 0) / 1000) || 1
+              try { voiceAudio.currentTime = clamped * total } catch {}
+            }
+            barsEl.addEventListener('click', (event) => {
+              const rect = barsEl.getBoundingClientRect()
+              if (!rect.width) return
+              seekTo((event.clientX - rect.left) / rect.width)
+            }, { signal: renderSignal })
+            barsEl.addEventListener('keydown', (event) => {
+              if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+              event.preventDefault()
+              seekTo(progress + (event.key === 'ArrowRight' ? 0.05 : -0.05))
+            }, { signal: renderSignal })
             const stopVoice = () => {
               voiceAudio?.pause?.()
               voiceAudio = null
