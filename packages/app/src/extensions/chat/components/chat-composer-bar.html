@@ -352,6 +352,18 @@
       stopTyping()
     }, { signal })
 
+    // Escape cancels an edit/reply when no palette or mention popover is open.
+    inputEl.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || state.paletteOpen || state.mentionOpen) return
+      if (state.stripMode === 'none') return
+      event.preventDefault()
+      clearContext()
+      inputEl.value = ''
+      updateSendState()
+      saveDraftNow()
+      stopTyping()
+    }, { signal })
+
     storeActions.subscribe('composerReply', (payload) => {
       if (!payload) {
         if (activeReply) {

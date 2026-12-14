@@ -170,6 +170,11 @@ test('core.chat supports room creation overlay, sending messages, slash palette 
 
   await editedMsg.locator('[data-action="reply-msg"]').click()
   await expect(page.locator('[data-composer-mode="reply"]')).toBeVisible()
+  // Escape cancels the reply context.
+  await composerInput.press('Escape')
+  await expect(page.locator('[data-composer-mode="reply"]')).toHaveCount(0)
+  await editedMsg.locator('[data-action="reply-msg"]').click()
+  await expect(page.locator('[data-composer-mode="reply"]')).toBeVisible()
   await composerInput.fill('Sounds great!')
   await composerInput.press('Enter')
   await expect(page.locator('.chat-msg', { hasText: 'Sounds great!' }).locator('[data-reply-quote]')).toContainText('Hello edited chat!')

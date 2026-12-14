@@ -54,6 +54,31 @@ test('chat plugin persists rooms, messages, and local message dismiss / bulk cle
   const edited = await chat.updateMessage(room.id, sent.id, 'Hello edited world!')
   assert.equal(edited.edited, true)
   assert.equal(edited.plaintext, 'Hello edited world!')
+  assert.equal((await chat.messageHistory(sent.id)).length, 1)
+
+  // Unchanged text is not a new version.
+  await chat.updateMessage(room.id, sent.id, 'Hello edited world!')
+  assert.equal((await chat.messageHistory(sent.id)).length, 1)
+
+  // An edit outside the 15-minute window is refused.
+  const sqlite = await storage.openSqlite('u-chat')
+  await sqlite.driver.run('UPDATE messages SET created_at = ? WHERE message_id = ?', [Date.now() - 20 * 60 * 1000, sent.id])
+  assert.equal(await chat.updateMessage(room.id, sent.id, 'Too late'), null)
+  assert.equal((await chat.messageHistory(sent.id)).length, 1)
+  await sqlite.driver.run('UPDATE messages SET created_at = ? WHERE message_id = ?', [Date.now(), sent.id])
+
+  // With a token but no MLS group the edit stays local: never plaintext.
+  const originalFetch = globalThis.fetch
+  let requests = 0
+  globalThis.fetch = async () => { requests += 1; return { ok: true, status: 200, json: async () => ({}) } }
+  setSessionToken('test-token')
+  try {
+    await chat.updateMessage(room.id, sent.id, 'Another edit')
+    assert.equal(requests, 0)
+  } finally {
+    setSessionToken(null)
+    globalThis.fetch = originalFetch
+  }
 
   const reacted = await chat.toggleReaction(room.id, sent.id, '👍')
   assert.deepEqual(reacted.reactions, [{ emoji: '👍', count: 1, byMe: true }])
