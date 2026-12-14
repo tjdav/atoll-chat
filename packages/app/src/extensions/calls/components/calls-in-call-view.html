@@ -22,6 +22,8 @@
   .incall__top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-4); font-size: 13px; color: #bbb; }
   .incall__top-left { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
   .incall__badge { padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 500; background: rgba(255, 255, 255, 0.12); color: #eee; }
+  .incall__badge--action { border: 0; font: inherit; font-size: 11px; cursor: pointer; }
+  .incall__badge--action:hover { background: rgba(255, 255, 255, 0.22); }
   .incall__timer { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: #fff; font-weight: 600; }
   .incall__stage { position: relative; flex: 1; display: grid; place-items: center; padding: var(--space-4); overflow: hidden; }
   .incall__big { position: relative; width: min(86%, 840px); aspect-ratio: 16 / 9; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: var(--radius-panel); background: #222; color: #888; font-weight: 700; overflow: hidden; }
@@ -65,7 +67,7 @@
 
 <script type="module">
   export function server() {
-    return { isActive: false }
+    return { isActive: false, layout: 'grid' }
   }
 
   export const getters = {
@@ -77,7 +79,7 @@
   }
 
   export async function client({ state, refs, call, extensions, router, i18n, signal }) {
-    const { callLayout } = await import('../../../lib/calls/layout.js')
+    const { callLayout, focusOrder } = await import('../../../lib/calls/layout.js')
     const { watchSpeaking } = await import('../../../lib/calls/speaking.js')
     const bodyEl = refs('bodyEl')
     const idleState = refs('idleState')
@@ -90,6 +92,7 @@
 
     let renderAbort = new AbortController()
     let durationTimer = null
+    let pinnedPeer = null
     const connectedPeers = new Set()
     signal.addEventListener('abort', () => {
       renderAbort.abort()
@@ -176,6 +179,20 @@
         timerEl.textContent = formatClock(active.startedAt)
       }, 1000)
 
+      if (remoteStreams.length >= 2) {
+        // Group calls can swap between the grid and a focused tile + filmstrip.
+        const layoutBtn = document.createElement('button')
+        layoutBtn.type = 'button'
+        layoutBtn.className = 'incall__badge incall__badge--action'
+        layoutBtn.dataset.action = 'toggle-call-layout'
+        layoutBtn.textContent = i18n.t(state.layout === 'focus' ? 'calls.gridView' : 'calls.focusView')
+        layoutBtn.addEventListener('click', () => {
+          state.layout = state.layout === 'focus' ? 'grid' : 'focus'
+          render()
+        }, { signal: renderAbort.signal })
+        topLeft.appendChild(layoutBtn)
+      }
+
       top.append(topLeft, timerEl)
       incall.appendChild(top)
 
@@ -209,10 +226,7 @@
       }
       stage.appendChild(big)
 
-      // Multi-peer grid
-      const grid = document.createElement('div')
-      grid.className = 'incall__grid'
-      for (const { peerKey, stream } of remoteStreams) {
+      const createParticipantTile = (peerKey, stream) => {
         const tile = document.createElement('div')
         tile.className = 'incall__grid-tile'
         const hasVideo = Boolean(stream?.getVideoTracks?.().length)
@@ -241,9 +255,40 @@
           onSpeaking: (speaking) => { tile.dataset.speaking = String(speaking) }
         })
         renderAbort.signal.addEventListener('abort', () => watcher.stop(), { once: true })
-        grid.appendChild(tile)
+        return tile
       }
-      stage.appendChild(grid)
+
+      if (remoteStreams.length >= 2 && state.layout === 'focus') {
+        // Focus view: one tile plus a filmstrip whose tiles pin on click.
+        const focus = document.createElement('call-focus-view')
+        focus.setAttribute('strip-label', i18n.t('calls.participants'))
+        const byKey = new Map(remoteStreams.map(({ peerKey, stream }) => [peerKey, stream]))
+        const { main, strip } = focusOrder([...byKey.keys()], pinnedPeer)
+        if (main) {
+          const mainTile = createParticipantTile(main, byKey.get(main))
+          mainTile.slot = 'main'
+          focus.appendChild(mainTile)
+        }
+        for (const key of strip) {
+          const tile = createParticipantTile(key, byKey.get(key))
+          tile.slot = 'filmstrip'
+          tile.dataset.action = 'pin-participant'
+          tile.addEventListener('click', () => {
+            pinnedPeer = key
+            render()
+          }, { signal: renderAbort.signal })
+          focus.appendChild(tile)
+        }
+        stage.appendChild(focus)
+      } else {
+        // Multi-peer grid
+        const grid = document.createElement('div')
+        grid.className = 'incall__grid'
+        for (const { peerKey, stream } of remoteStreams) {
+          grid.appendChild(createParticipantTile(peerKey, stream))
+        }
+        stage.appendChild(grid)
+      }
 
       // Floating self-view
       const self = document.createElement('div')

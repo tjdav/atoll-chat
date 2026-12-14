@@ -14,3 +14,20 @@ export function callLayout({ remoteCount = 0, isVideoMode = false, hasLocalVideo
   if (isVideoMode || hasLocalVideo) return 'video-1to1'
   return 'voice-1to1'
 }
+
+/**
+ * Splits group-call participants into the focused tile and the filmstrip.
+ *
+ * A pinned participant stays focused; otherwise the first participant is
+ * focused (auto-switching to the active speaker is a follow-up).
+ *
+ * @param {string[]} peerKeys
+ * @param {string | null} [pinned]
+ * @returns {{ main: string | null, strip: string[] }}
+ */
+export function focusOrder(peerKeys = [], pinned = null) {
+  const keys = [...new Set((peerKeys ?? []).filter(Boolean))]
+  if (keys.length === 0) return { main: null, strip: [] }
+  const main = pinned && keys.includes(pinned) ? pinned : keys[0]
+  return { main, strip: keys.filter((key) => key !== main) }
+}
