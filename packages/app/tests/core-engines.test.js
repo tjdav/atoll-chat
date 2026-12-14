@@ -197,6 +197,8 @@ test('sync plugin fetches since_seq delta and persists rooms, messages, and curs
     ])
     assert.equal(resync.cursor, 60)
     assert.equal((await sqlite.repos.rooms.get('room-2')).name, 'Beta')
+    // The refetched room list is complete: room-1 is gone from the server.
+    assert.equal(await sqlite.repos.rooms.get('room-1'), null)
   } finally {
     globalThis.fetch = origFetch
   }

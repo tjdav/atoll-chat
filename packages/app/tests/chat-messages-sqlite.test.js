@@ -195,6 +195,7 @@ test('sync mirrors server messages and advances the SQLite cursor', async () => 
       open: () => legacy,
       openSqlite: async () => ({
         meta,
+        driver: { transaction: async (fn) => fn() },
         repos: {
           rooms: { upsert: async (row) => rooms.rows.set(row.room_id, row) },
           messages: messages.repo
