@@ -266,6 +266,7 @@ export default Object.freeze({
   'voice.play': 'Lire',
   'voice.pause': 'Pause',
   'linkPreview.noTitle': 'Ouvrir le lien',
+  'linkPreview.showImage': 'Afficher l’image d’aperçu',
   'linkPreview.error': 'Impossible de charger l’aperçu',
   'disappearing.banner': 'Les messages disparaissent après {duration}',
   'disappearing.badge': 'Disparaît dans {duration}',
