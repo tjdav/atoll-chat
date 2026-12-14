@@ -173,6 +173,8 @@
 
   export async function client({ state, refs, chat, router, storeActions, blocked, i18n, speech, settings, preferences, floating, capabilities, signal }) {
     const messagesEl = refs('messagesEl')
+    // Preview images the reader explicitly asked for (per message + URL).
+    const revealedPreviewImages = new Set()
     const clearLocalBtn = refs('clearLocalBtn')
     const settingsBtn = refs('settingsBtn')
     const {
@@ -522,25 +524,35 @@
             card.rel = 'noopener noreferrer'
             // Remote preview images are not fetched until asked for: loading
             // one would leak the reader's IP to the linked site (V2-118).
+            // The choice survives re-renders of this thread.
             const imageUrl = msg.linkPreview.image
-            let imageGate = null
             if (imageUrl) {
-              imageGate = document.createElement('button')
-              imageGate.type = 'button'
-              imageGate.className = 'chat-msg__preview-image-gate'
-              imageGate.textContent = i18n.t('linkPreview.showImage')
-              imageGate.addEventListener('click', () => {
+              const revealKey = `${msg.id}:${imageUrl}`
+              const createImage = () => {
                 const img = document.createElement('img')
                 img.className = 'chat-msg__preview-image'
                 img.src = imageUrl
                 img.alt = ''
                 img.loading = 'lazy'
                 img.addEventListener('error', () => img.remove(), { once: true })
-                card.prepend(img)
-                imageGate.remove()
-                imageGate = null
-              }, { signal: renderSignal })
-              bubble.appendChild(imageGate)
+                return img
+              }
+              if (revealedPreviewImages.has(revealKey)) {
+                card.appendChild(createImage())
+              } else {
+                const imageGate = document.createElement('button')
+                imageGate.type = 'button'
+                imageGate.className = 'chat-msg__preview-image-gate'
+                imageGate.textContent = i18n.t('linkPreview.showImage')
+                // The component signal, not this render's: a newer render can
+                // abort the old one before it replaces the DOM.
+                imageGate.addEventListener('click', () => {
+                  revealedPreviewImages.add(revealKey)
+                  card.prepend(createImage())
+                  imageGate.remove()
+                }, { signal })
+                bubble.appendChild(imageGate)
+              }
             }
             const content = document.createElement('div')
             content.className = 'chat-msg__preview-content'

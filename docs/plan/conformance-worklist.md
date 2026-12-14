@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-14 | V2-118 preview timeout: the client preview budget is 10s, matching the server proxy's own 5s fetch/10s total budget; the old 3s value aborted previews the server was still producing. |
+| 2026-12-14 | V2-118 preview gate race: the tap-to-load gate used the per-render abort signal, so a superseded render left a dead button in the DOM until it was replaced (the recurring proxy-test flake). It now uses the component lifetime signal and remembers revealed images across re-renders; the proxy test passes repeated runs. |
 | 2026-12-14 | V2-04 preference sync: the encrypted preferences plugin mirrors every write to `PATCH /users/me/preferences/:key` (and deletes with DELETE), and the sync delta now upserts `user_preferences` rows then asks the preferences plugin to reload and notify live subscribers. Unit tests cover the mirrored request bodies, the delete, and a reload from another device's row. |
 | 2026-12-07 | Storage foundation: migrations 0001–0011 + transactional runner (#453), domain test batches (#454), OPFS web SQLite driver with a real-browser test (#455), schema-derived repositories + Tauri/Capacitor drivers + session bootstrap (#456), `blocked_users` persisted through the repository layer (#457). |
 | 2026-12-07 | Native packaging (Phase P base) merged: Tauri 2 shell, Capacitor 7 config, Trapeze-managed deep links/icons, native CI matrix (PR #442 and follow-ups #450–#452). |

@@ -122,7 +122,9 @@ export async function fetchLinkPreview (url, {
   serverPublicKey = null,
   token = null,
   fetchImpl = globalThis.fetch,
-  timeoutMs = 3000
+  // Matches the server proxy's own budget (5s fetch, 10s total): a shorter
+  // client timeout would abort previews the server was still producing.
+  timeoutMs = 10_000
 } = {}) {
   let pageUrl
   try { pageUrl = new URL(url).href } catch { return fallbackPreview(url) }
