@@ -10,6 +10,7 @@
         <ui-skeleton variant="text"></ui-skeleton>
         <ui-skeleton variant="text" width="short"></ui-skeleton>
       </div>
+      <button type="button" class="link-detail__image-gate" ref="showImageBtn" hidden>{{ showImage }}</button>
       <img class="link-detail__image" ref="previewImage" alt="" loading="lazy" hidden>
       <span class="link-detail__site" ref="previewSite" hidden></span>
       <strong hidden="{{ hidePreviewContent }}">{{ previewTitle }}</strong>
@@ -35,6 +36,7 @@
   .link-detail__url { word-break: break-all; }
   .link-detail__desc { font-size: var(--font-size-sm); margin: 0; }
   .link-detail__image { width: 100%; max-height: 180px; object-fit: cover; border-radius: var(--radius-control); }
+  .link-detail__image-gate { padding: var(--space-2); border: 1px dashed var(--color-border); border-radius: var(--radius-control); background: transparent; color: var(--color-text-muted); font: inherit; font-size: var(--font-size-xs); cursor: pointer; }
   .link-detail__skeleton { display: flex; flex-direction: column; gap: var(--space-2); }
   [hidden] { display: none !important; }
   .link-detail__site { font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-text-muted); }
@@ -67,6 +69,7 @@
     busyAttr: ({ state }) => (state.previewState === 'loading' ? 'true' : 'false'),
     hidePreviewContent: ({ state }) => state.previewState !== 'ready',
     hidePreviewError: ({ state }) => state.previewState !== 'error',
+    showImage: ({ i18n }) => i18n.t('linkPreview.showImage'),
     previewTitle: ({ state }) => state.title,
     previewDesc: ({ state }) => state.description,
     previewMode: ({ state }) => (state.sealed ? 'Fetched via X25519 sealed link-preview-v1' : 'Metadata preview (offline / direct)'),
@@ -85,6 +88,15 @@
     const { fetchLinkPreview } = await import('../../../lib/curation.js')
     const openLink = refs('openLink')
     const previewImage = refs('previewImage')
+    const showImageBtn = refs('showImageBtn')
+    let pendingImageUrl = ''
+    showImageBtn.addEventListener('click', () => {
+      if (!pendingImageUrl) return
+      previewImage.src = pendingImageUrl
+      previewImage.hidden = false
+      previewImage.addEventListener('error', () => { previewImage.hidden = true }, { once: true })
+      showImageBtn.hidden = true
+    }, { signal })
     const previewSite = refs('previewSite')
     const hostEl = refs('hostEl')
     const pathEl = refs('pathEl')
@@ -140,6 +152,8 @@
       openLink.href = url
       previewImage.hidden = true
       previewImage.removeAttribute('src')
+      pendingImageUrl = ''
+      showImageBtn.hidden = true
       previewSite.hidden = true
       copyStatus.hidden = true
 
@@ -166,11 +180,8 @@
         state.description = preview.description ?? ''
         state.sealed = Boolean(preview.sealed)
         state.previewState = 'ready'
-        if (preview.image) {
-          previewImage.src = preview.image
-          previewImage.hidden = false
-          previewImage.addEventListener('error', () => { previewImage.hidden = true }, { once: true })
-        }
+        pendingImageUrl = preview.image || ''
+        showImageBtn.hidden = !pendingImageUrl
         if (preview.site_name) {
           previewSite.textContent = preview.site_name
           previewSite.hidden = false

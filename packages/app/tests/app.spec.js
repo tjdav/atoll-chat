@@ -1008,14 +1008,18 @@ test('a sent URL gets a link preview card from the proxy', async ({ page }) => {
   }))
 
   // A real 1x1 PNG so the preview image stays mounted (a failed load removes it).
-  await page.route('https://example.com/og.png', (route) => route.fulfill({
-    status: 200,
-    contentType: 'image/png',
-    body: Buffer.from(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
-      'base64'
-    )
-  }))
+  let imageRequests = 0
+  await page.route('https://example.com/og.png', (route) => {
+    imageRequests += 1
+    return route.fulfill({
+      status: 200,
+      contentType: 'image/png',
+      body: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+        'base64'
+      )
+    })
+  })
 
   let proxyRequests = 0
   await page.route('**/api/v1/link-preview/proxy', async (route) => {
@@ -1067,7 +1071,13 @@ test('a sent URL gets a link preview card from the proxy', async ({ page }) => {
   await expect(card.locator('.chat-msg__preview-title')).toHaveText('Proxied title')
   await expect(card.locator('.chat-msg__preview-desc')).toHaveText('Proxied description')
   await expect(card.locator('.chat-msg__preview-site')).toHaveText('Example')
+  // The remote image is gated: nothing is fetched from the linked site until asked.
+  await expect(card.locator('img')).toHaveCount(0)
+  expect(imageRequests).toBe(0)
+  await page.locator('chat-thread-view .chat-msg__preview-image-gate').last().click()
+  await expect(card.locator('img')).toHaveAttribute('src', 'https://example.com/og.png')
   await expect(card.locator('img')).toHaveAttribute('loading', 'lazy')
+  await expect.poll(() => imageRequests).toBe(1)
   expect(proxyRequests).toBe(1)
 })
 
