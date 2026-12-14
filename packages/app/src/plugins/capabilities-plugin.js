@@ -12,8 +12,21 @@ export default definePlugin({
   client: {
     context: (_pluginContext) => {
       const TARGET_MAJOR = 3
+      // Feature flags are off when the server cannot be reached: callers keep
+      // working instead of crashing, and a later call retries the fetch.
+      const DEFAULT_CAPABILITIES = Object.freeze({
+        calling: false,
+        sessions_enabled: false,
+        client_events_enabled: false,
+        extension_proxy_enabled: false,
+        link_preview_proxy_enabled: false,
+        storage_presign_supported: false,
+        key_transparency_enabled: false,
+        altcha: Object.freeze({ enabled: false })
+      })
       let cached = null
       let incompatible = false
+      let lastError = null
 
       const validate = (capabilities) => {
         if (!capabilities || typeof capabilities !== 'object') {
@@ -33,15 +46,29 @@ export default definePlugin({
         const response = await fetch(`${base}/api/v1/capabilities`)
         if (!response.ok) throw new Error(`Capabilities fetch failed with ${response.status}`)
         cached = validate(await response.json())
+        lastError = null
         return cached
       }
 
+      const loadOrDefaults = async (origin = '') => {
+        try {
+          return await load(origin)
+        } catch (error) {
+          lastError = error
+          return DEFAULT_CAPABILITIES
+        }
+      }
+
       return (_instanceContext) => ({
-        get: async () => cached ?? load(),
+        get: async () => cached ?? loadOrDefaults(),
         refresh: async (origin = '') => {
           cached = null
-          return load(origin)
+          return loadOrDefaults(origin)
         },
+        /** The last failed capabilities fetch, or null. */
+        lastError: () => lastError,
+        /** True once real server capabilities are cached. */
+        available: () => cached != null,
         clear: () => {
           cached = null
           incompatible = false
