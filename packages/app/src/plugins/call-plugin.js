@@ -272,7 +272,11 @@ export default definePlugin({
                 void sendSignal(targetUserId, targetClientId, payload)
               },
               onRemoteStream: () => notify(),
-              onPeerState: () => notify()
+              onPeerState: (_peerKey, peerState) => {
+              // A failed connection may mean stale TURN credentials.
+              if (peerState === 'failed') void instanceContext.turn?.credentials?.(true).catch?.(() => null)
+              notify()
+            }
             })
 
             if (initialMuted) peerManager.setAudioMuted(true)

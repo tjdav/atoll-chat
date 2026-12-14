@@ -11,10 +11,11 @@ export default definePlugin({
   client: {
     context: async (pluginContext) => {
       const { getSessionToken } = await import('../lib/auth/token-store.js')
+      const { turnCacheValid } = await import('../lib/calls/turn-cache.js')
       let cached = null
       return (instanceContext) => ({
         credentials: async (forceRefresh = false) => {
-          if (cached && !forceRefresh) return cached
+          if (cached && !forceRefresh && turnCacheValid(cached)) return cached
           const token = getSessionToken()
           const response = await fetch('/api/v1/calls/turn-credentials', {
             method: 'POST',
@@ -27,7 +28,8 @@ export default definePlugin({
             urls: body.urls ?? [],
             username: body.username,
             credential: body.credential,
-            ttl: body.ttl
+            ttl: body.ttl,
+            fetchedAt: Date.now()
           }
           return cached
         }
