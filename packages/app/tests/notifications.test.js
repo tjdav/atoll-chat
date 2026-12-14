@@ -62,8 +62,16 @@ test('foreground notifications queue as banners and expire', async (t) => {  t.m
 
 test('background notifications are pushed instead of bannered', () => {
   const api = router()
-  const result = api.route({ id: 'n1', roomId: 'r1' }, { appState: 'background' })
+  const result = api.route({ id: 'n1', roomId: 'r1' }, { appState: 'background', backgroundedForMs: 45_000 })
   assert.equal(result.action, 'push')
+})
+
+test('background notifications wait 30 seconds before pushing', () => {
+  const api = router()
+  const message = { id: 'n1', roomId: 'r1' }
+  assert.equal(api.route(message, { appState: 'background', backgroundedForMs: 5_000 }).reason, 'recently-backgrounded')
+  assert.equal(api.route(message, { appState: 'background', backgroundedForMs: 29_999 }).action, 'suppress')
+  assert.equal(api.route(message, { appState: 'background', backgroundedForMs: 30_000 }).action, 'push')
   assert.equal(api.banners().length, 0)
 })
 

@@ -101,6 +101,7 @@ export const TEST_BATCHES = Object.freeze({
     'tests/deploy-config.test.js',
     'tests/level1-plugins.test.js',
     'tests/lifecycle.test.js',
+    'tests/background-clock.test.js',
     'tests/native-capabilities.test.js',
     'tests/native-config.test.js',
     'tests/release-versioning.test.js',
