@@ -172,7 +172,7 @@ test('listMessages reconstructs messages and aggregates reactions from SQLite', 
     replyTo: { id: second.id, sender: 'You', plaintext: 'second' }
   })
   const reply = (await chat.listMessages('r1')).find((message) => message.plaintext === 'reply text')
-  assert.deepEqual(reply.replyTo, { id: second.id, sender: 'You', plaintext: 'second', expiresAt: null, expired: false })
+  assert.deepEqual(reply.replyTo, { id: second.id, sender: 'You', plaintext: 'second', expiresAt: null, expired: false, deleted: false })
 })
 
 test('sync mirrors server messages and advances the SQLite cursor', async () => {

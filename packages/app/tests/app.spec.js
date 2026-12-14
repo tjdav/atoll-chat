@@ -1115,6 +1115,38 @@ test('the message context menu opens on right-click and routes actions', async (
   await expect(page.locator('.chat-msg', { hasText: 'menu target' })).toHaveCount(0)
 })
 
+test('a reply quotes its original, jumps to it, and shows a deleted placeholder', async ({ page }) => {
+  await page.goto('/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Replies Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+
+  const composer = page.locator('chat-composer-bar textarea')
+  await composer.fill('the original')
+  await composer.press('Enter')
+  const original = page.locator('.chat-msg', { hasText: 'the original' }).first()
+  await expect(original).toBeVisible()
+  // The reply quote repeats the text, so keep an id locator for the original.
+  const originalById = page.locator(`[data-message-id="${await original.getAttribute('data-message-id')}"]`)
+
+  await original.click({ button: 'right' })
+  await page.locator('ui-menu').last().getByRole('menuitem', { name: 'Reply' }).click()
+  await composer.fill('a reply')
+  await composer.press('Enter')
+
+  const quote = page.locator('[data-reply-quote]').last()
+  await expect(quote).toContainText('the original')
+  await expect(quote).toHaveAttribute('role', 'button')
+  await quote.click()
+  await expect(originalById).toHaveClass(/chat-msg--highlight/)
+
+  // Unsend keeps the row as a tombstone: the quote explains it.
+  await originalById.click({ button: 'right' })
+  await page.locator('ui-menu').last().getByRole('menuitem', { name: 'Unsend' }).click()
+  await expect(quote).toContainText('Original message deleted')
+})
+
 test('older messages are paginated behind an accessible control', async ({ page }) => {
   test.slow()
   await page.goto('/app/')

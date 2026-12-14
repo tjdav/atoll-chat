@@ -162,6 +162,8 @@ export default Object.freeze({
   'settings.sessionTypes': 'Session types',
   'settings.commands': 'Commands',
   'settings.signOutClear': 'Sign out and clear local data',
+  'chat.replyOriginalDeleted': 'Original message deleted',
+  'chat.jumpToOriginal': 'Jump to the original message',
   'chat.roomStart': 'This is the beginning of the room.',
   'chat.roomStartBody': 'Send a message to start the conversation.',
   'chat.today': 'Today',
