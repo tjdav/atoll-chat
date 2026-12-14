@@ -74,9 +74,17 @@ export default definePlugin({
             }
 
             const headers = { authorization: `Bearer ${token}` }
-            const res = await fetch(`/api/v1/users/me/sync?since_seq=${encodeURIComponent(currentCursor)}`, { headers })
-            if (!res.ok) throw new Error(`Sync failed with ${res.status}`)
-            const delta = await res.json().catch(() => ({}))
+            let delta = {}
+            // The server can ask for a full resync (schema or data reset):
+            // discard the cursor, fetch from zero once, then apply normally.
+            for (let attempt = 0; attempt < 2; attempt += 1) {
+              const res = await fetch(`/api/v1/users/me/sync?since_seq=${encodeURIComponent(currentCursor)}`, { headers })
+              if (!res.ok) throw new Error(`Sync failed with ${res.status}`)
+              delta = await res.json().catch(() => ({}))
+              if (!delta.full_resync_required || currentCursor === 0) break
+              currentCursor = 0
+              if (sqlite) await sqlite.meta.set('last_user_seq', 0)
+            }
 
             if (sqlite) {
               for (const room of delta.rooms ?? []) {
