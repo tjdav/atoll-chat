@@ -1,5 +1,11 @@
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>4.11.1 Toast — Atoll Chat</title>
-<link rel="stylesheet" href="/assets/css/tokens.css"><link rel="stylesheet" href="/assets/css/base.css"></head>
-<body><ui-toast></ui-toast></body></html>
+<link rel="stylesheet" href="/assets/css/tokens.css"><link rel="stylesheet" href="/assets/css/base.css"><style>
+  body { margin: 0; padding: 24px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+</style></head>
+<body>
+  <ui-toast message="Message sent" variant="success" dismiss-label="Dismiss"></ui-toast>
+  <ui-toast message="Ownership transferred" dismiss-label="Dismiss"></ui-toast>
+  <ui-toast message="Could not send message" variant="error" dismiss-label="Dismiss"></ui-toast>
+</body></html>
