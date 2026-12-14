@@ -30,28 +30,79 @@ export default definePlugin({
           source: 'core',
           description: 'Show connection, encryption, and sync state',
           args: [],
-          handler: () => ({ type: 'local_message', content: 'Status: ready' })
+          handler: async (_args, _invocation, ctx) => {
+            const capabilities = await Promise.resolve()
+              .then(() => ctx?.capabilities?.get?.())
+              .catch(() => null)
+            return {
+              type: 'local_message',
+              content: [
+                `Connection: ${ctx?.socket?.connected?.() ? 'Connected' : 'Disconnected'}`,
+                `Sync: ${ctx?.sync?.status?.() ?? 'idle'}`,
+                `Outbox: ${ctx?.outbox?.pending?.() ?? 0} pending`,
+                `Server: ${capabilities?.version ?? 'unknown'}`
+              ].join('\n')
+            }
+          }
         }],
         ['theme', {
           name: 'theme',
           source: 'core',
           description: 'Switch appearance theme',
           args: [{ name: 'mode', type: 'select', options: ['light', 'dark', 'system'], required: false }],
-          handler: (args) => ({ type: 'local_message', content: `Theme: ${args?.[0] ?? 'system'}` })
+          handler: (args, _invocation, ctx) => {
+            const modes = ['light', 'dark', 'system']
+            const current = ctx?.settings?.get?.('theme') ?? 'system'
+            const mode = args?.[0] ?? modes[(modes.indexOf(current) + 1) % modes.length]
+            ctx?.settings?.set?.('theme', mode)
+            if (typeof document !== 'undefined') document.documentElement.dataset.theme = mode
+            return { type: 'local_message', content: `Theme: ${mode}` }
+          }
         }],
         ['leave', {
           name: 'leave',
           source: 'core',
           description: 'Leave the current room',
           args: [],
-          handler: () => ({ type: 'none' })
+          // Leaving hits the server, so allow more than the default timeout.
+          timeoutMs: 15_000,
+          handler: async (_args, invocation, ctx) => {
+            const roomId = invocation?.roomId
+            if (!roomId) return { type: 'local_message', content: 'No room to leave', isError: true }
+            const result = await ctx?.chat?.leaveRoom?.(roomId) ?? { ok: false, status: 0 }
+            // A zero status is the local-only path (no session); a real HTTP
+            // status means the server refused, e.g. an owner who must transfer.
+            if (!result.ok && result.status) {
+              return {
+                type: 'local_message',
+                content: `Could not leave the room (status ${result.status}). Transfer ownership first if you are the owner.`,
+                isError: true
+              }
+            }
+            ctx?.router?.navigate?.({ rail: 'core.chat', list: 'chats', detail: 'chat' })
+            return { type: 'none' }
+          }
         }],
         ['whoami', {
           name: 'whoami',
           source: 'core',
           description: 'Show current account identity',
           args: [],
-          handler: () => ({ type: 'local_message', content: 'Signed in' })
+          handler: (_args, _invocation, ctx) => {
+            const session = ctx?.auth?.session?.() ?? null
+            const token = ctx?.auth?.getToken?.() ?? ''
+            const prefix = token
+              ? Array.from(new TextEncoder().encode(token).slice(0, 4), (byte) => byte.toString(16).padStart(2, '0')).join('')
+              : 'none'
+            return {
+              type: 'local_message',
+              content: [
+                `Display name: ${session?.displayName || 'unknown'}`,
+                `User ID: ${session?.user_id ?? 'signed out'}`,
+                `Token prefix: ${prefix}`
+              ].join('\n')
+            }
+          }
         }],
         ['commands', {
           name: 'commands',
@@ -175,7 +226,7 @@ export default definePlugin({
           let result
           try {
             const timeoutMs = typeof cmd.timeoutMs === 'number' ? cmd.timeoutMs : 5000
-            result = await withTimeout(cmd.handler(coerced, invocation), timeoutMs)
+            result = await withTimeout(cmd.handler(coerced, invocation, instanceContext), timeoutMs)
           } catch (err) {
             result = {
               type: 'local_message',

@@ -237,6 +237,64 @@ test('core.chat supports room creation overlay, sending messages, slash palette 
   }
 })
 
+test('core slash commands report live state, cycle the theme and leave the room', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('atoll_session_token', 'test-session-token')
+  })
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
+  await page.goto('/app/')
+
+  // Create a room first: on mobile the composer only exists in the thread.
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Leave Me')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+  await expect(page.locator('chat-thread-view h2')).toHaveText('Leave Me')
+  const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
+
+  const composer = page.locator('chat-composer-bar textarea')
+
+  // /whoami reads the live session instead of a fixed string.
+  await composer.fill('/whoami')
+  await composer.press('Enter')
+  const whoami = page.locator('.chat-local-msg').last()
+  await expect(whoami).toContainText('User ID: user-test')
+  await expect(whoami).toContainText('Token prefix: 74657374')
+
+  // /status reports real plugin state (no socket is connected in tests).
+  await composer.fill('/status')
+  await composer.press('Enter')
+  const status = page.locator('.chat-local-msg').last()
+  await expect(status).toContainText('Connection:')
+  await expect(status).toContainText('Outbox:')
+
+  // /theme applies an explicit mode, then cycles from it.
+  await composer.fill('/theme dark')
+  await composer.press('Enter')
+  await expect(page.locator('.chat-local-msg').last()).toContainText('Theme: dark')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await composer.fill('/theme')
+  await composer.press('Enter')
+  await expect(page.locator('.chat-local-msg').last()).toContainText('Theme: system')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'system')
+
+  // /leave hides the room and falls back to the remaining room.
+  let leaveUrl = ''
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/leave$/, (route) => {
+    leaveUrl = route.request().url()
+    return route.fulfill({ status: 204, body: '' })
+  })
+  await composer.fill('/leave')
+  await composer.press('Enter')
+  await expect.poll(() => page.evaluate(() => new URLSearchParams(location.search).get('id'))).not.toBe(roomId)
+  expect(leaveUrl).toContain(`/rooms/${roomId}/leave`)
+  await expect(page.locator('chat-room-list button', { hasText: 'Leave Me' })).toHaveCount(0)
+})
+
 test('markdown message bodies render the supported subset and strip raw HTML', async ({ page }) => {
   await page.goto('/app/')
   await page.locator('[data-action="create-room"]').click()
