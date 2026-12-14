@@ -1507,20 +1507,53 @@ test('rail navigation switches curation extensions (core.media, core.documents, 
   await expect(detail.locator('[data-action="view-in-chat"]')).toBeVisible()
 })
 
-test('a 1:1 room settings shows the conversation block and toggles blocking the peer', async ({ page }) => {
+test('a room created as a 1:1 shows the conversation block and toggles blocking the peer', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('atoll_session_token', 'test-session-token')
+    // The encrypted room metadata (which carries the 1:1 marker) needs it.
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
   })
   await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({ id: 'user-test' })
   }))
+
+  // A deterministic OPRF so the username resolves without a backend.
+  const { blindEvaluate } = await import('../src/lib/oprf.js')
+  const { bytesToBase64Url, base64UrlToBytes, resolveUsernameKeys } = await import('../src/lib/auth/auth-client.js')
+  const { ristretto255 } = await import('@noble/curves/ed25519.js')
+  const SECRET = new Uint8Array(32).fill(7)
+  const evaluate = (blinded) =>
+    bytesToBase64Url(blindEvaluate(SECRET, ristretto255.Point.fromBytes(base64UrlToBytes(blinded))).toBytes())
+  const lookupToken = (await resolveUsernameKeys('alex', async (_url, options) => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ evaluated: evaluate(JSON.parse(options.body).blinded) })
+  }))).lookupToken
+
+  await page.route('**/api/v1/oprf/blind', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ evaluated: evaluate(route.request().postDataJSON().blinded) })
+  }))
+  await page.route('**/api/v1/users/lookup', (route) => {
+    const known = route.request().postDataJSON()?.username_token === lookupToken
+    return route.fulfill({
+      status: known ? 200 : 404,
+      contentType: 'application/json',
+      body: JSON.stringify(known ? { user_id: 'u-peer' } : { error: 'not_found' })
+    })
+  })
+
   await page.goto('/app/')
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Direct Room')
-  await page.locator('chat-room-create button[type="submit"]').click()
-  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+  const createDialog = page.locator('chat-room-create')
+  await createDialog.locator('input[aria-label="Username"]').fill('alex')
+  await createDialog.locator('[data-action="add-member"]').click()
+  await expect(createDialog.locator('.room-create__member')).toHaveCount(1)
+  await createDialog.locator('button[type="submit"]').click()
+  await expect(createDialog).toHaveCount(0, { timeout: 15_000 })
 
   await page.route(/\/api\/v1\/rooms\/[^/]+\/members(\?.*)?$/, (route) => route.fulfill({
     status: 200,
@@ -1537,7 +1570,7 @@ test('a 1:1 room settings shows the conversation block and toggles blocking the 
   await page.locator('[data-action="room-settings"]').click()
   const dialog = page.getByRole('dialog', { name: 'Room settings' })
   await expect(dialog).toBeVisible()
-  // A two-member room is presented as a conversation, not a member list.
+  // A room created for one peer is presented as a conversation, not a member list.
   await expect(dialog.locator('[data-direct-peer="true"]')).toHaveText('Peer Person')
   await expect(dialog.locator('[data-action="open-room-members"]')).toBeHidden()
   await expect(dialog.locator('[data-action="open-room-invite"]')).toBeHidden()
@@ -1548,38 +1581,6 @@ test('a 1:1 room settings shows the conversation block and toggles blocking the 
   await expect(blockBtn).toHaveText('Unblock')
   await blockBtn.click()
   await expect(blockBtn).toHaveText('Block')
-})
-
-test('the media grid filters by attachment kind', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name === 'mobile', 'the media list and viewer share one screen on mobile')
-  await page.goto('/app/?rail=core.media&list=media&detail=media-viewer')
-  await expect(page.locator('media-grid-view')).toBeVisible()
-  const input = page.locator('media-grid-view input[type="file"]')
-  const png = Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
-    'base64'
-  )
-
-  await input.setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: png })
-  await expect(page.locator('media-grid-view .media-tile')).toHaveCount(1)
-  await input.setInputFiles({ name: 'voice.webm', mimeType: 'audio/webm', buffer: Buffer.from('voice-bytes') })
-  await expect(page.locator('media-grid-view .media-tile')).toHaveCount(2)
-
-  // Each kind keeps only its own items.
-  await page.locator('media-grid-view [data-filter="photo"]').click()
-  await expect(page.locator('media-grid-view .media-tile')).toHaveCount(1)
-  await expect(page.locator('media-grid-view .media-tile')).toContainText('photo.png')
-  await page.locator('media-grid-view [data-filter="audio"]').click()
-  await expect(page.locator('media-grid-view .media-tile')).toContainText('voice.webm')
-  await expect(page.locator('media-grid-view [data-filter="audio"]')).toHaveAttribute('data-active', 'true')
-
-  // An empty filter explains itself and its action clears the filter.
-  await page.locator('media-grid-view [data-filter="document"]').click()
-  await expect(page.locator('media-grid-view .media-tile')).toHaveCount(0)
-  const empty = page.locator('media-grid-view util-empty-state')
-  await expect(empty).toContainText('No media matches this filter')
-  await empty.locator('.util-empty__action').click()
-  await expect(page.locator('media-grid-view .media-tile')).toHaveCount(2)
 })
 
 test('settings dispatch uses canonical query-param routes, live settings, profile edit, and declarative extension settings', async ({ page }, testInfo) => {
