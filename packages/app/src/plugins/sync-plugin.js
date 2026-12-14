@@ -101,6 +101,20 @@ export default definePlugin({
                   await sqlite.repos.roomOrder.upsert({ room_id: String(roomId), position, updated_at: now })
                 }
               }
+              // Read markers are per user and sync across devices; a deleted
+              // row is removed locally rather than kept stale.
+              for (const read of delta.read_state ?? delta.read_states ?? []) {
+                if (!read?.room_id) continue
+                if (read.deleted_at) {
+                  await sqlite.repos.readState.remove(read.room_id).catch(() => {})
+                  continue
+                }
+                await sqlite.repos.readState.upsert({
+                  room_id: read.room_id,
+                  last_read_message_id: read.last_read_message_id ?? null,
+                  updated_at: toMillis(read.updated_at)
+                })
+              }
               for (const msg of delta.messages ?? []) {
                 const msgId = msg?.id ?? msg?.message_id
                 if (!msgId) continue

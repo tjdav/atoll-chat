@@ -152,7 +152,10 @@ test('sync plugin fetches since_seq delta and persists rooms, messages, and curs
         next_seq: 42,
         rooms: [{ id: 'room-1', name: 'Alpha' }],
         messages: [{ id: 'msg-1', room_id: 'room-1', ciphertext: 'abc' }],
-        read_states: [{ room_id: 'room-1', last_read_message_id: 'msg-1' }]
+        read_state: [
+          { room_id: 'room-1', last_read_message_id: 'msg-1', updated_at: '2026-12-14T00:00:00Z' },
+          { room_id: 'room-2', last_read_message_id: null, updated_at: '2026-12-14T00:00:00Z', deleted_at: '2026-12-14T00:00:00Z' }
+        ]
       })
     }
   }
@@ -166,6 +169,8 @@ test('sync plugin fetches since_seq delta and persists rooms, messages, and curs
     const sqlite = await storageApi.openSqlite('u1')
     assert.equal((await sqlite.repos.rooms.get('room-1')).name, 'Alpha')
     assert.equal((await sqlite.repos.messages.get('msg-1')).room_id, 'room-1')
+    assert.equal((await sqlite.repos.readState.get('room-1')).last_read_message_id, 'msg-1')
+    assert.equal(await sqlite.repos.readState.get('room-2'), null)
     assert.equal(await sqlite.meta.get('last_user_seq'), '42')
   } finally {
     globalThis.fetch = origFetch
