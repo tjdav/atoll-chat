@@ -1880,6 +1880,16 @@ test('core.calls and core.hangouts support starting/ending calls and creating/le
   // Minimize to floating PiP, then expand back and end call
   await page.locator('[data-action="minimize-call"]').click()
   await expect(page.locator('calls-pip-banner [data-pip-active="true"]')).toBeVisible()
+  // The minimized window drags and snaps to the nearest corner.
+  const pip = page.locator('calls-pip-banner .pip-window')
+  await pip.hover()
+  await page.mouse.down()
+  const box = await pip.boundingBox()
+  await page.mouse.move(20, box.y + 40, { steps: 6 })
+  await page.mouse.up()
+  // The drag is applied as a transform and snaps to a corner on release.
+  const translateX = Number((await pip.getAttribute('style')).match(/translate\((-?[\d.]+)px/)?.[1])
+  expect(translateX).toBeLessThan(0)
   await page.locator('[data-action="pip-expand"]').click()
   await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible()
 

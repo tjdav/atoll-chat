@@ -27,7 +27,10 @@
     box-shadow: var(--shadow-modal, 0 12px 32px rgba(0, 0, 0, 0.35));
     overflow: hidden;
     border: 1px solid rgba(255, 255, 255, 0.14);
+    touch-action: none;
+    cursor: grab;
   }
+  .pip-window:active { cursor: grabbing; }
   @media (max-width: 767px) {
     .pip-window {
       inset-inline-end: var(--space-3);
@@ -66,6 +69,39 @@
     const endBtn = refs('endBtn')
     const muteBtn = refs('muteBtn')
     const mediaEl = refs('mediaEl')
+    const pipEl = refs('pipEl')
+
+    // The window is draggable (via a transform, so the containing block does
+    // not matter) and snaps to the nearest corner on release.
+    let drag = null
+    pipEl.addEventListener('pointerdown', (event) => {
+      if (event.target.closest?.('button')) return
+      const rect = pipEl.getBoundingClientRect()
+      drag = {
+        id: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        base: { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+      }
+      try { pipEl.setPointerCapture(event.pointerId) } catch {}
+      event.preventDefault()
+    }, { signal })
+    pipEl.addEventListener('pointermove', (event) => {
+      if (!drag || event.pointerId !== drag.id) return
+      pipEl.style.transform = `translate(${event.clientX - drag.startX}px, ${event.clientY - drag.startY}px)`
+    }, { signal })
+    pipEl.addEventListener('pointerup', (event) => {
+      if (!drag || event.pointerId !== drag.id) return
+      const rect = pipEl.getBoundingClientRect()
+      const margin = 16
+      const toRight = globalThis.innerWidth - rect.right < rect.left
+      const toBottom = globalThis.innerHeight - rect.bottom < rect.top
+      const targetX = toRight ? globalThis.innerWidth - drag.base.width - margin : margin
+      const targetY = toBottom ? globalThis.innerHeight - drag.base.height - margin : margin
+      pipEl.style.transform = `translate(${targetX - drag.base.left}px, ${targetY - drag.base.top}px)`
+      drag = null
+    }, { signal })
+    pipEl.addEventListener('pointercancel', () => { drag = null }, { signal })
 
     const formatClock = (startedAt) => {
       const sec = Math.max(0, Math.floor((Date.now() - (startedAt ?? Date.now())) / 1000))
