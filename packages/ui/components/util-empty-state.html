@@ -1,13 +1,14 @@
 <template id="util-empty-state">
-  <div class="util-empty">
+  <div class="util-empty" data-variant="{{ variantName }}">
     <ui-icon
       name="{{ emptyIcon }}"
       size="xl"
-      hidden="{{ hideIcon }}"
+      color="{{ iconTone }}"
       aria-hidden="true"
     ></ui-icon>
     <strong class="util-empty__heading" hidden="{{ hideHeading }}">{{ emptyTitle }}</strong>
     <p class="util-empty__body" hidden="{{ hideBody }}">{{ emptyBody }}</p>
+    <button type="button" class="util-empty__action" hidden="{{ hideAction }}" ref="actionBtn">{{ actionText }}</button>
     <slot name="action"></slot>
   </div>
 </template>
@@ -26,15 +27,40 @@
     color: var(--color-text-muted);
     background: var(--color-surface-0);
   }
+  .util-empty[data-variant="error"] { color: var(--color-danger); }
   .util-empty__heading { color: var(--color-text-primary); font-size: var(--font-size-base); }
+  .util-empty[data-variant="error"] .util-empty__heading { color: var(--color-danger); }
   .util-empty__body { margin: 0; font-size: var(--font-size-sm); max-width: 32ch; }
+  .util-empty__action {
+    margin-top: var(--space-2);
+    min-height: 36px;
+    padding: 0 var(--space-4);
+    border: 0;
+    border-radius: var(--radius-control);
+    background: var(--color-accent-500);
+    color: var(--color-text-inverse);
+    font: inherit;
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .util-empty__action:hover { background: var(--color-accent-600, var(--color-accent-500)); }
+  .util-empty__action:focus-visible { outline: 2px solid var(--color-accent-500); outline-offset: 2px; }
 </style>
 
 <script type="module">
+  const DEFAULT_ICONS = {
+    empty: 'chat-round-line',
+    'no-results': 'question-circle',
+    error: 'danger-triangle'
+  }
+
   export const attributes = {
     icon: { type: String, default: '' },
     heading: { type: String, default: '' },
     body: { type: String, default: '' },
+    variant: { type: String, default: 'empty' },
+    actionLabel: { type: String, default: '' },
     demo: { type: Boolean, default: false }
   }
 
@@ -43,29 +69,37 @@
   }
 
   export const getters = {
-    emptyIcon: ({ state }) => state.icon,
+    variantName: ({ state }) => (['empty', 'no-results', 'error'].includes(state.variant) ? state.variant : 'empty'),
+    emptyIcon: ({ state }) => state.icon || DEFAULT_ICONS[state.variant] || DEFAULT_ICONS.empty,
+    iconTone: ({ state }) => (state.variant === 'error' ? 'var(--color-danger)' : 'currentColor'),
     emptyTitle: ({ state }) => state.heading,
     emptyBody: ({ state }) => state.body,
-    hideIcon: ({ state }) => !state.icon,
+    actionText: ({ state }) => state.actionLabel,
     hideHeading: ({ state }) => !state.heading,
-    hideBody: ({ state }) => !state.body
+    hideBody: ({ state }) => !state.body,
+    hideAction: ({ state }) => !state.actionLabel
   }
 
-  export function client({ state, signal }) {
+  export function client({ state, refs, emit, signal }) {
+    refs('actionBtn').addEventListener('click', () => emit('action', { variant: state.variant }), { signal })
+
     if (!state.demo) return
 
     const VARIANTS = {
       'blocked-users': { icon: 'shield-keyhole', heading: 'No blocked users', body: '' },
       modes: { icon: 'arrow-down', heading: 'No modes downloaded', body: 'Downloaded content will appear here.' },
-      voices: { icon: 'headphones-round', heading: 'No voices downloaded', body: 'Downloaded content will appear here.' }
+      voices: { icon: 'headphones-round', heading: 'No voices downloaded', body: 'Downloaded content will appear here.' },
+      'no-results': { variant: 'no-results', heading: 'No results', body: 'Try a different search or filter.' },
+      error: { variant: 'error', heading: "Couldn't load", body: 'Check your connection and try again.' }
     }
 
     const applyVariant = () => {
       const key = location.hash.slice(1) || 'blocked-users'
       const v = VARIANTS[key] ?? { icon: 'shield-keyhole', heading: 'Nothing here', body: 'Downloaded content will appear here.' }
-      state.icon = v.icon
+      state.icon = v.icon ?? ''
       state.heading = v.heading
       state.body = v.body
+      state.variant = v.variant ?? 'empty'
     }
 
     window.addEventListener('hashchange', applyVariant, { signal })

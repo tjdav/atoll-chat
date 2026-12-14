@@ -162,6 +162,7 @@ export default Object.freeze({
   'settings.commands': 'Commandes',
   'settings.signOutClear': 'Se déconnecter et effacer les données locales',
   'chat.roomStart': 'C’est le début de la conversation.',
+  'chat.roomStartBody': 'Envoyez un message pour démarrer la conversation.',
   'chat.today': 'Aujourd’hui',
   'chat.yesterday': 'Hier',
   'chat.deletedMessage': 'Ce message a été supprimé.',
