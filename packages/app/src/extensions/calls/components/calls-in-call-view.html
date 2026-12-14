@@ -226,7 +226,7 @@
       }
       stage.appendChild(big)
 
-      const createParticipantTile = (peerKey, stream) => {
+      const createParticipantTile = (peerKey, stream, { onSpeaking } = {}) => {
         const tile = document.createElement('div')
         tile.className = 'incall__grid-tile'
         const hasVideo = Boolean(stream?.getVideoTracks?.().length)
@@ -252,7 +252,10 @@
         tile.setAttribute('aria-label', peerKey)
         // Ring the tile while the participant's audio is above the threshold.
         const watcher = watchSpeaking(stream, {
-          onSpeaking: (speaking) => { tile.dataset.speaking = String(speaking) }
+          onSpeaking: (speaking) => {
+            tile.dataset.speaking = String(speaking)
+            onSpeaking?.(speaking)
+          }
         })
         renderAbort.signal.addEventListener('abort', () => watcher.stop(), { once: true })
         return tile
@@ -263,20 +266,28 @@
         const focus = document.createElement('call-focus-view')
         focus.setAttribute('strip-label', i18n.t('calls.participants'))
         const byKey = new Map(remoteStreams.map(({ peerKey, stream }) => [peerKey, stream]))
-        const { main, strip } = focusOrder([...byKey.keys()], pinnedPeer)
-        if (main) {
-          const mainTile = createParticipantTile(main, byKey.get(main))
-          mainTile.slot = 'main'
-          focus.appendChild(mainTile)
+        const { main } = focusOrder([...byKey.keys()], pinnedPeer)
+        const tiles = new Map()
+        let mainKey = main
+        // Slots re-distribute when the slot attribute changes, so the active
+        // speaker can swap into the main tile without a re-render.
+        const setMain = (key) => {
+          if (!key || key === mainKey) return
+          if (mainKey) tiles.get(mainKey)?.setAttribute('slot', 'filmstrip')
+          tiles.get(key)?.setAttribute('slot', 'main')
+          mainKey = key
         }
-        for (const key of strip) {
-          const tile = createParticipantTile(key, byKey.get(key))
-          tile.slot = 'filmstrip'
+        for (const key of byKey.keys()) {
+          const tile = createParticipantTile(key, byKey.get(key), {
+            onSpeaking: (speaking) => { if (speaking && !pinnedPeer) setMain(key) }
+          })
+          tile.slot = key === mainKey ? 'main' : 'filmstrip'
           tile.dataset.action = 'pin-participant'
           tile.addEventListener('click', () => {
             pinnedPeer = key
             render()
           }, { signal: renderAbort.signal })
+          tiles.set(key, tile)
           focus.appendChild(tile)
         }
         stage.appendChild(focus)
