@@ -6,7 +6,7 @@
  * dismissal, backdrop and z-index. Components never implement their own
  * positioning CSS.
  */
-import { computePosition, flip, offset, shift } from '@floating-ui/dom'
+import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom'
 
 /** Z-index tiers from the spec. */
 export const FLOATING_TIERS = Object.freeze({
@@ -83,11 +83,13 @@ export function assertFloatingType(type) {
 }
 
 /**
- * @param {{ document?: Document, compute?: typeof computePosition }} [options]
+ * @param {{ document?: Document, compute?: typeof computePosition,
+ *   autoUpdate?: typeof autoUpdate }} [options]
  */
 export function createFloatingController(options = {}) {
   const doc = options.document ?? globalThis.document
   const compute = options.compute ?? computePosition
+  const trackAnchor = options.autoUpdate ?? autoUpdate
   const surfaces = new Map()
   let nextId = 0
 
@@ -192,6 +194,10 @@ export function createFloatingController(options = {}) {
       ? new ResizeObserver(() => { void updatePosition(surface) })
       : null
     resizeObserver?.observe(element)
+    // Reposition on scroll and viewport resize as well as content resize.
+    const stopTracking = reference && !modal && typeof trackAnchor === 'function'
+      ? trackAnchor(reference, element, () => { void updatePosition(surface) })
+      : null
 
     if (modal) {
       const focusable = element.querySelector(FOCUSABLE)
@@ -234,6 +240,7 @@ export function createFloatingController(options = {}) {
     signal?.addEventListener?.('abort', onAbort, { once: true })
 
     surface.cleanup = () => {
+      stopTracking?.()
       resizeObserver?.disconnect()
       doc.removeEventListener('keydown', onKeyDown)
       doc.removeEventListener('pointerdown', onPointerDown, true)
