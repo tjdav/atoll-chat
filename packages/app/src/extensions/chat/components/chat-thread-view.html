@@ -11,6 +11,7 @@
     <slot-host name="chat.roomBanner"></slot-host>
     <list-page-control ref="loadOlder" label="{{ loadOlderLabel }}" hidden="{{ hideOlder }}"></list-page-control>
     <div class="chat-thread__messages" ref="messagesEl"></div>
+    <ui-toast class="chat-thread__toast" ref="copyToast" hidden="{{ hideCopyToast }}" message="{{ copyToastMessage }}" variant="{{ copyToastVariant }}" dismiss-label="{{ copyToastDismissLabel }}"></ui-toast>
     <button type="button" class="chat-thread__fab" ref="latestBtn" hidden="{{ hideLatest }}" data-action="jump-latest" aria-label="{{ latestLabel }}">
       <span aria-hidden="true">↓</span>
       <span class="chat-thread__fab-count" hidden="{{ hideLatestCount }}">{{ unseenCount }}</span>
@@ -40,6 +41,7 @@
   @keyframes typing-dot { 0%, 60%, 100% { opacity: 0.35; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-2px); } }
   @media (prefers-reduced-motion: reduce) { .chat-thread__typing-dots span { animation: none; opacity: 0.7; } }
   .chat-thread__date { position: sticky; top: 0; z-index: 1; align-self: center; padding: 2px var(--space-3); border-radius: var(--radius-pill); background: var(--color-surface-2); font-size: var(--font-size-xs); color: var(--color-text-muted); }
+  .chat-thread__toast { position: absolute; inset-inline-start: 50%; bottom: var(--space-4); transform: translateX(-50%); z-index: 3; }
   .chat-thread__fab { position: absolute; inset-inline-end: var(--space-4); bottom: var(--space-4); z-index: 2; display: inline-flex; align-items: center; gap: var(--space-1); min-height: 32px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-pill); background: var(--color-accent-500); color: var(--color-text-inverse); box-shadow: var(--shadow-float); font: inherit; font-size: var(--font-size-xs); font-weight: 600; cursor: pointer; }
   .chat-thread__fab-count { min-width: 1.5em; padding: 0 4px; border-radius: var(--radius-pill); background: rgba(255, 255, 255, 0.25); font-size: 10px; text-align: center; }
   [hidden] { display: none !important; }
@@ -146,7 +148,9 @@
       hasOlder: false,
       typingUsers: [],
       atBottom: true,
-      unseen: 0
+      unseen: 0,
+      copyToastMessage: '',
+      copyToastOpen: false
     }
   }
 
@@ -158,6 +162,9 @@
     hideOlder: ({ state }) => !state.hasOlder,
     loadOlderLabel: ({ i18n }) => i18n.t('chat.loadOlder'),
     hideTyping: ({ state }) => state.typingUsers.length === 0,
+    hideCopyToast: ({ state }) => !state.copyToastOpen,
+    copyToastVariant: () => 'success',
+    copyToastDismissLabel: ({ i18n }) => i18n.t('notification.dismiss'),
     hideLatest: ({ state }) => state.atBottom,
     hideLatestCount: ({ state }) => state.unseen === 0,
     unseenCount: ({ state }) => String(state.unseen),
@@ -174,6 +181,10 @@
 
   export async function client({ state, refs, chat, router, storeActions, blocked, i18n, speech, settings, preferences, floating, capabilities, signal }) {
     const messagesEl = refs('messagesEl')
+    let copyToastTimer = null
+    refs('copyToast').addEventListener('dismiss', () => {
+      state.copyToastOpen = false
+    })
     // Preview images the reader explicitly asked for (per message + URL).
     const revealedPreviewImages = new Set()
     const clearLocalBtn = refs('clearLocalBtn')
@@ -1249,6 +1260,10 @@
       switch (action) {
         case 'copy':
           await navigator.clipboard?.writeText?.(msg.plaintext ?? '').catch?.(() => {})
+          state.copyToastMessage = i18n.t('chat.copied')
+          state.copyToastOpen = true
+          if (copyToastTimer) clearTimeout(copyToastTimer)
+          copyToastTimer = setTimeout(() => { state.copyToastOpen = false }, 3000)
           break
         case 'reply':
           storeActions.set('composerEdit', null)

@@ -25,7 +25,7 @@
         <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="copyBtn" data-action="copy-link">{{ copyLink }}</button>
         <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="viewInChatBtn" data-action="view-in-chat" hidden>{{ viewInChat }}</button>
       </div>
-      <p class="c-meta" ref="copyStatus" role="status" aria-live="polite" hidden></p>
+      <ui-toast ref="copyToast" hidden="{{ hideCopyToast }}" message="{{ copyToastMessage }}" variant="{{ copyToastVariant }}" dismiss-label="{{ copyToastDismissLabel }}"></ui-toast>
     </article>
     <util-empty-state slot="empty" icon="link" heading="{{ noLinkSelected }}" body="{{ selectASharedLinkToInspectItsPreview }}"></util-empty-state>
   </ui-panel>
@@ -54,7 +54,10 @@
       previewState: 'idle',
       title: '',
       description: '',
-      sealed: false
+      sealed: false,
+      copyToastMessage: '',
+      copyToastKind: 'success',
+      copyToastOpen: false
     }
   }
 
@@ -69,6 +72,9 @@
     busyAttr: ({ state }) => (state.previewState === 'loading' ? 'true' : 'false'),
     hidePreviewContent: ({ state }) => state.previewState !== 'ready',
     hidePreviewError: ({ state }) => state.previewState !== 'error',
+    hideCopyToast: ({ state }) => !state.copyToastOpen,
+    copyToastVariant: ({ state }) => state.copyToastKind,
+    copyToastDismissLabel: ({ i18n }) => i18n.t('notification.dismiss'),
     showImage: ({ i18n }) => i18n.t('linkPreview.showImage'),
     previewTitle: ({ state }) => state.title,
     previewDesc: ({ state }) => state.description,
@@ -101,7 +107,9 @@
     const hostEl = refs('hostEl')
     const pathEl = refs('pathEl')
     const copyBtn = refs('copyBtn')
-    const copyStatus = refs('copyStatus')
+    const copyToast = refs('copyToast')
+    let copyToastTimer = null
+    copyToast.addEventListener('dismiss', () => { state.copyToastOpen = false })
     const viewInChatBtn = refs('viewInChatBtn')
     const linksPrefs = preferences.forExtension('core.links')
     let renderSeq = 0
@@ -121,12 +129,15 @@
     copyBtn.addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(state.url)
-        copyStatus.hidden = false
-        copyStatus.textContent = i18n.t('linkdetailview.text.copied')
+        state.copyToastKind = 'success'
+        state.copyToastMessage = i18n.t('linkdetailview.text.copied')
       } catch {
-        copyStatus.hidden = false
-        copyStatus.textContent = i18n.t('linkdetailview.text.copyFailed')
+        state.copyToastKind = 'error'
+        state.copyToastMessage = i18n.t('linkdetailview.text.copyFailed')
       }
+      state.copyToastOpen = true
+      if (copyToastTimer) clearTimeout(copyToastTimer)
+      copyToastTimer = setTimeout(() => { state.copyToastOpen = false }, 3000)
     }, { signal })
 
     viewInChatBtn.addEventListener('click', () => {
@@ -155,7 +166,7 @@
       pendingImageUrl = ''
       showImageBtn.hidden = true
       previewSite.hidden = true
-      copyStatus.hidden = true
+      state.copyToastOpen = false
 
       let parsed = null
       try { parsed = new URL(url) } catch {}

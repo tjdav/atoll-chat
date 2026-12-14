@@ -1277,6 +1277,14 @@ test('the message context menu opens on right-click and routes actions', async (
   await page.keyboard.press('Escape')
   await expect(page.locator('ui-menu')).toHaveCount(0)
 
+  // Copying a message confirms with a toast.
+  await bubble.click({ button: 'right' })
+  await page.locator('ui-menu').last().getByRole('menuitem', { name: 'Copy' }).click()
+  const toast = page.locator('chat-thread-view ui-toast')
+  await expect(toast).toContainText('Copied')
+  await toast.locator('.ui-toast__dismiss').click()
+  await expect(toast).toBeHidden()
+
   // The overflow button opens it too, and Delete for me removes the message.
   await bubble.locator('[data-action="message-menu"]').click()
   await page.locator('ui-menu').last().getByRole('menuitem', { name: 'Delete for me' }).click()
@@ -1565,6 +1573,7 @@ test('a failed send shows retry and discard actions', async ({ page }) => {
 })
 
 test('rail navigation switches curation extensions (core.media, core.documents, core.links) and indexes shared chat links', async ({ page }, testInfo) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   const isMobile = testInfo.project.name === 'mobile'
   await page.goto('/app/')
 
@@ -1621,6 +1630,11 @@ test('rail navigation switches curation extensions (core.media, core.documents, 
   await expect(detail.locator('dd').first()).toHaveText('atoll.chat')
   await expect(detail.locator('dd').nth(1)).toHaveText('/docs')
   await expect(detail.locator('[data-action="copy-link"]')).toBeVisible()
+  await detail.locator('[data-action="copy-link"]').click()
+  const copyToast = detail.locator('ui-toast')
+  await expect(copyToast).toContainText('Copied')
+  await copyToast.locator('.ui-toast__dismiss').click()
+  await expect(copyToast).toBeHidden()
   await expect(detail.locator('[data-action="view-in-chat"]')).toBeVisible()
 })
 
