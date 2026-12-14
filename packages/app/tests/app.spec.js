@@ -140,12 +140,16 @@ test('core.chat supports room creation overlay, sending messages, slash palette 
     await expect(page.locator('chat-room-list button', { hasText: 'Engineering' })).toBeVisible()
   }
 
+  // A new room starts with the shared empty state.
+  await expect(page.locator('chat-thread-view util-empty-state')).toContainText('This is the beginning of the room.')
+
   // 2. Send a normal message, react, edit, and reply
   const composerInput = page.locator('chat-composer-bar textarea')
   await composerInput.fill('Hello extension chat!')
   await composerInput.press('Enter')
   const firstMsg = page.locator('.chat-msg', { hasText: 'Hello extension chat!' })
   await expect(firstMsg).toBeVisible()
+  await expect(page.locator('chat-thread-view util-empty-state')).toHaveCount(0)
 
   await firstMsg.locator('[data-action="react-msg"]').click()
   await expect(firstMsg.locator('[data-reaction-emoji="👍"]')).toContainText('👍 1')
@@ -1532,6 +1536,12 @@ test('core.calls and core.hangouts support starting/ending calls and creating/le
   if (!isMobile) {
     await expect(page.locator('calls-in-call-view [data-call-state="idle"]')).toBeVisible()
     await expect(page.locator('calls-history-view .history-group-title')).toHaveText('Today')
+    // The idle empty state's declarative action opens the pre-call modal.
+    const idle = page.locator('calls-in-call-view [data-call-state="idle"]')
+    await idle.locator('.util-empty__action').click()
+    await expect(page.locator('calls-pre-call-modal')).toBeVisible()
+    await page.locator('[data-action="precall-cancel"]').click()
+    await expect(page.locator('calls-pre-call-modal')).toBeHidden()
   } else {
     await expect(page.locator('calls-history-view')).toBeVisible()
   }

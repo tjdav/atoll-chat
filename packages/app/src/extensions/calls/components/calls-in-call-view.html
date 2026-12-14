@@ -2,13 +2,13 @@
   <section class="calls-stage">
     <util-empty-state
       data-call-state="idle"
+      ref="idleState"
       icon="phone"
       heading="{{ noActiveHeading }}"
       body="{{ noActiveBody }}"
+      action-label="{{ startCallLabel }}"
       hidden="{{ hideIdle }}"
-    >
-      <button slot="action" type="button" class="c-btn c-btn--primary" ref="startCallBtn">{{ startCallLabel }}</button>
-    </util-empty-state>
+    ></util-empty-state>
     <div class="calls-stage__active" ref="bodyEl" hidden="{{ hideActive }}"></div>
   </section>
 </template>
@@ -72,10 +72,10 @@
 
   export function client({ state, refs, call, extensions, router, i18n, signal }) {
     const bodyEl = refs('bodyEl')
-    const startCallBtn = refs('startCallBtn')
+    const idleState = refs('idleState')
     const ctx = extensions.createCtxFor('core.calls', { surface: 'detail', signal })
 
-    startCallBtn.addEventListener('click', () => {
+    idleState.addEventListener('action', () => {
       call.setPreCallDraft({ roomId: 'general', roomName: 'General', mode: 'voice' })
       router.present('call-pre')
     }, { signal })

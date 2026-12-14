@@ -1,5 +1,12 @@
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>4.11.2 Empty state — Atoll Chat</title>
-<link rel="stylesheet" href="/assets/css/tokens.css"><link rel="stylesheet" href="/assets/css/base.css"></head>
-<body><util-empty-state demo></util-empty-state></body></html>
+<link rel="stylesheet" href="/assets/css/tokens.css"><link rel="stylesheet" href="/assets/css/base.css"><style>
+  body { margin: 0; display: grid; gap: 16px; padding: 16px; }
+  .demo { height: 220px; border: 1px solid var(--color-border); border-radius: var(--radius-panel); overflow: hidden; }
+</style></head>
+<body>
+  <div class="demo"><util-empty-state demo></util-empty-state></div>
+  <div class="demo"><util-empty-state variant="no-results" heading="No results" body="Try a different search or filter."></util-empty-state></div>
+  <div class="demo"><util-empty-state variant="error" heading="Couldn't load" body="Check your connection and try again." action-label="Try again"></util-empty-state></div>
+</body></html>
