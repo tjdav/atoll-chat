@@ -17,6 +17,8 @@ export default definePlugin({
     context: (_pluginContext) => {
       const MAX_BANNERS = 5
       const AUTO_DISMISS_MS = 5000
+      // A push only makes sense once the user is likely doing something else.
+      const BACKGROUND_PUSH_DELAY_MS = 30_000
 
       const categories = Object.freeze({
         message: { border: 'standard', durationMs: AUTO_DISMISS_MS },
@@ -95,13 +97,15 @@ export default definePlugin({
          * Decides what to do with a notification.
          *
          * @param {{ id?: string, roomId?: string, senderUserId?: string, category?: string }} notification
-         * @param {{ appState?: 'foreground'|'background', activeRoomId?: string | null,
-         *   mutedRooms?: string[], blockedSenders?: string[], ownUserId?: string | null }} [context]
+         * @param {{ appState?: 'foreground'|'background', backgroundedForMs?: number,
+         *   activeRoomId?: string | null, mutedRooms?: string[], blockedSenders?: string[],
+         *   ownUserId?: string | null }} [context]
          * @returns {{ action: 'suppress'|'banner'|'push', reason?: string, banner?: object }}
          */
         route(notification, context = {}) {
           const {
             appState = 'foreground',
+            backgroundedForMs = 0,
             activeRoomId = null,
             mutedRooms = [],
             blockedSenders = [],
@@ -125,6 +129,11 @@ export default definePlugin({
           }
           if (appState === 'foreground') {
             return { action: 'banner', banner: enqueue(notification, notification.category ?? 'message') }
+          }
+          // The 30-second background rule: right after backgrounding the user
+          // may come back, so do not push yet.
+          if (backgroundedForMs < BACKGROUND_PUSH_DELAY_MS) {
+            return { action: 'suppress', reason: 'recently-backgrounded' }
           }
           return { action: 'push' }
         },

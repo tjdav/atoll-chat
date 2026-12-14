@@ -22,6 +22,7 @@ export default definePlugin({
   client: {
     context: async (_pluginContext) => {
       const { nativePlatform } = await import('../lib/native-bridges.js')
+      const clockModule = await import('../lib/lifecycle/background-clock.js')
       const platform = nativePlatform()
       let lifecycle
 
@@ -39,11 +40,24 @@ export default definePlugin({
         lifecycle = createWebLifecycle()
       }
 
-      return (_instanceContext) => ({
-        ...lifecycle,
-        onResume: (callback, signal) => lifecycle.onForeground(callback, signal),
-        onPause: (callback, signal) => lifecycle.onBackground(callback, signal)
-      })
+      return (_instanceContext) => {
+        const { createBackgroundClock } = clockModule
+        const clock = createBackgroundClock({
+          isForeground: () => lifecycle.isForeground(),
+          subscribe: (onBackground, onForeground) => {
+            const controller = new AbortController()
+            lifecycle.onBackground(onBackground, controller.signal)
+            lifecycle.onForeground(onForeground, controller.signal)
+            return () => controller.abort()
+          }
+        })
+        return {
+          ...lifecycle,
+          backgroundedFor: clock.backgroundedFor,
+          onResume: (callback, signal) => lifecycle.onForeground(callback, signal),
+          onPause: (callback, signal) => lifecycle.onBackground(callback, signal)
+        }
+      }
     }
   }
 })

@@ -1687,6 +1687,7 @@ export default definePlugin({
               body: plaintext
             }, {
               appState: instanceContext?.lifecycle?.isForeground?.() === false ? 'background' : 'foreground',
+              backgroundedForMs: instanceContext?.lifecycle?.backgroundedFor?.() ?? 0,
               activeRoomId: instanceContext?.router?.getRoute?.()?.id ?? null,
               mutedRooms: mutedRoomIds(instanceContext),
               blockedSenders: instanceContext?.blocked?.list?.() ?? [],
