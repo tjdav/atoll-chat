@@ -1390,6 +1390,49 @@ test('rail navigation switches curation extensions (core.media, core.documents, 
   await expect(detail.locator('[data-action="view-in-chat"]')).toBeVisible()
 })
 
+test('a 1:1 room settings shows the conversation block and toggles blocking the peer', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('atoll_session_token', 'test-session-token')
+  })
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
+  await page.goto('/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Direct Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/members(\?.*)?$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      members: [
+        { type: 'user', user_id: 'user-test', role: 'owner' },
+        { type: 'user', user_id: 'u-peer', role: 'member', display_name: 'Peer Person' }
+      ],
+      next_cursor: null
+    })
+  }))
+
+  await page.locator('[data-action="room-settings"]').click()
+  const dialog = page.getByRole('dialog', { name: 'Room settings' })
+  await expect(dialog).toBeVisible()
+  // A two-member room is presented as a conversation, not a member list.
+  await expect(dialog.locator('[data-direct-peer="true"]')).toHaveText('Peer Person')
+  await expect(dialog.locator('[data-action="open-room-members"]')).toBeHidden()
+  await expect(dialog.locator('[data-action="open-room-invite"]')).toBeHidden()
+
+  const blockBtn = dialog.locator('[data-action="block-peer"]')
+  await expect(blockBtn).toHaveText('Block')
+  await blockBtn.click()
+  await expect(blockBtn).toHaveText('Unblock')
+  await blockBtn.click()
+  await expect(blockBtn).toHaveText('Block')
+})
+
 test('settings dispatch uses canonical query-param routes, live settings, profile edit, and declarative extension settings', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
   const goSection = async (section) => {

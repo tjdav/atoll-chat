@@ -12,10 +12,10 @@
     <p class="c-meta room-settings__hint" hidden="{{ hidePermissionHint }}">{{ permissionHint }}</p>
 
     <div class="c-stack c-stack--xs">
-      <button class="c-list-btn" type="button" ref="membersBtn" data-action="open-room-members">
+      <button class="c-list-btn" type="button" ref="membersBtn" data-action="open-room-members" hidden="{{ hideDirectMembers }}">
         <ui-list-item density="compact" interactive="true" label="{{ members }}"><span slot="trailing" class="c-meta">›</span></ui-list-item>
       </button>
-      <button class="c-list-btn" type="button" ref="inviteBtn" data-action="open-room-invite">
+      <button class="c-list-btn" type="button" ref="inviteBtn" data-action="open-room-invite" hidden="{{ hideDirectMembers }}">
         <ui-list-item density="compact" interactive="true" label="{{ inviteLinks }}"><span slot="trailing" class="c-meta">›</span></ui-list-item>
       </button>
       <button class="c-list-btn" type="button" ref="nicknamesBtn" data-action="open-room-nicknames">
@@ -24,6 +24,15 @@
       <button class="c-list-btn" type="button" ref="transferBtn" data-action="open-room-transfer" hidden="{{ hideTransfer }}">
         <ui-list-item density="compact" interactive="true" label="{{ transferOwnership }}"><span slot="trailing" class="c-meta">›</span></ui-list-item>
       </button>
+    </div>
+
+    <div class="c-field room-settings__direct" hidden="{{ hideDirect }}">
+      <span class="c-field__label">{{ thisConversation }}</span>
+      <p class="c-meta" data-direct-peer="true">{{ peerNameText }}</p>
+      <div class="c-setting-row">
+        <span class="c-setting-row__label">{{ blockUser }}</span>
+        <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="blockBtn" data-action="block-peer">{{ blockActionLabel }}</button>
+      </div>
     </div>
 
     <div class="c-field" hidden="{{ hideManage }}">
@@ -191,7 +200,11 @@
       moderationStatusMsg: '',
       mediaOpen: false,
       retentionOpen: false,
-      moderationOpen: false
+      moderationOpen: false,
+      isDirect: false,
+      peerId: '',
+      peerName: '',
+      peerBlocked: false
     }
   }
 
@@ -245,6 +258,14 @@
     saveRetention: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.saveRetention'),
       disappearingMessages: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.disappearingMessages'),
     muteNotifications: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.muteNotifications'),
+    hideDirect: ({ state }) => !state.isDirect,
+    hideDirectMembers: ({ state }) => state.isDirect,
+    peerNameText: ({ state }) => state.peerName,
+    thisConversation: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.thisConversation'),
+    blockUser: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.blockUser'),
+    blockActionLabel: ({ state, i18n }) => i18n.t(state.peerBlocked
+      ? 'chatroomsettingsmodal.text.unblock'
+      : 'chatroomsettingsmodal.text.block'),
     privacy: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.privacy'),
     readReceipts: ({ i18n }) => i18n.t('settings.readReceipts'),
     typingIndicators: ({ i18n }) => i18n.t('settings.typingIndicators'),
@@ -266,7 +287,7 @@
     transferOwnership: ({ i18n }) => i18n.t('chatroomsettingsmodal.label.transferOwnership'),
 }
 
-  export async function client({ state, refs, router, chat, capabilities, preferences, auth, i18n, signal }) {
+  export async function client({ state, refs, router, chat, capabilities, preferences, auth, blocked, i18n, signal }) {
     const roomId = router.getRoute().id || ''
     state.roomMeta = roomId ? `Room ID: ${roomId}` : 'Active room'
 
@@ -307,6 +328,14 @@
     refs('doneBtn').addEventListener('click', () => router.dismiss(), { signal })
     refs('membersBtn').addEventListener('click', () => router.present({ route: 'room-members', id: roomId }), { signal })
     refs('inviteBtn').addEventListener('click', () => router.present({ route: 'room-invite', id: roomId }), { signal })
+    refs('blockBtn').addEventListener('click', async () => {
+      const peerId = state.peerId
+      if (!peerId) return
+      await blocked.ready?.()
+      if (blocked.isBlocked(peerId)) await blocked.remove(peerId)
+      else await blocked.add(peerId)
+      state.peerBlocked = blocked.isBlocked(peerId)
+    }, { signal })
     refs('nicknamesBtn').addEventListener('click', () => router.present({ route: 'room-nicknames', id: roomId }), { signal })
     refs('transferBtn').addEventListener('click', () => router.present({ route: 'room-transfer', id: roomId }), { signal })
     refs('deleteBtn').addEventListener('click', () => router.present({ route: 'room-delete', id: roomId }), { signal })
@@ -530,10 +559,10 @@
       img.alt = state.roomNameText
       img.hidden = false
     }
-    if (metadata?.avatar) {
-      showProfileAvatar(metadata.avatar)
-    } else if (roomId) {
-      // Default avatar (V2-47a): a local composite of member initials.
+    if (metadata?.avatar) showProfileAvatar(metadata.avatar)
+    if (roomId) {
+      // Members drive both the 1:1 presentation and the default avatar
+      // (V2-47a: a local composite of member initials).
       const { fetchRoomMembers, displayNameFor } = await import('../../../lib/chat/room-members.js')
       const { compositeAvatarDataUrl } = await import('../../../lib/chat/room-avatar.js')
       const [memberResult, nicknameRows, peerNames] = await Promise.all([
@@ -543,15 +572,28 @@
       ])
       const aliases = new Map(nicknameRows.map((row) => [row.user_id, row.nickname]))
       const selfId = auth?.session?.()?.user_id ?? null
-      const tiles = memberResult.members.map((member) => ({
-        id: member.userId ?? member.key,
-        name: displayNameFor(member, {
-          nickname: aliases.get(member.userId),
-          peerName: peerNames[member.userId],
-          selfId
-        })
-      }))
-      showProfileAvatar(compositeAvatarDataUrl(tiles))
+      const nameFor = (member) => displayNameFor(member, {
+        nickname: aliases.get(member.userId),
+        peerName: peerNames[member.userId],
+        selfId
+      })
+      // A 1:1 room is a two-member room without bots; there is no room type.
+      const peers = memberResult.members.filter((member) =>
+        member.userId && member.userId !== selfId && member.type !== 'bot'
+      )
+      state.isDirect = Boolean(selfId) && memberResult.members.length === 2 && peers.length === 1
+      if (state.isDirect) {
+        await blocked.ready?.()
+        state.peerId = peers[0].userId
+        state.peerName = nameFor(peers[0])
+        state.peerBlocked = blocked.isBlocked(state.peerId)
+      }
+      if (!metadata?.avatar) {
+        showProfileAvatar(compositeAvatarDataUrl(memberResult.members.map((member) => ({
+          id: member.userId ?? member.key,
+          name: nameFor(member)
+        }))))
+      }
     }
     refs('renameInput').value = metadata?.name && metadata.name !== 'Untitled room' ? metadata.name : ''
     if (!avatarDirty) showAvatar(metadata?.avatar ?? null)
