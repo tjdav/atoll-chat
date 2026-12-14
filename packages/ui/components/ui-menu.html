@@ -15,6 +15,9 @@
   /**
    * Generic menu primitive (V2-107). Items arrive as a JSON string attribute
    * and selection is emitted as a `select` event with `{ id }`.
+   *
+   * This is the client spec's `ui-context-menu`: the message context menu is
+   * its consumer, and positioning/dismissal belong to the floating controller.
    */
   export const attributes = {
     items: { type: String, default: '[]' },
