@@ -48,12 +48,29 @@ test('a different major version marks the server incompatible', async () => {
   })
 })
 
-test('a failed fetch throws and is not cached', async () => {
+test('a failed fetch falls back to defaults and is not cached', async () => {
   const original = globalThis.fetch
   globalThis.fetch = async () => ({ ok: false, status: 503 })
   try {
     const api = (await capabilitiesPlugin.client.context({}))({})
-    await assert.rejects(() => api.get(), /503/)
+    const capabilities = await api.get()
+    assert.equal(capabilities.version, undefined)
+    assert.equal(api.has('calling'), false)
+    assert.equal(api.version(), null)
+    assert.equal(api.available(), false)
+    assert.match(String(api.lastError()), /503/)
+
+    // Defaults are not cached: the next call retries the fetch.
+    let calls = 0
+    globalThis.fetch = async () => {
+      calls += 1
+      return { ok: true, status: 200, json: async () => ({ version: '3.0.6', calling: true }) }
+    }
+    const retried = await api.get()
+    assert.equal(retried.version, '3.0.6')
+    assert.equal(calls, 1)
+    assert.equal(api.lastError(), null)
+    assert.equal(api.available(), true)
   } finally {
     globalThis.fetch = original
   }

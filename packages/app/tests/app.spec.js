@@ -299,6 +299,37 @@ test('core slash commands report live state, cycle the theme and leave the room'
   await expect(page.locator('chat-room-list button', { hasText: 'Leave Me' })).toHaveCount(0)
 })
 
+test('boot connects the realtime socket to the capabilities websocket', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('atoll_session_token', 'test-session-token')
+    window.__wsUrls = []
+    // A stub transport makes the connect attempt observable in the static suite.
+    window.WebSocket = class {
+      constructor(url) { window.__wsUrls.push(String(url)); this.readyState = 0 }
+      addEventListener() {}
+      send() {}
+      close() {}
+    }
+  })
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
+  await page.route('**/api/v1/capabilities', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      version: '3.0.6',
+      websocket: { url: 'wss://ws.atoll.test', protocol: 'pusher-v7', app_key: 'app1' }
+    })
+  }))
+  await page.goto('/app/')
+  await expect.poll(() => page.evaluate(() => window.__wsUrls)).toEqual([
+    'wss://ws.atoll.test/app/app1?protocol=7&client=atoll-web'
+  ])
+})
+
 test('an incompatible server major version halts the app with a notice', async ({ page }) => {
   const capabilities = (version) => (route) => route.fulfill({
     status: 200,
