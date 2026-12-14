@@ -1705,6 +1705,9 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
     await goSection('media')
     await page.locator('select[data-setting-key="transcodeQuality"]').selectOption('small')
     await expect(page.locator('select[data-setting-key="transcodeQuality"]')).toHaveValue('small')
+    // Global auto-download defaults feed the per-room toggles.
+    await page.locator('[data-setting-key="autoDownloadPhotos"]').check()
+    await expect(page.locator('[data-setting-key="autoDownloadPhotos"]')).toBeChecked()
 
     await goSection('calls')
     await page.locator('select[data-setting-key="defaultCallMode"]').selectOption('video')

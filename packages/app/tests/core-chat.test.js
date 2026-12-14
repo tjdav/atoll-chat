@@ -29,8 +29,17 @@ test('chat plugin persists rooms, messages, and local message dismiss / bulk cle
   }
   const settingValues = new Map()
   const settings = { get: (key) => settingValues.get(key) }
+  const preferenceValues = new Map()
+  const preferences = {
+    get: (key) => preferenceValues.get(key) ?? null,
+    set: (key, value) => { preferenceValues.set(key, value); return value },
+    delete: (key) => preferenceValues.delete(key),
+    keys: () => [...preferenceValues.keys()],
+    subscribe: () => () => {}
+  }
   const chat = (await chatPlugin.client.context({}))({
     auth: { session: () => ({ user_id: 'u-chat' }) },
+    preferences,
     storage,
     crypto: cryptoApi,
     outbox,
@@ -40,6 +49,13 @@ test('chat plugin persists rooms, messages, and local message dismiss / bulk cle
 
   const room = await chat.createRoom('Design Team')
   assert.equal(room.name, 'Design Team')
+
+  // Auto-download: a per-room choice wins over the global setting.
+  assert.equal(chat.autoDownload(room.id, 'image'), false)
+  preferences.set('app:autoDownloadPhotos', true)
+  assert.equal(chat.autoDownload(room.id, 'image'), true)
+  chat.setAutoDownload(room.id, 'image', false)
+  assert.equal(chat.autoDownload(room.id, 'image'), false)
   const rooms = await chat.listRooms()
   assert.equal(rooms.length, 1)
   assert.equal(rooms[0].id, room.id)
