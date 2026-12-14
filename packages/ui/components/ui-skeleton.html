@@ -1,0 +1,50 @@
+<template id="ui-skeleton">
+  <span class="ui-skeleton" data-variant="{{ variantName }}" data-width="{{ widthName }}" data-animated="{{ animatedValue }}" aria-hidden="true"></span>
+</template>
+
+<style>
+  :host { display: block; }
+  :host([hidden]) { display: none; }
+  .ui-skeleton {
+    display: block;
+    height: 12px;
+    border-radius: var(--radius-sm);
+    background: linear-gradient(90deg, var(--color-surface-2), var(--color-surface-1), var(--color-surface-2));
+    background-size: 200% 100%;
+    animation: ui-skeleton-shimmer 1.6s ease-in-out infinite;
+  }
+  .ui-skeleton[data-variant="heading"] { width: 60%; height: 20px; }
+  .ui-skeleton[data-variant="media"] { height: 140px; border-radius: var(--radius-control); }
+  .ui-skeleton[data-variant="avatar"] { width: 40px; height: 40px; border-radius: 50%; }
+  .ui-skeleton[data-variant="button"] { width: 96px; height: 32px; border-radius: var(--radius-control); }
+  .ui-skeleton[data-width="medium"] { width: 70%; }
+  .ui-skeleton[data-width="short"] { width: 40%; }
+  .ui-skeleton[data-animated="false"] { animation: none; }
+  @keyframes ui-skeleton-shimmer {
+    from { background-position: 100% 0; }
+    to { background-position: -100% 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ui-skeleton { animation: none; }
+  }
+</style>
+
+<script type="module">
+  export const attributes = {
+    variant: { type: String, default: 'text' },
+    width: { type: String, default: 'full' },
+    animated: { type: Boolean, default: true }
+  }
+
+  export function server() {
+    return { variant: 'text', width: 'full', animated: true }
+  }
+
+  export const getters = {
+    variantName: ({ state }) => (['text', 'heading', 'media', 'avatar', 'button'].includes(state.variant)
+      ? state.variant
+      : 'text'),
+    widthName: ({ state }) => (['full', 'medium', 'short'].includes(state.width) ? state.width : 'full'),
+    animatedValue: ({ state }) => (state.animated ? 'true' : 'false')
+  }
+</script>

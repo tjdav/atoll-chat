@@ -3,7 +3,13 @@
     <a slot="header-actions" class="c-btn c-btn--primary c-btn--sm" ref="openLink" target="_blank" rel="noopener noreferrer" hidden="{{ hideOpenLink }}">{{ openExternalLink }}</a>
     <p class="c-meta link-detail__url" data-link-href="{{ linkUrl }}">{{ linkUrl }}</p>
     <p class="c-meta" data-link-preview="disabled" hidden="{{ hideDisabledNote }}">{{ linkPreviewsAreDisabledInLinksSettings }}</p>
-    <article class="c-card c-stack c-stack--sm" data-link-preview="enabled" hidden="{{ hidePreviewCard }}">
+    <article class="c-card c-stack c-stack--sm" data-link-preview="enabled" aria-busy="{{ busyAttr }}" hidden="{{ hidePreviewCard }}">
+      <div class="link-detail__skeleton" data-preview-skeleton="true" aria-hidden="true" hidden="{{ hidePreviewLoading }}">
+        <ui-skeleton variant="media"></ui-skeleton>
+        <ui-skeleton variant="heading"></ui-skeleton>
+        <ui-skeleton variant="text"></ui-skeleton>
+        <ui-skeleton variant="text" width="short"></ui-skeleton>
+      </div>
       <img class="link-detail__image" ref="previewImage" alt="" loading="lazy" hidden>
       <span class="link-detail__site" ref="previewSite" hidden></span>
       <strong hidden="{{ hidePreviewContent }}">{{ previewTitle }}</strong>
@@ -29,6 +35,8 @@
   .link-detail__url { word-break: break-all; }
   .link-detail__desc { font-size: var(--font-size-sm); margin: 0; }
   .link-detail__image { width: 100%; max-height: 180px; object-fit: cover; border-radius: var(--radius-control); }
+  .link-detail__skeleton { display: flex; flex-direction: column; gap: var(--space-2); }
+  [hidden] { display: none !important; }
   .link-detail__site { font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-text-muted); }
   .link-detail__info { display: grid; grid-template-columns: auto 1fr; gap: var(--space-1) var(--space-3); margin: 0; font-size: var(--font-size-xs); }
   .link-detail__info dt { color: var(--color-text-muted); }
@@ -55,6 +63,8 @@
     linkUrl: ({ state }) => state.url,
     hideDisabledNote: ({ state }) => !state.hasLink || state.previewsEnabled,
     hidePreviewCard: ({ state }) => !state.hasLink || !state.previewsEnabled,
+    hidePreviewLoading: ({ state }) => !state.hasLink || !state.previewsEnabled || state.previewState !== 'loading',
+    busyAttr: ({ state }) => (state.previewState === 'loading' ? 'true' : 'false'),
     hidePreviewContent: ({ state }) => state.previewState !== 'ready',
     hidePreviewError: ({ state }) => state.previewState !== 'error',
     previewTitle: ({ state }) => state.title,
@@ -149,6 +159,7 @@
       if (!state.previewsEnabled) return
 
       try {
+        state.previewState = 'loading'
         const preview = await Reflect.apply(fetchLinkPreview, undefined, [url, { capabilities, chat }])
         if (seq !== renderSeq) return
         state.title = preview.title ?? ''

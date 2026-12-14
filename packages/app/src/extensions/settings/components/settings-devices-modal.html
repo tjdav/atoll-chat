@@ -3,6 +3,12 @@
     <p class="c-meta">{{ devicesSignedInToYourAccount }}</p>
     <p class="c-meta">{{ statusText }}</p>
     <ul class="c-modal-list modal-list" ref="listEl"></ul>
+    <div class="devices-skeleton" aria-hidden="true" hidden="{{ hideLoading }}">
+      <ui-skeleton variant="heading" width="short"></ui-skeleton>
+      <ui-skeleton variant="text"></ui-skeleton>
+      <ui-skeleton variant="text" width="medium"></ui-skeleton>
+      <ui-skeleton variant="text" width="short"></ui-skeleton>
+    </div>
 
     <section class="approve-device" aria-labelledby="approve-device-heading">
       <h3 id="approve-device-heading" class="approve-device__title">{{ approveDeviceHeading }}</h3>
@@ -34,6 +40,8 @@
 
 <style>
   :host { display: block; }
+  .devices-skeleton { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-2) 0; }
+  [hidden] { display: none !important; }
   .device-meta { display: flex; flex-direction: column; gap: 2px; font-size: var(--font-size-xs); }
   .device-meta small { color: var(--color-text-muted); }
   .approve-device { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
@@ -52,6 +60,7 @@
   export function server() {
     return {
       statusMsg: 'Loading devices…',
+      loading: true,
       approveMsg: '',
       approveMsgKind: 'error',
       linkPlatform: '',
@@ -66,6 +75,7 @@
 
   export const getters = {
     statusText: ({ state }) => state.statusMsg,
+    hideLoading: ({ state }) => !state.loading,
     devicesSignedInToYourAccount: ({ i18n }) => i18n.t('settingsdevicesmodal.text.devicesSignedInToYourAccount'),
     done: ({ i18n }) => i18n.t('settingsdevicesmodal.text.done'),
     approveDeviceHeading: ({ i18n }) => i18n.t('settingsdevicesmodal.text.approveDeviceHeading'),
@@ -157,6 +167,7 @@
 
     const loadDevices = async () => {
       state.statusMsg = 'Loading devices…'
+      state.loading = true
       const token = auth.getToken?.()
       let devices = []
       if (token) {
@@ -190,6 +201,7 @@
           canRevoke: Boolean(!isCurrent && token && dev.id)
         }
       }))
+      state.loading = false
     }
 
     const normaliseLinkId = () => String(linkIdInput.value ?? '').trim()
