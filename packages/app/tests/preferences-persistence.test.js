@@ -6,7 +6,7 @@ import preferencesPlugin from '../src/plugins/preferences-plugin.js'
 import storagePlugin from '../src/plugins/storage-plugin.js'
 import { createNodeDriver } from './helpers/sqlite.js'
 
-const createContext = async ({ socket = null } = {}) => {
+const createContext = async ({ socket = null, capabilities = null } = {}) => {
   const storage = (await storagePlugin.client.context({}))({})
   await storage.openSqlite('u1', { driver: createNodeDriver() })
 
@@ -19,7 +19,8 @@ const createContext = async ({ socket = null } = {}) => {
     storage,
     secureStorage,
     auth,
-    ...(socket ? { socket } : {})
+    ...(socket ? { socket } : {}),
+    ...(capabilities ? { capabilities } : {})
   })
   return { storage, open }
 }
@@ -178,4 +179,24 @@ test('a preference.updated event refetches the key and notifies subscribers', as
     globalThis.fetch = originalFetch
     setSessionToken(null)
   }
+})
+
+test('oversized preferences are rejected before they are stored', async () => {
+  const { open } = await createContext()
+  const prefs = await open()
+  await prefs.ready()
+  assert.throws(() => prefs.set('app:huge', 'x'.repeat(200_000)), /exceeds/)
+  assert.equal(prefs.get('app:huge'), null)
+})
+
+test('the server capability lowers the encrypted size limit', async () => {
+  const { open } = await createContext({
+    capabilities: { get: async () => ({ preferences_max_encrypted_bytes: 64 }) }
+  })
+  const prefs = await open()
+  await prefs.ready()
+  assert.equal(prefs.maxBytes(), 64)
+  assert.throws(() => prefs.set('app:big', 'x'.repeat(50)), /64-byte limit/)
+  prefs.set('app:small', 'ok')
+  assert.equal(prefs.get('app:small'), 'ok')
 })

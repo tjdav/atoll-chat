@@ -26,6 +26,10 @@ export default definePlugin({
       let keyBytes = null
       let loading = Promise.resolve()
       let writes = Promise.resolve()
+      // Server cap on the encrypted value (capabilities can lower it).
+      let maxEncryptedBytes = 131072
+      // AES-GCM overhead: 12-byte IV + 16-byte tag.
+      const SEAL_OVERHEAD = 28
 
       const decode = (value) => {
         if (value instanceof Uint8Array) return value
@@ -179,9 +183,15 @@ export default definePlugin({
       const api = {
         get: (key) => values.get(key) ?? null,
         keys: () => [...values.keys()],
+        /** Encrypted size limit from the server capability. */
+        maxBytes: () => maxEncryptedBytes,
         set: (key, value) => {
           if (typeof key !== 'string' || !key) throw new Error('Preference key must be a non-empty string')
           if (key.startsWith('_')) throw new Error('Preference keys cannot start with _')
+          const size = encoder.encode(JSON.stringify(value)).length + SEAL_OVERHEAD
+          if (size > maxEncryptedBytes) {
+            throw new Error(`Preference '${key}' exceeds the ${maxEncryptedBytes}-byte limit`)
+          }
           values.set(key, value)
           notify(key, value)
           persist(key)
@@ -246,10 +256,16 @@ export default definePlugin({
         }
       }
 
+      const loadInstance = (instanceContext, userId) => loadFor(instanceContext, userId).then(async () => {
+        const capabilities = await instanceContext?.capabilities?.get?.().catch?.(() => null)
+        const limit = Number(capabilities?.preferences_max_encrypted_bytes)
+        if (Number.isFinite(limit) && limit > 0) maxEncryptedBytes = limit
+      })
+
       return (instanceContext) => {
-        loading = loadFor(instanceContext, instanceContext?.auth?.session?.()?.user_id ?? null)
+        loading = loadInstance(instanceContext, instanceContext?.auth?.session?.()?.user_id ?? null)
         instanceContext?.auth?.onSessionChange?.((session) => {
-          loading = loadFor(instanceContext, session?.user_id ?? null)
+          loading = loadInstance(instanceContext, session?.user_id ?? null)
         })
         // Live cross-device updates arrive on the user channel.
         instanceContext?.socket?.on?.('preference.updated', (event) => applyRemotePreference(event?.key))
