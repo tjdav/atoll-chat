@@ -260,6 +260,51 @@ test('Sockudo client reports reconnects and stops at maxReconnectAttempts', asyn
   client.disconnect()
 })
 
+test('pausing a socket drops it and resumes with the last configuration', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const instances = []
+
+  class FakeWebSocket {
+    constructor (url) {
+      this.url = url
+      this.readyState = 1
+      this.listeners = new Map()
+      instances.push(this)
+    }
+
+    addEventListener (type, cb) {
+      if (!this.listeners.has(type)) this.listeners.set(type, new Set())
+      this.listeners.get(type).add(cb)
+    }
+
+    send () {}
+    close () { this.readyState = 3 }
+    emit (type, event) { for (const cb of this.listeners.get(type) ?? []) cb(event) }
+  }
+
+  const client = createSockudoClient({
+    WebSocket: FakeWebSocket,
+    fetch: async () => ({ ok: true, status: 200, json: async () => ({}) })
+  })
+  client.connect({ url: 'wss://ws.atoll.test', appKey: 'app1' })
+  assert.equal(instances.length, 1)
+
+  client.pause()
+  assert.equal(client.paused(), true)
+  assert.equal(client.connected(), false)
+
+  // A close while paused never schedules a reconnect.
+  instances[0].emit('close', {})
+  t.mock.timers.tick(60_000)
+  assert.equal(instances.length, 1)
+
+  client.resume()
+  assert.equal(client.paused(), false)
+  assert.equal(instances.length, 2)
+  assert.equal(instances[1].url, instances[0].url)
+  client.disconnect()
+})
+
 test('a socket without a transport does not report itself connected', () => {
   const original = globalThis.WebSocket
   delete globalThis.WebSocket

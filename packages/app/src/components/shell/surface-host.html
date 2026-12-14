@@ -188,6 +188,11 @@
     lifecycle?.onBackground?.(() => { document.documentElement.dataset.privacy = 'hidden' }, signal)
     lifecycle?.onForeground?.(() => { document.documentElement.dataset.privacy = 'visible' }, signal)
 
+    // The socket pauses on background and resumes on foreground; sync
+    // catches up from the server on reconnect (client spec §5).
+    lifecycle?.onBackground?.(() => { socket?.pause?.() }, signal)
+    lifecycle?.onForeground?.(() => { socket?.resume?.() }, signal)
+
     const overlayBody = refs('overlayBody')
     const overlayCloseBtn = refs('overlayCloseBtn')
     const mobileBackBtn = refs('mobileBackBtn')
