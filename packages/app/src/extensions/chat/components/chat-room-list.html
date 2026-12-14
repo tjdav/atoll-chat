@@ -39,7 +39,7 @@
     searchRooms2: ({ i18n }) => i18n.t('chatroomlist.label.searchRooms2'),
 }
 
-  export function client({ state, refs, lists, chat, router, extensions, i18n, signal }) {
+  export function client({ state, refs, lists, chat, router, extensions, i18n, settings, signal }) {
     const searchBar = refs('searchBar')
     const newRoomBtn = refs('newRoomBtn')
     const emptyCreateBtn = refs('emptyCreateBtn')
@@ -54,6 +54,7 @@
       const btn = li.firstElementChild
       const row = btn.firstElementChild
       btn.dataset.roomId = item.id
+      row.setAttribute('density', item.compact ? 'compact' : 'default')
       row.setAttribute('avatar', item.avatar)
       row.setAttribute('avatar-src', item.avatarSrc ?? '')
       row.setAttribute('label', item.label)
@@ -140,6 +141,7 @@
         const draft = await chat.getDraft?.(room.id).catch?.(() => null)
         nextItems.push({
           id: room.id,
+          compact: settings.get('compactMode') === true,
           avatar: (room.name || room.id).slice(0, 2).toUpperCase(),
           avatarSrc: metadata?.avatar ?? '',
           label: room.name || room.id,
@@ -190,6 +192,12 @@
         }
       })
     }
+
+    settings.subscribe('compactMode', (value) => {
+      for (const row of roomList.querySelectorAll('ui-list-item')) {
+        row.setAttribute('density', value ? 'compact' : 'default')
+      }
+    }, signal)
 
     searchBar.addEventListener('search', (e) => {
       query = (e.detail?.value ?? '').trim().toLowerCase()

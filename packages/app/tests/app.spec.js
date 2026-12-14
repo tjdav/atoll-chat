@@ -1799,6 +1799,17 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
     await goSection('appearance')
     await page.locator('select[data-setting-key="locale"]').selectOption('en')
     await expect(page.locator('settings-nav-list')).toContainText('Account')
+
+    // Compact mode tightens the chat list rows (SPA navigation keeps the
+    // in-memory preference; a reload would drop it without a session).
+    await page.locator('[data-setting-key="compactMode"]').check()
+    await page.locator('[data-rail-id="core.chat"]').click()
+    await page.locator('[data-action="create-room"]').click()
+    await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Compact Room')
+    await page.locator('chat-room-create button[type="submit"]').click()
+    await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+    await expect(page.locator('chat-room-list ui-list-item').first()).toHaveAttribute('density', 'compact')
+    await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
   }
 
   // Switch to Server / Instance and open V2-209 modal
