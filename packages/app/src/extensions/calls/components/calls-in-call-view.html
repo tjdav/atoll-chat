@@ -60,6 +60,7 @@
   .incall[data-call="voice-group"] .incall__grid { display: grid; }
   .incall__grid-avatar { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--color-accent-tint); color: var(--color-accent-700); font-weight: 700; font-size: 18px; }
   .incall__grid-name { font-size: 12px; color: #ddd; overflow: hidden; text-overflow: ellipsis; max-width: 90%; }
+  .incall__grid-tile[data-speaking="true"] { box-shadow: 0 0 0 2px var(--color-accent-500); }
 </style>
 
 <script type="module">
@@ -77,6 +78,7 @@
 
   export async function client({ state, refs, call, extensions, router, i18n, signal }) {
     const { callLayout } = await import('../../../lib/calls/layout.js')
+    const { watchSpeaking } = await import('../../../lib/calls/speaking.js')
     const bodyEl = refs('bodyEl')
     const idleState = refs('idleState')
     const ctx = extensions.createCtxFor('core.calls', { surface: 'detail', signal })
@@ -234,6 +236,11 @@
           tile.append(avatar, name)
         }
         tile.setAttribute('aria-label', peerKey)
+        // Ring the tile while the participant's audio is above the threshold.
+        const watcher = watchSpeaking(stream, {
+          onSpeaking: (speaking) => { tile.dataset.speaking = String(speaking) }
+        })
+        renderAbort.signal.addEventListener('abort', () => watcher.stop(), { once: true })
         grid.appendChild(tile)
       }
       stage.appendChild(grid)
