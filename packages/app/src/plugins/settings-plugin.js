@@ -14,6 +14,14 @@ export default definePlugin({
   client: {
     context: (_pluginContext) => (instanceContext) => {
       const preferences = instanceContext?.preferences
+      // The saved appearance applies at boot on every page, not only after
+      // the settings surface has been opened.
+      const applyTheme = () => {
+        if (typeof document === 'undefined') return
+        document.documentElement.dataset.theme = preferences?.get?.('app:theme') ?? 'system'
+      }
+      applyTheme()
+      preferences?.subscribe?.('app:theme', applyTheme)
       const assertKey = (key) => {
         if (typeof key !== 'string' || !key) throw new Error('Setting key must be a non-empty string')
         if (key.startsWith('_') || key.startsWith('ext:')) {
