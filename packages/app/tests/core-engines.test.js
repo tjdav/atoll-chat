@@ -152,6 +152,7 @@ test('sync plugin fetches since_seq delta and persists rooms, messages, and curs
         next_seq: 42,
         rooms: [{ id: 'room-1', name: 'Alpha' }],
         messages: [{ id: 'msg-1', room_id: 'room-1', ciphertext: 'abc' }],
+        user_preferences: [{ key: 'app:theme', value: Buffer.from('sealed-theme').toString('base64url'), user_seq: 7 }],
         read_state: [
           { room_id: 'room-1', last_read_message_id: 'msg-1', updated_at: '2026-12-14T00:00:00Z' },
           { room_id: 'room-2', last_read_message_id: null, updated_at: '2026-12-14T00:00:00Z', deleted_at: '2026-12-14T00:00:00Z' }
@@ -171,6 +172,9 @@ test('sync plugin fetches since_seq delta and persists rooms, messages, and curs
     assert.equal((await sqlite.repos.messages.get('msg-1')).room_id, 'room-1')
     assert.equal((await sqlite.repos.readState.get('room-1')).last_read_message_id, 'msg-1')
     assert.equal(await sqlite.repos.readState.get('room-2'), null)
+    const prefRow = await sqlite.repos.userPreferences.get('app:theme')
+    assert.equal(prefRow.user_seq, 7)
+    assert.equal(Buffer.from(prefRow.value_encrypted).toString(), 'sealed-theme')
     assert.equal(await sqlite.meta.get('last_user_seq'), '42')
 
     // A full-resync request discards the cursor and refetches from zero.

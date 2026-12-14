@@ -15,6 +15,7 @@ export default definePlugin({
   },
   client: {
     context: async (_pluginContext) => {
+      const { getSessionToken } = await import('../lib/auth/token-store.js')
       const encoder = new TextEncoder()
       const decoder = new TextDecoder()
       const values = new Map()
@@ -102,20 +103,47 @@ export default definePlugin({
         for (const [key, value] of values) notify(key, value)
       }
 
+      const toBase64Url = (bytes) => {
+        let binary = ''
+        for (const byte of bytes) binary += String.fromCharCode(byte)
+        return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+      }
+
+      /** Mirrors one preference to the server (opaque encrypted blob). */
+      const pushToServer = async (key, sealed) => {
+        const token = getSessionToken()
+        if (!token || typeof globalThis.fetch !== 'function') return false
+        const url = `/api/v1/users/me/preferences/${encodeURIComponent(key)}`
+        const headers = { authorization: `Bearer ${token}` }
+        const res = sealed
+          ? await fetch(url, {
+              method: 'PATCH',
+              headers: { ...headers, 'content-type': 'application/json' },
+              body: JSON.stringify({ value: toBase64Url(sealed) })
+            })
+          : await fetch(url, { method: 'DELETE', headers })
+        return Boolean(res?.ok)
+      }
+
       const persist = (key) => {
         writes = writes.then(async () => {
           await loading
           if (!repo || !keyBytes) return
+          let sealed = null
           if (values.has(key)) {
+            sealed = await seal(key, values.get(key))
             await repo.upsert({
               key,
-              value_encrypted: await seal(key, values.get(key)),
+              value_encrypted: sealed,
               user_seq: 0,
               updated_at: Date.now()
             })
           } else {
             await repo.remove(key)
           }
+          // The server copy keeps other devices in sync; a failure keeps the
+          // local value and the next sync retries the delta.
+          await pushToServer(key, sealed).catch(() => false)
         }).catch(() => {})
       }
 
@@ -139,6 +167,30 @@ export default definePlugin({
         },
         /** Resolves once every queued write has hit the database. */
         ready: () => loading,
+        /**
+         * Re-reads the local rows after a sync delta and notifies changed
+         * keys, so server-side preference updates reach live subscribers.
+         */
+        reload: async () => {
+          await loading
+          if (!repo) return false
+          const next = new Map()
+          for (const row of await repo.all()) {
+            try {
+              next.set(row.key, await openValue(row.key, row.value_encrypted))
+            } catch {}
+          }
+          for (const key of [...values.keys()]) {
+            if (next.has(key)) continue
+            values.delete(key)
+            notify(key, null)
+          }
+          for (const [key, value] of next) {
+            values.set(key, value)
+            notify(key, value)
+          }
+          return true
+        },
         settled: () => writes,
         subscribe: (key, callback, opts) => {
           const signal = opts?.signal ?? (opts instanceof AbortSignal ? opts : undefined)
