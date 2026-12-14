@@ -3,6 +3,7 @@ import { test } from 'node:test'
 
 import {
   assertFloatingType,
+  createFloatingController,
   FLOATING_MOTION,
   FLOATING_PLACEMENTS,
   FLOATING_TIERS,
@@ -43,4 +44,75 @@ test('only one exclusive surface stays open', () => {
 test('unknown floating types are rejected', () => {
   assert.equal(assertFloatingType('dropdown'), 'dropdown')
   assert.throws(() => assertFloatingType('bogus'), /Unknown floating type/)
+})
+
+const createElement = () => ({
+  dataset: {},
+  style: {},
+  attributes: new Map(),
+  classes: [],
+  children: [],
+  removed: false,
+  classList: {
+    add (...names) { this.owner.classes.push(...names) }
+  },
+  append (...nodes) { this.children.push(...nodes) },
+  remove () { this.removed = true },
+  addEventListener () {},
+  removeEventListener () {},
+  setAttribute (name, value) { this.attributes.set(name, String(value)) },
+  getAttribute (name) { return this.attributes.get(name) ?? null },
+  hasAttribute (name) { return this.attributes.has(name) },
+  querySelector () { return null },
+  querySelectorAll () { return [] },
+  contains () { return false },
+  focus () {}
+})
+
+const element = () => {
+  const el = createElement()
+  el.classList.owner = el
+  return el
+}
+
+test('anchored surfaces track their reference and stop on close', async () => {
+  const doc = {
+    body: element(),
+    activeElement: null,
+    createElement: () => element(),
+    addEventListener () {},
+    removeEventListener () {}
+  }
+  const trackers = []
+  const cleanups = []
+  const controller = createFloatingController({
+    document: doc,
+    compute: async () => ({ x: 10, y: 20, placement: 'bottom-start' }),
+    autoUpdate: (reference, target, update) => {
+      trackers.push({ reference, target, update })
+      return () => cleanups.push(true)
+    }
+  })
+
+  const reference = element()
+  const content = element()
+  const surface = await controller.open('contextmenu', { reference, content })
+  assert.equal(trackers.length, 1)
+  assert.equal(trackers[0].reference, reference)
+  assert.equal(trackers[0].target, content)
+  assert.equal(content.style.left, '10px')
+  assert.equal(content.dataset.placement, 'bottom-start')
+
+  // A scroll/resize callback re-runs the position computation.
+  await trackers[0].update()
+
+  surface.close()
+  assert.deepEqual(cleanups, [true])
+  assert.equal(content.removed, true)
+
+  // Modal surfaces are centered by CSS, so they are not tracked.
+  const modalContent = element()
+  const modal = await controller.open('modal', { content: modalContent })
+  assert.equal(trackers.length, 1)
+  modal.close()
 })
