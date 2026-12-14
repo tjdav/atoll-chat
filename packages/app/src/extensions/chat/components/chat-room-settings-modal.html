@@ -577,11 +577,15 @@
         peerName: peerNames[member.userId],
         selfId
       })
-      // A 1:1 room is a two-member room without bots; there is no room type.
+      // A 1:1 room is marked at creation (rooms have no type on the server)
+      // and must still have exactly two members: a third member turns it
+      // back into a group where members/invites are essential.
       const peers = memberResult.members.filter((member) =>
         member.userId && member.userId !== selfId && member.type !== 'bot'
       )
-      state.isDirect = Boolean(selfId) && memberResult.members.length === 2 && peers.length === 1
+      state.isDirect = Boolean(metadata?.direct) &&
+        memberResult.members.length === 2 &&
+        peers.length === 1
       if (state.isDirect) {
         await blocked.ready?.()
         state.peerId = peers[0].userId

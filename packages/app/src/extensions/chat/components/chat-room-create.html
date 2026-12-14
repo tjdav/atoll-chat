@@ -165,8 +165,11 @@
       creating = true
       try {
         const room = await chat.createRoom(name)
-        // Publish the encrypted metadata so other members can decrypt the name.
-        await chat.updateRoomMetadata?.(room.id, { name }).catch?.(() => null)
+        // Publish the encrypted metadata so other members can decrypt the
+        // name. A room created for exactly one peer is marked as a 1:1
+        // conversation (there is no room type on the server).
+        const direct = selected.size === 1
+        await chat.updateRoomMetadata?.(room.id, direct ? { name, direct: true } : { name }).catch?.(() => null)
         await crypto?.mlsSync?.createRoomGroup?.(
           room.id,
           auth?.session?.()?.user_id ?? 'anon'
