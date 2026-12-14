@@ -57,6 +57,12 @@
   .chat-msg--own[data-group-last="false"] { border-bottom-right-radius: var(--radius-sm); }
   .chat-msg__tombstone { font-style: italic; opacity: 0.8; font-size: var(--font-size-sm); }
   .chat-msg__time { opacity: 0.85; font-variant-numeric: tabular-nums; }
+  .chat-msg--highlight { animation: chat-msg-highlight 0.9s ease-out; }
+  @keyframes chat-msg-highlight {
+    0% { box-shadow: 0 0 0 3px var(--color-accent-500); }
+    100% { box-shadow: var(--shadow-panel); }
+  }
+  @media (prefers-reduced-motion: reduce) { .chat-msg--highlight { animation: none; box-shadow: 0 0 0 3px var(--color-accent-500); } }
   .chat-msg--own { align-self: flex-end; border-bottom-left-radius: var(--radius-bubble); border-bottom-right-radius: var(--radius-bubble-inner); background: var(--color-accent-700); color: var(--color-text-inverse); }
   .chat-msg__meta { display: flex; align-items: center; gap: var(--space-2); font-size: 11px; margin-bottom: 4px; }
   .chat-msg__reply { padding: var(--space-1) var(--space-2); margin-bottom: var(--space-2); border-inline-start: 2px solid currentColor; border-radius: var(--radius-sm); background: rgba(0, 0, 0, 0.08); font-size: var(--font-size-xs); }
@@ -437,7 +443,27 @@
               (Number(msg.replyTo.expiresAt) > 0 && Number(msg.replyTo.expiresAt) <= now)
             quote.textContent = originalExpired
               ? i18n.t('disappearing.expired')
-              : i18n.t('chat.replyingTo', { sender: msg.replyTo.sender, text: msg.replyTo.plaintext })
+              : msg.replyTo.deleted
+                ? i18n.t('chat.replyOriginalDeleted')
+                : i18n.t('chat.replyingTo', { sender: msg.replyTo.sender, text: msg.replyTo.plaintext })
+
+            // Tapping the quote jumps to the original when it is on screen.
+            const jumpToOriginal = () => {
+              const target = messagesEl.querySelector(`[data-message-id="${CSS.escape(msg.replyTo.id)}"]`)
+              if (!target) return
+              target.scrollIntoView({ block: 'center', behavior: 'smooth' })
+              target.classList.add('chat-msg--highlight')
+              setTimeout(() => target.classList.remove('chat-msg--highlight'), 900)
+            }
+            quote.tabIndex = 0
+            quote.setAttribute('role', 'button')
+            quote.setAttribute('aria-label', i18n.t('chat.jumpToOriginal'))
+            quote.addEventListener('click', jumpToOriginal, { signal: renderSignal })
+            quote.addEventListener('keydown', (event) => {
+              if (event.key !== 'Enter' && event.key !== ' ') return
+              event.preventDefault()
+              jumpToOriginal()
+            }, { signal: renderSignal })
             bubble.appendChild(quote)
           }
 

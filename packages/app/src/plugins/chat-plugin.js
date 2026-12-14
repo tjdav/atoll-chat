@@ -443,7 +443,8 @@ export default definePlugin({
                 sender: original?.sender_id ?? 'Member',
                 plaintext: original?.plaintext ?? '',
                 expiresAt: original?.expires_at ?? null,
-                expired: !original
+                expired: !original,
+                deleted: Boolean(original?.deleted_at != null)
               }
             : null,
           attachment,
