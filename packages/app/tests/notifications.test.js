@@ -109,3 +109,12 @@ test('service worker renders pushes and focuses the app on click', () => {
   assert.match(source, /addEventListener\('notificationclick'/)
   assert.match(source, /openWindow/)
 })
+
+test('turning notifications off suppresses banners and pushes', async () => {
+  const api = (await notificationRouterPlugin.client.context({}))({
+    preferences: { get: (key) => (key === 'app:desktopNotifications' ? false : null) }
+  })
+  assert.equal(api.route({ id: 'n1', roomId: 'r1' }, { appState: 'foreground' }).reason, 'notifications-off')
+  assert.equal(api.route({ id: 'n2', roomId: 'r1' }, { appState: 'background', backgroundedForMs: 45_000 }).reason, 'notifications-off')
+  assert.deepEqual(api.banners(), [])
+})
