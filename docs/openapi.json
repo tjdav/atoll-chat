@@ -5603,6 +5603,67 @@
         ]
       }
     },
+    "/api/v1/rooms/{id}/calls": {
+      "get": {
+        "tags": [
+          "Calls"
+        ],
+        "summary": "List room call history (§8.7)",
+        "description": "Lists the room's call sessions, newest first, for a room member.",
+        "operationId": "list_handler",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Room ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Room call history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RoomCallView"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Room not found or non-member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/rooms/{id}/calls/{call_id}/end": {
       "post": {
         "tags": [
@@ -15552,6 +15613,41 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "RoomCallView": {
+        "type": "object",
+        "required": [
+          "call_id",
+          "room_id",
+          "initiator_id",
+          "started_at",
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "call_id": {
+            "type": "string"
+          },
+          "ended_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "2026-10-12T00:00:00Z"
+          },
+          "initiator_id": {
+            "type": "string"
+          },
+          "room_id": {
+            "type": "string"
+          },
+          "started_at": {
+            "type": "string",
+            "example": "2026-10-12T00:00:00Z"
           }
         }
       },

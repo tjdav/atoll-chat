@@ -1,8 +1,8 @@
 use crate::auth::AuthUser;
 use crate::calls::{
-    end_call, generate_turn_credentials, join_call, leave_call, send_signal, EndCallResponse,
-    JoinCallRequest, JoinCallResponse, LeaveCallRequest, SignalRequest, SignalResponse,
-    TurnCredentialsResponse,
+    end_call, generate_turn_credentials, join_call, leave_call, list_room_calls, send_signal,
+    EndCallResponse, JoinCallRequest, JoinCallResponse, LeaveCallRequest, RoomCallView,
+    SignalRequest, SignalResponse, TurnCredentialsResponse,
 };
 use crate::error::{ApiError, ErrorResponse};
 use crate::rate_limit::{check, RateLimitKey};
@@ -231,4 +231,27 @@ pub async fn end_handler(
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
 
     Ok((headers, Json(res)))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/rooms/{id}/calls",
+    tag = "Calls",
+    summary = "List room call history (§8.7)",
+    description = "Lists the room's call sessions, newest first, for a room member.",
+    security(("bearer_auth" = [])),
+    params(("id" = String, Path, description = "Room ID")),
+    responses(
+        (status = 200, description = "Room call history", body = [RoomCallView]),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Room not found or non-member", body = ErrorResponse)
+    )
+)]
+pub async fn list_handler(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(room_id): Path<String>,
+) -> Result<Json<Vec<RoomCallView>>, ApiError> {
+    let calls = list_room_calls(&state.pool, &room_id, &auth.user_id, 50).await?;
+    Ok(Json(calls))
 }

@@ -41,6 +41,56 @@ pub struct EndCallResponse {
     pub ended_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Serialize, ToSchema)]
+pub struct RoomCallView {
+    pub call_id: String,
+    pub room_id: String,
+    pub initiator_id: String,
+    #[schema(value_type = String, example = "2026-10-12T00:00:00Z")]
+    pub started_at: DateTime<Utc>,
+    #[schema(value_type = Option<String>, example = "2026-10-12T00:00:00Z")]
+    pub ended_at: Option<DateTime<Utc>>,
+    pub active: bool,
+}
+
+/// Room call history, newest first (server spec §8.7). Only members may read it.
+pub async fn list_room_calls(
+    pool: &SqlitePool,
+    room_id: &str,
+    user_id: &str,
+    limit: i64,
+) -> Result<Vec<RoomCallView>, CallError> {
+    if rooms::get_room_for_user(pool, room_id, user_id)
+        .await
+        .map_err(|_| CallError::RoomNotFound)?
+        .is_none()
+    {
+        return Err(CallError::RoomNotFound);
+    }
+
+    let rows: Vec<(String, String, String, DateTime<Utc>, Option<DateTime<Utc>>)> = sqlx::query_as(
+        "SELECT id, room_id, initiator_id, started_at, ended_at
+         FROM call_sessions WHERE room_id = ?
+         ORDER BY started_at DESC LIMIT ?",
+    )
+    .bind(room_id)
+    .bind(limit.clamp(1, 200))
+    .fetch_all(pool)
+    .await?;
+
+    Ok(rows
+        .into_iter()
+        .map(|(call_id, room_id, initiator_id, started_at, ended_at)| RoomCallView {
+            call_id,
+            room_id,
+            initiator_id,
+            started_at,
+            ended_at,
+            active: ended_at.is_none(),
+        })
+        .collect())
+}
+
 type CallSessionRow = (String, DateTime<Utc>, Option<DateTime<Utc>>, String);
 
 #[allow(clippy::too_many_arguments)]

@@ -113,6 +113,55 @@ export default definePlugin({
           active: () => active,
           incoming: () => incomingCall,
           history: () => [...callHistory],
+
+          /**
+           * Merges the room's server-side call history into the local list
+           * (the calls view only knows this device's calls otherwise).
+           */
+          async loadServerHistory(roomId) {
+            const token = getSessionToken()
+            if (!token || !roomId || typeof globalThis.fetch !== 'function') return []
+            // The route id can be a call id: only known rooms have history.
+            const userId = instanceContext?.auth?.session?.()?.user_id
+            const sqlite = userId
+              ? await instanceContext?.storage?.openSqlite?.(userId).catch?.(() => null)
+              : null
+            const room = await sqlite?.repos?.rooms?.get?.(roomId).catch?.(() => null)
+            if (!room) return []
+            let entries = []
+            try {
+              const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/calls`, {
+                headers: { authorization: `Bearer ${token}` }
+              })
+              if (!res.ok) return []
+              const body = await res.json().catch(() => [])
+              entries = (Array.isArray(body) ? body : []).map((row) => {
+                const startedAt = Date.parse(row.started_at ?? '') || null
+                const endedAt = row.ended_at ? Date.parse(row.ended_at) : null
+                return {
+                  callId: row.call_id,
+                  roomId: row.room_id,
+                  roomName: row.room_id,
+                  mode: 'voice',
+                  direction: row.initiator_id === myUserId ? 'outgoing' : 'incoming',
+                  status: row.active ? 'active' : 'ended',
+                  durationSec: startedAt && endedAt ? Math.max(0, Math.round((endedAt - startedAt) / 1000)) : 0,
+                  startedAt,
+                  endedAt,
+                  fromServer: true
+                }
+              })
+            } catch {
+              return []
+            }
+            const known = new Set(callHistory.map((entry) => entry.callId))
+            const merged = [...callHistory, ...entries.filter((entry) => !known.has(entry.callId))]
+              .sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0))
+            callHistory.length = 0
+            callHistory.push(...merged)
+            notify()
+            return entries
+          },
           localStream: () => peerManager?.getLocalStream() ?? null,
           remoteStreams: () => peerManager?.getRemoteStreams() ?? [],
           peerStates: () => peerManager?.getPeerStates() ?? {},

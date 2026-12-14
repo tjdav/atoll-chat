@@ -103,6 +103,7 @@ async fn setup_test_app(
         storage,
         backup_lock: Arc::new(tokio::sync::Mutex::new(())),
         oprf_rotation_lock: Arc::new(tokio::sync::Mutex::new(())),
+        password_change_store: std::sync::Arc::new(server::password_change::PasswordRotationStore::new()),
         vapid_keys: None,
         push_delivery: None,
         oprf,
@@ -903,4 +904,52 @@ async fn test_end_call_calling_disabled() {
 
     let resp_end = app.oneshot(req_end).await.unwrap();
     assert_eq!(resp_end.status(), StatusCode::NOT_IMPLEMENTED);
+}
+
+// -----------------------------------------------------------------------------
+// Room Call History Endpoint
+// -----------------------------------------------------------------------------
+
+#[tokio::test]
+async fn test_list_room_calls_returns_history_to_members_only() {
+    let (app, pool, _mock, _call_occupancy) = setup_test_app(true).await;
+    let (_alice_id, alice_token) =
+        create_test_user(&app, &pool, "alice_hist", "client_alice_hist_1").await;
+    let (bob_id, bob_token) =
+        create_test_user(&app, &pool, "bob_hist", "client_bob_hist_12").await;
+
+    let room_id = create_room(&app, &alice_token).await;
+    add_room_member(&app, &alice_token, &room_id, &bob_id).await;
+
+    let call_id = ulid::Ulid::new().to_string();
+    seed_call_session(&pool, &call_id, &room_id, &bob_id).await;
+
+    // A member reads the room's history.
+    let req = Request::builder()
+        .method("GET")
+        .uri(format!("/api/v1/rooms/{}/calls", room_id))
+        .header(header::AUTHORIZATION, format!("Bearer {}", bob_token))
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let calls: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(calls.as_array().unwrap().len(), 1);
+    assert_eq!(calls[0]["call_id"], call_id.as_str());
+    assert_eq!(calls[0]["active"], true);
+
+    // A non-member gets the same not-found as a missing room.
+    let (_charlie_id, charlie_token) =
+        create_test_user(&app, &pool, "charlie_hist", "client_charlie_h1").await;
+    let req = Request::builder()
+        .method("GET")
+        .uri(format!("/api/v1/rooms/{}/calls", room_id))
+        .header(header::AUTHORIZATION, format!("Bearer {}", charlie_token))
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::NOT_FOUND);
 }
