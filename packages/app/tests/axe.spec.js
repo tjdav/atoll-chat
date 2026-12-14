@@ -37,6 +37,9 @@ test('chat thread and settings have no axe violations', async ({ page }) => {  a
   await page.locator('chat-room-create button[type="submit"]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0)
   await expect(page.locator('chat-thread-view h2')).toHaveText('Axe Room')
+  // A new room shows the shared empty state.
+  await expect(page.locator('chat-thread-view util-empty-state')).toContainText('This is the beginning of the room.')
+  await audit(page, 'empty thread')
 
   const composer = page.locator('chat-composer-bar textarea')
   await composer.fill('Accessible message')
@@ -68,10 +71,28 @@ test('chat thread and settings have no axe violations', async ({ page }) => {  a
   await expect(page.locator('chat-emoji-picker')).toHaveCount(0)
   await audit(page, 'chat thread')
 
+  // A session token makes the devices modal hit its (gated) endpoint.
+  await page.addInitScript(() => localStorage.setItem('atoll_session_token', 'test-session-token'))
   await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
   await expect(page.locator('settings-detail-view')).toBeVisible()
   await expect(page.locator('settings-nav-list')).not.toContainText('{{')
   await audit(page, 'settings')
+
+  // The linked-device list shows skeleton rows while its request is in flight.
+  let releaseDevices
+  const devicesGate = new Promise((resolve) => { releaseDevices = resolve })
+  await page.route('**/api/v1/users/me/devices', async (route) => {
+    await devicesGate
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ devices: [] }) })
+  })
+  await page.locator('[data-action="open-devices"]').click()
+  const devicesModal = page.locator('settings-devices-modal')
+  await expect(devicesModal).toBeVisible()
+  await expect(devicesModal.locator('ui-skeleton').first()).toBeVisible()
+  await audit(page, 'devices loading')
+  releaseDevices()
+  await expect(devicesModal.locator('ui-skeleton').first()).toBeHidden()
+  await page.getByRole('button', { name: 'Done' }).click()
 })
 
 test('curation and calls surfaces have no axe violations', async ({ page }) => {
@@ -98,6 +119,8 @@ test('curation and calls surfaces have no axe violations', async ({ page }) => {
 })
 
 test('room overlay modals have no axe violations', async ({ page }) => {
+  // The member request (and its spinner) only runs with a session token.
+  await page.addInitScript(() => localStorage.setItem('atoll_session_token', 'test-session-token'))
   await page.goto('/app/')
   await page.locator('rail-host .rail-host').waitFor()
   await page.locator('[data-action="create-room"]').click()
@@ -109,8 +132,20 @@ test('room overlay modals have no axe violations', async ({ page }) => {
   await expect(page.getByRole('dialog', { name: 'Room settings' })).toBeVisible()
   await audit(page, 'room settings')
 
+  // Hold the member request so the loading spinner is on screen for its audit.
+  let releaseMembers
+  const membersGate = new Promise((resolve) => { releaseMembers = resolve })
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/members(\?.*)?$/, async (route) => {
+    await membersGate
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ members: [], next_cursor: null }) })
+  })
   await page.locator('[data-action="open-room-members"]').click()
-  await expect(page.getByRole('dialog', { name: 'Room members' })).toBeVisible()
+  const membersDialog = page.getByRole('dialog', { name: 'Room members' })
+  await expect(membersDialog).toBeVisible()
+  await expect(membersDialog.locator('ui-spinner')).toBeVisible()
+  await audit(page, 'room members loading')
+  releaseMembers()
+  await expect(membersDialog.locator('ui-spinner')).toBeHidden()
   await audit(page, 'room members')
 
   await page.getByRole('dialog', { name: 'Room members' }).getByRole('button', { name: 'Back' }).click()
@@ -120,6 +155,8 @@ test('room overlay modals have no axe violations', async ({ page }) => {
 })
 
 test('settings overlay modals have no axe violations', async ({ page }) => {
+  // A session token makes the devices modal hit its (gated) endpoint.
+  await page.addInitScript(() => localStorage.setItem('atoll_session_token', 'test-session-token'))
   await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
   await expect(page.locator('settings-detail-view')).toBeVisible()
 
