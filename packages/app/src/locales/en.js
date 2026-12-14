@@ -120,6 +120,8 @@ export default Object.freeze({
   'calls.minimize': 'Minimize call',
   'calls.endCall': 'End call',
   'calls.participants': 'Call participants',
+  'calls.micMuted': 'Microphone muted',
+  'calls.micActive': 'Microphone on',
   'calls.focusView': 'Focus view',
   'calls.gridView': 'Grid view',
   'settings.title': 'Settings',

@@ -119,6 +119,8 @@ export default Object.freeze({
   'calls.minimize': 'Réduire l’appel',
   'calls.endCall': 'Terminer l’appel',
   'calls.participants': 'Participants à l’appel',
+  'calls.micMuted': 'Microphone coupé',
+  'calls.micActive': 'Microphone actif',
   'calls.focusView': 'Vue ciblée',
   'calls.gridView': 'Vue grille',
   'settings.title': 'Paramètres',

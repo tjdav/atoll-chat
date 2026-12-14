@@ -41,8 +41,8 @@
   @media (prefers-reduced-motion: reduce) { .incall__waveform i { animation: none; height: 12px; } }
 
   .incall__grid { display: none; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-2); width: 100%; max-width: 720px; }
-  .incall__grid-tile { position: relative; aspect-ratio: 4 / 3; display: grid; place-items: center; border-radius: var(--radius-control); background: #2a2a2a; overflow: hidden; font-size: 13px; color: #ddd; }
-  .incall__self { position: absolute; right: var(--space-4); bottom: var(--space-4); width: 100px; height: 150px; display: grid; place-items: center; border-radius: var(--radius-control); background: #333; color: #bbb; font-size: 12px; overflow: hidden; box-shadow: var(--shadow-panel); }
+  .incall__grid-tile { aspect-ratio: 4 / 3; min-width: 0; }
+  .incall__self { position: absolute; right: var(--space-4); bottom: var(--space-4); width: 100px; height: 150px; box-shadow: var(--shadow-panel); }
   .incall__controls { display: flex; justify-content: center; gap: var(--space-3); padding: var(--space-4); }
   .incall__ctrl { width: 48px; height: 48px; border: 0; border-radius: 50%; background: #333; color: #fff; cursor: pointer; font-size: 18px; display: grid; place-items: center; }
   .incall__ctrl[data-active="false"] { background: #555; opacity: 0.7; }
@@ -60,9 +60,6 @@
   .incall[data-call="voice-group"] .incall__big { display: none; }
   .incall[data-call="voice-group"] .incall__self { display: none; }
   .incall[data-call="voice-group"] .incall__grid { display: grid; }
-  .incall__grid-avatar { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--color-accent-tint); color: var(--color-accent-700); font-weight: 700; font-size: 18px; }
-  .incall__grid-name { font-size: 12px; color: #ddd; overflow: hidden; text-overflow: ellipsis; max-width: 90%; }
-  .incall__grid-tile[data-speaking="true"] { box-shadow: 0 0 0 2px var(--color-accent-500); }
 </style>
 
 <script type="module">
@@ -227,33 +224,23 @@
       stage.appendChild(big)
 
       const createParticipantTile = (peerKey, stream, { onSpeaking } = {}) => {
-        const tile = document.createElement('div')
+        const tile = document.createElement('call-participant')
         tile.className = 'incall__grid-tile'
+        tile.setAttribute('label', peerKey)
         const hasVideo = Boolean(stream?.getVideoTracks?.().length)
-        tile.dataset.video = String(hasVideo)
+        tile.toggleAttribute('has-video', hasVideo)
         if (hasVideo) {
           const video = document.createElement('video')
-          video.className = 'incall__video'
+          video.slot = 'video'
           video.autoplay = true
           video.playsInline = true
           video.srcObject = stream
           tile.appendChild(video)
-        } else {
-          // Audio-only participants get an avatar instead of a black video.
-          const avatar = document.createElement('span')
-          avatar.className = 'incall__grid-avatar'
-          avatar.setAttribute('aria-hidden', 'true')
-          avatar.textContent = initialsOf(peerKey)
-          const name = document.createElement('span')
-          name.className = 'incall__grid-name'
-          name.textContent = peerKey
-          tile.append(avatar, name)
         }
-        tile.setAttribute('aria-label', peerKey)
         // Ring the tile while the participant's audio is above the threshold.
         const watcher = watchSpeaking(stream, {
           onSpeaking: (speaking) => {
-            tile.dataset.speaking = String(speaking)
+            tile.toggleAttribute('speaking', speaking)
             onSpeaking?.(speaking)
           }
         })
@@ -302,18 +289,19 @@
       }
 
       // Floating self-view
-      const self = document.createElement('div')
+      const self = document.createElement('call-self-view')
       self.className = 'incall__self'
-      if (hasLocalVideo && active.videoEnabled) {
+      const selfHasVideo = Boolean(hasLocalVideo && active.videoEnabled)
+      self.toggleAttribute('has-video', selfHasVideo)
+      self.setAttribute('label', active.videoEnabled ? i18n.t('calls.you') : i18n.t('calls.cameraOff'))
+      if (selfHasVideo) {
         const selfVideo = document.createElement('video')
-        selfVideo.className = 'incall__video'
+        selfVideo.slot = 'video'
         selfVideo.autoplay = true
         selfVideo.muted = true
         selfVideo.playsInline = true
         selfVideo.srcObject = localStream
         self.appendChild(selfVideo)
-      } else {
-        self.textContent = active.videoEnabled ? i18n.t('calls.you') : i18n.t('calls.cameraOff')
       }
       stage.appendChild(self)
       incall.appendChild(stage)
