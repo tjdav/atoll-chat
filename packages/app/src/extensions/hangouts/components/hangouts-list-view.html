@@ -19,7 +19,7 @@
     variantAttr: ({ state }) => (state.isEmpty ? 'empty' : 'populated')
   }
 
-  export function client({ state, refs, lists, session, router, signal }) {
+  export function client({ state, refs, lists, session, router, i18n, signal }) {
     const sheetEl = refs('sheetEl')
     const listEl = refs('listEl')
 
@@ -44,7 +44,7 @@
       row.setAttribute('active', String(item.isJoined))
       const joinBtn = row.querySelector('.session-card__join')
       joinBtn.dataset.action = item.isJoined ? 'session-joined' : 'join-session'
-      joinBtn.textContent = item.isJoined ? 'Joined' : 'Join'
+      joinBtn.textContent = i18n.t(item.isJoined ? 'hangouts.joined' : 'hangouts.join')
       joinBtn.disabled = item.isJoined
     }
 
@@ -92,9 +92,9 @@
           id: s.id,
           roomId: s.roomId || roomId || 'default',
           icon: s.icon || 'headphones-round',
-          name: s.name || s.title || 'Session',
+          name: s.name || s.title || i18n.t('hangouts.sessionFallback'),
           meta: isJoined
-            ? 'Joined'
+            ? i18n.t('hangouts.joined')
             : `${n} ${n === 1 ? 'person' : 'people'}${s.description ? ` · ${s.description}` : ''}`,
           isJoined
         }

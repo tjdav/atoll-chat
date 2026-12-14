@@ -66,7 +66,7 @@
   export function server() {
     return {
       hasSession: false,
-      titleValue: 'Session',
+      titleValue: '',
       iconValue: 'headphones-round',
       countValue: 0,
       layoutValue: 'grid',
@@ -75,17 +75,17 @@
       cameraOn: false,
       speakerOn: true,
       disclosureOpen: false,
-      focusLabelValue: 'You'
+      focusLabelValue: ''
     }
   }
 
   export const getters = {
     layoutAttr: ({ state }) => state.layoutValue,
     stateAttr: ({ state }) => (state.hasSession ? 'active' : 'empty'),
-    sessionTitle: ({ state }) => state.titleValue,
+    sessionTitle: ({ state, i18n }) => state.titleValue || i18n.t('hangouts.sessionFallback'),
     sessionIcon: ({ state }) => state.iconValue,
-    participantLabel: ({ state }) => `${state.countValue} ${state.countValue === 1 ? 'person' : 'people'}`,
-    layoutToggleLabel: ({ state }) => (state.layoutValue === 'grid' ? 'Focus view' : 'Grid view'),
+    participantLabel: ({ state, i18n }) => i18n.t(state.countValue === 1 ? 'hangouts.participantOne' : 'hangouts.participantMany', { count: state.countValue }),
+    layoutToggleLabel: ({ state, i18n }) => i18n.t(state.layoutValue === 'grid' ? 'hangouts.focusView' : 'hangouts.gridView'),
     hideFocus: ({ state }) => !state.hasSession || state.layoutValue !== 'focus',
     hideEmpty: ({ state }) => state.hasSession,
     hideControls: ({ state }) => !state.hasSession,
@@ -93,7 +93,7 @@
     editLabel: ({ i18n }) => i18n.t('hangoutsfullview.text.edit'),
     hideDisconnected: ({ state }) => !state.hasSession || state.statusValue !== 'disconnected',
     hideDisclosure: ({ state }) => !state.hasSession || !state.disclosureOpen,
-    focusName: ({ state }) => state.focusLabelValue,
+    focusName: ({ state, i18n }) => state.focusLabelValue || i18n.t('hangouts.you'),
     micActiveAttr: ({ state }) => String(state.micOn),
     cameraActiveAttr: ({ state }) => String(state.cameraOn),
     speakerActiveAttr: ({ state }) => String(state.speakerOn),
@@ -166,7 +166,7 @@
 
       if (!joined) {
         state.hasSession = false
-        state.titleValue = 'Session'
+        state.titleValue = i18n.t('hangouts.sessionFallback')
         state.iconValue = 'headphones-round'
         state.countValue = 0
         state.statusValue = 'idle'
@@ -181,7 +181,7 @@
       state.micOn = joined.micEnabled
       state.cameraOn = joined.cameraEnabled
       state.speakerOn = joined.speakerEnabled
-      state.focusLabelValue = joined.roster[0]?.label || 'You'
+      state.focusLabelValue = joined.roster[0]?.label || i18n.t('hangouts.you')
 
       const localStream = session.localStream(joined.sessionId)
       const remoteStreams = session.remoteStreams(joined.sessionId)
@@ -219,7 +219,7 @@
       }
 
       if (!hasLocalVideo && remoteStreams.length === 0) {
-        const participants = joined.roster.length > 0 ? joined.roster : [{ label: 'You' }]
+        const participants = joined.roster.length > 0 ? joined.roster : [{ label: i18n.t('hangouts.you') }]
         for (const p of participants) {
           const tile = document.createElement('div')
           tile.className = 'session-full__tile'
@@ -227,7 +227,7 @@
           avatar.className = 'session-full__avatar'
           avatar.textContent = (p.label || 'Y').slice(0, 1).toUpperCase()
           const name = document.createElement('span')
-          name.textContent = p.label || 'You'
+          name.textContent = p.label || i18n.t('hangouts.you')
           tile.append(avatar, name)
           gridEl.appendChild(tile)
         }
