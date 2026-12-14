@@ -30,11 +30,11 @@
     const render = (banners) => {
       host.replaceChildren(...banners.map((banner) => {
         const element = document.createElement('notification-banner')
-        element.setAttribute('title', banner.title ?? 'New message')
+        element.setAttribute('title', banner.title || i18n.t('notification.newMessage'))
         element.setAttribute('body', banner.body ?? '')
         element.setAttribute('category', banner.category ?? 'message')
         element.setAttribute('notification-id', banner.id)
-        element.setAttribute('dismiss-label', i18n?.t?.('notification.dismiss') ?? 'Dismiss notification')
+        element.setAttribute('dismiss-label', i18n.t('notification.dismiss'))
         element.addEventListener('dismiss', () => notificationRouter.dismiss(banner.id))
         element.addEventListener('click', () => {
           notificationRouter.dismiss(banner.id)

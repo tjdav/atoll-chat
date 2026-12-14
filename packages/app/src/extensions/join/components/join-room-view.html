@@ -50,7 +50,7 @@
   export function server() {
     return {
       statusKind: 'idle',
-      statusMsg: 'Paste an invite code to preview.',
+      statusMsg: '',
       scanPhase: 'idle',
       scanStatus: ''
     }
@@ -58,7 +58,7 @@
 
   export const getters = {
     previewState: ({ state }) => state.statusKind,
-    previewText: ({ state }) => state.statusMsg,
+    previewText: ({ state, i18n }) => state.statusMsg || i18n.t('joinroomview.text.pasteInvite'),
     hidePreviewSpinner: ({ state }) => state.statusKind !== 'loading',
     scanState: ({ state }) => state.scanPhase,
     hideScanner: ({ state }) => state.scanPhase === 'idle' || state.scanPhase === 'done',
@@ -74,7 +74,7 @@
     atoll42OrHttps: ({ i18n }) => i18n.t('joinroomview.placeholder.atoll42OrHttps'),
 }
 
-  export async function client({ state, refs, chat, router, signal }) {
+  export async function client({ state, refs, chat, router, i18n, signal }) {
     const { parseInviteCode, inspectInvite, joinRoomByInvite } = await import('../../../lib/invite-join.js')
     const form = refs('form')
     const codeInput = refs('codeInput')
@@ -155,23 +155,23 @@
       const code = parseInviteCode(raw)
       if (!code) {
         state.statusKind = 'idle'
-        state.statusMsg = 'Paste an invite code to preview.'
+        state.statusMsg = i18n.t('joinroomview.text.pasteInvite')
         return
       }
       state.statusKind = 'loading'
-      state.statusMsg = `Checking invite ${code}...`
+      state.statusMsg = i18n.t('joinroomview.text.checkingInvite', { code })
       try {
         const info = await inspectInvite(code)
         if (!info.valid) {
           state.statusKind = 'error'
-          state.statusMsg = info.error || 'Invite is invalid or expired.'
+          state.statusMsg = info.error || i18n.t('joinroomview.text.invalidInvite')
           return
         }
         state.statusKind = 'ready'
-        state.statusMsg = `Ready to join ${info.roomName} (${info.code})`
+        state.statusMsg = i18n.t('joinroomview.text.readyToJoin', { room: info.roomName, code: info.code })
       } catch (err) {
         state.statusKind = 'error'
-        state.statusMsg = err?.message || 'Unable to inspect invite.'
+        state.statusMsg = err?.message || i18n.t('joinroomview.text.inspectFailed')
       }
     }
 
@@ -199,7 +199,7 @@
         router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: joined.roomId })
       } catch (err) {
         state.statusKind = 'error'
-        state.statusMsg = err?.message || 'Unable to join room.'
+        state.statusMsg = err?.message || i18n.t('joinroomview.text.joinFailed')
       }
     }, { signal })
 

@@ -45,12 +45,12 @@
     body: { type: String, default: '' },
     category: { type: String, default: 'message' },
     notificationId: { type: String, default: '' },
-    dismissLabel: { type: String, default: 'Dismiss notification' }
+    dismissLabel: { type: String, default: '' }
   }
 
   export const getters = {
     categoryName: ({ state }) => state.category || 'message',
-    dismissLabelText: ({ state }) => state.dismissLabel || 'Dismiss notification'
+    dismissLabelText: ({ state }) => state.dismissLabel
   }
 
   export function client({ state, refs, root, emit, signal }) {

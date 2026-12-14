@@ -59,7 +59,7 @@
 <script type="module">
   export function server() {
     return {
-      statusMsg: 'Loading devices…',
+      statusMsg: '',
       loading: true,
       approveMsg: '',
       approveMsgKind: 'error',
@@ -166,7 +166,7 @@
     })
 
     const loadDevices = async () => {
-      state.statusMsg = 'Loading devices…'
+      state.statusMsg = i18n.t('settingsdevicesmodal.text.loadingDevices')
       state.loading = true
       const token = auth.getToken?.()
       let devices = []
@@ -191,7 +191,7 @@
         }]
       }
 
-      state.statusMsg = `${devices.length} active device(s)`
+      state.statusMsg = i18n.t('settingsdevicesmodal.text.deviceCount', { count: devices.length })
       store.set(devices.map((dev, idx) => {
         const isCurrent = Boolean(dev.isCurrent || (currentDeviceId && dev.id === currentDeviceId))
         return {
