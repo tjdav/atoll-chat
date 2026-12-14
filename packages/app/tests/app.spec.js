@@ -299,6 +299,26 @@ test('core slash commands report live state, cycle the theme and leave the room'
   await expect(page.locator('chat-room-list button', { hasText: 'Leave Me' })).toHaveCount(0)
 })
 
+test('an incompatible server major version halts the app with a notice', async ({ page }) => {
+  const capabilities = (version) => (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ version, websocket: { protocol: 'pusher-v7' } })
+  })
+
+  await page.route('**/api/v1/capabilities', capabilities('99.0.0'))
+  await page.goto('/app/')
+  const notice = page.locator('.surface-host__incompatible')
+  await expect(notice).toBeVisible()
+  await expect(notice).toContainText('99.0.0')
+
+  // A compatible server leaves the shell alone.
+  await page.unroute('**/api/v1/capabilities')
+  await page.route('**/api/v1/capabilities', capabilities('3.0.6'))
+  await page.reload()
+  await expect(notice).toBeHidden()
+})
+
 test('markdown message bodies render the supported subset and strip raw HTML', async ({ page }) => {
   await page.goto('/app/')
   await page.locator('[data-action="create-room"]').click()

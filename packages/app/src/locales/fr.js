@@ -1,5 +1,7 @@
 /** French catalog - incomplete on purpose; missing keys fall back to English. */
 export default Object.freeze({
+  'shell.incompatibleServer': 'Ce serveur ({version}) n’est pas compatible avec cette version d’Atoll Chat. Mettez l’application à jour pour continuer.',
+  'shell.reload': 'Recharger',
   'composer.stage.probing': 'Inspection',
   'composer.stage.transcoding': 'Transcodage',
   'composer.stage.stripping': 'Suppression des métadonnées',
