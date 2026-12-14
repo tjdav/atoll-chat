@@ -129,6 +129,10 @@ test('chat plugin persists rooms, messages, and local message dismiss / bulk cle
 
   // V2-114: outgoing client events and incoming per-room typing state.
   const stopRealtime = chat.startRealtime(new AbortController().signal)
+
+  // A room deleted elsewhere disappears locally (with its messages).
+  await socketHandlers.get('room.deleted')({ room_id: room.id })
+  assert.equal((await chat.listRooms()).some((entry) => entry.id === room.id), false)
   const typingSeen = []
   chat.onTyping(({ roomId, users }) => typingSeen.push([roomId, [...users]]))
 
