@@ -46,11 +46,24 @@
   .chat-thread__new-divider { display: flex; align-items: center; gap: var(--space-2); color: var(--color-accent-700); font-size: var(--font-size-xs); font-weight: 600; }
   .chat-thread__new-divider::before, .chat-thread__new-divider::after { content: ""; flex: 1; height: 1px; background: currentColor; opacity: 0.5; }
   .chat-thread__empty { flex: 1; min-height: 160px; }
-  .chat-msg-row { display: flex; align-items: flex-end; gap: var(--space-2); width: 100%; }
+  .chat-msg-row { position: relative; display: flex; align-items: flex-end; gap: var(--space-2); width: 100%; }
+  .chat-msg-row::before {
+    content: '↩';
+    position: absolute;
+    inset-inline-start: var(--space-3);
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--color-accent-500);
+    font-size: 16px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 100ms ease-out;
+  }
+  .chat-msg-row[data-swipe="true"]::before { opacity: 1; }
   .chat-msg-row--own { justify-content: flex-end; }
   .chat-msg__avatar { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; background: var(--color-accent-tint); color: var(--color-accent-700); font-size: 10px; font-weight: 700; }
   .chat-msg__avatar--spacer { background: transparent; }
-  .chat-msg { max-width: min(75%, 600px); padding: var(--space-3); border-radius: var(--radius-bubble); border-bottom-left-radius: var(--radius-bubble-inner); background: var(--color-surface-0); color: var(--color-text-primary); align-self: flex-start; box-shadow: var(--shadow-panel); }
+  .chat-msg { touch-action: pan-y; max-width: min(75%, 600px); padding: var(--space-3); border-radius: var(--radius-bubble); border-bottom-left-radius: var(--radius-bubble-inner); background: var(--color-surface-0); color: var(--color-text-primary); align-self: flex-start; box-shadow: var(--shadow-panel); }
   .chat-msg[data-group-first="false"] { border-top-left-radius: var(--radius-sm); }
   .chat-msg[data-group-last="false"] { border-bottom-left-radius: var(--radius-sm); }
   .chat-msg--own[data-group-first="false"] { border-top-right-radius: var(--radius-sm); }
@@ -964,25 +977,71 @@
             void openMessageMenu(msg, bubble, { x: event.clientX, y: event.clientY })
           }, { signal: renderSignal })
 
+          // Touch gestures: long-press opens the menu, a horizontal drag
+          // replies (client spec §7.3). A drag cancels the pending press.
           let pressTimer = null
           let pressStart = null
+          let swiping = false
+          let swipeDx = 0
+          const SWIPE_TRIGGER = 64
+          const SWIPE_MAX = 96
           const cancelPress = () => {
             if (pressTimer) clearTimeout(pressTimer)
             pressTimer = null
+          }
+          const resetSwipe = () => {
+            if (swiping) {
+              bubble.parentElement?.removeAttribute('data-swipe')
+              if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+                bubble.style.transform = ''
+              } else {
+                bubble.style.transition = 'transform 140ms ease-out'
+                bubble.style.transform = ''
+                setTimeout(() => { bubble.style.transition = '' }, 160)
+              }
+            }
+            swiping = false
+            swipeDx = 0
+          }
+          const startReply = () => {
+            storeActions.set('composerEdit', null)
+            storeActions.set('composerReply', { id: msg.id, sender: msg.sender ?? 'You', plaintext: msg.plaintext ?? '' })
           }
           bubble.addEventListener('pointerdown', (event) => {
             if (event.pointerType === 'mouse') return
             pressStart = { x: event.clientX, y: event.clientY }
             pressTimer = setTimeout(() => {
               pressTimer = null
-              void openMessageMenu(msg, bubble, pressStart)
+              if (!swiping) void openMessageMenu(msg, bubble, pressStart)
             }, 500)
           }, { signal: renderSignal })
-          bubble.addEventListener('pointerup', cancelPress, { signal: renderSignal })
-          bubble.addEventListener('pointercancel', cancelPress, { signal: renderSignal })
+          bubble.addEventListener('pointerup', () => {
+            cancelPress()
+            if (swiping && swipeDx >= SWIPE_TRIGGER) startReply()
+            resetSwipe()
+          }, { signal: renderSignal })
+          bubble.addEventListener('pointercancel', () => {
+            cancelPress()
+            resetSwipe()
+          }, { signal: renderSignal })
           bubble.addEventListener('pointermove', (event) => {
-            if (!pressTimer || !pressStart) return
-            if (Math.abs(event.clientX - pressStart.x) > 10 || Math.abs(event.clientY - pressStart.y) > 10) cancelPress()
+            if (!pressStart) return
+            const dx = event.clientX - pressStart.x
+            const dy = event.clientY - pressStart.y
+            if (!swiping) {
+              if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return
+              cancelPress()
+              // Vertical intent belongs to the scroller.
+              if (Math.abs(dy) > Math.abs(dx)) {
+                pressStart = null
+                return
+              }
+              swiping = true
+              bubble.style.transition = 'none'
+              bubble.parentElement?.setAttribute('data-swipe', 'true')
+            }
+            swipeDx = Math.max(0, Math.min(SWIPE_MAX, dx))
+            bubble.style.transform = `translateX(${swipeDx}px)`
           }, { signal: renderSignal })
 
           appendRow(bubble, { isOwn, groupFirst, groupLast, msg })
