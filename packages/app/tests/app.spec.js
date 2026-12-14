@@ -1550,6 +1550,38 @@ test('a 1:1 room settings shows the conversation block and toggles blocking the 
   await expect(blockBtn).toHaveText('Block')
 })
 
+test('the media grid filters by attachment kind', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', 'the media list and viewer share one screen on mobile')
+  await page.goto('/app/?rail=core.media&list=media&detail=media-viewer')
+  await expect(page.locator('media-grid-view')).toBeVisible()
+  const input = page.locator('media-grid-view input[type="file"]')
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+    'base64'
+  )
+
+  await input.setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: png })
+  await expect(page.locator('media-grid-view .media-tile')).toHaveCount(1)
+  await input.setInputFiles({ name: 'voice.webm', mimeType: 'audio/webm', buffer: Buffer.from('voice-bytes') })
+  await expect(page.locator('media-grid-view .media-tile')).toHaveCount(2)
+
+  // Each kind keeps only its own items.
+  await page.locator('media-grid-view [data-filter="photo"]').click()
+  await expect(page.locator('media-grid-view .media-tile')).toHaveCount(1)
+  await expect(page.locator('media-grid-view .media-tile')).toContainText('photo.png')
+  await page.locator('media-grid-view [data-filter="audio"]').click()
+  await expect(page.locator('media-grid-view .media-tile')).toContainText('voice.webm')
+  await expect(page.locator('media-grid-view [data-filter="audio"]')).toHaveAttribute('data-active', 'true')
+
+  // An empty filter explains itself and its action clears the filter.
+  await page.locator('media-grid-view [data-filter="document"]').click()
+  await expect(page.locator('media-grid-view .media-tile')).toHaveCount(0)
+  const empty = page.locator('media-grid-view util-empty-state')
+  await expect(empty).toContainText('No media matches this filter')
+  await empty.locator('.util-empty__action').click()
+  await expect(page.locator('media-grid-view .media-tile')).toHaveCount(2)
+})
+
 test('settings dispatch uses canonical query-param routes, live settings, profile edit, and declarative extension settings', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
   const goSection = async (section) => {
