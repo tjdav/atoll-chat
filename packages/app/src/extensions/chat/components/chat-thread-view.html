@@ -344,11 +344,13 @@
 
       // New-messages divider: marks the first unread message, then clears as
       // soon as it is scrolled into view and the room is marked read.
-      const { dividerIndexFor } = await import('../../../lib/chat/divider.js')
+      const { dividerIndexFor, dividerWindowPosition } = await import('../../../lib/chat/divider.js')
       let lastReadId = null
       try { lastReadId = await chat.lastReadMessageId?.(roomId) ?? null } catch {}
       const dividerIndex = dividerIndexFor(visibleMessages, lastReadId)
       const firstUnreadId = dividerIndex >= 0 ? visibleMessages[dividerIndex]?.id : null
+      // The first unread message can be older than the rendered page.
+      let dividerAtTop = dividerWindowPosition(dividerIndex, visibleMessages.length, pagedMessages.length).atTop
       let dividerEl = null
       const appendDivider = () => {
         if (dividerEl || messagesEl.querySelector('[data-new-messages-divider]')) return
@@ -411,6 +413,10 @@
           separator.setAttribute('role', 'separator')
           separator.textContent = dayLabelFor(item.ts)
           messagesEl.appendChild(separator)
+        }
+        if (item.kind === 'message' && dividerAtTop) {
+          appendDivider()
+          dividerAtTop = false
         }
         if (item.kind === 'message' && firstUnreadId && item.data.id === firstUnreadId) {
           appendDivider()
