@@ -84,6 +84,12 @@ test('chat thread and settings have no axe violations', async ({ page }) => {  a
   await page.addInitScript(() => localStorage.setItem('atoll_session_token', 'test-session-token'))
   await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
   await expect(page.locator('settings-detail-view')).toBeVisible()
+
+  await page.locator('[data-action="edit-profile"]').click()
+  await expect(page.locator('profile-edit-view')).toBeVisible()
+  await audit(page, 'profile edit')
+  await page.keyboard.press('Escape')
+
   await expect(page.locator('settings-nav-list')).not.toContainText('{{')
   await audit(page, 'settings')
 
@@ -175,7 +181,17 @@ test('room overlay modals have no axe violations', async ({ page }) => {
   const membersGate = new Promise((resolve) => { releaseMembers = resolve })
   await page.route(/\/api\/v1\/rooms\/[^/]+\/members(\?.*)?$/, async (route) => {
     await membersGate
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ members: [], next_cursor: null }) })
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        members: [
+          { type: 'user', user_id: 'u-a', role: 'owner' },
+          { type: 'user', user_id: 'u-b', role: 'member' }
+        ],
+        next_cursor: null
+      })
+    })
   })
   await page.locator('[data-action="open-room-members"]').click()
   const membersDialog = page.getByRole('dialog', { name: 'Room members' })
@@ -186,10 +202,24 @@ test('room overlay modals have no axe violations', async ({ page }) => {
   await expect(membersDialog.locator('ui-spinner')).toBeHidden()
   await audit(page, 'room members')
 
-  await page.getByRole('dialog', { name: 'Room members' }).getByRole('button', { name: 'Back' }).click()
+  // Each overlay replaces the previous one, so reopen settings between them.
+  await page.keyboard.press('Escape')
+  await page.locator('[data-action="room-settings"]').click()
+  await expect(page.getByRole('dialog', { name: 'Room settings' })).toBeVisible()
   await page.locator('[data-action="open-room-invite"]').click()
   await expect(page.getByRole('dialog', { name: 'Room invites' })).toBeVisible()
   await audit(page, 'room invites')
+
+  // Safety-number verification is the last overlay batch.
+  await page.keyboard.press('Escape')
+  await page.locator('[data-action="room-settings"]').click()
+  await expect(page.getByRole('dialog', { name: 'Room settings' })).toBeVisible()
+  await page.locator('[data-action="open-room-members"]').click()
+  const reopenedMembers = page.getByRole('dialog', { name: 'Room members' })
+  await expect(reopenedMembers.locator('[data-action="verify-member"]').first()).toBeVisible()
+  await reopenedMembers.locator('[data-action="verify-member"]').first().click()
+  await expect(page.locator('safety-number-modal')).toBeVisible()
+  await audit(page, 'safety number')
 })
 
 test('settings overlay modals have no axe violations', async ({ page }) => {
@@ -197,6 +227,12 @@ test('settings overlay modals have no axe violations', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('atoll_session_token', 'test-session-token'))
   await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
   await expect(page.locator('settings-detail-view')).toBeVisible()
+
+  await page.locator('[data-action="edit-profile"]').click()
+  await expect(page.locator('profile-edit-view')).toBeVisible()
+  await audit(page, 'profile edit')
+  await page.keyboard.press('Escape')
+
 
   await page.locator('[data-action="open-devices"]').click()
   await expect(page.getByRole('dialog', { name: 'Linked devices' })).toBeVisible()
