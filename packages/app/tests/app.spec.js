@@ -359,6 +359,10 @@ test('an incompatible server major version halts the app with a notice', async (
 })
 
 test('markdown message bodies render the supported subset and strip raw HTML', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__openedLinks = []
+    window.open = (url, target, features) => { window.__openedLinks.push({ url, target, features }); return null }
+  })
   await page.goto('/app/')
   await page.locator('[data-action="create-room"]').click()
   await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Markdown Room')
@@ -379,6 +383,14 @@ test('markdown message bodies render the supported subset and strip raw HTML', a
   await expect(link).toHaveAttribute('href', 'https://example.com')
   await expect(link).toHaveAttribute('target', '_blank')
   await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  // Clicking goes through the platform bridge, not the webview.
+  // A real mouse click can land on the thread chrome; trigger the anchor's
+  // own click event instead (the handler is a plain delegated listener).
+  await link.evaluate((el) => el.click())
+  // The handler loads the bridge chunk before opening, so poll.
+  await expect.poll(() => page.evaluate(() => window.__openedLinks)).toEqual([
+    { url: 'https://example.com/', target: '_blank', features: 'noopener,noreferrer' }
+  ])
 
   await composer.fill('hello <img src=x onerror="window.__markdownXss = true"> world')
   await composer.press('Enter')
