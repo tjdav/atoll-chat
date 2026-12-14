@@ -1,6 +1,6 @@
 <template id="chat-room-members-modal">
   <ui-modal-body>
-    <p class="c-meta" role="status" data-testid="status">{{ statusText }}</p>
+    <p class="c-meta" role="status" data-testid="status"><ui-spinner size="sm" hidden="{{ hideLoading }}"></ui-spinner>{{ statusText }}</p>
 
     <form class="add-member" ref="addForm">
       <input class="c-input" type="text" placeholder="{{ username }}" ref="addInput" data-testid="add-member-input">
@@ -17,6 +17,7 @@
 
 <style>
   :host { display: block; }
+  .c-meta ui-spinner { margin-inline-end: var(--space-1); }
   .add-member { display: flex; gap: var(--space-2); margin: var(--space-3) 0; }
   .add-member .c-input { flex: 1; }
   .members-list { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow-y: auto; }
@@ -80,11 +81,12 @@
 
 <script type="module">
   export function server() {
-    return { statusMsg: 'Loading members…', hasMembers: false }
+    return { statusMsg: 'Loading members…', hasMembers: false, loading: false }
   }
 
   export const getters = {
     statusText: ({ state }) => state.statusMsg,
+    hideLoading: ({ state }) => !state.loading,
     hideEmpty: ({ state }) => state.hasMembers,
     add: ({ i18n }) => i18n.t('chatroommembersmodal.text.add'),
     back: ({ i18n }) => i18n.t('chatroommembersmodal.text.back'),
@@ -372,7 +374,19 @@
         : 'chatroommembersmodal.text.demoted', { name: item.name }))
     }
 
+    let activeLoads = 0
     const load = async () => {
+      activeLoads += 1
+      state.loading = true
+      try {
+        await loadMembers()
+      } finally {
+        activeLoads -= 1
+        if (activeLoads === 0) state.loading = false
+      }
+    }
+
+    const loadMembers = async () => {
       const loadVersion = statusVersion
       await blocked?.ready?.()
       const { fetchRoomMembers, displayNameFor, ownRole } = await import('../../../lib/chat/room-members.js')

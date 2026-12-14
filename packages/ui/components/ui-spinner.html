@@ -1,0 +1,56 @@
+<template id="ui-spinner">
+  <span class="ui-spinner" data-size="{{ sizeName }}">
+    <span class="ui-spinner__ring" aria-hidden="true"></span>
+    <span class="ui-spinner__label" role="{{ statusRole }}" hidden="{{ hideLabel }}" data-visible="{{ showLabelValue }}">{{ labelText }}</span>
+  </span>
+</template>
+
+<style>
+  :host { display: inline-flex; vertical-align: middle; }
+  .ui-spinner { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--color-text-muted); }
+  .ui-spinner__ring {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    border: 2px solid var(--color-border);
+    border-top-color: var(--color-accent-500);
+    border-radius: 50%;
+    animation: ui-spinner-rotate 0.8s linear infinite;
+  }
+  .ui-spinner[data-size="sm"] .ui-spinner__ring { width: 14px; height: 14px; }
+  .ui-spinner[data-size="lg"] .ui-spinner__ring { width: 32px; height: 32px; border-width: 3px; }
+  .ui-spinner__label { font-size: var(--font-size-sm); }
+  .ui-spinner__label[data-visible="false"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  @keyframes ui-spinner-rotate { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) {
+    .ui-spinner__ring { animation-duration: 2.4s; }
+  }
+</style>
+
+<script type="module">
+  export const attributes = {
+    label: { type: String, default: '' },
+    size: { type: String, default: 'md' },
+    showLabel: { type: Boolean, default: false }
+  }
+
+  export function server() {
+    return { label: '', size: 'md', showLabel: false }
+  }
+
+  export const getters = {
+    sizeName: ({ state }) => (['sm', 'md', 'lg'].includes(state.size) ? state.size : 'md'),
+    labelText: ({ state }) => state.label,
+    statusRole: ({ state }) => (state.label ? 'status' : ''),
+    hideLabel: ({ state }) => !state.label,
+    showLabelValue: ({ state }) => (state.showLabel ? 'true' : 'false')
+  }
+</script>

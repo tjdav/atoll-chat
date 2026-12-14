@@ -19,7 +19,7 @@
           </div>
         </div>
       </div>
-      <p class="join-room__preview" data-join-preview="{{ previewState }}">{{ previewText }}</p>
+      <p class="join-room__preview" data-join-preview="{{ previewState }}"><ui-spinner size="sm" hidden="{{ hidePreviewSpinner }}"></ui-spinner>{{ previewText }}</p>
       <div class="join-room__actions">
         <button type="button" class="c-btn c-btn--secondary" ref="cancelBtn">{{ cancel }}</button>
         <button type="submit" class="c-btn c-btn--primary" data-action="join-room">{{ joinRoom2 }}</button>
@@ -36,6 +36,7 @@
   .join-room__form { display: flex; flex-direction: column; gap: var(--space-3); }
   .join-room__field { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; font-weight: 600; }
   .join-room__preview { margin: 0; font-size: 13px; color: var(--color-text-muted); }
+  .join-room__preview ui-spinner { margin-inline-end: var(--space-2); }
   .join-room__actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
   .join-room__scan { display: flex; flex-direction: column; gap: var(--space-2); }
   .join-room__scanner { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-1); }
@@ -58,6 +59,7 @@
   export const getters = {
     previewState: ({ state }) => state.statusKind,
     previewText: ({ state }) => state.statusMsg,
+    hidePreviewSpinner: ({ state }) => state.statusKind !== 'loading',
     scanState: ({ state }) => state.scanPhase,
     hideScanner: ({ state }) => state.scanPhase === 'idle' || state.scanPhase === 'done',
     scanStatusText: ({ state }) => state.scanStatus,
