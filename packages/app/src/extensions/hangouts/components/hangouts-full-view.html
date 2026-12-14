@@ -3,7 +3,7 @@
     <header class="session-full__header">
       <div class="session-full__title-wrap">
         <ui-icon name="{{ sessionIcon }}" size="md" aria-hidden="true"></ui-icon>
-        <strong data-hangout-title="true">{{ sessionTitle }}</strong>
+        <h1 class="session-full__title" data-hangout-title="true">{{ sessionTitle }}</h1>
         <span class="session-full__count">{{ participantLabel }}</span>
       </div>
       <div class="session-full__header-actions">
@@ -41,6 +41,7 @@
   .session-full { height: 100%; min-height: 480px; display: flex; flex-direction: column; background: #111; color: #fff; }
   .session-full__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-4); border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
   .session-full__title-wrap { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+  .session-full__title { margin: 0; font-size: var(--font-size-base); font-weight: 600; }
   .session-full__count { color: #bbb; font-size: 13px; }
   .session-full__header-actions { display: flex; align-items: center; gap: var(--space-2); }
   .session-full__hdr-btn { border: 1px solid rgba(255, 255, 255, 0.2); border-radius: var(--radius-control); background: rgba(255, 255, 255, 0.08); color: #fff; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; }

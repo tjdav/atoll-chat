@@ -76,6 +76,11 @@ test('chat thread and settings have no axe violations', async ({ page }) => {  a
   // Floating popups live outside the page landmarks by design; the menu
   // itself carries role=menu, so only the page-level 'region' rule is skipped.
   await audit(page, 'message menu', { disableRules: ['region'] })
+
+  // The per-message reactions picker is another floating picker.
+  await page.locator('ui-menu[role="menu"]').last().getByRole('menuitem', { name: 'React' }).click()
+  await expect(page.locator('chat-emoji-picker emoji-picker')).toBeVisible({ timeout: 15_000 })
+  await audit(page, 'reactions picker')
   await page.keyboard.press('Escape')
   await expect(page.locator('chat-emoji-picker')).toHaveCount(0)
   await audit(page, 'chat thread')
@@ -253,6 +258,26 @@ test('settings overlay modals have no axe violations', async ({ page }) => {
   await expect(page.getByRole('dialog', { name: 'Delete account' })).toBeVisible()
   await audit(page, 'delete account')
   await page.keyboard.press('Escape')
+})
+
+test('session surfaces have no axe violations', async ({ page }) => {
+  await page.goto('/app/?rail=core.chat&list=chats&detail=chat&id=default')
+  await expect(page.locator('chat-thread-view')).toBeVisible()
+
+  await page.locator('[data-action="open-sessions"]').click()
+  await expect(page.locator('hangouts-list-view')).toBeVisible()
+  await page.locator('hangouts-list-view [data-action="create-hangout"]').click()
+  await expect(page.locator('hangouts-create-modal')).toBeVisible()
+  await audit(page, 'create session')
+
+  await page.locator('hangouts-create-modal input[name="name"]').fill('Axe Session')
+  await page.locator('hangouts-create-modal button[type="submit"]').click()
+  await expect(page.locator('hangouts-strip-banner .c-session-bar--active')).toBeVisible()
+  await audit(page, 'session bar')
+
+  await page.locator('hangouts-strip-banner [data-action="expand-session"]').click()
+  await expect(page.locator('hangouts-full-view')).toBeVisible()
+  await audit(page, 'session full view')
 })
 
 test('join overlay has no axe violations', async ({ page }) => {
