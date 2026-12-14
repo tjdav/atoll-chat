@@ -150,6 +150,8 @@ export default Object.freeze({
   'settings.autoDownloadPhotos': 'Télécharger automatiquement les photos',
   'settings.autoDownloadVideos': 'Télécharger automatiquement les vidéos',
   'settings.autoDownloadDocuments': 'Télécharger automatiquement les documents',
+  'settings.stripMetadata': 'Supprimer les métadonnées des envois',
+  'settings.stripMetadataHint': 'Les métadonnées sont supprimées par défaut. Si vous désactivez ceci, la localisation, l’appareil et les détails de prise de vue seront envoyés avec vos fichiers.',
   'settings.theme': 'Thème',
   'settings.language': 'Langue',
   'settings.themeSystem': 'système',

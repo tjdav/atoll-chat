@@ -151,6 +151,8 @@ export default Object.freeze({
   'settings.autoDownloadPhotos': 'Auto-download photos',
   'settings.autoDownloadVideos': 'Auto-download videos',
   'settings.autoDownloadDocuments': 'Auto-download documents',
+  'settings.stripMetadata': 'Strip metadata from uploads',
+  'settings.stripMetadataHint': 'Metadata is removed by default. Turning this off uploads location, device and capture details with your files.',
   'settings.theme': 'Theme',
   'settings.language': 'Language',
   'settings.themeSystem': 'system',
