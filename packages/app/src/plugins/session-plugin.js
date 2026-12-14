@@ -414,6 +414,40 @@ export default definePlugin({
             return sessionsById.get(entry.id) ?? entry
           },
 
+          /** Renames or re-describes a session (PATCH metadata). */
+          async update(roomId, sessionId, opts = {}) {
+            const existing = sessionsById.get(sessionId) ?? {}
+            const name = String(opts.name ?? existing.name ?? 'The Lounge').trim()
+            const icon = opts.icon ?? existing.icon ?? 'headphones-round'
+            const description = String(opts.description ?? existing.description ?? '').trim()
+            const token = getToken()
+            let serverData = {}
+            if (token && typeof globalThis.fetch === 'function') {
+              try {
+                const metaB64Url = await encodeMetadata(instanceContext, roomId, { name, icon, description })
+                const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/sessions/${encodeURIComponent(sessionId)}`, {
+                  method: 'PATCH',
+                  headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+                  body: JSON.stringify({ metadata: metaB64Url })
+                })
+                if (res.ok) serverData = await res.json().catch(() => ({}))
+              } catch {}
+            }
+            const entry = {
+              ...existing,
+              ...serverData,
+              id: sessionId,
+              roomId,
+              name,
+              title: name,
+              icon,
+              description
+            }
+            sessionsById.set(sessionId, entry)
+            notify()
+            return entry
+          },
+
           async join(roomId, sessionId) {
             if (joinedState && joinedState.sessionId !== sessionId) {
               await api.leave(joinedState.roomId, joinedState.sessionId)

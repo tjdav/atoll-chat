@@ -139,6 +139,17 @@ test('core.hangouts and core.calls operate live against SQLite sessions and TURN
   await page.locator('hangouts-strip-banner [data-action="expand-session"]').click()
   await expect(page.locator('hangouts-full-view [data-hangout-title="true"]')).toHaveText('Live Standup')
 
+  // Editing the session PATCHes its encrypted metadata and the title updates.
+  await page.locator('hangouts-full-view [data-action="edit-session"]').click()
+  const editModal = page.locator('hangouts-create-modal')
+  await expect(editModal).toBeVisible()
+  await expect(editModal.locator('button[type="submit"]')).toHaveText('Save')
+  await expect(editModal.locator('input[name="name"]')).toHaveValue('Live Standup')
+  await editModal.locator('input[name="name"]').fill('Live Standup Edited')
+  await editModal.locator('button[type="submit"]').click()
+  await expect(editModal).toHaveCount(0)
+  await expect(page.locator('hangouts-full-view [data-hangout-title="true"]')).toHaveText('Live Standup Edited')
+
   // Verify session exists in SQLite
   const remoteSessions = await page.evaluate(async ({ roomId, headers }) => {
     const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/sessions`, { headers })
@@ -150,7 +161,7 @@ test('core.hangouts and core.calls operate live against SQLite sessions and TURN
   // Leave removes occupancy but preserves the persistent hangout in the passive strip & SQLite
   await page.locator('hangouts-full-view [data-action="leave-hangout"]').click()
   await expect(page.locator('hangouts-strip-banner .session-strip')).toBeVisible()
-  await expect(page.locator('hangouts-strip-banner .session-strip')).toContainText('Live Standup')
+  await expect(page.locator('hangouts-strip-banner .session-strip')).toContainText('Live Standup Edited')
   await expect(page.locator('hangouts-strip-banner .session-strip [data-action="join-session"]')).toBeVisible()
 
   // Start a live call directly from the chat room headerActions slot against real SQLite + TURN

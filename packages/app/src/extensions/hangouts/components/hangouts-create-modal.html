@@ -21,7 +21,7 @@
         <input type="text" class="c-input" ref="descInput" name="description" placeholder="{{ whatSThisSessionFor }}" />
       </label>
       <div class="session-modal__actions">
-        <button type="submit" class="c-btn c-btn--primary">{{ create }}</button>
+        <button type="submit" class="c-btn c-btn--primary">{{ submitLabel }}</button>
         <button type="button" class="c-btn c-btn--secondary" ref="cancelBtn">{{ cancel }}</button>
       </div>
       <details class="session-disclosure">
@@ -46,10 +46,10 @@
 
 <script type="module">
   export function server() {
-    return {}
+    return { editing: false }
   }
 
-  export function client({ refs, session, router, signal }) {
+  export function client({ state, refs, session, router, signal }) {
     const form = refs('form')
     const nameInput = refs('nameInput')
     const descInput = refs('descInput')
@@ -57,6 +57,21 @@
     const cancelBtn = refs('cancelBtn')
 
     let selectedIcon = 'headphones-round'
+    const route = router.getRoute()
+    const roomId = route.params?.roomId || route.id || 'default'
+    const editId = route.params?.sessionId ?? null
+    if (editId) {
+      const target = session.active(roomId).find((item) => item.id === editId) ?? session.joined()
+      if (target) {
+        state.editing = true
+        nameInput.value = target.name ?? ''
+        descInput.value = target.description ?? ''
+        selectedIcon = target.icon || 'headphones-round'
+        for (const el of iconPicker.querySelectorAll('button[data-icon]')) {
+          el.dataset.selected = String(el.dataset.icon === selectedIcon)
+        }
+      }
+    }
 
     iconPicker.addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-icon]')
@@ -73,17 +88,19 @@
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault()
-      const route = router.getRoute()
-      const roomId = route.params?.roomId || route.id || 'default'
       const name = nameInput.value.trim() || 'The Lounge'
       const description = descInput.value.trim()
-      await session.create(roomId, {
-        name,
-        icon: selectedIcon,
-        description,
-        type: 'voice',
-        autoJoin: true
-      })
+      if (editId) {
+        await session.update(roomId, editId, { name, icon: selectedIcon, description })
+      } else {
+        await session.create(roomId, {
+          name,
+          icon: selectedIcon,
+          description,
+          type: 'voice',
+          autoJoin: true
+        })
+      }
       router.dismiss()
     }, { signal })
   }
@@ -92,7 +109,7 @@
     name: ({ i18n }) => i18n.t('hangoutscreatemodal.text.name'),
     icon: ({ i18n }) => i18n.t('hangoutscreatemodal.text.icon'),
     descriptionOptional: ({ i18n }) => i18n.t('hangoutscreatemodal.text.descriptionOptional'),
-    create: ({ i18n }) => i18n.t('hangoutscreatemodal.text.create'),
+    submitLabel: ({ state, i18n }) => i18n.t(state.editing ? 'hangoutscreatemodal.text.save' : 'hangoutscreatemodal.text.create'),
     cancel: ({ i18n }) => i18n.t('hangoutscreatemodal.text.cancel'),
     howThisWorks: ({ i18n }) => i18n.t('hangoutscreatemodal.text.howThisWorks'),
     sessionSignalingIsEncryptedSoTheServerCannotRead: ({ i18n }) => i18n.t('hangoutscreatemodal.text.sessionSignalingIsEncryptedSoTheServerCannotRead'),

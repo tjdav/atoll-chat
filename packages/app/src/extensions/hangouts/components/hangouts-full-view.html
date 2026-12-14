@@ -7,6 +7,7 @@
         <span class="session-full__count">{{ participantLabel }}</span>
       </div>
       <div class="session-full__header-actions">
+        <button type="button" class="session-full__hdr-btn" ref="editBtn" data-action="edit-session" hidden="{{ hideEdit }}">{{ editLabel }}</button>
         <button type="button" class="session-full__hdr-btn" ref="layoutBtn" data-action="toggle-layout">{{ layoutToggleLabel }}</button>
         <button type="button" class="session-full__hdr-btn" ref="minimizeBtn" data-action="minimize-session" aria-label="{{ minimizeSession }}"><ui-icon name="minimize" size="sm" aria-hidden="true"></ui-icon></button>
       </div>
@@ -88,6 +89,8 @@
     hideFocus: ({ state }) => !state.hasSession || state.layoutValue !== 'focus',
     hideEmpty: ({ state }) => state.hasSession,
     hideControls: ({ state }) => !state.hasSession,
+    hideEdit: ({ state }) => !state.hasSession,
+    editLabel: ({ i18n }) => i18n.t('hangoutsfullview.text.edit'),
     hideDisconnected: ({ state }) => !state.hasSession || state.statusValue !== 'disconnected',
     hideDisclosure: ({ state }) => !state.hasSession || !state.disclosureOpen,
     focusName: ({ state }) => state.focusLabelValue,
@@ -122,6 +125,17 @@
     const cameraBtn = refs('cameraBtn')
     const helpBtn = refs('helpBtn')
     const leaveBtn = refs('leaveBtn')
+    const editBtn = refs('editBtn')
+
+    editBtn.addEventListener('click', () => {
+      const current = session.joined()
+      if (!current) return
+      router.present({
+        route: 'hangout-create',
+        id: current.roomId,
+        params: { roomId: current.roomId, sessionId: current.sessionId }
+      })
+    }, { signal })
 
     layoutBtn.addEventListener('click', () => {
       state.layoutValue = state.layoutValue === 'grid' ? 'focus' : 'grid'
