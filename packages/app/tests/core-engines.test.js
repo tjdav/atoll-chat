@@ -172,6 +172,27 @@ test('sync plugin fetches since_seq delta and persists rooms, messages, and curs
     assert.equal((await sqlite.repos.readState.get('room-1')).last_read_message_id, 'msg-1')
     assert.equal(await sqlite.repos.readState.get('room-2'), null)
     assert.equal(await sqlite.meta.get('last_user_seq'), '42')
+
+    // A full-resync request discards the cursor and refetches from zero.
+    requestedUrls.length = 0
+    globalThis.fetch = async (url) => {
+      requestedUrls.push(url)
+      const since = new URL(url, 'http://local').searchParams.get('since_seq')
+      return {
+        ok: true,
+        status: 200,
+        json: async () => (since === '42'
+          ? { full_resync_required: true, next_seq: 50 }
+          : { rooms: [{ id: 'room-2', name: 'Beta' }], next_seq: 60 })
+      }
+    }
+    const resync = await syncApi.sync({ token: 'test-token' })
+    assert.deepEqual(requestedUrls, [
+      '/api/v1/users/me/sync?since_seq=42',
+      '/api/v1/users/me/sync?since_seq=0'
+    ])
+    assert.equal(resync.cursor, 60)
+    assert.equal((await sqlite.repos.rooms.get('room-2')).name, 'Beta')
   } finally {
     globalThis.fetch = origFetch
   }
