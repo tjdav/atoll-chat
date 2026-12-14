@@ -4,20 +4,42 @@
       <span>{{ addLabel }}</span>
       <input type="file" accept="image/*,video/*,audio/*" ref="fileInput" hidden />
     </label>
-    <p class="media-grid-view__meta" slot="toolbar">{{ countLabel }}</p>
+    <div class="media-grid-view__toolbar" slot="toolbar">
+      <p class="media-grid-view__meta">{{ countLabel }}</p>
+      <div class="media-grid-view__filters" ref="filtersEl" role="group" aria-label="{{ filterLabel }}">
+        <button type="button" class="media-filter" data-filter="all" data-active="{{ allActive }}">{{ filterAll }}</button>
+        <button type="button" class="media-filter" data-filter="photo" data-active="{{ photoActive }}">{{ filterPhotos }}</button>
+        <button type="button" class="media-filter" data-filter="video" data-active="{{ videoActive }}">{{ filterVideos }}</button>
+        <button type="button" class="media-filter" data-filter="audio" data-active="{{ audioActive }}">{{ filterAudio }}</button>
+        <button type="button" class="media-filter" data-filter="document" data-active="{{ documentActive }}">{{ filterDocuments }}</button>
+      </div>
+    </div>
     <div class="media-grid-view__preview" ref="previewEl" hidden="{{ hidePreview }}" aria-live="polite">
       <img class="media-grid-view__preview-img" ref="previewImg" alt="">
       <span class="media-grid-view__preview-name">{{ previewNameText }}</span>
       <span class="media-grid-view__preview-hint">{{ previewHint }}</span>
     </div>
     <div class="media-grid-view__grid" ref="gridEl"></div>
-    <util-empty-state slot="empty" icon="gallery" heading="{{ emptyHeading }}" body="{{ emptyBody }}"></util-empty-state>
+    <util-empty-state
+      slot="empty"
+      ref="emptyState"
+      icon="gallery"
+      variant="{{ emptyVariantAttr }}"
+      heading="{{ emptyHeading }}"
+      body="{{ emptyBody }}"
+      action-label="{{ emptyAction }}"
+    ></util-empty-state>
   </ui-panel>
 </template>
 
 <style>
   :host { display: block; height: 100%; }
-  .media-grid-view__meta { margin: 0; padding: var(--space-2) var(--space-4); font-size: var(--font-size-xs); color: var(--color-text-muted); border-bottom: 1px solid var(--color-divider); }
+  .media-grid-view__toolbar { display: flex; flex-direction: column; gap: var(--space-1); border-bottom: 1px solid var(--color-divider); }
+  .media-grid-view__meta { margin: 0; padding: var(--space-2) var(--space-4) 0; font-size: var(--font-size-xs); color: var(--color-text-muted); }
+  .media-grid-view__filters { display: flex; gap: var(--space-1); padding: 0 var(--space-4) var(--space-2); overflow-x: auto; }
+  .media-filter { border: 1px solid var(--color-border); border-radius: var(--radius-pill); padding: 2px var(--space-3); background: var(--color-surface-0); color: var(--color-text-muted); font: inherit; font-size: var(--font-size-xs); white-space: nowrap; cursor: pointer; }
+  .media-filter[data-active="true"] { border-color: var(--color-accent-500); background: var(--color-accent-tint); color: var(--color-accent-700); font-weight: 600; }
+  .media-filter:focus-visible { outline: 2px solid var(--color-accent-500); outline-offset: 1px; }
   .media-grid-view__preview { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--color-divider); background: var(--color-surface-0); font-size: var(--font-size-xs); }
   .media-grid-view__preview-img { width: 56px; height: 56px; object-fit: cover; border-radius: var(--radius-control); background: var(--color-surface-2); }
   .media-grid-view__preview-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -33,10 +55,13 @@
   export function server() {
     return {
       itemCount: 0,
+      totalCount: 0,
+      filter: 'all',
       panelHeadingText: '',
       addLabelText: '',
       emptyHeadingText: '',
       emptyBodyText: '',
+      emptyActionText: '',
       previewNameText: '',
       hasPreviewImage: false
     }
@@ -51,6 +76,19 @@
       ? i18n.t('media.countOne', { count: state.itemCount })
       : i18n.t('media.countMany', { count: state.itemCount })),
     variantAttr: ({ state }) => (state.itemCount === 0 ? 'empty' : 'populated'),
+    emptyVariantAttr: ({ state }) => (state.totalCount > 0 && state.itemCount === 0 ? 'no-results' : 'empty'),
+    emptyAction: ({ state }) => state.emptyActionText,
+    filterLabel: ({ i18n }) => i18n.t('media.filterLabel'),
+    filterAll: ({ i18n }) => i18n.t('media.filterAll'),
+    filterPhotos: ({ i18n }) => i18n.t('media.filterPhotos'),
+    filterVideos: ({ i18n }) => i18n.t('media.filterVideos'),
+    filterAudio: ({ i18n }) => i18n.t('media.filterAudio'),
+    filterDocuments: ({ i18n }) => i18n.t('media.filterDocuments'),
+    allActive: ({ state }) => String(state.filter === 'all'),
+    photoActive: ({ state }) => String(state.filter === 'photo'),
+    videoActive: ({ state }) => String(state.filter === 'video'),
+    audioActive: ({ state }) => String(state.filter === 'audio'),
+    documentActive: ({ state }) => String(state.filter === 'document'),
     hidePreview: ({ state }) => !state.previewNameText,
     previewHint: ({ state, i18n }) => (state.hasPreviewImage
       ? i18n.t('media.previewCached')
@@ -124,11 +162,16 @@
     const getDb = async () => storage.openCuration(auth.session()?.user_id ?? '__anon__')
     const activeRoomId = () => router.getRoute().params?.roomId ?? null
 
+    const updateEmptyText = () => {
+      const filtered = state.totalCount > 0 && state.itemCount === 0
+      state.emptyHeadingText = i18n.t(filtered ? 'media.noResultsHeading' : 'media.emptyHeading')
+      state.emptyBodyText = i18n.t(filtered ? 'media.noResultsBody' : 'media.emptyBody')
+      state.emptyActionText = filtered ? i18n.t('media.clearFilter') : ''
+    }
     const localize = () => {
       state.panelHeadingText = i18n.t('media.title')
       state.addLabelText = i18n.t('media.add')
-      state.emptyHeadingText = i18n.t('media.emptyHeading')
-      state.emptyBodyText = i18n.t('media.emptyBody')
+      updateEmptyText()
     }
     localize()
     i18n.subscribe(localize, signal)
@@ -185,16 +228,27 @@
 
     let renderSeq = 0
 
+    const kindOf = (mimeType) => {
+      const mime = String(mimeType || '')
+      if (mime.startsWith('image/')) return 'photo'
+      if (mime.startsWith('video/')) return 'video'
+      if (mime.startsWith('audio/')) return 'audio'
+      return 'document'
+    }
+
     const sync = async () => {
       const seq = ++renderSeq
       const { media } = await indexRoomAttachments(await getDb(), activeRoomId())
       if (seq !== renderSeq || signal.aborted) return
 
       const route = router.getRoute()
-      state.itemCount = media.length
+      const visible = state.filter === 'all' ? media : media.filter((item) => kindOf(item.mimeType) === state.filter)
+      state.totalCount = media.length
+      state.itemCount = visible.length
+      updateEmptyText()
 
-      itemsById = new Map(media.map((item) => [item.id, item]))
-      const nextItems = media.map((item) => {
+      itemsById = new Map(visible.map((item) => [item.id, item]))
+      const nextItems = visible.map((item) => {
         const mime = item.mimeType || ''
         return {
           id: item.id,
@@ -230,6 +284,19 @@
       })
     }
 
+    refs('filtersEl').addEventListener('click', (event) => {
+      const btn = event.target.closest('button[data-filter]')
+      if (!btn || btn.dataset.filter === state.filter) return
+      state.filter = btn.dataset.filter
+      void sync()
+    }, { signal })
+
+    refs('emptyState').addEventListener('action', () => {
+      if (state.filter === 'all') return
+      state.filter = 'all'
+      void sync()
+    }, { signal })
+
     fileInput.addEventListener('change', async () => {
       const file = fileInput.files?.[0]
       if (!file) return
@@ -247,6 +314,8 @@
         createdAt: Date.now()
       })
       fileInput.value = ''
+      // The new item may not match the active filter; show everything again.
+      state.filter = 'all'
       router.navigate({ rail: 'core.media', list: 'media', detail: 'media-viewer', id })
       await sync()
     }, { signal })
