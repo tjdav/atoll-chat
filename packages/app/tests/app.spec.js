@@ -1759,6 +1759,10 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
     await expect(stripWarning).toBeVisible()
     await page.locator('[data-setting-key="stripMetadata"]').check()
     await expect(stripWarning).toBeHidden()
+    // Local footprint summary and the decrypted-blob cache action.
+    await expect(page.locator('[data-media-usage]')).toContainText('Database')
+    await page.locator('[data-action="clear-media-cache"]').click()
+    await expect(page.locator('[data-clear-status]')).toContainText('Cleared')
 
     await goSection('calls')
     await page.locator('select[data-setting-key="defaultCallMode"]').selectOption('video')

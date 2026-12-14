@@ -994,6 +994,40 @@ export default definePlugin({
           return { attachmentCount: rows.length, attachmentBytes, cachedEntries, cachedBytes }
         },
 
+        /** Local storage footprint: attachments on disk, decrypted blobs and the SQLite size. */
+        async storageUsage() {
+          const sqlite = await getSqlite(instanceContext)
+          const cached = blobCache.stats()
+          if (!sqlite) {
+            return { attachmentCount: 0, attachmentBytes: 0, cachedEntries: cached.entries, cachedBytes: cached.bytes, databaseBytes: 0 }
+          }
+          const rows = await sqlite.repos.attachments.all()
+          const attachmentBytes = rows.reduce(
+            (sum, row) => sum + Number(row.file_size ?? row.padded_size ?? 0),
+            0
+          )
+          let databaseBytes = 0
+          try {
+            const pages = await sqlite.driver.all('PRAGMA page_count')
+            const size = await sqlite.driver.all('PRAGMA page_size')
+            databaseBytes = Number(pages?.[0]?.page_count ?? 0) * Number(size?.[0]?.page_size ?? 0)
+          } catch {}
+          return {
+            attachmentCount: rows.length,
+            attachmentBytes,
+            cachedEntries: cached.entries,
+            cachedBytes: cached.bytes,
+            databaseBytes
+          }
+        },
+
+        /** Revokes every decrypted media blob (disk data is untouched). */
+        clearCache() {
+          const before = blobCache.stats()
+          blobCache.clear()
+          return { cleared: before.entries }
+        },
+
         /** Revokes the decrypted media cached for this room (disk data is untouched). */
         async clearRoomCache(roomId) {
           const sqlite = await getSqlite(instanceContext)
