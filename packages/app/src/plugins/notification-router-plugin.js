@@ -62,7 +62,7 @@ export default definePlugin({
         return banner
       }
 
-      return (_instanceContext) => ({
+      return (instanceContext) => ({
         categories: () => categories,
         banners: () => [...queue],
         onChange: (callback, signal) => {
@@ -113,6 +113,10 @@ export default definePlugin({
           } = context
 
           if (!notification) return { action: 'suppress', reason: 'empty' }
+          // The user can turn notifications off entirely (default on).
+          if (instanceContext?.preferences?.get?.('app:desktopNotifications') === false) {
+            return { action: 'suppress', reason: 'notifications-off' }
+          }
           if (notification.senderUserId && blockedSenders.includes(notification.senderUserId)) {
             return { action: 'suppress', reason: 'blocked' }
           }
