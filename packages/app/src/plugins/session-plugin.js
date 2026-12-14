@@ -22,6 +22,7 @@ export default definePlugin({
         signSignalEnvelope,
         verifySignalEnvelope
       } = await import('../lib/realtime/webrtc-media.js')
+      const { interpretSessionEvent } = await import('../lib/sessions/events.js')
 
       const HEARTBEAT_INTERVAL_MS = 15_000
       const MAX_HEARTBEAT_FAILURES = 3
@@ -603,6 +604,33 @@ export default definePlugin({
 
           decodeVerifiedSignal: (envelope, identityPublicKey) => verifySignalEnvelope(envelope, identityPublicKey)
         }
+        // Room-channel session events: deleting the joined session tears the
+        // media down, created/updated sessions refresh their room.
+        const handleSessionEvent = async (name, event) => {
+          const action = interpretSessionEvent(
+            { ...event, event: name },
+            { joinedSessionId: joinedState?.sessionId ?? null }
+          )
+          if (action.kind === 'deleted') {
+            if (action.joined) {
+              if (typeof signalUnsub === 'function') signalUnsub()
+              signalUnsub = null
+              stopSessionMedia(action.sessionId)
+              joinedState = null
+            }
+            sessionsById.delete(action.sessionId)
+            notify()
+          } else if (action.kind === 'refresh' && action.roomId) {
+            await api.list(action.roomId)
+          }
+        }
+
+        if (instanceContext?.socket?.on) {
+          for (const name of ['session.created', 'session.updated', 'session.deleted']) {
+            instanceContext.socket.on(name, (event) => { void handleSessionEvent(name, event) })
+          }
+        }
+
         return api
       }
     }
