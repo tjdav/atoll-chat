@@ -3,8 +3,8 @@
     <button type="button" class="c-btn--icon" slot="header-actions" ref="newRoomBtn" data-action="create-room" aria-label="{{ createRoom2 }}"><ui-icon name="add-circle" size="sm" aria-hidden="true"></ui-icon></button>
     <ui-search-bar slot="toolbar" ref="searchBar" placeholder="{{ searchRooms }}" label="{{ searchRooms2 }}"></ui-search-bar>
     <ul class="chat-rooms__list" ref="roomList"></ul>
-    <util-empty-state slot="empty" icon="chat-round-line" heading="{{ noChatsYet }}" body="{{ createARoomOrJoinWithAnInviteLink }}">
-      <button type="button" class="c-btn c-btn--primary" slot="action" ref="emptyCreateBtn">{{ createRoom }}</button>
+    <util-empty-state slot="empty" icon="chat-round-line" variant="{{ emptyVariant }}" heading="{{ emptyHeading }}" body="{{ emptyBody }}">
+      <button type="button" class="c-btn c-btn--primary" slot="action" ref="emptyCreateBtn" hidden="{{ hideEmptyCreate }}">{{ createRoom }}</button>
     </util-empty-state>
   </ui-panel>
 </template>
@@ -19,7 +19,7 @@
 
 <script type="module">
   export function server() {
-    return { isEmpty: false }
+    return { isEmpty: false, hasQuery: false }
   }
 
   export const getters = {
@@ -28,8 +28,14 @@
     searchRooms: ({ i18n }) => i18n.t('chatroomlist.placeholder.searchRooms'),
     createRoom2: ({ i18n }) => i18n.t('chatroomlist.arialabel.createRoom2'),
     chats: ({ i18n }) => i18n.t('chatroomlist.heading.chats'),
-    noChatsYet: ({ i18n }) => i18n.t('chatroomlist.heading.noChatsYet'),
-    createARoomOrJoinWithAnInviteLink: ({ i18n }) => i18n.t('chatroomlist.body.createARoomOrJoinWithAnInviteLink'),
+    emptyVariant: ({ state }) => (state.hasQuery ? 'no-results' : 'empty'),
+    emptyHeading: ({ state, i18n }) => i18n.t(state.hasQuery
+      ? 'chatroomlist.heading.noResults'
+      : 'chatroomlist.heading.noChatsYet'),
+    emptyBody: ({ state, i18n }) => i18n.t(state.hasQuery
+      ? 'chatroomlist.body.noResults'
+      : 'chatroomlist.body.createARoomOrJoinWithAnInviteLink'),
+    hideEmptyCreate: ({ state }) => state.hasQuery,
     searchRooms2: ({ i18n }) => i18n.t('chatroomlist.label.searchRooms2'),
 }
 
@@ -123,6 +129,7 @@
       const filtered = query
         ? rooms.filter((r) => (r.name || r.id).toLowerCase().includes(query))
         : rooms
+      state.hasQuery = Boolean(query)
 
       const activeId = router.getRoute().id
       const nextItems = []

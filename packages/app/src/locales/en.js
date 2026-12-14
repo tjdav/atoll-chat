@@ -420,6 +420,8 @@ export default Object.freeze({
   'chatroomlist.arialabel.createRoom2': "Create room",
   'chatroomlist.heading.chats': "Chats",
   'chatroomlist.heading.noChatsYet': "No chats yet",
+  'chatroomlist.heading.noResults': 'No rooms match your search',
+  'chatroomlist.body.noResults': 'Try a different name or clear the search.',
   'chatroomlist.body.createARoomOrJoinWithAnInviteLink': "Create a room or join with an invite link.",
   'chatroomlist.label.searchRooms2': "Search rooms",
   'chatroommembersmodal.text.add': "Add",
