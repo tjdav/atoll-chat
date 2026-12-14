@@ -133,6 +133,7 @@ export default Object.freeze({
   'settings.instance': 'Serveur / Instance',
   'settings.extensions': 'Extensions',
   'settings.signOut': 'Déconnexion',
+  'settings.signOutHint': 'Vous pouvez vous reconnecter sans perdre vos messages.',
   'settings.extensionSettings': 'Paramètres des extensions',
   'settings.backToExtensions': '← Extensions',
   'settings.editProfile': 'Modifier le profil',

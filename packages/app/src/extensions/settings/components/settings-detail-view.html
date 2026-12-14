@@ -194,6 +194,10 @@
 
     <div class="c-stack c-stack--xs" hidden="{{ hideSignOut }}">
       <div class="c-setting-row">
+        <span class="c-setting-row__label">{{ signOutHint }}</span>
+        <button type="button" class="c-btn c-btn--secondary" ref="signOutBtn" data-action="sign-out">{{ signOutLabel }}</button>
+      </div>
+      <div class="c-setting-row">
         <button type="button" class="c-btn c-btn--secondary" ref="logoutClearBtn" data-action="logout-clear">{{ signOutClearLabel }}</button>
       </div>
     </div>
@@ -318,6 +322,8 @@
     sessionTypesLabel: ({ i18n }) => i18n.t('settings.sessionTypes'),
     commandsLabel: ({ i18n }) => i18n.t('settings.commands'),
     signOutClearLabel: ({ i18n }) => i18n.t('settings.signOutClear'),
+    signOutHint: ({ i18n }) => i18n.t('settings.signOutHint'),
+    signOutLabel: ({ i18n }) => i18n.t('settings.signOut'),
     profileNameText: ({ state }) => state.displayName || 'Not set',
     profileInitials: ({ state }) => String(state.displayName || '?').slice(0, 2).toUpperCase(),
     displayNameLabel: ({ i18n }) => i18n.t('profileeditview.text.displayName'),
@@ -354,6 +360,12 @@
     refs('switchInstanceBtn').addEventListener('click', () => router.present({ route: 'settings-instance' }), { signal })
     refs('backExtBtn').addEventListener('click', () => {
       router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'extensions' })
+    }, { signal })
+
+    // Plain sign-out keeps local data and returns to the auth gate.
+    refs('signOutBtn').addEventListener('click', async () => {
+      await auth.logout()
+      globalThis.location?.assign?.('/')
     }, { signal })
 
     refs('logoutClearBtn').addEventListener('click', async () => {
