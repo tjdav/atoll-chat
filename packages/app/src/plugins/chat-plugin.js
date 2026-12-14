@@ -1702,13 +1702,19 @@ export default definePlugin({
             // A mention of the local user overrides a room mute.
             const isMention = Boolean(selfUserId) &&
               decoded.mentions.some((mention) => mention.user_id === selfUserId)
+            // Message previews are a privacy setting with a per-room override:
+            // when off, the banner keeps the sender but not the text.
+            const roomPreview = instanceContext?.preferences?.get?.(`room:previews:${roomId}`)
+            const previewsEnabled = roomPreview != null
+              ? Boolean(roomPreview)
+              : instanceContext?.preferences?.get?.('app:messagePreviews') !== false
             instanceContext?.notificationRouter?.route?.({
               id: `msg-${msgId}`,
               roomId,
               senderUserId: senderId ?? null,
               category: isMention ? 'mention' : 'message',
               title: decoded.senderName || payload.sender || senderId || 'New message',
-              body: plaintext
+              body: previewsEnabled ? plaintext : ''
             }, {
               appState: instanceContext?.lifecycle?.isForeground?.() === false ? 'background' : 'foreground',
               backgroundedForMs: instanceContext?.lifecycle?.backgroundedFor?.() ?? 0,

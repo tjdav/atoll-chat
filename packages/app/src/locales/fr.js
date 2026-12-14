@@ -236,6 +236,7 @@ export default Object.freeze({
   'chat.mentionedYou': 'Vous a mentionné',
   'chat.muted': 'En sourdine',
   'chatroomsettingsmodal.text.muteNotifications': 'Mettre les notifications en sourdine',
+  'chatroomsettingsmodal.text.messagePreviews': 'Aperçus des messages',
   'chatroomsettingsmodal.text.thisConversation': 'Cette conversation',
   'chatroomsettingsmodal.text.blockUser': 'Bloquer l’utilisateur',
   'chatroomsettingsmodal.text.block': 'Bloquer',

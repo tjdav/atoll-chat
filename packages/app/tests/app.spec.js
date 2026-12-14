@@ -566,6 +566,12 @@ test('room privacy toggles persist and owner retention changes PATCH the room', 
   await expect(readToggle).not.toBeChecked()
   await expect(typingToggle).not.toBeChecked()
 
+  // Notification previews default to on and keep a per-room override.
+  const previewsToggle = dialog.locator('[data-action="room-previews"]')
+  await expect(previewsToggle).toBeChecked()
+  await previewsToggle.click()
+  await expect(previewsToggle).not.toBeChecked()
+
   // Media & storage is per-user: auto-download toggles and the usage summary.
   const openSection = async (section) => {
     const toggle = dialog.locator(`[data-action="toggle-section"][data-section="${section}"]`)
@@ -589,6 +595,7 @@ test('room privacy toggles persist and owner retention changes PATCH the room', 
   await page.locator('[data-action="room-settings"]').click()
   await expect(dialog.locator('[data-action="room-read-receipts"]')).not.toBeChecked()
   await expect(dialog.locator('[data-action="room-typing-indicators"]')).not.toBeChecked()
+  await expect(dialog.locator('[data-action="room-previews"]')).not.toBeChecked()
   await expect(dialog.locator('[data-action="toggle-section"][data-section="media"]')).toHaveAttribute('aria-expanded', 'true')
   await expect(dialog.locator('[data-action="auto-download"][data-kind="photos"]')).toBeChecked()
 
