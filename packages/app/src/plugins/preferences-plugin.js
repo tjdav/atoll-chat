@@ -125,6 +125,35 @@ export default definePlugin({
         return Boolean(res?.ok)
       }
 
+      /**
+       * Applies a change announced by `preference.updated`: the event only
+       * carries the key, so the opaque value is refetched.
+       */
+      const applyRemotePreference = async (key) => {
+        if (!key || !repo) return false
+        const token = getSessionToken()
+        if (!token || typeof globalThis.fetch !== 'function') return false
+        const url = `/api/v1/users/me/preferences/${encodeURIComponent(key)}`
+        const res = await fetch(url, { headers: { authorization: `Bearer ${token}` } }).catch(() => null)
+        if (!res) return false
+        if (res.status === 404) {
+          await repo.remove(key)
+        } else if (res.ok) {
+          const row = await res.json().catch(() => null)
+          if (!row?.key) return false
+          await repo.upsert({
+            key: row.key,
+            value_encrypted: decode(row.value),
+            user_seq: row.user_seq ?? 0,
+            updated_at: Date.now()
+          })
+        } else {
+          return false
+        }
+        await api.reload()
+        return true
+      }
+
       const persist = (key) => {
         writes = writes.then(async () => {
           await loading
@@ -222,6 +251,8 @@ export default definePlugin({
         instanceContext?.auth?.onSessionChange?.((session) => {
           loading = loadFor(instanceContext, session?.user_id ?? null)
         })
+        // Live cross-device updates arrive on the user channel.
+        instanceContext?.socket?.on?.('preference.updated', (event) => applyRemotePreference(event?.key))
         return api
       }
     }
