@@ -325,11 +325,16 @@ test('the member list groups roles and kicks a member', async ({ page }) => {
     { type: 'user', user_id: 'u-member', role: 'member' },
     { type: 'bot', bot_id: 'bot-1', display_name: 'Helper Bot' }
   ]
-  await page.route(/\/api\/v1\/rooms\/[^/]+\/members(\?.*)?$/, (route) => route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    body: JSON.stringify({ members, next_cursor: null })
-  }))
+  let releaseMembers
+  const membersGate = new Promise((resolve) => { releaseMembers = resolve })
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/members(\?.*)?$/, async (route) => {
+    await membersGate
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ members, next_cursor: null })
+    })
+  })
   let deletedUrl = ''
   await page.route(/\/api\/v1\/rooms\/[^/]+\/members\/[^/]+$/, (route) => {
     if (route.request().method() !== 'DELETE') return route.continue()
@@ -340,7 +345,11 @@ test('the member list groups roles and kicks a member', async ({ page }) => {
   await page.goto(`/app/?rail=core.chat&list=chats&detail=chat&id=${encodeURIComponent(roomId)}&overlay=room-members`)
   const dialog = page.getByRole('dialog', { name: 'Room members' })
   await expect(dialog).toBeVisible()
+  // The loading spinner is visible while the member request is in flight.
+  await expect(dialog.locator('ui-spinner')).toBeVisible()
+  releaseMembers()
   await expect(dialog.locator('.members-group')).toHaveText(['Owners', 'Moderators', 'Members', 'Bots'])
+  await expect(dialog.locator('ui-spinner')).toBeHidden()
 
   // Role chips for owners, moderators and bots; members have no chip.
   await expect(dialog.locator('.member-row', { hasText: 'Alice Owner' })).toContainText('Owner')
