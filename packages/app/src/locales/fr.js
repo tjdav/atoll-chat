@@ -726,6 +726,8 @@ export default Object.freeze({
   "chatroomedithistorymodal.text.intro": "Versions précédentes de ce message, stockées sur cet appareil.",
   "chatroomedithistorymodal.text.back": "Retour",
   "chatroomedithistorymodal.text.empty": "Aucune version précédente enregistrée pour ce message.",
+  "chatroomedithistorymodal.text.original": "Original",
+  "chatroomedithistorymodal.text.current": "Actuel",
   "chatroomedithistorymodal.text.version": "Version {seq} · {time}",
   'p2p.progressLabel': "Réception du fichier",
   "settings.calls": "Appels",

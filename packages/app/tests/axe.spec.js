@@ -51,6 +51,15 @@ test('chat thread and settings have no axe violations', async ({ page }) => {  a
   await expect(page.locator('chat-composer-bar')).not.toContainText('{{')
   await expect(page.locator('chat-composer-bar textarea')).toHaveAttribute('placeholder', 'Message or /command…')
 
+  // Edit history is another overlay batch.
+  await page.locator('.chat-msg').last().locator('[data-action="edit-msg"]').click()
+  await composer.fill('Accessible edited')
+  await composer.press('Enter')
+  await page.locator('.chat-msg', { hasText: 'Accessible edited' }).last().locator('[data-action="edit-history"]').click()
+  await expect(page.getByRole('dialog', { name: 'Edit history' })).toBeVisible()
+  await audit(page, 'edit history')
+  await page.locator('[data-action="edit-history-back"]').click()
+
   // The emoji picker is a floating surface; audit it while open.
   await page.locator('chat-composer-bar [data-action="emoji"]').click()
   await expect(page.locator('chat-emoji-picker emoji-picker')).toBeVisible({ timeout: 15_000 })
