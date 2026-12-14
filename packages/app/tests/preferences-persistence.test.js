@@ -6,7 +6,7 @@ import preferencesPlugin from '../src/plugins/preferences-plugin.js'
 import storagePlugin from '../src/plugins/storage-plugin.js'
 import { createNodeDriver } from './helpers/sqlite.js'
 
-const createContext = async () => {
+const createContext = async ({ socket = null } = {}) => {
   const storage = (await storagePlugin.client.context({}))({})
   await storage.openSqlite('u1', { driver: createNodeDriver() })
 
@@ -15,7 +15,12 @@ const createContext = async () => {
     get: async (name) => (name === 'derived:preferences_key' ? Buffer.from(key).toString('base64url') : null)
   }
   const auth = { session: () => ({ user_id: 'u1' }), onSessionChange: () => {} }
-  const open = async () => (await preferencesPlugin.client.context({}))({ storage, secureStorage, auth })
+  const open = async () => (await preferencesPlugin.client.context({}))({
+    storage,
+    secureStorage,
+    auth,
+    ...(socket ? { socket } : {})
+  })
   return { storage, open }
 }
 
@@ -131,4 +136,46 @@ test('reload applies rows written by another device and notifies subscribers', a
   assert.equal(await prefs.reload(), true)
   assert.deepEqual(seen, ['light'])
   assert.equal(prefs.get('app:theme'), 'light')
+})
+
+test('a preference.updated event refetches the key and notifies subscribers', async () => {
+  setSessionToken('test-token')
+  const events = {}
+  const socket = { on: (name, callback) => { events[name] = callback } }
+  const originalFetch = globalThis.fetch
+  try {
+    const { storage, open } = await createContext({ socket })
+    // Seed a real encrypted row so the refetched value decrypts.
+    const seed = await open()
+    await seed.ready()
+    seed.set('app:theme', 'light')
+    await seed.settled()
+    const sqlite = await storage.openSqlite('u1')
+    const row = await sqlite.repos.userPreferences.get('app:theme')
+
+    globalThis.fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        key: 'app:theme',
+        value: Buffer.from(row.value_encrypted).toString('base64url'),
+        user_seq: 9
+      })
+    })
+
+    const prefs = await open()
+    await prefs.ready()
+    prefs.delete('app:theme')
+    await prefs.settled()
+    assert.equal(prefs.get('app:theme'), null)
+
+    const seen = []
+    prefs.subscribe('app:theme', (value) => seen.push(value))
+    await events['preference.updated']({ key: 'app:theme' })
+    assert.deepEqual(seen, ['light'])
+    assert.equal(prefs.get('app:theme'), 'light')
+  } finally {
+    globalThis.fetch = originalFetch
+    setSessionToken(null)
+  }
 })
