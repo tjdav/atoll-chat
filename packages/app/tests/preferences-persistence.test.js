@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
+import { setSessionToken } from '../src/lib/auth/token-store.js'
 import preferencesPlugin from '../src/plugins/preferences-plugin.js'
 import storagePlugin from '../src/plugins/storage-plugin.js'
 import { createNodeDriver } from './helpers/sqlite.js'
@@ -72,5 +73,62 @@ test('without a preferences key nothing is persisted', async () => {
   await prefs.settled()
   const sqlite = await storage.openSqlite('u2')
   assert.deepEqual(await sqlite.repos.userPreferences.all(), [])
+  assert.equal(prefs.get('app:theme'), 'light')
+})
+
+test('preferences mirror writes to and deletes from the server', async () => {
+  setSessionToken('test-token')
+  const requests = []
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async (url, init) => {
+    requests.push({
+      url,
+      method: init.method,
+      auth: init.headers.authorization,
+      body: init.body ? JSON.parse(init.body) : null
+    })
+    return { ok: true, status: 200 }
+  }
+  try {
+    const { storage, open } = await createContext()
+    const prefs = await open()
+    await prefs.ready()
+
+    prefs.set('app:theme', 'dark')
+    await prefs.settled()
+    const sqlite = await storage.openSqlite('u1')
+    const row = await sqlite.repos.userPreferences.get('app:theme')
+    assert.deepEqual(requests[0], {
+      url: '/api/v1/users/me/preferences/app%3Atheme',
+      method: 'PATCH',
+      auth: 'Bearer test-token',
+      body: { value: Buffer.from(row.value_encrypted).toString('base64url') }
+    })
+
+    prefs.delete('app:theme')
+    await prefs.settled()
+    assert.equal(requests[1].method, 'DELETE')
+    assert.equal(requests[1].url, '/api/v1/users/me/preferences/app%3Atheme')
+  } finally {
+    globalThis.fetch = originalFetch
+    setSessionToken(null)
+  }
+})
+
+test('reload applies rows written by another device and notifies subscribers', async () => {
+  const { open } = await createContext()
+  const prefs = await open()
+  await prefs.ready()
+  const seen = []
+  prefs.subscribe('app:theme', (value) => seen.push(value))
+
+  // A second instance stands in for the row a sync delta wrote.
+  const other = await open()
+  await other.ready()
+  other.set('app:theme', 'light')
+  await other.settled()
+
+  assert.equal(await prefs.reload(), true)
+  assert.deepEqual(seen, ['light'])
   assert.equal(prefs.get('app:theme'), 'light')
 })

@@ -86,6 +86,7 @@ export default definePlugin({
               if (sqlite) await sqlite.meta.set('last_user_seq', 0)
             }
 
+            let appliedPreferences = false
             if (sqlite) {
               for (const room of delta.rooms ?? []) {
                 if (!room?.id) continue
@@ -123,6 +124,18 @@ export default definePlugin({
                   updated_at: toMillis(read.updated_at)
                 })
               }
+              // Preferences are opaque encrypted blobs; the preferences
+              // plugin decrypts them and notifies live subscribers.
+              for (const pref of delta.user_preferences ?? []) {
+                if (!pref?.key) continue
+                await sqlite.repos.userPreferences.upsert({
+                  key: pref.key,
+                  value_encrypted: toBytes(pref.value),
+                  user_seq: pref.user_seq ?? 0,
+                  updated_at: Date.now()
+                })
+                appliedPreferences = true
+              }
               for (const msg of delta.messages ?? []) {
                 const msgId = msg?.id ?? msg?.message_id
                 if (!msgId) continue
@@ -140,6 +153,8 @@ export default definePlugin({
                 })
               }
             }
+
+            if (appliedPreferences) await instanceContext?.preferences?.reload?.()
 
             const nextSeq = delta.next_seq ?? delta.latest_seq ?? delta.user_seq
             if (typeof nextSeq === 'number' && nextSeq >= currentCursor) {
