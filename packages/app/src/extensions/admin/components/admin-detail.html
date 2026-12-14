@@ -3,18 +3,29 @@
     <button slot="header-actions" type="button" class="c-btn c-btn--primary c-btn--sm" ref="createInviteBtn" data-action="create-admin-invite" hidden="{{ hideCreateInvite }}">{{ createInvite }}</button>
     <p class="c-meta admin-detail__status">{{ statusText }}</p>
     <p class="c-card c-meta admin-detail__notice" hidden="{{ hideCreatedNotice }}">{{ createdNotice }}</p>
-    <pre class="c-card admin-detail__pre">{{ payloadJson }}</pre>
+    <util-empty-state
+      class="admin-detail__error"
+      ref="errorState"
+      variant="error"
+      icon="danger-triangle"
+      heading="{{ errorHeading }}"
+      body="{{ statusText }}"
+      action-label="{{ retryLabel }}"
+      hidden="{{ hideError }}"
+    ></util-empty-state>
+    <pre class="c-card admin-detail__pre" hidden="{{ hidePayload }}">{{ payloadJson }}</pre>
   </ui-panel>
 </template>
 
 <style>
   :host { display: block; height: 100%; }
   .admin-detail__pre { margin: 0; font-family: var(--font-mono); font-size: var(--font-size-xs); overflow-x: auto; }
+  .admin-detail__error { height: auto; }
 </style>
 
 <script type="module">
   export function server() {
-    return { sectionKey: 'config', statusMsg: '', payload: '', createdMsg: '' }
+    return { sectionKey: 'config', statusMsg: '', payload: '', createdMsg: '', failed: false }
   }
 
   export const getters = {
@@ -24,6 +35,10 @@
     hideCreatedNotice: ({ state }) => !state.createdMsg,
     createdNotice: ({ state }) => state.createdMsg,
     payloadJson: ({ state }) => state.payload,
+    hidePayload: ({ state }) => state.failed,
+    hideError: ({ state }) => !state.failed,
+    errorHeading: ({ i18n }) => i18n.t('admindetail.text.loadFailedHeading'),
+    retryLabel: ({ i18n }) => i18n.t('admindetail.text.retry'),
       createInvite: ({ i18n }) => i18n.t('admindetail.text.createInvite'),
 }
 
@@ -48,12 +63,14 @@
       const res = await fetchAdminSection(section)
       if (seq !== syncSeq) return
 
+      state.failed = !res.ok
       state.statusMsg = res.ok
         ? `${res.endpoint} (${i18n.t(res.remote ? 'admindetail.text.live' : 'admindetail.text.offlinePreview')})`
         : i18n.t('admindetail.text.failed', { endpoint: res.endpoint, error: res.error })
       state.payload = JSON.stringify(res.data ?? { error: res.error }, null, 2)
     }
 
+    refs('errorState').addEventListener('action', () => { void sync(router.getRoute()) }, { signal })
     router.subscribe((route) => { sync(route) }, signal)
     await sync(router.getRoute())
   }

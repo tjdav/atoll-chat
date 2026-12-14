@@ -680,6 +680,8 @@ export default Object.freeze({
   'surfacehost.arialabel.back2': "Back",
   'surfacehost.arialabel.close': "Close",
   'admindetail.text.createInvite': "+ Create invite",
+  'admindetail.text.loadFailedHeading': 'Couldn’t load this section',
+  'admindetail.text.retry': 'Retry',
   'admindetail.text.loading': 'Loading /api/v1/admin/{section}…',
   'admindetail.text.live': 'live',
   'admindetail.text.offlinePreview': 'offline preview',

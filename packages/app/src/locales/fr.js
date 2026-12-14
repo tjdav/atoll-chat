@@ -679,6 +679,8 @@ export default Object.freeze({
   "surfacehost.arialabel.back2": "Retour",
   "surfacehost.arialabel.close": "Fermer",
   "admindetail.text.createInvite": "+ Créer une invitation",
+  "admindetail.text.loadFailedHeading": "Impossible de charger cette section",
+  "admindetail.text.retry": "Réessayer",
   "admindetail.text.loading": "Chargement de /api/v1/admin/{section}…",
   "admindetail.text.live": "en direct",
   "admindetail.text.offlinePreview": "aperçu hors ligne",
