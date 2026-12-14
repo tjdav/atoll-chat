@@ -56,6 +56,10 @@
       <span class="c-setting-row__label">{{ muteNotifications }}</span>
       <input type="checkbox" ref="muteToggle" data-action="mute-room">
     </label>
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ previewsLabel }}</span>
+      <input type="checkbox" ref="previewsToggle" data-action="room-previews">
+    </label>
 
     <p class="c-field__label room-settings__section">{{ privacy }}</p>
     <label class="c-setting-row">
@@ -258,6 +262,7 @@
     saveRetention: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.saveRetention'),
       disappearingMessages: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.disappearingMessages'),
     muteNotifications: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.muteNotifications'),
+    previewsLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.messagePreviews'),
     hideDirect: ({ state }) => !state.isDirect,
     hideDirectMembers: ({ state }) => state.isDirect,
     peerNameText: ({ state }) => state.peerName,
@@ -345,6 +350,13 @@
     refs('muteToggle').checked = Boolean(chat.isRoomMuted?.(roomId))
     refs('muteToggle').addEventListener('change', () => {
       chat.setRoomMuted?.(roomId, refs('muteToggle').checked)
+    }, { signal })
+    // Per-room override of the global message-preview privacy setting.
+    const previewsKey = `room:previews:${roomId}`
+    refs('previewsToggle').checked = preferences.get(previewsKey) ??
+      (preferences.get('app:messagePreviews') !== false)
+    refs('previewsToggle').addEventListener('change', () => {
+      preferences.set(previewsKey, refs('previewsToggle').checked)
     }, { signal })
     refs('readReceiptsToggle').checked = chat.readReceipts?.(roomId) !== false
     refs('typingIndicatorsToggle').checked = chat.typingIndicators?.(roomId) !== false

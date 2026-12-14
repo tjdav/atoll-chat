@@ -782,6 +782,27 @@ test('decrypted messages route notifications with a mention override', async () 
     })
     const mention = harness.routed.at(-1)
     assert.equal(mention.notification.category, 'mention')
+
+    // Message previews are a privacy setting with a per-room override.
+    harness.preferenceValues.set('app:messagePreviews', false)
+    await harness.socketHandlers.get('message.new')({
+      room_id: room.id,
+      message_id: 'n-3',
+      sender_id: 'u-bob',
+      ciphertext: Buffer.from(encodeMessage('hidden text', { senderName: 'Bob' })).toString('base64')
+    })
+    const hidden = harness.routed.at(-1)
+    assert.equal(hidden.notification.title, 'Bob')
+    assert.equal(hidden.notification.body, '')
+
+    harness.preferenceValues.set(`room:previews:${room.id}`, true)
+    await harness.socketHandlers.get('message.new')({
+      room_id: room.id,
+      message_id: 'n-4',
+      sender_id: 'u-bob',
+      ciphertext: Buffer.from(encodeMessage('shown again', { senderName: 'Bob' })).toString('base64')
+    })
+    assert.equal(harness.routed.at(-1).notification.body, 'shown again')
     stop()
   } finally {
     await harness.close()
