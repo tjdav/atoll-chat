@@ -190,6 +190,13 @@ test('core.hangouts and core.calls operate live against SQLite sessions and TURN
   await expect(page.locator('calls-history-view .history-group-title')).toHaveText('Today')
   await expect(page.locator('calls-history-view .history-row')).toHaveCount(1)
 
+  // The room's server-side history is merged when the calls route is
+  // room-scoped: after a reload the in-memory list is empty, so the row
+  // below can only come from GET /rooms/:id/calls.
+  await page.goto(`/app/?rail=core.calls&list=calls&detail=call&id=${encodeURIComponent(roomId)}`)
+  await expect(page.locator('calls-history-view .history-group-title')).toHaveText('Today')
+  await expect(page.locator('calls-history-view .history-row')).toHaveCount(1)
+
   guard.assertClean()
 })
 

@@ -232,5 +232,9 @@
     call.onChange(sync, signal)
     router.subscribe(sync, signal)
     sync()
+
+    // A room-scoped route can show the server's history for that room.
+    const routeId = router.getRoute().id
+    if (routeId) void call.loadServerHistory?.(routeId)
   }
 </script>
