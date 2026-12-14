@@ -1435,6 +1435,14 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
     await goSection('read-aloud')
     await page.locator('select[data-setting-key="speechRate"]').selectOption('1.25')
     await expect(page.locator('select[data-setting-key="speechRate"]')).toHaveValue('1.25')
+
+    await goSection('transcription')
+    await page.locator('[data-setting-key="autoTranscribeVoice"]').check()
+    await page.locator('select[data-setting-key="transcriptionMode"]').selectOption('accurate')
+    await page.locator('select[data-setting-key="transcriptionLanguage"]').selectOption('fr')
+    await expect(page.locator('[data-setting-key="autoTranscribeVoice"]')).toBeChecked()
+    await expect(page.locator('select[data-setting-key="transcriptionMode"]')).toHaveValue('accurate')
+    await expect(page.locator('select[data-setting-key="transcriptionLanguage"]')).toHaveValue('fr')
   }
 
   // Locale switching is shared through the isomorphic context: the nav relabels live.
