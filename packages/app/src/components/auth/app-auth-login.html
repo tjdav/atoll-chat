@@ -107,7 +107,7 @@
     instanceLabel: ({ state }) => `Server / instance: ${state.instanceHost}`
   }
 
-  export async function client({ refs, state, signal, auth, secureStorage, biometrics }) {
+  export async function client({ refs, state, signal, auth, secureStorage, biometrics, i18n }) {
     const { getClientId, getClientPlatform } = await import('../../lib/auth/client-id.js')
     let rateTimer = null
     signal.addEventListener('abort', () => {
@@ -204,7 +204,7 @@
         })
         if (!result) {
           state.status = 'error'
-          state.errorMessage = 'Invalid username or password'
+          state.errorMessage = i18n.t('auth.invalidCredentials')
           return
         }
 

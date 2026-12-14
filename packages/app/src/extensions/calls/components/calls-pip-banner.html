@@ -64,7 +64,7 @@
     endCall: ({ i18n }) => i18n.t('callspipbanner.arialabel.endCall'),
 }
 
-  export function client({ state, refs, call, router, signal }) {
+  export function client({ state, refs, call, router, i18n, signal }) {
     const returnBtn = refs('returnBtn')
     const endBtn = refs('endBtn')
     const muteBtn = refs('muteBtn')
@@ -114,7 +114,7 @@
       // the full call surface.
       state.isActive = Boolean(active?.minimized)
       if (!active) {
-        state.summaryText = 'Call ended'
+        state.summaryText = i18n.t('callspipbanner.text.callEnded')
         return
       }
       const label = active.roomName || active.roomId || 'Call'
