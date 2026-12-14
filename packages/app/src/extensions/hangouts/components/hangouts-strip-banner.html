@@ -151,7 +151,7 @@
 
         const title = document.createElement('strong')
         title.className = 'session-strip__name'
-        title.textContent = s.name || s.title || 'Session'
+        title.textContent = s.name || s.title || i18n.t('hangouts.sessionFallback')
 
         const count = document.createElement('span')
         count.className = 'session-strip__count'
