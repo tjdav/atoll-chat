@@ -29,6 +29,7 @@
       <slot-host name="chat.composerToolbar"></slot-host>
       <textarea class="composer-bar__input" ref="inputEl" rows="1" placeholder="{{ messagePlaceholder }}" aria-label="{{ messageInputLabel }}" aria-autocomplete="list" aria-controls="mention-listbox"></textarea>
       <chat-voice-recorder mic="false" ref="voiceEl"></chat-voice-recorder>
+      <button type="button" class="composer-bar__emoji" ref="readAloudBtn" data-action="read-aloud-toggle" aria-label="{{ readAloudLabel }}" aria-pressed="{{ readAloudPressed }}"><ui-icon name="volume-loud" size="sm" aria-hidden="true"></ui-icon></button>
       <button type="button" class="composer-bar__emoji" ref="emojiBtn" data-action="emoji" aria-label="{{ emojiLabel }}"><ui-icon name="smile-circle" size="sm" aria-hidden="true"></ui-icon></button>
       <button type="submit" class="composer-bar__send" ref="sendBtn" aria-label="{{ sendButtonLabel }}"><ui-icon name="{{ sendIcon }}" size="sm" aria-hidden="true"></ui-icon></button>
     </form>
@@ -106,7 +107,8 @@
       pickerOpen: false,
       pickerFileName: '',
       pickerStatus: '',
-      hasText: false
+      hasText: false,
+      autoRead: false
     }
   }
 
@@ -131,10 +133,12 @@
     sendIcon: ({ state }) => (state.hasText ? 'send-square' : 'microphone'),
     sendButtonLabel: ({ state, i18n }) => (state.hasText ? i18n.t('composer.send') : i18n.t('composer.record')),
     emojiLabel: ({ i18n }) => i18n.t('composer.emoji'),
+    readAloudLabel: ({ i18n }) => i18n.t('chat.readAloud'),
+    readAloudPressed: ({ state }) => String(state.autoRead),
       slashCommands: ({ i18n }) => i18n.t('chatcomposerbar.arialabel.slashCommands'),
 }
 
-  export function client({ state, refs, chat, command, router, extensions, storeActions, settings, platform, i18n, auth, p2p, floating, signal }) {
+  export function client({ state, refs, chat, command, router, extensions, storeActions, settings, platform, i18n, auth, p2p, floating, speech, signal }) {
     const formEl = refs('formEl')
     const inputEl = refs('inputEl')
     const voiceEl = refs('voiceEl')
@@ -972,6 +976,22 @@
       inputEl.dispatchEvent(new Event('input'))
       inputEl.focus()
     }, { signal })
+
+    // Read aloud: the toggle auto-reads incoming messages in this room.
+    state.autoRead = Boolean(settings.get('readAloudAuto') ?? false)
+    refs('readAloudBtn').addEventListener('click', () => {
+      state.autoRead = !state.autoRead
+      settings.set('readAloudAuto', state.autoRead)
+    }, { signal })
+    settings.subscribe('readAloudAuto', (value) => {
+      if (value != null) state.autoRead = Boolean(value)
+    }, { signal })
+    chat.onMessage((message) => {
+      if (!state.autoRead || !message?.id || !message.plaintext || message.deleted) return
+      if (message.sender === 'You') return
+      if (message.roomId && message.roomId !== activeRoomId()) return
+      void speech.speak(message.plaintext, { rate: Number(settings.get('speechRate')) || 1 })
+    }, signal)
 
     let lastRoomId = activeRoomId()
     router.subscribe((route) => {
