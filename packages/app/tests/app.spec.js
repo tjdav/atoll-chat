@@ -1759,6 +1759,11 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
   await page.locator('[data-ext-settings-id="core.links"]').click()
   await expect(page.locator('extension-settings-section')).toBeVisible()
   await expect(page.locator('[data-setting-key="showPreviews"]')).toBeVisible()
+
+  // Plain sign-out returns to the auth gate.
+  await goSection('sign-out')
+  await page.locator('[data-action="sign-out"]').click()
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
 })
 
 test('core.calls and core.hangouts support starting/ending calls and creating/leaving persistent hangouts', async ({ page }, testInfo) => {

@@ -134,6 +134,7 @@ export default Object.freeze({
   'settings.instance': 'Server / Instance',
   'settings.extensions': 'Extensions',
   'settings.signOut': 'Sign Out',
+  'settings.signOutHint': 'You can sign back in without losing your messages.',
   'settings.extensionSettings': 'Extension Settings',
   'settings.backToExtensions': '← Extensions',
   'settings.editProfile': 'Edit profile',
