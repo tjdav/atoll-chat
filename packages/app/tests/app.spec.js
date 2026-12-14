@@ -1765,6 +1765,11 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
     await unblock.click()
     await expect(blockedDialog.locator('util-empty-state')).toBeVisible()
     await blockedDialog.getByRole('button', { name: 'Done' }).click()
+
+    // Biometric unlock is managed here; headless Chromium has no platform
+    // authenticator, so the action stays hidden and the status explains it.
+    await expect(page.locator('[data-biometric-status]')).toHaveText('Not available on this device')
+    await expect(page.locator('[data-action="toggle-biometrics"]')).toBeHidden()
   }
 
   // Locale switching is shared through the isomorphic context: the nav relabels live.

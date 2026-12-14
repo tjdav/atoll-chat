@@ -85,6 +85,11 @@
         <input type="checkbox" ref="typingIndicatorsInput" data-setting-key="typingIndicators">
       </label>
       <div class="c-setting-row">
+        <span class="c-setting-row__label">{{ biometricUnlockLabel }}</span>
+        <span class="c-meta" data-biometric-status="{{ biometricStatusKind }}">{{ biometricStatusText }}</span>
+        <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="biometricBtn" data-action="toggle-biometrics" hidden="{{ hideBiometricAction }}">{{ biometricActionLabel }}</button>
+      </div>
+      <div class="c-setting-row">
         <span class="c-setting-row__label">{{ blockedUsersLabel }}</span>
         <button type="button" class="c-btn c-btn--secondary" ref="blockedBtn" data-action="open-blocked">{{ manageBlockedLabel }}</button>
       </div>
@@ -246,7 +251,10 @@
       pushHidden: true,
       pushActionHidden: true,
       pushActionKind: '',
-      stripMetadataOn: true
+      stripMetadataOn: true,
+      biometricAvailable: false,
+      biometricEnrolled: false,
+      biometricStatus: 'unavailable'
     }
   }
 
@@ -296,6 +304,17 @@
     hideExtensions: ({ state }) => state.sectionKey !== 'extensions',
     hideSignOut: ({ state }) => state.sectionKey !== 'sign-out',
     hideExtSettings: ({ state }) => state.sectionKey !== 'ext-settings',
+    biometricUnlockLabel: ({ i18n }) => i18n.t('settings.biometricUnlock'),
+    hideBiometricAction: ({ state }) => !state.biometricAvailable,
+    biometricStatusKind: ({ state }) => state.biometricStatus,
+    biometricStatusText: ({ state, i18n }) => i18n.t(state.biometricStatus === 'enabled'
+      ? 'settings.biometricEnabled'
+      : state.biometricStatus === 'disabled'
+        ? 'settings.biometricDisabled'
+        : 'settings.biometricUnavailable'),
+    biometricActionLabel: ({ state, i18n }) => i18n.t(state.biometricEnrolled
+      ? 'settings.biometricDisable'
+      : 'settings.biometricEnable'),
     backToExtensionsLabel: ({ i18n }) => i18n.t('settings.backToExtensions'),
     editProfileLabel: ({ i18n }) => i18n.t('settings.editProfile'),
     linkedDevicesLabel: ({ i18n }) => i18n.t('settings.linkedDevices'),
@@ -358,7 +377,7 @@
     statCommands: ({ state }) => state.commandsCount
   }
 
-  export async function client({ state, refs, lists, settings, extensions, command, router, auth, storage, storeActions, chat, push, i18n, speech, signal }) {
+  export async function client({ state, refs, lists, settings, extensions, command, router, auth, storage, storeActions, chat, push, i18n, speech, biometrics, signal }) {
     const { getActiveInstance } = await import('../../../lib/instance.js')
 
     const themeSelect = refs('themeSelect')
@@ -396,6 +415,20 @@
       const userId = auth.session()?.user_id ?? '__anon__'
       await storage.remove(userId)
       auth.setSession(null)
+    }, { signal })
+
+    // Biometric unlock is managed here (the login screen only consumes it).
+    const refreshBiometrics = async () => {
+      state.biometricAvailable = Boolean(await biometrics.available())
+      state.biometricEnrolled = Boolean(biometrics.enrolled())
+      state.biometricStatus = !state.biometricAvailable
+        ? 'unavailable'
+        : state.biometricEnrolled ? 'enabled' : 'disabled'
+    }
+    refs('biometricBtn').addEventListener('click', async () => {
+      if (state.biometricEnrolled) await biometrics.wipePIN()
+      else await biometrics.enrol().catch(() => false)
+      await refreshBiometrics()
     }, { signal })
 
     themeSelect.addEventListener('change', () => {
@@ -705,6 +738,7 @@
       desktopNotificationsInput.checked = Boolean(settings.get('desktopNotifications') ?? true)
       enterToSendInput.checked = Boolean(settings.get('enterToSend') ?? true)
       messagePreviewsInput.checked = Boolean(settings.get('messagePreviews') ?? true)
+      void refreshBiometrics()
       void renderMutedRooms()
       void refreshPush()
 
