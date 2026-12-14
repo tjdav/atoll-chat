@@ -1,6 +1,8 @@
 /** English catalog - the fallback locale. Keys are dotted namespaces. */
 export default Object.freeze({
   'app.name': 'Atoll Chat',
+  'shell.incompatibleServer': 'This server ({version}) is not compatible with this version of Atoll Chat. Update the app to continue.',
+  'shell.reload': 'Reload',
   'composer.stage.probing': 'Inspecting',
   'composer.stage.transcoding': 'Transcoding',
   'composer.stage.stripping': 'Removing metadata',

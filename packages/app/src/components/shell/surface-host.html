@@ -17,6 +17,13 @@
       </div>
     </div>
     <slot-host name="chat.global"></slot-host>
+    <div class="surface-host__incompatible" role="alert" hidden="{{ hideIncompatible }}" data-testid="incompatible-server">
+      <div class="surface-host__incompatible-card">
+        <ui-icon name="danger-triangle" size="lg" aria-hidden="true"></ui-icon>
+        <p>{{ incompatibleText }}</p>
+        <button type="button" class="c-btn c-btn--primary" ref="reloadBtn">{{ reloadLabel }}</button>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -139,6 +146,30 @@
     }
   }
   @keyframes surface-overlay-fade { from { opacity: 0; } to { opacity: 1; } }
+  .surface-host__incompatible {
+    position: fixed;
+    inset: 0;
+    z-index: 900;
+    display: grid;
+    place-items: center;
+    padding: var(--space-4);
+    background: rgba(15, 23, 42, 0.72);
+  }
+  .surface-host__incompatible-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-3);
+    max-width: 420px;
+    padding: var(--space-6);
+    border-radius: var(--radius-modal);
+    background: var(--color-surface-0);
+    box-shadow: var(--shadow-modal);
+    text-align: center;
+    color: var(--color-text-primary);
+  }
+  .surface-host__incompatible-card p { margin: 0; font-size: var(--font-size-sm); line-height: 1.5; }
+  .surface-host__incompatible-card ui-icon { color: var(--color-danger); }
   @media (prefers-reduced-motion: reduce) {
     .surface-host__overlay-card { animation: none !important; }
   }
@@ -151,7 +182,9 @@
       hasList: true,
       hasDetailId: false,
       modalTitle: '',
-      overlayKind: 'modal'
+      overlayKind: 'modal',
+      incompatible: false,
+      serverVersion: ''
     }
   }
 
@@ -168,9 +201,12 @@
     detailPanel: ({ i18n }) => i18n.t('surfacehost.arialabel.detailPanel'),
     back2: ({ i18n }) => i18n.t('surfacehost.arialabel.back2'),
     close: ({ i18n }) => i18n.t('surfacehost.arialabel.close'),
+    hideIncompatible: ({ state }) => !state.incompatible,
+    incompatibleText: ({ state, i18n }) => i18n.t('shell.incompatibleServer', { version: state.serverVersion || '?' }),
+    reloadLabel: ({ i18n }) => i18n.t('shell.reload'),
 }
 
-  export function client({ state, refs, extensions, router, auth, chat, socket, lifecycle, signal }) {
+  export function client({ state, refs, extensions, router, auth, chat, socket, lifecycle, capabilities, signal }) {
     // A generated username must be saved before the app opens; the save
     // screen clears this key (see lib/auth/auth-client.js PENDING_USERNAME_KEY).
     if (globalThis.sessionStorage?.getItem?.('atoll_pending_username')) {
@@ -335,5 +371,15 @@
     }, signal)
     ensureRealtime()
     syncRoute(router.getRoute())
+
+    // Client spec §3.9: an incompatible server major version halts the UI.
+    refs('reloadBtn').addEventListener('click', () => location.reload(), { signal })
+    void capabilities.get()
+      .then((serverCapabilities) => {
+        if (!serverCapabilities || !capabilities.incompatible()) return
+        state.serverVersion = serverCapabilities.version ?? ''
+        state.incompatible = true
+      })
+      .catch(() => {})
   }
 </script>
