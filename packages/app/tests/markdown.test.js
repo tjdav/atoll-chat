@@ -35,3 +35,15 @@ test('renderMarkdown falls back to escaped text without a DOM', async () => {
     '&lt;script&gt;alert(1)&lt;/script&gt;'
   )
 })
+
+test('rendering a large message stays within budget', async () => {
+  const line = '**bold** *italic* `code` [link](https://example.com) and plain words.\n'
+  const source = line.repeat(400)
+  const started = performance.now()
+  const html = await renderMarkdown(source)
+  const elapsed = performance.now() - started
+  assert.ok(html.length > 0)
+  // Generous on purpose: this is a regression guard for accidental
+  // quadratic work, not a benchmark (normally a few milliseconds).
+  assert.ok(elapsed < 1500, `rendering ${source.length} chars took ${Math.round(elapsed)}ms`)
+})
