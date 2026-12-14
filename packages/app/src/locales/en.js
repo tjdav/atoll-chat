@@ -352,6 +352,8 @@ export default Object.freeze({
   'auth.downloaded': 'Downloaded',
   'auth.downloadAll': 'Download all codes',
   'auth.copied': 'Copied',
+  'auth.invalidCredentials': 'Invalid username or password',
+  'callspipbanner.text.callEnded': 'Call ended',
   'auth.copyAll': 'Copy all',
   'auth.usernameSaveWarning': "This is the only time you'll see this username. Save it now — it cannot be recovered.",
   'auth.yourUsername': 'Your username',

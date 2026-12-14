@@ -93,7 +93,7 @@
     submitDisabled: ({ state }) => state.status === 'validating' || state.status === 'rate-limited'
   }
 
-  export async function client({ refs, state, signal, auth, secureStorage }) {
+  export async function client({ refs, state, signal, auth, secureStorage, i18n }) {
     refs('form').addEventListener('submit', async (event) => {
       event.preventDefault()
       if (state.status === 'validating' || state.status === 'rate-limited') return
@@ -110,7 +110,7 @@
       }
       if (password !== confirm) {
         state.status = 'error'
-        state.errorMessage = 'Passwords do not match'
+        state.errorMessage = i18n.t('settingspasswordmodal.text.passwordsDoNotMatch')
         return
       }
 

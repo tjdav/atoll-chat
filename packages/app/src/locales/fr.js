@@ -351,6 +351,8 @@ export default Object.freeze({
   'auth.downloaded': 'Téléchargé',
   'auth.downloadAll': 'Télécharger tous les codes',
   'auth.copied': 'Copié',
+  'auth.invalidCredentials': 'Nom d’utilisateur ou mot de passe invalide',
+  'callspipbanner.text.callEnded': 'Appel terminé',
   'auth.copyAll': 'Tout copier',
   'auth.usernameSaveWarning': 'C’est la seule fois où vous verrez ce nom d’utilisateur. Enregistrez-le maintenant — il ne pourra pas être récupéré.',
   'auth.yourUsername': 'Votre nom d’utilisateur',
