@@ -1769,11 +1769,16 @@ test('approving a linked device mints a session and seals the key bundle', async
     contentType: 'application/json',
     body: JSON.stringify({ id: 'user-test' })
   }))
-  await page.route('**/api/v1/users/me/devices', (route) => route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    body: JSON.stringify({ devices: [] })
-  }))
+  let releaseDevices
+  const devicesGate = new Promise((resolve) => { releaseDevices = resolve })
+  await page.route('**/api/v1/users/me/devices', async (route) => {
+    await devicesGate
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ devices: [] })
+    })
+  })
   await page.route(`**/api/v1/devices/link/${linkId}`, async (route) => {
     expect(route.request().headers().authorization).toBe(`Link ${linkSecret}`)
     await route.fulfill({
@@ -1808,6 +1813,10 @@ test('approving a linked device mints a session and seals the key bundle', async
   await page.locator('[data-action="open-devices"]').click()
   const modal = page.locator('settings-devices-modal')
   await expect(modal).toBeVisible()
+  // Device rows are replaced by a skeleton while the request is in flight.
+  await expect(modal.locator('ui-skeleton').first()).toBeVisible()
+  releaseDevices()
+  await expect(modal.locator('ui-skeleton').first()).toBeHidden()
   await modal.locator('input[name="linkId"]').fill(linkId)
   await modal.locator('input[name="linkSecret"]').fill(linkSecret)
   await modal.locator('[data-action="check-device-link"]').click()
