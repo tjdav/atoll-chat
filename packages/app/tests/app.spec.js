@@ -123,6 +123,8 @@ test('core.chat supports room creation overlay, sending messages, slash palette 
   test.slow()
   const isMobile = testInfo.project.name === 'mobile'
   await page.goto('/app/')
+  // The saved appearance is applied at boot, not only from the settings view.
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'system')
 
   // 1. Create a room via the room-create overlay
   await page.locator('[data-action="create-room"]').click()
