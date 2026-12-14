@@ -34,6 +34,18 @@
         </select>
       </label>
       <p class="c-meta">{{ mediaQualityHint }}</p>
+      <label class="c-setting-row">
+        <span class="c-setting-row__label">{{ autoDownloadPhotosLabel }}</span>
+        <input type="checkbox" ref="autoDownloadPhotosInput" data-setting-key="autoDownloadPhotos">
+      </label>
+      <label class="c-setting-row">
+        <span class="c-setting-row__label">{{ autoDownloadVideosLabel }}</span>
+        <input type="checkbox" ref="autoDownloadVideosInput" data-setting-key="autoDownloadVideos">
+      </label>
+      <label class="c-setting-row">
+        <span class="c-setting-row__label">{{ autoDownloadDocumentsLabel }}</span>
+        <input type="checkbox" ref="autoDownloadDocumentsInput" data-setting-key="autoDownloadDocuments">
+      </label>
     </div>
 
     <div class="c-stack c-stack--xs" hidden="{{ hideAppearance }}">
@@ -293,6 +305,9 @@
     qualityBalancedLabel: ({ i18n }) => i18n.t('composer.qualityBalanced'),
     qualitySmallLabel: ({ i18n }) => i18n.t('composer.qualitySmall'),
     mediaQualityHint: ({ i18n }) => i18n.t('settings.mediaQualityHint'),
+    autoDownloadPhotosLabel: ({ i18n }) => i18n.t('settings.autoDownloadPhotos'),
+    autoDownloadVideosLabel: ({ i18n }) => i18n.t('settings.autoDownloadVideos'),
+    autoDownloadDocumentsLabel: ({ i18n }) => i18n.t('settings.autoDownloadDocuments'),
     themeLabel: ({ i18n }) => i18n.t('settings.theme'),
     themeSystemLabel: ({ i18n }) => i18n.t('settings.themeSystem'),
     themeLightLabel: ({ i18n }) => i18n.t('settings.themeLight'),
@@ -387,6 +402,16 @@
       settings.set('defaultCallMode', refs('defaultCallModeSelect').value)
     }, { signal })
 
+    for (const [key, ref] of [
+      ['autoDownloadPhotos', 'autoDownloadPhotosInput'],
+      ['autoDownloadVideos', 'autoDownloadVideosInput'],
+      ['autoDownloadDocuments', 'autoDownloadDocumentsInput']
+    ]) {
+      refs(ref).addEventListener('change', () => {
+        settings.set(key, refs(ref).checked)
+      }, { signal })
+    }
+
     refs('ringtoneInput').addEventListener('change', () => {
       settings.set('ringtoneEnabled', refs('ringtoneInput').checked)
     }, { signal })
@@ -453,6 +478,16 @@
     settings.subscribe('transcriptionLanguage', (value) => {
       if (value != null) refs('transcriptionLanguageSelect').value = value
     }, signal)
+
+    for (const [key, ref] of [
+      ['autoDownloadPhotos', 'autoDownloadPhotosInput'],
+      ['autoDownloadVideos', 'autoDownloadVideosInput'],
+      ['autoDownloadDocuments', 'autoDownloadDocumentsInput']
+    ]) {
+      settings.subscribe(key, (value) => {
+        if (value != null) refs(ref).checked = Boolean(value)
+      }, signal)
+    }
 
     settings.subscribe('ringtoneEnabled', (value) => {
       if (value == null) return
@@ -635,6 +670,9 @@
       refs('ringtoneInput').checked = settings.get('ringtoneEnabled') !== false
       refs('speechRateSelect').value = String(settings.get('speechRate') ?? 1)
       refs('speechVoiceSelect').value = settings.get('speechVoice') ?? ''
+      refs('autoDownloadPhotosInput').checked = Boolean(settings.get('autoDownloadPhotos') ?? false)
+      refs('autoDownloadVideosInput').checked = Boolean(settings.get('autoDownloadVideos') ?? false)
+      refs('autoDownloadDocumentsInput').checked = Boolean(settings.get('autoDownloadDocuments') ?? false)
       refs('autoTranscribeInput').checked = Boolean(settings.get('autoTranscribeVoice') ?? false)
       refs('showTranscriptInput').checked = Boolean(settings.get('showTranscript') ?? true)
       refs('transcriptionModeSelect').value = settings.get('transcriptionMode') ?? 'fast'

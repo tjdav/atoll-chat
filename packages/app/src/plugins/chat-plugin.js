@@ -956,9 +956,15 @@ export default definePlugin({
         },
 
         /** Per-room auto-download preference for an attachment kind. */
-        autoDownload: (roomId, kind) => Boolean(
-          instanceContext?.preferences?.get?.(`room:autoDownload:${autoDownloadGroupFor(kind)}:${roomId}`)
-        ),
+        autoDownload: (roomId, kind) => {
+          // A per-room choice wins; otherwise the global Media & Storage
+          // setting decides (off by default).
+          const group = autoDownloadGroupFor(kind)
+          const room = instanceContext?.preferences?.get?.(`room:autoDownload:${group}:${roomId}`)
+          if (room != null) return Boolean(room)
+          const globalKey = { photos: 'autoDownloadPhotos', videos: 'autoDownloadVideos', documents: 'autoDownloadDocuments' }[group]
+          return Boolean(instanceContext?.preferences?.get?.(`app:${globalKey}`))
+        },
 
         setAutoDownload: (roomId, kind, enabled) => {
           instanceContext?.preferences?.set?.(
