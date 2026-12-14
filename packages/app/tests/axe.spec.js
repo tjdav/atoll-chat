@@ -102,10 +102,39 @@ test('curation and calls surfaces have no axe violations', async ({ page }) => {
   await expect(page.locator('media-grid-view')).not.toContainText('{{')
   await audit(page, 'media')
 
+  // A media item opens the viewer panel for its own audit.
+  await page.locator('media-grid-view input[type="file"]').setInputFiles({
+    name: 'axe-photo.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+      'base64'
+    )
+  })
+  await expect(page.locator('media-viewer-panel')).toBeVisible()
+  await expect(page.locator('media-viewer-panel')).not.toContainText('{{')
+  await audit(page, 'media viewer')
+
   await page.goto('/app/?rail=core.documents&list=documents&detail=document')
   await expect(page.locator('documents-list-view')).toBeVisible()
   await expect(page.locator('documents-list-view')).not.toContainText('{{')
   await audit(page, 'documents')
+
+  // A local document opens the detail view.
+  await page.locator('documents-list-view input[type="file"]').setInputFiles({
+    name: 'axe-notes.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('axe document')
+  })
+  await expect(page.locator('documents-list-view')).toContainText('axe-notes.txt')
+  // Mobile drills straight into the detail; wider layouts keep the list.
+  const documentDetail = page.locator('document-detail-view')
+  if (!(await documentDetail.isVisible().catch(() => false))) {
+    await page.locator('documents-list-view button.c-list-btn').first().click()
+  }
+  await expect(documentDetail).toBeVisible()
+  await expect(page.locator('document-detail-view')).not.toContainText('{{')
+  await audit(page, 'document detail')
 
   await page.goto('/app/?rail=core.links&list=links&detail=link')
   await expect(page.locator('links-list-view')).toBeVisible()
