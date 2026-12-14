@@ -29,6 +29,10 @@ export default definePlugin({
           })
         },
         disconnect: () => client.disconnect(),
+        /** App backgrounded: drop the socket without reconnecting. */
+        pause: () => client.pause(),
+        /** App foregrounded: reconnect with the last configuration. */
+        resume: () => client.resume(),
         on: (event, callback, signal) => client.on(event, callback, signal),
         /** Fires only after a dropped connection is re-established. */
         onReconnect: (callback, signal) => client.on('socket:reconnect', callback, signal),

@@ -15,6 +15,7 @@ export function createSockudoClient(options = {}) {
   let reconnectTimer = null
   let lastConfig = null
   let intentionallyClosed = false
+  let paused = false
   let everConnected = false
   const maxReconnectAttempts = options.maxReconnectAttempts ?? Infinity
 
@@ -54,7 +55,7 @@ export function createSockudoClient(options = {}) {
   }
 
   const scheduleReconnect = () => {
-    if (intentionallyClosed || !lastConfig) return
+    if (paused || intentionallyClosed || !lastConfig) return
     if (reconnectAttempt >= maxReconnectAttempts) {
       emitLocal('socket:reconnect-failed', { attempts: reconnectAttempt })
       return
@@ -132,6 +133,17 @@ export function createSockudoClient(options = {}) {
     })
   }
 
+  const closeSocket = () => {
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer)
+      reconnectTimer = null
+    }
+    connected = false
+    socketId = null
+    ws?.close?.()
+    ws = null
+  }
+
   return {
     connected: () => connected,
     socketId: () => socketId,
@@ -140,15 +152,26 @@ export function createSockudoClient(options = {}) {
 
     disconnect: () => {
       intentionallyClosed = true
-      if (reconnectTimer) {
-        clearTimeout(reconnectTimer)
-        reconnectTimer = null
-      }
-      connected = false
-      socketId = null
-      ws?.close?.()
-      ws = null
+      closeSocket()
     },
+
+    /**
+     * Drops the socket without reconnecting (app backgrounded). `resume`
+     * reconnects with the last configuration and re-subscribes the channels.
+     */
+    pause: () => {
+      paused = true
+      intentionallyClosed = true
+      closeSocket()
+    },
+
+    resume: () => {
+      if (!paused) return
+      paused = false
+      if (lastConfig) connect(lastConfig)
+    },
+
+    paused: () => paused,
 
     on: (event, callback, signal) => {
       if (!handlers.has(event)) handlers.set(event, new Set())
