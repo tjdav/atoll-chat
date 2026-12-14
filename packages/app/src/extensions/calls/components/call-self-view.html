@@ -1,0 +1,41 @@
+<template id="call-self-view">
+  <div class="self" data-video="{{ hasVideoValue }}">
+    <slot name="video"></slot>
+    <span class="self__label" hidden="{{ hideLabel }}">{{ labelText }}</span>
+  </div>
+</template>
+
+<style>
+  :host { display: block; width: 100%; height: 100%; }
+  .self {
+    width: 100%;
+    height: 100%;
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius-control);
+    background: #333;
+    color: #bbb;
+    font-size: 12px;
+    overflow: hidden;
+    text-align: center;
+  }
+  .self ::slotted(video) { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .self__label { padding: 0 var(--space-2); }
+</style>
+
+<script type="module">
+  export const attributes = {
+    label: { type: String, default: '' },
+    hasVideo: { type: Boolean, default: false }
+  }
+
+  export function server() {
+    return {}
+  }
+
+  export const getters = {
+    labelText: ({ state }) => state.label,
+    hasVideoValue: ({ state }) => String(state.hasVideo),
+    hideLabel: ({ state }) => Boolean(state.hasVideo) || !state.label
+  }
+</script>
