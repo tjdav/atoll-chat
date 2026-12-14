@@ -1430,6 +1430,16 @@ export default definePlugin({
           const existingRow = await sqlite?.repos.messages.get(messageId)
           if (!existingRow) return null
           const existing = toMessage(existingRow, [existingRow], [], [], null)
+          // Only own messages, and only inside the server's edit window.
+          if (existing.sender !== 'You') return null
+          const capabilities = await Promise.resolve(instanceContext?.capabilities?.get?.()).catch(() => null)
+          const windowSeconds = Number(capabilities?.edit_window_seconds) > 0
+            ? Number(capabilities.edit_window_seconds)
+            : 15 * 60
+          const createdAt = Number(existingRow.created_at ?? 0)
+          if (createdAt && Date.now() - createdAt > windowSeconds * 1000) return null
+          // Unchanged text is not a new version.
+          if (String(nextPlaintext ?? '') === String(existingRow.plaintext ?? '')) return existing
           const nextMentions = normalizeMentions(nextPlaintext, opts.mentions ?? existing.mentions ?? [])
           const nextSeq = Number(existingRow.edit_sequence ?? 0)
           // The server keeps no versions, so archive the previous content locally.
@@ -1457,13 +1467,18 @@ export default definePlugin({
           const token = getToken()
           if (token && updated.serverMessageId && typeof globalThis.fetch === 'function') {
             try {
-              const bytes = new TextEncoder().encode(nextPlaintext)
-              const b64url = btoa(String.fromCharCode(...bytes))
-                .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+              // The edit is MLS-encrypted like a send: the server must never
+              // receive the plaintext. Without a group the edit stays local.
+              const mls = instanceContext?.crypto?.mls?.()
+              if (!mls?.hasGroup?.(roomId)) throw new Error('MLS group unavailable')
+              const sealed = await mls.encryptMessage(
+                roomId,
+                encodeMessage(nextPlaintext, { mentions: nextMentions })
+              )
               await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(updated.serverMessageId)}`, {
                 method: 'PATCH',
                 headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-                body: JSON.stringify({ ciphertext: b64url, content_type: 'application' })
+                body: JSON.stringify({ ciphertext: sealed.ciphertext, content_type: 'application' })
               })
             } catch {}
           }
