@@ -778,6 +778,23 @@ test('leaving and deleting a room require confirmation', async ({ page }) => {
   await expect(page.locator('chat-room-list button', { hasText: 'Delete Me Room' })).toHaveCount(0)
 })
 
+test('the read-aloud toggle flips the composer state', async ({ page }, testInfo) => {
+  await page.goto('/app/')
+  // On mobile the composer only exists inside a room.
+  if (testInfo.project.name === 'mobile') {
+    await page.locator('[data-action="create-room"]').click()
+    await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Toggle Room')
+    await page.locator('chat-room-create button[type="submit"]').click()
+    await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+  }
+  const toggle = page.locator('chat-composer-bar [data-action="read-aloud-toggle"]')
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+})
+
 test('the emoji picker inserts into the composer and reacts to a message', async ({ page }, testInfo) => {
   await page.goto('/app/')
   await page.locator('[data-action="create-room"]').click()
@@ -1141,6 +1158,24 @@ test('a sticker from the picker sends a sticker message', async ({ page }) => {
 })
 
 test('the message context menu opens on right-click and routes actions', async ({ page }, testInfo) => {
+  await page.addInitScript(() => {
+    window.__spoken = []
+    window.SpeechSynthesisUtterance = class {
+      constructor (text) { this.text = text }
+    }
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      value: {
+        speak (utterance) {
+          window.__spoken.push(utterance.text)
+          setTimeout(() => utterance.onend?.(), 50)
+        },
+        cancel () {},
+        getVoices: () => [],
+        speaking: false
+      }
+    })
+  })
   await page.goto('/app/')
   await page.locator('[data-action="create-room"]').click()
   await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Menu Room')
@@ -1167,6 +1202,15 @@ test('the message context menu opens on right-click and routes actions', async (
   // Reply routes into the composer.
   await menu.getByRole('menuitem', { name: 'Reply' }).click()
   await expect(page.locator('[data-composer-mode="reply"]')).toBeVisible()
+
+  // Read aloud rings the bubble while the utterance plays.
+  await bubble.click({ button: 'right' })
+  const readMenu = page.locator('ui-menu[role="menu"]').last()
+  await expect(readMenu).toBeVisible()
+  await readMenu.getByRole('menuitem', { name: 'Read aloud' }).click()
+  await expect(bubble).toHaveClass(/chat-msg--speaking/)
+  await expect(bubble).not.toHaveClass(/chat-msg--speaking/)
+  expect(await page.evaluate(() => window.__spoken)).toEqual(['menu target'])
 
   // Escape closes the menu and a second open still works.
   await bubble.click({ button: 'right' })

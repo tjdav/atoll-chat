@@ -26,6 +26,10 @@ export default definePlugin({
         if (typeof options.rate === 'number') utterance.rate = options.rate
         if (typeof options.pitch === 'number') utterance.pitch = options.pitch
         if (typeof options.lang === 'string') utterance.lang = options.lang
+        if (typeof options.onEnd === 'function') {
+          utterance.onend = () => options.onEnd()
+          utterance.onerror = () => options.onEnd()
+        }
         synth.speak(utterance)
         return true
       },

@@ -70,6 +70,7 @@
   .chat-msg--own[data-group-last="false"] { border-bottom-right-radius: var(--radius-sm); }
   .chat-msg__tombstone { font-style: italic; opacity: 0.8; font-size: var(--font-size-sm); }
   .chat-msg__time { opacity: 0.85; font-variant-numeric: tabular-nums; }
+  .chat-msg--speaking { box-shadow: 0 0 0 2px var(--color-accent-500), var(--shadow-panel); }
   .chat-msg--highlight { animation: chat-msg-highlight 0.9s ease-out; }
   @keyframes chat-msg-highlight {
     0% { box-shadow: 0 0 0 3px var(--color-accent-500); }
@@ -1181,6 +1182,20 @@
     router.subscribe(refreshTyping, signal)
 
     // ---- message context menu (V2-107) ----
+    /** Speaks a message and rings its bubble until the utterance ends. */
+    const readAloud = async (message) => {
+      if (!message?.plaintext) return
+      const bubble = messagesEl.querySelector(`[data-message-id="${CSS.escape(message.id)}"]`)
+      const clear = () => bubble?.classList.remove('chat-msg--speaking')
+      bubble?.classList.add('chat-msg--speaking')
+      const started = await speech.speak(message.plaintext, {
+        rate: Number(settings.get('speechRate')) || 1,
+        voice: speech.voices().find((voice) => voice.name === settings.get('speechVoice')) ?? null,
+        onEnd: clear
+      })
+      if (!started) clear()
+    }
+
     const handleMessageAction = async (msg, bubble, action) => {
       switch (action) {
         case 'copy':
@@ -1215,10 +1230,7 @@
           await chat.deleteForMe(msg.id)
           break
         case 'read-aloud':
-          void speech.speak(msg.plaintext ?? '', {
-            rate: Number(settings.get('speechRate')) || 1,
-            voice: speech.voices().find((voice) => voice.name === settings.get('speechVoice')) ?? null
-          })
+          void readAloud(msg)
           break
       }
     }
@@ -1290,11 +1302,6 @@
         onClose: () => virtual?.remove()
       })
       menu.addEventListener('select', (event) => {
-        const action = event.detail?.id
-        surface.close()
-        void handleMessageAction(msg, bubble, action)
-      }, { signal })
-      content.addEventListener('select', (event) => {
         const action = event.detail?.id
         surface.close()
         void handleMessageAction(msg, bubble, action)
