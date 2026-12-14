@@ -137,6 +137,33 @@
       </label>
     </div>
 
+    <div class="c-stack c-stack--xs" hidden="{{ hideTranscription }}">
+      <label class="c-setting-row">
+        <span class="c-setting-row__label">{{ autoTranscribeLabel }}</span>
+        <input type="checkbox" ref="autoTranscribeInput" data-setting-key="autoTranscribeVoice">
+      </label>
+      <label class="c-setting-row">
+        <span class="c-setting-row__label">{{ showTranscriptLabel }}</span>
+        <input type="checkbox" checked ref="showTranscriptInput" data-setting-key="showTranscript">
+      </label>
+      <label class="c-setting-row">
+        <span class="c-setting-row__label">{{ transcriptionModeLabel }}</span>
+        <select class="c-input" ref="transcriptionModeSelect" data-setting-key="transcriptionMode">
+          <option value="fast">{{ transcriptionModeFast }}</option>
+          <option value="accurate">{{ transcriptionModeAccurate }}</option>
+          <option value="multilingual">{{ transcriptionModeMultilingual }}</option>
+        </select>
+      </label>
+      <label class="c-setting-row">
+        <span class="c-setting-row__label">{{ transcriptionLanguageLabel }}</span>
+        <select class="c-input" ref="transcriptionLanguageSelect" data-setting-key="transcriptionLanguage">
+          <option value="auto">{{ transcriptionLanguageAuto }}</option>
+          <option value="en">English</option>
+          <option value="fr">Français</option>
+        </select>
+      </label>
+    </div>
+
     <div class="c-stack c-stack--xs" hidden="{{ hideInstance }}">
       <div class="c-setting-row">
         <span class="c-setting-row__label" data-active-instance="true">{{ activeInstanceText }}</span>
@@ -212,6 +239,7 @@
       chats: i18n.t('settings.chats'),
       calls: i18n.t('settings.calls'),
       'read-aloud': i18n.t('settings.readAloud'),
+      transcription: i18n.t('settings.transcription'),
       instance: i18n.t('settings.instance'),
       extensions: i18n.t('settings.extensions'),
       'sign-out': i18n.t('settings.signOut'),
@@ -226,9 +254,18 @@
     hideChats: ({ state }) => state.sectionKey !== 'chats',
     hideCalls: ({ state }) => state.sectionKey !== 'calls',
     hideReadAloud: ({ state }) => state.sectionKey !== 'read-aloud',
+    hideTranscription: ({ state }) => state.sectionKey !== 'transcription',
     speechRateLabel: ({ i18n }) => i18n.t('settings.speechRate'),
     speechVoiceLabel: ({ i18n }) => i18n.t('settings.speechVoice'),
     voiceDefaultLabel: ({ i18n }) => i18n.t('settings.voiceDefault'),
+    autoTranscribeLabel: ({ i18n }) => i18n.t('settings.autoTranscribe'),
+    showTranscriptLabel: ({ i18n }) => i18n.t('settings.showTranscript'),
+    transcriptionModeLabel: ({ i18n }) => i18n.t('settings.transcriptionMode'),
+    transcriptionModeFast: ({ i18n }) => i18n.t('settings.transcriptionModeFast'),
+    transcriptionModeAccurate: ({ i18n }) => i18n.t('settings.transcriptionModeAccurate'),
+    transcriptionModeMultilingual: ({ i18n }) => i18n.t('settings.transcriptionModeMultilingual'),
+    transcriptionLanguageLabel: ({ i18n }) => i18n.t('settings.transcriptionLanguage'),
+    transcriptionLanguageAuto: ({ i18n }) => i18n.t('settings.transcriptionLanguageAuto'),
     defaultCallModeLabel: ({ i18n }) => i18n.t('settings.defaultCallMode'),
     callModeVoice: ({ i18n }) => i18n.t('settings.callModeVoice'),
     callModeVideo: ({ i18n }) => i18n.t('settings.callModeVideo'),
@@ -350,6 +387,22 @@
       settings.set('speechVoice', refs('speechVoiceSelect').value)
     }, { signal })
 
+    refs('autoTranscribeInput').addEventListener('change', () => {
+      settings.set('autoTranscribeVoice', refs('autoTranscribeInput').checked)
+    }, { signal })
+
+    refs('showTranscriptInput').addEventListener('change', () => {
+      settings.set('showTranscript', refs('showTranscriptInput').checked)
+    }, { signal })
+
+    refs('transcriptionModeSelect').addEventListener('change', () => {
+      settings.set('transcriptionMode', refs('transcriptionModeSelect').value)
+    }, { signal })
+
+    refs('transcriptionLanguageSelect').addEventListener('change', () => {
+      settings.set('transcriptionLanguage', refs('transcriptionLanguageSelect').value)
+    }, { signal })
+
     // Preferences load asynchronously after boot: keep the selects in sync.
     settings.subscribe('transcodeQuality', (value) => {
       if (value != null) transcodeQualitySelect.value = value
@@ -371,6 +424,22 @@
 
     settings.subscribe('speechVoice', (value) => {
       if (value != null) refs('speechVoiceSelect').value = value
+    }, signal)
+
+    settings.subscribe('autoTranscribeVoice', (value) => {
+      if (value != null) refs('autoTranscribeInput').checked = Boolean(value)
+    }, signal)
+
+    settings.subscribe('showTranscript', (value) => {
+      if (value != null) refs('showTranscriptInput').checked = Boolean(value)
+    }, signal)
+
+    settings.subscribe('transcriptionMode', (value) => {
+      if (value != null) refs('transcriptionModeSelect').value = value
+    }, signal)
+
+    settings.subscribe('transcriptionLanguage', (value) => {
+      if (value != null) refs('transcriptionLanguageSelect').value = value
     }, signal)
 
     settings.subscribe('ringtoneEnabled', (value) => {
@@ -554,6 +623,10 @@
       refs('ringtoneInput').checked = settings.get('ringtoneEnabled') !== false
       refs('speechRateSelect').value = String(settings.get('speechRate') ?? 1)
       refs('speechVoiceSelect').value = settings.get('speechVoice') ?? ''
+      refs('autoTranscribeInput').checked = Boolean(settings.get('autoTranscribeVoice') ?? false)
+      refs('showTranscriptInput').checked = Boolean(settings.get('showTranscript') ?? true)
+      refs('transcriptionModeSelect').value = settings.get('transcriptionMode') ?? 'fast'
+      refs('transcriptionLanguageSelect').value = settings.get('transcriptionLanguage') ?? 'auto'
       compactModeInput.checked = Boolean(settings.get('compactMode') ?? false)
       readReceiptsInput.checked = Boolean(settings.get('readReceipts') ?? true)
       typingIndicatorsInput.checked = Boolean(settings.get('typingIndicators') ?? true)
