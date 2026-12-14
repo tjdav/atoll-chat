@@ -26,7 +26,7 @@
   }
 
   export const getters = {
-    copyLabel: ({ state }) => (state.copied ? 'Copied' : 'Copy all'),
+    copyLabel: ({ state, i18n }) => i18n.t(state.copied ? 'settingsrecoverymodal.text.copied' : 'settingsrecoverymodal.text.copyAll'),
       generatingNewRecoveryCodesInvalidatesAllPrevious: ({ i18n }) => i18n.t('settingsrecoverymodal.text.generatingNewRecoveryCodesInvalidatesAllPrevious'),
     generateNewCodes: ({ i18n }) => i18n.t('settingsrecoverymodal.text.generateNewCodes'),
     downloadTxt: ({ i18n }) => i18n.t('settingsrecoverymodal.text.downloadTxt'),

@@ -14,7 +14,7 @@
 
 <script type="module">
   export function server() {
-    return { sectionKey: 'config', statusMsg: 'Loading...', payload: '', createdMsg: '' }
+    return { sectionKey: 'config', statusMsg: '', payload: '', createdMsg: '' }
   }
 
   export const getters = {
@@ -27,7 +27,7 @@
       createInvite: ({ i18n }) => i18n.t('admindetail.text.createInvite'),
 }
 
-  export async function client({ state, refs, router, signal }) {
+  export async function client({ state, refs, router, i18n, signal }) {
     const { fetchAdminSection, createAdminInvite } = await import('../../../lib/admin-api.js')
     const createInviteBtn = refs('createInviteBtn')
     let syncSeq = 0
@@ -41,7 +41,7 @@
       const seq = ++syncSeq
       const section = route.id || 'config'
       state.sectionKey = section
-      state.statusMsg = `Loading /api/v1/admin/${section}...`
+      state.statusMsg = i18n.t('admindetail.text.loading', { section })
       state.createdMsg = ''
       state.payload = ''
 
@@ -49,8 +49,8 @@
       if (seq !== syncSeq) return
 
       state.statusMsg = res.ok
-        ? `${res.endpoint} (${res.remote ? 'live' : 'offline preview'})`
-        : `${res.endpoint} failed: ${res.error}`
+        ? `${res.endpoint} (${i18n.t(res.remote ? 'admindetail.text.live' : 'admindetail.text.offlinePreview')})`
+        : i18n.t('admindetail.text.failed', { endpoint: res.endpoint, error: res.error })
       state.payload = JSON.stringify(res.data ?? { error: res.error }, null, 2)
     }
 

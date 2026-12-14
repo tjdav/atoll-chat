@@ -1643,6 +1643,14 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
     await goSection('appearance')
     await page.locator('select[data-setting-key="locale"]').selectOption('fr')
     await expect(page.locator('settings-nav-list')).toContainText('Compte')
+    // Surfaces opened after the switch use the French catalog too.
+    await goSection('account')
+    await page.locator('[data-action="open-devices"]').click()
+    const devicesModal = page.locator('settings-devices-modal')
+    await expect(devicesModal).toBeVisible()
+    await expect(devicesModal).toContainText('appareil(s) actif(s)')
+    await page.getByRole('button', { name: 'Terminé' }).click()
+    await goSection('appearance')
     await page.locator('select[data-setting-key="locale"]').selectOption('en')
     await expect(page.locator('settings-nav-list')).toContainText('Account')
   }
