@@ -1270,15 +1270,30 @@
         reference = virtual
       }
 
-      const content = document.createElement('ui-menu')
-      content.setAttribute('items', JSON.stringify(items))
-      content.setAttribute('label', i18n.t('chatMenu.label'))
+      const menu = document.createElement('ui-menu')
+      menu.setAttribute('items', JSON.stringify(items))
+      menu.setAttribute('label', i18n.t('chatMenu.label'))
 
-      const surface = await floating.openSurface('contextmenu', {
+      // Phones present the actions as a bottom sheet (client spec §7.2).
+      const isNarrow = Boolean(window.matchMedia?.('(max-width: 767px)')?.matches)
+      let content = menu
+      if (isNarrow) {
+        const sheet = document.createElement('ui-sheet')
+        sheet.setAttribute('title', i18n.t('chatMenu.label'))
+        sheet.appendChild(menu)
+        content = sheet
+      }
+
+      const surface = await floating.openSurface(isNarrow ? 'sheet' : 'contextmenu', {
         reference,
         content,
         onClose: () => virtual?.remove()
       })
+      menu.addEventListener('select', (event) => {
+        const action = event.detail?.id
+        surface.close()
+        void handleMessageAction(msg, bubble, action)
+      }, { signal })
       content.addEventListener('select', (event) => {
         const action = event.detail?.id
         surface.close()

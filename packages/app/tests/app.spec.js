@@ -778,7 +778,7 @@ test('leaving and deleting a room require confirmation', async ({ page }) => {
   await expect(page.locator('chat-room-list button', { hasText: 'Delete Me Room' })).toHaveCount(0)
 })
 
-test('the emoji picker inserts into the composer and reacts to a message', async ({ page }) => {
+test('the emoji picker inserts into the composer and reacts to a message', async ({ page }, testInfo) => {
   await page.goto('/app/')
   await page.locator('[data-action="create-room"]').click()
   await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Emoji Room')
@@ -792,6 +792,8 @@ test('the emoji picker inserts into the composer and reacts to a message', async
   await page.locator('chat-composer-bar [data-action="emoji"]').click()
   const picker = page.locator('chat-emoji-picker emoji-picker')
   await expect(picker).toBeVisible({ timeout: 15_000 })
+  // Phones present the picker as a bottom sheet.
+  if (testInfo.project.name === 'mobile') await expect(page.locator('ui-sheet')).toBeVisible()
   await picker.evaluate((el) => el.dispatchEvent(new CustomEvent('emoji-click', { detail: { unicode: '😀' } })))
   await expect(composer).toHaveValue('hello 😀')
   await expect(picker).toHaveCount(0)
@@ -1138,7 +1140,7 @@ test('a sticker from the picker sends a sticker message', async ({ page }) => {
   await expect(sticker.locator('img')).toHaveAttribute('data-entrance', 'pop')
 })
 
-test('the message context menu opens on right-click and routes actions', async ({ page }) => {
+test('the message context menu opens on right-click and routes actions', async ({ page }, testInfo) => {
   await page.goto('/app/')
   await page.locator('[data-action="create-room"]').click()
   await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Menu Room')
@@ -1159,6 +1161,8 @@ test('the message context menu opens on right-click and routes actions', async (
   await expect(menu).toContainText('Copy')
   await expect(menu).toContainText('Reply')
   await expect(menu).toContainText('Delete for me')
+  // Phones present the actions as a bottom sheet.
+  if (testInfo.project.name === 'mobile') await expect(page.locator('ui-sheet')).toBeVisible()
 
   // Reply routes into the composer.
   await menu.getByRole('menuitem', { name: 'Reply' }).click()

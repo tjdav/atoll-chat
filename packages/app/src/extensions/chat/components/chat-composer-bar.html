@@ -934,9 +934,17 @@
         emojiSurface.close()
         return
       }
-      const content = document.createElement('chat-emoji-picker')
-      content.setAttribute('context', 'composer')
-      emojiSurface = await floating.openSurface('picker', {
+      const picker = document.createElement('chat-emoji-picker')
+      picker.setAttribute('context', 'composer')
+      // Phones present the picker as a bottom sheet (client spec §7.2).
+      const isNarrow = Boolean(window.matchMedia?.('(max-width: 767px)')?.matches)
+      let content = picker
+      if (isNarrow) {
+        const sheet = document.createElement('ui-sheet')
+        sheet.appendChild(picker)
+        content = sheet
+      }
+      emojiSurface = await floating.openSurface(isNarrow ? 'sheet' : 'picker', {
         reference: refs('emojiBtn'),
         content,
         onClose: () => { emojiSurface = null }

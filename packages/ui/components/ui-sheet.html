@@ -1,0 +1,30 @@
+<template id="ui-sheet">
+  <div class="ui-sheet">
+    <span class="ui-sheet__grabber" aria-hidden="true"></span>
+    <strong class="ui-sheet__title" hidden="{{ hideTitle }}">{{ titleText }}</strong>
+    <div class="ui-sheet__body"><slot></slot></div>
+  </div>
+</template>
+
+<style>
+  :host { display: block; }
+  .ui-sheet { display: flex; flex-direction: column; gap: var(--space-2); }
+  .ui-sheet__grabber { align-self: center; width: 36px; height: 4px; border-radius: var(--radius-pill); background: var(--color-border); }
+  .ui-sheet__title { font-size: var(--font-size-sm); color: var(--color-text-muted); }
+  .ui-sheet__body { min-height: 0; overflow-y: auto; }
+</style>
+
+<script type="module">
+  export const attributes = {
+    title: { type: String, default: '' }
+  }
+
+  export function server() {
+    return {}
+  }
+
+  export const getters = {
+    titleText: ({ state }) => state.title,
+    hideTitle: ({ state }) => !state.title
+  }
+</script>
