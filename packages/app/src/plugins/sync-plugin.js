@@ -128,6 +128,21 @@ export default definePlugin({
                     updated_at: toMillis(read.updated_at)
                   })
                 }
+                // Device names are encrypted with the profile key; the
+                // devices view decrypts them from this local cache.
+                for (const device of delta.device_state ?? []) {
+                  if (!device?.device_id) continue
+                  if (device.deleted_at) {
+                    await sqlite.repos.deviceNames.remove(device.device_id).catch(() => {})
+                    continue
+                  }
+                  await sqlite.repos.deviceNames.upsert({
+                    device_id: device.device_id,
+                    encrypted_device_name: toBytes(device.encrypted_device_name),
+                    user_seq: device.user_seq ?? 0,
+                    updated_at: toMillis(device.updated_at)
+                  })
+                }
                 // Preferences are opaque encrypted blobs; the preferences
                 // plugin decrypts them and notifies live subscribers.
                 for (const pref of delta.user_preferences ?? []) {
