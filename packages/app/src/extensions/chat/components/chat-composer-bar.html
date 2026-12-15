@@ -598,11 +598,18 @@
         members = Array.isArray(body) ? body : (body.members ?? [])
       } catch {}
       const self = auth.session?.()?.user_id
+      // Per-room aliases win over the server display name (V2-125).
+      const aliases = new Map(
+        ((await chat.listNicknames?.(roomId).catch?.(() => [])) ?? []).map((row) => [row.user_id, row.nickname])
+      )
       const users = members
-        .map((member, index) => ({
-          id: String(member.user_id ?? member.id ?? `member-${index}`),
-          name: String(member.display_name ?? member.user_id ?? member.id ?? 'Member')
-        }))
+        .map((member, index) => {
+          const id = String(member.user_id ?? member.id ?? `member-${index}`)
+          return {
+            id,
+            name: String(aliases.get(id) ?? member.display_name ?? member.user_id ?? member.id ?? 'Member')
+          }
+        })
         .filter((user) => user.id !== self && user.id !== 'You')
       mentionCache.set(roomId, users)
       return users
