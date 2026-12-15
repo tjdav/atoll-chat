@@ -113,6 +113,18 @@ export default defineConfig({
   mode: process.env.CORALITE_MODE === 'testing' ? 'testing'
     : process.env.CORALITE_MODE === 'development' ? 'development' : 'production',
   server: { port: 3001 },
+  // Global app state (Client Spec §1.6): one reactive store that survives
+  // outlet swaps. lib/store/actions.js names the supported mutations.
+  store: {
+    user: null,
+    composerEdit: null,
+    composerInsert: null,
+    composerReply: null,
+    emojiSelected: null,
+    stickerSelected: null,
+    toast: null,
+    localMessages: []
+  },
   preserveTestId: true,
   compilerOptimizations: 'all',
   incremental: true,

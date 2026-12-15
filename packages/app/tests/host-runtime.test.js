@@ -11,6 +11,7 @@ import storagePlugin from '../src/plugins/storage-plugin.js'
 import secureStoragePlugin from '../src/plugins/secure-storage-plugin.js'
 import i18nPlugin from '../src/plugins/i18n-plugin.js'
 import storeActionsPlugin from '../src/plugins/store-actions-plugin.js'
+import { createFrameworkStore } from './helpers/store.js'
 import { resolveHostServices } from '../src/lib/extensions/host-services.js'
 import { open } from '../src/lib/x25519-envelope.js'
 
@@ -121,7 +122,7 @@ test('resolveHostServices wires X25519 proxy fetch (fail-closed when disabled), 
       preferences: (await preferencesPlugin.client.context({}))({}),
       i18n: (await i18nPlugin.context({}))({}),
       router: routerPlugin.client.context({})({}),
-      storeActions: storeActionsPlugin.client.context({})({}),
+      storeActions: storeActionsPlugin.client.context({ store: createFrameworkStore({ user: null }) })({}),
       capabilities: { get: async () => ({ extension_proxy_key: proxyKey }) },
       auth: { session: () => ({ user_id: 'u-1' }) },
       crypto: { ready: () => true }

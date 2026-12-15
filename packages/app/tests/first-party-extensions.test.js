@@ -11,6 +11,7 @@ import {
 import { extensions } from '../src/extensions/index.js'
 import { resolveHostServices } from '../src/lib/extensions/host-services.js'
 import storeActionsPlugin from '../src/plugins/store-actions-plugin.js'
+import { createFrameworkStore } from './helpers/store.js'
 import commandPlugin from '../src/plugins/command-plugin.js'
 
 test('all 10 first-party extensions pass Phase 1 shape validation and Phase 2 link validation with zero warnings', () => {
@@ -47,7 +48,7 @@ test('rail extensions sort by rail.order and core.admin is gated by user.isAdmin
     ['core.chat', 'core.media', 'core.documents', 'core.links', 'core.calls', 'core.settings', 'core.admin']
   )
 
-  const store = storeActionsPlugin.client.context({})({})
+  const store = storeActionsPlugin.client.context({ store: createFrameworkStore({ user: null }) })({})
   const runtime = new ExtensionRuntime({
     registry,
     services: resolveHostServices({ storeActions: store })
@@ -64,7 +65,7 @@ test('first-party extensions wire slots, publicEvents, listeners, and /roll comm
   const registry = new ExtensionRegistry()
   for (const ext of extensions) registry.add(ext)
 
-  const store = storeActionsPlugin.client.context({})({})
+  const store = storeActionsPlugin.client.context({ store: createFrameworkStore({ user: null }) })({})
   const cmd = commandPlugin.client.context({})({})
 
   const runtime = new ExtensionRuntime({
