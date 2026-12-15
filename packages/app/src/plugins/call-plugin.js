@@ -16,6 +16,8 @@ export default definePlugin({
   },
   client: {
     context: async (_pluginContext) => {
+      // Serialized context: event names are imported at runtime (no outer scope).
+      const { SOCKET_EVENTS } = await import('../lib/realtime/events.js')
       const { getSessionToken } = await import('../lib/auth/token-store.js')
       const { acquireLocalMedia, createPeerManager } = await import('../lib/realtime/webrtc-media.js')
       const { createCallKeyExchange, isKeyHolder } = await import('../lib/crypto/call-key-exchange.js')
@@ -332,7 +334,7 @@ export default definePlugin({
             if (!initialVideo) peerManager.setVideoEnabled(false)
 
             if (typeof instanceContext.socket?.on === 'function') {
-              const unsub = instanceContext.socket.on('call.signal', async (event) => {
+              const unsub = instanceContext.socket.on(SOCKET_EVENTS.callSignal, async (event) => {
                 if (!active || !peerManager) return
                 if (event?.call_id && event.call_id !== active.callId && event.call_id !== active.call_id) return
                 const senderUserId = event.sender_user_id ?? 'peer'
@@ -463,7 +465,7 @@ export default definePlugin({
         // Incoming calls arrive as room events; without this they never reach
         // the incoming-call modal.
         if (typeof instanceContext.socket?.on === 'function') {
-          instanceContext.socket.on('call.started', (event) => {
+          instanceContext.socket.on(SOCKET_EVENTS.callStarted, (event) => {
             if (!event?.call_id || !event?.room_id) return
             if (active && (active.callId === event.call_id || active.call_id === event.call_id)) return
             if (event.initiator_id && event.initiator_id === myUserId) return

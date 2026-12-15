@@ -5,7 +5,9 @@ export default definePlugin({
   name: 'p2p',
   server: { context: (_pluginContext) => (_instanceContext) => ({ supported: () => false }) },
   client: {
-    context: (_pluginContext) => {
+    context: async (_pluginContext) => {
+      // Serialized context: event names are imported at runtime (no outer scope).
+      const { SOCKET_EVENTS } = await import('../lib/realtime/events.js')
       const decodeBase64Url = (value) => {
         let base64 = String(value).replace(/-/g, '+').replace(/_/g, '/')
         while (base64.length % 4) base64 += '='
@@ -191,7 +193,7 @@ export default definePlugin({
       const startOfferListener = (instanceContext) => {
         if (offerListenerStarted) return
         offerListenerStarted = true
-        instanceContext.socket?.on?.('p2p.signal', async (event) => {
+        instanceContext.socket?.on?.(SOCKET_EVENTS.p2pSignal, async (event) => {
           try {
             const message = await openEvent(instanceContext, event)
             if (!message || message.type !== 'offer') return
@@ -224,7 +226,7 @@ export default definePlugin({
           : null
         if (initialOffer?.message) queue.push(initialOffer.message)
 
-        const unsub = instanceContext.socket?.on?.('p2p.signal', async (event) => {
+        const unsub = instanceContext.socket?.on?.(SOCKET_EVENTS.p2pSignal, async (event) => {
           try {
             const message = await openEvent(instanceContext, event)
             if (!message) return
@@ -278,7 +280,7 @@ export default definePlugin({
         activeTransfers.set(id, controller)
 
         const queue = createSignalQueue()
-        const unsub = instanceContext.socket?.on?.('p2p.signal', async (event) => {
+        const unsub = instanceContext.socket?.on?.(SOCKET_EVENTS.p2pSignal, async (event) => {
           try {
             const message = await openEvent(instanceContext, event)
             if (message?.transfer_id === id) queue.push(message)
@@ -318,7 +320,7 @@ export default definePlugin({
         /** Verifies and decrypts incoming p2p.signal events. */
         onSignal: (callback, signal) => {
           const socket = instanceContext.socket
-          return socket?.on?.('p2p.signal', async (event) => {
+          return socket?.on?.(SOCKET_EVENTS.p2pSignal, async (event) => {
             try {
               const decrypted = await openEvent(instanceContext, event)
               if (!decrypted) return

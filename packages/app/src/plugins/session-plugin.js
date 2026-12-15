@@ -15,6 +15,8 @@ export default definePlugin({
   },
   client: {
     context: async (_pluginContext) => {
+      // Serialized context: event names are imported at runtime (no outer scope).
+      const { SOCKET_EVENTS } = await import('../lib/realtime/events.js')
       const { getSessionToken } = await import('../lib/auth/token-store.js')
       const {
         acquireLocalMedia,
@@ -160,7 +162,7 @@ export default definePlugin({
         if (instanceContext?.socket?.on && !signalUnsub) {
           const signaling = await createSignaler(instanceContext, roomId, sessionId).catch(() => null)
           if (signaling) {
-            signalUnsub = instanceContext.socket.on('session.signal', async (event) => {
+            signalUnsub = instanceContext.socket.on(SOCKET_EVENTS.sessionSignal, async (event) => {
               if (event?.room_id && event.room_id !== roomId) return
               if (event?.session_id && event.session_id !== sessionId) return
               const senderUserId = event?.sender_user_id
@@ -668,7 +670,7 @@ export default definePlugin({
         }
 
         if (instanceContext?.socket?.on) {
-          for (const name of ['session.created', 'session.updated', 'session.deleted']) {
+          for (const name of [SOCKET_EVENTS.sessionCreated, SOCKET_EVENTS.sessionUpdated, SOCKET_EVENTS.sessionDeleted]) {
             instanceContext.socket.on(name, (event) => { void handleSessionEvent(name, event) })
           }
         }

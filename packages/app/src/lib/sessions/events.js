@@ -1,3 +1,5 @@
+import { SOCKET_EVENTS } from '../realtime/events.js'
+
 /**
  * What a room-session socket event means for this client.
  *
@@ -15,10 +17,10 @@ export function interpretSessionEvent(event, { joinedSessionId = null } = {}) {
   const sessionId = event?.session_id
   if (!sessionId) return { kind: 'ignore' }
 
-  if (event.event === 'session.deleted') {
+  if (event.event === SOCKET_EVENTS.sessionDeleted) {
     return { kind: 'deleted', sessionId, joined: joinedSessionId === sessionId }
   }
-  if (event.event === 'session.created' || event.event === 'session.updated') {
+  if (event.event === SOCKET_EVENTS.sessionCreated || event.event === SOCKET_EVENTS.sessionUpdated) {
     return { kind: 'refresh', sessionId, roomId: event.room_id ?? null }
   }
   return { kind: 'ignore' }
