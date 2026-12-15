@@ -116,3 +116,60 @@ test('anchored surfaces track their reference and stop on close', async () => {
   assert.equal(trackers.length, 1)
   modal.close()
 })
+
+test('toggle closes an open surface for the same reference and reopens it', async () => {
+  const doc = {
+    body: element(),
+    activeElement: null,
+    createElement: () => element(),
+    addEventListener () {},
+    removeEventListener () {}
+  }
+  const controller = createFloatingController({
+    document: doc,
+    compute: async () => ({ x: 0, y: 0, placement: 'bottom-start' }),
+    autoUpdate: () => () => {}
+  })
+  const reference = element()
+
+  const first = await controller.toggle('dropdown', { reference, content: element() })
+  assert.ok(first)
+  assert.equal(controller.openSurfaces().length, 1)
+
+  assert.equal(await controller.toggle('dropdown', { reference, content: element() }), null)
+  assert.equal(controller.openSurfaces().length, 0)
+
+  const reopened = await controller.toggle('dropdown', { reference, content: element() })
+  assert.ok(reopened)
+  reopened.close()
+})
+
+test('configuration and arrow middleware reach computePosition', async () => {
+  const doc = {
+    body: element(),
+    activeElement: null,
+    createElement: () => element(),
+    addEventListener () {},
+    removeEventListener () {}
+  }
+  const captured = []
+  const controller = createFloatingController({
+    document: doc,
+    offset: 12,
+    placements: { dropdown: 'top-end' },
+    compute: async (reference, target, opts) => {
+      captured.push(opts)
+      return { x: 1, y: 2, placement: 'top-end', middlewareData: { arrow: { x: 3, y: 4 } } }
+    },
+    autoUpdate: () => () => {}
+  })
+  const arrowElement = element()
+  const surface = await controller.open('dropdown', { reference: element(), content: element(), arrow: arrowElement })
+
+  assert.equal(captured[0].placement, 'top-end')
+  assert.equal(captured[0].middleware.length, 4)
+  assert.equal(arrowElement.style.left, '3px')
+  assert.equal(arrowElement.style.top, '4px')
+  assert.equal(arrowElement.dataset.side, 'top')
+  surface.close()
+})
