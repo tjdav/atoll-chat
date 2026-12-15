@@ -236,6 +236,10 @@ export default definePlugin({
           if (metadata?.name) {
             await sqlite.driver.run('UPDATE rooms SET name = ? WHERE room_id = ?', [metadata.name, roomId])
           }
+          // The disappearing timer is room metadata: every member must see it.
+          if (metadata?.disappearing_timer != null) {
+            retentionTimers.set(roomId, Math.max(0, Number(metadata.disappearing_timer) || 0))
+          }
           return true
         } catch {
           return false
@@ -651,6 +655,8 @@ export default definePlugin({
           const roomId = route?.id ?? null
           if (lastRoomId && lastRoomId !== roomId) readStateFlusher.flush(lastRoomId)
           lastRoomId = roomId
+          // Expired messages are cleaned on a timer and on room open.
+          if (roomId) Promise.resolve(purgeExpiredRows(instanceContext)).catch(() => {})
         })
         instanceContext?.lifecycle?.onBackground?.(() => { readStateFlusher.flushAll() })
 
@@ -2315,15 +2321,19 @@ export default definePlugin({
         reply: (messageId, text) => post(`/api/v1/messages/${encodeURIComponent(messageId)}/reply`, { text }),
         editMessage: (messageId, text) => post(`/api/v1/messages/${encodeURIComponent(messageId)}`, { text }),
         /**
-         * Stores the room's disappearing timer locally (so sends can stamp
-         * `expires_at`) and informs the server for retention previews. The
-         * server never enforces expiry: only the client discards messages.
+         * Stores the room's disappearing timer in the encrypted room metadata
+         * (so every member stamps `expires_at` and shows the banner) and keeps
+         * a local mirror for sends. The server only receives it for retention
+         * previews: expiry is client-enforced.
          */
         setDisappearingTimer: async (roomId, seconds) => {
           const value = Math.max(0, Number(seconds) || 0)
           retentionTimers.set(roomId, value)
           instanceContext?.preferences?.set?.(`room:retention:${roomId}`, value)
           notifyRooms()
+          await Promise.resolve(
+            instanceContext?.chat?.updateRoomMetadata?.(roomId, { disappearing_timer: value })
+          ).catch(() => null)
           await post(`/api/v1/rooms/${encodeURIComponent(roomId)}/retention`, { seconds: value }).catch(() => {})
           return value
         },

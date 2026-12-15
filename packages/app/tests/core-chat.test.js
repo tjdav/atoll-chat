@@ -37,6 +37,14 @@ test('chat plugin persists rooms, messages, and local message dismiss / bulk cle
     keys: () => [...preferenceValues.keys()],
     subscribe: () => () => {}
   }
+  let routeCallback = null
+  const router = {
+    getRoute: () => ({ id: null }),
+    subscribe: (callback) => {
+      routeCallback = callback
+      return () => { routeCallback = null }
+    }
+  }
   const chat = (await chatPlugin.client.context({}))({
     auth: { session: () => ({ user_id: 'u-chat' }) },
     preferences,
@@ -44,7 +52,8 @@ test('chat plugin persists rooms, messages, and local message dismiss / bulk cle
     crypto: cryptoApi,
     outbox,
     socket,
-    settings
+    settings,
+    router
   })
 
   const room = await chat.createRoom('Design Team')
@@ -184,6 +193,14 @@ test('chat plugin persists rooms, messages, and local message dismiss / bulk cle
   assert.deepEqual(readCountSeen, [room.id])
   assert.deepEqual(chat.readCount(room.id), { messageId: 'm1', epoch: 2, seq: 7, count: 3 })
   assert.equal(chat.readCount('other-room'), null)
+
+  // Opening a room purges messages whose expiry has passed.
+  const expiring = await chat.send(room.id, 'this will expire', { dispatch: false })
+  const expiringDb = await storage.openSqlite('u-chat')
+  await expiringDb.driver.run('UPDATE messages SET expires_at = ? WHERE message_id = ?', [Date.now() - 1000, expiring.id])
+  routeCallback({ id: room.id })
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  assert.equal((await chat.listMessages(room.id)).some((message) => message.id === expiring.id), false)
 
   // The privacy setting suppresses both emission and display.
   settingValues.set('typingIndicators', false)
