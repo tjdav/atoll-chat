@@ -1,11 +1,11 @@
 <template id="ui-icon">
   <svg
     ref="svg"
-    class="ui-icon"
+    class="ui-icon {{ sizeClass }}"
     viewBox="0 0 24 24"
     aria-label="{{ label }}"
     aria-hidden="{{ hideLabel }}"
-    style="width: {{ iconSize }}; height: {{ iconSize }}; color: {{ color }};"
+    data-tone="{{ tone }}"
   ></svg>
 </template>
 
@@ -19,21 +19,28 @@
     height: 20px;
     display: inline-block;
   }
+  .ui-icon--xs { width: 12px; height: 12px; }
+  .ui-icon--sm { width: 16px; height: 16px; }
+  .ui-icon--md { width: 20px; height: 20px; }
+  .ui-icon--lg { width: 24px; height: 24px; }
+  .ui-icon--xl { width: 32px; height: 32px; }
+  .ui-icon[data-tone="danger"] { color: var(--color-danger); }
+  .ui-icon[data-tone="success"] { color: var(--color-success); }
 </style>
 
 <script type="module">
   export const attributes = {
     name: { type: String, default: '' },
     size: { type: String, default: 'md' },
-    color: { type: String, default: 'currentColor' },
+    tone: { type: String, default: '' },
     variant: { type: String, default: 'outline' },
     label: { type: String, default: '' }
   }
 
   export const getters = {
-    iconSize: ({ state }) => {
-      const sizes = { xs: '12px', sm: '16px', md: '20px', lg: '24px', xl: '32px' }
-      return sizes[state.size] ?? state.size
+    sizeClass: ({ state }) => {
+      const sizes = { xs: 'ui-icon--xs', sm: 'ui-icon--sm', md: 'ui-icon--md', lg: 'ui-icon--lg', xl: 'ui-icon--xl' }
+      return sizes[state.size] ?? ''
     },
     hideLabel: ({ state }) => !state.label
   }

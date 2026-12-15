@@ -27,9 +27,9 @@
     <p class="session-full__disclosure" hidden="{{ hideDisclosure }}">{{ sessionSignalingIsEncryptedSoTheServerCannotRead }}</p>
 
     <footer class="session-full__footer" hidden="{{ hideControls }}">
-      <button type="button" class="session-full__ctrl" ref="micBtn" data-active="{{ micActiveAttr }}" data-action="session-toggle-mic" aria-label="{{ toggleMicrophone }}"><ui-icon name="{{ micIcon }}" color="{{ micColor }}" size="sm" aria-hidden="true"></ui-icon></button>
-      <button type="button" class="session-full__ctrl" ref="speakerBtn" data-active="{{ speakerActiveAttr }}" data-action="session-toggle-speaker" aria-label="{{ toggleSpeaker }}"><ui-icon name="{{ speakerIcon }}" color="{{ speakerColor }}" size="sm" aria-hidden="true"></ui-icon></button>
-      <button type="button" class="session-full__ctrl" ref="cameraBtn" data-active="{{ cameraActiveAttr }}" data-action="session-toggle-camera" aria-label="{{ toggleCamera }}"><ui-icon name="{{ cameraIcon }}" color="{{ cameraColor }}" size="sm" aria-hidden="true"></ui-icon></button>
+      <button type="button" class="session-full__ctrl" ref="micBtn" data-active="{{ micActiveAttr }}" data-action="session-toggle-mic" aria-label="{{ toggleMicrophone }}"><ui-icon name="{{ micIcon }}" tone="{{ micTone }}" size="sm" aria-hidden="true"></ui-icon></button>
+      <button type="button" class="session-full__ctrl" ref="speakerBtn" data-active="{{ speakerActiveAttr }}" data-action="session-toggle-speaker" aria-label="{{ toggleSpeaker }}"><ui-icon name="{{ speakerIcon }}" tone="{{ speakerTone }}" size="sm" aria-hidden="true"></ui-icon></button>
+      <button type="button" class="session-full__ctrl" ref="cameraBtn" data-active="{{ cameraActiveAttr }}" data-action="session-toggle-camera" aria-label="{{ toggleCamera }}"><ui-icon name="{{ cameraIcon }}" tone="{{ cameraTone }}" size="sm" aria-hidden="true"></ui-icon></button>
       <button type="button" class="session-full__ctrl" ref="helpBtn" data-action="session-disclosure" aria-label="{{ sessionConfidentialityInfo }}"><ui-icon name="question-circle" size="sm" aria-hidden="true"></ui-icon></button>
       <button type="button" class="session-full__leave" ref="leaveBtn" data-action="leave-hangout">{{ leave }}</button>
     </footer>
@@ -99,11 +99,11 @@
     cameraActiveAttr: ({ state }) => String(state.cameraOn),
     speakerActiveAttr: ({ state }) => String(state.speakerOn),
     micIcon: ({ state }) => (state.micOn ? 'microphone' : 'muted'),
-    micColor: ({ state }) => (state.micOn ? 'currentColor' : 'var(--color-danger)'),
+    micTone: ({ state }) => (state.micOn ? '' : 'danger'),
     cameraIcon: ({ state }) => (state.cameraOn ? 'chat-round-video' : 'videocamera-off'),
-    cameraColor: ({ state }) => (state.cameraOn ? 'currentColor' : 'var(--color-danger)'),
+    cameraTone: ({ state }) => (state.cameraOn ? '' : 'danger'),
     speakerIcon: ({ state }) => (state.speakerOn ? 'volume-loud' : 'volume-cross'),
-    speakerColor: ({ state }) => (state.speakerOn ? 'currentColor' : 'var(--color-danger)'),
+    speakerTone: ({ state }) => (state.speakerOn ? '' : 'danger'),
       disconnectedFromSession: ({ i18n }) => i18n.t('hangoutsfullview.text.disconnectedFromSession'),
     rejoin: ({ i18n }) => i18n.t('hangoutsfullview.text.rejoin'),
     noActiveSessionJoinedOpenARoomSSessionsSheetToJo: ({ i18n }) => i18n.t('hangoutsfullview.text.noActiveSessionJoinedOpenARoomSSessionsSheetToJo'),
