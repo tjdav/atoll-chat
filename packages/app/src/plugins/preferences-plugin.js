@@ -7,6 +7,8 @@ import { definePlugin } from 'coralite'
  * Values are cached in memory for synchronous reads (loaded when the plugin
  * context initialises from `user_preferences`) and persisted encrypted with
  * `preferences_key` (AES-256-GCM, AAD = the full preference key, spec §3.10).
+ * `set` and `delete` update the cache synchronously but return a promise that
+ * resolves once the write (and server mirror) settled.
  */
 export default definePlugin({
   name: 'preferences',
@@ -161,7 +163,7 @@ export default definePlugin({
       }
 
       const persist = (key) => {
-        writes = writes.then(async () => {
+        return (writes = writes.then(async () => {
           await loading
           if (!repo || !keyBytes) return
           let sealed = null
@@ -179,7 +181,7 @@ export default definePlugin({
           // The server copy keeps other devices in sync; a failure keeps the
           // local value and the next sync retries the delta.
           await pushToServer(key, sealed).catch(() => false)
-        }).catch(() => {})
+        }).catch(() => {}))
       }
 
       const api = {
@@ -196,15 +198,14 @@ export default definePlugin({
           }
           values.set(key, value)
           notify(key, value)
-          persist(key)
+          return persist(key)
         },
+        /** Resolves to whether the key existed once the removal persisted. */
         delete: (key) => {
           const existed = values.delete(key)
-          if (existed) {
-            notify(key, null)
-            persist(key)
-          }
-          return existed
+          if (!existed) return Promise.resolve(false)
+          notify(key, null)
+          return persist(key).then(() => true)
         },
         /** Resolves once every queued write has hit the database. */
         ready: () => loading,

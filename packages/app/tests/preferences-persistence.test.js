@@ -50,6 +50,24 @@ test('preferences are stored encrypted and reload from SQLite', async () => {
   assert.equal(await sqlite.repos.userPreferences.get('app:theme'), null)
 })
 
+test('set and delete resolve once the value is persisted', async () => {
+  const { storage, open } = await createContext()
+  const prefs = await open()
+  await prefs.ready()
+
+  await prefs.set('app:theme', 'dark')
+  const sqlite = await storage.openSqlite('u1')
+  assert.ok(await sqlite.repos.userPreferences.get('app:theme'), 'persisted before the promise resolved')
+
+  assert.equal(await prefs.delete('app:theme'), true)
+  assert.equal(await sqlite.repos.userPreferences.get('app:theme'), null)
+  assert.equal(await prefs.delete('app:theme'), false)
+
+  // Validation still fails synchronously, before anything is cached.
+  assert.throws(() => prefs.set('_reserved', 1), /cannot start with _/)
+  assert.equal(prefs.get('_reserved'), null)
+})
+
 test('subscribers receive values decrypted after the plugin loads', async () => {
   const { open } = await createContext()
   const first = await open()
