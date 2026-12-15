@@ -13,6 +13,7 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-15 | P3 status refresh: the release orchestrator (V2-61), release playbook (V2-203) and extension authoring guide (V2-43) are marked done - the workflows and docs have existed on main since 2026-12-10 - and web deploy (V2-60) is described as manual-only rather than missing. iOS/Android/desktop signing (V2-57/58/59) remains blocked on certificates and store accounts. |
 | 2026-12-15 | V2-27 auth gate in place: `/app` now shows a session-expired gate (title, explanation, sign-in action) over the shell when `/users/me` rejects the stored session (401/403), instead of leaving the shell open; an unreachable server still keeps the shell usable offline. The gate is a self-contained card because embedding the page-level login component anywhere on `/app` silently stops extension registration in this Coralite version. The Playwright test loads `/app` with a token and a rejected session and asserts the gate and its sign-in link. |
 | 2026-12-14 | V2-118 preview timeout: the client preview budget is 10s, matching the server proxy's own 5s fetch/10s total budget; the old 3s value aborted previews the server was still producing. |
 | 2026-12-14 | V2-118 preview gate race: the tap-to-load gate used the per-render abort signal, so a superseded render left a dead button in the DOM until it was replaced (the recurring proxy-test flake). It now uses the component lifetime signal and remembers revealed images across re-renders; the proxy test passes repeated runs. |
@@ -391,13 +392,15 @@ allows). The C–D row above reflects that.
 
 ## P3 - Build, release and documentation
 
-- **V2-60** web deploy: no deploy workflow at all; only build + artifact.
+- **V2-60** web deploy: `deploy-web.yml` builds and deploys, but it is manual-only while CI is
+  paused (the push trigger is commented out).
 - **V2-57 / V2-58** iOS/Android: unsigned simulator check and debug APK only; no signing,
   Fastlane, store upload, or version injection.
 - **V2-59** desktop: unsigned bundles; no notarization/Authenticode; versions fixed at `0.0.0`.
-- **V2-61** orchestrator: no release workflow, version scripts, or nightly.
-- **V2-203** release playbook: M.
-- **V2-43** extension authoring guide: M (`packages/app/docs/` does not exist).
+- **V2-61** release orchestrator: done - `release.yml` validates a tag against every manifest and
+  builds web + native into a draft GitHub Release.
+- **V2-203** release playbook: done - `docs/release-playbook.md` plus `release-checklist.md`.
+- **V2-43** extension authoring guide: done - `packages/app/docs/extensions.md`.
 - macOS desktop and iOS jobs are intentionally manual now (`macos` input); Windows code-signing
   certificate remains the long-lead blocker.
 
