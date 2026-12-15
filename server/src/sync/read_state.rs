@@ -118,8 +118,69 @@ pub async fn write_read_state(
         tracing::warn!(error = %e, user_id = %req.user_id, "read.sync publish failed");
     }
 
-    // 7. Return ReadStateRow
+    // 7. Tell the room how many members have read up to this message. The
+    //    aggregate is non-durable (server spec §8.2 read.count) and best
+    //    effort: a publish failure never fails the write.
+    if let Some(message_id) = result_row.last_read_message_id.as_deref() {
+        if let Err(e) = publish_read_count(pool, publisher, &req.room_id, &req.user_id, message_id).await {
+            tracing::warn!(error = %e, room_id = %req.room_id, "read.count publish failed");
+        }
+    }
+
+    // 8. Return ReadStateRow
     Ok(result_row)
+}
+
+/// Publishes the aggregate read receipt for `message_id` on the room channel.
+///
+/// The count is the number of members whose last read message is at or after
+/// the target in (epoch, seq) order, so it covers everyone who has read it.
+async fn publish_read_count(
+    pool: &SqlitePool,
+    publisher: &Publisher,
+    room_id: &str,
+    user_id: &str,
+    message_id: &str,
+) -> Result<(), ReadStateError> {
+    let target: Option<(i64, i64)> =
+        sqlx::query_as("SELECT epoch, seq FROM room_messages WHERE id = ? AND room_id = ?")
+            .bind(message_id)
+            .bind(room_id)
+            .fetch_optional(pool)
+            .await?;
+    let Some((epoch, seq)) = target else {
+        return Ok(());
+    };
+
+    let count: i64 = sqlx::query_scalar(
+        r#"
+        SELECT COUNT(*)
+        FROM read_state rs
+        JOIN room_messages m ON m.id = rs.last_read_message_id
+        WHERE rs.room_id = ? AND rs.deleted_at IS NULL
+          AND (m.epoch > ? OR (m.epoch = ? AND m.seq >= ?))
+        "#,
+    )
+    .bind(room_id)
+    .bind(epoch)
+    .bind(epoch)
+    .bind(seq)
+    .fetch_one(pool)
+    .await?;
+
+    let payload = serde_json::json!({
+        "room_id": room_id,
+        "user_id": user_id,
+        "message_id": message_id,
+        "epoch": epoch,
+        "seq": seq,
+        "count": count,
+    });
+    publisher
+        .publish(&format!("private-room-{room_id}"), "read.count", payload)
+        .await
+        .map_err(|e| ReadStateError::Database(sqlx::Error::Protocol(e.to_string())))?;
+    Ok(())
 }
 
 pub async fn list_read_state_since(

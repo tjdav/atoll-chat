@@ -14,6 +14,7 @@ export const SOCKET_EVENTS = Object.freeze({
   messageEdited: 'message.edited',
   messageDeleted: 'message.deleted',
   reactionAdded: 'reaction.added',
+  readCount: 'read.count',
 
   // Rooms
   roomUpdated: 'room.updated',

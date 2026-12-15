@@ -382,3 +382,72 @@ async fn test_read_state_write_endpoints() {
     let body: Value = serde_json::from_slice(&body_bytes).unwrap();
     assert!(body["deleted_at"].is_null());
 }
+
+#[tokio::test]
+async fn test_read_state_write_publishes_aggregate_read_count() {
+    // A Sockudo mock captures the room event the server publishes.
+    let mock_server = wiremock::MockServer::start().await;
+    wiremock::Mock::given(wiremock::matchers::method("POST"))
+        .respond_with(
+            wiremock::ResponseTemplate::new(200).set_body_json(json!({ "ok": true })),
+        )
+        .mount(&mock_server)
+        .await;
+
+    let (app, _pool, _altcha) = common::setup_test_app_with_custom_config(|config| {
+        config.websocket_url = mock_server.uri();
+        config.pusher_app_key = "test-key".to_string();
+        config.pusher_app_secret = "test-secret".to_string();
+    })
+    .await;
+
+    let _user_id = register_user(&app, "read_count_a", "Password123!", None).await;
+    let (status, login_res) = login_user(
+        &app,
+        "read_count_a",
+        "Password123!",
+        "client_rc_a_123456",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let token = login_res["session_token"].as_str().unwrap().to_string();
+
+    let room_id = create_room(&app, &token, "Read Count Room", 30, 104_857_600).await;
+    let message_id = submit_message(
+        &app,
+        &token,
+        &room_id,
+        "client_rc_a_123456",
+        0,
+        0,
+        "application",
+        "dGVzdCBjaXBoZXJ0ZXh0",
+        None,
+    )
+    .await;
+
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/users/me/read-state")
+        .header(header::AUTHORIZATION, format!("Bearer {}", token))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({ "room_id": room_id, "last_read_message_id": message_id }).to_string(),
+        ))
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let requests = mock_server.received_requests().await.unwrap();
+    let read_count_events: Vec<_> = requests
+        .into_iter()
+        .filter(|request| String::from_utf8_lossy(&request.body).contains("read.count"))
+        .collect();
+    assert_eq!(read_count_events.len(), 1, "one read.count event");
+    let body: Value = serde_json::from_slice(&read_count_events[0].body).unwrap();
+    let data: Value = serde_json::from_str(body["data"].as_str().unwrap()).unwrap();
+    assert_eq!(data["room_id"], room_id.as_str());
+    assert_eq!(data["message_id"], message_id.as_str());
+    assert_eq!(data["count"], 1, "only the reader has read it");
+}

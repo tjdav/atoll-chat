@@ -328,6 +328,20 @@
       const { visible: pagedMessages, hasOlder } = windowMessages(visibleMessages, pageSize)
       state.hasOlder = hasOlder
 
+      // Read receipt (V2-113): the aggregate marker covers every message at or
+      // before (epoch, seq). Only the newest own message it covers shows it,
+      // and only while the receipts setting is on.
+      const receiptsOn = settings.get('readReceipts') !== false
+      const readMarker = receiptsOn ? chat.readCount?.(roomId) ?? null : null
+      const coversMessage = (message) => {
+        if (!readMarker) return false
+        const epoch = Number(message.epoch ?? 0)
+        return epoch < readMarker.epoch || (epoch === readMarker.epoch && Number(message.seq ?? 0) <= readMarker.seq)
+      }
+      const lastReadOwnId = readMarker && readMarker.count > 0
+        ? [...pagedMessages].reverse().find((message) => message.sender === 'You' && coversMessage(message))?.id ?? null
+        : null
+
       const timeline = [
         ...pagedMessages
           .map((m) => ({ kind: 'message', ts: m.createdAt ?? 0, data: m })),
@@ -900,6 +914,15 @@
             stateEl.textContent = sendState === 'failed' ? '⚠' : sendState === 'sent' ? '✓' : '⏳'
             footer.appendChild(stateEl)
 
+            if (msg.id === lastReadOwnId) {
+              const readEl = document.createElement('span')
+              readEl.className = 'chat-msg__read'
+              readEl.dataset.readCount = String(readMarker.count)
+              readEl.setAttribute('aria-label', i18n.t('chat.readBy', { count: readMarker.count }))
+              readEl.textContent = `· ${readMarker.count}`
+              footer.appendChild(readEl)
+            }
+
             if (sendState === 'failed') {
               const retryBtn = document.createElement('button')
               retryBtn.type = 'button'
@@ -1407,6 +1430,7 @@
       }
       render()
     }, signal)
+    chat.onReadCount(render, signal)
     chat.onLocalChange(render, signal)
     chat.onRoomsChange(render, signal)
     router.subscribe(render, signal)
