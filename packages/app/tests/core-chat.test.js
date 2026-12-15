@@ -116,6 +116,16 @@ test('chat plugin persists rooms, messages, and local message dismiss / bulk cle
   assert.equal(reply.replyTo.id, sent.id)
 
   // V2-39: add local messages, dismiss one, bulk clear remaining
+  const card = await chat.addLocal(room.id, 'Who am I', 'core.chat', {
+    contentType: 'card',
+    cardData: { kind: 'whoami', rows: [{ label: 'User ID', value: 'u-chat' }] }
+  })
+  assert.equal(card.contentType, 'card')
+  const storedCard = (await chat.listLocal(room.id)).find((entry) => entry.id === card.id)
+  assert.equal(storedCard.contentType, 'card')
+  assert.deepEqual(storedCard.cardData, { kind: 'whoami', rows: [{ label: 'User ID', value: 'u-chat' }] })
+  await chat.dismissLocal(card.id, room.id)
+
   const loc1 = await chat.addLocal(room.id, 'You rolled a 6', 'core.chat')
   const loc2 = await chat.addLocal(room.id, 'Status: ready', 'core.chat')
   const otherRoomLoc = await chat.addLocal('other-room', 'Keep me', 'core.chat')

@@ -292,15 +292,18 @@ test('core slash commands report live state, cycle the theme and leave the room'
   await composer.fill('/whoami')
   await composer.press('Enter')
   const whoami = page.locator('.chat-local-msg').last()
-  await expect(whoami).toContainText('User ID: user-test')
-  await expect(whoami).toContainText('Token prefix: 74657374')
+  await expect(whoami).toContainText('Who am I')
+  await expect(whoami).toContainText('User ID')
+  await expect(whoami).toContainText('user-test')
+  await expect(whoami).toContainText('74657374')
 
   // /status reports real plugin state (no socket is connected in tests).
   await composer.fill('/status')
   await composer.press('Enter')
   const status = page.locator('.chat-local-msg').last()
-  await expect(status).toContainText('Connection:')
-  await expect(status).toContainText('Outbox:')
+  await expect(status).toContainText('Status')
+  await expect(status).toContainText('Connection')
+  await expect(status).toContainText('Outbox')
 
   // /theme applies an explicit mode, then cycles from it.
   await composer.fill('/theme dark')

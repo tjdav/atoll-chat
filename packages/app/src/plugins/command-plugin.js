@@ -22,7 +22,9 @@ export default definePlugin({
           args: [],
           handler: () => ({
             type: 'local_message',
-            content: [...commands.values()].map((c) => `/${c.name} — ${c.description || ''}`).join('\n')
+            content: 'Available commands',
+            contentType: 'card',
+            cardData: { kind: 'help', groups: commandGroups() }
           })
         }],
         ['status', {
@@ -36,12 +38,17 @@ export default definePlugin({
               .catch(() => null)
             return {
               type: 'local_message',
-              content: [
-                `Connection: ${ctx?.socket?.connected?.() ? 'Connected' : 'Disconnected'}`,
-                `Sync: ${ctx?.sync?.status?.() ?? 'idle'}`,
-                `Outbox: ${ctx?.outbox?.pending?.() ?? 0} pending`,
-                `Server: ${capabilities?.version ?? 'unknown'}`
-              ].join('\n')
+              content: 'Status',
+              contentType: 'card',
+              cardData: {
+                kind: 'status',
+                rows: [
+                  { label: 'Connection', value: ctx?.socket?.connected?.() ? 'Connected' : 'Disconnected' },
+                  { label: 'Sync', value: String(ctx?.sync?.status?.() ?? 'idle') },
+                  { label: 'Outbox', value: `${ctx?.outbox?.pending?.() ?? 0} pending` },
+                  { label: 'Server', value: String(capabilities?.version ?? 'unknown') }
+                ]
+              }
             }
           }
         }],
@@ -96,11 +103,16 @@ export default definePlugin({
               : 'none'
             return {
               type: 'local_message',
-              content: [
-                `Display name: ${session?.displayName || 'unknown'}`,
-                `User ID: ${session?.user_id ?? 'signed out'}`,
-                `Token prefix: ${prefix}`
-              ].join('\n')
+              content: 'Who am I',
+              contentType: 'card',
+              cardData: {
+                kind: 'whoami',
+                rows: [
+                  { label: 'Display name', value: session?.displayName || 'unknown' },
+                  { label: 'User ID', value: session?.user_id ?? 'signed out' },
+                  { label: 'Token prefix', value: prefix }
+                ]
+              }
             }
           }
         }],
@@ -111,10 +123,22 @@ export default definePlugin({
           args: [],
           handler: () => ({
             type: 'local_message',
-            content: [...commands.values()].map((c) => `[${c.source}] /${c.name}`).join('\n')
+            content: 'Commands by source',
+            contentType: 'card',
+            cardData: { kind: 'help', groups: commandGroups() }
           })
         }]
       ])
+
+      /** Commands grouped by their source for the help/commands cards. */
+      const commandGroups = () => {
+        const bySource = new Map()
+        for (const command of commands.values()) {
+          if (!bySource.has(command.source)) bySource.set(command.source, [])
+          bySource.get(command.source).push({ name: command.name, description: command.description ?? '' })
+        }
+        return [...bySource.entries()].map(([source, list]) => ({ source, commands: list }))
+      }
 
       const coerceArgs = (cmd, rawArgs) => {
         const tokens = Array.isArray(rawArgs)
@@ -247,7 +271,10 @@ export default definePlugin({
               await emitFn({
                 roomId: invocation.roomId,
                 content: normalized.content,
-                sourceExtId: cmd.extensionId ?? 'core.chat'
+                sourceExtId: cmd.extensionId ?? 'core.chat',
+                ...(normalized.contentType ? { contentType: normalized.contentType } : {}),
+                // Public-event schemas only carry primitives: cards cross as JSON.
+                ...(normalized.cardData ? { cardData: JSON.stringify(normalized.cardData) } : {})
               })
             }
           }
