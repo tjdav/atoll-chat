@@ -101,11 +101,18 @@ export default definePlugin({
         }
       }
 
+      const parseCardData = (value) => {
+        if (!value) return null
+        try { return JSON.parse(value) } catch { return null }
+      }
+
       const toLocalMessage = (row) => ({
         id: row.id,
         roomId: row.room_id,
         content: row.content,
         sourceExtId: row.speaker,
+        contentType: row.content_type ?? 'text',
+        cardData: parseCardData(row.card_data),
         createdAt: row.created_at
       })
 
@@ -114,7 +121,8 @@ export default definePlugin({
         room_id: entry.roomId,
         speaker: entry.sourceExtId ?? 'core.chat',
         content: entry.content,
-        content_type: 'text',
+        content_type: entry.contentType ?? 'text',
+        card_data: entry.cardData ? JSON.stringify(entry.cardData) : null,
         created_at: entry.createdAt
       })
 
@@ -1992,12 +2000,14 @@ export default definePlugin({
           return []
         },
 
-        async addLocal(roomId, content, sourceExtId = 'core.chat') {
+        async addLocal(roomId, content, sourceExtId = 'core.chat', options = {}) {
           const entry = {
             id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
             roomId,
             content,
             sourceExtId,
+            contentType: options.contentType ?? 'text',
+            cardData: options.cardData ?? null,
             createdAt: Date.now()
           }
           const sqlite = await getSqlite(instanceContext)

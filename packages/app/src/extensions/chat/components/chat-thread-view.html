@@ -138,6 +138,15 @@
   .chat-msg__reaction[data-by-me="true"] { border-color: var(--color-accent-500); background: var(--color-accent-tint); color: var(--color-accent-700); }
   .chat-local-msg { align-self: flex-end; max-width: min(85%, 600px); display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-bubble); background: var(--color-accent-tint); color: var(--color-accent-700); font-size: var(--font-size-sm); transition: transform var(--motion-duration-fast) ease; touch-action: pan-y; }
   .chat-local-msg__source { font-size: 11px; font-weight: 600; opacity: 0.85; margin-bottom: 2px; }
+  .chat-local-msg__card { display: flex; flex-direction: column; gap: var(--space-2); }
+  .chat-local-msg__card-title { font-weight: 700; }
+  .chat-local-msg__card-rows { display: grid; grid-template-columns: auto 1fr; gap: 2px var(--space-3); margin: 0; }
+  .chat-local-msg__card-rows dt { opacity: 0.8; }
+  .chat-local-msg__card-rows dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .chat-local-msg__card-group-title { font-size: 11px; font-weight: 700; text-transform: uppercase; opacity: 0.7; }
+  .chat-local-msg__card-command { display: flex; gap: var(--space-2); }
+  .chat-local-msg__card-command code { font-weight: 700; }
+  .chat-local-msg__card-command span { opacity: 0.85; }
   .chat-local-msg__dismiss { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 14px; padding: 2px 6px; border-radius: var(--radius-control); }
 </style>
 
@@ -1157,7 +1166,46 @@
 
           const body = document.createElement('div')
           body.className = 'chat-msg__body'
-          body.textContent = loc.content
+          if (loc.contentType === 'card' && loc.cardData) {
+            body.classList.add('chat-local-msg__card')
+            const title = document.createElement('div')
+            title.className = 'chat-local-msg__card-title'
+            title.textContent = loc.content
+            body.appendChild(title)
+            if (Array.isArray(loc.cardData.rows)) {
+              const rows = document.createElement('dl')
+              rows.className = 'chat-local-msg__card-rows'
+              for (const row of loc.cardData.rows) {
+                const label = document.createElement('dt')
+                label.textContent = row.label
+                const value = document.createElement('dd')
+                value.textContent = String(row.value ?? '')
+                rows.append(label, value)
+              }
+              body.appendChild(rows)
+            }
+            for (const group of loc.cardData.groups ?? []) {
+              const section = document.createElement('div')
+              section.className = 'chat-local-msg__card-group'
+              const heading = document.createElement('div')
+              heading.className = 'chat-local-msg__card-group-title'
+              heading.textContent = group.source
+              section.appendChild(heading)
+              for (const command of group.commands ?? []) {
+                const line = document.createElement('div')
+                line.className = 'chat-local-msg__card-command'
+                const name = document.createElement('code')
+                name.textContent = `/${command.name}`
+                const description = document.createElement('span')
+                description.textContent = command.description ?? ''
+                line.append(name, description)
+                section.appendChild(line)
+              }
+              body.appendChild(section)
+            }
+          } else {
+            body.textContent = loc.content
+          }
 
           contentWrap.append(source, body)
 
