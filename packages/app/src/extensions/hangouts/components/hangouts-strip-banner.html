@@ -6,9 +6,9 @@
       <strong class="c-session-bar__name">{{ joinedName }}</strong>
       <span class="c-session-bar__status" hidden="{{ hideDisconnected }}">{{ disconnected }}</span>
       <button type="button" class="c-session-bar__rejoin" ref="rejoinBtn" hidden="{{ hideDisconnected }}" data-action="rejoin-session">{{ rejoin }}</button>
-      <button type="button" class="c-session-bar__ctrl" ref="micBtn" data-active="{{ micActiveAttr }}" data-action="session-toggle-mic" aria-label="{{ toggleMicrophone }}"><ui-icon name="{{ micIcon }}" color="{{ micColor }}" size="sm" aria-hidden="true"></ui-icon></button>
-      <button type="button" class="c-session-bar__ctrl" ref="cameraBtn" data-active="{{ cameraActiveAttr }}" data-action="session-toggle-camera" aria-label="{{ toggleCamera }}"><ui-icon name="{{ cameraIcon }}" color="{{ cameraColor }}" size="sm" aria-hidden="true"></ui-icon></button>
-      <button type="button" class="c-session-bar__ctrl" ref="speakerBtn" data-active="{{ speakerActiveAttr }}" data-action="session-toggle-speaker" aria-label="{{ toggleSpeaker }}"><ui-icon name="{{ speakerIcon }}" color="{{ speakerColor }}" size="sm" aria-hidden="true"></ui-icon></button>
+      <button type="button" class="c-session-bar__ctrl" ref="micBtn" data-active="{{ micActiveAttr }}" data-action="session-toggle-mic" aria-label="{{ toggleMicrophone }}"><ui-icon name="{{ micIcon }}" tone="{{ micTone }}" size="sm" aria-hidden="true"></ui-icon></button>
+      <button type="button" class="c-session-bar__ctrl" ref="cameraBtn" data-active="{{ cameraActiveAttr }}" data-action="session-toggle-camera" aria-label="{{ toggleCamera }}"><ui-icon name="{{ cameraIcon }}" tone="{{ cameraTone }}" size="sm" aria-hidden="true"></ui-icon></button>
+      <button type="button" class="c-session-bar__ctrl" ref="speakerBtn" data-active="{{ speakerActiveAttr }}" data-action="session-toggle-speaker" aria-label="{{ toggleSpeaker }}"><ui-icon name="{{ speakerIcon }}" tone="{{ speakerTone }}" size="sm" aria-hidden="true"></ui-icon></button>
       <button type="button" class="c-session-bar__expand" ref="expandBtn" data-action="expand-session">{{ expand }}</button>
       <button type="button" class="c-session-bar__ctrl" ref="leaveBtn" data-action="leave-hangout" aria-label="{{ leaveSession }}"><ui-icon name="close-circle" size="sm" aria-hidden="true"></ui-icon></button>
       <button type="button" class="c-session-bar__help" ref="helpBtn" data-action="session-disclosure" aria-label="{{ sessionConfidentialityInfo }}"><ui-icon name="question-circle" size="sm" aria-hidden="true"></ui-icon></button>
@@ -63,11 +63,11 @@
     cameraActiveAttr: ({ state }) => String(state.cameraOn),
     speakerActiveAttr: ({ state }) => String(state.speakerOn),
     micIcon: ({ state }) => (state.micOn ? 'microphone' : 'muted'),
-    micColor: ({ state }) => (state.micOn ? 'currentColor' : 'var(--color-danger)'),
+    micTone: ({ state }) => (state.micOn ? '' : 'danger'),
     cameraIcon: ({ state }) => (state.cameraOn ? 'chat-round-video' : 'videocamera-off'),
-    cameraColor: ({ state }) => (state.cameraOn ? 'currentColor' : 'var(--color-danger)'),
+    cameraTone: ({ state }) => (state.cameraOn ? '' : 'danger'),
     speakerIcon: ({ state }) => (state.speakerOn ? 'volume-loud' : 'volume-cross'),
-    speakerColor: ({ state }) => (state.speakerOn ? 'currentColor' : 'var(--color-danger)'),
+    speakerTone: ({ state }) => (state.speakerOn ? '' : 'danger'),
       disconnected: ({ i18n }) => i18n.t('hangoutsstripbanner.text.disconnected'),
     rejoin: ({ i18n }) => i18n.t('hangoutsstripbanner.text.rejoin'),
     expand: ({ i18n }) => i18n.t('hangoutsstripbanner.text.expand'),
