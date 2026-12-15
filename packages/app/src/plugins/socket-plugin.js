@@ -17,6 +17,8 @@ export default definePlugin({
       return (instanceContext) => ({
         connected: () => client.connected(),
         socketId: () => client.socketId(),
+        /** disconnected | connecting | connected | reconnecting */
+        state: () => client.state(),
         connect: async () => {
           const caps = await instanceContext?.capabilities?.get?.()
           const wsCaps = caps?.websocket

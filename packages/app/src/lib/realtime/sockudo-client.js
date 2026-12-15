@@ -2,6 +2,8 @@
  * Sockudo / Pusher-protocol WebSocket client with /ws/auth channel authorization
  * and exponential backoff reconnection.
  */
+import { createReconnectTracker } from '../socket/reconnect.js'
+
 export function createSockudoClient(options = {}) {
   const handlers = new Map()
   const channels = new Set()
@@ -18,6 +20,13 @@ export function createSockudoClient(options = {}) {
   let paused = false
   let everConnected = false
   const maxReconnectAttempts = options.maxReconnectAttempts ?? Infinity
+  // Tracks connection transitions and owns the "reconnected" decision, so
+  // extensions get one onReconnect signal after the socket is back.
+  const tracker = createReconnectTracker({
+    maxAttempts: maxReconnectAttempts,
+    onStateChange: (state) => emitLocal('socket:state', { state })
+  })
+  tracker.onReconnect(() => emitLocal('socket:reconnect', { socketId }))
 
   const emitLocal = (event, payload) => {
     for (const cb of handlers.get(event) ?? []) {
@@ -71,6 +80,7 @@ export function createSockudoClient(options = {}) {
   const connect = (config) => {
     lastConfig = config
     intentionallyClosed = false
+    tracker.markConnecting()
     if (reconnectTimer) {
       clearTimeout(reconnectTimer)
       reconnectTimer = null
@@ -110,10 +120,9 @@ export function createSockudoClient(options = {}) {
         for (const ch of channels) {
           await authorizeAndSubscribe(ch).catch(() => {})
         }
-        const reconnected = everConnected
+        tracker.markConnected(!everConnected)
         everConnected = true
         emitLocal('socket:connected', { socketId })
-        if (reconnected) emitLocal('socket:reconnect', { socketId })
         return
       }
       if (frame.event === 'pusher:ping') {
@@ -128,6 +137,7 @@ export function createSockudoClient(options = {}) {
     ws.addEventListener?.('close', () => {
       connected = false
       socketId = null
+      tracker.markDisconnected()
       emitLocal('socket:close', {})
       scheduleReconnect()
     })
@@ -147,6 +157,8 @@ export function createSockudoClient(options = {}) {
   return {
     connected: () => connected,
     socketId: () => socketId,
+    /** Current connection state of the reconnect tracker. */
+    state: () => tracker.state(),
 
     connect,
 
