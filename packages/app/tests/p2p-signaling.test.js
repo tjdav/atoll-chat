@@ -108,7 +108,7 @@ const setupPlugin = async () => {
 test('p2p plugin seals outgoing signals and opens incoming ones', async () => {
   const context = await setupPlugin()
   try {
-    const p2p = p2pPlugin.client.context({})(context.instanceContext)
+    const p2p = (await p2pPlugin.client.context({}))(context.instanceContext)
     const signal = { signal_type: 'offer', payload: { transfer_id: 't1', sdp: 'v=0' } }
 
     await assert.rejects(p2p.signal('r1', signal), /target user and client/)
@@ -160,7 +160,7 @@ test('p2p plugin seals outgoing signals and opens incoming ones', async () => {
 test('p2p plugin send uses the sealed signal bus', async () => {
   const context = await setupPlugin()
   try {
-    const p2p = p2pPlugin.client.context({})(context.instanceContext)
+    const p2p = (await p2pPlugin.client.context({}))(context.instanceContext)
     const recipientPrivateKey = crypto.getRandomValues(new Uint8Array(32))
     const recipientPublicKey = x25519.getPublicKey(recipientPrivateKey)
     const bytes = crypto.getRandomValues(new Uint8Array(12_000))
@@ -232,7 +232,7 @@ test('p2p plugin send uses the sealed signal bus', async () => {
 test('p2p plugin cancel aborts the in-flight send', async () => {
   const context = await setupPlugin()
   try {
-    const p2p = p2pPlugin.client.context({})(context.instanceContext)
+    const p2p = (await p2pPlugin.client.context({}))(context.instanceContext)
     const sending = p2p.send('r1', {
       file: new File([new Uint8Array(4)], 'x.bin', { type: 'application/octet-stream' }),
       recipientUserId: 'u2',
@@ -253,7 +253,7 @@ test('p2p plugin cancel aborts the in-flight send', async () => {
 test('p2p plugin receive answers an offer and returns the decrypted file', async () => {
   const context = await setupPlugin()
   try {
-    const p2p = p2pPlugin.client.context({})(context.instanceContext)
+    const p2p = (await p2pPlugin.client.context({}))(context.instanceContext)
     const bytes = crypto.getRandomValues(new Uint8Array(9_000))
     const channel = { onmessage: null, onclose: null, send() {}, close() {} }
     const pc = { close() {} }
@@ -354,7 +354,7 @@ const bufferOffer = async (context, p2p, transferId) => {
 test('p2p plugin buffers offers and accept feeds them into the receive session', async () => {
   const context = await setupPlugin()
   try {
-    const p2p = p2pPlugin.client.context({})(context.instanceContext)
+    const p2p = (await p2pPlugin.client.context({}))(context.instanceContext)
     const counts = []
     p2p.onOffersChange((offers) => counts.push(offers.length))
     await bufferOffer(context, p2p, 't5')
@@ -382,7 +382,7 @@ test('p2p plugin buffers offers and accept feeds them into the receive session',
 test('p2p plugin decline notifies the sender and clears the offer', async () => {
   const context = await setupPlugin()
   try {
-    const p2p = p2pPlugin.client.context({})(context.instanceContext)
+    const p2p = (await p2pPlugin.client.context({}))(context.instanceContext)
     p2p.offers() // starts the offer listener
     await bufferOffer(context, p2p, 't6')
 
@@ -411,7 +411,7 @@ test('p2p plugin decline notifies the sender and clears the offer', async () => 
 test('p2p plugin sendToMembers settles each recipient', async () => {
   const context = await setupPlugin()
   try {
-    const p2p = p2pPlugin.client.context({})(context.instanceContext)
+    const p2p = (await p2pPlugin.client.context({}))(context.instanceContext)
     const recipientPrivateKey = crypto.getRandomValues(new Uint8Array(32))
     const recipientPublicKey = x25519.getPublicKey(recipientPrivateKey)
     const channel = {

@@ -15,6 +15,8 @@ export default definePlugin({
   },
   client: {
     context: async (_pluginContext) => {
+      // Serialized context: event names are imported at runtime (no outer scope).
+      const { SOCKET_EVENTS } = await import('../lib/realtime/events.js')
       const { getSessionToken } = await import('../lib/auth/token-store.js')
       const encoder = new TextEncoder()
       const decoder = new TextDecoder()
@@ -268,7 +270,7 @@ export default definePlugin({
           loading = loadInstance(instanceContext, session?.user_id ?? null)
         })
         // Live cross-device updates arrive on the user channel.
-        instanceContext?.socket?.on?.('preference.updated', (event) => applyRemotePreference(event?.key))
+        instanceContext?.socket?.on?.(SOCKET_EVENTS.preferenceUpdated, (event) => applyRemotePreference(event?.key))
         return api
       }
     }

@@ -1,5 +1,6 @@
 import { getSessionToken } from '../auth/token-store.js'
 import { seal } from '../x25519-envelope.js'
+import { SOCKET_EVENTS } from '../realtime/events.js'
 
 const CORE_PLUGIN_NAMES = [
   'auth', 'sync', 'socket', 'crypto', 'chat', 'call', 'session', 'turn',
@@ -132,7 +133,7 @@ export function resolveHostServices(instanceContext = {}) {
       return () => (typeof unsub === 'function' ? unsub() : {})
     },
     onRosterChange: (roomId, sessionId, callback, signal) => {
-      const unsub = instanceContext.socket?.on?.('session.updated', (event) => {
+      const unsub = instanceContext.socket?.on?.(SOCKET_EVENTS.sessionUpdated, (event) => {
         if (event?.room_id && event.room_id !== roomId) return
         if (event?.session_id && event.session_id !== sessionId) return
         callback(event)

@@ -8,6 +8,8 @@ export default definePlugin({
   },
   client: {
     context: async (_pluginContext) => {
+      // Serialized context: event names are imported at runtime (no outer scope).
+      const { SOCKET_EVENTS } = await import('../lib/realtime/events.js')
       const { getSessionToken } = await import('../lib/auth/token-store.js')
       const { seal } = await import('../lib/x25519-envelope.js')
       const { blobCache } = await import('../lib/blob-cache.js')
@@ -1686,12 +1688,12 @@ export default definePlugin({
             if (active) typingTracker.start(roomId, userId)
             else typingTracker.stop(roomId, userId)
           }
-          unsubs.push(sock.on('client-typing.start', onTyping(true), signal))
-          unsubs.push(sock.on('client-typing.stop', onTyping(false), signal))
+          unsubs.push(sock.on(SOCKET_EVENTS.typingStart, onTyping(true), signal))
+          unsubs.push(sock.on(SOCKET_EVENTS.typingStop, onTyping(false), signal))
           typingTimer = setInterval(() => typingTracker.prune(), 1000)
           typingTimer?.unref?.()
 
-          unsubs.push(sock.on('message.new', async (payload) => {
+          unsubs.push(sock.on(SOCKET_EVENTS.messageNew, async (payload) => {
             const roomId = payload?.room_id ?? payload?.roomId
             const msgId = payload?.message_id ?? payload?.id
             if (!roomId || !msgId) return
@@ -1759,7 +1761,7 @@ export default definePlugin({
             })
           }, signal))
 
-          unsubs.push(sock.on('message.edited', async (payload) => {
+          unsubs.push(sock.on(SOCKET_EVENTS.messageEdited, async (payload) => {
             const roomId = payload?.room_id ?? payload?.roomId
             const msgId = payload?.message_id ?? payload?.id
             if (!roomId || !msgId) return
@@ -1777,7 +1779,7 @@ export default definePlugin({
             for (const cb of messageListeners) cb(updated)
           }, signal))
 
-          unsubs.push(sock.on('message.deleted', async (payload) => {
+          unsubs.push(sock.on(SOCKET_EVENTS.messageDeleted, async (payload) => {
             const msgId = payload?.message_id ?? payload?.id
             if (!msgId) return
             const sqlite = await getSqlite(instanceContext)
@@ -1788,7 +1790,7 @@ export default definePlugin({
             for (const cb of messageListeners) cb({ id: msgId, deleted: true })
           }, signal))
 
-          unsubs.push(sock.on('reaction.added', async (payload) => {
+          unsubs.push(sock.on(SOCKET_EVENTS.reactionAdded, async (payload) => {
             const msgId = payload?.message_id ?? payload?.id
             const emoji = payload?.emoji
             if (!msgId || !emoji) return
@@ -1814,7 +1816,7 @@ export default definePlugin({
             for (const cb of messageListeners) cb(updated)
           }, signal))
 
-          unsubs.push(sock.on('room.updated', async (payload) => {
+          unsubs.push(sock.on(SOCKET_EVENTS.roomUpdated, async (payload) => {
             const roomId = payload?.room_id
             const hasMetadata = payload?.metadata !== undefined && payload.metadata !== null
             const hasRetention = payload?.retention_days !== undefined
@@ -1841,7 +1843,7 @@ export default definePlugin({
             notifyRooms()
           }, signal))
 
-          unsubs.push(sock.on('room.member_added', (payload) => {
+          unsubs.push(sock.on(SOCKET_EVENTS.roomMemberAdded, (payload) => {
             const roomId = payload?.room_id ?? payload?.roomId
             if (!roomId) return
             if (payload?.user_id && payload.user_id === selfUserId && payload.role) {
@@ -1850,7 +1852,7 @@ export default definePlugin({
             notifyMembership({ roomId, type: 'added', userId: payload?.user_id ?? null })
           }, signal))
 
-          unsubs.push(sock.on('room.member_removed', async (payload) => {
+          unsubs.push(sock.on(SOCKET_EVENTS.roomMemberRemoved, async (payload) => {
             const roomId = payload?.room_id ?? payload?.roomId
             const userId = payload?.user_id ?? null
             if (!roomId) return
@@ -1873,7 +1875,7 @@ export default definePlugin({
             notifyMembership({ roomId, type: 'self-removed' })
           }, signal))
 
-          unsubs.push(sock.on('room.deleted', async (payload) => {
+          unsubs.push(sock.on(SOCKET_EVENTS.roomDeleted, async (payload) => {
             const roomId = payload?.room_id
             if (!roomId) return
             // The room is gone for everyone: drop the local copy (and its
@@ -1886,7 +1888,7 @@ export default definePlugin({
             notifyRooms()
           }, signal))
 
-          unsubs.push(sock.on('room_order.sync', async (payload) => {
+          unsubs.push(sock.on(SOCKET_EVENTS.roomOrderSync, async (payload) => {
             // Another device reordered the conversation list.
             const roomIds = payload?.room_ids ?? payload?.data?.room_ids
             if (!Array.isArray(roomIds)) return
@@ -1895,7 +1897,7 @@ export default definePlugin({
             notifyRooms()
           }, signal))
 
-          unsubs.push(sock.on('epoch.updated', async () => {
+          unsubs.push(sock.on(SOCKET_EVENTS.epochUpdated, async () => {
             try { await instanceContext?.sync?.sync?.() } catch {}
           }, signal))
 
@@ -1934,7 +1936,7 @@ export default definePlugin({
             // server's ping event.
             welcomeTimer = setInterval(() => { pollWelcomes() }, 60_000)
             welcomeTimer?.unref?.()
-            unsubs.push(sock.on('mls.welcome_ready', () => { pollWelcomes() }, signal))
+            unsubs.push(sock.on(SOCKET_EVENTS.mlsWelcomeReady, () => { pollWelcomes() }, signal))
           }
 
           return () => {
