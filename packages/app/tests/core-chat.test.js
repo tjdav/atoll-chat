@@ -202,6 +202,29 @@ test('chat plugin persists rooms, messages, and local message dismiss / bulk cle
   await new Promise((resolve) => setTimeout(resolve, 50))
   assert.equal((await chat.listMessages(room.id)).some((message) => message.id === expiring.id), false)
 
+  // Two-client simulation (V2-114): Bob runs his own chat plugin instance
+  // whose typing trigger is delivered to Alice's room channel handler.
+  const bobSocket = {
+    on: () => () => {},
+    trigger: (event, payload, channel) => {
+      socketHandlers.get(event)?.({ ...payload, channel })
+    }
+  }
+  const bobChat = (await chatPlugin.client.context({}))({
+    auth: { session: () => ({ user_id: 'u-bob' }) },
+    preferences,
+    storage,
+    crypto: cryptoApi,
+    outbox,
+    socket: bobSocket,
+    settings,
+    router
+  })
+  bobChat.sendTyping(room.id, true)
+  assert.deepEqual(chat.typingUsers(room.id), ['u-bob'])
+  bobChat.sendTyping(room.id, false)
+  assert.deepEqual(chat.typingUsers(room.id), [])
+
   // The privacy setting suppresses both emission and display.
   settingValues.set('typingIndicators', false)
   assert.equal(chat.sendTyping(room.id, true), false)
