@@ -161,6 +161,20 @@ test('chat plugin persists rooms, messages, and local message dismiss / bulk cle
   })
   assert.deepEqual(chat.typingUsers(room.id), [])
 
+  // Read receipts: a read.count event updates the per-room aggregate.
+  const readCountSeen = []
+  chat.onReadCount((roomId) => readCountSeen.push(roomId))
+  socketHandlers.get('read.count')({
+    room_id: room.id,
+    message_id: 'm1',
+    epoch: 2,
+    seq: 7,
+    count: 3
+  })
+  assert.deepEqual(readCountSeen, [room.id])
+  assert.deepEqual(chat.readCount(room.id), { messageId: 'm1', epoch: 2, seq: 7, count: 3 })
+  assert.equal(chat.readCount('other-room'), null)
+
   // The privacy setting suppresses both emission and display.
   settingValues.set('typingIndicators', false)
   assert.equal(chat.sendTyping(room.id, true), false)

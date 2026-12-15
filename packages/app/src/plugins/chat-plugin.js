@@ -32,6 +32,9 @@ export default definePlugin({
         decryptRoomMetadata
       } = await import('../lib/crypto/rmk.js')
       const messageListeners = new Set()
+      // Latest aggregate read receipt per room: { messageId, epoch, seq, count }.
+      const readCounts = new Map()
+      const readCountListeners = new Set()
       const localListeners = new Set()
       const roomListeners = new Set()
       const membershipListeners = new Set()
@@ -1622,6 +1625,16 @@ export default definePlugin({
           return true
         },
 
+        /** Aggregate read receipt for a room, or null. */
+        readCount: (roomId) => readCounts.get(roomId) ?? null,
+
+        onReadCount(callback, signal) {
+          readCountListeners.add(callback)
+          const unsub = () => readCountListeners.delete(callback)
+          signal?.addEventListener?.('abort', unsub, { once: true })
+          return unsub
+        },
+
         onMessage(callback, signal) {
           messageListeners.add(callback)
           const unsub = () => messageListeners.delete(callback)
@@ -1788,6 +1801,18 @@ export default definePlugin({
               .run('UPDATE messages SET deleted_at = ?, plaintext = NULL WHERE message_id = ?', [Date.now(), msgId])
               .catch(() => {})
             for (const cb of messageListeners) cb({ id: msgId, deleted: true })
+          }, signal))
+
+          unsubs.push(sock.on(SOCKET_EVENTS.readCount, (payload) => {
+            const roomId = payload?.room_id
+            if (!roomId) return
+            readCounts.set(roomId, {
+              messageId: payload.message_id ?? null,
+              epoch: Number(payload.epoch) || 0,
+              seq: Number(payload.seq) || 0,
+              count: Number(payload.count) || 0
+            })
+            for (const cb of readCountListeners) cb(roomId)
           }, signal))
 
           unsubs.push(sock.on(SOCKET_EVENTS.reactionAdded, async (payload) => {
