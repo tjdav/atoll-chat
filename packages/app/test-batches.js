@@ -25,7 +25,8 @@ export const TEST_BATCHES = Object.freeze({
     'tests/storage-migrations.test.js',
     'tests/storage-repos.test.js',
     'tests/storage-session.test.js',
-    'tests/storage-web-driver.test.js'
+    'tests/storage-web-driver.test.js',
+    'tests/store-modules.test.js'
   ]),
   auth: Object.freeze([
     'tests/auth-client.test.js',
