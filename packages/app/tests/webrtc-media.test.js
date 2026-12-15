@@ -250,6 +250,30 @@ test('call plugin surfaces incoming calls from call.started events', async () =>
   assert.equal(api.history()[0].status, 'declined')
 })
 
+test('call plugin settles incoming calls from call.ended events', async () => {
+  const handlers = new Map()
+  const api = (await callPlugin.client.context({}))({
+    auth: { session: () => ({ user_id: 'u1' }) },
+    socket: {
+      on: (event, handler) => {
+        handlers.set(event, handler)
+        return () => {}
+      }
+    }
+  })
+
+  handlers.get('call.started')({ call_id: 'c1', room_id: 'r1', initiator_id: 'u2' })
+  assert.equal(api.incoming()?.callId, 'c1')
+
+  handlers.get('call.ended')({ call_id: 'c1', room_id: 'r1', duration_seconds: 12 })
+  assert.equal(api.incoming(), null)
+
+  // An unrelated ended call changes nothing.
+  handlers.get('call.started')({ call_id: 'c2', room_id: 'r1', initiator_id: 'u2' })
+  handlers.get('call.ended')({ call_id: 'c3', room_id: 'r1' })
+  assert.equal(api.incoming()?.callId, 'c2')
+})
+
 test('call plugin honours the default call mode and ringtone preferences', async () => {
   let audioContexts = 0
   const previousAudioContext = globalThis.AudioContext

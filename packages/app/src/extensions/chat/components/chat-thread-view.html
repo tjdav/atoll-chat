@@ -132,7 +132,11 @@
   .chat-thread__disappearing-close { border: 0; background: transparent; color: inherit; font-size: 14px; cursor: pointer; padding: 0 4px; }
   .chat-msg__actions { display: flex; gap: 4px; }
   .chat-msg__act-btn { border: 0; background: var(--color-surface-2); color: var(--color-text-primary); border-radius: var(--radius-pill); padding: 2px 6px; font-size: 11px; cursor: pointer; }
-  .chat-msg--own .chat-msg__act-btn { background: rgba(0, 0, 0, 0.35); color: #fff; }
+  /* Opaque on purpose: axe samples the button while the thread re-renders, so
+     a translucent overlay could be composited over the light thread instead of
+     the bubble (white on #9f9f9f). This is the same color as 35% black over
+     accent-700. */
+  .chat-msg--own .chat-msg__act-btn { background: #1b4b49; color: #fff; }
   .chat-msg__reactions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: var(--space-1); }
   .chat-msg__reaction { border: 1px solid var(--color-border); border-radius: var(--radius-pill); padding: 1px 8px; font-size: 12px; background: var(--color-surface-0); color: var(--color-text-primary); cursor: pointer; }
   .chat-msg__reaction[data-by-me="true"] { border-color: var(--color-accent-500); background: var(--color-accent-tint); color: var(--color-accent-700); }

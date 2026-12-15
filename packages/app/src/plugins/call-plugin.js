@@ -478,6 +478,33 @@ export default definePlugin({
               mode: event.mode ?? 'voice'
             })
           })
+
+          // The call ended elsewhere (another device or the other party):
+          // drop the ring, tear down this device's media and settle the row.
+          instanceContext.socket.on(SOCKET_EVENTS.callEnded, (event) => {
+            if (!event?.call_id) return
+            const endedAt = event.ended_at ? Date.parse(event.ended_at) : Date.now()
+            const idx = callHistory.findIndex((entry) => entry.callId === event.call_id)
+            if (idx !== -1) {
+              const entry = callHistory[idx]
+              callHistory[idx] = {
+                ...entry,
+                status: 'ended',
+                endedAt,
+                durationSec: Number(event.duration_seconds) || entry.durationSec || 0
+              }
+            }
+            if (incomingCall?.callId === event.call_id) incomingCall = null
+            if (active && (active.callId === event.call_id || active.call_id === event.call_id)) {
+              stopRingtone()
+              signalUnsub?.()
+              signalUnsub = null
+              peerManager?.closeAll()
+              peerManager = null
+              active = null
+            }
+            notify()
+          })
         }
 
         return api

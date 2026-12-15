@@ -39,6 +39,7 @@ export const SOCKET_EVENTS = Object.freeze({
 
   // Calls and P2P
   callStarted: 'call.started',
+  callEnded: 'call.ended',
   callSignal: 'call.signal',
   p2pSignal: 'p2p.signal',
 
