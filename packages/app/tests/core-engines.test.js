@@ -153,6 +153,10 @@ test('sync plugin fetches since_seq delta and persists rooms, messages, and curs
         rooms: [{ id: 'room-1', name: 'Alpha' }],
         messages: [{ id: 'msg-1', room_id: 'room-1', ciphertext: 'abc' }],
         user_preferences: [{ key: 'app:theme', value: Buffer.from('sealed-theme').toString('base64url'), user_seq: 7 }],
+        device_state: [
+          { device_id: 'dev-1', encrypted_device_name: Buffer.from('sealed-name').toString('base64url'), user_seq: 3, updated_at: '2026-12-14T00:00:00Z' },
+          { device_id: 'dev-2', encrypted_device_name: 'gone', user_seq: 4, updated_at: '2026-12-14T00:00:00Z', deleted_at: '2026-12-14T00:00:00Z' }
+        ],
         read_state: [
           { room_id: 'room-1', last_read_message_id: 'msg-1', updated_at: '2026-12-14T00:00:00Z' },
           { room_id: 'room-2', last_read_message_id: null, updated_at: '2026-12-14T00:00:00Z', deleted_at: '2026-12-14T00:00:00Z' }
@@ -172,6 +176,10 @@ test('sync plugin fetches since_seq delta and persists rooms, messages, and curs
     assert.equal((await sqlite.repos.messages.get('msg-1')).room_id, 'room-1')
     assert.equal((await sqlite.repos.readState.get('room-1')).last_read_message_id, 'msg-1')
     assert.equal(await sqlite.repos.readState.get('room-2'), null)
+    const deviceRow = await sqlite.repos.deviceNames.get('dev-1')
+    assert.equal(deviceRow.user_seq, 3)
+    assert.equal(Buffer.from(deviceRow.encrypted_device_name).toString(), 'sealed-name')
+    assert.equal(await sqlite.repos.deviceNames.get('dev-2'), null)
     const prefRow = await sqlite.repos.userPreferences.get('app:theme')
     assert.equal(prefRow.user_seq, 7)
     assert.equal(Buffer.from(prefRow.value_encrypted).toString(), 'sealed-theme')
