@@ -13,7 +13,7 @@
         <span class="c-meta" data-zoom-label="true">{{ zoomLabel }}</span>
         <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="zoomIn" data-action="zoom-in" aria-label="{{ zoomIn }}">+</button>
       </div>
-      <div class="media-viewer__strip" ref="stripEl" aria-label="{{ thumbnails }}"></div>
+      <div class="media-viewer__strip" ref="stripEl" role="group" aria-label="{{ thumbnails }}"></div>
       <div class="c-actions">
         <button type="button" class="c-btn c-btn--secondary" ref="downloadBtn" data-action="download-media">{{ download }}</button>
         <button type="button" class="c-btn c-btn--secondary" ref="openChatBtn" data-action="open-media-chat" hidden>{{ openInChat }}</button>

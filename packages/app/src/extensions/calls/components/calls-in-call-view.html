@@ -78,6 +78,7 @@
   export async function client({ state, refs, call, extensions, router, i18n, signal }) {
     const { callLayout, focusOrder } = await import('../../../lib/calls/layout.js')
     const { watchSpeaking } = await import('../../../lib/calls/speaking.js')
+    const { routeCallAudio } = await import('../../../lib/calls/audio-output.js')
     const bodyEl = refs('bodyEl')
     const idleState = refs('idleState')
     const ctx = extensions.createCtxFor('core.calls', { surface: 'detail', signal })
@@ -335,7 +336,10 @@
       speakerBtn.dataset.active = String(active.speakerOn !== false)
       speakerBtn.setAttribute('aria-label', i18n.t('calls.toggleSpeaker'))
       speakerBtn.appendChild(createCtrlIcon(active.speakerOn === false ? 'volume-cross' : 'volume-loud', active.speakerOn === false ? 'var(--color-danger)' : 'currentColor'))
-      speakerBtn.addEventListener('click', () => call.toggleSpeaker(), { signal: renderAbort.signal })
+      speakerBtn.addEventListener('click', async () => {
+        const speakerOn = call.toggleSpeaker()
+        await routeCallAudio(incall, speakerOn !== false)
+      }, { signal: renderAbort.signal })
 
       const videoBtn = document.createElement('button')
       videoBtn.type = 'button'
@@ -373,6 +377,10 @@
 
       controls.append(muteBtn, speakerBtn, videoBtn, minBtn, endBtn)
       incall.appendChild(controls)
+
+      // Apply the chosen output to the media already on screen (the toggle
+      // re-applies after each change).
+      void routeCallAudio(incall, active.speakerOn !== false)
       bodyEl.appendChild(incall)
     }
 
