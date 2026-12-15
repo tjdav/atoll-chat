@@ -6,7 +6,7 @@
  * dismissal, backdrop and z-index. Components never implement their own
  * positioning CSS.
  */
-import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom'
+import { arrow, autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom'
 
 /** Z-index tiers from the spec. */
 export const FLOATING_TIERS = Object.freeze({
@@ -90,6 +90,13 @@ export function createFloatingController(options = {}) {
   const doc = options.document ?? globalThis.document
   const compute = options.compute ?? computePosition
   const trackAnchor = options.autoUpdate ?? autoUpdate
+  // Shared configuration; per-surface open() params can override it.
+  const config = {
+    offset: options.offset ?? 8,
+    padding: options.padding ?? 8,
+    placements: options.placements ?? {},
+    middleware: options.middleware ?? []
+  }
   const surfaces = new Map()
   let nextId = 0
 
@@ -112,19 +119,32 @@ export function createFloatingController(options = {}) {
   }
 
   const updatePosition = async (surface) => {
-    const { type, reference, element } = surface
+    const { type, reference, element, arrow: arrowElement } = surface
     if (!reference || type === 'modal') {
       element.dataset.placement = FLOATING_PLACEMENTS[type]
       return
     }
+    const middleware = [
+      offset(surface.offset ?? config.offset),
+      flip(),
+      shift({ padding: config.padding })
+    ]
+    if (arrowElement) middleware.push(arrow({ element: arrowElement }))
+    middleware.push(...config.middleware, ...(surface.middleware ?? []))
     const result = await compute(reference, element, {
-      placement: surface.placement ?? FLOATING_PLACEMENTS[type],
-      middleware: [offset(8), flip(), shift({ padding: 8 })]
+      placement: surface.placement ?? config.placements[type] ?? FLOATING_PLACEMENTS[type],
+      middleware
     })
     element.style.position = 'fixed'
     element.style.left = `${result.x}px`
     element.style.top = `${result.y}px`
     element.dataset.placement = result.placement
+    const arrowData = result.middlewareData?.arrow
+    if (arrowElement && arrowData) {
+      if (arrowData.x != null) arrowElement.style.left = `${arrowData.x}px`
+      if (arrowData.y != null) arrowElement.style.top = `${arrowData.y}px`
+      arrowElement.dataset.side = result.placement.split('-')[0]
+    }
   }
 
   /**
@@ -132,11 +152,15 @@ export function createFloatingController(options = {}) {
    *
    * @param {string} type one of FLOATING_TIERS
    * @param {{ reference?: Element | null, content: string | Element, signal?: AbortSignal,
-   *   placement?: string, onClose?: () => void, backdrop?: boolean }} params
+   *   placement?: string, onClose?: () => void, backdrop?: boolean,
+   *   arrow?: Element | null, offset?: number, middleware?: any[] }} params
    */
   const open = async (type, params = {}) => {
     assertFloatingType(type)
-    const { reference = null, content, signal, placement, onClose } = params
+    const {
+      reference = null, content, signal, placement, onClose,
+      arrow: arrowElement = null, offset: offsetValue, middleware
+    } = params
     if (!content) throw new Error('Floating content is required')
 
     for (const openType of [...surfaces.values()].map((surface) => surface.type)) {
@@ -182,6 +206,9 @@ export function createFloatingController(options = {}) {
       backdrop,
       reference,
       placement,
+      arrow: arrowElement,
+      offset: offsetValue,
+      middleware,
       onClose,
       restoreFocus: () => previousFocus?.focus?.()
     }
@@ -256,8 +283,24 @@ export function createFloatingController(options = {}) {
     }
   }
 
+  /**
+   * Toggles a surface for the same type and reference: closes the open one,
+   * otherwise opens a new one (resolving to null when it closed).
+   */
+  const toggle = async (type, params = {}) => {
+    const reference = params.reference ?? null
+    for (const surface of surfaces.values()) {
+      if (surface.type === type && surface.reference === reference) {
+        close(surface.id)
+        return null
+      }
+    }
+    return open(type, params)
+  }
+
   return {
     open,
+    toggle,
     close,
     closeAll,
     isOpen: (id) => surfaces.has(id),
