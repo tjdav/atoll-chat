@@ -17,6 +17,13 @@
       </div>
     </div>
     <slot-host name="chat.global"></slot-host>
+    <div class="surface-host__gate" hidden="{{ hideGate }}" data-testid="auth-gate">
+      <div class="surface-host__gate-card">
+        <h2 class="surface-host__gate-title">{{ gateTitle }}</h2>
+        <p class="surface-host__gate-body">{{ gateBody }}</p>
+        <a class="c-btn c-btn--primary" href="/" data-action="gate-sign-in">{{ gateAction }}</a>
+      </div>
+    </div>
     <div class="surface-host__incompatible" role="alert" hidden="{{ hideIncompatible }}" data-testid="incompatible-server">
       <div class="surface-host__incompatible-card">
         <ui-icon name="danger-triangle" size="lg" aria-hidden="true"></ui-icon>
@@ -146,6 +153,31 @@
     }
   }
   @keyframes surface-overlay-fade { from { opacity: 0; } to { opacity: 1; } }
+  .surface-host__gate {
+    position: fixed;
+    inset: 0;
+    z-index: 950;
+    display: grid;
+    place-items: center;
+    padding: var(--space-4);
+    background: var(--color-gutter);
+    overflow-y: auto;
+  }
+  .surface-host__gate-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-3);
+    max-width: 420px;
+    padding: var(--space-6);
+    border-radius: var(--radius-modal);
+    background: var(--color-surface-0);
+    box-shadow: var(--shadow-modal);
+    text-align: center;
+    color: var(--color-text-primary);
+  }
+  .surface-host__gate-title { margin: 0; font-size: var(--font-size-lg); }
+  .surface-host__gate-body { margin: 0; font-size: var(--font-size-sm); line-height: 1.5; }
   .surface-host__incompatible {
     position: fixed;
     inset: 0;
@@ -184,7 +216,8 @@
       modalTitle: '',
       overlayKind: 'modal',
       incompatible: false,
-      serverVersion: ''
+      serverVersion: '',
+      gate: false
     }
   }
 
@@ -201,6 +234,10 @@
     detailPanel: ({ i18n }) => i18n.t('surfacehost.arialabel.detailPanel'),
     back2: ({ i18n }) => i18n.t('surfacehost.arialabel.back2'),
     close: ({ i18n }) => i18n.t('surfacehost.arialabel.close'),
+    hideGate: ({ state }) => !state.gate,
+    gateTitle: ({ i18n }) => i18n.t('shell.sessionExpiredTitle'),
+    gateBody: ({ i18n }) => i18n.t('shell.sessionExpiredBody'),
+    gateAction: ({ i18n }) => i18n.t('shell.signInAgain'),
     hideIncompatible: ({ state }) => !state.incompatible,
     incompatibleText: ({ state, i18n }) => i18n.t('shell.incompatibleServer', { version: state.serverVersion || '?' }),
     reloadLabel: ({ i18n }) => i18n.t('shell.reload'),
@@ -358,7 +395,13 @@
     const ensureRealtime = async () => {
       if (realtimeStarted) return
       const session = await auth.boot()
-      if (!session?.user_id) return
+      if (!session?.user_id) {
+        // An invalid or expired session goes to the gate; an unreachable
+        // server (or no token yet) keeps the shell usable offline.
+        const status = auth.bootStatus?.()
+        if (status === 401 || status === 403) state.gate = true
+        return
+      }
       realtimeStarted = true
       chat.startRealtime(signal)
     }

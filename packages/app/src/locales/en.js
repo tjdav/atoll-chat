@@ -1,6 +1,9 @@
 /** English catalog - the fallback locale. Keys are dotted namespaces. */
 export default Object.freeze({
   'app.name': 'Atoll Chat',
+  'shell.sessionExpiredTitle': 'Your session has expired',
+  'shell.sessionExpiredBody': 'Sign in again to continue where you left off. Your messages stay on this device.',
+  'shell.signInAgain': 'Sign in',
   'shell.incompatibleServer': 'This server ({version}) is not compatible with this version of Atoll Chat. Update the app to continue.',
   'shell.reload': 'Reload',
   'composer.stage.probing': 'Inspecting',

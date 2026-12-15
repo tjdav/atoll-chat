@@ -1,5 +1,8 @@
 /** French catalog - incomplete on purpose; missing keys fall back to English. */
 export default Object.freeze({
+  'shell.sessionExpiredTitle': 'Votre session a expiré',
+  'shell.sessionExpiredBody': 'Reconnectez-vous pour continuer où vous en étiez. Vos messages restent sur cet appareil.',
+  'shell.signInAgain': 'Se connecter',
   'shell.incompatibleServer': 'Ce serveur ({version}) n’est pas compatible avec cette version d’Atoll Chat. Mettez l’application à jour pour continuer.',
   'shell.reload': 'Recharger',
   'composer.stage.probing': 'Inspection',

@@ -69,6 +69,10 @@ export default definePlugin({
 
       const listeners = new Set()
       let session = null
+      // HTTP status of the last /users/me boot attempt (null when it succeeded
+      // or never ran): the shell uses it to tell "invalid session" from
+      // "server unreachable", which must keep the app usable offline.
+      let bootStatus = null
       let bootPromise = null
 
       const deriveIdentityKey = async (exportKey) => {
@@ -163,7 +167,10 @@ export default definePlugin({
                 const res = await fetch('/api/v1/users/me', {
                   headers: { authorization: `Bearer ${token}` }
                 })
-                if (!res.ok) return null
+                if (!res.ok) {
+                  bootStatus = res.status
+                  return null
+                }
                 const me = await res.json().catch(() => null)
                 if (!me?.id) return null
                 const key = await resolveProfileKey(instanceContext)
@@ -182,6 +189,7 @@ export default definePlugin({
                   roles: Array.isArray(me.roles) ? me.roles : []
                 }
                 session = next
+                bootStatus = null
                 instanceContext?.storeActions?.set?.('user', next)
                 notify(next)
                 return next
@@ -195,6 +203,8 @@ export default definePlugin({
           return bootPromise
         },
         isAuthenticated: () => Boolean(session),
+        /** HTTP status of the last failed boot check, or null. */
+        bootStatus: () => bootStatus,
         session: () => session,
         onSessionChange(callback, signal) {
           listeners.add(callback)
