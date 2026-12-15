@@ -26,6 +26,19 @@ const waitForHydrated = async (page) => {
   await page.locator('[data-auth-ready="true"]').waitFor({ timeout: 15_000 })
 }
 
+test('app shows the auth gate when the session is rejected', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('atoll_session_token', 'test-session-token'))
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 401,
+    contentType: 'application/json',
+    body: JSON.stringify({ error: 'unauthorized' })
+  }))
+  await page.goto('/app/')
+  const gate = page.locator('surface-host .surface-host__gate')
+  await expect(gate).toBeVisible()
+  await expect(gate.getByRole('link', { name: 'Sign in' })).toBeVisible()
+})
+
 test('auth gate renders the full login view with navigation links and instance modal', async ({ page }) => {
   await page.goto('/')
   await waitForHydrated(page)
