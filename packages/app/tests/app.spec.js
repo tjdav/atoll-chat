@@ -1944,6 +1944,21 @@ test('core.calls and core.hangouts support starting/ending calls and creating/le
   // The drag is applied as a transform and snaps to a corner on release.
   const translateX = Number((await pip.getAttribute('style')).match(/translate\((-?[\d.]+)px/)?.[1])
   expect(translateX).toBeLessThan(0)
+
+  // The top-left handle resizes the window. Drag toward the viewport centre
+  // so the pointer stays on screen whatever corner the window snapped to.
+  const before = await pip.boundingBox()
+  const handle = await pip.locator('.pip-window__resize').boundingBox()
+  const viewport = page.viewportSize()
+  const dx = handle.x > viewport.width / 2 ? -60 : 60
+  const dy = handle.y > viewport.height / 2 ? -30 : 30
+  await pip.locator('.pip-window__resize').hover()
+  await page.mouse.down()
+  await page.mouse.move(handle.x + handle.width / 2 + dx, handle.y + handle.height / 2 + dy, { steps: 6 })
+  await page.mouse.up()
+  const after = await pip.boundingBox()
+  expect(after.width).not.toBe(before.width)
+  expect(after.height).not.toBe(before.height)
   await page.locator('[data-action="pip-expand"]').click()
   await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible()
 
