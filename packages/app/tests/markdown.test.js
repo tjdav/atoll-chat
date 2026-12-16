@@ -47,3 +47,4 @@ test('rendering a large message stays within budget', async () => {
   // quadratic work, not a benchmark (normally a few milliseconds).
   assert.ok(elapsed < 1500, `rendering ${source.length} chars took ${Math.round(elapsed)}ms`)
 })
+

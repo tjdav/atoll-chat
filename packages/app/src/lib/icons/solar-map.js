@@ -31,6 +31,7 @@ import { MinimizeOutlineIcon } from '@solar-icons/static/outline/minimize'
 import { MaximizeOutlineIcon } from '@solar-icons/static/outline/maximize'
 import { ChatRoundVideoOutlineIcon } from '@solar-icons/static/outline/chat-round-video'
 import { VideocameraOffOutlineIcon } from '@solar-icons/static/outline/videocamera-off'
+import { Plane2BoldIcon } from '@solar-icons/static/bold/plane-2'
 import { SendSquareOutlineIcon } from '@solar-icons/static/outline/send-square'
 import { SmileCircleOutlineIcon } from '@solar-icons/static/outline/smile-circle'
 import { QuestionCircleOutlineIcon } from '@solar-icons/static/outline/question-circle'
@@ -67,6 +68,7 @@ export const SOLAR_ICONS = Object.freeze({
   'chat-round-video': ChatRoundVideoOutlineIcon,
   'videocamera-off': VideocameraOffOutlineIcon,
   'send-square': SendSquareOutlineIcon,
+  'plane-2': Plane2BoldIcon,
   'smile-circle': SmileCircleOutlineIcon,
   'question-circle': QuestionCircleOutlineIcon,
   'add-circle': AddCircleOutlineIcon,

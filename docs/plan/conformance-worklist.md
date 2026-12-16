@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-16 | Message body gap root cause: the `chat-message-body` host carried `white-space: pre-wrap`, so the template's own indentation text nodes rendered as blank lines above every message. The host no longer sets it; the inner body keeps it, and local plain-text messages get it explicitly. The composer's send icon is now the bold Solar `plane-2` when there is text or an attachment. |
+
 | 2026-12-16 | V2-96 voice picker: Read Aloud no longer renders thousands of native options - the voice select became a searchable listbox that renders only the rows in view (tested `filterVoices`/`visibleRange` helpers), collects voices lazily and refreshes on `voiceschanged`. This is the main cause of the settings slowness. |
 | 2026-12-16 | V2-110/V2-45 composer and body polish: the send button turns into send when there is text OR an attachment (it was a microphone whenever the textarea was empty, even with files queued), and the message body trims its text before the `pre-wrap` render so leading/trailing blank lines no longer show as a gap. The composer Playwright test attaches a file and asserts the icon swap. |
 
