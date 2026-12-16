@@ -197,7 +197,10 @@ test('sync mirrors server messages and advances the SQLite cursor', async () => 
         meta,
         driver: { transaction: async (fn) => fn() },
         repos: {
-          rooms: { upsert: async (row) => rooms.rows.set(row.room_id, row) },
+          rooms: {
+            get: async (roomId) => rooms.rows.get(roomId) ?? null,
+            upsert: async (row) => rooms.rows.set(row.room_id, row)
+          },
           messages: messages.repo
         }
       })

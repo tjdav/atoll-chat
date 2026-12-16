@@ -207,6 +207,16 @@ test('sync plugin fetches since_seq delta and persists rooms, messages, and curs
     assert.equal((await sqlite.repos.rooms.get('room-2')).name, 'Beta')
     // The refetched room list is complete: room-1 is gone from the server.
     assert.equal(await sqlite.repos.rooms.get('room-1'), null)
+
+    // The server cannot read encrypted room names: a delta without one must
+    // not erase the locally decrypted name.
+    globalThis.fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ rooms: [{ id: 'room-2' }], next_seq: 61 })
+    })
+    await syncApi.sync({ token: 'test-token' })
+    assert.equal((await sqlite.repos.rooms.get('room-2')).name, 'Beta')
   } finally {
     globalThis.fetch = origFetch
   }

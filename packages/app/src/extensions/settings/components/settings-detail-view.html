@@ -95,6 +95,19 @@
         <span class="c-meta" data-biometric-status="{{ biometricStatusKind }}">{{ biometricStatusText }}</span>
         <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="biometricBtn" data-action="toggle-biometrics" hidden="{{ hideBiometricAction }}">{{ biometricActionLabel }}</button>
       </div>
+      <label class="c-setting-row">
+        <span class="c-setting-row__label">{{ screenLockLabel }}</span>
+        <input type="checkbox" ref="screenLockInput" data-setting-key="screenLock">
+      </label>
+      <label class="c-setting-row">
+        <span class="c-setting-row__label">{{ screenLockTimeoutLabel }}</span>
+        <select class="c-input" ref="screenLockTimeoutSelect" data-setting-key="screenLockTimeout">
+          <option value="1">{{ minutes1 }}</option>
+          <option value="5">{{ minutes5 }}</option>
+          <option value="15">{{ minutes15 }}</option>
+          <option value="60">{{ oneHour }}</option>
+        </select>
+      </label>
       <div class="c-setting-row">
         <span class="c-setting-row__label">{{ blockedUsersLabel }}</span>
         <button type="button" class="c-btn c-btn--secondary" ref="blockedBtn" data-action="open-blocked">{{ manageBlockedLabel }}</button>
@@ -368,6 +381,12 @@
     wipeDeviceLabel: ({ i18n }) => i18n.t('settings.wipeDevice'),
     desktopNotificationsLabel: ({ i18n }) => i18n.t('settings.desktopNotifications'),
     notificationSoundLabel: ({ i18n }) => i18n.t('settings.notificationSound'),
+    screenLockLabel: ({ i18n }) => i18n.t('settings.screenLock'),
+    screenLockTimeoutLabel: ({ i18n }) => i18n.t('settings.screenLockTimeout'),
+    minutes1: ({ i18n }) => i18n.t('settings.minutes', { count: 1 }),
+    minutes5: ({ i18n }) => i18n.t('settings.minutes', { count: 5 }),
+    minutes15: ({ i18n }) => i18n.t('settings.minutes', { count: 15 }),
+    oneHour: ({ i18n }) => i18n.t('settings.oneHour'),
     notificationVibrationLabel: ({ i18n }) => i18n.t('settings.notificationVibration'),
     enterToSendLabel: ({ i18n }) => i18n.t('settings.enterToSend'),
     messagePreviewsLabel: ({ i18n }) => i18n.t('settings.messagePreviews'),
@@ -409,6 +428,8 @@
     const typingIndicatorsInput = refs('typingIndicatorsInput')
     const desktopNotificationsInput = refs('desktopNotificationsInput')
     const notificationSoundInput = refs('notificationSoundInput')
+    const screenLockInput = refs('screenLockInput')
+    const screenLockTimeoutSelect = refs('screenLockTimeoutSelect')
     const notificationVibrationInput = refs('notificationVibrationInput')
     const enterToSendInput = refs('enterToSendInput')
     const messagePreviewsInput = refs('messagePreviewsInput')
@@ -603,6 +624,13 @@
     bindToggle(typingIndicatorsInput, 'typingIndicators')
     bindToggle(desktopNotificationsInput, 'desktopNotifications')
     bindToggle(notificationSoundInput, 'notificationSound')
+    bindToggle(screenLockInput, 'screenLock')
+    screenLockTimeoutSelect.addEventListener('change', () => {
+      settings.set('screenLockTimeout', Number(screenLockTimeoutSelect.value))
+    }, { signal })
+    settings.subscribe('screenLockTimeout', (value) => {
+      if (value != null) screenLockTimeoutSelect.value = String(value)
+    }, signal)
     bindToggle(notificationVibrationInput, 'notificationVibration')
     bindToggle(enterToSendInput, 'enterToSend')
     bindToggle(messagePreviewsInput, 'messagePreviews')
@@ -778,6 +806,7 @@
       typingIndicatorsInput.checked = Boolean(settings.get('typingIndicators') ?? true)
       desktopNotificationsInput.checked = Boolean(settings.get('desktopNotifications') ?? true)
       notificationSoundInput.checked = Boolean(settings.get('notificationSound') ?? true)
+      screenLockTimeoutSelect.value = String(settings.get('screenLockTimeout') ?? 5)
       notificationVibrationInput.checked = Boolean(settings.get('notificationVibration') ?? true)
       enterToSendInput.checked = Boolean(settings.get('enterToSend') ?? true)
       messagePreviewsInput.checked = Boolean(settings.get('messagePreviews') ?? true)

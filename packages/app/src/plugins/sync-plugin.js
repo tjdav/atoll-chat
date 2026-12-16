@@ -94,9 +94,12 @@ export default definePlugin({
               await sqlite.driver.transaction(async () => {
                 for (const room of delta.rooms ?? []) {
                   if (!room?.id) continue
+                  // The server cannot read encrypted room names: never clobber
+                  // a locally known one with its null.
+                  const existing = await sqlite.repos.rooms.get(room.id)
                   await sqlite.repos.rooms.upsert({
                     room_id: room.id,
-                    name: room.name ?? null,
+                    name: room.name ?? existing?.name ?? null,
                     created_at: room.created_at ?? room.createdAt ?? Date.now(),
                     updated_at: room.updated_at ?? room.updatedAt ?? Date.now(),
                     left_at: room.left_at ?? null,

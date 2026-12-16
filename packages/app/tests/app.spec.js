@@ -328,6 +328,47 @@ test('core slash commands report live state, cycle the theme and leave the room'
   await expect(page.locator('chat-room-list button', { hasText: 'Leave Me' })).toHaveCount(0)
 })
 
+test('screen lock covers the app after the configured timeout', async ({ page }, testInfo) => {
+  await page.addInitScript(() => localStorage.setItem('atoll_session_token', 'test-session-token'))
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
+  await page.goto('/app/')
+
+  // Enable the lock with the shortest timeout through the real settings UI.
+  await clickRail(page, 'core.settings', testInfo.project.name === 'mobile')
+  await page.locator('[data-settings-section="privacy"]').click()
+  await page.locator('[data-setting-key="screenLock"]').check()
+  await page.locator('[data-setting-key="screenLockTimeout"]').selectOption('1')
+
+  // Control the clock, then background and foreground the app.
+  await page.evaluate(() => {
+    const realNow = Date.now
+    let skew = 0
+    Date.now = () => realNow() + skew
+    window.__advanceClock = (ms) => { skew += ms }
+  })
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+  await page.evaluate(() => window.__advanceClock(61_000))
+  await page.evaluate(() => window.dispatchEvent(new Event('pageshow')))
+  await expect(page.locator('[data-testid="screen-lock"]')).toBeVisible()
+
+  // A short absence does not lock once the previous one is cleared.
+  await page.reload()
+  await page.evaluate(() => {
+    const realNow = Date.now
+    let skew = 0
+    Date.now = () => realNow() + skew
+    window.__advanceClock = (ms) => { skew += ms }
+  })
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+  await page.evaluate(() => window.__advanceClock(1_000))
+  await page.evaluate(() => window.dispatchEvent(new Event('pageshow')))
+  await expect(page.locator('[data-testid="screen-lock"]')).toBeHidden()
+})
+
 test('boot connects the realtime socket to the capabilities websocket', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('atoll_session_token', 'test-session-token')
