@@ -130,8 +130,10 @@
     messagePlaceholder: ({ i18n }) => i18n.t('composer.messagePlaceholder'),
     messageInputLabel: ({ i18n }) => i18n.t('composer.messageInput'),
     sendLabel: ({ i18n }) => i18n.t('composer.send'),
-    sendIcon: ({ state }) => (state.hasText ? 'send-square' : 'microphone'),
-    sendButtonLabel: ({ state, i18n }) => (state.hasText ? i18n.t('composer.send') : i18n.t('composer.record')),
+    // Attachments also turn the mic into send, not just text.
+    canSend: ({ state }) => state.hasText || state.attachmentCount > 0,
+    sendIcon: ({ state }) => (state.hasText || state.attachmentCount > 0 ? 'send-square' : 'microphone'),
+    sendButtonLabel: ({ state, i18n }) => (state.hasText || state.attachmentCount > 0 ? i18n.t('composer.send') : i18n.t('composer.record')),
     emojiLabel: ({ i18n }) => i18n.t('composer.emoji'),
     readAloudLabel: ({ i18n }) => i18n.t('chat.readAloud'),
     readAloudPressed: ({ state }) => String(state.autoRead),

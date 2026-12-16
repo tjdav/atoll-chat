@@ -990,6 +990,18 @@ test('the composer autogrows, keeps a per-room draft and toggles the mic', async
   expect(tall).toBeGreaterThan(single + 20)
   await expect(send).toHaveAttribute('aria-label', 'Send message')
 
+  // An attachment alone also turns the mic into send.
+  await composer.fill('')
+  await expect(send).toHaveAttribute('aria-label', 'Record voice message')
+  await page.locator('chat-composer-bar input[type="file"]').setInputFiles({
+    name: 'note.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('attachment without text')
+  })
+  await expect(send).toHaveAttribute('aria-label', 'Send message')
+  await page.locator('chat-composer-bar .composer-attachment__remove').first().click()
+  await expect(send).toHaveAttribute('aria-label', 'Record voice message')
+
   if (!isMobile) {
     // Shift+Enter inserts a newline and does not send.
     await composer.fill('line one')
