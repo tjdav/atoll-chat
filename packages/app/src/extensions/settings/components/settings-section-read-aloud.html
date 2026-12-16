@@ -9,155 +9,63 @@
         <option value="1.5">1.5×</option>
       </select>
     </label>
-    <div class="c-setting-row c-setting-row--stack">
-      <span class="c-setting-row__label">{{ speechVoiceLabel }}</span>
-      <input
-        class="c-input"
-        ref="voiceSearchInput"
-        type="search"
-        role="combobox"
-        aria-expanded="true"
-        aria-controls="voice-listbox"
-        aria-autocomplete="list"
-        aria-label="{{ speechVoiceLabel }}"
-        placeholder="{{ voiceSearchPlaceholder }}"
-      >
-      <div class="voice-picker" ref="voiceListEl" id="voice-listbox" role="listbox" aria-label="{{ speechVoiceLabel }}">
-        <div class="voice-picker__spacer" ref="voiceSpacerEl"></div>
-      </div>
-    </div>
+    <ui-search-select
+      ref="voiceSelect"
+      label="{{ speechVoiceLabel }}"
+      placeholder="{{ voiceSearchPlaceholder }}"
+      search-label="{{ voiceSearchPlaceholder }}"
+      empty-label="{{ voiceNoResultsLabel }}"
+      options="{{ voiceOptionsJson }}"
+      value="{{ selectedVoice }}"
+    ></ui-search-select>
   </div>
 </template>
-
-<style>
-  .c-setting-row--stack { flex-direction: column; align-items: stretch; gap: var(--space-2); }
-  .voice-picker {
-    position: relative;
-    max-height: 240px;
-    overflow-y: auto;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-control);
-    background: var(--color-surface-0);
-  }
-  .voice-picker__spacer { position: relative; }
-  .voice-picker__row {
-    position: absolute;
-    inset-inline: 0;
-    display: flex;
-    align-items: center;
-    height: 32px;
-    padding: 0 var(--space-3);
-    border: 0;
-    background: transparent;
-    color: var(--color-text-primary);
-    font: inherit;
-    font-size: var(--font-size-sm);
-    text-align: start;
-    cursor: pointer;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .voice-picker__row[aria-selected="true"] { background: var(--color-accent-tint); color: var(--color-accent-700); font-weight: 600; }
-  .voice-picker__row:hover { background: var(--color-surface-1); }
-  .voice-picker__empty { margin: 0; padding: var(--space-2) var(--space-3); color: var(--color-text-muted); font-size: var(--font-size-xs); }
-</style>
 
 <script type="module">
   export const getters = {
     speechRateLabel: ({ i18n }) => i18n.t('settings.speechRate'),
     speechVoiceLabel: ({ i18n }) => i18n.t('settings.speechVoice'),
-    voiceSearchPlaceholder: ({ i18n }) => i18n.t('settings.voiceSearch')
+    voiceSearchPlaceholder: ({ i18n }) => i18n.t('settings.voiceSearch'),
+    voiceNoResultsLabel: ({ i18n }) => i18n.t('settings.voiceNoResults'),
+    voiceOptionsJson: ({ state }) => state.voiceOptions,
+    selectedVoice: ({ state }) => state.chosenVoice
   }
 
-  export async function client({ refs, settings, speech, i18n, signal }) {
+  export function server() {
+    return { voiceOptions: '[]', chosenVoice: '' }
+  }
+
+  export function client({ state, refs, settings, speech, i18n, signal }) {
     const rateSelect = refs('speechRateSelect')
-    const searchInput = refs('voiceSearchInput')
-    const listEl = refs('voiceListEl')
-    const spacerEl = refs('voiceSpacerEl')
-    const { filterVoices, visibleRange } = await import('../../../lib/settings/voice-list.js')
+    const voiceSelect = refs('voiceSelect')
 
-    const ROW_HEIGHT = 32
-    // The empty name is the platform default voice.
-    let voices = [{ name: '' }]
-    let selected = settings.get('speechVoice') ?? ''
-    let rows = voices
-
-    const collectVoices = () => {
+    // The platform can expose thousands of voices: the primitive virtualizes
+    // them, and this section only keeps the serialized list in state.
+    const publishVoices = () => {
       const seen = new Set([''])
-      voices = [{ name: '' }]
+      const options = [{ value: '', label: i18n.t('settings.voiceDefault') }]
       for (const voice of speech?.voices?.() ?? []) {
         if (!voice?.name || seen.has(voice.name)) continue
         seen.add(voice.name)
-        voices.push(voice)
+        options.push({ value: voice.name, label: voice.name })
       }
+      state.voiceOptions = JSON.stringify(options)
     }
 
-    const updateRows = () => {
-      rows = filterVoices(voices, searchInput.value)
-      listEl.scrollTop = 0
-      renderList()
-    }
-
-    const renderList = () => {
-      // Only the rows in view are in the DOM: platforms can expose thousands.
-      spacerEl.style.height = `${rows.length * ROW_HEIGHT}px`
-      const { start, end } = visibleRange({
-        count: rows.length,
-        rowHeight: ROW_HEIGHT,
-        scrollTop: listEl.scrollTop,
-        viewportHeight: listEl.clientHeight || 240
-      })
-      if (rows.length === 0) {
-        const empty = document.createElement('p')
-        empty.className = 'voice-picker__empty'
-        empty.textContent = i18n.t('settings.voiceNoResults')
-        spacerEl.replaceChildren(empty)
-        return
-      }
-      const fragment = document.createDocumentFragment()
-      for (let index = start; index < end; index += 1) {
-        const voice = rows[index]
-        const row = document.createElement('button')
-        row.type = 'button'
-        row.className = 'voice-picker__row'
-        row.setAttribute('role', 'option')
-        row.setAttribute('aria-selected', String(voice.name === selected))
-        row.dataset.voiceName = voice.name
-        row.dataset.voiceIndex = String(index)
-        row.style.top = `${index * ROW_HEIGHT}px`
-        row.textContent = voice.name || i18n.t('settings.voiceDefault')
-        fragment.appendChild(row)
-      }
-      spacerEl.replaceChildren(fragment)
-    }
-
-    // Delegated: rows are recreated on every scroll.
-    listEl.addEventListener('click', (event) => {
-      const row = event.target.closest?.('.voice-picker__row')
-      if (!row) return
-      selected = row.dataset.voiceName ?? ''
-      settings.set('speechVoice', selected)
-      renderList()
-    }, { signal })
-    searchInput.addEventListener('input', updateRows, { signal })
-    listEl.addEventListener('scroll', renderList, { passive: true, signal })
-    settings.subscribe('speechVoice', (value) => {
-      selected = value ?? ''
-      renderList()
-    }, { signal })
-
-    const onVoicesChanged = () => {
-      collectVoices()
-      updateRows()
-    }
-    collectVoices()
-    updateRows()
-    // Voices may arrive asynchronously from the platform.
+    publishVoices()
+    const onVoicesChanged = () => publishVoices()
     globalThis.speechSynthesis?.addEventListener?.('voiceschanged', onVoicesChanged)
     signal.addEventListener('abort', () => {
       globalThis.speechSynthesis?.removeEventListener?.('voiceschanged', onVoicesChanged)
     }, { once: true })
+
+    state.chosenVoice = settings.get('speechVoice') ?? ''
+    voiceSelect.addEventListener('option-select', (event) => {
+      settings.set('speechVoice', event.detail?.value ?? '')
+    }, { signal })
+    settings.subscribe('speechVoice', (value) => {
+      state.chosenVoice = value ?? ''
+    }, { signal })
 
     rateSelect.value = String(settings.get('speechRate') ?? 1)
     rateSelect.addEventListener('change', () => settings.set('speechRate', Number(rateSelect.value)), { signal })
