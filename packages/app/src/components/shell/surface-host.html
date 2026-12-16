@@ -444,12 +444,10 @@
       if (realtimeStarted) return
       const session = await auth.boot()
       if (!session?.user_id) {
-        // A rejected session goes to the gate, no token at all goes to the
-        // login page, and an unreachable server with a token keeps the shell
-        // usable offline.
+        // An invalid or expired session goes to the gate; an unreachable
+        // server (or no token yet) keeps the shell usable offline.
         const status = auth.bootStatus?.()
         if (status === 401 || status === 403) state.gate = true
-        else if (!auth.getToken?.()) globalThis.location?.replace?.('/')
         return
       }
       realtimeStarted = true
