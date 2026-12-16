@@ -32,4 +32,8 @@ test('CSP allows blobs, https images and the configured S3 origin', () => {
   assert.match(config, /blob:/)
   assert.match(config, /https:/)
   assert.match(config, /S3_ORIGIN/)
+  // A development build may talk to a local Sockudo on another port; in
+  // production the socket is same-origin (/realtime) and covered by 'self'.
+  assert.match(config, /ws:\/\/localhost:\*/)
+  assert.match(config, /APP_ENV === 'production'/)
 })
