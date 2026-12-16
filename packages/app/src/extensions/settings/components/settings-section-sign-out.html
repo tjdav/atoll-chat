@@ -1,0 +1,33 @@
+<template id="settings-section-sign-out">
+  <div class="c-stack c-stack--xs">
+    <div class="c-setting-row">
+      <span class="c-setting-row__label">{{ signOutHint }}</span>
+      <button type="button" class="c-btn c-btn--secondary" ref="signOutBtn" data-action="sign-out">{{ signOutLabel }}</button>
+    </div>
+    <div class="c-setting-row">
+      <button type="button" class="c-btn c-btn--secondary" ref="logoutClearBtn" data-action="logout-clear">{{ signOutClearLabel }}</button>
+    </div>
+  </div>
+</template>
+
+<script type="module">
+  export const getters = {
+    signOutClearLabel: ({ i18n }) => i18n.t('settings.signOutClear'),
+    signOutHint: ({ i18n }) => i18n.t('settings.signOutHint'),
+    signOutLabel: ({ i18n }) => i18n.t('settings.signOut')
+  }
+
+  export function client({ refs, auth, storage, signal }) {
+    // Plain sign-out keeps local data and returns to the auth gate.
+    refs('signOutBtn').addEventListener('click', async () => {
+      await auth.logout()
+      globalThis.location?.assign?.('/')
+    }, { signal })
+
+    refs('logoutClearBtn').addEventListener('click', async () => {
+      const userId = auth.session()?.user_id ?? '__anon__'
+      await storage.remove(userId)
+      auth.setSession(null)
+    }, { signal })
+  }
+</script>
