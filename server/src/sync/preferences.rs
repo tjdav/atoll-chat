@@ -9,7 +9,10 @@ use crate::sockudo::Publisher;
 use crate::sync::{self, publish_user_event, UserEventEnvelope};
 
 pub const RESERVED_KEYS: &[&str] = &["room_order"];
-pub const KEY_PATTERN: &str = r"^[a-z][a-z0-9_-]*(:[a-z0-9_-]+)*$";
+// Segments separated by ':' over letters (either case), digits, '_', '-' and
+// '.', so camelCase settings keys, base64url room ids and dotted extension ids
+// all fit. The server spec only reserves '_'-prefixed keys and room_order.
+pub const KEY_PATTERN: &str = r"^[A-Za-z][A-Za-z0-9_.-]*(:[A-Za-z0-9_.-]+)*$";
 pub const MAX_KEY_LENGTH: usize = 128;
 
 static KEY_REGEX: OnceLock<Regex> = OnceLock::new();
