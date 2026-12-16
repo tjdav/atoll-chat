@@ -3,6 +3,7 @@
  * and exponential backoff reconnection.
  */
 import { createReconnectTracker } from '../socket/reconnect.js'
+import { buildSocketUrl } from './socket-url.js'
 
 export function createSockudoClient(options = {}) {
   const handlers = new Map()
@@ -89,11 +90,7 @@ export function createSockudoClient(options = {}) {
       return
     }
 
-    const baseUrl = config.url
-    const sep = baseUrl.includes('?') ? '&' : '?'
-    const fullUrl = config.appKey
-      ? `${baseUrl}/app/${encodeURIComponent(config.appKey)}?protocol=7&client=atoll-web`
-      : `${baseUrl}${sep}protocol=7&client=atoll-web`
+    const fullUrl = buildSocketUrl(config.url, config.appKey)
 
     ws = new WebSocketImpl(fullUrl)
 
