@@ -200,12 +200,7 @@
       </label>
     </div>
 
-    <div class="c-stack c-stack--xs" hidden="{{ hideInstance }}">
-      <div class="c-setting-row">
-        <span class="c-setting-row__label" data-active-instance="true">{{ activeInstanceText }}</span>
-        <button type="button" class="c-btn c-btn--secondary" ref="switchInstanceBtn" data-action="switch-instance">{{ changeServerLabel }}</button>
-      </div>
-    </div>
+    <settings-section-instance hidden="{{ hideInstance }}"></settings-section-instance>
 
     <div class="c-stack c-stack--xs" hidden="{{ hideExtensions }}">
       <div class="c-setting-row">
@@ -253,7 +248,6 @@
       sectionKey: 'account',
       extHeading: 'Extension Settings',
       displayName: '',
-      activeInstance: '',
       installedCount: '0',
       networkCount: '0',
       sessionsCount: '0',
@@ -383,7 +377,6 @@
     mutedRoomsLabel: ({ i18n }) => i18n.t('settings.mutedRooms'),
     noMutedRoomsLabel: ({ i18n }) => i18n.t('settings.noMutedRooms'),
     hideNoMuted: ({ state }) => state.hasMutedRooms,
-    changeServerLabel: ({ i18n }) => i18n.t('settings.changeServer'),
     installedExtensionsLabel: ({ i18n }) => i18n.t('settings.installedExtensions'),
     networkPermissionsLabel: ({ i18n }) => i18n.t('settings.networkPermissions'),
     sessionTypesLabel: ({ i18n }) => i18n.t('settings.sessionTypes'),
@@ -394,7 +387,6 @@
     profileNameText: ({ state }) => state.displayName || 'Not set',
     profileInitials: ({ state }) => String(state.displayName || '?').slice(0, 2).toUpperCase(),
     displayNameLabel: ({ i18n }) => i18n.t('profileeditview.text.displayName'),
-    activeInstanceText: ({ state }) => state.activeInstance,
     statInstalled: ({ state }) => state.installedCount,
     statNetwork: ({ state }) => state.networkCount,
     statSessions: ({ state }) => state.sessionsCount,
@@ -402,7 +394,6 @@
   }
 
   export async function client({ state, refs, lists, settings, extensions, command, router, auth, storage, storeActions, chat, push, i18n, speech, biometrics, signal }) {
-    const { getActiveInstance } = await import('../../../lib/instance.js')
 
     const themeSelect = refs('themeSelect')
     const localeSelect = refs('localeSelect')
@@ -427,7 +418,6 @@
     refs('deleteAccountBtn').addEventListener('click', () => router.present({ route: 'settings-delete-account' }), { signal })
     refs('blockedBtn').addEventListener('click', () => router.present({ route: 'settings-blocked' }), { signal })
     refs('wipeBtn').addEventListener('click', () => router.present({ route: 'settings-wipe' }), { signal })
-    refs('switchInstanceBtn').addEventListener('click', () => router.present({ route: 'settings-instance' }), { signal })
     refs('backExtBtn').addEventListener('click', () => {
       router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'extensions' })
     }, { signal })
@@ -748,7 +738,6 @@
 
       const user = storeActions.get('user') ?? {}
       state.displayName = user.displayName || ''
-      state.activeInstance = getActiveInstance()
 
       themeSelect.value = settings.get('theme') ?? 'system'
       localeSelect.value = i18n.getLocale()

@@ -39,6 +39,7 @@ const extensionComponents = [
   resolve(__dirname, 'src/extensions/settings/components/settings-nav-list.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-section-calls.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-section-chats.html'),
+  resolve(__dirname, 'src/extensions/settings/components/settings-section-instance.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-detail-view.html'),
   resolve(__dirname, 'src/extensions/settings/components/instance-select-modal.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-devices-modal.html'),
