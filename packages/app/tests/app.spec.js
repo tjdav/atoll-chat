@@ -26,6 +26,12 @@ const waitForHydrated = async (page) => {
   await page.locator('[data-auth-ready="true"]').waitFor({ timeout: 15_000 })
 }
 
+test('app redirects to the login page without a session token', async ({ page }) => {
+  await page.goto('/app/')
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.locator('app-auth-login')).toBeVisible()
+})
+
 test('app shows the auth gate when the session is rejected', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('atoll_session_token', 'test-session-token'))
   await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
@@ -103,6 +109,12 @@ const authPages = [
 
 test('app shell renders rail-host and surface-host with core.chat active by default', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
+  await page.addInitScript(() => localStorage.setItem('atoll_session_token', 'test-session-token'))
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
   await page.goto('/app/')
   await expect(page.locator('rail-host')).toBeVisible()
   await expect(page.locator('surface-host')).toBeVisible()
@@ -411,6 +423,12 @@ test('an incompatible server major version halts the app with a notice', async (
     body: JSON.stringify({ version, websocket: { protocol: 'pusher-v7' } })
   })
 
+  await page.addInitScript(() => localStorage.setItem('atoll_session_token', 'test-session-token'))
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
   await page.route('**/api/v1/capabilities', capabilities('99.0.0'))
   await page.goto('/app/')
   const notice = page.locator('.surface-host__incompatible')
