@@ -151,12 +151,7 @@
       <ul class="settings-muted-rooms" ref="mutedListEl" aria-label="{{ mutedRoomsLabel }}"></ul>
     </div>
 
-    <div class="c-stack c-stack--xs" hidden="{{ hideChats }}">
-      <label class="c-setting-row">
-        <span class="c-setting-row__label">{{ enterToSendLabel }}</span>
-        <input type="checkbox" ref="enterToSendInput" data-setting-key="enterToSend">
-      </label>
-    </div>
+    <settings-section-chats hidden="{{ hideChats }}"></settings-section-chats>
 
     <div class="c-stack c-stack--xs" hidden="{{ hideCalls }}">
       <label class="c-setting-row">
@@ -394,7 +389,6 @@
     minutes15: ({ i18n }) => i18n.t('settings.minutes', { count: 15 }),
     oneHour: ({ i18n }) => i18n.t('settings.oneHour'),
     notificationVibrationLabel: ({ i18n }) => i18n.t('settings.notificationVibration'),
-    enterToSendLabel: ({ i18n }) => i18n.t('settings.enterToSend'),
     messagePreviewsLabel: ({ i18n }) => i18n.t('settings.messagePreviews'),
     pushNotificationsLabel: ({ i18n }) => i18n.t('settings.pushNotifications'),
     pushStatusLabel: ({ state }) => state.pushLabel,
@@ -437,7 +431,6 @@
     const screenLockInput = refs('screenLockInput')
     const screenLockTimeoutSelect = refs('screenLockTimeoutSelect')
     const notificationVibrationInput = refs('notificationVibrationInput')
-    const enterToSendInput = refs('enterToSendInput')
     const messagePreviewsInput = refs('messagePreviewsInput')
     const mutedListEl = refs('mutedListEl')
     const extListEl = refs('extListEl')
@@ -638,7 +631,6 @@
       if (value != null) screenLockTimeoutSelect.value = String(value)
     }, signal)
     bindToggle(notificationVibrationInput, 'notificationVibration')
-    bindToggle(enterToSendInput, 'enterToSend')
     bindToggle(messagePreviewsInput, 'messagePreviews')
 
     /** Push state: permission, existing browser subscription and action. */
@@ -814,7 +806,6 @@
       notificationSoundInput.checked = Boolean(settings.get('notificationSound') ?? true)
       screenLockTimeoutSelect.value = String(settings.get('screenLockTimeout') ?? 5)
       notificationVibrationInput.checked = Boolean(settings.get('notificationVibration') ?? true)
-      enterToSendInput.checked = Boolean(settings.get('enterToSend') ?? true)
       messagePreviewsInput.checked = Boolean(settings.get('messagePreviews') ?? true)
       void refreshBiometrics()
       void updateStorageUsage()

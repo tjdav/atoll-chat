@@ -1,0 +1,24 @@
+<template id="settings-section-chats">
+  <div class="c-stack c-stack--xs">
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ enterToSendLabel }}</span>
+      <input type="checkbox" ref="enterToSendInput" data-setting-key="enterToSend">
+    </label>
+  </div>
+</template>
+
+<script type="module">
+  export const getters = {
+    enterToSendLabel: ({ i18n }) => i18n.t('settings.enterToSend')
+  }
+
+  export function client({ refs, settings, signal }) {
+    const input = refs('enterToSendInput')
+    input.addEventListener('change', () => settings.set('enterToSend', input.checked), { signal })
+    // Persisted values may load after this section mounts.
+    settings.subscribe('enterToSend', (value) => {
+      if (value != null) input.checked = Boolean(value)
+    }, { signal })
+    input.checked = Boolean(settings.get('enterToSend') ?? true)
+  }
+</script>
