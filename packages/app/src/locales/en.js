@@ -192,6 +192,8 @@ export default Object.freeze({
   'settings.manageBlocked': 'Manage blocked',
   'settings.emergencyWipe': 'Emergency wipe',
   'settings.wipeDevice': 'Wipe device',
+  'settings.notificationSound': 'Notification sound',
+  'settings.notificationVibration': 'Vibration',
   'settings.desktopNotifications': 'Desktop notifications',
   'settings.enterToSend': 'Press Enter to send',
   'settings.changeServer': 'Change server',

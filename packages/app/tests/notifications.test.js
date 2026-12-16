@@ -4,27 +4,28 @@ import { test } from 'node:test'
 
 import { registerInlineReplyHandler } from '../src/lib/android-inline-reply.js'
 import notificationRouterPlugin from '../src/plugins/notification-router-plugin.js'
+import { playNotificationAlert } from '../src/lib/notifications/alert.js'
 
-const router = () => notificationRouterPlugin.client.context({})({})
+const router = async () => (await notificationRouterPlugin.client.context({}))({})
 
-test('notification categories carry the documented borders and durations', () => {
-  const api = router()
+test('notification categories carry the documented borders and durations', async () => {
+  const api = await router()
   assert.equal(api.categories().message.durationMs, 5000)
   assert.equal(api.categories().mention.durationMs, 10000)
   assert.equal(api.categories().call.durationMs, null)
   assert.equal(api.present({ category: 'mention', title: 'Alice mentioned you' }).style.border, 'accent')
 })
 
-test('show enqueues a banner without mute or focus suppression', () => {
-  const api = router()
+test('show enqueues a banner without mute or focus suppression', async () => {
+  const api = await router()
   api.show({ id: 'member-removed:r1', roomId: 'r1', title: 'Removed', body: 'You were removed', category: 'member-change' })
   assert.deepEqual(api.banners().map((banner) => [banner.id, banner.category]), [['member-removed:r1', 'member-change']])
   assert.equal(api.show({ message: 'Extension notice' }).title, 'Extension notice')
   api.clear()
 })
 
-test('notifications are suppressed for blocked, own, muted and focused chats', () => {
-  const api = router()
+test('notifications are suppressed for blocked, own, muted and focused chats', async () => {
+  const api = await router()
   const message = { roomId: 'r1', senderUserId: 'u2' }
 
   assert.equal(api.route(message, { blockedSenders: ['u2'] }).reason, 'blocked')
@@ -38,7 +39,7 @@ test('notifications are suppressed for blocked, own, muted and focused chats', (
 })
 
 test('foreground notifications queue as banners and expire', async (t) => {  t.mock.timers.enable({ apis: ['setTimeout'] })
-  const api = router()
+  const api = await router()
   const seen = []
   api.onChange((banners) => seen.push(banners.length))
 
@@ -60,14 +61,14 @@ test('foreground notifications queue as banners and expire', async (t) => {  t.m
   api.clear()
 })
 
-test('background notifications are pushed instead of bannered', () => {
-  const api = router()
+test('background notifications are pushed instead of bannered', async () => {
+  const api = await router()
   const result = api.route({ id: 'n1', roomId: 'r1' }, { appState: 'background', backgroundedForMs: 45_000 })
   assert.equal(result.action, 'push')
 })
 
-test('background notifications wait 30 seconds before pushing', () => {
-  const api = router()
+test('background notifications wait 30 seconds before pushing', async () => {
+  const api = await router()
   const message = { id: 'n1', roomId: 'r1' }
   assert.equal(api.route(message, { appState: 'background', backgroundedForMs: 5_000 }).reason, 'recently-backgrounded')
   assert.equal(api.route(message, { appState: 'background', backgroundedForMs: 29_999 }).action, 'suppress')
@@ -75,7 +76,7 @@ test('background notifications wait 30 seconds before pushing', () => {
   assert.equal(api.banners().length, 0)
 })
 
-test('inline reply bridge forwards REPLY_FROM_NOTIFICATION into JS', () => {
+test('inline reply bridge forwards REPLY_FROM_NOTIFICATION into JS', async () => {
   const listeners = new Map()
   globalThis.window = {
     addEventListener: (type, callback) => listeners.set(type, callback)
@@ -94,7 +95,7 @@ test('inline reply bridge forwards REPLY_FROM_NOTIFICATION into JS', () => {
   }
 })
 
-test('service worker posts read-state with the IndexedDB session token', () => {
+test('service worker posts read-state with the IndexedDB session token', async () => {
   const source = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8')
   assert.match(source, /readSessionToken/)
   assert.match(source, /\/api\/v1\/users\/me\/read-state/)
@@ -102,7 +103,7 @@ test('service worker posts read-state with the IndexedDB session token', () => {
   assert.match(source, /MARK_AS_READ/)
 })
 
-test('service worker renders pushes and focuses the app on click', () => {
+test('service worker renders pushes and focuses the app on click', async () => {
   const source = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8')
   assert.match(source, /addEventListener\('push'/)
   assert.match(source, /showNotification/)
@@ -117,4 +118,35 @@ test('turning notifications off suppresses banners and pushes', async () => {
   assert.equal(api.route({ id: 'n1', roomId: 'r1' }, { appState: 'foreground' }).reason, 'notifications-off')
   assert.equal(api.route({ id: 'n2', roomId: 'r1' }, { appState: 'background', backgroundedForMs: 45_000 }).reason, 'notifications-off')
   assert.deepEqual(api.banners(), [])
+})
+
+test('notification alerts play a tone and vibrate per category', () => {
+  const vibrations = []
+  const stops = []
+  class FakeAudioContext {
+    constructor () { this.destination = {}; this.currentTime = 0 }
+    createOscillator () { return { frequency: {}, connect () {}, start () {}, stop (at) { stops.push(at) } } }
+    createGain () { return { gain: {}, connect () {} } }
+  }
+
+  const played = playNotificationAlert({
+    category: 'mention',
+    AudioContext: FakeAudioContext,
+    vibrate: (pattern) => { vibrations.push(pattern); return true }
+  })
+  assert.deepEqual(played, { sound: true, vibration: true })
+  assert.deepEqual(vibrations, [[80, 40, 80]])
+  assert.deepEqual(stops, [0.12])
+
+  const silent = playNotificationAlert({
+    category: 'call',
+    soundEnabled: false,
+    vibrationEnabled: false,
+    AudioContext: FakeAudioContext,
+    vibrate: () => true
+  })
+  assert.deepEqual(silent, { sound: false, vibration: false })
+
+  // Missing platform APIs (or a blocked audio context) are not an error.
+  assert.deepEqual(playNotificationAlert({ AudioContext: null, vibrate: null }), { sound: false, vibration: false })
 })
