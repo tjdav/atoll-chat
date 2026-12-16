@@ -114,6 +114,14 @@
         <span class="c-setting-row__label">{{ messagePreviewsLabel }}</span>
         <input type="checkbox" ref="messagePreviewsInput" data-setting-key="messagePreviews">
       </label>
+      <label class="c-setting-row">
+        <span class="c-setting-row__label">{{ notificationSoundLabel }}</span>
+        <input type="checkbox" ref="notificationSoundInput" data-setting-key="notificationSound">
+      </label>
+      <label class="c-setting-row">
+        <span class="c-setting-row__label">{{ notificationVibrationLabel }}</span>
+        <input type="checkbox" ref="notificationVibrationInput" data-setting-key="notificationVibration">
+      </label>
       <div class="c-setting-row" hidden="{{ hidePush }}">
         <span class="c-setting-row__label">{{ pushNotificationsLabel }}</span>
         <span class="c-meta" data-push-status="{{ pushStatusKind }}">{{ pushStatusLabel }}</span>
@@ -359,6 +367,8 @@
     emergencyWipeLabel: ({ i18n }) => i18n.t('settings.emergencyWipe'),
     wipeDeviceLabel: ({ i18n }) => i18n.t('settings.wipeDevice'),
     desktopNotificationsLabel: ({ i18n }) => i18n.t('settings.desktopNotifications'),
+    notificationSoundLabel: ({ i18n }) => i18n.t('settings.notificationSound'),
+    notificationVibrationLabel: ({ i18n }) => i18n.t('settings.notificationVibration'),
     enterToSendLabel: ({ i18n }) => i18n.t('settings.enterToSend'),
     messagePreviewsLabel: ({ i18n }) => i18n.t('settings.messagePreviews'),
     pushNotificationsLabel: ({ i18n }) => i18n.t('settings.pushNotifications'),
@@ -398,6 +408,8 @@
     const readReceiptsInput = refs('readReceiptsInput')
     const typingIndicatorsInput = refs('typingIndicatorsInput')
     const desktopNotificationsInput = refs('desktopNotificationsInput')
+    const notificationSoundInput = refs('notificationSoundInput')
+    const notificationVibrationInput = refs('notificationVibrationInput')
     const enterToSendInput = refs('enterToSendInput')
     const messagePreviewsInput = refs('messagePreviewsInput')
     const mutedListEl = refs('mutedListEl')
@@ -590,6 +602,8 @@
     bindToggle(readReceiptsInput, 'readReceipts')
     bindToggle(typingIndicatorsInput, 'typingIndicators')
     bindToggle(desktopNotificationsInput, 'desktopNotifications')
+    bindToggle(notificationSoundInput, 'notificationSound')
+    bindToggle(notificationVibrationInput, 'notificationVibration')
     bindToggle(enterToSendInput, 'enterToSend')
     bindToggle(messagePreviewsInput, 'messagePreviews')
 
@@ -763,6 +777,8 @@
       readReceiptsInput.checked = Boolean(settings.get('readReceipts') ?? true)
       typingIndicatorsInput.checked = Boolean(settings.get('typingIndicators') ?? true)
       desktopNotificationsInput.checked = Boolean(settings.get('desktopNotifications') ?? true)
+      notificationSoundInput.checked = Boolean(settings.get('notificationSound') ?? true)
+      notificationVibrationInput.checked = Boolean(settings.get('notificationVibration') ?? true)
       enterToSendInput.checked = Boolean(settings.get('enterToSend') ?? true)
       messagePreviewsInput.checked = Boolean(settings.get('messagePreviews') ?? true)
       void refreshBiometrics()

@@ -14,7 +14,8 @@ export default definePlugin({
     context: (_pluginContext) => (_instanceContext) => ({ route: () => null })
   },
   client: {
-    context: (_pluginContext) => {
+    context: async (_pluginContext) => {
+      const { playNotificationAlert } = await import('../lib/notifications/alert.js')
       const MAX_BANNERS = 5
       const AUTO_DISMISS_MS = 5000
       // A push only makes sense once the user is likely doing something else.
@@ -62,7 +63,15 @@ export default definePlugin({
         return banner
       }
 
-      return (instanceContext) => ({
+      return (instanceContext) => {
+        // Sound and vibration follow their settings (default on).
+        const alertFor = (category) => playNotificationAlert({
+          category,
+          soundEnabled: instanceContext?.preferences?.get?.('app:notificationSound') !== false,
+          vibrationEnabled: instanceContext?.preferences?.get?.('app:notificationVibration') !== false
+        })
+
+        return {
         categories: () => categories,
         banners: () => [...queue],
         onChange: (callback, signal) => {
@@ -90,6 +99,7 @@ export default definePlugin({
           const banner = { ...notification }
           if (!banner.title && banner.message) banner.title = banner.message
           if (!banner.title) banner.title = 'Notification'
+          alertFor(banner.category ?? 'message')
           return enqueue(banner, banner.category ?? 'message')
         },
 
@@ -132,7 +142,9 @@ export default definePlugin({
             return { action: 'suppress', reason: 'focused' }
           }
           if (appState === 'foreground') {
-            return { action: 'banner', banner: enqueue(notification, notification.category ?? 'message') }
+            const category = notification.category ?? 'message'
+            alertFor(category)
+            return { action: 'banner', banner: enqueue(notification, category) }
           }
           // The 30-second background rule: right after backgrounding the user
           // may come back, so do not push yet.
@@ -146,7 +158,8 @@ export default definePlugin({
           ...notification,
           style: categories[notification?.category ?? 'message']
         })
-      })
+        }
+      }
     }
   }
 })
