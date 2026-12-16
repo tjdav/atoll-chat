@@ -1,0 +1,205 @@
+<template id="ui-search-select">
+  <div class="ui-search-select">
+    <span class="ui-search-select__label" hidden="{{ hideLabel }}">{{ label }}</span>
+    <button
+      type="button"
+      class="ui-search-select__trigger"
+      ref="triggerEl"
+      aria-haspopup="listbox"
+      aria-expanded="{{ expandedAttr }}"
+      aria-label="{{ label }}"
+    >
+      <span class="ui-search-select__value" ref="valueEl"></span>
+      <ui-icon name="arrow-down" size="sm" aria-hidden="true"></ui-icon>
+    </button>
+    <div class="ui-search-select__popover" hidden="{{ hidePopover }}">
+      <input
+        class="ui-search-select__search"
+        ref="searchEl"
+        type="search"
+        placeholder="{{ placeholder }}"
+        aria-label="{{ searchLabel }}"
+      >
+      <div class="ui-search-select__list" ref="listEl" role="listbox" aria-label="{{ label }}"></div>
+    </div>
+  </div>
+</template>
+
+<style>
+  :host { display: block; }
+  .ui-search-select { position: relative; display: flex; flex-direction: column; gap: var(--space-1); }
+  .ui-search-select__label { font-size: var(--font-size-sm); color: var(--color-text-muted); }
+  .ui-search-select__trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-height: 40px;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface-0);
+    color: var(--color-text-primary);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .ui-search-select__value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ui-search-select__popover {
+    position: absolute;
+    inset-inline: 0;
+    top: calc(100% + 4px);
+    z-index: var(--z-popover, 300);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    padding: var(--space-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-panel);
+    background: var(--color-surface-0);
+    box-shadow: var(--shadow-float);
+  }
+  .ui-search-select__search {
+    height: 32px;
+    padding: 0 var(--space-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface-0);
+    color: var(--color-text-primary);
+    font: inherit;
+  }
+  .ui-search-select__list { position: relative; height: 240px; overflow-y: auto; }
+  .ui-search-select__option {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    height: 32px;
+    padding: 0 var(--space-2);
+    border: 0;
+    background: transparent;
+    color: var(--color-text-primary);
+    font: inherit;
+    font-size: var(--font-size-sm);
+    text-align: start;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ui-search-select__option:hover,
+  .ui-search-select__option[aria-selected="true"] { background: var(--color-surface-1); }
+</style>
+
+<script type="module">
+  export const attributes = {
+    label: { type: String, default: '' },
+    placeholder: { type: String, default: 'Search' },
+    searchLabel: { type: String, default: 'Search' },
+    emptyLabel: { type: String, default: 'No results' },
+    // JSON: [{ "value": "...", "label": "..." }]
+    options: { type: String, default: '[]' },
+    value: { type: String, default: '' }
+  }
+
+  export function server() {
+    return { open: false, selected: '' }
+  }
+
+  export const getters = {
+    hideLabel: ({ state }) => !state.label,
+    expandedAttr: ({ state }) => String(state.open),
+    hidePopover: ({ state }) => !state.open
+  }
+
+  export function client({ state, refs, lists, observe, signal }) {
+    const triggerEl = refs('triggerEl')
+    const searchEl = refs('searchEl')
+    const listEl = refs('listEl')
+    const valueEl = refs('valueEl')
+
+    const store = lists.createStore({ key: (item) => item.value })
+    let options = []
+    let selected = state.value ?? ''
+
+    const labelFor = (value) => options.find((option) => option.value === value)?.label ?? ''
+    const renderValue = () => { valueEl.textContent = labelFor(selected) || state.placeholder }
+
+    const filtered = () => {
+      const query = searchEl.value.trim().toLowerCase()
+      if (!query) return options
+      return options.filter((option) => String(option.label).toLowerCase().includes(query))
+    }
+    const refresh = () => {
+      const rows = filtered()
+      store.set(rows.length ? rows : [{ value: '__empty__', label: state.emptyLabel, disabled: true }])
+    }
+
+    lists.bind({
+      virtual: 'window',
+      container: listEl,
+      store,
+      size: 32,
+      create: (item) => {
+        const row = document.createElement('button')
+        row.type = 'button'
+        row.className = 'ui-search-select__option'
+        row.setAttribute('role', 'option')
+        row.dataset.value = item.value
+        row.textContent = item.label
+        if (item.disabled) {
+          row.disabled = true
+          row.setAttribute('aria-disabled', 'true')
+        }
+        row.addEventListener('click', () => {
+          if (item.disabled) return
+          selected = item.value
+          state.selected = item.value
+          renderValue()
+          state.open = false
+          row.dispatchEvent(new CustomEvent('option-select', {
+            detail: { value: item.value, label: item.label },
+            bubbles: true,
+            composed: true
+          }))
+        }, { signal })
+        return row
+      },
+      update: (row, item) => {
+        row.textContent = item.label
+        row.dataset.value = item.value
+      },
+      signal
+    })
+
+    const readOptions = () => {
+      try {
+        const parsed = JSON.parse(state.options || '[]')
+        options = Array.isArray(parsed) ? parsed : []
+      } catch {
+        options = []
+      }
+      refresh()
+      renderValue()
+    }
+
+    triggerEl.addEventListener('click', () => {
+      state.open = !state.open
+      if (state.open) {
+        searchEl.value = ''
+        refresh()
+        searchEl.focus()
+      }
+    }, { signal })
+    searchEl.addEventListener('input', refresh, { signal })
+
+    // Options and value come from attributes that may change after mount.
+    observe('options', readOptions)
+    observe('value', () => {
+      selected = state.value ?? ''
+      renderValue()
+    })
+
+    selected = state.value ?? ''
+    readOptions()
+  }
+</script>

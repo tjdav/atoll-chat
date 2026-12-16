@@ -969,6 +969,35 @@ test('a recorded voice message previews and sends with a waveform', async ({ pag
   await expect(bars).toHaveAttribute('aria-valuenow', '0')
 })
 
+test('the read-aloud voice picker virtualizes and filters a large list', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('atoll_session_token', 'test-session-token'))
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
+  await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=read-aloud')
+
+  const select = page.locator('settings-section-read-aloud ui-search-select')
+  await select.locator('.ui-search-select__trigger').click()
+  await expect(select.locator('.ui-search-select__popover')).toBeVisible()
+
+  // The platform can expose thousands of voices; the list is virtualized.
+  const options = Array.from({ length: 2000 }, (_, index) => ({ value: `v${index}`, label: `Voice ${index}` }))
+  await select.evaluate((el, opts) => el.setAttribute('options', JSON.stringify(opts)), options)
+  await expect(select.locator('.ui-search-select__option').first()).toBeVisible()
+  expect(await select.locator('.ui-search-select__option').count()).toBeLessThan(50)
+
+  // Search narrows the virtual list to the match.
+  await select.locator('.ui-search-select__search').fill('Voice 1999')
+  await expect(select.locator('.ui-search-select__option')).toHaveText(['Voice 1999'])
+
+  // Choosing closes the popover and updates the trigger label.
+  await select.locator('.ui-search-select__option').click()
+  await expect(select.locator('.ui-search-select__popover')).toBeHidden()
+  await expect(select.locator('.ui-search-select__value')).toHaveText('Voice 1999')
+})
+
 test('the composer autogrows, keeps a per-room draft and toggles the mic', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
   await page.goto('/app/')

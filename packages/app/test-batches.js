@@ -24,7 +24,6 @@ export const TEST_BATCHES = Object.freeze({
     'tests/screen-lock.test.js',
     'tests/settings-sections.test.js',
     'tests/socket-url.test.js',
-    'tests/voice-list.test.js',
     'tests/storage-curation-store.test.js',
     'tests/storage-migrations.test.js',
     'tests/storage-repos.test.js',
