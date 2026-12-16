@@ -1,0 +1,62 @@
+<template id="settings-section-read-aloud">
+  <div class="c-stack c-stack--xs">
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ speechRateLabel }}</span>
+      <select class="c-input" ref="speechRateSelect" data-setting-key="speechRate">
+        <option value="0.75">0.75×</option>
+        <option value="1">1×</option>
+        <option value="1.25">1.25×</option>
+        <option value="1.5">1.5×</option>
+      </select>
+    </label>
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ speechVoiceLabel }}</span>
+      <select class="c-input" ref="speechVoiceSelect" data-setting-key="speechVoice">
+        <option value="">{{ voiceDefaultLabel }}</option>
+      </select>
+    </label>
+  </div>
+</template>
+
+<script type="module">
+  export const getters = {
+    speechRateLabel: ({ i18n }) => i18n.t('settings.speechRate'),
+    speechVoiceLabel: ({ i18n }) => i18n.t('settings.speechVoice'),
+    voiceDefaultLabel: ({ i18n }) => i18n.t('settings.voiceDefault')
+  }
+
+  export function client({ refs, settings, speech, signal }) {
+    const rateSelect = refs('speechRateSelect')
+    const voiceSelect = refs('speechVoiceSelect')
+
+    rateSelect.addEventListener('change', () => settings.set('speechRate', Number(rateSelect.value)), { signal })
+    voiceSelect.addEventListener('change', () => settings.set('speechVoice', voiceSelect.value), { signal })
+    settings.subscribe('speechRate', (value) => {
+      if (value != null) rateSelect.value = String(value)
+    }, { signal })
+    settings.subscribe('speechVoice', (value) => {
+      if (value != null) voiceSelect.value = value
+    }, { signal })
+
+    // Voices may arrive asynchronously from the platform.
+    const populateVoices = () => {
+      const current = voiceSelect.value
+      for (const voice of speech?.voices?.() ?? []) {
+        if ([...voiceSelect.options].some((option) => option.value === voice.name)) continue
+        const option = document.createElement('option')
+        option.value = voice.name
+        option.textContent = voice.name
+        voiceSelect.appendChild(option)
+      }
+      voiceSelect.value = current
+    }
+    populateVoices()
+    globalThis.speechSynthesis?.addEventListener?.('voiceschanged', populateVoices)
+    signal.addEventListener('abort', () => {
+      globalThis.speechSynthesis?.removeEventListener?.('voiceschanged', populateVoices)
+    }, { once: true })
+
+    rateSelect.value = String(settings.get('speechRate') ?? 1)
+    voiceSelect.value = settings.get('speechVoice') ?? ''
+  }
+</script>
