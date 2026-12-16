@@ -827,7 +827,9 @@ export default definePlugin({
               room = {
                 ...res,
                 id: res.id ?? `room-${Date.now()}`,
-                name: res.name || trimmed,
+                // The server cannot read encrypted room names; its value is a
+                // placeholder. Keep the chosen name until metadata refreshes.
+                name: trimmed,
                 createdAt: Date.now()
               }
               serverBacked = Boolean(res.id)

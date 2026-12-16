@@ -21,6 +21,7 @@ export const TEST_BATCHES = Object.freeze({
     'tests/preferences-persistence.test.js',
     'tests/qr.test.js',
     'tests/reconnect-tracker.test.js',
+    'tests/screen-lock.test.js',
     'tests/storage-curation-store.test.js',
     'tests/storage-migrations.test.js',
     'tests/storage-repos.test.js',

@@ -17,6 +17,14 @@
       </div>
     </div>
     <slot-host name="chat.global"></slot-host>
+    <div class="surface-host__lock" hidden="{{ hideLock }}" role="dialog" aria-modal="true" aria-label="{{ lockTitle }}" data-testid="screen-lock">
+      <div class="surface-host__gate-card">
+        <h2 class="surface-host__gate-title">{{ lockTitle }}</h2>
+        <p class="surface-host__gate-body">{{ lockBody }}</p>
+        <button type="button" class="c-btn c-btn--primary" ref="unlockBtn" data-action="unlock" hidden="{{ hideUnlock }}">{{ unlockLabel }}</button>
+        <a class="c-btn c-btn--secondary" href="/" data-action="lock-sign-in">{{ signInAgain }}</a>
+      </div>
+    </div>
     <div class="surface-host__gate" hidden="{{ hideGate }}" data-testid="auth-gate">
       <div class="surface-host__gate-card">
         <h2 class="surface-host__gate-title">{{ gateTitle }}</h2>
@@ -163,6 +171,16 @@
     background: var(--color-gutter);
     overflow-y: auto;
   }
+  .surface-host__lock {
+    position: fixed;
+    inset: 0;
+    z-index: 960;
+    display: grid;
+    place-items: center;
+    padding: var(--space-4);
+    background: var(--color-gutter);
+    overflow-y: auto;
+  }
   .surface-host__gate-card {
     display: flex;
     flex-direction: column;
@@ -217,7 +235,9 @@
       overlayKind: 'modal',
       incompatible: false,
       serverVersion: '',
-      gate: false
+      gate: false,
+      locked: false,
+      biometricUnlock: false
     }
   }
 
@@ -235,6 +255,12 @@
     back2: ({ i18n }) => i18n.t('surfacehost.arialabel.back2'),
     close: ({ i18n }) => i18n.t('surfacehost.arialabel.close'),
     hideGate: ({ state }) => !state.gate,
+    hideLock: ({ state }) => !state.locked,
+    hideUnlock: ({ state }) => !state.biometricUnlock,
+    lockTitle: ({ i18n }) => i18n.t('shell.screenLockedTitle'),
+    lockBody: ({ i18n }) => i18n.t('shell.screenLockedBody'),
+    unlockLabel: ({ i18n }) => i18n.t('shell.unlock'),
+    signInAgain: ({ i18n }) => i18n.t('shell.signInAgain'),
     gateTitle: ({ i18n }) => i18n.t('shell.sessionExpiredTitle'),
     gateBody: ({ i18n }) => i18n.t('shell.sessionExpiredBody'),
     gateAction: ({ i18n }) => i18n.t('shell.signInAgain'),
@@ -243,7 +269,7 @@
     reloadLabel: ({ i18n }) => i18n.t('shell.reload'),
 }
 
-  export function client({ state, refs, extensions, router, auth, chat, socket, lifecycle, capabilities, signal }) {
+  export async function client({ state, refs, extensions, router, auth, chat, socket, lifecycle, capabilities, settings, biometrics, signal }) {
     // A generated username must be saved before the app opens; the save
     // screen clears this key (see lib/auth/auth-client.js PENDING_USERNAME_KEY).
     if (globalThis.sessionStorage?.getItem?.('atoll_pending_username')) {
@@ -265,6 +291,28 @@
     // catches up from the server on reconnect (client spec §5).
     lifecycle?.onBackground?.(() => { socket?.pause?.() }, signal)
     lifecycle?.onForeground?.(() => { socket?.resume?.() }, signal)
+
+    // Screen lock (V2-95): re-entering after more than the timeout asks for
+    // an unlock. Biometrics unlock in place; otherwise sign in again.
+    const { shouldLock } = await import('../../lib/security/screen-lock.js')
+    let backgroundedAt = null
+    lifecycle?.onBackground?.(() => { backgroundedAt = Date.now() }, signal)
+    lifecycle?.onForeground?.(() => {
+      const elapsed = backgroundedAt == null ? 0 : Date.now() - backgroundedAt
+      backgroundedAt = null
+      if (shouldLock({
+        enabled: settings?.get?.('screenLock') === true,
+        timeoutMinutes: Number(settings?.get?.('screenLockTimeout')) || 5,
+        backgroundedForMs: elapsed
+      })) {
+        state.locked = true
+        void biometrics?.available?.().then((available) => { state.biometricUnlock = Boolean(available) }).catch?.(() => {})
+      }
+    }, signal)
+    refs('unlockBtn')?.addEventListener('click', async () => {
+      const ok = await biometrics?.verify?.().catch?.(() => false)
+      if (ok) state.locked = false
+    }, { signal })
 
     const overlayBody = refs('overlayBody')
     const overlayCloseBtn = refs('overlayCloseBtn')
