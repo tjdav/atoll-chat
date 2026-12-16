@@ -109,6 +109,10 @@
         </select>
       </label>
       <div class="c-setting-row">
+        <span class="c-setting-row__label">{{ passkeysLabel }}</span>
+        <span class="c-meta">{{ passkeysUnavailableLabel }}</span>
+      </div>
+      <div class="c-setting-row">
         <span class="c-setting-row__label">{{ blockedUsersLabel }}</span>
         <button type="button" class="c-btn c-btn--secondary" ref="blockedBtn" data-action="open-blocked">{{ manageBlockedLabel }}</button>
       </div>
@@ -334,6 +338,8 @@
     hideSignOut: ({ state }) => state.sectionKey !== 'sign-out',
     hideExtSettings: ({ state }) => state.sectionKey !== 'ext-settings',
     biometricUnlockLabel: ({ i18n }) => i18n.t('settings.biometricUnlock'),
+    passkeysLabel: ({ i18n }) => i18n.t('settings.passkeys'),
+    passkeysUnavailableLabel: ({ i18n }) => i18n.t('settings.passkeysUnavailable'),
     hideBiometricAction: ({ state }) => !state.biometricAvailable,
     biometricStatusKind: ({ state }) => state.biometricStatus,
     biometricStatusText: ({ state, i18n }) => i18n.t(state.biometricStatus === 'enabled'

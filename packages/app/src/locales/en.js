@@ -195,6 +195,8 @@ export default Object.freeze({
   'settings.manageBlocked': 'Manage blocked',
   'settings.emergencyWipe': 'Emergency wipe',
   'settings.wipeDevice': 'Wipe device',
+  'settings.passkeys': 'Passkeys',
+  'settings.passkeysUnavailable': 'Not available yet',
   'settings.screenLock': 'Screen lock',
   'settings.screenLockTimeout': 'Lock after',
   'settings.minutes': '{count} min',
