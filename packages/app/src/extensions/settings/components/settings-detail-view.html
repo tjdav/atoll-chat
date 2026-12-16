@@ -153,19 +153,7 @@
 
     <settings-section-chats hidden="{{ hideChats }}"></settings-section-chats>
 
-    <div class="c-stack c-stack--xs" hidden="{{ hideCalls }}">
-      <label class="c-setting-row">
-        <span class="c-setting-row__label">{{ defaultCallModeLabel }}</span>
-        <select class="c-input" ref="defaultCallModeSelect" data-setting-key="defaultCallMode">
-          <option value="voice">{{ callModeVoice }}</option>
-          <option value="video">{{ callModeVideo }}</option>
-        </select>
-      </label>
-      <label class="c-setting-row">
-        <span class="c-setting-row__label">{{ ringtoneLabel }}</span>
-        <input type="checkbox" ref="ringtoneInput" data-setting-key="ringtoneEnabled">
-      </label>
-    </div>
+    <settings-section-calls hidden="{{ hideCalls }}"></settings-section-calls>
 
     <div class="c-stack c-stack--xs" hidden="{{ hideReadAloud }}">
       <label class="c-setting-row">
@@ -324,10 +312,6 @@
     transcriptionModeMultilingual: ({ i18n }) => i18n.t('settings.transcriptionModeMultilingual'),
     transcriptionLanguageLabel: ({ i18n }) => i18n.t('settings.transcriptionLanguage'),
     transcriptionLanguageAuto: ({ i18n }) => i18n.t('settings.transcriptionLanguageAuto'),
-    defaultCallModeLabel: ({ i18n }) => i18n.t('settings.defaultCallMode'),
-    callModeVoice: ({ i18n }) => i18n.t('settings.callModeVoice'),
-    callModeVideo: ({ i18n }) => i18n.t('settings.callModeVideo'),
-    ringtoneLabel: ({ i18n }) => i18n.t('settings.ringtone'),
     hideInstance: ({ state }) => state.sectionKey !== 'instance',
     hideExtensions: ({ state }) => state.sectionKey !== 'extensions',
     hideSignOut: ({ state }) => state.sectionKey !== 'sign-out',
@@ -499,10 +483,6 @@
       settings.set('transcodeQuality', transcodeQualitySelect.value)
     }, { signal })
 
-    refs('defaultCallModeSelect').addEventListener('change', () => {
-      settings.set('defaultCallMode', refs('defaultCallModeSelect').value)
-    }, { signal })
-
     for (const [key, ref] of [
       ['autoDownloadPhotos', 'autoDownloadPhotosInput'],
       ['autoDownloadVideos', 'autoDownloadVideosInput'],
@@ -516,10 +496,6 @@
     refs('stripMetadataInput').addEventListener('change', () => {
       state.stripMetadataOn = refs('stripMetadataInput').checked
       settings.set('stripMetadata', state.stripMetadataOn)
-    }, { signal })
-
-    refs('ringtoneInput').addEventListener('change', () => {
-      settings.set('ringtoneEnabled', refs('ringtoneInput').checked)
     }, { signal })
 
     refs('speechRateSelect').addEventListener('change', () => {
@@ -555,10 +531,6 @@
       if (value == null) return
       themeSelect.value = value
       document.documentElement.dataset.theme = value
-    }, signal)
-
-    settings.subscribe('defaultCallMode', (value) => {
-      if (value != null) refs('defaultCallModeSelect').value = value
     }, signal)
 
     settings.subscribe('speechRate', (value) => {
@@ -599,11 +571,6 @@
       if (value == null) return
       state.stripMetadataOn = Boolean(value)
       refs('stripMetadataInput').checked = state.stripMetadataOn
-    }, signal)
-
-    settings.subscribe('ringtoneEnabled', (value) => {
-      if (value == null) return
-      refs('ringtoneInput').checked = Boolean(value)
     }, signal)
 
     localeSelect.addEventListener('change', () => {
@@ -786,8 +753,6 @@
       themeSelect.value = settings.get('theme') ?? 'system'
       localeSelect.value = i18n.getLocale()
       transcodeQualitySelect.value = settings.get('transcodeQuality') ?? 'balanced'
-      refs('defaultCallModeSelect').value = settings.get('defaultCallMode') ?? 'voice'
-      refs('ringtoneInput').checked = settings.get('ringtoneEnabled') !== false
       refs('speechRateSelect').value = String(settings.get('speechRate') ?? 1)
       refs('speechVoiceSelect').value = settings.get('speechVoice') ?? ''
       refs('autoDownloadPhotosInput').checked = Boolean(settings.get('autoDownloadPhotos') ?? false)

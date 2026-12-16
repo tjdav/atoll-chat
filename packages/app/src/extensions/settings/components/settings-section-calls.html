@@ -1,0 +1,43 @@
+<template id="settings-section-calls">
+  <div class="c-stack c-stack--xs">
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ defaultCallModeLabel }}</span>
+      <select class="c-input" ref="defaultCallModeSelect" data-setting-key="defaultCallMode">
+        <option value="voice">{{ callModeVoice }}</option>
+        <option value="video">{{ callModeVideo }}</option>
+      </select>
+    </label>
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ ringtoneLabel }}</span>
+      <input type="checkbox" ref="ringtoneInput" data-setting-key="ringtoneEnabled">
+    </label>
+  </div>
+</template>
+
+<script type="module">
+  export const getters = {
+    defaultCallModeLabel: ({ i18n }) => i18n.t('settings.defaultCallMode'),
+    callModeVoice: ({ i18n }) => i18n.t('settings.callModeVoice'),
+    callModeVideo: ({ i18n }) => i18n.t('settings.callModeVideo'),
+    ringtoneLabel: ({ i18n }) => i18n.t('settings.ringtone')
+  }
+
+  export function client({ refs, settings, signal }) {
+    const modeSelect = refs('defaultCallModeSelect')
+    const ringtone = refs('ringtoneInput')
+
+    modeSelect.addEventListener('change', () => settings.set('defaultCallMode', modeSelect.value), { signal })
+    ringtone.addEventListener('change', () => settings.set('ringtoneEnabled', ringtone.checked), { signal })
+
+    // Persisted values may load after this section mounts.
+    settings.subscribe('defaultCallMode', (value) => {
+      if (value != null) modeSelect.value = value
+    }, { signal })
+    settings.subscribe('ringtoneEnabled', (value) => {
+      if (value != null) ringtone.checked = Boolean(value)
+    }, { signal })
+
+    modeSelect.value = settings.get('defaultCallMode') ?? 'voice'
+    ringtone.checked = settings.get('ringtoneEnabled') !== false
+  }
+</script>
