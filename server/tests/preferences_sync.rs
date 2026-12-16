@@ -167,3 +167,44 @@ async fn test_preference_sync_integration() {
     assert_eq!(sync_res["user_preferences"], json!([]));
     assert_eq!(sync_res["max_seq"], 1);
 }
+
+#[tokio::test]
+async fn test_preference_keys_allow_camel_case_room_ids_and_dots() {
+    let (app, _pool) = common::setup_test_app().await;
+    common::register_user(&app, "case_user", "Password123!", None).await;
+    let (_, login) =
+        common::login_user(&app, "case_user", "Password123!", "client_case_123456", None).await;
+    let token = login["session_token"].as_str().unwrap();
+    let value = URL_SAFE_NO_PAD.encode(b"on");
+
+    // The client uses camelCase settings keys, base64url room ids and dotted
+    // extension ids - all rejected by the old lowercase-only pattern.
+    for key in [
+        "app:readAloudAuto",
+        "room:settings:retention:o-_Ti-GKL_UgVnd4rWlWVg",
+        "ext:core.chat:lastRoom",
+    ] {
+        let req = Request::builder()
+            .method("PATCH")
+            .uri(format!("/api/v1/users/me/preferences/{key}"))
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(json!({ "value": value }).to_string()))
+            .unwrap();
+        let resp = app.clone().oneshot(req).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::OK, "{key}");
+    }
+
+    // Reserved and malformed keys still fail.
+    for (key, expected) in [("_secret", StatusCode::BAD_REQUEST), ("bad key", StatusCode::BAD_REQUEST)] {
+        let req = Request::builder()
+            .method("PATCH")
+            .uri(format!("/api/v1/users/me/preferences/{}", key.replace(' ', "%20")))
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(json!({ "value": value }).to_string()))
+            .unwrap();
+        let resp = app.clone().oneshot(req).await.unwrap();
+        assert_eq!(resp.status(), expected, "{key}");
+    }
+}
