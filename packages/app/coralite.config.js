@@ -151,7 +151,14 @@ export default defineConfig({
       'worker-src': ["'self'", 'blob:'],
       'media-src': ["'self'", 'blob:'],
       'img-src': ["'self'", 'data:', 'blob:', 'https:', process.env.S3_ORIGIN ?? 'https://storage.atoll.chat'],
-      'connect-src': ["'self'", process.env.S3_ORIGIN ?? 'https://storage.atoll.chat']
+      // Production serves the realtime socket same-origin (wss://<app>/realtime),
+      // covered by 'self'. A development build may talk to a local Sockudo on
+      // another port, so only then allow local WebSocket origins.
+      'connect-src': [
+        "'self'",
+        process.env.S3_ORIGIN ?? 'https://storage.atoll.chat',
+        ...(process.env.APP_ENV === 'production' ? [] : ['ws://localhost:*', 'ws://127.0.0.1:*'])
+      ]
     }
   },
   // All 35 canonical positions are registered in src/config/plugin-order.js.
