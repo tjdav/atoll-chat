@@ -555,7 +555,8 @@
           } else {
             const body = document.createElement('chat-message-body')
             body.className = 'chat-msg__body'
-            body.setAttribute('text', msg.plaintext ?? '')
+            // pre-wrap would render leading/trailing blank lines as a gap.
+            body.setAttribute('text', String(msg.plaintext ?? '').trim())
             if (msg.mentions?.length) body.setAttribute('mentions', JSON.stringify(msg.mentions))
             bubble.appendChild(body)
           }
