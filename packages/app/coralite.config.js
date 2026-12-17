@@ -44,6 +44,7 @@ const extensionComponents = [
   resolve(__dirname, 'src/extensions/settings/components/settings-section-chats.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-section-instance.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-section-notifications.html'),
+  resolve(__dirname, 'src/extensions/settings/components/settings-section-media.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-section-privacy.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-section-read-aloud.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-section-sign-out.html'),
