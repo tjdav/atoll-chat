@@ -182,6 +182,7 @@ async fn setup_test_s3_app(presign_limit: u32, presign_ttl: u64) -> (Router, Sql
         storage,
         backup_lock: Arc::new(tokio::sync::Mutex::new(())),
         oprf_rotation_lock: Arc::new(tokio::sync::Mutex::new(())),
+        password_change_store: std::sync::Arc::new(server::password_change::PasswordRotationStore::new()),
         vapid_keys: None,
         push_delivery: None,
         oprf,

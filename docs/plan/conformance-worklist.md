@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-17 | Server test binaries compile again: 25 integration test files were missing the `AppState.password_change_store` field (schema drift), so `cargo test` could not build them at all. Every initializer now passes a fresh `PasswordRotationStore`. With that, most suites pass; `attachments_presign` still has pre-existing behavioral failures (upload 413 instead of 201) that were previously invisible because the binary never compiled. |
+
 | 2026-12-17 | Sockudo publish circuit breaker: after a failed publish the publisher skips further HTTP attempts for 30 seconds (`with_breaker_cooldown` for tests), so an unreachable realtime service cannot add its timeout to every API request. The local room-event broadcast still fires before the skip. A server test asserts the second publish makes no request; lib and sockudo suites pass. |
 
 | 2026-12-17 | Icons: the icons plugin resolves the tree-shaken icon map once in its async context, so `get` is synchronous instead of a dynamic import per glyph, and `ui-icon` reads the live `name`/`variant` attributes (bindings can set them before the element connects, where Coralite state misses them). The reported invisible precall icons could not be reproduced deterministically - with generous waits every icon renders, and the short-wait failures track machine load - so the symptom stays unconfirmed, but the latency and pre-connect paths are now sound. |
