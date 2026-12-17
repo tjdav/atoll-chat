@@ -1,0 +1,68 @@
+<template id="settings-section-appearance">
+  <div class="c-stack c-stack--xs">
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ languageLabel }}</span>
+      <select class="c-input" ref="localeSelect" data-setting-key="locale">
+        <option value="en">English</option>
+        <option value="fr">Français</option>
+      </select>
+    </label>
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ themeLabel }}</span>
+      <select class="c-input" ref="themeSelect" data-setting-key="theme">
+        <option value="system">{{ themeSystemLabel }}</option>
+        <option value="light">{{ themeLightLabel }}</option>
+        <option value="dark">{{ themeDarkLabel }}</option>
+      </select>
+    </label>
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ compactModeLabel }}</span>
+      <input type="checkbox" ref="compactModeInput" data-setting-key="compactMode">
+    </label>
+  </div>
+</template>
+
+<script type="module">
+  export const getters = {
+    languageLabel: ({ i18n }) => i18n.t('settings.language'),
+    themeLabel: ({ i18n }) => i18n.t('settings.theme'),
+    themeSystemLabel: ({ i18n }) => i18n.t('settings.themeSystem'),
+    themeLightLabel: ({ i18n }) => i18n.t('settings.themeLight'),
+    themeDarkLabel: ({ i18n }) => i18n.t('settings.themeDark'),
+    compactModeLabel: ({ i18n }) => i18n.t('settings.compactMode')
+  }
+
+  export function client({ refs, settings, i18n, signal }) {
+    const themeSelect = refs('themeSelect')
+    const localeSelect = refs('localeSelect')
+    const compactModeInput = refs('compactModeInput')
+
+    themeSelect.addEventListener('change', () => {
+      settings.set('theme', themeSelect.value)
+      document.documentElement.dataset.theme = themeSelect.value
+    }, { signal })
+
+    localeSelect.addEventListener('change', () => {
+      i18n.setLocale(localeSelect.value)
+      settings.set('locale', localeSelect.value)
+    }, { signal })
+
+    compactModeInput.addEventListener('change', () => {
+      settings.set('compactMode', compactModeInput.checked)
+    }, { signal })
+
+    // Persisted values may load after this section mounts.
+    settings.subscribe('theme', (value) => {
+      if (value == null) return
+      themeSelect.value = value
+      document.documentElement.dataset.theme = value
+    }, { signal })
+    settings.subscribe('compactMode', (value) => {
+      compactModeInput.checked = Boolean(value)
+    }, { signal })
+
+    themeSelect.value = settings.get('theme') ?? 'system'
+    localeSelect.value = i18n.getLocale()
+    compactModeInput.checked = Boolean(settings.get('compactMode') ?? false)
+  }
+</script>
