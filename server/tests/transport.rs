@@ -13,6 +13,10 @@ use server::AppState;
 use std::sync::Arc;
 use tower::ServiceExt;
 
+/// Config::from_env reads process-wide environment variables, so tests that
+/// mutate them must not run in parallel.
+static ENV_MUTEX: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 async fn setup_app_with_custom_config(
     app_env: &str,
     app_url: Option<&str>,
@@ -382,6 +386,7 @@ async fn test_10_ready_is_exempt_from_redirect() {
 // 11. APP_URL scheme validation.
 #[tokio::test]
 async fn test_11_app_url_scheme_validation_production_http_fails() {
+    let _guard = ENV_MUTEX.lock().await;
     std::env::set_var("APP_ENV", "production");
     std::env::set_var("APP_URL", "http://example.com");
     let res = Config::from_env();
@@ -393,11 +398,12 @@ async fn test_11_app_url_scheme_validation_production_http_fails() {
 // 12. APP_URL scheme validation permits development.
 #[tokio::test]
 async fn test_12_app_url_scheme_validation_permits_development() {
+    let _guard = ENV_MUTEX.lock().await;
     std::env::set_var("APP_ENV", "development");
     std::env::set_var("APP_URL", "http://localhost:8080");
     std::env::set_var("MODEL_HOSTING_ENABLED", "false");
     let res = Config::from_env();
-    assert!(res.is_ok());
+    assert!(res.is_ok(), "{:?}", res.err());
 }
 
 // 13. Production with TRUST_PROXY=false does not redirect.

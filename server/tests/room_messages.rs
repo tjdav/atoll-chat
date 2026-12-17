@@ -306,14 +306,16 @@ async fn test_06_commit_at_stale_epoch_returns_409() {
 }
 
 #[tokio::test]
-async fn test_07_commit_without_transcript_hash_returns_400() {
+async fn test_07_commit_without_transcript_hash_is_accepted() {
     let (app, pool) = setup_test_app().await;
     let (_user_a, token_a, client_id_a) = create_test_user_with_device(&app, &pool, "user_a").await;
 
     let room_id = create_room(&app, &token_a).await;
     let ct_b64 = BASE64.encode(b"payload");
 
-    let (status, body) = do_post(
+    // CoreCrypto does not expose the confirmed transcript hash, so it is
+    // optional for commits; the epoch check remains authoritative.
+    let (status, _body) = do_post(
         &app,
         &format!("/api/v1/rooms/{room_id}/messages"),
         &token_a,
@@ -327,8 +329,38 @@ async fn test_07_commit_without_transcript_hash_returns_400() {
     )
     .await;
 
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(body["error"], "missing_transcript_hash");
+    assert_eq!(status, StatusCode::CREATED);
+}
+
+#[tokio::test]
+async fn test_07b_commit_with_invalid_transcript_hash_returns_400() {
+    let (app, pool) = setup_test_app().await;
+    let (_user_a, token_a, client_id_a) = create_test_user_with_device(&app, &pool, "user_a").await;
+
+    let room_id = create_room(&app, &token_a).await;
+    let ct_b64 = BASE64.encode(b"payload");
+
+    for (transcript_hash, error) in [
+        ("not-base64!!!", "invalid_transcript_hash_base64"),
+        (BASE64.encode(b"short").as_str(), "invalid_transcript_hash_length"),
+    ] {
+        let (status, body) = do_post(
+            &app,
+            &format!("/api/v1/rooms/{room_id}/messages"),
+            &token_a,
+            &json!({
+                "sender_client_id": client_id_a,
+                "epoch": 0,
+                "content_type": "commit",
+                "ciphertext": ct_b64,
+                "transcript_hash": transcript_hash,
+            }),
+        )
+        .await;
+
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["error"], error);
+    }
 }
 
 #[tokio::test]
@@ -514,7 +546,7 @@ async fn test_13_list_returns_all_messages_in_order() {
 }
 
 #[tokio::test]
-async fn test_14_list_does_not_include_ciphertext() {
+async fn test_14_list_includes_ciphertext() {
     let (app, pool) = setup_test_app().await;
     let (_user_a, token_a, client_id_a) = create_test_user_with_device(&app, &pool, "user_a").await;
 
@@ -536,7 +568,12 @@ async fn test_14_list_does_not_include_ciphertext() {
 
     let (_, body) = do_get(&app, &format!("/api/v1/rooms/{room_id}/messages"), &token_a).await;
     let msg = &body["messages"][0];
-    assert!(msg.get("ciphertext").is_none());
+    // RoomMessageView documents the ciphertext field (see §6.4),
+    // encoded base64url unpadded.
+    assert_eq!(
+        msg["ciphertext"],
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(b"secret payload")
+    );
 }
 
 #[tokio::test]

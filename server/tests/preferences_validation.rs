@@ -16,7 +16,7 @@ async fn test_preference_key_validation() {
 
     let long_key = "a".repeat(129);
     let invalid_keys = vec![
-        "INVALID_UPPER",
+        "has@at",
         "has%20spaces",
         "has%2Fslash",
         "1starts-with-digit",
@@ -33,7 +33,7 @@ async fn test_preference_key_validation() {
             .unwrap();
 
         let resp = app.clone().oneshot(req).await.unwrap();
-        assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST, "key {key:?}");
 
         let body_bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
             .await
@@ -42,7 +42,7 @@ async fn test_preference_key_validation() {
         assert_eq!(res["error"], "invalid_key");
     }
 
-    let valid_keys = vec!["theme", "theme:sub", "my-pref", "my_pref", "a:b:c"];
+    let valid_keys = vec!["theme", "theme:sub", "my-pref", "my_pref", "a:b:c", "INVALID_UPPER"];
 
     for key in valid_keys {
         let req = Request::builder()

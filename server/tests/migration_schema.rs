@@ -3,25 +3,32 @@ use tokio::sync::Mutex;
 
 static TEST_MUTEX: Mutex<()> = Mutex::const_new(());
 
-#[tokio::test]
-async fn test_single_migration_file_exists() {
-    let entries: Vec<_> = std::fs::read_dir("migrations")
+const KNOWN_MIGRATIONS: [&str; 4] = [
+    "0001_v2_schema.sql",
+    "0002_room_transfers.sql",
+    "0003_kt_rotation.sql",
+    "0004_device_links.sql",
+];
+
+fn migration_file_count() -> i64 {
+    std::fs::read_dir("migrations")
         .expect("read_dir migrations failed")
         .filter_map(|e| e.ok())
+        .count() as i64
+}
+
+#[tokio::test]
+async fn test_migration_files_are_the_known_set() {
+    let mut filenames: Vec<String> = std::fs::read_dir("migrations")
+        .expect("read_dir migrations failed")
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().into_string().unwrap())
         .collect();
+    filenames.sort();
 
     assert_eq!(
-        entries.len(),
-        1,
-        "Expected exactly 1 migration file in server/migrations/, found {}",
-        entries.len()
-    );
-
-    let filename = entries[0].file_name().into_string().unwrap();
-    assert_eq!(
-        filename, "0001_v2_schema.sql",
-        "Expected single migration to be 0001_v2_schema.sql, got {}",
-        filename
+        filenames, KNOWN_MIGRATIONS,
+        "Unexpected migration set in server/migrations/"
     );
 }
 
@@ -44,8 +51,9 @@ async fn test_clean_migration_run_and_idempotency() {
         .await
         .unwrap();
     assert_eq!(
-        count, 1,
-        "Expected exactly 1 tracking row in _sqlx_migrations"
+        count,
+        migration_file_count(),
+        "Expected one tracking row per migration file in _sqlx_migrations"
     );
 
     // 2. Idempotency test

@@ -23,6 +23,9 @@ impl EnvGuard {
 
         std::env::set_var("STT_MODELS_PATH", stt_path);
         std::env::set_var("TTS_MODELS_PATH", tts_path);
+        // Config::from_env defaults to production when unset, which then
+        // requires APP_URL; the CLI tests run as development.
+        std::env::set_var("APP_ENV", "development");
 
         Self {
             stt_orig,
