@@ -99,6 +99,7 @@ async fn setup_test_app_with_sockudo_mock() -> (axum::Router, SqlitePool, MockSe
         storage,
         backup_lock: std::sync::Arc::new(tokio::sync::Mutex::new(())),
         oprf_rotation_lock: std::sync::Arc::new(tokio::sync::Mutex::new(())),
+        password_change_store: std::sync::Arc::new(server::password_change::PasswordRotationStore::new()),
         vapid_keys: None,
         push_delivery: None,
         oprf,
