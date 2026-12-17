@@ -1,0 +1,75 @@
+<template id="settings-section-transcription">
+  <div class="c-stack c-stack--xs">
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ autoTranscribeLabel }}</span>
+      <input type="checkbox" ref="autoTranscribeInput" data-setting-key="autoTranscribeVoice">
+    </label>
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ showTranscriptLabel }}</span>
+      <input type="checkbox" checked ref="showTranscriptInput" data-setting-key="showTranscript">
+    </label>
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ transcriptionModeLabel }}</span>
+      <select class="c-input" ref="transcriptionModeSelect" data-setting-key="transcriptionMode">
+        <option value="fast">{{ transcriptionModeFast }}</option>
+        <option value="accurate">{{ transcriptionModeAccurate }}</option>
+        <option value="multilingual">{{ transcriptionModeMultilingual }}</option>
+      </select>
+    </label>
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ transcriptionLanguageLabel }}</span>
+      <select class="c-input" ref="transcriptionLanguageSelect" data-setting-key="transcriptionLanguage">
+        <option value="auto">{{ transcriptionLanguageAuto }}</option>
+        <option value="en">English</option>
+        <option value="fr">Français</option>
+      </select>
+    </label>
+  </div>
+</template>
+
+<script type="module">
+  export const getters = {
+    autoTranscribeLabel: ({ i18n }) => i18n.t('settings.autoTranscribe'),
+    showTranscriptLabel: ({ i18n }) => i18n.t('settings.showTranscript'),
+    transcriptionModeLabel: ({ i18n }) => i18n.t('settings.transcriptionMode'),
+    transcriptionModeFast: ({ i18n }) => i18n.t('settings.transcriptionModeFast'),
+    transcriptionModeAccurate: ({ i18n }) => i18n.t('settings.transcriptionModeAccurate'),
+    transcriptionModeMultilingual: ({ i18n }) => i18n.t('settings.transcriptionModeMultilingual'),
+    transcriptionLanguageLabel: ({ i18n }) => i18n.t('settings.transcriptionLanguage'),
+    transcriptionLanguageAuto: ({ i18n }) => i18n.t('settings.transcriptionLanguageAuto')
+  }
+
+  export function client({ refs, settings, signal }) {
+    refs('autoTranscribeInput').addEventListener('change', () => {
+      settings.set('autoTranscribeVoice', refs('autoTranscribeInput').checked)
+    }, { signal })
+    refs('showTranscriptInput').addEventListener('change', () => {
+      settings.set('showTranscript', refs('showTranscriptInput').checked)
+    }, { signal })
+    refs('transcriptionModeSelect').addEventListener('change', () => {
+      settings.set('transcriptionMode', refs('transcriptionModeSelect').value)
+    }, { signal })
+    refs('transcriptionLanguageSelect').addEventListener('change', () => {
+      settings.set('transcriptionLanguage', refs('transcriptionLanguageSelect').value)
+    }, { signal })
+
+    // Persisted values may load after this section mounts.
+    settings.subscribe('autoTranscribeVoice', (value) => {
+      if (value != null) refs('autoTranscribeInput').checked = Boolean(value)
+    }, { signal })
+    settings.subscribe('showTranscript', (value) => {
+      if (value != null) refs('showTranscriptInput').checked = Boolean(value)
+    }, { signal })
+    settings.subscribe('transcriptionMode', (value) => {
+      if (value != null) refs('transcriptionModeSelect').value = value
+    }, { signal })
+    settings.subscribe('transcriptionLanguage', (value) => {
+      if (value != null) refs('transcriptionLanguageSelect').value = value
+    }, { signal })
+
+    refs('autoTranscribeInput').checked = Boolean(settings.get('autoTranscribeVoice') ?? false)
+    refs('showTranscriptInput').checked = Boolean(settings.get('showTranscript') ?? true)
+    refs('transcriptionModeSelect').value = settings.get('transcriptionMode') ?? 'fast'
+    refs('transcriptionLanguageSelect').value = settings.get('transcriptionLanguage') ?? 'auto'
+  }
+</script>
