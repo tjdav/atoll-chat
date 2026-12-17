@@ -28,7 +28,8 @@
     const host = refs('host')
 
     const render = (banners) => {
-      host.replaceChildren(...banners.map((banner) => {
+      // One banner at a time: the queue keeps the rest and the newest shows.
+      host.replaceChildren(...banners.slice(-1).map((banner) => {
         const element = document.createElement('notification-banner')
         element.setAttribute('title', banner.title || i18n.t('notification.newMessage'))
         element.setAttribute('body', banner.body ?? '')
