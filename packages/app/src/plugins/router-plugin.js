@@ -65,6 +65,10 @@ export default definePlugin({
         })
       }
 
+      // The route an overlay was presented from: dismissing restores it,
+      // since present() may replace id and params.
+      let presentedFrom = null
+
       const commit = (nextRoute, replace = false) => {
         current = {
           rail: nextRoute.rail ?? current.rail ?? 'core.chat',
@@ -116,6 +120,7 @@ export default definePlugin({
         },
 
         present: (opts) => {
+          if (!current.overlay) presentedFrom = { ...current, params: { ...current.params } }
           const overlay = typeof opts === 'string' ? opts : opts?.route ?? null
           const id = typeof opts === 'object' && opts !== null ? (opts.id ?? current.id) : current.id
           const params = typeof opts === 'object' && opts !== null && opts.params
@@ -126,7 +131,9 @@ export default definePlugin({
 
         dismiss: () => {
           if (current.overlay) {
-            commit({ ...current, overlay: null })
+            const base = presentedFrom ?? current
+            presentedFrom = null
+            commit({ ...base, overlay: null })
           } else if (typeof globalThis.history !== 'undefined') {
             globalThis.history.back()
           }

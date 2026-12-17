@@ -124,6 +124,8 @@
   .chat-msg__attachments-more { position: absolute; right: var(--space-2); bottom: var(--space-2); padding: 1px 8px; border-radius: var(--radius-pill); background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 11px; font-weight: 700; }
   .chat-msg__attachment { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: rgba(0, 0, 0, 0.1); font-size: var(--font-size-xs); }
   .chat-msg__attachment-preview { flex-basis: 100%; display: block; width: 100%; max-height: 240px; margin-bottom: var(--space-2); border-radius: var(--radius-control); object-fit: cover; background: rgba(0, 0, 0, 0.15); }
+  img.chat-msg__attachment-preview { cursor: zoom-in; }
+  .chat-msg__attachment-expand { align-self: flex-start; margin-bottom: var(--space-2); padding: 2px var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-0); color: var(--color-text-primary); font: inherit; font-size: var(--font-size-xs); cursor: pointer; }
   .chat-msg__attachment-load { flex-basis: 100%; margin-bottom: var(--space-2); padding: var(--space-2); border: 1px dashed currentColor; border-radius: var(--radius-control); background: transparent; color: inherit; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; opacity: 0.9; }
   .chat-msg__attachment-icon[data-tone="document"] { color: var(--color-danger); }
   .chat-msg__attachment-icon[data-tone="sheet"] { color: var(--color-success); }
@@ -944,7 +946,7 @@
             }
             renderSignal.addEventListener('abort', releasePreview, { once: true })
 
-            const showPreview = (url, { owned = false } = {}) => {
+            const showPreview = (url, { owned = false, thumbnail = false } = {}) => {
               if (!url) return null
               if (previewEl) previewEl.remove()
               releasePreview()
@@ -954,8 +956,38 @@
               el.className = 'chat-msg__attachment-preview'
               el.dataset.attachmentPreview = 'true'
               el.src = url
-              if (kind === 'image') el.alt = sanitizeFilename(meta.name)
-              else el.controls = true
+              if (kind === 'image') {
+                el.alt = sanitizeFilename(meta.name)
+                // The full image opens the viewer as an overlay (the chat
+                // stays behind); a thumbnail first loads the full image.
+                if (!thumbnail) {
+                  el.tabIndex = 0
+                  el.setAttribute('role', 'button')
+                  el.setAttribute('aria-label', i18n.t('chat.openImage', { name: sanitizeFilename(meta.name) }))
+                  const openViewer = () => router.present({ route: 'media-viewer', id: meta.id, params: { roomId } })
+                  el.addEventListener('click', openViewer, { signal: renderSignal })
+                  el.addEventListener('keydown', (event) => {
+                    if (event.key !== 'Enter' && event.key !== ' ') return
+                    event.preventDefault()
+                    openViewer()
+                  }, { signal: renderSignal })
+                }
+              } else {
+                // Video plays inline; audio has no full-screen form.
+                el.controls = true
+                if (kind === 'video') {
+                  const expand = document.createElement('button')
+                  expand.type = 'button'
+                  expand.className = 'chat-msg__attachment-expand'
+                  expand.dataset.action = 'expand-video'
+                  expand.setAttribute('aria-label', i18n.t('chat.expandVideo'))
+                  expand.textContent = i18n.t('chat.expandVideo')
+                  expand.addEventListener('click', () => {
+                    router.present({ route: 'media-viewer', id: meta.id, params: { roomId } })
+                  }, { signal: renderSignal })
+                  att.append(expand)
+                }
+              }
               previewEl = el
               att.prepend(el)
               return el
@@ -972,7 +1004,7 @@
                     const thumb = await chat.downloadAttachmentThumbnail(meta)
                     if (!thumb || renderSignal.aborted) return
                     const blob = new Blob([thumb], { type: 'image/webp' })
-                    const el = showPreview(URL.createObjectURL(blob), { owned: true })
+                    const el = showPreview(URL.createObjectURL(blob), { owned: true, thumbnail: true })
                     if (!el) return
                     el.dataset.thumbnail = 'true'
                     el.addEventListener('click', async () => {
