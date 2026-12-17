@@ -282,6 +282,27 @@ const createHarness = async ({ notifications = [], routed = [], i18n = null, set
   return { chat, db, socketHandlers, triggered, preferenceValues, routed, close: () => storage.close('u-chat') }
 }
 
+test('marking a room read from a notification advances to the newest message', async () => {
+  const harness = await createHarness()
+  try {
+    const room = await harness.chat.createRoom('Notify Room')
+    const first = await harness.chat.send(room.id, 'one', { dispatch: false })
+    const second = await harness.chat.send(room.id, 'two', { dispatch: false })
+    // Deterministic ordering: sends in the same millisecond would tie.
+    await harness.db.driver.run('UPDATE messages SET created_at = ? WHERE message_id = ?', [1000, first.id])
+    await harness.db.driver.run('UPDATE messages SET created_at = ? WHERE message_id = ?', [2000, second.id])
+
+    assert.equal(await harness.chat.markRoomRead(room.id), true)
+    assert.equal(await harness.chat.lastReadMessageId(room.id), second.id)
+
+    // An empty room has nothing to mark.
+    const empty = await harness.chat.createRoom('Empty Room')
+    assert.equal(await harness.chat.markRoomRead(empty.id), false)
+  } finally {
+    await harness.close()
+  }
+})
+
 test('room roles come from /rooms and locally created rooms are owner-owned', async () => {
   const harness = await createHarness()
   const originalFetch = globalThis.fetch

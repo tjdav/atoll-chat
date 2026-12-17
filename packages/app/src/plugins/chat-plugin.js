@@ -715,6 +715,34 @@ export default definePlugin({
           return { bytes: fallback, status: fallback ? 200 : 404, contentRange: null }
         }
 
+        /**
+         * Marks a room read up to its newest stored message. Used by the
+         * service worker's "Mark as read" notification action, which only
+         * knows the room id.
+         */
+        const markRoomRead = async (roomId) => {
+          if (!roomId) return false
+          const sqlite = await getSqlite(instanceContext)
+          if (!sqlite) return false
+          const rows = await sqlite.repos.messages.all().catch(() => [])
+          const latest = rows
+            .filter((row) => row.room_id === roomId)
+            .sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0))
+            .at(-1)
+          if (!latest) return false
+          try {
+            await sqlite.repos.readState.upsert({
+              room_id: roomId,
+              last_read_message_id: latest.message_id,
+              updated_at: Date.now()
+            })
+          } catch {}
+          // Read receipts are optional per room; local unread state still
+          // advances so the divider and badges behave.
+          if (readReceiptsFor(roomId)) readStateFlusher.push(roomId, latest.message_id)
+          return true
+        }
+
         return {
         async listRooms() {
           const sqlite = await getSqlite(instanceContext)
@@ -2310,6 +2338,9 @@ export default definePlugin({
         },
 
         /** Advances locally at once; the server call is debounced per room. */
+        /** Marks a room read up to its newest stored message. */
+        markRoomRead,
+
         readState: async (roomId, lastReadMessageId) => {
           const sqlite = await getSqlite(instanceContext)
           try {

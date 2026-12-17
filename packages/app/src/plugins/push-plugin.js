@@ -29,6 +29,17 @@ export default definePlugin({
       return (instanceContext) => {
         let token = null
 
+        // "Mark as read" notification action: the service worker forwards the
+        // room and the app advances its read state to the newest message.
+        const workerContainer = globalThis.navigator?.serviceWorker
+        if (workerContainer?.addEventListener) {
+          workerContainer.addEventListener('message', (event) => {
+            if (event.data?.type !== 'MARK_ROOM_READ') return
+            const roomId = String(event.data.roomId ?? '')
+            if (roomId) Promise.resolve(instanceContext?.chat?.markRoomRead?.(roomId)).catch(() => {})
+          })
+        }
+
         const supported = () =>
           typeof globalThis.navigator?.serviceWorker !== 'undefined' &&
           typeof globalThis.PushManager !== 'undefined' &&
