@@ -501,9 +501,10 @@ allows). The C–D row above reflects that.
    Sockudo client instead of pusher-js, 35 plugins instead of 34 (`lists`), and `--color-*` token
    names vs the spec's `--*` names. SQLite-WASM and CoreCrypto now match the intended stack;
    `ts-mls` remains only for engine-parity tests.
-4. **Documentation drift.** `packages/design/INVENTORY.md` documents 107 components vs 109 present
-   (`ui-input` and `ui-progress` are missing); `client00-phase-index.md` and spec §11.3 still mark
-   Phases K/M/O/P complete despite the gaps tracked above.
+4. **Documentation drift.** `packages/design/INVENTORY.md` is regenerated from
+   `packages/ui/components` (115 components, including the previously missing `ui-input`,
+   `ui-progress`, menu, profile, sheet, skeleton, spinner and search-select); `client00-phase-index.md`
+   and spec §11.3 still mark Phases K/M/O/P complete despite the gaps tracked above.
 5. **Silent stubs.** No TODO/FIXME markers exist despite dozens of stubs; consider a lint rule or
    an explicit `STUB` annotation convention.
 
