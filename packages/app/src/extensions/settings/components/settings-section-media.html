@@ -1,0 +1,131 @@
+<template id="settings-section-media">
+  <div class="c-stack c-stack--xs">
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ mediaQualityLabel }}</span>
+      <select class="c-input" ref="transcodeQualitySelect" data-setting-key="transcodeQuality">
+        <option value="high">{{ qualityHighLabel }}</option>
+        <option value="balanced">{{ qualityBalancedLabel }}</option>
+        <option value="small">{{ qualitySmallLabel }}</option>
+      </select>
+    </label>
+    <p class="c-meta">{{ mediaQualityHint }}</p>
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ autoDownloadPhotosLabel }}</span>
+      <input type="checkbox" ref="autoDownloadPhotosInput" data-setting-key="autoDownloadPhotos">
+    </label>
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ autoDownloadVideosLabel }}</span>
+      <input type="checkbox" ref="autoDownloadVideosInput" data-setting-key="autoDownloadVideos">
+    </label>
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ autoDownloadDocumentsLabel }}</span>
+      <input type="checkbox" ref="autoDownloadDocumentsInput" data-setting-key="autoDownloadDocuments">
+    </label>
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ stripMetadataLabel }}</span>
+      <input type="checkbox" checked ref="stripMetadataInput" data-setting-key="stripMetadata">
+    </label>
+    <p class="c-callout c-callout--warning" hidden="{{ hideStripMetadataHint }}">{{ stripMetadataHint }}</p>
+    <div class="c-setting-row">
+      <span class="c-setting-row__label">{{ storageUsageLabel }}</span>
+      <span class="c-meta" data-media-usage="true">{{ storageUsageText }}</span>
+    </div>
+    <button type="button" class="c-btn c-btn--secondary" ref="clearMediaBtn" data-action="clear-media-cache">{{ clearMediaLabel }}</button>
+    <p class="c-meta" data-clear-status="true" hidden="{{ hideClearStatus }}">{{ clearStatusText }}</p>
+  </div>
+</template>
+
+<script type="module">
+  export function server() {
+    return {
+      stripMetadataOn: true,
+      storageUsageText: '',
+      clearStatusText: ''
+    }
+  }
+
+  export const getters = {
+    mediaQualityLabel: ({ i18n }) => i18n.t('settings.mediaQuality'),
+    qualityHighLabel: ({ i18n }) => i18n.t('composer.qualityHigh'),
+    qualityBalancedLabel: ({ i18n }) => i18n.t('composer.qualityBalanced'),
+    qualitySmallLabel: ({ i18n }) => i18n.t('composer.qualitySmall'),
+    mediaQualityHint: ({ i18n }) => i18n.t('settings.mediaQualityHint'),
+    autoDownloadPhotosLabel: ({ i18n }) => i18n.t('settings.autoDownloadPhotos'),
+    autoDownloadVideosLabel: ({ i18n }) => i18n.t('settings.autoDownloadVideos'),
+    autoDownloadDocumentsLabel: ({ i18n }) => i18n.t('settings.autoDownloadDocuments'),
+    stripMetadataLabel: ({ i18n }) => i18n.t('settings.stripMetadata'),
+    storageUsageLabel: ({ i18n }) => i18n.t('settings.storageUsage'),
+    clearMediaLabel: ({ i18n }) => i18n.t('settings.clearMediaCache'),
+    hideClearStatus: ({ state }) => !state.clearStatusText,
+    stripMetadataHint: ({ i18n }) => i18n.t('settings.stripMetadataHint'),
+    hideStripMetadataHint: ({ state }) => state.stripMetadataOn
+  }
+
+  export async function client({ state, refs, settings, chat, i18n, signal }) {
+    const transcodeQualitySelect = refs('transcodeQualitySelect')
+
+    // Media & Storage: local footprint and the decrypted-blob cache.
+    const updateStorageUsage = async () => {
+      const { formatBytes } = await import('../../../lib/media/attachment-display.js')
+      const usage = await chat.storageUsage()
+      state.storageUsageText = [
+        i18n.t('settings.storageDatabase', { size: formatBytes(usage.databaseBytes) }),
+        i18n.t('settings.storageAttachments', { size: formatBytes(usage.attachmentBytes) }),
+        i18n.t('settings.storageCached', { size: formatBytes(usage.cachedBytes) })
+      ].join(' · ')
+    }
+    refs('clearMediaBtn').addEventListener('click', async () => {
+      const { cleared } = chat.clearCache()
+      state.clearStatusText = i18n.t('settings.cacheCleared', { count: cleared })
+      await updateStorageUsage()
+    }, { signal })
+
+    transcodeQualitySelect.addEventListener('change', () => {
+      settings.set('transcodeQuality', transcodeQualitySelect.value)
+    }, { signal })
+
+    for (const [key, ref] of [
+      ['autoDownloadPhotos', 'autoDownloadPhotosInput'],
+      ['autoDownloadVideos', 'autoDownloadVideosInput'],
+      ['autoDownloadDocuments', 'autoDownloadDocumentsInput']
+    ]) {
+      refs(ref).addEventListener('change', () => {
+        settings.set(key, refs(ref).checked)
+      }, { signal })
+    }
+
+    refs('stripMetadataInput').addEventListener('change', () => {
+      state.stripMetadataOn = refs('stripMetadataInput').checked
+      settings.set('stripMetadata', state.stripMetadataOn)
+    }, { signal })
+
+    // Preferences load asynchronously after boot: keep the selects in sync.
+    settings.subscribe('transcodeQuality', (value) => {
+      if (value != null) transcodeQualitySelect.value = value
+    }, signal)
+
+    for (const [key, ref] of [
+      ['autoDownloadPhotos', 'autoDownloadPhotosInput'],
+      ['autoDownloadVideos', 'autoDownloadVideosInput'],
+      ['autoDownloadDocuments', 'autoDownloadDocumentsInput']
+    ]) {
+      settings.subscribe(key, (value) => {
+        if (value != null) refs(ref).checked = Boolean(value)
+      }, signal)
+    }
+
+    settings.subscribe('stripMetadata', (value) => {
+      if (value == null) return
+      state.stripMetadataOn = Boolean(value)
+      refs('stripMetadataInput').checked = state.stripMetadataOn
+    }, signal)
+
+    transcodeQualitySelect.value = settings.get('transcodeQuality') ?? 'balanced'
+    refs('autoDownloadPhotosInput').checked = Boolean(settings.get('autoDownloadPhotos') ?? false)
+    refs('autoDownloadVideosInput').checked = Boolean(settings.get('autoDownloadVideos') ?? false)
+    refs('autoDownloadDocumentsInput').checked = Boolean(settings.get('autoDownloadDocuments') ?? false)
+    state.stripMetadataOn = settings.get('stripMetadata') !== false
+    refs('stripMetadataInput').checked = state.stripMetadataOn
+    void updateStorageUsage()
+  }
+</script>
