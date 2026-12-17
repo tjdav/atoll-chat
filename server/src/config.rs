@@ -201,23 +201,27 @@ pub struct Config {
     pub push_fcm_service_account_json: Option<String>,
 }
 
-/// Enforces the C2SP startup invariant:
-/// `limit >= top_bucket + 56 + 16 * ceil(top_bucket / chunk_size)`.
+/// Enforces the C2SP startup invariant: at least the smallest bucket (plus its
+/// overhead) must fit the limit, otherwise no attachment could ever upload.
+///
+/// Buckets above the limit are allowed: the client filters them out per room
+/// (`B + 56 + 16*ceil(B/chunk) <= effective_max`), and the server spec caps the
+/// default limit at 100 MB while the bucket ladder reaches 128 MB.
 pub fn validate_attachment_limit(
     max_file_size_bytes: u64,
     attachment_bucket_sizes: &[u64],
     attachment_chunk_size: u64,
 ) -> anyhow::Result<()> {
-    let Some(&top_bucket) = attachment_bucket_sizes.last() else {
+    let Some(&smallest_bucket) = attachment_bucket_sizes.iter().min() else {
         anyhow::bail!("Attachment bucket sizes must not be empty");
     };
-    let top_overhead = 56 + 16 * top_bucket.div_ceil(attachment_chunk_size);
-    if max_file_size_bytes < top_bucket + top_overhead {
+    let overhead = 56 + 16 * smallest_bucket.div_ceil(attachment_chunk_size);
+    if max_file_size_bytes < smallest_bucket + overhead {
         anyhow::bail!(
-            "MAX_FILE_SIZE_BYTES ({}) must be at least top bucket ({}) + C2SP overhead ({})",
+            "MAX_FILE_SIZE_BYTES ({}) must be at least the smallest bucket ({}) + C2SP overhead ({})",
             max_file_size_bytes,
-            top_bucket,
-            top_overhead
+            smallest_bucket,
+            overhead
         );
     }
     Ok(())
@@ -1723,20 +1727,22 @@ mod attachment_limit_tests {
 
     #[test]
     fn the_documented_default_limit_satisfies_the_invariant() {
-        // top bucket 128 MiB + 56 + 16*8192 overhead
+        // The server spec's 100 MB default and the 150 MB deployment value
+        // both work: buckets above the limit are filtered by the client.
+        assert!(validate_attachment_limit(104_857_600, &BUCKETS, CHUNK).is_ok());
         assert!(validate_attachment_limit(157_286_400, &BUCKETS, CHUNK).is_ok());
-        // the old 100 MiB default no longer fits the top bucket
-        assert!(validate_attachment_limit(104_857_600, &BUCKETS, CHUNK).is_err());
     }
 
     #[test]
-    fn the_invariant_tracks_the_top_bucket_and_chunk_size() {
-        let exact = 134_217_728 + 56 + 16 * (134_217_728 / CHUNK);
+    fn the_invariant_tracks_the_smallest_bucket_and_chunk_size() {
+        let smallest = 65536;
+        let exact = smallest + 56 + 16 * (smallest / CHUNK);
         assert!(validate_attachment_limit(exact, &BUCKETS, CHUNK).is_ok());
         assert!(validate_attachment_limit(exact - 1, &BUCKETS, CHUNK).is_err());
 
         // a larger chunk size needs less overhead
-        assert!(validate_attachment_limit(exact, &BUCKETS, 32768).is_ok());
+        assert!(validate_attachment_limit(65_624, &BUCKETS, 32768).is_ok());
+        assert!(validate_attachment_limit(65_623, &BUCKETS, 32768).is_err());
 
         assert!(validate_attachment_limit(0, &[], CHUNK).is_err());
     }
