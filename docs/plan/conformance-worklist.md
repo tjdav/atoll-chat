@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-17 | V2-94 settings sections: the account section (profile summary, linked devices, password, recovery codes, danger zone) is now the shared `settings-section-account` component. It subscribes to the framework store's `user` for the display name, so the detail view drops `storeActions` and its `displayName` state. `coralite check` and the settings + axe Playwright suites pass. |
+
 | 2026-12-17 | V2-94 settings sections: the notifications section (desktop notifications, message previews, sound, vibration, Web Push permission/subscription status with its action, and the muted-rooms list with inline unmute) is now the shared `settings-section-notifications` component; the detail view keeps only the `hidden` gate and drops `push` from its client. `coralite check` and the settings + axe Playwright suites pass. |
 
 | 2026-12-17 | V2-94 settings sections: the privacy section (read receipts, typing indicators, biometric unlock with its async status, screen lock and timeout, passkeys placeholder, blocked users, emergency wipe) is now the shared `settings-section-privacy` component; the detail view keeps only the `hidden` gate and no longer destructures `biometrics`. `coralite check` and the settings + axe Playwright suites pass. |
