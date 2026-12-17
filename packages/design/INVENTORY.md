@@ -23,7 +23,7 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
  | `<chat-attachment-preview>` | `packages/ui/components/chat-attachment-preview.html` | — | `thumbState`, `hideStatus`, `statusLabel`, `sendDisabled` | `close`, `thumbnails`, `caption`, `cancel`, `send` | `c-input`, `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
  | `<chat-composer>` | `packages/ui/components/chat-composer.html` | — | `hideReply`, `hideEditing`, `hideAttachments`, `hideSlash`, `sendIcon`, `sendAriaLabel`, `inputValue` | `caption`, `attach`, `emoji`, `tts`, `message`, `send` | `c-input` | 
  | `<chat-context-menu>` | `packages/ui/components/chat-context-menu.html` | — | `menuLabel`, `hideEdit`, `hideOriginal`, `hideRemove` | `copy`, `reply`, `react`, `edit`, `unsend`, `original`, `delete-me`, `remove`, `read-aloud` | — | 
- | `<chat-conversation-list>` | `packages/ui/components/chat-conversation-list.html` | — | `hideSearch`, `hideMobileHeader`, `hideList`, `hideEmpty`, `hideError`, `rowClass`, `rowPreview`, `hideBadge`, `hideMention`, `hideMute` | `primary-row`, `preview` | `c-avatar`, `c-avatar--md`, `c-list__body`, `c-list__name`, `c-list__preview`, `c-list__meta`, `c-list__badge`, `c-list__mention`, `c-list__mute`, `c-list__item`, `c-btn`, `c-btn--primary`, `c-btn--secondary` | 
+ | `<chat-conversation-list>` | `packages/ui/components/chat-conversation-list.html` | — | `hideList`, `hideEmpty`, `hideError`, `rowClass`, `rowPreview`, `hideBadge`, `hideMention`, `hideMute` | `primary-row`, `preview` | `c-avatar`, `c-avatar--md`, `c-list__body`, `c-list__name`, `c-list__preview`, `c-list__meta`, `c-list__badge`, `c-list__mention`, `c-list__mute`, `c-list__item`, `c-btn`, `c-btn--primary`, `c-btn--secondary` | 
  | `<chat-edit-history>` | `packages/ui/components/chat-edit-history.html` | — | `sheetClass` | `sheet`, `close` | `c-btn`, `c-btn--secondary` | 
  | `<chat-hover-bar>` | `packages/ui/components/chat-hover-bar.html` | — | `barLabel` | `react`, `reply`, `edit`, `more` | — | 
  | `<chat-message-thread>` | `packages/ui/components/chat-message-thread.html` | — | `hideBody`, `hideDivider`, `hideLoading`, `hideEmpty`, `hideMls`, `hideError`, `hideFab`, `fabLabel`, `bubbleState`, `hideReceipt`, `receipt`, `hideFlag`, `flag`, `hideTombstone`, `hideLocal` | `header-actions`, `own-bubble`, `retry`, `jump-latest` | `c-avatar`, `c-avatar--sm`, `c-btn`, `c-btn--secondary` | 
@@ -88,23 +88,31 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
  | `<ui-divider>` | `packages/ui/components/ui-divider.html` | — | — | — | — | 
  | `<ui-icon>` | `packages/ui/components/ui-icon.html` | — | — | — | — | 
  | `<ui-image>` | `packages/ui/components/ui-image.html` | — | — | `image` | — | 
+ | `<ui-input>` | `packages/ui/components/ui-input.html` | — | — | — | `c-field__label`, `c-input`, `c-field__error` | 
  | `<ui-list-item>` | `packages/ui/components/ui-list-item.html` | — | — | — | `c-avatar`, `c-avatar--md` | 
+ | `<ui-menu>` | `packages/ui/components/ui-menu.html` | — | — | — | — | 
  | `<ui-modal-body>` | `packages/ui/components/ui-modal-body.html` | — | — | — | — | 
  | `<ui-panel>` | `packages/ui/components/ui-panel.html` | — | — | — | — | 
  | `<ui-profile-group>` | `packages/ui/components/ui-profile-group.html` | — | — | — | — | 
+ | `<ui-profile>` | `packages/ui/components/ui-profile.html` | — | — | — | — | 
+ | `<ui-progress>` | `packages/ui/components/ui-progress.html` | — | — | — | — | 
  | `<ui-radio>` | `packages/ui/components/ui-radio.html` | — | — | `radio` | — | 
  | `<ui-search-bar>` | `packages/ui/components/ui-search-bar.html` | — | — | — | — | 
+ | `<ui-search-select>` | `packages/ui/components/ui-search-select.html` | — | — | — | — | 
  | `<ui-select>` | `packages/ui/components/ui-select.html` | — | — | `select` | — | 
+ | `<ui-sheet>` | `packages/ui/components/ui-sheet.html` | — | — | — | — | 
+ | `<ui-skeleton>` | `packages/ui/components/ui-skeleton.html` | — | — | — | — | 
  | `<ui-slider>` | `packages/ui/components/ui-slider.html` | — | — | `slider` | — | 
+ | `<ui-spinner>` | `packages/ui/components/ui-spinner.html` | — | — | — | — | 
  | `<ui-stack>` | `packages/ui/components/ui-stack.html` | — | — | — | — | 
  | `<ui-switch>` | `packages/ui/components/ui-switch.html` | — | — | `switch` | — | 
  | `<ui-text-field>` | `packages/ui/components/ui-text-field.html` | `label`, `name`, `type`, `placeholder`, `value`, `error`, `invalid`, `autocomplete` | `hideError` | `input` | `c-field`, `c-field__label`, `c-input`, `c-field__error` | 
  | `<ui-text>` | `packages/ui/components/ui-text.html` | — | — | — | — | 
  | `<ui-textarea>` | `packages/ui/components/ui-textarea.html` | — | — | `textarea` | — | 
  | `<ui-timestamp>` | `packages/ui/components/ui-timestamp.html` | — | — | — | — | 
- | `<ui-toast>` | `packages/ui/components/ui-toast.html` | — | `toastClass`, `toastIcon`, `toastMessage` | `toast` | — | 
+ | `<ui-toast>` | `packages/ui/components/ui-toast.html` | — | — | — | — | 
  | `<ui-tooltip>` | `packages/ui/components/ui-tooltip.html` | — | — | `tooltip-trigger` | — | 
- | `<util-empty-state>` | `packages/ui/components/util-empty-state.html` | `modes`, `voices` | — | — | — | 
+ | `<util-empty-state>` | `packages/ui/components/util-empty-state.html` | `modes`, `voices`, `error` | — | — | — | 
  | `<util-error-state>` | `packages/ui/components/util-error-state.html` | — | — | `retry` | `c-btn`, `c-btn--secondary` | 
  | `<util-progress-ring>` | `packages/ui/components/util-progress-ring.html` | — | — | `progress-ring` | — | 
  | `<util-skeleton>` | `packages/ui/components/util-skeleton.html` | — | — | — | — | 
