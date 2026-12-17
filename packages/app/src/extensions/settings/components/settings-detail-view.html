@@ -84,14 +84,6 @@
     }, { signal })
 
     // Preferences load asynchronously after boot: keep the selects in sync.
-    settings.subscribe('speechRate', (value) => {
-      if (value != null) refs('speechRateSelect').value = String(value)
-    }, signal)
-
-    settings.subscribe('speechVoice', (value) => {
-      if (value != null) refs('speechVoiceSelect').value = value
-    }, signal)
-
     const bindToggle = (input, key) => {
       input.addEventListener('change', () => {
         settings.set(key, input.checked)
