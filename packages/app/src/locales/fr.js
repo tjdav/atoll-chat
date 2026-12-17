@@ -1,5 +1,7 @@
 /** French catalog - incomplete on purpose; missing keys fall back to English. */
 export default Object.freeze({
+  'chat.openImage': 'Ouvrir {name} dans la visionneuse',
+  'chat.expandVideo': 'Agrandir',
   'chat.readBy': 'Lu par {count}',
   'shell.sessionExpiredTitle': 'Votre session a expiré',
   'shell.sessionExpiredBody': 'Reconnectez-vous pour continuer où vous en étiez. Vos messages restent sur cet appareil.',

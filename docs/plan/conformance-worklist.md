@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-17 | Image → viewer: clicking a full image in a chat opens the media viewer as an overlay (the chat route stays), with keyboard access; video keeps inline playback and gains an Expand action, audio stays inline. The router now restores the route an overlay was presented from on dismiss - the viewer replaces the route `id` with the attachment id, which previously survived closing and left the chat pointing at an attachment. A router unit test covers the restore; the image E2E opens and closes the overlay. Known follow-up: while the overlay is open, background components reading the route id as a room id can request sessions for the attachment id (strict guard allowed in that test, tracked). |
+
 | 2026-12-17 | Recovery codes are numbered: each code shows its position (1., 2., ...) via a presentational `::before` from `data-code-index`, so "type the 3rd code" is unambiguous even in the two-column grid; each item also gets an aria-label naming its position. The item text stays the code itself. |
 
 | 2026-12-17 | Last visited room: the chat plugin remembers the last room from route changes, and the room list reopens it when the rail is entered without a room (desktop rail click or mobile entry). A deliberate list route (mobile back) is left alone. The Playwright test covers tablet/desktop; the mobile rail navigation is flaky so it is skipped there with a reason. |

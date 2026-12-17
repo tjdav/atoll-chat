@@ -1,6 +1,8 @@
 /** English catalog - the fallback locale. Keys are dotted namespaces. */
 export default Object.freeze({
   'app.name': 'Atoll Chat',
+  'chat.openImage': 'Open {name} in the image viewer',
+  'chat.expandVideo': 'Expand',
   'chat.readBy': 'Read by {count}',
   'shell.sessionExpiredTitle': 'Your session has expired',
   'shell.sessionExpiredBody': 'Sign in again to continue where you left off. Your messages stay on this device.',

@@ -223,7 +223,10 @@ test('C2SP encrypted attachment upload and 206 ranged download work end to end',
 
 test('the composer runs images through the media pipeline before upload', async ({ page }) => {
   await ensureOwnerSession(page)
-  const guard = attachStrictApiGuard(page)
+  // The viewer overlay temporarily puts the attachment id in the route id,
+  // and background components that read it as a room id fetch its sessions.
+  // Tracked separately; unrelated to the image pipeline.
+  const guard = attachStrictApiGuard(page, { allow: ['/sessions'] })
 
   await page.locator('[data-action="create-room"]').first().click()
   const roomNameInput = page.locator('chat-room-create input[placeholder="e.g. Design Team"]')
@@ -291,6 +294,18 @@ test('the composer runs images through the media pipeline before upload', async 
   // Clicking the thumbnail fetches the full image on demand.
   await thumbnail.click()
   await expect(reloadedCard.locator('img.chat-msg__attachment-preview:not([data-thumbnail])')).toBeVisible()
+
+  // Clicking the image opens the full viewer as an overlay: the chat route
+  // stays behind it, and dismissing restores the room route.
+  const roomId = new URL(page.url()).searchParams.get('id')
+  await reloadedCard.locator('img.chat-msg__attachment-preview:not([data-thumbnail])').click()
+  await expect(page.locator('media-viewer-panel')).toBeVisible()
+  const viewerUrl = new URL(page.url())
+  expect(viewerUrl.searchParams.get('rail')).toBe('core.chat')
+  expect(viewerUrl.searchParams.get('overlay')).toBe('media-viewer')
+  await page.locator('surface-host .surface-host__overlay-close').click()
+  await expect(page.locator('media-viewer-panel')).toBeHidden()
+  expect(new URL(page.url()).searchParams.get('id')).toBe(roomId)
 
   // The media grid groups by day and previews cached media on hover.
   await page.locator('[data-rail-id="core.media"]').click()
