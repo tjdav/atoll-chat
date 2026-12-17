@@ -111,6 +111,13 @@ test('service worker renders pushes and focuses the app on click', async () => {
   assert.match(source, /openWindow/)
 })
 
+test('service worker offers a mark-read action for message pushes', async () => {
+  const source = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8')
+  assert.match(source, /action: 'mark-read'/)
+  assert.match(source, /MARK_ROOM_READ/)
+  assert.match(source, /postMessage/)
+})
+
 test('turning notifications off suppresses banners and pushes', async () => {
   const api = (await notificationRouterPlugin.client.context({}))({
     preferences: { get: (key) => (key === 'app:desktopNotifications' ? false : null) }

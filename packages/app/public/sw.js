@@ -31,6 +31,12 @@ self.addEventListener('push', (event) => {
 
   const isCall = payload.type === 'call'
   const roomId = payload.room_id ?? payload.roomId ?? null
+  // Web can mark a message notification read; inline reply is native-only.
+  const actions = isCall
+    ? [{ action: 'answer', title: 'Answer' }, { action: 'decline', title: 'Decline' }]
+    : roomId
+      ? [{ action: 'mark-read', title: 'Mark as read' }]
+      : []
   const options = {
     body: payload.body ?? '',
     icon: payload.icon ?? '/android-chrome-192x192.png',
@@ -43,9 +49,8 @@ self.addEventListener('push', (event) => {
       callId: payload.call_id ?? null,
       type: payload.type ?? 'message'
     },
-    ...(isCall
-      ? { requireInteraction: true, actions: [{ action: 'answer', title: 'Answer' }, { action: 'decline', title: 'Decline' }] }
-      : {})
+    ...(isCall ? { requireInteraction: true } : {}),
+    ...(actions.length > 0 ? { actions } : {})
   }
 
   event.waitUntil(self.registration.showNotification(payload.title ?? 'Atoll Chat', options))
@@ -54,6 +59,17 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   if (event.action === 'decline') return
+
+  // Mark as read: hand the room to any open window instead of navigating.
+  if (event.action === 'mark-read') {
+    const roomId = event.notification.data?.roomId
+    event.waitUntil((async () => {
+      if (!roomId) return
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      for (const client of windows) client.postMessage({ type: 'MARK_ROOM_READ', roomId })
+    })())
+    return
+  }
 
   const url = event.notification.data?.url ?? '/app/'
   event.waitUntil((async () => {

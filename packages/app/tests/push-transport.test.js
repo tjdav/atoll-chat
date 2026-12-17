@@ -169,3 +169,19 @@ test('web push notifications reach the app until the subscription aborts', async
     assert.equal(listeners.has('message'), false)
   })
 })
+
+test('the mark-read notification action forwards the room to chat', async () => {
+  const marked = []
+  await withBrowserGlobals(async ({ listeners }) => {
+    (await pushPlugin.client.context({}))({
+      chat: { markRoomRead: async (roomId) => { marked.push(roomId) } }
+    })
+
+    listeners.get('message')({ data: { type: 'MARK_ROOM_READ', roomId: 'r1' } })
+    listeners.get('message')({ data: { type: 'other' } })
+    listeners.get('message')({ data: { type: 'MARK_ROOM_READ', roomId: '' } })
+    await new Promise((resolve) => setImmediate(resolve))
+
+    assert.deepEqual(marked, ['r1'])
+  })
+})
