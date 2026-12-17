@@ -1037,13 +1037,6 @@
             nameWrap.append(nameSpan, sizeSpan)
             info.appendChild(nameWrap)
 
-            if (meta.encrypted) {
-              const badge = document.createElement('span')
-              badge.className = 'chat-msg__attachment-badge'
-              badge.textContent = 'E2EE'
-              info.appendChild(badge)
-            }
-
             const dlBtn = document.createElement('button')
             dlBtn.type = 'button'
             dlBtn.className = 'chat-msg__attachment-dl'

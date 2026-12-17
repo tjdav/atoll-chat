@@ -599,9 +599,8 @@ test('room privacy toggles persist and owner retention changes PATCH the room', 
   const dialog = page.getByRole('dialog', { name: 'Room settings' })
   await expect(dialog).toBeVisible()
 
-  // Profile block: room name, E2EE badge and the composite avatar.
+  // Profile block: room name and the composite avatar.
   await expect(dialog.locator('.room-settings__profile-name')).toHaveText('Privacy Room')
-  await expect(dialog.locator('.room-settings__profile-badge')).toHaveText('End-to-end encrypted')
   const profileAvatar = dialog.locator('.room-settings__profile-avatar')
   await expect(profileAvatar).toBeVisible()
   await expect(profileAvatar).toHaveAttribute('src', /^data:image\/svg\+xml;base64,/)

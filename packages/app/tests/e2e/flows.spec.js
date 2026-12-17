@@ -200,7 +200,6 @@ test('C2SP encrypted attachment upload and 206 ranged download work end to end',
   const attachmentCard = page.locator('chat-thread-view [data-attachment-id]').last()
   await expect(attachmentCard).toBeVisible()
   await expect(attachmentCard).toContainText('secret-notes.txt')
-  await expect(attachmentCard).toContainText('E2EE')
 
   // Click Download to trigger a real 206 ranged download + client-side C2SP decryption
   const rangeDownloadPromise = page.waitForResponse(
