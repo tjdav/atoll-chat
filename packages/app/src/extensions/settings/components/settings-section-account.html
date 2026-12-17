@@ -1,0 +1,59 @@
+<template id="settings-section-account">
+  <div class="c-stack c-stack--xs">
+    <ui-profile name="{{ profileNameText }}" subtitle="{{ displayNameLabel }}" avatar="{{ profileInitials }}" data-profile-name="true">
+      <button slot="trailing" type="button" class="c-btn c-btn--secondary" ref="editProfileBtn" data-action="edit-profile">{{ editProfileLabel }}</button>
+    </ui-profile>
+    <div class="c-setting-row">
+      <span class="c-setting-row__label">{{ linkedDevicesLabel }}</span>
+      <button type="button" class="c-btn c-btn--secondary" ref="devicesBtn" data-action="open-devices">{{ manageDevicesLabel }}</button>
+    </div>
+    <div class="c-setting-row">
+      <span class="c-setting-row__label">{{ passwordLabel }}</span>
+      <button type="button" class="c-btn c-btn--secondary" ref="passwordBtn" data-action="open-password">{{ changePasswordLabel }}</button>
+    </div>
+    <div class="c-setting-row">
+      <span class="c-setting-row__label">{{ recoveryCodesLabel }}</span>
+      <button type="button" class="c-btn c-btn--secondary" ref="recoveryBtn" data-action="open-recovery">{{ regenerateCodesLabel }}</button>
+    </div>
+    <div class="c-setting-row">
+      <span class="c-setting-row__label">{{ dangerZoneLabel }}</span>
+      <button type="button" class="c-btn c-btn--secondary" ref="deleteAccountBtn" data-action="open-delete-account">{{ deleteAccountLabel }}</button>
+    </div>
+  </div>
+</template>
+
+<script type="module">
+  export function server() {
+    return { displayName: '' }
+  }
+
+  export const getters = {
+    editProfileLabel: ({ i18n }) => i18n.t('settings.editProfile'),
+    linkedDevicesLabel: ({ i18n }) => i18n.t('settings.linkedDevices'),
+    manageDevicesLabel: ({ i18n }) => i18n.t('settings.manageDevices'),
+    passwordLabel: ({ i18n }) => i18n.t('settings.password'),
+    changePasswordLabel: ({ i18n }) => i18n.t('settings.changePassword'),
+    recoveryCodesLabel: ({ i18n }) => i18n.t('settings.recoveryCodes'),
+    regenerateCodesLabel: ({ i18n }) => i18n.t('settings.regenerateCodes'),
+    dangerZoneLabel: ({ i18n }) => i18n.t('settings.dangerZone'),
+    deleteAccountLabel: ({ i18n }) => i18n.t('settings.deleteAccount'),
+    profileNameText: ({ state }) => state.displayName || 'Not set',
+    profileInitials: ({ state }) => String(state.displayName || '?').slice(0, 2).toUpperCase(),
+    displayNameLabel: ({ i18n }) => i18n.t('profileeditview.text.displayName')
+  }
+
+  export function client({ state, refs, router, storeActions, signal }) {
+    refs('editProfileBtn').addEventListener('click', () => router.present({ route: 'profile' }), { signal })
+    refs('devicesBtn').addEventListener('click', () => router.present({ route: 'settings-devices' }), { signal })
+    refs('passwordBtn').addEventListener('click', () => router.present({ route: 'settings-password' }), { signal })
+    refs('recoveryBtn').addEventListener('click', () => router.present({ route: 'settings-recovery' }), { signal })
+    refs('deleteAccountBtn').addEventListener('click', () => router.present({ route: 'settings-delete-account' }), { signal })
+
+    const sync = () => {
+      const user = storeActions.get('user') ?? {}
+      state.displayName = user.displayName || ''
+    }
+    storeActions.subscribe('user', sync, { signal })
+    sync()
+  }
+</script>
