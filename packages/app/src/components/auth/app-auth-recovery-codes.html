@@ -31,6 +31,10 @@
   .save-card { padding: var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-panel); }
   .code-grid { list-style: none; display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--space-2); margin: 0 0 var(--space-6); padding: 0; }
   .code-grid li { padding: var(--space-2) var(--space-1); border-radius: var(--radius-control); background: var(--color-surface-1); font-family: var(--font-mono); font-size: clamp(10px, 2.7vw, 13px); text-align: center; white-space: nowrap; }
+  /* The visible position: the confirmation asks for "the 3rd code", so each
+     code must be numbered. Purely presentational, so the item text stays the
+     code itself. */
+  .code-grid li::before { content: attr(data-code-index) "."; margin-inline-end: 4px; opacity: 0.6; font-variant-numeric: tabular-nums; }
   .save-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
   .save-actions .c-btn { flex: 1; white-space: nowrap; }
   .recovery-confirm-input { font-family: var(--font-mono); }
@@ -76,6 +80,7 @@
     for (let i = 0; i < codes.length; i += 1) {
       const li = document.createElement('li')
       li.dataset.codeIndex = String(i + 1)
+      li.setAttribute('aria-label', `Code ${i + 1}: ${codes[i]}`)
       li.textContent = codes[i]
       grid.appendChild(li)
     }
