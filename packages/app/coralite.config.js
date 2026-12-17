@@ -44,6 +44,7 @@ const extensionComponents = [
   resolve(__dirname, 'src/extensions/settings/components/settings-section-instance.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-section-read-aloud.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-section-sign-out.html'),
+  resolve(__dirname, 'src/extensions/settings/components/settings-section-transcription.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-detail-view.html'),
   resolve(__dirname, 'src/extensions/settings/components/instance-select-modal.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-devices-modal.html'),

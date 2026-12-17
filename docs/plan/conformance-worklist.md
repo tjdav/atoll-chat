@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-17 | V2-94 settings sections: the transcription section (auto-transcribe, show transcript, default mode, language) is now the shared `settings-section-transcription` component, following the appearance extraction. The detail view keeps only the `hidden` gate. `coralite check` and the settings + axe Playwright suites pass. |
+
 | 2026-12-17 | V2-94 settings sections: the appearance section (language, theme, compact mode) is now the shared `settings-section-appearance` component instead of bespoke markup in `settings-detail-view`, following the chats/calls/read-aloud/instance/sign-out pattern. The detail view keeps only the `hidden` gate; the section owns its labels, listeners and persisted-value subscriptions. `coralite check` passes and the settings + axe Playwright suites are green. |
 
 | 2026-12-17 | V2-131 notification banners: the host renders only the newest queued banner (the router still queues up to five), and the shell axe audit now includes a notification banner surface. Screenshot coverage remains. |
