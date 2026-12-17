@@ -42,6 +42,7 @@ const extensionComponents = [
   resolve(__dirname, 'src/extensions/settings/components/settings-section-appearance.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-section-calls.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-section-chats.html'),
+  resolve(__dirname, 'src/extensions/settings/components/settings-section-extensions.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-section-instance.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-section-notifications.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-section-media.html'),

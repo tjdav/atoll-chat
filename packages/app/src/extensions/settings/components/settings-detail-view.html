@@ -22,26 +22,7 @@
 
     <settings-section-instance hidden="{{ hideInstance }}"></settings-section-instance>
 
-    <div class="c-stack c-stack--xs" hidden="{{ hideExtensions }}">
-      <div class="c-setting-row">
-        <span class="c-setting-row__label">{{ installedExtensionsLabel }}</span>
-        <span class="c-setting-row__value" data-ext-stat="installed">{{ statInstalled }}</span>
-      </div>
-      <div class="c-setting-row">
-        <span class="c-setting-row__label">{{ networkPermissionsLabel }}</span>
-        <span class="c-setting-row__value" data-ext-stat="network">{{ statNetwork }}</span>
-      </div>
-      <div class="c-setting-row">
-        <span class="c-setting-row__label">{{ sessionTypesLabel }}</span>
-        <span class="c-setting-row__value" data-ext-stat="sessions">{{ statSessions }}</span>
-      </div>
-      <div class="c-setting-row">
-        <span class="c-setting-row__label">{{ commandsLabel }}</span>
-        <span class="c-setting-row__value" data-ext-stat="commands">{{ statCommands }}</span>
-      </div>
-      <slot-host name="settings.extensions.rows"></slot-host>
-      <nav class="c-stack c-stack--xs settings-ext-list" ref="extListEl" aria-label="{{ installedExtensionsLabel }}"></nav>
-    </div>
+    <settings-section-extensions hidden="{{ hideExtensions }}"></settings-section-extensions>
 
     <settings-section-sign-out hidden="{{ hideSignOut }}"></settings-section-sign-out>
 
@@ -51,18 +32,13 @@
 
 <style>
   :host { display: block; height: 100%; }
-  .settings-ext-list { margin-top: var(--space-2); }
 </style>
 
 <script type="module">
   export function server() {
     return {
       sectionKey: 'account',
-      extHeading: 'Extension Settings',
-      installedCount: '0',
-      networkCount: '0',
-      sessionsCount: '0',
-      commandsCount: '0'
+      extHeading: 'Extension Settings'
     }
   }
 
@@ -96,20 +72,11 @@
     hideExtensions: ({ state }) => state.sectionKey !== 'extensions',
     hideSignOut: ({ state }) => state.sectionKey !== 'sign-out',
     hideExtSettings: ({ state }) => state.sectionKey !== 'ext-settings',
-    backToExtensionsLabel: ({ i18n }) => i18n.t('settings.backToExtensions'),
-    installedExtensionsLabel: ({ i18n }) => i18n.t('settings.installedExtensions'),
-    networkPermissionsLabel: ({ i18n }) => i18n.t('settings.networkPermissions'),
-    sessionTypesLabel: ({ i18n }) => i18n.t('settings.sessionTypes'),
-    commandsLabel: ({ i18n }) => i18n.t('settings.commands'),
-    statInstalled: ({ state }) => state.installedCount,
-    statNetwork: ({ state }) => state.networkCount,
-    statSessions: ({ state }) => state.sessionsCount,
-    statCommands: ({ state }) => state.commandsCount
+    backToExtensionsLabel: ({ i18n }) => i18n.t('settings.backToExtensions')
   }
 
-  export async function client({ state, refs, lists, settings, extensions, command, router, auth, storage, i18n, speech, signal }) {
+  export async function client({ state, refs, settings, extensions, router, auth, storage, i18n, speech, signal }) {
 
-    const extListEl = refs('extListEl')
     const extSettingsHost = refs('extSettingsHost')
 
     refs('backExtBtn').addEventListener('click', () => {
@@ -132,46 +99,6 @@
       // Persisted values may load after this view mounts.
       settings.subscribe(key, (value) => { input.checked = Boolean(value) }, signal)
     }
-
-    const patchExtRow = (btn, item) => {
-      btn.dataset.extSettingsId = item.id
-      const row = btn.firstElementChild
-      row.setAttribute('density', 'compact')
-      row.setAttribute('interactive', 'true')
-      row.setAttribute('label', item.label)
-      row.setAttribute('subtitle', item.id)
-    }
-
-    const createExtRow = (item) => {
-      const btn = document.createElement('button')
-      btn.type = 'button'
-      btn.className = 'c-list-btn'
-      const row = document.createElement('ui-list-item')
-      const chevron = document.createElement('span')
-      chevron.slot = 'trailing'
-      chevron.className = 'c-meta'
-      chevron.textContent = '›'
-      row.appendChild(chevron)
-      btn.appendChild(row)
-      patchExtRow(btn, item)
-      return btn
-    }
-
-    const extStore = lists.createStore({ key: 'id' })
-    lists.bind({
-      container: extListEl,
-      store: extStore,
-      create: createExtRow,
-      update: patchExtRow,
-      signal
-    })
-
-    extListEl.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-ext-settings-id]')
-      if (!btn) return
-      const extId = btn.dataset.extSettingsId
-      router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: `ext:${extId}` })
-    }, { signal })
 
     let mountedExtId = null
 
@@ -202,15 +129,6 @@
 
 
 
-      const all = extensions.list()
-      state.installedCount = String(all.length)
-      state.networkCount = String(all.filter((e) => (e.permissions ?? []).includes('network')).length)
-      state.sessionsCount = String(all.reduce((acc, e) => acc + (e.sessions?.length ?? 0), 0))
-      state.commandsCount = String(command.list({ source: 'ext' }).length)
-      extStore.set(all.map((ext) => ({
-        id: ext.id,
-        label: typeof ext.label === 'string' ? ext.label : ext.id
-      })))
     }
 
     router.subscribe(sync, signal)
