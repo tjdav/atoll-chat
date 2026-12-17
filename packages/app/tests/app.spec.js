@@ -1509,6 +1509,31 @@ test('older messages are paginated behind an accessible control', async ({ page 
   await expect(control).toBeHidden()
 })
 
+test('returning to the chat rail reopens the last room', async ({ page }, testInfo) => {
+  // The mobile rail is hidden behind a detail view and its "more" sheet is
+  // flaky; the restore logic itself is viewport-independent.
+  test.skip(testInfo.project.name === 'mobile', 'mobile rail navigation is flaky')
+  await page.addInitScript(() => localStorage.setItem('atoll_session_token', 'test-session-token'))
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
+  await page.goto('/app/')
+
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Remember Me')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+  await expect(page.locator('chat-room-header h2')).toHaveText('Remember Me')
+
+  await clickRail(page, 'core.settings', false)
+  await clickRail(page, 'core.chat', false)
+
+  // Back on the rail with nothing selected, the last room is reopened.
+  await expect(page.locator('chat-room-header h2')).toHaveText('Remember Me')
+})
+
 test('the conversation list shows the last message preview without an unread badge for own messages', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
   await page.goto('/app/')

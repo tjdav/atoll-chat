@@ -39,7 +39,7 @@
     searchRooms2: ({ i18n }) => i18n.t('chatroomlist.label.searchRooms2'),
 }
 
-  export function client({ state, refs, lists, chat, router, extensions, i18n, settings, signal }) {
+  export function client({ state, refs, lists, chat, router, extensions, i18n, settings, platform, signal }) {
     const searchBar = refs('searchBar')
     const newRoomBtn = refs('newRoomBtn')
     const emptyCreateBtn = refs('emptyCreateBtn')
@@ -126,6 +126,19 @@
       const seq = ++renderSeq
       const rooms = await chat.listRooms()
       if (seq !== renderSeq || signal.aborted) return
+
+      // Entering the rail without a room reopens the last one, but only where
+      // the list stays visible: on mobile it would hide the list the user
+      // just asked for. A plain list route (deliberate back) is left alone.
+      const route = router.getRoute()
+      const listVisible = platform?.category?.() !== 'mobile'
+      if (listVisible && !route?.id && (route?.detail === 'chat' || (!route?.list && !route?.detail))) {
+        const last = chat.lastVisitedRoomId?.()
+        if (last && rooms.some((room) => room.id === last)) {
+          router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: last })
+          return
+        }
+      }
 
       const filtered = query
         ? rooms.filter((r) => (r.name || r.id).toLowerCase().includes(query))
