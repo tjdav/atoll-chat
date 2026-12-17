@@ -165,6 +165,36 @@ test('message send, sync and read-state work end to end against SQLite', async (
   guard.assertClean()
 })
 
+test('an mp4 uploads through the composer as a video attachment', async ({ page }) => {
+  await ensureOwnerSession(page)
+  const guard = attachStrictApiGuard(page)
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  page.on('console', (message) => {
+    if (message.type() === 'error' && /NetworkError|fetch/i.test(message.text())) errors.push(message.text())
+  })
+
+  await page.locator('[data-action="create-room"]').first().click()
+  const roomNameInput = page.locator('chat-room-create input[placeholder="e.g. Design Team"]')
+  await expect(roomNameInput).toBeVisible()
+  await roomNameInput.fill('Video Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+
+  const uploadPromise = page.waitForResponse(
+    (res) => res.request().method() === 'POST' && /\/api\/v1\/rooms\/[^/]+\/attachments$/.test(res.url())
+  )
+  await page.locator('chat-composer-bar input[type="file"]').setInputFiles('tests/fixtures/sample.mp4')
+  expect((await uploadPromise).status()).toBe(201)
+  await page.locator('chat-composer-bar button[type="submit"]').click()
+
+  const card = page.locator('chat-thread-view [data-attachment-id]').last()
+  await expect(card).toBeVisible()
+  await expect(card).toContainText('sample.mp4')
+  expect(errors, `unexpected errors:\n${errors.join('\n')}`).toEqual([])
+  guard.assertClean()
+})
+
 test('C2SP encrypted attachment upload and 206 ranged download work end to end', async ({ page }) => {
   await ensureOwnerSession(page)
   const guard = attachStrictApiGuard(page)

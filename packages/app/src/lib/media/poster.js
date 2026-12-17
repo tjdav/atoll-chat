@@ -45,8 +45,13 @@ export async function extractPoster(videoFile, atTimeMs = 1000, options = {}) {
   } catch {
     return null
   } finally {
-    URL.revokeObjectURL(url)
+    // Detach the source and reset the element BEFORE revoking the URL:
+    // revoking while a load is in flight makes Firefox log a NetworkError.
+    video.onloadedmetadata = null
+    video.onseeked = null
+    video.onerror = null
     video.removeAttribute?.('src')
     video.load?.()
+    URL.revokeObjectURL(url)
   }
 }
