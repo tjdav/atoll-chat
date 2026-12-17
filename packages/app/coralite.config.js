@@ -42,6 +42,7 @@ const extensionComponents = [
   resolve(__dirname, 'src/extensions/settings/components/settings-section-calls.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-section-chats.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-section-instance.html'),
+  resolve(__dirname, 'src/extensions/settings/components/settings-section-privacy.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-section-read-aloud.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-section-sign-out.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-section-transcription.html'),
