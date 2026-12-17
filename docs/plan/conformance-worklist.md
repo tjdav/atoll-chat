@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-17 | Icons: the icons plugin resolves the tree-shaken icon map once in its async context, so `get` is synchronous instead of a dynamic import per glyph, and `ui-icon` reads the live `name`/`variant` attributes (bindings can set them before the element connects, where Coralite state misses them). The reported invisible precall icons could not be reproduced deterministically - with generous waits every icon renders, and the short-wait failures track machine load - so the symptom stays unconfirmed, but the latency and pre-connect paths are now sound. |
+
 | 2026-12-17 | Video upload: a new E2E test uploads a generated 1s mp4 through the composer and asserts the 201, the attachment card and no page errors - it passes in both Chromium and Firefox (Firefox was installed for this check). The poster extractor now detaches the video source and resets the element before revoking the blob URL, which is what makes Firefox log `NetworkError when attempting to fetch resource`; a unit test pins that order. The user's specific mp4 could not be reproduced (likely codec-specific). |
 
 | 2026-12-17 | Message actions: the per-message action buttons are Solar icon buttons with floating `ui-tooltip` labels (hovering Reply shows "Reply"), built through one helper; new `reply`, `pen` and `history` icons joined the map. The composer emoji button works in the suite (its earlier console noise was the preference-key 400, now fixed). The requested transparent menu background was not addressed - the exact menu is still unclear. |
