@@ -374,3 +374,34 @@ async fn test_publisher_failure_handling() {
         .await;
     assert!(matches!(res, Err(SockudoError::PublishFailed(_))));
 }
+
+#[tokio::test]
+async fn test_publisher_breaker_skips_after_failure() {
+    let mock_server = MockServer::start().await;
+
+    Mock::given(method("POST"))
+        .and(path("/apps/chat/events"))
+        .respond_with(ResponseTemplate::new(500))
+        .mount(&mock_server)
+        .await;
+
+    let config = SockudoConfig {
+        http_base: mock_server.uri(),
+        app_id: "chat".to_string(),
+        app_key: "test-app-key".to_string(),
+        app_secret: "test-app-secret".to_string(),
+        enable_client_events: true,
+    };
+    let publisher = Publisher::new(config);
+
+    assert!(publisher
+        .publish("private-room-abc", "message.new", json!({}))
+        .await
+        .is_err());
+    // While the breaker is open no second request is attempted.
+    assert!(publisher
+        .publish("private-room-abc", "message.new", json!({}))
+        .await
+        .is_err());
+    assert_eq!(mock_server.received_requests().await.unwrap().len(), 1);
+}

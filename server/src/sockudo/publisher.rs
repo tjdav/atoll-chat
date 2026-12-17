@@ -4,8 +4,20 @@ use chrono::Utc;
 use hmac::{Hmac, Mac};
 use md5::{Digest, Md5};
 use sha2::Sha256;
-use std::time::Duration;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tracing::{debug, warn};
+
+/// How long a failed publish pauses further attempts by default.
+const DEFAULT_BREAKER_COOLDOWN: Duration = Duration::from_secs(30);
+
+fn now_millis() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_millis() as u64)
+        .unwrap_or(0)
+}
 
 type HmacSha256 = Hmac<Sha256>;
 
@@ -20,6 +32,11 @@ pub struct Publisher {
     config: SockudoConfig,
     client: reqwest::Client,
     room_events: Option<RoomEventBroadcast>,
+    /// Circuit breaker: while `now < unavailable_until` publishes are skipped
+    /// instead of paying the HTTP timeout again. An unreachable realtime
+    /// service must never slow down request paths.
+    unavailable_until: Arc<AtomicU64>,
+    breaker_cooldown: Duration,
 }
 
 impl Publisher {
@@ -33,7 +50,15 @@ impl Publisher {
             config,
             client,
             room_events: None,
+            unavailable_until: Arc::new(AtomicU64::new(0)),
+            breaker_cooldown: DEFAULT_BREAKER_COOLDOWN,
         }
+    }
+
+    /// Overrides how long a failure pauses further publish attempts.
+    pub fn with_breaker_cooldown(mut self, cooldown: Duration) -> Self {
+        self.breaker_cooldown = cooldown;
+        self
     }
 
     pub fn with_room_events(mut self, room_events: RoomEventBroadcast) -> Self {
@@ -103,6 +128,14 @@ impl Publisher {
             }
         }
 
+        // The local room broadcast above already ran: skipping the HTTP call
+        // only loses the remote delivery attempt.
+        if now_millis() < self.unavailable_until.load(Ordering::Relaxed) {
+            return Err(SockudoError::PublishFailed(
+                "sockudo unavailable; publish skipped".to_string(),
+            ));
+        }
+
         let data_str =
             serde_json::to_string(&data).map_err(|e| SockudoError::PublishFailed(e.to_string()))?;
 
@@ -147,6 +180,7 @@ impl Publisher {
             Ok(resp) => {
                 let status = resp.status();
                 if status.is_success() {
+                    self.unavailable_until.store(0, Ordering::Relaxed);
                     debug!(channel = %channel, event = %event, "sockudo: event published");
                     Ok(())
                 } else {
@@ -157,6 +191,10 @@ impl Publisher {
                         channel = %channel,
                         event = %event,
                         "sockudo publish failed"
+                    );
+                    self.unavailable_until.store(
+                        now_millis() + self.breaker_cooldown.as_millis() as u64,
+                        Ordering::Relaxed,
                     );
                     Err(SockudoError::PublishFailed(format!(
                         "status {}: {}",
@@ -170,6 +208,10 @@ impl Publisher {
                     channel = %channel,
                     event = %event,
                     "sockudo publish failed"
+                );
+                self.unavailable_until.store(
+                    now_millis() + self.breaker_cooldown.as_millis() as u64,
+                    Ordering::Relaxed,
                 );
                 Err(SockudoError::PublishFailed(e.to_string()))
             }

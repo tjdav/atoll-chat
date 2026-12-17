@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-17 | Sockudo publish circuit breaker: after a failed publish the publisher skips further HTTP attempts for 30 seconds (`with_breaker_cooldown` for tests), so an unreachable realtime service cannot add its timeout to every API request. The local room-event broadcast still fires before the skip. A server test asserts the second publish makes no request; lib and sockudo suites pass. |
+
 | 2026-12-17 | Icons: the icons plugin resolves the tree-shaken icon map once in its async context, so `get` is synchronous instead of a dynamic import per glyph, and `ui-icon` reads the live `name`/`variant` attributes (bindings can set them before the element connects, where Coralite state misses them). The reported invisible precall icons could not be reproduced deterministically - with generous waits every icon renders, and the short-wait failures track machine load - so the symptom stays unconfirmed, but the latency and pre-connect paths are now sound. |
 
 | 2026-12-17 | Video upload: a new E2E test uploads a generated 1s mp4 through the composer and asserts the 201, the attachment card and no page errors - it passes in both Chromium and Firefox (Firefox was installed for this check). The poster extractor now detaches the video source and resets the element before revoking the blob URL, which is what makes Firefox log `NetworkError when attempting to fetch resource`; a unit test pins that order. The user's specific mp4 could not be reproduced (likely codec-specific). |
