@@ -776,13 +776,23 @@ async fn test_22_owner_transfers_ownership_to_member() {
 
     let req = Request::builder()
         .method("POST")
-        .uri(format!("/api/v1/rooms/{}/transfer", room_id))
+        .uri(format!("/api/v1/rooms/{}/transfer-ownership", room_id))
         .header(header::AUTHORIZATION, format!("Bearer {}", token_a))
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(json!({ "user_id": user_b }).to_string()))
         .unwrap();
     let resp = app.clone().oneshot(req).await.unwrap();
     assert_eq!(resp.status(), StatusCode::NO_CONTENT);
+
+    // The target must accept the pending transfer (V3 §3.5).
+    let req_accept = Request::builder()
+        .method("POST")
+        .uri(format!("/api/v1/rooms/{}/transfer-ownership/accept", room_id))
+        .header(header::AUTHORIZATION, format!("Bearer {}", token_b))
+        .body(Body::empty())
+        .unwrap();
+    let resp_accept = app.clone().oneshot(req_accept).await.unwrap();
+    assert_eq!(resp_accept.status(), StatusCode::NO_CONTENT);
 
     // Assert B's role is owner
     let role_b: String =
@@ -838,7 +848,7 @@ async fn test_23_cannot_transfer_to_self() {
 
     let req = Request::builder()
         .method("POST")
-        .uri(format!("/api/v1/rooms/{}/transfer", room_id))
+        .uri(format!("/api/v1/rooms/{}/transfer-ownership", room_id))
         .header(header::AUTHORIZATION, format!("Bearer {}", token_a))
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(json!({ "user_id": user_a }).to_string()))
@@ -865,7 +875,7 @@ async fn test_24_cannot_transfer_to_non_member() {
 
     let req = Request::builder()
         .method("POST")
-        .uri(format!("/api/v1/rooms/{}/transfer", room_id))
+        .uri(format!("/api/v1/rooms/{}/transfer-ownership", room_id))
         .header(header::AUTHORIZATION, format!("Bearer {}", token_a))
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(json!({ "user_id": user_b }).to_string()))
@@ -892,7 +902,7 @@ async fn test_25_member_cannot_transfer_ownership() {
 
     let req = Request::builder()
         .method("POST")
-        .uri(format!("/api/v1/rooms/{}/transfer", room_id))
+        .uri(format!("/api/v1/rooms/{}/transfer-ownership", room_id))
         .header(header::AUTHORIZATION, format!("Bearer {}", token_b))
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(json!({ "user_id": user_a }).to_string()))
@@ -922,7 +932,7 @@ async fn test_26_non_member_transfer_returns_404() {
     // User C (non-member) attempts transfer
     let req = Request::builder()
         .method("POST")
-        .uri(format!("/api/v1/rooms/{}/transfer", room_id))
+        .uri(format!("/api/v1/rooms/{}/transfer-ownership", room_id))
         .header(header::AUTHORIZATION, format!("Bearer {}", token_c))
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(json!({ "user_id": user_b }).to_string()))

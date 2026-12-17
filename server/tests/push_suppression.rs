@@ -23,10 +23,12 @@ async fn setup_db_with_user_and_device(pool: &SqlitePool, user_id: &str, device_
     .await
     .unwrap();
 
-    sqlx::query("INSERT OR IGNORE INTO devices (id, user_id, client_id) VALUES (?, ?, ?)")
-        .bind(device_id)
-        .bind(user_id)
-        .bind(format!("client_{}", device_id))
+    sqlx::query(
+        "INSERT OR IGNORE INTO devices (id, user_id, client_id, platform) VALUES (?, ?, ?, 'web')",
+    )
+    .bind(device_id)
+    .bind(user_id)
+    .bind(format!("client_{}", device_id))
         .execute(pool)
         .await
         .unwrap();

@@ -7,7 +7,7 @@ use axum::{
 };
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine;
-use common::{fetch_and_solve_altcha, setup_test_app};
+use common::{fetch_and_solve_altcha, obtain_username_token, setup_test_app};
 use opaque_ke::{ClientRegistration, ClientRegistrationFinishParameters, RegistrationResponse};
 use rand::rngs::OsRng;
 use serde_json::{json, Value};
@@ -22,6 +22,7 @@ async fn do_register(
     invite_code: Option<&str>,
 ) -> (StatusCode, Value) {
     let altcha1 = fetch_and_solve_altcha(app).await;
+    let lookup_token = obtain_username_token(app, username).await;
 
     let mut rng = OsRng;
     let client_start =
@@ -36,7 +37,7 @@ async fn do_register(
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(
             json!({
-                "username": username,
+                "lookup_token": lookup_token,
                 "registration_request": reg_req_b64,
                 "altcha": altcha1,
             })
@@ -116,8 +117,8 @@ async fn bootstrap_registration_succeeds_without_invite() {
     assert!(!roles::has_any_users(&pool).await.unwrap());
 
     let (status, body) = do_register(&app, "alice", "password123", None).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["username"], "alice");
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["username_token"], obtain_username_token(&app, "alice").await);
     assert_eq!(body["is_owner"], true);
 
     let user_id = body["user_id"].as_str().expect("missing user_id");
@@ -153,7 +154,7 @@ async fn second_user_requires_invite() {
     // Retry second registration with invite code
     let (status3, body3) = do_register(&app, "bob", "password456", Some("INVITE123")).await;
     assert_eq!(status3, StatusCode::OK);
-    assert_eq!(body3["username"], "bob");
+    assert_eq!(body3["username_token"], obtain_username_token(&app, "bob").await);
     assert_eq!(body3["is_owner"], false);
 
     // Assert current_uses incremented to 1
@@ -246,7 +247,7 @@ async fn duplicate_username_returns_409() {
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(
             json!({
-                "username": "Alice", // case insensitive duplicate
+                "lookup_token": obtain_username_token(&app, "alice").await,
                 "registration_request": reg_req_b64,
                 "altcha": altcha,
             })
@@ -261,7 +262,7 @@ async fn duplicate_username_returns_409() {
         .await
         .unwrap();
     let body: Value = serde_json::from_slice(&body_bytes).unwrap();
-    assert_eq!(body["error"], "username taken");
+    assert_eq!(body["error"], "username_taken");
 }
 
 #[tokio::test]
@@ -292,17 +293,17 @@ async fn invalid_registration_id_returns_400() {
         .await
         .unwrap();
     let body: Value = serde_json::from_slice(&body_bytes).unwrap();
-    assert_eq!(body["error"], "unknown or expired registration_id");
+    assert_eq!(body["error"], "unknown_registration_id");
 }
 
 #[tokio::test]
-async fn username_validation() {
+async fn lookup_token_validation() {
     let (app, _pool) = setup_test_app().await;
 
-    let long_username = "a".repeat(33);
-    let invalid_usernames = vec!["a", "has spaces", "has/slash", "ab", long_username.as_str()];
+    let long_token = "a".repeat(87);
+    let invalid_tokens = vec!["a", "has spaces", "has/slash", "ab", long_token.as_str()];
 
-    for invalid_un in invalid_usernames {
+    for invalid_token in invalid_tokens {
         let altcha = fetch_and_solve_altcha(&app).await;
         let req = Request::builder()
             .method("POST")
@@ -310,7 +311,7 @@ async fn username_validation() {
             .header(header::CONTENT_TYPE, "application/json")
             .body(Body::from(
                 json!({
-                    "username": invalid_un,
+                    "lookup_token": invalid_token,
                     "registration_request": STANDARD.encode(b"dummy_req"),
                     "altcha": altcha,
                 })
@@ -322,8 +323,8 @@ async fn username_validation() {
         assert_eq!(
             resp.status(),
             StatusCode::BAD_REQUEST,
-            "Username '{}' should have failed validation",
-            invalid_un
+            "Token '{}' should have failed validation",
+            invalid_token
         );
     }
 }

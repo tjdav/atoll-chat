@@ -49,6 +49,14 @@ async fn test_cli_storage_migrate_dry_run() {
 
     std::env::set_var("APP_ENV", "development");
     std::env::set_var("DB_PATH", &db_path);
+    // Config validation requires the model directories to exist; the default
+    // /data/models paths are deployment-specific.
+    let models = tempfile::tempdir().unwrap();
+    for (var, name) in [("STT_MODELS_PATH", "stt"), ("TTS_MODELS_PATH", "tts")] {
+        let dir = models.path().join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::env::set_var(var, dir);
+    }
 
     // Apply DB migrations
     server::cli::run_migrate().await.unwrap();

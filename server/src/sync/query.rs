@@ -231,6 +231,8 @@ async fn is_full_resync_required(
     .bind(since_seq)
     .bind(user_id)
     .bind(since_seq)
+    .bind(user_id)
+    .bind(since_seq)
     .bind(cutoff_sql)
     .fetch_optional(pool)
     .await?;

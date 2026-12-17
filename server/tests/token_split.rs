@@ -161,6 +161,7 @@ async fn test_token_split_login_and_dummy_record() {
                 "lookup_token": unknown_lookup_token,
                 "credential_request": cred_req_unk_b64,
                 "client_id": TEST_CLIENT_ID,
+                "platform": "web",
             })
             .to_string(),
         ))
