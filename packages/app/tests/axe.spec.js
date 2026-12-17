@@ -36,7 +36,7 @@ test('chat thread and settings have no axe violations', async ({ page }) => {  a
   await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Axe Room')
   await page.locator('chat-room-create button[type="submit"]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0)
-  await expect(page.locator('chat-thread-view h2')).toHaveText('Axe Room')
+  await expect(page.locator('chat-room-header h2')).toHaveText('Axe Room')
   // A new room shows the shared empty state.
   await expect(page.locator('chat-thread-view util-empty-state')).toContainText('This is the beginning of the room.')
   await audit(page, 'empty thread')
@@ -261,7 +261,11 @@ test('settings overlay modals have no axe violations', async ({ page }) => {
 })
 
 test('session surfaces have no axe violations', async ({ page }) => {
-  await page.goto('/app/?rail=core.chat&list=chats&detail=chat&id=default')
+  await page.goto('/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Session Room')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-thread-view')).toBeVisible()
 
   await page.locator('[data-action="open-sessions"]').click()

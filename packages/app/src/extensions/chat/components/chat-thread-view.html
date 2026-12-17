@@ -1,48 +1,64 @@
 <template id="chat-thread-view">
   <section class="chat-thread" data-testid="chat-thread-view">
-    <header class="chat-thread__header">
-      <h2 class="chat-thread__title" aria-level="1">{{ roomTitle }}</h2>
-      <div class="chat-thread__actions">
-        <slot-host name="chat.headerActions"></slot-host>
-        <button type="button" class="chat-thread__btn" ref="clearLocalBtn" hidden="{{ hideClearLocal }}" data-action="clear-local">{{ clearLocalLabel }}</button>
-        <button type="button" class="chat-thread__btn" ref="settingsBtn" data-action="room-settings" aria-label="{{ roomSettingsLabel }}"><ui-icon name="settings" size="sm" aria-hidden="true"></ui-icon></button>
-      </div>
-    </header>
-    <slot-host name="chat.roomBanner"></slot-host>
-    <list-page-control ref="loadOlder" label="{{ loadOlderLabel }}" hidden="{{ hideOlder }}"></list-page-control>
-    <div class="chat-thread__messages" ref="messagesEl"></div>
-    <ui-toast class="chat-thread__toast" ref="copyToast" hidden="{{ hideCopyToast }}" message="{{ copyToastMessage }}" variant="{{ copyToastVariant }}" dismiss-label="{{ copyToastDismissLabel }}"></ui-toast>
-    <button type="button" class="chat-thread__fab" ref="latestBtn" hidden="{{ hideLatest }}" data-action="jump-latest" aria-label="{{ latestLabel }}">
+    <div class="chat-thread__messages" ref="scrollerEl">
+      <list-page-control ref="loadOlder" label="{{ loadOlderLabel }}" hidden="{{ hideOlder }}"></list-page-control>
+      <div class="chat-thread__content" ref="messagesEl"></div>
+    </div>
+    <ui-toast class="chat-thread__toast" ref="copyToast" hidden message="" variant="success" dismiss-label="{{ copyToastDismissLabel }}"></ui-toast>
+    <button type="button" class="chat-thread__fab" ref="latestBtn" hidden data-action="jump-latest" aria-label="{{ latestLabel }}">
       <span aria-hidden="true">↓</span>
-      <span class="chat-thread__fab-count" hidden="{{ hideLatestCount }}">{{ unseenCount }}</span>
+      <span class="chat-thread__fab-count" ref="latestCountEl" hidden>{{ unseenCount }}</span>
     </button>
-    <div class="chat-thread__typing" hidden="{{ hideTyping }}" role="status" aria-live="polite">
+    <div class="chat-thread__typing" ref="typingEl" hidden role="status" aria-live="polite">
       <span class="chat-thread__typing-dots" aria-hidden="true"><span></span><span></span><span></span></span>
-      <span>{{ typingText }}</span>
+      <span ref="typingTextEl">{{ typingText }}</span>
     </div>
   </section>
 </template>
 
 <style>
-  :host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-  .chat-thread { display: flex; flex-direction: column; height: 100%; min-height: 0; flex: 1; background: var(--color-surface-1); position: relative; }
-  .chat-thread__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--header-height); padding: 0 var(--space-4); background: var(--color-surface-0); border-bottom: 1px solid var(--color-divider); }
-  .chat-thread__title { margin: 0; font-size: var(--font-size-base); font-weight: 600; }
-  .chat-thread__actions { display: flex; align-items: center; gap: var(--space-2); }
-  .chat-thread__actions slot-host { display: inline-flex; align-items: center; gap: var(--space-1); }
-  .chat-thread__btn { padding: var(--space-1) var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-0); color: var(--color-text-primary); font: inherit; font-size: var(--font-size-xs); cursor: pointer; }
-  .chat-thread__messages { flex: 1; overflow-y: auto; padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
-  .chat-thread__typing { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-4) var(--space-2); color: var(--color-text-muted); font-size: var(--font-size-xs); }
+  :host { display: block; min-height: 0; }
+  .chat-thread { position: relative; height: 100%; min-height: 0; background: transparent; }
+  .chat-thread__messages {
+    height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-block: calc(var(--chat-top-inset, 0px) + var(--space-4)) calc(var(--chat-bottom-inset, 0px) + var(--space-4));
+    padding-inline: var(--space-4);
+    scroll-padding-block: calc(var(--chat-top-inset, 0px) + var(--space-2)) calc(var(--chat-bottom-inset, 0px) + var(--space-2));
+    display: flex;
+    flex-direction: column;
+  }
+  .chat-thread__content { flex: 1 0 auto; display: flex; flex-direction: column; gap: var(--space-3); }
+  .chat-thread__typing {
+    position: absolute;
+    inset-inline-start: var(--space-4);
+    bottom: calc(var(--chat-bottom-inset, 0px) + var(--space-3));
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    max-width: min(45%, 320px);
+    padding: var(--space-1) var(--space-3);
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--color-surface-2) 90%, transparent);
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+    pointer-events: none;
+  }
   .chat-thread__typing > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .chat-thread__typing-dots { display: inline-flex; gap: 3px; }
+  .chat-thread__typing-dots { display: inline-flex; gap: 3px; flex-shrink: 0; }
   .chat-thread__typing-dots span { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: typing-dot 1.2s infinite ease-in-out; }
   .chat-thread__typing-dots span:nth-child(2) { animation-delay: 0.15s; }
   .chat-thread__typing-dots span:nth-child(3) { animation-delay: 0.3s; }
   @keyframes typing-dot { 0%, 60%, 100% { opacity: 0.35; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-2px); } }
   @media (prefers-reduced-motion: reduce) { .chat-thread__typing-dots span { animation: none; opacity: 0.7; } }
-  .chat-thread__date { position: sticky; top: 0; z-index: 1; align-self: center; padding: 2px var(--space-3); border-radius: var(--radius-pill); background: var(--color-surface-2); font-size: var(--font-size-xs); color: var(--color-text-muted); }
-  .chat-thread__toast { position: absolute; inset-inline-start: 50%; bottom: var(--space-4); transform: translateX(-50%); z-index: 3; }
-  .chat-thread__fab { position: absolute; inset-inline-end: var(--space-4); bottom: var(--space-4); z-index: 2; display: inline-flex; align-items: center; gap: var(--space-1); min-height: 32px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-pill); background: var(--color-accent-500); color: var(--color-text-inverse); box-shadow: var(--shadow-float); font: inherit; font-size: var(--font-size-xs); font-weight: 600; cursor: pointer; }
+  .chat-thread__date { position: sticky; top: calc(var(--chat-top-inset, 0px) + var(--space-2)); z-index: 1; align-self: center; padding: 2px var(--space-3); border-radius: var(--radius-pill); background: var(--color-surface-2); font-size: var(--font-size-xs); color: var(--color-text-muted); }
+  .chat-thread__toast { position: absolute; inset-inline-start: 50%; bottom: calc(var(--chat-bottom-inset, 0px) + var(--space-3)); transform: translateX(-50%); z-index: 5; }
+  .chat-thread__fab { position: absolute; inset-inline-end: var(--space-4); bottom: calc(var(--chat-bottom-inset, 0px) + var(--space-3)); z-index: 4; display: inline-flex; align-items: center; gap: var(--space-1); min-height: 32px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-pill); background: var(--color-accent-500); color: var(--color-text-inverse); box-shadow: var(--shadow-float); font: inherit; font-size: var(--font-size-xs); font-weight: 600; cursor: pointer; }
+  @media (max-width: 767px) {
+    .chat-thread:has(.chat-thread__fab:not([hidden])) .chat-thread__toast { bottom: calc(var(--chat-bottom-inset, 0px) + var(--space-3) + 44px); }
+  }
   .chat-thread__fab-count { min-width: 1.5em; padding: 0 4px; border-radius: var(--radius-pill); background: rgba(255, 255, 255, 0.25); font-size: 10px; text-align: center; }
   [hidden] { display: none !important; }
   .chat-thread__new-divider { display: flex; align-items: center; gap: var(--space-2); color: var(--color-accent-700); font-size: var(--font-size-xs); font-weight: 600; }
@@ -196,15 +212,19 @@
   }
 
   export async function client({ state, refs, chat, router, storeActions, blocked, i18n, speech, settings, preferences, floating, capabilities, signal }) {
+    const scrollerEl = refs('scrollerEl')
     const messagesEl = refs('messagesEl')
+    const typingEl = refs('typingEl')
+    const typingTextEl = refs('typingTextEl')
+    const latestBtn = refs('latestBtn')
+    const latestCountEl = refs('latestCountEl')
+    const copyToast = refs('copyToast')
     let copyToastTimer = null
-    refs('copyToast').addEventListener('dismiss', () => {
-      state.copyToastOpen = false
+    copyToast.addEventListener('dismiss', () => {
+      copyToast.hidden = true
     })
     // Preview images the reader explicitly asked for (per message + URL).
     const revealedPreviewImages = new Set()
-    const clearLocalBtn = refs('clearLocalBtn')
-    const settingsBtn = refs('settingsBtn')
     const {
       attachmentDisplay,
       attachmentKind,
@@ -220,23 +240,141 @@
 
     const activeRoomId = () => router.getRoute().id || 'default'
 
+    let pinned = true
+    let userDetached = false
+    let unseen = 0
+    let pinning = false
+    let userScrollSeq = 0
+
+    const paintScrollChrome = () => {
+      const label = unseen > 0
+        ? i18n.t('chat.jumpNew', { count: unseen })
+        : i18n.t('chat.jumpLatest')
+      latestBtn.hidden = pinned
+      latestBtn.setAttribute('aria-label', label)
+      latestCountEl.hidden = unseen === 0
+      latestCountEl.textContent = String(unseen)
+    }
+
+    const finishPin = () => {
+      if (!pinning) return
+      pinning = false
+      pinned = true
+      paintScrollChrome()
+    }
+
     const pinToLatest = (smooth = false) => {
-      state.unseen = 0
-      state.atBottom = true
-      if (smooth) messagesEl.scrollTo({ top: messagesEl.scrollHeight, behavior: 'smooth' })
-      else messagesEl.scrollTop = messagesEl.scrollHeight
+      userScrollSeq += 1
+      unseen = 0
+      pinned = true
+      userDetached = false
+      paintScrollChrome()
+      if (!smooth) {
+        pinning = false
+        scrollerEl.scrollTop = scrollerEl.scrollHeight
+        return
+      }
+      pinning = true
+      scrollerEl.scrollTo({ top: scrollerEl.scrollHeight, behavior: 'smooth' })
+      setTimeout(() => {
+        if (!pinning) return
+        if (scrollerEl.scrollTop + scrollerEl.clientHeight < scrollerEl.scrollHeight - 8) {
+          scrollerEl.scrollTop = scrollerEl.scrollHeight
+          finishPin()
+        }
+      }, 700)
     }
 
     // Jump-to-latest FAB: visible whenever the user is scrolled up (V2-45).
-    refs('latestBtn').addEventListener('click', () => pinToLatest(true), { signal })
+    latestBtn.addEventListener('click', () => pinToLatest(true), { signal })
+    scrollerEl.addEventListener('wheel', () => {
+      if (!pinning) return
+      pinning = false
+      pinned = false
+      userDetached = true
+      scrollerEl.scrollTo({ top: scrollerEl.scrollTop, behavior: 'instant' })
+      paintScrollChrome()
+    }, { signal, passive: true })
+    scrollerEl.addEventListener('touchstart', () => {
+      if (!pinning) return
+      pinning = false
+      pinned = false
+      userDetached = true
+      scrollerEl.scrollTo({ top: scrollerEl.scrollTop, behavior: 'instant' })
+      paintScrollChrome()
+    }, { signal, passive: true })
 
-    settingsBtn.addEventListener('click', () => {
-      router.present({ route: 'room-settings', id: activeRoomId() })
+    let topInset = 0
+    let bottomInset = 0
+    let anchorEl = null
+    let anchorOffset = 0
+    let lastScrollTop = scrollerEl.scrollTop
+    let lastScrollerWidth = scrollerEl.clientWidth
+    let lastScrollerHeight = scrollerEl.clientHeight
+
+    const captureAnchor = () => {
+      if (pinned) return
+      const containerRect = scrollerEl.getBoundingClientRect()
+      const visibleTop = containerRect.top + topInset
+      const visibleBottom = containerRect.bottom - bottomInset
+      const candidates = messagesEl.querySelectorAll('.chat-msg-row, .chat-local-msg, .chat-thread__date')
+      for (const el of candidates) {
+        const rect = el.getBoundingClientRect()
+        if (rect.bottom <= visibleTop) continue
+        if (rect.top >= visibleBottom) break
+        anchorEl = el
+        anchorOffset = rect.top - containerRect.top
+        return
+      }
+      anchorEl = null
+    }
+
+    const publishScrollbarWidth = () => {
+      globalThis.dispatchEvent(new CustomEvent('atoll:chat-scrollbar-width', {
+        detail: { width: Math.max(0, scrollerEl.offsetWidth - scrollerEl.clientWidth) }
+      }))
+    }
+
+    globalThis.addEventListener('atoll:chat-insets', (event) => {
+      const nextTop = Number(event.detail?.top) || 0
+      const nextBottom = Number(event.detail?.bottom) || 0
+      const bottomChanged = nextBottom !== bottomInset
+      topInset = nextTop
+      bottomInset = nextBottom
+      if (bottomChanged && !userDetached) scrollerEl.scrollTop = scrollerEl.scrollHeight
+      lastScrollTop = scrollerEl.scrollTop
     }, { signal })
 
-    clearLocalBtn.addEventListener('click', async () => {
-      await chat.clearLocal(activeRoomId())
+    globalThis.addEventListener('atoll:chat-scroll-delta', (event) => {
+      if (pinning) {
+        pinning = false
+        scrollerEl.scrollTo({ top: scrollerEl.scrollTop, behavior: 'instant' })
+      }
+      userScrollSeq += 1
+      forceBottomOnNextRender = false
+      pinned = false
+      userDetached = true
+      paintScrollChrome()
+      scrollerEl.scrollTop += Number(event.detail?.deltaY) || 0
     }, { signal })
+
+    const scrollerObserver = new ResizeObserver((entries) => {
+      const rect = entries[0].contentRect
+      const widthChanged = rect.width !== lastScrollerWidth
+      lastScrollerWidth = rect.width
+      lastScrollerHeight = rect.height
+      if (!userDetached) {
+        scrollerEl.scrollTop = scrollerEl.scrollHeight
+      } else if (widthChanged && anchorEl?.isConnected) {
+        const containerRect = scrollerEl.getBoundingClientRect()
+        const currentRect = anchorEl.getBoundingClientRect()
+        scrollerEl.scrollTop += currentRect.top - (containerRect.top + anchorOffset)
+      }
+      lastScrollTop = scrollerEl.scrollTop
+      publishScrollbarWidth()
+    })
+    scrollerObserver.observe(scrollerEl)
+    signal.addEventListener('abort', () => scrollerObserver.disconnect(), { once: true })
 
     let renderAbort = new AbortController()
     let reactionSurface = null
@@ -247,7 +385,63 @@
     // even if the user was previously parked on an unread divider.
     let forceBottomOnNextRender = false
     let lastOwnMessageId = null
+    let scrollState = null
+    let listRendering = false
+    let scrollGesture = false
+    let scrollGestureTimer = null
+    const markScrollGesture = () => {
+      scrollGesture = true
+      clearTimeout(scrollGestureTimer)
+      scrollGestureTimer = setTimeout(() => { scrollGesture = false }, 500)
+      scrollGestureTimer?.unref?.()
+    }
+    scrollerEl.addEventListener('wheel', markScrollGesture, { signal, passive: true })
+    scrollerEl.addEventListener('touchstart', markScrollGesture, { signal, passive: true })
+    scrollerEl.addEventListener('pointerdown', markScrollGesture, { signal, passive: true })
+    scrollerEl.addEventListener('keydown', markScrollGesture, { signal })
+    signal.addEventListener('abort', () => clearTimeout(scrollGestureTimer), { once: true })
     signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
+
+    scrollerEl.addEventListener('scroll', (event) => {
+      if (listRendering && messagesEl.childElementCount === 0) return
+      captureAnchor()
+      const top = scrollerEl.scrollTop
+      const atBottom = top + scrollerEl.clientHeight >= scrollerEl.scrollHeight - 8
+      if (pinning && atBottom) finishPin()
+      if (!pinning) {
+        if (!userDetached && !atBottom && top >= lastScrollTop) {
+          // Content or insets grew under a pinned reader: stay pinned.
+          scrollerEl.scrollTop = scrollerEl.scrollHeight
+          lastScrollTop = scrollerEl.scrollTop
+          if (!listRendering) scrollState?.markReadNewest()
+          return
+        }
+        if (userDetached !== !atBottom) userScrollSeq += 1
+        if (!atBottom) forceBottomOnNextRender = false
+        pinned = atBottom
+        userDetached = !atBottom
+        if (atBottom && unseen !== 0) unseen = 0
+        paintScrollChrome()
+      }
+      lastScrollTop = scrollerEl.scrollTop
+      if (listRendering || !scrollState) return
+      const explicitScroll = !event.isTrusted || scrollGesture
+      // Scrolled past the divider: everything from there on is being read.
+      const divider = scrollState.currentDivider()
+      if (divider && explicitScroll) {
+        const containerRect = scrollerEl.getBoundingClientRect()
+        if (divider.getBoundingClientRect().bottom < containerRect.top) scrollState.clearDivider()
+      }
+      if (!atBottom) return
+      // A user reaching the end, or a test dispatching a scroll, clears the
+      // divider. Geometry-driven scroll events leave it in place.
+      if (explicitScroll) {
+        scrollState.clearDivider()
+        scrollState.markReadNewest()
+      } else if (!scrollState.currentDivider()) {
+        scrollState.markReadNewest()
+      }
+    }, { signal, passive: true })
 
     refs('loadOlder').addEventListener('load-more', async () => {
       const anchor = messagesEl.querySelector('[data-message-id]')?.dataset.messageId
@@ -261,27 +455,28 @@
     const render = async () => {
       renderAbort.abort()
       renderAbort = new AbortController()
+      listRendering = true
       // Snapshot the signal: a later render reassigns renderAbort, and this
       // render must still see itself as aborted.
       const renderSignal = renderAbort.signal
+      const renderRoot = document.createDocumentFragment()
+      const previousScrollTop = scrollerEl.scrollTop
       const forceBottom = forceBottomOnNextRender
+      const renderScrollSeq = userScrollSeq
 
       const roomId = activeRoomId()
       const roomChanged = roomId !== lastRenderRoomId
       if (roomChanged) {
         lastRenderRoomId = roomId
         lastRenderedId = null
-        state.unseen = 0
-        state.atBottom = true
+        unseen = 0
+        pinned = true
+        userDetached = false
+        pinning = false
+        paintScrollChrome()
       }
-      const wasAtBottom = state.atBottom
-      const rooms = await chat.listRooms()
-      // A newer render aborts this one: never append stale content.
+      await chat.listRooms()
       if (renderSignal.aborted) return
-      const room = rooms.find((r) => r.id === roomId)
-      // The decrypted metadata name is cached into rooms.name on refresh.
-      state.titleText = room?.name || (roomId === 'default' ? 'General' : roomId)
-
       await blocked?.ready?.()
       const blockedIds = blocked?.list?.() ?? []
       const isBlocked = (message) => Boolean(blocked?.isBlocked?.(message?.sender))
@@ -293,7 +488,6 @@
         chat.listPeerNames?.() ?? {}
       ])
       if (renderSignal.aborted) return
-      state.hasLocal = localMessages.length > 0
       const memberNicknames = new Map(nicknameRows.map((row) => [row.user_id, row.nickname]))
 
       const { isExpired, formatRemaining } = await import('../../../lib/chat/disappearing.js')
@@ -302,9 +496,9 @@
 
       // Unseen count for the jump-to-latest FAB: messages that arrived after
       // the last render while the user was scrolled up.
-      if (lastRenderedId && !state.atBottom) {
+      if (lastRenderedId && !pinned) {
         const added = unseenAfter(visibleMessages, lastRenderedId)
-        if (added > 0) state.unseen += added
+        if (added > 0) unseen += added
       }
       // Sending keeps the composer's view pinned to the end even if an unread
       // divider is still on screen.
@@ -366,11 +560,10 @@
       // render may write to the DOM.
       if (renderSignal.aborted) return
 
-      messagesEl.replaceChildren()
       forceBottomOnNextRender = false
 
       if (timerSeconds > 0 && !sessionStorage.getItem(bannerKey)) {
-        messagesEl.appendChild(createBanner())
+        renderRoot.appendChild(createBanner())
       }
 
       if (timeline.length === 0) {
@@ -380,7 +573,11 @@
         empty.setAttribute('icon', 'chat-round-line')
         empty.setAttribute('heading', i18n.t('chat.roomStart'))
         empty.setAttribute('body', i18n.t('chat.roomStartBody'))
-        messagesEl.appendChild(empty)
+        renderRoot.appendChild(empty)
+        messagesEl.replaceChildren(...renderRoot.childNodes)
+        scrollState = null
+        listRendering = false
+        paintScrollChrome()
         return
       }
 
@@ -395,13 +592,13 @@
       let dividerAtTop = dividerWindowPosition(dividerIndex, visibleMessages.length, pagedMessages.length).atTop
       let dividerEl = null
       const appendDivider = () => {
-        if (dividerEl || messagesEl.querySelector('[data-new-messages-divider]')) return
+        if (dividerEl || renderRoot.querySelector('[data-new-messages-divider]')) return
         dividerEl = document.createElement('div')
         dividerEl.className = 'chat-thread__new-divider'
         dividerEl.dataset.newMessagesDivider = 'true'
         dividerEl.setAttribute('role', 'separator')
         dividerEl.textContent = i18n.t('chat.newMessages')
-        messagesEl.appendChild(dividerEl)
+        renderRoot.appendChild(dividerEl)
       }
 
       // ---- day separators and 5-minute grouping (V2-45) ----
@@ -440,7 +637,7 @@
           row.appendChild(avatar)
         }
         row.appendChild(bubble)
-        messagesEl.appendChild(row)
+        renderRoot.appendChild(row)
       }
 
       for (const [index, item] of timeline.entries()) {
@@ -454,7 +651,7 @@
           separator.className = 'chat-thread__date'
           separator.setAttribute('role', 'separator')
           separator.textContent = dayLabelFor(item.ts)
-          messagesEl.appendChild(separator)
+          renderRoot.appendChild(separator)
         }
         if (item.kind === 'message' && dividerAtTop) {
           appendDivider()
@@ -469,7 +666,7 @@
           const groupFirst = !sameGroup(previous, item)
           const groupLast = !sameGroup(item, next)
           // One bubble per message id, even if two renders race.
-          for (const stale of messagesEl.querySelectorAll('[data-message-id]')) {
+          for (const stale of renderRoot.querySelectorAll('[data-message-id]')) {
             if (stale.dataset.messageId === msg.id) stale.remove()
           }
           const bubble = document.createElement('article')
@@ -514,7 +711,7 @@
 
             // Tapping the quote jumps to the original when it is on screen.
             const jumpToOriginal = () => {
-              const target = messagesEl.querySelector(`[data-message-id="${CSS.escape(msg.replyTo.id)}"]`)
+              const target = scrollerEl.querySelector(`[data-message-id="${CSS.escape(msg.replyTo.id)}"]`)
               if (!target) return
               target.scrollIntoView({ block: 'center', behavior: 'smooth' })
               target.classList.add('chat-msg--highlight')
@@ -1255,23 +1452,33 @@
           }, { signal: renderSignal })
 
           card.append(contentWrap, dismissBtn)
-          messagesEl.appendChild(card)
+          renderRoot.appendChild(card)
         }
       }
 
+      messagesEl.replaceChildren(...renderRoot.childNodes)
+
       // Start reading where the user left off; otherwise keep the end in view.
-      const fitsOnScreen = messagesEl.scrollHeight <= messagesEl.clientHeight + 8
-      const preferBottom = forceBottom || ownSent || fitsOnScreen || (wasAtBottom && !roomChanged)
+      const availableHeight = scrollerEl.clientHeight - topInset - bottomInset
+      const contentHeight = Math.max(messagesEl.offsetHeight, messagesEl.scrollHeight)
+      const fitsOnScreen = contentHeight <= availableHeight + 8
+      const sendPins = renderScrollSeq === userScrollSeq
+      const explicitSend = (forceBottom && sendPins) || (ownSent && sendPins)
+      const preferBottom = explicitSend || (!dividerEl && !userDetached && (fitsOnScreen || pinned || !roomChanged))
       if (preferBottom) {
-        state.atBottom = true
-        if (fitsOnScreen) state.unseen = 0
-        messagesEl.scrollTop = messagesEl.scrollHeight
+        pinned = true
+        userDetached = false
+        if (fitsOnScreen) unseen = 0
+        scrollerEl.scrollTop = scrollerEl.scrollHeight
       } else if (dividerEl) {
-        state.atBottom = false
-        dividerEl.scrollIntoView({ block: 'start' })
-      } else if (state.atBottom) {
-        messagesEl.scrollTop = messagesEl.scrollHeight
+        pinned = false
+        userDetached = true
+        if (!fitsOnScreen) dividerEl.scrollIntoView({ block: 'start' })
+      } else if (userDetached) {
+        scrollerEl.scrollTop = previousScrollTop
       }
+      lastScrollTop = scrollerEl.scrollTop
+      paintScrollChrome()
       lastRenderedId = visibleMessages.at(-1)?.id ?? lastRenderedId
 
       let markedReadId = null
@@ -1287,33 +1494,29 @@
         markRead(visibleMessages[dividerIndex]?.id)
       }
 
-      messagesEl.addEventListener('scroll', () => {
-        const atBottom = messagesEl.scrollTop + messagesEl.clientHeight >= messagesEl.scrollHeight - 8
-        if (state.atBottom !== atBottom) state.atBottom = atBottom
-        if (atBottom && state.unseen !== 0) state.unseen = 0
-        // Scrolled past the divider: everything from there on is being read.
-        if (dividerEl) {
-          const containerRect = messagesEl.getBoundingClientRect()
-          if (dividerEl.getBoundingClientRect().bottom < containerRect.top) clearDivider()
-        }
-        if (!atBottom) return
-        // Everything is visible (or the user reached the end): the divider is
-        // no longer relevant and the room is read.
-        if (dividerEl) {
-          dividerEl.remove()
-          dividerEl = null
-        }
-        markRead(visibleMessages.at(-1)?.id)
-      }, { signal: renderSignal, passive: true })
+      scrollState = {
+        currentDivider: () => dividerEl,
+        clearDivider,
+        markReadNewest: () => markRead(visibleMessages.at(-1)?.id)
+      }
+      listRendering = false
 
       // A short room shows everything at once: all of it is read.
-      if (!dividerEl && messagesEl.scrollHeight <= messagesEl.clientHeight + 8) {
+      if (!dividerEl && scrollerEl.scrollHeight <= scrollerEl.clientHeight + 8) {
         markRead(visibleMessages.at(-1)?.id)
       }
+      requestAnimationFrame(publishScrollbarWidth)
     }
 
     const refreshTyping = () => {
-      state.typingUsers = chat.typingUsers?.(activeRoomId()) ?? []
+      const users = chat.typingUsers?.(activeRoomId()) ?? []
+      typingEl.hidden = users.length === 0
+      if (users.length === 0) return
+      typingTextEl.textContent = users.length === 1
+        ? i18n.t('typing.one', { name: users[0] })
+        : users.length === 2
+          ? i18n.t('typing.two', { name1: users[0], name2: users[1] })
+          : i18n.t('typing.many')
     }
     chat.onTyping?.(({ roomId }) => {
       if (roomId === activeRoomId()) refreshTyping()
@@ -1339,10 +1542,11 @@
       switch (action) {
         case 'copy':
           await navigator.clipboard?.writeText?.(msg.plaintext ?? '').catch?.(() => {})
-          state.copyToastMessage = i18n.t('chat.copied')
-          state.copyToastOpen = true
+          copyToast.setAttribute('message', i18n.t('chat.copied'))
+          copyToast.setAttribute('variant', 'success')
+          copyToast.hidden = false
           if (copyToastTimer) clearTimeout(copyToastTimer)
-          copyToastTimer = setTimeout(() => { state.copyToastOpen = false }, 3000)
+          copyToastTimer = setTimeout(() => { copyToast.hidden = true }, 3000)
           break
         case 'reply':
           storeActions.set('composerEdit', null)
@@ -1477,10 +1681,14 @@
       ) {
         lastOwnMessageId = message.id
         forceBottomOnNextRender = true
+        const sentScrollSeq = userScrollSeq
         // The render above is async; pin again once it has painted so a race
-        // between renders cannot leave the new message below the fold.
+        // between renders cannot leave the new message below the fold. A later
+        // user scroll wins over this delayed correction.
         setTimeout(() => {
-          requestAnimationFrame(() => pinToLatest(false))
+          requestAnimationFrame(() => {
+            if (sentScrollSeq === userScrollSeq && !userDetached) pinToLatest(false)
+          })
         }, 120)
       }
       render()

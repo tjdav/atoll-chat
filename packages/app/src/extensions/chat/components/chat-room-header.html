@@ -1,0 +1,65 @@
+<template id="chat-room-header">
+  <header class="chat-room-header">
+    <h2 class="chat-room-header__title" aria-level="1">{{ roomTitleText }}</h2>
+    <div class="chat-room-header__actions">
+      <slot-host name="chat.headerActions"></slot-host>
+      <button type="button" class="chat-room-header__btn" ref="clearLocalBtn" hidden="{{ hideClearLocal }}" data-action="clear-local">{{ clearLocalLabel }}</button>
+      <button type="button" class="chat-room-header__btn" ref="settingsBtn" data-action="room-settings" aria-label="{{ roomSettingsLabel }}"><ui-icon name="settings" size="sm" aria-hidden="true"></ui-icon></button>
+    </div>
+  </header>
+</template>
+
+<style>
+  :host { display: block; }
+  .chat-room-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--header-height); padding: 0 var(--space-4); background: transparent; }
+  .chat-room-header__title { margin: 0; font-size: var(--font-size-base); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chat-room-header__actions { display: flex; align-items: center; gap: var(--space-2); flex-shrink: 0; }
+  .chat-room-header__actions slot-host { display: inline-flex; align-items: center; gap: var(--space-1); }
+  .chat-room-header__btn { padding: var(--space-1) var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-0); color: var(--color-text-primary); font: inherit; font-size: var(--font-size-xs); cursor: pointer; }
+  [hidden] { display: none !important; }
+</style>
+
+<script type="module">
+  export const attributes = {
+    roomId: { type: String, default: '' },
+    roomTitle: { type: String, default: '' }
+  }
+
+  export function server() {
+    return { hasLocal: false }
+  }
+
+  export const getters = {
+    roomTitleText: ({ state }) => state.roomTitle,
+    hideClearLocal: ({ state }) => !state.hasLocal,
+    clearLocalLabel: ({ i18n }) => i18n.t('chat.clearLocal'),
+    roomSettingsLabel: ({ i18n }) => i18n.t('chat.roomSettings')
+  }
+
+  export async function client({ state, refs, chat, router, signal }) {
+    const clearLocalBtn = refs('clearLocalBtn')
+    const settingsBtn = refs('settingsBtn')
+    const activeRoomId = () => router.getRoute()?.id || state.roomId || 'default'
+
+    let localSeq = 0
+    const syncLocal = async () => {
+      const seq = ++localSeq
+      const local = await chat.listLocal?.(activeRoomId()) ?? []
+      if (seq !== localSeq || signal.aborted) return
+      const next = local.length > 0
+      if (state.hasLocal !== next) state.hasLocal = next
+    }
+
+    clearLocalBtn.addEventListener('click', async () => {
+      await chat.clearLocal(activeRoomId())
+    }, { signal })
+
+    settingsBtn.addEventListener('click', () => {
+      router.present({ route: 'room-settings', id: activeRoomId() })
+    }, { signal })
+
+    chat.onLocalChange(syncLocal, signal)
+    router.subscribe(syncLocal, signal)
+    syncLocal()
+  }
+</script>
