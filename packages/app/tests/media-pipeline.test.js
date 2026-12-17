@@ -219,6 +219,36 @@ test('poster extraction returns null without a document', async () => {
   assert.equal(await extractPoster(new Blob(['v'], { type: 'video/webm' })), null)
 })
 
+test('poster extraction detaches the source before revoking the URL', async () => {
+  const calls = []
+  const originalCreate = URL.createObjectURL
+  const originalRevoke = URL.revokeObjectURL
+  URL.createObjectURL = () => { calls.push('create'); return 'blob:fake' }
+  URL.revokeObjectURL = () => { calls.push('revoke') }
+  const video = {
+    videoWidth: 0,
+    videoHeight: 0,
+    duration: 0,
+    set src (value) {
+      calls.push(`src:${value}`)
+      setTimeout(() => { video.onloadedmetadata?.() }, 0)
+    },
+    removeAttribute: () => { calls.push('remove-src') },
+    load: () => { calls.push('load') }
+  }
+  try {
+    // Zero duration returns null, but the cleanup order is what matters:
+    // revoking while a load is in flight makes Firefox log a NetworkError.
+    assert.equal(await extractPoster(new Blob(['v'], { type: 'video/webm' }), 0, {
+      documentRef: { createElement: () => video }
+    }), null)
+    assert.deepEqual(calls, ['create', 'src:blob:fake', 'remove-src', 'load', 'revoke'])
+  } finally {
+    URL.createObjectURL = originalCreate
+    URL.revokeObjectURL = originalRevoke
+  }
+})
+
 test('video transcode uses the injected transcoder and preset', async () => {
   let target = null
   const out = await transcodeVideo(new Blob(['v'], { type: 'video/webm' }), 'small', {
