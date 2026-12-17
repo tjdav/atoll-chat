@@ -343,7 +343,7 @@ test('member verification opens the safety number modal', async ({ page }) => {
   await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Verify Room')
   await page.locator('chat-room-create button[type="submit"]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
-  await expect(page.locator('chat-thread-view h2')).toHaveText('Verify Room')
+  await expect(page.locator('chat-room-header h2')).toHaveText('Verify Room')
   const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
 
   await page.goto(`/app/?rail=core.chat&list=chats&detail=chat&id=${encodeURIComponent(roomId)}&overlay=room-members`)
@@ -373,7 +373,7 @@ test('a member added by username joins the MLS group and exchanges messages', as
   await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Two User Room')
   await page.locator('chat-room-create button[type="submit"]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
-  await expect(page.locator('chat-thread-view h2')).toHaveText('Two User Room')
+  await expect(page.locator('chat-room-header h2')).toHaveText('Two User Room')
   const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
 
   // Bob registers in a second browser context.
@@ -519,8 +519,18 @@ test('settings persist across a reload', async ({ page }) => {
   await page.locator('[data-settings-section="media"]').click()
   const quality = page.locator('select[data-setting-key="transcodeQuality"]')
   await expect(quality).toBeVisible()
+  const qualityBefore = await quality.inputValue()
   await quality.selectOption('small')
   await page.waitForTimeout(500)
   await page.reload()
   await expect(page.locator('select[data-setting-key="transcodeQuality"]')).toHaveValue('small')
+
+  // Leave the shared owner's preferences as this test found them so later
+  // enter-to-send flows start from their expected default.
+  await quality.selectOption(qualityBefore)
+  await page.locator('[data-settings-section="chats"]').click()
+  const restored = page.locator('[data-setting-key="enterToSend"]')
+  if ((await restored.isChecked()) !== before) await restored.click()
+  await expect(restored).toBeChecked({ checked: before })
+  await page.waitForTimeout(500)
 })

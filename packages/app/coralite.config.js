@@ -23,6 +23,7 @@ const extensionComponents = [
   resolve(__dirname, 'src/extensions/chat/components/chat-detail-view.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-room-list.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-thread-view.html'),
+  resolve(__dirname, 'src/extensions/chat/components/chat-room-header.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-message-body.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-emoji-picker.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-voice-recorder.html'),

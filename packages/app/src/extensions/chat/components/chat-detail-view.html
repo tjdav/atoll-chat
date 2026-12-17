@@ -1,14 +1,62 @@
 <template id="chat-detail-view">
-  <div class="chat-detail-view" data-testid="chat-detail-view">
-    <chat-thread-view></chat-thread-view>
-    <chat-composer-bar></chat-composer-bar>
+  <div class="chat-detail-view" ref="layoutEl" data-testid="chat-detail-view">
+    <div class="chat-detail-view__thread" ref="threadHost" hidden>
+      <chat-thread-view></chat-thread-view>
+    </div>
+    <div class="chat-chrome chat-chrome--top" ref="topLayer" hidden>
+      <chat-room-header ref="headerEl"></chat-room-header>
+      <div class="chat-chrome__banner" ref="bannerEl"><slot-host name="chat.roomBanner"></slot-host></div>
+    </div>
+    <div class="chat-chrome chat-chrome--bottom" ref="bottomLayer" hidden>
+      <chat-composer-bar></chat-composer-bar>
+    </div>
   </div>
 </template>
 
 <style>
   :host { display: contents; }
-  .chat-detail-view { display: flex; flex-direction: column; height: 100%; min-height: 0; flex: 1; }
-  .chat-detail-view chat-thread-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .chat-detail-view {
+    position: relative;
+    height: 100%;
+    min-height: 0;
+    flex: 1;
+    overflow: hidden;
+    background: var(--color-surface-1);
+  }
+  .chat-detail-view__thread { position: absolute; inset: 0; min-height: 0; }
+  .chat-detail-view__thread chat-thread-view { display: block; width: 100%; height: 100%; }
+  .chat-chrome {
+    position: absolute;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    inset-inline-start: 0;
+    inset-inline-end: var(--chat-scrollbar-width, 0px);
+    background: var(--color-surface-1);
+  }
+  .chat-chrome--top { top: 0; }
+  .chat-chrome--bottom { bottom: var(--chat-keyboard-inset, 0px); }
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .chat-chrome {
+      background: color-mix(in srgb, var(--color-surface-1) 76%, transparent);
+      -webkit-backdrop-filter: blur(18px) saturate(1.2);
+      backdrop-filter: blur(18px) saturate(1.2);
+    }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .chat-chrome {
+      background: var(--color-surface-1);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+  .chat-chrome--top { border-bottom: 1px solid var(--color-divider); }
+  .chat-chrome--bottom { border-top: 1px solid var(--color-divider); }
+  .chat-chrome__banner { background: var(--color-surface-1); }
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .chat-chrome__banner { background: color-mix(in srgb, var(--color-surface-1) 90%, transparent); }
+  }
+  [hidden] { display: none !important; }
 </style>
 
 <script type="module">
@@ -16,7 +64,13 @@
     return {}
   }
 
-  export async function client({ chat, router, signal }) {
+  export async function client({ refs, chat, router, signal }) {
+    const layoutEl = refs('layoutEl')
+    const threadHost = refs('threadHost')
+    const topLayer = refs('topLayer')
+    const bottomLayer = refs('bottomLayer')
+    const headerEl = refs('headerEl')
+
     // A kick removes the room from the list (chat plugin keeps local history);
     // never leave the removed conversation mounted.
     chat.onMembershipChange?.((event) => {
@@ -24,5 +78,160 @@
       if (router.getRoute()?.id !== event.roomId) return
       router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat' })
     }, signal)
+
+    let topInset = 0
+    let bottomInset = 0
+    let bottomChromeHeight = 0
+    let keyboardInset = 0
+    let visible = false
+    let refreshSeq = 0
+
+    const dispatchInsets = () => {
+      globalThis.dispatchEvent(new CustomEvent('atoll:chat-insets', {
+        detail: { top: topInset, bottom: bottomInset }
+      }))
+    }
+
+    const setTopInset = (value) => {
+      topInset = value
+      layoutEl.style.setProperty('--chat-top-inset', `${value}px`)
+      dispatchInsets()
+    }
+
+    const applyBottomInset = () => {
+      const value = visible ? bottomChromeHeight + keyboardInset : 0
+      if (value === bottomInset) return
+      bottomInset = value
+      layoutEl.style.setProperty('--chat-bottom-inset', `${value}px`)
+      dispatchInsets()
+    }
+
+    const setBottomInset = (value) => {
+      bottomChromeHeight = value
+      applyBottomInset()
+    }
+
+    const syncKeyboard = () => {
+      const viewport = globalThis.visualViewport
+      if (!viewport) return
+      const rect = layoutEl.getBoundingClientRect()
+      const visibleBottom = viewport.offsetTop + viewport.height
+      const next = Math.max(0, Math.round(rect.bottom - visibleBottom))
+      if (next === keyboardInset) return
+      keyboardInset = next
+      layoutEl.style.setProperty('--chat-keyboard-inset', `${next}px`)
+      applyBottomInset()
+    }
+    globalThis.visualViewport?.addEventListener('resize', syncKeyboard, { signal })
+    globalThis.visualViewport?.addEventListener('scroll', syncKeyboard, { signal })
+    globalThis.addEventListener('resize', syncKeyboard, { signal })
+    syncKeyboard()
+
+    const setVisible = (next) => {
+      if (visible === next) return
+      visible = next
+      threadHost.hidden = !next
+      topLayer.hidden = !next
+      bottomLayer.hidden = !next
+      if (!next) {
+        setTopInset(0)
+        setBottomInset(0)
+      }
+    }
+
+    const refreshRoom = async () => {
+      const seq = ++refreshSeq
+      const rooms = await chat.listRooms()
+      if (seq !== refreshSeq || signal.aborted) return
+      setVisible(rooms.length > 0)
+      const roomId = router.getRoute()?.id || 'default'
+      const room = rooms.find((item) => item.id === roomId)
+      const title = room?.name || (roomId === 'default' ? 'General' : roomId)
+      if (headerEl.getAttribute('room-id') !== roomId) headerEl.setAttribute('room-id', roomId)
+      if (headerEl.getAttribute('room-title') !== title) headerEl.setAttribute('room-title', title)
+    }
+
+    const chromeObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const height = Math.round(entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height)
+        if (entry.target === topLayer && height !== topInset) setTopInset(height)
+        if (entry.target === bottomLayer && height !== bottomChromeHeight) setBottomInset(height)
+      }
+    })
+    chromeObserver.observe(topLayer)
+    chromeObserver.observe(bottomLayer)
+    signal.addEventListener('abort', () => chromeObserver.disconnect(), { once: true })
+
+    const scrollableInPath = (target, layer, deltaY) => {
+      let el = target
+      while (el) {
+        const style = getComputedStyle(el)
+        const scrolls = /(auto|scroll)/.test(style.overflowY) && el.scrollHeight > el.clientHeight + 1
+        if (scrolls) {
+          const max = el.scrollHeight - el.clientHeight
+          if ((deltaY > 0 && el.scrollTop < max) || (deltaY < 0 && el.scrollTop > 0)) return true
+        }
+        if (el === layer) break
+        if (el.parentElement) el = el.parentElement
+        else if (el.getRootNode?.()?.host) el = el.getRootNode().host
+        else break
+      }
+      return false
+    }
+
+    const interactiveInPath = (target, layer) => {
+      let el = target
+      while (el) {
+        if (el.matches?.('button, a, input, textarea, select, label, [role="button"], [role="slider"], [contenteditable="true"]')) return true
+        if (el === layer) break
+        if (el.parentElement) el = el.parentElement
+        else if (el.getRootNode?.()?.host) el = el.getRootNode().host
+        else break
+      }
+      return false
+    }
+
+    const forwardScroll = (deltaY) => {
+      globalThis.dispatchEvent(new CustomEvent('atoll:chat-scroll-delta', { detail: { deltaY } }))
+    }
+
+    for (const layer of [topLayer, bottomLayer]) {
+      layer.addEventListener('wheel', (event) => {
+        const origin = event.composedPath()[0] ?? event.target
+        if (scrollableInPath(origin, layer, event.deltaY)) return
+        event.preventDefault()
+        forwardScroll(event.deltaY)
+      }, { signal, passive: false })
+
+      let touchY = null
+      layer.addEventListener('touchstart', (event) => {
+        if (event.touches.length !== 1) { touchY = null; return }
+        const origin = event.composedPath()[0] ?? event.target
+        if (interactiveInPath(origin, layer) || scrollableInPath(origin, layer, 1)) {
+          touchY = null
+          return
+        }
+        touchY = event.touches[0].clientY
+      }, { signal, passive: true })
+      layer.addEventListener('touchmove', (event) => {
+        if (touchY == null || event.touches.length !== 1) return
+        event.preventDefault()
+        const nextY = event.touches[0].clientY
+        forwardScroll(touchY - nextY)
+        touchY = nextY
+      }, { signal, passive: false })
+      layer.addEventListener('touchend', () => { touchY = null }, { signal, passive: true })
+      layer.addEventListener('touchcancel', () => { touchY = null }, { signal, passive: true })
+    }
+
+    // The thread reports the native scrollbar width so the glass leaves that
+    // strip uncovered and the scrollbar stays draggable.
+    globalThis.addEventListener('atoll:chat-scrollbar-width', (event) => {
+      layoutEl.style.setProperty('--chat-scrollbar-width', `${Number(event.detail?.width) || 0}px`)
+    }, { signal })
+
+    chat.onRoomsChange(refreshRoom, signal)
+    router.subscribe(refreshRoom, signal)
+    void refreshRoom()
   }
 </script>
