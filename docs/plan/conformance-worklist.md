@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-17 | V2-94b: deleted the legacy `setting-field` dispatcher - it had zero consumers (app, design gallery or tests) and `ui-*` primitives cover its role. `packages/ui` check passes and the design inventory regenerated to 114 components. |
+
 | 2026-12-17 | Settings cleanup: removed the stale `speechRate`/`speechVoice` subscriptions from `settings-detail-view` - the read-aloud section owns those controls now, so the callbacks were resolving refs that no longer exist (and would throw on a preference change). No component has a dangling `refs()` lookup anymore; `coralite check` and the settings Playwright tests pass. |
 
 | 2026-12-17 | V2-94 settings sections: the extensions section (installed/permission/session/command stats, extension rows and navigation into an extension's settings) is now the shared `settings-section-extensions` component; the detail view keeps only the `ext-settings` mounting host. Every settings section is now a shared component. `coralite check` and the settings + axe Playwright suites pass. |
