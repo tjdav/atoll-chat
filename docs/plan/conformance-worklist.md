@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-17 | V2-94 settings sections: the extensions section (installed/permission/session/command stats, extension rows and navigation into an extension's settings) is now the shared `settings-section-extensions` component; the detail view keeps only the `ext-settings` mounting host. Every settings section is now a shared component. `coralite check` and the settings + axe Playwright suites pass. |
+
 | 2026-12-17 | V2-132 notification actions (web): message pushes now advertise a **Mark as read** action. The service worker posts `MARK_ROOM_READ` to open windows, the push plugin forwards the room, and the chat plugin advances read state to the newest stored message (`chat.markRoomRead`). Inline reply stays native-only (the Android bridge exists); iOS/Android notification categories remain blocked on native builds. Unit tests cover the service-worker source, the push forwarding and the chat read advance. |
 
 | 2026-12-17 | V2-94 settings sections: the media section (transcode quality, auto-download defaults, metadata stripping with its warning, storage usage summary and cache clearing) is now the shared `settings-section-media` component. It owns the storage-usage state and the async footprint refresh; the detail view keeps only the `hidden` gate and drops `chat` from its client. `coralite check` and the settings + axe Playwright suites pass. |
