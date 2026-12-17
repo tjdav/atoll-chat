@@ -61,46 +61,7 @@
 
     <settings-section-appearance hidden="{{ hideAppearance }}"></settings-section-appearance>
 
-    <div class="c-stack c-stack--xs" hidden="{{ hidePrivacy }}">
-      <label class="c-setting-row">
-        <span class="c-setting-row__label">{{ readReceiptsLabel }}</span>
-        <input type="checkbox" ref="readReceiptsInput" data-setting-key="readReceipts">
-      </label>
-      <label class="c-setting-row">
-        <span class="c-setting-row__label">{{ typingIndicatorsLabel }}</span>
-        <input type="checkbox" ref="typingIndicatorsInput" data-setting-key="typingIndicators">
-      </label>
-      <div class="c-setting-row">
-        <span class="c-setting-row__label">{{ biometricUnlockLabel }}</span>
-        <span class="c-meta" data-biometric-status="{{ biometricStatusKind }}">{{ biometricStatusText }}</span>
-        <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="biometricBtn" data-action="toggle-biometrics" hidden="{{ hideBiometricAction }}">{{ biometricActionLabel }}</button>
-      </div>
-      <label class="c-setting-row">
-        <span class="c-setting-row__label">{{ screenLockLabel }}</span>
-        <input type="checkbox" ref="screenLockInput" data-setting-key="screenLock">
-      </label>
-      <label class="c-setting-row">
-        <span class="c-setting-row__label">{{ screenLockTimeoutLabel }}</span>
-        <select class="c-input" ref="screenLockTimeoutSelect" data-setting-key="screenLockTimeout">
-          <option value="1">{{ minutes1 }}</option>
-          <option value="5">{{ minutes5 }}</option>
-          <option value="15">{{ minutes15 }}</option>
-          <option value="60">{{ oneHour }}</option>
-        </select>
-      </label>
-      <div class="c-setting-row">
-        <span class="c-setting-row__label">{{ passkeysLabel }}</span>
-        <span class="c-meta">{{ passkeysUnavailableLabel }}</span>
-      </div>
-      <div class="c-setting-row">
-        <span class="c-setting-row__label">{{ blockedUsersLabel }}</span>
-        <button type="button" class="c-btn c-btn--secondary" ref="blockedBtn" data-action="open-blocked">{{ manageBlockedLabel }}</button>
-      </div>
-      <div class="c-setting-row">
-        <span class="c-setting-row__label">{{ emergencyWipeLabel }}</span>
-        <button type="button" class="c-btn c-btn--danger" ref="wipeBtn" data-action="open-wipe">{{ wipeDeviceLabel }}</button>
-      </div>
-    </div>
+    <settings-section-privacy hidden="{{ hidePrivacy }}"></settings-section-privacy>
 
     <div class="c-stack c-stack--xs" hidden="{{ hideNotifications }}">
       <label class="c-setting-row">
@@ -192,10 +153,7 @@
       pushActionKind: '',
       stripMetadataOn: true,
       storageUsageText: '',
-      clearStatusText: '',
-      biometricAvailable: false,
-      biometricEnrolled: false,
-      biometricStatus: 'unavailable'
+      clearStatusText: ''
     }
   }
 
@@ -229,19 +187,6 @@
     hideExtensions: ({ state }) => state.sectionKey !== 'extensions',
     hideSignOut: ({ state }) => state.sectionKey !== 'sign-out',
     hideExtSettings: ({ state }) => state.sectionKey !== 'ext-settings',
-    biometricUnlockLabel: ({ i18n }) => i18n.t('settings.biometricUnlock'),
-    passkeysLabel: ({ i18n }) => i18n.t('settings.passkeys'),
-    passkeysUnavailableLabel: ({ i18n }) => i18n.t('settings.passkeysUnavailable'),
-    hideBiometricAction: ({ state }) => !state.biometricAvailable,
-    biometricStatusKind: ({ state }) => state.biometricStatus,
-    biometricStatusText: ({ state, i18n }) => i18n.t(state.biometricStatus === 'enabled'
-      ? 'settings.biometricEnabled'
-      : state.biometricStatus === 'disabled'
-        ? 'settings.biometricDisabled'
-        : 'settings.biometricUnavailable'),
-    biometricActionLabel: ({ state, i18n }) => i18n.t(state.biometricEnrolled
-      ? 'settings.biometricDisable'
-      : 'settings.biometricEnable'),
     backToExtensionsLabel: ({ i18n }) => i18n.t('settings.backToExtensions'),
     editProfileLabel: ({ i18n }) => i18n.t('settings.editProfile'),
     linkedDevicesLabel: ({ i18n }) => i18n.t('settings.linkedDevices'),
@@ -266,20 +211,8 @@
     hideClearStatus: ({ state }) => !state.clearStatusText,
     stripMetadataHint: ({ i18n }) => i18n.t('settings.stripMetadataHint'),
     hideStripMetadataHint: ({ state }) => state.stripMetadataOn,
-    readReceiptsLabel: ({ i18n }) => i18n.t('settings.readReceipts'),
-    typingIndicatorsLabel: ({ i18n }) => i18n.t('settings.typingIndicators'),
-    blockedUsersLabel: ({ i18n }) => i18n.t('settings.blockedUsers'),
-    manageBlockedLabel: ({ i18n }) => i18n.t('settings.manageBlocked'),
-    emergencyWipeLabel: ({ i18n }) => i18n.t('settings.emergencyWipe'),
-    wipeDeviceLabel: ({ i18n }) => i18n.t('settings.wipeDevice'),
     desktopNotificationsLabel: ({ i18n }) => i18n.t('settings.desktopNotifications'),
     notificationSoundLabel: ({ i18n }) => i18n.t('settings.notificationSound'),
-    screenLockLabel: ({ i18n }) => i18n.t('settings.screenLock'),
-    screenLockTimeoutLabel: ({ i18n }) => i18n.t('settings.screenLockTimeout'),
-    minutes1: ({ i18n }) => i18n.t('settings.minutes', { count: 1 }),
-    minutes5: ({ i18n }) => i18n.t('settings.minutes', { count: 5 }),
-    minutes15: ({ i18n }) => i18n.t('settings.minutes', { count: 15 }),
-    oneHour: ({ i18n }) => i18n.t('settings.oneHour'),
     notificationVibrationLabel: ({ i18n }) => i18n.t('settings.notificationVibration'),
     messagePreviewsLabel: ({ i18n }) => i18n.t('settings.messagePreviews'),
     pushNotificationsLabel: ({ i18n }) => i18n.t('settings.pushNotifications'),
@@ -304,15 +237,11 @@
     statCommands: ({ state }) => state.commandsCount
   }
 
-  export async function client({ state, refs, lists, settings, extensions, command, router, auth, storage, storeActions, chat, push, i18n, speech, biometrics, signal }) {
+  export async function client({ state, refs, lists, settings, extensions, command, router, auth, storage, storeActions, chat, push, i18n, speech, signal }) {
 
     const transcodeQualitySelect = refs('transcodeQualitySelect')
-    const readReceiptsInput = refs('readReceiptsInput')
-    const typingIndicatorsInput = refs('typingIndicatorsInput')
     const desktopNotificationsInput = refs('desktopNotificationsInput')
     const notificationSoundInput = refs('notificationSoundInput')
-    const screenLockInput = refs('screenLockInput')
-    const screenLockTimeoutSelect = refs('screenLockTimeoutSelect')
     const notificationVibrationInput = refs('notificationVibrationInput')
     const messagePreviewsInput = refs('messagePreviewsInput')
     const mutedListEl = refs('mutedListEl')
@@ -324,8 +253,6 @@
     refs('passwordBtn').addEventListener('click', () => router.present({ route: 'settings-password' }), { signal })
     refs('recoveryBtn').addEventListener('click', () => router.present({ route: 'settings-recovery' }), { signal })
     refs('deleteAccountBtn').addEventListener('click', () => router.present({ route: 'settings-delete-account' }), { signal })
-    refs('blockedBtn').addEventListener('click', () => router.present({ route: 'settings-blocked' }), { signal })
-    refs('wipeBtn').addEventListener('click', () => router.present({ route: 'settings-wipe' }), { signal })
     refs('backExtBtn').addEventListener('click', () => {
       router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'extensions' })
     }, { signal })
@@ -344,20 +271,6 @@
       const { cleared } = chat.clearCache()
       state.clearStatusText = i18n.t('settings.cacheCleared', { count: cleared })
       await updateStorageUsage()
-    }, { signal })
-
-    // Biometric unlock is managed here (the login screen only consumes it).
-    const refreshBiometrics = async () => {
-      state.biometricAvailable = Boolean(await biometrics.available())
-      state.biometricEnrolled = Boolean(biometrics.enrolled())
-      state.biometricStatus = !state.biometricAvailable
-        ? 'unavailable'
-        : state.biometricEnrolled ? 'enabled' : 'disabled'
-    }
-    refs('biometricBtn').addEventListener('click', async () => {
-      if (state.biometricEnrolled) await biometrics.wipePIN()
-      else await biometrics.enrol().catch(() => false)
-      await refreshBiometrics()
     }, { signal })
 
     transcodeQualitySelect.addEventListener('change', () => {
@@ -415,17 +328,8 @@
       // Persisted values may load after this view mounts.
       settings.subscribe(key, (value) => { input.checked = Boolean(value) }, signal)
     }
-    bindToggle(readReceiptsInput, 'readReceipts')
-    bindToggle(typingIndicatorsInput, 'typingIndicators')
     bindToggle(desktopNotificationsInput, 'desktopNotifications')
     bindToggle(notificationSoundInput, 'notificationSound')
-    bindToggle(screenLockInput, 'screenLock')
-    screenLockTimeoutSelect.addEventListener('change', () => {
-      settings.set('screenLockTimeout', Number(screenLockTimeoutSelect.value))
-    }, { signal })
-    settings.subscribe('screenLockTimeout', (value) => {
-      if (value != null) screenLockTimeoutSelect.value = String(value)
-    }, signal)
     bindToggle(notificationVibrationInput, 'notificationVibration')
     bindToggle(messagePreviewsInput, 'messagePreviews')
 
@@ -566,14 +470,10 @@
       refs('autoDownloadDocumentsInput').checked = Boolean(settings.get('autoDownloadDocuments') ?? false)
       state.stripMetadataOn = settings.get('stripMetadata') !== false
       refs('stripMetadataInput').checked = state.stripMetadataOn
-      readReceiptsInput.checked = Boolean(settings.get('readReceipts') ?? true)
-      typingIndicatorsInput.checked = Boolean(settings.get('typingIndicators') ?? true)
       desktopNotificationsInput.checked = Boolean(settings.get('desktopNotifications') ?? true)
       notificationSoundInput.checked = Boolean(settings.get('notificationSound') ?? true)
-      screenLockTimeoutSelect.value = String(settings.get('screenLockTimeout') ?? 5)
       notificationVibrationInput.checked = Boolean(settings.get('notificationVibration') ?? true)
       messagePreviewsInput.checked = Boolean(settings.get('messagePreviews') ?? true)
-      void refreshBiometrics()
       void updateStorageUsage()
       void renderMutedRooms()
       void refreshPush()

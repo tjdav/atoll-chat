@@ -1,0 +1,121 @@
+<template id="settings-section-privacy">
+  <div class="c-stack c-stack--xs">
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ readReceiptsLabel }}</span>
+      <input type="checkbox" ref="readReceiptsInput" data-setting-key="readReceipts">
+    </label>
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ typingIndicatorsLabel }}</span>
+      <input type="checkbox" ref="typingIndicatorsInput" data-setting-key="typingIndicators">
+    </label>
+    <div class="c-setting-row">
+      <span class="c-setting-row__label">{{ biometricUnlockLabel }}</span>
+      <span class="c-meta" data-biometric-status="{{ biometricStatusKind }}">{{ biometricStatusText }}</span>
+      <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="biometricBtn" data-action="toggle-biometrics" hidden="{{ hideBiometricAction }}">{{ biometricActionLabel }}</button>
+    </div>
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ screenLockLabel }}</span>
+      <input type="checkbox" ref="screenLockInput" data-setting-key="screenLock">
+    </label>
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ screenLockTimeoutLabel }}</span>
+      <select class="c-input" ref="screenLockTimeoutSelect" data-setting-key="screenLockTimeout">
+        <option value="1">{{ minutes1 }}</option>
+        <option value="5">{{ minutes5 }}</option>
+        <option value="15">{{ minutes15 }}</option>
+        <option value="60">{{ oneHour }}</option>
+      </select>
+    </label>
+    <div class="c-setting-row">
+      <span class="c-setting-row__label">{{ passkeysLabel }}</span>
+      <span class="c-meta">{{ passkeysUnavailableLabel }}</span>
+    </div>
+    <div class="c-setting-row">
+      <span class="c-setting-row__label">{{ blockedUsersLabel }}</span>
+      <button type="button" class="c-btn c-btn--secondary" ref="blockedBtn" data-action="open-blocked">{{ manageBlockedLabel }}</button>
+    </div>
+    <div class="c-setting-row">
+      <span class="c-setting-row__label">{{ emergencyWipeLabel }}</span>
+      <button type="button" class="c-btn c-btn--danger" ref="wipeBtn" data-action="open-wipe">{{ wipeDeviceLabel }}</button>
+    </div>
+  </div>
+</template>
+
+<script type="module">
+  export function server() {
+    return {
+      biometricAvailable: false,
+      biometricEnrolled: false,
+      biometricStatus: 'unavailable'
+    }
+  }
+
+  export const getters = {
+    readReceiptsLabel: ({ i18n }) => i18n.t('settings.readReceipts'),
+    typingIndicatorsLabel: ({ i18n }) => i18n.t('settings.typingIndicators'),
+    biometricUnlockLabel: ({ i18n }) => i18n.t('settings.biometricUnlock'),
+    passkeysLabel: ({ i18n }) => i18n.t('settings.passkeys'),
+    passkeysUnavailableLabel: ({ i18n }) => i18n.t('settings.passkeysUnavailable'),
+    hideBiometricAction: ({ state }) => !state.biometricAvailable,
+    biometricStatusKind: ({ state }) => state.biometricStatus,
+    biometricStatusText: ({ state, i18n }) => i18n.t(state.biometricStatus === 'enabled'
+      ? 'settings.biometricEnabled'
+      : state.biometricStatus === 'disabled'
+        ? 'settings.biometricDisabled'
+        : 'settings.biometricUnavailable'),
+    biometricActionLabel: ({ state, i18n }) => i18n.t(state.biometricEnrolled
+      ? 'settings.biometricDisable'
+      : 'settings.biometricEnable'),
+    blockedUsersLabel: ({ i18n }) => i18n.t('settings.blockedUsers'),
+    manageBlockedLabel: ({ i18n }) => i18n.t('settings.manageBlocked'),
+    emergencyWipeLabel: ({ i18n }) => i18n.t('settings.emergencyWipe'),
+    wipeDeviceLabel: ({ i18n }) => i18n.t('settings.wipeDevice'),
+    screenLockLabel: ({ i18n }) => i18n.t('settings.screenLock'),
+    screenLockTimeoutLabel: ({ i18n }) => i18n.t('settings.screenLockTimeout'),
+    minutes1: ({ i18n }) => i18n.t('settings.minutes', { count: 1 }),
+    minutes5: ({ i18n }) => i18n.t('settings.minutes', { count: 5 }),
+    minutes15: ({ i18n }) => i18n.t('settings.minutes', { count: 15 }),
+    oneHour: ({ i18n }) => i18n.t('settings.oneHour')
+  }
+
+  export function client({ state, refs, settings, router, biometrics, signal }) {
+    // Biometric unlock is managed here (the login screen only consumes it).
+    const refreshBiometrics = async () => {
+      state.biometricAvailable = Boolean(await biometrics.available())
+      state.biometricEnrolled = Boolean(biometrics.enrolled())
+      state.biometricStatus = !state.biometricAvailable
+        ? 'unavailable'
+        : state.biometricEnrolled ? 'enabled' : 'disabled'
+    }
+    refs('biometricBtn').addEventListener('click', async () => {
+      if (state.biometricEnrolled) await biometrics.wipePIN()
+      else await biometrics.enrol().catch(() => false)
+      await refreshBiometrics()
+    }, { signal })
+
+    const bindToggle = (input, key) => {
+      input.addEventListener('change', () => {
+        settings.set(key, input.checked)
+      }, { signal })
+      // Persisted values may load after this section mounts.
+      settings.subscribe(key, (value) => { input.checked = Boolean(value) }, { signal })
+    }
+    bindToggle(refs('readReceiptsInput'), 'readReceipts')
+    bindToggle(refs('typingIndicatorsInput'), 'typingIndicators')
+    bindToggle(refs('screenLockInput'), 'screenLock')
+
+    const screenLockTimeoutSelect = refs('screenLockTimeoutSelect')
+    screenLockTimeoutSelect.addEventListener('change', () => {
+      settings.set('screenLockTimeout', Number(screenLockTimeoutSelect.value))
+    }, { signal })
+    settings.subscribe('screenLockTimeout', (value) => {
+      if (value != null) screenLockTimeoutSelect.value = String(value)
+    }, { signal })
+
+    refs('blockedBtn').addEventListener('click', () => router.present({ route: 'settings-blocked' }), { signal })
+    refs('wipeBtn').addEventListener('click', () => router.present({ route: 'settings-wipe' }), { signal })
+
+    screenLockTimeoutSelect.value = String(settings.get('screenLockTimeout') ?? 5)
+    void refreshBiometrics()
+  }
+</script>
