@@ -32,6 +32,8 @@ export default definePlugin({
         decryptRoomMetadata
       } = await import('../lib/crypto/rmk.js')
       const messageListeners = new Set()
+      // Last room the user was in, so returning to the rail reopens it.
+      let lastVisitedRoomId = null
       // Latest aggregate read receipt per room: { messageId, epoch, seq, count }.
       const readCounts = new Map()
       const readCountListeners = new Set()
@@ -653,6 +655,7 @@ export default definePlugin({
         let lastRoomId = instanceContext?.router?.getRoute?.()?.id ?? null
         instanceContext?.router?.subscribe?.((route) => {
           const roomId = route?.id ?? null
+          if (roomId) lastVisitedRoomId = roomId
           if (lastRoomId && lastRoomId !== roomId) readStateFlusher.flush(lastRoomId)
           lastRoomId = roomId
           // Expired messages are cleaned on a timer and on room open.
@@ -1639,6 +1642,12 @@ export default definePlugin({
             `private-room-${roomId}`
           )
           return true
+        },
+
+        /** Last room the user was in (null until one was opened). */
+        lastVisitedRoomId: () => lastVisitedRoomId,
+        rememberRoom: (roomId) => {
+          if (roomId) lastVisitedRoomId = roomId
         },
 
         /** Aggregate read receipt for a room, or null. */
