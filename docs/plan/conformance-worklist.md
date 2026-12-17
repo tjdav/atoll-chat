@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-17 | V2-94 settings sections: the appearance section (language, theme, compact mode) is now the shared `settings-section-appearance` component instead of bespoke markup in `settings-detail-view`, following the chats/calls/read-aloud/instance/sign-out pattern. The detail view keeps only the `hidden` gate; the section owns its labels, listeners and persisted-value subscriptions. `coralite check` passes and the settings + axe Playwright suites are green. |
+
 | 2026-12-17 | V2-131 notification banners: the host renders only the newest queued banner (the router still queues up to five), and the shell axe audit now includes a notification banner surface. Screenshot coverage remains. |
 | 2026-12-17 | Server suite fully green (140 binaries): fixed a real bug in `is_full_resync_required` (the retention-expiry SQL had 13 placeholders but 11 binds, so the cutoff landed in the `bot_settings` branch and `datetime('now', ?)` was NULL - expired state never forced a resync), and adapted stale test assumptions: registration sessions are device-less, migration files are now a known set of four, ownership transfer is initiate+accept, registration uses OPRF lookup tokens, commit `transcript_hash` is optional, message lists include ciphertext, devices require a platform, and env-mutating tests are serialized. |
 

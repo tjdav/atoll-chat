@@ -38,6 +38,7 @@ const extensionComponents = [
   resolve(__dirname, 'src/extensions/chat/components/chat-edit-history-modal.html'),
   resolve(__dirname, 'src/extensions/chat/components/p2p-offers.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-nav-list.html'),
+  resolve(__dirname, 'src/extensions/settings/components/settings-section-appearance.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-section-calls.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-section-chats.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-section-instance.html'),
