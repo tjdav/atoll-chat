@@ -5,7 +5,6 @@
       <div class="room-settings__profile-text">
         <p class="room-settings__profile-name">{{ roomTitle }}</p>
         <p class="c-meta room-settings__id">{{ roomMetaText }}</p>
-        <span class="c-badge room-settings__profile-badge">{{ e2eeBadge }}</span>
       </div>
     </div>
 
@@ -215,7 +214,6 @@
   export const getters = {
     roomMetaText: ({ state }) => state.roomMeta,
     roomTitle: ({ state }) => state.roomNameText,
-    e2eeBadge: ({ i18n }) => i18n.t('chat.endToEndEncrypted'),
     hideManage: ({ state }) => !state.canManage,
     hideTransfer: ({ state }) => !state.canTransfer,
     hideTimer: ({ state }) => !state.canChangeTimer,

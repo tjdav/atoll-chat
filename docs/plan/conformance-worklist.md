@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-17 | E2EE branding sweep: removed the 'E2EE' attachment badge, the 'End-to-end encrypted' room-list fallback subtitle and room-settings badge, and the encryption phrases from the auth footer/subtitle ('Self-hosted', 'It only takes a minute'). The confidentiality disclosure for calls/sessions stays - it makes a different, still-true statement. Playwright assertions for the removed badge were updated. |
+
 | 2026-12-16 | Preference keys: the server only accepted lowercase segments, so `PATCH /users/me/preferences/...` returned 400 for camelCase settings keys (`app:readAloudAuto`), room-scoped keys with base64url room ids (`room:settings:retention:o-_Ti-...`) and dotted extension keys (`ext:core.chat:...`). The pattern now allows either case, digits, `_`, `-` and `.` per segment (the server spec only reserves `_`-prefixed keys and `room_order`), with an integration test covering all three shapes plus reserved/malformed rejection. |
 
 | 2026-12-16 | CSP `connect-src`: production serves the realtime socket same-origin (`wss://<app>/realtime`, covered by `'self'`), so the only blocked case was a development build talking to a local Sockudo on another port. The policy now adds `ws://localhost:*` and `ws://127.0.0.1:*` unless `APP_ENV=production`; the build-config test asserts both the allowance and the production guard. Verified by building both modes (the incremental cache had to be cleared first - it does not invalidate on env-only config changes). |

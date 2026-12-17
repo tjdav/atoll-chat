@@ -153,7 +153,7 @@
                 ? typingText(typing)
                 : draft?.text
                   ? i18n.t('chat.draft', { text: draft.text })
-                  : summary.preview || i18n.t('chat.endToEndEncrypted'),
+                  : summary.preview || '',
           isActive: room.id === activeId,
           muted: Boolean(chat.isRoomMuted?.(room.id)),
           badgeKind: summary.mention ? 'mention' : summary.unread > 0 ? 'unread' : '',
