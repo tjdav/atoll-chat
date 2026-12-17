@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-17 | Recovery codes are numbered: each code shows its position (1., 2., ...) via a presentational `::before` from `data-code-index`, so "type the 3rd code" is unambiguous even in the two-column grid; each item also gets an aria-label naming its position. The item text stays the code itself. |
+
 | 2026-12-17 | Last visited room: the chat plugin remembers the last room from route changes, and the room list reopens it when the rail is entered without a room (desktop rail click or mobile entry). A deliberate list route (mobile back) is left alone. The Playwright test covers tablet/desktop; the mobile rail navigation is flaky so it is skipped there with a reason. |
 
 | 2026-12-17 | E2EE branding sweep: removed the 'E2EE' attachment badge, the 'End-to-end encrypted' room-list fallback subtitle and room-settings badge, and the encryption phrases from the auth footer/subtitle ('Self-hosted', 'It only takes a minute'). The confidentiality disclosure for calls/sessions stays - it makes a different, still-true statement. Playwright assertions for the removed badge were updated. |
