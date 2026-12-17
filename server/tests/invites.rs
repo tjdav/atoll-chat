@@ -890,6 +890,7 @@ async fn test_21_rate_limit_on_invite_creation_is_enforced() {
         storage,
         backup_lock: Arc::new(tokio::sync::Mutex::new(())),
         oprf_rotation_lock: Arc::new(tokio::sync::Mutex::new(())),
+        password_change_store: std::sync::Arc::new(server::password_change::PasswordRotationStore::new()),
         vapid_keys: None,
         push_delivery: None,
         oprf,

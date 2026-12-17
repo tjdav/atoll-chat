@@ -23,6 +23,7 @@ files = [
     "kt_endpoints",
     "login_oprf",
     "lookup_oprf",
+    "password_change",
     "profile_oprf",
     "recovery_code",
     "recovery_endpoints",
@@ -40,6 +41,7 @@ files = [
     "altcha",
     "audit",
     "auth",
+    "device_linking",
     "devices",
     "invites",
     "login",
@@ -82,6 +84,7 @@ files = [
     "rooms",
     "message_threading",
     "message_whispers",
+    "ownership_transfer",
     "p2p_signal",
     "welcomes",
 ]
@@ -92,6 +95,7 @@ name = "storage"
 description = "Attachments, backups, admin backups, retention, storage migration, user avatar"
 files = [
     "admin_backups",
+    "attachment_contract",
     "attachment_retention",
     "attachments",
     "attachments_presign",

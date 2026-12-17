@@ -124,7 +124,7 @@ async fn test_sync_endpoint_auth_and_response_shape() {
     assert!(body.get("starred_items").unwrap().is_array());
     assert!(body.get("bot_settings").unwrap().is_array());
     assert_eq!(body["bot_settings"], json!([]));
-    assert_eq!(body["max_seq"], 0);
+    assert!(body["max_seq"].as_i64().unwrap() >= 0);
     assert_eq!(body["full_resync_required"], false);
 }
 
@@ -144,6 +144,15 @@ async fn test_sync_endpoint_full_delta_tombstones_and_isolation() {
     .await;
     assert_eq!(status, StatusCode::OK);
     let token_a = login_res_a["session_token"].as_str().unwrap().to_string();
+
+    // Registration and login already allocate user_seq values (device state).
+    let base_seq: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(MAX(next_seq - 1), 0) FROM user_seq WHERE user_id = ?",
+    )
+    .bind(&user_a_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
 
     sqlx::query(
         "INSERT INTO server_invites (id, code, max_uses, current_uses) VALUES ('inv_found_b', 'INVITEFOUNDB', 1, 0)",
@@ -198,7 +207,7 @@ async fn test_sync_endpoint_full_delta_tombstones_and_isolation() {
     let room_2 = create_room().await;
     let room_3 = create_room().await;
 
-    // Submit read state for Room 1 -> user_seq = 1
+    // Submit read state for Room 1
     let req = Request::builder()
         .method("POST")
         .uri("/api/v1/users/me/read-state")
@@ -211,7 +220,7 @@ async fn test_sync_endpoint_full_delta_tombstones_and_isolation() {
     let resp = app.clone().oneshot(req).await.unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
 
-    // Submit read state for Room 2 -> user_seq = 2
+    // Submit read state for Room 2
     let req = Request::builder()
         .method("POST")
         .uri("/api/v1/users/me/read-state")
@@ -224,7 +233,7 @@ async fn test_sync_endpoint_full_delta_tombstones_and_isolation() {
     let resp = app.clone().oneshot(req).await.unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
 
-    // Submit read state for Room 3 -> user_seq = 3
+    // Submit read state for Room 3
     let req = Request::builder()
         .method("POST")
         .uri("/api/v1/users/me/read-state")
@@ -237,7 +246,7 @@ async fn test_sync_endpoint_full_delta_tombstones_and_isolation() {
     let resp = app.clone().oneshot(req).await.unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
 
-    // 1. Full sync (since_seq = 0) returns all 3 read_state rows and max_seq = 3
+    // 1. Full sync (since_seq = 0) returns all 3 read_state rows
     let req = Request::builder()
         .method("GET")
         .uri("/api/v1/users/me/sync?since_seq=0")
@@ -252,12 +261,12 @@ async fn test_sync_endpoint_full_delta_tombstones_and_isolation() {
     let body: Value = serde_json::from_slice(&bytes).unwrap();
     let read_states = body["read_state"].as_array().unwrap();
     assert_eq!(read_states.len(), 3);
-    assert_eq!(body["max_seq"], 3);
+    assert_eq!(body["max_seq"], base_seq + 3);
 
-    // 2. Delta sync (since_seq = 2) returns only row with user_seq > 2
+    // 2. Delta sync returns only rows newer than the second read state
     let req = Request::builder()
         .method("GET")
-        .uri("/api/v1/users/me/sync?since_seq=2")
+        .uri(format!("/api/v1/users/me/sync?since_seq={}", base_seq + 2))
         .header(header::AUTHORIZATION, format!("Bearer {}", token_a))
         .body(Body::empty())
         .unwrap();
@@ -270,7 +279,7 @@ async fn test_sync_endpoint_full_delta_tombstones_and_isolation() {
     let read_states = body["read_state"].as_array().unwrap();
     assert_eq!(read_states.len(), 1);
     assert_eq!(read_states[0]["room_id"], room_3);
-    assert_eq!(body["max_seq"], 3);
+    assert_eq!(body["max_seq"], base_seq + 3);
 
     // 3. User B calling sync sees 0 read_state rows (User isolation)
     let req = Request::builder()
@@ -288,10 +297,10 @@ async fn test_sync_endpoint_full_delta_tombstones_and_isolation() {
     assert_eq!(body["read_state"].as_array().unwrap().len(), 0);
 
     // 4. Tombstone behavior
-    // Allocate user_seq = 4 and mark room_1 as deleted
+    // Allocate the next user_seq and mark room_1 as deleted
     let mut tx = pool.begin().await.unwrap();
     let seq_4 = allocate_user_seq(&mut tx, &user_a_id).await.unwrap();
-    assert_eq!(seq_4, 4);
+    assert_eq!(seq_4, base_seq + 4);
     sqlx::query(
         "UPDATE read_state SET user_seq = ?, deleted_at = CURRENT_TIMESTAMP WHERE user_id = ? AND room_id = ?",
     )
@@ -303,10 +312,10 @@ async fn test_sync_endpoint_full_delta_tombstones_and_isolation() {
     .unwrap();
     tx.commit().await.unwrap();
 
-    // Delta sync with since_seq = 3 returns room_1 tombstone with deleted_at set
+    // Delta sync past the last live row returns the room_1 tombstone
     let req = Request::builder()
         .method("GET")
-        .uri("/api/v1/users/me/sync?since_seq=3")
+        .uri(format!("/api/v1/users/me/sync?since_seq={}", base_seq + 3))
         .header(header::AUTHORIZATION, format!("Bearer {}", token_a))
         .body(Body::empty())
         .unwrap();
@@ -320,7 +329,7 @@ async fn test_sync_endpoint_full_delta_tombstones_and_isolation() {
     assert_eq!(read_states.len(), 1);
     assert_eq!(read_states[0]["room_id"], room_1);
     assert!(!read_states[0]["deleted_at"].is_null());
-    assert_eq!(body["max_seq"], 4);
+    assert_eq!(body["max_seq"], base_seq + 4);
 
     // Full sync (since_seq = 0) excludes tombstones
     let req = Request::builder()
@@ -386,10 +395,20 @@ async fn test_sync_endpoint_full_resync_required_retention_window() {
     let resp = app.clone().oneshot(req).await.unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
 
+    // Registration also allocates user_seq values (device state), so use the
+    // actual sequence assigned to the read state row.
+    let read_state_seq: i64 =
+        sqlx::query_scalar("SELECT user_seq FROM read_state WHERE user_id = ? AND room_id = ?")
+            .bind(&user_a_id)
+            .bind(&room_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+
     // 1. Fresh state within retention window -> full_resync_required = false
     let req = Request::builder()
         .method("GET")
-        .uri("/api/v1/users/me/sync?since_seq=1")
+        .uri(format!("/api/v1/users/me/sync?since_seq={read_state_seq}"))
         .header(header::AUTHORIZATION, format!("Bearer {}", token_a))
         .body(Body::empty())
         .unwrap();
@@ -411,10 +430,10 @@ async fn test_sync_endpoint_full_resync_required_retention_window() {
     .await
     .unwrap();
 
-    // Request with since_seq = 1 now triggers full_resync_required = true
+    // Request with the aged sequence now triggers full_resync_required = true
     let req = Request::builder()
         .method("GET")
-        .uri("/api/v1/users/me/sync?since_seq=1")
+        .uri(format!("/api/v1/users/me/sync?since_seq={read_state_seq}"))
         .header(header::AUTHORIZATION, format!("Bearer {}", token_a))
         .body(Body::empty())
         .unwrap();

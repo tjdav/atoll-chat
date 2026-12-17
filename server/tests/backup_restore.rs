@@ -90,6 +90,7 @@ async fn test_end_to_end_backup_and_restore() {
         storage,
         backup_lock,
         oprf_rotation_lock: Arc::new(tokio::sync::Mutex::new(())),
+        password_change_store: std::sync::Arc::new(server::password_change::PasswordRotationStore::new()),
         vapid_keys: None,
         push_delivery: None,
         oprf,

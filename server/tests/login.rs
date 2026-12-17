@@ -33,11 +33,14 @@ async fn test_1_successful_login_with_valid_credentials() {
     assert!(body["username_token"].is_string());
 
     // Assert row exists in sessions table
-    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sessions WHERE user_id = ?")
-        .bind(&user_id)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    // Registration also leaves a device-less session behind.
+    let count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM sessions WHERE user_id = ? AND device_id IS NOT NULL AND device_id != ''",
+    )
+    .bind(&user_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     assert_eq!(count, 1);
 }
 
@@ -52,11 +55,14 @@ async fn test_2_login_fails_with_wrong_password() {
     assert_eq!(body["error"], "invalid_credentials");
 
     // Assert no session row was created
-    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sessions WHERE user_id = ?")
-        .bind(&user_id)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    // No device-bound session was created by the failed login.
+    let count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM sessions WHERE user_id = ? AND device_id IS NOT NULL AND device_id != ''",
+    )
+    .bind(&user_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     assert_eq!(count, 0);
 }
 
@@ -417,11 +423,14 @@ async fn test_13_login_start_invalid_platform_rejection() {
     let body_toaster: Value = serde_json::from_slice(&body_bytes_toaster).unwrap();
     assert_eq!(body_toaster["error"], "invalid_platform");
 
-    // Assert no session created
-    let session_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sessions")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    // Assert no device-bound session created (registration leaves a
+    // device-less one).
+    let session_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM sessions WHERE device_id IS NOT NULL AND device_id != ''",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     assert_eq!(session_count, 0);
 }
 
@@ -595,10 +604,13 @@ async fn test_14_login_start_missing_platform_rejection() {
     let body_empty: Value = serde_json::from_slice(&body_bytes_empty).unwrap();
     assert_eq!(body_empty["error"], "invalid_platform");
 
-    // Assert no session created
-    let session_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sessions")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    // Assert no device-bound session created (registration leaves a
+    // device-less one).
+    let session_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM sessions WHERE device_id IS NOT NULL AND device_id != ''",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     assert_eq!(session_count, 0);
 }

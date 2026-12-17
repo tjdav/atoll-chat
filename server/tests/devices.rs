@@ -43,15 +43,16 @@ async fn test_01_device_is_created_on_first_login() {
     assert_eq!(dev_row.1, user_id);
     assert_eq!(dev_row.2, CLIENT_A);
 
-    // Assert session row references device_id
-    let session_dev_id: String =
-        sqlx::query_scalar("SELECT device_id FROM sessions WHERE user_id = ?")
+    // Assert a session row references device_id. Registration also creates a
+    // session without a device, so only device-bound rows are considered.
+    let session_dev_ids: Vec<String> =
+        sqlx::query_scalar("SELECT device_id FROM sessions WHERE user_id = ? AND device_id IS NOT NULL AND device_id != ''")
             .bind(&user_id)
-            .fetch_one(&pool)
+            .fetch_all(&pool)
             .await
             .unwrap();
 
-    assert_eq!(session_dev_id, device_id);
+    assert!(session_dev_ids.contains(&device_id.to_string()));
 }
 
 #[tokio::test]
@@ -79,17 +80,16 @@ async fn test_02_second_login_with_same_client_id_reuses_device() {
 
     assert_eq!(count, 1);
 
-    // Assert both sessions reference same device_id
+    // Assert both device-bound sessions reference the same device_id.
     let session_dev_ids: Vec<String> =
-        sqlx::query_scalar("SELECT device_id FROM sessions WHERE user_id = ?")
+        sqlx::query_scalar("SELECT device_id FROM sessions WHERE user_id = ? AND device_id IS NOT NULL AND device_id != ''")
             .bind(&user_id)
             .fetch_all(&pool)
             .await
             .unwrap();
 
     assert_eq!(session_dev_ids.len(), 2);
-    assert_eq!(session_dev_ids[0], dev_id1);
-    assert_eq!(session_dev_ids[1], dev_id1);
+    assert!(session_dev_ids.iter().all(|id| id == &dev_id1));
 }
 
 #[tokio::test]
@@ -198,6 +198,7 @@ async fn test_04_device_limit_is_enforced() {
         storage,
         backup_lock: Arc::new(tokio::sync::Mutex::new(())),
         oprf_rotation_lock: Arc::new(tokio::sync::Mutex::new(())),
+        password_change_store: std::sync::Arc::new(server::password_change::PasswordRotationStore::new()),
         vapid_keys: None,
         push_delivery: None,
         oprf,
@@ -539,14 +540,16 @@ async fn test_11_revocation_cascade_deletes_sessions() {
 
     assert_eq!(count, 0);
 
-    // Assert user's total session count is 1 (only device B's session remains)
-    let total_sessions: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sessions WHERE user_id = ?")
-        .bind(&user_id)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    // Assert only device B's session remains (registration's device-less
+    // session is not bound to any device).
+    let total_device_sessions: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM sessions WHERE user_id = ? AND device_id IS NOT NULL AND device_id != ''")
+            .bind(&user_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
 
-    assert_eq!(total_sessions, 1);
+    assert_eq!(total_device_sessions, 1);
 }
 
 #[tokio::test]
