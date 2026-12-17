@@ -63,34 +63,7 @@
 
     <settings-section-privacy hidden="{{ hidePrivacy }}"></settings-section-privacy>
 
-    <div class="c-stack c-stack--xs" hidden="{{ hideNotifications }}">
-      <label class="c-setting-row">
-        <span class="c-setting-row__label">{{ desktopNotificationsLabel }}</span>
-        <input type="checkbox" ref="desktopNotificationsInput" data-setting-key="desktopNotifications">
-      </label>
-      <label class="c-setting-row">
-        <span class="c-setting-row__label">{{ messagePreviewsLabel }}</span>
-        <input type="checkbox" ref="messagePreviewsInput" data-setting-key="messagePreviews">
-      </label>
-      <label class="c-setting-row">
-        <span class="c-setting-row__label">{{ notificationSoundLabel }}</span>
-        <input type="checkbox" ref="notificationSoundInput" data-setting-key="notificationSound">
-      </label>
-      <label class="c-setting-row">
-        <span class="c-setting-row__label">{{ notificationVibrationLabel }}</span>
-        <input type="checkbox" ref="notificationVibrationInput" data-setting-key="notificationVibration">
-      </label>
-      <div class="c-setting-row" hidden="{{ hidePush }}">
-        <span class="c-setting-row__label">{{ pushNotificationsLabel }}</span>
-        <span class="c-meta" data-push-status="{{ pushStatusKind }}">{{ pushStatusLabel }}</span>
-        <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="pushBtn" data-action="toggle-push" hidden="{{ hidePushAction }}">{{ pushActionLabel }}</button>
-      </div>
-      <div class="c-setting-row">
-        <span class="c-setting-row__label">{{ mutedRoomsLabel }}</span>
-        <span class="c-meta" data-muted-empty hidden="{{ hideNoMuted }}">{{ noMutedRoomsLabel }}</span>
-      </div>
-      <ul class="settings-muted-rooms" ref="mutedListEl" aria-label="{{ mutedRoomsLabel }}"></ul>
-    </div>
+    <settings-section-notifications hidden="{{ hideNotifications }}"></settings-section-notifications>
 
     <settings-section-chats hidden="{{ hideChats }}"></settings-section-chats>
 
@@ -144,13 +117,6 @@
       networkCount: '0',
       sessionsCount: '0',
       commandsCount: '0',
-      hasMutedRooms: false,
-      pushLabel: '',
-      pushKind: '',
-      pushAction: '',
-      pushHidden: true,
-      pushActionHidden: true,
-      pushActionKind: '',
       stripMetadataOn: true,
       storageUsageText: '',
       clearStatusText: ''
@@ -211,19 +177,6 @@
     hideClearStatus: ({ state }) => !state.clearStatusText,
     stripMetadataHint: ({ i18n }) => i18n.t('settings.stripMetadataHint'),
     hideStripMetadataHint: ({ state }) => state.stripMetadataOn,
-    desktopNotificationsLabel: ({ i18n }) => i18n.t('settings.desktopNotifications'),
-    notificationSoundLabel: ({ i18n }) => i18n.t('settings.notificationSound'),
-    notificationVibrationLabel: ({ i18n }) => i18n.t('settings.notificationVibration'),
-    messagePreviewsLabel: ({ i18n }) => i18n.t('settings.messagePreviews'),
-    pushNotificationsLabel: ({ i18n }) => i18n.t('settings.pushNotifications'),
-    pushStatusLabel: ({ state }) => state.pushLabel,
-    pushStatusKind: ({ state }) => state.pushKind,
-    pushActionLabel: ({ state }) => state.pushAction,
-    hidePush: ({ state }) => state.pushHidden,
-    hidePushAction: ({ state }) => state.pushActionHidden,
-    mutedRoomsLabel: ({ i18n }) => i18n.t('settings.mutedRooms'),
-    noMutedRoomsLabel: ({ i18n }) => i18n.t('settings.noMutedRooms'),
-    hideNoMuted: ({ state }) => state.hasMutedRooms,
     installedExtensionsLabel: ({ i18n }) => i18n.t('settings.installedExtensions'),
     networkPermissionsLabel: ({ i18n }) => i18n.t('settings.networkPermissions'),
     sessionTypesLabel: ({ i18n }) => i18n.t('settings.sessionTypes'),
@@ -237,14 +190,9 @@
     statCommands: ({ state }) => state.commandsCount
   }
 
-  export async function client({ state, refs, lists, settings, extensions, command, router, auth, storage, storeActions, chat, push, i18n, speech, signal }) {
+  export async function client({ state, refs, lists, settings, extensions, command, router, auth, storage, storeActions, chat, i18n, speech, signal }) {
 
     const transcodeQualitySelect = refs('transcodeQualitySelect')
-    const desktopNotificationsInput = refs('desktopNotificationsInput')
-    const notificationSoundInput = refs('notificationSoundInput')
-    const notificationVibrationInput = refs('notificationVibrationInput')
-    const messagePreviewsInput = refs('messagePreviewsInput')
-    const mutedListEl = refs('mutedListEl')
     const extListEl = refs('extListEl')
     const extSettingsHost = refs('extSettingsHost')
 
@@ -328,71 +276,6 @@
       // Persisted values may load after this view mounts.
       settings.subscribe(key, (value) => { input.checked = Boolean(value) }, signal)
     }
-    bindToggle(desktopNotificationsInput, 'desktopNotifications')
-    bindToggle(notificationSoundInput, 'notificationSound')
-    bindToggle(notificationVibrationInput, 'notificationVibration')
-    bindToggle(messagePreviewsInput, 'messagePreviews')
-
-    /** Push state: permission, existing browser subscription and action. */
-    const refreshPush = async () => {
-      state.pushHidden = true
-      state.pushActionHidden = true
-      if (!push?.supported?.()) {
-        state.pushHidden = false
-        state.pushKind = 'unsupported'
-        state.pushLabel = i18n.t('settings.pushUnsupported')
-        return
-      }
-      const permission = push.permission?.() ?? 'denied'
-      const subscription = await push.subscription?.().catch?.(() => null)
-      state.pushHidden = false
-      if (permission === 'denied') {
-        state.pushKind = 'blocked'
-        state.pushLabel = i18n.t('settings.pushBlocked')
-        return
-      }
-      state.pushKind = subscription ? 'enabled' : 'disabled'
-      state.pushLabel = subscription
-        ? i18n.t('settings.pushEnabled')
-        : i18n.t('settings.pushDisabled')
-      state.pushActionHidden = false
-      state.pushActionKind = subscription ? 'disable' : 'enable'
-      state.pushAction = subscription
-        ? i18n.t('settings.pushDisable')
-        : i18n.t('settings.pushEnable')
-    }
-
-    /** Muted rooms are managed right here instead of hunting for each room. */
-    const renderMutedRooms = async () => {
-      const muted = new Set(chat?.mutedRooms?.() ?? [])
-      const rooms = muted.size > 0 ? await chat.listRooms().catch(() => []) : []
-      const rows = rooms.filter((room) => muted.has(room.id))
-      state.hasMutedRooms = rows.length > 0
-      mutedListEl.replaceChildren(...rows.map((room) => {
-        const li = document.createElement('li')
-        const btn = document.createElement('button')
-        btn.type = 'button'
-        btn.className = 'c-btn c-btn--secondary c-btn--sm'
-        btn.dataset.unmuteRoom = room.id
-        btn.textContent = i18n.t('settings.unmuteRoom', { name: room.name || room.id })
-        li.appendChild(btn)
-        return li
-      }))
-    }
-    refs('pushBtn').addEventListener('click', async () => {
-      try {
-        if (state.pushActionKind === 'disable') await push.unsubscribe?.()
-        else await push.subscribe?.()
-      } catch {}
-      await refreshPush()
-    }, { signal })
-
-    mutedListEl.addEventListener('click', async (event) => {
-      const btn = event.target.closest('[data-unmute-room]')
-      if (!btn) return
-      chat.setRoomMuted?.(btn.dataset.unmuteRoom, false)
-      await renderMutedRooms()
-    }, { signal })
 
     const patchExtRow = (btn, item) => {
       btn.dataset.extSettingsId = item.id
@@ -470,13 +353,7 @@
       refs('autoDownloadDocumentsInput').checked = Boolean(settings.get('autoDownloadDocuments') ?? false)
       state.stripMetadataOn = settings.get('stripMetadata') !== false
       refs('stripMetadataInput').checked = state.stripMetadataOn
-      desktopNotificationsInput.checked = Boolean(settings.get('desktopNotifications') ?? true)
-      notificationSoundInput.checked = Boolean(settings.get('notificationSound') ?? true)
-      notificationVibrationInput.checked = Boolean(settings.get('notificationVibration') ?? true)
-      messagePreviewsInput.checked = Boolean(settings.get('messagePreviews') ?? true)
       void updateStorageUsage()
-      void renderMutedRooms()
-      void refreshPush()
 
       const all = extensions.list()
       state.installedCount = String(all.length)

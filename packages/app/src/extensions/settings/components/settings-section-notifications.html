@@ -1,0 +1,144 @@
+<template id="settings-section-notifications">
+  <div class="c-stack c-stack--xs">
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ desktopNotificationsLabel }}</span>
+      <input type="checkbox" ref="desktopNotificationsInput" data-setting-key="desktopNotifications">
+    </label>
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ messagePreviewsLabel }}</span>
+      <input type="checkbox" ref="messagePreviewsInput" data-setting-key="messagePreviews">
+    </label>
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ notificationSoundLabel }}</span>
+      <input type="checkbox" ref="notificationSoundInput" data-setting-key="notificationSound">
+    </label>
+    <label class="c-setting-row">
+      <span class="c-setting-row__label">{{ notificationVibrationLabel }}</span>
+      <input type="checkbox" ref="notificationVibrationInput" data-setting-key="notificationVibration">
+    </label>
+    <div class="c-setting-row" hidden="{{ hidePush }}">
+      <span class="c-setting-row__label">{{ pushNotificationsLabel }}</span>
+      <span class="c-meta" data-push-status="{{ pushStatusKind }}">{{ pushStatusLabel }}</span>
+      <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="pushBtn" data-action="toggle-push" hidden="{{ hidePushAction }}">{{ pushActionLabel }}</button>
+    </div>
+    <div class="c-setting-row">
+      <span class="c-setting-row__label">{{ mutedRoomsLabel }}</span>
+      <span class="c-meta" data-muted-empty hidden="{{ hideNoMuted }}">{{ noMutedRoomsLabel }}</span>
+    </div>
+    <ul class="settings-muted-rooms" ref="mutedListEl" aria-label="{{ mutedRoomsLabel }}"></ul>
+  </div>
+</template>
+
+<script type="module">
+  export function server() {
+    return {
+      hasMutedRooms: false,
+      pushLabel: '',
+      pushKind: '',
+      pushAction: '',
+      pushHidden: true,
+      pushActionHidden: true,
+      pushActionKind: ''
+    }
+  }
+
+  export const getters = {
+    desktopNotificationsLabel: ({ i18n }) => i18n.t('settings.desktopNotifications'),
+    notificationSoundLabel: ({ i18n }) => i18n.t('settings.notificationSound'),
+    notificationVibrationLabel: ({ i18n }) => i18n.t('settings.notificationVibration'),
+    messagePreviewsLabel: ({ i18n }) => i18n.t('settings.messagePreviews'),
+    pushNotificationsLabel: ({ i18n }) => i18n.t('settings.pushNotifications'),
+    pushStatusLabel: ({ state }) => state.pushLabel,
+    pushStatusKind: ({ state }) => state.pushKind,
+    pushActionLabel: ({ state }) => state.pushAction,
+    hidePush: ({ state }) => state.pushHidden,
+    hidePushAction: ({ state }) => state.pushActionHidden,
+    mutedRoomsLabel: ({ i18n }) => i18n.t('settings.mutedRooms'),
+    noMutedRoomsLabel: ({ i18n }) => i18n.t('settings.noMutedRooms'),
+    hideNoMuted: ({ state }) => state.hasMutedRooms
+  }
+
+  export async function client({ state, refs, settings, chat, push, i18n, signal }) {
+    const bindToggle = (input, key) => {
+      input.addEventListener('change', () => {
+        settings.set(key, input.checked)
+      }, { signal })
+      // Persisted values may load after this section mounts.
+      settings.subscribe(key, (value) => { input.checked = Boolean(value) }, { signal })
+    }
+    bindToggle(refs('desktopNotificationsInput'), 'desktopNotifications')
+    bindToggle(refs('notificationSoundInput'), 'notificationSound')
+    bindToggle(refs('notificationVibrationInput'), 'notificationVibration')
+    bindToggle(refs('messagePreviewsInput'), 'messagePreviews')
+
+    const mutedListEl = refs('mutedListEl')
+
+    /** Push state: permission, existing browser subscription and action. */
+    const refreshPush = async () => {
+      state.pushHidden = true
+      state.pushActionHidden = true
+      if (!push?.supported?.()) {
+        state.pushHidden = false
+        state.pushKind = 'unsupported'
+        state.pushLabel = i18n.t('settings.pushUnsupported')
+        return
+      }
+      const permission = push.permission?.() ?? 'denied'
+      const subscription = await push.subscription?.().catch?.(() => null)
+      state.pushHidden = false
+      if (permission === 'denied') {
+        state.pushKind = 'blocked'
+        state.pushLabel = i18n.t('settings.pushBlocked')
+        return
+      }
+      state.pushKind = subscription ? 'enabled' : 'disabled'
+      state.pushLabel = subscription
+        ? i18n.t('settings.pushEnabled')
+        : i18n.t('settings.pushDisabled')
+      state.pushActionHidden = false
+      state.pushActionKind = subscription ? 'disable' : 'enable'
+      state.pushAction = subscription
+        ? i18n.t('settings.pushDisable')
+        : i18n.t('settings.pushEnable')
+    }
+
+    /** Muted rooms are managed right here instead of hunting for each room. */
+    const renderMutedRooms = async () => {
+      const muted = new Set(chat?.mutedRooms?.() ?? [])
+      const rooms = muted.size > 0 ? await chat.listRooms().catch(() => []) : []
+      const rows = rooms.filter((room) => muted.has(room.id))
+      state.hasMutedRooms = rows.length > 0
+      mutedListEl.replaceChildren(...rows.map((room) => {
+        const li = document.createElement('li')
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        btn.className = 'c-btn c-btn--secondary c-btn--sm'
+        btn.dataset.unmuteRoom = room.id
+        btn.textContent = i18n.t('settings.unmuteRoom', { name: room.name || room.id })
+        li.appendChild(btn)
+        return li
+      }))
+    }
+    refs('pushBtn').addEventListener('click', async () => {
+      try {
+        if (state.pushActionKind === 'disable') await push.unsubscribe?.()
+        else await push.subscribe?.()
+      } catch {}
+      await refreshPush()
+    }, { signal })
+
+    mutedListEl.addEventListener('click', async (event) => {
+      const btn = event.target.closest('[data-unmute-room]')
+      if (!btn) return
+      chat.setRoomMuted?.(btn.dataset.unmuteRoom, false)
+      await renderMutedRooms()
+    }, { signal })
+
+    refs('desktopNotificationsInput').checked = Boolean(settings.get('desktopNotifications') ?? true)
+    refs('notificationSoundInput').checked = Boolean(settings.get('notificationSound') ?? true)
+    refs('notificationVibrationInput').checked = Boolean(settings.get('notificationVibration') ?? true)
+    refs('messagePreviewsInput').checked = Boolean(settings.get('messagePreviews') ?? true)
+    void renderMutedRooms()
+    void refreshPush()
+  }
+</script>
