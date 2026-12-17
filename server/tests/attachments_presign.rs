@@ -236,7 +236,8 @@ async fn create_room_and_upload(app: &Router, token: &str) -> (String, String) {
         .header(header::AUTHORIZATION, format!("Bearer {}", token))
         .header(header::CONTENT_TYPE, "application/octet-stream")
         .header("X-Claimed-Id", &blob_id)
-        .header("X-Plaintext-Size", "60000")
+        // v3.0.6: buckets constrain the padded plaintext.
+        .header("X-Plaintext-Size", "65536")
         .header("X-Encrypted-Size", "65536")
         .header("X-Chunk-Size", "16384")
         .header("X-Chunk-Count", "4")
@@ -247,7 +248,11 @@ async fn create_room_and_upload(app: &Router, token: &str) -> (String, String) {
         .unwrap();
 
     let resp_upload = app.clone().oneshot(req_upload).await.unwrap();
-    assert_eq!(resp_upload.status(), StatusCode::CREATED);
+    let status = resp_upload.status();
+    let body = axum::body::to_bytes(resp_upload.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    assert_eq!(status, StatusCode::CREATED, "{}", String::from_utf8_lossy(&body));
 
     (room_id, blob_id)
 }
