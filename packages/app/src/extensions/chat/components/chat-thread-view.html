@@ -642,6 +642,27 @@
         renderRoot.appendChild(row)
       }
 
+      // One icon button with a floating tooltip for every message action.
+      const createActionButton = ({ action, icon, label, onClick }) => {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'chat-msg__act-btn'
+        button.dataset.action = action
+        button.setAttribute('aria-label', label)
+        const iconEl = document.createElement('ui-icon')
+        iconEl.setAttribute('name', icon)
+        iconEl.setAttribute('size', 'sm')
+        iconEl.setAttribute('aria-hidden', 'true')
+        button.appendChild(iconEl)
+        button.addEventListener('click', () => onClick(button), { signal: renderSignal })
+        const tip = document.createElement('ui-tooltip')
+        tip.setAttribute('text', label)
+        tip.appendChild(button)
+        // The button is the focusable control; the tooltip's span is not.
+        tip.querySelector('.ui-tooltip')?.setAttribute('tabindex', '-1')
+        return tip
+      }
+
       for (const [index, item] of timeline.entries()) {
         // A newer render can start mid-loop; stop before writing stale nodes.
         if (renderSignal.aborted) return
@@ -1194,93 +1215,80 @@
           const actions = document.createElement('div')
           actions.className = 'chat-msg__actions'
 
-          const reactBtn = document.createElement('button')
-          reactBtn.type = 'button'
-          reactBtn.className = 'chat-msg__act-btn'
-          reactBtn.dataset.action = 'react-msg'
-          reactBtn.setAttribute('aria-label', i18n.t('chat.reactThumbsUp'))
-          reactBtn.textContent = '👍'
-          reactBtn.addEventListener('click', () => {
-            chat.toggleReaction(roomId, msg.id, '👍')
-          }, { signal: renderSignal })
+          const reactAction = createActionButton({
+            action: 'react-msg',
+            icon: 'smile-circle',
+            label: i18n.t('chat.reactThumbsUp'),
+            onClick: () => { chat.toggleReaction(roomId, msg.id, '👍') }
+          })
 
-          const reactMoreBtn = document.createElement('button')
-          reactMoreBtn.type = 'button'
-          reactMoreBtn.className = 'chat-msg__act-btn'
-          reactMoreBtn.dataset.action = 'react-more'
-          reactMoreBtn.setAttribute('aria-label', i18n.t('chat.reactWithEmoji'))
-          reactMoreBtn.textContent = '＋'
-          reactMoreBtn.addEventListener('click', async () => {
-            const content = document.createElement('chat-emoji-picker')
-            content.setAttribute('context', 'reaction')
-            content.setAttribute('message-id', msg.id)
-            reactionSurface = await floating.openSurface('picker', {
-              reference: reactMoreBtn,
-              content,
-              onClose: () => { reactionSurface = null }
-            })
-          }, { signal: renderSignal })
+          const reactMoreAction = createActionButton({
+            action: 'react-more',
+            icon: 'add-circle',
+            label: i18n.t('chat.reactWithEmoji'),
+            onClick: async (reference) => {
+              const content = document.createElement('chat-emoji-picker')
+              content.setAttribute('context', 'reaction')
+              content.setAttribute('message-id', msg.id)
+              reactionSurface = await floating.openSurface('picker', {
+                reference,
+                content,
+                onClose: () => { reactionSurface = null }
+              })
+            }
+          })
 
-          const replyBtn = document.createElement('button')
-          replyBtn.type = 'button'
-          replyBtn.className = 'chat-msg__act-btn'
-          replyBtn.dataset.action = 'reply-msg'
-          replyBtn.setAttribute('aria-label', i18n.t('chat.replyToMessage'))
-          replyBtn.textContent = i18n.t('chat.reply')
-          replyBtn.addEventListener('click', () => {
-            storeActions.set('composerEdit', null)
-            storeActions.set('composerReply', { id: msg.id, sender: msg.sender ?? 'You', plaintext: msg.plaintext ?? '' })
-          }, { signal: renderSignal })
+          const replyAction = createActionButton({
+            action: 'reply-msg',
+            icon: 'reply',
+            label: i18n.t('chat.replyToMessage'),
+            onClick: () => {
+              storeActions.set('composerEdit', null)
+              storeActions.set('composerReply', { id: msg.id, sender: msg.sender ?? 'You', plaintext: msg.plaintext ?? '' })
+            }
+          })
 
-          const speakBtn = document.createElement('button')
-          speakBtn.type = 'button'
-          speakBtn.className = 'chat-msg__act-btn'
-          speakBtn.dataset.action = 'read-aloud'
-          speakBtn.setAttribute('aria-label', i18n.t('chat.readAloud'))
-          speakBtn.textContent = i18n.t('chat.readAloud')
-          speakBtn.addEventListener('click', () => {
-            const voiceName = settings.get('speechVoice')
-            void speech.speak(msg.plaintext ?? '', {
-              rate: Number(settings.get('speechRate')) || 1,
-              voice: speech.voices().find((voice) => voice.name === voiceName) ?? null
-            })
-          }, { signal: renderSignal })
+          const speakAction = createActionButton({
+            action: 'read-aloud',
+            icon: 'volume-loud',
+            label: i18n.t('chat.readAloud'),
+            onClick: () => {
+              const voiceName = settings.get('speechVoice')
+              void speech.speak(msg.plaintext ?? '', {
+                rate: Number(settings.get('speechRate')) || 1,
+                voice: speech.voices().find((voice) => voice.name === voiceName) ?? null
+              })
+            }
+          })
 
-          const moreBtn = document.createElement('button')
-          moreBtn.type = 'button'
-          moreBtn.className = 'chat-msg__act-btn'
-          moreBtn.dataset.action = 'message-menu'
-          moreBtn.setAttribute('aria-label', i18n.t('chatMenu.label'))
-          moreBtn.textContent = '⋯'
-          moreBtn.addEventListener('click', () => { void openMessageMenu(msg, bubble) }, { signal: renderSignal })
+          const moreAction = createActionButton({
+            action: 'message-menu',
+            icon: 'menu-dots',
+            label: i18n.t('chatMenu.label'),
+            onClick: () => { void openMessageMenu(msg, bubble) }
+          })
 
-          actions.append(reactBtn, reactMoreBtn, moreBtn, replyBtn, speakBtn)
+          actions.append(reactAction, reactMoreAction, moreAction, replyAction, speakAction)
 
           if (isOwn) {
-            const editBtn = document.createElement('button')
-            editBtn.type = 'button'
-            editBtn.className = 'chat-msg__act-btn'
-            editBtn.dataset.action = 'edit-msg'
-            editBtn.setAttribute('aria-label', i18n.t('chat.editMessage'))
-            editBtn.textContent = i18n.t('chat.edit')
-            editBtn.addEventListener('click', () => {
-              storeActions.set('composerReply', null)
-              storeActions.set('composerEdit', { id: msg.id, plaintext: msg.plaintext ?? '' })
-            }, { signal: renderSignal })
-            actions.appendChild(editBtn)
+            actions.appendChild(createActionButton({
+              action: 'edit-msg',
+              icon: 'pen',
+              label: i18n.t('chat.editMessage'),
+              onClick: () => {
+                storeActions.set('composerReply', null)
+                storeActions.set('composerEdit', { id: msg.id, plaintext: msg.plaintext ?? '' })
+              }
+            }))
           }
 
           if (msg.edited) {
-            const historyBtn = document.createElement('button')
-            historyBtn.type = 'button'
-            historyBtn.className = 'chat-msg__act-btn'
-            historyBtn.dataset.action = 'edit-history'
-            historyBtn.setAttribute('aria-label', i18n.t('chat.editHistory'))
-            historyBtn.textContent = i18n.t('chat.history')
-            historyBtn.addEventListener('click', () => {
-              router.present({ route: 'edit-history', params: { roomId, messageId: msg.id } })
-            }, { signal: renderSignal })
-            actions.appendChild(historyBtn)
+            actions.appendChild(createActionButton({
+              action: 'edit-history',
+              icon: 'history',
+              label: i18n.t('chat.editHistory'),
+              onClick: () => { router.present({ route: 'edit-history', params: { roomId, messageId: msg.id } }) }
+            }))
           }
 
           footer.appendChild(actions)
