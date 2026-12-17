@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-17 | Server suite restoration: `validate_attachment_limit` required the limit to cover the *top* bucket, which contradicts the server spec's 100 MB default/max (the bucket ladder reaches 128 MB) - a default-configured server could not start, which broke `cli_migrate`, `cli_models` and `key_transparency_snapshots`. It now requires only that the smallest bucket fits (the client filters unusable buckets per room). The end-to-end walkthrough compares its OpenAPI path count with `docs/openapi.json` instead of a stale 121, and the attachment range/presign tests claim a real padded-plaintext bucket. |
+
 | 2026-12-17 | Server test binaries compile again: 25 integration test files were missing the `AppState.password_change_store` field (schema drift), so `cargo test` could not build them at all. Every initializer now passes a fresh `PasswordRotationStore`. With that, most suites pass; `attachments_presign` still has pre-existing behavioral failures (upload 413 instead of 201) that were previously invisible because the binary never compiled. |
 
 | 2026-12-17 | Sockudo publish circuit breaker: after a failed publish the publisher skips further HTTP attempts for 30 seconds (`with_breaker_cooldown` for tests), so an unreachable realtime service cannot add its timeout to every API request. The local room-event broadcast still fires before the skip. A server test asserts the second publish makes no request; lib and sockudo suites pass. |

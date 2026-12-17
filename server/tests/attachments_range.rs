@@ -29,9 +29,14 @@ async fn upload_test_blob(
         .uri(format!("/api/v1/rooms/{}/attachments", room_id))
         .header(header::AUTHORIZATION, format!("Bearer {}", token))
         .header("X-Claimed-Id", &blob_id)
+        // v3.0.6: the bucket constrains the padded plaintext.
         .header(
             "X-Plaintext-Size",
-            (blob.len() - 16 * chunk_count).to_string(),
+            [65536u64, 524288, 4194304, 16777216, 33554432, 67108864, 134217728]
+                .into_iter()
+                .find(|bucket| *bucket >= blob.len() as u64)
+                .expect("blob fits a bucket")
+                .to_string(),
         )
         .header("X-Encrypted-Size", blob.len().to_string())
         .header("X-Chunk-Size", chunk_size.to_string())
