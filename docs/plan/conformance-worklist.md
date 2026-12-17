@@ -501,10 +501,11 @@ allows). The C–D row above reflects that.
 2. **Shared-component consolidation.** The production `room-transfer` and `chat-edit-history`
    routes now use real app components instead of `@atoll/ui` design mocks. The chat UI is still
    duplicated between `packages/ui` and `packages/app`; consolidate it in the shared layer.
-3. **Architectural deviations to ratify or rework** (record in an amendments round): hand-rolled
-   Sockudo client instead of pusher-js, 35 plugins instead of 34 (`lists`), and `--color-*` token
-   names vs the spec's `--*` names. SQLite-WASM and CoreCrypto now match the intended stack;
-   `ts-mls` remains only for engine-parity tests.
+3. **Architectural deviations - ratified** in the 2026-12-17 amendment round
+   (`docs/plan/amendments-register.md`): hand-rolled Sockudo client instead of pusher-js,
+   35 plugins instead of 34 (`lists`), and `--color-*` token names vs the spec's `--*` names.
+   SQLite-WASM and CoreCrypto now match the intended stack; `ts-mls` remains only for
+   engine-parity tests.
 4. **Documentation drift.** `packages/design/INVENTORY.md` is regenerated from
    `packages/ui/components` (115 components, including the previously missing `ui-input`,
    `ui-progress`, menu, profile, sheet, skeleton, spinner and search-select); `client00-phase-index.md`

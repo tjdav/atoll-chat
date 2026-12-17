@@ -20,6 +20,24 @@ Each phase doc carries a pointer to this register. Where a phase doc and this re
 - Raw specification inputs under `docs/specs/` are local-only and gitignored; the agreed decisions
   are captured in this register, `authoring-rules.md`, and `server-coordination.md`.
 
+## Amendment round 2026-12-17 (ratified deviations)
+
+The rebuild shipped three deviations from the phase documents. They are ratified here rather than
+reworked:
+
+- **Realtime client.** The Sockudo client is hand-rolled in `packages/app/src/lib/realtime`
+  (driven by `socket-plugin`) instead of vendoring `pusher-js`. It speaks the Sockudo protocol the
+  server expects, keeps the plugin interface (`socket.on`, `subscribeUser`, `connect`, `state()`)
+  and is covered by unit tests plus the live E2E. Rationale: the plugin needs a thin, testable
+  surface and no framework-specific transport.
+- **Plugin count.** 35 plugins are registered, not the planned 34. `lists` (the framework list
+  binding used by every list surface) is a first-class plugin in `PLUGIN_ORDER`; V2-00g asserts
+  the canonical order including it.
+- **Design tokens.** `packages/ui/styles/tokens.css` keeps the `--color-*` token names instead of
+  the bare `--*` names in the spec text. The prefix is part of the published UI package API and
+  every component consumes it; renaming would churn all of `packages/ui` without a behavior
+  change.
+
 ## A — Verification (`client01`)
 
 - V2-V-01…17: re-validate every framework assumption against Coralite 1.5.0. Phase 0.1 already
