@@ -15,6 +15,21 @@ test('app shell has no axe violations', async ({ page }) => {
   await page.goto('/app/')
   await page.locator('rail-host .rail-host').waitFor()
   await audit(page, 'app shell')
+
+  // The notification banner is part of the shell surface.
+  await page.evaluate(() => {
+    const banner = document.createElement('notification-banner')
+    banner.id = 'axe-banner'
+    banner.setAttribute('title', 'New message')
+    banner.setAttribute('body', 'Hello there')
+    banner.setAttribute('category', 'mention')
+    banner.setAttribute('notification-id', 'axe-banner')
+    banner.setAttribute('dismiss-label', 'Dismiss')
+    ;(document.querySelector('notification-host') ?? document.body).appendChild(banner)
+  })
+  await page.locator('#axe-banner').waitFor({ state: 'attached' })
+  await audit(page, 'notification banner')
+  await page.evaluate(() => document.getElementById('axe-banner')?.remove())
 })
 
 test('auth pages have no axe violations', async ({ page }) => {
