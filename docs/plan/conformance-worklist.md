@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-18 | UI consolidation: `calls-history` is the shared history surface - it owns the `ui-panel` (heading, empty state) and exposes header-action, per-group and empty slots plus label/hide attributes. The app's history view composes it and keeps its redial rows. Fixed the group-title assertions that now see all three (hidden) headings. |
+
 | 2026-12-18 | UI consolidation: `calls-pre-call` is now the shared pre-call surface - room/title/type, mic/camera/speaker state, every label and the icon toggles as attributes, a self-view slot and a room-field slot, with `precall-toggle-*`, `precall-cancel` and `precall-start` events. The app's pre-call modal composes it and keeps the camera preview, room suggestions and the call start. |
 
 | 2026-12-18 | V2-94 modal system (phase 5): `ui-modal-body` is deleted - the safety-number modal was its last consumer and now uses `ui-modal` (Confirm match primary, Dismiss cancel, both through modal events). The design inventory regenerated at 114 components and the consolidation progress is recorded in `docs/plan/ui-consolidation.md`. Also fixed: the admin console's scrollable payload `<pre>` is keyboard focusable (axe), the room avatar re-resolves once the session and boot sync restore (the overlay could open before the token was ready), and the E2E specs' stale selectors were migrated to the dialog and the modal actions. The gallery-only `modal-*` components remain as design references. |

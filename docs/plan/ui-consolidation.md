@@ -147,3 +147,6 @@ can be moved:
 - [x] `calls-pre-call` - the shared surface owns the layout, labels and icon
   toggles; the app fills the self-view and room-field slots and keeps the
   preview and call logic (2026-12-18).
+- [x] `calls-history` - the shared component owns the panel and the empty
+  state; the app supplies the header action and the three group containers
+  (2026-12-18).
