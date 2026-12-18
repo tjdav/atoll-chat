@@ -117,3 +117,26 @@ marking the pair done.
   presentation (caller/room/variant/labels as attributes, `call-accept`,
   `call-decline`, `call-message` events) and `calls-incoming-modal` composes it
   with only the ring timer and call/router wiring (2026-12-18).
+
+## Pair notes (2026-12-18)
+
+Examined after the first migration; each needs a small API decision before it
+can be moved:
+
+- `calls-history` - the app builds rows with `lists.bind` into three group
+  containers and keeps the empty state in `ui-panel`'s `empty` slot. The shared
+  component needs slots for the three groups and a decision on how the empty
+  state is forwarded (slot forwarding into another component's named slot is
+  not used anywhere yet, so it needs a spike).
+- `calls-pip` - the app attaches drag/resize pointer handlers to the window and
+  its resize handle. Moving the chrome into the shared component requires a
+  pointer-event API (or exposing parts) so the app can keep the interaction.
+- `calls-pre-call` - the app owns a live camera preview and a room datalist.
+  The shared component needs a self-view slot, toggle state attributes and
+  toggle/cancel/submit events.
+- `calls-in-call` - same interaction problem as PiP (media elements and layout
+  controls are app-owned); start from the control bar only.
+- The modal family (`settings-*` vs `modal-*`) is the lowest-risk block: the
+  shared component can take a title, body slot, confirm word/labels and emit
+  confirm/cancel events while the app keeps the auth/storage work.
+
