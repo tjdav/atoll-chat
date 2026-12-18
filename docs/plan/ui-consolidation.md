@@ -110,3 +110,10 @@ and `@atoll/ui` as the presentational layer:
 Each consolidation PR should: move one pair, keep both test suites green,
 regenerate `packages/design/INVENTORY.md`, and update this document by
 marking the pair done.
+
+## Progress
+
+- [x] `calls-incoming` - the shared component now owns the incoming-call
+  presentation (caller/room/variant/labels as attributes, `call-accept`,
+  `call-decline`, `call-message` events) and `calls-incoming-modal` composes it
+  with only the ring timer and call/router wiring (2026-12-18).

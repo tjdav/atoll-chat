@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-18 | UI consolidation (first pair): `calls-incoming` is now the shared presentational surface - caller/room/variant/labels as attributes and `call-accept`/`call-decline`/`call-message` events - and the app's `calls-incoming-modal` composes it, keeping only the ring timer and call/router wiring. First migration from `docs/plan/ui-consolidation.md`; the design gallery still drives its variants through the hash and all incoming-call screens pass. |
+
 | 2026-12-18 | UI consolidation audit: `docs/plan/ui-consolidation.md` maps the 40+ functional app components to their `@atoll/ui` counterparts with sizes. Key finding: the app consumes `@atoll/ui` for CSS only - no app surface imports a ui component - and the ui components are design-gallery mocks driven by `packages/design`. The document proposes incremental consolidation with the app as the behavior source and the ui component as the dumb presentational surface, ordered modals → calls → sessions → curation → chat → auth. |
 
 | 2026-12-18 | Design gallery suite green: the toast success screen waited for a `data-testid="toast"` that `ui-toast` never renders; it now waits for the toast text like the error/info states. `playwright test` in `packages/design` runs 609 passing after the fix (the generated screenshots were not committed). |
