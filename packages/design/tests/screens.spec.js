@@ -541,7 +541,7 @@ const screens = [
     id: '4.11.1-toast',
     path: '/4-11-1-toast/',
     states: [
-      { name: 'success', ready: '[data-testid="toast"]' },
+      { name: 'success', ready: 'text=Message sent' },
       { name: 'error', ready: 'text=Could not send message' },
       { name: 'info', ready: 'text=Ownership transferred' }
     ]
