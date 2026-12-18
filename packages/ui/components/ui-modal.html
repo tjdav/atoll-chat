@@ -14,7 +14,7 @@
       <div class="ui-modal__content"><slot></slot></div>
       <label class="c-field ui-modal__confirm-field" hidden="{{ hideConfirmInput }}">
         <span class="c-field__label">{{ confirmInputLabelText }}</span>
-        <input class="c-input" ref="confirmInput" autocomplete="off">
+        <input class="c-input" ref="confirmInput" name="confirmWord" autocomplete="off">
       </label>
       <p class="ui-modal__error" role="alert" hidden="{{ hideError }}">{{ errorText }}</p>
       <div class="ui-modal__actions" hidden="{{ hideActions }}">

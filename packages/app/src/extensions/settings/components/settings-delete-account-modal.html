@@ -1,15 +1,15 @@
 <template id="settings-delete-account-modal">
-  <ui-modal-body>
+  <ui-modal
+    ref="modal"
+    title="{{ titleLabel }}"
+    variant="confirm"
+    confirm-word="DELETE"
+    confirm-input-label="{{ typeDELETEToConfirm }}"
+    confirm-label="{{ deletePermanently }}"
+    cancel-label="{{ cancel }}"
+  >
     <p class="c-callout c-callout--danger">{{ thisPermanentlyDeletesYourAccountAndWipesAllLoca }}</p>
-
-    <label class="c-field">
-      <span class="c-field__label">{{ typeDELETEToConfirm }}</span>
-      <input class="c-input" ref="confirmInput" name="confirmDelete" placeholder="DELETE" autocomplete="off">
-    </label>
-
-    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="cancelBtn">{{ cancel }}</button>
-    <button slot="footer" class="c-btn c-btn--danger" type="button" ref="deleteBtn" disabled>{{ deletePermanently }}</button>
-  </ui-modal-body>
+  </ui-modal>
 </template>
 
 <style>
@@ -17,22 +17,16 @@
 </style>
 
 <script type="module">
-  export function server() {
-    return {}
+  export const getters = {
+    titleLabel: ({ i18n }) => i18n.t('settingsdeleteaccountmodal.text.title'),
+    thisPermanentlyDeletesYourAccountAndWipesAllLoca: ({ i18n }) => i18n.t('settingsdeleteaccountmodal.text.thisPermanentlyDeletesYourAccountAndWipesAllLoca'),
+    typeDELETEToConfirm: ({ i18n }) => i18n.t('settingsdeleteaccountmodal.text.typeDELETEToConfirm'),
+    cancel: ({ i18n }) => i18n.t('settingsdeleteaccountmodal.text.cancel'),
+    deletePermanently: ({ i18n }) => i18n.t('settingsdeleteaccountmodal.text.deletePermanently')
   }
 
-  export async function client({ refs, auth, storage, secureStorage, router, signal }) {
-    const confirmInput = refs('confirmInput')
-    const deleteBtn = refs('deleteBtn')
-
-    refs('cancelBtn').addEventListener('click', () => router.dismiss(), { signal })
-
-    confirmInput.addEventListener('input', () => {
-      deleteBtn.disabled = String(confirmInput.value ?? '').trim() !== 'DELETE'
-    }, { signal })
-
-    deleteBtn.addEventListener('click', async () => {
-      if (deleteBtn.disabled) return
+  export async function client({ refs, auth, storage, secureStorage, signal }) {
+    refs('modal').addEventListener('modal-confirm', async () => {
       const token = auth.getToken?.()
       if (token) {
         await fetch('/api/v1/users/me', {
@@ -47,12 +41,5 @@
       auth.logout()
       location.assign('/account/?state=deleted')
     }, { signal })
-  }
-
-  export const getters = {
-    thisPermanentlyDeletesYourAccountAndWipesAllLoca: ({ i18n }) => i18n.t('settingsdeleteaccountmodal.text.thisPermanentlyDeletesYourAccountAndWipesAllLoca'),
-    typeDELETEToConfirm: ({ i18n }) => i18n.t('settingsdeleteaccountmodal.text.typeDELETEToConfirm'),
-    cancel: ({ i18n }) => i18n.t('settingsdeleteaccountmodal.text.cancel'),
-    deletePermanently: ({ i18n }) => i18n.t('settingsdeleteaccountmodal.text.deletePermanently'),
   }
 </script>

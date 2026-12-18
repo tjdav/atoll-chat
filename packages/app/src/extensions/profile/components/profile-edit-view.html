@@ -1,15 +1,18 @@
 <template id="profile-edit-view">
-  <form ref="formEl" data-testid="profile-edit-view">
-    <ui-modal-body>
+  <ui-modal
+    ref="modal"
+    title="{{ titleLabel }}"
+    variant="form"
+    confirm-label="{{ saveProfile }}"
+    cancel-label="{{ cancel }}"
+  >
+    <form ref="formEl" data-testid="profile-edit-view" class="c-stack c-stack--xs">
       <label class="c-field">
         <span class="c-field__label">{{ displayName }}</span>
         <input class="c-input" ref="nameInput" type="text" placeholder="{{ yourDisplayName }}" required>
       </label>
-
-      <button slot="footer" type="button" class="c-btn c-btn--secondary" ref="cancelBtn">{{ cancel }}</button>
-      <button slot="footer" type="submit" class="c-btn c-btn--primary">{{ saveProfile }}</button>
-    </ui-modal-body>
-  </form>
+    </form>
+  </ui-modal>
 </template>
 
 <style>
@@ -17,22 +20,14 @@
 </style>
 
 <script type="module">
-  export function server() {
-    return {}
-  }
-
   export function client({ refs, auth, storeActions, router, signal }) {
     const formEl = refs('formEl')
     const nameInput = refs('nameInput')
-    const cancelBtn = refs('cancelBtn')
 
     const current = storeActions.get('user') ?? {}
     nameInput.value = current.displayName ?? ''
 
-    cancelBtn.addEventListener('click', () => router.dismiss(), { signal })
-
-    formEl.addEventListener('submit', async (e) => {
-      e.preventDefault()
+    const save = async () => {
       const displayName = nameInput.value.trim()
       if (!displayName) return
       const next = { ...(storeActions.get('user') ?? {}), displayName }
@@ -50,13 +45,20 @@
         }
       }
       router.dismiss()
+    }
+
+    formEl.addEventListener('submit', (e) => {
+      e.preventDefault()
+      void save()
     }, { signal })
+    refs('modal').addEventListener('modal-confirm', () => { void save() }, { signal })
   }
 
   export const getters = {
+    titleLabel: ({ i18n }) => i18n.t('profileeditview.text.title'),
     displayName: ({ i18n }) => i18n.t('profileeditview.text.displayName'),
     cancel: ({ i18n }) => i18n.t('profileeditview.text.cancel'),
     saveProfile: ({ i18n }) => i18n.t('profileeditview.text.saveProfile'),
-    yourDisplayName: ({ i18n }) => i18n.t('profileeditview.placeholder.yourDisplayName'),
+    yourDisplayName: ({ i18n }) => i18n.t('profileeditview.placeholder.yourDisplayName')
   }
 </script>

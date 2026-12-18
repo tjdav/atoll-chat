@@ -1,5 +1,5 @@
 <template id="settings-devices-modal">
-  <ui-modal-body>
+  <ui-modal ref="modal" title="{{ titleLabel }}" variant="list" confirm-label="{{ done }}">
     <p class="c-meta">{{ devicesSignedInToYourAccount }}</p>
     <p class="c-meta">{{ statusText }}</p>
     <ul class="c-modal-list modal-list" ref="listEl"></ul>
@@ -11,7 +11,7 @@
     </div>
 
     <section class="approve-device" aria-labelledby="approve-device-heading">
-      <h3 id="approve-device-heading" class="approve-device__title">{{ approveDeviceHeading }}</h3>
+      <h2 id="approve-device-heading" class="approve-device__title">{{ approveDeviceHeading }}</h2>
       <p class="c-meta">{{ approveDeviceHint }}</p>
 
       <ui-input ref="linkIdInput" name="linkId" label="{{ linkIdLabel }}" autocomplete="off"></ui-input>
@@ -34,8 +34,7 @@
       <p class="modal-msg" data-kind="{{ approveMsgKindAttr }}" role="status" aria-live="polite" hidden="{{ hideApproveMsg }}">{{ approveMsg }}</p>
     </section>
 
-    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="doneBtn">{{ done }}</button>
-  </ui-modal-body>
+  </ui-modal>
 </template>
 
 <style>
@@ -74,6 +73,7 @@
   }
 
   export const getters = {
+    titleLabel: ({ i18n }) => i18n.t('settingsdevicesmodal.text.title'),
     statusText: ({ state }) => state.statusMsg,
     hideLoading: ({ state }) => !state.loading,
     devicesSignedInToYourAccount: ({ i18n }) => i18n.t('settingsdevicesmodal.text.devicesSignedInToYourAccount'),
@@ -111,7 +111,7 @@
     let pendingBundle = null
     let checkGeneration = 0
 
-    refs('doneBtn').addEventListener('click', () => router.dismiss(), { signal })
+    refs('modal').addEventListener('modal-confirm', () => router.dismiss(), { signal })
 
     const setApproveMessage = (kind, text) => {
       state.approveMsgKind = kind

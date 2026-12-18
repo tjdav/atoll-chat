@@ -8,8 +8,8 @@
       <div class="surface-host__detail-body" ref="detailPane"></div>
     </section>
     <div class="surface-host__overlay" ref="overlayBackdrop" hidden="{{ hideOverlay }}" data-testid="surface-overlay" data-presentation="{{ overlayPresentation }}">
-      <div class="surface-host__overlay-card" role="dialog" aria-modal="true" aria-label="{{ overlayTitle }}" data-presentation="{{ overlayPresentation }}">
-        <div class="surface-host__overlay-header">
+      <div class="surface-host__overlay-card" role="{{ overlayRole }}" aria-modal="{{ overlayModalAttr }}" aria-label="{{ overlayLabelAttr }}" data-presentation="{{ overlayPresentation }}" data-self-chrome="{{ selfChrome }}">
+        <div class="surface-host__overlay-header" hidden="{{ selfChrome }}">
           <h2 class="surface-host__overlay-title">{{ overlayTitle }}</h2>
           <button type="button" class="c-btn--icon surface-host__overlay-close" ref="overlayCloseBtn" aria-label="{{ close }}"><ui-icon name="close-circle" size="sm" aria-hidden="true"></ui-icon></button>
         </div>
@@ -117,6 +117,20 @@
     place-items: center;
     background: rgba(15, 23, 42, 0.48);
     padding: var(--space-4);
+  }
+  .surface-host__overlay[data-self-chrome="true"] {
+    background: none;
+    padding: 0;
+    display: block;
+  }
+  .surface-host__overlay-card[data-self-chrome="true"] {
+    width: auto;
+    max-width: none;
+    max-height: none;
+    background: none;
+    box-shadow: none;
+    border-radius: 0;
+    overflow: visible;
   }
   .surface-host__overlay-card {
     width: min(560px, 100%);
@@ -233,6 +247,7 @@
       hasDetailId: false,
       modalTitle: '',
       overlayKind: 'modal',
+      selfChrome: false,
       incompatible: false,
       serverVersion: '',
       gate: false,
@@ -249,6 +264,11 @@
     hideOverlay: ({ state }) => !state.modalTitle,
     overlayTitle: ({ state }) => state.modalTitle,
     overlayPresentation: ({ state }) => state.overlayKind,
+    // A self-chromed modal renders its own dialog semantics and header.
+    overlayRole: ({ state }) => (state.selfChrome ? 'presentation' : 'dialog'),
+    // A null token removes the attribute: presentation must not carry ARIA.
+    overlayModalAttr: ({ state }) => (state.selfChrome ? null : 'true'),
+    overlayLabelAttr: ({ state }) => (state.selfChrome ? null : state.modalTitle),
       back: ({ i18n }) => i18n.t('surfacehost.text.back'),
     listPanel: ({ i18n }) => i18n.t('surfacehost.arialabel.listPanel'),
     detailPanel: ({ i18n }) => i18n.t('surfacehost.arialabel.detailPanel'),
@@ -322,12 +342,15 @@
       router.dismiss()
     }, { signal })
 
+    // Self-chromed modals (ui-modal) ask the host to close.
+    overlayBody.addEventListener('modal-cancel', () => router.dismiss(), { signal })
+
     overlayBackdrop.addEventListener('click', (e) => {
       if (e.target === overlayBackdrop) router.dismiss()
     }, { signal })
 
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && mountedOverlayRoute) router.dismiss()
+      if (e.key === 'Escape' && mountedOverlayRoute && !state.selfChrome) router.dismiss()
     }, { signal })
 
     mobileBackBtn.addEventListener('click', () => {
@@ -421,6 +444,10 @@
             overlayBody.appendChild(el)
             mountedOverlayEl = el
             mountedOverlayRoute = route.overlay
+            state.selfChrome = resolved.config.chrome === 'self'
+            if (state.selfChrome) {
+              el.setAttribute('presentation', resolved.config.presentation === 'drawer' ? 'drawer' : 'modal')
+            }
             state.overlayKind = resolved.config.presentation === 'drawer' ? 'drawer' : 'modal'
             const ctx = extensions.createCtxFor(resolved.extension.id, { surface: 'overlay', scope })
             state.modalTitle = typeof resolved.config.title === 'function'
@@ -436,6 +463,7 @@
         mountedOverlayEl = null
         state.modalTitle = ''
         state.overlayKind = 'modal'
+        state.selfChrome = false
       }
     }
 
