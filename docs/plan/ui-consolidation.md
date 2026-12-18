@@ -150,3 +150,7 @@ can be moved:
 - [x] `calls-history` - the shared component owns the panel and the empty
   state; the app supplies the header action and the three group containers
   (2026-12-18).
+- [x] `calls-in-call` - the control bar only: the shared component owns the
+  five controls (state, labels, icons) and emits toggle/minimize/end events;
+  the app fills the top and stage slots with its live media and layout
+  (2026-12-18).

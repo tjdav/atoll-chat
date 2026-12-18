@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-18 | UI consolidation: `calls-in-call` now owns the in-call control bar (mic/speaker/camera state, labels, icons, minimize and end) as a shared surface with top and stage slots; it emits `call-toggle-*`, `call-minimize` and `call-end`. The app's in-call view composes it, fills the slots with its top bar and media/layout stage, and keeps the call behavior. |
+
 | 2026-12-18 | UI consolidation: `calls-history` is the shared history surface - it owns the `ui-panel` (heading, empty state) and exposes header-action, per-group and empty slots plus label/hide attributes. The app's history view composes it and keeps its redial rows. Fixed the group-title assertions that now see all three (hidden) headings. |
 
 | 2026-12-18 | UI consolidation: `calls-pre-call` is now the shared pre-call surface - room/title/type, mic/camera/speaker state, every label and the icon toggles as attributes, a self-view slot and a room-field slot, with `precall-toggle-*`, `precall-cancel` and `precall-start` events. The app's pre-call modal composes it and keeps the camera preview, room suggestions and the call start. |
