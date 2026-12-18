@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { colorFor, compositeAvatarDataUrl, initialsOf } from '../src/lib/chat/room-avatar.js'
+import { colorFor, compositeAvatarDataUrl, initialsOf, validateAvatarSource } from '../src/lib/chat/room-avatar.js'
 
 const decode = (dataUrl) => Buffer.from(dataUrl.split(',')[1], 'base64').toString('utf8')
 
@@ -47,4 +47,13 @@ test('XML-significant characters in names are escaped', () => {
   assert.match(svg, />&lt;A</)
   const quoted = decode(compositeAvatarDataUrl([{ id: 'y', name: '"quoted' }]))
   assert.match(quoted, />&quot;Q</)
+})
+
+test('avatar sources are validated against the §13.7 limits', () => {
+  const image = { type: 'image/png', size: 1000, width: 256, height: 256 }
+  assert.deepEqual(validateAvatarSource(image), { ok: true, reason: null })
+  assert.equal(validateAvatarSource({ ...image, type: 'text/plain' }).reason, 'type')
+  assert.equal(validateAvatarSource({ ...image, size: 21 * 1024 * 1024 }).reason, 'size')
+  assert.equal(validateAvatarSource({ ...image, width: 127 }).reason, 'dimensions')
+  assert.equal(validateAvatarSource({ ...image, height: 1 }).reason, 'dimensions')
 })

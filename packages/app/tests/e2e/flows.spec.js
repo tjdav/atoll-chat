@@ -165,6 +165,53 @@ test('message send, sync and read-state work end to end against SQLite', async (
   guard.assertClean()
 })
 
+test('a room avatar uploads as an encrypted attachment and resolves after a reload', async ({ page }) => {
+  await ensureOwnerSession(page)
+  const guard = attachStrictApiGuard(page)
+
+  await page.locator('[data-action="create-room"]').click()
+  await expect(page.locator('chat-room-create')).toBeVisible()
+  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Avatar Verification')
+  await page.locator('chat-room-create button[type="submit"]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+  const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
+  expect(roomId).toBeTruthy()
+
+  await page.locator('[data-action="room-settings"]').click()
+  await expect(page.getByRole('dialog', { name: 'Room settings' })).toBeVisible()
+
+  // A real 256x256 image (the avatar minimum is 128x128).
+  const avatarBytes = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 256
+    canvas.height = 256
+    const context = canvas.getContext('2d')
+    context.fillStyle = '#0d9488'
+    context.fillRect(0, 0, 256, 256)
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
+    return Array.from(new Uint8Array(await blob.arrayBuffer()))
+  })
+  await page.locator('chat-room-settings-modal input[type="file"]').setInputFiles({
+    name: 'avatar.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(avatarBytes)
+  })
+
+  const preview = page.locator('chat-room-settings-modal .room-settings__avatar-img')
+  await expect(preview).toHaveAttribute('src', /^blob:/, { timeout: 20_000 })
+  await page.getByRole('button', { name: 'Done' }).click()
+
+  // After a reload the in-memory blob cache is gone: the avatar is fetched
+  // from the server and decrypted via its metadata manifest.
+  await page.reload()
+  await waitForAppShell(page)
+  await page.goto(`/app/?rail=core.chat&list=chats&detail=chat&id=${encodeURIComponent(roomId)}&overlay=room-settings`)
+  await expect(page.locator('chat-room-settings-modal .room-settings__avatar-img'))
+    .toHaveAttribute('src', /^blob:/, { timeout: 20_000 })
+
+  guard.assertClean()
+})
+
 test('an mp4 uploads through the composer as a video attachment', async ({ page }) => {
   await ensureOwnerSession(page)
   const guard = attachStrictApiGuard(page)

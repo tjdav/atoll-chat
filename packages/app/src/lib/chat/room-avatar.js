@@ -86,3 +86,60 @@ export function compositeAvatarDataUrl(members = [], { size = 96 } = {}) {
   const base64 = globalThis.btoa ? globalThis.btoa(binary) : Buffer.from(svg, 'utf8').toString('base64')
   return `data:image/svg+xml;base64,${base64}`
 }
+
+/** Room avatar limits from client spec §13.7. */
+export const ROOM_AVATAR_LIMITS = Object.freeze({
+  maxBytes: 20 * 1024 * 1024,
+  minDimension: 128,
+  size: 512,
+  quality: 0.8
+})
+
+/**
+ * Validates a picked avatar source before cropping.
+ *
+ * @param {{ type?: string, size?: number, width?: number, height?: number }} source
+ * @returns {{ ok: boolean, reason: 'type'|'size'|'dimensions'|null }}
+ */
+export function validateAvatarSource(source = {}) {
+  const type = String(source.type ?? '').toLowerCase()
+  if (!type.startsWith('image/')) return { ok: false, reason: 'type' }
+  if (Number(source.size ?? 0) > ROOM_AVATAR_LIMITS.maxBytes) return { ok: false, reason: 'size' }
+  const min = ROOM_AVATAR_LIMITS.minDimension
+  if (Number(source.width ?? 0) < min || Number(source.height ?? 0) < min) {
+    return { ok: false, reason: 'dimensions' }
+  }
+  return { ok: true, reason: null }
+}
+
+/**
+ * Center-crops a bitmap 1:1 and encodes it as PNG. The media pipeline turns
+ * this into the final AVIF/WebP avatar attachment.
+ *
+ * @param {ImageBitmap} bitmap
+ * @param {{ size?: number }} [options]
+ * @returns {Promise<Blob|null>}
+ */
+export async function squareAvatarBlob(bitmap, { size = ROOM_AVATAR_LIMITS.size } = {}) {
+  const { createCanvas } = await import('../media/transcode/image.js')
+  const side = Math.min(bitmap.width, bitmap.height)
+  if (!side) return null
+  const canvas = createCanvas(size, size)
+  const context = canvas?.getContext?.('2d')
+  if (!context) return null
+  context.drawImage(
+    bitmap,
+    Math.floor((bitmap.width - side) / 2),
+    Math.floor((bitmap.height - side) / 2),
+    side,
+    side,
+    0,
+    0,
+    size,
+    size
+  )
+  if (typeof canvas.convertToBlob === 'function') {
+    return canvas.convertToBlob({ type: 'image/png' })
+  }
+  return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
+}

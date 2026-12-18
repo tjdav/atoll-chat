@@ -152,11 +152,19 @@
         const summary = (await chat.roomSummary?.(room.id)) ?? { unread: 0, mention: false, preview: '' }
         const metadata = await chat.roomMetadata?.(room.id).catch?.(() => null)
         const draft = await chat.getDraft?.(room.id).catch?.(() => null)
+        // Custom avatars are encrypted attachments; the legacy inline data
+        // URL still renders when present.
+        const avatarSrc = metadata?.avatar ||
+          (metadata?.avatar_meta
+            ? (chat.attachmentPreviewUrl?.(metadata.avatar_meta) ??
+               await chat.loadAttachmentPreview?.(metadata.avatar_meta).catch?.(() => null) ??
+               '')
+            : '')
         nextItems.push({
           id: room.id,
           compact: settings.get('compactMode') === true,
           avatar: (room.name || room.id).slice(0, 2).toUpperCase(),
-          avatarSrc: metadata?.avatar ?? '',
+          avatarSrc,
           label: room.name || room.id,
           subtitle: summary.mention
             ? i18n.t('chat.mentionedYou')

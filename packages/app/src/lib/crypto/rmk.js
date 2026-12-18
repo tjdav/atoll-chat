@@ -81,6 +81,9 @@ export async function decryptJson(key, blob) {
  * Encrypted room metadata JSON (§3.6):
  * `{ schema_version, name, avatar_file_id, description, disappearing_timer, created_by }`.
  *
+ * Extra keys ride along, e.g. `avatar_meta` (the avatar attachment manifest,
+ * so members can decrypt it) and the legacy inline `avatar` data URL.
+ *
  * @param {Uint8Array} rmk
  * @param {object} metadata
  */
