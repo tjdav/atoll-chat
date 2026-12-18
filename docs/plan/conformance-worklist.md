@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-18 | Coralite 1.8.0: the workspace moved from the local `~/Projects/coralite` link to the published 1.8.0 (app, ui, design and extend). The temporary dependency override is gone, and the released package carries the fixes the local build had (store normalization, `dist/utils/store.js`, config error surfacing, env-aware incremental cache). `coralite check` for app/ui/design passes, the app suite runs 192 passed and the live E2E 22/22. |
+
 | 2026-12-18 | Device-linking E2E un-quarantined: the previously `test.fixme` flow (link a new device from an approval, then create a room and send a message from it) passes reliably (5/5 repeats), so the `test.fixme` is removed. The full-suite failures were the owner's 20-device cap - every E2E test logs in from a fresh browser context - so the E2E server now sets `SERVER_MAX_DEVICES_PER_USER=500`. The full E2E suite runs 22/22 with no skips. |
 
 | 2026-12-18 | App suite fully green (192 passed): the voice-message test now mocks \`POST /rooms/:id/attachments\`. With a session token the send reaches the server, so the unmocked upload failed and no bubble rendered; the rendered bubble also gets a load-tolerant timeout. |
