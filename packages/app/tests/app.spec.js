@@ -204,7 +204,7 @@ test('core.chat supports room creation overlay, sending messages, slash palette 
   await expect(historyDialog).toContainText('Original')
   await expect(historyDialog.locator('[data-version-current="true"]')).toContainText('Hello edited chat!')
   await expect(historyDialog).toContainText('Current')
-  await historyDialog.locator('[data-action="edit-history-back"]').click()
+  await historyDialog.locator('[data-modal-confirm]').click()
 
   await editedMsg.locator('[data-action="reply-msg"]').click()
   await expect(page.locator('[data-composer-mode="reply"]')).toBeVisible()
