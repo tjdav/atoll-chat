@@ -7,7 +7,8 @@ import {
   createEncryptedRoomGroup,
   restoreRoomGroup,
   addMemberByUserId,
-  pollAndJoinWelcomes
+  pollAndJoinWelcomes,
+  processPendingRemoves
 } from '../src/lib/crypto/mls-sync.js'
 import { createMemoryKv } from './helpers/memory-kv.js'
 
@@ -137,6 +138,87 @@ test('2-client mls-sync orchestrates KeyPackage upload/claim, Welcome/Commit, an
   const sealed = await aliceMls.encryptMessage('room-42', 'Secret from Alice to Bob')
   const opened = await bobMls.decryptMessage('room-42', sealed.ciphertext)
   assert.equal(opened.plaintext, 'Secret from Alice to Bob')
+
+  await aliceDb.destroy()
+  await bobDb.destroy()
+})
+
+test('mls-sync applies a queued remove so the removed member leaves the group', async () => {
+  const aliceDb = createMemoryKv()
+  const bobDb = createMemoryKv()
+  const aliceMls = createMlsEngine()
+  const bobMls = createMlsEngine()
+
+  const keyPackages = []
+  const welcomes = []
+  const commits = []
+  const removes = [{ id: 'rm-1', room_id: 'room-42', target_user_id: 'bob' }]
+  const consumed = []
+
+  const fetchFn = async (url, opts = {}) => {
+    const method = opts.method ?? 'GET'
+    const body = opts.body ? JSON.parse(opts.body) : {}
+    const json = (value, status = 200) => ({ ok: status < 400, status, json: async () => value })
+
+    if (url === '/api/v1/keypackages/count') return json({ unconsumed_count: 0 })
+    if (url === '/api/v1/keypackages' && method === 'POST') {
+      for (const pkg of body.packages) keyPackages.push({ id: `kp-${keyPackages.length + 1}`, user_id: 'bob', ...pkg })
+      return json({ uploaded: body.packages.length }, 201)
+    }
+    if (url === '/api/v1/keypackages/claim') return json(keyPackages.shift())
+    if (url.endsWith('/members') && method === 'POST') {
+      welcomes.push({ id: `w-${welcomes.length + 1}`, room_id: 'room-42', welcome_data: body.welcome_data, consumed: false })
+      return json({ ok: true }, 201)
+    }
+    if (url.endsWith('/messages') && method === 'POST') {
+      commits.push(body)
+      return json({ message_id: `msg-${commits.length}` }, 201)
+    }
+    if (url === '/api/v1/welcomes') return json({ welcomes: welcomes.filter((w) => !w.consumed) })
+    if (/^\/api\/v1\/welcomes\/[^/]+$/.test(url) && method === 'GET') {
+      return json(welcomes.find((w) => url.endsWith(w.id)))
+    }
+    if (/^\/api\/v1\/welcomes\/[^/]+\/consume$/.test(url) && method === 'POST') {
+      const found = welcomes.find((w) => url.includes(w.id))
+      if (found) found.consumed = true
+      return json({ consumed: true })
+    }
+    if (url === '/api/v1/rooms/room-42/pending-removes') {
+      return json({ removes: removes.filter((r) => !consumed.includes(r.id)) })
+    }
+    const consume = url.match(/^\/api\/v1\/rooms\/room-42\/pending-removes\/([^/]+)\/consume$/)
+    if (consume && method === 'POST') {
+      consumed.push(consume[1])
+      return { ok: true, status: 204, json: async () => ({}) }
+    }
+    return json({}, 404)
+  }
+
+  await ensureKeyPackages({ mls: bobMls, db: bobDb, userId: 'bob', clientId: 'bob-device-12345678', token: 'bob-tok', minCount: 1, fetchFn })
+  await createEncryptedRoomGroup({ mls: aliceMls, db: aliceDb, roomId: 'room-42', userId: 'alice' })
+  await addMemberByUserId({ mls: aliceMls, db: aliceDb, roomId: 'room-42', targetUserId: 'bob', clientId: 'alice-device-123456', token: 'alice-tok', fetchFn })
+  await pollAndJoinWelcomes({ mls: bobMls, db: bobDb, token: 'bob-tok', fetchFn })
+
+  // Alice commits the queued remove and only then consumes it.
+  const result = await processPendingRemoves({
+    mls: aliceMls,
+    db: aliceDb,
+    roomId: 'room-42',
+    selfUserId: 'alice',
+    clientId: 'alice-device-123456',
+    token: 'alice-tok',
+    fetchFn
+  })
+  assert.deepEqual(result, { processed: 1, targets: ['bob'] })
+  assert.deepEqual(consumed, ['rm-1'])
+  assert.equal(commits.length, 2)
+  assert.equal(commits[1].content_type, 'commit')
+
+  // Bob applies the commit and can no longer read the next application message.
+  const applied = await bobMls.decryptMessage('room-42', commits[1].ciphertext)
+  assert.notEqual(applied.kind, 'applicationMessage')
+  const sealed = await aliceMls.encryptMessage('room-42', 'after the remove')
+  await assert.rejects(() => bobMls.decryptMessage('room-42', sealed.ciphertext))
 
   await aliceDb.destroy()
   await bobDb.destroy()

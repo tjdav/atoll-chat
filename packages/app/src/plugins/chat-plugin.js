@@ -1995,6 +1995,21 @@ export default definePlugin({
             const pollWelcomes = () => Promise
               .resolve(instanceContext?.crypto?.mlsSync?.pollWelcomes?.())
               .catch(() => {})
+            // Removed members stay in the MLS group until a remaining member
+            // commits the remove: the server queues them, any member applies
+            // them in the background.
+            const processPendingRemoves = () => Promise.resolve((async () => {
+              const sqlite = await getSqlite(instanceContext)
+              if (!sqlite) return
+              const { getClientId } = await import('../lib/auth/client-id.js')
+              const clientId = getClientId()
+              for (const room of await sqlite.repos.rooms.all()) {
+                if (room.left_at || !room.server_room) continue
+                await instanceContext?.crypto?.mlsSync
+                  ?.processPendingRemoves?.({ roomId: room.room_id, clientId })
+                  .catch(() => {})
+              }
+            })()).catch(() => {})
             // KeyPackage lifecycle (V2-89): top up below the low-water mark,
             // rotate after 30 days, on boot, on foreground and every 5 minutes.
             const replenishKeyPackages = () => Promise.resolve((async () => {
@@ -2004,9 +2019,13 @@ export default definePlugin({
             Promise.resolve((async () => {
               await replenishKeyPackages()
               await pollWelcomes()
+              await processPendingRemoves()
             })()).catch(() => {})
 
-            instanceContext?.lifecycle?.onForeground?.(() => { replenishKeyPackages() }, signal)
+            instanceContext?.lifecycle?.onForeground?.(() => {
+              replenishKeyPackages()
+              processPendingRemoves()
+            }, signal)
             keyPackageTimer = setInterval(replenishKeyPackages, 5 * 60_000)
             keyPackageTimer?.unref?.()
 

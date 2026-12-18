@@ -339,6 +339,94 @@ export async function addMemberByUserId({
 }
 
 /**
+ * Discards an unsubmitted ts-mls commit by reloading the last persisted
+ * snapshot. CoreCrypto manages its own pending commit.
+ */
+export async function rollbackRoomGroup({ mls, db, roomId }) {
+  if (isCoreEngine(mls) || !db || typeof db.get !== 'function') return false
+  const snapshot = await db.get('meta', groupMetaKey(roomId))
+  if (!snapshot) return false
+  return mls.importGroupState(roomId, snapshot)
+}
+
+/**
+ * Applies the server's pending MLS removes for a room: lists them, creates one
+ * remove commit for every queued target still in the group, submits it and
+ * only then consumes the removes.
+ *
+ * A concurrent member may win the epoch race; a rejected commit rolls the
+ * local ts-mls group back to its persisted snapshot and the removes stay
+ * queued for the next round.
+ */
+export async function processPendingRemoves({
+  mls,
+  db,
+  roomId,
+  selfUserId = null,
+  clientId = null,
+  token,
+  fetchFn = globalThis.fetch
+}) {
+  const skipped = { processed: 0, targets: [] }
+  if (!token || typeof fetchFn !== 'function') return skipped
+
+  const headers = authHeaders(token)
+  const listRes = await fetchFn(
+    `/api/v1/rooms/${encodeURIComponent(roomId)}/pending-removes`,
+    { headers }
+  )
+  if (!listRes.ok) return skipped
+  const body = await listRes.json().catch(() => ({}))
+  const removes = (body.removes ?? []).filter((row) =>
+    row?.id &&
+    row.target_user_id &&
+    row.target_user_id !== selfUserId &&
+    !row.remove_confirmed_at
+  )
+  if (removes.length === 0) return skipped
+
+  await restoreRoomGroup({ mls, db, roomId })
+  const targetUserIds = [...new Set(removes.map((row) => row.target_user_id))]
+
+  if (isCoreEngine(mls)) {
+    const bundle = await mls.removeMembers(roomId, targetUserIds)
+    if (!bundle) return skipped
+  } else {
+    const removed = await mls.removeMembers(roomId, targetUserIds)
+    if (!removed) return skipped
+    const commitRes = await fetchFn(
+      `/api/v1/rooms/${encodeURIComponent(roomId)}/messages`,
+      {
+        method: 'POST',
+        headers: authHeaders(token, { 'content-type': 'application/json' }),
+        body: JSON.stringify({
+          sender_client_id: clientId,
+          epoch: removed.previousEpoch,
+          content_type: 'commit',
+          ciphertext: removed.encodedCommit,
+          transcript_hash: removed.transcriptHash
+        })
+      }
+    )
+    if (!commitRes.ok) {
+      await rollbackRoomGroup({ mls, db, roomId })
+      throw new Error(`MLS remove commit failed with ${commitRes.status}`)
+    }
+    await persistRoomGroup({ mls, db, roomId })
+  }
+
+  let processed = 0
+  for (const row of removes) {
+    const consumeRes = await fetchFn(
+      `/api/v1/rooms/${encodeURIComponent(roomId)}/pending-removes/${encodeURIComponent(row.id)}/consume`,
+      { method: 'POST', headers }
+    )
+    if (consumeRes.ok || consumeRes.status === 404) processed += 1
+  }
+  return { processed, targets: targetUserIds }
+}
+
+/**
  * Poll pending welcomes, join each MLS group, and consume the welcome.
  */
 export async function pollAndJoinWelcomes({

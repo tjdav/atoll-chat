@@ -24,7 +24,8 @@ export default definePlugin({
         restoreRoomGroup,
         persistRoomGroup,
         addMemberByUserId,
-        pollAndJoinWelcomes
+        pollAndJoinWelcomes,
+        processPendingRemoves
       } = await import('../lib/crypto/mls-sync.js')
 
       const toBase64 = (bytes) => btoa(String.fromCharCode(...bytes))
@@ -212,6 +213,14 @@ export default definePlugin({
             pollWelcomes: (opts = {}) => pollAndJoinWelcomes({
               mls: mlsEngine,
               db: instanceContext?.storage?.open?.(getUserId() ?? '__anon__') ?? null,
+              token: opts.token ?? getToken()
+            }),
+            processPendingRemoves: (opts = {}) => processPendingRemoves({
+              ...opts,
+              mls: mlsEngine,
+              db: instanceContext?.storage?.open?.(getUserId() ?? '__anon__') ?? null,
+              selfUserId: getUserId(),
+              clientId: opts.clientId,
               token: opts.token ?? getToken()
             })
           },
