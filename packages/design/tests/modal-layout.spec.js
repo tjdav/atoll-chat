@@ -1,0 +1,121 @@
+import { expect, test } from '@playwright/test'
+
+/**
+ * LDSM anatomy (DESIGN.md §6): the modal is a centered 480px surface with a
+ * 24px/700 title and a full-width vertical action stack, primary on top.
+ */
+const variations = [
+  ['4-11-5-modal-confirm', 'Delete room'],
+  ['4-11-5-modal-form', 'Change password'],
+  ['4-11-5-modal-list', 'Blocked users'],
+  ['4-11-5-modal-info', 'Recovery codes'],
+  ['4-11-5-modal-interrupt', 'Incoming call'],
+  ['4-11-5-modal-picker', 'Wallpaper'],
+  ['4-11-5-modal-custom', 'Custom surface'],
+  ['4-11-5-modal-nested', 'Linked devices'],
+  ['4-11-5-modal-drawer', 'Room settings']
+]
+
+const dialog = (page) => page.locator('ui-modal [role="dialog"]')
+const actions = (page) => page.locator('ui-modal .ui-modal__actions button:not([hidden])')
+
+/** Opens a gallery page and waits for the client to hydrate its listeners. */
+const open = async (page, path) => {
+  await page.goto(`/${path}/`)
+  await page.locator('html[data-coralite-ready="true"]').waitFor()
+  await expect(dialog(page)).toBeVisible()
+}
+
+const trackEvents = (page) => page.evaluate(() => {
+  window.__modalEvents = []
+  const el = document.querySelector('ui-modal')
+  for (const name of ['modal-confirm', 'modal-cancel']) {
+    el.addEventListener(name, () => window.__modalEvents.push(name.replace('modal-', '')))
+  }
+})
+const events = (page) => page.evaluate(() => window.__modalEvents)
+
+for (const [path, title] of variations) {
+  test(`${path} follows the LDSM anatomy`, async ({ page }) => {
+    await page.goto(`/${path}/`)
+    const surface = dialog(page)
+    await expect(surface).toBeVisible()
+
+    const heading = surface.getByRole('heading', { name: title })
+    await expect(heading).toHaveCSS('font-size', '24px')
+    await expect(heading).toHaveCSS('font-weight', '700')
+  })
+}
+
+test('modal actions are a full-width vertical stack with the primary first', async ({ page }) => {
+  await page.goto('/4-11-5-modal-confirm/')
+  await expect(dialog(page)).toHaveCSS('max-width', '480px')
+
+  const buttons = actions(page)
+  await expect(buttons).toHaveCount(2)
+  await expect(buttons.nth(0)).toHaveText('Delete')
+  await expect(buttons.nth(1)).toHaveText('Cancel')
+
+  const [confirmBox, cancelBox, actionsBox] = await Promise.all([
+    buttons.nth(0).boundingBox(),
+    buttons.nth(1).boundingBox(),
+    page.locator('ui-modal .ui-modal__actions').boundingBox()
+  ])
+  expect(confirmBox.y).toBeLessThan(cancelBox.y)
+  expect(Math.abs(confirmBox.x - cancelBox.x)).toBeLessThan(1)
+  expect(Math.abs(confirmBox.width - actionsBox.width)).toBeLessThan(1)
+})
+
+test('typed confirmation gates the destructive action', async ({ page }) => {
+  await open(page, '4-11-5-modal-confirm')
+  await trackEvents(page)
+
+  const confirmBtn = actions(page).nth(0)
+  await expect(confirmBtn).toBeDisabled()
+
+  await page.locator('ui-modal input').fill('DELETE')
+  await expect(confirmBtn).toBeEnabled()
+  await confirmBtn.click()
+
+  expect(await events(page)).toEqual(['confirm'])
+})
+
+test('cancel, escape and scrim clicks emit modal-cancel', async ({ page }) => {
+  await open(page, '4-11-5-modal-form')
+  await trackEvents(page)
+
+  await page.keyboard.press('Escape')
+  await page.locator('ui-modal .ui-modal__scrim').click({ position: { x: 4, y: 4 } })
+  await actions(page).nth(1).click()
+
+  expect(await events(page)).toEqual(['cancel', 'cancel', 'cancel'])
+})
+
+test('an incoming call does not dismiss on escape', async ({ page }) => {
+  await open(page, '4-11-5-modal-interrupt')
+  await trackEvents(page)
+
+  await page.keyboard.press('Escape')
+  expect(await events(page)).toEqual([])
+})
+
+test('the drawer is right-anchored and narrower than a modal', async ({ page }) => {
+  await page.goto('/4-11-5-modal-drawer/')
+  const surface = dialog(page)
+  await expect(surface).toHaveCSS('max-width', '420px')
+
+  const [surfaceBox, viewport] = await Promise.all([
+    surface.boundingBox(),
+    page.evaluate(() => ({ width: window.innerWidth }))
+  ])
+  expect(Math.round(surfaceBox.x + surfaceBox.width)).toBe(viewport.width)
+})
+
+test('the nested presentation has a back arrow, no scrim tint and no close button', async ({ page }) => {
+  await page.goto('/4-11-5-modal-nested/')
+  const surface = dialog(page)
+  await expect(surface).toHaveCSS('max-width', 'none')
+  await expect(page.locator('ui-modal .ui-modal__back')).toBeVisible()
+  await expect(page.locator('ui-modal .ui-modal__close')).toBeHidden()
+  await expect(page.locator('ui-modal .ui-modal__scrim')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+})

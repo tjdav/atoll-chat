@@ -1,0 +1,237 @@
+<template id="ui-modal">
+  <div class="ui-modal__scrim" ref="scrim" data-presentation="{{ presentationName }}" data-variant="{{ variantName }}">
+    <section class="ui-modal" role="dialog" aria-modal="true" aria-label="{{ titleText }}" tabindex="-1" ref="surface">
+      <header class="ui-modal__header">
+        <button type="button" class="c-btn--icon ui-modal__back" ref="backBtn" hidden="{{ hideBack }}" aria-label="{{ backLabel }}" data-modal-cancel>
+          <ui-icon name="arrow-left" size="sm" aria-hidden="true"></ui-icon>
+        </button>
+        <h1 class="ui-modal__title" hidden="{{ hideTitleBlock }}">{{ titleText }}</h1>
+        <button type="button" class="c-btn--icon ui-modal__close" ref="closeBtn" hidden="{{ hideClose }}" aria-label="{{ closeLabel }}" data-modal-cancel>
+          <ui-icon name="close-circle" size="sm" aria-hidden="true"></ui-icon>
+        </button>
+      </header>
+      <div class="ui-modal__header-slot"><slot name="header"></slot></div>
+      <div class="ui-modal__content"><slot></slot></div>
+      <label class="c-field ui-modal__confirm-field" hidden="{{ hideConfirmInput }}">
+        <span class="c-field__label">{{ confirmInputLabelText }}</span>
+        <input class="c-input" ref="confirmInput" autocomplete="off">
+      </label>
+      <p class="ui-modal__error" role="alert" hidden="{{ hideError }}">{{ errorText }}</p>
+      <div class="ui-modal__actions" hidden="{{ hideActions }}">
+        <button type="button" class="{{ confirmClass }}" ref="confirmBtn" data-modal-confirm disabled="{{ confirmDisabledState }}" hidden="{{ hideConfirmAction }}">{{ confirmText }}</button>
+        <button type="button" class="c-btn c-btn--secondary" ref="cancelBtn" data-modal-cancel hidden="{{ hideCancelAction }}">{{ cancelText }}</button>
+      </div>
+    </section>
+  </div>
+</template>
+
+<style>
+  :host { display: contents; }
+  .ui-modal__scrim {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal);
+    display: grid;
+    place-items: center;
+    padding: var(--space-4);
+    background: rgba(0, 0, 0, 0.5);
+  }
+  .ui-modal {
+    width: 100%;
+    max-width: 480px;
+    max-height: 90dvh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    padding: var(--space-8);
+    border-radius: var(--radius-modal);
+    background: var(--color-surface-0);
+    box-shadow: var(--shadow-modal);
+    text-align: center;
+  }
+  [data-presentation="drawer"] { place-items: stretch end; padding: 0; }
+  [data-presentation="drawer"] .ui-modal {
+    max-width: 420px;
+    height: 100dvh;
+    max-height: none;
+    border-radius: 0;
+    text-align: start;
+  }
+  [data-presentation="nested"] {
+    position: static;
+    display: block;
+    padding: 0;
+    background: none;
+  }
+  [data-presentation="nested"] .ui-modal {
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    border-radius: 0;
+    box-shadow: none;
+    text-align: start;
+  }
+  .ui-modal__header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .ui-modal__header .ui-modal__title { flex: 1; }
+  .ui-modal__title {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 700;
+  }
+  [data-presentation="nested"] .ui-modal__title,
+  [data-presentation="drawer"] .ui-modal__title { text-align: start; }
+  .ui-modal__header-slot:empty { display: none; }
+  .ui-modal__content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+  .ui-modal__confirm-field { text-align: start; }
+  .ui-modal__error {
+    margin: 0;
+    color: var(--color-danger);
+    font-size: var(--font-size-sm);
+  }
+  .ui-modal__actions {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+  }
+  .ui-modal__actions .c-btn { width: 100%; }
+</style>
+
+<script type="module">
+  export const attributes = {
+    title: { type: String, default: '' },
+    presentation: { type: String, default: 'modal' },
+    variant: { type: String, default: 'custom' },
+    tone: { type: String, default: '' },
+    confirmLabel: { type: String, default: '' },
+    cancelLabel: { type: String, default: '' },
+    confirmWord: { type: String, default: '' },
+    confirmInputLabel: { type: String, default: '' },
+    error: { type: String, default: '' },
+    dismissible: { type: Boolean, default: true },
+    hideConfirm: { type: Boolean, default: false },
+    hideCancel: { type: Boolean, default: false },
+    confirmDisabled: { type: Boolean, default: false },
+    hideTitle: { type: Boolean, default: false },
+    closeLabel: { type: String, default: 'Close' },
+    backLabel: { type: String, default: 'Back' }
+  }
+
+  export function server() {
+    return { typedWord: '' }
+  }
+
+  export const getters = {
+    presentationName: ({ state }) =>
+      (['modal', 'drawer', 'nested'].includes(state.presentation) ? state.presentation : 'modal'),
+    variantName: ({ state }) =>
+      (['confirm', 'form', 'list', 'info', 'interrupt', 'picker', 'custom'].includes(state.variant)
+        ? state.variant
+        : 'custom'),
+    titleText: ({ state }) => state.title,
+    hideTitleBlock: ({ state }) => state.hideTitle,
+    hideClose: ({ state }) => state.variant === 'interrupt' || state.presentation === 'nested',
+    hideBack: ({ state }) => state.presentation !== 'nested',
+    confirmClass: ({ state }) =>
+      (state.tone || (state.variant === 'confirm' ? 'danger' : 'primary')) === 'danger'
+        ? 'c-btn c-btn--danger'
+        : 'c-btn c-btn--primary',
+    confirmText: ({ state }) => state.confirmLabel || ({
+      confirm: 'Delete',
+      form: 'Save',
+      list: 'Done',
+      info: 'Done',
+      picker: 'Done',
+      interrupt: 'Accept',
+      custom: 'Confirm'
+    }[state.variant] ?? 'Confirm'),
+    cancelText: ({ state }) => state.cancelLabel || (state.variant === 'interrupt' ? 'Decline' : 'Cancel'),
+    hideConfirmAction: ({ state }) => state.hideConfirm,
+    hideCancelAction: ({ state }) =>
+      Boolean(state.hideCancel) || ['list', 'info', 'picker'].includes(state.variant),
+    hideActions: ({ state }) =>
+      Boolean(state.hideConfirm) && (Boolean(state.hideCancel) || ['list', 'info', 'picker'].includes(state.variant)),
+    hideConfirmInput: ({ state }) => !(state.variant === 'confirm' && state.confirmWord),
+    confirmInputLabelText: ({ state }) => state.confirmInputLabel || `Type ${state.confirmWord} to confirm`,
+    confirmDisabledState: ({ state }) =>
+      Boolean(state.confirmDisabled) || (state.confirmWord ? state.typedWord !== state.confirmWord : false),
+    errorText: ({ state }) => state.error,
+    hideError: ({ state }) => !state.error,
+    canDismiss: ({ state }) => state.variant !== 'interrupt' && state.dismissible !== false
+  }
+
+  export function client({ root, refs, state, signal }) {
+    const host = root?.host ?? root
+    const scrim = refs('scrim')
+    const surface = refs('surface')
+    const confirmBtn = refs('confirmBtn')
+    const cancelBtn = refs('cancelBtn')
+    const closeBtn = refs('closeBtn')
+    const backBtn = refs('backBtn')
+    const confirmInput = refs('confirmInput')
+
+    const emit = (name) => host?.dispatchEvent?.(
+      new CustomEvent(name, { bubbles: true, composed: true })
+    )
+    const cancel = () => emit('modal-cancel')
+    const confirm = () => {
+      if (state.confirmWord && state.typedWord !== state.confirmWord) return
+      emit('modal-confirm')
+    }
+
+    confirmBtn.addEventListener('click', confirm, { signal })
+    cancelBtn.addEventListener('click', cancel, { signal })
+    closeBtn.addEventListener('click', cancel, { signal })
+    backBtn.addEventListener('click', cancel, { signal })
+
+    scrim.addEventListener('click', (event) => {
+      if (event.target !== scrim || !state.canDismiss) return
+      cancel()
+    }, { signal })
+
+    confirmInput.addEventListener('input', () => {
+      state.typedWord = confirmInput.value.trim()
+    }, { signal })
+
+    window.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || !state.canDismiss) return
+      event.preventDefault()
+      cancel()
+    }, { signal })
+
+    // Focus trap: the dialog owns keyboard focus while it is open.
+    const focusables = () => [...surface.querySelectorAll('input, select, textarea, button')]
+      .filter((el) => !el.disabled && el.closest('[hidden]') === null)
+    const previousFocus = /** @type {HTMLElement | null} */ (document.activeElement)
+    /** @type {HTMLElement | null} */
+    const initial = (state.hideConfirmInput ? null : refs('confirmInput')) ?? focusables()[0] ?? confirmBtn
+    initial?.focus?.()
+    signal.addEventListener('abort', () => {
+      if (previousFocus instanceof HTMLElement) previousFocus.focus()
+    }, { once: true })
+
+    surface.addEventListener('keydown', (event) => {
+      if (event.key !== 'Tab') return
+      const items = focusables()
+      if (items.length === 0) return
+      const first = items[0]
+      const last = items[items.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }, { signal })
+  }
+</script>

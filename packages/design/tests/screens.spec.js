@@ -594,6 +594,51 @@ const screens = [
     states: [{ name: 'default', ready: '.spinner-state__ring' }]
   },
   {
+    id: '4.11.5-modal-nested',
+    path: '/4-11-5-modal-nested/',
+    states: [{ name: 'default', ready: 'text=Linked devices' }]
+  },
+  {
+    id: '4.11.5-modal-drawer',
+    path: '/4-11-5-modal-drawer/',
+    states: [{ name: 'default', ready: 'text=Room settings' }]
+  },
+  {
+    id: '4.11.5-modal-confirm',
+    path: '/4-11-5-modal-confirm/',
+    states: [{ name: 'default', ready: 'text=Delete room' }]
+  },
+  {
+    id: '4.11.5-modal-form',
+    path: '/4-11-5-modal-form/',
+    states: [{ name: 'default', ready: 'text=Change password' }]
+  },
+  {
+    id: '4.11.5-modal-list',
+    path: '/4-11-5-modal-list/',
+    states: [{ name: 'default', ready: 'text=Blocked users' }]
+  },
+  {
+    id: '4.11.5-modal-info',
+    path: '/4-11-5-modal-info/',
+    states: [{ name: 'default', ready: 'text=Recovery codes' }]
+  },
+  {
+    id: '4.11.5-modal-interrupt',
+    path: '/4-11-5-modal-interrupt/',
+    states: [{ name: 'default', ready: 'text=Incoming call' }]
+  },
+  {
+    id: '4.11.5-modal-picker',
+    path: '/4-11-5-modal-picker/',
+    states: [{ name: 'default', ready: 'text=Wallpaper' }]
+  },
+  {
+    id: '4.11.5-modal-custom',
+    path: '/4-11-5-modal-custom/',
+    states: [{ name: 'default', ready: 'text=Custom surface' }]
+  },
+  {
     id: '4.11.4-progress-ring',
     path: '/4-11-4-progress-ring/',
     states: [{ name: 'default', ready: '[data-testid="progress-ring"]' }]
