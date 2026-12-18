@@ -2112,7 +2112,7 @@ test('core.calls and core.hangouts support starting/ending calls and creating/le
 
   // Minimize to floating PiP, then expand back and end call
   await page.locator('[data-action="minimize-call"]').click()
-  await expect(page.locator('calls-pip-banner [data-pip-active="true"]')).toBeVisible()
+  await expect(page.locator('calls-pip-banner [data-pip-active="true"] .pip-window')).toBeVisible()
   // The minimized window drags and snaps to the nearest corner.
   const pip = page.locator('calls-pip-banner .pip-window')
   await pip.hover()

@@ -154,3 +154,7 @@ can be moved:
   five controls (state, labels, icons) and emits toggle/minimize/end events;
   the app fills the top and stage slots with its live media and layout
   (2026-12-18).
+- [x] `calls-pip` - the shared window owns the chrome and the generic
+  drag/resize/snap interaction (decided like `ui-modal`'s focus trap: it is
+  primitive behavior with no domain knowledge); the app supplies the media
+  slot, the labels and the call actions (2026-12-18).

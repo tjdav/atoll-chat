@@ -181,7 +181,7 @@ test('core.hangouts and core.calls operate live against SQLite sessions and TURN
   await page.locator('[data-action="toggle-speaker"]').click()
 
   await page.locator('[data-action="minimize-call"]').click()
-  await expect(page.locator('calls-pip-banner [data-pip-active="true"]')).toBeVisible()
+  await expect(page.locator('calls-pip-banner [data-pip-active="true"] .pip-window')).toBeVisible()
   await page.locator('[data-action="pip-expand"]').click()
   await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible()
 
