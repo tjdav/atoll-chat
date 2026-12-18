@@ -143,6 +143,30 @@ export async function createCoreCryptoEngine(options) {
     return lastBundle
   }
 
+  const removeMembersInternal = async (roomId, targetUserIds = []) => {
+    lastBundle = null
+    pendingMeta = { roomId }
+    try {
+      epoch = Number(await core.transaction((ctx) => ctx.conversationEpoch(conversationId(roomId))))
+      pendingMeta.epoch = epoch
+      const targets = []
+      for (const target of targetUserIds ?? []) {
+        const uuid = await asUuid(target)
+        const ids = await core.transaction((ctx) => ctx.getClientIds(conversationId(roomId)))
+        targets.push(...ids.filter((id) => id.deserialize().userId.toString() === uuid))
+      }
+      if (targets.length === 0) return null
+      await core.transaction(async (ctx) => {
+        await ctx.removeClientsFromConversation(conversationId(roomId), targets)
+        await ctx.commitPendingProposals(conversationId(roomId))
+      })
+      epoch = Number(await core.transaction((ctx) => ctx.conversationEpoch(conversationId(roomId))))
+    } finally {
+      pendingMeta = {}
+    }
+    return lastBundle
+  }
+
   const encryptInternal = async (roomId, plaintext) => {
     await ensureGroup(roomId)
     const ciphertext = await core.transaction(
@@ -189,6 +213,9 @@ export async function createCoreCryptoEngine(options) {
 
     /** Adds a member. The transport delivers the welcome and commit before CoreCrypto merges. */
     addMember: (roomId, keyPackage, meta) => serialize(() => addMemberInternal(roomId, keyPackage, meta)),
+
+    /** Removes every client of the target users. The transport delivers the commit. */
+    removeMembers: (roomId, targetUserIds) => serialize(() => removeMembersInternal(roomId, targetUserIds)),
 
     joinFromWelcome(roomId, welcome) {
       return serialize(async () => {

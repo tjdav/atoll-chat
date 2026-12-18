@@ -91,6 +91,7 @@ test('CoreCrypto runs an MLS group and an encrypted message round-trip', async (
 test('the CoreCrypto engine mirrors the ts-mls engine surface', async () => {
   await withWasm(async (wasmUrl) => {
     const bundles = []
+    const bobUserId = crypto.randomUUID()
     const alice = await createCoreCryptoEngine({
       wasmUrl,
       userId: crypto.randomUUID(),
@@ -99,7 +100,7 @@ test('the CoreCrypto engine mirrors the ts-mls engine surface', async () => {
     })
     const bob = await createCoreCryptoEngine({
       wasmUrl,
-      userId: crypto.randomUUID(),
+      userId: bobUserId,
       deviceId: 2n,
       transport: { sendCommitBundle: async () => {} }
     })
@@ -123,6 +124,16 @@ test('the CoreCrypto engine mirrors the ts-mls engine surface', async () => {
     assert.equal(typeof sealed.ciphertext, 'string')
     const opened = await bob.decryptMessage('room-1', sealed.ciphertext)
     assert.equal(opened.plaintext, 'engine hello')
+
+    // Removing a member sends a commit through the transport; the removed
+    // client can no longer read the group.
+    const beforeRemove = bundles.length
+    const removed = await alice.removeMembers('room-1', [bobUserId])
+    assert.ok(removed?.commit, 'remove commit captured')
+    assert.equal(bundles.length, beforeRemove + 1)
+    await bob.decryptMessage('room-1', removed.commit)
+    const afterRemove = await alice.encryptMessage('room-1', 'after remove')
+    await assert.rejects(() => bob.decryptMessage('room-1', afterRemove.ciphertext))
 
     assert.equal(alice.deleteGroup('room-1'), undefined)
     assert.equal(alice.hasGroup('room-1'), false)

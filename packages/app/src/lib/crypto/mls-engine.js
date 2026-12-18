@@ -14,6 +14,7 @@ import {
   keyPackageEncoder,
   mlsMessageDecoder,
   mlsMessageEncoder,
+  nodeTypes,
   processMessage,
   unsafeTestingAuthenticationService
 } from 'ts-mls'
@@ -181,6 +182,41 @@ export function createMlsEngine() {
               ratchetTree: result.newState.ratchetTree
             })))
           : null
+      }
+    },
+
+    /**
+     * Removes every leaf whose credential identity is one of `targetUserIds`.
+     * Returns null when none of the targets are in the group.
+     */
+    async removeMembers(roomId, targetUserIds = []) {
+      const state = groups.get(roomId)
+      if (!state) throw new Error(`No MLS group state for room '${roomId}'`)
+      const targets = new Set((targetUserIds ?? []).map(String))
+      const proposals = []
+      state.ratchetTree.forEach((node, index) => {
+        // Leaves sit at even node indexes; the leaf index is index / 2.
+        if (index % 2 !== 0 || !node || node.nodeType !== nodeTypes.leaf) return
+        const identity = node.leaf?.credential?.identity
+        if (!identity) return
+        // Key package identities are "<user id>:<client id>".
+        const userId = decoder.decode(identity).split(':')[0]
+        if (!targets.has(userId)) return
+        proposals.push({ proposalType: defaultProposalTypes.remove, remove: { removed: index / 2 } })
+      })
+      if (proposals.length === 0) return null
+
+      const ctx = await getContext()
+      const previousEpoch = Number(state.groupContext.epoch)
+      const result = await createCommit({ context: ctx, state, extraProposals: proposals })
+      groups.set(roomId, result.newState)
+      return {
+        roomId,
+        previousEpoch,
+        epoch: Number(result.newState.groupContext.epoch),
+        transcriptHash: toBase64(result.newState.groupContext.confirmedTranscriptHash),
+        removed: proposals.length,
+        encodedCommit: toBase64(encode(mlsMessageEncoder, result.commit))
       }
     },
 
