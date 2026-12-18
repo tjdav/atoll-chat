@@ -1,0 +1,112 @@
+# UI consolidation: @atoll/ui and @atoll/app
+
+Generated from the component inventory on 2026-12-18. Companion to the
+"Shared-component consolidation" entry in `conformance-worklist.md`.
+
+## Finding
+
+- `packages/ui` has **114 components**; `packages/app` has **74**.
+- The app consumes `@atoll/ui` for **CSS only** (`styles/tokens.css` and
+  `styles/base.css` are copied at build time). **No app surface imports a
+  single `@atoll/ui` component.**
+- The ui components are design-gallery mocks: they render hardcoded content
+  and are driven by the `packages/design` screens. The app components are the
+  real, plugin-aware implementations.
+- 40+ app components have a direct ui counterpart. The ui side is always much
+  smaller (16-110 lines) than the app side (58-1736 lines):
+
+| App component | UI counterpart | App lines | UI lines |
+|---|---|---|---|
+| `app-auth-login` | `auth-login` | 254 | 110 |
+| `app-auth-register` | `auth-register` | 342 | 97 |
+| `app-auth-recover` | `auth-recover` | 159 | 55 |
+| `app-auth-recovery-codes` | `auth-recovery-codes` | 127 | 60 |
+| `app-auth-username-save` | `auth-username-save` | 115 | 59 |
+| `app-auth-account-state` | `auth-account-state` | 78 | 37 |
+| `app-auth-instance-modal` | `auth-instance-select` | 161 | 69 |
+| `calls-history-view` | `calls-history` | 240 | 54 |
+| `calls-in-call-view` | `calls-in-call` | 391 | 85 |
+| `calls-incoming-modal` | `calls-incoming` | 105 | 40 |
+| `calls-pip-banner` | `calls-pip` | 199 | 40 |
+| `calls-pre-call-modal` | `calls-pre-call` | 183 | 39 |
+| `chat-composer-bar` | `chat-composer` | 1125 | 74 |
+| `chat-room-list` | `chat-conversation-list` | 278 | 87 |
+| `chat-edit-history-modal` | `chat-edit-history` | 77 | 44 |
+| `chat-thread-view` | `chat-message-thread` | 1736 | 106 |
+| `chat-emoji-picker` | `chat-reactions-picker` | 123 | 37 |
+| `documents-list-view` | `curation-documents` | 173 | 50 |
+| `document-detail-view` | `curation-document-detail` | 182 | 54 |
+| `links-list-view` | `curation-links` | 150 | 46 |
+| `link-detail-view` | `curation-link-detail` | 210 | 48 |
+| `media-grid-view` | `curation-media-grid` | 326 | 54 |
+| `media-viewer-panel` | `curation-media-viewer` | 264 | 54 |
+| `settings-blocked-modal` | `modal-blocked-users` | 104 | 22 |
+| `settings-delete-account-modal` | `modal-delete-account-confirm` | 58 | 21 |
+| `settings-devices-modal` | `modal-devices-list` | 450 | 26 |
+| `settings-password-modal` | `modal-password-change` | 129 | 20 |
+| `settings-recovery-modal` | `modal-recovery-codes-regenerate` | 93 | 16 |
+| `profile-edit-view` | `modal-profile-edit` | 62 | 28 |
+| `chat-room-create` | `room-create` | 221 | 50 |
+| `chat-room-delete-modal` | `room-delete` | 132 | 39 |
+| `chat-room-invite-modal` | `room-invite` | 295 | 43 |
+| `chat-room-members-modal` | `room-member-list` | 526 | 43 |
+| `chat-room-nicknames-modal` | `room-nicknames` | 111 | 35 |
+| `chat-room-settings-modal` | `room-settings` | 759 | 92 |
+| `chat-room-transfer-modal` | `room-transfer` | 112 | 53 |
+| `hangouts-create-modal` | `session-create` | 126 | 42 |
+| `hangouts-full-view` | `session-full` | 242 | 43 |
+| `hangouts-list-view` | `session-list` | 136 | 45 |
+| `hangouts-strip-banner` | `session-strip` | 179 | 33 |
+
+Plus the settings sections: `settings-section-*` (app) mirror
+`settings-*` (ui) for account, appearance, calls, chats, extensions, media,
+notifications, privacy, read-aloud, sign-out and transcription.
+
+## Why it happened
+
+The rebuild started from the design gallery: each spec screen became a static
+ui component, and the app then grew its own functional components from the
+same designs. Neither side was ever retired, so the markup exists twice and
+the two drift (e.g. the ui calls-incoming hardcodes "Alice Morgan"; the app one
+has real caller data and a countdown).
+
+## Recommended direction
+
+Consolidate **incrementally, with the app as the source of truth for behavior**
+and `@atoll/ui` as the presentational layer:
+
+1. For one pair at a time, move the app template into the ui component as a
+   dumb surface: primitive attributes for text, slots for content, and
+   `CustomEvent`s for actions. The app wrapper keeps all plugin wiring
+   (refs, settings, router, i18n) and listens to the events.
+2. The design gallery then renders the same component with mock data, so the
+   gallery stops being a parallel implementation.
+3. Keep the `c-*` utility classes and tokens where they are - those are
+   already shared and used everywhere.
+
+### Suggested order (low risk to high)
+
+1. **Modals** - `settings-blocked-modal` / `modal-blocked-users`,
+   `settings-delete-account-modal`, `settings-password-modal`,
+   `settings-recovery-modal`, `settings-devices-modal`, `profile-edit-view`.
+   Small surfaces, clear actions, easy gallery states.
+2. **Calls** - history, incoming, pre-call, in-call, PiP. The ui mocks are
+   close to the real screens and self-contained.
+3. **Hangouts/sessions** - create, list, full, strip.
+4. **Curation** - documents, links, media grid and viewer.
+5. **Chat** - composer, thread, room list, settings. Largest and most
+   behavior-heavy; do these last and in slices.
+6. **Auth** - the app auth pages have their own flow components; consolidate
+   after the in-app surfaces.
+
+### Not recommended
+
+- A big-bang migration: it touches every Playwright selector in both suites.
+- Deleting the ui mocks first: the design gallery is the only visual reference
+  for the shared layer.
+
+## Tracking
+
+Each consolidation PR should: move one pair, keep both test suites green,
+regenerate `packages/design/INVENTORY.md`, and update this document by
+marking the pair done.
