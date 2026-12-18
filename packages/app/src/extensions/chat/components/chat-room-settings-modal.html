@@ -593,6 +593,19 @@
 
     // The initial metadata read may resolve after a pick: never overwrite it.
     let avatarDirty = false
+    let initialAvatar = ''
+
+    // The attachment download needs the session: retry once it is restored.
+    const resolveAvatar = async () => {
+      if (avatarDirty || initialAvatar) return
+      const current = await chat.roomMetadata?.(roomId).catch?.(() => null)
+      const src = await storedAvatar(current)
+      if (!src) return
+      initialAvatar = src
+      showAvatar(src)
+      showProfileAvatar(src)
+    }
+    auth?.onSessionChange?.(() => { void resolveAvatar() }, signal)
     avatarInput.addEventListener('change', async () => {
       const file = avatarInput.files?.[0]
       avatarInput.value = ''
@@ -688,7 +701,7 @@
       img.alt = state.roomNameText
       img.hidden = false
     }
-    const initialAvatar = await storedAvatar(metadata)
+    initialAvatar = await storedAvatar(metadata)
     if (initialAvatar) showProfileAvatar(initialAvatar)
     if (roomId) {
       // Members drive both the 1:1 presentation and the default avatar
@@ -735,6 +748,9 @@
     // Limits live on the server (not in the encrypted metadata); refresh them
     // once so the owner sees the current retention before editing.
     await chat.refreshRoomMetadata?.(roomId).catch?.(() => null)
+    // The boot sync can land after this overlay opens: resolve the avatar
+    // again once the metadata is refreshed.
+    await resolveAvatar()
     const limits = chat.roomLimits?.(roomId) ?? null
     if (!retentionTouched) {
       retentionSelection = limits?.retentionDays == null ? '' : String(limits.retentionDays)

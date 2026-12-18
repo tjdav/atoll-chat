@@ -15,7 +15,7 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
  | `<auth-username-save>` | `packages/ui/components/auth-username-save.html` | — | `copyLabel`, `downloadLabel`, `continueDisabled`, `showHelper`, `hideConfirmError` | `username`, `copy`, `download`, `confirm`, `continue` | `c-btn`, `c-btn--secondary`, `c-field`, `c-field__label`, `c-input`, `c-field__error`, `c-btn--primary` | 
  | `<calls-history>` | `packages/ui/components/calls-history.html` | — | — | — | — | 
  | `<calls-in-call>` | `packages/ui/components/calls-in-call.html` | — | `callLayout`, `durationLabel`, `callLabel`, `hideControls` | `remote`, `call-avatar`, `waveform`, `mic`, `speaker`, `video`, `minimize`, `end` | — | 
- | `<calls-incoming>` | `packages/ui/components/calls-incoming.html` | — | `callKind`, `callTypeLabel`, `hideTimeout` | `decline`, `accept`, `message` | `c-btn`, `c-btn--danger`, `c-btn--primary` | 
+ | `<calls-incoming>` | `packages/ui/components/calls-incoming.html` | — | — | `decline`, `accept`, `message` | `c-btn`, `c-btn--danger`, `c-btn--primary` | 
  | `<calls-pip>` | `packages/ui/components/calls-pip.html` | — | `pipClass`, `pipLabel` | `pip` | — | 
  | `<calls-pre-call>` | `packages/ui/components/calls-pre-call.html` | — | `callMode`, `callTypeLabel`, `hideSelfView` | `mic`, `camera`, `speaker`, `cancel`, `call` | `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
  | `<chat-app-shell>` | `packages/ui/components/chat-app-shell.html` | — | `layout`, `hideRail`, `hideNav`, `hideHeader`, `hideBack`, `hideActions`, `hideNew`, `headerTitle` | `rail-avatar`, `back`, `header-title`, `new-chat` | — | 
@@ -58,7 +58,7 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
  | `<room-nicknames>` | `packages/ui/components/room-nicknames.html` | — | `sheetLabel` | `nick-alice`, `nick-bob`, `nick-carol`, `save`, `cancel` | `c-field`, `c-field__label`, `c-input`, `c-btn`, `c-btn--primary`, `c-btn--secondary` | 
  | `<room-settings>` | `packages/ui/components/room-settings.html` | — | `drawerClass`, `sectionTitle`, `sectionBody`, `hideMemberRows`, `hideConversation` | `leave` | `c-avatar`, `c-avatar--md`, `c-btn`, `c-btn--secondary` | 
  | `<room-transfer>` | `packages/ui/components/room-transfer.html` | — | `hideInitiate`, `hideWaiting`, `hideReceived`, `hideAccepted`, `hideCancelled` | `confirm`, `cancel`, `accept`, `decline` | `c-btn`, `c-btn--primary`, `c-btn--secondary` | 
- | `<safety-number-modal>` | `packages/ui/components/safety-number-modal.html` | — | — | `status`, `kt-status`, `safety-digits` | `c-meta`, `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
+ | `<safety-number-modal>` | `packages/ui/components/safety-number-modal.html` | — | — | `status`, `kt-status`, `safety-digits` | `c-meta` | 
  | `<session-bar>` | `packages/ui/components/session-bar.html` | — | `hideDisclosure` | `mic`, `camera`, `speaker`, `expand`, `leave`, `help` | — | 
  | `<session-create>` | `packages/ui/components/session-create.html` | — | `hideDisclosureText` | `name`, `icon`, `create`, `cancel`, `disclosure` | `c-field`, `c-field__label`, `c-input`, `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
  | `<session-full>` | `packages/ui/components/session-full.html` | — | `layout`, `focusLabel` | `minimize`, `leave` | — | 
@@ -90,7 +90,7 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
  | `<ui-input>` | `packages/ui/components/ui-input.html` | — | — | — | `c-field__label`, `c-input`, `c-field__error` | 
  | `<ui-list-item>` | `packages/ui/components/ui-list-item.html` | — | — | — | `c-avatar`, `c-avatar--md` | 
  | `<ui-menu>` | `packages/ui/components/ui-menu.html` | — | — | — | — | 
- | `<ui-modal-body>` | `packages/ui/components/ui-modal-body.html` | — | — | — | — | 
+ | `<ui-modal>` | `packages/ui/components/ui-modal.html` | — | — | — | `c-btn--icon`, `c-field`, `c-field__label`, `c-input`, `c-btn`, `c-btn--secondary` | 
  | `<ui-panel>` | `packages/ui/components/ui-panel.html` | — | — | — | — | 
  | `<ui-profile-group>` | `packages/ui/components/ui-profile-group.html` | — | — | — | — | 
  | `<ui-profile>` | `packages/ui/components/ui-profile.html` | — | — | — | — | 

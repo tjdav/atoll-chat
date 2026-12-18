@@ -1,5 +1,12 @@
 <template id="safety-number-modal">
-  <ui-modal-body>
+  <ui-modal
+    ref="modal"
+    title="{{ titleText }}"
+    variant="custom"
+    confirm-label="{{ confirmLabel }}"
+    cancel-label="{{ dismissLabel }}"
+    hide-confirm="{{ hideConfirm }}"
+  >
     <p class="c-meta" data-testid="status">{{ statusText }}</p>
 
     <div class="kt-status" data-state="{{ ktState }}" data-testid="kt-status" hidden="{{ hideKt }}">
@@ -13,9 +20,7 @@
       Compare these digits with the other person in person or on a call. If they match, confirm below.
     </p>
 
-    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="dismissBtn" data-action="dismiss">Dismiss</button>
-    <button slot="footer" class="c-btn c-btn--primary" type="button" ref="confirmBtn" data-action="confirm" hidden="{{ hideConfirm }}">Confirm match</button>
-  </ui-modal-body>
+  </ui-modal>
 </template>
 
 <style>
@@ -39,7 +44,10 @@
       showKt: false,
       showNumber: false,
       showHint: false,
-      showConfirm: false
+      showConfirm: false,
+      titleText: 'Safety number',
+      confirmLabel: 'Confirm match',
+      dismissLabel: 'Dismiss'
     }
   }
 
@@ -61,8 +69,6 @@
       while (b64.length % 4) b64 += '='
       return Uint8Array.from(atob(b64), (char) => char.charCodeAt(0))
     }
-
-    refs('dismissBtn').addEventListener('click', () => router.dismiss(), { signal })
 
     let number = ''
     try {
@@ -104,7 +110,7 @@
       state.showConfirm = false
     }
 
-    refs('confirmBtn').addEventListener('click', async () => {
+    refs('modal').addEventListener('modal-confirm', async () => {
       try {
         const userId = auth.session()?.user_id
         if (userId && number) {

@@ -119,9 +119,9 @@ test('message send, sync and read-state work end to end against SQLite', async (
 
   // Create a room through the real styled UI
   await page.locator('[data-action="create-room"]').click()
-  await expect(page.locator('chat-room-create')).toBeVisible()
+  await expect(page.locator('chat-room-create ui-modal [role="dialog"]')).toBeVisible()
   await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Sync Verification')
-  await page.locator('chat-room-create button[type="submit"]').click()
+  await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-room-header h2')).toHaveText('Sync Verification')
   const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
@@ -170,9 +170,9 @@ test('a room avatar uploads as an encrypted attachment and resolves after a relo
   const guard = attachStrictApiGuard(page)
 
   await page.locator('[data-action="create-room"]').click()
-  await expect(page.locator('chat-room-create')).toBeVisible()
+  await expect(page.locator('chat-room-create ui-modal [role="dialog"]')).toBeVisible()
   await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Avatar Verification')
-  await page.locator('chat-room-create button[type="submit"]').click()
+  await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
   expect(roomId).toBeTruthy()
@@ -226,7 +226,7 @@ test('an mp4 uploads through the composer as a video attachment', async ({ page 
   const roomNameInput = page.locator('chat-room-create input[placeholder="e.g. Design Team"]')
   await expect(roomNameInput).toBeVisible()
   await roomNameInput.fill('Video Room')
-  await page.locator('chat-room-create button[type="submit"]').click()
+  await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
 
   const uploadPromise = page.waitForResponse(
@@ -252,7 +252,7 @@ test('C2SP encrypted attachment upload and 206 ranged download work end to end',
   const roomNameInput = page.locator('chat-room-create input[placeholder="e.g. Design Team"]')
   await expect(roomNameInput).toBeVisible()
   await roomNameInput.fill('Attachments Room')
-  await page.locator('chat-room-create button[type="submit"]').click()
+  await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-room-header h2')).toHaveText('Attachments Room')
 
@@ -310,7 +310,7 @@ test('the composer runs images through the media pipeline before upload', async 
   const roomNameInput = page.locator('chat-room-create input[placeholder="e.g. Design Team"]')
   await expect(roomNameInput).toBeVisible()
   await roomNameInput.fill('Media Pipeline Room')
-  await page.locator('chat-room-create button[type="submit"]').click()
+  await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-header h2')).toHaveText('Media Pipeline Room')
 
   // Images are re-encoded, renamed and stripped before they are encrypted and uploaded.
@@ -406,7 +406,7 @@ test('the composer sends multiple attachments in one message', async ({ page }) 
   const roomNameInput = page.locator('chat-room-create input[placeholder="e.g. Design Team"]')
   await expect(roomNameInput).toBeVisible()
   await roomNameInput.fill('Multi Attachment Room')
-  await page.locator('chat-room-create button[type="submit"]').click()
+  await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-header h2')).toHaveText('Multi Attachment Room')
 
   await page.locator('chat-composer-bar input[type="file"]').setInputFiles([
@@ -472,7 +472,7 @@ test('an oversized upload opens the P2P member picker', async ({ page }) => {
   await ensureOwnerSession(page)
   await page.locator('[data-action="create-room"]').first().click()
   await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('P2P Picker Room')
-  await page.locator('chat-room-create button[type="submit"]').click()
+  await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
 
   await page.route(/\/api\/v1\/rooms\/[^/]+\/attachments$/, (route) => route.fulfill({
@@ -517,7 +517,7 @@ test('the new-messages divider marks unread messages and clears when read', asyn
   // One message sent through the UI marks the room read.
   await page.locator('[data-action="create-room"]').first().click()
   await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Divider Room')
-  await page.locator('chat-room-create button[type="submit"]').click()
+  await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-header h2')).toHaveText('Divider Room')
   const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
   expect(roomId).toBeTruthy()
@@ -594,7 +594,7 @@ test('a new device links from an approval on an existing device', async ({ page,
     // A linked device is a real client: it can create a room and send a message.
     await newPage.locator('[data-action="create-room"]').first().click()
     await newPage.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Linked Device Room')
-    await newPage.locator('chat-room-create button[type="submit"]').click()
+    await newPage.locator('chat-room-create [data-modal-confirm]').click()
     await expect(newPage.locator('chat-room-header h2')).toHaveText('Linked Device Room')
 
     const composer = newPage.locator('chat-composer-bar textarea')

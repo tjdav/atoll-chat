@@ -239,7 +239,7 @@ test('room overlay modals have no axe violations', async ({ page }) => {
   const reopenedMembers = page.getByRole('dialog', { name: 'Room members' })
   await expect(reopenedMembers.locator('[data-action="verify-member"]').first()).toBeVisible()
   await reopenedMembers.locator('[data-action="verify-member"]').first().click()
-  await expect(page.locator('safety-number-modal')).toBeVisible()
+  await expect(page.locator('safety-number-modal ui-modal [role="dialog"]')).toBeVisible()
   await audit(page, 'safety number')
 })
 
