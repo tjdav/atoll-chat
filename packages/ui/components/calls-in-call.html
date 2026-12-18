@@ -1,30 +1,50 @@
 <template id="calls-in-call">
   <div class="incall" data-call="{{ callLayout }}">
-    <div class="incall__top"><span>{{ callLabel }}</span><span>{{ durationLabel }}</span></div>
+    <slot name="top">
+      <div class="incall__top"><span>{{ callLabel }}</span><span>{{ durationLabel }}</span></div>
+    </slot>
     <div class="incall__stage">
-      <div class="incall__big" data-testid="remote">
-        <span class="incall__big-label">REMOTE VIDEO</span>
-        <span class="incall__avatar" data-testid="call-avatar">AH</span>
-        <span class="incall__caller-name">Alice Morgan</span>
-        <span class="incall__waveform" data-testid="waveform"><i></i><i></i><i></i><i></i><i></i><i></i></span>
-      </div>
-      <div class="incall__grid">
-        <span>Alice</span><span>Bob</span><span>Carol</span><span>Dave</span><span>Eve</span><span>Frank</span>
-      </div>
-      <div class="incall__self">You</div>
+      <slot name="stage">
+        <div class="incall__mock">
+        <div class="incall__big" data-testid="remote">
+          <span class="incall__big-label">REMOTE VIDEO</span>
+          <span class="incall__avatar" data-testid="call-avatar">AH</span>
+          <span class="incall__caller-name">Alice Morgan</span>
+          <span class="incall__waveform" data-testid="waveform"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+        </div>
+        <div class="incall__grid">
+          <span>Alice</span><span>Bob</span><span>Carol</span><span>Dave</span><span>Eve</span><span>Frank</span>
+        </div>
+        <div class="incall__self">You</div>
+        </div>
+      </slot>
     </div>
     <div class="incall__controls" hidden="{{ hideControls }}">
-      <button aria-label="Toggle microphone" data-testid="mic">🎤</button><button aria-label="Toggle speaker" data-testid="speaker">🔊</button>
-      <button aria-label="Toggle camera" data-testid="video">📷</button><button aria-label="Minimize call" data-testid="minimize">▁</button>
-      <button class="incall__end" aria-label="End call" data-testid="end">✕</button>
+      <button type="button" class="incall__ctrl" ref="muteBtn" data-action="toggle-mute" data-muted="{{ muted }}" aria-label="{{ muteLabel }}" aria-pressed="{{ muted }}">
+        <ui-icon name="{{ micIcon }}" tone="{{ micTone }}" size="sm" aria-hidden="true"></ui-icon>
+      </button>
+      <button type="button" class="incall__ctrl" ref="speakerBtn" data-action="toggle-speaker" data-active="{{ speakerOn }}" aria-label="{{ speakerLabel }}" aria-pressed="{{ speakerOn }}">
+        <ui-icon name="{{ speakerIcon }}" tone="{{ speakerTone }}" size="sm" aria-hidden="true"></ui-icon>
+      </button>
+      <button type="button" class="incall__ctrl" ref="videoBtn" data-action="toggle-video" data-active="{{ videoEnabled }}" aria-label="{{ videoLabel }}" aria-pressed="{{ videoEnabled }}">
+        <ui-icon name="{{ videoIcon }}" tone="{{ videoTone }}" size="sm" aria-hidden="true"></ui-icon>
+      </button>
+      <button type="button" class="incall__ctrl" ref="minimizeBtn" data-action="minimize-call" aria-label="{{ minimizeLabel }}">
+        <ui-icon name="minimize" size="sm" aria-hidden="true"></ui-icon>
+      </button>
+      <button type="button" class="incall__ctrl incall__end" ref="endBtn" data-action="end-call" aria-label="{{ endLabel }}">
+        <ui-icon name="close-circle" size="sm" aria-hidden="true"></ui-icon>
+      </button>
     </div>
   </div>
 </template>
 
 <style>
-  .incall { height: 100dvh; display: flex; flex-direction: column; background: #111; color: #fff; }
+  :host { display: block; height: 100%; }
+  .incall { height: 100%; min-height: 460px; display: flex; flex-direction: column; background: #111; color: #fff; }
   .incall__top { display: flex; justify-content: space-between; padding: var(--space-4); font-size: 13px; color: #bbb; }
-  .incall__stage { position: relative; flex: 1; display: grid; place-items: center; padding: var(--space-4); }
+  .incall__stage { position: relative; flex: 1; min-height: 0; display: flex; }
+  .incall__mock { flex: 1; display: grid; place-items: center; padding: var(--space-4); }
   .incall__big { position: relative; width: min(80%, 900px); aspect-ratio: 16 / 9; display: grid; place-items: center; border-radius: var(--radius-panel); background: #222; color: #888; font-weight: 700; }
   .incall__avatar { display: none; }
   .incall__caller-name { display: none; margin-top: var(--space-3); font-size: var(--font-size-xl); font-weight: 600; color: #fff; }
@@ -40,9 +60,12 @@
   .incall__grid { display: none; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); width: 100%; max-width: 720px; }
   .incall__grid span { aspect-ratio: 1; display: grid; place-items: center; border-radius: var(--radius-control); background: #2a2a2a; font-size: 13px; }
   .incall__self { position: absolute; right: var(--space-4); bottom: var(--space-4); width: 100px; height: 150px; display: grid; place-items: center; border-radius: var(--radius-control); background: #333; color: #bbb; font-size: 13px; }
-  .incall__controls { display: flex; justify-content: center; gap: var(--space-2); padding: var(--space-4); }
-  .incall__controls button { width: 48px; height: 48px; border: 0; border-radius: 50%; background: #333; color: #fff; cursor: pointer; }
+  .incall__controls { display: flex; justify-content: center; gap: var(--space-3); padding: var(--space-4); }
+  .incall__ctrl { width: 48px; height: 48px; border: 0; border-radius: 50%; background: #333; color: #fff; cursor: pointer; font-size: 18px; display: grid; place-items: center; }
+  .incall__ctrl[data-active="false"] { background: #555; opacity: 0.7; }
+  .incall__ctrl[data-muted="true"] { background: #b71c1c; }
   .incall__end { background: var(--color-danger) !important; }
+
   .incall[data-call="voice-1to1"] .incall__big { width: auto; aspect-ratio: auto; background: transparent; }
   .incall[data-call="voice-1to1"] .incall__big-label { display: none; }
   .incall[data-call="voice-1to1"] .incall__avatar { display: grid; place-items: center; width: 160px; height: 160px; border-radius: 50%; background: var(--color-accent-tint); color: var(--color-accent-700); font-size: 36px; }
@@ -66,20 +89,77 @@
 </style>
 
 <script type="module">
-  import { defineComponent } from 'coralite'
+  export const attributes = {
+    callLayout: { type: String, default: 'voice-1to1' },
+    callLabel: { type: String, default: 'Voice call' },
+    durationLabel: { type: String, default: '12:34' },
+    muted: { type: Boolean, default: false },
+    speakerOn: { type: Boolean, default: true },
+    videoEnabled: { type: Boolean, default: false },
+    muteLabel: { type: String, default: 'Mute microphone' },
+    speakerLabel: { type: String, default: 'Toggle speaker' },
+    videoLabel: { type: String, default: 'Turn camera on' },
+    minimizeLabel: { type: String, default: 'Minimize call' },
+    endLabel: { type: String, default: 'End call' },
+    hideControls: { type: Boolean, default: false }
+  }
 
-  export default defineComponent({
-    server: () => ({ variant: 'voice-1to1' }),
-    getters: {
-      callLayout: ({ state }) => state.variant,
-      durationLabel: ({ state }) => '12:34',
-      callLabel: ({ state }) => state.variant.startsWith('voice') ? 'Voice call' : 'Video call',
-      hideControls: ({ state }) => false
-    },
-    client: ({ state, signal }) => {
-      const applyVariant = () => { state.variant = location.hash.slice(1) || 'voice-1to1' }
-      window.addEventListener('hashchange', applyVariant, { signal })
-      applyVariant()
+  export function server() {
+    return {
+      callLayout: 'voice-1to1',
+      callLabel: 'Voice call',
+      durationLabel: '12:34',
+      muted: false,
+      speakerOn: true,
+      videoEnabled: false,
+      muteLabel: 'Mute microphone',
+      speakerLabel: 'Toggle speaker',
+      videoLabel: 'Turn camera on',
+      minimizeLabel: 'Minimize call',
+      endLabel: 'End call',
+      hideControls: false
     }
-  })
+  }
+
+  export const getters = {
+    micIcon: ({ state }) => (state.muted ? 'muted' : 'microphone'),
+    micTone: ({ state }) => (state.muted ? 'danger' : ''),
+    speakerIcon: ({ state }) => (state.speakerOn ? 'volume-loud' : 'volume-cross'),
+    speakerTone: ({ state }) => (state.speakerOn ? '' : 'danger'),
+    videoIcon: ({ state }) => (state.videoEnabled ? 'chat-round-video' : 'videocamera-off'),
+    videoTone: ({ state }) => (state.videoEnabled ? '' : 'danger')
+  }
+
+  export function client({ root, refs, state, signal }) {
+    const host = root?.host ?? root
+    const emit = (name, detail = {}) => host?.dispatchEvent?.(
+      new CustomEvent(name, { bubbles: true, composed: true, detail })
+    )
+
+    // The toggles update the shared visuals immediately and emit the intent;
+    // the app owns the call state and re-renders with the authoritative one.
+    refs('muteBtn').addEventListener('click', () => {
+      state.muted = !state.muted
+      emit('call-toggle-mute', { muted: state.muted })
+    }, { signal })
+    refs('speakerBtn').addEventListener('click', () => {
+      state.speakerOn = !state.speakerOn
+      emit('call-toggle-speaker', { speakerOn: state.speakerOn })
+    }, { signal })
+    refs('videoBtn').addEventListener('click', () => {
+      state.videoEnabled = !state.videoEnabled
+      emit('call-toggle-video', { videoEnabled: state.videoEnabled })
+    }, { signal })
+    refs('minimizeBtn').addEventListener('click', () => emit('call-minimize'), { signal })
+    refs('endBtn').addEventListener('click', () => emit('call-end'), { signal })
+
+    // The design gallery drives the layouts through the URL hash; the app
+    // passes call-layout as an attribute instead and never sets a hash.
+    const applyVariant = () => {
+      const variant = globalThis.location?.hash?.slice(1)
+      if (variant) state.callLayout = variant
+    }
+    globalThis.window?.addEventListener?.('hashchange', applyVariant, { signal })
+    applyVariant()
+  }
 </script>

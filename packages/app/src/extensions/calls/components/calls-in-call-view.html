@@ -17,8 +17,8 @@
   :host { display: block; height: 100%; }
   .calls-stage { height: 100%; display: flex; flex-direction: column; background: var(--color-surface-0); }
   .calls-stage__active { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  calls-in-call { flex: 1; min-height: 0; }
 
-  .incall { height: 100%; min-height: 460px; display: flex; flex-direction: column; background: #111; color: #fff; }
   .incall__top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-4); font-size: 13px; color: #bbb; }
   .incall__top-left { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
   .incall__badge { padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 500; background: rgba(255, 255, 255, 0.12); color: #eee; }
@@ -43,23 +43,18 @@
   .incall__grid { display: none; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-2); width: 100%; max-width: 720px; }
   .incall__grid-tile { aspect-ratio: 4 / 3; min-width: 0; }
   .incall__self { position: absolute; right: var(--space-4); bottom: var(--space-4); width: 100px; height: 150px; box-shadow: var(--shadow-panel); }
-  .incall__controls { display: flex; justify-content: center; gap: var(--space-3); padding: var(--space-4); }
-  .incall__ctrl { width: 48px; height: 48px; border: 0; border-radius: 50%; background: #333; color: #fff; cursor: pointer; font-size: 18px; display: grid; place-items: center; }
-  .incall__ctrl[data-active="false"] { background: #555; opacity: 0.7; }
-  .incall__ctrl[data-muted="true"] { background: #b71c1c; }
-  .incall__end { background: var(--color-danger) !important; }
 
-  .incall[data-call="voice-1to1"] .incall__big { width: auto; aspect-ratio: auto; background: transparent; overflow: visible; }
-  .incall[data-call="voice-1to1"] .incall__big-label { display: none; }
-  .incall[data-call="voice-1to1"] .incall__avatar { display: grid; place-items: center; width: 144px; height: 144px; border-radius: 50%; background: var(--color-accent-tint); color: var(--color-accent-700); font-size: 36px; font-weight: 700; }
-  .incall[data-call="voice-1to1"] .incall__caller-name { display: block; }
-  .incall[data-call="voice-1to1"] .incall__waveform { display: flex; align-items: center; gap: 4px; margin-top: var(--space-4); height: 24px; }
-  .incall[data-call="voice-1to1"] .incall__self { display: none; }
-  .incall[data-call="video-group-grid"] .incall__big { display: none; }
-  .incall[data-call="video-group-grid"] .incall__grid { display: grid; }
-  .incall[data-call="voice-group"] .incall__big { display: none; }
-  .incall[data-call="voice-group"] .incall__self { display: none; }
-  .incall[data-call="voice-group"] .incall__grid { display: grid; }
+  .incall__stage[data-call="voice-1to1"] .incall__big { width: auto; aspect-ratio: auto; background: transparent; overflow: visible; }
+  .incall__stage[data-call="voice-1to1"] .incall__big-label { display: none; }
+  .incall__stage[data-call="voice-1to1"] .incall__avatar { display: grid; place-items: center; width: 144px; height: 144px; border-radius: 50%; background: var(--color-accent-tint); color: var(--color-accent-700); font-size: 36px; font-weight: 700; }
+  .incall__stage[data-call="voice-1to1"] .incall__caller-name { display: block; }
+  .incall__stage[data-call="voice-1to1"] .incall__waveform { display: flex; align-items: center; gap: 4px; margin-top: var(--space-4); height: 24px; }
+  .incall__stage[data-call="voice-1to1"] .incall__self { display: none; }
+  .incall__stage[data-call="video-group-grid"] .incall__big { display: none; }
+  .incall__stage[data-call="video-group-grid"] .incall__grid { display: grid; }
+  .incall__stage[data-call="voice-group"] .incall__big { display: none; }
+  .incall__stage[data-call="voice-group"] .incall__self { display: none; }
+  .incall__stage[data-call="voice-group"] .incall__grid { display: grid; }
 </style>
 
 <script type="module">
@@ -150,11 +145,38 @@
       const isVideoMode = active.videoEnabled || active.mode === 'video'
       const layout = callLayout({ remoteCount: remoteStreams.length, isVideoMode, hasLocalVideo })
 
-      const incall = document.createElement('div')
-      incall.className = 'incall'
-      incall.dataset.call = layout
+      const incall = document.createElement('calls-in-call')
       incall.dataset.callState = 'active'
       incall.dataset.callMuted = String(active.muted)
+      incall.setAttribute('call-layout', layout)
+      incall.setAttribute('muted', String(active.muted))
+      incall.setAttribute('speaker-on', String(active.speakerOn !== false))
+      incall.setAttribute('video-enabled', String(active.videoEnabled))
+      incall.setAttribute('mute-label', i18n.t(active.muted ? 'calls.unmuteMic' : 'calls.muteMic'))
+      incall.setAttribute('speaker-label', i18n.t('calls.toggleSpeaker'))
+      incall.setAttribute('video-label', i18n.t(active.videoEnabled ? 'calls.cameraOffAction' : 'calls.cameraOnAction'))
+      incall.setAttribute('minimize-label', i18n.t('calls.minimize'))
+      incall.setAttribute('end-label', i18n.t('calls.endCall'))
+
+      // The shared surface renders the control bar; the app keeps the call
+      // behavior behind the events.
+      incall.addEventListener('call-toggle-mute', () => call.toggleMute(), { signal: renderAbort.signal })
+      incall.addEventListener('call-toggle-speaker', async () => {
+        const speakerOn = call.toggleSpeaker()
+        await routeCallAudio(incall, speakerOn !== false)
+      }, { signal: renderAbort.signal })
+      incall.addEventListener('call-toggle-video', () => call.toggleVideo(), { signal: renderAbort.signal })
+      incall.addEventListener('call-minimize', () => {
+        call.setMinimized(true)
+        router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: active.roomId })
+      }, { signal: renderAbort.signal })
+      incall.addEventListener('call-end', async () => {
+        const endedRoom = active.roomId
+        const endedId = active.callId
+        await call.end()
+        ctx.emit('calls:ended', { roomId: endedRoom, callId: endedId })
+        router.navigate({ rail: 'core.calls', list: 'calls', detail: 'call' })
+      }, { signal: renderAbort.signal })
 
       // Top bar
       const top = document.createElement('div')
@@ -192,11 +214,14 @@
       }
 
       top.append(topLeft, timerEl)
+      top.slot = 'top'
       incall.appendChild(top)
 
       // Stage
       const stage = document.createElement('div')
       stage.className = 'incall__stage'
+      stage.slot = 'stage'
+      stage.dataset.call = layout
 
       const big = document.createElement('div')
       big.className = 'incall__big'
@@ -306,77 +331,6 @@
       }
       stage.appendChild(self)
       incall.appendChild(stage)
-
-      // Bottom 5 circular controls
-      const controls = document.createElement('div')
-      controls.className = 'incall__controls'
-
-      const createCtrlIcon = (name, color = 'currentColor') => {
-        const icon = document.createElement('ui-icon')
-        icon.setAttribute('name', name)
-        icon.setAttribute('size', 'sm')
-        icon.setAttribute('color', color)
-        icon.setAttribute('aria-hidden', 'true')
-        return icon
-      }
-
-      const muteBtn = document.createElement('button')
-      muteBtn.type = 'button'
-      muteBtn.className = 'incall__ctrl'
-      muteBtn.dataset.action = 'toggle-mute'
-      muteBtn.dataset.muted = String(active.muted)
-      muteBtn.setAttribute('aria-label', i18n.t(active.muted ? 'calls.unmuteMic' : 'calls.muteMic'))
-      muteBtn.appendChild(createCtrlIcon(active.muted ? 'muted' : 'microphone', active.muted ? 'var(--color-danger)' : 'currentColor'))
-      muteBtn.addEventListener('click', () => call.toggleMute(), { signal: renderAbort.signal })
-
-      const speakerBtn = document.createElement('button')
-      speakerBtn.type = 'button'
-      speakerBtn.className = 'incall__ctrl'
-      speakerBtn.dataset.action = 'toggle-speaker'
-      speakerBtn.dataset.active = String(active.speakerOn !== false)
-      speakerBtn.setAttribute('aria-label', i18n.t('calls.toggleSpeaker'))
-      speakerBtn.appendChild(createCtrlIcon(active.speakerOn === false ? 'volume-cross' : 'volume-loud', active.speakerOn === false ? 'var(--color-danger)' : 'currentColor'))
-      speakerBtn.addEventListener('click', async () => {
-        const speakerOn = call.toggleSpeaker()
-        await routeCallAudio(incall, speakerOn !== false)
-      }, { signal: renderAbort.signal })
-
-      const videoBtn = document.createElement('button')
-      videoBtn.type = 'button'
-      videoBtn.className = 'incall__ctrl'
-      videoBtn.dataset.action = 'toggle-video'
-      videoBtn.dataset.active = String(active.videoEnabled)
-      videoBtn.setAttribute('aria-label', i18n.t(active.videoEnabled ? 'calls.cameraOffAction' : 'calls.cameraOnAction'))
-      videoBtn.appendChild(createCtrlIcon(active.videoEnabled ? 'chat-round-video' : 'videocamera-off', active.videoEnabled ? 'currentColor' : 'var(--color-danger)'))
-      videoBtn.addEventListener('click', () => call.toggleVideo(), { signal: renderAbort.signal })
-
-      const minBtn = document.createElement('button')
-      minBtn.type = 'button'
-      minBtn.className = 'incall__ctrl'
-      minBtn.dataset.action = 'minimize-call'
-      minBtn.setAttribute('aria-label', i18n.t('calls.minimize'))
-      minBtn.appendChild(createCtrlIcon('minimize'))
-      minBtn.addEventListener('click', () => {
-        call.setMinimized(true)
-        router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: active.roomId })
-      }, { signal: renderAbort.signal })
-
-      const endBtn = document.createElement('button')
-      endBtn.type = 'button'
-      endBtn.className = 'incall__ctrl incall__end'
-      endBtn.dataset.action = 'end-call'
-      endBtn.setAttribute('aria-label', i18n.t('calls.endCall'))
-      endBtn.appendChild(createCtrlIcon('close-circle'))
-      endBtn.addEventListener('click', async () => {
-        const endedRoom = active.roomId
-        const endedId = active.callId
-        await call.end()
-        ctx.emit('calls:ended', { roomId: endedRoom, callId: endedId })
-        router.navigate({ rail: 'core.calls', list: 'calls', detail: 'call' })
-      }, { signal: renderAbort.signal })
-
-      controls.append(muteBtn, speakerBtn, videoBtn, minBtn, endBtn)
-      incall.appendChild(controls)
 
       // Apply the chosen output to the media already on screen (the toggle
       // re-applies after each change).
