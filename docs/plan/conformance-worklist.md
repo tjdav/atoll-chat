@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-18 | Design gallery suite green: the toast success screen waited for a `data-testid="toast"` that `ui-toast` never renders; it now waits for the toast text like the error/info states. `playwright test` in `packages/design` runs 609 passing after the fix (the generated screenshots were not committed). |
+
 | 2026-12-18 | V2-14 `/status` room fields: the status card now shows the active room, its MLS epoch and the server's pending adds/removes counts, with “—” when no room is selected or a value is unavailable. Both engines expose `getEpoch` (CoreCrypto via `conversationEpoch`), and a command unit test covers the no-room and in-room cases. |
 
 | 2026-12-18 | Pending MLS removes trigger: a `room.member_removed` event for another member now applies that room's queued removes immediately (the boot/foreground sweep stays), so an active member commits the removal without waiting for a restart. The helper moved to the realtime scope shared by the socket handlers. |
