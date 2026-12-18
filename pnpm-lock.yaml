@@ -121,8 +121,8 @@ importers:
         specifier: ^7.1.13
         version: 7.1.13
       coralite:
-        specifier: ^1.7.0
-        version: 1.7.0(typescript@5.9.3)
+        specifier: ^1.8.0
+        version: 1.8.0(typescript@5.9.3)
       esbuild:
         specifier: ^0.25.0
         version: 0.25.12
@@ -139,14 +139,14 @@ importers:
         specifier: ^1.61.0
         version: 1.63.0
       coralite:
-        specifier: ^1.6.1
-        version: 1.7.0(typescript@5.9.3)
+        specifier: ^1.8.0
+        version: 1.8.0(typescript@5.9.3)
 
   packages/extend:
     dependencies:
       coralite:
-        specifier: ^1.6.1
-        version: 1.7.0(typescript@5.9.3)
+        specifier: ^1.8.0
+        version: 1.8.0(typescript@5.9.3)
 
   packages/recipes:
     devDependencies:
@@ -161,8 +161,8 @@ importers:
         version: 1.1.0
     devDependencies:
       coralite:
-        specifier: ^1.7.0
-        version: 1.7.0(typescript@5.9.3)
+        specifier: ^1.8.0
+        version: 1.8.0(typescript@5.9.3)
 
 packages:
 
@@ -1119,8 +1119,8 @@ packages:
     resolution: {integrity: sha512-yki5XnKuf750l50uGTllt6kKILY4nQ1eNIQatoXEByZ5dWgnKqbnqmTrBE5B4N7lrMJKQ2ytWMiTO2o0v6Ew/w==}
     engines: {node: '>= 0.6'}
 
-  coralite@1.7.0:
-    resolution: {integrity: sha512-2SrEDjdaZjAinffl0l+M+xnKsigrjUaJ6VaDmn4FEt1grI76T/dAAlIsSCCkoevq2UNinIm0ZI1a8j5wzrLMnQ==}
+  coralite@1.8.0:
+    resolution: {integrity: sha512-8Amz3gbjBcs2IJHEVrWymCWLpWhWo10RcXvliD5gMaxcbWI4NUY32j3IuD+PwiSz2/FywWK13nok7Dswggz3Rg==}
     engines: {node: '>=22.22.2'}
     hasBin: true
     peerDependencies:
@@ -1452,6 +1452,15 @@ packages:
   flatted@3.4.4:
     resolution: {integrity: sha512-5+ybhBZANEJxaH3X5evAFatUxLfEHSr7n6kYJ+1Qd0mUqr4eu9gIf6GDbWHf8RJijHrjjO8G+la14SlL2SeS1Q==}
 
+  follow-redirects@1.16.3:
+    resolution: {integrity: sha512-toOSoqN6d51Wjf1aOFJYcoVv1aND9rj/CwjLU0Vz40oDuSpWDayCeKe4JpL5NL0WdFvoOOCI3BRo69HahjbR1A==}
+    engines: {node: '>=4.0'}
+    peerDependencies:
+      debug: '*'
+    peerDependenciesMeta:
+      debug:
+        optional: true
+
   for-each@0.3.5:
     resolution: {integrity: sha512-dKx12eRCVIzqCxFGplyFKJMPvLEWgmNtUrpTiJIR5u97zEhRG8ySrtboPHZXx7daLxQVrl643cTzbab2tkQjxg==}
     engines: {node: '>= 0.4'}
@@ -1570,6 +1579,10 @@ packages:
   http-errors@2.0.1:
     resolution: {integrity: sha512-4FbRdAX+bSdmo4AUFuS0WNiPz8NgFt+r8ThgNWmlrjQjt1Q7ZR9+zTlce2859x4KSXrwIsaeTqDoKQmtP8pLmQ==}
     engines: {node: '>= 0.8'}
+
+  http-proxy-3@2.0.2:
+    resolution: {integrity: sha512-JUeHVBJl3JhVvnXBi3JEcXpQaeAteidEwdeMQlp32d2o76/6trHtIz/rByB7DHsDOtUqG4QPZlW6zV9nIGjgkg==}
+    engines: {node: '>=22'}
 
   iconv-lite@0.7.3:
     resolution: {integrity: sha512-IKXpvIzjnC9XTAUbVBcMfGS0EPaIXtW6v+zr+RRp+hqULEpo0owZax6wyRwPOJbWbzjYspQwusTsfVr0ifh4uQ==}
@@ -3558,7 +3571,7 @@ snapshots:
 
   cookie@0.7.2: {}
 
-  coralite@1.7.0(typescript@5.9.3):
+  coralite@1.8.0(typescript@5.9.3):
     dependencies:
       '@clack/prompts': 0.11.0
       '@volar/language-core': 2.4.33
@@ -3573,6 +3586,7 @@ snapshots:
       express: 5.3.0
       globals: 17.15.0
       htmlparser2: 10.1.0
+      http-proxy-3: 2.0.2
       kleur: 4.1.5
       local-access: 1.1.0
       ora: 9.4.1
@@ -4049,6 +4063,10 @@ snapshots:
 
   flatted@3.4.4: {}
 
+  follow-redirects@1.16.3(debug@4.4.3):
+    optionalDependencies:
+      debug: 4.4.3
+
   for-each@0.3.5:
     dependencies:
       is-callable: 1.2.7
@@ -4179,6 +4197,13 @@ snapshots:
       setprototypeof: 1.2.0
       statuses: 2.0.2
       toidentifier: 1.0.1
+
+  http-proxy-3@2.0.2:
+    dependencies:
+      debug: 4.4.3
+      follow-redirects: 1.16.3(debug@4.4.3)
+    transitivePeerDependencies:
+      - supports-color
 
   iconv-lite@0.7.3:
     dependencies:
