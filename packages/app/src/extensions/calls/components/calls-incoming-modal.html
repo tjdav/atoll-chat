@@ -1,32 +1,16 @@
 <template id="calls-incoming-modal">
-  <div class="incoming-screen" data-kind="{{ callKind }}">
-    <div class="incoming-avatar">{{ callerInitials }}</div>
-    <strong class="incoming-caller">{{ callerName }}</strong>
-    <small class="incoming-room">{{ roomName }}</small>
-    <p class="incoming-type">{{ callTypeLabel }}</p>
-
-    <div class="incoming-actions">
-      <button type="button" class="c-btn c-btn--danger" ref="declineBtn" data-action="incoming-decline">{{ declineLabel }}</button>
-      <button type="button" class="c-btn c-btn--primary" ref="acceptBtn" data-action="incoming-accept">{{ acceptLabel }}</button>
-    </div>
-
-    <button type="button" class="incoming-message" ref="messageBtn" data-action="incoming-message">{{ messageLabel }}</button>
-    <p class="incoming-timeout" hidden="{{ hideTimeout }}" data-testid="timeout">{{ timeoutLabel }}</p>
-  </div>
+  <calls-incoming
+    ref="incoming"
+    caller-name="{{ callerName }}"
+    room-name="{{ roomName }}"
+    variant="{{ callVariant }}"
+    type-label="{{ callTypeLabel }}"
+    decline-label="{{ declineLabel }}"
+    accept-label="{{ acceptLabel }}"
+    message-label="{{ messageLabel }}"
+    timeout-label="{{ timeoutLabel }}"
+  ></calls-incoming>
 </template>
-
-<style>
-  :host { display: block; }
-  .incoming-screen { min-height: 440px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-6); background: var(--color-surface-1); text-align: center; }
-  .incoming-avatar { width: 120px; height: 120px; display: grid; place-items: center; border-radius: 50%; background: var(--color-accent-tint); color: var(--color-accent-700); font-size: 36px; font-weight: 700; }
-  .incoming-caller { font-size: 20px; font-weight: 700; }
-  .incoming-room { color: var(--color-text-muted); font-size: 13px; }
-  .incoming-type { margin: 0; color: var(--color-text-muted); font-size: 14px; }
-  .incoming-actions { display: flex; gap: var(--space-3); width: 100%; max-width: 340px; margin-top: var(--space-4); }
-  .incoming-actions button { flex: 1; }
-  .incoming-message { margin-top: var(--space-2); border: 0; background: transparent; color: var(--color-accent-700); cursor: pointer; font: inherit; font-size: 14px; }
-  .incoming-timeout { margin: 0; color: var(--color-danger); font-size: 13px; }
-</style>
 
 <script type="module">
   export function server() {
@@ -44,17 +28,14 @@
     acceptLabel: ({ i18n }) => i18n.t('calls.accept'),
     messageLabel: ({ i18n }) => i18n.t('calls.message'),
     callKind: ({ state }) => state.mode === 'video' ? 'video' : 'voice',
+    callVariant: ({ state }) => state.timedOut ? 'timeout' : (state.mode === 'video' ? 'video' : 'voice'),
     callTypeLabel: ({ state, i18n }) => state.mode === 'video' ? i18n.t('calls.incomingVideo') : i18n.t('calls.incomingVoice'),
-    callerInitials: ({ state }) => {
-      const parts = String(state.callerName || 'CA').trim().split(/\s+/).filter(Boolean)
-      if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase()
-      return String(state.callerName || 'CA').slice(0, 2).toUpperCase()
-    },
-    hideTimeout: ({ state }) => !state.timedOut,
     timeoutLabel: ({ state, i18n }) => state.timedOut ? i18n.t('calls.autoDeclined') : i18n.t('calls.ringing', { seconds: state.secondsLeft })
   }
 
   export function client({ refs, state, call, router, signal }) {
+    const incoming = refs('incoming')
+
     const syncFromIncoming = () => {
       const inc = call.incoming()
       if (!inc) return
@@ -79,13 +60,13 @@
     }, 1000)
     signal.addEventListener('abort', () => clearInterval(timer), { once: true })
 
-    refs('declineBtn').addEventListener('click', () => {
+    incoming.addEventListener('call-decline', () => {
       clearInterval(timer)
       call.declineIncoming({ reason: 'declined' })
       router.dismiss()
     }, { signal })
 
-    refs('acceptBtn').addEventListener('click', async () => {
+    incoming.addEventListener('call-accept', async () => {
       clearInterval(timer)
       const started = await call.acceptIncoming()
       router.dismiss()
@@ -94,7 +75,7 @@
       }
     }, { signal })
 
-    refs('messageBtn').addEventListener('click', () => {
+    incoming.addEventListener('call-message', () => {
       clearInterval(timer)
       const roomId = call.incoming()?.roomId || 'general'
       call.declineIncoming({ reason: 'declined' })
