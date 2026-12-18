@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-18 | UI consolidation audit: `docs/plan/ui-consolidation.md` maps the 40+ functional app components to their `@atoll/ui` counterparts with sizes. Key finding: the app consumes `@atoll/ui` for CSS only - no app surface imports a ui component - and the ui components are design-gallery mocks driven by `packages/design`. The document proposes incremental consolidation with the app as the behavior source and the ui component as the dumb presentational surface, ordered modals → calls → sessions → curation → chat → auth. |
+
 | 2026-12-18 | Design gallery suite green: the toast success screen waited for a `data-testid="toast"` that `ui-toast` never renders; it now waits for the toast text like the error/info states. `playwright test` in `packages/design` runs 609 passing after the fix (the generated screenshots were not committed). |
 
 | 2026-12-18 | V2-14 `/status` room fields: the status card now shows the active room, its MLS epoch and the server's pending adds/removes counts, with “—” when no room is selected or a value is unavailable. Both engines expose `getEpoch` (CoreCrypto via `conversationEpoch`), and a command unit test covers the no-room and in-room cases. |
@@ -519,8 +521,10 @@ allows). The C–D row above reflects that.
    manifest plus `pnpm test:batch` exist. There is still no screenshot coverage, and several
    surfaces rely on existence-only assertions. Add screenshots and behavioral tests per work item.
 2. **Shared-component consolidation.** The production `room-transfer` and `chat-edit-history`
-   routes now use real app components instead of `@atoll/ui` design mocks. The chat UI is still
-   duplicated between `packages/ui` and `packages/app`; consolidate it in the shared layer.
+   routes now use real app components instead of `@atoll/ui` design mocks. The ui package is
+   still consumed for CSS only - the app imports no `@atoll/ui` component, and 40+ surfaces
+   exist twice. `docs/plan/ui-consolidation.md` records the inventory, direction and order;
+   consolidate incrementally (modals first, chat last).
 3. **Architectural deviations - ratified** in the 2026-12-17 amendment round
    (`docs/plan/amendments-register.md`): hand-rolled Sockudo client instead of pusher-js,
    35 plugins instead of 34 (`lists`), and `--color-*` token names vs the spec's `--*` names.
