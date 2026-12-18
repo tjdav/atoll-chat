@@ -1733,6 +1733,25 @@ export default definePlugin({
           let expiryTimer = null
           const selfUserId = instanceContext?.auth?.session?.()?.user_id
 
+          // Removed members stay in the MLS group until a remaining member
+          // commits the remove: the server queues them, any member applies
+          // them in the background.
+          const processPendingRemoves = (onlyRoomId = null) => Promise.resolve((async () => {
+            const sqlite = await getSqlite(instanceContext)
+            if (!sqlite) return
+            const { getClientId } = await import('../lib/auth/client-id.js')
+            const clientId = getClientId()
+            const rooms = onlyRoomId
+              ? [await sqlite.repos.rooms.get(onlyRoomId)].filter(Boolean)
+              : await sqlite.repos.rooms.all()
+            for (const room of rooms) {
+              if (room.left_at || !room.server_room) continue
+              await instanceContext?.crypto?.mlsSync
+                ?.processPendingRemoves?.({ roomId: room.room_id, clientId })
+                .catch(() => {})
+            }
+          })()).catch(() => {})
+
           // Disappearing messages are discarded locally every minute (V2-116).
           const purge = () => Promise.resolve(purgeExpiredRows(instanceContext)).catch(() => {})
           purge()
@@ -1935,9 +1954,11 @@ export default definePlugin({
             const userId = payload?.user_id ?? null
             if (!roomId) return
 
-            // Someone else left or was kicked: open member lists refresh.
+            // Someone else left or was kicked: open member lists refresh and
+            // the remaining members commit the queued MLS remove.
             if (!userId || userId !== selfUserId) {
               notifyMembership({ roomId, type: 'removed', userId })
+              void processPendingRemoves(roomId)
               return
             }
 
@@ -1995,21 +2016,6 @@ export default definePlugin({
             const pollWelcomes = () => Promise
               .resolve(instanceContext?.crypto?.mlsSync?.pollWelcomes?.())
               .catch(() => {})
-            // Removed members stay in the MLS group until a remaining member
-            // commits the remove: the server queues them, any member applies
-            // them in the background.
-            const processPendingRemoves = () => Promise.resolve((async () => {
-              const sqlite = await getSqlite(instanceContext)
-              if (!sqlite) return
-              const { getClientId } = await import('../lib/auth/client-id.js')
-              const clientId = getClientId()
-              for (const room of await sqlite.repos.rooms.all()) {
-                if (room.left_at || !room.server_room) continue
-                await instanceContext?.crypto?.mlsSync
-                  ?.processPendingRemoves?.({ roomId: room.room_id, clientId })
-                  .catch(() => {})
-              }
-            })()).catch(() => {})
             // KeyPackage lifecycle (V2-89): top up below the low-water mark,
             // rotate after 30 days, on boot, on foreground and every 5 minutes.
             const replenishKeyPackages = () => Promise.resolve((async () => {
