@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-18 | V2-94 modal system (phase 3b): the chat room family (create, invite, members, nicknames, settings drawer, transfer, delete), hangouts create and instance select now render through `ui-modal`. The drawer presentation reaches the shared component through a declared `presentation` attribute, multi-action modals keep their secondary actions in the footer slot (Back included), and tests target the dialog and the component's actions. Fixed along the way: dangling `refs()` left after removed footer buttons, and a role-resolution race in the delete confirmation. The app suite passes (one load-dependent curation flake passes in isolation), unit 501. |
+
 | 2026-12-18 | V2-94 modal system (phase 3a): the edit-history overlay now renders through `ui-modal` (info variant, Back as the single action), and `ui-modal` gained a `footer` slot for extra actions that a custom variant needs beyond the LDSM stack. The remaining chat room modals (create, invite, members, settings, transfer, delete, nicknames), hangouts and instance select are still on `ui-modal-body`. |
 
 | 2026-12-18 | V2-94 modal system (phase 2): the settings modal family (password, delete account, recovery codes, blocked users, devices, profile edit) renders through `ui-modal` with LDSM titles and the vertical action stack; the typed DELETE confirmation and the Done/Cancel actions are the component's. `surface-host` now supports self-chromed overlays (`chrome: 'self'`): it hides its own header and ARIA, neutralizes the card, passes the presentation, and dismisses on `modal-cancel`. Tests target the dialog instead of the wrapper host, and the app suite is green. |

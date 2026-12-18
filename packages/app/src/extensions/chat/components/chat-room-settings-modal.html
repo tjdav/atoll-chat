@@ -1,5 +1,5 @@
 <template id="chat-room-settings-modal">
-  <ui-modal-body>
+  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" variant="list" confirm-label="{{ done }}">
     <div class="room-settings__profile">
       <img class="room-settings__profile-avatar" ref="profileAvatar" alt="" hidden>
       <div class="room-settings__profile-text">
@@ -168,8 +168,7 @@
       <button class="c-btn c-btn--secondary room-settings__danger-btn" type="button" ref="deleteBtn" data-action="open-room-delete">{{ leaveOrDeleteRoom }}</button>
     </div>
 
-    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="doneBtn">{{ done }}</button>
-  </ui-modal-body>
+  </ui-modal>
 </template>
 
 <style>
@@ -208,6 +207,10 @@
 </style>
 
 <script type="module">
+  export const attributes = {
+    presentation: { type: String, default: 'modal' }
+  }
+
   export function server() {
     return {
       roomMeta: '',
@@ -236,6 +239,7 @@
   }
 
   export const getters = {
+    titleLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.title'),
     roomMetaText: ({ state }) => state.roomMeta,
     roomTitle: ({ state }) => state.roomNameText,
     hideManage: ({ state }) => !state.canManage,
@@ -356,7 +360,7 @@
       return i18n.t('chatroomsettingsmodal.text.retentionSaved', { days: retentionDays })
     }
 
-    refs('doneBtn').addEventListener('click', () => router.dismiss(), { signal })
+    refs('modal').addEventListener('modal-confirm', () => router.dismiss(), { signal })
     refs('membersBtn').addEventListener('click', () => router.present({ route: 'room-members', id: roomId }), { signal })
     refs('inviteBtn').addEventListener('click', () => router.present({ route: 'room-invite', id: roomId }), { signal })
     refs('blockBtn').addEventListener('click', async () => {

@@ -1,6 +1,6 @@
 <template id="hangouts-create-modal">
-  <form ref="form">
-    <ui-modal-body no-footer>
+  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" variant="form" confirm-label="{{ submitLabel }}" cancel-label="{{ cancel }}">
+  <form ref="form" class="c-stack c-stack--xs">
       <label class="c-field">
         <span class="c-field__label">{{ name }}</span>
         <input type="text" class="c-input" ref="nameInput" name="name" placeholder="{{ theLounge }}" required />
@@ -20,16 +20,12 @@
         <span class="c-field__label">{{ descriptionOptional }}</span>
         <input type="text" class="c-input" ref="descInput" name="description" placeholder="{{ whatSThisSessionFor }}" />
       </label>
-      <div class="session-modal__actions">
-        <button type="submit" class="c-btn c-btn--primary">{{ submitLabel }}</button>
-        <button type="button" class="c-btn c-btn--secondary" ref="cancelBtn">{{ cancel }}</button>
-      </div>
       <details class="session-disclosure">
         <summary class="session-disclosure__summary">{{ howThisWorks }}</summary>
         <p class="session-disclosure__body">{{ sessionSignalingIsEncryptedSoTheServerCannotRead }}</p>
       </details>
-    </ui-modal-body>
   </form>
+  </ui-modal>
 </template>
 
 <style>
@@ -45,6 +41,10 @@
 </style>
 
 <script type="module">
+  export const attributes = {
+    presentation: { type: String, default: 'modal' }
+  }
+
   export function server() {
     return { editing: false }
   }
@@ -54,7 +54,6 @@
     const nameInput = refs('nameInput')
     const descInput = refs('descInput')
     const iconPicker = refs('iconPicker')
-    const cancelBtn = refs('cancelBtn')
 
     let selectedIcon = 'headphones-round'
     const route = router.getRoute()
@@ -82,12 +81,14 @@
       }
     }, { signal })
 
-    cancelBtn.addEventListener('click', () => {
-      router.dismiss()
-    }, { signal })
 
-    form.addEventListener('submit', async (e) => {
+    form.addEventListener('submit', (e) => {
       e.preventDefault()
+      void submit()
+    }, { signal })
+    refs('modal').addEventListener('modal-confirm', () => { void submit() }, { signal })
+
+    const submit = async () => {
       const name = nameInput.value.trim() || i18n.t('hangouts.defaultSessionName')
       const description = descInput.value.trim()
       if (editId) {
@@ -102,10 +103,11 @@
         })
       }
       router.dismiss()
-    }, { signal })
+    }
   }
 
   export const getters = {
+    titleLabel: ({ state, i18n }) => i18n.t(state.editing ? 'hangoutscreatemodal.text.editTitle' : 'hangoutscreatemodal.text.title'),
     name: ({ i18n }) => i18n.t('hangoutscreatemodal.text.name'),
     icon: ({ i18n }) => i18n.t('hangoutscreatemodal.text.icon'),
     descriptionOptional: ({ i18n }) => i18n.t('hangoutscreatemodal.text.descriptionOptional'),

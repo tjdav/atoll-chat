@@ -1,6 +1,6 @@
 <template id="settings-delete-account-modal">
   <ui-modal
-    ref="modal"
+    ref="modal" presentation="{{ presentation }}"
     title="{{ titleLabel }}"
     variant="confirm"
     confirm-word="DELETE"
@@ -17,6 +17,10 @@
 </style>
 
 <script type="module">
+  export const attributes = {
+    presentation: { type: String, default: 'modal' }
+  }
+
   export const getters = {
     titleLabel: ({ i18n }) => i18n.t('settingsdeleteaccountmodal.text.title'),
     thisPermanentlyDeletesYourAccountAndWipesAllLoca: ({ i18n }) => i18n.t('settingsdeleteaccountmodal.text.thisPermanentlyDeletesYourAccountAndWipesAllLoca'),

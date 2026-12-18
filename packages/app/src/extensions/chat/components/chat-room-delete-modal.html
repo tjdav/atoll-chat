@@ -1,5 +1,13 @@
 <template id="chat-room-delete-modal">
-  <ui-modal-body>
+  <ui-modal
+    ref="modal" presentation="{{ presentation }}"
+    title="{{ titleLabel }}"
+    variant="custom"
+    confirm-label="{{ primaryActionLabel }}"
+    cancel-label="{{ cancel }}"
+    hide-confirm="{{ hidePrimaryAction }}"
+    confirm-disabled="{{ primaryDisabled }}"
+  >
     <p class="c-callout c-callout--danger">{{ leavingOrDeletingRemovesThisRoomFromYourConversa }}</p>
 
     <p class="c-meta room-leave__name">{{ roomName }}</p>
@@ -23,10 +31,8 @@
 
     <p class="c-meta" role="status" hidden="{{ hideStatus }}">{{ statusText }}</p>
 
-    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="cancelBtn">{{ cancel }}</button>
-    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="leaveBtn" data-action="leave" hidden="{{ hideLeave }}">{{ leaveRoom }}</button>
-    <button slot="footer" class="c-btn c-btn--danger" type="button" ref="deleteBtn" data-action="delete" hidden="{{ hideDelete }}">{{ deleteRoom }}</button>
-  </ui-modal-body>
+  <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="leaveBtn" data-action="leave" hidden="{{ hideDelete }}">{{ leaveRoom }}</button>
+  </ui-modal>
 </template>
 
 <style>
@@ -39,6 +45,10 @@
 </style>
 
 <script type="module">
+  export const attributes = {
+    presentation: { type: String, default: 'modal' }
+  }
+
   export function server() {
     return {
       roomName: '',
@@ -46,13 +56,20 @@
       leaveConfirmOpen: false,
       deleteConfirmOpen: false,
       deleteMatches: false,
-      statusMsg: ''
+      statusMsg: '',
+      roleResolved: false
     }
   }
 
   export const getters = {
     hideLeave: ({ state }) => state.leaveConfirmOpen || state.deleteConfirmOpen,
     hideDelete: ({ state }) => !state.canDelete || state.leaveConfirmOpen || state.deleteConfirmOpen,
+    // The primary action opens the matching inline confirm panel.
+    primaryActionLabel: ({ state, i18n }) => i18n.t(state.canDelete ? 'chatroomdeletemodal.text.deleteRoom' : 'chatroomdeletemodal.text.leaveRoom'),
+    hidePrimaryAction: ({ state }) => state.leaveConfirmOpen || state.deleteConfirmOpen,
+    // The role arrives after the metadata read: do not guess which confirm.
+    primaryDisabled: ({ state }) => !state.roleResolved,
+    titleLabel: ({ i18n }) => i18n.t('chatroomdeletemodal.text.title'),
     hideLeaveConfirm: ({ state }) => !state.leaveConfirmOpen,
     hideDeleteConfirm: ({ state }) => !state.deleteConfirmOpen,
     deleteDisabled: ({ state }) => !state.deleteMatches,
@@ -75,18 +92,22 @@
     }
 
     // Every listener attaches before any await (async client race).
-    refs('cancelBtn').addEventListener('click', () => router.dismiss(), { signal })
-    refs('leaveBtn').addEventListener('click', () => {
+    refs('leaveBtn').addEventListener('click', () => openLeaveConfirm(), { signal })
+    const openLeaveConfirm = () => {
       state.leaveConfirmOpen = true
       state.deleteConfirmOpen = false
       state.statusMsg = ''
       refs('leaveCancelBtn').focus()
-    }, { signal })
-    refs('deleteBtn').addEventListener('click', () => {
+    }
+    const openDeleteConfirm = () => {
       state.deleteConfirmOpen = true
       state.leaveConfirmOpen = false
       state.statusMsg = ''
       deleteInput.focus()
+    }
+    refs('modal').addEventListener('modal-confirm', () => {
+      if (state.canDelete) openDeleteConfirm()
+      else openLeaveConfirm()
     }, { signal })
     refs('leaveCancelBtn').addEventListener('click', () => { state.leaveConfirmOpen = false }, { signal })
     refs('deleteCancelBtn').addEventListener('click', () => {
@@ -128,5 +149,6 @@
     const { canDo } = await import('../../../lib/chat/permissions.js')
     // Deleting a room is owner-only; members still see the leave action.
     state.canDelete = canDo(chat.roomRole?.(roomId), 'deleteRoom', 'messenger')
+    state.roleResolved = true
   }
 </script>

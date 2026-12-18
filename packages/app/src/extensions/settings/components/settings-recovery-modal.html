@@ -1,5 +1,5 @@
 <template id="settings-recovery-modal">
-  <ui-modal ref="modal" title="{{ titleLabel }}" variant="info" confirm-label="{{ done }}">
+  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" variant="info" confirm-label="{{ done }}">
     <p class="c-callout c-callout--warning">{{ generatingNewRecoveryCodesInvalidatesAllPrevious }}</p>
 
     <ul class="code-grid" ref="codeGrid"></ul>
@@ -19,6 +19,10 @@
 </style>
 
 <script type="module">
+  export const attributes = {
+    presentation: { type: String, default: 'modal' }
+  }
+
   export function server() {
     return { copied: false }
   }

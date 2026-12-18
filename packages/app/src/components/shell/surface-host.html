@@ -446,6 +446,7 @@
             mountedOverlayRoute = route.overlay
             state.selfChrome = resolved.config.chrome === 'self'
             if (state.selfChrome) {
+              // The component passes the presentation to its ui-modal.
               el.setAttribute('presentation', resolved.config.presentation === 'drawer' ? 'drawer' : 'modal')
             }
             state.overlayKind = resolved.config.presentation === 'drawer' ? 'drawer' : 'modal'

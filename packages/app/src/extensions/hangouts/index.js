@@ -27,7 +27,7 @@ export default defineExtension({
   },
   overlays: [
     { route: 'hangouts-sheet', title: 'Sessions', component: 'hangouts-list-view', scope: { roomId: 'string' } },
-    { route: 'hangout-create', title: 'New session', component: 'hangouts-create-modal', scope: { roomId: 'string' } }
+    { route: 'hangout-create', title: 'New session', component: 'hangouts-create-modal', scope: { roomId: 'string' }, chrome: 'self' }
   ],
   slots: [
     {
