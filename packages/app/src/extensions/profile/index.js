@@ -13,6 +13,7 @@ export default defineExtension({
     route: 'profile',
     title: 'Profile',
     component: 'profile-edit-view',
+    chrome: 'self',
     surfaces: ['overlay'],
     defaultSurface: 'overlay',
     back: 'auto'

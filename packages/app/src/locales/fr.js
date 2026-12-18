@@ -697,6 +697,7 @@ export default Object.freeze({
   "settingsdevicesmodal.text.approverMismatch": "Cette approbation a été lancée sur un autre appareil.",
   "settingsnavlist.arialabel.settingsSections": "Sections des paramètres",
   "settingsnavlist.heading.settings": "Paramètres",
+  'settingspasswordmodal.text.title': 'Changer le mot de passe',
   "settingspasswordmodal.text.changingYourPasswordRotatesYourIdentityKeyAndUpd": "Changer votre mot de passe renouvelle votre clé d’identité et met à jour votre numéro de sécurité pour tous vos contacts.",
   "settingspasswordmodal.text.currentPassword": "Mot de passe actuel",
   "settingspasswordmodal.text.newPassword": "Nouveau mot de passe",
@@ -805,4 +806,9 @@ export default Object.freeze({
   "applinkdevice.text.waiting": "En attente d’approbation…",
   "applinkdevice.text.linked": "Appareil lié. Ouverture de l’application…",
   "applinkdevice.text.failed": "Impossible de démarrer la liaison. Réessayez.",
+  'settingsblockedmodal.text.title': 'Utilisateurs bloqués',
+  'settingsdeleteaccountmodal.text.title': 'Supprimer le compte',
+  'settingsdevicesmodal.text.title': 'Appareils liés',
+  'settingsrecoverymodal.text.title': 'Régénérer les codes de récupération',
+  'profileeditview.text.title': 'Profil',
 })

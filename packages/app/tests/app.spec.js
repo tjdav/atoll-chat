@@ -1922,9 +1922,10 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
 
   // Edit profile via core.profile overlay
   await page.locator('[data-action="edit-profile"]').click()
-  await expect(page.locator('profile-edit-view')).toBeVisible()
-  await page.locator('profile-edit-view input').fill('Alice Rivera')
-  await page.locator('profile-edit-view button[type="submit"]').click()
+  const profileDialog = page.locator('profile-edit-view ui-modal [role="dialog"]')
+  await expect(profileDialog).toBeVisible()
+  await page.locator('profile-edit-view form input').fill('Alice Rivera')
+  await page.locator('profile-edit-view [data-modal-confirm]').click()
   await expect(page.locator('[data-profile-name="true"]')).toContainText('Alice Rivera')
 
   // Switch to Appearance and toggle theme (writes app:theme)
@@ -2000,7 +2001,7 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
     // Surfaces opened after the switch use the French catalog too.
     await goSection('account')
     await page.locator('[data-action="open-devices"]').click()
-    const devicesModal = page.locator('settings-devices-modal')
+    const devicesModal = page.locator('settings-devices-modal ui-modal [role="dialog"]')
     await expect(devicesModal).toBeVisible()
     await expect(devicesModal).toContainText('appareil(s) actif(s)')
     await page.getByRole('button', { name: 'Terminé' }).click()
@@ -2239,7 +2240,7 @@ test('settings account/security modals and chat room modals operate live', async
   await page.locator('[data-action="open-delete-account"]').click()
   await expect(page.getByRole('dialog', { name: 'Delete account' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Delete permanently' })).toBeDisabled()
-  await page.locator('input[name="confirmDelete"]').fill('DELETE')
+  await page.locator('input[name="confirmWord"]').fill('DELETE')
   await expect(page.getByRole('button', { name: 'Delete permanently' })).toBeEnabled()
   await page.getByRole('button', { name: 'Cancel' }).click()
 
@@ -2502,7 +2503,7 @@ test('approving a linked device mints a session and seals the key bundle', async
 
   await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
   await page.locator('[data-action="open-devices"]').click()
-  const modal = page.locator('settings-devices-modal')
+  const modal = page.locator('settings-devices-modal ui-modal [role="dialog"]')
   await expect(modal).toBeVisible()
   // Device rows are replaced by a skeleton while the request is in flight.
   await expect(modal.locator('ui-skeleton').first()).toBeVisible()

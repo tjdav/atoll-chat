@@ -1,5 +1,5 @@
 <template id="settings-blocked-modal">
-  <ui-modal-body>
+  <ui-modal ref="modal" title="{{ titleLabel }}" variant="list" confirm-label="{{ done }}">
     <p class="c-meta">{{ blockedUsersCannotSendYouDirectMessagesOrCalls }}</p>
 
     <form class="blocked-form" ref="form">
@@ -17,8 +17,7 @@
       ></util-empty-state>
     </div>
 
-    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="doneBtn">{{ done }}</button>
-  </ui-modal-body>
+  </ui-modal>
 </template>
 
 <style>
@@ -34,6 +33,7 @@
   }
 
   export const getters = {
+    titleLabel: ({ i18n }) => i18n.t('settingsblockedmodal.text.title'),
     hideList: ({ state }) => !state.hasBlocked,
     hideEmpty: ({ state }) => state.hasBlocked,
       blockedUsersCannotSendYouDirectMessagesOrCalls: ({ i18n }) => i18n.t('settingsblockedmodal.text.blockedUsersCannotSendYouDirectMessagesOrCalls'),
@@ -47,7 +47,7 @@
     const listEl = refs('listEl')
     const userInput = refs('userInput')
 
-    refs('doneBtn').addEventListener('click', () => router.dismiss(), { signal })
+    refs('modal').addEventListener('modal-confirm', () => router.dismiss(), { signal })
 
     const patchRow = (li, item) => {
       li.firstElementChild.textContent = item.id

@@ -107,7 +107,7 @@ test('chat thread and settings have no axe violations', async ({ page }) => {  a
   await expect(page.locator('settings-detail-view')).toBeVisible()
 
   await page.locator('[data-action="edit-profile"]').click()
-  await expect(page.locator('profile-edit-view')).toBeVisible()
+  await expect(page.locator('profile-edit-view ui-modal [role="dialog"]')).toBeVisible()
   await audit(page, 'profile edit')
   await page.keyboard.press('Escape')
 
@@ -122,7 +122,7 @@ test('chat thread and settings have no axe violations', async ({ page }) => {  a
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ devices: [] }) })
   })
   await page.locator('[data-action="open-devices"]').click()
-  const devicesModal = page.locator('settings-devices-modal')
+  const devicesModal = page.locator('settings-devices-modal ui-modal [role="dialog"]')
   await expect(devicesModal).toBeVisible()
   await expect(devicesModal.locator('ui-skeleton').first()).toBeVisible()
   await audit(page, 'devices loading')
@@ -250,7 +250,7 @@ test('settings overlay modals have no axe violations', async ({ page }) => {
   await expect(page.locator('settings-detail-view')).toBeVisible()
 
   await page.locator('[data-action="edit-profile"]').click()
-  await expect(page.locator('profile-edit-view')).toBeVisible()
+  await expect(page.locator('profile-edit-view ui-modal [role="dialog"]')).toBeVisible()
   await audit(page, 'profile edit')
   await page.keyboard.press('Escape')
 
