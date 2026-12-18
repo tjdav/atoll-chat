@@ -2102,7 +2102,7 @@ test('core.calls and core.hangouts support starting/ending calls and creating/le
   await expect(page.locator('[data-action="precall-camera"]')).toBeVisible()
   await expect(page.locator('[data-action="precall-speaker"]')).toBeVisible()
   await page.locator('calls-pre-call-modal input').fill('engineering')
-  await page.locator('calls-pre-call-modal button[type="submit"]').click()
+  await page.locator('calls-pre-call-modal [data-action="precall-start"]').click()
 
   await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible()
   await expect(page.locator('calls-in-call-view [data-call-timer="true"]')).toHaveText(/^\d{2}:\d{2}$/)

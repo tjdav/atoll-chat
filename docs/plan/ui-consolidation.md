@@ -144,3 +144,6 @@ can be moved:
   shared component can take a title, body slot, confirm word/labels and emit
   confirm/cancel events while the app keeps the auth/storage work.
 
+- [x] `calls-pre-call` - the shared surface owns the layout, labels and icon
+  toggles; the app fills the self-view and room-field slots and keeps the
+  preview and call logic (2026-12-18).
