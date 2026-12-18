@@ -500,8 +500,10 @@
       router.dismiss()
     }, { signal })
 
-    // Avatar: a small square data URL stored inside the encrypted metadata,
-    // so every member gets it with the metadata and nothing extra is fetched.
+    // Avatar (§13.7): the picked image is square-cropped, processed by the
+    // media pipeline and uploaded as an encrypted attachment. The encrypted
+    // metadata keeps the attachment manifest, so every member can fetch and
+    // decrypt it (the legacy inline data URL is still displayed when present).
     const avatarInput = refs('avatarInput')
     const avatarPreview = refs('avatarPreview')
     const avatarRemove = refs('avatarRemove')
@@ -513,6 +515,17 @@
       else avatarPreview.removeAttribute('src')
     }
 
+    /** Display source for the stored avatar: attachment first, legacy data URL after. */
+    const storedAvatar = async (meta) => {
+      if (meta?.avatar_meta) {
+        const cached = chat.attachmentPreviewUrl?.(meta.avatar_meta)
+        if (cached) return cached
+        const loaded = await chat.loadAttachmentPreview?.(meta.avatar_meta).catch?.(() => null)
+        if (loaded) return loaded
+      }
+      return meta?.avatar ?? ''
+    }
+
     // The initial metadata read may resolve after a pick: never overwrite it.
     let avatarDirty = false
     avatarInput.addEventListener('change', async () => {
@@ -521,23 +534,48 @@
       avatarInput.value = ''
       if (!file) return
       try {
-        const { generateThumbnail } = await import('../../../lib/media/thumbnail.js')
-        const thumb = await generateThumbnail(file, { size: 96, quality: 0.65 })
-        const dataUrl = await new Promise((resolve, reject) => {
-          const reader = new FileReader()
-          reader.onload = () => resolve(String(reader.result ?? ''))
-          reader.onerror = () => reject(reader.error)
-          reader.readAsDataURL(thumb)
+        const { ROOM_AVATAR_LIMITS, squareAvatarBlob, validateAvatarSource } =
+          await import('../../../lib/chat/room-avatar.js')
+        const bitmap = await createImageBitmap(file)
+        const check = validateAvatarSource({
+          type: file.type,
+          size: file.size,
+          width: bitmap.width,
+          height: bitmap.height
         })
-        if (dataUrl.length > 16_000) return
-        showAvatar(dataUrl)
-        await chat.updateRoomMetadata?.(roomId, { avatar: dataUrl }).catch?.(() => null)
+        if (!check.ok) {
+          bitmap.close?.()
+          return
+        }
+        const square = await squareAvatarBlob(bitmap)
+        bitmap.close?.()
+        if (!square) return
+        const meta = await chat.uploadAttachment?.(roomId, square, {
+          preset: {
+            image: { maxDimension: ROOM_AVATAR_LIMITS.size, quality: ROOM_AVATAR_LIMITS.quality }
+          },
+          // The avatar is already at its final size: skip the extra thumbnail.
+          thumbnail: false
+        })
+        if (!meta) return
+        const preview = chat.attachmentPreviewUrl?.(meta) ??
+          await chat.loadAttachmentPreview?.(meta).catch?.(() => null)
+        if (preview) showAvatar(preview)
+        await chat.updateRoomMetadata?.(roomId, {
+          avatar_file_id: meta.serverAttachmentId ?? meta.id,
+          avatar_meta: meta,
+          avatar: null
+        }).catch?.(() => null)
       } catch {}
     }, { signal })
 
     avatarRemove.addEventListener('click', async () => {
       showAvatar(null)
-      await chat.updateRoomMetadata?.(roomId, { avatar: null }).catch?.(() => null)
+      await chat.updateRoomMetadata?.(roomId, {
+        avatar: null,
+        avatar_file_id: null,
+        avatar_meta: null
+      }).catch?.(() => null)
     }, { signal })
 
     // Permission matrix (V2-47b): owner-only settings are hidden, not just
@@ -569,7 +607,8 @@
       img.alt = state.roomNameText
       img.hidden = false
     }
-    if (metadata?.avatar) showProfileAvatar(metadata.avatar)
+    const initialAvatar = await storedAvatar(metadata)
+    if (initialAvatar) showProfileAvatar(initialAvatar)
     if (roomId) {
       // Members drive both the 1:1 presentation and the default avatar
       // (V2-47a: a local composite of member initials).
@@ -602,7 +641,7 @@
         state.peerName = nameFor(peers[0])
         state.peerBlocked = blocked.isBlocked(state.peerId)
       }
-      if (!metadata?.avatar) {
+      if (!initialAvatar) {
         showProfileAvatar(compositeAvatarDataUrl(memberResult.members.map((member) => ({
           id: member.userId ?? member.key,
           name: nameFor(member)
@@ -610,7 +649,7 @@
       }
     }
     refs('renameInput').value = metadata?.name && metadata.name !== 'Untitled room' ? metadata.name : ''
-    if (!avatarDirty) showAvatar(metadata?.avatar ?? null)
+    if (!avatarDirty) showAvatar(initialAvatar || null)
 
     // Limits live on the server (not in the encrypted metadata); refresh them
     // once so the owner sees the current retention before editing.

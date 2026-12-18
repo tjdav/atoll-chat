@@ -1586,7 +1586,7 @@ test('renaming a room in settings updates the encrypted metadata and the thread 
   }
 })
 
-test('a room avatar is stored in the encrypted metadata and shown in the list', async ({ page }, testInfo) => {
+test('a room avatar uploads as an encrypted attachment and shows in the list', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
   await page.addInitScript(() => {
     localStorage.setItem('atoll_session_token', 'test-session-token')
@@ -1598,36 +1598,47 @@ test('a room avatar is stored in the encrypted metadata and shown in the list', 
     body: JSON.stringify({ id: 'user-test' })
   }))
 
+  // The avatar uploads as an encrypted attachment (the server is mocked here;
+  // the live E2E covers the real round-trip and reload).
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/attachments$/, (route) => route.fulfill({
+    status: 201,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'att-avatar-1' })
+  }))
+
   await page.goto('/app/')
   await page.locator('[data-action="create-room"]').click()
   await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Avatar Room')
   await page.locator('chat-room-create button[type="submit"]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
 
+  // A real 256x256 image: the avatar must be at least 128x128.
+  const avatarBytes = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 256
+    canvas.height = 256
+    const context = canvas.getContext('2d')
+    context.fillStyle = '#0d9488'
+    context.fillRect(0, 0, 256, 256)
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
+    return Array.from(new Uint8Array(await blob.arrayBuffer()))
+  })
+
   await page.locator('[data-action="room-settings"]').click()
   await expect(page.getByRole('dialog', { name: 'Room settings' })).toBeVisible()
   await page.locator('chat-room-settings-modal input[type="file"]').setInputFiles({
     name: 'avatar.png',
     mimeType: 'image/png',
-    buffer: Buffer.from(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
-      'base64'
-    )
+    buffer: Buffer.from(avatarBytes)
   })
   const preview = page.locator('chat-room-settings-modal .room-settings__avatar-img')
   await expect(preview).toBeVisible({ timeout: 15_000 })
-  await expect(preview).toHaveAttribute('src', /^data:image\//)
+  await expect(preview).toHaveAttribute('src', /^blob:/)
   await page.getByRole('button', { name: 'Done' }).click()
 
   if (!isMobile) {
-    await expect(page.locator('chat-room-list ui-list-item img')).toHaveAttribute('src', /^data:image\//, { timeout: 15_000 })
+    await expect(page.locator('chat-room-list ui-list-item img')).toHaveAttribute('src', /^blob:/, { timeout: 15_000 })
   }
-
-  // The avatar survives a reload because it lives in the encrypted metadata.
-  // Routing straight to the overlay avoids racing boot-time navigation.
-  const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
-  await page.goto(`/app/?rail=core.chat&list=chats&detail=chat&id=${encodeURIComponent(roomId)}&overlay=room-settings`)
-  await expect(page.locator('chat-room-settings-modal .room-settings__avatar-img')).toHaveAttribute('src', /^data:image\//, { timeout: 15_000 })
 })
 
 test('muting a room shows an indicator in the list and persists in settings', async ({ page }, testInfo) => {

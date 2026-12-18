@@ -2173,7 +2173,7 @@ export default definePlugin({
           const serverAttachmentId = uploaded.id
 
           let thumbnailMeta = null
-          if (processed.thumbnail && serverAttachmentId) {
+          if (processed.thumbnail && serverAttachmentId && opts.thumbnail !== false) {
             try {
               const thumbnailBytes = new Uint8Array(await processed.thumbnail.arrayBuffer())
               const thumbnailUpload = await uploadBlob(
