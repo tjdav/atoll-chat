@@ -29,7 +29,8 @@
 
 <script type="module">
   export const attributes = {
-    presentation: { type: String, default: 'modal' }
+    presentation: { type: String, default: 'modal' },
+    nested: { type: Boolean, default: false }
   }
 
   export function server() {
@@ -51,7 +52,11 @@
     const listEl = refs('listEl')
     const userInput = refs('userInput')
 
-    refs('modal').addEventListener('modal-confirm', () => router.dismiss(), { signal })
+    const leave = () => state.nested
+      ? router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'account' })
+      : router.dismiss()
+    refs('modal').addEventListener('modal-confirm', leave, { signal })
+    refs('modal').addEventListener('modal-cancel', () => { if (state.nested) leave() }, { signal })
 
     const patchRow = (li, item) => {
       li.firstElementChild.textContent = item.id

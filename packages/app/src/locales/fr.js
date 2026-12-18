@@ -146,6 +146,7 @@ export default Object.freeze({
   'settings.extensionSettings': 'Paramètres des extensions',
   'settings.backToExtensions': '← Extensions',
   'settings.editProfile': 'Modifier le profil',
+  'settings.profile': 'Profil',
   'settings.linkedDevices': 'Appareils liés',
   'settings.manageDevices': 'Gérer les appareils',
   'settings.password': 'Mot de passe',

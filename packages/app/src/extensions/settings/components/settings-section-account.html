@@ -43,8 +43,9 @@
   }
 
   export function client({ state, refs, router, storeActions, signal }) {
-    refs('editProfileBtn').addEventListener('click', () => router.present({ route: 'profile' }), { signal })
-    refs('devicesBtn').addEventListener('click', () => router.present({ route: 'settings-devices' }), { signal })
+    // Profile and devices are nested views in the detail panel (DESIGN.md §6).
+    refs('editProfileBtn').addEventListener('click', () => router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'profile' }), { signal })
+    refs('devicesBtn').addEventListener('click', () => router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'devices' }), { signal })
     refs('passwordBtn').addEventListener('click', () => router.present({ route: 'settings-password' }), { signal })
     refs('recoveryBtn').addEventListener('click', () => router.present({ route: 'settings-recovery' }), { signal })
     refs('deleteAccountBtn').addEventListener('click', () => router.present({ route: 'settings-delete-account' }), { signal })
