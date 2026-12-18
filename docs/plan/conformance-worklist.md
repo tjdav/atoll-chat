@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-18 | V2-14 `/status` room fields: the status card now shows the active room, its MLS epoch and the server's pending adds/removes counts, with “—” when no room is selected or a value is unavailable. Both engines expose `getEpoch` (CoreCrypto via `conversationEpoch`), and a command unit test covers the no-room and in-room cases. |
+
 | 2026-12-18 | Pending MLS removes trigger: a `room.member_removed` event for another member now applies that room's queued removes immediately (the boot/foreground sweep stays), so an active member commits the removal without waiting for a restart. The helper moved to the realtime scope shared by the socket handlers. |
 
 | 2026-12-18 | Pending MLS removes: the app now consumes the server's queued removes. A background task (boot and foreground, after welcomes) lists `/rooms/:id/pending-removes`, creates one remove commit for every queued target still in the group and consumes the rows only after the commit is accepted. Both engines implement `removeMembers` - ts-mls removes the matching leaves (`<user id>:<client id>` identities), CoreCrypto maps user ids to `ClientId`s and calls `removeClientsFromConversation`. A rejected ts-mls commit rolls the group back to its persisted snapshot, so the removes stay queued. Unit tests cover the ts-mls two-client flow (the removed member can no longer decrypt) and the CoreCrypto engine (remove commit via transport, removed client rejected). CoreCrypto 10.5.2 has no public clear-pending-commit, so a lost epoch race there relies on CoreCrypto's own recovery. |
