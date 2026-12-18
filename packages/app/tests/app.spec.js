@@ -3,6 +3,7 @@ import { x25519 } from '@noble/curves/ed25519.js'
 import { hkdf } from '@noble/hashes/hkdf.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { createLinkKeys, fromBase64Url, linkCode, openBundle, toBase64Url } from '../src/lib/device-link/crypto.js'
+import { openApp } from './helpers/open-app.js'
 
 const toBase64 = (bytes) => Buffer.from(bytes).toString('base64')
 const fromBase64 = (value) => Uint8Array.from(Buffer.from(value, 'base64'))
@@ -20,20 +21,6 @@ async function clickRail(page, extId, isMobile) {
     }
   }
   await page.locator(`[data-rail-id="${extId}"]`).click()
-}
-
-/**
- * Opens the app with a synthetic session: /app redirects to login without
- * one (only the redirect test visits it signed out).
- */
-async function openApp(page, path = '/app/') {
-  await page.addInitScript(() => localStorage.setItem('atoll_session_token', 'test-session-token'))
-  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    body: JSON.stringify({ id: 'user-test' })
-  }))
-  await page.goto(path)
 }
 
 const waitForHydrated = async (page) => {
@@ -2046,6 +2033,12 @@ test('core.calls and core.hangouts support starting/ending calls and creating/le
   test.slow()
   const isMobile = testInfo.project.name === 'mobile'
   await openApp(page, '/app/')
+  // A session token makes the call plugin require a successful server join.
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/calls\/[^/]+\/join$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ call_id: 'call-test', participants: [] })
+  }))
 
   // The room header (and its session action) only exists while a room does.
   await page.locator('[data-action="create-room"]').click()
@@ -2151,6 +2144,21 @@ test('core.calls and core.hangouts support starting/ending calls and creating/le
 
 test('core.join deep-link pre-fills invite code and joins room into core.chat', async ({ page }) => {
   await openApp(page, '/app/?rail=core.join&detail=join&id=ATOLL-42')
+  await page.route(/\/api\/v1\/invites\/[^/]+$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ room_name: 'Joined: ATOLL-42', member_count: 2 })
+  }))
+  await page.route('**/api/v1/rooms/join', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ room_id: 'room-joined', name: 'Joined: ATOLL-42' })
+  }))
+  await page.route('**/api/v1/rooms', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify([{ id: 'room-joined', name: 'Joined: ATOLL-42', current_user_role: 'member' }])
+  }))
   await expect(page.locator('join-room-view')).toBeVisible()
   await expect(page.locator('join-room-view input')).toHaveValue('ATOLL-42')
   await expect(page.locator('[data-join-preview="ready"]')).toBeVisible()
