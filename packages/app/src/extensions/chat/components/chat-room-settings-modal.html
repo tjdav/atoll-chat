@@ -49,6 +49,22 @@
         <input class="c-input" ref="avatarInput" type="file" accept="image/*" aria-label="{{ roomAvatarLabel }}">
         <button class="c-btn c-btn--secondary c-btn--sm" type="button" ref="avatarRemove" data-action="remove-avatar" hidden>{{ removeAvatar }}</button>
       </div>
+      <div class="room-settings__crop" ref="cropPanel" hidden>
+        <canvas class="room-settings__crop-canvas" ref="cropCanvas" width="512" height="512" role="img" aria-label="{{ cropPreviewLabel }}"></canvas>
+        <label class="c-setting-row">
+          <span class="c-setting-row__label">{{ cropZoomLabel }}</span>
+          <input type="range" min="1" max="3" step="0.05" value="1" ref="cropZoom" aria-label="{{ cropZoomLabel }}">
+        </label>
+        <div class="room-settings__crop-sizes" aria-hidden="true">
+          <img class="room-settings__crop-size" data-size="32" ref="cropSmall" alt="">
+          <img class="room-settings__crop-size" data-size="64" ref="cropMedium" alt="">
+          <img class="room-settings__crop-size" data-size="128" ref="cropLarge" alt="">
+        </div>
+        <div class="room-settings__crop-actions">
+          <button type="button" class="c-btn c-btn--primary c-btn--sm" ref="cropApply" data-action="apply-avatar-crop">{{ cropApplyLabel }}</button>
+          <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="cropCancel" data-action="cancel-avatar-crop">{{ cropCancelLabel }}</button>
+        </div>
+      </div>
     </div>
 
     <label class="c-setting-row">
@@ -172,6 +188,14 @@
   .room-settings__rename input { flex: 1; min-width: 0; }
   .room-settings__avatar { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
   .room-settings__avatar-img { width: 48px; height: 48px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+  .room-settings__crop { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); align-items: flex-start; }
+  .room-settings__crop-canvas { width: 128px; height: 128px; border-radius: 50%; background: var(--color-surface-2); }
+  .room-settings__crop-sizes { display: flex; gap: var(--space-2); align-items: center; }
+  .room-settings__crop-size { border-radius: 50%; background: var(--color-surface-2); }
+  .room-settings__crop-size[data-size="32"] { width: 32px; height: 32px; }
+  .room-settings__crop-size[data-size="64"] { width: 64px; height: 64px; }
+  .room-settings__crop-size[data-size="128"] { width: 128px; height: 128px; }
+  .room-settings__crop-actions { display: flex; gap: var(--space-2); }
   .room-settings__retention { display: flex; flex-direction: column; gap: var(--space-2); }
   .room-settings__moderation { display: flex; flex-direction: column; gap: var(--space-2); }
   .room-settings__disclosure { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: var(--space-3) 0 var(--space-1); padding: var(--space-1) 0; border: 0; background: transparent; color: var(--color-text-muted); font: inherit; font-size: var(--font-size-xs); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; text-align: start; cursor: pointer; }
@@ -276,6 +300,10 @@
     saveName: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.saveName'),
     roomAvatarLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.roomAvatar'),
     removeAvatar: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.removeAvatar'),
+    cropPreviewLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.avatarCropPreview'),
+    cropZoomLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.avatarZoom'),
+    cropApplyLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.avatarApply'),
+    cropCancelLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.cancel'),
     off: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.off'),
     minutes5: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.5Minutes'),
     hour1: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.1Hour'),
@@ -526,16 +554,47 @@
       return meta?.avatar ?? ''
     }
 
+    // The crop step: the picked image stays local until Apply uploads the
+    // square selection at its final size.
+    const cropPanel = refs('cropPanel')
+    const cropCanvas = refs('cropCanvas')
+    const cropZoom = refs('cropZoom')
+    let cropSource = null
+
+    const drawCrop = () => {
+      if (!cropSource) return
+      const context = cropCanvas.getContext('2d')
+      if (!context) return
+      const zoom = Number(cropZoom.value) || 1
+      const side = Math.min(cropSource.width, cropSource.height) / zoom
+      const sx = (cropSource.width - side) / 2
+      const sy = (cropSource.height - side) / 2
+      context.clearRect(0, 0, cropCanvas.width, cropCanvas.height)
+      context.drawImage(cropSource, sx, sy, side, side, 0, 0, cropCanvas.width, cropCanvas.height)
+      for (const [ref, size] of [['cropSmall', 32], ['cropMedium', 64], ['cropLarge', 128]]) {
+        const small = document.createElement('canvas')
+        small.width = size
+        small.height = size
+        small.getContext('2d').drawImage(cropCanvas, 0, 0, size, size)
+        refs(ref).src = small.toDataURL('image/png')
+      }
+    }
+
+    const closeCrop = () => {
+      cropSource?.close?.()
+      cropSource = null
+      cropZoom.value = '1'
+      cropPanel.hidden = true
+    }
+
     // The initial metadata read may resolve after a pick: never overwrite it.
     let avatarDirty = false
     avatarInput.addEventListener('change', async () => {
-      avatarDirty = true
       const file = avatarInput.files?.[0]
       avatarInput.value = ''
       if (!file) return
       try {
-        const { ROOM_AVATAR_LIMITS, squareAvatarBlob, validateAvatarSource } =
-          await import('../../../lib/chat/room-avatar.js')
+        const { validateAvatarSource } = await import('../../../lib/chat/room-avatar.js')
         const bitmap = await createImageBitmap(file)
         const check = validateAvatarSource({
           type: file.type,
@@ -547,9 +606,26 @@
           bitmap.close?.()
           return
         }
-        const square = await squareAvatarBlob(bitmap)
-        bitmap.close?.()
-        if (!square) return
+        cropSource?.close?.()
+        cropSource = bitmap
+        avatarDirty = true
+        cropZoom.value = '1'
+        cropPanel.hidden = false
+        drawCrop()
+      } catch {}
+    }, { signal })
+
+    cropZoom.addEventListener('input', drawCrop, { signal })
+
+    refs('cropCancel').addEventListener('click', closeCrop, { signal })
+
+    refs('cropApply').addEventListener('click', async () => {
+      if (!cropSource) return
+      const square = await new Promise((resolve) => cropCanvas.toBlob(resolve, 'image/png'))
+      closeCrop()
+      if (!square) return
+      try {
+        const { ROOM_AVATAR_LIMITS } = await import('../../../lib/chat/room-avatar.js')
         const meta = await chat.uploadAttachment?.(roomId, square, {
           preset: {
             image: { maxDimension: ROOM_AVATAR_LIMITS.size, quality: ROOM_AVATAR_LIMITS.quality }
@@ -571,6 +647,7 @@
 
     avatarRemove.addEventListener('click', async () => {
       showAvatar(null)
+      closeCrop()
       await chat.updateRoomMetadata?.(roomId, {
         avatar: null,
         avatar_file_id: null,

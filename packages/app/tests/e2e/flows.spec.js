@@ -196,6 +196,7 @@ test('a room avatar uploads as an encrypted attachment and resolves after a relo
     mimeType: 'image/png',
     buffer: Buffer.from(avatarBytes)
   })
+  await page.locator('chat-room-settings-modal [data-action="apply-avatar-crop"]').click()
 
   const preview = page.locator('chat-room-settings-modal .room-settings__avatar-img')
   await expect(preview).toHaveAttribute('src', /^blob:/, { timeout: 20_000 })

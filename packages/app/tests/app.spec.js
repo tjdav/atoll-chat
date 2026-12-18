@@ -1658,6 +1658,11 @@ test('a room avatar uploads as an encrypted attachment and shows in the list', a
     mimeType: 'image/png',
     buffer: Buffer.from(avatarBytes)
   })
+  // The crop step previews the square selection at several sizes first.
+  const crop = page.locator('chat-room-settings-modal [data-action="apply-avatar-crop"]')
+  await expect(crop).toBeVisible({ timeout: 15_000 })
+  await expect(page.locator('chat-room-settings-modal .room-settings__crop-size[data-size="32"]')).toHaveAttribute('src', /^data:image\/png/)
+  await crop.click()
   const preview = page.locator('chat-room-settings-modal .room-settings__avatar-img')
   await expect(preview).toBeVisible({ timeout: 15_000 })
   await expect(preview).toHaveAttribute('src', /^blob:/)
