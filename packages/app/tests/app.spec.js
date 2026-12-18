@@ -2144,7 +2144,7 @@ test('core.calls and core.hangouts support starting/ending calls and creating/le
   await page.locator('[data-action="end-call"]').click()
   if (!isMobile) {
     await expect(page.locator('calls-in-call-view [data-call-state="idle"]')).toBeVisible()
-    await expect(page.locator('calls-history-view .history-group-title')).toHaveText('Today')
+    await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible()
     // The idle empty state's declarative action opens the pre-call modal.
     const idle = page.locator('calls-in-call-view [data-call-state="idle"]')
     await idle.locator('.util-empty__action').click()

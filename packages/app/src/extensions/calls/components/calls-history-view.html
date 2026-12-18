@@ -1,22 +1,23 @@
 <template id="calls-history-view">
-  <ui-panel heading="{{ panelHeading }}" variant="{{ variantAttr }}">
-    <button type="button" class="c-btn c-btn--primary c-btn--sm" slot="header-actions" ref="newCallBtn" data-action="start-call">{{ newCallLabel }}</button>
-    <div class="history-page__body" ref="bodyEl" aria-label="{{ historyLabel }}">
-      <div class="history-group" hidden="{{ hideToday }}">
-        <h2 class="{{ todayTitleClass }}">{{ todayLabel }}</h2>
-        <div class="history-group__items" ref="todayList"></div>
-      </div>
-      <div class="history-group" hidden="{{ hideYesterday }}">
-        <h2 class="{{ yesterdayTitleClass }}">{{ yesterdayLabel }}</h2>
-        <div class="history-group__items" ref="yesterdayList"></div>
-      </div>
-      <div class="history-group" hidden="{{ hideEarlier }}">
-        <h2 class="{{ earlierTitleClass }}">{{ earlierLabel }}</h2>
-        <div class="history-group__items" ref="earlierList"></div>
-      </div>
-    </div>
+  <calls-history
+    ref="historyEl"
+    heading="{{ panelHeading }}"
+    history-label="{{ historyLabel }}"
+    today-label="{{ todayLabel }}"
+    yesterday-label="{{ yesterdayLabel }}"
+    earlier-label="{{ earlierLabel }}"
+    empty-heading="{{ emptyHeading }}"
+    empty-body="{{ emptyBody }}"
+    hide-today="{{ hideToday }}"
+    hide-yesterday="{{ hideYesterday }}"
+    hide-earlier="{{ hideEarlier }}"
+  >
+    <button slot="header-actions" type="button" class="c-btn c-btn--primary c-btn--sm" ref="newCallBtn" data-action="start-call">{{ newCallLabel }}</button>
+    <div slot="today" class="history-group__items" ref="todayList"></div>
+    <div slot="yesterday" class="history-group__items" ref="yesterdayList"></div>
+    <div slot="earlier" class="history-group__items" ref="earlierList"></div>
     <util-empty-state slot="empty" icon="phone" heading="{{ emptyHeading }}" body="{{ emptyBody }}"></util-empty-state>
-  </ui-panel>
+  </calls-history>
 </template>
 
 <style>
@@ -48,17 +49,13 @@
     earlierLabel: ({ i18n }) => i18n.t('calls.earlier'),
     emptyHeading: ({ i18n }) => i18n.t('calls.emptyHeading'),
     emptyBody: ({ i18n }) => i18n.t('calls.emptyBody'),
-    variantAttr: ({ state }) => (state.hasToday || state.hasYesterday || state.hasEarlier ? 'populated' : 'empty'),
     hideToday: ({ state }) => !state.hasToday,
     hideYesterday: ({ state }) => !state.hasYesterday,
-    hideEarlier: ({ state }) => !state.hasEarlier,
-    todayTitleClass: ({ state }) => (state.hasToday ? 'history-group-title' : ''),
-    yesterdayTitleClass: ({ state }) => (state.hasYesterday ? 'history-group-title' : ''),
-    earlierTitleClass: ({ state }) => (state.hasEarlier ? 'history-group-title' : '')
+    hideEarlier: ({ state }) => !state.hasEarlier
   }
 
   export function client({ state, refs, lists, call, router, i18n, signal }) {
-    const bodyEl = refs('bodyEl')
+    const historyEl = refs('historyEl')
     const newCallBtn = refs('newCallBtn')
     const todayList = refs('todayList')
     const yesterdayList = refs('yesterdayList')
@@ -151,7 +148,7 @@
       return null
     }
 
-    bodyEl.addEventListener('click', (e) => {
+    historyEl.addEventListener('click', (e) => {
       const row = e.target.closest('ui-list-item.history-row')
       if (!row) return
       const item = findItem(row.dataset.callId)
