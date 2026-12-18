@@ -16,10 +16,12 @@
 
   export async function client({ refs, lists, router, i18n, signal }) {
     const { SETTINGS_SECTIONS } = await import('../../../lib/settings/sections.js')
-    const SECTIONS = () => SETTINGS_SECTIONS.map((section) => ({
-      id: section.id,
-      label: i18n.t(section.label)
-    }))
+    const SECTIONS = () => SETTINGS_SECTIONS
+      .filter((section) => !section.hidden)
+      .map((section) => ({
+        id: section.id,
+        label: i18n.t(section.label)
+      }))
 
     const navEl = refs('navEl')
 

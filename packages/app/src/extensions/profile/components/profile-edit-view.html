@@ -20,7 +20,13 @@
 </style>
 
 <script type="module">
-  export function client({ refs, auth, storeActions, router, signal }) {
+  export const attributes = {
+    presentation: { type: String, default: 'modal' },
+    nested: { type: Boolean, default: false }
+  }
+
+  export function client({ state, refs, auth, storeActions, router, signal }) {
+    const nested = Boolean(state.nested)
     const formEl = refs('formEl')
     const nameInput = refs('nameInput')
 
@@ -44,7 +50,8 @@
           }).catch(() => {})
         }
       }
-      router.dismiss()
+      if (nested) router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'account' })
+      else router.dismiss()
     }
 
     formEl.addEventListener('submit', (e) => {
@@ -52,10 +59,9 @@
       void save()
     }, { signal })
     refs('modal').addEventListener('modal-confirm', () => { void save() }, { signal })
-  }
-
-  export const attributes = {
-    presentation: { type: String, default: 'modal' }
+    refs('modal').addEventListener('modal-cancel', () => {
+      if (nested) router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'account' })
+    }, { signal })
   }
 
   export const getters = {

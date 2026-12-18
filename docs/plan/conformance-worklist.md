@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-18 | V2-94 modal system (phase 4): Profile, Linked devices, Blocked users and Emergency wipe are nested views now, not overlay modals - hidden settings sub-sections (kept out of the nav) reached from Account and Privacy, mounted only while active, with their back action returning to Account. The detail view mounts them dynamically so hidden surfaces never fetch or pollute the DOM. App suite 192 passed, unit 501, axe 24. |
+
 | 2026-12-18 | V2-94 modal system (phase 3b): the chat room family (create, invite, members, nicknames, settings drawer, transfer, delete), hangouts create and instance select now render through `ui-modal`. The drawer presentation reaches the shared component through a declared `presentation` attribute, multi-action modals keep their secondary actions in the footer slot (Back included), and tests target the dialog and the component's actions. Fixed along the way: dangling `refs()` left after removed footer buttons, and a role-resolution race in the delete confirmation. The app suite passes (one load-dependent curation flake passes in isolation), unit 501. |
 
 | 2026-12-18 | V2-94 modal system (phase 3a): the edit-history overlay now renders through `ui-modal` (info variant, Back as the single action), and `ui-modal` gained a `footer` slot for extra actions that a custom variant needs beyond the LDSM stack. The remaining chat room modals (create, invite, members, settings, transfer, delete, nicknames), hangouts and instance select are still on `ui-modal-body`. |

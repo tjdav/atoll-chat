@@ -112,8 +112,9 @@
       if (value != null) screenLockTimeoutSelect.value = String(value)
     }, { signal })
 
-    refs('blockedBtn').addEventListener('click', () => router.present({ route: 'settings-blocked' }), { signal })
-    refs('wipeBtn').addEventListener('click', () => router.present({ route: 'settings-wipe' }), { signal })
+    // Blocked users and the emergency wipe are nested views (DESIGN.md §6).
+    refs('blockedBtn').addEventListener('click', () => router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'blocked' }), { signal })
+    refs('wipeBtn').addEventListener('click', () => router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'wipe' }), { signal })
 
     screenLockTimeoutSelect.value = String(settings.get('screenLockTimeout') ?? 5)
     void refreshBiometrics()

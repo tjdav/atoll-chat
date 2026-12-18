@@ -115,7 +115,11 @@
     let pendingBundle = null
     let checkGeneration = 0
 
-    refs('modal').addEventListener('modal-confirm', () => router.dismiss(), { signal })
+    const leave = () => state.nested
+      ? router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'account' })
+      : router.dismiss()
+    refs('modal').addEventListener('modal-confirm', leave, { signal })
+    refs('modal').addEventListener('modal-cancel', () => { if (state.nested) leave() }, { signal })
 
     const setApproveMessage = (kind, text) => {
       state.approveMsgKind = kind
