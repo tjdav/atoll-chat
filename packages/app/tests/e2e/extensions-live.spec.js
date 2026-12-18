@@ -47,9 +47,9 @@ test('core.chat creates a room, persists a message to SQLite, and indexes shared
 
   // Create room via UI
   await page.locator('[data-action="create-room"]').click()
-  await expect(page.locator('chat-room-create')).toBeVisible()
+  await expect(page.locator('chat-room-create ui-modal [role="dialog"]')).toBeVisible()
   await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('E2E Live Room')
-  await page.locator('chat-room-create button[type="submit"]').click()
+  await page.locator('chat-room-create [data-modal-confirm]').click()
 
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page).toHaveURL(/id=/)
@@ -88,9 +88,9 @@ test('core.profile PATCH /api/v1/users/me persists across reload and V2-209 prob
 
   // Edit profile via core.profile overlay -> PATCH /api/v1/users/me
   await page.locator('[data-action="edit-profile"]').click()
-  await expect(page.locator('profile-edit-view')).toBeVisible()
-  await page.locator('profile-edit-view input').fill('Owner Live')
-  await page.locator('profile-edit-view button[type="submit"]').click()
+  await expect(page.locator('profile-edit-view ui-modal [role="dialog"]')).toBeVisible()
+  await page.locator('profile-edit-view form input').fill('Owner Live')
+  await page.locator('profile-edit-view [data-modal-confirm]').click()
   await expect(page.locator('profile-edit-view')).toHaveCount(0)
   await expect(page.locator('[data-profile-name="true"]')).toContainText('Owner Live')
 
@@ -101,9 +101,9 @@ test('core.profile PATCH /api/v1/users/me persists across reload and V2-209 prob
   // Open V2-209 Server / Instance modal and validate live server origin
   await page.locator('[data-settings-section="instance"]').click()
   await page.locator('[data-action="switch-instance"]').click()
-  await expect(page.locator('instance-select-modal')).toBeVisible()
-  await page.locator('instance-select-modal input').fill(BASE_URL)
-  await page.locator('instance-select-modal button[type="submit"]').click()
+  await expect(page.locator('instance-select-modal ui-modal [role="dialog"]')).toBeVisible()
+  await page.locator('instance-select-modal form input').fill(BASE_URL)
+  await page.locator('instance-select-modal [data-modal-confirm]').click()
   await expect(page.locator('instance-select-modal')).toHaveCount(0)
 
   guard.assertClean()
@@ -116,7 +116,7 @@ test('core.hangouts and core.calls operate live against SQLite sessions and TURN
   // Create a room first so roomId is a real SQLite room
   await page.locator('[data-action="create-room"]').click()
   await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Voice Lounge')
-  await page.locator('chat-room-create button[type="submit"]').click()
+  await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page).toHaveURL(/id=/)
   const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
@@ -128,10 +128,10 @@ test('core.hangouts and core.calls operate live against SQLite sessions and TURN
   await expect(page.locator('hangouts-list-view')).toBeVisible()
   await page.locator('hangouts-list-view [data-action="create-hangout"]').click()
 
-  await expect(page.locator('hangouts-create-modal')).toBeVisible()
+  await expect(page.locator('hangouts-create-modal ui-modal [role="dialog"]')).toBeVisible()
   await expect(page.locator('hangouts-create-modal .session-disclosure__summary')).toHaveText('How this works')
   await page.locator('hangouts-create-modal input[name="name"]').fill('Live Standup')
-  await page.locator('hangouts-create-modal button[type="submit"]').click()
+  await page.locator('hangouts-create-modal [data-modal-confirm]').click()
 
   // Active teal in-session bar appears directly below room header; expand to dark full-screen view
   await expect(page.locator('hangouts-strip-banner .c-session-bar--active')).toBeVisible()
@@ -142,11 +142,11 @@ test('core.hangouts and core.calls operate live against SQLite sessions and TURN
   // Editing the session PATCHes its encrypted metadata and the title updates.
   await page.locator('hangouts-full-view [data-action="edit-session"]').click()
   const editModal = page.locator('hangouts-create-modal')
-  await expect(editModal).toBeVisible()
-  await expect(editModal.locator('button[type="submit"]')).toHaveText('Save')
+  await expect(editModal.locator('ui-modal [role="dialog"]')).toBeVisible()
+  await expect(editModal.locator('[data-modal-confirm]')).toHaveText('Save')
   await expect(editModal.locator('input[name="name"]')).toHaveValue('Live Standup')
   await editModal.locator('input[name="name"]').fill('Live Standup Edited')
-  await editModal.locator('button[type="submit"]').click()
+  await editModal.locator('[data-modal-confirm]').click()
   await expect(editModal).toHaveCount(0)
   await expect(page.locator('hangouts-full-view [data-hangout-title="true"]')).toHaveText('Live Standup Edited')
 
@@ -341,7 +341,7 @@ test('member verification opens the safety number modal', async ({ page }) => {
 
   await page.locator('[data-action="create-room"]').first().click()
   await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Verify Room')
-  await page.locator('chat-room-create button[type="submit"]').click()
+  await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-room-header h2')).toHaveText('Verify Room')
   const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
@@ -371,7 +371,7 @@ test('a member added by username joins the MLS group and exchanges messages', as
   // Alice creates a room (MLS group + RMK).
   await page.locator('[data-action="create-room"]').first().click()
   await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Two User Room')
-  await page.locator('chat-room-create button[type="submit"]').click()
+  await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-room-header h2')).toHaveText('Two User Room')
   const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))

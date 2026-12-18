@@ -117,6 +117,10 @@ marking the pair done.
   presentation (caller/room/variant/labels as attributes, `call-accept`,
   `call-decline`, `call-message` events) and `calls-incoming-modal` composes it
   with only the ring timer and call/router wiring (2026-12-18).
+- [x] The modal family - `ui-modal` is the single modal surface in the app
+  (settings, chat room family, hangouts, instance select, edit history,
+  profile, safety number) and `ui-modal-body` is deleted. The remaining
+  `modal-*` components are gallery-only design references (2026-12-18).
 
 ## Pair notes (2026-12-18)
 
