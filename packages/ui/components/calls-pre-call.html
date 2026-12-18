@@ -1,39 +1,133 @@
 <template id="calls-pre-call">
   <div class="precall-screen" data-mode="{{ callMode }}">
-    <div class="precall-self" hidden="{{ hideSelfView }}">You</div>
-    <div class="precall-avatar">DT</div>
-    <strong>Design Team</strong>
-    <p>{{ callTypeLabel }}</p>
-    <div class="precall-toggles"><button aria-label="Toggle microphone" data-testid="mic">🎤</button><button aria-label="Toggle camera" data-testid="camera">📷</button><button aria-label="Toggle speaker" data-testid="speaker">🔊</button></div>
-    <div class="precall-actions"><button class="c-btn c-btn--secondary" data-testid="cancel">Cancel</button><button class="c-btn c-btn--primary" data-testid="call">Call</button></div>
+    <div class="precall-self" hidden="{{ hideSelfView }}">
+      <slot name="self-view">You</slot>
+    </div>
+    <div class="precall-avatar">{{ roomInitials }}</div>
+    <strong class="precall-title">{{ roomTitle }}</strong>
+    <p class="precall-subtitle">{{ callTypeText }}</p>
+
+    <div class="precall-room-field"><slot name="room-field"></slot></div>
+
+    <div class="precall-toggles" role="group" aria-label="{{ mediaControlsLabel }}">
+      <button type="button" class="precall-toggle" ref="micBtn" data-active="{{ micOn }}" data-action="precall-mic" aria-label="{{ toggleMicLabel }}" aria-pressed="{{ micOn }}">
+        <ui-icon name="{{ micIcon }}" tone="{{ micTone }}" size="sm" aria-hidden="true"></ui-icon>
+      </button>
+      <button type="button" class="precall-toggle" ref="cameraBtn" data-active="{{ cameraOn }}" data-action="precall-camera" aria-label="{{ toggleCameraLabel }}" aria-pressed="{{ cameraOn }}">
+        <ui-icon name="{{ cameraIcon }}" tone="{{ cameraTone }}" size="sm" aria-hidden="true"></ui-icon>
+      </button>
+      <button type="button" class="precall-toggle" ref="speakerBtn" data-active="{{ speakerOn }}" data-action="precall-speaker" aria-label="{{ toggleSpeakerLabel }}" aria-pressed="{{ speakerOn }}">
+        <ui-icon name="{{ speakerIcon }}" tone="{{ speakerTone }}" size="sm" aria-hidden="true"></ui-icon>
+      </button>
+    </div>
+
+    <div class="precall-actions">
+      <button type="button" class="c-btn c-btn--secondary" ref="cancelBtn" data-action="precall-cancel">{{ cancelLabel }}</button>
+      <button type="button" class="c-btn c-btn--primary" ref="callBtn" data-action="precall-start">{{ callLabel }}</button>
+    </div>
   </div>
 </template>
 
 <style>
-  .precall-screen { height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-4); padding: var(--space-6); background: var(--color-surface-0); text-align: center; }
+  :host { display: block; }
+  .precall-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-4); padding: var(--space-6); background: var(--color-surface-0); text-align: center; min-height: 420px; }
   .precall-avatar { width: 96px; height: 96px; display: grid; place-items: center; border-radius: 50%; background: var(--color-accent-tint); color: var(--color-accent-700); font-size: 28px; font-weight: 700; }
-  .precall-screen p { margin: 0; color: var(--color-text-muted); }
-  .precall-self { width: 100px; height: 150px; display: grid; place-items: center; border-radius: var(--radius-control); background: var(--color-surface-2); color: var(--color-text-muted); }
+  .precall-title { font-size: 18px; font-weight: 600; }
+  .precall-subtitle { margin: 0; color: var(--color-text-muted); font-size: 14px; }
+  .precall-self { width: 100px; height: 150px; position: relative; overflow: hidden; display: grid; place-items: center; border-radius: var(--radius-control); background: var(--color-surface-2); color: var(--color-text-muted); font-size: 12px; }
+  .precall-room-field { width: 100%; max-width: 320px; text-align: start; display: flex; flex-direction: column; gap: var(--space-1); }
   .precall-toggles { display: flex; gap: var(--space-3); }
-  .precall-toggles button { width: 48px; height: 48px; border: 1px solid var(--color-border); border-radius: 50%; background: var(--color-surface-0); cursor: pointer; }
-  .precall-actions { display: flex; gap: var(--space-3); width: 100%; max-width: 360px; margin-top: var(--space-6); }
+  .precall-toggle { width: 48px; height: 48px; border: 1px solid var(--color-border); border-radius: 50%; background: var(--color-surface-0); color: var(--color-text-primary); cursor: pointer; font-size: 18px; display: grid; place-items: center; }
+  .precall-toggle[data-active="true"] { background: var(--color-accent-tint); border-color: var(--color-accent-500); }
+  .precall-toggle[data-active="false"] { opacity: 0.55; }
+  .precall-actions { display: flex; gap: var(--space-3); width: 100%; max-width: 320px; margin-top: var(--space-2); }
   .precall-actions button { flex: 1; }
 </style>
 
 <script type="module">
-  import { defineComponent } from 'coralite'
+  export const attributes = {
+    roomTitle: { type: String, default: '' },
+    callTypeLabel: { type: String, default: '' },
+    hideSelfView: { type: Boolean, default: true },
+    micOn: { type: Boolean, default: true },
+    cameraOn: { type: Boolean, default: false },
+    speakerOn: { type: Boolean, default: true },
+    mediaControlsLabel: { type: String, default: 'Media controls' },
+    toggleMicLabel: { type: String, default: 'Toggle microphone' },
+    toggleCameraLabel: { type: String, default: 'Toggle camera' },
+    toggleSpeakerLabel: { type: String, default: 'Toggle speaker' },
+    cancelLabel: { type: String, default: 'Cancel' },
+    callLabel: { type: String, default: 'Call' }
+  }
 
-  export default defineComponent({
-    server: () => ({ variant: 'voice' }),
-    getters: {
-      callMode: ({ state }) => state.variant === 'voice' ? 'voice' : 'video',
-      callTypeLabel: ({ state }) => state.variant === 'voice' ? 'Voice call' : 'Video call',
-      hideSelfView: ({ state }) => state.variant !== 'self-view'
-    },
-    client: ({ state, signal }) => {
-      const applyVariant = () => { state.variant = location.hash.slice(1) || 'voice' }
-      window.addEventListener('hashchange', applyVariant, { signal })
-      applyVariant()
+  export function server() {
+    return {
+      roomTitle: 'Design Team',
+      callTypeLabel: '',
+      hideSelfView: true,
+      micOn: true,
+      cameraOn: false,
+      speakerOn: true,
+      mediaControlsLabel: 'Media controls',
+      toggleMicLabel: 'Toggle microphone',
+      toggleCameraLabel: 'Toggle camera',
+      toggleSpeakerLabel: 'Toggle speaker',
+      cancelLabel: 'Cancel',
+      callLabel: 'Call'
     }
-  })
+  }
+
+  export const getters = {
+    roomInitials: ({ state }) => {
+      const parts = String(state.roomTitle || 'DT').trim().split(/\s+/).filter(Boolean)
+      if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase()
+      return String(state.roomTitle || 'DT').slice(0, 2).toUpperCase()
+    },
+    callMode: ({ state }) => (state.cameraOn ? 'video' : 'voice'),
+    callTypeText: ({ state }) => state.callTypeLabel ||
+      (state.cameraOn ? 'Video call' : 'Voice call'),
+    micIcon: ({ state }) => (state.micOn ? 'microphone' : 'muted'),
+    micTone: ({ state }) => (state.micOn ? '' : 'danger'),
+    cameraIcon: ({ state }) => (state.cameraOn ? 'chat-round-video' : 'videocamera-off'),
+    cameraTone: ({ state }) => (state.cameraOn ? '' : 'danger'),
+    speakerIcon: ({ state }) => (state.speakerOn ? 'volume-loud' : 'volume-cross'),
+    speakerTone: ({ state }) => (state.speakerOn ? '' : 'danger')
+  }
+
+  export function client({ root, refs, state, signal }) {
+    const host = root?.host ?? root
+    const emit = (name, detail = {}) => host?.dispatchEvent?.(
+      new CustomEvent(name, { bubbles: true, composed: true, detail })
+    )
+
+    refs('micBtn').addEventListener('click', () => {
+      state.micOn = !state.micOn
+      emit('precall-toggle-mic', { on: state.micOn })
+    }, { signal })
+    refs('cameraBtn').addEventListener('click', () => {
+      state.cameraOn = !state.cameraOn
+      emit('precall-toggle-camera', { on: state.cameraOn })
+    }, { signal })
+    refs('speakerBtn').addEventListener('click', () => {
+      state.speakerOn = !state.speakerOn
+      emit('precall-toggle-speaker', { on: state.speakerOn })
+    }, { signal })
+    refs('cancelBtn').addEventListener('click', () => emit('precall-cancel'), { signal })
+    refs('callBtn').addEventListener('click', () => emit('precall-start', {
+      micOn: state.micOn,
+      cameraOn: state.cameraOn,
+      speakerOn: state.speakerOn
+    }), { signal })
+
+    // The design gallery drives the variants through the URL hash; the app
+    // passes attributes instead and never sets a hash.
+    const applyVariant = () => {
+      const variant = globalThis.location?.hash?.slice(1)
+      if (!variant) return
+      state.cameraOn = variant !== 'voice'
+      state.hideSelfView = variant !== 'self-view'
+    }
+    globalThis.window?.addEventListener?.('hashchange', applyVariant, { signal })
+    applyVariant()
+  }
 </script>

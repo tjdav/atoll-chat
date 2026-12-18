@@ -171,7 +171,7 @@ test('core.hangouts and core.calls operate live against SQLite sessions and TURN
   await expect(page.locator('[data-action="precall-camera"]')).toBeVisible()
   await expect(page.locator('[data-action="precall-speaker"]')).toBeVisible()
   await page.locator('calls-pre-call-modal input').fill(roomId)
-  await page.locator('calls-pre-call-modal button[type="submit"]').click()
+  await page.locator('calls-pre-call-modal [data-action="precall-start"]').click()
 
   // Verify dark in-call stage, live MM:SS timer, Mute/Speaker controls, and Minimize -> floating PiP -> Expand
   await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible()
