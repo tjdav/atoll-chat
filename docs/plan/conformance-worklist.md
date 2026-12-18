@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-18 | Device-linking E2E un-quarantined: the previously `test.fixme` flow (link a new device from an approval, then create a room and send a message from it) passes reliably (5/5 repeats), so the `test.fixme` is removed. The full-suite failures were the owner's 20-device cap - every E2E test logs in from a fresh browser context - so the E2E server now sets `SERVER_MAX_DEVICES_PER_USER=500`. The full E2E suite runs 22/22 with no skips. |
+
 | 2026-12-18 | App suite fully green (192 passed): the voice-message test now mocks \`POST /rooms/:id/attachments\`. With a session token the send reaches the server, so the unmocked upload failed and no bubble rendered; the rendered bubble also gets a load-tolerant timeout. |
 
 | 2026-12-18 | `/app` route protection: a token-less visit now redirects to the login page (a rejected session still gets the in-place sign-in gate, and a token with an unreachable server keeps the shell usable offline). The shell and axe tests open the app through a shared `openApp` helper that sets a session token (the profile request keeps its 404, so the shell stays in its offline-usable state); only the redirect test visits it signed out. |

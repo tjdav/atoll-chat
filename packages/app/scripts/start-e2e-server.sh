@@ -12,6 +12,9 @@ export APP_URL=http://127.0.0.1:8080
 export SERVER_BIND=127.0.0.1:8080
 export DB_PATH="$DB_PATH"
 export ALTCHA_ENABLED=false
+# Every E2E test logs in from a fresh browser context, i.e. a new device:
+# the default 20-device cap would fail the later tests in a full run.
+export SERVER_MAX_DEVICES_PER_USER=500
 export CLIENT_STATIC_DIR="$ROOT/packages/app/dist"
 export STORAGE_BACKEND=fs
 export STORAGE_FS_PATH=/tmp/opencode/atoll-e2e-attachments
