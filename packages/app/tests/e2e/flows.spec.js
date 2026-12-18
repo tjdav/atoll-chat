@@ -559,7 +559,7 @@ test('the new-messages divider marks unread messages and clears when read', asyn
 // Quarantined: the linked device intermittently never sees the room it just
 // created (it also fails on clean main in this environment). Tracked in
 // docs/plan/conformance-worklist.md - remove .fixme once the race is fixed.
-test.fixme('a new device links from an approval on an existing device', async ({ page, browser }) => {
+test('a new device links from an approval on an existing device', async ({ page, browser }) => {
   test.slow()
   await ensureOwnerSession(page)
 
