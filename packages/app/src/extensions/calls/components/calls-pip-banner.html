@@ -1,63 +1,22 @@
 <template id="calls-pip-banner">
-  <div class="pip-window" ref="pipEl" data-pip-active="{{ pipActive }}" hidden="{{ hidePip }}">
-    <span class="pip-window__resize" ref="resizeEl" aria-hidden="true"></span>
-    <span class="pip-window__media" ref="mediaEl"></span>
-    <span class="pip-window__label">{{ pipSummary }}</span>
-    <span class="pip-window__actions">
-      <button type="button" ref="muteBtn" data-action="pip-mute" aria-label="{{ mute }}"><ui-icon name="{{ muteIcon }}" tone="{{ muteTone }}" size="xs" aria-hidden="true"></ui-icon></button>
-      <button type="button" ref="returnBtn" data-action="pip-expand" aria-label="{{ expandCall }}"><ui-icon name="maximize" size="xs" aria-hidden="true"></ui-icon></button>
-      <button type="button" class="pip-window__end" ref="endBtn" data-action="pip-end" aria-label="{{ endCall }}"><ui-icon name="close-circle" size="xs" aria-hidden="true"></ui-icon></button>
-    </span>
-  </div>
+  <calls-pip
+    ref="pipEl"
+    data-pip-active="{{ pipActive }}"
+    hidden="{{ hidePip }}"
+    label="{{ pipSummary }}"
+    muted="{{ isMuted }}"
+    mute-label="{{ mute }}"
+    expand-label="{{ expandCall }}"
+    end-label="{{ endCall }}"
+  >
+    <span slot="media" class="pip-window__media" ref="mediaEl"></span>
+  </calls-pip>
 </template>
 
 <style>
   :host { display: block; }
-  .pip-window {
-    position: fixed;
-    inset-inline-end: var(--space-6);
-    bottom: var(--space-6);
-    z-index: 900;
-    width: 220px;
-    height: 124px;
-    display: grid;
-    place-items: center;
-    border-radius: var(--radius-control);
-    background: #1a1a1a;
-    color: #fff;
-    box-shadow: var(--shadow-modal, 0 12px 32px rgba(0, 0, 0, 0.35));
-    overflow: hidden;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    touch-action: none;
-    cursor: grab;
-  }
-  .pip-window:active { cursor: grabbing; }
-  @media (max-width: 767px) {
-    .pip-window {
-      inset-inline-end: var(--space-3);
-      top: var(--space-12);
-      bottom: auto;
-      width: 164px;
-      height: 96px;
-    }
-  }
-  .pip-window__resize {
-    position: absolute;
-    top: 4px;
-    inset-inline-start: 4px;
-    width: 14px;
-    height: 14px;
-    cursor: nwse-resize;
-    touch-action: none;
-    border-radius: 4px;
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.45) 50%, transparent 50%);
-  }
   .pip-window__media { width: 100%; height: 100%; display: grid; place-items: center; font-size: 22px; font-weight: 700; color: var(--color-accent-500); background: #222; }
   .pip-window__video { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .pip-window__label { position: absolute; left: var(--space-2); bottom: var(--space-2); max-width: calc(100% - 16px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: #fff; background: rgba(0, 0, 0, 0.55); padding: 2px 6px; border-radius: 999px; }
-  .pip-window__actions { position: absolute; right: var(--space-1); top: var(--space-1); display: flex; gap: 2px; }
-  .pip-window__actions button { border: 0; border-radius: 50%; width: 26px; height: 26px; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 12px; cursor: pointer; display: grid; place-items: center; }
-  .pip-window__end { background: var(--color-danger) !important; }
 </style>
 
 <script type="module">
@@ -69,78 +28,30 @@
     pipSummary: ({ state }) => state.summaryText,
     pipActive: ({ state }) => String(state.isActive),
     hidePip: ({ state }) => !state.isActive,
-    muteIcon: ({ state }) => (state.isMuted ? 'muted' : 'microphone'),
-    muteTone: ({ state }) => (state.isMuted ? 'danger' : ''),
-      mute: ({ i18n }) => i18n.t('callspipbanner.arialabel.mute'),
+    mute: ({ i18n }) => i18n.t('callspipbanner.arialabel.mute'),
     expandCall: ({ i18n }) => i18n.t('callspipbanner.arialabel.expandCall'),
-    endCall: ({ i18n }) => i18n.t('callspipbanner.arialabel.endCall'),
-}
+    endCall: ({ i18n }) => i18n.t('callspipbanner.arialabel.endCall')
+  }
 
   export function client({ state, refs, call, router, i18n, signal }) {
-    const returnBtn = refs('returnBtn')
-    const endBtn = refs('endBtn')
-    const muteBtn = refs('muteBtn')
-    const mediaEl = refs('mediaEl')
     const pipEl = refs('pipEl')
-    const resizeEl = refs('resizeEl')
+    const mediaEl = refs('mediaEl')
 
-    // The window is resizable from its top-left handle: it is anchored to the
-    // bottom-right, so dragging left/up grows it. Moves are tracked on the
-    // document so the gesture survives leaving the tiny handle. Clamped.
-    resizeEl.addEventListener('pointerdown', (event) => {
-      event.stopPropagation()
-      event.preventDefault()
-      const rect = pipEl.getBoundingClientRect()
-      const start = { x: event.clientX, y: event.clientY, width: rect.width, height: rect.height }
-      const onMove = (moveEvent) => {
-        if (moveEvent.pointerId !== event.pointerId) return
-        const width = Math.min(420, Math.max(160, start.width - (moveEvent.clientX - start.x)))
-        const height = Math.min(280, Math.max(90, start.height - (moveEvent.clientY - start.y)))
-        pipEl.style.width = `${width}px`
-        pipEl.style.height = `${height}px`
-      }
-      const onUp = (upEvent) => {
-        if (upEvent.pointerId !== event.pointerId) return
-        document.removeEventListener('pointermove', onMove)
-        document.removeEventListener('pointerup', onUp)
-        document.removeEventListener('pointercancel', onUp)
-      }
-      document.addEventListener('pointermove', onMove)
-      document.addEventListener('pointerup', onUp)
-      document.addEventListener('pointercancel', onUp)
+    // The shared window renders the chrome; the app keeps the call behavior
+    // behind its events.
+    pipEl.addEventListener('pip-toggle-mute', () => {
+      call.toggleMute()
     }, { signal })
 
-    // The window is draggable (via a transform, so the containing block does
-    // not matter) and snaps to the nearest corner on release.
-    let drag = null
-    pipEl.addEventListener('pointerdown', (event) => {
-      if (event.target.closest?.('button')) return
-      const rect = pipEl.getBoundingClientRect()
-      drag = {
-        id: event.pointerId,
-        startX: event.clientX,
-        startY: event.clientY,
-        base: { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
-      }
-      try { pipEl.setPointerCapture(event.pointerId) } catch {}
-      event.preventDefault()
+    pipEl.addEventListener('pip-expand', () => {
+      const active = call.active()
+      call.setMinimized(false)
+      router.navigate({ rail: 'core.calls', list: 'calls', detail: 'call', id: active?.callId ?? '' })
     }, { signal })
-    pipEl.addEventListener('pointermove', (event) => {
-      if (!drag || event.pointerId !== drag.id) return
-      pipEl.style.transform = `translate(${event.clientX - drag.startX}px, ${event.clientY - drag.startY}px)`
+
+    pipEl.addEventListener('pip-end', async () => {
+      await call.end()
     }, { signal })
-    pipEl.addEventListener('pointerup', (event) => {
-      if (!drag || event.pointerId !== drag.id) return
-      const rect = pipEl.getBoundingClientRect()
-      const margin = 16
-      const toRight = globalThis.innerWidth - rect.right < rect.left
-      const toBottom = globalThis.innerHeight - rect.bottom < rect.top
-      const targetX = toRight ? globalThis.innerWidth - drag.base.width - margin : margin
-      const targetY = toBottom ? globalThis.innerHeight - drag.base.height - margin : margin
-      pipEl.style.transform = `translate(${targetX - drag.base.left}px, ${targetY - drag.base.top}px)`
-      drag = null
-    }, { signal })
-    pipEl.addEventListener('pointercancel', () => { drag = null }, { signal })
 
     const formatClock = (startedAt) => {
       const sec = Math.max(0, Math.floor((Date.now() - (startedAt ?? Date.now())) / 1000))
@@ -178,20 +89,6 @@
 
     const timer = setInterval(sync, 1000)
     signal.addEventListener('abort', () => clearInterval(timer), { once: true })
-
-    muteBtn.addEventListener('click', () => {
-      call.toggleMute()
-    }, { signal })
-
-    returnBtn.addEventListener('click', () => {
-      const active = call.active()
-      call.setMinimized(false)
-      router.navigate({ rail: 'core.calls', list: 'calls', detail: 'call', id: active?.callId ?? '' })
-    }, { signal })
-
-    endBtn.addEventListener('click', async () => {
-      await call.end()
-    }, { signal })
 
     call.onChange(sync, signal)
     sync()
