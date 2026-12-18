@@ -1,6 +1,6 @@
 <template id="instance-select-modal">
-  <form ref="formEl" data-testid="instance-select-modal">
-    <ui-modal-body>
+  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" variant="form" confirm-label="{{ switchInstance }}" cancel-label="{{ cancel }}">
+  <form ref="formEl" data-testid="instance-select-modal" class="c-stack c-stack--xs">
       <p class="c-callout">{{ switchingInstancesSignsYouOutOfTheCurrentServerA }}</p>
 
       <label class="c-field">
@@ -10,10 +10,8 @@
 
       <p class="c-field__error" hidden="{{ hideError }}">{{ errorText }}</p>
 
-      <button slot="footer" type="button" class="c-btn c-btn--secondary" ref="cancelBtn">{{ cancel }}</button>
-      <button slot="footer" type="submit" class="c-btn c-btn--primary">{{ switchInstance }}</button>
-    </ui-modal-body>
   </form>
+  </ui-modal>
 </template>
 
 <style>
@@ -21,11 +19,16 @@
 </style>
 
 <script type="module">
+  export const attributes = {
+    presentation: { type: String, default: 'modal' }
+  }
+
   export function server() {
     return { errMsg: '' }
   }
 
   export const getters = {
+    titleLabel: ({ i18n }) => i18n.t('instance.hostTitle'),
     hideError: ({ state }) => !state.errMsg,
     errorText: ({ state }) => state.errMsg,
       switchingInstancesSignsYouOutOfTheCurrentServerA: ({ i18n }) => i18n.t('instanceselectmodal.text.switchingInstancesSignsYouOutOfTheCurrentServerA'),
@@ -39,13 +42,10 @@
     const { getActiveInstance, setActiveInstance, validateInstance } = await import('../../../lib/instance.js')
     const formEl = refs('formEl')
     const urlInput = refs('urlInput')
-    const cancelBtn = refs('cancelBtn')
 
     urlInput.value = getActiveInstance()
-    cancelBtn.addEventListener('click', () => router.dismiss(), { signal })
 
-    formEl.addEventListener('submit', async (e) => {
-      e.preventDefault()
+    const switchInstance = async () => {
       state.errMsg = ''
       try {
         const { origin } = await validateInstance(urlInput.value)
@@ -57,6 +57,11 @@
       } catch (err) {
         state.errMsg = err?.message ?? 'Could not connect to instance'
       }
+    }
+    formEl.addEventListener('submit', (e) => {
+      e.preventDefault()
+      void switchInstance()
     }, { signal })
+    refs('modal').addEventListener('modal-confirm', () => { void switchInstance() }, { signal })
   }
 </script>

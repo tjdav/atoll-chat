@@ -50,7 +50,7 @@ test('chat thread and settings have no axe violations', async ({ page }) => {  a
   await page.locator('rail-host .rail-host').waitFor()
   await page.locator('[data-action="create-room"]').click()
   await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Axe Room')
-  await page.locator('chat-room-create button[type="submit"]').click()
+  await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0)
   await expect(page.locator('chat-room-header h2')).toHaveText('Axe Room')
   // A new room shows the shared empty state.
@@ -74,7 +74,7 @@ test('chat thread and settings have no axe violations', async ({ page }) => {  a
   await page.locator('.chat-msg', { hasText: 'Accessible edited' }).last().locator('[data-action="edit-history"]').click()
   await expect(page.getByRole('dialog', { name: 'Edit history' })).toBeVisible()
   await audit(page, 'edit history')
-  await page.locator('[data-action="edit-history-back"]').click()
+  await page.locator('chat-edit-history-modal [data-modal-confirm]').click()
 
   // The emoji picker is a floating surface; audit it while open.
   await page.locator('chat-composer-bar [data-action="emoji"]').click()
@@ -190,7 +190,7 @@ test('room overlay modals have no axe violations', async ({ page }) => {
   await page.locator('rail-host .rail-host').waitFor()
   await page.locator('[data-action="create-room"]').click()
   await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Axe Overlay Room')
-  await page.locator('chat-room-create button[type="submit"]').click()
+  await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0)
 
   await page.locator('[data-action="room-settings"]').click()
@@ -280,18 +280,18 @@ test('session surfaces have no axe violations', async ({ page }) => {
   await openApp(page, '/app/')
   await page.locator('[data-action="create-room"]').click()
   await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Session Room')
-  await page.locator('chat-room-create button[type="submit"]').click()
+  await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-thread-view')).toBeVisible()
 
   await page.locator('[data-action="open-sessions"]').click()
   await expect(page.locator('hangouts-list-view')).toBeVisible()
   await page.locator('hangouts-list-view [data-action="create-hangout"]').click()
-  await expect(page.locator('hangouts-create-modal')).toBeVisible()
+  await expect(page.locator('hangouts-create-modal ui-modal [role="dialog"]')).toBeVisible()
   await audit(page, 'create session')
 
   await page.locator('hangouts-create-modal input[name="name"]').fill('Axe Session')
-  await page.locator('hangouts-create-modal button[type="submit"]').click()
+  await page.locator('hangouts-create-modal [data-modal-confirm]').click()
   await expect(page.locator('hangouts-strip-banner .c-session-bar--active')).toBeVisible()
   await audit(page, 'session bar')
 

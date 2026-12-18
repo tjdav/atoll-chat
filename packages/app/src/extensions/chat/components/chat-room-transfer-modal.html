@@ -1,18 +1,23 @@
 <template id="chat-room-transfer-modal">
-  <form ref="form">
-    <ui-modal-body>
+  <ui-modal
+    ref="modal" presentation="{{ presentation }}"
+    title="{{ titleLabel }}"
+    variant="custom"
+    confirm-label="{{ transferOwnership }}"
+    cancel-label="{{ back }}"
+    confirm-disabled="{{ transferDisabled }}"
+  >
+  <form ref="form" class="c-stack c-stack--xs">
       <p class="c-meta">{{ transferIntro }}</p>
 
       <div class="transfer-members" ref="memberList"></div>
 
       <p class="modal-status" hidden="{{ hideStatus }}" data-testid="transfer-status">{{ statusText }}</p>
 
-      <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="backBtn" data-action="transfer-back">{{ back }}</button>
-      <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="cancelTransferBtn" data-action="cancel-transfer">{{ cancelTransfer }}</button>
-      <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="acceptTransferBtn" data-action="accept-transfer">{{ acceptTransfer }}</button>
-      <button slot="footer" class="c-btn c-btn--primary" type="submit" ref="submitBtn" disabled="{{ transferDisabled }}">{{ transferOwnership }}</button>
-    </ui-modal-body>
   </form>
+  <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="cancelTransferBtn" data-action="cancel-transfer">{{ cancelTransfer }}</button>
+  <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="acceptTransferBtn" data-action="accept-transfer">{{ acceptTransfer }}</button>
+  </ui-modal>
 </template>
 
 <style>
@@ -23,11 +28,16 @@
 </style>
 
 <script type="module">
+  export const attributes = {
+    presentation: { type: String, default: 'modal' }
+  }
+
   export function server() {
     return { statusMsg: '', selectedUserId: '' }
   }
 
   export const getters = {
+    titleLabel: ({ i18n }) => i18n.t('chatroomtransfermodal.text.title'),
     hideStatus: ({ state }) => !state.statusMsg,
     statusText: ({ state }) => state.statusMsg,
     transferDisabled: ({ state }) => !state.selectedUserId,
@@ -44,10 +54,6 @@
     let selected = null
 
     const setStatus = (message) => { state.statusMsg = message }
-
-    refs('backBtn').addEventListener('click', () => {
-      router.present({ route: 'room-settings', id: roomId })
-    }, { signal })
 
     try {
       const token = auth.getToken?.()
@@ -80,8 +86,7 @@
       if (truncated) setStatus(i18n.t('chatroomtransfermodal.text.truncated'))
     } catch {}
 
-    refs('form').addEventListener('submit', async (event) => {
-      event.preventDefault()
+    const initiateTransfer = async () => {
       if (!selected) return
       try {
         await chat.initiateOwnershipTransfer(roomId, selected)
@@ -89,7 +94,12 @@
       } catch (error) {
         setStatus(error?.message ?? i18n.t('chatroomtransfermodal.text.failed'))
       }
+    }
+    refs('form').addEventListener('submit', (event) => {
+      event.preventDefault()
+      void initiateTransfer()
     }, { signal })
+    refs('modal').addEventListener('modal-confirm', () => { void initiateTransfer() }, { signal })
 
     refs('acceptTransferBtn').addEventListener('click', async () => {
       try {

@@ -31,7 +31,7 @@ export default defineExtension({
     back: 'auto'
   },
   overlays: [
-    { route: 'settings-instance', title: 'Server / Instance', component: 'instance-select-modal' },
+    { route: 'settings-instance', title: 'Server / Instance', component: 'instance-select-modal', chrome: 'self' },
     { route: 'settings-devices', title: 'Linked devices', component: 'settings-devices-modal', chrome: 'self' },
     { route: 'settings-blocked', title: 'Blocked users', component: 'settings-blocked-modal', chrome: 'self' },
     { route: 'settings-password', title: 'Change password', component: 'settings-password-modal', chrome: 'self' },

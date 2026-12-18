@@ -1,6 +1,6 @@
 <template id="chat-room-create">
-  <form ref="formEl" data-testid="chat-room-create">
-    <ui-modal-body>
+  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" variant="form" confirm-label="{{ createRoom }}" cancel-label="{{ cancel }}">
+  <form ref="formEl" data-testid="chat-room-create" class="c-stack c-stack--xs">
       <label class="c-field room-create__name" hidden="{{ hideName }}">
         <span class="c-field__label">{{ roomName }}</span>
         <input class="c-input" ref="nameInput" type="text" maxlength="100" placeholder="{{ eGDesignTeam }}">
@@ -17,11 +17,9 @@
         <ul class="room-create__selected" ref="selectedEl" aria-label="{{ selectedMembers }}" hidden="{{ hideSelected }}"></ul>
       </div>
 
-      <button slot="footer" type="button" class="c-btn c-btn--secondary" ref="cancelBtn">{{ cancel }}</button>
-      <button slot="footer" type="button" class="c-btn c-btn--secondary" ref="inviteLinkBtn" data-action="create-with-invite">{{ inviteViaLink }}</button>
-      <button slot="footer" type="submit" class="c-btn c-btn--primary" ref="createBtn">{{ createRoom }}</button>
-    </ui-modal-body>
   </form>
+  <button slot="footer" type="button" class="c-btn c-btn--secondary" ref="inviteLinkBtn" data-action="create-with-invite">{{ inviteViaLink }}</button>
+  </ui-modal>
 </template>
 
 <style>
@@ -37,6 +35,10 @@
 </style>
 
 <script type="module">
+  export const attributes = {
+    presentation: { type: String, default: 'modal' }
+  }
+
   export function server() {
     return {
       memberCount: 0,
@@ -45,6 +47,7 @@
   }
 
   export const getters = {
+    titleLabel: ({ i18n }) => i18n.t('chatroomcreate.text.title'),
     hideName: ({ state }) => state.memberCount === 1,
     hideError: ({ state }) => !state.errorMessage,
     hideSelected: ({ state }) => state.memberCount === 0,
@@ -66,7 +69,6 @@
     const nameInput = refs('nameInput')
     const memberInput = refs('memberInput')
     const selectedEl = refs('selectedEl')
-    const cancelBtn = refs('cancelBtn')
 
     let createRoomLib = null
     const loadCreateRoomLib = () => (createRoomLib ??= import('../../../lib/chat/room-create.js'))
@@ -151,7 +153,6 @@
       void renderSelected()
     }, { signal })
 
-    cancelBtn.addEventListener('click', () => router.dismiss(), { signal })
 
     const createRoomFlow = async ({ openInvite = false } = {}) => {
       if (creating) return
@@ -214,6 +215,7 @@
       e.preventDefault()
       void createRoomFlow()
     }, { signal })
+    refs('modal').addEventListener('modal-confirm', () => { void createRoomFlow() }, { signal })
 
     // Shortcut: create the room and go straight to its invite link.
     refs('inviteLinkBtn').addEventListener('click', () => { void createRoomFlow({ openInvite: true }) }, { signal })

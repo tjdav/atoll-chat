@@ -1,5 +1,5 @@
 <template id="chat-room-invite-modal">
-  <ui-modal-body>
+  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" variant="list" confirm-label="{{ done }}">
     <p class="c-meta">{{ createAShareableInviteCodeOrDeepLinkForThisRoom }}</p>
 
     <div class="c-actions">
@@ -9,9 +9,8 @@
     <p class="c-meta" role="status">{{ statusText }}</p>
     <ul class="c-modal-list modal-list" ref="listEl"></ul>
 
-    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="backBtn">{{ back }}</button>
-    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="doneBtn">{{ done }}</button>
-  </ui-modal-body>
+  <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="backBtn" data-invite-back>{{ back }}</button>
+  </ui-modal>
 </template>
 
 <style>
@@ -26,11 +25,16 @@
 </style>
 
 <script type="module">
+  export const attributes = {
+    presentation: { type: String, default: 'modal' }
+  }
+
   export function server() {
     return { statusMsg: 'No invites created yet.' }
   }
 
   export const getters = {
+    titleLabel: ({ i18n }) => i18n.t('chatroominvitemodal.text.title'),
     statusText: ({ state }) => state.statusMsg,
     createAShareableInviteCodeOrDeepLinkForThisRoom: ({ i18n }) => i18n.t('chatroominvitemodal.text.createAShareableInviteCodeOrDeepLinkForThisRoom'),
     createInviteLink: ({ i18n }) => i18n.t('chatroominvitemodal.text.createInviteLink'),
@@ -40,13 +44,13 @@
 
   export async function client({ state, refs, router, auth, i18n, signal }) {
     const roomId = router.getRoute().id || ''
+    refs('backBtn').addEventListener('click', () => router.present({ route: 'room-settings', id: roomId }), { signal })
     const listEl = refs('listEl')
     const token = auth.getToken?.()
     const invitesLib = await import('../../../lib/chat/invites.js')
     const linkFor = (code) => invitesLib.inviteLink(location.origin, code)
 
-    refs('doneBtn').addEventListener('click', () => router.dismiss(), { signal })
-    refs('backBtn').addEventListener('click', () => router.present({ route: 'room-settings', id: roomId }), { signal })
+    refs('modal').addEventListener('modal-confirm', () => router.dismiss(), { signal })
 
     const metaText = (item) => {
       const parts = []

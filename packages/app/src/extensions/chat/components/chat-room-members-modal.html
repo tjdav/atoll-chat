@@ -1,5 +1,5 @@
 <template id="chat-room-members-modal">
-  <ui-modal-body>
+  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" variant="list" confirm-label="{{ done }}">
     <p class="c-meta" role="status" data-testid="status"><ui-spinner size="sm" hidden="{{ hideLoading }}"></ui-spinner>{{ statusText }}</p>
 
     <form class="add-member" ref="addForm">
@@ -10,9 +10,8 @@
     <ul class="members-list" ref="listEl"></ul>
     <p class="c-meta members-empty" ref="emptyEl" hidden="{{ hideEmpty }}">{{ noMembers }}</p>
 
-    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="backBtn">{{ back }}</button>
-    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="doneBtn">{{ done }}</button>
-  </ui-modal-body>
+  <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="backBtn" data-members-back>{{ back }}</button>
+  </ui-modal>
 </template>
 
 <style>
@@ -80,11 +79,16 @@
 </style>
 
 <script type="module">
+  export const attributes = {
+    presentation: { type: String, default: 'modal' }
+  }
+
   export function server() {
     return { statusMsg: '', hasMembers: false, loading: false }
   }
 
   export const getters = {
+    titleLabel: ({ i18n }) => i18n.t('chatroommembersmodal.text.title'),
     statusText: ({ state }) => state.statusMsg,
     hideLoading: ({ state }) => !state.loading,
     hideEmpty: ({ state }) => state.hasMembers,
@@ -97,6 +101,7 @@
 
   export async function client({ state, refs, lists, router, auth, crypto, blocked, chat, i18n, signal }) {
     const roomId = router.getRoute().id || ''
+    refs('backBtn').addEventListener('click', () => router.present({ route: 'room-settings', id: roomId }), { signal })
     const listEl = refs('listEl')
     const GROUP_RANK = { owner: 0, moderator: 1, member: 2, bot: 3 }
     const GROUP_LABEL = {
@@ -125,8 +130,7 @@
     // confirmation status is not replaced by a member count.
     const locallyRemoved = new Set()
 
-    refs('doneBtn').addEventListener('click', () => router.dismiss(), { signal })
-    refs('backBtn').addEventListener('click', () => router.present({ route: 'room-settings', id: roomId }), { signal })
+    refs('modal').addEventListener('modal-confirm', () => router.dismiss(), { signal })
 
     // Listeners attach before any await: a fast user must never click an inert
     // control while members load.

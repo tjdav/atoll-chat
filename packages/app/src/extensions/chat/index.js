@@ -41,13 +41,13 @@ export default defineExtension({
     scope: { roomId: 'string' }
   },
   overlays: [
-    { route: 'room-create', title: 'Create room', component: 'chat-room-create' },
-    { route: 'room-settings', title: 'Room settings', component: 'chat-room-settings-modal', scope: { roomId: 'string' }, presentation: 'drawer' },
-    { route: 'room-members', title: 'Room members', component: 'chat-room-members-modal', scope: { roomId: 'string' } },
-    { route: 'room-invite', title: 'Room invites', component: 'chat-room-invite-modal', scope: { roomId: 'string' } },
-    { route: 'room-nicknames', title: 'Room nicknames', component: 'chat-room-nicknames-modal', scope: { roomId: 'string' } },
-    { route: 'room-transfer', title: 'Transfer ownership', component: 'chat-room-transfer-modal', scope: { roomId: 'string' } },
-    { route: 'room-delete', title: 'Leave or delete room', component: 'chat-room-delete-modal', scope: { roomId: 'string' } },
+    { route: 'room-create', title: 'Create room', component: 'chat-room-create', chrome: 'self' },
+    { route: 'room-settings', title: 'Room settings', component: 'chat-room-settings-modal', scope: { roomId: 'string' }, presentation: 'drawer', chrome: 'self' },
+    { route: 'room-members', title: 'Room members', component: 'chat-room-members-modal', scope: { roomId: 'string' }, chrome: 'self' },
+    { route: 'room-invite', title: 'Room invites', component: 'chat-room-invite-modal', scope: { roomId: 'string' }, chrome: 'self' },
+    { route: 'room-nicknames', title: 'Room nicknames', component: 'chat-room-nicknames-modal', scope: { roomId: 'string' }, chrome: 'self' },
+    { route: 'room-transfer', title: 'Transfer ownership', component: 'chat-room-transfer-modal', scope: { roomId: 'string' }, chrome: 'self' },
+    { route: 'room-delete', title: 'Leave or delete room', component: 'chat-room-delete-modal', scope: { roomId: 'string' }, chrome: 'self' },
     { route: 'edit-history', title: 'Edit history', component: 'chat-edit-history-modal', scope: { roomId: 'string' }, chrome: 'self' },
     { route: 'safety-number', title: 'Safety number', component: 'safety-number-modal', scope: { userId: 'string' } }
   ],
