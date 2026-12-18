@@ -1,9 +1,8 @@
 <template id="chat-edit-history-modal">
-  <ui-modal-body>
+  <ui-modal ref="modal" title="{{ titleLabel }}" variant="info" confirm-label="{{ back }}">
     <p class="c-meta">{{ intro }}</p>
     <div class="edit-history" ref="listEl" data-testid="edit-history-list"></div>
-    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="backBtn" data-action="edit-history-back">{{ back }}</button>
-  </ui-modal-body>
+  </ui-modal>
 </template>
 
 <style>
@@ -19,6 +18,7 @@
   }
 
   export const getters = {
+    titleLabel: ({ i18n }) => i18n.t('chatroomedithistorymodal.text.title'),
     intro: ({ i18n }) => i18n.t('chatroomedithistorymodal.text.intro'),
     back: ({ i18n }) => i18n.t('chatroomedithistorymodal.text.back')
   }
@@ -72,6 +72,6 @@
       : null
     if (current) appendVersion(i18n.t('chatroomedithistorymodal.text.current'), current.plaintext)
 
-    refs('backBtn').addEventListener('click', () => router.dismiss(), { signal })
+    refs('modal').addEventListener('modal-confirm', () => router.dismiss(), { signal })
   }
 </script>

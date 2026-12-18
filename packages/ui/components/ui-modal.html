@@ -17,6 +17,7 @@
         <input class="c-input" ref="confirmInput" name="confirmWord" autocomplete="off">
       </label>
       <p class="ui-modal__error" role="alert" hidden="{{ hideError }}">{{ errorText }}</p>
+      <div class="ui-modal__extra-actions"><slot name="footer"></slot></div>
       <div class="ui-modal__actions" hidden="{{ hideActions }}">
         <button type="button" class="{{ confirmClass }}" ref="confirmBtn" data-modal-confirm disabled="{{ confirmDisabledState }}" hidden="{{ hideConfirmAction }}">{{ confirmText }}</button>
         <button type="button" class="c-btn c-btn--secondary" ref="cancelBtn" data-modal-cancel hidden="{{ hideCancelAction }}">{{ cancelText }}</button>
@@ -97,6 +98,13 @@
     color: var(--color-danger);
     font-size: var(--font-size-sm);
   }
+  .ui-modal__extra-actions {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+  .ui-modal__extra-actions:empty { display: none; }
+  .ui-modal__extra-actions .c-btn { width: 100%; }
   .ui-modal__actions {
     display: flex;
     flex-direction: column;

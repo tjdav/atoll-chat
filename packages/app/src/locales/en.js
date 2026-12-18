@@ -769,6 +769,7 @@ export default Object.freeze({
   "chatroomtransfermodal.text.failed": "Could not start the transfer.",
   "chat.history": "History",
   "chat.editHistory": "Edit history",
+  'chatroomedithistorymodal.text.title': 'Edit history',
   "chatroomedithistorymodal.text.intro": "Previous versions of this message, stored on this device.",
   "chatroomedithistorymodal.text.back": "Back",
   "chatroomedithistorymodal.text.empty": "No previous versions stored for this message.",
