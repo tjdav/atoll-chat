@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-18 | App suite fully green (192 passed): the voice-message test now mocks \`POST /rooms/:id/attachments\`. With a session token the send reaches the server, so the unmocked upload failed and no bubble rendered; the rendered bubble also gets a load-tolerant timeout. |
+
 | 2026-12-18 | `/app` route protection: a token-less visit now redirects to the login page (a rejected session still gets the in-place sign-in gate, and a token with an unreachable server keeps the shell usable offline). The shell and axe tests open the app through a shared `openApp` helper that sets a session token (the profile request keeps its 404, so the shell stays in its offline-usable state); only the redirect test visits it signed out. |
 
 | 2026-12-18 | V2-47e room avatar (attachment-backed): a picked image is validated against the §13.7 limits (image type, ≤20 MB, ≥128×128), center-cropped 1:1 at 512×512, run through the media pipeline and uploaded as an encrypted C2SP attachment instead of being stored inline. The encrypted room metadata keeps `avatar_file_id` plus the attachment manifest (`avatar_meta`), so every member can fetch and decrypt it; the room list and settings resolve it through the blob cache, with the legacy inline data URL still displayed. Remove clears the reference. Unit tests cover the limits, the app suite covers the mocked upload, and the live E2E covers the real upload plus a reload that re-downloads and decrypts it. The source sheet/camera, interactive crop preview and multi-size preview remain.
