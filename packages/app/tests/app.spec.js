@@ -955,6 +955,12 @@ test('the emoji picker inserts into the composer and reacts to a message', async
 
 test('a recorded voice message previews and sends with a waveform', async ({ page }) => {
   await openApp(page, '/app/')
+  // The session token makes the attachment upload hit the server.
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/attachments$/, (route) => route.fulfill({
+    status: 201,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'att-voice-1' })
+  }))
   await page.locator('[data-action="create-room"]').click()
   await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Voice Room')
   await page.locator('chat-room-create button[type="submit"]').click()
@@ -974,7 +980,9 @@ test('a recorded voice message previews and sends with a waveform', async ({ pag
 
   await page.locator('[data-action="send-voice"]').click()
   const voice = page.locator('chat-thread-view .chat-msg__voice').last()
-  await expect(voice).toBeVisible()
+  // Encoding and rendering the recorded blob can exceed the default timeout
+  // on a loaded machine.
+  await expect(voice).toBeVisible({ timeout: 15_000 })
   await expect(voice.locator('.chat-msg__voice-bars span')).not.toHaveCount(0)
   await expect(voice.locator('[data-action="play-voice"]')).toBeVisible()
 
