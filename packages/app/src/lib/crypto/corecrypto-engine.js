@@ -229,6 +229,12 @@ export async function createCoreCryptoEngine(options) {
 
     decryptMessage: (roomId, wireOrMessage) => serialize(() => decryptInternal(roomId, wireOrMessage)),
 
+    /** Current group epoch, or null when the group is not in the keystore. */
+    getEpoch: (roomId) => serialize(async () => {
+      if (!(await ensureGroup(roomId))) return null
+      return Number(await core.transaction((ctx) => ctx.conversationEpoch(conversationId(roomId))))
+    }),
+
     /** CoreCrypto persists its own state in its database. */
     exportGroupState: () => null,
 

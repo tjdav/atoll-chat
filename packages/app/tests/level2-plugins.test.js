@@ -51,6 +51,36 @@ test('command registration rejects duplicates and keeps the original', () => {
   assert.throws(() => api.register({ name: '   ' }), /non-empty name/)
 })
 
+test('status shows room-scoped MLS fields and dashes without a room', async () => {
+  const api = commandPlugin.client.context({})({
+    crypto: { mls: { getEpoch: (roomId) => (roomId === 'r1' ? 7 : null) } },
+    auth: { getToken: () => 'tok' }
+  })
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async (url) => {
+    const adds = String(url).endsWith('/pending-adds')
+    return {
+      ok: true,
+      json: async () => (adds ? { pending_adds: [{}, {}] } : { removes: [{}] })
+    }
+  }
+  try {
+    const noRoom = await api.execute('status', [], {})
+    const noRoomRows = noRoom.cardData.rows
+    assert.equal(noRoomRows.find((row) => row.label === 'MLS epoch').value, '—')
+    assert.equal(noRoomRows.find((row) => row.label === 'Pending removes').value, '—')
+
+    const withRoom = await api.execute('status', [], { roomId: 'r1' })
+    const rows = withRoom.cardData.rows
+    assert.equal(rows.find((row) => row.label === 'Room').value, 'r1')
+    assert.equal(rows.find((row) => row.label === 'MLS epoch').value, '7')
+    assert.equal(rows.find((row) => row.label === 'Pending adds').value, '2')
+    assert.equal(rows.find((row) => row.label === 'Pending removes').value, '1')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
 test('command history records executed lines, newest first', async () => {
   const api = commandPlugin.client.context({})({})
   assert.deepEqual(api.history(), [])

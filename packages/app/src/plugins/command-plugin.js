@@ -32,10 +32,33 @@ export default definePlugin({
           source: 'core',
           description: 'Show connection, encryption, and sync state',
           args: [],
-          handler: async (_args, _invocation, ctx) => {
+          handler: async (_args, invocation, ctx) => {
             const capabilities = await Promise.resolve()
               .then(() => ctx?.capabilities?.get?.())
               .catch(() => null)
+            // Room-scoped fields (§ V2-14): "—" when no room is selected.
+            const roomId = invocation?.roomId ?? null
+            const epoch = roomId
+              ? await Promise.resolve(ctx?.crypto?.mls?.getEpoch?.(roomId)).catch(() => null)
+              : null
+            let pendingAdds = null
+            let pendingRemoves = null
+            if (roomId) {
+              const token = ctx?.auth?.getToken?.() ?? null
+              if (token && typeof globalThis.fetch === 'function') {
+                const count = (path, key) => globalThis.fetch(path, {
+                  headers: { authorization: `Bearer ${token}` }
+                })
+                  .then((res) => (res.ok ? res.json() : null))
+                  .then((body) => (Array.isArray(body?.[key]) ? body[key].length : null))
+                  .catch(() => null)
+                ;[pendingAdds, pendingRemoves] = await Promise.all([
+                  count(`/api/v1/rooms/${encodeURIComponent(roomId)}/pending-adds`, 'pending_adds'),
+                  count(`/api/v1/rooms/${encodeURIComponent(roomId)}/pending-removes`, 'removes')
+                ])
+              }
+            }
+            const roomValue = (value) => (value == null ? '—' : String(value))
             return {
               type: 'local_message',
               content: 'Status',
@@ -46,7 +69,11 @@ export default definePlugin({
                   { label: 'Connection', value: ctx?.socket?.connected?.() ? 'Connected' : 'Disconnected' },
                   { label: 'Sync', value: String(ctx?.sync?.status?.() ?? 'idle') },
                   { label: 'Outbox', value: `${ctx?.outbox?.pending?.() ?? 0} pending` },
-                  { label: 'Server', value: String(capabilities?.version ?? 'unknown') }
+                  { label: 'Server', value: String(capabilities?.version ?? 'unknown') },
+                  { label: 'Room', value: roomId ?? '—' },
+                  { label: 'MLS epoch', value: roomValue(epoch) },
+                  { label: 'Pending adds', value: roomValue(pendingAdds) },
+                  { label: 'Pending removes', value: roomValue(pendingRemoves) }
                 ]
               }
             }
