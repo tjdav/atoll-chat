@@ -1,10 +1,18 @@
 <template id="links-list-view">
-  <ui-panel heading="{{ panelHeading }}" variant="{{ variantAttr }}">
-    <span class="c-badge" slot="header-actions" data-preview-pref="{{ previewStatus }}">{{ previewLabel }}</span>
-    <ui-search-bar slot="toolbar" ref="searchBar" placeholder="{{ filterPlaceholder }}" label="{{ filterLabel }}"></ui-search-bar>
-    <nav class="links-list-view__items" ref="listEl" aria-label="{{ listLabel }}"></nav>
-    <util-empty-state slot="empty" icon="link" heading="{{ emptyHeading }}" body="{{ emptyMessage }}"></util-empty-state>
-  </ui-panel>
+  <curation-links
+    ref="surface"
+    heading="{{ panelHeading }}"
+    preview-status="{{ previewStatus }}"
+    preview-label="{{ previewLabel }}"
+    filter-placeholder="{{ filterPlaceholder }}"
+    filter-label="{{ filterLabel }}"
+    list-label="{{ listLabel }}"
+    empty-heading="{{ emptyHeading }}"
+    empty-message="{{ emptyMessage }}"
+    variant="{{ variantAttr }}"
+  >
+    <div slot="list" class="links-list-view__items" ref="listEl"></div>
+  </curation-links>
 </template>
 
 <style>
@@ -38,8 +46,8 @@
       yesterdayLabel: i18n.t('links.yesterday'),
       formatDate: (date, options) => i18n.formatDate(date, options)
     })
+    const surface = refs('surface')
     const listEl = refs('listEl')
-    const searchBar = refs('searchBar')
     const linksPrefs = preferences.forExtension('core.links')
 
     const getDb = async () => storage.openCuration(auth.session()?.user_id ?? '__anon__')
@@ -138,10 +146,13 @@
       })
     }
 
-    searchBar.addEventListener('search', (e) => {
-      query = (e.detail?.value ?? '').trim().toLowerCase()
+    // The shared surface renders the panel, the preview badge and the
+    // search bar; the app keeps the data.
+    surface.addEventListener('links-search', (event) => {
+      query = (event.detail?.value ?? '').trim().toLowerCase()
       void sync()
     }, { signal })
+
     chat.onMessage(() => { void sync() }, signal)
     preferences.subscribe('ext:core.links:showPreviews', () => { void sync() }, signal)
     router.subscribe(() => { void sync() }, signal)
