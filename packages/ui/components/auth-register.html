@@ -1,52 +1,97 @@
 <template id="auth-register">
   <main class="auth-screen">
-    <div class="auth-card">
-      <h1 class="auth-card__title">Create your account</h1>
-
-      <ui-text-field label="Invite code" name="invite" placeholder="ABC12345"></ui-text-field>
-
-      <div class="altcha" data-state="{{ altchaState }}">
-        <span class="altcha__box" data-testid="altcha">{{ altchaLabel }}</span>
-        <button class="altcha__retry" hidden="{{ hideAltchaRetry }}">Retry</button>
-      </div>
-
-      <div class="segmented" role="group" aria-label="Username mode">
-        <button class="segmented__item {{ ownActive }}" data-testid="mode-own">Choose your own</button>
-        <button class="segmented__item {{ generateActive }}" data-testid="mode-generate">Generate one</button>
-      </div>
-
-      <div hidden="{{ hideOwnFields }}">
-        <ui-text-field label="Username" name="username" placeholder="Username"></ui-text-field>
-      </div>
-
-      <div hidden="{{ hideGenerateFields }}">
-        <p class="auth-section-label">Theme</p>
-        <div class="theme-picker">
-          <button class="theme-card theme-card--ocean" data-testid="theme-ocean">Ocean</button>
-          <button class="theme-card theme-card--forest" data-testid="theme-forest">Forest</button>
-        </div>
-        <p class="auth-section-label">Suggested usernames</p>
-        <ul class="candidate-list">
-          <li><label><input type="radio" name="candidate" checked> coral-dolphin-lagoon-4729</label></li>
-          <li><label><input type="radio" name="candidate"> amber-otter-reef-8310</label></li>
-          <li><label><input type="radio" name="candidate"> quiet-marten-bay-2214</label></li>
-          <li><label><input type="radio" name="candidate"> silver-gull-cove-9055</label></li>
-          <li><label><input type="radio" name="candidate"> leafy-finch-shore-6631</label></li>
-        </ul>
-        <button class="c-btn c-btn--secondary reroll-btn" data-testid="reroll">Reroll</button>
-      </div>
-
-      <ui-text-field label="Display name" name="displayName" placeholder="Display name"></ui-text-field>
-      <ui-text-field label="Password" name="password" type="password" placeholder="Password"></ui-text-field>
-
-      <button class="c-btn c-btn--primary auth-submit" data-testid="create-account">Create account</button>
-      <p class="auth-card__links"><a href="{{ loginHref }}">Already have an account? Sign in</a></p>
+    <div class="auth-brand">
+      <slot name="brand">
+        <ui-avatar size="lg" initials="AT" label="Atoll Chat"></ui-avatar>
+      </slot>
+      <h1 class="auth-brand__title">{{ brandTitle }}</h1>
     </div>
+
+    <div class="auth-card auth-card--wide">
+      <h2 class="auth-card__title">{{ title }}</h2>
+      <p class="auth-card__subtitle">{{ subtitle }}</p>
+
+      <form class="auth-form" ref="form" novalidate>
+        <slot name="fields">
+          <ui-text-field label="Invite code" name="invite" placeholder="ABC12345"></ui-text-field>
+
+          <div class="altcha" data-state="{{ altchaState }}">
+            <span class="altcha__box" data-testid="altcha">{{ altchaLabel }}</span>
+            <button class="altcha__retry" hidden="{{ hideAltchaRetry }}">Retry</button>
+          </div>
+
+          <div class="segmented" role="group" aria-label="Username mode">
+            <button class="segmented__item {{ ownActive }}" data-testid="mode-own">Choose your own</button>
+            <button class="segmented__item {{ generateActive }}" data-testid="mode-generate">Generate one</button>
+          </div>
+
+          <div hidden="{{ hideOwnFields }}">
+            <ui-text-field label="Username" name="username" placeholder="Username"></ui-text-field>
+          </div>
+
+          <div hidden="{{ hideGenerateFields }}">
+            <p class="auth-section-label">Theme</p>
+            <div class="theme-picker">
+              <button class="theme-card theme-card--ocean" data-testid="theme-ocean">Ocean</button>
+              <button class="theme-card theme-card--forest" data-testid="theme-forest">Forest</button>
+            </div>
+            <p class="auth-section-label">Suggested usernames</p>
+            <ul class="candidate-list">
+              <li><label><input type="radio" name="candidate" checked> coral-dolphin-lagoon-4729</label></li>
+              <li><label><input type="radio" name="candidate"> amber-otter-reef-8310</label></li>
+              <li><label><input type="radio" name="candidate"> quiet-marten-bay-2214</label></li>
+              <li><label><input type="radio" name="candidate"> silver-gull-cove-9055</label></li>
+              <li><label><input type="radio" name="candidate"> leafy-finch-shore-6631</label></li>
+            </ul>
+            <button class="c-btn c-btn--secondary reroll-btn" data-testid="reroll">Reroll</button>
+          </div>
+
+          <ui-text-field label="Display name" name="displayName" placeholder="Display name"></ui-text-field>
+          <ui-text-field label="Password" name="password" type="password" placeholder="Password"></ui-text-field>
+        </slot>
+
+        <p class="auth-form__message auth-form__message--error" role="alert" hidden="{{ hideError }}" data-testid="error">{{ errorText }}</p>
+        <button class="c-btn c-btn--primary auth-submit" type="submit" disabled="{{ submitDisabled }}" data-testid="submit">{{ submitLabel }}</button>
+      </form>
+
+      <p class="auth-card__links"><a href="{{ loginHref }}" data-testid="link-login">{{ loginLabel }}</a></p>
+    </div>
+
+    <p class="auth-footer">{{ footerText }}</p>
   </main>
 </template>
 
 <style>
-  .auth-card--wide { max-width: 480px; }
+  :host { display: contents; }
+  .auth-screen {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-6);
+    padding: var(--space-6);
+    background: var(--color-surface-0);
+  }
+  .auth-brand { text-align: center; }
+  .auth-brand__title { margin: var(--space-3) 0 0; font-size: var(--font-size-xl); }
+  .auth-card {
+    width: 100%;
+    max-width: 480px;
+    padding: var(--space-8);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-panel);
+    background: var(--color-surface-0);
+    box-shadow: var(--shadow-panel);
+  }
+  .auth-card__title { margin: 0; font-size: 24px; font-weight: 700; text-align: center; }
+  .auth-card__subtitle { margin: var(--space-2) 0 var(--space-6); text-align: center; color: var(--color-text-muted); }
+  .auth-form { display: flex; flex-direction: column; gap: var(--space-4); }
+  .auth-form__message { margin: 0; font-size: 14px; }
+  .auth-form__message--error { color: var(--color-danger); }
+  .auth-submit { width: 100%; }
+  .auth-card__links { text-align: center; margin: var(--space-6) 0 0; font-size: 14px; }
+  .auth-footer { margin: 0; font-size: 13px; color: var(--color-text-muted); }
   .segmented { display: flex; gap: var(--space-1); padding: var(--space-1); margin-bottom: var(--space-4); border-radius: var(--radius-control); background: var(--color-surface-1); }
   .segmented__item { flex: 1; min-height: 44px; padding: 0 var(--space-1); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-text-muted); cursor: pointer; font-size: 13px; white-space: nowrap; }
   .segmented__item--active { background: var(--color-surface-0); color: var(--color-text-primary); box-shadow: var(--shadow-panel); font-weight: 600; }
@@ -63,35 +108,52 @@
   .candidate-list { list-style: none; margin: 0 0 var(--space-2); padding: 0; }
   .candidate-list li { padding: var(--space-2); border-bottom: 1px solid var(--color-divider); font-family: var(--font-mono); font-size: 13px; }
   .reroll-btn { margin-bottom: var(--space-4); }
-  .auth-submit { width: 100%; margin-top: var(--space-4); }
 </style>
 
 <script type="module">
-  import { defineComponent } from 'coralite'
+  export const attributes = {
+    brandTitle: { type: String, default: 'Atoll Chat' },
+    title: { type: String, default: 'Create your account' },
+    subtitle: { type: String, default: '' },
+    errorText: { type: String, default: '' },
+    submitLabel: { type: String, default: 'Create account' },
+    submitDisabled: { type: Boolean, default: false },
+    loginHref: { type: String, default: '/' },
+    loginLabel: { type: String, default: 'Already have an account? Sign in' },
+    footerText: { type: String, default: 'Self-hosted · End-to-end encrypted' }
+  }
 
-  export default defineComponent({
-    attributes: {
-      loginHref: { type: String, default: '/' }
-    },
-    server: () => ({ variant: 'choose-own' }),
-    getters: {
-      hideOwnFields: ({ state }) => state.variant === 'generate-one',
-      hideGenerateFields: ({ state }) => state.variant !== 'generate-one',
-      altchaState: ({ state }) => state.variant.startsWith('altcha-') ? state.variant.slice(7) : 'ready',
-      altchaLabel: ({ state }) => ({
-        'altcha-loading': 'Verifying...',
-        'altcha-ready': "I'm not a robot",
-        'altcha-solved': 'Verified',
-        'altcha-error': 'Verification failed. Try again.'
-      })[state.variant] ?? "I'm not a robot",
-      hideAltchaRetry: ({ state }) => state.variant !== 'altcha-error',
-      ownActive: ({ state }) => state.variant === 'generate-one' ? '' : 'segmented__item--active',
-      generateActive: ({ state }) => state.variant === 'generate-one' ? 'segmented__item--active' : ''
-    },
-    client: ({ state, signal }) => {
-      const applyVariant = () => { state.variant = location.hash.slice(1) || 'choose-own' }
-      window.addEventListener('hashchange', applyVariant, { signal })
-      applyVariant()
-    }
-  })
+  export function server() {
+    return { variant: 'choose-own' }
+  }
+
+  export const getters = {
+    hideError: ({ state }) => !state.errorText,
+    hideOwnFields: ({ state }) => state.variant === 'generate-one',
+    hideGenerateFields: ({ state }) => state.variant !== 'generate-one',
+    altchaState: ({ state }) => state.variant.startsWith('altcha-') ? state.variant.slice(7) : 'ready',
+    altchaLabel: ({ state }) => ({
+      'altcha-loading': 'Verifying...',
+      'altcha-ready': "I'm not a robot",
+      'altcha-solved': 'Verified',
+      'altcha-error': 'Verification failed. Try again.'
+    })[state.variant] ?? "I'm not a robot",
+    hideAltchaRetry: ({ state }) => state.variant !== 'altcha-error',
+    ownActive: ({ state }) => state.variant === 'generate-one' ? '' : 'segmented__item--active',
+    generateActive: ({ state }) => state.variant === 'generate-one' ? 'segmented__item--active' : ''
+  }
+
+  export function client({ root, refs, state, signal }) {
+    const host = root?.host ?? root
+    refs('form').addEventListener('submit', (event) => {
+      event.preventDefault()
+      host?.dispatchEvent?.(new CustomEvent('auth-submit', { bubbles: true, composed: true }))
+    }, { signal })
+
+    // Gallery variants: the demo page drives the fallback content through
+    // the hash (the app supplies its own fields).
+    const applyVariant = () => { state.variant = location.hash.slice(1) || 'choose-own' }
+    window.addEventListener('hashchange', applyVariant, { signal })
+    applyVariant()
+  }
 </script>
