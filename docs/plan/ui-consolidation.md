@@ -113,11 +113,12 @@ marking the pair done.
 
 Known constraints (found on `session-create`):
 
-- Attribute bindings on content slotted into a shared component are dropped
-  (verified: a slotted button's `aria-label="{{ historyLabel }}"` never reaches
-  the DOM, while its text token renders). Prefer moving value-bearing markup
-  into the shared template with attributes, and use slots for empty containers
-  or static content.
+- Attribute bindings work on content slotted **one level deep** (a direct child
+  of the shared component - verified updating `data-probe` from `empty` to
+  `populated`), but are dropped when the content passes through **two**
+  component boundaries (verified: a button slotted into `calls-history` ->
+  `ui-panel` never received its `aria-label`). Prefer moving value-bearing
+  markup into the shared template, or keep slotted content one level deep.
 - A getter must not read a state key of the same name (`initialName: ({ state })
   => state.initialName`): Coralite treats it as a circular dependency and
   latches the component, so later state changes stop re-rendering. Rename one
@@ -209,3 +210,6 @@ can be moved:
 - [x] `chat-conversation-list` - the shared surface owns the panel, header
   action, search bar and empty state; the app keeps the rows, data, drag
   reorder and routing (2026-12-19).
+- [x] `chat-composer` - the shared component owns the composer chrome (context
+  strip, widget slots, input row and action buttons) while the app keeps the
+  textarea, voice recorder, widgets, drafts and send logic (2026-12-19).
