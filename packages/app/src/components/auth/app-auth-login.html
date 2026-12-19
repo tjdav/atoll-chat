@@ -1,80 +1,37 @@
 <template id="app-auth-login">
-  <main class="auth-screen">
-    <div class="auth-brand">
-      <img class="auth-brand__logo" src="/logo.svg" alt="Atoll Chat" width="48" height="48">
-      <h1 class="auth-brand__title">Atoll Chat</h1>
-    </div>
-
-    <div class="auth-card">
-      <h2 class="auth-card__title">{{ signInTitle }}</h2>
-      <p class="auth-card__subtitle">{{ welcomeBack }}</p>
-
-      <form class="auth-form" ref="form" novalidate>
-        <ui-input ref="username" name="username" autocomplete="username" label="{{ usernameLabel }}" placeholder="{{ usernameLabel }}" data-testid="username"></ui-input>
-
-        <ui-input ref="password" name="password" type="password" autocomplete="current-password" label="{{ passwordLabel }}" placeholder="{{ passwordLabel }}" data-testid="password"></ui-input>
-
-        <p class="auth-form__message auth-form__message--error" role="alert" hidden="{{ hideError }}" data-testid="error">{{ errorMessage }}</p>
-        <p class="auth-form__message auth-form__message--rate" role="alert" hidden="{{ hideRateLimit }}" data-testid="rate-limit">{{ errorMessage }}</p>
-        <p class="auth-form__message auth-form__message--network" role="alert" hidden="{{ hideNetworkError }}" data-testid="network-error">{{ errorMessage }}</p>
-
-        <button class="c-btn c-btn--primary auth-submit" type="submit" ref="submit" disabled="{{ submitDisabled }}" data-testid="submit">{{ submitLabel }}</button>
-        <button class="c-btn c-btn--secondary auth-biometric" type="button" ref="biometricBtn" hidden="{{ hideBiometric }}" data-testid="biometric-unlock">{{ unlockBiometrics }}</button>
-      </form>
-
-      <div class="auth-card__links">
-        <a href="/register/" data-testid="link-register">{{ createAccountLink }}</a>
-        <a href="/recover/" data-testid="link-recover">{{ lostAccessLink }}</a>
-      </div>
-      <div class="auth-card__instance">
-        <button class="auth-instance-trigger" type="button" ref="instanceTrigger" data-testid="change-instance">{{ instanceLabel }}</button>
-      </div>
-    </div>
-
-    <p class="auth-footer">{{ footerText }}</p>
-    <div ref="modalHost" hidden="{{ hideInstanceModal }}">
+  <auth-login
+    ref="surface"
+    brand-title="Atoll Chat"
+    title="{{ signInTitle }}"
+    subtitle="{{ welcomeBack }}"
+    username-label="{{ usernameLabel }}"
+    password-label="{{ passwordLabel }}"
+    status="{{ status }}"
+    error-text="{{ errorMessage }}"
+    submit-label="{{ submitLabel }}"
+    busy-label="{{ signingInLabel }}"
+    unlock-biometrics-label="{{ unlockBiometrics }}"
+    hide-biometric="{{ hideBiometric }}"
+    create-account-link="{{ createAccountLink }}"
+    lost-access-link="{{ lostAccessLink }}"
+    register-href="/register/"
+    recover-href="/recover/"
+    instance-label="{{ instanceLabel }}"
+    instance-href="/instance/"
+    footer-text="{{ footerText }}"
+  >
+    <img slot="brand" class="auth-brand__logo" src="/logo.svg" alt="Atoll Chat" width="48" height="48">
+    <button slot="instance" class="auth-instance-trigger" type="button" ref="instanceTrigger" data-testid="change-instance">{{ instanceLabel }}</button>
+    <div slot="overlay" ref="modalHost" hidden="{{ hideInstanceModal }}">
       <app-auth-instance-modal></app-auth-instance-modal>
     </div>
-  </main>
+  </auth-login>
 </template>
 
 <style>
   :host { display: block; }
-  .auth-screen {
-    min-height: 100dvh;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-6);
-    padding: var(--space-6);
-    background: var(--color-surface-0);
-  }
-  .auth-brand { text-align: center; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
-  .auth-brand__logo { border-radius: var(--radius-control); display: block; }
-  .auth-brand__title { margin: 0; font-size: var(--font-size-xl); font-weight: 700; }
-  .auth-card {
-    width: 100%;
-    max-width: 400px;
-    padding: var(--space-8);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-panel);
-    background: var(--color-surface-0);
-    box-shadow: var(--shadow-panel);
-  }
-  .auth-card__title { margin: 0; font-size: 24px; font-weight: 700; text-align: center; }
-  .auth-card__subtitle { margin: var(--space-2) 0 var(--space-6); text-align: center; color: var(--color-text-muted); }
-  .auth-form { display: flex; flex-direction: column; gap: var(--space-4); }
-  .auth-form__message { margin: 0; font-size: 14px; }
-  .auth-form__message--error,
-  .auth-form__message--network { color: var(--color-danger); }
-  .auth-form__message--rate { color: var(--color-warning); }
-  .auth-submit,
-  .auth-biometric { width: 100%; }
-  .auth-card__links { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2) var(--space-4); margin-top: var(--space-6); font-size: 14px; }
-  .auth-card__instance { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--color-divider); text-align: center; }
+  .auth-brand__logo { border-radius: var(--radius-control); display: block; margin: 0 auto; }
   .auth-instance-trigger { border: 0; background: transparent; color: var(--color-accent-700); font-size: 13px; cursor: pointer; text-decoration: underline; }
-  .auth-footer { margin: 0; font-size: 13px; color: var(--color-text-muted); }
 </style>
 
 <script type="module">
@@ -89,9 +46,6 @@
   }
 
   export const getters = {
-    hideError: ({ state }) => state.status !== 'error',
-    hideRateLimit: ({ state }) => state.status !== 'rate-limited',
-    hideNetworkError: ({ state }) => state.status !== 'network-error',
     hideBiometric: ({ state }) => !state.biometricReady,
     hideInstanceModal: ({ state }) => !state.showInstanceModal,
     signInTitle: ({ i18n }) => i18n.t('auth.signIn'),
@@ -102,12 +56,13 @@
     createAccountLink: ({ i18n }) => i18n.t('auth.createAccount'),
     lostAccessLink: ({ i18n }) => i18n.t('auth.lostAccess'),
     footerText: ({ i18n }) => i18n.t('auth.footer'),
-    submitLabel: ({ state, i18n }) => state.status === 'validating' ? i18n.t('auth.signingIn') : i18n.t('auth.signIn'),
-    submitDisabled: ({ state }) => state.status === 'validating' || state.status === 'rate-limited',
+    submitLabel: ({ i18n }) => i18n.t('auth.signIn'),
+    signingInLabel: ({ i18n }) => i18n.t('auth.signingIn'),
     instanceLabel: ({ state }) => `Server / instance: ${state.instanceHost}`
   }
 
-  export async function client({ refs, state, signal, auth, secureStorage, biometrics, i18n }) {
+  export async function client({ root, refs, state, signal, auth, secureStorage, biometrics, i18n }) {
+    const surface = refs('surface')
     const { getClientId, getClientPlatform } = await import('../../lib/auth/client-id.js')
     let rateTimer = null
     signal.addEventListener('abort', () => {
@@ -157,9 +112,9 @@
 
     // Attach all DOM listeners synchronously before any async work
     refs('instanceTrigger').addEventListener('click', openInstanceModal, { signal })
-    refs('form').dataset.authReady = 'true'
+    ;(root?.host ?? root).dataset.authReady = 'true'
 
-    refs('biometricBtn').addEventListener('click', async () => {
+    surface.addEventListener('auth-biometric', async () => {
       const ok = await biometrics.verify()
       if (ok) {
         const booted = await auth.boot()
@@ -167,12 +122,11 @@
       }
     }, { signal })
 
-    refs('form').addEventListener('submit', async (event) => {
-      event.preventDefault()
+    surface.addEventListener('auth-submit', async (event) => {
       if (state.status === 'validating' || state.status === 'rate-limited') return
 
-      const username = String(refs('username').value ?? '').trim()
-      const password = String(refs('password').value ?? '')
+      const username = String(event.detail?.username ?? '').trim()
+      const password = String(event.detail?.password ?? '')
       if (!username || !password) {
         state.status = 'error'
         state.errorMessage = 'Enter your username and password.'

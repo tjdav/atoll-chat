@@ -240,3 +240,7 @@ can be moved:
   the status line, add-member form, members slot, empty text and back footer
   with `member-*` events; the app keeps the grouped rows, row actions,
   permissions and member calls (2026-12-19).
+- [x] `auth-login` - the shared surface owns the whole sign-in layout and
+  derives the message/submit state from `status`, with `auth-submit` and
+  `auth-biometric` events; the app keeps the OPAQUE login, instance switching
+  and biometric unlock (2026-12-19).
