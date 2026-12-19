@@ -1,54 +1,140 @@
 <template id="curation-media-grid">
-  <section class="media-page">
-    <header class="media-page__header"><h1>Media</h1></header>
-    <div class="media-page__grid" hidden="{{ hideGrid }}">
-      <h2>Today</h2>
-      <div class="media-tiles">
-        <div class="media-tile media-tile--image">IMG</div>
-        <div class="media-tile media-tile--video" data-preview="{{ previewFlag }}">VID<span class="media-tile__play">▶ 0:42</span></div>
-        <div class="media-tile media-tile--image">IMG</div>
-        <h2>Yesterday</h2>
-        <div class="media-tile media-tile--image">IMG</div>
-        <div class="media-tile media-tile--video">VID<span class="media-tile__play">▶ 1:08</span></div>
-        <div class="media-tile media-tile--image">IMG</div>
+  <ui-panel heading="{{ heading }}" variant="{{ variant }}">
+    <button type="button" class="c-btn c-btn--primary c-btn--sm" slot="header-actions" ref="addBtn" data-action="add-media">{{ addLabel }}</button>
+    <div class="media-grid-view__toolbar" slot="toolbar">
+      <p class="media-grid-view__meta">{{ countLabel }}</p>
+      <div class="media-grid-view__filters" ref="filtersEl" role="group" aria-label="{{ filterLabel }}">
+        <button type="button" class="media-filter" data-filter="all" data-active="{{ allActive }}">{{ filterAll }}</button>
+        <button type="button" class="media-filter" data-filter="photo" data-active="{{ photoActive }}">{{ filterPhotos }}</button>
+        <button type="button" class="media-filter" data-filter="video" data-active="{{ videoActive }}">{{ filterVideos }}</button>
+        <button type="button" class="media-filter" data-filter="audio" data-active="{{ audioActive }}">{{ filterAudio }}</button>
+        <button type="button" class="media-filter" data-filter="document" data-active="{{ documentActive }}">{{ filterDocuments }}</button>
       </div>
     </div>
-    <div class="media-page__empty" hidden="{{ hideEmpty }}">
-      <span>▦</span><strong>No media yet</strong>
-      <p>Photos and videos shared in your chats will appear here.</p>
+    <div class="media-grid-view__preview" hidden="{{ hidePreview }}" aria-live="polite">
+      <img class="media-grid-view__preview-img" src="{{ previewImageSrc }}" alt="{{ previewName }}" hidden="{{ hidePreviewImage }}">
+      <span class="media-grid-view__preview-name">{{ previewName }}</span>
+      <span class="media-grid-view__preview-hint">{{ previewHint }}</span>
     </div>
-  </section>
+    <div class="media-grid-view__grid">
+      <slot name="grid">
+        <div class="media-tiles">
+          <div class="media-tile">IMG</div>
+          <div class="media-tile" data-preview="{{ previewFlag }}">VID<span class="media-tile__play">▶ 0:42</span></div>
+          <div class="media-tile">IMG</div>
+        </div>
+      </slot>
+    </div>
+    <util-empty-state
+      slot="empty"
+      ref="emptyState"
+      icon="gallery"
+      variant="{{ emptyVariant }}"
+      heading="{{ emptyHeading }}"
+      body="{{ emptyBody }}"
+      action-label="{{ emptyAction }}"
+    ></util-empty-state>
+  </ui-panel>
 </template>
 
 <style>
-  .media-page { height: 100%; padding: var(--space-4); background: var(--color-surface-0); overflow-y: auto; }
-  .media-page__header h1 { margin: 0 0 var(--space-4); font-size: 24px; }
-  .media-page h2 { margin: var(--space-4) 0 var(--space-2); font-size: 13px; color: var(--color-text-muted); }
-  .media-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
-  .media-tiles h2 { grid-column: 1 / -1; margin: var(--space-4) 0 0; }
+  :host { display: block; height: 100%; }
+  .media-grid-view__toolbar { display: flex; flex-direction: column; gap: var(--space-1); border-bottom: 1px solid var(--color-divider); }
+  .media-grid-view__meta { margin: 0; padding: var(--space-2) var(--space-4) 0; font-size: var(--font-size-xs); color: var(--color-text-muted); }
+  .media-grid-view__filters { display: flex; gap: var(--space-1); padding: 0 var(--space-4) var(--space-2); overflow-x: auto; }
+  .media-filter { border: 1px solid var(--color-border); border-radius: var(--radius-pill); padding: 2px var(--space-3); background: var(--color-surface-0); color: var(--color-text-muted); font: inherit; font-size: var(--font-size-xs); white-space: nowrap; cursor: pointer; }
+  .media-filter[data-active="true"] { border-color: var(--color-accent-500); background: var(--color-accent-tint); color: var(--color-accent-700); font-weight: 600; }
+  .media-filter:focus-visible { outline: 2px solid var(--color-accent-500); outline-offset: 1px; }
+  .media-grid-view__preview { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--color-divider); background: var(--color-surface-0); font-size: var(--font-size-xs); }
+  .media-grid-view__preview-img { width: 56px; height: 56px; object-fit: cover; border-radius: var(--radius-control); background: var(--color-surface-2); }
+  .media-grid-view__preview-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .media-grid-view__preview-hint { color: var(--color-text-muted); }
+  .media-grid-view__grid { padding: var(--space-1); display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--space-2); align-content: start; }
+  .media-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; grid-column: 1 / -1; }
   .media-tile { position: relative; aspect-ratio: 1; display: grid; place-items: center; overflow: hidden; border-radius: 4px; background: var(--color-surface-2); color: var(--color-text-muted); font-size: 12px; }
-  .media-tile--video { background: var(--color-surface-3); }
   .media-tile__play { position: absolute; right: 6px; bottom: 6px; padding: 2px 6px; border-radius: var(--radius-pill); background: rgba(0,0,0,0.6); color: #fff; font-size: 10px; }
   .media-tile[data-preview="true"] { outline: 3px solid var(--color-accent-500); }
-  .media-page__empty { height: 100%; display: grid; place-content: center; justify-items: center; gap: var(--space-2); text-align: center; color: var(--color-text-muted); }
-  .media-page__empty span { font-size: 48px; }
-  .media-page__empty p { margin: 0; font-size: 13px; }
 </style>
 
 <script type="module">
-  import { defineComponent } from 'coralite'
+  export const attributes = {
+    heading: { type: String, default: 'Media' },
+    variant: { type: String, default: 'populated' },
+    addLabel: { type: String, default: 'Add' },
+    countLabel: { type: String, default: '0 media items' },
+    filter: { type: String, default: 'all' },
+    filterLabel: { type: String, default: 'Filter media' },
+    filterAll: { type: String, default: 'All' },
+    filterPhotos: { type: String, default: 'Photos' },
+    filterVideos: { type: String, default: 'Videos' },
+    filterAudio: { type: String, default: 'Audio' },
+    filterDocuments: { type: String, default: 'Documents' },
+    previewName: { type: String, default: '' },
+    previewHint: { type: String, default: '' },
+    previewImage: { type: String, default: '' },
+    emptyVariant: { type: String, default: 'empty' },
+    emptyHeading: { type: String, default: 'No media yet' },
+    emptyBody: { type: String, default: 'Photos and videos shared in your chats will appear here.' },
+    emptyAction: { type: String, default: '' }
+  }
 
-  export default defineComponent({
-    server: () => ({ variant: 'populated' }),
-    getters: {
-      hideGrid: ({ state }) => state.variant === 'empty',
-      hideEmpty: ({ state }) => state.variant !== 'empty',
-      previewFlag: ({ state }) => state.variant === 'video-hover-preview' ? 'true' : 'false'
-    },
-    client: ({ state, signal }) => {
-      const applyVariant = () => { state.variant = location.hash.slice(1) || 'populated' }
-      window.addEventListener('hashchange', applyVariant, { signal })
-      applyVariant()
+  export function server() {
+    return {
+      heading: 'Media',
+      variant: 'populated',
+      addLabel: 'Add',
+      countLabel: '0 media items',
+      filter: 'all',
+      filterLabel: 'Filter media',
+      filterAll: 'All',
+      filterPhotos: 'Photos',
+      filterVideos: 'Videos',
+      filterAudio: 'Audio',
+      filterDocuments: 'Documents',
+      previewName: '',
+      previewHint: '',
+      previewImage: '',
+      emptyVariant: 'empty',
+      emptyHeading: 'No media yet',
+      emptyBody: 'Photos and videos shared in your chats will appear here.',
+      emptyAction: '',
+      variantKind: 'populated'
     }
-  })
+  }
+
+  export const getters = {
+    allActive: ({ state }) => String(state.filter === 'all'),
+    photoActive: ({ state }) => String(state.filter === 'photo'),
+    videoActive: ({ state }) => String(state.filter === 'video'),
+    audioActive: ({ state }) => String(state.filter === 'audio'),
+    documentActive: ({ state }) => String(state.filter === 'document'),
+    hidePreview: ({ state }) => !state.previewName,
+    hidePreviewImage: ({ state }) => !state.previewImage,
+    previewImageSrc: ({ state }) => state.previewImage || 'data:image/gif;base64,R0lGODlhAQABAAAAACw=',
+    previewFlag: ({ state }) => (state.variantKind === 'video-hover-preview' ? 'true' : 'false')
+  }
+
+  export function client({ root, refs, state, signal }) {
+    const host = root?.host ?? root
+    const emit = (name, detail = {}) => host?.dispatchEvent?.(
+      new CustomEvent(name, { bubbles: true, composed: true, detail })
+    )
+
+    refs('addBtn').addEventListener('click', () => emit('media-add'), { signal })
+    refs('filtersEl').addEventListener('click', (event) => {
+      const btn = event.target.closest?.('button[data-filter]')
+      if (!btn) return
+      emit('media-filter', { filter: btn.dataset.filter })
+    }, { signal })
+    refs('emptyState').addEventListener('action', () => emit('media-clear-filter'), { signal })
+
+    // The design gallery drives the variant through the URL hash; the app
+    // passes it as an attribute instead and never sets a hash.
+    const applyVariant = () => {
+      const variant = globalThis.location?.hash?.slice(1)
+      if (variant) state.variantKind = variant
+    }
+    globalThis.window?.addEventListener?.('hashchange', applyVariant, { signal })
+    applyVariant()
+  }
 </script>

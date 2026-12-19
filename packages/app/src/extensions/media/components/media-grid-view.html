@@ -1,50 +1,33 @@
 <template id="media-grid-view">
-  <ui-panel heading="{{ panelHeading }}" variant="{{ variantAttr }}">
-    <label class="c-btn c-btn--primary c-btn--sm" slot="header-actions">
-      <span>{{ addLabel }}</span>
-      <input type="file" accept="image/*,video/*,audio/*" ref="fileInput" hidden />
-    </label>
-    <div class="media-grid-view__toolbar" slot="toolbar">
-      <p class="media-grid-view__meta">{{ countLabel }}</p>
-      <div class="media-grid-view__filters" ref="filtersEl" role="group" aria-label="{{ filterLabel }}">
-        <button type="button" class="media-filter" data-filter="all" data-active="{{ allActive }}">{{ filterAll }}</button>
-        <button type="button" class="media-filter" data-filter="photo" data-active="{{ photoActive }}">{{ filterPhotos }}</button>
-        <button type="button" class="media-filter" data-filter="video" data-active="{{ videoActive }}">{{ filterVideos }}</button>
-        <button type="button" class="media-filter" data-filter="audio" data-active="{{ audioActive }}">{{ filterAudio }}</button>
-        <button type="button" class="media-filter" data-filter="document" data-active="{{ documentActive }}">{{ filterDocuments }}</button>
-      </div>
-    </div>
-    <div class="media-grid-view__preview" ref="previewEl" hidden="{{ hidePreview }}" aria-live="polite">
-      <img class="media-grid-view__preview-img" ref="previewImg" alt="">
-      <span class="media-grid-view__preview-name">{{ previewNameText }}</span>
-      <span class="media-grid-view__preview-hint">{{ previewHint }}</span>
-    </div>
-    <div class="media-grid-view__grid" ref="gridEl"></div>
-    <util-empty-state
-      slot="empty"
-      ref="emptyState"
-      icon="gallery"
-      variant="{{ emptyVariantAttr }}"
-      heading="{{ emptyHeading }}"
-      body="{{ emptyBody }}"
-      action-label="{{ emptyAction }}"
-    ></util-empty-state>
-  </ui-panel>
+  <curation-media-grid
+    ref="surface"
+    heading="{{ panelHeading }}"
+    variant="{{ variantAttr }}"
+    add-label="{{ addLabel }}"
+    count-label="{{ countLabel }}"
+    filter="{{ filterAttr }}"
+    filter-label="{{ filterLabel }}"
+    filter-all="{{ filterAll }}"
+    filter-photos="{{ filterPhotos }}"
+    filter-videos="{{ filterVideos }}"
+    filter-audio="{{ filterAudio }}"
+    filter-documents="{{ filterDocuments }}"
+    preview-name="{{ previewNameValue }}"
+    preview-hint="{{ previewHint }}"
+    preview-image="{{ previewImageValue }}"
+    empty-variant="{{ emptyVariantAttr }}"
+    empty-heading="{{ emptyHeading }}"
+    empty-body="{{ emptyBody }}"
+    empty-action="{{ emptyAction }}"
+  >
+    <div slot="grid" class="media-grid-view__grid-items" ref="gridEl"></div>
+  </curation-media-grid>
+  <input type="file" accept="image/*,video/*,audio/*" ref="fileInput" hidden />
 </template>
 
 <style>
   :host { display: block; height: 100%; }
-  .media-grid-view__toolbar { display: flex; flex-direction: column; gap: var(--space-1); border-bottom: 1px solid var(--color-divider); }
-  .media-grid-view__meta { margin: 0; padding: var(--space-2) var(--space-4) 0; font-size: var(--font-size-xs); color: var(--color-text-muted); }
-  .media-grid-view__filters { display: flex; gap: var(--space-1); padding: 0 var(--space-4) var(--space-2); overflow-x: auto; }
-  .media-filter { border: 1px solid var(--color-border); border-radius: var(--radius-pill); padding: 2px var(--space-3); background: var(--color-surface-0); color: var(--color-text-muted); font: inherit; font-size: var(--font-size-xs); white-space: nowrap; cursor: pointer; }
-  .media-filter[data-active="true"] { border-color: var(--color-accent-500); background: var(--color-accent-tint); color: var(--color-accent-700); font-weight: 600; }
-  .media-filter:focus-visible { outline: 2px solid var(--color-accent-500); outline-offset: 1px; }
-  .media-grid-view__preview { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--color-divider); background: var(--color-surface-0); font-size: var(--font-size-xs); }
-  .media-grid-view__preview-img { width: 56px; height: 56px; object-fit: cover; border-radius: var(--radius-control); background: var(--color-surface-2); }
-  .media-grid-view__preview-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .media-grid-view__preview-hint { color: var(--color-text-muted); }
-  .media-grid-view__grid { padding: var(--space-1); display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--space-2); align-content: start; }
+  .media-grid-view__grid-items { display: contents; }
   .media-grid-view__group { position: sticky; top: 0; z-index: 1; grid-column: 1 / -1; margin: 0; padding: var(--space-1) var(--space-2); background: var(--color-surface-1); color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
   .media-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); padding: var(--space-2); border: 1px solid var(--color-divider); border-radius: var(--radius-control); background: var(--color-surface-1); color: var(--color-text-primary); cursor: pointer; font: inherit; font-size: var(--font-size-xs); text-align: center; min-height: 84px; }
   .media-tile[data-active="true"] { border-color: var(--color-accent-500); background: var(--color-accent-tint); }
@@ -63,7 +46,7 @@
       emptyBodyText: '',
       emptyActionText: '',
       previewNameText: '',
-      hasPreviewImage: false
+      previewImageUrl: ''
     }
   }
 
@@ -76,6 +59,7 @@
       ? i18n.t('media.countOne', { count: state.itemCount })
       : i18n.t('media.countMany', { count: state.itemCount })),
     variantAttr: ({ state }) => (state.itemCount === 0 ? 'empty' : 'populated'),
+    filterAttr: ({ state }) => state.filter,
     emptyVariantAttr: ({ state }) => (state.totalCount > 0 && state.itemCount === 0 ? 'no-results' : 'empty'),
     emptyAction: ({ state }) => state.emptyActionText,
     filterLabel: ({ i18n }) => i18n.t('media.filterLabel'),
@@ -84,13 +68,9 @@
     filterVideos: ({ i18n }) => i18n.t('media.filterVideos'),
     filterAudio: ({ i18n }) => i18n.t('media.filterAudio'),
     filterDocuments: ({ i18n }) => i18n.t('media.filterDocuments'),
-    allActive: ({ state }) => String(state.filter === 'all'),
-    photoActive: ({ state }) => String(state.filter === 'photo'),
-    videoActive: ({ state }) => String(state.filter === 'video'),
-    audioActive: ({ state }) => String(state.filter === 'audio'),
-    documentActive: ({ state }) => String(state.filter === 'document'),
-    hidePreview: ({ state }) => !state.previewNameText,
-    previewHint: ({ state, i18n }) => (state.hasPreviewImage
+    previewNameValue: ({ state }) => state.previewNameText,
+    previewImageValue: ({ state }) => state.previewImageUrl,
+    previewHint: ({ state, i18n }) => (state.previewImageUrl
       ? i18n.t('media.previewCached')
       : i18n.t('media.previewUncached'))
   }
@@ -99,9 +79,9 @@
     const { blobCache } = await import('../../../lib/blob-cache.js')
     const { indexRoomAttachments, formatBytes } = await import('../../../lib/curation.js')
     const { dayLabel, startOfDay } = await import('../../../lib/chat/thread-groups.js')
+    const surface = refs('surface')
     const gridEl = refs('gridEl')
     const fileInput = refs('fileInput')
-    const previewImg = refs('previewImg')
     let previewUrl = null
     let itemsById = new Map()
 
@@ -114,10 +94,8 @@
     const hidePreview = () => {
       if (previewUrl) URL.revokeObjectURL(previewUrl)
       previewUrl = null
-      previewImg.removeAttribute('src')
-      previewImg.hidden = true
       state.previewNameText = ''
-      state.hasPreviewImage = false
+      state.previewImageUrl = ''
     }
     signal.addEventListener('abort', hidePreview, { once: true })
 
@@ -128,20 +106,14 @@
       state.previewNameText = item.name || item.id
       const bytes = blobCache.get(item.id)
       const isImage = String(item.mimeType || '').startsWith('image/')
+      if (previewUrl) URL.revokeObjectURL(previewUrl)
+      previewUrl = null
       if (!bytes || !isImage) {
-        if (previewUrl) URL.revokeObjectURL(previewUrl)
-        previewUrl = null
-        previewImg.removeAttribute('src')
-        previewImg.hidden = true
-        state.hasPreviewImage = false
+        state.previewImageUrl = ''
         return
       }
-      if (previewUrl) URL.revokeObjectURL(previewUrl)
       previewUrl = URL.createObjectURL(new Blob([bytes], { type: item.mimeType }))
-      previewImg.src = previewUrl
-      previewImg.alt = item.name || item.id
-      previewImg.hidden = false
-      state.hasPreviewImage = true
+      state.previewImageUrl = previewUrl
     }
 
     gridEl.addEventListener('pointerover', (event) => {
@@ -284,14 +256,16 @@
       })
     }
 
-    refs('filtersEl').addEventListener('click', (event) => {
-      const btn = event.target.closest('button[data-filter]')
-      if (!btn || btn.dataset.filter === state.filter) return
-      state.filter = btn.dataset.filter
+    // The shared surface renders the panel, the toolbar, the preview and the
+    // empty state; the app keeps the data, the filters and the file upload.
+    surface.addEventListener('media-add', () => { fileInput.click() }, { signal })
+    surface.addEventListener('media-filter', (event) => {
+      const filter = event.detail?.filter
+      if (!filter || filter === state.filter) return
+      state.filter = filter
       void sync()
     }, { signal })
-
-    refs('emptyState').addEventListener('action', () => {
+    surface.addEventListener('media-clear-filter', () => {
       if (state.filter === 'all') return
       state.filter = 'all'
       void sync()
