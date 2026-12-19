@@ -178,3 +178,6 @@ can be moved:
 - [x] `session-full` - the shared surface owns the header, stage, disclosure
   and controls with `session-*` events; the app fills the grid slot with its
   media tiles and keeps the session state and routing (2026-12-19).
+- [x] `session-strip` - the shared bar owns the active controls, the
+  disclosure and the passive-strip container; the app fills the sessions slot
+  with its rows and handles the `session-*` events (2026-12-19).
