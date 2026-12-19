@@ -216,3 +216,7 @@ can be moved:
 - [x] `room-nicknames` - the shared component owns the modal, intro, member
   slot, empty text and status, with a `nicknames-save` event; the app keeps
   the member data, rows and save (2026-12-19).
+- [x] `room-delete` - the shared surface composes `ui-modal` and owns the
+  callout, room name, inline leave/delete confirms, status and footer leave
+  action with `room-*-confirm` events; the app keeps the metadata,
+  permissions and destructive calls (2026-12-19).
