@@ -1,13 +1,18 @@
 <template id="documents-list-view">
-  <ui-panel heading="{{ panelHeading }}" variant="{{ variantAttr }}">
-    <label class="c-btn c-btn--primary c-btn--sm" slot="header-actions">
-      <span>{{ addLabel }}</span>
-      <input type="file" ref="fileInput" hidden />
-    </label>
-    <ui-search-bar slot="toolbar" ref="searchBar" placeholder="{{ filterPlaceholder }}" label="{{ filterLabel }}"></ui-search-bar>
-    <nav class="docs-list-view__items" ref="listEl" aria-label="{{ listLabel }}"></nav>
-    <util-empty-state slot="empty" icon="document-text" heading="{{ emptyHeading }}" body="{{ emptyMessage }}"></util-empty-state>
-  </ui-panel>
+  <curation-documents
+    ref="surface"
+    heading="{{ panelHeading }}"
+    add-label="{{ addLabel }}"
+    filter-placeholder="{{ filterPlaceholder }}"
+    filter-label="{{ filterLabel }}"
+    list-label="{{ listLabel }}"
+    empty-heading="{{ emptyHeading }}"
+    empty-message="{{ emptyMessage }}"
+    variant="{{ variantAttr }}"
+  >
+    <div slot="list" class="docs-list-view__items" ref="listEl"></div>
+  </curation-documents>
+  <input type="file" ref="fileInput" hidden />
 </template>
 
 <style>
@@ -43,9 +48,9 @@
       yesterdayLabel: i18n.t('documents.yesterday'),
       formatDate: (date, options) => i18n.formatDate(date, options)
     })
+    const surface = refs('surface')
     const listEl = refs('listEl')
     const fileInput = refs('fileInput')
-    const searchBar = refs('searchBar')
 
     const getDb = async () => storage.openCuration(auth.session()?.user_id ?? '__anon__')
     const activeRoomId = () => router.getRoute().params?.roomId ?? null
@@ -141,8 +146,11 @@
       })
     }
 
-    searchBar.addEventListener('search', (e) => {
-      query = (e.detail?.value ?? '').trim().toLowerCase()
+    // The shared surface renders the panel, the add action and the search
+    // bar; the app keeps the data and the file handling.
+    surface.addEventListener('documents-add', () => { fileInput.click() }, { signal })
+    surface.addEventListener('documents-search', (event) => {
+      query = (event.detail?.value ?? '').trim().toLowerCase()
       void sync()
     }, { signal })
 

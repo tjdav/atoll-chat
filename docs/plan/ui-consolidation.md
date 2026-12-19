@@ -113,10 +113,11 @@ marking the pair done.
 
 Known constraints (found on `session-create`):
 
-- Coralite's light-DOM slots do not evaluate bindings in content that is
-  slotted through a *nested* slot (a child of a ui component whose slot sits
-  inside another slotted fragment). Prefer named slots one level deep, or move
-  the markup into the shared template with attributes.
+- Attribute bindings on content slotted into a shared component are dropped
+  (verified: a slotted button's `aria-label="{{ historyLabel }}"` never reaches
+  the DOM, while its text token renders). Prefer moving value-bearing markup
+  into the shared template with attributes, and use slots for empty containers
+  or static content.
 - A getter must not read a state key of the same name (`initialName: ({ state })
   => state.initialName`): Coralite treats it as a circular dependency and
   latches the component, so later state changes stop re-rendering. Rename one
@@ -181,3 +182,7 @@ can be moved:
 - [x] `session-strip` - the shared bar owns the active controls, the
   disclosure and the passive-strip container; the app fills the sessions slot
   with its rows and handles the `session-*` events (2026-12-19).
+- [x] `curation-documents` - the shared surface owns the panel, the add
+  action and the search bar, with a list slot and attribute-driven empty
+  state; the app keeps the data, the file upload and the grouping
+  (2026-12-19).
