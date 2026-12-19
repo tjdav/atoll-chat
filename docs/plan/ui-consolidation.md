@@ -262,3 +262,7 @@ can be moved:
   current-instance badge, host field, saved list slot, warning and footer
   with `instance-*` events; the app keeps the instance module, saved list,
   validation and capabilities refresh (2026-12-19).
+- [x] `auth-register` - the shared surface owns the registration layout with
+  a fields slot and an `auth-submit` event; the app keeps the invite prefill,
+  altcha widget, username modes, theme/candidates and the OPAQUE registration
+  (2026-12-19).
