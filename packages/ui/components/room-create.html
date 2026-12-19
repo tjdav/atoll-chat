@@ -1,50 +1,110 @@
 <template id="room-create">
-  <div class="room-scrim">
-    <section class="room-modal" role="dialog" aria-label="Create room">
-      <h1>Create room</h1>
-      <div class="room-modal__step" hidden="{{ hideStepOne }}">
-        <input class="c-input" placeholder="Add members by username" data-testid="member-search">
-        <div class="room-modal__chips"><span>Alice Morgan ✕</span><span>Bob Chen ✕</span></div>
-        <ul class="room-modal__results">
-          <li>+ Carol Diaz</li><li>+ Eve Park</li>
-        </ul>
+  <ui-modal
+    ref="modal"
+    presentation="{{ presentation }}"
+    title="{{ titleText }}"
+    variant="form"
+    confirm-label="{{ confirmLabel }}"
+    cancel-label="{{ cancelLabel }}"
+  >
+    <form ref="form" class="c-stack c-stack--xs">
+      <div hidden="{{ hideName }}">
+        <slot name="name">
+          <label class="c-field room-create__name">
+            <span class="c-field__label">Room name</span>
+            <input class="c-input" type="text" maxlength="100" placeholder="e.g. Design Team" data-testid="room-name">
+          </label>
+        </slot>
       </div>
-      <div class="room-modal__step" hidden="{{ hideStepTwo }}">
-        <label class="c-field"><span class="c-field__label">Room name</span><input class="c-input" data-testid="room-name" placeholder="Room name"></label>
-        <button class="c-btn c-btn--secondary" data-testid="avatar">Upload room avatar</button>
-        <label class="room-modal__skip"><input type="checkbox"> Skip customization</label>
+
+      <div class="c-field">
+        <span class="c-field__label">{{ membersLabel }}</span>
+        <div class="room-create__lookup">
+          <input class="c-input" ref="memberInput" type="text" placeholder="{{ usernamePlaceholder }}" aria-label="{{ usernamePlaceholder }}" data-testid="member-search">
+          <button class="c-btn c-btn--secondary c-btn--sm" type="button" ref="addMemberBtn" data-action="add-member">{{ addLabel }}</button>
+        </div>
+        <p class="c-meta room-create__hint">{{ membersHint }}</p>
+        <p class="c-meta room-create__error" role="alert" hidden="{{ hideError }}">{{ errorText }}</p>
+        <slot name="selected">
+          <ul class="room-create__selected">
+            <li class="room-create__member"><span>Alice Morgan</span><button type="button" aria-label="Remove Alice Morgan">×</button></li>
+            <li class="room-create__member"><span>Bob Chen</span><button type="button" aria-label="Remove Bob Chen">×</button></li>
+          </ul>
+        </slot>
       </div>
-      <footer><button class="c-btn c-btn--primary" data-testid="create">Create room</button><button class="c-btn c-btn--secondary" data-testid="cancel">Cancel</button></footer>
-    </section>
-  </div>
+    </form>
+    <button slot="footer" type="button" class="c-btn c-btn--secondary" ref="inviteLinkBtn" data-action="create-with-invite">{{ inviteViaLinkLabel }}</button>
+  </ui-modal>
 </template>
 
 <style>
-  .room-scrim { position: fixed; inset: 0; display: grid; place-items: center; padding: var(--space-4); background: rgba(0,0,0,0.5); }
-  .room-modal { width: 100%; max-width: 480px; padding: var(--space-8); border-radius: var(--radius-modal); background: var(--color-surface-0); box-shadow: var(--shadow-modal); }
-  .room-modal h1 { margin: 0 0 var(--space-6); font-size: 24px; font-weight: 700; }
-  .room-modal__chips { display: flex; gap: var(--space-2); flex-wrap: wrap; margin: var(--space-3) 0; }
-  .room-modal__chips span { padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill); background: var(--color-accent-tint); font-size: 13px; }
-  .room-modal__results { list-style: none; margin: 0; padding: 0; }
-  .room-modal__results li { padding: var(--space-2); border-bottom: 1px solid var(--color-divider); }
-  .room-modal__skip { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-4); font-size: 13px; }
-  .room-modal footer { margin-top: var(--space-6); }
-  .room-modal footer button { width: 100%; }
+  :host { display: contents; }
+  .room-create__lookup { display: flex; gap: var(--space-2); }
+  .room-create__lookup .c-input { flex: 1; min-width: 0; }
+  .room-create__hint { margin: var(--space-1) 0 0; }
+  .room-create__error { margin: var(--space-1) 0 0; color: var(--color-danger); }
+  .room-create__selected { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-1); }
+  .room-create__member { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-1) 2px var(--space-2); border-radius: var(--radius-pill); background: var(--color-accent-tint); color: var(--color-accent-700); font-size: var(--font-size-xs); }
+  .room-create__member button { border: 0; background: transparent; color: inherit; cursor: pointer; font: inherit; padding: 0 4px; }
+  [hidden] { display: none !important; }
 </style>
 
 <script type="module">
-  import { defineComponent } from 'coralite'
+  export const attributes = {
+    presentation: { type: String, default: 'modal' },
+    titleText: { type: String, default: 'Create room' },
+    confirmLabel: { type: String, default: 'Create room' },
+    cancelLabel: { type: String, default: 'Cancel' },
+    membersLabel: { type: String, default: 'Add members' },
+    usernamePlaceholder: { type: String, default: 'Username' },
+    addLabel: { type: String, default: 'Add' },
+    membersHint: { type: String, default: 'Add people by username; you can also invite them later.' },
+    errorText: { type: String, default: '' },
+    inviteViaLinkLabel: { type: String, default: 'Create with invite link' },
+    hideName: { type: Boolean, default: false }
+  }
 
-  export default defineComponent({
-    server: () => ({ variant: 'step1-members' }),
-    getters: {
-      hideStepOne: ({ state }) => state.variant !== 'step1-members',
-      hideStepTwo: ({ state }) => state.variant !== 'step2-customize'
-    },
-    client: ({ state, signal }) => {
-      const applyVariant = () => { state.variant = location.hash.slice(1) || 'step1-members' }
-      window.addEventListener('hashchange', applyVariant, { signal })
-      applyVariant()
+  export const getters = {
+    hideError: ({ state }) => !state.errorText
+  }
+
+  export function client({ root, refs, state, signal }) {
+    const host = root?.host ?? root
+    const emit = (name, detail = {}) => host?.dispatchEvent?.(
+      new CustomEvent(name, { bubbles: true, composed: true, detail })
+    )
+    const memberInput = refs('memberInput')
+
+    const addMember = () => {
+      const username = String(memberInput.value ?? '').trim()
+      if (!username) return
+      emit('room-add-member', { username })
     }
-  })
+
+    refs('addMemberBtn').addEventListener('click', addMember, { signal })
+    memberInput.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return
+      event.preventDefault()
+      addMember()
+    }, { signal })
+    // The app owns the lookup: it clears the input only when the add resolved.
+    host.addEventListener('room-member-added', () => { memberInput.value = '' }, { signal })
+
+    const submit = () => emit('room-create-submit')
+    refs('form').addEventListener('submit', (event) => {
+      event.preventDefault()
+      submit()
+    }, { signal })
+    refs('modal').addEventListener('modal-confirm', submit, { signal })
+    refs('inviteLinkBtn').addEventListener('click', () => emit('room-create-invite'), { signal })
+
+    // Gallery variants: the demo page drives the state through the hash.
+    const applyVariant = () => {
+      const variant = location.hash.slice(1)
+      if (variant === 'step1-members') state.hideName = true
+      if (variant === 'step2-customize') state.hideName = false
+    }
+    window.addEventListener('hashchange', applyVariant, { signal })
+    applyVariant()
+  }
 </script>

@@ -1,25 +1,23 @@
 <template id="chat-room-create">
-  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" variant="form" confirm-label="{{ createRoom }}" cancel-label="{{ cancel }}">
-  <form ref="formEl" data-testid="chat-room-create" class="c-stack c-stack--xs">
-      <label class="c-field room-create__name" hidden="{{ hideName }}">
-        <span class="c-field__label">{{ roomName }}</span>
-        <input class="c-input" ref="nameInput" type="text" maxlength="100" placeholder="{{ eGDesignTeam }}">
-      </label>
-
-      <div class="c-field">
-        <span class="c-field__label">{{ addMembers }}</span>
-        <div class="room-create__lookup">
-          <input class="c-input" ref="memberInput" type="text" placeholder="{{ username }}" aria-label="{{ username }}">
-          <button class="c-btn c-btn--secondary c-btn--sm" type="button" ref="addMemberBtn" data-action="add-member">{{ add }}</button>
-        </div>
-        <p class="c-meta room-create__hint">{{ membersHint }}</p>
-        <p class="c-meta room-create__error" ref="errorEl" role="alert" hidden="{{ hideError }}">{{ errorText }}</p>
-        <ul class="room-create__selected" ref="selectedEl" aria-label="{{ selectedMembers }}" hidden="{{ hideSelected }}"></ul>
-      </div>
-
-  </form>
-  <button slot="footer" type="button" class="c-btn c-btn--secondary" ref="inviteLinkBtn" data-action="create-with-invite">{{ inviteViaLink }}</button>
-  </ui-modal>
+  <room-create
+    ref="surface"
+    presentation="{{ presentation }}"
+    title-text="{{ titleLabel }}"
+    confirm-label="{{ createRoom }}"
+    cancel-label="{{ cancel }}"
+    members-label="{{ addMembers }}"
+    username-placeholder="{{ username }}"
+    add-label="{{ add }}"
+    members-hint="{{ membersHint }}"
+    error-text="{{ errorText }}"
+    invite-via-link-label="{{ inviteViaLink }}"
+  >
+    <label slot="name" class="c-field room-create__name" hidden="{{ hideName }}">
+      <span class="c-field__label">{{ roomName }}</span>
+      <input class="c-input" ref="nameInput" type="text" maxlength="100" placeholder="{{ eGDesignTeam }}">
+    </label>
+    <ul slot="selected" class="room-create__selected" ref="selectedEl" aria-label="{{ selectedMembers }}" hidden="{{ hideSelected }}"></ul>
+  </room-create>
 </template>
 
 <style>
@@ -49,7 +47,6 @@
   export const getters = {
     titleLabel: ({ i18n }) => i18n.t('chatroomcreate.text.title'),
     hideName: ({ state }) => state.memberCount === 1,
-    hideError: ({ state }) => !state.errorMessage,
     hideSelected: ({ state }) => state.memberCount === 0,
     errorText: ({ state }) => state.errorMessage,
     roomName: ({ i18n }) => i18n.t('chatroomcreate.text.roomName'),
@@ -65,9 +62,8 @@
   }
 
   export function client({ state, refs, chat, router, extensions, crypto, auth, notificationRouter, i18n, signal }) {
-    const formEl = refs('formEl')
+    const surface = refs('surface')
     const nameInput = refs('nameInput')
-    const memberInput = refs('memberInput')
     const selectedEl = refs('selectedEl')
 
     let createRoomLib = null
@@ -100,8 +96,7 @@
       if (shouldNudge(selected.size + 1)) nameInput.focus()
     }
 
-    const addMember = async () => {
-      const username = String(memberInput.value ?? '').trim()
+    const addMember = async (username) => {
       if (!username) return
       setError('')
       const token = auth.getToken?.()
@@ -133,19 +128,15 @@
         // The server cannot share peers' encrypted display names; the typed
         // username is the only honest label until a nickname exists.
         selected.set(userId, { name: username })
-        memberInput.value = ''
+        surface.dispatchEvent(new CustomEvent('room-member-added'))
         void renderSelected()
       } catch {
         setError(i18n.t('chatroomcreate.text.lookupFailed', { status: '?' }))
       }
     }
 
-    refs('addMemberBtn').addEventListener('click', () => { void addMember() }, { signal })
-    memberInput.addEventListener('keydown', (event) => {
-      if (event.key !== 'Enter') return
-      event.preventDefault()
-      void addMember()
-    }, { signal })
+    // The shared surface owns the lookup row; the app owns the people.
+    surface.addEventListener('room-add-member', (event) => { void addMember(event.detail?.username) }, { signal })
     selectedEl.addEventListener('click', (event) => {
       const button = event.target.closest('button[data-action="remove-member"]')
       if (!button) return
@@ -211,13 +202,9 @@
       }
     }
 
-    formEl.addEventListener('submit', (e) => {
-      e.preventDefault()
-      void createRoomFlow()
-    }, { signal })
-    refs('modal').addEventListener('modal-confirm', () => { void createRoomFlow() }, { signal })
+    surface.addEventListener('room-create-submit', () => { void createRoomFlow() }, { signal })
 
     // Shortcut: create the room and go straight to its invite link.
-    refs('inviteLinkBtn').addEventListener('click', () => { void createRoomFlow({ openInvite: true }) }, { signal })
+    surface.addEventListener('room-create-invite', () => { void createRoomFlow({ openInvite: true }) }, { signal })
   }
 </script>
