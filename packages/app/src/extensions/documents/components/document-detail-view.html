@@ -1,23 +1,24 @@
 <template id="document-detail-view">
-  <ui-panel surface="detail" heading="{{ panelHeading }}" variant="{{ panelVariant }}">
-    <article class="c-card c-stack">
-      <h2 class="doc-detail__title" data-doc-title="true">{{ docTitle }}</h2>
-      <p class="c-meta">{{ docMeta }}</p>
-      <div class="doc-detail__preview" ref="previewEl" data-doc-preview="true"></div>
-      <p class="c-meta" ref="previewHint" role="status" hidden></p>
-      <div class="c-actions">
-        <button type="button" class="c-btn c-btn--primary" ref="downloadBtn">{{ download }}</button>
-        <button type="button" class="c-btn c-btn--secondary" ref="viewInChatBtn" data-action="open-in-chat" hidden>{{ viewInChat }}</button>
-        <button type="button" class="c-btn c-btn--secondary" ref="deleteBtn" data-action="delete-document">{{ delete }}</button>
-      </div>
-    </article>
-    <util-empty-state slot="empty" icon="document-text" heading="{{ emptyHeading }}" body="{{ emptyBody }}"></util-empty-state>
-  </ui-panel>
+  <curation-document-detail
+    ref="surface"
+    heading="{{ panelHeading }}"
+    variant="{{ panelVariant }}"
+    title="{{ docTitle }}"
+    meta="{{ docMeta }}"
+    preview-hint="{{ previewHintText }}"
+    has-room="{{ hasRoomAttr }}"
+    download-label="{{ download }}"
+    view-in-chat-label="{{ viewInChat }}"
+    delete-label="{{ delete }}"
+    empty-heading="{{ emptyHeading }}"
+    empty-body="{{ emptyBody }}"
+  >
+    <div slot="preview" class="doc-detail__preview" ref="previewEl" data-doc-preview="true"></div>
+  </curation-document-detail>
 </template>
 
 <style>
   :host { display: block; height: 100%; }
-  .doc-detail__title { margin: 0; font-size: var(--font-size-lg); }
   .doc-detail__preview:empty { display: none; }
   .doc-detail__preview img, .doc-detail__preview video { display: block; max-width: 100%; max-height: 320px; border-radius: var(--radius-control); }
   .doc-detail__preview audio { width: 100%; }
@@ -27,7 +28,7 @@
 
 <script type="module">
   export function server() {
-    return { status: 'empty', title: '', meta: '', scopeMismatch: false }
+    return { status: 'empty', title: '', meta: '', scopeMismatch: false, hasRoom: false, previewHint: '' }
   }
 
   export const getters = {
@@ -35,24 +36,23 @@
     panelVariant: ({ state }) => (state.status === 'ready' ? 'populated' : 'empty'),
     docTitle: ({ state }) => state.title,
     docMeta: ({ state }) => state.meta,
+    previewHintText: ({ state }) => state.previewHint,
+    hasRoomAttr: ({ state }) => String(state.hasRoom),
     emptyHeading: ({ state }) => (state.status === 'missing' ? 'Document not found' : 'No document selected'),
     emptyBody: ({ state }) => {
       if (state.scopeMismatch) return 'This document belongs to another room.'
       return state.status === 'missing' ? 'This document may have been deleted.' : 'Select a document to view details.'
     },
-      download: ({ i18n }) => i18n.t('documentdetailview.text.download'),
+    download: ({ i18n }) => i18n.t('documentdetailview.text.download'),
     delete: ({ i18n }) => i18n.t('documentdetailview.text.delete'),
-    viewInChat: ({ i18n }) => i18n.t('documentdetailview.text.viewInChat'),
-}
+    viewInChat: ({ i18n }) => i18n.t('documentdetailview.text.viewInChat')
+  }
 
   export async function client({ state, refs, auth, storage, router, i18n, signal }) {
     const { blobCache } = await import('../../../lib/blob-cache.js')
     const { formatBytes } = await import('../../../lib/curation.js')
-    const downloadBtn = refs('downloadBtn')
-    const deleteBtn = refs('deleteBtn')
-    const viewInChatBtn = refs('viewInChatBtn')
+    const surface = refs('surface')
     const previewEl = refs('previewEl')
-    const previewHint = refs('previewHint')
     const getDb = async () => storage.openCuration(auth.session()?.user_id ?? '__anon__')
 
     let currentItem = null
@@ -73,12 +73,11 @@
     /** Renders whatever the cached decrypted bytes allow without fetching. */
     const renderPreview = (item) => {
       releasePreview()
-      previewHint.hidden = true
+      state.previewHint = ''
       const bytes = item ? blobCache.get(item.id) : null
       if (!item) return
       if (!bytes) {
-        previewHint.hidden = false
-        previewHint.textContent = i18n.t('documentdetailview.text.previewUnavailable')
+        state.previewHint = i18n.t('documentdetailview.text.previewUnavailable')
         return
       }
 
@@ -102,18 +101,19 @@
         pre.textContent = new TextDecoder().decode(bytes.slice(0, 100_000))
         element = pre
       } else {
-        previewHint.hidden = false
-        previewHint.textContent = i18n.t('documentdetailview.text.noPreview')
+        state.previewHint = i18n.t('documentdetailview.text.noPreview')
       }
       if (element) previewEl.appendChild(element)
     }
 
-    viewInChatBtn.addEventListener('click', () => {
+    // The shared surface renders the panel and the action bar; the app keeps
+    // the preview, the storage and the routing.
+    surface.addEventListener('document-view-in-chat', () => {
       if (!currentItem?.roomId) return
       router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: currentItem.roomId })
     }, { signal })
 
-    downloadBtn.addEventListener('click', async () => {
+    surface.addEventListener('document-download', async () => {
       if (!currentItem) return
       const bytes = blobCache.get(currentItem.id)
       if (!bytes) return
@@ -125,7 +125,7 @@
       URL.revokeObjectURL(url)
     }, { signal })
 
-    deleteBtn.addEventListener('click', async () => {
+    surface.addEventListener('document-delete', async () => {
       if (!currentItem) return
       const db = await getDb()
       await db.delete('attachments', currentItem.id)
@@ -145,9 +145,9 @@
         state.meta = ''
         state.status = 'empty'
         state.scopeMismatch = false
-        viewInChatBtn.hidden = true
+        state.hasRoom = false
+        state.previewHint = ''
         releasePreview()
-        previewHint.hidden = true
         return
       }
 
@@ -161,9 +161,9 @@
         state.meta = ''
         state.status = 'missing'
         state.scopeMismatch = outOfScope
-        viewInChatBtn.hidden = true
+        state.hasRoom = false
+        state.previewHint = ''
         releasePreview()
-        previewHint.hidden = true
         return
       }
       state.scopeMismatch = false
@@ -172,7 +172,7 @@
       state.title = item.name || item.id
       state.meta = `${item.mimeType || 'application/octet-stream'} • ${formatBytes(item.size)} • Shared by ${item.sender || 'Unknown'}`
       state.status = 'ready'
-      viewInChatBtn.hidden = !item.roomId
+      state.hasRoom = Boolean(item.roomId)
       renderPreview(item)
     }
 

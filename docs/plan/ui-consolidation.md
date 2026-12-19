@@ -186,3 +186,6 @@ can be moved:
   action and the search bar, with a list slot and attribute-driven empty
   state; the app keeps the data, the file upload and the grouping
   (2026-12-19).
+- [x] `curation-document-detail` - the shared surface owns the panel, the
+  metadata, the preview slot, the hint and the action bar; the app keeps the
+  preview rendering, the storage and the routing (2026-12-19).
