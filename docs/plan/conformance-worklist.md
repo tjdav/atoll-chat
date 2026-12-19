@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-19 | UI consolidation: `session-full` is the shared full-session surface - header (title, icon, count, edit/layout/minimize), disconnected banner, focus/grid stage with a grid slot, disclosure and the five controls, all driven by attributes and `session-*` events for edit/layout/minimize/rejoin/mic/speaker/camera/disclosure/leave. The app's full view composes it and keeps the media tiles, session state and routing. |
+
 | 2026-12-19 | UI consolidation: `session-list` closes the list pair - the app already composed the shared panel, and the empty state is now localized through `empty-heading`/`empty-body` attributes (English and French keys added) instead of the shared English fallback. |
 
 | 2026-12-18 | UI consolidation: `session-create` is the shared session form - it composes `ui-modal` and owns the name/description fields, the disclosure and the icon picker (labels and selected icon as attributes, `session-submit` carrying the values). The app's create/edit modal composes it and keeps the session data and routing. |

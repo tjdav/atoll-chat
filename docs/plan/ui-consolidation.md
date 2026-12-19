@@ -175,3 +175,6 @@ can be moved:
 - [x] `session-list` - the app already composed the shared panel for the
   list surface; this pass localized the empty state through `empty-heading`/
   `empty-body` (2026-12-19).
+- [x] `session-full` - the shared surface owns the header, stage, disclosure
+  and controls with `session-*` events; the app fills the grid slot with its
+  media tiles and keeps the session state and routing (2026-12-19).
