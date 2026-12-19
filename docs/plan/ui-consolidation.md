@@ -203,3 +203,6 @@ can be moved:
 - [x] `curation-media-grid` - the shared surface owns the panel, toolbar,
   filters, preview and empty state; the app keeps the data, filter state,
   preview blobs and upload (2026-12-19).
+- [x] `curation-media-viewer` - the shared surface owns the panel, the stage
+  chrome, the zoom controls, the thumbnail container and the action bar; the
+  app keeps the preview blob, neighbours, gestures and storage (2026-12-19).

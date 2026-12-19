@@ -294,9 +294,9 @@ const screens = [
     path: '/4-6-4-media-viewer/',
     states: [
       { name: 'image', ready: '[data-testid="media"]' },
-      { name: 'video', ready: 'text=4 of 47' },
-      { name: 'thumbnail-strip', ready: '.viewer__strip' },
-      { name: 'zoomed', ready: '.viewer[data-media="zoomed"]' }
+      { name: 'video', ready: 'text=VIDEO' },
+      { name: 'thumbnail-strip', ready: '.media-viewer__thumb' },
+      { name: 'zoomed', ready: '[data-media="zoomed"]' }
     ]
   },
   {

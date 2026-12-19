@@ -1,39 +1,37 @@
 <template id="media-viewer-panel">
-  <ui-panel surface="detail" heading="{{ panelHeading }}" variant="{{ panelVariant }}">
-    <article class="c-card c-stack">
-      <h2 class="media-viewer__title" data-media-title="true">{{ mediaTitle }}</h2>
-      <p class="c-meta">{{ mediaMeta }}</p>
-      <div class="media-viewer__stage" ref="stageEl" hidden="{{ hidePreview }}">
-        <button type="button" class="media-viewer__nav media-viewer__nav--prev" ref="prevBtn" data-action="media-prev" aria-label="{{ previous }}" hidden="{{ hidePrev }}">‹</button>
-        <img class="media-viewer__preview" ref="previewImg" alt="{{ mediaAlt }}">
-        <button type="button" class="media-viewer__nav media-viewer__nav--next" ref="nextBtn" data-action="media-next" aria-label="{{ next }}" hidden="{{ hideNext }}">›</button>
-      </div>
-      <div class="media-viewer__zoom" hidden="{{ hideZoom }}">
-        <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="zoomOut" data-action="zoom-out" aria-label="{{ zoomOut }}">−</button>
-        <span class="c-meta" data-zoom-label="true">{{ zoomLabel }}</span>
-        <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="zoomIn" data-action="zoom-in" aria-label="{{ zoomIn }}">+</button>
-      </div>
-      <div class="media-viewer__strip" ref="stripEl" role="group" aria-label="{{ thumbnails }}"></div>
-      <div class="c-actions">
-        <button type="button" class="c-btn c-btn--secondary" ref="downloadBtn" data-action="download-media">{{ download }}</button>
-        <button type="button" class="c-btn c-btn--secondary" ref="openChatBtn" data-action="open-media-chat" hidden>{{ openInChat }}</button>
-        <button type="button" class="c-btn c-btn--secondary" ref="deleteBtn" data-action="delete-media">{{ delete }}</button>
-      </div>
-    </article>
-    <util-empty-state slot="empty" icon="gallery" heading="{{ emptyHeading }}" body="{{ emptyBody }}"></util-empty-state>
-  </ui-panel>
+  <curation-media-viewer
+    ref="surface"
+    heading="{{ panelHeading }}"
+    variant="{{ panelVariant }}"
+    title="{{ mediaTitle }}"
+    meta="{{ mediaMeta }}"
+    has-preview="{{ hasPreviewAttr }}"
+    has-prev="{{ hasPrevAttr }}"
+    has-next="{{ hasNextAttr }}"
+    zoom-label="{{ zoomLabel }}"
+    has-room="{{ hasRoomAttr }}"
+    empty-heading="{{ emptyHeading }}"
+    empty-body="{{ emptyBody }}"
+    previous-label="{{ previous }}"
+    next-label="{{ next }}"
+    zoom-in-label="{{ zoomIn }}"
+    zoom-out-label="{{ zoomOut }}"
+    thumbnails-label="{{ thumbnails }}"
+    download-label="{{ download }}"
+    open-in-chat-label="{{ openInChat }}"
+    delete-label="{{ delete }}"
+  >
+    <div slot="media" class="media-viewer__media-slot" ref="stageEl">
+      <img class="media-viewer__preview" ref="previewImg">
+    </div>
+    <div slot="strip" ref="stripEl"></div>
+  </curation-media-viewer>
 </template>
 
 <style>
   :host { display: block; height: 100%; }
-  .media-viewer__title { margin: 0; font-size: var(--font-size-lg); }
-  .media-viewer__stage { position: relative; display: flex; align-items: center; justify-content: center; gap: var(--space-2); max-height: 380px; overflow: auto; border-radius: var(--radius-panel); border: 1px solid var(--color-divider); background: var(--color-surface-0); }
+  .media-viewer__media-slot { display: contents; }
   .media-viewer__preview { max-width: 100%; max-height: 360px; object-fit: contain; transition: transform var(--motion-duration-fast) ease; }
-  .media-viewer__nav { position: absolute; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--color-surface-2); color: var(--color-text-primary); font-size: 20px; line-height: 1; cursor: pointer; }
-  .media-viewer__nav--prev { inset-inline-start: var(--space-2); }
-  .media-viewer__nav--next { inset-inline-end: var(--space-2); }
-  .media-viewer__zoom { display: flex; align-items: center; gap: var(--space-2); }
-  .media-viewer__strip { display: flex; gap: var(--space-1); overflow-x: auto; padding: var(--space-1) 0; }
   .media-viewer__thumb { flex-shrink: 0; width: 56px; height: 56px; padding: 0; border: 2px solid transparent; border-radius: var(--radius-control); background: var(--color-surface-1); overflow: hidden; cursor: pointer; }
   .media-viewer__thumb[aria-current="true"] { border-color: var(--color-accent-500); }
   .media-viewer__thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -47,6 +45,7 @@
       title: '',
       meta: '',
       hasPreview: false,
+      hasRoom: false,
       scopeMismatch: false,
       zoom: 1,
       hasPrev: false,
@@ -59,11 +58,10 @@
     panelVariant: ({ state }) => (state.status === 'ready' ? 'populated' : 'empty'),
     mediaTitle: ({ state }) => state.title,
     mediaMeta: ({ state }) => state.meta,
-    mediaAlt: ({ state }) => state.title || 'Media preview',
-    hidePreview: ({ state }) => !state.hasPreview,
-    hidePrev: ({ state }) => !state.hasPrev,
-    hideNext: ({ state }) => !state.hasNext,
-    hideZoom: ({ state }) => !state.hasPreview,
+    hasPreviewAttr: ({ state }) => String(state.hasPreview),
+    hasPrevAttr: ({ state }) => String(state.hasPrev),
+    hasNextAttr: ({ state }) => String(state.hasNext),
+    hasRoomAttr: ({ state }) => String(state.hasRoom),
     zoomLabel: ({ state }) => `${state.zoom}×`,
     emptyHeading: ({ state }) => (state.status === 'missing' ? 'Media item not found' : 'No media selected'),
     emptyBody: ({ state }) => {
@@ -83,10 +81,8 @@
   export async function client({ state, refs, auth, storage, router, i18n, signal }) {
     const { blobCache } = await import('../../../lib/blob-cache.js')
     const { formatBytes } = await import('../../../lib/curation.js')
+    const surface = refs('surface')
     const previewImg = refs('previewImg')
-    const deleteBtn = refs('deleteBtn')
-    const downloadBtn = refs('downloadBtn')
-    const openChatBtn = refs('openChatBtn')
     const stripEl = refs('stripEl')
     const stageEl = refs('stageEl')
     const getDb = async () => storage.openCuration(auth.session()?.user_id ?? '__anon__')
@@ -152,10 +148,12 @@
       previewImg.style.transform = state.zoom === 1 ? '' : `scale(${state.zoom})`
     }
 
-    refs('zoomIn').addEventListener('click', () => setZoom(state.zoom + 0.5), { signal })
-    refs('zoomOut').addEventListener('click', () => setZoom(state.zoom - 0.5), { signal })
-    refs('prevBtn').addEventListener('click', () => goTo(siblings[index() - 1]?.id), { signal })
-    refs('nextBtn').addEventListener('click', () => goTo(siblings[index() + 1]?.id), { signal })
+    // The shared surface renders the panel and the viewer chrome; the app
+    // keeps the preview blob, the neighbours, the gestures and the storage.
+    surface.addEventListener('media-prev', () => goTo(siblings[index() - 1]?.id), { signal })
+    surface.addEventListener('media-next', () => goTo(siblings[index() + 1]?.id), { signal })
+    surface.addEventListener('media-zoom-in', () => setZoom(state.zoom + 0.5), { signal })
+    surface.addEventListener('media-zoom-out', () => setZoom(state.zoom - 0.5), { signal })
 
     document.addEventListener('keydown', (event) => {
       if (state.status !== 'ready') return
@@ -176,7 +174,7 @@
       else if (dx < 0 && state.hasNext) goTo(siblings[index() + 1]?.id)
     }, { signal })
 
-    downloadBtn.addEventListener('click', () => {
+    surface.addEventListener('media-download', () => {
       const bytes = currentItem ? blobCache.get(currentItem.id) : null
       if (!bytes) return
       const url = URL.createObjectURL(new Blob([bytes], { type: currentItem.mimeType || 'application/octet-stream' }))
@@ -187,12 +185,12 @@
       URL.revokeObjectURL(url)
     }, { signal })
 
-    openChatBtn.addEventListener('click', () => {
+    surface.addEventListener('media-open-chat', () => {
       if (!currentItem?.roomId) return
       router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: currentItem.roomId })
     }, { signal })
 
-    deleteBtn.addEventListener('click', async () => {
+    surface.addEventListener('media-delete', async () => {
       if (!currentItem) return
       const db = await getDb()
       await db.delete('attachments', currentItem.id)
@@ -216,6 +214,7 @@
         state.meta = ''
         state.status = 'empty'
         state.scopeMismatch = false
+        state.hasRoom = false
         siblings = []
         stripEl.replaceChildren()
         updateNeighbours()
@@ -241,7 +240,8 @@
       state.title = item.name || item.id
       state.meta = `${item.mimeType || 'application/octet-stream'} • ${formatBytes(item.size)} • Shared by ${item.sender || 'Unknown'}`
       state.status = 'ready'
-      openChatBtn.hidden = !item.roomId
+      state.hasRoom = Boolean(item.roomId)
+      previewImg.alt = state.title || 'Media preview'
 
       const all = await db.getAll('attachments')
       if (seq !== renderSeq) return

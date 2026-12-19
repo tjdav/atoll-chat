@@ -1,54 +1,131 @@
 <template id="curation-media-viewer">
-  <div class="viewer" data-media="{{ mediaState }}">
-    <div class="viewer__top">
-      <button aria-label="Back" data-testid="back">←</button>
-      <span data-testid="counter">{{ counterLabel }}</span>
-      <div class="viewer__actions">
-        <button aria-label="Save" data-testid="save">↓</button>
-        <button aria-label="Share" data-testid="share">↗</button>
-        <button aria-label="Copy" data-testid="copy">⧉</button>
-        <button aria-label="View in chat" data-testid="view-chat">💬</button>
-        <button aria-label="More actions" data-testid="more">⋯</button>
+  <ui-panel surface="detail" heading="{{ heading }}" variant="{{ variant }}">
+    <article class="c-card c-stack">
+      <h2 class="media-viewer__title" data-media-title="true">{{ title }}</h2>
+      <p class="c-meta">{{ meta }}</p>
+      <div class="media-viewer__stage" data-media="{{ mediaState }}" hidden="{{ hidePreview }}">
+        <button type="button" class="media-viewer__nav media-viewer__nav--prev" ref="prevBtn" data-action="media-prev" aria-label="{{ previousLabel }}" hidden="{{ hidePrev }}">‹</button>
+        <slot name="media">
+          <span class="viewer__media" data-testid="media">{{ mediaLabel }}</span>
+        </slot>
+        <button type="button" class="media-viewer__nav media-viewer__nav--next" ref="nextBtn" data-action="media-next" aria-label="{{ nextLabel }}" hidden="{{ hideNext }}">›</button>
       </div>
-    </div>
-    <div class="viewer__stage"><span class="viewer__media" data-testid="media">{{ mediaLabel }}</span></div>
-    <div class="viewer__strip" hidden="{{ hideStrip }}">
-      <span class="viewer__thumb">1</span><span class="viewer__thumb">2</span>
-      <span class="viewer__thumb viewer__thumb--active">3</span><span class="viewer__thumb">4</span>
-      <span class="viewer__thumb">5</span><span class="viewer__thumb">6</span>
-    </div>
-  </div>
+      <div class="media-viewer__zoom" hidden="{{ hideZoom }}">
+        <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="zoomOut" data-action="zoom-out" aria-label="{{ zoomOutLabel }}">−</button>
+        <span class="c-meta" data-zoom-label="true">{{ zoomLabel }}</span>
+        <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="zoomIn" data-action="zoom-in" aria-label="{{ zoomInLabel }}">+</button>
+      </div>
+      <div class="media-viewer__strip" role="group" aria-label="{{ thumbnailsLabel }}">
+        <slot name="strip">
+          <span class="media-viewer__thumb"><span>1</span></span>
+          <span class="media-viewer__thumb"><span>2</span></span>
+          <span class="media-viewer__thumb"><span>3</span></span>
+          <span class="media-viewer__thumb"><span>4</span></span>
+        </slot>
+      </div>
+      <div class="c-actions">
+        <button type="button" class="c-btn c-btn--secondary" ref="downloadBtn" data-action="download-media">{{ downloadLabel }}</button>
+        <button type="button" class="c-btn c-btn--secondary" ref="openChatBtn" data-action="open-media-chat" hidden="{{ hideOpenChat }}">{{ openInChatLabel }}</button>
+        <button type="button" class="c-btn c-btn--secondary" ref="deleteBtn" data-action="delete-media">{{ deleteLabel }}</button>
+      </div>
+    </article>
+    <util-empty-state slot="empty" icon="gallery" heading="{{ emptyHeading }}" body="{{ emptyBody }}"></util-empty-state>
+  </ui-panel>
 </template>
 
 <style>
-  .viewer { position: relative; height: 100dvh; background: #000; color: #fff; display: flex; flex-direction: column; }
-  .viewer__top { position: absolute; top: 0; left: 0; right: 0; z-index: 1; display: flex; align-items: center; gap: var(--space-4); min-height: calc(var(--header-height) + env(safe-area-inset-top)); padding: env(safe-area-inset-top) var(--space-4) 0; background: rgba(0,0,0,0.55); }
-  .viewer__top button { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: #fff; font-size: 18px; cursor: pointer; }
-  .viewer__actions { margin-left: auto; display: flex; align-items: center; gap: var(--space-1); }
-  .viewer__stage { flex: 1; display: grid; place-items: center; padding: 56px var(--space-4) 0; }
+  :host { display: block; height: 100%; }
+  .media-viewer__title { margin: 0; font-size: var(--font-size-lg); }
+  .media-viewer__stage { position: relative; display: flex; align-items: center; justify-content: center; gap: var(--space-2); max-height: 380px; overflow: auto; border-radius: var(--radius-panel); border: 1px solid var(--color-divider); background: var(--color-surface-0); }
+  .media-viewer__nav { position: absolute; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--color-surface-2); color: var(--color-text-primary); font-size: 20px; line-height: 1; cursor: pointer; }
+  .media-viewer__nav--prev { inset-inline-start: var(--space-2); }
+  .media-viewer__nav--next { inset-inline-end: var(--space-2); }
+  .media-viewer__zoom { display: flex; align-items: center; gap: var(--space-2); }
+  .media-viewer__strip { display: flex; gap: var(--space-1); overflow-x: auto; padding: var(--space-1) 0; }
+  .media-viewer__thumb { flex-shrink: 0; width: 56px; height: 56px; padding: 0; border: 2px solid transparent; border-radius: var(--radius-control); background: var(--color-surface-1); overflow: hidden; }
+  .media-viewer__thumb span { display: grid; place-items: center; width: 100%; height: 100%; font-size: 11px; font-weight: 700; color: var(--color-text-muted); }
   .viewer__media { width: min(70%, 720px); aspect-ratio: 4 / 3; display: grid; place-items: center; border-radius: var(--radius-control); background: #222; color: #888; font-weight: 700; }
-  .viewer[data-media="video"] .viewer__media::after { content: ' ▶ 0:42'; }
-  .viewer[data-media="zoomed"] .viewer__media { width: min(95%, 1200px); transform: scale(1.35); }
-  .viewer__strip { height: 76px; display: flex; align-items: center; justify-content: center; gap: var(--space-2); overflow: hidden; }
-  .viewer__thumb { flex: 0 0 56px; height: 56px; display: grid; place-items: center; border-radius: 4px; background: #222; color: #888; }
-  .viewer__thumb--active { outline: 2px solid var(--color-accent-500); color: #fff; }
 </style>
 
 <script type="module">
-  import { defineComponent } from 'coralite'
+  export const attributes = {
+    heading: { type: String, default: 'Media' },
+    variant: { type: String, default: 'populated' },
+    title: { type: String, default: 'image.png' },
+    meta: { type: String, default: 'image/png • 240 KB • Shared by Alice Morgan' },
+    hasPreview: { type: Boolean, default: true },
+    hasPrev: { type: Boolean, default: false },
+    hasNext: { type: Boolean, default: false },
+    zoomLabel: { type: String, default: '1×' },
+    hasRoom: { type: Boolean, default: false },
+    emptyHeading: { type: String, default: 'No media selected' },
+    emptyBody: { type: String, default: 'Select a media item from the grid to preview.' },
+    previousLabel: { type: String, default: 'Previous media' },
+    nextLabel: { type: String, default: 'Next media' },
+    zoomInLabel: { type: String, default: 'Zoom in' },
+    zoomOutLabel: { type: String, default: 'Zoom out' },
+    thumbnailsLabel: { type: String, default: 'Media thumbnails' },
+    downloadLabel: { type: String, default: 'Download' },
+    openInChatLabel: { type: String, default: 'Open in chat' },
+    deleteLabel: { type: String, default: 'Delete' }
+  }
 
-  export default defineComponent({
-    server: () => ({ variant: 'image' }),
-    getters: {
-      mediaState: ({ state }) => state.variant === 'thumbnail-strip' ? 'image' : state.variant,
-      counterLabel: ({ state }) => state.variant === 'video' ? '4 of 47' : '3 of 47',
-      mediaLabel: ({ state }) => state.variant === 'video' ? 'VIDEO' : 'IMAGE',
-      hideStrip: ({ state }) => state.variant !== 'thumbnail-strip'
-    },
-    client: ({ state, signal }) => {
-      const applyVariant = () => { state.variant = location.hash.slice(1) || 'image' }
-      window.addEventListener('hashchange', applyVariant, { signal })
-      applyVariant()
+  export function server() {
+    return {
+      heading: 'Media',
+      variant: 'populated',
+      title: 'image.png',
+      meta: 'image/png • 240 KB • Shared by Alice Morgan',
+      hasPreview: true,
+      hasPrev: false,
+      hasNext: false,
+      zoomLabel: '1×',
+      hasRoom: false,
+      emptyHeading: 'No media selected',
+      emptyBody: 'Select a media item from the grid to preview.',
+      previousLabel: 'Previous media',
+      nextLabel: 'Next media',
+      zoomInLabel: 'Zoom in',
+      zoomOutLabel: 'Zoom out',
+      thumbnailsLabel: 'Media thumbnails',
+      downloadLabel: 'Download',
+      openInChatLabel: 'Open in chat',
+      deleteLabel: 'Delete',
+      variantKind: 'image'
     }
-  })
+  }
+
+  export const getters = {
+    hidePreview: ({ state }) => !state.hasPreview,
+    hidePrev: ({ state }) => !state.hasPrev,
+    hideNext: ({ state }) => !state.hasNext,
+    hideZoom: ({ state }) => !state.hasPreview,
+    hideOpenChat: ({ state }) => !state.hasRoom,
+    mediaState: ({ state }) => state.variantKind,
+    mediaLabel: ({ state }) => (state.variantKind === 'video' ? 'VIDEO' : 'IMAGE')
+  }
+
+  export function client({ root, refs, state, signal }) {
+    const host = root?.host ?? root
+    const emit = (name, detail = {}) => host?.dispatchEvent?.(
+      new CustomEvent(name, { bubbles: true, composed: true, detail })
+    )
+
+    refs('prevBtn').addEventListener('click', () => emit('media-prev'), { signal })
+    refs('nextBtn').addEventListener('click', () => emit('media-next'), { signal })
+    refs('zoomIn').addEventListener('click', () => emit('media-zoom-in'), { signal })
+    refs('zoomOut').addEventListener('click', () => emit('media-zoom-out'), { signal })
+    refs('downloadBtn').addEventListener('click', () => emit('media-download'), { signal })
+    refs('openChatBtn').addEventListener('click', () => emit('media-open-chat'), { signal })
+    refs('deleteBtn').addEventListener('click', () => emit('media-delete'), { signal })
+
+    // The design gallery drives the media kind through the URL hash; the app
+    // passes attributes instead and never sets a hash.
+    const applyVariant = () => {
+      const variant = globalThis.location?.hash?.slice(1)
+      if (variant) state.variantKind = variant
+    }
+    globalThis.window?.addEventListener?.('hashchange', applyVariant, { signal })
+    applyVariant()
+  }
 </script>
