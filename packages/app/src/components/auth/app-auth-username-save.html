@@ -1,42 +1,27 @@
 <template id="app-auth-username-save">
-  <main class="save-screen">
-    <p class="save-warning">{{ saveWarning }}</p>
-
-    <section class="save-card">
-      <p class="save-label">{{ yourUsername }}</p>
-      <p class="save-username" data-testid="username">{{ displayUsername }}</p>
-
-      <div class="save-actions">
-        <button class="c-btn c-btn--secondary" type="button" ref="copyBtn" data-testid="copy">{{ copyLabel }}</button>
-        <button class="c-btn c-btn--secondary" type="button" ref="downloadBtn" data-testid="download">{{ downloadLabel }}</button>
-      </div>
-      <p class="save-helper" hidden="{{ hideHelper }}">{{ saveHelper }}</p>
-
-      <hr>
-
-      <label class="c-field" for="username-confirm">
-        <span class="c-field__label">{{ confirmLabel }}</span>
-        <input class="c-input" id="username-confirm" ref="confirmInput" data-testid="confirm" placeholder="{{ confirmPlaceholder }}" autocomplete="off">
-        <span class="c-field__error" role="alert" hidden="{{ hideConfirmError }}" data-testid="confirm-error">{{ mismatchError }}</span>
-      </label>
-    </section>
-
-    <button class="c-btn c-btn--primary save-continue" type="button" ref="continueBtn" disabled="{{ continueDisabled }}" data-testid="continue">{{ continueLabel }}</button>
-  </main>
+  <auth-username-save
+    ref="surface"
+    warning-text="{{ saveWarning }}"
+    username-label="{{ yourUsername }}"
+    username="{{ displayUsername }}"
+    copy-label="{{ copyLabel }}"
+    copied-label="{{ copiedLabel }}"
+    download-label="{{ downloadLabel }}"
+    downloaded-label="{{ downloadedLabel }}"
+    copied="{{ copied }}"
+    downloaded="{{ downloaded }}"
+    helper-text="{{ saveHelper }}"
+    confirm-label="{{ confirmLabel }}"
+    confirm-placeholder="{{ confirmPlaceholder }}"
+    mismatch-error="{{ mismatchError }}"
+    confirm-error="{{ confirmError }}"
+    continue-label="{{ continueLabel }}"
+    can-continue="{{ confirmed }}"
+  ></auth-username-save>
 </template>
 
 <style>
   :host { display: block; }
-  .save-screen { min-height: 100dvh; padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-6); max-width: 640px; margin: 0 auto; justify-content: center; }
-  .save-warning { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: rgba(255, 167, 38, 0.15); border: 1px solid var(--color-warning); color: var(--color-text-primary); font-weight: 600; }
-  .save-card { padding: var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-surface-0); text-align: center; box-shadow: var(--shadow-panel); }
-  .save-label { margin: 0; font-size: 14px; color: var(--color-text-muted); }
-  .save-username { margin: var(--space-3) 0 var(--space-6); font-family: var(--font-mono); font-size: clamp(20px, 5vw, 30px); font-weight: 700; letter-spacing: 0.5px; word-break: break-word; }
-  .save-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: center; }
-  .save-helper { margin: var(--space-3) 0 0; font-size: 13px; color: var(--color-text-muted); }
-  hr { border: 0; border-top: 1px solid var(--color-divider); margin: var(--space-6) 0; }
-  .c-field { text-align: start; }
-  .save-continue { align-self: stretch; }
 </style>
 
 <script type="module">
@@ -63,34 +48,34 @@
       const tail = parts.length <= 2 ? parts.join('-') : parts.slice(-2).join('-')
       return i18n.t('auth.confirmExample', { tail })
     },
-    copyLabel: ({ state, i18n }) => state.copied ? i18n.t('auth.copied') : i18n.t('auth.copy'),
-    downloadLabel: ({ state, i18n }) => state.downloaded ? i18n.t('auth.downloaded') : i18n.t('auth.downloadTxt'),
-    hideHelper: ({ state }) => state.copied || state.downloaded,
-    hideConfirmError: ({ state }) => !state.confirmError,
-    continueDisabled: ({ state }) => !state.confirmed
+    copyLabel: ({ i18n }) => i18n.t('auth.copy'),
+    copiedLabel: ({ i18n }) => i18n.t('auth.copied'),
+    downloadLabel: ({ i18n }) => i18n.t('auth.downloadTxt'),
+    downloadedLabel: ({ i18n }) => i18n.t('auth.downloaded')
   }
 
   export async function client({ refs, state, signal }) {
+    const surface = refs('surface')
     const authClient = await import('../../lib/auth/auth-client.js')
     const pending = authClient.readPendingUsername()
     state.username = pending || 'coral-dolphin-lagoon-4729'
 
     const expectedTail = authClient.lastTwoWords(state.username).toLowerCase()
 
-    refs('copyBtn').addEventListener('click', async () => {
+    surface.addEventListener('username-copy', async () => {
       try {
         await navigator.clipboard?.writeText?.(state.username)
       } catch {}
       state.copied = true
     }, { signal })
 
-    refs('downloadBtn').addEventListener('click', () => {
+    surface.addEventListener('username-download', () => {
       authClient.downloadTextFile('atoll-username.txt', `Atoll Chat Username\n\n${state.username}\n`)
       state.downloaded = true
     }, { signal })
 
-    refs('confirmInput').addEventListener('input', () => {
-      const typed = String(refs('confirmInput').value ?? '').trim().toLowerCase()
+    surface.addEventListener('username-confirm', (event) => {
+      const typed = String(event.detail?.value ?? '').trim().toLowerCase()
       if (!typed) {
         state.confirmed = false
         state.confirmError = false
@@ -105,7 +90,7 @@
       }
     }, { signal })
 
-    refs('continueBtn').addEventListener('click', () => {
+    surface.addEventListener('username-continue', () => {
       if (!state.confirmed) return
       authClient.clearPendingUsername()
       const hasRecovery = authClient.readPendingRecoveryCodes().length > 0
