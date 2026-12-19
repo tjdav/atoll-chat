@@ -200,3 +200,6 @@ can be moved:
   card (including the image privacy gate), the derived host/path and the
   action bar; the app keeps the preview fetch, the clipboard and the routing
   (2026-12-19).
+- [x] `curation-media-grid` - the shared surface owns the panel, toolbar,
+  filters, preview and empty state; the app keeps the data, filter state,
+  preview blobs and upload (2026-12-19).
