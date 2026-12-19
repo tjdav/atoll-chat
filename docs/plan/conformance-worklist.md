@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-19 | UI consolidation: `chat-conversation-list` is the shared chat list - panel, new-room action, search bar, list slot and empty state with its create action (`chat-new-room`/`chat-create-room`/`chat-search`). The app's room list composes it and keeps the rows, data, drag reorder and routing. |
+
 | 2026-12-19 | UI consolidation: `curation-media-viewer` is the shared media viewer - panel, title/meta, stage with prev/next, media slot, zoom controls, thumbnails slot, download/open-in-chat/delete actions and empty state as attributes with `media-*` events. The app's viewer composes it and keeps the preview blob, neighbours, gestures and storage. |
 
 | 2026-12-19 | UI consolidation: `curation-media-grid` is the shared media surface - panel, add action, count + filter group (`media-filter`), hover preview (privacy image), grid slot and empty state with its clear-filter action (`media-clear-filter`). The app's media grid composes it and keeps the indexed data, filter state, preview blobs and upload. |
