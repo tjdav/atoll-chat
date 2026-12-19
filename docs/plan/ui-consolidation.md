@@ -258,3 +258,7 @@ can be moved:
   codes slot, download/copy actions, confirm field and continue action with
   `codes-*` events; the app keeps the codes, numbering, helpers, matching and
   navigation (2026-12-19).
+- [x] `auth-instance-select` - the shared picker owns the scrim, header,
+  current-instance badge, host field, saved list slot, warning and footer
+  with `instance-*` events; the app keeps the instance module, saved list,
+  validation and capabilities refresh (2026-12-19).

@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-19 | UI consolidation: `auth-instance-select` is the shared instance picker - it owns the scrim, dialog header and close, the current-instance badge, the host field (with the app's input slotted), the saved list slot, the switch warning and the connect/reset footer, emitting `instance-close`/`instance-connect`/`instance-reset`. The app's instance modal composes it and keeps the instance module, the saved list, validation and capabilities refresh. |
+
 | 2026-12-19 | UI consolidation: `auth-recovery-codes` is the shared recovery-codes surface - it owns the title, warning, codes slot, download/copy actions with their toggled labels, the confirm field with its error and the continue action, and emits `codes-download`/`codes-copy`/`codes-confirm`/`codes-continue`. The app's recovery-codes page composes it and keeps the codes, the numbering, the clipboard/download helpers, the matching and the navigation. |
 
 | 2026-12-19 | UI consolidation: `auth-username-save` is the shared username-save surface - it owns the warning, the username card, the copy/download actions and their toggled labels, the helper, the confirm field with its error and the continue action, and emits `username-copy`/`username-download`/`username-confirm`/`username-continue`. The app's username-save page composes it and keeps reading the pending username, the clipboard/download helpers, the confirmation matching and the navigation. |
