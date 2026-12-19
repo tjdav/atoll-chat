@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-19 | UI consolidation: `chat-composer` is the shared composer chrome - context strip, widget slots (above/attachments/picker/palette/mentions), the input row with attach, toolbar and input slots and the read-aloud/emoji/send buttons (`composer-attach`/`-cancel-context`/`-emoji`/`-read-aloud`/`-submit`). The app's composer keeps the textarea, voice recorder, widgets, drafts and send logic. |
+
 | 2026-12-19 | UI consolidation: `chat-conversation-list` is the shared chat list - panel, new-room action, search bar, list slot and empty state with its create action (`chat-new-room`/`chat-create-room`/`chat-search`). The app's room list composes it and keeps the rows, data, drag reorder and routing. |
 
 | 2026-12-19 | UI consolidation: `curation-media-viewer` is the shared media viewer - panel, title/meta, stage with prev/next, media slot, zoom controls, thumbnails slot, download/open-in-chat/delete actions and empty state as attributes with `media-*` events. The app's viewer composes it and keeps the preview blob, neighbours, gestures and storage. |
