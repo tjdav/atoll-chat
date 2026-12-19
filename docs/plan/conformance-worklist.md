@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-19 | UI consolidation: `auth-username-save` is the shared username-save surface - it owns the warning, the username card, the copy/download actions and their toggled labels, the helper, the confirm field with its error and the continue action, and emits `username-copy`/`username-download`/`username-confirm`/`username-continue`. The app's username-save page composes it and keeps reading the pending username, the clipboard/download helpers, the confirmation matching and the navigation. |
+
 | 2026-12-19 | UI consolidation: `auth-account-state` is the shared account-state surface - it owns the auth layout (brand slot, card, title/subtitle and the start-over action), emits `auth-start-over` and keeps its gallery variants only when the host is unconfigured. The app's account page composes it and keeps the state parsing and the local sign-out. |
 
 | 2026-12-19 | UI consolidation: `auth-recover` is the shared account-recovery surface - it owns the auth layout (brand slot, card, the four recovery fields, the status message with its tone/test id, submit, warning, login link and footer), derives the message and submit state from a `status` attribute and emits `auth-submit` with the values. The app's recover page composes it and keeps the OPAQUE recovery flow. |

@@ -250,3 +250,7 @@ can be moved:
 - [x] `auth-account-state` - the shared surface owns the account-state layout
   with an `auth-start-over` event; the app keeps the state parsing and the
   local sign-out (2026-12-19).
+- [x] `auth-username-save` - the shared surface owns the warning, username
+  card, copy/download actions, helper, confirm field and continue action with
+  `username-*` events; the app keeps the pending username, clipboard/download
+  helpers, matching and navigation (2026-12-19).

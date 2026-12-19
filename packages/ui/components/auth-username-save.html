@@ -1,59 +1,96 @@
 <template id="auth-username-save">
   <main class="save-screen">
-    <p class="save-warning">This is the only time you'll see this username. Save it now — it cannot be recovered.</p>
+    <p class="save-warning">{{ warningText }}</p>
 
     <section class="save-card">
-      <p class="save-label">Your username</p>
-      <p class="save-username" data-testid="username">coral-dolphin-lagoon-4729</p>
+      <p class="save-label">{{ usernameLabel }}</p>
+      <p class="save-username" data-testid="username">{{ username }}</p>
 
       <div class="save-actions">
-        <button class="c-btn c-btn--secondary" data-testid="copy">{{ copyLabel }}</button>
-        <button class="c-btn c-btn--secondary" data-testid="download">{{ downloadLabel }}</button>
+        <button class="c-btn c-btn--secondary" type="button" ref="copyBtn" data-testid="copy">{{ copyText }}</button>
+        <button class="c-btn c-btn--secondary" type="button" ref="downloadBtn" data-testid="download">{{ downloadText }}</button>
       </div>
-      <p class="save-helper" hidden="{{ showHelper }}">Copy or download your username before continuing.</p>
+      <p class="save-helper" hidden="{{ hideHelper }}">{{ helperText }}</p>
 
       <hr>
 
       <label class="c-field" for="username-confirm">
-        <span class="c-field__label">Type the last two words to confirm you've saved it</span>
-        <input class="c-input" id="username-confirm" data-testid="confirm" placeholder="e.g., lagoon-4729">
-        <span class="c-field__error" hidden="{{ hideConfirmError }}">That doesn't match. Check your saved file.</span>
+        <span class="c-field__label">{{ confirmLabel }}</span>
+        <input class="c-input" id="username-confirm" ref="confirmInput" data-testid="confirm" placeholder="{{ confirmPlaceholder }}" autocomplete="off">
+        <span class="c-field__error" role="alert" hidden="{{ hideConfirmError }}" data-testid="confirm-error">{{ mismatchError }}</span>
       </label>
     </section>
 
-    <button class="c-btn c-btn--primary save-continue" disabled="{{ continueDisabled }}" data-testid="continue">Continue to app</button>
+    <button class="c-btn c-btn--primary save-continue" type="button" ref="continueBtn" disabled="{{ continueDisabled }}" data-testid="continue">{{ continueLabel }}</button>
   </main>
 </template>
 
 <style>
-  .save-screen { min-height: 100dvh; padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-6); max-width: 640px; margin: 0 auto; }
+  :host { display: contents; }
+  .save-screen { min-height: 100dvh; padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-6); max-width: 640px; margin: 0 auto; justify-content: center; }
   .save-warning { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: rgba(255, 167, 38, 0.15); border: 1px solid var(--color-warning); color: var(--color-text-primary); font-weight: 600; }
-  .save-card { padding: var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-panel); text-align: center; }
+  .save-card { padding: var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-surface-0); text-align: center; box-shadow: var(--shadow-panel); }
   .save-label { margin: 0; font-size: 14px; color: var(--color-text-muted); }
-  .save-username { margin: var(--space-3) 0 var(--space-6); font-family: var(--font-mono); font-size: 32px; font-weight: 700; letter-spacing: 1px; }
-  .save-actions { display: flex; gap: var(--space-2); justify-content: center; }
+  .save-username { margin: var(--space-3) 0 var(--space-6); font-family: var(--font-mono); font-size: clamp(20px, 5vw, 30px); font-weight: 700; letter-spacing: 0.5px; word-break: break-word; }
+  .save-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: center; }
   .save-helper { margin: var(--space-3) 0 0; font-size: 13px; color: var(--color-text-muted); }
   hr { border: 0; border-top: 1px solid var(--color-divider); margin: var(--space-6) 0; }
-  .c-field { text-align: left; }
+  .c-field { text-align: start; }
   .save-continue { align-self: stretch; }
 </style>
 
 <script type="module">
-  import { defineComponent } from 'coralite'
+  export const attributes = {
+    warningText: { type: String, default: "This is the only time you'll see this username. Save it now — it cannot be recovered." },
+    usernameLabel: { type: String, default: 'Your username' },
+    username: { type: String, default: 'coral-dolphin-lagoon-4729' },
+    copyLabel: { type: String, default: 'Copy' },
+    copiedLabel: { type: String, default: 'Copied' },
+    downloadLabel: { type: String, default: 'Download .txt' },
+    downloadedLabel: { type: String, default: 'Downloaded' },
+    copied: { type: Boolean, default: false },
+    downloaded: { type: Boolean, default: false },
+    helperText: { type: String, default: 'Copy or download your username before continuing.' },
+    confirmLabel: { type: String, default: "Type the last two words to confirm you've saved it" },
+    confirmPlaceholder: { type: String, default: 'e.g., lagoon-4729' },
+    mismatchError: { type: String, default: "That doesn't match. Check your saved file." },
+    confirmError: { type: Boolean, default: false },
+    continueLabel: { type: String, default: 'Continue to app' },
+    canContinue: { type: Boolean, default: false }
+  }
 
-  export default defineComponent({
-    server: () => ({ variant: 'pending' }),
-    getters: {
-      copyLabel: ({ state }) => state.variant === 'copied' ? 'Copied' : 'Copy',
-      downloadLabel: ({ state }) => state.variant === 'downloaded' ? 'Downloaded' : 'Download .txt',
-      continueDisabled: ({ state }) => state.variant !== 'confirmed',
-      showHelper: ({ state }) => state.variant !== 'pending',
-      hideConfirmError: ({ state }) => state.variant !== 'confirm-error'
-    },
-    client: ({ state, signal }) => {
-      const applyVariant = () => { state.variant = location.hash.slice(1) || 'pending' }
-      window.addEventListener('hashchange', applyVariant, { signal })
-      applyVariant()
+  export const getters = {
+    copyText: ({ state }) => state.copied ? state.copiedLabel : state.copyLabel,
+    downloadText: ({ state }) => state.downloaded ? state.downloadedLabel : state.downloadLabel,
+    hideHelper: ({ state }) => state.copied || state.downloaded,
+    hideConfirmError: ({ state }) => !state.confirmError,
+    continueDisabled: ({ state }) => !state.canContinue
+  }
+
+  export function client({ root, refs, state, signal }) {
+    const host = root?.host ?? root
+    const emit = (name, detail = {}) => host?.dispatchEvent?.(
+      new CustomEvent(name, { bubbles: true, composed: true, detail })
+    )
+
+    refs('copyBtn').addEventListener('click', () => emit('username-copy'), { signal })
+    refs('downloadBtn').addEventListener('click', () => emit('username-download'), { signal })
+    refs('confirmInput').addEventListener('input', () => {
+      emit('username-confirm', { value: String(refs('confirmInput').value ?? '') })
+    }, { signal })
+    refs('continueBtn').addEventListener('click', () => {
+      if (state.canContinue) emit('username-continue')
+    }, { signal })
+
+    // Gallery variants: the demo page drives the state through the hash.
+    const applyVariant = () => {
+      const variant = location.hash.slice(1) || 'pending'
+      state.copied = variant === 'copied'
+      state.downloaded = variant === 'downloaded'
+      state.confirmError = variant === 'confirm-error'
+      state.canContinue = variant === 'confirmed'
     }
-  })
+    window.addEventListener('hashchange', applyVariant, { signal })
+    applyVariant()
+  }
 </script>
