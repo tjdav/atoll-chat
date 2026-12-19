@@ -1,43 +1,170 @@
 <template id="session-full">
-  <div class="session-full" data-layout="{{ layout }}">
-    <header><strong>The Lounge</strong><span>5 people</span><button class="session-full__minimize" aria-label="Minimize session" data-testid="minimize">▁</button></header>
-    <div class="session-full__stage">
-      <div class="session-full__focus">{{ focusLabel }}</div>
-      <div class="session-full__grid"><span>Alice</span><span>Bob</span><span>Carol</span><span>Dave</span><span>Eve</span></div>
+  <section class="session-full" data-layout="{{ layoutAttr }}" data-hangout-state="{{ stateAttr }}">
+    <header class="session-full__header">
+      <div class="session-full__title-wrap">
+        <ui-icon name="{{ sessionIcon }}" size="md" aria-hidden="true"></ui-icon>
+        <h1 class="session-full__title" data-hangout-title="true">{{ sessionTitle }}</h1>
+        <span class="session-full__count">{{ participantLabel }}</span>
+      </div>
+      <div class="session-full__header-actions">
+        <button type="button" class="session-full__hdr-btn" ref="editBtn" data-action="edit-session" hidden="{{ hideEdit }}">{{ editLabel }}</button>
+        <button type="button" class="session-full__hdr-btn" ref="layoutBtn" data-action="toggle-layout">{{ layoutToggleLabel }}</button>
+        <button type="button" class="session-full__hdr-btn" ref="minimizeBtn" data-action="minimize-session" aria-label="{{ minimizeLabel }}"><ui-icon name="minimize" size="sm" aria-hidden="true"></ui-icon></button>
+      </div>
+    </header>
+
+    <div class="session-full__disconnected" hidden="{{ hideDisconnected }}">
+      <span>{{ disconnectedLabel }}</span>
+      <button type="button" class="session-full__rejoin" ref="rejoinBtn" data-action="rejoin-session">{{ rejoinLabel }}</button>
     </div>
-    <footer><button aria-label="Toggle microphone">🎤</button><button aria-label="Toggle speaker">🔊</button><button aria-label="Toggle camera">📷</button><button class="session-full__leave" data-testid="leave">Leave</button></footer>
-  </div>
+
+    <div class="session-full__stage">
+      <div class="session-full__focus" hidden="{{ hideFocus }}">{{ focusName }}</div>
+      <div class="session-full__grid">
+        <slot name="grid">
+          <span>Alice</span><span>Bob</span><span>Carol</span><span>Dave</span><span>Eve</span>
+        </slot>
+      </div>
+      <p class="session-full__empty" hidden="{{ hideEmpty }}">{{ emptyLabel }}</p>
+    </div>
+
+    <p class="session-full__disclosure" hidden="{{ hideDisclosure }}">{{ disclosureText }}</p>
+
+    <footer class="session-full__footer" hidden="{{ hideControls }}">
+      <button type="button" class="session-full__ctrl" ref="micBtn" data-active="{{ micActiveAttr }}" data-action="session-toggle-mic" aria-label="{{ micLabel }}"><ui-icon name="{{ micIcon }}" tone="{{ micTone }}" size="sm" aria-hidden="true"></ui-icon></button>
+      <button type="button" class="session-full__ctrl" ref="speakerBtn" data-active="{{ speakerActiveAttr }}" data-action="session-toggle-speaker" aria-label="{{ speakerLabel }}"><ui-icon name="{{ speakerIcon }}" tone="{{ speakerTone }}" size="sm" aria-hidden="true"></ui-icon></button>
+      <button type="button" class="session-full__ctrl" ref="cameraBtn" data-active="{{ cameraActiveAttr }}" data-action="session-toggle-camera" aria-label="{{ cameraLabel }}"><ui-icon name="{{ cameraIcon }}" tone="{{ cameraTone }}" size="sm" aria-hidden="true"></ui-icon></button>
+      <button type="button" class="session-full__ctrl" ref="helpBtn" data-action="session-disclosure" aria-label="{{ infoLabel }}"><ui-icon name="question-circle" size="sm" aria-hidden="true"></ui-icon></button>
+      <button type="button" class="session-full__leave" ref="leaveBtn" data-action="leave-hangout">{{ leaveLabel }}</button>
+    </footer>
+  </section>
 </template>
 
 <style>
-  .session-full { height: 100dvh; display: flex; flex-direction: column; background: #111; color: #fff; }
-  .session-full header { display: flex; justify-content: space-between; padding: var(--space-4); }
-  .session-full header span { color: #bbb; font-size: 13px; }
-  .session-full__stage { flex: 1; display: grid; place-items: center; padding: var(--space-4); }
-  .session-full__focus { width: min(80%, 800px); aspect-ratio: 16 / 9; display: grid; place-items: center; border-radius: var(--radius-panel); background: #222; color: #888; }
-  .session-full__grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); width: 100%; max-width: 720px; }
+  :host { display: block; height: 100%; }
+  .session-full { height: 100%; min-height: 480px; display: flex; flex-direction: column; background: #111; color: #fff; }
+  .session-full__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-4); border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+  .session-full__title-wrap { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+  .session-full__title { margin: 0; font-size: var(--font-size-base); font-weight: 600; }
+  .session-full__count { color: #bbb; font-size: 13px; }
+  .session-full__header-actions { display: flex; align-items: center; gap: var(--space-2); }
+  .session-full__hdr-btn { border: 1px solid rgba(255, 255, 255, 0.2); border-radius: var(--radius-control); background: rgba(255, 255, 255, 0.08); color: #fff; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+  .session-full__disconnected { display: flex; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-2) var(--space-4); background: rgba(239, 68, 68, 0.2); font-size: 13px; }
+  .session-full__rejoin { border: 0; border-radius: var(--radius-pill); padding: 4px 14px; background: var(--color-accent-500); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  .session-full__stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-4); padding: var(--space-6); overflow-y: auto; }
+  .session-full__focus { width: min(85%, 720px); aspect-ratio: 16 / 9; display: grid; place-items: center; border-radius: var(--radius-panel); background: #1f1f1f; color: #ddd; font-size: 18px; font-weight: 600; }
+  .session-full__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-3); width: 100%; max-width: 720px; }
   .session-full__grid span { aspect-ratio: 1; display: grid; place-items: center; border-radius: var(--radius-control); background: #2a2a2a; font-size: 13px; }
-  .session-full[data-layout="grid"] .session-full__focus { display: none; }
-  .session-full[data-layout="focus"] .session-full__grid { grid-template-columns: repeat(5, 1fr); max-height: 70px; }
-  .session-full[data-layout="focus"] .session-full__grid span { aspect-ratio: auto; height: 70px; font-size: 10px; }
-  .session-full footer { display: flex; justify-content: center; gap: var(--space-2); padding: var(--space-4); }
-  .session-full footer button { width: 48px; height: 48px; border: 0; border-radius: 50%; background: #333; color: #fff; cursor: pointer; }
-  .session-full__leave { width: auto !important; padding: 0 var(--space-4); border-radius: var(--radius-pill) !important; background: var(--color-danger) !important; }
+  .session-full[data-layout="focus"] .session-full__grid { grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); }
+  .session-full__empty { color: #aaa; font-size: 14px; text-align: center; }
+  .session-full__disclosure { margin: 0; padding: var(--space-3) var(--space-4); background: #1c1c1c; border-top: 1px solid rgba(255, 255, 255, 0.1); font-size: var(--font-size-xs); color: #ccc; line-height: 1.45; }
+  .session-full__footer { display: flex; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-4); border-top: 1px solid rgba(255, 255, 255, 0.1); }
+  .session-full__ctrl { width: 48px; height: 48px; border: 0; border-radius: 50%; background: #333; color: #fff; font-size: 18px; cursor: pointer; display: grid; place-items: center; }
+  .session-full__ctrl[data-active="false"] { background: #222; opacity: 0.55; }
+  .session-full__leave { height: 48px; padding: 0 var(--space-4); border: 0; border-radius: var(--radius-pill); background: var(--color-danger); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
 </style>
 
 <script type="module">
-  import { defineComponent } from 'coralite'
+  export const attributes = {
+    layout: { type: String, default: 'grid' },
+    hasSession: { type: Boolean, default: false },
+    status: { type: String, default: 'idle' },
+    title: { type: String, default: '' },
+    icon: { type: String, default: 'headphones-round' },
+    countLabel: { type: String, default: '0 people' },
+    focusName: { type: String, default: '' },
+    micOn: { type: Boolean, default: true },
+    speakerOn: { type: Boolean, default: true },
+    cameraOn: { type: Boolean, default: false },
+    disclosureOpen: { type: Boolean, default: false },
+    editLabel: { type: String, default: 'Edit' },
+    layoutToggleLabel: { type: String, default: 'Focus view' },
+    minimizeLabel: { type: String, default: 'Minimize session' },
+    rejoinLabel: { type: String, default: 'Rejoin' },
+    disconnectedLabel: { type: String, default: 'Disconnected from session' },
+    emptyLabel: { type: String, default: 'No active session. Join one from the Sessions panel.' },
+    disclosureText: { type: String, default: 'Session signaling is encrypted so the server cannot read it. It is not confidential from other participants.' },
+    leaveLabel: { type: String, default: 'Leave' },
+    micLabel: { type: String, default: 'Toggle microphone' },
+    speakerLabel: { type: String, default: 'Toggle speaker' },
+    cameraLabel: { type: String, default: 'Toggle camera' },
+    infoLabel: { type: String, default: 'Session confidentiality information' }
+  }
 
-  export default defineComponent({
-    server: () => ({ variant: 'grid' }),
-    getters: {
-      layout: ({ state }) => state.variant,
-      focusLabel: ({ state }) => state.variant === 'focus' ? 'ACTIVE SPEAKER' : 'PARTICIPANTS'
-    },
-    client: ({ state, signal }) => {
-      const applyVariant = () => { state.variant = location.hash.slice(1) || 'grid' }
-      window.addEventListener('hashchange', applyVariant, { signal })
-      applyVariant()
+  export function server() {
+    return {
+      layout: 'grid',
+      hasSession: true,
+      status: 'idle',
+      title: 'The Lounge',
+      icon: 'headphones-round',
+      countLabel: '5 people',
+      focusName: 'You',
+      micOn: true,
+      speakerOn: true,
+      cameraOn: false,
+      disclosureOpen: false,
+      editLabel: 'Edit',
+      layoutToggleLabel: 'Focus view',
+      minimizeLabel: 'Minimize session',
+      rejoinLabel: 'Rejoin',
+      disconnectedLabel: 'Disconnected from session',
+      emptyLabel: 'No active session. Join one from the Sessions panel.',
+      disclosureText: 'Session signaling is encrypted so the server cannot read it. It is not confidential from other participants.',
+      leaveLabel: 'Leave',
+      micLabel: 'Toggle microphone',
+      speakerLabel: 'Toggle speaker',
+      cameraLabel: 'Toggle camera',
+      infoLabel: 'Session confidentiality information'
     }
-  })
+  }
+
+  export const getters = {
+    layoutAttr: ({ state }) => state.layout,
+    stateAttr: ({ state }) => (state.hasSession ? 'active' : 'empty'),
+    sessionTitle: ({ state }) => state.title || 'Session',
+    sessionIcon: ({ state }) => state.icon,
+    participantLabel: ({ state }) => state.countLabel,
+    hideFocus: ({ state }) => !state.hasSession || state.layout !== 'focus',
+    hideEmpty: ({ state }) => state.hasSession,
+    hideControls: ({ state }) => !state.hasSession,
+    hideEdit: ({ state }) => !state.hasSession,
+    hideDisconnected: ({ state }) => !state.hasSession || state.status !== 'disconnected',
+    hideDisclosure: ({ state }) => !state.hasSession || !state.disclosureOpen,
+    micActiveAttr: ({ state }) => String(state.micOn),
+    speakerActiveAttr: ({ state }) => String(state.speakerOn),
+    cameraActiveAttr: ({ state }) => String(state.cameraOn),
+    micIcon: ({ state }) => (state.micOn ? 'microphone' : 'muted'),
+    micTone: ({ state }) => (state.micOn ? '' : 'danger'),
+    speakerIcon: ({ state }) => (state.speakerOn ? 'volume-loud' : 'volume-cross'),
+    speakerTone: ({ state }) => (state.speakerOn ? '' : 'danger'),
+    cameraIcon: ({ state }) => (state.cameraOn ? 'chat-round-video' : 'videocamera-off'),
+    cameraTone: ({ state }) => (state.cameraOn ? '' : 'danger')
+  }
+
+  export function client({ root, refs, state, signal }) {
+    const host = root?.host ?? root
+    const emit = (name, detail = {}) => host?.dispatchEvent?.(
+      new CustomEvent(name, { bubbles: true, composed: true, detail })
+    )
+
+    refs('editBtn').addEventListener('click', () => emit('session-edit'), { signal })
+    refs('layoutBtn').addEventListener('click', () => emit('session-toggle-layout'), { signal })
+    refs('minimizeBtn').addEventListener('click', () => emit('session-minimize'), { signal })
+    refs('rejoinBtn').addEventListener('click', () => emit('session-rejoin'), { signal })
+    refs('micBtn').addEventListener('click', () => emit('session-toggle-mic'), { signal })
+    refs('speakerBtn').addEventListener('click', () => emit('session-toggle-speaker'), { signal })
+    refs('cameraBtn').addEventListener('click', () => emit('session-toggle-camera'), { signal })
+    refs('helpBtn').addEventListener('click', () => emit('session-toggle-disclosure'), { signal })
+    refs('leaveBtn').addEventListener('click', () => emit('session-leave'), { signal })
+
+    // The design gallery drives the layout through the URL hash; the app
+    // passes the layout as an attribute instead and never sets a hash.
+    const applyVariant = () => {
+      const variant = globalThis.location?.hash?.slice(1)
+      if (variant) state.layout = variant
+    }
+    globalThis.window?.addEventListener?.('hashchange', applyVariant, { signal })
+    applyVariant()
+  }
 </script>
