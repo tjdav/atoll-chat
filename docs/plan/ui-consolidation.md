@@ -247,3 +247,6 @@ can be moved:
 - [x] `auth-recover` - the shared surface owns the recovery layout, fields and
   message/submit state (`status`), with an `auth-submit` event; the app keeps
   the OPAQUE recovery flow (2026-12-19).
+- [x] `auth-account-state` - the shared surface owns the account-state layout
+  with an `auth-start-over` event; the app keeps the state parsing and the
+  local sign-out (2026-12-19).

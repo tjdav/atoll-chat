@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-19 | UI consolidation: `auth-account-state` is the shared account-state surface - it owns the auth layout (brand slot, card, title/subtitle and the start-over action), emits `auth-start-over` and keeps its gallery variants only when the host is unconfigured. The app's account page composes it and keeps the state parsing and the local sign-out. |
+
 | 2026-12-19 | UI consolidation: `auth-recover` is the shared account-recovery surface - it owns the auth layout (brand slot, card, the four recovery fields, the status message with its tone/test id, submit, warning, login link and footer), derives the message and submit state from a `status` attribute and emits `auth-submit` with the values. The app's recover page composes it and keeps the OPAQUE recovery flow. |
 
 | 2026-12-19 | UI consolidation: `auth-login` is the shared sign-in surface - it owns the auth layout (brand slot, card, username/password fields, the status message with its tone/test id, submit and biometric buttons, links, instance slot, footer and overlay slot), derives the message and submit state from a `status` attribute and emits `auth-submit` (with the credentials) and `auth-biometric`. The app's login page composes it and keeps the OPAQUE login, instance switching and biometric unlock. |
