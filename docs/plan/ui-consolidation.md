@@ -266,3 +266,7 @@ can be moved:
   a fields slot and an `auth-submit` event; the app keeps the invite prefill,
   altcha widget, username modes, theme/candidates and the OPAQUE registration
   (2026-12-19).
+- [x] `room-settings` - the shared surface composes `ui-modal` and owns the
+  profile header, permission hint and the action rows with
+  `room-settings-action`/`-done` events; the app keeps the room data,
+  permissions, toggles and sub-dialogs in the default slot (2026-12-19).

@@ -1,29 +1,21 @@
 <template id="chat-room-settings-modal">
-  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" variant="list" confirm-label="{{ done }}">
-    <div class="room-settings__profile">
-      <img class="room-settings__profile-avatar" ref="profileAvatar" alt="" hidden>
-      <div class="room-settings__profile-text">
-        <p class="room-settings__profile-name">{{ roomTitle }}</p>
-        <p class="c-meta room-settings__id">{{ roomMetaText }}</p>
-      </div>
-    </div>
-
-    <p class="c-meta room-settings__hint" hidden="{{ hidePermissionHint }}">{{ permissionHint }}</p>
-
-    <div class="c-stack c-stack--xs">
-      <button class="c-list-btn" type="button" ref="membersBtn" data-action="open-room-members" hidden="{{ hideDirectMembers }}">
-        <ui-list-item density="compact" interactive="true" label="{{ members }}"><span slot="trailing" class="c-meta">›</span></ui-list-item>
-      </button>
-      <button class="c-list-btn" type="button" ref="inviteBtn" data-action="open-room-invite" hidden="{{ hideDirectMembers }}">
-        <ui-list-item density="compact" interactive="true" label="{{ inviteLinks }}"><span slot="trailing" class="c-meta">›</span></ui-list-item>
-      </button>
-      <button class="c-list-btn" type="button" ref="nicknamesBtn" data-action="open-room-nicknames">
-        <ui-list-item density="compact" interactive="true" label="{{ nicknames }}"><span slot="trailing" class="c-meta">›</span></ui-list-item>
-      </button>
-      <button class="c-list-btn" type="button" ref="transferBtn" data-action="open-room-transfer" hidden="{{ hideTransfer }}">
-        <ui-list-item density="compact" interactive="true" label="{{ transferOwnership }}"><span slot="trailing" class="c-meta">›</span></ui-list-item>
-      </button>
-    </div>
+  <room-settings
+    ref="surface"
+    presentation="{{ presentation }}"
+    title-text="{{ titleLabel }}"
+    done-label="{{ done }}"
+    room-title="{{ roomTitle }}"
+    room-meta-text="{{ roomMetaText }}"
+    permission-hint="{{ permissionHint }}"
+    hide-permission-hint="{{ hidePermissionHint }}"
+    hide-members="{{ hideDirectMembers }}"
+    hide-transfer="{{ hideTransfer }}"
+    members-label="{{ members }}"
+    invite-label="{{ inviteLinks }}"
+    nicknames-label="{{ nicknames }}"
+    transfer-label="{{ transferOwnership }}"
+  >
+    <img slot="avatar" class="room-settings__profile-avatar" ref="profileAvatar" alt="" hidden>
 
     <div class="c-field room-settings__direct" hidden="{{ hideDirect }}">
       <span class="c-field__label">{{ thisConversation }}</span>
@@ -168,7 +160,7 @@
       <button class="c-btn c-btn--secondary room-settings__danger-btn" type="button" ref="deleteBtn" data-action="open-room-delete">{{ leaveOrDeleteRoom }}</button>
     </div>
 
-  </ui-modal>
+  </room-settings>
 </template>
 
 <style>
@@ -360,9 +352,13 @@
       return i18n.t('chatroomsettingsmodal.text.retentionSaved', { days: retentionDays })
     }
 
-    refs('modal').addEventListener('modal-confirm', () => router.dismiss(), { signal })
-    refs('membersBtn').addEventListener('click', () => router.present({ route: 'room-members', id: roomId }), { signal })
-    refs('inviteBtn').addEventListener('click', () => router.present({ route: 'room-invite', id: roomId }), { signal })
+    const surface = refs('surface')
+    surface.addEventListener('room-settings-done', () => router.dismiss(), { signal })
+    surface.addEventListener('room-settings-action', (event) => {
+      const routes = { 'open-room-members': 'room-members', 'open-room-invite': 'room-invite', 'open-room-nicknames': 'room-nicknames', 'open-room-transfer': 'room-transfer' }
+      const route = routes[event.detail?.action]
+      if (route) router.present({ route, id: roomId })
+    }, { signal })
     refs('blockBtn').addEventListener('click', async () => {
       const peerId = state.peerId
       if (!peerId) return
@@ -371,8 +367,6 @@
       else await blocked.add(peerId)
       state.peerBlocked = blocked.isBlocked(peerId)
     }, { signal })
-    refs('nicknamesBtn').addEventListener('click', () => router.present({ route: 'room-nicknames', id: roomId }), { signal })
-    refs('transferBtn').addEventListener('click', () => router.present({ route: 'room-transfer', id: roomId }), { signal })
     refs('deleteBtn').addEventListener('click', () => router.present({ route: 'room-delete', id: roomId }), { signal })
 
     // Reflect the stored timer and mute; both persist per room across reloads.
