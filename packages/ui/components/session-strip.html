@@ -1,33 +1,136 @@
 <template id="session-strip">
-  <div class="strip-stage">
-    <div class="session-strip"><span>🎧</span><strong>The Lounge</strong><span>{{ peopleLabel }}</span><button data-testid="join">Join</button></div>
-    <div class="session-strip" hidden="{{ hideSecond }}"><span>🎧</span><strong>Design Review</strong><span>5 people</span><button data-testid="join-second">Join</button></div>
-    <div class="strip-thread">Thread content</div>
+  <div class="session-banner" hidden="{{ hideBanner }}">
+    <div class="session-strip-list" hidden="{{ hidePassiveStrip }}">
+      <slot name="sessions">
+        <div class="session-strip">
+          <span>🎧</span><strong>The Lounge</strong><span>{{ peopleLabel }}</span><button data-testid="join">Join</button>
+        </div>
+        <div class="session-strip" hidden="{{ hideSecond }}">
+          <span>🎧</span><strong>Design Review</strong><span>5 people</span><button data-testid="join-second">Join</button>
+        </div>
+      </slot>
+    </div>
+    <div class="c-session-bar c-session-bar--active" hidden="{{ hideActiveBar }}" data-session-state="{{ joinedStateAttr }}">
+      <span class="c-session-bar__icon"><ui-icon name="{{ joinedIcon }}" size="sm" aria-hidden="true"></ui-icon></span>
+      <strong class="c-session-bar__name">{{ joinedName }}</strong>
+      <span class="c-session-bar__status" hidden="{{ hideDisconnected }}">{{ disconnectedLabel }}</span>
+      <button type="button" class="c-session-bar__rejoin" ref="rejoinBtn" hidden="{{ hideDisconnected }}" data-action="rejoin-session">{{ rejoinLabel }}</button>
+      <button type="button" class="c-session-bar__ctrl" ref="micBtn" data-active="{{ micActiveAttr }}" data-action="session-toggle-mic" aria-label="{{ micLabel }}"><ui-icon name="{{ micIcon }}" tone="{{ micTone }}" size="sm" aria-hidden="true"></ui-icon></button>
+      <button type="button" class="c-session-bar__ctrl" ref="cameraBtn" data-active="{{ cameraActiveAttr }}" data-action="session-toggle-camera" aria-label="{{ cameraLabel }}"><ui-icon name="{{ cameraIcon }}" tone="{{ cameraTone }}" size="sm" aria-hidden="true"></ui-icon></button>
+      <button type="button" class="c-session-bar__ctrl" ref="speakerBtn" data-active="{{ speakerActiveAttr }}" data-action="session-toggle-speaker" aria-label="{{ speakerLabel }}"><ui-icon name="{{ speakerIcon }}" tone="{{ speakerTone }}" size="sm" aria-hidden="true"></ui-icon></button>
+      <button type="button" class="c-session-bar__expand" ref="expandBtn" data-action="expand-session">{{ expandLabel }}</button>
+      <button type="button" class="c-session-bar__ctrl" ref="leaveBtn" data-action="leave-hangout" aria-label="{{ leaveLabel }}"><ui-icon name="close-circle" size="sm" aria-hidden="true"></ui-icon></button>
+      <button type="button" class="c-session-bar__help" ref="helpBtn" data-action="session-disclosure" aria-label="{{ infoLabel }}"><ui-icon name="question-circle" size="sm" aria-hidden="true"></ui-icon></button>
+    </div>
+    <p class="session-disclosure-text" hidden="{{ hideDisclosure }}">{{ disclosureText }}</p>
   </div>
 </template>
 
 <style>
-  .strip-stage { height: 100%; background: var(--color-surface-0); }
-  .session-strip { display: flex; align-items: center; gap: var(--space-3); height: 48px; padding: 0 var(--space-4); background: var(--color-surface-1); border-top: 1px solid var(--color-divider); }
-  .session-strip strong { flex: 1; }
-  .session-strip span:last-of-type { font-size: 12px; color: var(--color-text-muted); }
-  .session-strip button { border: 0; border-radius: var(--radius-pill); padding: var(--space-1) var(--space-4); background: var(--color-accent-500); color: var(--color-text-inverse); cursor: pointer; }
-  .strip-thread { padding: var(--space-6); color: var(--color-text-muted); }
+  :host { display: block; }
+  .session-strip { display: flex; align-items: center; gap: var(--space-3); height: 48px; padding: 0 var(--space-4); background: var(--color-surface-1); border-bottom: 1px solid var(--color-divider); font-size: var(--font-size-sm); }
+  .session-strip strong { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .session-strip span:last-of-type { font-size: 12px; color: var(--color-text-muted); flex-shrink: 0; }
+  .session-strip button { border: 0; border-radius: var(--radius-pill); padding: var(--space-1) var(--space-4); background: var(--color-accent-500); color: var(--color-text-inverse); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; flex-shrink: 0; }
+  .c-session-bar--active { display: flex; align-items: center; gap: var(--space-2); height: 48px; padding: 0 var(--space-4); background: var(--color-accent-tint); border-top: 2px solid var(--color-accent-500); border-bottom: 1px solid var(--color-divider); font-size: var(--font-size-sm); }
+  .c-session-bar__icon { flex-shrink: 0; }
+  .c-session-bar__name { flex: 1; font-weight: 600; color: var(--color-text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .c-session-bar__status { font-size: 12px; color: var(--color-danger); font-weight: 600; }
+  .c-session-bar__rejoin { border: 0; border-radius: var(--radius-pill); padding: 3px 10px; background: var(--color-accent-500); color: var(--color-text-inverse); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .c-session-bar__ctrl, .c-session-bar__expand, .c-session-bar__help { border: 0; background: transparent; color: var(--color-accent-700); font: inherit; font-size: 13px; padding: 4px 6px; border-radius: var(--radius-control); cursor: pointer; }
+  .c-session-bar__ctrl[data-active="false"] { opacity: 0.45; }
+  .c-session-bar__expand { font-weight: 600; font-size: 12px; }
+  .c-session-bar__help { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--color-accent-500); font-size: 12px; font-weight: 700; padding: 0; display: grid; place-items: center; }
+  .session-disclosure-text { margin: 0; padding: var(--space-3) var(--space-4); background: var(--color-surface-1); border-bottom: 1px solid var(--color-divider); font-size: 13px; color: var(--color-text-muted); line-height: 1.45; }
 </style>
 
 <script type="module">
-  import { defineComponent } from 'coralite'
+  export const attributes = {
+    isJoined: { type: Boolean, default: false },
+    passiveCount: { type: Number, default: 2 },
+    joinedName: { type: String, default: 'The Lounge' },
+    joinedIcon: { type: String, default: 'headphones-round' },
+    status: { type: String, default: 'idle' },
+    micOn: { type: Boolean, default: true },
+    speakerOn: { type: Boolean, default: true },
+    cameraOn: { type: Boolean, default: false },
+    disclosureOpen: { type: Boolean, default: false },
+    disconnectedLabel: { type: String, default: 'Disconnected' },
+    rejoinLabel: { type: String, default: 'Rejoin' },
+    expandLabel: { type: String, default: 'Expand' },
+    micLabel: { type: String, default: 'Toggle microphone' },
+    cameraLabel: { type: String, default: 'Toggle camera' },
+    speakerLabel: { type: String, default: 'Toggle speaker' },
+    leaveLabel: { type: String, default: 'Leave session' },
+    infoLabel: { type: String, default: 'Session confidentiality information' },
+    disclosureText: { type: String, default: 'Session signaling is encrypted so the server cannot read it. It is not confidential from other participants.' }
+  }
 
-  export default defineComponent({
-    server: () => ({ variant: 'single' }),
-    getters: {
-      peopleLabel: ({ state }) => state.variant === 'single' ? '3 people' : '3 people',
-      hideSecond: ({ state }) => state.variant !== 'multiple'
-    },
-    client: ({ state, signal }) => {
-      const applyVariant = () => { state.variant = location.hash.slice(1) || 'single' }
-      window.addEventListener('hashchange', applyVariant, { signal })
-      applyVariant()
+  export function server() {
+    return {
+      isJoined: false,
+      passiveCount: 2,
+      joinedName: 'The Lounge',
+      joinedIcon: 'headphones-round',
+      status: 'idle',
+      micOn: true,
+      speakerOn: true,
+      cameraOn: false,
+      disclosureOpen: false,
+      disconnectedLabel: 'Disconnected',
+      rejoinLabel: 'Rejoin',
+      expandLabel: 'Expand',
+      micLabel: 'Toggle microphone',
+      cameraLabel: 'Toggle camera',
+      speakerLabel: 'Toggle speaker',
+      leaveLabel: 'Leave session',
+      infoLabel: 'Session confidentiality information',
+      disclosureText: 'Session signaling is encrypted so the server cannot read it. It is not confidential from other participants.',
+      variant: 'single'
     }
-  })
+  }
+
+  export const getters = {
+    hideBanner: ({ state }) => !state.isJoined && state.passiveCount === 0,
+    hidePassiveStrip: ({ state }) => state.isJoined || state.passiveCount === 0,
+    hideActiveBar: ({ state }) => !state.isJoined,
+    hideDisconnected: ({ state }) => state.status !== 'disconnected',
+    hideDisclosure: ({ state }) => !state.isJoined || !state.disclosureOpen,
+    joinedStateAttr: ({ state }) => state.status,
+    micActiveAttr: ({ state }) => String(state.micOn),
+    speakerActiveAttr: ({ state }) => String(state.speakerOn),
+    cameraActiveAttr: ({ state }) => String(state.cameraOn),
+    micIcon: ({ state }) => (state.micOn ? 'microphone' : 'muted'),
+    micTone: ({ state }) => (state.micOn ? '' : 'danger'),
+    cameraIcon: ({ state }) => (state.cameraOn ? 'chat-round-video' : 'videocamera-off'),
+    cameraTone: ({ state }) => (state.cameraOn ? '' : 'danger'),
+    speakerIcon: ({ state }) => (state.speakerOn ? 'volume-loud' : 'volume-cross'),
+    speakerTone: ({ state }) => (state.speakerOn ? '' : 'danger'),
+    peopleLabel: ({ state }) => (state.variant === 'single' ? '3 people' : '3 people'),
+    hideSecond: ({ state }) => state.variant !== 'multiple'
+  }
+
+  export function client({ root, refs, state, signal }) {
+    const host = root?.host ?? root
+    const emit = (name, detail = {}) => host?.dispatchEvent?.(
+      new CustomEvent(name, { bubbles: true, composed: true, detail })
+    )
+
+    refs('rejoinBtn').addEventListener('click', () => emit('session-rejoin'), { signal })
+    refs('micBtn').addEventListener('click', () => emit('session-toggle-mic'), { signal })
+    refs('cameraBtn').addEventListener('click', () => emit('session-toggle-camera'), { signal })
+    refs('speakerBtn').addEventListener('click', () => emit('session-toggle-speaker'), { signal })
+    refs('expandBtn').addEventListener('click', () => emit('session-expand'), { signal })
+    refs('leaveBtn').addEventListener('click', () => emit('session-leave'), { signal })
+    refs('helpBtn').addEventListener('click', () => emit('session-toggle-disclosure'), { signal })
+
+    // The design gallery drives the strip state through the URL hash; the
+    // app passes attributes instead and never sets a hash.
+    const applyVariant = () => {
+      const variant = globalThis.location?.hash?.slice(1)
+      if (variant) state.variant = variant
+    }
+    globalThis.window?.addEventListener?.('hashchange', applyVariant, { signal })
+    applyVariant()
+  }
 </script>

@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-19 | UI consolidation: `session-strip` is the shared session bar - active bar (name, icon, disconnected/rejoin, mic/camera/speaker state, expand, leave, help), disclosure and passive-strip container as attributes plus `session-*` events, with a sessions slot for the live strip rows. The app's banner composes it and keeps the rows, session state and routing. |
+
 | 2026-12-19 | UI consolidation: `session-full` is the shared full-session surface - header (title, icon, count, edit/layout/minimize), disconnected banner, focus/grid stage with a grid slot, disclosure and the five controls, all driven by attributes and `session-*` events for edit/layout/minimize/rejoin/mic/speaker/camera/disclosure/leave. The app's full view composes it and keeps the media tiles, session state and routing. |
 
 | 2026-12-19 | UI consolidation: `session-list` closes the list pair - the app already composed the shared panel, and the empty state is now localized through `empty-heading`/`empty-body` attributes (English and French keys added) instead of the shared English fallback. |
