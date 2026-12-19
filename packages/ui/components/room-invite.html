@@ -1,43 +1,73 @@
 <template id="room-invite">
-  <div class="room-scrim">
-    <section class="room-modal room-modal--invite" role="dialog" aria-label="Invite to room">
-      <h1>Invite to Design Team</h1>
-      <div class="qr" data-testid="qr">QR</div>
-      <div class="invite-link"><span data-testid="link">{{ linkLabel }}</span><button class="c-btn c-btn--secondary" data-testid="copy">{{ copyLabel }}</button></div>
-      <button class="c-btn c-btn--primary" data-testid="share">Share</button>
-      <p class="invite-expiry">{{ expiryLabel }}</p>
-      <button class="c-btn c-btn--secondary invite-danger" data-testid="regenerate">Regenerate link</button>
-      <button class="c-btn c-btn--secondary" data-testid="close">Close</button>
-    </section>
-  </div>
+  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleText }}" variant="list" confirm-label="{{ doneLabel }}">
+    <p class="c-meta">{{ introText }}</p>
+
+    <div class="c-actions">
+      <button class="c-btn c-btn--primary" type="button" data-action="create-invite" ref="createBtn">{{ createInviteLabel }}</button>
+    </div>
+
+    <p class="c-meta" role="status">{{ statusText }}</p>
+
+    <slot name="invites">
+      <div class="invite-demo">
+        <div class="qr" data-testid="qr">QR</div>
+        <div class="invite-link"><span data-testid="link">{{ linkLabel }}</span><button class="c-btn c-btn--secondary" data-testid="copy">{{ copyLabel }}</button></div>
+        <button class="c-btn c-btn--primary" data-testid="share">Share</button>
+        <p class="invite-expiry">{{ expiryLabel }}</p>
+        <button class="c-btn c-btn--secondary invite-danger" data-testid="regenerate">Regenerate link</button>
+      </div>
+    </slot>
+
+    <button slot="footer" class="c-btn c-btn--secondary" type="button" data-action="invite-back" ref="backBtn">{{ backLabel }}</button>
+  </ui-modal>
 </template>
 
 <style>
-  .room-modal--invite { text-align: center; }
-  .qr { width: 200px; height: 200px; margin: 0 auto var(--space-4); display: grid; place-items: center; border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-1); font-weight: 700; color: var(--color-text-muted); }
-  .invite-link { display: flex; gap: var(--space-2); align-items: center; margin-bottom: var(--space-3); min-width: 0; }
+  :host { display: contents; }
+  .invite-demo { display: flex; flex-direction: column; gap: var(--space-3); text-align: center; }
+  .qr { width: 200px; height: 200px; margin: 0 auto; display: grid; place-items: center; border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-1); font-weight: 700; color: var(--color-text-muted); }
+  .invite-link { display: flex; gap: var(--space-2); align-items: center; min-width: 0; }
   .invite-link span { flex: 1; min-width: 0; padding: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 12px; }
-  .room-modal--invite > button { width: 100%; margin-bottom: var(--space-3); }
-  .invite-expiry { margin: 0 0 var(--space-4); font-size: 13px; color: var(--color-text-muted); }
+  .invite-expiry { margin: 0; font-size: 13px; color: var(--color-text-muted); }
   .invite-danger { color: var(--color-danger); }
 </style>
 
 <script type="module">
-  import { defineComponent } from 'coralite'
+  export const attributes = {
+    presentation: { type: String, default: 'modal' },
+    titleText: { type: String, default: 'Invite to Design Team' },
+    introText: { type: String, default: 'Share this link to invite people to this room.' },
+    createInviteLabel: { type: String, default: 'Create invite link' },
+    statusText: { type: String, default: 'No invites created yet.' },
+    doneLabel: { type: String, default: 'Done' },
+    backLabel: { type: String, default: 'Back' }
+  }
 
-  export default defineComponent({
-    server: () => ({ variant: 'idle' }),
-    getters: {
-      copyLabel: ({ state }) => state.variant === 'copied' ? 'Copied' : 'Copy',
-      linkLabel: ({ state }) => state.variant === 'regenerated'
-        ? 'https://chat.example/join/9xf3-new'
-        : 'https://chat.example/join/7kd2-old',
-      expiryLabel: ({ state }) => state.variant === 'regenerated' ? 'Expires in 7 days (new link)' : 'Expires in 7 days'
-    },
-    client: ({ state, signal }) => {
-      const applyVariant = () => { state.variant = location.hash.slice(1) || 'idle' }
-      window.addEventListener('hashchange', applyVariant, { signal })
-      applyVariant()
-    }
-  })
+  export function server() {
+    return { variant: 'idle' }
+  }
+
+  export const getters = {
+    copyLabel: ({ state }) => state.variant === 'copied' ? 'Copied' : 'Copy',
+    linkLabel: ({ state }) => state.variant === 'regenerated'
+      ? 'https://chat.example/join/9xf3-new'
+      : 'https://chat.example/join/7kd2-old',
+    expiryLabel: ({ state }) => state.variant === 'regenerated' ? 'Expires in 7 days (new link)' : 'Expires in 7 days'
+  }
+
+  export function client({ root, refs, state, signal }) {
+    const host = root?.host ?? root
+    const emit = (name) => host?.dispatchEvent?.(
+      new CustomEvent(name, { bubbles: true, composed: true })
+    )
+
+    refs('createBtn').addEventListener('click', () => emit('invite-create'), { signal })
+    refs('backBtn').addEventListener('click', () => emit('invite-back'), { signal })
+    refs('modal').addEventListener('modal-confirm', () => emit('invite-done'), { signal })
+
+    // Gallery variants: the demo page drives the state through the hash.
+    const applyVariant = () => { state.variant = location.hash.slice(1) || 'idle' }
+    window.addEventListener('hashchange', applyVariant, { signal })
+    applyVariant()
+  }
 </script>
