@@ -220,3 +220,7 @@ can be moved:
   callout, room name, inline leave/delete confirms, status and footer leave
   action with `room-*-confirm` events; the app keeps the metadata,
   permissions and destructive calls (2026-12-19).
+- [x] `room-transfer` - the shared surface composes `ui-modal` and owns the
+  intro, member slot, status and cancel/accept footer actions with
+  `transfer-*` events; the app keeps the member loading, selection and
+  ownership calls (2026-12-19).

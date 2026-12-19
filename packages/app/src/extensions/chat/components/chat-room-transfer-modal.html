@@ -1,30 +1,23 @@
 <template id="chat-room-transfer-modal">
-  <ui-modal
-    ref="modal" presentation="{{ presentation }}"
-    title="{{ titleLabel }}"
-    variant="custom"
+  <room-transfer
+    ref="surface"
+    presentation="{{ presentation }}"
+    title-text="{{ titleLabel }}"
+    intro-text="{{ transferIntro }}"
     confirm-label="{{ transferOwnership }}"
-    cancel-label="{{ back }}"
+    back-label="{{ back }}"
     confirm-disabled="{{ transferDisabled }}"
+    status-text="{{ statusText }}"
+    cancel-transfer-label="{{ cancelTransfer }}"
+    accept-transfer-label="{{ acceptTransfer }}"
   >
-  <form ref="form" class="c-stack c-stack--xs">
-      <p class="c-meta">{{ transferIntro }}</p>
-
-      <div class="transfer-members" ref="memberList"></div>
-
-      <p class="modal-status" hidden="{{ hideStatus }}" data-testid="transfer-status">{{ statusText }}</p>
-
-  </form>
-  <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="cancelTransferBtn" data-action="cancel-transfer">{{ cancelTransfer }}</button>
-  <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="acceptTransferBtn" data-action="accept-transfer">{{ acceptTransfer }}</button>
-  </ui-modal>
+    <div slot="members" ref="memberList"></div>
+  </room-transfer>
 </template>
 
 <style>
   :host { display: block; }
-  .transfer-members { display: flex; flex-direction: column; gap: var(--space-1); max-height: 240px; overflow-y: auto; }
   .transfer-member { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-sm); }
-  .modal-status { margin: 0; font-size: var(--font-size-xs); color: var(--color-text-muted); }
 </style>
 
 <script type="module">
@@ -38,7 +31,6 @@
 
   export const getters = {
     titleLabel: ({ i18n }) => i18n.t('chatroomtransfermodal.text.title'),
-    hideStatus: ({ state }) => !state.statusMsg,
     statusText: ({ state }) => state.statusMsg,
     transferDisabled: ({ state }) => !state.selectedUserId,
     transferIntro: ({ i18n }) => i18n.t('chatroomtransfermodal.text.intro'),
@@ -50,6 +42,7 @@
 
   export async function client({ state, refs, chat, auth, router, i18n, signal }) {
     const roomId = router.getRoute().id || router.getRoute().params?.roomId || 'default'
+    const surface = refs('surface')
     const listEl = refs('memberList')
     let selected = null
 
@@ -95,13 +88,11 @@
         setStatus(error?.message ?? i18n.t('chatroomtransfermodal.text.failed'))
       }
     }
-    refs('form').addEventListener('submit', (event) => {
-      event.preventDefault()
-      void initiateTransfer()
-    }, { signal })
-    refs('modal').addEventListener('modal-confirm', () => { void initiateTransfer() }, { signal })
 
-    refs('acceptTransferBtn').addEventListener('click', async () => {
+    // The shared modal owns the surface; the app keeps the data and the calls.
+    surface.addEventListener('transfer-submit', () => { void initiateTransfer() }, { signal })
+
+    surface.addEventListener('transfer-accept', async () => {
       try {
         await chat.acceptOwnershipTransfer(roomId)
         setStatus(i18n.t('chatroomtransfermodal.text.accepted'))
@@ -110,7 +101,7 @@
       }
     }, { signal })
 
-    refs('cancelTransferBtn').addEventListener('click', async () => {
+    surface.addEventListener('transfer-cancel', async () => {
       try {
         await chat.cancelOwnershipTransfer(roomId)
         setStatus(i18n.t('chatroomtransfermodal.text.cancelled'))
