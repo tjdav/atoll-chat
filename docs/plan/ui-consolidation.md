@@ -254,3 +254,7 @@ can be moved:
   card, copy/download actions, helper, confirm field and continue action with
   `username-*` events; the app keeps the pending username, clipboard/download
   helpers, matching and navigation (2026-12-19).
+- [x] `auth-recovery-codes` - the shared surface owns the title, warning,
+  codes slot, download/copy actions, confirm field and continue action with
+  `codes-*` events; the app keeps the codes, numbering, helpers, matching and
+  navigation (2026-12-19).
