@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-19 | UI consolidation: `auth-recover` is the shared account-recovery surface - it owns the auth layout (brand slot, card, the four recovery fields, the status message with its tone/test id, submit, warning, login link and footer), derives the message and submit state from a `status` attribute and emits `auth-submit` with the values. The app's recover page composes it and keeps the OPAQUE recovery flow. |
+
 | 2026-12-19 | UI consolidation: `auth-login` is the shared sign-in surface - it owns the auth layout (brand slot, card, username/password fields, the status message with its tone/test id, submit and biometric buttons, links, instance slot, footer and overlay slot), derives the message and submit state from a `status` attribute and emits `auth-submit` (with the credentials) and `auth-biometric`. The app's login page composes it and keeps the OPAQUE login, instance switching and biometric unlock. |
 
 | 2026-12-19 | UI consolidation: `room-member-list` is the shared members surface - it composes `ui-modal`, owns the status line and spinner, the add-member form, the members slot, the empty text and the back footer, and emits `member-add`/`members-back`/`members-done` (the app clears the lookup with `member-added`). The app's members modal composes it and keeps the grouped rows, row menus/confirms, permissions and member actions. |

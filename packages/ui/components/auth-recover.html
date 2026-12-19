@@ -1,55 +1,132 @@
 <template id="auth-recover">
   <main class="auth-screen">
-    <div class="auth-card">
-      <h1 class="auth-card__title">Recover your account</h1>
-      <p class="auth-card__subtitle">Enter your username and one of your recovery codes.</p>
-
-      <ui-text-field label="Username" name="username" placeholder="Username"></ui-text-field>
-      <ui-text-field label="Recovery code" name="code" placeholder="XXXX-XXXX-XXXX-XXXX"></ui-text-field>
-      <ui-text-field label="New password" name="newPassword" type="password" placeholder="Password"></ui-text-field>
-      <ui-text-field label="Confirm new password" name="confirmPassword" type="password" placeholder="Password"></ui-text-field>
-
-      <p class="auth-form__message auth-form__message--error" role="alert" hidden="{{ hideError }}">Invalid username or recovery code</p>
-      <p class="auth-form__message auth-form__message--error" role="alert" hidden="{{ hideMismatch }}">Passwords do not match</p>
-      <p class="auth-form__message auth-form__message--rate" role="alert" hidden="{{ hideRateLimit }}">Too many attempts. Try again in 2 minutes.</p>
-      <p class="auth-form__message auth-form__message--error" role="alert" hidden="{{ hideNetworkError }}">Could not reach the server. Check your connection.</p>
-
-      <button class="c-btn c-btn--primary auth-submit" disabled="{{ submitDisabled }}" data-testid="recover">{{ submitLabel }}</button>
-      <p class="recovery-warning">Recovering your account will log you out of all other devices.</p>
-      <p class="auth-card__links"><a href="{{ loginHref }}">Remembered your password? Sign in</a></p>
+    <div class="auth-brand">
+      <slot name="brand">
+        <ui-avatar size="lg" initials="AT" label="Atoll Chat"></ui-avatar>
+      </slot>
+      <h1 class="auth-brand__title">{{ brandTitle }}</h1>
     </div>
+
+    <div class="auth-card">
+      <h2 class="auth-card__title">{{ title }}</h2>
+      <p class="auth-card__subtitle">{{ subtitle }}</p>
+
+      <form class="auth-form" ref="form" novalidate>
+        <ui-input ref="username" name="username" autocomplete="username" label="{{ usernameLabel }}" placeholder="{{ usernameLabel }}" data-testid="username"></ui-input>
+
+        <ui-input ref="recoveryCode" name="code" placeholder="{{ codePlaceholder }}" autocomplete="off" label="{{ codeLabel }}" data-testid="recovery-code"></ui-input>
+
+        <ui-input ref="password" name="newPassword" type="password" autocomplete="new-password" label="{{ newPasswordLabel }}" placeholder="{{ newPasswordLabel }}" data-testid="password"></ui-input>
+
+        <ui-input ref="confirmPassword" name="confirmPassword" type="password" autocomplete="new-password" label="{{ confirmPasswordLabel }}" placeholder="{{ confirmPasswordLabel }}" data-testid="confirm-password"></ui-input>
+
+        <p class="auth-form__message auth-form__message--{{ messageTone }}" role="alert" hidden="{{ hideMessage }}" data-testid="{{ messageTestId }}">{{ messageText }}</p>
+
+        <button class="c-btn c-btn--primary auth-submit" type="submit" disabled="{{ submitDisabledState }}" data-testid="submit">{{ submitText }}</button>
+      </form>
+
+      <p class="recovery-warning">{{ warningText }}</p>
+      <p class="auth-card__links"><a href="{{ loginHref }}" data-testid="link-login">{{ loginLinkLabel }}</a></p>
+    </div>
+
+    <p class="auth-footer">{{ footerText }}</p>
   </main>
 </template>
 
 <style>
-  .auth-card { max-width: 440px; }
-  .auth-form__message { margin: 0 0 var(--space-3); font-size: 14px; }
+  :host { display: contents; }
+  .auth-screen {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-6);
+    padding: var(--space-6);
+    background: var(--color-surface-0);
+  }
+  .auth-brand { text-align: center; }
+  .auth-brand__title { margin: var(--space-3) 0 0; font-size: var(--font-size-xl); }
+  .auth-card {
+    width: 100%;
+    max-width: 440px;
+    padding: var(--space-8);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-panel);
+    background: var(--color-surface-0);
+    box-shadow: var(--shadow-panel);
+  }
+  .auth-card__title { margin: 0; font-size: 24px; font-weight: 700; text-align: center; }
+  .auth-card__subtitle { margin: var(--space-2) 0 var(--space-6); text-align: center; color: var(--color-text-muted); }
+  .auth-form { display: flex; flex-direction: column; gap: var(--space-4); }
+  .auth-form__message { margin: 0; font-size: 14px; }
   .auth-form__message--error { color: var(--color-danger); }
   .auth-form__message--rate { color: var(--color-warning); }
   .auth-submit { width: 100%; }
   .recovery-warning { margin: var(--space-4) 0 0; padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-1); font-size: 13px; color: var(--color-text-muted); }
+  .auth-card__links { text-align: center; margin: var(--space-6) 0 0; font-size: 14px; }
+  .auth-footer { margin: 0; font-size: 13px; color: var(--color-text-muted); }
 </style>
 
 <script type="module">
-  import { defineComponent } from 'coralite'
+  export const attributes = {
+    brandTitle: { type: String, default: 'Atoll Chat' },
+    title: { type: String, default: 'Recover your account' },
+    subtitle: { type: String, default: 'Enter your username and one of your recovery codes.' },
+    usernameLabel: { type: String, default: 'Username' },
+    codeLabel: { type: String, default: 'Recovery code' },
+    codePlaceholder: { type: String, default: 'XXXX-XXXX-XXXX-XXXX' },
+    newPasswordLabel: { type: String, default: 'New password' },
+    confirmPasswordLabel: { type: String, default: 'Confirm new password' },
+    status: { type: String, default: 'idle' },
+    errorText: { type: String, default: '' },
+    mismatchText: { type: String, default: 'Passwords do not match' },
+    submitLabel: { type: String, default: 'Recover account' },
+    busyLabel: { type: String, default: 'Recovering…' },
+    warningText: { type: String, default: 'Recovering your account will log you out of all other devices.' },
+    loginHref: { type: String, default: '/' },
+    loginLinkLabel: { type: String, default: 'Remembered your password? Sign in' },
+    footerText: { type: String, default: 'Self-hosted · End-to-end encrypted' }
+  }
 
-  export default defineComponent({
-    attributes: {
-      loginHref: { type: String, default: '/' }
-    },
-    server: () => ({ variant: 'idle' }),
-    getters: {
-      hideError: ({ state }) => state.variant !== 'error',
-      hideMismatch: ({ state }) => state.variant !== 'password-mismatch',
-      hideRateLimit: ({ state }) => state.variant !== 'rate-limited',
-      hideNetworkError: ({ state }) => state.variant !== 'network-error',
-      submitLabel: ({ state }) => state.variant === 'validating' ? 'Recovering…' : 'Recover account',
-      submitDisabled: ({ state }) => state.variant === 'validating' || state.variant === 'rate-limited'
-    },
-    client: ({ state, signal }) => {
-      const applyVariant = () => { state.variant = location.hash.slice(1) || 'idle' }
-      window.addEventListener('hashchange', applyVariant, { signal })
-      applyVariant()
+  export const getters = {
+    messageTone: ({ state }) => state.status === 'rate-limited' ? 'rate' : 'error',
+    messageTestId: ({ state }) =>
+      state.status === 'rate-limited' ? 'rate-limit' : state.status === 'password-mismatch' ? 'mismatch' : 'error',
+    messageText: ({ state }) => state.status === 'password-mismatch' ? state.mismatchText : state.errorText,
+    hideMessage: ({ state }) =>
+      !['error', 'password-mismatch', 'rate-limited', 'network-error'].includes(state.status),
+    submitText: ({ state }) => state.status === 'validating' ? state.busyLabel : state.submitLabel,
+    submitDisabledState: ({ state }) => state.status === 'validating' || state.status === 'rate-limited'
+  }
+
+  export function client({ root, refs, state, signal }) {
+    const host = root?.host ?? root
+    const emit = (name, detail = {}) => host?.dispatchEvent?.(
+      new CustomEvent(name, { bubbles: true, composed: true, detail })
+    )
+
+    refs('form').addEventListener('submit', (event) => {
+      event.preventDefault()
+      emit('auth-submit', {
+        username: String(refs('username').value ?? ''),
+        code: String(refs('recoveryCode').value ?? ''),
+        password: String(refs('password').value ?? ''),
+        confirm: String(refs('confirmPassword').value ?? '')
+      })
+    }, { signal })
+
+    // Gallery variants: the demo page drives the state through the hash.
+    const applyVariant = () => {
+      const variant = location.hash.slice(1) || 'idle'
+      state.status = variant
+      state.errorText = ({
+        error: 'Invalid username or recovery code',
+        'rate-limited': 'Too many attempts. Try again in 2 minutes.',
+        'network-error': 'Could not reach the server. Check your connection.'
+      })[variant] ?? ''
     }
-  })
+    window.addEventListener('hashchange', applyVariant, { signal })
+    applyVariant()
+  }
 </script>
