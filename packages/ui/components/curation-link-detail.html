@@ -1,48 +1,167 @@
 <template id="curation-link-detail">
-  <div class="link-detail">
-    <div class="link-detail__hero" hidden="{{ hideOg }}"><span>OG IMAGE</span></div>
-    <div class="link-detail__hero link-detail__hero--placeholder" hidden="{{ hidePlaceholder }}"><span>C</span></div>
-    <div class="link-detail__source"><span class="link-detail__favicon">C</span><span>coralite.dev</span></div>
-    <h1>Coralite — Isomorphic Web Components</h1>
-    <p class="link-detail__description">A server-side-rendered Web Component framework with deterministic hydration and static analysis.</p>
-    <div class="link-detail__actions">
-      <button class="c-btn c-btn--primary" data-testid="open">Open in browser</button>
-      <button class="c-btn c-btn--secondary" data-testid="copy">Copy</button>
-      <button class="c-btn c-btn--secondary" data-testid="share">Share</button>
-    </div>
-    <div class="link-detail__info">{{ infoLabel }}</div>
-    <div class="link-detail__context"><strong>In chat</strong><p>“This is the framework we should use”</p><button class="c-btn c-btn--secondary" data-testid="view-chat">View in chat</button></div>
-  </div>
+  <ui-panel surface="detail" heading="{{ heading }}" variant="{{ variant }}">
+    <a slot="header-actions" class="c-btn c-btn--primary c-btn--sm" href="{{ url }}" target="_blank" rel="noopener noreferrer" data-testid="open" hidden="{{ hideOpenLink }}">{{ openExternalLinkLabel }}</a>
+    <p class="c-meta link-detail__url" data-link-href="{{ url }}">{{ url }}</p>
+    <p class="c-meta" data-link-preview="disabled" hidden="{{ hideDisabledNote }}">{{ disabledNoteLabel }}</p>
+    <article class="c-card c-stack c-stack--sm" data-link-preview="enabled" aria-busy="{{ busyAttr }}" hidden="{{ hidePreviewCard }}">
+      <div class="link-detail__skeleton" data-preview-skeleton="true" aria-hidden="true" hidden="{{ hidePreviewLoading }}">
+        <ui-skeleton variant="media"></ui-skeleton>
+        <ui-skeleton variant="heading"></ui-skeleton>
+        <ui-skeleton variant="text"></ui-skeleton>
+        <ui-skeleton variant="text" width="short"></ui-skeleton>
+      </div>
+      <button type="button" class="link-detail__image-gate" ref="showImageBtn" hidden="{{ hideImageGate }}">{{ showImageLabel }}</button>
+      <img class="link-detail__image" ref="previewImage" src="{{ previewImageSrc }}" alt="" loading="lazy" hidden="{{ hidePreviewImage }}">
+      <div class="link-detail__hero" hidden="{{ hideOgHero }}"><span>OG IMAGE</span></div>
+      <div class="link-detail__hero link-detail__hero--placeholder" hidden="{{ hidePlaceholderHero }}"><span>C</span></div>
+      <span class="link-detail__site" hidden="{{ hidePreviewSite }}">{{ siteName }}</span>
+      <strong hidden="{{ hidePreviewContent }}">{{ title }}</strong>
+      <p class="link-detail__desc" hidden="{{ hidePreviewContent }}">{{ description }}</p>
+      <p class="c-meta" hidden="{{ hidePreviewContent }}">{{ previewMode }}</p>
+      <p class="c-meta" hidden="{{ hidePreviewError }}">{{ unableToParseLabel }}</p>
+      <dl class="link-detail__info">
+        <dt>{{ hostLabel }}</dt><dd>{{ hostValue }}</dd>
+        <dt>{{ pathLabel }}</dt><dd>{{ pathValue }}</dd>
+      </dl>
+      <div class="c-actions">
+        <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="copyBtn" data-action="copy-link">{{ copyLinkLabel }}</button>
+        <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="viewInChatBtn" data-action="view-in-chat" hidden="{{ hideViewInChat }}">{{ viewInChatLabel }}</button>
+      </div>
+      <ui-toast ref="copyToast" hidden="{{ hideCopyToast }}" message="{{ copyToastMessage }}" variant="{{ copyToastVariant }}" dismiss-label="{{ dismissLabel }}"></ui-toast>
+    </article>
+    <util-empty-state slot="empty" icon="link" heading="{{ emptyHeading }}" body="{{ emptyBody }}"></util-empty-state>
+  </ui-panel>
 </template>
 
 <style>
-  .link-detail { height: 100dvh; padding: var(--space-6); max-width: 760px; margin: 0 auto; overflow-y: auto; background: var(--color-surface-0); }
+  :host { display: block; height: 100%; }
+  [hidden] { display: none !important; }
+  .link-detail__url { word-break: break-all; }
+  .link-detail__desc { font-size: var(--font-size-sm); margin: 0; }
+  .link-detail__image { width: 100%; max-height: 180px; object-fit: cover; border-radius: var(--radius-control); }
+  .link-detail__image-gate { padding: var(--space-2); border: 1px dashed var(--color-border); border-radius: var(--radius-control); background: transparent; color: var(--color-text-muted); font: inherit; font-size: var(--font-size-xs); cursor: pointer; }
+  .link-detail__skeleton { display: flex; flex-direction: column; gap: var(--space-2); }
+  .link-detail__site { font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-text-muted); }
+  .link-detail__info { display: grid; grid-template-columns: auto 1fr; gap: var(--space-1) var(--space-3); margin: 0; font-size: var(--font-size-xs); }
+  .link-detail__info dt { color: var(--color-text-muted); }
+  .link-detail__info dd { margin: 0; word-break: break-all; }
   .link-detail__hero { height: 240px; display: grid; place-items: center; border-radius: var(--radius-panel); background: linear-gradient(135deg, var(--color-accent-500), var(--color-accent-700)); color: var(--color-text-inverse); font-weight: 700; }
   .link-detail__hero--placeholder { background: var(--color-surface-2); color: var(--color-text-muted); font-size: 64px; }
-  .link-detail__source { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-4); font-size: var(--font-size-sm); color: var(--color-text-muted); }
-  .link-detail__favicon { width: 20px; height: 20px; display: grid; place-items: center; border-radius: var(--radius-sm); background: var(--color-surface-2); font-size: 11px; font-weight: 700; color: var(--color-text-primary); }
-  .link-detail__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-  .link-detail h1 { margin: var(--space-6) 0 var(--space-2); font-size: 28px; }
-  .link-detail__description { margin: 0 0 var(--space-6); color: var(--color-text-muted); }
-  .link-detail__info { margin: var(--space-6) 0; padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-1); font-size: 13px; color: var(--color-text-muted); }
-  .link-detail__context { padding: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-panel); }
-  .link-detail__context p { margin: var(--space-2) 0 var(--space-4); font-size: 14px; }
 </style>
 
 <script type="module">
-  import { defineComponent } from 'coralite'
+  export const attributes = {
+    heading: { type: String, default: 'Shared Link' },
+    variant: { type: String, default: 'populated' },
+    hasLink: { type: Boolean, default: true },
+    url: { type: String, default: 'https://coralite.dev' },
+    previewsEnabled: { type: Boolean, default: true },
+    previewState: { type: String, default: 'ready' },
+    title: { type: String, default: 'Coralite — Isomorphic Web Components' },
+    description: { type: String, default: 'A server-side-rendered Web Component framework with deterministic hydration and static analysis.' },
+    siteName: { type: String, default: 'coralite.dev' },
+    previewImage: { type: String, default: '' },
+    previewMode: { type: String, default: 'Metadata preview (offline / direct)' },
+    hasSourceRoom: { type: Boolean, default: false },
+    copyToastOpen: { type: Boolean, default: false },
+    copyToastMessage: { type: String, default: '' },
+    copyToastVariant: { type: String, default: 'success' },
+    openExternalLinkLabel: { type: String, default: 'Open in browser' },
+    disabledNoteLabel: { type: String, default: 'Link previews are disabled in Links settings.' },
+    showImageLabel: { type: String, default: 'Show image' },
+    unableToParseLabel: { type: String, default: 'Unable to parse link preview' },
+    emptyHeading: { type: String, default: 'No link selected' },
+    emptyBody: { type: String, default: 'Select a shared link to inspect its preview.' },
+    hostLabel: { type: String, default: 'Host' },
+    pathLabel: { type: String, default: 'Path' },
+    copyLinkLabel: { type: String, default: 'Copy link' },
+    viewInChatLabel: { type: String, default: 'View in chat' },
+    dismissLabel: { type: String, default: 'Dismiss' }
+  }
 
-  export default defineComponent({
-    server: () => ({ variant: 'with-og-image' }),
-    getters: {
-      hideOg: ({ state }) => state.variant !== 'with-og-image',
-      hidePlaceholder: ({ state }) => state.variant !== 'placeholder',
-      infoLabel: ({ state }) => `Shared by Alice Morgan · in Design Team · ${state.variant === 'placeholder' ? 'March 5, 2026' : 'Today'}`
-    },
-    client: ({ state, signal }) => {
-      const applyVariant = () => { state.variant = location.hash.slice(1) || 'with-og-image' }
-      window.addEventListener('hashchange', applyVariant, { signal })
-      applyVariant()
+  export function server() {
+    return {
+      heading: 'Shared Link',
+      variant: 'populated',
+      hasLink: true,
+      url: 'https://coralite.dev',
+      previewsEnabled: true,
+      previewState: 'ready',
+      title: 'Coralite — Isomorphic Web Components',
+      description: 'A server-side-rendered Web Component framework with deterministic hydration and static analysis.',
+      siteName: 'coralite.dev',
+      previewImage: '',
+      previewMode: 'Metadata preview (offline / direct)',
+      hasSourceRoom: false,
+      copyToastOpen: false,
+      copyToastMessage: '',
+      copyToastVariant: 'success',
+      openExternalLinkLabel: 'Open in browser',
+      disabledNoteLabel: 'Link previews are disabled in Links settings.',
+      showImageLabel: 'Show image',
+      unableToParseLabel: 'Unable to parse link preview',
+      emptyHeading: 'No link selected',
+      emptyBody: 'Select a shared link to inspect its preview.',
+      hostLabel: 'Host',
+      pathLabel: 'Path',
+      copyLinkLabel: 'Copy link',
+      viewInChatLabel: 'View in chat',
+      dismissLabel: 'Dismiss',
+      variantKind: '',
+      revealedFor: '',
+      failedFor: ''
     }
-  })
+  }
+
+  export const getters = {
+    hideOpenLink: ({ state }) => !state.hasLink,
+    hideDisabledNote: ({ state }) => !state.hasLink || state.previewsEnabled,
+    hidePreviewCard: ({ state }) => !state.hasLink || !state.previewsEnabled,
+    hidePreviewLoading: ({ state }) => !state.hasLink || !state.previewsEnabled || state.previewState !== 'loading',
+    busyAttr: ({ state }) => (state.previewState === 'loading' ? 'true' : 'false'),
+    hidePreviewContent: ({ state }) => state.previewState !== 'ready',
+    hidePreviewError: ({ state }) => state.previewState !== 'error',
+    hidePreviewSite: ({ state }) => !state.siteName,
+    hideImageGate: ({ state }) => !state.previewImage || state.revealedFor === state.previewImage,
+    hidePreviewImage: ({ state }) => !state.previewImage || state.revealedFor !== state.previewImage || state.failedFor === state.previewImage,
+    previewImageSrc: ({ state }) => (state.revealedFor === state.previewImage && state.previewImage
+      ? state.previewImage
+      : 'data:image/gif;base64,R0lGODlhAQABAAAAACw='),
+    hideViewInChat: ({ state }) => !state.hasSourceRoom,
+    hideCopyToast: ({ state }) => !state.copyToastOpen,
+    hostValue: ({ state }) => {
+      try { return new URL(state.url).hostname } catch { return '' }
+    },
+    pathValue: ({ state }) => {
+      try { return new URL(state.url).pathname } catch { return '' }
+    },
+    hideOgHero: ({ state }) => state.variantKind !== 'with-og-image',
+    hidePlaceholderHero: ({ state }) => state.variantKind !== 'placeholder'
+  }
+
+  export function client({ root, refs, state, signal }) {
+    const host = root?.host ?? root
+    const emit = (name, detail = {}) => host?.dispatchEvent?.(
+      new CustomEvent(name, { bubbles: true, composed: true, detail })
+    )
+
+    refs('showImageBtn').addEventListener('click', () => {
+      state.revealedFor = state.previewImage
+    }, { signal })
+    refs('previewImage').addEventListener('error', () => {
+      state.failedFor = state.previewImage
+    }, { signal })
+    refs('copyBtn').addEventListener('click', () => emit('link-copy'), { signal })
+    refs('viewInChatBtn').addEventListener('click', () => emit('link-view-in-chat'), { signal })
+    refs('copyToast').addEventListener('dismiss', () => emit('link-toast-dismiss'), { signal })
+
+    // The design gallery drives the preview kind through the URL hash; the
+    // app passes attributes instead and never sets a hash.
+    const applyVariant = () => {
+      const variant = globalThis.location?.hash?.slice(1)
+      if (variant) state.variantKind = variant
+    }
+    globalThis.window?.addEventListener?.('hashchange', applyVariant, { signal })
+    applyVariant()
+  }
 </script>

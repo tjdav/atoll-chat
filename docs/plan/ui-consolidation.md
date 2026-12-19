@@ -122,6 +122,10 @@ Known constraints (found on `session-create`):
   => state.initialName`): Coralite treats it as a circular dependency and
   latches the component, so later state changes stop re-rendering. Rename one
   side.
+- Getters (and `server`/`client` code) must not close over module-level
+  variables: the script is serialized without module scope, so the reference
+  throws during the first render - and because the runtime's init promise is
+  not awaited, the only symptom is that `client()` never runs. Inline the value.
 
 ## Progress
 
@@ -192,3 +196,7 @@ can be moved:
 - [x] `curation-links` - the shared surface owns the panel, the preview
   badge and the search bar, with a list slot and attribute-driven empty
   state; the app keeps the data and the grouping (2026-12-19).
+- [x] `curation-link-detail` - the shared surface owns the panel, the preview
+  card (including the image privacy gate), the derived host/path and the
+  action bar; the app keeps the preview fetch, the clipboard and the routing
+  (2026-12-19).

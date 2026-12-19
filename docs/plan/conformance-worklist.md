@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-19 | UI consolidation: `curation-link-detail` is the shared link detail - panel, URL, preview card (skeleton, privacy image gate, site/title/description/mode, host/path derived from the URL, error), copy/view-in-chat actions with toast and empty state as attributes and `link-copy`/`link-view-in-chat`/`link-toast-dismiss` events. The app's detail view composes it and keeps the preview fetch, clipboard and routing. |
+
 | 2026-12-19 | UI consolidation: `curation-links` is the shared links surface - panel, preview-status badge, search bar (`links-search`), list slot and attribute-driven empty state. The app's links list composes it and keeps the indexed data, filtering and grouping. |
 
 | 2026-12-19 | UI consolidation: `curation-document-detail` is the shared document detail - panel, title/meta, preview slot, preview hint, download/view-in-chat/delete actions (`document-*` events, room-dependent button) and empty state as attributes. The app's detail view composes it and keeps the preview rendering, storage and routing. |
