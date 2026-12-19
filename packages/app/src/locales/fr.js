@@ -564,6 +564,8 @@ export default Object.freeze({
   "documentdetailview.text.download": "Télécharger",
   "documentdetailview.text.delete": "Supprimer",
   "hangoutscreatemodal.text.name": "Nom",
+  'hangouts.emptyHeading': 'Aucune session',
+  'hangouts.emptyBody': 'Créez-en une pour démarrer un espace en temps réel.',
   'hangoutscreatemodal.text.editTitle': 'Modifier la session',
   'hangoutscreatemodal.text.title': 'Nouvelle session',
   'hangoutscreatemodal.text.save': 'Enregistrer',

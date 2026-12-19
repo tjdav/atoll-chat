@@ -564,6 +564,8 @@ export default Object.freeze({
   'chatroomsettingsmodal.label.nicknames': "Nicknames",
   'documentdetailview.text.download': "Download",
   'documentdetailview.text.delete': "Delete",
+  'hangouts.emptyHeading': 'No sessions yet',
+  'hangouts.emptyBody': 'Create one to start a real-time space.',
   'hangoutscreatemodal.text.editTitle': 'Edit session',
   'hangoutscreatemodal.text.title': 'New session',
   'hangoutscreatemodal.text.name': "Name",
