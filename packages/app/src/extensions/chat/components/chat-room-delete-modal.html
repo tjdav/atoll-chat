@@ -1,47 +1,24 @@
 <template id="chat-room-delete-modal">
-  <ui-modal
-    ref="modal" presentation="{{ presentation }}"
-    title="{{ titleLabel }}"
-    variant="custom"
-    confirm-label="{{ primaryActionLabel }}"
-    cancel-label="{{ cancel }}"
-    hide-confirm="{{ hidePrimaryAction }}"
-    confirm-disabled="{{ primaryDisabled }}"
-  >
-    <p class="c-callout c-callout--danger">{{ leavingOrDeletingRemovesThisRoomFromYourConversa }}</p>
-
-    <p class="c-meta room-leave__name">{{ roomName }}</p>
-
-    <div class="room-leave__confirm" ref="leaveConfirm" hidden="{{ hideLeaveConfirm }}">
-      <p class="room-leave__question">{{ confirmLeave }}</p>
-      <div class="room-leave__actions">
-        <button class="c-btn c-btn--secondary c-btn--sm" type="button" ref="leaveCancelBtn" data-action="cancel-leave">{{ cancel }}</button>
-        <button class="c-btn c-btn--danger c-btn--sm" type="button" ref="leaveConfirmBtn" data-action="confirm-leave">{{ leaveRoom }}</button>
-      </div>
-    </div>
-
-    <div class="room-leave__confirm" ref="deleteConfirm" hidden="{{ hideDeleteConfirm }}">
-      <p class="room-leave__question">{{ confirmDelete }}</p>
-      <input class="c-input" ref="deleteInput" type="text" placeholder="{{ roomName }}" aria-label="{{ confirmDelete }}" autocomplete="off">
-      <div class="room-leave__actions">
-        <button class="c-btn c-btn--secondary c-btn--sm" type="button" ref="deleteCancelBtn" data-action="cancel-delete">{{ cancel }}</button>
-        <button class="c-btn c-btn--danger c-btn--sm" type="button" ref="deleteConfirmBtn" data-action="confirm-delete" disabled="{{ deleteDisabled }}">{{ deleteRoom }}</button>
-      </div>
-    </div>
-
-    <p class="c-meta" role="status" hidden="{{ hideStatus }}">{{ statusText }}</p>
-
-  <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="leaveBtn" data-action="leave" hidden="{{ hideDelete }}">{{ leaveRoom }}</button>
-  </ui-modal>
+  <room-delete
+    ref="surface"
+    presentation="{{ presentation }}"
+    title-text="{{ titleLabel }}"
+    callout-text="{{ leavingOrDeletingRemovesThisRoomFromYourConversa }}"
+    room-name="{{ roomName }}"
+    can-delete="{{ canDelete }}"
+    ready="{{ roleResolved }}"
+    busy="{{ busy }}"
+    status-text="{{ statusMsg }}"
+    leave-text="{{ leaveRoom }}"
+    delete-text="{{ deleteRoom }}"
+    cancel-text="{{ cancel }}"
+    confirm-leave-text="{{ confirmLeave }}"
+    confirm-delete-text="{{ confirmDelete }}"
+  ></room-delete>
 </template>
 
 <style>
   :host { display: block; }
-  .room-leave__name { margin: 0 0 var(--space-2); font-weight: 600; }
-  .room-leave__confirm { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-3); padding: var(--space-3); border: 1px solid var(--color-divider); border-radius: var(--radius-control); background: var(--color-surface-1); }
-  .room-leave__question { margin: 0; font-size: var(--font-size-sm); }
-  .room-leave__actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
-  [hidden] { display: none !important; }
 </style>
 
 <script type="module">
@@ -53,28 +30,14 @@
     return {
       roomName: '',
       canDelete: false,
-      leaveConfirmOpen: false,
-      deleteConfirmOpen: false,
-      deleteMatches: false,
       statusMsg: '',
-      roleResolved: false
+      roleResolved: false,
+      busy: false
     }
   }
 
   export const getters = {
-    hideLeave: ({ state }) => state.leaveConfirmOpen || state.deleteConfirmOpen,
-    hideDelete: ({ state }) => !state.canDelete || state.leaveConfirmOpen || state.deleteConfirmOpen,
-    // The primary action opens the matching inline confirm panel.
-    primaryActionLabel: ({ state, i18n }) => i18n.t(state.canDelete ? 'chatroomdeletemodal.text.deleteRoom' : 'chatroomdeletemodal.text.leaveRoom'),
-    hidePrimaryAction: ({ state }) => state.leaveConfirmOpen || state.deleteConfirmOpen,
-    // The role arrives after the metadata read: do not guess which confirm.
-    primaryDisabled: ({ state }) => !state.roleResolved,
     titleLabel: ({ i18n }) => i18n.t('chatroomdeletemodal.text.title'),
-    hideLeaveConfirm: ({ state }) => !state.leaveConfirmOpen,
-    hideDeleteConfirm: ({ state }) => !state.deleteConfirmOpen,
-    deleteDisabled: ({ state }) => !state.deleteMatches,
-    hideStatus: ({ state }) => !state.statusMsg,
-    statusText: ({ state }) => state.statusMsg,
     leavingOrDeletingRemovesThisRoomFromYourConversa: ({ i18n }) => i18n.t('chatroomdeletemodal.text.leavingOrDeletingRemovesThisRoomFromYourConversa'),
     confirmLeave: ({ i18n }) => i18n.t('chatroomdeletemodal.text.confirmLeave'),
     confirmDelete: ({ i18n }) => i18n.t('chatroomdeletemodal.text.confirmDelete'),
@@ -85,59 +48,30 @@
 
   export async function client({ state, refs, router, chat, i18n, signal }) {
     const roomId = router.getRoute().id || ''
-    const deleteInput = refs('deleteInput')
+    const surface = refs('surface')
     const goToChats = () => {
       router.dismiss()
       router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat' })
     }
 
     // Every listener attaches before any await (async client race).
-    refs('leaveBtn').addEventListener('click', () => openLeaveConfirm(), { signal })
-    const openLeaveConfirm = () => {
-      state.leaveConfirmOpen = true
-      state.deleteConfirmOpen = false
-      state.statusMsg = ''
-      refs('leaveCancelBtn').focus()
-    }
-    const openDeleteConfirm = () => {
-      state.deleteConfirmOpen = true
-      state.leaveConfirmOpen = false
-      state.statusMsg = ''
-      deleteInput.focus()
-    }
-    refs('modal').addEventListener('modal-confirm', () => {
-      if (state.canDelete) openDeleteConfirm()
-      else openLeaveConfirm()
-    }, { signal })
-    refs('leaveCancelBtn').addEventListener('click', () => { state.leaveConfirmOpen = false }, { signal })
-    refs('deleteCancelBtn').addEventListener('click', () => {
-      state.deleteConfirmOpen = false
-      deleteInput.value = ''
-      state.deleteMatches = false
-    }, { signal })
-
-    deleteInput.addEventListener('input', () => {
-      state.deleteMatches = deleteInput.value.trim() === state.roomName
-    }, { signal })
-
-    refs('leaveConfirmBtn').addEventListener('click', async () => {
-      refs('leaveConfirmBtn').disabled = true
+    surface.addEventListener('room-leave-confirm', async () => {
+      state.busy = true
       const result = await chat.leaveRoom?.(roomId) ?? { ok: false, status: 0 }
       if (!result.ok && result.status) {
         state.statusMsg = i18n.t('chatroomdeletemodal.text.leaveFailed', { status: result.status })
-        refs('leaveConfirmBtn').disabled = false
+        state.busy = false
         return
       }
       goToChats()
     }, { signal })
 
-    refs('deleteConfirmBtn').addEventListener('click', async () => {
-      if (!state.deleteMatches) return
-      refs('deleteConfirmBtn').disabled = true
+    surface.addEventListener('room-delete-confirm', async () => {
+      state.busy = true
       const result = await chat.deleteRoom?.(roomId) ?? { ok: false, status: 0 }
       if (!result.ok && result.status) {
         state.statusMsg = i18n.t('chatroomdeletemodal.text.deleteFailed', { status: result.status })
-        refs('deleteConfirmBtn').disabled = false
+        state.busy = false
         return
       }
       goToChats()

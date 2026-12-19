@@ -1,39 +1,136 @@
 <template id="room-delete">
-  <div class="room-scrim">
-    <section class="room-modal" role="dialog" aria-label="Delete room">
-      <h1>Delete room</h1>
-      <p class="delete-warning">This will delete the room for everyone. This cannot be undone.</p>
-      <input class="c-input" placeholder="Type Design Team to confirm" value="{{ confirmValue }}" data-testid="confirm-input">
-      <p class="delete-hint" hidden="{{ hideHint }}">{{ hintLabel }}</p>
-      <footer>
-        <button class="c-btn c-btn--danger" disabled="{{ deleteDisabled }}" data-testid="delete">Delete</button>
-        <button class="c-btn c-btn--secondary" data-testid="cancel">Cancel</button>
-      </footer>
-    </section>
-  </div>
+  <ui-modal
+    ref="modal"
+    presentation="{{ presentation }}"
+    title="{{ titleText }}"
+    variant="custom"
+    confirm-label="{{ primaryLabel }}"
+    cancel-label="{{ cancelText }}"
+    hide-confirm="{{ hidePrimary }}"
+    confirm-disabled="{{ primaryDisabled }}"
+  >
+    <p class="c-callout c-callout--danger">{{ calloutText }}</p>
+
+    <p class="c-meta room-leave__name">{{ roomName }}</p>
+
+    <div class="room-leave__confirm" hidden="{{ hideLeaveConfirm }}">
+      <p class="room-leave__question">{{ confirmLeaveText }}</p>
+      <div class="room-leave__actions">
+        <button class="c-btn c-btn--secondary c-btn--sm" type="button" data-action="cancel-leave" ref="leaveCancelBtn">{{ cancelText }}</button>
+        <button class="c-btn c-btn--danger c-btn--sm" type="button" data-action="confirm-leave" ref="leaveConfirmBtn" disabled="{{ busy }}">{{ leaveText }}</button>
+      </div>
+    </div>
+
+    <div class="room-leave__confirm" hidden="{{ hideDeleteConfirm }}">
+      <p class="room-leave__question">{{ confirmDeleteText }}</p>
+      <input class="c-input" ref="deleteInput" type="text" placeholder="{{ roomName }}" aria-label="{{ confirmDeleteText }}" autocomplete="off">
+      <div class="room-leave__actions">
+        <button class="c-btn c-btn--secondary c-btn--sm" type="button" data-action="cancel-delete" ref="deleteCancelBtn">{{ cancelText }}</button>
+        <button class="c-btn c-btn--danger c-btn--sm" type="button" data-action="confirm-delete" data-testid="delete" ref="deleteConfirmBtn" disabled="{{ deleteDisabled }}">{{ deleteText }}</button>
+      </div>
+    </div>
+
+    <p class="c-meta" role="status" hidden="{{ hideStatus }}">{{ statusText }}</p>
+
+    <button slot="footer" class="c-btn c-btn--secondary" type="button" data-action="leave" ref="leaveBtn" hidden="{{ hideLeaveBtn }}">{{ leaveText }}</button>
+  </ui-modal>
 </template>
 
 <style>
-  .delete-warning { margin: 0 0 var(--space-4); }
-  .delete-hint { margin: var(--space-2) 0 0; font-size: 13px; color: var(--color-danger); }
-  .room-modal footer { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-6); }
+  :host { display: contents; }
+  .room-leave__name { margin: 0 0 var(--space-2); font-weight: 600; }
+  .room-leave__confirm { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-3); padding: var(--space-3); border: 1px solid var(--color-divider); border-radius: var(--radius-control); background: var(--color-surface-1); }
+  .room-leave__question { margin: 0; font-size: var(--font-size-sm); }
+  .room-leave__actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
 </style>
 
 <script type="module">
-  import { defineComponent } from 'coralite'
+  export const attributes = {
+    presentation: { type: String, default: 'modal' },
+    titleText: { type: String, default: 'Delete room' },
+    calloutText: { type: String, default: '' },
+    roomName: { type: String, default: '' },
+    canDelete: { type: Boolean, default: false },
+    ready: { type: Boolean, default: true },
+    busy: { type: Boolean, default: false },
+    statusText: { type: String, default: '' },
+    leaveText: { type: String, default: 'Leave room' },
+    deleteText: { type: String, default: 'Delete room' },
+    cancelText: { type: String, default: 'Cancel' },
+    confirmLeaveText: { type: String, default: 'Leave this room?' },
+    confirmDeleteText: { type: String, default: 'This deletes the room for everyone. Type the room name to confirm.' }
+  }
 
-  export default defineComponent({
-    server: () => ({ variant: 'idle' }),
-    getters: {
-      confirmValue: ({ state }) => state.variant === 'confirm-enabled' ? 'Design Team' : '',
-      deleteDisabled: ({ state }) => state.variant !== 'confirm-enabled',
-      hideHint: ({ state }) => state.variant !== 'confirm-enabled',
-      hintLabel: ({ state }) => state.variant === 'confirm-enabled' ? 'Ready to delete.' : ''
-    },
-    client: ({ state, signal }) => {
-      const applyVariant = () => { state.variant = location.hash.slice(1) || 'idle' }
-      window.addEventListener('hashchange', applyVariant, { signal })
-      applyVariant()
+  export function server() {
+    return {
+      leaveOpen: false,
+      deleteOpen: false,
+      deleteMatches: false
     }
-  })
+  }
+
+  export const getters = {
+    hidePrimary: ({ state }) => state.leaveOpen || state.deleteOpen,
+    hideLeaveBtn: ({ state }) => !state.canDelete || state.leaveOpen || state.deleteOpen,
+    primaryLabel: ({ state }) => (state.canDelete ? state.deleteText : state.leaveText),
+    primaryDisabled: ({ state }) => !state.ready,
+    hideLeaveConfirm: ({ state }) => !state.leaveOpen,
+    hideDeleteConfirm: ({ state }) => !state.deleteOpen,
+    deleteDisabled: ({ state }) => !state.deleteMatches || state.busy,
+    hideStatus: ({ state }) => !state.statusText
+  }
+
+  export function client({ root, refs, state, signal }) {
+    const host = root?.host ?? root
+    const emit = (name) => host?.dispatchEvent?.(
+      new CustomEvent(name, { bubbles: true, composed: true })
+    )
+    const deleteInput = refs('deleteInput')
+
+    const openLeave = () => {
+      state.leaveOpen = true
+      state.deleteOpen = false
+      refs('leaveCancelBtn').focus()
+    }
+    const openDelete = () => {
+      state.deleteOpen = true
+      state.leaveOpen = false
+      deleteInput.focus()
+    }
+
+    refs('leaveBtn').addEventListener('click', openLeave, { signal })
+    refs('leaveCancelBtn').addEventListener('click', () => { state.leaveOpen = false }, { signal })
+    refs('deleteCancelBtn').addEventListener('click', () => {
+      state.deleteOpen = false
+      deleteInput.value = ''
+      state.deleteMatches = false
+    }, { signal })
+    deleteInput.addEventListener('input', () => {
+      state.deleteMatches = deleteInput.value.trim() === state.roomName
+    }, { signal })
+    refs('leaveConfirmBtn').addEventListener('click', () => emit('room-leave-confirm'), { signal })
+    refs('deleteConfirmBtn').addEventListener('click', () => {
+      if (state.deleteMatches) emit('room-delete-confirm')
+    }, { signal })
+
+    // The primary action opens the matching inline confirm panel.
+    refs('modal').addEventListener('modal-confirm', () => {
+      if (state.canDelete) openDelete()
+      else openLeave()
+    }, { signal })
+
+    // Gallery variants: the demo page drives the state through the hash.
+    const applyVariant = () => {
+      const variant = location.hash.slice(1)
+      if (variant === 'confirm-enabled') {
+        state.roomName = 'Design Team'
+        state.canDelete = true
+        openDelete()
+        deleteInput.value = 'Design Team'
+        state.deleteMatches = true
+      }
+    }
+    window.addEventListener('hashchange', applyVariant, { signal })
+    applyVariant()
+  }
 </script>
