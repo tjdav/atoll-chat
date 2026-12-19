@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-19 | UI consolidation: `room-nicknames` is the shared nickname editor - it composes `ui-modal`, owns the intro, the members slot, the empty text and the status line and emits `nicknames-save` from the form and the modal confirm. The app's nicknames modal composes it and keeps the member data, rows and save. |
+
 | 2026-12-19 | UI consolidation: `chat-composer` is the shared composer chrome - context strip, widget slots (above/attachments/picker/palette/mentions), the input row with attach, toolbar and input slots and the read-aloud/emoji/send buttons (`composer-attach`/`-cancel-context`/`-emoji`/`-read-aloud`/`-submit`). The app's composer keeps the textarea, voice recorder, widgets, drafts and send logic. |
 
 | 2026-12-19 | UI consolidation: `chat-conversation-list` is the shared chat list - panel, new-room action, search bar, list slot and empty state with its create action (`chat-new-room`/`chat-create-room`/`chat-search`). The app's room list composes it and keeps the rows, data, drag reorder and routing. |
