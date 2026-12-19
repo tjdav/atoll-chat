@@ -1,37 +1,41 @@
 <template id="auth-recovery-codes">
   <main class="save-screen">
-    <h1 class="recovery-title">Save your recovery codes</h1>
-    <p class="save-warning">These codes are shown only once. If you lose them and forget your password, you will lose access to your account.</p>
+    <h1 class="recovery-title">{{ titleText }}</h1>
+    <p class="save-warning">{{ warningText }}</p>
 
     <section class="save-card">
-      <ul class="code-grid" data-testid="codes">
-        <li>7KDQ-2M4P-9RTX-6VBN</li><li>Z3YH-8LMC-1QWE-5UIO</li>
-        <li>A9WS-4DFG-7HJK-0PQR</li><li>N2CV-6BXM-3ZLA-8KJH</li>
-        <li>M5RT-0YUP-1IOP-9ASD</li><li>Q8FG-3HJK-6LZX-4CVB</li>
-        <li>W1NM-7QWE-2RTY-5UIO</li><li>E4AS-9DFG-0HJK-3LMN</li>
-      </ul>
+      <slot name="codes">
+        <ul class="code-grid" data-testid="codes">
+          <li>7KDQ-2M4P-9RTX-6VBN</li><li>Z3YH-8LMC-1QWE-5UIO</li>
+          <li>A9WS-4DFG-7HJK-0PQR</li><li>N2CV-6BXM-3ZLA-8KJH</li>
+          <li>M5RT-0YUP-1IOP-9ASD</li><li>Q8FG-3HJK-6LZX-4CVB</li>
+          <li>W1NM-7QWE-2RTY-5UIO</li><li>E4AS-9DFG-0HJK-3LMN</li>
+        </ul>
+      </slot>
       <div class="save-actions">
-        <button class="c-btn c-btn--primary" data-testid="download">{{ downloadLabel }}</button>
-        <button class="c-btn c-btn--secondary" data-testid="copy-all">Copy all</button>
+        <button class="c-btn c-btn--primary" type="button" ref="downloadBtn" data-testid="download">{{ downloadText }}</button>
+        <button class="c-btn c-btn--secondary" type="button" ref="copyBtn" data-testid="copy-all">{{ copyText }}</button>
       </div>
     </section>
 
     <hr>
+
     <label class="c-field" for="recovery-confirm">
-      <span class="c-field__label">Type the 3rd code to confirm you've saved them</span>
-      <input class="c-input recovery-confirm-input" id="recovery-confirm" data-testid="confirm" placeholder="A9WS-4DFG-7HJK-0PQR">
-      <span class="c-field__error" role="alert" hidden="{{ hideConfirmError }}">Code doesn't match. Check your download.</span>
+      <span class="c-field__label">{{ confirmLabel }}</span>
+      <input class="c-input recovery-confirm-input" id="recovery-confirm" ref="confirmInput" data-testid="confirm" placeholder="{{ confirmPlaceholder }}" autocomplete="off">
+      <span class="c-field__error" role="alert" hidden="{{ hideConfirmError }}" data-testid="confirm-error">{{ mismatchError }}</span>
     </label>
 
-    <button class="c-btn c-btn--primary save-continue" disabled="{{ continueDisabled }}" data-testid="continue">Continue to app</button>
+    <button class="c-btn c-btn--primary save-continue" type="button" ref="continueBtn" disabled="{{ continueDisabled }}" data-testid="continue">{{ continueLabel }}</button>
   </main>
 </template>
 
 <style>
-  .save-screen { min-height: 100dvh; padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-6); max-width: 640px; margin: 0 auto; }
+  :host { display: contents; }
+  .save-screen { min-height: 100dvh; padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-6); max-width: 640px; margin: 0 auto; justify-content: center; }
   .recovery-title { margin: 0; font-size: 24px; font-weight: 700; text-align: center; }
   .save-warning { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: rgba(255, 167, 38, 0.15); border: 1px solid var(--color-warning); }
-  .save-card { padding: var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-panel); }
+  .save-card { padding: var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-panel); }
   .code-grid { list-style: none; display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--space-2); margin: 0 0 var(--space-6); padding: 0; }
   .code-grid li { padding: var(--space-2) var(--space-1); border-radius: var(--radius-control); background: var(--color-surface-1); font-family: var(--font-mono); font-size: clamp(10px, 2.7vw, 13px); text-align: center; white-space: nowrap; }
   .save-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
@@ -42,19 +46,53 @@
 </style>
 
 <script type="module">
-  import { defineComponent } from 'coralite'
+  export const attributes = {
+    titleText: { type: String, default: 'Save your recovery codes' },
+    warningText: { type: String, default: 'These codes are shown only once. If you lose them and forget your password, you will lose access to your account.' },
+    downloadLabel: { type: String, default: 'Download all codes' },
+    downloadedLabel: { type: String, default: 'Downloaded' },
+    copyLabel: { type: String, default: 'Copy all' },
+    copiedLabel: { type: String, default: 'Copied' },
+    downloaded: { type: Boolean, default: false },
+    copied: { type: Boolean, default: false },
+    confirmLabel: { type: String, default: "Type the 3rd code to confirm you've saved them" },
+    confirmPlaceholder: { type: String, default: 'XXXX-XXXX-XXXX-XXXX' },
+    mismatchError: { type: String, default: "Code doesn't match. Check your download." },
+    confirmError: { type: Boolean, default: false },
+    continueLabel: { type: String, default: 'Continue to app' },
+    canContinue: { type: Boolean, default: false }
+  }
 
-  export default defineComponent({
-    server: () => ({ variant: 'display' }),
-    getters: {
-      downloadLabel: ({ state }) => state.variant === 'downloaded' ? 'Downloaded' : 'Download all codes',
-      continueDisabled: ({ state }) => state.variant !== 'confirmed',
-      hideConfirmError: ({ state }) => state.variant !== 'confirm-error'
-    },
-    client: ({ state, signal }) => {
-      const applyVariant = () => { state.variant = location.hash.slice(1) || 'display' }
-      window.addEventListener('hashchange', applyVariant, { signal })
-      applyVariant()
+  export const getters = {
+    downloadText: ({ state }) => state.downloaded ? state.downloadedLabel : state.downloadLabel,
+    copyText: ({ state }) => state.copied ? state.copiedLabel : state.copyLabel,
+    hideConfirmError: ({ state }) => !state.confirmError,
+    continueDisabled: ({ state }) => !state.canContinue
+  }
+
+  export function client({ root, refs, state, signal }) {
+    const host = root?.host ?? root
+    const emit = (name, detail = {}) => host?.dispatchEvent?.(
+      new CustomEvent(name, { bubbles: true, composed: true, detail })
+    )
+
+    refs('downloadBtn').addEventListener('click', () => emit('codes-download'), { signal })
+    refs('copyBtn').addEventListener('click', () => emit('codes-copy'), { signal })
+    refs('confirmInput').addEventListener('input', () => {
+      emit('codes-confirm', { value: String(refs('confirmInput').value ?? '') })
+    }, { signal })
+    refs('continueBtn').addEventListener('click', () => {
+      if (state.canContinue) emit('codes-continue')
+    }, { signal })
+
+    // Gallery variants: the demo page drives the state through the hash.
+    const applyVariant = () => {
+      const variant = location.hash.slice(1) || 'display'
+      state.downloaded = variant === 'downloaded'
+      state.confirmError = variant === 'confirm-error'
+      state.canContinue = variant === 'confirmed'
     }
-  })
+    window.addEventListener('hashchange', applyVariant, { signal })
+    applyVariant()
+  }
 </script>

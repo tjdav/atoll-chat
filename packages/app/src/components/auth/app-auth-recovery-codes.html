@@ -1,45 +1,33 @@
 <template id="app-auth-recovery-codes">
-  <main class="save-screen">
-    <h1 class="recovery-title">{{ saveCodesTitle }}</h1>
-    <p class="save-warning">{{ saveCodesWarning }}</p>
-
-    <section class="save-card">
-      <ul class="code-grid" ref="codeGrid" data-testid="codes"></ul>
-      <div class="save-actions">
-        <button class="c-btn c-btn--primary" type="button" ref="downloadBtn" data-testid="download">{{ downloadLabel }}</button>
-        <button class="c-btn c-btn--secondary" type="button" ref="copyBtn" data-testid="copy-all">{{ copyLabel }}</button>
-      </div>
-    </section>
-
-    <hr>
-
-    <label class="c-field" for="recovery-confirm">
-      <span class="c-field__label">{{ confirmCodeLabel }}</span>
-      <input class="c-input recovery-confirm-input" id="recovery-confirm" ref="confirmInput" data-testid="confirm" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off">
-      <span class="c-field__error" role="alert" hidden="{{ hideConfirmError }}" data-testid="confirm-error">{{ codeMismatch }}</span>
-    </label>
-
-    <button class="c-btn c-btn--primary save-continue" type="button" ref="continueBtn" disabled="{{ continueDisabled }}" data-testid="continue">{{ continueToApp }}</button>
-  </main>
+  <auth-recovery-codes
+    ref="surface"
+    title-text="{{ saveCodesTitle }}"
+    warning-text="{{ saveCodesWarning }}"
+    download-label="{{ downloadLabel }}"
+    downloaded-label="{{ downloadedLabel }}"
+    downloaded="{{ downloaded }}"
+    copy-label="{{ copyLabel }}"
+    copied-label="{{ copiedLabel }}"
+    copied="{{ copied }}"
+    confirm-label="{{ confirmCodeLabel }}"
+    confirm-placeholder="XXXX-XXXX-XXXX-XXXX"
+    mismatch-error="{{ codeMismatch }}"
+    confirm-error="{{ confirmError }}"
+    continue-label="{{ continueToApp }}"
+    can-continue="{{ confirmed }}"
+  >
+    <ul slot="codes" class="code-grid" ref="codeGrid" data-testid="codes"></ul>
+  </auth-recovery-codes>
 </template>
 
 <style>
   :host { display: block; }
-  .save-screen { min-height: 100dvh; padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-6); max-width: 640px; margin: 0 auto; justify-content: center; }
-  .recovery-title { margin: 0; font-size: 24px; font-weight: 700; text-align: center; }
-  .save-warning { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: rgba(255, 167, 38, 0.15); border: 1px solid var(--color-warning); }
-  .save-card { padding: var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-panel); }
   .code-grid { list-style: none; display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--space-2); margin: 0 0 var(--space-6); padding: 0; }
   .code-grid li { padding: var(--space-2) var(--space-1); border-radius: var(--radius-control); background: var(--color-surface-1); font-family: var(--font-mono); font-size: clamp(10px, 2.7vw, 13px); text-align: center; white-space: nowrap; }
   /* The visible position: the confirmation asks for "the 3rd code", so each
      code must be numbered. Purely presentational, so the item text stays the
      code itself. */
   .code-grid li::before { content: attr(data-code-index) "."; margin-inline-end: 4px; opacity: 0.6; font-variant-numeric: tabular-nums; }
-  .save-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-  .save-actions .c-btn { flex: 1; white-space: nowrap; }
-  .recovery-confirm-input { font-family: var(--font-mono); }
-  hr { border: 0; border-top: 1px solid var(--color-divider); margin: 0; }
-  .save-continue { align-self: stretch; }
 </style>
 
 <script type="module">
@@ -58,13 +46,14 @@
     confirmCodeLabel: ({ i18n }) => i18n.t('auth.confirmCodeLabel'),
     codeMismatch: ({ i18n }) => i18n.t('auth.codeMismatch'),
     continueToApp: ({ i18n }) => i18n.t('auth.continueToApp'),
-    downloadLabel: ({ state, i18n }) => state.downloaded ? i18n.t('auth.downloaded') : i18n.t('auth.downloadAll'),
-    copyLabel: ({ state, i18n }) => state.copied ? i18n.t('auth.copied') : i18n.t('auth.copyAll'),
-    continueDisabled: ({ state }) => !state.confirmed,
-    hideConfirmError: ({ state }) => !state.confirmError
+    downloadLabel: ({ i18n }) => i18n.t('auth.downloadAll'),
+    downloadedLabel: ({ i18n }) => i18n.t('auth.downloaded'),
+    copyLabel: ({ i18n }) => i18n.t('auth.copyAll'),
+    copiedLabel: ({ i18n }) => i18n.t('auth.copied')
   }
 
-  export async function client({ refs, state, signal }) {
+  export async function client({ root, refs, state, signal }) {
+    const surface = refs('surface')
     const authClient = await import('../../lib/auth/auth-client.js')
     const fallbackCodes = [
       '7KDQ-2M4P-9RTX-6VBN', 'Z3YH-8LMC-1QWE-5UIO',
@@ -88,21 +77,21 @@
     const thirdCode = codes[2] ?? codes[0]
     const expectedNormalized = authClient.normalizeRecoveryCode(thirdCode)
 
-    refs('downloadBtn').addEventListener('click', () => {
+    surface.addEventListener('codes-download', () => {
       const content = `Atoll Chat Recovery Codes\nKeep these somewhere safe. Each code can be used once.\n\n${codes.join('\n')}\n`
       authClient.downloadTextFile('atoll-recovery-codes.txt', content)
       state.downloaded = true
     }, { signal })
 
-    refs('copyBtn').addEventListener('click', async () => {
+    surface.addEventListener('codes-copy', async () => {
       try {
         await navigator.clipboard?.writeText?.(codes.join('\n'))
       } catch {}
       state.copied = true
     }, { signal })
 
-    refs('confirmInput').addEventListener('input', () => {
-      const typed = authClient.normalizeRecoveryCode(refs('confirmInput').value)
+    surface.addEventListener('codes-confirm', (event) => {
+      const typed = authClient.normalizeRecoveryCode(event.detail?.value)
       if (!typed) {
         state.confirmed = false
         state.confirmError = false
@@ -117,11 +106,11 @@
       }
     }, { signal })
 
-    refs('continueBtn').addEventListener('click', () => {
+    surface.addEventListener('codes-continue', () => {
       if (!state.confirmed) return
       authClient.clearPendingRecoveryCodes()
       location.assign('/app/')
     }, { signal })
-    refs('confirmInput').dataset.authReady = 'true'
+    ;(root?.host ?? root).dataset.authReady = 'true'
   }
 </script>
