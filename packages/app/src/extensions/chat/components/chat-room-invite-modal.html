@@ -1,16 +1,16 @@
 <template id="chat-room-invite-modal">
-  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" variant="list" confirm-label="{{ done }}">
-    <p class="c-meta">{{ createAShareableInviteCodeOrDeepLinkForThisRoom }}</p>
-
-    <div class="c-actions">
-      <button class="c-btn c-btn--primary" type="button" ref="createBtn" data-action="create-invite">{{ createInviteLink }}</button>
-    </div>
-
-    <p class="c-meta" role="status">{{ statusText }}</p>
-    <ul class="c-modal-list modal-list" ref="listEl"></ul>
-
-  <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="backBtn" data-invite-back>{{ back }}</button>
-  </ui-modal>
+  <room-invite
+    ref="surface"
+    presentation="{{ presentation }}"
+    title-text="{{ titleLabel }}"
+    intro-text="{{ createAShareableInviteCodeOrDeepLinkForThisRoom }}"
+    create-invite-label="{{ createInviteLink }}"
+    status-text="{{ statusText }}"
+    done-label="{{ done }}"
+    back-label="{{ back }}"
+  >
+    <ul slot="invites" class="c-modal-list modal-list" ref="listEl"></ul>
+  </room-invite>
 </template>
 
 <style>
@@ -44,13 +44,14 @@
 
   export async function client({ state, refs, router, auth, i18n, signal }) {
     const roomId = router.getRoute().id || ''
-    refs('backBtn').addEventListener('click', () => router.present({ route: 'room-settings', id: roomId }), { signal })
+    const surface = refs('surface')
+    surface.addEventListener('invite-back', () => router.present({ route: 'room-settings', id: roomId }), { signal })
     const listEl = refs('listEl')
     const token = auth.getToken?.()
     const invitesLib = await import('../../../lib/chat/invites.js')
     const linkFor = (code) => invitesLib.inviteLink(location.origin, code)
 
-    refs('modal').addEventListener('modal-confirm', () => router.dismiss(), { signal })
+    surface.addEventListener('invite-done', () => router.dismiss(), { signal })
 
     const metaText = (item) => {
       const parts = []
@@ -286,7 +287,7 @@
     } catch {}
     syncList()
 
-    refs('createBtn').addEventListener('click', async () => {
+    surface.addEventListener('invite-create', async () => {
       try {
         const created = await invitesLib.createRoomInvite(roomId, { token })
         invites = [{ ...created, copied: false, qrOpen: false }, ...invites]

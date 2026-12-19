@@ -224,3 +224,7 @@ can be moved:
   intro, member slot, status and cancel/accept footer actions with
   `transfer-*` events; the app keeps the member loading, selection and
   ownership calls (2026-12-19).
+- [x] `room-invite` - the shared surface composes `ui-modal` and owns the
+  intro, create action, status, invites slot and back footer with
+  `invite-*` events; the app keeps the invite rows, row state and the
+  invite API calls (2026-12-19).
