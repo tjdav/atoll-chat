@@ -243,7 +243,7 @@ const screens = [
   {
     id: '4.5.5-nicknames',
     path: '/4-5-5-nicknames/',
-    states: [{ name: 'idle', ready: 'text=Edit nicknames' }]
+    states: [{ name: 'idle', ready: 'text=Room nicknames' }]
   },
   {
     id: '4.5.6-transfer',

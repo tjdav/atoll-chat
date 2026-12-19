@@ -1,21 +1,21 @@
 <template id="chat-room-nicknames-modal">
-  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" variant="form" confirm-label="{{ saveNickname }}" cancel-label="{{ back }}">
-  <form ref="form" class="c-stack c-stack--xs">
-      <p class="c-meta">{{ setAnEncryptedLocalNicknameForThisRoom }}</p>
-
-      <div class="nickname-list" ref="listEl"></div>
-      <p class="c-meta" ref="emptyEl" hidden="{{ hideEmpty }}">{{ noMembers }}</p>
-
-      <p class="modal-status" ref="statusEl" role="status" hidden="{{ hideStatus }}">{{ statusText }}</p>
-
-  </form>
-  </ui-modal>
+  <room-nicknames
+    ref="surface"
+    presentation="{{ presentation }}"
+    title-label="{{ titleLabel }}"
+    save-label="{{ saveNickname }}"
+    back-label="{{ back }}"
+    intro-label="{{ setAnEncryptedLocalNicknameForThisRoom }}"
+    no-members-label="{{ noMembers }}"
+    status-text="{{ statusText }}"
+    has-members="{{ hasMembersAttr }}"
+  >
+    <div slot="members" ref="listEl"></div>
+  </room-nicknames>
 </template>
 
 <style>
   :host { display: block; }
-  .modal-status { margin: 0; font-size: var(--font-size-xs); color: var(--color-success); }
-  .nickname-list { display: flex; flex-direction: column; gap: var(--space-2); max-height: 320px; overflow-y: auto; }
   .nickname-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: var(--space-2); align-items: center; }
   .nickname-row__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-sm); }
 </style>
@@ -31,9 +31,8 @@
 
   export const getters = {
     titleLabel: ({ i18n }) => i18n.t('chatroomnicknamesmodal.text.title'),
-    hideStatus: ({ state }) => !state.statusMsg,
     statusText: ({ state }) => state.statusMsg,
-    hideEmpty: ({ state }) => state.hasMembers,
+    hasMembersAttr: ({ state }) => String(state.hasMembers),
     setAnEncryptedLocalNicknameForThisRoom: ({ i18n }) => i18n.t('chatroomnicknamesmodal.text.setAnEncryptedLocalNicknameForThisRoom'),
     noMembers: ({ i18n }) => i18n.t('chatroomnicknamesmodal.text.noMembers'),
     back: ({ i18n }) => i18n.t('chatroomnicknamesmodal.text.back'),
@@ -42,6 +41,7 @@
 
   export async function client({ state, refs, chat, auth, router, i18n, signal }) {
     const roomId = router.getRoute().id || 'default'
+    const surface = refs('surface')
     const listEl = refs('listEl')
     const selfId = auth.session?.()?.user_id ?? null
 
@@ -107,10 +107,9 @@
       }
       state.statusMsg = saved > 0 ? `Saved ${saved} nickname(s).` : 'Nicknames cleared.'
     }
-    refs('form').addEventListener('submit', (event) => {
-      event.preventDefault()
-      void save()
-    }, { signal })
-    refs('modal').addEventListener('modal-confirm', () => { void save() }, { signal })
+
+    // The shared surface owns the modal; the app keeps the member data and
+    // the save.
+    surface.addEventListener('nicknames-save', () => { void save() }, { signal })
   }
 </script>

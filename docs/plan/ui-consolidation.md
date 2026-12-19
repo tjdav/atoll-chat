@@ -213,3 +213,6 @@ can be moved:
 - [x] `chat-composer` - the shared component owns the composer chrome (context
   strip, widget slots, input row and action buttons) while the app keeps the
   textarea, voice recorder, widgets, drafts and send logic (2026-12-19).
+- [x] `room-nicknames` - the shared component owns the modal, intro, member
+  slot, empty text and status, with a `nicknames-save` event; the app keeps
+  the member data, rows and save (2026-12-19).

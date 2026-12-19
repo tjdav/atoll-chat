@@ -1,35 +1,68 @@
 <template id="room-nicknames">
-  <div class="nick-scrim">
-    <section class="nick-sheet" role="dialog" aria-label="{{ sheetLabel }}">
-      <h1>Edit nicknames</h1>
-      <label class="c-field"><span class="c-field__label">Alice Morgan</span><input class="c-input" value="Alice" data-testid="nick-alice"></label>
-      <label class="c-field"><span class="c-field__label">Bob Chen</span><input class="c-input" placeholder="Bob Chen" data-testid="nick-bob"></label>
-      <label class="c-field"><span class="c-field__label">Carol Diaz</span><input class="c-input" placeholder="Carol Diaz" data-testid="nick-carol"></label>
-      <div class="nick-actions"><button class="c-btn c-btn--primary" data-testid="save">Save</button><button class="c-btn c-btn--secondary" data-testid="cancel">Cancel</button></div>
-    </section>
-  </div>
+  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" variant="form" confirm-label="{{ saveLabel }}" cancel-label="{{ backLabel }}">
+    <form ref="form" class="c-stack c-stack--xs">
+      <p class="c-meta">{{ introLabel }}</p>
+      <div class="nickname-list">
+        <slot name="members">
+          <label class="nickname-row"><span class="nickname-row__name">Alice Morgan</span><input class="c-input" type="text" value="Alice"></label>
+          <label class="nickname-row"><span class="nickname-row__name">Bob Chen</span><input class="c-input" type="text" placeholder="Bob Chen"></label>
+          <label class="nickname-row"><span class="nickname-row__name">Carol Diaz</span><input class="c-input" type="text" placeholder="Carol Diaz"></label>
+        </slot>
+      </div>
+      <p class="c-meta" hidden="{{ hideEmpty }}">{{ noMembersLabel }}</p>
+      <p class="modal-status" role="status" hidden="{{ hideStatus }}">{{ statusText }}</p>
+    </form>
+  </ui-modal>
 </template>
 
 <style>
-  .nick-scrim { position: fixed; inset: 0; z-index: var(--z-modal); display: grid; place-items: center; padding: var(--space-4); background: rgba(0,0,0,0.5); }
-  .nick-sheet { width: 100%; max-width: 480px; padding: var(--space-6); border-radius: var(--radius-modal); background: var(--color-surface-0); box-shadow: var(--shadow-modal); }
-  .nick-sheet h1 { margin: 0 0 var(--space-6); font-size: var(--font-size-2xl); font-weight: 700; text-align: center; }
-  .nick-actions { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-6); }
-  .nick-actions button { width: 100%; }
+  :host { display: contents; }
+  .nickname-list { display: flex; flex-direction: column; gap: var(--space-2); max-height: 320px; overflow-y: auto; }
+  .nickname-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: var(--space-2); align-items: center; }
+  .nickname-row__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-sm); }
+  .modal-status { margin: 0; font-size: var(--font-size-xs); color: var(--color-success); }
 </style>
 
 <script type="module">
-  import { defineComponent } from 'coralite'
+  export const attributes = {
+    presentation: { type: String, default: 'modal' },
+    titleLabel: { type: String, default: 'Room nicknames' },
+    saveLabel: { type: String, default: 'Save nickname' },
+    backLabel: { type: String, default: 'Back' },
+    introLabel: { type: String, default: 'Set encrypted local nicknames for members of this room.' },
+    noMembersLabel: { type: String, default: 'No members to name yet.' },
+    statusText: { type: String, default: '' },
+    hasMembers: { type: Boolean, default: true }
+  }
 
-  export default defineComponent({
-    server: () => ({ variant: 'idle' }),
-    getters: {
-      sheetLabel: ({ state }) => state.variant === 'idle' ? 'Edit nicknames' : 'Nicknames'
-    },
-    client: ({ state, signal }) => {
-      const applyVariant = () => { state.variant = location.hash.slice(1) || 'idle' }
-      window.addEventListener('hashchange', applyVariant, { signal })
-      applyVariant()
+  export function server() {
+    return {
+      presentation: 'modal',
+      titleLabel: 'Room nicknames',
+      saveLabel: 'Save nickname',
+      backLabel: 'Back',
+      introLabel: 'Set encrypted local nicknames for members of this room.',
+      noMembersLabel: 'No members to name yet.',
+      statusText: '',
+      hasMembers: true
     }
-  })
+  }
+
+  export const getters = {
+    hideEmpty: ({ state }) => state.hasMembers,
+    hideStatus: ({ state }) => !state.statusText
+  }
+
+  export function client({ root, refs, signal }) {
+    const host = root?.host ?? root
+    const emit = (name, detail = {}) => host?.dispatchEvent?.(
+      new CustomEvent(name, { bubbles: true, composed: true, detail })
+    )
+
+    refs('form').addEventListener('submit', (event) => {
+      event.preventDefault()
+      emit('nicknames-save')
+    }, { signal })
+    refs('modal').addEventListener('modal-confirm', () => emit('nicknames-save'), { signal })
+  }
 </script>
