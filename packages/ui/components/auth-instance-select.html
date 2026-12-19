@@ -1,8 +1,11 @@
 <template id="auth-instance-select">
-  <div class="room-scrim">
-    <section class="room-modal instance-modal" role="dialog" aria-label="Change chat location">
-      <h1>Change chat location</h1>
-      <p class="instance-modal__subtitle">Choose which Atoll island instance to connect to.</p>
+  <div class="room-scrim" ref="scrim">
+    <section class="room-modal instance-modal" role="dialog" aria-modal="true" aria-label="{{ dialogLabel }}">
+      <div class="instance-modal__head">
+        <h2>{{ titleText }}</h2>
+        <button class="instance-modal__close" type="button" ref="closeBtn" aria-label="{{ closeLabel }}" data-testid="close-instance"><ui-icon name="close-circle" size="sm" aria-hidden="true"></ui-icon></button>
+      </div>
+      <p class="instance-modal__subtitle">{{ subtitleText }}</p>
 
       <div class="instance-current" data-status="{{ statusKind }}" data-testid="current-instance">
         <span class="instance-current__host">{{ currentHost }}</span>
@@ -10,60 +13,106 @@
       </div>
 
       <label class="c-field instance-field">
-        <span class="c-field__label">Server address or Domain</span>
-        <input class="c-input" type="url" value="{{ hostValue }}" placeholder="atoll.chat" data-invalid="{{ invalidHost }}" aria-invalid="{{ invalidHost }}" data-testid="host-input">
-        <span class="c-field__error" role="alert" hidden="{{ hideInvalidError }}">Enter a valid server domain or HTTPS address.</span>
+        <span class="c-field__label">{{ fieldLabel }}</span>
+        <slot name="host">
+          <input class="c-input" type="url" value="{{ hostValue }}" placeholder="{{ placeholder }}" data-testid="host-input">
+        </slot>
+        <span class="c-field__error" role="alert" hidden="{{ hideError }}" data-testid="instance-error">{{ errorText }}</span>
       </label>
 
-      <ul class="instance-list" aria-label="Saved instances">
-        <li class="instance-list__row instance-list__row--active"><span>atoll.chat</span><small>Default</small></li>
-        <li class="instance-list__row"><span>island.example.org</span><small>Saved</small></li>
-      </ul>
+      <slot name="saved">
+        <ul class="instance-list" aria-label="{{ savedInstancesLabel }}">
+          <li class="instance-list__row instance-list__row--active"><span>atoll.chat</span><small>Default</small></li>
+          <li class="instance-list__row"><span>island.example.org</span><small>Saved</small></li>
+        </ul>
+      </slot>
 
-      <p class="instance-warning" role="alert" hidden="{{ hideSwitchWarning }}">Changing instance switches to a different local database.</p>
+      <p class="instance-warning" role="alert" hidden="{{ hideSwitchWarning }}">{{ warningText }}</p>
 
-      <footer>
-        <button class="c-btn c-btn--primary" disabled="{{ connectDisabled }}" data-testid="connect">{{ connectLabel }}</button>
-        <button class="c-btn c-btn--secondary" data-testid="reset">Reset to Default</button>
+      <footer class="instance-modal__footer">
+        <button class="c-btn c-btn--primary" type="button" ref="connectBtn" disabled="{{ connectDisabled }}" data-testid="connect">{{ connectText }}</button>
+        <button class="c-btn c-btn--secondary" type="button" ref="resetBtn" data-testid="reset">{{ resetLabel }}</button>
       </footer>
     </section>
   </div>
 </template>
 
 <style>
+  :host { display: contents; }
+  .room-scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: center; padding: var(--space-4); z-index: 1000; }
+  .instance-modal { width: 100%; max-width: 440px; padding: var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-panel); }
+  .instance-modal__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-2); }
+  .instance-modal__head h2 { margin: 0; font-size: 20px; }
+  .instance-modal__close { border: 0; background: transparent; color: var(--color-text-muted); font-size: 18px; cursor: pointer; }
   .instance-modal__subtitle { margin: 0 0 var(--space-4); color: var(--color-text-muted); font-size: var(--font-size-sm); }
   .instance-current { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-3); margin-bottom: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-accent-tint); }
   .instance-current__host { font-family: var(--font-mono); font-size: var(--font-size-sm); font-weight: 600; }
   .instance-current__badge { padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--color-surface-0); color: var(--color-accent-700); font-size: var(--font-size-xs); font-weight: 600; }
   .instance-current[data-status="offline"] .instance-current__badge { color: var(--color-danger); }
-  .instance-field { text-align: left; }
-  .instance-list { list-style: none; margin: 0 0 var(--space-4); padding: 0; text-align: left; }
-  .instance-list__row { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); margin-bottom: var(--space-2); font-size: var(--font-size-sm); }
+  .instance-field { text-align: start; margin-bottom: var(--space-4); }
+  .instance-list { list-style: none; margin: 0 0 var(--space-4); padding: 0; text-align: start; }
+  .instance-list__row { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); margin-bottom: var(--space-2); font-size: var(--font-size-sm); cursor: pointer; }
   .instance-list__row--active { border-color: var(--color-accent-500); background: var(--color-accent-tint); }
   .instance-list__row small { color: var(--color-text-muted); }
-  .instance-warning { margin: 0 0 var(--space-2); padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-1); color: var(--color-warning); font-size: var(--font-size-sm); font-weight: 600; }
+  .instance-warning { margin: 0 0 var(--space-4); padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-1); color: var(--color-warning); font-size: var(--font-size-sm); font-weight: 600; }
+  .instance-modal__footer { display: flex; gap: var(--space-2); justify-content: flex-end; }
 </style>
 
 <script type="module">
-  import { defineComponent } from 'coralite'
+  export const attributes = {
+    dialogLabel: { type: String, default: 'Change chat location' },
+    titleText: { type: String, default: 'Change chat location' },
+    subtitleText: { type: String, default: 'Choose which Atoll island instance to connect to.' },
+    currentHost: { type: String, default: 'atoll.chat' },
+    statusKind: { type: String, default: 'online' },
+    fieldLabel: { type: String, default: 'Server address or Domain' },
+    hostValue: { type: String, default: 'atoll.chat' },
+    placeholder: { type: String, default: 'atoll.chat' },
+    errorText: { type: String, default: '' },
+    savedInstancesLabel: { type: String, default: 'Saved instances' },
+    warningText: { type: String, default: 'Changing instance switches to a different local database.' },
+    switchWarning: { type: Boolean, default: false },
+    connecting: { type: Boolean, default: false },
+    connectLabel: { type: String, default: 'Connect & Continue' },
+    connectingLabel: { type: String, default: 'Connecting…' },
+    resetLabel: { type: String, default: 'Reset to Default' },
+    closeLabel: { type: String, default: 'Close' }
+  }
 
-  export default defineComponent({
-    server: () => ({ variant: 'unconfigured' }),
-    getters: {
-      currentHost: ({ state }) => state.variant === 'unconfigured' ? 'atoll.chat' : 'island.example.org',
-      hostValue: ({ state }) => state.variant === 'invalid' ? 'not a url' : state.variant === 'unconfigured' ? 'atoll.chat' : 'island.example.org',
-      statusKind: ({ state }) => state.variant === 'offline' ? 'offline' : 'online',
-      statusLabel: ({ state }) => state.variant === 'offline' ? 'Offline' : 'Online',
-      invalidHost: ({ state }) => state.variant === 'invalid',
-      hideInvalidError: ({ state }) => state.variant !== 'invalid',
-      hideSwitchWarning: ({ state }) => state.variant !== 'switching',
-      connectDisabled: ({ state }) => state.variant === 'invalid' || state.variant === 'connecting',
-      connectLabel: ({ state }) => state.variant === 'connecting' ? 'Connecting…' : 'Connect & Continue'
-    },
-    client: ({ state, signal }) => {
-      const applyVariant = () => { state.variant = location.hash.slice(1) || 'unconfigured' }
-      window.addEventListener('hashchange', applyVariant, { signal })
-      applyVariant()
+  export const getters = {
+    statusLabel: ({ state }) => state.statusKind === 'offline' ? 'Offline' : 'Online',
+    hideError: ({ state }) => !state.errorText,
+    hideSwitchWarning: ({ state }) => !state.switchWarning,
+    connectDisabled: ({ state }) => state.connecting,
+    connectText: ({ state }) => state.connecting ? state.connectingLabel : state.connectLabel
+  }
+
+  export function client({ root, refs, state, signal }) {
+    const host = root?.host ?? root
+    const emit = (name, detail = {}) => host?.dispatchEvent?.(
+      new CustomEvent(name, { bubbles: true, composed: true, detail })
+    )
+    const scrim = refs('scrim')
+
+    refs('closeBtn').addEventListener('click', () => emit('instance-close'), { signal })
+    scrim.addEventListener('click', (event) => {
+      if (event.target === scrim) emit('instance-close')
+    }, { signal })
+    refs('connectBtn').addEventListener('click', () => emit('instance-connect'), { signal })
+    refs('resetBtn').addEventListener('click', () => emit('instance-reset'), { signal })
+
+    // Gallery variants: the demo page drives the state through the hash.
+    const applyVariant = () => {
+      const variant = location.hash.slice(1)
+      if (!variant) return
+      state.currentHost = variant === 'unconfigured' ? 'atoll.chat' : 'island.example.org'
+      state.hostValue = variant === 'invalid' ? 'not a url' : variant === 'unconfigured' ? 'atoll.chat' : 'island.example.org'
+      state.statusKind = variant === 'offline' ? 'offline' : 'online'
+      state.errorText = variant === 'invalid' ? 'Enter a valid server domain or HTTPS address.' : ''
+      state.switchWarning = variant === 'switching'
+      state.connecting = variant === 'connecting'
     }
-  })
+    window.addEventListener('hashchange', applyVariant, { signal })
+    applyVariant()
+  }
 </script>
