@@ -1,54 +1,91 @@
 <template id="curation-document-detail">
-  <div class="doc-detail">
-    <div class="doc-detail__main">
-      <div class="doc-preview" data-kind="{{ previewKind }}"><span>{{ previewLabel }}</span></div>
-    </div>
-    <aside class="doc-detail__side">
-      <h1>{{ docTitle }}</h1>
-      <dl><dt>Size</dt><dd>2.4 MB</dd><dt>Shared by</dt><dd>Alice Morgan</dd><dt>In</dt><dd>Design Team</dd></dl>
-      <div class="doc-detail__actions"><button class="c-btn c-btn--primary">Open in app</button><button class="c-btn c-btn--secondary">Share</button><button class="c-btn c-btn--secondary">Download</button><button class="c-btn c-btn--secondary">View in chat</button></div>
-    </aside>
-  </div>
+  <ui-panel surface="detail" heading="{{ heading }}" variant="{{ variant }}">
+    <article class="c-card c-stack">
+      <h2 class="doc-detail__title" data-doc-title="true">{{ title }}</h2>
+      <p class="c-meta">{{ meta }}</p>
+      <slot name="preview">
+        <div class="doc-preview" data-kind="{{ previewKind }}"><span>{{ previewLabel }}</span></div>
+      </slot>
+      <p class="c-meta" role="status" hidden="{{ hidePreviewHint }}">{{ previewHint }}</p>
+      <div class="c-actions">
+        <button type="button" class="c-btn c-btn--primary" ref="downloadBtn" data-action="document-download">{{ downloadLabel }}</button>
+        <button type="button" class="c-btn c-btn--secondary" ref="viewInChatBtn" data-action="open-in-chat" hidden="{{ hideViewInChat }}">{{ viewInChatLabel }}</button>
+        <button type="button" class="c-btn c-btn--secondary" ref="deleteBtn" data-action="delete-document">{{ deleteLabel }}</button>
+      </div>
+    </article>
+    <util-empty-state slot="empty" icon="document-text" heading="{{ emptyHeading }}" body="{{ emptyBody }}"></util-empty-state>
+  </ui-panel>
 </template>
 
 <style>
-  .doc-detail { height: 100dvh; display: grid; grid-template-columns: 1fr 320px; background: var(--color-surface-1); }
-  .doc-detail__main { display: grid; place-items: center; padding: var(--space-6); }
+  :host { display: block; height: 100%; }
+  .doc-detail__title { margin: 0; font-size: var(--font-size-lg); }
   .doc-preview { width: min(100%, 720px); min-height: 60%; display: grid; place-items: center; border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-panel); color: var(--color-text-muted); font-weight: 700; }
   .doc-preview[data-kind="code"] { background: #111; color: #4DD0C4; font-family: var(--font-mono); }
   .doc-preview[data-kind="file-card"] { max-width: 300px; }
-  .doc-detail__side { padding: var(--space-6); background: var(--color-surface-0); overflow: hidden; }
-  .doc-detail__side h1 { margin: 0 0 var(--space-6); font-size: 20px; }
-  .doc-detail__side dl { display: grid; grid-template-columns: 90px 1fr; gap: var(--space-2); margin: 0 0 var(--space-6); font-size: 13px; }
-  .doc-detail__side dt { color: var(--color-text-muted); }
-  .doc-detail__side dd { margin: 0; }
-  .doc-detail__actions { display: flex; flex-direction: column; gap: var(--space-2); }
-  @media (max-width: 767px) {
-    .doc-detail { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
-    .doc-detail__side { padding: var(--space-4); }
-    .doc-detail__actions { flex-direction: row; flex-wrap: wrap; }
-  }
 </style>
 
 <script type="module">
-  import { defineComponent } from 'coralite'
+  export const attributes = {
+    heading: { type: String, default: 'Document' },
+    variant: { type: String, default: 'populated' },
+    title: { type: String, default: 'roadmap-v2.pdf' },
+    meta: { type: String, default: 'application/pdf • 2.4 MB • Shared by Alice Morgan' },
+    previewHint: { type: String, default: '' },
+    hasRoom: { type: Boolean, default: true },
+    downloadLabel: { type: String, default: 'Download' },
+    viewInChatLabel: { type: String, default: 'View in chat' },
+    deleteLabel: { type: String, default: 'Delete' },
+    emptyHeading: { type: String, default: 'No document selected' },
+    emptyBody: { type: String, default: 'Select a document to view details.' }
+  }
 
-  export default defineComponent({
-    server: () => ({ variant: 'pdf' }),
-    getters: {
-      previewKind: ({ state }) => state.variant,
-      previewLabel: ({ state }) => ({
-        pdf: 'PDF READER · page 1 of 12',
-        image: 'IMAGE PREVIEW',
-        code: 'const route = "/api/v1/rooms";',
-        'file-card': 'assets.zip · Open in app'
-      })[state.variant] ?? 'PREVIEW',
-      docTitle: ({ state }) => state.variant === 'code' ? 'router.js' : state.variant === 'file-card' ? 'assets.zip' : 'roadmap-v2.pdf'
-    },
-    client: ({ state, signal }) => {
-      const applyVariant = () => { state.variant = location.hash.slice(1) || 'pdf' }
-      window.addEventListener('hashchange', applyVariant, { signal })
-      applyVariant()
+  export function server() {
+    return {
+      heading: 'Document',
+      variant: 'populated',
+      title: 'roadmap-v2.pdf',
+      meta: 'application/pdf • 2.4 MB • Shared by Alice Morgan',
+      previewHint: '',
+      hasRoom: true,
+      downloadLabel: 'Download',
+      viewInChatLabel: 'View in chat',
+      deleteLabel: 'Delete',
+      emptyHeading: 'No document selected',
+      emptyBody: 'Select a document to view details.',
+      variantKind: 'pdf'
     }
-  })
+  }
+
+  export const getters = {
+    hidePreviewHint: ({ state }) => !state.previewHint,
+    hideViewInChat: ({ state }) => !state.hasRoom,
+    previewKind: ({ state }) => state.variantKind,
+    previewLabel: ({ state }) => ({
+      pdf: 'PDF READER · page 1 of 12',
+      image: 'IMAGE PREVIEW',
+      code: 'const route = "/api/v1/rooms";',
+      'file-card': 'assets.zip · Open in app'
+    })[state.variantKind] ?? 'PREVIEW'
+  }
+
+  export function client({ root, refs, state, signal }) {
+    const host = root?.host ?? root
+    const emit = (name, detail = {}) => host?.dispatchEvent?.(
+      new CustomEvent(name, { bubbles: true, composed: true, detail })
+    )
+
+    refs('downloadBtn').addEventListener('click', () => emit('document-download'), { signal })
+    refs('viewInChatBtn').addEventListener('click', () => emit('document-view-in-chat'), { signal })
+    refs('deleteBtn').addEventListener('click', () => emit('document-delete'), { signal })
+
+    // The design gallery drives the preview kind through the URL hash; the
+    // app passes attributes instead and never sets a hash.
+    const applyVariant = () => {
+      const variant = globalThis.location?.hash?.slice(1)
+      if (variant) state.variantKind = variant
+    }
+    globalThis.window?.addEventListener?.('hashchange', applyVariant, { signal })
+    applyVariant()
+  }
 </script>
