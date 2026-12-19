@@ -1,17 +1,19 @@
 <template id="chat-room-members-modal">
-  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" variant="list" confirm-label="{{ done }}">
-    <p class="c-meta" role="status" data-testid="status"><ui-spinner size="sm" hidden="{{ hideLoading }}"></ui-spinner>{{ statusText }}</p>
-
-    <form class="add-member" ref="addForm">
-      <input class="c-input" type="text" placeholder="{{ username }}" ref="addInput" data-testid="add-member-input">
-      <button class="c-btn c-btn--primary c-btn--sm" type="submit" data-testid="add-member">{{ add }}</button>
-    </form>
-
-    <ul class="members-list" ref="listEl"></ul>
-    <p class="c-meta members-empty" ref="emptyEl" hidden="{{ hideEmpty }}">{{ noMembers }}</p>
-
-  <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="backBtn" data-members-back>{{ back }}</button>
-  </ui-modal>
+  <room-member-list
+    ref="surface"
+    presentation="{{ presentation }}"
+    title-text="{{ titleLabel }}"
+    done-label="{{ done }}"
+    back-label="{{ back }}"
+    add-label="{{ add }}"
+    username-placeholder="{{ username }}"
+    no-members-label="{{ noMembers }}"
+    status-text="{{ statusText }}"
+    has-members="{{ hasMembers }}"
+    loading="{{ loading }}"
+  >
+    <ul slot="members" class="members-list" ref="listEl"></ul>
+  </room-member-list>
 </template>
 
 <style>
@@ -90,8 +92,6 @@
   export const getters = {
     titleLabel: ({ i18n }) => i18n.t('chatroommembersmodal.text.title'),
     statusText: ({ state }) => state.statusMsg,
-    hideLoading: ({ state }) => !state.loading,
-    hideEmpty: ({ state }) => state.hasMembers,
     add: ({ i18n }) => i18n.t('chatroommembersmodal.text.add'),
     back: ({ i18n }) => i18n.t('chatroommembersmodal.text.back'),
     done: ({ i18n }) => i18n.t('chatroommembersmodal.text.done'),
@@ -101,7 +101,8 @@
 
   export async function client({ state, refs, lists, router, auth, crypto, blocked, chat, i18n, signal }) {
     const roomId = router.getRoute().id || ''
-    refs('backBtn').addEventListener('click', () => router.present({ route: 'room-settings', id: roomId }), { signal })
+    const surface = refs('surface')
+    surface.addEventListener('members-back', () => router.present({ route: 'room-settings', id: roomId }), { signal })
     const listEl = refs('listEl')
     const GROUP_RANK = { owner: 0, moderator: 1, member: 2, bot: 3 }
     const GROUP_LABEL = {
@@ -130,7 +131,7 @@
     // confirmation status is not replaced by a member count.
     const locallyRemoved = new Set()
 
-    refs('modal').addEventListener('modal-confirm', () => router.dismiss(), { signal })
+    surface.addEventListener('members-done', () => router.dismiss(), { signal })
 
     // Listeners attach before any await: a fast user must never click an inert
     // control while members load.
@@ -468,9 +469,8 @@
       }
     }
 
-    refs('addForm').addEventListener('submit', async (event) => {
-      event.preventDefault()
-      const username = String(refs('addInput').value ?? '').trim()
+    surface.addEventListener('member-add', async (event) => {
+      const username = String(event.detail?.username ?? '').trim()
       if (!username) return
 
       const token = auth.getToken?.()
@@ -500,7 +500,7 @@
         }
 
         await crypto?.mlsSync?.addMember?.({ roomId, targetUserId })
-        refs('addInput').value = ''
+        surface.dispatchEvent(new CustomEvent('member-added'))
         await load()
         setStatus(i18n.t('chatroommembersmodal.text.added', { username }))
       } catch (error) {

@@ -236,3 +236,7 @@ can be moved:
   member lookup row, hint, error line, selected-members fallback and the
   invite-via-link footer with `room-*` events; the app keeps the name field,
   chips, member resolution and room creation (2026-12-19).
+- [x] `room-member-list` - the shared surface composes `ui-modal` and owns
+  the status line, add-member form, members slot, empty text and back footer
+  with `member-*` events; the app keeps the grouped rows, row actions,
+  permissions and member calls (2026-12-19).

@@ -1,43 +1,86 @@
 <template id="room-member-list">
-  <section class="member-list" data-testid="member-list">
-    <header><strong>Members</strong><button class="c-btn c-btn--secondary" data-testid="add-member">Add member</button></header>
-    <div hidden="{{ hideList }}">
-      <h2>Owners</h2>
-      <div class="member-row"><span class="c-avatar c-avatar--md">AL</span><span>Alice Morgan <em>Owner</em></span><button aria-label="Member actions">⋯</button></div>
-      <h2>Moderators</h2>
-      <div class="member-row"><span class="c-avatar c-avatar--md">BC</span><span>Bob Chen <em>Moderator</em></span><button aria-label="Member actions">⋯</button></div>
-      <h2>Members</h2>
-      <div class="member-row"><span class="c-avatar c-avatar--md">CD</span><span>Carol Diaz</span><button aria-label="Member actions">⋯</button></div>
-      <div class="member-row"><span class="c-avatar c-avatar--md">EP</span><span>Eve Park</span><button aria-label="Member actions">⋯</button></div>
-    </div>
-    <div class="member-empty" hidden="{{ hideEmpty }}">No members match that search.</div>
-  </section>
+  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleText }}" variant="list" confirm-label="{{ doneLabel }}">
+    <p class="c-meta" role="status" data-testid="status"><ui-spinner size="sm" hidden="{{ hideLoading }}"></ui-spinner>{{ statusText }}</p>
+
+    <form class="add-member" ref="addForm">
+      <input class="c-input" type="text" placeholder="{{ usernamePlaceholder }}" ref="addInput" data-testid="add-member-input">
+      <button class="c-btn c-btn--primary c-btn--sm" type="submit" data-action="add-member" data-testid="add-member">{{ addLabel }}</button>
+    </form>
+
+    <slot name="members">
+      <ul class="members-list" data-testid="member-list">
+        <li class="members-group">Owners</li>
+        <li class="member-row"><span class="member-row__main">Alice Morgan <span class="c-badge member-role">Owner</span></span></li>
+        <li class="members-group">Moderators</li>
+        <li class="member-row"><span class="member-row__main">Bob Chen <span class="c-badge member-role">Moderator</span></span></li>
+        <li class="members-group">Members</li>
+        <li class="member-row"><span class="member-row__main">Carol Diaz</span></li>
+        <li class="member-row"><span class="member-row__main">Eve Park</span></li>
+      </ul>
+    </slot>
+    <p class="c-meta members-empty" hidden="{{ hideEmpty }}">{{ noMembersLabel }}</p>
+
+    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="backBtn" data-action="members-back">{{ backLabel }}</button>
+  </ui-modal>
 </template>
 
 <style>
-  .member-list { height: 100%; padding: var(--space-4); background: var(--color-surface-0); }
-  .member-list header { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-4); }
-  .member-list h2 { position: sticky; top: 0; margin: var(--space-6) 0 var(--space-2); padding: var(--space-2) 0; background: var(--color-surface-0); font-size: 12px; color: var(--color-text-muted); }
-  .member-row { display: flex; align-items: center; gap: var(--space-3); height: 56px; border-bottom: 1px solid var(--color-divider); }
-  .member-row span:nth-child(2) { flex: 1; }
-  .member-row em { margin-left: var(--space-2); padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--color-accent-tint); color: var(--color-accent-700); font-size: 11px; font-style: normal; }
-  .member-row button { border: 0; background: transparent; cursor: pointer; }
-  .member-empty { padding: var(--space-16) 0; text-align: center; color: var(--color-text-muted); }
+  :host { display: contents; }
+  .add-member { display: flex; gap: var(--space-2); margin: var(--space-3) 0; }
+  .add-member .c-input { flex: 1; }
+  .members-list { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow-y: auto; }
+  .members-group { position: sticky; top: 0; z-index: 1; margin: var(--space-3) 0 var(--space-1); padding: var(--space-1) var(--space-2); background: var(--color-surface-0); color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+  .member-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+  .member-row__main { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-2); }
+  .member-role { flex-shrink: 0; }
+  .members-empty { margin: var(--space-3) 0; }
 </style>
 
 <script type="module">
-  import { defineComponent } from 'coralite'
+  export const attributes = {
+    presentation: { type: String, default: 'modal' },
+    titleText: { type: String, default: 'Members' },
+    doneLabel: { type: String, default: 'Done' },
+    backLabel: { type: String, default: 'Back' },
+    addLabel: { type: String, default: 'Add' },
+    usernamePlaceholder: { type: String, default: 'Username' },
+    noMembersLabel: { type: String, default: 'No members match that search.' },
+    statusText: { type: String, default: '' },
+    hasMembers: { type: Boolean, default: true },
+    loading: { type: Boolean, default: false }
+  }
 
-  export default defineComponent({
-    server: () => ({ variant: 'populated' }),
-    getters: {
-      hideList: ({ state }) => state.variant === 'empty-search',
-      hideEmpty: ({ state }) => state.variant !== 'empty-search'
-    },
-    client: ({ state, signal }) => {
-      const applyVariant = () => { state.variant = location.hash.slice(1) || 'populated' }
-      window.addEventListener('hashchange', applyVariant, { signal })
-      applyVariant()
+  export const getters = {
+    hideLoading: ({ state }) => !state.loading,
+    hideEmpty: ({ state }) => state.hasMembers
+  }
+
+  export function client({ root, refs, state, signal }) {
+    const host = root?.host ?? root
+    const emit = (name, detail = {}) => host?.dispatchEvent?.(
+      new CustomEvent(name, { bubbles: true, composed: true, detail })
+    )
+    const addInput = refs('addInput')
+
+    refs('addForm').addEventListener('submit', (event) => {
+      event.preventDefault()
+      const username = String(addInput.value ?? '').trim()
+      if (!username) return
+      emit('member-add', { username })
+    }, { signal })
+    // The app owns the lookup: it clears the input only when the add resolved.
+    host.addEventListener('member-added', () => { addInput.value = '' }, { signal })
+
+    refs('backBtn').addEventListener('click', () => emit('members-back'), { signal })
+    refs('modal').addEventListener('modal-confirm', () => emit('members-done'), { signal })
+
+    // Gallery variants: the demo page drives the state through the hash.
+    const applyVariant = () => {
+      const variant = location.hash.slice(1)
+      if (variant === 'empty-search') state.hasMembers = false
+      if (variant === 'populated') state.hasMembers = true
     }
-  })
+    window.addEventListener('hashchange', applyVariant, { signal })
+    applyVariant()
+  }
 </script>
