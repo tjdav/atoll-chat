@@ -244,3 +244,6 @@ can be moved:
   derives the message/submit state from `status`, with `auth-submit` and
   `auth-biometric` events; the app keeps the OPAQUE login, instance switching
   and biometric unlock (2026-12-19).
+- [x] `auth-recover` - the shared surface owns the recovery layout, fields and
+  message/submit state (`status`), with an `auth-submit` event; the app keeps
+  the OPAQUE recovery flow (2026-12-19).
