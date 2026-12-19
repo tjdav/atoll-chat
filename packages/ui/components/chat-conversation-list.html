@@ -1,48 +1,45 @@
 <template id="chat-conversation-list">
-  <section class="conv-list">
-    <div class="conv-list__header"><strong>Chats</strong><button class="conv-list__new" aria-label="New chat">＋</button></div>
-
-    <ul class="conv-list__rows" hidden="{{ hideList }}">
-      <li class="c-list__item {{ rowClass }}" data-testid="primary-row">
-        <span class="c-avatar c-avatar--md">DT</span>
-        <span class="c-list__body">
-          <span class="c-list__name">Design Team</span>
-          <span class="c-list__preview" data-testid="preview">{{ rowPreview }}</span>
-        </span>
-        <span class="c-list__meta"><time>14:32</time><span class="c-list__badge" hidden="{{ hideBadge }}">2</span><span class="c-list__mention" hidden="{{ hideMention }}">@</span><span class="c-list__mute" hidden="{{ hideMute }}">🔕</span></span>
-      </li>
-      <li class="c-list__item">
-        <span class="c-avatar c-avatar--md">AL</span>
-        <span class="c-list__body"><span class="c-list__name">Alice Morgan</span><span class="c-list__preview">You: sent the mockups</span></span>
-        <span class="c-list__meta"><time>13:11</time></span>
-      </li>
-      <li class="c-list__item">
-        <span class="c-avatar c-avatar--md">OB</span>
-        <span class="c-list__body"><span class="c-list__name">Ops Briefing</span><span class="c-list__preview">Bob: 🎤 0:15</span></span>
-        <span class="c-list__meta"><time>Mon</time></span>
-      </li>
-    </ul>
-
-    <div class="conv-empty" hidden="{{ hideEmpty }}">
-      <span class="conv-empty__icon">◉</span>
-      <strong>No chats yet</strong>
-      <p>Create a room or join with an invite link.</p>
-      <button class="c-btn c-btn--primary">Create room</button>
-    </div>
-
+  <ui-panel heading="{{ heading }}" variant="{{ variant }}">
+    <button type="button" class="c-btn--icon" slot="header-actions" ref="newRoomBtn" data-action="create-room" aria-label="{{ newRoomLabel }}">
+      <ui-icon name="add-circle" size="sm" aria-hidden="true"></ui-icon>
+    </button>
+    <ui-search-bar slot="toolbar" ref="searchBar" placeholder="{{ searchPlaceholder }}" label="{{ searchLabel }}"></ui-search-bar>
+    <slot name="list">
+      <ul class="chat-rooms__list" hidden="{{ hideRows }}">
+        <li class="c-list__item {{ rowClass }}" data-testid="primary-row">
+          <span class="c-avatar c-avatar--md">DT</span>
+          <span class="c-list__body">
+            <span class="c-list__name">Design Team</span>
+            <span class="c-list__preview">{{ rowPreview }}</span>
+          </span>
+          <span class="c-list__meta"><time>14:32</time><span class="c-list__badge" hidden="{{ hideBadge }}">2</span><span class="c-list__mention" hidden="{{ hideMention }}">@</span><span class="c-list__mute" hidden="{{ hideMute }}">🔕</span></span>
+        </li>
+        <li class="c-list__item">
+          <span class="c-avatar c-avatar--md">AL</span>
+          <span class="c-list__body"><span class="c-list__name">Alice Morgan</span><span class="c-list__preview">You: sent the mockups</span></span>
+          <span class="c-list__meta"><time>13:11</time></span>
+        </li>
+        <li class="c-list__item">
+          <span class="c-avatar c-avatar--md">OB</span>
+          <span class="c-list__body"><span class="c-list__name">Ops Briefing</span><span class="c-list__preview">Bob: 🎤 0:15</span></span>
+          <span class="c-list__meta"><time>Mon</time></span>
+        </li>
+      </ul>
+    </slot>
     <div class="conv-error" hidden="{{ hideError }}">
       <span class="conv-error__icon">⚠</span>
       <strong>Couldn't load your chats</strong>
-      <button class="c-btn c-btn--secondary">Try again</button>
+      <button class="c-btn c-btn--secondary" type="button">Try again</button>
     </div>
-  </section>
+    <util-empty-state slot="empty" icon="chat-round-line" variant="{{ emptyVariant }}" heading="{{ emptyHeading }}" body="{{ emptyBody }}">
+      <button type="button" class="c-btn c-btn--primary" slot="action" ref="emptyCreateBtn" hidden="{{ hideEmptyCreate }}">{{ createRoomLabel }}</button>
+    </util-empty-state>
+  </ui-panel>
 </template>
 
 <style>
-  .conv-list { height: 100%; padding: var(--space-2) 0; overflow-y: auto; }
-  .conv-list__header { display: flex; align-items: center; justify-content: space-between; height: var(--header-height); padding: 0 var(--space-4); color: var(--color-text-primary); border-bottom: 1px solid var(--color-divider); }
-  .conv-list__new { min-width: 44px; min-height: 44px; border: 0; background: transparent; font-size: 20px; color: var(--color-text-primary); cursor: pointer; }
-  .conv-list__rows { list-style: none; margin: 0; padding: 0 var(--space-2); }
+  :host { display: block; height: 100%; }
+  .chat-rooms__list { list-style: none; margin: 0; padding: 0 var(--space-2); display: flex; flex-direction: column; gap: var(--space-1); }
   .c-list__item { display: flex; align-items: center; gap: var(--space-3); height: 72px; padding: 0 var(--space-2); border-radius: var(--radius-control); }
   .c-list__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
   .c-list__name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -54,34 +51,74 @@
   .row--unread .c-list__name, .row--mention .c-list__name { font-weight: 700; }
   .row--unread time, .row--mention time { color: var(--color-accent-700); }
   .row--active { background: var(--color-accent-tint); border-left: 3px solid var(--color-accent-500); }
-  .conv-empty, .conv-error { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); text-align: center; padding: var(--space-6); }
-  .conv-empty__icon, .conv-error__icon { font-size: 48px; color: var(--color-text-muted); }
-  .conv-empty p { margin: 0; color: var(--color-text-muted); }
-  .conv-error__icon { color: var(--color-danger); }
+  .conv-error { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); text-align: center; padding: var(--space-6); }
+  .conv-error__icon { font-size: 48px; color: var(--color-danger); }
 </style>
 
 <script type="module">
-  import { defineComponent } from 'coralite'
+  export const attributes = {
+    heading: { type: String, default: 'Chats' },
+    variant: { type: String, default: 'populated' },
+    searchPlaceholder: { type: String, default: 'Search rooms' },
+    searchLabel: { type: String, default: 'Search rooms' },
+    newRoomLabel: { type: String, default: 'Create room' },
+    createRoomLabel: { type: String, default: 'Create room' },
+    hideEmptyCreate: { type: Boolean, default: false },
+    emptyVariant: { type: String, default: 'empty' },
+    emptyHeading: { type: String, default: 'No chats yet' },
+    emptyBody: { type: String, default: 'Create a room or join with an invite link.' }
+  }
 
-  export default defineComponent({
-    server: () => ({ variant: 'default' }),
-    getters: {
-      hideList: ({ state }) => state.variant === 'empty' || state.variant === 'error',
-      hideEmpty: ({ state }) => state.variant !== 'empty',
-      hideError: ({ state }) => state.variant !== 'error',
-      rowClass: ({ state }) => state.variant === 'default' || state.variant === 'mobile' ? '' : `row--${state.variant}`,
-      rowPreview: ({ state }) => ({
-        typing: 'Alice is typing…',
-        draft: 'Draft: check this out'
-      })[state.variant] ?? 'Alice: Sounds good',
-      hideBadge: ({ state }) => state.variant !== 'unread',
-      hideMention: ({ state }) => state.variant !== 'mention',
-      hideMute: ({ state }) => state.variant !== 'muted'
-    },
-    client: ({ state, signal }) => {
-      const applyVariant = () => { state.variant = location.hash.slice(1) || 'default' }
-      window.addEventListener('hashchange', applyVariant, { signal })
-      applyVariant()
+  export function server() {
+    return {
+      heading: 'Chats',
+      variant: 'populated',
+      searchPlaceholder: 'Search rooms',
+      searchLabel: 'Search rooms',
+      newRoomLabel: 'Create room',
+      createRoomLabel: 'Create room',
+      hideEmptyCreate: false,
+      emptyVariant: 'empty',
+      emptyHeading: 'No chats yet',
+      emptyBody: 'Create a room or join with an invite link.',
+      variantKind: 'default'
     }
-  })
+  }
+
+  export const getters = {
+    hideError: ({ state }) => state.variantKind !== 'error',
+    hideRows: ({ state }) => state.variantKind === 'error',
+    rowClass: ({ state }) => (state.variantKind === 'default' || state.variantKind === 'mobile' ? '' : `row--${state.variantKind}`),
+    rowPreview: ({ state }) => ({
+      typing: 'Alice is typing…',
+      draft: 'Draft: check this out'
+    })[state.variantKind] ?? 'Alice: Sounds good',
+    hideBadge: ({ state }) => state.variantKind !== 'unread',
+    hideMention: ({ state }) => state.variantKind !== 'mention',
+    hideMute: ({ state }) => state.variantKind !== 'muted'
+  }
+
+  export function client({ root, refs, state, signal }) {
+    const host = root?.host ?? root
+    const emit = (name, detail = {}) => host?.dispatchEvent?.(
+      new CustomEvent(name, { bubbles: true, composed: true, detail })
+    )
+
+    refs('newRoomBtn').addEventListener('click', () => emit('chat-new-room'), { signal })
+    refs('emptyCreateBtn').addEventListener('click', () => emit('chat-create-room'), { signal })
+    refs('searchBar').addEventListener('search', (event) => {
+      emit('chat-search', { value: event.detail?.value ?? '' })
+    }, { signal })
+
+    // The design gallery drives the row state through the URL hash; the app
+    // fills the list slot and never sets a hash.
+    const applyVariant = () => {
+      const variant = globalThis.location?.hash?.slice(1)
+      if (!variant) return
+      state.variantKind = variant
+      state.variant = variant === 'empty' ? 'empty' : 'populated'
+    }
+    globalThis.window?.addEventListener?.('hashchange', applyVariant, { signal })
+    applyVariant()
+  }
 </script>

@@ -206,3 +206,6 @@ can be moved:
 - [x] `curation-media-viewer` - the shared surface owns the panel, the stage
   chrome, the zoom controls, the thumbnail container and the action bar; the
   app keeps the preview blob, neighbours, gestures and storage (2026-12-19).
+- [x] `chat-conversation-list` - the shared surface owns the panel, header
+  action, search bar and empty state; the app keeps the rows, data, drag
+  reorder and routing (2026-12-19).

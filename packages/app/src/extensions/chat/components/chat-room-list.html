@@ -1,12 +1,21 @@
 <template id="chat-room-list">
-  <ui-panel class="chat-rooms" data-testid="chat-room-list" heading="{{ chats }}" variant="{{ variantAttr }}">
-    <button type="button" class="c-btn--icon" slot="header-actions" ref="newRoomBtn" data-action="create-room" aria-label="{{ createRoom2 }}"><ui-icon name="add-circle" size="sm" aria-hidden="true"></ui-icon></button>
-    <ui-search-bar slot="toolbar" ref="searchBar" placeholder="{{ searchRooms }}" label="{{ searchRooms2 }}"></ui-search-bar>
-    <ul class="chat-rooms__list" ref="roomList"></ul>
-    <util-empty-state slot="empty" icon="chat-round-line" variant="{{ emptyVariant }}" heading="{{ emptyHeading }}" body="{{ emptyBody }}">
-      <button type="button" class="c-btn c-btn--primary" slot="action" ref="emptyCreateBtn" hidden="{{ hideEmptyCreate }}">{{ createRoom }}</button>
-    </util-empty-state>
-  </ui-panel>
+  <chat-conversation-list
+    ref="surface"
+    class="chat-rooms"
+    data-testid="chat-room-list"
+    heading="{{ chats }}"
+    variant="{{ variantAttr }}"
+    search-placeholder="{{ searchRooms }}"
+    search-label="{{ searchRooms2 }}"
+    new-room-label="{{ createRoom2 }}"
+    create-room-label="{{ createRoom }}"
+    hide-empty-create="{{ hideEmptyCreate }}"
+    empty-variant="{{ emptyVariant }}"
+    empty-heading="{{ emptyHeading }}"
+    empty-body="{{ emptyBody }}"
+  >
+    <ul slot="list" class="chat-rooms__list" ref="roomList"></ul>
+  </chat-conversation-list>
 </template>
 
 <style>
@@ -40,14 +49,14 @@
 }
 
   export function client({ state, refs, lists, chat, router, extensions, i18n, settings, platform, signal }) {
-    const searchBar = refs('searchBar')
-    const newRoomBtn = refs('newRoomBtn')
-    const emptyCreateBtn = refs('emptyCreateBtn')
+    const surface = refs('surface')
     const roomList = refs('roomList')
 
     const openCreate = () => router.present({ route: 'room-create' })
-    newRoomBtn.addEventListener('click', openCreate, { signal })
-    emptyCreateBtn.addEventListener('click', openCreate, { signal })
+    // The shared surface renders the header, the search bar and the empty
+    // state; the app keeps the rows, the data and the routing.
+    surface.addEventListener('chat-new-room', openCreate, { signal })
+    surface.addEventListener('chat-create-room', openCreate, { signal })
 
     const patchRow = (li, item) => {
       li.dataset.roomId = item.id
@@ -214,16 +223,16 @@
       })
     }
 
+    surface.addEventListener('chat-search', (event) => {
+      query = (event.detail?.value ?? '').trim().toLowerCase()
+      void sync()
+    }, { signal })
+
     settings.subscribe('compactMode', (value) => {
       for (const row of roomList.querySelectorAll('ui-list-item')) {
         row.setAttribute('density', value ? 'compact' : 'default')
       }
     }, signal)
-
-    searchBar.addEventListener('search', (e) => {
-      query = (e.detail?.value ?? '').trim().toLowerCase()
-      void sync()
-    }, { signal })
 
     const persistOrder = async (orderedIds) => {
       await chat.reorderRooms(orderedIds)
