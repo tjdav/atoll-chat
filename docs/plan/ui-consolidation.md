@@ -228,3 +228,7 @@ can be moved:
   intro, create action, status, invites slot and back footer with
   `invite-*` events; the app keeps the invite rows, row state and the
   invite API calls (2026-12-19).
+- [x] `chat-edit-history` - the shared surface composes `ui-modal` and owns
+  the intro, versions slot and back action with an `edit-history-done`
+  event; the app keeps loading the versions and the live message
+  (2026-12-19).

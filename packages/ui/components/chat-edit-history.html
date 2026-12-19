@@ -1,44 +1,49 @@
 <template id="chat-edit-history">
-  <div class="history-scrim">
-    <section class="history-sheet {{ sheetClass }}" data-testid="sheet">
-      <h1>Edit history</h1>
-      <ol class="history-timeline">
-        <li><div><strong>Original</strong><time>10:21</time></div><p>Hi Bob</p></li>
-        <li><div><strong>Edit 1</strong><time>10:23</time></div><p>Hi Bob!</p></li>
-        <li><div><strong>Edit 2</strong><time>10:24</time><em>Current</em></div><p>Hi Bob! Are you there?</p></li>
-      </ol>
-      <button class="c-btn c-btn--secondary" data-testid="close">Close</button>
-    </section>
-  </div>
+  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleText }}" variant="info" confirm-label="{{ backLabel }}">
+    <p class="c-meta">{{ introText }}</p>
+    <div class="edit-history">
+      <slot name="versions">
+        <div class="edit-version"><span class="edit-version__meta">Original · 10:21</span><span>Hi Bob</span></div>
+        <div class="edit-version"><span class="edit-version__meta">Version 1 · 10:23</span><span>Hi Bob!</span></div>
+        <div class="edit-version"><span class="edit-version__meta">Current · 10:24</span><span>Hi Bob! Are you there?</span></div>
+      </slot>
+    </div>
+  </ui-modal>
 </template>
 
 <style>
-  .history-scrim { position: fixed; inset: 0; z-index: var(--z-sheet); display: grid; place-items: center; padding: var(--space-4); background: rgba(0, 0, 0, 0.5); }
-  .history-sheet { width: 100%; max-width: 480px; padding: var(--space-6); border-radius: var(--radius-modal); background: var(--color-surface-0); box-shadow: var(--shadow-modal); }
-  .history-sheet.sheet--mobile { position: fixed; left: 0; right: 0; bottom: 0; max-width: none; padding-bottom: calc(var(--space-6) + env(safe-area-inset-bottom)); border-radius: var(--radius-modal) var(--radius-modal) 0 0; }
-  .history-sheet .c-btn { width: 100%; }
-  .history-sheet h1 { margin: 0 0 var(--space-6); font-size: 24px; font-weight: 700; }
-  .history-timeline { list-style: none; margin: 0 0 var(--space-6); padding: 0; }
-  .history-timeline li { position: relative; padding: 0 0 var(--space-6) var(--space-6); border-left: 2px solid var(--color-divider); }
-  .history-timeline li::before { content: ''; position: absolute; left: -5px; top: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--color-accent-500); }
-  .history-timeline div { display: flex; gap: var(--space-3); align-items: baseline; }
-  .history-timeline time { font-size: 12px; color: var(--color-text-muted); }
-  .history-timeline em { margin-left: auto; padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--color-accent-tint); color: var(--color-accent-700); font-size: 11px; font-style: normal; }
-  .history-timeline p { margin: var(--space-2) 0 0; }
+  :host { display: contents; }
+  .edit-history { display: flex; flex-direction: column; gap: var(--space-2); }
+  .edit-version { padding: var(--space-2); border-radius: var(--radius-control); background: var(--color-surface-1); font-size: var(--font-size-sm); white-space: pre-wrap; word-break: break-word; }
+  .edit-version__meta { display: block; color: var(--color-text-muted); font-size: 11px; margin-bottom: 2px; }
 </style>
 
 <script type="module">
-  import { defineComponent } from 'coralite'
+  export const attributes = {
+    presentation: { type: String, default: 'modal' },
+    titleText: { type: String, default: 'Edit history' },
+    introText: { type: String, default: 'Previous versions of this message, stored on this device.' },
+    backLabel: { type: String, default: 'Back' }
+  }
 
-  export default defineComponent({
-    server: () => ({ variant: 'desktop' }),
-    getters: {
-      sheetClass: ({ state }) => state.variant === 'mobile' ? 'sheet--mobile' : 'sheet--desktop'
-    },
-    client: ({ state, signal }) => {
-      const applyVariant = () => { state.variant = location.hash.slice(1) || 'desktop' }
-      window.addEventListener('hashchange', applyVariant, { signal })
-      applyVariant()
+  export function server() {
+    return { variant: 'desktop' }
+  }
+
+  export function client({ root, refs, state, signal }) {
+    const host = root?.host ?? root
+    const emit = (name) => host?.dispatchEvent?.(
+      new CustomEvent(name, { bubbles: true, composed: true })
+    )
+
+    refs('modal').addEventListener('modal-confirm', () => emit('edit-history-done'), { signal })
+
+    // Gallery variants: the demo page drives the state through the hash.
+    const applyVariant = () => {
+      state.variant = location.hash.slice(1) || 'desktop'
+      if (state.variant === 'mobile') state.presentation = 'drawer'
     }
-  })
+    window.addEventListener('hashchange', applyVariant, { signal })
+    applyVariant()
+  }
 </script>

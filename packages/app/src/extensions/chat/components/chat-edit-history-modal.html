@@ -1,8 +1,13 @@
 <template id="chat-edit-history-modal">
-  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" variant="info" confirm-label="{{ back }}">
-    <p class="c-meta">{{ intro }}</p>
-    <div class="edit-history" ref="listEl" data-testid="edit-history-list"></div>
-  </ui-modal>
+  <chat-edit-history
+    ref="surface"
+    presentation="{{ presentation }}"
+    title-text="{{ titleLabel }}"
+    intro-text="{{ intro }}"
+    back-label="{{ back }}"
+  >
+    <div slot="versions" class="edit-history" ref="listEl" data-testid="edit-history-list"></div>
+  </chat-edit-history>
 </template>
 
 <style>
@@ -76,6 +81,7 @@
       : null
     if (current) appendVersion(i18n.t('chatroomedithistorymodal.text.current'), current.plaintext)
 
-    refs('modal').addEventListener('modal-confirm', () => router.dismiss(), { signal })
+    // The shared surface owns the modal; the app keeps the versions.
+    refs('surface').addEventListener('edit-history-done', () => router.dismiss(), { signal })
   }
 </script>
