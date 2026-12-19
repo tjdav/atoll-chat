@@ -2,7 +2,7 @@
   <ui-panel ref="panelEl" heading="Sessions" surface="{{ panelSurface }}" variant="{{ variant }}">
     <button type="button" class="c-btn c-btn--primary c-btn--sm" slot="header-actions" ref="createBtn" data-action="create-hangout" data-testid="new-session">New session</button>
     <slot></slot>
-    <util-empty-state slot="empty" icon="headphones-round" body="No sessions yet. Create one to start a real-time space."></util-empty-state>
+    <util-empty-state slot="empty" icon="headphones-round" heading="{{ emptyHeading }}" body="{{ emptyBody }}"></util-empty-state>
   </ui-panel>
 </template>
 
@@ -14,6 +14,8 @@
   export const attributes = {
     surface: { type: String, default: 'sheet' },
     variant: { type: String, default: 'populated' },
+    emptyHeading: { type: String, default: 'No sessions yet' },
+    emptyBody: { type: String, default: 'Create one to start a real-time space.' },
     demo: { type: Boolean, default: false }
   }
 

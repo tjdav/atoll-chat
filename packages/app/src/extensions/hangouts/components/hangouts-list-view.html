@@ -1,5 +1,11 @@
 <template id="hangouts-list-view">
-  <session-list ref="sheetEl" surface="{{ surfaceAttr }}" variant="{{ variantAttr }}">
+  <session-list
+    ref="sheetEl"
+    surface="{{ surfaceAttr }}"
+    variant="{{ variantAttr }}"
+    empty-heading="{{ emptyHeading }}"
+    empty-body="{{ emptyBody }}"
+  >
     <div class="session-sheet__items" ref="listEl"></div>
   </session-list>
 </template>
@@ -16,7 +22,9 @@
 
   export const getters = {
     surfaceAttr: ({ state }) => (state.inOverlay ? 'overlay' : 'list'),
-    variantAttr: ({ state }) => (state.isEmpty ? 'empty' : 'populated')
+    variantAttr: ({ state }) => (state.isEmpty ? 'empty' : 'populated'),
+    emptyHeading: ({ i18n }) => i18n.t('hangouts.emptyHeading'),
+    emptyBody: ({ i18n }) => i18n.t('hangouts.emptyBody')
   }
 
   export function client({ state, refs, lists, session, router, i18n, signal }) {

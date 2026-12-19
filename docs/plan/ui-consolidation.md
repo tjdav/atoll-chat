@@ -172,3 +172,6 @@ can be moved:
 - [x] `session-create` - the shared component owns the modal, the form
   fields, the disclosure and the icon picker; the app supplies the labels
   and initial values and handles `session-submit` (2026-12-18).
+- [x] `session-list` - the app already composed the shared panel for the
+  list surface; this pass localized the empty state through `empty-heading`/
+  `empty-body` (2026-12-19).

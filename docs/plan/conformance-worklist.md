@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-19 | UI consolidation: `session-list` closes the list pair - the app already composed the shared panel, and the empty state is now localized through `empty-heading`/`empty-body` attributes (English and French keys added) instead of the shared English fallback. |
+
 | 2026-12-18 | UI consolidation: `session-create` is the shared session form - it composes `ui-modal` and owns the name/description fields, the disclosure and the icon picker (labels and selected icon as attributes, `session-submit` carrying the values). The app's create/edit modal composes it and keeps the session data and routing. |
 
 | 2026-12-18 | UI consolidation: `calls-pip` is the shared floating-call window - it owns the window chrome, the media slot, the mute/expand/end actions (labels and state as attributes, `pip-toggle-mute`/`pip-expand`/`pip-end` events) and the generic drag/resize/snap interaction, like `ui-modal` owns its focus trap. The app's banner composes it, feeds the media slot and keeps the call state. |
