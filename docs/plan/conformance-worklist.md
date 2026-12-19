@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-19 | UI consolidation: `room-transfer` is the shared transfer surface - it composes `ui-modal`, owns the intro, the members slot, the status line and the cancel/accept footer actions, and emits `transfer-submit`/`transfer-accept`/`transfer-cancel`. The app's transfer modal composes it and keeps the member loading, selection and the ownership calls. |
+
 | 2026-12-19 | UI consolidation: `room-delete` is the shared leave/delete surface - it composes `ui-modal`, owns the callout, room name, inline leave/delete confirm panels (type-to-confirm), status line and footer leave action, and emits `room-leave-confirm`/`room-delete-confirm`. The app's delete modal composes it and keeps the metadata, permissions and destructive calls. |
 
 | 2026-12-19 | UI consolidation: `room-nicknames` is the shared nickname editor - it composes `ui-modal`, owns the intro, the members slot, the empty text and the status line and emits `nicknames-save` from the form and the modal confirm. The app's nicknames modal composes it and keeps the member data, rows and save. |
