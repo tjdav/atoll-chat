@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-19 | UI consolidation: `room-create` is the shared create-room surface - it composes `ui-modal`, owns the member lookup row, the members hint, the error line, the selected-members fallback and the invite-via-link footer, and emits `room-add-member`/`room-create-submit`/`room-create-invite` (the app clears the lookup with `room-member-added`). The app's create page composes it, keeps the name field, chips, member resolution and room creation. |
+
 | 2026-12-19 | UI consolidation: `chat-edit-history` is the shared edit-history surface - it composes `ui-modal`, owns the intro, the versions slot (with the demo timeline fallback) and the back action, and emits `edit-history-done`. The app's edit-history modal composes it and keeps loading the versions and the live message. |
 
 | 2026-12-19 | UI consolidation: `room-invite` is the shared invite surface - it composes `ui-modal`, owns the intro, the create action, the status line, the invites slot and the back footer, and emits `invite-create`/`invite-back`/`invite-done`. The app's invite modal composes it and keeps the invite rows, QR/copy/share state and the invite API calls. |

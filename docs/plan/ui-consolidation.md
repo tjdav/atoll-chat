@@ -232,3 +232,7 @@ can be moved:
   the intro, versions slot and back action with an `edit-history-done`
   event; the app keeps loading the versions and the live message
   (2026-12-19).
+- [x] `room-create` - the shared surface composes `ui-modal` and owns the
+  member lookup row, hint, error line, selected-members fallback and the
+  invite-via-link footer with `room-*` events; the app keeps the name field,
+  chips, member resolution and room creation (2026-12-19).
