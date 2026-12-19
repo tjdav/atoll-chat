@@ -111,6 +111,17 @@ Each consolidation PR should: move one pair, keep both test suites green,
 regenerate `packages/design/INVENTORY.md`, and update this document by
 marking the pair done.
 
+Known constraints (found on `session-create`):
+
+- Coralite's light-DOM slots do not evaluate bindings in content that is
+  slotted through a *nested* slot (a child of a ui component whose slot sits
+  inside another slotted fragment). Prefer named slots one level deep, or move
+  the markup into the shared template with attributes.
+- A getter must not read a state key of the same name (`initialName: ({ state })
+  => state.initialName`): Coralite treats it as a circular dependency and
+  latches the component, so later state changes stop re-rendering. Rename one
+  side.
+
 ## Progress
 
 - [x] `calls-incoming` - the shared component now owns the incoming-call
@@ -158,3 +169,6 @@ can be moved:
   drag/resize/snap interaction (decided like `ui-modal`'s focus trap: it is
   primitive behavior with no domain knowledge); the app supplies the media
   slot, the labels and the call actions (2026-12-18).
+- [x] `session-create` - the shared component owns the modal, the form
+  fields, the disclosure and the icon picker; the app supplies the labels
+  and initial values and handles `session-submit` (2026-12-18).

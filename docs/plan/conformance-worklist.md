@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-18 | UI consolidation: `session-create` is the shared session form - it composes `ui-modal` and owns the name/description fields, the disclosure and the icon picker (labels and selected icon as attributes, `session-submit` carrying the values). The app's create/edit modal composes it and keeps the session data and routing. |
+
 | 2026-12-18 | UI consolidation: `calls-pip` is the shared floating-call window - it owns the window chrome, the media slot, the mute/expand/end actions (labels and state as attributes, `pip-toggle-mute`/`pip-expand`/`pip-end` events) and the generic drag/resize/snap interaction, like `ui-modal` owns its focus trap. The app's banner composes it, feeds the media slot and keeps the call state. |
 
 | 2026-12-18 | UI consolidation: `calls-in-call` now owns the in-call control bar (mic/speaker/camera state, labels, icons, minimize and end) as a shared surface with top and stage slots; it emits `call-toggle-*`, `call-minimize` and `call-end`. The app's in-call view composes it, fills the slots with its top bar and media/layout stage, and keeps the call behavior. |
