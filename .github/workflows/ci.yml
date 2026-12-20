@@ -1,9 +1,9 @@
 name: CI
 
-# Automatic runs are paused while the CI jobs are timing out.
-# Local verification (coralite check, unit, Playwright) is the gate for PRs.
-# Re-enable push/pull_request triggers here to resume.
 on:
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
     inputs:
       full-build:
@@ -11,10 +11,18 @@ on:
         type: boolean
         default: false
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   web:
     uses: ./.github/workflows/build-web.yml
   native:
+    # Native toolchains are the slow, flaky half of CI: they stay manual.
+    # The web job is the automatic gate; dispatch this workflow from the
+    # Actions tab to run the native checks/builds.
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     uses: ./.github/workflows/build-native.yml
     with:
-      full-build: ${{ inputs.full-build }}
+      full-build: ${{ inputs.full-build || false }}
