@@ -1,24 +1,24 @@
 <template id="chat-thread-view">
-  <section class="chat-thread" data-testid="chat-thread-view">
-    <div class="chat-thread__messages" ref="scrollerEl">
+  <chat-message-thread
+    ref="surface"
+    fab-label="{{ latestLabel }}"
+    hide-fab="{{ hideLatest }}"
+    unseen-count="{{ unseenCount }}"
+    hide-typing="{{ hideTyping }}"
+    typing-text="{{ typingText }}"
+    toast-open="{{ copyToastOpen }}"
+    toast-message="{{ copyToastMessage }}"
+    toast-dismiss-label="{{ copyToastDismissLabel }}"
+  >
+    <div slot="scroller" class="chat-thread__messages" ref="scrollerEl">
       <list-page-control ref="loadOlder" label="{{ loadOlderLabel }}" hidden="{{ hideOlder }}"></list-page-control>
       <div class="chat-thread__content" ref="messagesEl"></div>
     </div>
-    <ui-toast class="chat-thread__toast" ref="copyToast" hidden message="" variant="success" dismiss-label="{{ copyToastDismissLabel }}"></ui-toast>
-    <button type="button" class="chat-thread__fab" ref="latestBtn" hidden data-action="jump-latest" aria-label="{{ latestLabel }}">
-      <span aria-hidden="true">↓</span>
-      <span class="chat-thread__fab-count" ref="latestCountEl" hidden>{{ unseenCount }}</span>
-    </button>
-    <div class="chat-thread__typing" ref="typingEl" hidden role="status" aria-live="polite">
-      <span class="chat-thread__typing-dots" aria-hidden="true"><span></span><span></span><span></span></span>
-      <span ref="typingTextEl">{{ typingText }}</span>
-    </div>
-  </section>
+  </chat-message-thread>
 </template>
 
 <style>
   :host { display: block; min-height: 0; }
-  .chat-thread { position: relative; height: 100%; min-height: 0; background: transparent; }
   .chat-thread__messages {
     height: 100%;
     overflow-y: auto;
@@ -30,36 +30,7 @@
     flex-direction: column;
   }
   .chat-thread__content { flex: 1 0 auto; display: flex; flex-direction: column; gap: var(--space-3); }
-  .chat-thread__typing {
-    position: absolute;
-    inset-inline-start: var(--space-4);
-    bottom: calc(var(--chat-bottom-inset, 0px) + var(--space-3));
-    z-index: 4;
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    max-width: min(45%, 320px);
-    padding: var(--space-1) var(--space-3);
-    border-radius: var(--radius-pill);
-    background: color-mix(in srgb, var(--color-surface-2) 90%, transparent);
-    color: var(--color-text-muted);
-    font-size: var(--font-size-xs);
-    pointer-events: none;
-  }
-  .chat-thread__typing > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .chat-thread__typing-dots { display: inline-flex; gap: 3px; flex-shrink: 0; }
-  .chat-thread__typing-dots span { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: typing-dot 1.2s infinite ease-in-out; }
-  .chat-thread__typing-dots span:nth-child(2) { animation-delay: 0.15s; }
-  .chat-thread__typing-dots span:nth-child(3) { animation-delay: 0.3s; }
-  @keyframes typing-dot { 0%, 60%, 100% { opacity: 0.35; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-2px); } }
-  @media (prefers-reduced-motion: reduce) { .chat-thread__typing-dots span { animation: none; opacity: 0.7; } }
   .chat-thread__date { position: sticky; top: calc(var(--chat-top-inset, 0px) + var(--space-2)); z-index: 1; align-self: center; padding: 2px var(--space-3); border-radius: var(--radius-pill); background: var(--color-surface-2); font-size: var(--font-size-xs); color: var(--color-text-muted); }
-  .chat-thread__toast { position: absolute; inset-inline-start: 50%; bottom: calc(var(--chat-bottom-inset, 0px) + var(--space-3)); transform: translateX(-50%); z-index: 5; }
-  .chat-thread__fab { position: absolute; inset-inline-end: var(--space-4); bottom: calc(var(--chat-bottom-inset, 0px) + var(--space-3)); z-index: 4; display: inline-flex; align-items: center; gap: var(--space-1); min-height: 32px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-pill); background: var(--color-accent-500); color: var(--color-text-inverse); box-shadow: var(--shadow-float); font: inherit; font-size: var(--font-size-xs); font-weight: 600; cursor: pointer; }
-  @media (max-width: 767px) {
-    .chat-thread:has(.chat-thread__fab:not([hidden])) .chat-thread__toast { bottom: calc(var(--chat-bottom-inset, 0px) + var(--space-3) + 44px); }
-  }
-  .chat-thread__fab-count { min-width: 1.5em; padding: 0 4px; border-radius: var(--radius-pill); background: rgba(255, 255, 255, 0.25); font-size: 10px; text-align: center; }
   [hidden] { display: none !important; }
   .chat-thread__new-divider { display: flex; align-items: center; gap: var(--space-2); color: var(--color-accent-700); font-size: var(--font-size-xs); font-weight: 600; }
   .chat-thread__new-divider::before, .chat-thread__new-divider::after { content: ""; flex: 1; height: 1px; background: currentColor; opacity: 0.5; }
@@ -196,11 +167,8 @@
     hideOlder: ({ state }) => !state.hasOlder,
     loadOlderLabel: ({ i18n }) => i18n.t('chat.loadOlder'),
     hideTyping: ({ state }) => state.typingUsers.length === 0,
-    hideCopyToast: ({ state }) => !state.copyToastOpen,
-    copyToastVariant: () => 'success',
     copyToastDismissLabel: ({ i18n }) => i18n.t('notification.dismiss'),
     hideLatest: ({ state }) => state.atBottom,
-    hideLatestCount: ({ state }) => state.unseen === 0,
     unseenCount: ({ state }) => String(state.unseen),
     latestLabel: ({ state, i18n }) => (state.unseen > 0
       ? i18n.t('chat.jumpNew', { count: state.unseen })
@@ -216,15 +184,12 @@
   export async function client({ state, refs, chat, router, storeActions, blocked, i18n, speech, settings, preferences, floating, capabilities, signal }) {
     const scrollerEl = refs('scrollerEl')
     const messagesEl = refs('messagesEl')
-    const typingEl = refs('typingEl')
-    const typingTextEl = refs('typingTextEl')
-    const latestBtn = refs('latestBtn')
-    const latestCountEl = refs('latestCountEl')
-    const copyToast = refs('copyToast')
+    const surface = refs('surface')
     let copyToastTimer = null
-    copyToast.addEventListener('dismiss', () => {
-      copyToast.hidden = true
-    })
+    surface.addEventListener('toast-dismiss', () => {
+      if (copyToastTimer) clearTimeout(copyToastTimer)
+      state.copyToastOpen = false
+    }, { signal })
     // Preview images the reader explicitly asked for (per message + URL).
     const revealedPreviewImages = new Set()
     const {
@@ -249,13 +214,8 @@
     let userScrollSeq = 0
 
     const paintScrollChrome = () => {
-      const label = unseen > 0
-        ? i18n.t('chat.jumpNew', { count: unseen })
-        : i18n.t('chat.jumpLatest')
-      latestBtn.hidden = pinned
-      latestBtn.setAttribute('aria-label', label)
-      latestCountEl.hidden = unseen === 0
-      latestCountEl.textContent = String(unseen)
+      state.atBottom = pinned
+      state.unseen = unseen
     }
 
     const finishPin = () => {
@@ -288,7 +248,7 @@
     }
 
     // Jump-to-latest FAB: visible whenever the user is scrolled up (V2-45).
-    latestBtn.addEventListener('click', () => pinToLatest(true), { signal })
+    surface.addEventListener('jump-latest', () => pinToLatest(true), { signal })
     scrollerEl.addEventListener('wheel', () => {
       if (!pinning) return
       pinning = false
@@ -1542,14 +1502,7 @@
     }
 
     const refreshTyping = () => {
-      const users = chat.typingUsers?.(activeRoomId()) ?? []
-      typingEl.hidden = users.length === 0
-      if (users.length === 0) return
-      typingTextEl.textContent = users.length === 1
-        ? i18n.t('typing.one', { name: users[0] })
-        : users.length === 2
-          ? i18n.t('typing.two', { name1: users[0], name2: users[1] })
-          : i18n.t('typing.many')
+      state.typingUsers = chat.typingUsers?.(activeRoomId()) ?? []
     }
     chat.onTyping?.(({ roomId }) => {
       if (roomId === activeRoomId()) refreshTyping()
@@ -1575,11 +1528,10 @@
       switch (action) {
         case 'copy':
           await navigator.clipboard?.writeText?.(msg.plaintext ?? '').catch?.(() => {})
-          copyToast.setAttribute('message', i18n.t('chat.copied'))
-          copyToast.setAttribute('variant', 'success')
-          copyToast.hidden = false
+          state.copyToastMessage = i18n.t('chat.copied')
+          state.copyToastOpen = true
           if (copyToastTimer) clearTimeout(copyToastTimer)
-          copyToastTimer = setTimeout(() => { copyToast.hidden = true }, 3000)
+          copyToastTimer = setTimeout(() => { state.copyToastOpen = false }, 3000)
           break
         case 'reply':
           storeActions.set('composerEdit', null)

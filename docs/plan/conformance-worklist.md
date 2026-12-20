@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-19 | UI consolidation: `chat-message-thread` is the shared thread frame - it owns the section, the scroller wrapper, the toast, the jump-to-latest FAB and the typing indicator with attribute-driven state (`hide-fab`, `fab-label`, `unseen-count`, `hide-typing`, `typing-text`, `toast-open`/`toast-message`) and emits `jump-latest`/`toast-dismiss`. The app's thread view slots its scroller and keeps the rendering, pagination, scroll pinning and message actions, driving the shared state instead of the DOM. |
+
 | 2026-12-19 | UI consolidation: `room-settings` is the shared settings surface - it composes `ui-modal`, owns the profile header (avatar slot, name, meta), the permission hint and the members/invite/nicknames/transfer action rows, emits `room-settings-action`/`room-settings-done`, and leaves the remaining sections to the app through the default slot. The app's settings modal composes it and keeps the room data, permissions, toggles and the sub-dialogs. |
 
 | 2026-12-19 | UI consolidation: `auth-register` is the shared registration surface - it owns the auth layout (brand slot, card, title/subtitle, form wrapper, error line, submit and login link/footer) and emits `auth-submit`; the fields slot keeps the demo form for the gallery. The app's register page composes it and keeps the invite prefill, altcha widget, username modes, theme/candidates and the OPAQUE registration. |

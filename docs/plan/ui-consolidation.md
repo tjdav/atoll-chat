@@ -270,3 +270,8 @@ can be moved:
   profile header, permission hint and the action rows with
   `room-settings-action`/`-done` events; the app keeps the room data,
   permissions, toggles and sub-dialogs in the default slot (2026-12-19).
+- [x] `chat-message-thread` - the shared frame owns the section, scroller
+  wrapper, toast, jump-to-latest FAB and typing indicator with
+  attribute-driven state and `jump-latest`/`toast-dismiss` events; the app
+  slots its scroller and keeps the rendering, pagination, scroll pinning and
+  message actions (2026-12-19).
