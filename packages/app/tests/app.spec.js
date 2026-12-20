@@ -2249,6 +2249,61 @@ test('settings account/security modals and chat room modals operate live', async
     await page.locator('[data-action="mobile-back"]').click()
   }
   await page.locator('[data-settings-section="privacy"]').click()
+
+  // Privacy -> Passkeys: the server ceremony is mocked and the WebAuthn
+  // prompt is stubbed, so the list/add/remove flow runs in the browser.
+  let passkeys = [{ id: 'pk-1', name: 'Laptop', created_at: '2026-12-01T00:00:00Z', last_used_at: null }]
+  await page.route(/\/api\/v1\/users\/me\/passkeys$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ passkeys })
+  }))
+  await page.route(/\/api\/v1\/users\/me\/passkeys\/[^/]+$/, (route) => {
+    if (route.request().method() !== 'DELETE') return route.fallback()
+    passkeys = passkeys.filter((item) => !route.request().url().endsWith(item.id))
+    return route.fulfill({ status: 204, body: '' })
+  })
+  await page.route('**/api/v1/users/me/passkeys/register/start', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      ceremony_id: 'cer-1',
+      options: { publicKey: { challenge: 'AAAA', user: { id: 'AAAA' }, excludeCredentials: [] } }
+    })
+  }))
+  await page.route('**/api/v1/users/me/passkeys/register/finish', (route) => {
+    const created = { id: 'pk-2', name: 'Phone', created_at: '2026-12-02T00:00:00Z', last_used_at: null }
+    passkeys = [created, ...passkeys]
+    return route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({ passkey: created })
+    })
+  })
+  await page.evaluate(() => {
+    navigator.credentials.create = async () => ({
+      id: 'cred-1',
+      rawId: new Uint8Array([1, 2, 3]).buffer,
+      type: 'public-key',
+      response: {
+        clientDataJSON: new Uint8Array([4]).buffer,
+        attestationObject: new Uint8Array([5]).buffer,
+        getTransports: () => ['internal']
+      },
+      getClientExtensionResults: () => ({})
+    })
+  })
+
+  await page.locator('[data-action="open-passkeys"]').click()
+  await expect(page.getByRole('dialog', { name: 'Passkeys' })).toBeVisible()
+  await expect(page.locator('settings-passkeys-modal [data-passkey-id="pk-1"]')).toContainText('Laptop')
+  await page.locator('settings-passkeys-modal [data-remove-passkey="pk-1"]').click()
+  await expect(page.locator('settings-passkeys-modal')).toContainText('No passkeys yet.')
+  await page.locator('settings-passkeys-modal [data-testid="passkey-name"]').fill('Phone')
+  await page.locator('settings-passkeys-modal [data-testid="add-passkey"]').click()
+  await expect(page.locator('settings-passkeys-modal [data-passkey-id="pk-2"]')).toContainText('Phone')
+  await page.getByRole('dialog', { name: 'Passkeys' }).getByRole('button', { name: 'Done' }).click()
+
   await page.locator('[data-action="open-blocked"]').click()
   await expect(page.getByRole('dialog', { name: 'Blocked users' })).toBeVisible()
   await page.locator('input[name="blockUser"]').fill('spammer-42')
