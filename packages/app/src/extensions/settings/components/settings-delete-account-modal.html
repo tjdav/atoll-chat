@@ -33,10 +33,16 @@
     refs('modal').addEventListener('modal-confirm', async () => {
       const token = auth.getToken?.()
       if (token) {
-        await fetch('/api/v1/users/me', {
+        const { passkeyRequiredFromResponse, verifyPasskeyStepup } = await import('../../../lib/auth/passkeys.js')
+        const deleteAccount = () => fetch('/api/v1/users/me', {
           method: 'DELETE',
           headers: { authorization: `Bearer ${token}` }
-        }).catch(() => {})
+        }).catch(() => null)
+        let response = await deleteAccount()
+        if (await passkeyRequiredFromResponse(response)) {
+          await verifyPasskeyStepup({ token }).catch(() => null)
+          response = await deleteAccount()
+        }
       }
       const userId = auth.session()?.user_id ?? '__anon__'
       await storage.remove(userId)
