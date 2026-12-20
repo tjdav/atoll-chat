@@ -16,6 +16,20 @@ Playwright's `global-setup.js` automatically:
 - `flows.spec.js`: Real OPAQUE registration/login (with `/api/v1/oprf/blind`), room messages + `/api/v1/users/me/sync` + read-state, C2SP encrypted attachment upload + 206 Range download, TURN + call join/signal/end, and two-context device linking.
 - `extensions-live.spec.js`: Live browser UI flows across `core.admin`, `core.chat`, `core.links`, `core.settings`, `core.profile`, `V2-209` capabilities probe, `core.hangouts`, `core.calls`, and `core.join` with strict `/api/v1/*` error guards and SQLite persistence checks.
 
+## Realtime Relay (optional)
+Realtime specs (typing indicators) need a Sockudo relay. Start one locally
+(Docker required), then run the suite with the opt-in flag - the server is
+pointed at the relay on `:6001` with the matching app credentials:
+
+```sh
+bash packages/app/scripts/start-e2e-sockudo.sh
+ATOLL_E2E_REALTIME=1 pnpm --filter @atoll/app test:e2e
+```
+
+Without the flag those specs are skipped and the rest of the suite runs as
+before (the relay stays off the mainline because its extra realtime traffic
+makes unrelated specs flaky on a loaded machine).
+
 ## Environment Overrides
 - `ATOLL_E2E_BASE_URL` — Target an already-running server instead of spawning a local one (default: `http://127.0.0.1:8080`).
 - `ATOLL_E2E_USERNAME` / `ATOLL_E2E_PASSWORD` — Override the seeded owner credentials.

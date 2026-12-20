@@ -36,6 +36,17 @@ export CLEANUP_ENABLED=false
 export PUSH_ENABLED=false
 export PUSH_DELIVERY_ENABLED=false
 
+# Realtime relay (opt-in): with ATOLL_E2E_REALTIME=1 and a local Sockudo
+# (scripts/start-e2e-sockudo.sh), point the server at it with the fixture's
+# app credentials so realtime specs can run. Without it the app stays in its
+# offline-usable mode.
+if [ "${ATOLL_E2E_REALTIME:-0}" = "1" ] && curl -sf -o /dev/null http://127.0.0.1:6001/up 2>/dev/null; then
+  export WEBSOCKET_URL=http://127.0.0.1:6001
+  export PUSHER_APP_ID=chat
+  export PUSHER_APP_KEY=e2e-key
+  export PUSHER_APP_SECRET=e2e-secret
+fi
+
 cat <<'EOF' > /tmp/opencode/atoll-e2e-session-types.toml
 [[session_type]]
 type = "voice"

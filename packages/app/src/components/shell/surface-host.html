@@ -483,6 +483,10 @@
       }
       realtimeStarted = true
       chat.startRealtime(signal)
+      // A deep link boots straight into a room: the route subscriber only
+      // covers later navigation, so subscribe the current room here.
+      const route = router.getRoute()
+      if (route.rail === 'core.chat' && route.id) socket.subscribeRoom(route.id)
     }
 
     router.subscribe((route) => {
