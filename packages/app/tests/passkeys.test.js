@@ -5,8 +5,12 @@ import {
   createPasskey,
   fromBase64Url,
   parseCreationOptions,
+  parseRequestOptions,
+  passkeyRequiredFromResponse,
+  serializeAssertionCredential,
   serializeRegistrationCredential,
-  toBase64Url
+  toBase64Url,
+  verifyPasskeyStepup
 } from '../src/lib/auth/passkeys.js'
 
 test('base64url round-trips arbitrary bytes', () => {
@@ -106,4 +110,84 @@ test('createPasskey rejects when the prompt is dismissed', async () => {
     createPasskey({ credentials, fetchImpl }),
     /passkey_creation_cancelled/
   )
+})
+
+test('parseRequestOptions converts the challenge and allow-list ids', () => {
+  const options = parseRequestOptions({
+    publicKey: {
+      challenge: toBase64Url(new Uint8Array([7, 8])),
+      allowCredentials: [{ id: toBase64Url(new Uint8Array([9])), type: 'public-key' }]
+    }
+  })
+  assert.deepEqual(new Uint8Array(options.challenge), new Uint8Array([7, 8]))
+  assert.deepEqual(new Uint8Array(options.allowCredentials[0].id), new Uint8Array([9]))
+})
+
+test('serializeAssertionCredential base64url-encodes the assertion', () => {
+  const credential = {
+    id: 'cred',
+    rawId: new Uint8Array([1]).buffer,
+    type: 'public-key',
+    response: {
+      clientDataJSON: new Uint8Array([2]).buffer,
+      authenticatorData: new Uint8Array([3]).buffer,
+      signature: new Uint8Array([4]).buffer,
+      userHandle: null
+    },
+    getClientExtensionResults: () => ({})
+  }
+  const json = serializeAssertionCredential(credential)
+  assert.equal(json.rawId, toBase64Url(new Uint8Array([1])))
+  assert.equal(json.response.authenticatorData, toBase64Url(new Uint8Array([3])))
+  assert.equal(json.response.signature, toBase64Url(new Uint8Array([4])))
+  assert.equal(json.response.userHandle, null)
+})
+
+test('verifyPasskeyStepup runs the assertion ceremony', async () => {
+  const calls = []
+  const fetchImpl = async (url, init = {}) => {
+    calls.push([url, init.method ?? 'GET'])
+    if (url.endsWith('/assert/start')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ceremony_id: 'a1',
+          options: { publicKey: { challenge: 'AAAA', allowCredentials: [] } }
+        })
+      }
+    }
+    return { ok: true, status: 200, json: async () => ({ verified: true }) }
+  }
+  const credentials = {
+    get: async ({ publicKey }) => {
+      assert.ok(publicKey.challenge instanceof Uint8Array)
+      return {
+        id: 'cred',
+        rawId: new Uint8Array([1]).buffer,
+        type: 'public-key',
+        response: {
+          clientDataJSON: new Uint8Array([2]).buffer,
+          authenticatorData: new Uint8Array([3]).buffer,
+          signature: new Uint8Array([4]).buffer,
+          userHandle: null
+        },
+        getClientExtensionResults: () => ({})
+      }
+    }
+  }
+  const result = await verifyPasskeyStepup({ token: 't', credentials, fetchImpl })
+  assert.deepEqual(result, { verified: true })
+  assert.equal(calls.length, 2)
+  assert.match(calls[0][0], /assert\/start$/)
+  assert.match(calls[1][0], /assert\/finish$/)
+})
+
+test('passkeyRequiredFromResponse detects the step-up challenge', async () => {
+  const challenge = new Response(JSON.stringify({ error: 'passkey_required' }), { status: 403 })
+  assert.equal(await passkeyRequiredFromResponse(challenge), true)
+  const forbidden = new Response(JSON.stringify({ error: 'forbidden' }), { status: 403 })
+  assert.equal(await passkeyRequiredFromResponse(forbidden), false)
+  const ok = new Response('{}', { status: 200 })
+  assert.equal(await passkeyRequiredFromResponse(ok), false)
 })

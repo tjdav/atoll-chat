@@ -75,7 +75,14 @@
       const regenBtn = refs('regenBtn')
       regenBtn.disabled = true
       try {
-        codes = await auth.regenerateRecoveryCodes()
+        try {
+          codes = await auth.regenerateRecoveryCodes()
+        } catch (error) {
+          if (error?.code !== 'passkey_required') throw error
+          const { verifyPasskeyStepup } = await import('../../../lib/auth/passkeys.js')
+          await verifyPasskeyStepup({ token: auth.getToken?.() })
+          codes = await auth.regenerateRecoveryCodes()
+        }
         syncCodes()
       } finally {
         regenBtn.disabled = false

@@ -227,7 +227,13 @@ export default definePlugin({
             method: 'POST',
             headers: token ? { authorization: `Bearer ${token}` } : {}
           })
-          if (!response.ok) throw new Error(`Recovery code regeneration failed with ${response.status}`)
+          if (!response.ok) {
+            const payload = await response.json().catch(() => ({}))
+            const error = new Error(payload.error || `Recovery code regeneration failed with ${response.status}`)
+            error.status = response.status
+            error.code = payload.error
+            throw error
+          }
           const body = await response.json().catch(() => ({}))
           return Array.isArray(body.recovery_codes) ? body.recovery_codes : []
         },

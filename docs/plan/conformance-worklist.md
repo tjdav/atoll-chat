@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-20 | Passkeys (client step-up): `lib/auth/passkeys.js` also runs assertion ceremonies, and the password-change, delete-account and recovery-code flows retry once after a `passkey_required` response by prompting the passkey. Unit tests cover the assertion conversion/orchestration; the settings Playwright test drives a 403 -> assertion -> success regenerate. |
+
 | 2026-12-20 | Passkeys (step-up): `POST /users/me/passkeys/assert/start|finish` verifies a WebAuthn assertion and records a five-minute step-up for the session (`0006_passkey_stepups.sql`). Password change, account deletion and recovery-code regeneration now require a fresh step-up when the account has passkeys (`403 passkey_required`), and are unchanged otherwise. OpenAPI regenerated; passkey and migration tests green. |
 
 | 2026-12-20 | Passkeys (client): the Privacy placeholder is now a real manager. `settings-passkeys-modal` (nested settings view) lists the account passkeys, enrols one through `navigator.credentials.create` and removes them; `lib/auth/passkeys.js` converts the server's base64url options to buffers, serializes the attestation and wraps the ceremony (unit-tested with stubbed credentials/fetch). The Playwright settings test mocks the API and stubs the WebAuthn prompt to cover list/add/remove. |

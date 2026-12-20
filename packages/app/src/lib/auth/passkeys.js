@@ -67,6 +67,83 @@ export function serializeRegistrationCredential(credential) {
   }
 }
 
+/**
+ * Converts the server's JSON assertion options into the browser's
+ * PublicKeyCredentialRequestOptions.
+ *
+ * @param {object} options
+ */
+export function parseRequestOptions(options = {}) {
+  const publicKey = options.publicKey ?? options
+  return {
+    ...publicKey,
+    challenge: fromBase64Url(publicKey.challenge),
+    allowCredentials: (publicKey.allowCredentials ?? []).map((credential) => ({
+      ...credential,
+      id: fromBase64Url(credential.id)
+    }))
+  }
+}
+
+/**
+ * Serializes an assertion for the server (ArrayBuffer -> base64url).
+ *
+ * @param {PublicKeyCredential} credential
+ */
+export function serializeAssertionCredential(credential) {
+  const userHandle = credential.response.userHandle
+  return {
+    id: credential.id,
+    rawId: toBase64Url(new Uint8Array(credential.rawId)),
+    type: credential.type,
+    response: {
+      clientDataJSON: toBase64Url(new Uint8Array(credential.response.clientDataJSON)),
+      authenticatorData: toBase64Url(new Uint8Array(credential.response.authenticatorData)),
+      signature: toBase64Url(new Uint8Array(credential.response.signature)),
+      userHandle: userHandle ? toBase64Url(new Uint8Array(userHandle)) : null
+    },
+    clientExtensionResults: credential.getClientExtensionResults?.() ?? {}
+  }
+}
+
+/**
+ * True when a response is the step-up challenge (the account has passkeys and
+ * this session has not verified one recently).
+ *
+ * @param {Response} response
+ */
+export async function passkeyRequiredFromResponse(response) {
+  if (response?.status !== 403) return false
+  const payload = await response.clone().json().catch(() => ({}))
+  return payload.error === 'passkey_required'
+}
+
+/**
+ * Verifies a passkey for the current session, unlocking the sensitive account
+ * actions for five minutes.
+ *
+ * @param {{ token?: string, credentials?: CredentialsContainer, fetchImpl?: typeof fetch }} options
+ */
+export async function verifyPasskeyStepup({
+  token,
+  credentials = globalThis.navigator?.credentials,
+  fetchImpl = fetch
+} = {}) {
+  const started = await request(fetchImpl, '/assert/start', { token, method: 'POST' })
+  const assertion = await credentials.get({
+    publicKey: parseRequestOptions(started.options)
+  })
+  if (!assertion) throw new Error('passkey_assertion_cancelled')
+  return request(fetchImpl, '/assert/finish', {
+    token,
+    method: 'POST',
+    body: {
+      ceremony_id: started.ceremony_id,
+      credential: serializeAssertionCredential(assertion)
+    }
+  })
+}
+
 const request = async (fetchImpl, path, { token, method = 'GET', body } = {}) => {
   const response = await fetchImpl(`${API}${path}`, {
     method,

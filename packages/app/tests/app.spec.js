@@ -2226,11 +2226,47 @@ test('settings account/security modals and chat room modals operate live', async
   await expect(page.locator('settings-password-modal .modal-msg')).toContainText('Passwords do not match')
   await page.getByRole('button', { name: 'Cancel' }).click()
 
-  await page.route('**/api/v1/users/me/recovery-codes/regenerate', (route) => route.fulfill({
+  // The first regenerate is refused until a passkey step-up is verified.
+  let regenerateCalls = 0
+  await page.route('**/api/v1/users/me/recovery-codes/regenerate', (route) => {
+    regenerateCalls += 1
+    if (regenerateCalls === 1) {
+      return route.fulfill({
+        status: 403,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'passkey_required' })
+      })
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ recovery_codes: Array.from({ length: 8 }, (_, index) => `CODE${index}-0000`) })
+    })
+  })
+  await page.route('**/api/v1/users/me/passkeys/assert/start', (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
-    body: JSON.stringify({ recovery_codes: Array.from({ length: 8 }, (_, index) => `CODE${index}-0000`) })
+    body: JSON.stringify({ ceremony_id: 'assert-1', options: { publicKey: { challenge: 'AAAA', allowCredentials: [] } } })
   }))
+  await page.route('**/api/v1/users/me/passkeys/assert/finish', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ verified: true })
+  }))
+  await page.evaluate(() => {
+    navigator.credentials.get = async () => ({
+      id: 'cred-1',
+      rawId: new Uint8Array([1]).buffer,
+      type: 'public-key',
+      response: {
+        clientDataJSON: new Uint8Array([2]).buffer,
+        authenticatorData: new Uint8Array([3]).buffer,
+        signature: new Uint8Array([4]).buffer,
+        userHandle: null
+      },
+      getClientExtensionResults: () => ({})
+    })
+  })
   await page.locator('[data-action="open-recovery"]').click()
   await expect(page.getByRole('dialog', { name: 'Regenerate recovery codes' })).toBeVisible()
   await page.getByRole('button', { name: 'Generate new codes' }).click()
