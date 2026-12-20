@@ -110,15 +110,16 @@ export async function requestNativeToken(plugin, { timeoutMs = 15_000 } = {}) {
 }
 
 /**
- * Forwards native notification taps/actions to the app.
+ * Forwards a native push event to the app.
  *
  * @param {object} plugin the Capacitor PushNotifications plugin
- * @param {(action: object) => void} callback
+ * @param {string} eventName e.g. pushNotificationActionPerformed
+ * @param {(event: object) => void} callback
  * @returns {() => void} unsubscribe
  */
-export function onNativePushAction(plugin, callback) {
+export function onNativePushEvent(plugin, eventName, callback) {
   let handle = null
-  Promise.resolve(plugin.addListener('pushNotificationActionPerformed', (action) => callback(action)))
+  Promise.resolve(plugin.addListener(eventName, (event) => callback(event)))
     .then((resolved) => { handle = resolved })
     .catch(() => {})
   return () => {

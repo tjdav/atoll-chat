@@ -5,7 +5,7 @@ import {
   clearNativePushState,
   nativePushTarget,
   nativeSubscriptionBody,
-  onNativePushAction,
+  onNativePushEvent,
   readNativePushState,
   requestNativeToken,
   writeNativePushState
@@ -85,7 +85,7 @@ test('requestNativeToken rejects registration errors', async () => {
   await assert.rejects(requestNativeToken(plugin), /boom/)
 })
 
-test('onNativePushAction forwards actions and removes its listener', async () => {
+test('onNativePushEvent forwards events and removes its listener', async () => {
   const listeners = new Map()
   const removed = []
   const plugin = {
@@ -95,7 +95,7 @@ test('onNativePushAction forwards actions and removes its listener', async () =>
     }
   }
   const actions = []
-  const unsubscribe = onNativePushAction(plugin, (action) => actions.push(action))
+  const unsubscribe = onNativePushEvent(plugin, 'pushNotificationActionPerformed', (action) => actions.push(action))
   await tick()
   listeners.get('pushNotificationActionPerformed')({ notification: { data: { roomId: 'r-1' } } })
   assert.deepEqual(actions, [{ notification: { data: { roomId: 'r-1' } } }])

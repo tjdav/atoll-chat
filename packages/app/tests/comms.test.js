@@ -131,16 +131,54 @@ test('session plugin creates, lists, joins, toggles media, and leaves persistent
   assert.equal(api.active('room-5').length, 0)
 })
 
-test('push registration posts the token to the user endpoint', async () => {
+test('native push registration posts the device token to the subscriptions endpoint', async () => {
+  const previousWindow = globalThis.window
+  const previousLocalStorage = globalThis.localStorage
+  const store = new Map()
+  globalThis.localStorage = {
+    getItem: (key) => store.get(key) ?? null,
+    setItem: (key, value) => store.set(key, String(value)),
+    removeItem: (key) => store.delete(key)
+  }
+  const listeners = new Map()
+  globalThis.window = {
+    Capacitor: {
+      getPlatform: () => 'android',
+      Plugins: {
+        PushNotifications: {
+          requestPermissions: async () => ({ receive: 'granted' }),
+          register: async () => {
+            queueMicrotask(() => listeners.get('registration')?.({ value: 'token-123' }))
+          },
+          addListener: (name, callback) => {
+            listeners.set(name, callback)
+            return { remove: () => listeners.delete(name) }
+          }
+        }
+      }
+    }
+  }
+
   const api = (await pushPlugin.client.context({}))({})
-  const { calls, restore } = stubFetch()
+  const { calls, restore } = stubFetch([ok({ id: 'sub-1' })])
   try {
-    await api.register('token-123')
-    assert.equal(calls[0].url, '/api/v1/users/me/push-token')
-    assert.deepEqual(JSON.parse(calls[0].options.body), { token: 'token-123' })
-    assert.equal(api.token(), 'token-123')
+    const row = await api.subscribe()
+    assert.equal(row.id, 'sub-1')
+    assert.equal(calls[0].url, '/api/v1/users/me/push-subscriptions')
+    const body = JSON.parse(calls[0].options.body)
+    assert.equal(body.platform, 'android')
+    assert.equal(body.push_token, 'token-123')
+    assert.equal(api.permission(), 'granted')
+    assert.deepEqual(await api.subscription(), { endpoint: 'token-123', platform: 'android' })
+
+    await api.unsubscribe()
+    assert.equal(calls[1].url, '/api/v1/users/me/push-subscriptions/sub-1')
+    assert.equal(calls[1].options.method, 'DELETE')
+    assert.equal(await api.subscription(), null)
   } finally {
     restore()
+    globalThis.window = previousWindow
+    globalThis.localStorage = previousLocalStorage
   }
 })
 
