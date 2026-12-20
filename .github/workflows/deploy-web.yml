@@ -18,6 +18,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production
+    env:
+      # The secrets context is not available in step-level `if` conditions,
+      # so expose the token through the job env and test that instead.
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
     steps:
       - uses: actions/checkout@v7
 
@@ -34,7 +38,7 @@ jobs:
         run: ./.github/scripts/build-web.sh
 
       - name: Deploy to CDN
-        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' }}
         uses: cloudflare/wrangler-action@v3
         id: deploy
         with:
