@@ -10,7 +10,7 @@ export default definePlugin({
         clearNativePushState,
         nativePushTarget,
         nativeSubscriptionBody,
-        onNativePushAction,
+        onNativePushEvent,
         readNativePushState,
         requestNativeToken,
         writeNativePushState
@@ -35,10 +35,35 @@ export default definePlugin({
         }
       }
 
+      let nativeEventsBound = false
+
       return (instanceContext) => {
         let token = null
         const nativeTarget = () => nativePushTarget(globalThis.window?.Capacitor)
         const nativeStorage = () => globalThis.localStorage
+
+        // Native taps open the room and foreground pushes become in-app
+        // banners. Bound once per app load.
+        const bindNativeEvents = (target) => {
+          if (nativeEventsBound) return
+          nativeEventsBound = true
+          onNativePushEvent(target.plugin, 'pushNotificationActionPerformed', (action) => {
+            const data = action?.notification?.data ?? {}
+            if (!data.room_id) return
+            instanceContext?.router?.navigate?.({ rail: 'core.chat', list: 'chats', detail: 'chat', id: String(data.room_id) })
+          })
+          onNativePushEvent(target.plugin, 'pushNotificationReceived', (notification) => {
+            const data = notification?.data ?? {}
+            instanceContext?.notificationRouter?.show?.({
+              title: notification?.title ?? 'Atoll Chat',
+              body: notification?.body ?? '',
+              roomId: data.room_id,
+              category: data.type === 'call' ? 'call' : 'message'
+            })
+          })
+        }
+        const bootTarget = nativeTarget()
+        if (bootTarget) bindNativeEvents(bootTarget)
 
         // "Mark as read" notification action: the service worker forwards the
         // room and the app advances its read state to the newest message.
@@ -216,7 +241,7 @@ export default definePlugin({
           onNotification(callback, signal) {
             const target = nativeTarget()
             if (target) {
-              const unsub = onNativePushAction(target.plugin, (action) => {
+              const unsub = onNativePushEvent(target.plugin, 'pushNotificationActionPerformed', (action) => {
                 callback(action?.notification?.data ?? action ?? {})
               })
               signal?.addEventListener?.('abort', unsub, { once: true })

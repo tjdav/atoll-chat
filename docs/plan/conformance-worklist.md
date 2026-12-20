@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-20 | Native push actions: on iOS/Android the push plugin now opens the room when a notification is tapped and turns foreground pushes into in-app banners through the notification router; the event listener helper is generic (`onNativePushEvent`) and unit-tested. |
+
 | 2026-12-20 | Native push transport: the push plugin uses Capacitor PushNotifications on iOS/Android - permission, `register()`, the device token posted to `/users/me/push-subscriptions`, the token/subscription state for the settings UI, unsubscribe (server row + local state) and notification action forwarding - while Web Push is unchanged. The platform-independent pieces live in `lib/push/native-push.js` and are unit-tested with a fake plugin; `@capacitor/push-notifications` was already a dependency. |
 
 | 2026-12-20 | Passkeys (client step-up): `lib/auth/passkeys.js` also runs assertion ceremonies, and the password-change, delete-account and recovery-code flows retry once after a `passkey_required` response by prompting the passkey. Unit tests cover the assertion conversion/orchestration; the settings Playwright test drives a 403 -> assertion -> success regenerate. |
