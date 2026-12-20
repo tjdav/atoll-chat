@@ -375,6 +375,14 @@ pub fn build_app(state: AppState) -> Router {
             "/users/me/passkeys/{id}",
             delete(routes::passkeys::delete),
         )
+        .route(
+            "/users/me/passkeys/assert/start",
+            post(routes::passkeys::assert_start),
+        )
+        .route(
+            "/users/me/passkeys/assert/finish",
+            post(routes::passkeys::assert_finish),
+        )
         .route("/users/lookup", post(routes::users::lookup_user))
         .route(
             "/users/me",

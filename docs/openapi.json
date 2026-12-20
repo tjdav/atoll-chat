@@ -10006,6 +10006,110 @@
         ]
       }
     },
+    "/api/v1/users/me/passkeys/assert/finish": {
+      "post": {
+        "tags": [
+          "User"
+        ],
+        "summary": "Finish passkey verification",
+        "description": "Verifies the authenticator assertion and records a five-minute step-up for the session.",
+        "operationId": "assert_finish",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssertFinishRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Assertion verified",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssertFinishResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ceremony or credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/users/me/passkeys/assert/start": {
+      "post": {
+        "tags": [
+          "User"
+        ],
+        "summary": "Start passkey verification",
+        "description": "Starts a WebAuthn assertion for the signed-in account. A successful assertion unlocks the sensitive account actions for five minutes on this session.",
+        "operationId": "assert_start",
+        "responses": {
+          "200": {
+            "description": "Assertion options",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssertStartResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No passkeys registered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/users/me/passkeys/register/finish": {
       "post": {
         "tags": [
@@ -11903,6 +12007,47 @@
           },
           "session_token": {
             "type": "string"
+          }
+        }
+      },
+      "AssertFinishRequest": {
+        "type": "object",
+        "required": [
+          "ceremony_id",
+          "credential"
+        ],
+        "properties": {
+          "ceremony_id": {
+            "type": "string"
+          },
+          "credential": {
+            "type": "object"
+          }
+        }
+      },
+      "AssertFinishResponse": {
+        "type": "object",
+        "required": [
+          "verified"
+        ],
+        "properties": {
+          "verified": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AssertStartResponse": {
+        "type": "object",
+        "required": [
+          "ceremony_id",
+          "options"
+        ],
+        "properties": {
+          "ceremony_id": {
+            "type": "string"
+          },
+          "options": {
+            "type": "object"
           }
         }
       },

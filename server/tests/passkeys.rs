@@ -231,3 +231,104 @@ async fn test_06_list_and_delete_passkeys() {
         .unwrap();
     assert_eq!(missing.status(), StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn test_07_assert_requires_auth_and_registered_passkeys() {
+    let (app, pool) = setup_test_app().await;
+
+    let unauth = Request::builder()
+        .method("POST")
+        .uri("/api/v1/users/me/passkeys/assert/start")
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(
+        app.clone().oneshot(unauth).await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
+
+    let (token, _user_id) = create_test_user_and_session(&app, &pool).await;
+    let no_passkeys = app
+        .clone()
+        .oneshot(authed(
+            "POST",
+            "/api/v1/users/me/passkeys/assert/start",
+            &token,
+            None,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(no_passkeys.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(body_json(no_passkeys).await["error"], "no_passkeys");
+
+    let unknown = app
+        .clone()
+        .oneshot(authed(
+            "POST",
+            "/api/v1/users/me/passkeys/assert/finish",
+            &token,
+            Some(json!({ "ceremony_id": "nope", "credential": {} })),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(unknown.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        body_json(unknown).await["error"],
+        "invalid_or_expired_ceremony"
+    );
+}
+
+#[tokio::test]
+async fn test_08_passkeys_gate_sensitive_actions_until_stepup() {
+    let (app, pool) = setup_test_app().await;
+    let (token, user_id) = create_test_user_and_session(&app, &pool).await;
+    let session_id: String =
+        sqlx::query_scalar("SELECT id FROM sessions WHERE user_id = ? ORDER BY created_at DESC LIMIT 1")
+            .bind(&user_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+
+    let regenerate = || {
+        authed(
+            "POST",
+            "/api/v1/users/me/recovery-codes/regenerate",
+            &token,
+            None,
+        )
+    };
+
+    // No passkeys: the action is not gated.
+    let allowed = app.clone().oneshot(regenerate()).await.unwrap();
+    assert_eq!(allowed.status(), StatusCode::OK);
+
+    // A registered passkey requires a recent assertion on this session.
+    sqlx::query(
+        "INSERT INTO passkey_credentials (id, user_id, credential_id, passkey, name) VALUES ('pk_gate', ?, X'0A0B', '{}', 'Laptop')",
+    )
+    .bind(&user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let gated = app.clone().oneshot(regenerate()).await.unwrap();
+    assert_eq!(gated.status(), StatusCode::FORBIDDEN);
+    assert_eq!(body_json(gated).await["error"], "passkey_required");
+
+    // A fresh step-up unlocks it.
+    sqlx::query("INSERT INTO passkey_stepups (session_id, user_id) VALUES (?, ?)")
+        .bind(&session_id)
+        .bind(&user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let unlocked = app.clone().oneshot(regenerate()).await.unwrap();
+    assert_eq!(unlocked.status(), StatusCode::OK);
+
+    // ...and it expires.
+    sqlx::query("UPDATE passkey_stepups SET verified_at = datetime('now', '-10 minutes') WHERE session_id = ?")
+        .bind(&session_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let expired = app.clone().oneshot(regenerate()).await.unwrap();
+    assert_eq!(expired.status(), StatusCode::FORBIDDEN);
+}

@@ -74,6 +74,8 @@ impl Modify for SecurityAddon {
         crate::routes::passkeys::register_start,
         crate::routes::passkeys::register_finish,
         crate::routes::passkeys::delete,
+        crate::routes::passkeys::assert_start,
+        crate::routes::passkeys::assert_finish,
         crate::routes::recover::recover_start,
         crate::routes::recover::recover_finish,
         crate::routes::password_change::change_start,
