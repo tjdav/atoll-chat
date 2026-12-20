@@ -390,6 +390,8 @@ pub async fn delete_me(
             .into_response());
     }
 
+    crate::passkeys::require_stepup(&state.pool, &auth).await?;
+
     // 2. Check confirmation body
     let confirm_valid = if let Some(Json(val)) = body {
         val.get("confirm")

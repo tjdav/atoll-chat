@@ -10,12 +10,13 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 use webauthn_rs::prelude::{
-    CredentialID, Passkey, RegisterPublicKeyCredential, Url, Uuid, Webauthn, WebauthnBuilder,
+    CredentialID, Passkey, PublicKeyCredential, RegisterPublicKeyCredential, Url, Uuid, Webauthn,
+    WebauthnBuilder,
 };
 
 use crate::auth::AuthUser;
 use crate::error::{ApiError, ErrorResponse};
-use crate::passkeys::PendingPasskeyRegistration;
+use crate::passkeys::{PendingPasskeyAuthentication, PendingPasskeyRegistration};
 use crate::AppState;
 
 const RP_NAME: &str = "Atoll Chat";
@@ -36,6 +37,20 @@ fn webauthn(state: &AppState) -> Result<Webauthn, ApiError> {
     WebauthnBuilder::new(rp_id, &origin)
         .and_then(|builder| builder.rp_name(RP_NAME).build())
         .map_err(|error| ApiError::Internal(anyhow::anyhow!("WebAuthn configuration: {error}")))
+}
+
+async fn load_passkeys(state: &AppState, user_id: &str) -> Result<Vec<Passkey>, ApiError> {
+    let rows: Vec<String> =
+        sqlx::query_scalar("SELECT passkey FROM passkey_credentials WHERE user_id = ?")
+            .bind(user_id)
+            .fetch_all(&state.pool)
+            .await?;
+    rows.into_iter()
+        .map(|raw| {
+            serde_json::from_str::<Passkey>(&raw)
+                .map_err(|error| ApiError::Internal(anyhow::Error::from(error)))
+        })
+        .collect()
 }
 
 fn random_id() -> String {
@@ -298,4 +313,144 @@ pub async fn delete(
         return Err(ApiError::NotFound("passkey_not_found".to_string()));
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AssertStartResponse {
+    pub ceremony_id: String,
+    #[schema(value_type = Object)]
+    pub options: serde_json::Value,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct AssertFinishRequest {
+    pub ceremony_id: String,
+    #[schema(value_type = Object)]
+    pub credential: serde_json::Value,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AssertFinishResponse {
+    pub verified: bool,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/users/me/passkeys/assert/start",
+    tag = "User",
+    summary = "Start passkey verification",
+    description = "Starts a WebAuthn assertion for the signed-in account. A successful assertion unlocks the sensitive account actions for five minutes on this session.",
+    security(
+        ("bearer_auth" = [])
+    ),
+    responses(
+        (status = 200, description = "Assertion options", body = AssertStartResponse),
+        (status = 400, description = "No passkeys registered", body = ErrorResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse)
+    )
+)]
+pub async fn assert_start(
+    State(state): State<AppState>,
+    auth_user: AuthUser,
+) -> Result<Json<AssertStartResponse>, ApiError> {
+    let webauthn = webauthn(&state)?;
+    let passkeys = load_passkeys(&state, &auth_user.user_id).await?;
+    if passkeys.is_empty() {
+        return Err(ApiError::BadRequest("no_passkeys".to_string()));
+    }
+    let (options, auth_state) = webauthn
+        .start_passkey_authentication(&passkeys)
+        .map_err(|error| ApiError::BadRequest(format!("passkey_assertion_failed: {error}")))?;
+
+    let ceremony_id = random_id();
+    state.passkey_store.insert_authentication(
+        ceremony_id.clone(),
+        PendingPasskeyAuthentication {
+            user_id: auth_user.user_id,
+            session_id: auth_user.session_id,
+            state: auth_state,
+            created_at: std::time::Instant::now(),
+        },
+    );
+
+    Ok(Json(AssertStartResponse {
+        ceremony_id,
+        options: serde_json::to_value(options)
+            .map_err(|error| ApiError::Internal(anyhow::Error::from(error)))?,
+    }))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/users/me/passkeys/assert/finish",
+    tag = "User",
+    summary = "Finish passkey verification",
+    description = "Verifies the authenticator assertion and records a five-minute step-up for the session.",
+    security(
+        ("bearer_auth" = [])
+    ),
+    request_body = AssertFinishRequest,
+    responses(
+        (status = 200, description = "Assertion verified", body = AssertFinishResponse),
+        (status = 400, description = "Invalid ceremony or credential", body = ErrorResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse)
+    )
+)]
+pub async fn assert_finish(
+    State(state): State<AppState>,
+    auth_user: AuthUser,
+    Json(body): Json<AssertFinishRequest>,
+) -> Result<Json<AssertFinishResponse>, ApiError> {
+    let webauthn = webauthn(&state)?;
+    let pending = state
+        .passkey_store
+        .take_authentication(&body.ceremony_id)
+        .ok_or_else(|| ApiError::BadRequest("invalid_or_expired_ceremony".to_string()))?;
+    if pending.user_id != auth_user.user_id || pending.session_id != auth_user.session_id {
+        return Err(ApiError::BadRequest(
+            "invalid_or_expired_ceremony".to_string(),
+        ));
+    }
+
+    let credential: PublicKeyCredential = serde_json::from_value(body.credential)
+        .map_err(|_| ApiError::BadRequest("invalid_passkey_credential".to_string()))?;
+    let result = webauthn
+        .finish_passkey_authentication(&credential, &pending.state)
+        .map_err(|error| ApiError::BadRequest(format!("passkey_assertion_failed: {error}")))?;
+
+    // Persist the updated counter/backup flags when the authenticator reports
+    // them, and record the last use either way.
+    let credential_id: &[u8] = result.cred_id().as_ref();
+    if let Some(raw) = sqlx::query_scalar::<_, String>(
+        "SELECT passkey FROM passkey_credentials WHERE credential_id = ?",
+    )
+    .bind(credential_id)
+    .fetch_optional(&state.pool)
+    .await?
+    {
+        let mut passkey: Passkey = serde_json::from_str(&raw)
+            .map_err(|error| ApiError::Internal(anyhow::Error::from(error)))?;
+        if passkey.update_credential(&result) == Some(true) {
+            let updated = serde_json::to_string(&passkey)
+                .map_err(|error| ApiError::Internal(anyhow::Error::from(error)))?;
+            sqlx::query(
+                "UPDATE passkey_credentials SET passkey = ?, last_used_at = CURRENT_TIMESTAMP WHERE credential_id = ?",
+            )
+            .bind(updated)
+            .bind(credential_id)
+            .execute(&state.pool)
+            .await?;
+        } else {
+            sqlx::query(
+                "UPDATE passkey_credentials SET last_used_at = CURRENT_TIMESTAMP WHERE credential_id = ?",
+            )
+            .bind(credential_id)
+            .execute(&state.pool)
+            .await?;
+        }
+    }
+
+    crate::passkeys::record_stepup(&state.pool, &auth_user.user_id, &auth_user.session_id).await?;
+
+    Ok(Json(AssertFinishResponse { verified: true }))
 }

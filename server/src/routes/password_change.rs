@@ -146,6 +146,7 @@ pub async fn change_start(
     Json(body): Json<ChangeStartRequest>,
 ) -> Result<Json<ChangeStartResponse>, ApiError> {
     require_fresh_session(&state, &auth).await?;
+    crate::passkeys::require_stepup(&state.pool, &auth).await?;
     enforce_rate_limit(&state, &auth.user_id).await?;
 
     let request_bytes = decode_base64(&body.registration_request)?;
@@ -203,6 +204,7 @@ pub async fn change_finish(
     Json(body): Json<ChangeFinishRequest>,
 ) -> Result<StatusCode, ApiError> {
     require_fresh_session(&state, &auth).await?;
+    crate::passkeys::require_stepup(&state.pool, &auth).await?;
     enforce_rate_limit(&state, &auth.user_id).await?;
 
     let pending = state

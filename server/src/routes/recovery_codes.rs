@@ -33,6 +33,7 @@ pub async fn regenerate(
     State(state): State<AppState>,
     auth: AuthUser,
 ) -> Result<Json<RegenerateRecoveryCodesResponse>, ApiError> {
+    crate::passkeys::require_stepup(&state.pool, &auth).await?;
     let mut tx = state
         .pool
         .begin()
