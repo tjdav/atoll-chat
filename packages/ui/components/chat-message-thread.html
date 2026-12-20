@@ -1,54 +1,63 @@
 <template id="chat-message-thread">
   <section class="thread">
-    <header class="thread__header">
-      <strong>Design Team</strong>
-      <span class="thread__header-actions" data-testid="header-actions">📞 🎧 ⋯</span>
-    </header>
-
-    <div class="thread__body" hidden="{{ hideBody }}">
-      <div class="thread__date">Today</div>
-      <div class="msg-in">
-        <span class="c-avatar c-avatar--sm">AL</span>
-        <div class="msg-in__col">
-          <span class="msg-in__sender">Alice Morgan</span>
-          <div class="bubble bubble--in"><span>Hi Alice</span><time>10:23</time></div>
+    <div class="thread__scroller">
+      <slot name="scroller">
+        <div class="thread__body" hidden="{{ hideBody }}">
+          <div class="thread__date">Today</div>
+          <div class="msg-in">
+            <span class="c-avatar c-avatar--sm">AL</span>
+            <div class="msg-in__col">
+              <span class="msg-in__sender">Alice Morgan</span>
+              <div class="bubble bubble--in"><span>Hi Alice</span><time>10:23</time></div>
+            </div>
+          </div>
+          <div class="bubble bubble--out {{ bubbleState }}" data-testid="own-bubble">
+            <span>Hi Bob!</span><time>10:24</time>
+            <span class="bubble__receipt" hidden="{{ hideReceipt }}">{{ receipt }}</span>
+            <span class="bubble__flag" hidden="{{ hideFlag }}">{{ flag }}</span>
+          </div>
+          <div class="thread__divider" hidden="{{ hideDivider }}">New messages</div>
+          <div class="bubble bubble--tombstone" hidden="{{ hideTombstone }}">This message was deleted.</div>
+          <div class="bubble bubble--local" hidden="{{ hideLocal }}">Only you can see this</div>
+          <div class="msg-in">
+            <span class="c-avatar c-avatar--sm">AL</span>
+            <div class="msg-in__col">
+              <span class="msg-in__sender">Alice Morgan</span>
+              <div class="bubble bubble--in"><span>Hi again</span><time>10:31</time></div>
+            </div>
+          </div>
         </div>
-      </div>
-      <div class="bubble bubble--out {{ bubbleState }}" data-testid="own-bubble">
-        <span>Hi Bob!</span><time>10:24</time>
-        <span class="bubble__receipt" hidden="{{ hideReceipt }}">{{ receipt }}</span>
-        <span class="bubble__flag" hidden="{{ hideFlag }}">{{ flag }}</span>
-      </div>
-      <div class="thread__divider" hidden="{{ hideDivider }}">New messages</div>
-      <div class="bubble bubble--tombstone" hidden="{{ hideTombstone }}">This message was deleted.</div>
-      <div class="bubble bubble--local" hidden="{{ hideLocal }}">Only you can see this</div>
-      <div class="msg-in">
-        <span class="c-avatar c-avatar--sm">AL</span>
-        <div class="msg-in__col">
-          <span class="msg-in__sender">Alice Morgan</span>
-          <div class="bubble bubble--in"><span>Hi again</span><time>10:31</time></div>
+
+        <div class="thread__skeleton" hidden="{{ hideLoading }}">
+          <span></span><span></span><span></span><span></span><span></span>
         </div>
-      </div>
+        <div class="thread__empty" hidden="{{ hideEmpty }}">This is the beginning of the room.</div>
+        <div class="thread__status" hidden="{{ hideMls }}">Setting up encryption…</div>
+        <div class="thread__status thread__status--error" hidden="{{ hideError }}">
+          <span>⚠ Couldn't load messages</span>
+          <button class="c-btn c-btn--secondary" data-testid="retry">Retry</button>
+        </div>
+      </slot>
     </div>
 
-    <div class="thread__skeleton" hidden="{{ hideLoading }}">
-      <span></span><span></span><span></span><span></span><span></span>
-    </div>
-    <div class="thread__empty" hidden="{{ hideEmpty }}">This is the beginning of the room.</div>
-    <div class="thread__status" hidden="{{ hideMls }}">Setting up encryption…</div>
-    <div class="thread__status thread__status--error" hidden="{{ hideError }}">
-      <span>⚠ Couldn't load messages</span>
-      <button class="c-btn c-btn--secondary" data-testid="retry">Retry</button>
-    </div>
+    <ui-toast class="thread__toast" ref="toast" hidden="{{ hideToast }}" message="{{ toastMessage }}" variant="success" dismiss-label="{{ toastDismissLabel }}"></ui-toast>
 
-    <button class="thread__fab" hidden="{{ hideFab }}" data-testid="jump-latest">{{ fabLabel }}</button>
+    <button type="button" class="thread__fab" ref="fabBtn" hidden="{{ hideFab }}" data-action="jump-latest" data-testid="jump-latest" aria-label="{{ fabLabel }}">
+      <span aria-hidden="true">↓</span>
+      <span class="thread__fab-count" hidden="{{ hideCount }}">{{ unseenCount }}</span>
+    </button>
+
+    <div class="thread__typing" hidden="{{ hideTyping }}" role="status" aria-live="polite">
+      <span class="thread__typing-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+      <span class="thread__typing-text">{{ typingText }}</span>
+    </div>
   </section>
 </template>
 
 <style>
-  .thread { position: relative; height: 100%; display: flex; flex-direction: column; background: var(--color-surface-1); overflow: hidden; }
-  .thread__header { display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 var(--space-4); background: var(--color-surface-0); border-bottom: 1px solid var(--color-divider); }
-  .thread__header-actions { color: var(--color-text-muted); }
+  :host { display: contents; }
+  .thread { position: relative; height: 100%; min-height: 0; display: flex; flex-direction: column; background: var(--color-surface-1); overflow: hidden; }
+  .thread__scroller { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .thread__body { flex: 1; overflow-y: auto; padding: var(--space-4) var(--space-4) 100px; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); }
   .thread__date { position: sticky; top: 0; z-index: 1; align-self: center; padding: 2px var(--space-3); border-radius: var(--radius-pill); background: var(--color-surface-2); font-size: var(--font-size-xs); color: var(--color-text-muted); }
   .msg-in { display: flex; align-items: flex-end; gap: var(--space-2); max-width: min(75%, 600px); }
@@ -72,35 +81,71 @@
   .thread__skeleton span:nth-child(even) { align-self: flex-end; }
   .thread__empty, .thread__status { flex: 1; display: grid; place-items: center; color: var(--color-text-muted); }
   .thread__status--error { color: var(--color-danger); }
-  .thread__fab { position: absolute; right: var(--space-4); bottom: 120px; min-width: 48px; height: 48px; padding: 0 var(--space-4); border: 0; border-radius: var(--radius-pill); background: var(--color-surface-0); box-shadow: var(--shadow-float); cursor: pointer; }
+  .thread__toast { position: absolute; inset-inline-start: 50%; bottom: calc(var(--chat-bottom-inset, 0px) + var(--space-3)); transform: translateX(-50%); z-index: 5; }
+  .thread__fab { position: absolute; inset-inline-end: var(--space-4); bottom: calc(var(--chat-bottom-inset, 0px) + var(--space-3)); z-index: 4; display: inline-flex; align-items: center; gap: var(--space-1); min-height: 32px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-pill); background: var(--color-accent-500); color: var(--color-text-inverse); box-shadow: var(--shadow-float); font: inherit; font-size: var(--font-size-xs); font-weight: 600; cursor: pointer; }
+  .thread__fab-count { min-width: 1.5em; padding: 0 4px; border-radius: var(--radius-pill); background: rgba(255, 255, 255, 0.25); font-size: 10px; text-align: center; }
+  .thread__typing { position: absolute; inset-inline-start: var(--space-4); bottom: calc(var(--chat-bottom-inset, 0px) + var(--space-3)); z-index: 4; display: flex; align-items: center; gap: var(--space-2); max-width: min(45%, 320px); padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-surface-2) 90%, transparent); color: var(--color-text-muted); font-size: var(--font-size-xs); pointer-events: none; }
+  .thread__typing-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .thread__typing-dots { display: inline-flex; gap: 3px; flex-shrink: 0; }
+  .thread__typing-dots span { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: typing-dot 1.2s infinite ease-in-out; }
+  .thread__typing-dots span:nth-child(2) { animation-delay: 0.15s; }
+  .thread__typing-dots span:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes typing-dot { 0%, 60%, 100% { opacity: 0.35; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-2px); } }
+  @media (prefers-reduced-motion: reduce) { .thread__typing-dots span { animation: none; opacity: 0.7; } }
+  @media (max-width: 767px) {
+    .thread:has(.thread__fab:not([hidden])) .thread__toast { bottom: calc(var(--chat-bottom-inset, 0px) + var(--space-3) + 44px); }
+  }
+  [hidden] { display: none !important; }
 </style>
 
 <script type="module">
-  import { defineComponent } from 'coralite'
+  export const attributes = {
+    fabLabel: { type: String, default: 'Jump to latest' },
+    hideFab: { type: Boolean, default: false },
+    unseenCount: { type: Number, default: 0 },
+    hideTyping: { type: Boolean, default: true },
+    typingText: { type: String, default: '' },
+    toastOpen: { type: Boolean, default: false },
+    toastMessage: { type: String, default: '' },
+    toastDismissLabel: { type: String, default: 'Dismiss' }
+  }
 
-  export default defineComponent({
-    server: () => ({ variant: 'populated' }),
-    getters: {
-      hideBody: ({ state }) => !['populated', 'new-messages-divider', 'scroll-to-bottom-fab', 'sending', 'failed', 'edited', 'read', 'tombstone', 'local'].includes(state.variant),
-      hideDivider: ({ state }) => state.variant !== 'new-messages-divider',
-      hideLoading: ({ state }) => state.variant !== 'loading',
-      hideEmpty: ({ state }) => state.variant !== 'empty',
-      hideMls: ({ state }) => state.variant !== 'mls-pending',
-      hideError: ({ state }) => state.variant !== 'error',
-      hideFab: ({ state }) => state.variant !== 'scroll-to-bottom-fab',
-      fabLabel: ({ state }) => state.variant === 'scroll-to-bottom-fab' ? '3 new' : 'Jump to latest',
-      bubbleState: ({ state }) => `bubble--${state.variant}`,
-      hideReceipt: ({ state }) => state.variant !== 'read',
-      receipt: ({ state }) => 'Read 2',
-      hideFlag: ({ state }) => state.variant !== 'edited' && state.variant !== 'failed',
-      flag: ({ state }) => state.variant === 'failed' ? '↻ Failed · tap to retry' : 'edited',
-      hideTombstone: ({ state }) => state.variant !== 'tombstone',
-      hideLocal: ({ state }) => state.variant !== 'local'
-    },
-    client: ({ state, signal }) => {
-      const applyVariant = () => { state.variant = location.hash.slice(1) || 'populated' }
-      window.addEventListener('hashchange', applyVariant, { signal })
-      applyVariant()
-    }
-  })
+  export function server() {
+    return { variant: 'populated' }
+  }
+
+  export const getters = {
+    hideCount: ({ state }) => Number(state.unseenCount) <= 0,
+    hideToast: ({ state }) => !state.toastOpen,
+    hideBody: ({ state }) => !['populated', 'new-messages-divider', 'scroll-to-bottom-fab', 'sending', 'failed', 'edited', 'read', 'tombstone', 'local'].includes(state.variant),
+    hideDivider: ({ state }) => state.variant !== 'new-messages-divider',
+    hideLoading: ({ state }) => state.variant !== 'loading',
+    hideEmpty: ({ state }) => state.variant !== 'empty',
+    hideMls: ({ state }) => state.variant !== 'mls-pending',
+    hideError: ({ state }) => state.variant !== 'error',
+    bubbleState: ({ state }) => `bubble--${state.variant}`,
+    hideReceipt: ({ state }) => state.variant !== 'read',
+    receipt: ({ state }) => 'Read 2',
+    hideFlag: ({ state }) => state.variant !== 'edited' && state.variant !== 'failed',
+    flag: ({ state }) => state.variant === 'failed' ? '↻ Failed · tap to retry' : 'edited',
+    hideTombstone: ({ state }) => state.variant !== 'tombstone',
+    hideLocal: ({ state }) => state.variant !== 'local'
+  }
+
+  export function client({ root, refs, state, signal }) {
+    const host = root?.host ?? root
+
+    refs('toast').addEventListener('dismiss', () => host?.dispatchEvent?.(
+      new CustomEvent('toast-dismiss', { bubbles: true, composed: true })
+    ), { signal })
+
+    refs('fabBtn').addEventListener('click', () => host?.dispatchEvent?.(
+      new CustomEvent('jump-latest', { bubbles: true, composed: true })
+    ), { signal })
+
+    // Gallery variants: the demo page drives the fallback content through the hash.
+    const applyVariant = () => { state.variant = location.hash.slice(1) || 'populated' }
+    window.addEventListener('hashchange', applyVariant, { signal })
+    applyVariant()
+  }
 </script>
