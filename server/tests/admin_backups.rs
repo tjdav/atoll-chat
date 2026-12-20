@@ -182,6 +182,8 @@ async fn test_04_trigger_fails_when_backup_disabled() {
     ));
 
     let state = server::AppState {
+
+        passkey_store: server::passkeys::PasskeyStore::new(),
         pool: pool.clone(),
         opaque_server,
         registration_store,

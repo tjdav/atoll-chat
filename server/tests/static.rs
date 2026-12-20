@@ -79,6 +79,8 @@ async fn setup_app_with_static_dir(static_dir: Option<&str>) -> axum::Router {
     ));
 
     let state = AppState {
+
+        passkey_store: server::passkeys::PasskeyStore::new(),
         pool,
         opaque_server,
         registration_store,

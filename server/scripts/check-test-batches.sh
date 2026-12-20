@@ -8,6 +8,10 @@
 
 set -euo pipefail
 
+# comm requires both inputs to use the same collation; force a stable one so
+# the check does not depend on the caller's locale.
+export LC_ALL=C
+
 cd "$(dirname "$0")/.."
 
 MANIFEST="tests/batch-manifest.toml"

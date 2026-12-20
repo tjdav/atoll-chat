@@ -92,6 +92,8 @@ async fn setup_app_with_custom_config(
     ));
 
     let state = AppState {
+
+        passkey_store: server::passkeys::PasskeyStore::new(),
         pool,
         opaque_server,
         registration_store,

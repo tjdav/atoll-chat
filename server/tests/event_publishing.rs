@@ -88,6 +88,8 @@ async fn setup_test_app_with_sockudo_mock() -> (Router, SqlitePool, MockServer) 
     ));
 
     let state = server::AppState {
+
+        passkey_store: server::passkeys::PasskeyStore::new(),
         pool: pool.clone(),
         opaque_server,
         registration_store,
@@ -495,6 +497,8 @@ async fn test_09_publish_failures_do_not_affect_http_response() {
     ));
 
     let state = server::AppState {
+
+        passkey_store: server::passkeys::PasskeyStore::new(),
         pool: pool.clone(),
         opaque_server,
         registration_store,

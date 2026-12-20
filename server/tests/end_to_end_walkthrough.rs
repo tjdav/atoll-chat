@@ -146,6 +146,8 @@ async fn setup_app_with_sockudo_mock() -> (Router, SqlitePool, MockServer, serve
         ));
 
     let state = server::AppState {
+
+        passkey_store: server::passkeys::PasskeyStore::new(),
         pool: pool.clone(),
         opaque_server,
         registration_store,
@@ -931,6 +933,7 @@ async fn test_end_to_end_walkthrough() {
             .unwrap(),
     );
     let app_state = server::AppState {
+        passkey_store: server::passkeys::PasskeyStore::new(),
         pool: pool.clone(),
         opaque_server: opaque_server_arc.clone(),
         registration_store: Arc::new(RegistrationStore::new()),
