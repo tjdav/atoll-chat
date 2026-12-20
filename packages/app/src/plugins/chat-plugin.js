@@ -1782,6 +1782,10 @@ export default definePlugin({
             const roomId = payload?.room_id ?? payload?.roomId
             const msgId = payload?.message_id ?? payload?.id
             if (!roomId || !msgId) return
+            // The local send path owns our own messages: the echo can arrive
+            // before it persists, and it carries no plaintext.
+            const senderId = payload?.sender ?? payload?.sender_id
+            if (selfUserId && senderId === selfUserId) return
             const sqlite = await getSqlite(instanceContext)
             if (!sqlite) return
             const existing = await sqlite.repos.messages.get(msgId)
@@ -1795,7 +1799,6 @@ export default definePlugin({
             if (decoded.attachments.length > 0) {
               await persistAttachmentManifest(sqlite, msgId, roomId, decoded.attachments)
             }
-            const senderId = payload.sender ?? payload.sender_id
             await cachePeerName(sqlite, senderId, decoded.senderName)
             const plaintext = decoded.text
 
