@@ -5,7 +5,16 @@ export default definePlugin({
   name: 'push',
   server: { context: (_pluginContext) => (_instanceContext) => ({ token: () => null }) },
   client: {
-    context: (_pluginContext) => {
+    context: async (_pluginContext) => {
+      const {
+        clearNativePushState,
+        nativePushTarget,
+        nativeSubscriptionBody,
+        onNativePushAction,
+        readNativePushState,
+        requestNativeToken,
+        writeNativePushState
+      } = await import('../lib/push/native-push.js')
       const BROWSER_ID_KEY = 'atoll_browser_id'
       const decodeBase64Url = (value) => {
         let base64 = String(value).replace(/-/g, '+').replace(/_/g, '/')
@@ -28,6 +37,8 @@ export default definePlugin({
 
       return (instanceContext) => {
         let token = null
+        const nativeTarget = () => nativePushTarget(globalThis.window?.Capacitor)
+        const nativeStorage = () => globalThis.localStorage
 
         // "Mark as read" notification action: the service worker forwards the
         // room and the app advances its read state to the newest message.
@@ -40,10 +51,12 @@ export default definePlugin({
           })
         }
 
-        const supported = () =>
+        const webPushSupported = () =>
           typeof globalThis.navigator?.serviceWorker !== 'undefined' &&
           typeof globalThis.PushManager !== 'undefined' &&
           typeof globalThis.Notification !== 'undefined'
+
+        const supported = () => Boolean(nativeTarget()) || webPushSupported()
 
         const authHeaders = () => {
           const current = instanceContext?.auth?.getToken?.() ?? token
@@ -74,7 +87,10 @@ export default definePlugin({
 
           supported,
 
-          permission: () => globalThis.Notification?.permission ?? 'denied',
+          permission: () => {
+            if (nativeTarget()) return readNativePushState(nativeStorage())?.token ? 'granted' : 'default'
+            return globalThis.Notification?.permission ?? 'denied'
+          },
 
           async requestPermission() {
             if (!globalThis.Notification) return 'denied'
@@ -87,23 +103,35 @@ export default definePlugin({
             return capabilities?.push_vapid_public_key ?? null
           },
 
-          /** Legacy native push-token registration. */
-          register: async (nextToken) => {
-            const response = await fetch('/api/v1/users/me/push-token', {
-              method: 'POST',
-              headers: { 'content-type': 'application/json', ...authHeaders() },
-              body: JSON.stringify({ token: nextToken })
-            })
-            if (!response.ok) throw new Error(`Push registration failed with ${response.status}`)
-            token = nextToken
-          },
-
           /**
            * Registers the service worker and a Web Push subscription, then
            * stores it on the server. Returns null when unsupported/denied.
            */
           async subscribe() {
-            if (!supported()) return null
+            const target = nativeTarget()
+            if (target) {
+              const deviceToken = await requestNativeToken(target.plugin)
+              if (!deviceToken) return null
+              const response = await fetch('/api/v1/users/me/push-subscriptions', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json', ...authHeaders() },
+                body: JSON.stringify(nativeSubscriptionBody({
+                  platform: target.platform,
+                  token: deviceToken,
+                  deviceId: globalThis.localStorage?.getItem?.('atoll_device_id') ?? null,
+                  userAgent: globalThis.navigator?.userAgent ?? null
+                }))
+              })
+              if (!response.ok) throw new Error(`Push subscription failed with ${response.status}`)
+              const row = await response.json().catch(() => ({}))
+              writeNativePushState(nativeStorage(), {
+                token: deviceToken,
+                platform: target.platform,
+                subscriptionId: row.id ?? null
+              })
+              return row
+            }
+            if (!webPushSupported()) return null
             if (await api.requestPermission() !== 'granted') return null
             const applicationServerKey = await api.vapidKey()
             if (!applicationServerKey) return null
@@ -135,6 +163,18 @@ export default definePlugin({
 
           /** Revokes the server row and drops the browser subscription. */
           async unsubscribe() {
+            if (nativeTarget()) {
+              const current = readNativePushState(nativeStorage())
+              if (!current) return false
+              if (current.subscriptionId) {
+                await fetch(`/api/v1/users/me/push-subscriptions/${encodeURIComponent(current.subscriptionId)}`, {
+                  method: 'DELETE',
+                  headers: authHeaders()
+                }).catch(() => {})
+              }
+              clearNativePushState(nativeStorage())
+              return true
+            }
             const ready = await registration()
             const subscription = await ready?.pushManager?.getSubscription?.()
             if (!subscription) return false
@@ -161,14 +201,27 @@ export default definePlugin({
            * just to display the state, and never waits on `ready`).
            */
           async subscription() {
+            const target = nativeTarget()
+            if (target) {
+              const current = readNativePushState(nativeStorage())
+              return current ? { endpoint: current.token, platform: current.platform } : null
+            }
             const container = globalThis.navigator?.serviceWorker
             const ready = (await container?.getRegistration?.()) ?? null
             const subscription = await ready?.pushManager?.getSubscription?.()
             return subscription ? subscriptionKeys(subscription) : null
           },
 
-          /** Service-worker messages forwarded to the app. */
+          /** Push messages and native actions forwarded to the app. */
           onNotification(callback, signal) {
+            const target = nativeTarget()
+            if (target) {
+              const unsub = onNativePushAction(target.plugin, (action) => {
+                callback(action?.notification?.data ?? action ?? {})
+              })
+              signal?.addEventListener?.('abort', unsub, { once: true })
+              return unsub
+            }
             const container = globalThis.navigator?.serviceWorker
             if (!container?.addEventListener) return () => {}
             const handler = (event) => {
