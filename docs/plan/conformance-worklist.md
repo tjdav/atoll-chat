@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-20 | Passkeys (server): WebAuthn passkey credentials can be registered, listed and removed on an account. `0005_passkeys.sql` stores the serialized webauthn-rs `Passkey` per credential, `src/passkeys.rs` keeps the short-lived ceremony state in memory (like the OPAQUE stores), and `routes/passkeys.rs` serves `GET /users/me/passkeys`, `POST /users/me/passkeys/register/start|finish` and `DELETE /users/me/passkeys/{id}` with the RP derived from `APP_URL`. The `check-test-batches.sh` script now forces a stable collation. Full server suite green; OpenAPI regenerated. |
+
 | 2026-12-19 | UI consolidation: `chat-message-thread` is the shared thread frame - it owns the section, the scroller wrapper, the toast, the jump-to-latest FAB and the typing indicator with attribute-driven state (`hide-fab`, `fab-label`, `unseen-count`, `hide-typing`, `typing-text`, `toast-open`/`toast-message`) and emits `jump-latest`/`toast-dismiss`. The app's thread view slots its scroller and keeps the rendering, pagination, scroll pinning and message actions, driving the shared state instead of the DOM. |
 
 | 2026-12-19 | UI consolidation: `room-settings` is the shared settings surface - it composes `ui-modal`, owns the profile header (avatar slot, name, meta), the permission hint and the members/invite/nicknames/transfer action rows, emits `room-settings-action`/`room-settings-done`, and leaves the remaining sections to the app through the default slot. The app's settings modal composes it and keeps the room data, permissions, toggles and the sub-dialogs. |

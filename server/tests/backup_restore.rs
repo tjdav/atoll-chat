@@ -78,6 +78,8 @@ async fn test_end_to_end_backup_and_restore() {
     ));
 
     let state = server::AppState {
+
+        passkey_store: server::passkeys::PasskeyStore::new(),
         pool: pool.clone(),
         opaque_server: opaque_server.clone(),
         registration_store,

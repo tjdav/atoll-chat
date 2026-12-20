@@ -38,6 +38,8 @@ async fn setup_test_app(config_override: impl FnOnce(&mut Config)) -> (axum::Rou
     ));
 
     let state = AppState {
+
+        passkey_store: server::passkeys::PasskeyStore::new(),
         pool,
         opaque_server,
         registration_store: Arc::new(server::registration::RegistrationStore::new()),

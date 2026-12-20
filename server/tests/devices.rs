@@ -186,6 +186,8 @@ async fn test_04_device_limit_is_enforced() {
     ));
 
     let state = AppState {
+
+        passkey_store: server::passkeys::PasskeyStore::new(),
         pool: pool.clone(),
         opaque_server,
         registration_store,

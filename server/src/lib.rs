@@ -25,6 +25,7 @@ pub mod key_transparency;
 pub mod limits;
 pub mod link_preview;
 pub mod login;
+pub mod passkeys;
 pub mod middleware;
 pub mod models;
 pub mod opaque;
@@ -121,6 +122,7 @@ pub struct AppState {
     pub registration_store: Arc<RegistrationStore>,
     pub password_change_store: Arc<password_change::PasswordRotationStore>,
     pub login_store: Arc<LoginStore>,
+    pub passkey_store: passkeys::PasskeyStore,
     pub recovery_store: Arc<RecoveryStore>,
     pub altcha_config: Arc<AltchaConfig>,
     pub config: Arc<Config>,
@@ -171,6 +173,12 @@ impl axum::extract::FromRef<AppState> for Arc<RegistrationStore> {
 impl axum::extract::FromRef<AppState> for Arc<LoginStore> {
     fn from_ref(state: &AppState) -> Self {
         state.login_store.clone()
+    }
+}
+
+impl axum::extract::FromRef<AppState> for passkeys::PasskeyStore {
+    fn from_ref(state: &AppState) -> Self {
+        state.passkey_store.clone()
     }
 }
 
@@ -354,6 +362,19 @@ pub fn build_app(state: AppState) -> Router {
         .route("/oprf/blind", post(routes::oprf::blind))
         .route("/auth/login/start", post(routes::login::login_start))
         .route("/auth/login/finish", post(routes::login::login_finish))
+        .route("/users/me/passkeys", get(routes::passkeys::list))
+        .route(
+            "/users/me/passkeys/register/start",
+            post(routes::passkeys::register_start),
+        )
+        .route(
+            "/users/me/passkeys/register/finish",
+            post(routes::passkeys::register_finish),
+        )
+        .route(
+            "/users/me/passkeys/{id}",
+            delete(routes::passkeys::delete),
+        )
         .route("/users/lookup", post(routes::users::lookup_user))
         .route(
             "/users/me",

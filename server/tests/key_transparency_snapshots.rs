@@ -90,6 +90,8 @@ async fn setup_test_app() -> TestEnv {
     ));
 
     let state = AppState {
+
+        passkey_store: server::passkeys::PasskeyStore::new(),
         pool,
         opaque_server,
         registration_store,

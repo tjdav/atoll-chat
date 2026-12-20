@@ -3,11 +3,12 @@ use tokio::sync::Mutex;
 
 static TEST_MUTEX: Mutex<()> = Mutex::const_new(());
 
-const KNOWN_MIGRATIONS: [&str; 4] = [
+const KNOWN_MIGRATIONS: [&str; 5] = [
     "0001_v2_schema.sql",
     "0002_room_transfers.sql",
     "0003_kt_rotation.sql",
     "0004_device_links.sql",
+    "0005_passkeys.sql",
 ];
 
 fn migration_file_count() -> i64 {

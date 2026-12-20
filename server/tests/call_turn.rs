@@ -108,6 +108,8 @@ async fn setup_test_app(
     ));
 
     let state = server::AppState {
+
+        passkey_store: server::passkeys::PasskeyStore::new(),
         pool: pool.clone(),
         opaque_server,
         registration_store,

@@ -878,6 +878,8 @@ async fn test_21_rate_limit_on_invite_creation_is_enforced() {
     ));
 
     let state = server::AppState {
+
+        passkey_store: server::passkeys::PasskeyStore::new(),
         pool: pool.clone(),
         opaque_server,
         registration_store,

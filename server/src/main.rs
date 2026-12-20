@@ -4,6 +4,7 @@ use server::cli::{Cli, Command};
 use server::config::Config;
 use server::db;
 use server::login::LoginStore;
+use server::passkeys::PasskeyStore;
 use server::opaque::OpaqueServer;
 use server::recovery::RecoveryStore;
 use server::registration::RegistrationStore;
@@ -345,6 +346,7 @@ async fn main() -> anyhow::Result<()> {
         registration_store: registration_store.clone(),
         password_change_store: password_change_store.clone(),
         login_store: login_store.clone(),
+        passkey_store: PasskeyStore::new(),
         recovery_store: recovery_store.clone(),
         altcha_config,
         config: config.clone(),

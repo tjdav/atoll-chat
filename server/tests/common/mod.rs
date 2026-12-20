@@ -12,6 +12,7 @@ use serde_json::{json, Value};
 use server::altcha::AltchaConfig;
 use server::config::Config;
 use server::login::LoginStore;
+use server::passkeys::PasskeyStore;
 use server::opaque::{DefaultCipherSuite, OpaqueServer};
 use server::recovery::RecoveryStore;
 use server::registration::RegistrationStore;
@@ -210,11 +211,13 @@ where
         ));
 
     let state = AppState {
+
         pool: pool.clone(),
         opaque_server,
         registration_store,
         password_change_store: Arc::new(server::password_change::PasswordRotationStore::new()),
         login_store,
+        passkey_store: PasskeyStore::new(),
         recovery_store,
         altcha_config: altcha_config.clone(),
         config: config_arc,
@@ -406,11 +409,13 @@ pub async fn setup_test_app_with_config(
         ));
 
     let state = AppState {
+
         pool: pool.clone(),
         opaque_server,
         registration_store,
         password_change_store: Arc::new(server::password_change::PasswordRotationStore::new()),
         login_store,
+        passkey_store: PasskeyStore::new(),
         recovery_store,
         altcha_config: altcha_config.clone(),
         config: config_arc,
