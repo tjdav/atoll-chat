@@ -4,3 +4,4 @@ public/assets/sqlite-worker.js
 public/assets/sqlite3.wasm
 public/assets/corecrypto.wasm
 public/assets/corecrypto-probe.js
+android/app/google-services.json

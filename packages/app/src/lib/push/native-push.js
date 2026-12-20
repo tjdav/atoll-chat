@@ -1,0 +1,128 @@
+/**
+ * Native push transport (Capacitor PushNotifications).
+ *
+ * The web transport lives in the push plugin; this module holds the
+ * platform-independent pieces so they can be unit tested: target detection,
+ * the stored token state, the subscription body and the token handshake.
+ */
+
+export const NATIVE_PUSH_KEY = 'atoll_native_push'
+
+/**
+ * Resolves the native push target, if this runtime has one.
+ *
+ * @param {object} capacitor the Capacitor global
+ * @returns {{ platform: 'ios' | 'android', plugin: object } | null}
+ */
+export function nativePushTarget(capacitor) {
+  const platform = capacitor?.getPlatform?.()
+  if (platform !== 'ios' && platform !== 'android') return null
+  const plugin = capacitor?.Plugins?.PushNotifications
+  return plugin ? { platform, plugin } : null
+}
+
+/**
+ * The token and server row id remembered for this device.
+ *
+ * @param {Storage} storage
+ * @returns {{ token: string, platform: string, subscriptionId: string | null } | null}
+ */
+export function readNativePushState(storage) {
+  try {
+    const raw = storage?.getItem?.(NATIVE_PUSH_KEY)
+    const parsed = raw ? JSON.parse(raw) : null
+    return parsed?.token ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+/** @param {Storage} storage @param {{ token: string, platform: string, subscriptionId: string | null }} value */
+export function writeNativePushState(storage, value) {
+  try {
+    storage?.setItem?.(NATIVE_PUSH_KEY, JSON.stringify(value))
+  } catch {}
+}
+
+/** @param {Storage} storage */
+export function clearNativePushState(storage) {
+  try {
+    storage?.removeItem?.(NATIVE_PUSH_KEY)
+  } catch {}
+}
+
+/**
+ * The subscription payload for POST /users/me/push-subscriptions.
+ *
+ * @param {{ platform: string, token: string, deviceId?: string | null, userAgent?: string | null, browserId?: string | null }} options
+ */
+export function nativeSubscriptionBody({
+  platform,
+  token,
+  deviceId = null,
+  userAgent = null,
+  browserId = null
+}) {
+  return {
+    platform,
+    push_token: token,
+    device_id: deviceId,
+    user_agent: userAgent,
+    browser_id: browserId
+  }
+}
+
+/**
+ * Asks for permission, registers with the push service and resolves the
+ * device token. Resolves null when the user denies permission.
+ *
+ * @param {object} plugin the Capacitor PushNotifications plugin
+ * @param {{ timeoutMs?: number }} options
+ * @returns {Promise<string | null>}
+ */
+export async function requestNativeToken(plugin, { timeoutMs = 15_000 } = {}) {
+  const permission = await plugin.requestPermissions?.()
+  if (permission && permission.receive !== 'granted') return null
+
+  let registrationHandle = null
+  let errorHandle = null
+  try {
+    return await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('push_registration_timeout')), timeoutMs)
+      registrationHandle = plugin.addListener('registration', (value) => {
+        clearTimeout(timer)
+        resolve(value?.value ?? null)
+      })
+      errorHandle = plugin.addListener('registrationError', (error) => {
+        clearTimeout(timer)
+        reject(new Error(error?.error ?? 'push_registration_failed'))
+      })
+      Promise.resolve(plugin.register()).catch((error) => {
+        clearTimeout(timer)
+        reject(error)
+      })
+    })
+  } finally {
+    for (const handle of [registrationHandle, errorHandle]) {
+      Promise.resolve(handle).then((resolved) => resolved?.remove?.()).catch(() => {})
+    }
+  }
+}
+
+/**
+ * Forwards native notification taps/actions to the app.
+ *
+ * @param {object} plugin the Capacitor PushNotifications plugin
+ * @param {(action: object) => void} callback
+ * @returns {() => void} unsubscribe
+ */
+export function onNativePushAction(plugin, callback) {
+  let handle = null
+  Promise.resolve(plugin.addListener('pushNotificationActionPerformed', (action) => callback(action)))
+    .then((resolved) => { handle = resolved })
+    .catch(() => {})
+  return () => {
+    Promise.resolve(handle).then((resolved) => resolved?.remove?.()).catch(() => {})
+    handle = null
+  }
+}
