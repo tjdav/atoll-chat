@@ -64,6 +64,7 @@
       profile: i18n.t('settings.profile'),
       devices: i18n.t('settings.linkedDevices'),
       blocked: i18n.t('settings.blockedUsers'),
+      passkeys: i18n.t('settings.passkeys'),
       wipe: i18n.t('settings.emergencyWipe'),
       'ext-settings': state.extHeading || i18n.t('settings.extensionSettings')
     }[state.sectionKey] ?? i18n.t('settings.title')),
@@ -93,6 +94,7 @@
       profile: { tag: 'profile-edit-view', attrs: { presentation: 'nested', nested: 'true' } },
       devices: { tag: 'settings-devices-modal', attrs: { presentation: 'nested', nested: 'true' } },
       blocked: { tag: 'settings-blocked-modal', attrs: { presentation: 'nested', nested: 'true' } },
+      passkeys: { tag: 'settings-passkeys-modal', attrs: { presentation: 'nested', nested: 'true' } },
       wipe: { tag: 'modal-emergency-wipe', attrs: { nested: 'true' } }
     }
     let mountedNestedId = null

@@ -1,0 +1,136 @@
+<template id="settings-passkeys-modal">
+  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" variant="list" confirm-label="{{ done }}">
+    <p class="c-meta">{{ intro }}</p>
+
+    <form class="passkey-form" ref="addForm" hidden="{{ hideAdd }}">
+      <input class="c-input" ref="nameInput" placeholder="{{ namePlaceholder }}" data-testid="passkey-name">
+      <button class="c-btn c-btn--primary" type="submit" data-testid="add-passkey">{{ addPasskey }}</button>
+    </form>
+
+    <p class="c-meta" role="status" data-testid="passkeys-status">{{ statusText }}</p>
+
+    <div class="modal-list">
+      <ul class="c-modal-list" ref="listEl" hidden="{{ hideList }}"></ul>
+      <util-empty-state
+        class="passkeys-empty"
+        icon="shield-keyhole"
+        heading="{{ noPasskeys }}"
+        hidden="{{ hideEmpty }}"
+      ></util-empty-state>
+    </div>
+
+  </ui-modal>
+</template>
+
+<style>
+  :host { display: block; }
+  .passkeys-empty { height: auto; }
+  .passkey-form { display: flex; gap: var(--space-2); }
+  .passkey-form .c-input { flex: 1; }
+  .passkey-row__meta { display: block; color: var(--color-text-muted); font-size: 11px; }
+</style>
+
+<script type="module">
+  export const attributes = {
+    presentation: { type: String, default: 'modal' },
+    nested: { type: Boolean, default: false }
+  }
+
+  export function server() {
+    return { hasPasskeys: false, statusMsg: '', supported: false }
+  }
+
+  export const getters = {
+    titleLabel: ({ i18n }) => i18n.t('settingspasskeysmodal.text.title'),
+    intro: ({ i18n }) => i18n.t('settingspasskeysmodal.text.intro'),
+    namePlaceholder: ({ i18n }) => i18n.t('settingspasskeysmodal.placeholder.name'),
+    addPasskey: ({ i18n }) => i18n.t('settingspasskeysmodal.text.addPasskey'),
+    noPasskeys: ({ i18n }) => i18n.t('settingspasskeysmodal.text.noPasskeys'),
+    done: ({ i18n }) => i18n.t('settingspasskeysmodal.text.done'),
+    statusText: ({ state }) => state.statusMsg,
+    hideList: ({ state }) => !state.hasPasskeys,
+    hideEmpty: ({ state }) => state.hasPasskeys,
+    hideAdd: ({ state }) => !state.supported
+  }
+
+  export async function client({ state, refs, auth, router, i18n, signal }) {
+    const listEl = refs('listEl')
+    const nameInput = refs('nameInput')
+    const token = () => auth.getToken?.()
+
+    const leave = () => state.nested
+      ? router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'privacy' })
+      : router.dismiss()
+    refs('modal').addEventListener('modal-confirm', leave, { signal })
+    refs('modal').addEventListener('modal-cancel', () => { if (state.nested) leave() }, { signal })
+
+    const {
+      createPasskey,
+      deletePasskey,
+      listPasskeys,
+      passkeysSupported
+    } = await import('../../../lib/auth/passkeys.js')
+    state.supported = passkeysSupported()
+
+    const renderRow = (item) => {
+      const li = document.createElement('li')
+      li.className = 'c-modal-list__row'
+      li.dataset.passkeyId = item.id
+      const text = document.createElement('span')
+      const name = document.createElement('span')
+      name.textContent = item.name
+      const meta = document.createElement('span')
+      meta.className = 'passkey-row__meta'
+      meta.textContent = item.created_at
+        ? i18n.t('settingspasskeysmodal.text.createdAt', { date: new Date(item.created_at).toLocaleDateString(i18n.locale) })
+        : ''
+      text.append(name, meta)
+      const remove = document.createElement('button')
+      remove.type = 'button'
+      remove.className = 'c-btn c-btn--secondary c-btn--sm'
+      remove.dataset.removePasskey = item.id
+      remove.textContent = i18n.t('settingspasskeysmodal.text.remove')
+      li.append(text, remove)
+      return li
+    }
+
+    const sync = async () => {
+      const { passkeys } = await listPasskeys({ token: token() })
+      state.hasPasskeys = passkeys.length > 0
+      listEl.replaceChildren(...passkeys.map(renderRow))
+    }
+
+    listEl.addEventListener('click', async (event) => {
+      const button = event.target.closest('[data-remove-passkey]')
+      if (!button) return
+      try {
+        await deletePasskey({ token: token(), id: button.dataset.removePasskey })
+        state.statusMsg = i18n.t('settingspasskeysmodal.text.removed')
+      } catch {
+        state.statusMsg = i18n.t('settingspasskeysmodal.text.removeFailed')
+      }
+      await sync()
+    }, { signal })
+
+    refs('addForm').addEventListener('submit', async (event) => {
+      event.preventDefault()
+      const name = String(nameInput.value ?? '').trim()
+      try {
+        await createPasskey({ token: token(), name: name || undefined })
+        nameInput.value = ''
+        state.statusMsg = i18n.t('settingspasskeysmodal.text.added')
+      } catch (error) {
+        state.statusMsg = error?.message === 'passkey_creation_cancelled'
+          ? i18n.t('settingspasskeysmodal.text.cancelled')
+          : i18n.t('settingspasskeysmodal.text.addFailed')
+      }
+      await sync()
+    }, { signal })
+
+    try {
+      await sync()
+    } catch {
+      state.statusMsg = i18n.t('settingspasskeysmodal.text.loadFailed')
+    }
+  }
+</script>

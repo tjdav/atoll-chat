@@ -54,6 +54,7 @@ const extensionComponents = [
   resolve(__dirname, 'src/extensions/settings/components/instance-select-modal.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-devices-modal.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-blocked-modal.html'),
+  resolve(__dirname, 'src/extensions/settings/components/settings-passkeys-modal.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-password-modal.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-recovery-modal.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-delete-account-modal.html'),

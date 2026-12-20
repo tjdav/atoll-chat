@@ -28,7 +28,7 @@
     </label>
     <div class="c-setting-row">
       <span class="c-setting-row__label">{{ passkeysLabel }}</span>
-      <span class="c-meta">{{ passkeysUnavailableLabel }}</span>
+      <button type="button" class="c-btn c-btn--secondary" ref="passkeysBtn" data-action="open-passkeys">{{ managePasskeysLabel }}</button>
     </div>
     <div class="c-setting-row">
       <span class="c-setting-row__label">{{ blockedUsersLabel }}</span>
@@ -55,7 +55,7 @@
     typingIndicatorsLabel: ({ i18n }) => i18n.t('settings.typingIndicators'),
     biometricUnlockLabel: ({ i18n }) => i18n.t('settings.biometricUnlock'),
     passkeysLabel: ({ i18n }) => i18n.t('settings.passkeys'),
-    passkeysUnavailableLabel: ({ i18n }) => i18n.t('settings.passkeysUnavailable'),
+    managePasskeysLabel: ({ i18n }) => i18n.t('settings.managePasskeys'),
     hideBiometricAction: ({ state }) => !state.biometricAvailable,
     biometricStatusKind: ({ state }) => state.biometricStatus,
     biometricStatusText: ({ state, i18n }) => i18n.t(state.biometricStatus === 'enabled'
@@ -113,6 +113,7 @@
     }, { signal })
 
     // Blocked users and the emergency wipe are nested views (DESIGN.md §6).
+    refs('passkeysBtn').addEventListener('click', () => router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'passkeys' }), { signal })
     refs('blockedBtn').addEventListener('click', () => router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'blocked' }), { signal })
     refs('wipeBtn').addEventListener('click', () => router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'wipe' }), { signal })
 
