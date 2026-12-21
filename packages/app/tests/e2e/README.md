@@ -15,6 +15,8 @@ Playwright's `global-setup.js` automatically:
 ## Specs
 - `flows.spec.js`: Real OPAQUE registration/login (with `/api/v1/oprf/blind`), room messages + `/api/v1/users/me/sync` + read-state, C2SP encrypted attachment upload + 206 Range download, TURN + call join/signal/end, and two-context device linking.
 - `extensions-live.spec.js`: Live browser UI flows across `core.admin`, `core.chat`, `core.links`, `core.settings`, `core.profile`, `V2-209` capabilities probe, `core.hangouts`, `core.calls`, and `core.join` with strict `/api/v1/*` error guards and SQLite persistence checks.
+- `account-security-live.spec.js`: Recovery-code regeneration and deleting a throwaway account from the settings.
+- `realtime-typing.spec.js`: Typing indicators over a local Sockudo relay (opt-in, see below).
 
 ## Realtime Relay (optional)
 Realtime specs (typing indicators) need a Sockudo relay. Start one locally

@@ -157,8 +157,8 @@ Areas: `@auth`, `@shell`, `@chat`, `@attachments`, `@calls`, `@sessions`,
 | Safety number modal | live | `extensions-live.spec.js:339` | covered | |
 | Passkey add/remove (mocked WebAuthn) | app | inside `app.spec.js:2208` | covered | Hidden in a compound test; split out. |
 | Password change | - | - | gap | Mocked only. |
-| Recovery codes regeneration | - | - | gap | Mocked only. |
-| Account deletion | - | - | gap | Mocked only. |
+| Recovery codes regeneration | live | `account-security-live.spec.js:4` | covered | Closed 2026-12-21. |
+| Account deletion | live | `account-security-live.spec.js:16` | covered | Closed 2026-12-21 with a throwaway account. |
 | Blocked users | - | - | gap | Mocked only. |
 | Device revoke | - | - | gap | Mocked only. |
 | Emergency wipe | - | - | gap | Mocked only. |
