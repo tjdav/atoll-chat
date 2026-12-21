@@ -979,7 +979,7 @@ test('the emoji picker inserts into the composer and reacts to a message @chat',
   await expect(message.locator('[data-reaction-emoji="🎉"]')).toContainText('🎉 1')
 })
 
-test('a recorded voice message previews and sends with a waveform @chat', async ({ page }) => {
+test('a recorded voice message previews and sends with a waveform @attachments', async ({ page }) => {
   await openApp(page, '/app/')
   // The session token makes the attachment upload hit the server.
   await page.route(/\/api\/v1\/rooms\/[^/]+\/attachments$/, (route) => route.fulfill({

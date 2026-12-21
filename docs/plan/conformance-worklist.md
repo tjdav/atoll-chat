@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-21 | E2E coverage (@attachments): the voice message test moves from `@chat` to `@attachments`, and the six live attachment journeys (avatar, mp4, C2SP upload + ranged download `@critical`, media pipeline, multi-attachment, P2P picker) are tagged `@attachments @slow`. Tagged runs pass (app 1, live 6). |
+
 | 2026-12-21 | E2E coverage (@chat): the 31 chat tests are tagged (`@chat`, `@responsive` where they branch on project or touch), the 6-behavior `core.chat` test is split into a message-lifecycle test (send/react/edit-history/reply) and a slash-palette/local-messages test with a shared `createRoom` helper (the palette assertions are kept once), and the live chat journeys are renamed and tagged (`@chat @slow`, with MLS and send/read-state `@critical`). App suite 172 passed + 15 load-flaky retried, live E2E 22 passed + 1 skipped. |
 
 | 2026-12-21 | E2E coverage (@auth): the auth tests are tagged (`@auth`, plus `@slow @critical` on the live OPAQUE/recovery journeys), the compound recover/recovery-codes test is split, the live recovery journey has a single-behavior title, the redundant authPages visibility loop is removed in favour of dedicated username-save and account-state tests, and the username-save page attaches its surface listeners before the async import and marks `data-auth-ready` (fixing a lost first input). App suite 171 passed + 13 load-flaky retried, live E2E 20 passed + 2 flaky retried + 1 skipped. |
