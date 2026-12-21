@@ -36,6 +36,10 @@ pub struct CapabilitiesResponse {
     pub version: String,
     pub calling: bool,
     pub call_max_participants: u32,
+    /// Call media backend: "mesh" or "livekit".
+    pub call_backend: String,
+    /// "e2ee-mesh" (peer-to-peer) or "sfu" (media terminates at LiveKit).
+    pub call_transport_privacy: String,
     pub sessions_enabled: bool,
     pub max_sessions_per_room: u32,
     pub max_session_participants: u32,
@@ -224,6 +228,12 @@ pub async fn handler(State(state): State<AppState>) -> impl IntoResponse {
         version: crate::API_VERSION.to_string(),
         calling: state.config.calling_enabled,
         call_max_participants: state.config.call_max_participants,
+        call_backend: state.config.call_backend.clone(),
+        call_transport_privacy: if state.config.call_backend == "livekit" {
+            "sfu".to_string()
+        } else {
+            "e2ee-mesh".to_string()
+        },
         sessions_enabled,
         max_sessions_per_room: state.config.server_max_sessions_per_room,
         max_session_participants: state.config.server_max_session_participants,

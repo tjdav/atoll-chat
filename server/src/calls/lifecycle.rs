@@ -1,4 +1,5 @@
 use crate::audit;
+use crate::calls::livekit::{self, BrokerRequest};
 use crate::calls::occupancy::CallOccupancyStore;
 use crate::calls::turn::{generate_turn_credentials, IceServer};
 use crate::calls::CallError;
@@ -19,10 +20,74 @@ pub struct JoinCallRequest {
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct JoinCallResponse {
+    /// Media backend for this call: "mesh" or "livekit".
+    pub backend: String,
+    /// ICE servers for the mesh backend (empty for livekit).
     pub ice_servers: Vec<IceServer>,
     /// User ids currently in the call, including the caller. Clients use this
     /// to exchange ephemeral keys for call-signal encryption.
     pub participants: Vec<String>,
+    /// LiveKit connection details when backend = "livekit".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub livekit: Option<JoinLiveKit>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct JoinLiveKit {
+    pub url: String,
+    pub room: String,
+    pub token: String,
+    #[schema(value_type = String, example = "2026-12-20T10:15:00Z")]
+    pub expires_at: DateTime<Utc>,
+}
+
+/// Mints LiveKit join details for one participant, via the broker when
+/// configured, otherwise with the local API key/secret.
+async fn mint_livekit_join(
+    config: &Config,
+    call_id: &str,
+    room_id: &str,
+    user_id: &str,
+    client_id: &str,
+) -> Result<JoinLiveKit, CallError> {
+    if !config.livekit_token_endpoint.is_empty() {
+        let resp = livekit::mint_from_broker(
+            &config.livekit_token_endpoint,
+            &config.livekit_instance_token,
+            &BrokerRequest {
+                call_id,
+                room_id,
+                user_id,
+                client_id,
+                role: "publisher",
+                requested_ttl_seconds: livekit::TOKEN_TTL_SECONDS,
+            },
+        )
+        .await
+        .map_err(CallError::Backend)?;
+        return Ok(JoinLiveKit {
+            url: resp.url,
+            room: resp.room,
+            token: resp.token,
+            expires_at: resp.expires_at,
+        });
+    }
+    let room = livekit::room_name(&config.call_room_namespace, call_id);
+    let ident = livekit::identity(user_id, client_id);
+    let (token, expires_at) = livekit::mint_local_token(
+        &config.livekit_api_key,
+        &config.livekit_api_secret,
+        &room,
+        &ident,
+        chrono::Duration::seconds(livekit::TOKEN_TTL_SECONDS),
+    )
+    .map_err(CallError::Backend)?;
+    Ok(JoinLiveKit {
+        url: config.livekit_url.clone(),
+        room,
+        token,
+        expires_at,
+    })
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -214,7 +279,11 @@ pub async fn join_call(
         .await;
     }
 
-    let ice_servers = if config.calling_enabled && !config.turn_url.trim().is_empty() {
+    let backend = config.call_backend.clone();
+    let ice_servers = if backend == "mesh"
+        && config.calling_enabled
+        && !config.turn_url.trim().is_empty()
+    {
         match generate_turn_credentials(config) {
             Ok(creds) => vec![IceServer {
                 urls: creds.urls,
@@ -232,9 +301,17 @@ pub async fn join_call(
         .await;
     participants.sort();
 
+    let livekit = if backend == "livekit" {
+        Some(mint_livekit_join(config, call_id, room_id, caller_id, &req.client_id).await?)
+    } else {
+        None
+    };
+
     Ok(JoinCallResponse {
+        backend,
         ice_servers,
         participants,
+        livekit,
     })
 }
 
