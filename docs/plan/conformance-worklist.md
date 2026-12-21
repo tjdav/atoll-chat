@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-21 | E2E coverage gaps (account security): a new live spec covers recovery-code regeneration and deleting a throwaway account from the settings (the local DB/session wipe and the account-state redirect). Both rows in the coverage matrix move from `gap` to `covered`; the E2E README lists the new spec. |
+
 | 2026-12-21 | E2E coverage (@settings): the account/security settings test is split from its room-modals half (`chat room modals operate live: members, invite, nicknames and delete @chat @responsive`), so each surface has its own test and both are tagged where they belong. The settings tour test keeps one journey title (its sections are a single navigation flow). Both halves pass on desktop and mobile. |
 
 | 2026-12-21 | E2E coverage enforcement: `scripts/check-test-tags.mjs` (script `check:tests`, wired into the CI web job) fails when a Playwright test lacks a known `@<area>` tag, uses an unknown tag, duplicates a title, or uses an area missing from the coverage matrix. The last four untagged tests (avatar, profile PATCH, settings persistence, TURN call) are classified - 88 tests across 8 spec files pass. |
