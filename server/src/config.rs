@@ -124,6 +124,9 @@ pub struct Config {
     pub altcha_hmac_secret: String,
     pub altcha_algorithm: String,
     pub altcha_cost: u32,
+    /// When set, the first (owner) registration must present this token.
+    /// Unset keeps the classic open bootstrap.
+    pub owner_claim_token: Option<String>,
     pub session_expiry_days: u32,
     pub session_sliding: bool,
     pub max_file_size_bytes: u64,
@@ -293,6 +296,11 @@ impl Config {
             .ok()
             .and_then(|s| s.parse().ok())
             .unwrap_or(5000);
+
+        let owner_claim_token = env::var("OWNER_CLAIM_TOKEN")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
 
         let session_expiry_days = env::var("SESSION_EXPIRY_DAYS")
             .ok()
@@ -1461,6 +1469,7 @@ impl Config {
             altcha_hmac_secret,
             altcha_algorithm,
             altcha_cost,
+            owner_claim_token,
             session_expiry_days,
             session_sliding,
             max_file_size_bytes,
@@ -1553,6 +1562,7 @@ impl Config {
             altcha_hmac_secret: "auto".to_string(),
             altcha_algorithm: "PBKDF2/SHA-256".to_string(),
             altcha_cost: 100,
+            owner_claim_token: None,
             session_expiry_days: 30,
             session_sliding: true,
             max_file_size_bytes: 104_857_600,

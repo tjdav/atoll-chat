@@ -14,6 +14,7 @@ use opaque_ke::{RegistrationRequest, RegistrationUpload, ServerRegistration};
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use std::time::Instant;
+use subtle::ConstantTimeEq;
 use tracing::info;
 use utoipa::ToSchema;
 
@@ -65,6 +66,9 @@ pub struct RegisterFinishRequest {
     /// Base64url encoded Ed25519 identity public key (§7.11)
     pub identity_pubkey: Option<String>,
     pub invite_code: Option<String>,
+    /// Required for the first (owner) registration when the operator set
+    /// OWNER_CLAIM_TOKEN.
+    pub owner_claim_token: Option<String>,
     pub encrypted_display: Option<String>,
     pub altcha: Option<String>,
 }
@@ -311,7 +315,23 @@ pub async fn register_finish(
 
     let is_owner = user_count == 0;
 
-    if !is_owner {
+    if is_owner {
+        // Controlled bootstrap: when the operator configured a claim token,
+        // the first registration must present it (used by the PaaS claim
+        // link). Unset keeps the classic open bootstrap.
+        if let Some(expected) = state.config.owner_claim_token.as_deref() {
+            let provided = body.owner_claim_token.as_deref().unwrap_or("").trim();
+            let matches: bool = provided
+                .as_bytes()
+                .ct_eq(expected.as_bytes())
+                .into();
+            if !matches {
+                return Err(ApiError::Forbidden(
+                    "invalid owner claim token".to_string(),
+                ));
+            }
+        }
+    } else {
         // Invite required
         let invite_code = body
             .invite_code

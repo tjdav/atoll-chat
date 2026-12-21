@@ -4,7 +4,10 @@ use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine;
-use common::{fetch_and_solve_altcha, obtain_username_token, setup_test_app};
+use common::{
+    fetch_and_solve_altcha, obtain_username_token, setup_test_app,
+    setup_test_app_with_custom_config,
+};
 use opaque_ke::{ClientRegistration, ClientRegistrationFinishParameters, RegistrationResponse};
 use rand::rngs::OsRng;
 use serde_json::{json, Value};
@@ -13,6 +16,102 @@ use tower::ServiceExt;
 
 fn valid_disp() -> String {
     URL_SAFE_NO_PAD.encode([0u8; 32])
+}
+
+/// Runs one full OPAQUE registration and returns the finish status.
+async fn register_attempt(
+    app: &axum::Router,
+    username: &str,
+    owner_claim_token: Option<&str>,
+) -> StatusCode {
+    let token = obtain_username_token(app, username).await;
+    let altcha1 = fetch_and_solve_altcha(app).await;
+
+    let mut rng = OsRng;
+    let client_start = ClientRegistration::<DefaultCipherSuite>::start(&mut rng, b"password123")
+        .expect("ClientRegistration::start failed");
+    let reg_req_b64 = STANDARD.encode(client_start.message.serialize());
+
+    let req1 = Request::builder()
+        .method("POST")
+        .uri("/api/v1/auth/register/start")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({
+                "username_token": token,
+                "registration_request": reg_req_b64,
+                "altcha": altcha1
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let resp1 = app.clone().oneshot(req1).await.unwrap();
+    assert_eq!(resp1.status(), StatusCode::OK);
+
+    let body_bytes1 = axum::body::to_bytes(resp1.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json1: Value = serde_json::from_slice(&body_bytes1).unwrap();
+    let reg_id = json1["registration_id"].as_str().unwrap().to_string();
+    let reg_resp_b64 = json1["registration_response"].as_str().unwrap();
+    let reg_resp_bytes = STANDARD
+        .decode(reg_resp_b64)
+        .or_else(|_| URL_SAFE_NO_PAD.decode(reg_resp_b64))
+        .unwrap();
+    let reg_resp = RegistrationResponse::<DefaultCipherSuite>::deserialize(&reg_resp_bytes)
+        .expect("failed to deserialize registration response");
+
+    let client_finish = client_start
+        .state
+        .finish(
+            &mut rng,
+            b"password123",
+            reg_resp,
+            ClientRegistrationFinishParameters::default(),
+        )
+        .expect("ClientRegistration::finish failed");
+    let upload_b64 = STANDARD.encode(client_finish.message.serialize());
+    let altcha2 = fetch_and_solve_altcha(app).await;
+
+    let mut body = json!({
+        "registration_id": reg_id,
+        "registration_upload": upload_b64,
+        "altcha": altcha2
+    });
+    if let Some(claim) = owner_claim_token {
+        body["owner_claim_token"] = json!(claim);
+    }
+    let req2 = Request::builder()
+        .method("POST")
+        .uri("/api/v1/auth/register/finish")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    app.clone().oneshot(req2).await.unwrap().status()
+}
+
+#[tokio::test]
+async fn test_owner_claim_token_enforced() {
+    let (app, _pool, _) = setup_test_app_with_custom_config(|cfg| {
+        cfg.owner_claim_token = Some("claim-secret-123".to_string());
+    })
+    .await;
+
+    // Missing token: the first registration is refused.
+    assert_eq!(
+        register_attempt(&app, "alice", None).await,
+        StatusCode::FORBIDDEN
+    );
+    // Wrong token: still refused.
+    assert_eq!(
+        register_attempt(&app, "bob", Some("nope")).await,
+        StatusCode::FORBIDDEN
+    );
+    // Correct token: the owner is created.
+    assert_eq!(
+        register_attempt(&app, "carol", Some("claim-secret-123")).await,
+        StatusCode::OK
+    );
 }
 
 #[tokio::test]
