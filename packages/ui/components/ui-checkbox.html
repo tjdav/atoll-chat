@@ -27,7 +27,9 @@
   export function client({ root, refs, state, signal }) {
     const host = root?.host ?? root
     const control = refs('control')
-    control.checked = Boolean(state.checked)
+    // A caller may have set the property before this client ran.
+    const pending = host?.checked
+    control.checked = pending !== undefined ? Boolean(pending) : Boolean(state.checked)
 
     // Keep the native property available on the host so callers can read or
     // restore the value (settings subscriptions do exactly that).

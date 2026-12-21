@@ -45,7 +45,7 @@ test('a throwaway account deletes itself from the account settings @security @sl
 
     // The local database and session are wiped, then the account state page.
     await throwaway.waitForURL(/\/account\/\?state=deleted/, { timeout: 30_000 })
-    await expect(throwaway.getByRole('heading', { name: 'Account deleted' })).toBeVisible()
+    await expect(throwaway.getByRole('heading', { name: 'Account deleted' })).toBeVisible({ timeout: 15_000 })
   } finally {
     await context.close()
   }

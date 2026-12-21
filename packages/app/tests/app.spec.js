@@ -662,22 +662,24 @@ test('room privacy toggles persist and owner retention changes PATCH the room @c
     expect(box.width).toBeLessThanOrEqual(560)
   }
 
-  // Per-room privacy defaults follow the global settings (both on).
+  // Per-room privacy defaults follow the global settings (both on). The
+  // switch role lives on the control inside the ui-switch host.
+  const switchOf = (locator) => locator.locator('[role="switch"]')
   const readToggle = dialog.locator('[data-action="room-read-receipts"]')
   const typingToggle = dialog.locator('[data-action="room-typing-indicators"]')
   await expect(readToggle).toBeVisible()
-  await expect(readToggle).toBeChecked()
-  await expect(typingToggle).toBeChecked()
+  await expect(switchOf(readToggle)).toHaveAttribute('aria-checked', 'true')
+  await expect(switchOf(typingToggle)).toHaveAttribute('aria-checked', 'true')
   await readToggle.click()
   await typingToggle.click()
-  await expect(readToggle).not.toBeChecked()
-  await expect(typingToggle).not.toBeChecked()
+  await expect(switchOf(readToggle)).toHaveAttribute('aria-checked', 'false')
+  await expect(switchOf(typingToggle)).toHaveAttribute('aria-checked', 'false')
 
   // Notification previews default to on and keep a per-room override.
   const previewsToggle = dialog.locator('[data-action="room-previews"]')
-  await expect(previewsToggle).toBeChecked()
+  await expect(switchOf(previewsToggle)).toHaveAttribute('aria-checked', 'true')
   await previewsToggle.click()
-  await expect(previewsToggle).not.toBeChecked()
+  await expect(switchOf(previewsToggle)).toHaveAttribute('aria-checked', 'false')
 
   // Media & storage is per-user: auto-download toggles and the usage summary.
   const openSection = async (section) => {
@@ -689,9 +691,9 @@ test('room privacy toggles persist and owner retention changes PATCH the room @c
   await expect(dialog.locator('[data-action="toggle-section"][data-section="media"]')).toHaveAttribute('aria-expanded', 'false')
   await openSection('media')
   const autoPhotos = dialog.locator('[data-action="auto-download"][data-kind="photos"]')
-  await expect(autoPhotos).not.toBeChecked()
+  await expect(switchOf(autoPhotos)).toHaveAttribute('aria-checked', 'false')
   await autoPhotos.click()
-  await expect(autoPhotos).toBeChecked()
+  await expect(switchOf(autoPhotos)).toHaveAttribute('aria-checked', 'true')
   await expect(dialog).toContainText('Media & storage')
   await expect(dialog).toContainText('Stored:')
   await dialog.getByRole('button', { name: 'Clear cached media' }).click()
@@ -700,11 +702,11 @@ test('room privacy toggles persist and owner retention changes PATCH the room @c
 
   // Reopening the room keeps the per-room values.
   await page.locator('[data-action="room-settings"]').click()
-  await expect(dialog.locator('[data-action="room-read-receipts"]')).not.toBeChecked()
-  await expect(dialog.locator('[data-action="room-typing-indicators"]')).not.toBeChecked()
-  await expect(dialog.locator('[data-action="room-previews"]')).not.toBeChecked()
+  await expect(switchOf(dialog.locator('[data-action="room-read-receipts"]'))).toHaveAttribute('aria-checked', 'false')
+  await expect(switchOf(dialog.locator('[data-action="room-typing-indicators"]'))).toHaveAttribute('aria-checked', 'false')
+  await expect(switchOf(dialog.locator('[data-action="room-previews"]'))).toHaveAttribute('aria-checked', 'false')
   await expect(dialog.locator('[data-action="toggle-section"][data-section="media"]')).toHaveAttribute('aria-expanded', 'true')
-  await expect(dialog.locator('[data-action="auto-download"][data-kind="photos"]')).toBeChecked()
+  await expect(switchOf(dialog.locator('[data-action="auto-download"][data-kind="photos"]'))).toHaveAttribute('aria-checked', 'true')
 
   // Owner retention: preview and apply go through the documented endpoints.
   await page.route(`**/api/v1/rooms/${roomId}/retention/preview`, (route) => route.fulfill({
@@ -1718,8 +1720,8 @@ test('muting a room shows an indicator in the list and persists in settings @cha
   const dialog = page.getByRole('dialog', { name: 'Room settings' })
   await expect(dialog).toBeVisible()
   const toggle = dialog.locator('[data-action="mute-room"]')
-  await expect(toggle).not.toBeChecked()
-  await toggle.check()
+  await expect(toggle.locator('[role="switch"]')).toHaveAttribute('aria-checked', 'false')
+  await toggle.click()
   await page.getByRole('button', { name: 'Done' }).click()
   if (isMobile) await backIfVisible()
 
@@ -1729,7 +1731,7 @@ test('muting a room shows an indicator in the list and persists in settings @cha
   // The setting round-trips through the encrypted preferences store.
   if (isMobile) await page.locator('chat-room-list button', { hasText: 'Mute Room' }).click()
   await page.locator('[data-action="room-settings"]').click()
-  await expect(page.getByRole('dialog', { name: 'Room settings' }).locator('[data-action="mute-room"]')).toBeChecked()
+  await expect(page.getByRole('dialog', { name: 'Room settings' }).locator('[data-action="mute-room"] [role="switch"]')).toHaveAttribute('aria-checked', 'true')
   await page.getByRole('button', { name: 'Done' }).click()
   if (isMobile) await backIfVisible()
 

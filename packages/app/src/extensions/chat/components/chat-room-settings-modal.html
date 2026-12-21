@@ -59,39 +59,39 @@
       </div>
     </div>
 
-    <label class="c-setting-row">
+    <div class="c-setting-row">
       <span class="c-setting-row__label">{{ muteNotifications }}</span>
-      <input type="checkbox" ref="muteToggle" data-action="mute-room">
-    </label>
-    <label class="c-setting-row">
+      <ui-switch ref="muteToggle" label="{{ muteNotifications }}" data-action="mute-room"></ui-switch>
+    </div>
+    <div class="c-setting-row">
       <span class="c-setting-row__label">{{ previewsLabel }}</span>
-      <input type="checkbox" ref="previewsToggle" data-action="room-previews">
-    </label>
+      <ui-switch ref="previewsToggle" label="{{ previewsLabel }}" data-action="room-previews"></ui-switch>
+    </div>
 
     <p class="c-field__label room-settings__section">{{ privacy }}</p>
-    <label class="c-setting-row">
+    <div class="c-setting-row">
       <span class="c-setting-row__label">{{ readReceipts }}</span>
-      <input type="checkbox" ref="readReceiptsToggle" data-action="room-read-receipts">
-    </label>
-    <label class="c-setting-row">
+      <ui-switch ref="readReceiptsToggle" label="{{ readReceipts }}" data-action="room-read-receipts"></ui-switch>
+    </div>
+    <div class="c-setting-row">
       <span class="c-setting-row__label">{{ typingIndicators }}</span>
-      <input type="checkbox" ref="typingIndicatorsToggle" data-action="room-typing-indicators">
-    </label>
+      <ui-switch ref="typingIndicatorsToggle" label="{{ typingIndicators }}" data-action="room-typing-indicators"></ui-switch>
+    </div>
 
     <button type="button" class="room-settings__disclosure" data-action="toggle-section" data-section="media" aria-expanded="{{ mediaExpanded }}">{{ mediaStorage }}</button>
     <div class="room-settings__section-body" hidden="{{ hideMediaSection }}">
-    <label class="c-setting-row">
+    <div class="c-setting-row">
       <span class="c-setting-row__label">{{ autoDownloadPhotos }}</span>
-      <input type="checkbox" ref="autoPhotosToggle" data-action="auto-download" data-kind="photos">
-    </label>
-    <label class="c-setting-row">
+      <ui-switch ref="autoPhotosToggle" label="{{ autoDownloadPhotos }}" data-action="auto-download" data-kind="photos"></ui-switch>
+    </div>
+    <div class="c-setting-row">
       <span class="c-setting-row__label">{{ autoDownloadVideos }}</span>
-      <input type="checkbox" ref="autoVideosToggle" data-action="auto-download" data-kind="videos">
-    </label>
-    <label class="c-setting-row">
+      <ui-switch ref="autoVideosToggle" label="{{ autoDownloadVideos }}" data-action="auto-download" data-kind="videos"></ui-switch>
+    </div>
+    <div class="c-setting-row">
       <span class="c-setting-row__label">{{ autoDownloadDocuments }}</span>
-      <input type="checkbox" ref="autoDocsToggle" data-action="auto-download" data-kind="documents">
-    </label>
+      <ui-switch ref="autoDocsToggle" label="{{ autoDownloadDocuments }}" data-action="auto-download" data-kind="documents"></ui-switch>
+    </div>
     <p class="c-meta">{{ storageText }}</p>
     <div class="room-settings__retention-actions">
       <button class="c-btn c-btn--secondary c-btn--sm" type="button" ref="clearCacheBtn" data-action="clear-cache">{{ clearCache }}</button>
