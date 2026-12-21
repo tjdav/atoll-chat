@@ -1,0 +1,14 @@
+**/node_modules
+**/dist
+**/target
+.git
+.github
+.env
+.env.*
+!.env.example
+data
+server/data
+client-verification
+verification
+docs/design/stitch
+*.md
