@@ -41,7 +41,7 @@ test('owner boot hydrates /api/v1/users/me, unlocks core.admin in rail, and load
   guard.assertClean()
 })
 
-test('core.chat creates a room, persists a message to SQLite, and indexes shared URLs in core.links', async ({ page }) => {
+test('a sent message persists to SQLite and its shared URL is indexed by core.links @chat @slow', async ({ page }) => {
   await ensureOwnerSession(page)
   const guard = attachStrictApiGuard(page)
 
@@ -200,7 +200,7 @@ test('core.hangouts and core.calls operate live against SQLite sessions and TURN
   guard.assertClean()
 })
 
-test('core.join deep-link redeems a real SQLite room invite via POST /api/v1/rooms/join', async ({ page }) => {
+test('core.join deep-link redeems a real SQLite room invite via POST /api/v1/rooms/join @chat @slow', async ({ page }) => {
   await ensureOwnerSession(page)
   const guard = attachStrictApiGuard(page, { allow: ['/api/v1/invites/'] })
 
@@ -230,7 +230,7 @@ test('core.join deep-link redeems a real SQLite room invite via POST /api/v1/roo
   guard.assertClean()
 })
 
-test('2-client RFC 9420 MLS KeyPackage, Welcome, Commit, and encrypted message round-trip against SQLite', async ({ page, browser }) => {
+test('2-client RFC 9420 MLS KeyPackage, Welcome, Commit, and encrypted message round-trip against SQLite @chat @slow @critical', async ({ page, browser }) => {
   await ensureOwnerSession(page)
   const aliceToken = await readSessionToken(page)
   const aliceHeaders = { authorization: `Bearer ${aliceToken}`, 'content-type': 'application/json' }
@@ -363,7 +363,7 @@ test('member verification opens the safety number modal', async ({ page }) => {
   await expect(page.locator('chat-room-members-modal [data-testid="status"]')).toContainText(/lookup failed|not found/i, { timeout: 15_000 })
 })
 
-test('a member added by username joins the MLS group and exchanges messages', async ({ page, browser }) => {
+test('a member added by username joins the MLS group and exchanges messages @chat @slow', async ({ page, browser }) => {
   test.setTimeout(120_000)
   await ensureOwnerSession(page)
   const aliceHeaders = { ...(await pageAuth(page)), 'content-type': 'application/json' }
