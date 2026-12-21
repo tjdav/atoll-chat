@@ -13,6 +13,7 @@ pub enum CallError {
     CallIdConflict,
     Database(sqlx::Error),
     Limits(crate::limits::LimitsError),
+    Backend(String),
 }
 
 impl fmt::Display for CallError {
@@ -32,6 +33,7 @@ impl fmt::Display for CallError {
             }
             CallError::Database(e) => write!(f, "Database error: {}", e),
             CallError::Limits(e) => write!(f, "Limits error: {}", e),
+            CallError::Backend(e) => write!(f, "Media backend error: {}", e),
         }
     }
 }
@@ -73,11 +75,13 @@ impl From<CallError> for ApiError {
             CallError::CallIdConflict => ApiError::Conflict("call_id_conflict".to_string()),
             CallError::Database(e) => ApiError::Internal(e.into()),
             CallError::Limits(e) => ApiError::Internal(e.into()),
+            CallError::Backend(e) => ApiError::Internal(anyhow::anyhow!(e)),
         }
     }
 }
 
 pub mod lifecycle;
+pub mod livekit;
 pub mod occupancy;
 pub mod signal;
 pub mod turn;

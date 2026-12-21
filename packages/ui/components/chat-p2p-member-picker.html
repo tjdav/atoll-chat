@@ -7,9 +7,9 @@
       <div class="p2p-modal__file"><span>📄</span><span><strong>video.mp4</strong><br><small>145 MiB</small></span></div>
 
       <ul class="p2p-modal__members">
-        <li><label><input type="checkbox" checked> <span class="p2p-modal__online"></span> Alice <small>online</small></label></li>
-        <li><label><input type="checkbox" disabled> <span class="p2p-modal__offline"></span> Bob <small>offline</small></label></li>
-        <li><label><input type="checkbox" checked> <span class="p2p-modal__online"></span> Carol <small>online</small></label></li>
+        <li><ui-checkbox checked><span class="p2p-modal__online"></span> Alice <small>online</small></ui-checkbox></li>
+        <li><ui-checkbox disabled><span class="p2p-modal__offline"></span> Bob <small>offline</small></ui-checkbox></li>
+        <li><ui-checkbox checked><span class="p2p-modal__online"></span> Carol <small>online</small></ui-checkbox></li>
       </ul>
 
       <p class="p2p-modal__note" hidden="{{ hideOfflineNote }}">{{ offlineCount }} member is offline and cannot receive this file.</p>

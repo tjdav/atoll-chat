@@ -46,6 +46,11 @@ pub async fn turn_credentials_handler(
         return Err(ApiError::NotImplemented("calling_disabled".to_string()));
     }
 
+    if state.config.call_backend == "livekit" {
+        // TURN belongs to the mesh backend; LiveKit provides its own.
+        return Err(ApiError::NotImplemented("call_backend_mismatch".to_string()));
+    }
+
     if state.config.turn_url.is_empty() {
         return Err(ApiError::NotImplemented("turn_not_configured".to_string()));
     }

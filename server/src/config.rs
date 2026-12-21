@@ -109,6 +109,15 @@ pub struct Config {
     pub turn_shared_secret: String,
     pub turn_ttl_seconds: u64,
     pub call_max_participants: u32,
+    /// Call media backend: "mesh" (default) or "livekit".
+    pub call_backend: String,
+    pub livekit_url: String,
+    pub livekit_api_key: String,
+    pub livekit_api_secret: String,
+    pub livekit_token_endpoint: String,
+    pub livekit_instance_token: String,
+    /// Prefix for LiveKit room names when sharing a cluster.
+    pub call_room_namespace: String,
 
     pub model_hosting_enabled: bool,
     pub model_hosting_mode: String,
@@ -945,6 +954,51 @@ impl Config {
             Err(_) => 8,
         };
 
+        let call_backend = env::var("CALL_BACKEND")
+            .map(|s| s.trim().to_lowercase())
+            .unwrap_or_else(|_| "mesh".to_string());
+        if call_backend != "mesh" && call_backend != "livekit" {
+            anyhow::bail!("CALL_BACKEND must be mesh or livekit, got {}", call_backend);
+        }
+        let livekit_url = env::var("LIVEKIT_URL")
+            .map(|s| s.trim().to_string())
+            .unwrap_or_default();
+        let livekit_api_key = env::var("LIVEKIT_API_KEY")
+            .map(|s| s.trim().to_string())
+            .unwrap_or_default();
+        let livekit_api_secret = env::var("LIVEKIT_API_SECRET")
+            .map(|s| s.trim().to_string())
+            .unwrap_or_default();
+        let livekit_token_endpoint = env::var("LIVEKIT_TOKEN_ENDPOINT")
+            .map(|s| s.trim().to_string())
+            .unwrap_or_default();
+        let livekit_instance_token = env::var("LIVEKIT_INSTANCE_TOKEN")
+            .map(|s| s.trim().to_string())
+            .unwrap_or_default();
+        let call_room_namespace = env::var("CALL_ROOM_NAMESPACE")
+            .map(|s| s.trim().to_string())
+            .unwrap_or_default();
+        if call_room_namespace.len() > 32
+            || !call_room_namespace
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        {
+            anyhow::bail!("CALL_ROOM_NAMESPACE must match [a-z0-9-]{{0,32}}");
+        }
+        if calling_enabled && call_backend == "livekit" {
+            let local = !livekit_url.is_empty()
+                && !livekit_api_key.is_empty()
+                && !livekit_api_secret.is_empty();
+            let broker = !livekit_token_endpoint.is_empty() && !livekit_instance_token.is_empty();
+            if local == broker {
+                anyhow::bail!(
+                    "CALL_BACKEND=livekit requires exactly one of \
+                     (LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET) or \
+                     (LIVEKIT_TOKEN_ENDPOINT, LIVEKIT_INSTANCE_TOKEN)"
+                );
+            }
+        }
+
         let model_hosting_enabled = env::var("MODEL_HOSTING_ENABLED")
             .map(|v| v.trim().eq_ignore_ascii_case("true") || v.trim() == "1")
             .unwrap_or(true);
@@ -1456,6 +1510,13 @@ impl Config {
             turn_shared_secret,
             turn_ttl_seconds,
             call_max_participants,
+            call_backend,
+            livekit_url,
+            livekit_api_key,
+            livekit_api_secret,
+            livekit_token_endpoint,
+            livekit_instance_token,
+            call_room_namespace,
             model_hosting_enabled,
             model_hosting_mode,
             model_external_base_url,
@@ -1655,6 +1716,13 @@ impl Config {
             turn_shared_secret: String::new(),
             turn_ttl_seconds: 600,
             call_max_participants: 8,
+            call_backend: "mesh".to_string(),
+            livekit_url: String::new(),
+            livekit_api_key: String::new(),
+            livekit_api_secret: String::new(),
+            livekit_token_endpoint: String::new(),
+            livekit_instance_token: String::new(),
+            call_room_namespace: String::new(),
             model_hosting_enabled: false,
             model_hosting_mode: "local".to_string(),
             model_external_base_url: None,
