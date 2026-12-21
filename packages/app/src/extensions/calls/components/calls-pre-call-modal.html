@@ -1,6 +1,8 @@
 <template id="calls-pre-call-modal">
   <calls-pre-call
     ref="surface"
+    presentation="{{ presentation }}"
+    modal-title="{{ modalTitle }}"
     room-title="{{ roomTitle }}"
     call-type-label="{{ callTypeLabel }}"
     mic-on="{{ micOn }}"
@@ -44,6 +46,7 @@
   }
 
   export const getters = {
+    modalTitle: ({ i18n }) => i18n.t('calls.startCall'),
     roomLabel: ({ i18n }) => i18n.t('calls.room'),
     mediaControlsLabel: ({ i18n }) => i18n.t('calls.mediaControls'),
     toggleMicLabel: ({ i18n }) => i18n.t('calls.toggleMic'),
@@ -133,8 +136,8 @@
       state.speakerOn = Boolean(event.detail?.on)
     }, { signal })
     surface.addEventListener('precall-cancel', () => {
+      // surface-host already dismisses the overlay on modal-cancel.
       stopPreview()
-      router.dismiss()
     }, { signal })
 
     surface.addEventListener('precall-start', async (event) => {

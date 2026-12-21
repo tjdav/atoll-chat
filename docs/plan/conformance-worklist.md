@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-21 | Calls UI: the pre-call surface composes `ui-modal` (title, Cancel/Call actions and presentation from the app; the toggles and slots stay in the body), and the app no longer dismisses the overlay itself on cancel because `surface-host` already does. Icons nested in shared components are re-filled by the icons plugin when a parent render empties them (the audio/video buttons were blank), with a test assertion that the pre-call mic icon renders. |
+
 | 2026-12-21 | E2E coverage gaps (account security): a new live spec covers recovery-code regeneration and deleting a throwaway account from the settings (the local DB/session wipe and the account-state redirect). Both rows in the coverage matrix move from `gap` to `covered`; the E2E README lists the new spec. |
 
 | 2026-12-21 | E2E coverage (@settings): the account/security settings test is split from its room-modals half (`chat room modals operate live: members, invite, nicknames and delete @chat @responsive`), so each surface has its own test and both are tagged where they belong. The settings tour test keeps one journey title (its sections are a single navigation flow). Both halves pass on desktop and mobile. |

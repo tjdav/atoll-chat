@@ -2125,12 +2125,14 @@ test('calls run from the room header through the in-call controls, a draggable P
     await expect(page.locator('calls-history-view')).toBeVisible()
     await page.locator('[data-action="start-call"]').click()
   }
-  await expect(page.locator('calls-pre-call-modal')).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Start a call' })).toBeVisible()
   await expect(page.locator('[data-action="precall-mic"]')).toBeVisible()
+  // The nested ui-icon inside the shared surface must actually render.
+  await expect(page.locator('[data-action="precall-mic"] ui-icon svg > *').first()).toBeVisible()
   await expect(page.locator('[data-action="precall-camera"]')).toBeVisible()
   await expect(page.locator('[data-action="precall-speaker"]')).toBeVisible()
-  await page.locator('calls-pre-call-modal input').fill('engineering')
-  await page.locator('calls-pre-call-modal [data-action="precall-start"]').click()
+  await page.getByRole('dialog', { name: 'Start a call' }).locator('input[name="room"]').fill('engineering')
+  await page.getByRole('dialog', { name: 'Start a call' }).locator('[data-modal-confirm]').click()
 
   await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible()
   await expect(page.locator('calls-in-call-view [data-call-timer="true"]')).toHaveText(/^\d{2}:\d{2}$/)
@@ -2176,9 +2178,9 @@ test('calls run from the room header through the in-call controls, a draggable P
     // The idle empty state's declarative action opens the pre-call modal.
     const idle = page.locator('calls-in-call-view [data-call-state="idle"]')
     await idle.locator('.util-empty__action').click()
-    await expect(page.locator('calls-pre-call-modal')).toBeVisible()
-    await page.locator('[data-action="precall-cancel"]').click()
-    await expect(page.locator('calls-pre-call-modal')).toBeHidden()
+    await expect(page.getByRole('dialog', { name: 'Start a call' })).toBeVisible()
+    await page.getByRole('dialog', { name: 'Start a call' }).getByRole('button', { name: 'Cancel' }).click()
+    await expect(page.getByRole('dialog', { name: 'Start a call' })).toBeHidden()
   } else {
     await expect(page.locator('calls-history-view')).toBeVisible()
   }

@@ -166,12 +166,12 @@ test('hangout sessions and call signaling work against SQLite and TURN @calls @s
 
   // Start a live call directly from the chat room headerActions slot against real SQLite + TURN
   await page.locator('[data-action="room-voice-call"]').click()
-  await expect(page.locator('calls-pre-call-modal')).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Start a call' })).toBeVisible()
   await expect(page.locator('[data-action="precall-mic"]')).toBeVisible()
   await expect(page.locator('[data-action="precall-camera"]')).toBeVisible()
   await expect(page.locator('[data-action="precall-speaker"]')).toBeVisible()
-  await page.locator('calls-pre-call-modal input').fill(roomId)
-  await page.locator('calls-pre-call-modal [data-action="precall-start"]').click()
+  await page.getByRole('dialog', { name: 'Start a call' }).locator('input[name="room"]').fill(roomId)
+  await page.getByRole('dialog', { name: 'Start a call' }).locator('[data-modal-confirm]').click()
 
   // Verify dark in-call stage, live MM:SS timer, Mute/Speaker controls, and Minimize -> floating PiP -> Expand
   await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible()
