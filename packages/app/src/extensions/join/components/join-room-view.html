@@ -1,9 +1,13 @@
 <template id="join-room-view">
-  <section class="join-room">
-    <header class="join-room__header">
-      <h1>{{ joinRoom }}</h1>
-      <p class="join-room__subtitle">{{ enterAnInviteCodeOrDeepLinkURLToJoinAnEncryptedR }}</p>
-    </header>
+  <ui-modal
+    ref="modal"
+    presentation="{{ presentation }}"
+    title="{{ joinRoom }}"
+    variant="form"
+    confirm-label="{{ joinRoom2 }}"
+    cancel-label="{{ cancel }}"
+  >
+    <p class="join-room__subtitle">{{ enterAnInviteCodeOrDeepLinkURLToJoinAnEncryptedR }}</p>
     <form class="join-room__form" ref="form">
       <label class="join-room__field">
         <span>{{ inviteCodeOrLink }}</span>
@@ -20,24 +24,17 @@
         </div>
       </div>
       <p class="join-room__preview" data-join-preview="{{ previewState }}"><ui-spinner size="sm" hidden="{{ hidePreviewSpinner }}"></ui-spinner>{{ previewText }}</p>
-      <div class="join-room__actions">
-        <button type="button" class="c-btn c-btn--secondary" ref="cancelBtn">{{ cancel }}</button>
-        <button type="submit" class="c-btn c-btn--primary" data-action="join-room">{{ joinRoom2 }}</button>
-      </div>
     </form>
-  </section>
+  </ui-modal>
 </template>
 
 <style>
   :host { display: block; height: 100%; }
-  .join-room { padding: var(--space-4); max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-4); background: var(--color-surface-0); }
-  .join-room__header h1 { margin: 0 0 var(--space-1); font-size: 22px; }
-  .join-room__subtitle { margin: 0; font-size: 13px; color: var(--color-text-muted); }
-  .join-room__form { display: flex; flex-direction: column; gap: var(--space-3); }
+  .join-room__subtitle { margin: 0 0 var(--space-3); font-size: 13px; color: var(--color-text-muted); }
+  .join-room__form { display: flex; flex-direction: column; gap: var(--space-3); text-align: start; }
   .join-room__field { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; font-weight: 600; }
   .join-room__preview { margin: 0; font-size: 13px; color: var(--color-text-muted); }
   .join-room__preview ui-spinner { margin-inline-end: var(--space-2); }
-  .join-room__actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
   .join-room__scan { display: flex; flex-direction: column; gap: var(--space-2); }
   .join-room__scanner { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-1); }
   .join-room__video { width: 100%; max-height: 240px; border-radius: var(--radius-control); background: #000; object-fit: cover; }
@@ -47,8 +44,13 @@
 </style>
 
 <script type="module">
+  export const attributes = {
+    presentation: { type: String, default: 'modal' }
+  }
+
   export function server() {
     return {
+      presentation: 'modal',
       statusKind: 'idle',
       statusMsg: '',
       scanPhase: 'idle',
@@ -78,7 +80,6 @@
     const { parseInviteCode, inspectInvite, joinRoomByInvite } = await import('../../../lib/invite-join.js')
     const form = refs('form')
     const codeInput = refs('codeInput')
-    const cancelBtn = refs('cancelBtn')
     const scanBtn = refs('scanBtn')
     const scanStopBtn = refs('scanStopBtn')
     const videoEl = refs('videoEl')
@@ -186,8 +187,11 @@
       refreshPreview(codeInput.value)
     }, { signal })
 
-    cancelBtn.addEventListener('click', () => {
+    refs('modal').addEventListener('modal-cancel', () => {
       router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat' })
+    }, { signal })
+    refs('modal').addEventListener('modal-confirm', () => {
+      form.requestSubmit()
     }, { signal })
 
     form.addEventListener('submit', async (e) => {

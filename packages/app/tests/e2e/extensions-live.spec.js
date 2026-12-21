@@ -221,8 +221,8 @@ test('core.join deep-link redeems a real SQLite room invite via POST /api/v1/roo
   // Visit core.join deep-link and submit Join -> POST /api/v1/rooms/join
   await page.goto(`/app/?rail=core.join&detail=join&id=${encodeURIComponent(invite.code)}`)
   await expect(page.locator('join-room-view')).toBeVisible()
-  await expect(page.locator('join-room-view input')).toHaveValue(invite.code)
-  await page.locator('[data-action="join-room"]').click()
+  await expect(page.locator('join-room-view input[type="text"]')).toHaveValue(invite.code)
+  await page.getByRole('dialog', { name: 'Join room' }).locator('[data-modal-confirm]').click()
 
   await expect(page.locator('surface-host .surface-host')).toHaveAttribute('data-extension-id', 'core.chat')
   expect(page.url()).toContain(`id=${room.id}`)
