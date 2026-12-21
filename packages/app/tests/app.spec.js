@@ -2204,7 +2204,7 @@ test('core.join deep-link pre-fills invite code and joins room into core.chat @c
     body: JSON.stringify([{ id: 'room-joined', name: 'Joined: ATOLL-42', current_user_role: 'member' }])
   }))
   await expect(page.locator('join-room-view')).toBeVisible()
-  await expect(page.locator('join-room-view input')).toHaveValue('ATOLL-42')
+  await expect(page.locator('join-room-view input[type="text"]')).toHaveValue('ATOLL-42')
   await expect(page.locator('[data-join-preview="ready"]')).toBeVisible()
 
   // QR scanning is optional: without a BarcodeDetector it says so, otherwise
@@ -2216,7 +2216,7 @@ test('core.join deep-link pre-fills invite code and joins room into core.chat @c
   await page.locator('[data-action="stop-scan"]').click()
   await expect(scanner).toHaveAttribute('data-scan-state', 'idle')
 
-  await page.locator('[data-action="join-room"]').click()
+  await page.getByRole('dialog', { name: 'Join room' }).locator('[data-modal-confirm]').click()
 
   await expect(page.locator('surface-host .surface-host')).toHaveAttribute('data-extension-id', 'core.chat')
   await expect(page.locator('chat-room-header h2')).toHaveText('Joined: ATOLL-42')

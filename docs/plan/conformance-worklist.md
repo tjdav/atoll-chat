@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-21 | Join room: the view composes `ui-modal` (title, Join/Cancel actions, presentation) instead of rendering its own header and action row inside the detail panel; the invite field, QR scanner and preview stay in the body. Tests target the dialog and scope the code input past the modal's hidden confirm field. |
+
 | 2026-12-21 | Calls UI: the pre-call surface composes `ui-modal` (title, Cancel/Call actions and presentation from the app; the toggles and slots stay in the body), and the app no longer dismisses the overlay itself on cancel because `surface-host` already does. Icons nested in shared components are re-filled by the icons plugin when a parent render empties them (the audio/video buttons were blank), with a test assertion that the pre-call mic icon renders. |
 
 | 2026-12-21 | E2E coverage gaps (account security): a new live spec covers recovery-code regeneration and deleting a throwaway account from the settings (the local DB/session wipe and the account-state redirect). Both rows in the coverage matrix move from `gap` to `covered`; the E2E README lists the new spec. |
