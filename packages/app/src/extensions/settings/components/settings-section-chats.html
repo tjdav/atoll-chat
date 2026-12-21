@@ -1,9 +1,9 @@
 <template id="settings-section-chats">
   <div class="c-stack c-stack--xs">
-    <label class="c-setting-row">
+    <div class="c-setting-row">
       <span class="c-setting-row__label">{{ enterToSendLabel }}</span>
-      <input type="checkbox" ref="enterToSendInput" data-setting-key="enterToSend">
-    </label>
+      <ui-switch ref="enterToSendInput" data-setting-key="enterToSend" label="{{ enterToSendLabel }}"></ui-switch>
+    </div>
   </div>
 </template>
 

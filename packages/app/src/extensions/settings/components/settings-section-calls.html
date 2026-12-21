@@ -7,10 +7,10 @@
         <option value="video">{{ callModeVideo }}</option>
       </select>
     </label>
-    <label class="c-setting-row">
+    <div class="c-setting-row">
       <span class="c-setting-row__label">{{ ringtoneLabel }}</span>
-      <input type="checkbox" ref="ringtoneInput" data-setting-key="ringtoneEnabled">
-    </label>
+      <ui-switch ref="ringtoneInput" data-setting-key="ringtoneEnabled" label="{{ ringtoneLabel }}"></ui-switch>
+    </div>
   </div>
 </template>
 

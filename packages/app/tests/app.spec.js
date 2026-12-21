@@ -383,7 +383,7 @@ test('screen lock covers the app after the configured timeout @security', async 
   // Enable the lock with the shortest timeout through the real settings UI.
   await clickRail(page, 'core.settings', testInfo.project.name === 'mobile')
   await page.locator('[data-settings-section="privacy"]').click()
-  await page.locator('[data-setting-key="screenLock"]').check()
+  await page.locator('[data-setting-key="screenLock"]').click()
   await page.locator('[data-setting-key="screenLockTimeout"]').selectOption('1')
 
   // Control the clock, then background and foreground the app.
@@ -1748,7 +1748,7 @@ test('muting a room shows an indicator in the list and persists in settings @cha
   await expect(mutedRow).toBeVisible()
   // The empty-state hint disappears while a muted room is listed.
   await expect(page.locator('settings-detail-view [data-muted-empty]')).toBeHidden()
-  await expect(page.locator('settings-detail-view [data-setting-key="messagePreviews"]')).toBeChecked()
+  await expect(page.locator('settings-detail-view [data-setting-key="messagePreviews"] [role="switch"]')).toHaveAttribute('aria-checked', 'true')
   // Push state renders from the browser (never opens a permission prompt here).
   await expect(page.locator('settings-detail-view [data-push-status]')).toBeVisible()
   await mutedRow.click()
@@ -1969,14 +1969,14 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
     await page.locator('select[data-setting-key="transcodeQuality"]').selectOption('small')
     await expect(page.locator('select[data-setting-key="transcodeQuality"]')).toHaveValue('small')
     // Global auto-download defaults feed the per-room toggles.
-    await page.locator('[data-setting-key="autoDownloadPhotos"]').check()
-    await expect(page.locator('[data-setting-key="autoDownloadPhotos"]')).toBeChecked()
+    await page.locator('[data-setting-key="autoDownloadPhotos"]').click()
+    await expect(page.locator('[data-setting-key="autoDownloadPhotos"] [role="switch"]')).toHaveAttribute('aria-checked', 'true')
     // Turning metadata stripping off shows the privacy warning.
     const stripWarning = page.locator('settings-detail-view .c-callout--warning')
     await expect(stripWarning).toBeHidden()
-    await page.locator('[data-setting-key="stripMetadata"]').uncheck()
+    await page.locator('[data-setting-key="stripMetadata"]').click()
     await expect(stripWarning).toBeVisible()
-    await page.locator('[data-setting-key="stripMetadata"]').check()
+    await page.locator('[data-setting-key="stripMetadata"]').click()
     await expect(stripWarning).toBeHidden()
     // Local footprint summary and the decrypted-blob cache action.
     await expect(page.locator('[data-media-usage]')).toContainText('Database')
@@ -1985,19 +1985,19 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
 
     await goSection('calls')
     await page.locator('select[data-setting-key="defaultCallMode"]').selectOption('video')
-    await page.locator('[data-setting-key="ringtoneEnabled"]').uncheck()
+    await page.locator('[data-setting-key="ringtoneEnabled"]').click()
     await expect(page.locator('select[data-setting-key="defaultCallMode"]')).toHaveValue('video')
-    await expect(page.locator('[data-setting-key="ringtoneEnabled"]')).not.toBeChecked()
+    await expect(page.locator('[data-setting-key="ringtoneEnabled"] [role="switch"]')).toHaveAttribute('aria-checked', 'false')
 
     await goSection('read-aloud')
     await page.locator('select[data-setting-key="speechRate"]').selectOption('1.25')
     await expect(page.locator('select[data-setting-key="speechRate"]')).toHaveValue('1.25')
 
     await goSection('transcription')
-    await page.locator('[data-setting-key="autoTranscribeVoice"]').check()
+    await page.locator('[data-setting-key="autoTranscribeVoice"]').click()
     await page.locator('select[data-setting-key="transcriptionMode"]').selectOption('accurate')
     await page.locator('select[data-setting-key="transcriptionLanguage"]').selectOption('fr')
-    await expect(page.locator('[data-setting-key="autoTranscribeVoice"]')).toBeChecked()
+    await expect(page.locator('[data-setting-key="autoTranscribeVoice"] [role="switch"]')).toHaveAttribute('aria-checked', 'true')
     await expect(page.locator('select[data-setting-key="transcriptionMode"]')).toHaveValue('accurate')
     await expect(page.locator('select[data-setting-key="transcriptionLanguage"]')).toHaveValue('fr')
 
@@ -2039,7 +2039,7 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
 
     // Compact mode tightens the chat list rows (SPA navigation keeps the
     // in-memory preference; a reload would drop it without a session).
-    await page.locator('[data-setting-key="compactMode"]').check()
+    await page.locator('[data-setting-key="compactMode"]').click()
     await page.locator('[data-rail-id="core.chat"]').click()
     await page.locator('[data-action="create-room"]').click()
     await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Compact Room')
