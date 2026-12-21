@@ -113,7 +113,7 @@ test('an account recovers with a recovery code and revokes its other devices @au
   }
 })
 
-test('message send, sync and read-state work end to end against SQLite', async ({ page }) => {
+test('a sent message syncs and advances read-state against SQLite @chat @slow @critical', async ({ page }) => {
   await ensureOwnerSession(page)
   const guard = attachStrictApiGuard(page)
 
@@ -510,7 +510,7 @@ test('an oversized upload opens the P2P member picker', async ({ page }) => {
   await expect(picker).toBeHidden()
 })
 
-test('the new-messages divider marks unread messages and clears when read', async ({ page }) => {
+test('the new-messages divider marks unread messages and clears when read @chat @slow', async ({ page }) => {
   test.slow()
   await ensureOwnerSession(page)
 
