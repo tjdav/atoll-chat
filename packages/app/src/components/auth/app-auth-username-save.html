@@ -54,27 +54,28 @@
     downloadedLabel: ({ i18n }) => i18n.t('auth.downloaded')
   }
 
-  export async function client({ refs, state, signal }) {
+  export async function client({ root, refs, state, signal }) {
     const surface = refs('surface')
-    const authClient = await import('../../lib/auth/auth-client.js')
-    const pending = authClient.readPendingUsername()
-    state.username = pending || 'coral-dolphin-lagoon-4729'
+    const authClientPromise = import('../../lib/auth/auth-client.js')
 
-    const expectedTail = authClient.lastTwoWords(state.username).toLowerCase()
-
+    // Listeners attach before any await (async client race).
     surface.addEventListener('username-copy', async () => {
+      await authClientPromise
       try {
         await navigator.clipboard?.writeText?.(state.username)
       } catch {}
       state.copied = true
     }, { signal })
 
-    surface.addEventListener('username-download', () => {
+    surface.addEventListener('username-download', async () => {
+      const authClient = await authClientPromise
       authClient.downloadTextFile('atoll-username.txt', `Atoll Chat Username\n\n${state.username}\n`)
       state.downloaded = true
     }, { signal })
 
-    surface.addEventListener('username-confirm', (event) => {
+    surface.addEventListener('username-confirm', async (event) => {
+      const { lastTwoWords } = await authClientPromise
+      const expectedTail = lastTwoWords(state.username).toLowerCase()
       const typed = String(event.detail?.value ?? '').trim().toLowerCase()
       if (!typed) {
         state.confirmed = false
@@ -90,11 +91,18 @@
       }
     }, { signal })
 
-    surface.addEventListener('username-continue', () => {
+    surface.addEventListener('username-continue', async () => {
+      const authClient = await authClientPromise
       if (!state.confirmed) return
       authClient.clearPendingUsername()
       const hasRecovery = authClient.readPendingRecoveryCodes().length > 0
       location.assign(hasRecovery ? '/recovery-codes/' : '/app/')
     }, { signal })
+
+    ;(root?.host ?? root).dataset.authReady = 'true'
+
+    const authClient = await authClientPromise
+    const pending = authClient.readPendingUsername()
+    state.username = pending || 'coral-dolphin-lagoon-4729'
   }
 </script>
