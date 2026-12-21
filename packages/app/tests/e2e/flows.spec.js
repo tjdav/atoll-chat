@@ -424,7 +424,7 @@ test('the composer sends multiple attachments in one message @attachments @slow'
   guard.assertClean()
 })
 
-test('TURN credentials, call join, signal, and end work end to end', async ({ page }) => {
+test('TURN credentials, call join, signal, and end work end to end @calls @slow @critical', async ({ page }) => {
   await ensureOwnerSession(page)
   const guard = attachStrictApiGuard(page)
 

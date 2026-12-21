@@ -1639,7 +1639,7 @@ test('renaming a room in settings updates the encrypted metadata and the thread 
   }
 })
 
-test('a room avatar uploads as an encrypted attachment and shows in the list', async ({ page }, testInfo) => {
+test('a room avatar uploads as an encrypted attachment and shows in the list @attachments @responsive', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
   await page.addInitScript(() => {
     localStorage.setItem('atoll_session_token', 'test-session-token')

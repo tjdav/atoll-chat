@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-21 | E2E coverage enforcement: `scripts/check-test-tags.mjs` (script `check:tests`, wired into the CI web job) fails when a Playwright test lacks a known `@<area>` tag, uses an unknown tag, duplicates a title, or uses an area missing from the coverage matrix. The last four untagged tests (avatar, profile PATCH, settings persistence, TURN call) are classified - 88 tests across 8 spec files pass. |
+
 | 2026-12-21 | E2E coverage (remaining domains): the rest of the Playwright tests are classified - `@curation` (the rail test moved out of `@chat`), `@settings`, `@security` (screen lock, privacy screen, device linking, safety numbers, keystore), `@admin` (guard, live admin and admin axe), `@realtime` (socket boot and the typing relay), `@a11y` (all axe surfaces) and `@shell` (app shell, version gate, OPFS). App suite 177 passed + 12 load-flaky retried + 1 load-flaky that passes alone; live E2E 22 passed + 1 skipped. |
 
 | 2026-12-21 | E2E coverage (@calls @sessions): the compound calls/hangouts test is split into a hangouts-strip test and a calls test (shared `createRoom` helper, both `@responsive`), and the live hangouts/calls journey is renamed and tagged `@calls @sessions @slow`. App suite 185 passed + 5 load-flaky retried, live E2E 21 passed + 1 flaky retried + 1 skipped. |
