@@ -165,7 +165,7 @@ test('a sent message syncs and advances read-state against SQLite @chat @slow @c
   guard.assertClean()
 })
 
-test('a room avatar uploads as an encrypted attachment and resolves after a reload', async ({ page }) => {
+test('a room avatar uploads as an encrypted attachment and resolves after a reload @attachments @slow', async ({ page }) => {
   await ensureOwnerSession(page)
   const guard = attachStrictApiGuard(page)
 
@@ -213,7 +213,7 @@ test('a room avatar uploads as an encrypted attachment and resolves after a relo
   guard.assertClean()
 })
 
-test('an mp4 uploads through the composer as a video attachment', async ({ page }) => {
+test('an mp4 uploads through the composer as a video attachment @attachments @slow', async ({ page }) => {
   await ensureOwnerSession(page)
   const guard = attachStrictApiGuard(page)
   const errors = []
@@ -243,7 +243,7 @@ test('an mp4 uploads through the composer as a video attachment', async ({ page 
   guard.assertClean()
 })
 
-test('C2SP encrypted attachment upload and 206 ranged download work end to end', async ({ page }) => {
+test('C2SP encrypted attachment upload and 206 ranged download work end to end @attachments @slow @critical', async ({ page }) => {
   await ensureOwnerSession(page)
   const guard = attachStrictApiGuard(page)
 
@@ -299,7 +299,7 @@ test('C2SP encrypted attachment upload and 206 ranged download work end to end',
   guard.assertClean()
 })
 
-test('the composer runs images through the media pipeline before upload', async ({ page }) => {
+test('the composer runs images through the media pipeline before upload @attachments @slow', async ({ page }) => {
   await ensureOwnerSession(page)
   // The viewer overlay temporarily puts the attachment id in the route id,
   // and background components that read it as a room id fetch its sessions.
@@ -398,7 +398,7 @@ test('the composer runs images through the media pipeline before upload', async 
   guard.assertClean()
 })
 
-test('the composer sends multiple attachments in one message', async ({ page }) => {
+test('the composer sends multiple attachments in one message @attachments @slow', async ({ page }) => {
   await ensureOwnerSession(page)
   const guard = attachStrictApiGuard(page)
 
@@ -468,7 +468,7 @@ test('TURN credentials, call join, signal, and end work end to end', async ({ pa
   guard.assertClean()
 })
 
-test('an oversized upload opens the P2P member picker', async ({ page }) => {
+test('an oversized upload opens the P2P member picker @attachments @slow', async ({ page }) => {
   await ensureOwnerSession(page)
   await page.locator('[data-action="create-room"]').first().click()
   await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('P2P Picker Room')
