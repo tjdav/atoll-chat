@@ -10,7 +10,7 @@ const relayUp = async () => {
   }
 }
 
-test('typing indicators travel over the realtime relay', async ({ page, browser }) => {
+test('typing indicators travel over the realtime relay @realtime', async ({ page, browser }) => {
   test.skip(process.env.ATOLL_E2E_REALTIME !== '1' || !(await relayUp()),
     'Realtime specs need ATOLL_E2E_REALTIME=1 and the Sockudo relay (scripts/start-e2e-sockudo.sh)')
   test.setTimeout(180_000)

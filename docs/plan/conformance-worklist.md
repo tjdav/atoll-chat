@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-21 | E2E coverage (remaining domains): the rest of the Playwright tests are classified - `@curation` (the rail test moved out of `@chat`), `@settings`, `@security` (screen lock, privacy screen, device linking, safety numbers, keystore), `@admin` (guard, live admin and admin axe), `@realtime` (socket boot and the typing relay), `@a11y` (all axe surfaces) and `@shell` (app shell, version gate, OPFS). App suite 177 passed + 12 load-flaky retried + 1 load-flaky that passes alone; live E2E 22 passed + 1 skipped. |
+
 | 2026-12-21 | E2E coverage (@calls @sessions): the compound calls/hangouts test is split into a hangouts-strip test and a calls test (shared `createRoom` helper, both `@responsive`), and the live hangouts/calls journey is renamed and tagged `@calls @sessions @slow`. App suite 185 passed + 5 load-flaky retried, live E2E 21 passed + 1 flaky retried + 1 skipped. |
 
 | 2026-12-21 | E2E coverage (@attachments): the voice message test moves from `@chat` to `@attachments`, and the six live attachment journeys (avatar, mp4, C2SP upload + ranged download `@critical`, media pipeline, multi-attachment, P2P picker) are tagged `@attachments @slow`. Tagged runs pass (app 1, live 6). |

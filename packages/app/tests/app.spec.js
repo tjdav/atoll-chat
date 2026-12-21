@@ -133,7 +133,7 @@ test('account state shows the deleted state with a start-over action @auth', asy
   await expect(page.getByRole('button', { name: 'Start over' })).toBeHidden()
 })
 
-test('app shell renders rail-host and surface-host with core.chat active by default', async ({ page }, testInfo) => {
+test('app shell renders rail-host and surface-host with core.chat active by default @shell @responsive', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
   await page.addInitScript(() => localStorage.setItem('atoll_session_token', 'test-session-token'))
   await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
@@ -371,7 +371,7 @@ test('core slash commands report live state, cycle the theme and leave the room 
   await expect(page.locator('chat-room-list button', { hasText: 'Leave Me' })).toHaveCount(0)
 })
 
-test('screen lock covers the app after the configured timeout', async ({ page }, testInfo) => {
+test('screen lock covers the app after the configured timeout @security', async ({ page }, testInfo) => {
   await page.addInitScript(() => localStorage.setItem('atoll_session_token', 'test-session-token'))
   await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
     status: 200,
@@ -412,7 +412,7 @@ test('screen lock covers the app after the configured timeout', async ({ page },
   await expect(page.locator('[data-testid="screen-lock"]')).toBeHidden()
 })
 
-test('boot connects the realtime socket to the capabilities websocket', async ({ page }) => {
+test('boot connects the realtime socket to the capabilities websocket @realtime', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('atoll_session_token', 'test-session-token')
     window.__wsUrls = []
@@ -443,7 +443,7 @@ test('boot connects the realtime socket to the capabilities websocket', async ({
   ])
 })
 
-test('an incompatible server major version halts the app with a notice', async ({ page }) => {
+test('an incompatible server major version halts the app with a notice @shell', async ({ page }) => {
   const capabilities = (version) => (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
@@ -1788,7 +1788,7 @@ test('a failed send shows retry and discard actions @chat @responsive', async ({
   await expect(page.locator('.chat-msg', { hasText: 'this will fail' })).toHaveCount(0)
 })
 
-test('rail navigation switches curation extensions (core.media, core.documents, core.links) and indexes shared chat links', async ({ page }, testInfo) => {
+test('rail navigation switches curation extensions (core.media, core.documents, core.links) and indexes shared chat links @curation @responsive', async ({ page }, testInfo) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   const isMobile = testInfo.project.name === 'mobile'
   await openApp(page, '/app/')
@@ -1930,7 +1930,7 @@ test('a room created as a 1:1 shows the conversation block and toggles blocking 
   await expect(blockBtn).toHaveText('Block')
 })
 
-test('settings dispatch uses canonical query-param routes, live settings, profile edit, and declarative extension settings', async ({ page }, testInfo) => {
+test('settings dispatch uses canonical query-param routes, live settings, profile edit, and declarative extension settings @settings @responsive', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
   const goSection = async (section) => {
     if (isMobile) {
@@ -2220,13 +2220,13 @@ test('core.join deep-link pre-fills invite code and joins room into core.chat @c
   await expect(page.locator('chat-room-header h2')).toHaveText('Joined: ATOLL-42')
 })
 
-test('non-admin navigation to core.admin is guarded and redirects to core.chat', async ({ page }) => {
+test('non-admin navigation to core.admin is guarded and redirects to core.chat @admin', async ({ page }) => {
   await openApp(page, '/app/?rail=core.admin&list=admin&detail=admin-section')
   await expect(page.locator('surface-host .surface-host')).toHaveAttribute('data-extension-id', 'core.chat')
   await expect(page.locator('chat-room-list')).toBeAttached()
 })
 
-test('settings account/security modals and chat room modals operate live', async ({ page }, testInfo) => {
+test('settings account/security modals and chat room modals operate live @settings @responsive', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
   await openApp(page, '/app/')
 
@@ -2465,7 +2465,7 @@ test('settings account/security modals and chat room modals operate live', async
   await transferDialog.locator('.ui-modal__actions [data-modal-cancel]').click()
 })
 
-test('backgrounding engages the privacy screen', async ({ page }) => {
+test('backgrounding engages the privacy screen @security', async ({ page }) => {
   await openApp(page, '/app/')
   const html = page.locator('html')
   await expect(html).toHaveAttribute('data-privacy', 'visible')
@@ -2532,7 +2532,7 @@ test('a pending generated username gates the app @auth', async ({ page }) => {
 })
 
 
-test('the link page shows the code and waits for approval', async ({ page }) => {
+test('the link page shows the code and waits for approval @security', async ({ page }) => {
   await page.route('**/api/v1/devices/link', (route) => route.fulfill({
     status: 201,
     contentType: 'application/json',
@@ -2550,7 +2550,7 @@ test('the link page shows the code and waits for approval', async ({ page }) => 
   await expect(page.locator('.auth-form__message')).toContainText('Waiting for approval')
 })
 
-test('approving a linked device mints a session and seals the key bundle', async ({ page }) => {
+test('approving a linked device mints a session and seals the key bundle @security', async ({ page }) => {
   const newDevice = createLinkKeys()
   const linkId = 'lnk_approve'
   const linkSecret = 'test-link-secret'

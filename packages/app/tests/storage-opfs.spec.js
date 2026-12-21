@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 // The opfs-sahpool VFS is exclusive per origin, so only one project exercises it.
 test.skip(({ viewport }) => viewport.width < 1400, 'OPFS pool is origin-exclusive')
 
-test('SQLite worker persists a database in OPFS', async ({ page }) => {
+test('SQLite worker persists a database in OPFS @shell', async ({ page }) => {
   await page.goto('/')
 
   const rows = await page.evaluate(async () => {
