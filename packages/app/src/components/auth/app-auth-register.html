@@ -13,7 +13,7 @@
   >
     <img slot="brand" class="auth-brand__logo" src="/logo.svg" alt="Atoll Chat" width="48" height="48">
 
-    <label slot="fields" class="c-field">
+    <label slot="fields" class="c-field" hidden="{{ hideInvite }}">
       <span class="c-field__label">{{ inviteCodeLabel }}</span>
       <input class="c-input" ref="invite" name="invite" placeholder="ABC12345" autocomplete="off" data-testid="invite">
     </label>
@@ -82,11 +82,14 @@
       altchaEnabled: false,
       altchaStatus: 'ready',
       submitting: false,
-      errorMessage: ''
+      errorMessage: '',
+      // Set when the page is opened from an owner claim link (?claim=).
+      claiming: false
     }
   }
 
   export const getters = {
+    hideInvite: ({ state }) => Boolean(state.claiming),
     hideOwnFields: ({ state }) => state.usernameMode !== 'own',
     hideGenerateFields: ({ state }) => state.usernameMode !== 'generate',
     ownTabClass: ({ state }) => state.usernameMode === 'own' ? 'segmented__item--active' : '',
@@ -130,6 +133,12 @@
     const queryInvite = new URLSearchParams(location.search).get('invite')
     if (queryInvite) {
       refs('invite').value = queryInvite
+    }
+    // Owner claim link from the PaaS (?claim=<one-time token>). The invite
+    // field is hidden; the token is sent on registration finish.
+    const claimToken = new URLSearchParams(location.search).get('claim')
+    if (claimToken) {
+      state.claiming = true
     }
 
     const authClientPromise = import('../../lib/auth/auth-client.js')
@@ -272,6 +281,7 @@
           registration_upload: registrationRecord,
           identity_pubkey: identityPublic,
           ...(inviteCode ? { invite_code: inviteCode } : {}),
+          ...(claimToken ? { owner_claim_token: claimToken } : {}),
           ...(encryptedDisplay ? { encrypted_display: encryptedDisplay } : {}),
           ...(altchaPayload ? { altcha: altchaPayload } : {})
         })
