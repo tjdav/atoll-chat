@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 import { BASE_URL, attachStrictApiGuard, ensureOwnerSession, loginUser, pageAuth, readSessionToken, waitForAppShell } from './helpers.js'
 
-test('registration / login completes real OPAQUE against Rust + SQLite and enters the app', async ({ page }) => {
+test('registration / login completes real OPAQUE against Rust + SQLite and enters the app @auth @slow @critical', async ({ page }) => {
   await ensureOwnerSession(page)
 
   // The session token must never be exposed in Web Storage.
@@ -31,7 +31,7 @@ test('registration / login completes real OPAQUE against Rust + SQLite and enter
   expect(stored?.iv).toBeTruthy()
 })
 
-test('human username OPRF registration, real recovery-code confirmation, and live account recovery', async ({ page, browser }) => {
+test('an account recovers with a recovery code and revokes its other devices @auth @slow @critical', async ({ page, browser }) => {
   await ensureOwnerSession(page)
   // Create a real server invite as owner so a second human user can register
   const invite = await page.evaluate(async (headers) => {

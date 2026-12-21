@@ -27,13 +27,13 @@ const waitForHydrated = async (page) => {
   await page.locator('[data-auth-ready="true"]').waitFor({ timeout: 15_000 })
 }
 
-test('app redirects to the login page without a session token', async ({ page }) => {
+test('app redirects to the login page without a session token @auth', async ({ page }) => {
   await page.goto('/app/')
   await expect(page).toHaveURL(/\/$/)
   await expect(page.locator('app-auth-login')).toBeVisible()
 })
 
-test('app shows the auth gate when the session is rejected', async ({ page }) => {
+test('app shows the auth gate when the session is rejected @auth', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('atoll_session_token', 'test-session-token'))
   await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
     status: 401,
@@ -46,7 +46,7 @@ test('app shows the auth gate when the session is rejected', async ({ page }) =>
   await expect(gate.getByRole('link', { name: 'Sign in' })).toBeVisible()
 })
 
-test('auth gate renders the full login view with navigation links and instance modal', async ({ page }) => {
+test('auth gate renders the full login view with navigation links and instance modal @auth', async ({ page }) => {
   await page.goto('/')
   await waitForHydrated(page)
   await expect(page.locator('app-auth-login')).toBeVisible()
@@ -62,7 +62,7 @@ test('auth gate renders the full login view with navigation links and instance m
   await expect(dialog).toBeHidden()
 })
 
-test('register view supports choose-your-own, generate-one themes, reroll, and invite prefill', async ({ page }) => {
+test('register view supports choose-your-own, generate-one themes, reroll, and invite prefill @auth', async ({ page }) => {
   await page.goto('/register/?invite=INVITE42')
   await waitForHydrated(page)
   await expect(page.locator('app-auth-register')).toBeVisible()
@@ -78,7 +78,7 @@ test('register view supports choose-your-own, generate-one themes, reroll, and i
   expect(await candidates.first().textContent()).not.toEqual(firstBefore)
 })
 
-test('recover view validates password mismatch and recovery-codes confirms 3rd code', async ({ page }) => {
+test('recover view validates password mismatch @auth', async ({ page }) => {
   await page.goto('/recover/')
   await waitForHydrated(page)
   await expect(page.locator('app-auth-recover')).toBeVisible()
@@ -88,7 +88,9 @@ test('recover view validates password mismatch and recovery-codes confirms 3rd c
   await page.locator('input[name="confirmPassword"]').fill('different-secret')
   await page.getByRole('button', { name: 'Recover account' }).click()
   await expect(page.locator('.auth-form__message--error')).toContainText('Passwords do not match')
+})
 
+test('recovery codes confirm the 3rd code before continuing @auth', async ({ page }) => {
   await page.goto('/recovery-codes/')
   await waitForHydrated(page)
   await expect(page.locator('app-auth-recovery-codes')).toBeVisible()
@@ -99,14 +101,29 @@ test('recover view validates password mismatch and recovery-codes confirms 3rd c
   await expect(continueBtn).toBeEnabled()
 })
 
-const authPages = [
-  ['register/', 'app-auth-register'],
-  ['recover/', 'app-auth-recover'],
-  ['username-save/', 'app-auth-username-save'],
-  ['recovery-codes/', 'app-auth-recovery-codes'],
-  ['account/', 'app-auth-account-state'],
-  ['app/', 'rail-host']
-]
+test('username save explains the warning and requires the matching tail @auth', async ({ page }) => {
+  await page.goto('/username-save/')
+  await waitForHydrated(page)
+  await expect(page.locator('app-auth-username-save')).toBeVisible()
+  await expect(page.locator('.save-username')).toHaveText('coral-dolphin-lagoon-4729')
+  const continueBtn = page.locator('[data-testid="continue"]')
+  await expect(continueBtn).toBeDisabled()
+  await page.locator('#username-confirm').fill('wrong-tail-123')
+  await expect(page.locator('[data-testid="confirm-error"]')).toBeVisible()
+  await page.locator('#username-confirm').fill('lagoon-4729')
+  await expect(continueBtn).toBeEnabled()
+})
+
+test('account state shows the deleted state with a start-over action @auth', async ({ page }) => {
+  await page.goto('/account/?state=deleted')
+  await expect(page.locator('app-auth-account-state')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Account deleted' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Start over' })).toBeVisible()
+
+  await page.goto('/account/?state=disabled')
+  await expect(page.getByRole('heading', { name: 'Account disabled' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Start over' })).toBeHidden()
+})
 
 test('app shell renders rail-host and surface-host with core.chat active by default', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
@@ -2198,13 +2215,6 @@ test('non-admin navigation to core.admin is guarded and redirects to core.chat',
   await expect(page.locator('chat-room-list')).toBeAttached()
 })
 
-for (const [path, tag] of authPages) {
-  test(`${path} renders ${tag}`, async ({ page }) => {
-    await page.goto(`/${path.replace(/\/$/, '')}/`)
-    await expect(page.locator(tag)).toBeVisible()
-  })
-}
-
 test('settings account/security modals and chat room modals operate live', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
   await openApp(page, '/app/')
@@ -2502,7 +2512,7 @@ test('rooms can be reordered with the keyboard and keep the order', async ({ pag
   await expect.poll(() => patchedOrder).toEqual([secondId, firstId])
 })
 
-test('a pending generated username gates the app', async ({ page }) => {
+test('a pending generated username gates the app @auth', async ({ page }) => {
   await page.goto('/')
   await page.evaluate(() => sessionStorage.setItem('atoll_pending_username', 'coral-dolphin-lagoon-4729'))
   await openApp(page, '/app/')
