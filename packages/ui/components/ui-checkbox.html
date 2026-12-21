@@ -1,7 +1,7 @@
 <template id="ui-checkbox">
   <label class="ui-checkbox">
     <input class="ui-checkbox__control" type="checkbox" ref="control" disabled="{{ isDisabled }}" data-testid="checkbox">
-    <span class="ui-checkbox__label">{{ label }}</span>
+    <span class="ui-checkbox__label"><slot>{{ label }}</slot></span>
   </label>
 </template>
 

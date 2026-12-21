@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-21 | Primitives for the checkbox/switch migration: `ui-switch` forwards a `checked` property (like `ui-checkbox`) so callers can read or restore the value, and `ui-checkbox` gains a label slot (the `label` attribute stays the fallback) for rich rows such as the P2P member picker. |
+
 | 2026-12-21 | `ui-checkbox` is now a native checkbox (real `<input type="checkbox">` + label) instead of a button with `role=checkbox`, and forwards the `checked` property to the host so settings-style code can read/restore it; it still emits a bubbling `change` with `{ checked }`. Inventory: the app still uses 26 raw checkboxes (16 settings toggles, 7 room-settings toggles, 3 in the P2P picker), so the migration is a follow-up slice. |
 
 | 2026-12-21 | Join room: the view composes `ui-modal` (title, Join/Cancel actions, presentation) instead of rendering its own header and action row inside the detail panel; the invite field, QR scanner and preview stay in the body. Tests target the dialog and scope the code input past the modal's hidden confirm field. |

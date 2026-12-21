@@ -56,7 +56,15 @@
     isDisabled: ({ state }) => Boolean(state.disabled)
   }
 
-  export function client({ state, refs, emit, signal }) {
+  export function client({ root, state, refs, emit, signal }) {
+    const host = root?.host ?? root
+    // Callers read or restore the value through the host property.
+    Object.defineProperty(host, 'checked', {
+      configurable: true,
+      get: () => Boolean(state.checked),
+      set: (value) => { state.checked = Boolean(value) }
+    })
+
     refs('control').addEventListener('click', () => {
       if (state.disabled) return
       state.checked = !state.checked
