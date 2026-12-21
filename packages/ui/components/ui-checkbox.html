@@ -1,57 +1,16 @@
 <template id="ui-checkbox">
-  <button
-    type="button"
-    class="ui-checkbox"
-    role="checkbox"
-    ref="control"
-    aria-checked="{{ ariaChecked }}"
-    disabled="{{ isDisabled }}"
-    data-testid="checkbox"
-  >
-    <span class="ui-checkbox__box" aria-hidden="true"></span>
+  <label class="ui-checkbox">
+    <input class="ui-checkbox__control" type="checkbox" ref="control" disabled="{{ isDisabled }}" data-testid="checkbox">
     <span class="ui-checkbox__label">{{ label }}</span>
-  </button>
+  </label>
 </template>
 
 <style>
   :host { display: inline-block; }
-  .ui-checkbox {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-1);
-    border: 0;
-    background: transparent;
-    color: var(--color-text-primary);
-    font: inherit;
-    cursor: pointer;
-  }
-  .ui-checkbox__box {
-    width: 20px;
-    height: 20px;
-    border: 2px solid var(--color-border);
-    border-radius: 4px;
-    background: var(--color-surface-0);
-    position: relative;
-    flex-shrink: 0;
-  }
-  .ui-checkbox[aria-checked="true"] .ui-checkbox__box {
-    background: var(--color-accent-500);
-    border-color: var(--color-accent-500);
-  }
-  .ui-checkbox[aria-checked="true"] .ui-checkbox__box::after {
-    content: '';
-    position: absolute;
-    left: 5px;
-    top: 1px;
-    width: 5px;
-    height: 10px;
-    border: solid var(--color-text-inverse);
-    border-width: 0 2px 2px 0;
-    transform: rotate(45deg);
-  }
-  .ui-checkbox:focus-visible { outline: 2px solid var(--color-accent-500); outline-offset: 2px; border-radius: 4px; }
-  .ui-checkbox:disabled { opacity: 0.5; cursor: not-allowed; }
+  .ui-checkbox { display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; }
+  .ui-checkbox__control { width: 20px; height: 20px; margin: 0; accent-color: var(--color-accent-500); flex-shrink: 0; }
+  .ui-checkbox__control:disabled { opacity: 0.5; cursor: not-allowed; }
+  .ui-checkbox__label { color: var(--color-text-primary); }
 </style>
 
 <script type="module">
@@ -62,15 +21,29 @@
   }
 
   export const getters = {
-    ariaChecked: ({ state }) => String(Boolean(state.checked)),
     isDisabled: ({ state }) => Boolean(state.disabled)
   }
 
-  export function client({ state, refs, emit, signal }) {
-    refs('control').addEventListener('click', () => {
-      if (state.disabled) return
-      state.checked = !state.checked
-      emit('change', { checked: state.checked })
+  export function client({ root, refs, state, signal }) {
+    const host = root?.host ?? root
+    const control = refs('control')
+    control.checked = Boolean(state.checked)
+
+    // Keep the native property available on the host so callers can read or
+    // restore the value (settings subscriptions do exactly that).
+    Object.defineProperty(host, 'checked', {
+      configurable: true,
+      get: () => control.checked,
+      set: (value) => { control.checked = Boolean(value) }
+    })
+
+    control.addEventListener('change', () => {
+      state.checked = control.checked
+      host?.dispatchEvent?.(new CustomEvent('change', {
+        bubbles: true,
+        composed: true,
+        detail: { checked: control.checked }
+      }))
     }, { signal })
   }
 </script>
