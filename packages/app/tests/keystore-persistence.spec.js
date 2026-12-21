@@ -5,7 +5,7 @@ test.skip(({ viewport }) => viewport.width < 1400, 'keystore VFS is origin-exclu
 
 const KEY = Array(32).fill(7)
 
-test('the CoreCrypto keystore persists across reloads', async ({ page }) => {
+test('the CoreCrypto keystore persists across reloads @security', async ({ page }) => {
   const run = (location) => page.evaluate(async ({ location, key }) => {
     const { probe } = await import('/assets/corecrypto-probe.js')
     try {

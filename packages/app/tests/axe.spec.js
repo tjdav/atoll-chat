@@ -12,7 +12,7 @@ const audit = async (page, name, { disableRules = [] } = {}) => {
   expect(violations, `${name}:\n${violations.join('\n')}`).toEqual([])
 }
 
-test('app shell has no axe violations', async ({ page }) => {
+test('app shell has no axe violations @a11y', async ({ page }) => {
   await openApp(page, '/app/')
   await page.locator('rail-host .rail-host').waitFor()
   await audit(page, 'app shell')
@@ -33,7 +33,7 @@ test('app shell has no axe violations', async ({ page }) => {
   await page.evaluate(() => document.getElementById('axe-banner')?.remove())
 })
 
-test('auth pages have no axe violations', async ({ page }) => {
+test('auth pages have no axe violations @a11y', async ({ page }) => {
   // The auth-ready marker is set after the field primitives hydrate.
   await page.goto('/register/')
   await page.locator('app-auth-register').waitFor()
@@ -46,7 +46,7 @@ test('auth pages have no axe violations', async ({ page }) => {
   await audit(page, 'recover')
 })
 
-test('chat thread and settings have no axe violations', async ({ page }) => {  await openApp(page, '/app/')
+test('chat thread and settings have no axe violations @a11y', async ({ page }) => {  await openApp(page, '/app/')
   await page.locator('rail-host .rail-host').waitFor()
   await page.locator('[data-action="create-room"]').click()
   await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Axe Room')
@@ -131,7 +131,7 @@ test('chat thread and settings have no axe violations', async ({ page }) => {  a
   await page.getByRole('button', { name: 'Done' }).click()
 })
 
-test('curation and calls surfaces have no axe violations', async ({ page }) => {
+test('curation and calls surfaces have no axe violations @a11y', async ({ page }) => {
   await openApp(page, '/app/?rail=core.media&list=media&detail=media-viewer')
   await expect(page.locator('media-grid-view')).toBeVisible()
   await expect(page.locator('media-grid-view')).toContainText('0 media items')
@@ -183,7 +183,7 @@ test('curation and calls surfaces have no axe violations', async ({ page }) => {
   await audit(page, 'calls')
 })
 
-test('room overlay modals have no axe violations', async ({ page }) => {
+test('room overlay modals have no axe violations @a11y', async ({ page }) => {
   // The member request (and its spinner) only runs with a session token.
   await page.addInitScript(() => localStorage.setItem('atoll_session_token', 'test-session-token'))
   await openApp(page, '/app/')
@@ -243,7 +243,7 @@ test('room overlay modals have no axe violations', async ({ page }) => {
   await audit(page, 'safety number')
 })
 
-test('settings overlay modals have no axe violations', async ({ page }) => {
+test('settings overlay modals have no axe violations @a11y', async ({ page }) => {
   // A session token makes the devices modal hit its (gated) endpoint.
   await page.addInitScript(() => localStorage.setItem('atoll_session_token', 'test-session-token'))
   await openApp(page, '/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
@@ -276,7 +276,7 @@ test('settings overlay modals have no axe violations', async ({ page }) => {
   await page.keyboard.press('Escape')
 })
 
-test('session surfaces have no axe violations', async ({ page }) => {
+test('session surfaces have no axe violations @a11y', async ({ page }) => {
   await openApp(page, '/app/')
   await page.locator('[data-action="create-room"]').click()
   await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Session Room')
@@ -300,7 +300,7 @@ test('session surfaces have no axe violations', async ({ page }) => {
   await audit(page, 'session full view')
 })
 
-test('join overlay has no axe violations', async ({ page }) => {
+test('join overlay has no axe violations @a11y', async ({ page }) => {
   await openApp(page, '/app/?rail=core.join&detail=join&id=ATOLL-42')
   await expect(page.locator('join-room-view')).toBeVisible()
   await expect(page.locator('join-room-view')).not.toContainText('{{')

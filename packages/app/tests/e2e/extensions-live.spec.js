@@ -9,7 +9,7 @@ import {
 } from '../../src/lib/crypto/mls-sync.js'
 import { createMemoryKv } from '../helpers/memory-kv.js'
 
-test('owner boot hydrates /api/v1/users/me, unlocks core.admin in rail, and loads live admin endpoints', async ({ page }) => {
+test('owner boot hydrates /api/v1/users/me, unlocks core.admin in rail, and loads live admin endpoints @admin @slow', async ({ page }) => {
   await ensureOwnerSession(page)
   const guard = attachStrictApiGuard(page)
 
@@ -336,7 +336,7 @@ test('2-client RFC 9420 MLS KeyPackage, Welcome, Commit, and encrypted message r
   await bobContext.close()
 })
 
-test('member verification opens the safety number modal', async ({ page }) => {
+test('member verification opens the safety number modal @security @slow', async ({ page }) => {
   await ensureOwnerSession(page)
 
   await page.locator('[data-action="create-room"]').first().click()

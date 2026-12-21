@@ -11,7 +11,7 @@ const audit = async (page, name) => {
   expect(violations, `${name}:\n${violations.join('\n')}`).toEqual([])
 }
 
-test('admin surface has no axe violations', async ({ page }) => {
+test('admin surface has no axe violations @admin @a11y', async ({ page }) => {
   await ensureOwnerSession(page)
 
   await page.locator('[data-rail-id="core.admin"]').click()
