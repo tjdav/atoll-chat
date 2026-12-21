@@ -27,6 +27,9 @@ jobs:
         working-directory: .
       - name: Lint app
         run: pnpm exec coralite check
+      - name: Check E2E tags
+        run: pnpm --filter @atoll/app check:tests
+        working-directory: .
       - name: Run @atoll/extend unit tests
         run: pnpm --filter @atoll/extend test
         working-directory: .

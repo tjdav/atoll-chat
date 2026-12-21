@@ -79,7 +79,7 @@ test('a sent message persists to SQLite and its shared URL is indexed by core.li
   guard.assertClean()
 })
 
-test('core.profile PATCH /api/v1/users/me persists across reload and V2-209 probes live /api/v1/capabilities', async ({ page }) => {
+test('core.profile PATCH /api/v1/users/me persists across reload and V2-209 probes live /api/v1/capabilities @settings @slow', async ({ page }) => {
   await ensureOwnerSession(page)
   const guard = attachStrictApiGuard(page)
 
@@ -501,7 +501,7 @@ test('a member added by username joins the MLS group and exchanges messages @cha
   }
 })
 
-test('settings persist across a reload', async ({ page }) => {
+test('settings persist across a reload @settings @slow', async ({ page }) => {
   await ensureOwnerSession(page)
   await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=chats')
 
