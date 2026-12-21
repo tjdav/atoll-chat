@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-21 | Checkbox/switch migration (slice 2): the 16 settings-section toggles across the seven settings sections (media, privacy, chats, calls, transcription, appearance, notifications) are `ui-switch` controls in div rows, keeping their `ref` and `data-setting-key`, so the existing bind/subscribe code works through the forwarded `checked` property. Tests assert `aria-checked` on the switch control. Only the P2P picker demo rows remain on raw checkboxes. |
+
 | 2026-12-21 | Checkbox/switch migration (slice 1): the seven room-settings preference toggles are `ui-switch` (row is a div, the switch carries the label and the existing `data-action`/`data-kind`), the delegated change handler keeps working through the forwarded `checked` property, and both primitives preserve a value set before their client ran. Tests assert `aria-checked` on the switch control. |
 
 | 2026-12-21 | Primitives for the checkbox/switch migration: `ui-switch` forwards a `checked` property (like `ui-checkbox`) so callers can read or restore the value, and `ui-checkbox` gains a label slot (the `label` attribute stays the fallback) for rich rows such as the P2P member picker. |

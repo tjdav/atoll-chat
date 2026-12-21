@@ -15,10 +15,10 @@
         <option value="dark">{{ themeDarkLabel }}</option>
       </select>
     </label>
-    <label class="c-setting-row">
+    <div class="c-setting-row">
       <span class="c-setting-row__label">{{ compactModeLabel }}</span>
-      <input type="checkbox" ref="compactModeInput" data-setting-key="compactMode">
-    </label>
+      <ui-switch ref="compactModeInput" data-setting-key="compactMode" label="{{ compactModeLabel }}"></ui-switch>
+    </div>
   </div>
 </template>
 

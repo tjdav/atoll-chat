@@ -9,22 +9,22 @@
       </select>
     </label>
     <p class="c-meta">{{ mediaQualityHint }}</p>
-    <label class="c-setting-row">
+    <div class="c-setting-row">
       <span class="c-setting-row__label">{{ autoDownloadPhotosLabel }}</span>
-      <input type="checkbox" ref="autoDownloadPhotosInput" data-setting-key="autoDownloadPhotos">
-    </label>
-    <label class="c-setting-row">
+      <ui-switch ref="autoDownloadPhotosInput" data-setting-key="autoDownloadPhotos" label="{{ autoDownloadPhotosLabel }}"></ui-switch>
+    </div>
+    <div class="c-setting-row">
       <span class="c-setting-row__label">{{ autoDownloadVideosLabel }}</span>
-      <input type="checkbox" ref="autoDownloadVideosInput" data-setting-key="autoDownloadVideos">
-    </label>
-    <label class="c-setting-row">
+      <ui-switch ref="autoDownloadVideosInput" data-setting-key="autoDownloadVideos" label="{{ autoDownloadVideosLabel }}"></ui-switch>
+    </div>
+    <div class="c-setting-row">
       <span class="c-setting-row__label">{{ autoDownloadDocumentsLabel }}</span>
-      <input type="checkbox" ref="autoDownloadDocumentsInput" data-setting-key="autoDownloadDocuments">
-    </label>
-    <label class="c-setting-row">
+      <ui-switch ref="autoDownloadDocumentsInput" data-setting-key="autoDownloadDocuments" label="{{ autoDownloadDocumentsLabel }}"></ui-switch>
+    </div>
+    <div class="c-setting-row">
       <span class="c-setting-row__label">{{ stripMetadataLabel }}</span>
-      <input type="checkbox" checked ref="stripMetadataInput" data-setting-key="stripMetadata">
-    </label>
+      <ui-switch ref="stripMetadataInput" data-setting-key="stripMetadata" checked label="{{ stripMetadataLabel }}"></ui-switch>
+    </div>
     <p class="c-callout c-callout--warning" hidden="{{ hideStripMetadataHint }}">{{ stripMetadataHint }}</p>
     <div class="c-setting-row">
       <span class="c-setting-row__label">{{ storageUsageLabel }}</span>

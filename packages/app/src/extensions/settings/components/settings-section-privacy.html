@@ -1,22 +1,22 @@
 <template id="settings-section-privacy">
   <div class="c-stack c-stack--xs">
-    <label class="c-setting-row">
+    <div class="c-setting-row">
       <span class="c-setting-row__label">{{ readReceiptsLabel }}</span>
-      <input type="checkbox" ref="readReceiptsInput" data-setting-key="readReceipts">
-    </label>
-    <label class="c-setting-row">
+      <ui-switch ref="readReceiptsInput" data-setting-key="readReceipts" label="{{ readReceiptsLabel }}"></ui-switch>
+    </div>
+    <div class="c-setting-row">
       <span class="c-setting-row__label">{{ typingIndicatorsLabel }}</span>
-      <input type="checkbox" ref="typingIndicatorsInput" data-setting-key="typingIndicators">
-    </label>
+      <ui-switch ref="typingIndicatorsInput" data-setting-key="typingIndicators" label="{{ typingIndicatorsLabel }}"></ui-switch>
+    </div>
     <div class="c-setting-row">
       <span class="c-setting-row__label">{{ biometricUnlockLabel }}</span>
       <span class="c-meta" data-biometric-status="{{ biometricStatusKind }}">{{ biometricStatusText }}</span>
       <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="biometricBtn" data-action="toggle-biometrics" hidden="{{ hideBiometricAction }}">{{ biometricActionLabel }}</button>
     </div>
-    <label class="c-setting-row">
+    <div class="c-setting-row">
       <span class="c-setting-row__label">{{ screenLockLabel }}</span>
-      <input type="checkbox" ref="screenLockInput" data-setting-key="screenLock">
-    </label>
+      <ui-switch ref="screenLockInput" data-setting-key="screenLock" label="{{ screenLockLabel }}"></ui-switch>
+    </div>
     <label class="c-setting-row">
       <span class="c-setting-row__label">{{ screenLockTimeoutLabel }}</span>
       <select class="c-input" ref="screenLockTimeoutSelect" data-setting-key="screenLockTimeout">

@@ -1,13 +1,13 @@
 <template id="settings-section-transcription">
   <div class="c-stack c-stack--xs">
-    <label class="c-setting-row">
+    <div class="c-setting-row">
       <span class="c-setting-row__label">{{ autoTranscribeLabel }}</span>
-      <input type="checkbox" ref="autoTranscribeInput" data-setting-key="autoTranscribeVoice">
-    </label>
-    <label class="c-setting-row">
+      <ui-switch ref="autoTranscribeInput" data-setting-key="autoTranscribeVoice" label="{{ autoTranscribeLabel }}"></ui-switch>
+    </div>
+    <div class="c-setting-row">
       <span class="c-setting-row__label">{{ showTranscriptLabel }}</span>
-      <input type="checkbox" checked ref="showTranscriptInput" data-setting-key="showTranscript">
-    </label>
+      <ui-switch ref="showTranscriptInput" data-setting-key="showTranscript" checked label="{{ showTranscriptLabel }}"></ui-switch>
+    </div>
     <label class="c-setting-row">
       <span class="c-setting-row__label">{{ transcriptionModeLabel }}</span>
       <select class="c-input" ref="transcriptionModeSelect" data-setting-key="transcriptionMode">

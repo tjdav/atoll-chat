@@ -1,21 +1,21 @@
 <template id="settings-section-notifications">
   <div class="c-stack c-stack--xs">
-    <label class="c-setting-row">
+    <div class="c-setting-row">
       <span class="c-setting-row__label">{{ desktopNotificationsLabel }}</span>
-      <input type="checkbox" ref="desktopNotificationsInput" data-setting-key="desktopNotifications">
-    </label>
-    <label class="c-setting-row">
+      <ui-switch ref="desktopNotificationsInput" data-setting-key="desktopNotifications" label="{{ desktopNotificationsLabel }}"></ui-switch>
+    </div>
+    <div class="c-setting-row">
       <span class="c-setting-row__label">{{ messagePreviewsLabel }}</span>
-      <input type="checkbox" ref="messagePreviewsInput" data-setting-key="messagePreviews">
-    </label>
-    <label class="c-setting-row">
+      <ui-switch ref="messagePreviewsInput" data-setting-key="messagePreviews" label="{{ messagePreviewsLabel }}"></ui-switch>
+    </div>
+    <div class="c-setting-row">
       <span class="c-setting-row__label">{{ notificationSoundLabel }}</span>
-      <input type="checkbox" ref="notificationSoundInput" data-setting-key="notificationSound">
-    </label>
-    <label class="c-setting-row">
+      <ui-switch ref="notificationSoundInput" data-setting-key="notificationSound" label="{{ notificationSoundLabel }}"></ui-switch>
+    </div>
+    <div class="c-setting-row">
       <span class="c-setting-row__label">{{ notificationVibrationLabel }}</span>
-      <input type="checkbox" ref="notificationVibrationInput" data-setting-key="notificationVibration">
-    </label>
+      <ui-switch ref="notificationVibrationInput" data-setting-key="notificationVibration" label="{{ notificationVibrationLabel }}"></ui-switch>
+    </div>
     <div class="c-setting-row" hidden="{{ hidePush }}">
       <span class="c-setting-row__label">{{ pushNotificationsLabel }}</span>
       <span class="c-meta" data-push-status="{{ pushStatusKind }}">{{ pushStatusLabel }}</span>
