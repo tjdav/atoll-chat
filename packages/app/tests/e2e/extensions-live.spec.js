@@ -109,7 +109,7 @@ test('core.profile PATCH /api/v1/users/me persists across reload and V2-209 prob
   guard.assertClean()
 })
 
-test('core.hangouts and core.calls operate live against SQLite sessions and TURN endpoints', async ({ page }) => {
+test('hangout sessions and call signaling work against SQLite and TURN @calls @sessions @slow', async ({ page }) => {
   await ensureOwnerSession(page)
   const guard = attachStrictApiGuard(page)
 

@@ -2069,22 +2069,10 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
 })
 
-test('core.calls and core.hangouts support starting/ending calls and creating/leaving persistent hangouts', async ({ page }, testInfo) => {
+test('persistent hangouts create, expand, minimize and leave from the room strip @sessions @responsive', async ({ page }) => {
   test.slow()
-  const isMobile = testInfo.project.name === 'mobile'
   await openApp(page, '/app/')
-  // A session token makes the call plugin require a successful server join.
-  await page.route(/\/api\/v1\/rooms\/[^/]+\/calls\/[^/]+\/join$/, (route) => route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    body: JSON.stringify({ call_id: 'call-test', participants: [] })
-  }))
-
-  // The room header (and its session action) only exists while a room does.
-  await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Lounge')
-  await page.locator('chat-room-create [data-modal-confirm]').click()
-  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+  await createRoom(page, 'Lounge')
 
   // 1. No sessions yet: passive strip is hidden; open Sessions sheet via header headphones button
   await expect(page.locator('hangouts-strip-banner .session-banner')).toBeHidden()
@@ -2114,6 +2102,20 @@ test('core.calls and core.hangouts support starting/ending calls and creating/le
   await expect(page.locator('hangouts-strip-banner .c-session-bar--active')).toBeHidden()
   await expect(page.locator('hangouts-strip-banner .session-strip')).toBeVisible()
   await expect(page.locator('hangouts-strip-banner .session-strip')).toContainText('Team Standup')
+
+})
+
+test('calls run from the room header through the in-call controls, a draggable PiP and the history @calls @responsive', async ({ page }, testInfo) => {
+  test.slow()
+  const isMobile = testInfo.project.name === 'mobile'
+  await openApp(page, '/app/')
+  // A session token makes the call plugin require a successful server join.
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/calls\/[^/]+\/join$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ call_id: 'call-test', participants: [] })
+  }))
+  await createRoom(page, 'Lounge')
 
   // 2. Start a call from chat headerActions (or Calls panel), verify pre-call toggles, dark in-call stage, PiP minimize/expand, and history
   if (!isMobile) {
