@@ -58,12 +58,15 @@
 
   export function client({ root, state, refs, emit, signal }) {
     const host = root?.host ?? root
+    // A caller may have set the property before this client ran.
+    const pending = host?.checked
     // Callers read or restore the value through the host property.
     Object.defineProperty(host, 'checked', {
       configurable: true,
       get: () => Boolean(state.checked),
       set: (value) => { state.checked = Boolean(value) }
     })
+    if (pending !== undefined) state.checked = Boolean(pending)
 
     refs('control').addEventListener('click', () => {
       if (state.disabled) return
