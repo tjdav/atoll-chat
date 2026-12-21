@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-21 | E2E coverage review: `docs/plan/e2e-coverage-matrix.md` maps all 83 Playwright tests to area/aspect rows with a layer per behavior, the tag taxonomy (`@<area>`, `@critical`, `@realtime`, `@responsive`, …), the cross-layer and same-layer duplications with their resolution, and the prioritized gap list. The refactor then proceeds one domain per PR with an enforcement script at the end. |
+
 | 2026-12-20 | Realtime E2E: a local Sockudo relay (`sockudo/sockudo` in Docker, started by `packages/app/scripts/start-e2e-sockudo.sh`) lets `start-e2e-server.sh` advertise realtime capabilities, and a two-client typing spec proves typing events travel over the relay. It exposed a real bug: a deep link that boots straight into a room never subscribed to the room channel (the route subscriber only covered later navigation) - `surface-host` now subscribes the current room once realtime starts. It also exposed an own-message echo rendered as an incoming, empty message (the realtime event can arrive before the local send persists), so the chat plugin now ignores echoes of the signed-in user's messages. Also corrected the stale `.env.example` names (`WEBSOCKET_URL`, `PUSHER_APP_*`). |
 
 | 2026-12-20 | Native push actions: on iOS/Android the push plugin now opens the room when a notification is tapped and turns foreground pushes into in-app banners through the notification router; the event listener helper is generic (`onNativePushEvent`) and unit-tested. |
