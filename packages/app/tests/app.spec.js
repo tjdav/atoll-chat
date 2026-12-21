@@ -2226,7 +2226,7 @@ test('non-admin navigation to core.admin is guarded and redirects to core.chat @
   await expect(page.locator('chat-room-list')).toBeAttached()
 })
 
-test('settings account/security modals and chat room modals operate live @settings @responsive', async ({ page }, testInfo) => {
+test('settings account/security modals operate live @settings @responsive', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
   await openApp(page, '/app/')
 
@@ -2369,6 +2369,11 @@ test('settings account/security modals and chat room modals operate live @settin
   await page.getByRole('button', { name: 'Unblock' }).click()
   await expect(page.locator('settings-blocked-modal .modal-list')).toContainText('No blocked users.')
   await page.getByRole('button', { name: 'Done' }).click()
+})
+
+test('chat room modals operate live: members, invite, nicknames and delete @chat @responsive', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile'
+  await openApp(page, '/app/')
 
   // 2. Chat Room Settings -> Members, Invite, Nicknames
   await clickRail(page, 'core.chat', isMobile)
