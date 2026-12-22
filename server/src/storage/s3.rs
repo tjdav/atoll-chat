@@ -10,11 +10,24 @@ use crate::config::Config;
 
 pub struct S3Storage {
     bucket: Arc<Bucket>,
+    prefix: Option<String>,
     #[allow(dead_code)]
     presign_ttl: u64,
 }
 
+/// Key used in object storage, optionally scoped under a prefix.
+fn object_key(prefix: Option<&str>, key: &str) -> String {
+    match prefix {
+        Some(p) if !p.is_empty() => format!("{}/{}", p.trim_matches('/'), key),
+        _ => key.to_string(),
+    }
+}
+
 impl S3Storage {
+    fn object_key(&self, key: &str) -> String {
+        object_key(self.prefix.as_deref(), key)
+    }
+
     pub fn new(config: &Config) -> Result<Self, StorageError> {
         let bucket_name = config
             .s3_bucket
@@ -57,6 +70,7 @@ impl S3Storage {
 
         Ok(Self {
             bucket: Arc::new(*bucket),
+            prefix: config.s3_prefix.clone(),
             presign_ttl: config.s3_presign_ttl_seconds,
         })
     }
@@ -66,9 +80,10 @@ impl S3Storage {
 impl Storage for S3Storage {
     async fn write(&self, key: &str, data: &[u8]) -> Result<(), StorageError> {
         validate_key(key)?;
+        let key = self.object_key(key);
         let resp = self
             .bucket
-            .put_object(key, data)
+            .put_object(&key, data)
             .await
             .map_err(|e| StorageError::S3(e.to_string()))?;
 
@@ -84,9 +99,10 @@ impl Storage for S3Storage {
 
     async fn read(&self, key: &str) -> Result<Vec<u8>, StorageError> {
         validate_key(key)?;
+        let key = self.object_key(key);
         let resp = self
             .bucket
-            .get_object(key)
+            .get_object(&key)
             .await
             .map_err(|e| StorageError::S3(e.to_string()))?;
 
@@ -105,6 +121,7 @@ impl Storage for S3Storage {
 
     async fn read_range(&self, key: &str, start: u64, end: u64) -> Result<Vec<u8>, StorageError> {
         validate_key(key)?;
+        let key = self.object_key(key);
         if start > end {
             return Err(StorageError::Io(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
@@ -114,7 +131,7 @@ impl Storage for S3Storage {
 
         let resp = self
             .bucket
-            .get_object_range(key, start, Some(end))
+            .get_object_range(&key, start, Some(end))
             .await
             .map_err(|e| StorageError::S3(e.to_string()))?;
 
@@ -133,9 +150,10 @@ impl Storage for S3Storage {
 
     async fn delete(&self, key: &str) -> Result<(), StorageError> {
         validate_key(key)?;
+        let key = self.object_key(key);
         let resp = self
             .bucket
-            .delete_object(key)
+            .delete_object(&key)
             .await
             .map_err(|e| StorageError::S3(e.to_string()))?;
 
@@ -152,9 +170,10 @@ impl Storage for S3Storage {
 
     async fn exists(&self, key: &str) -> Result<bool, StorageError> {
         validate_key(key)?;
+        let key = self.object_key(key);
         let (_head_res, status) = self
             .bucket
-            .head_object(key)
+            .head_object(&key)
             .await
             .map_err(|e| StorageError::S3(e.to_string()))?;
 
@@ -180,11 +199,27 @@ impl Storage for S3Storage {
         ttl_seconds: u64,
     ) -> Result<Option<String>, StorageError> {
         validate_key(key)?;
+        let key = self.object_key(key);
         let result = self
             .bucket
-            .presign_get(key, ttl_seconds as u32, None)
+            .presign_get(&key, ttl_seconds as u32, None)
             .await
             .map_err(|e| StorageError::S3(e.to_string()))?;
         Ok(Some(result))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::object_key;
+
+    #[test]
+    fn prefix_is_applied_and_normalized() {
+        assert_eq!(object_key(None, "attachments/ab/cd/x"), "attachments/ab/cd/x");
+        assert_eq!(object_key(Some(""), "attachments/ab/cd/x"), "attachments/ab/cd/x");
+        assert_eq!(
+            object_key(Some("/tenants/t1/"), "attachments/ab/cd/x"),
+            "tenants/t1/attachments/ab/cd/x"
+        );
     }
 }

@@ -183,6 +183,8 @@ pub struct Config {
     pub s3_access_key_id: Option<String>,
     pub s3_secret_access_key: Option<String>,
     pub s3_path_style: bool,
+    /// Optional key prefix for every S3 object (e.g. a tenant id).
+    pub s3_prefix: Option<String>,
     pub s3_presign_ttl_seconds: u64,
     pub attachment_chunk_size: u64,
     pub attachment_bucket_sizes: Vec<u64>,
@@ -1249,6 +1251,11 @@ impl Config {
             .map(|v| v.trim().eq_ignore_ascii_case("true") || v.trim() == "1")
             .unwrap_or(false);
 
+        let s3_prefix = env::var("S3_PREFIX")
+            .ok()
+            .map(|s| s.trim().trim_matches('/').to_string())
+            .filter(|s| !s.is_empty());
+
         let s3_presign_ttl_seconds = env::var("S3_PRESIGN_TTL_SECONDS")
             .ok()
             .and_then(|s| s.parse().ok())
@@ -1577,6 +1584,7 @@ impl Config {
             s3_access_key_id,
             s3_secret_access_key,
             s3_path_style,
+            s3_prefix,
             s3_presign_ttl_seconds,
             attachment_chunk_size,
             attachment_bucket_sizes,
@@ -1763,6 +1771,7 @@ impl Config {
             s3_access_key_id: None,
             s3_secret_access_key: None,
             s3_path_style: false,
+            s3_prefix: None,
             s3_presign_ttl_seconds: 600,
             attachment_chunk_size: 16384,
             attachment_bucket_sizes: vec![
