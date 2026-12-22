@@ -287,48 +287,65 @@ export default definePlugin({
 
             const myUserId = instanceContext?.auth?.session?.()?.user_id ?? 'local'
             const participants = Array.isArray(serverData.participants) ? serverData.participants : []
-            const exchange = createCallKeyExchange({ userId: myUserId, callId: activeCallId })
-            const holder = isKeyHolder([...participants, myUserId]) === myUserId
-            if (holder) exchange.generateCallKey()
-
-            const pendingOutgoing = []
-            const sendSignal = async (targetUserId, targetClientId, payload) => {
-              if (exchange.callKey()) {
-                const sealed = await exchange.seal(payload, targetUserId).catch(() => null)
-                if (sealed) {
-                  await postSignal(roomId, activeCallId, clientId, targetUserId, targetClientId, sealed)
-                  return
-                }
-              }
-              await postSignal(roomId, activeCallId, clientId, targetUserId, targetClientId, payload)
-            }
-
-            for (const participant of participants) {
-              if (participant === myUserId) continue
-              await postSignal(roomId, activeCallId, clientId, participant, 'default', {
-                signal_type: 'ephemeral_key',
-                payload: { key: bytesToBase64Url(exchange.ephemeralPublicKey) }
+            // The server answers with the backend for this call. LiveKit
+            // handles media and signaling; the server keeps call lifecycle,
+            // ringing and occupancy.
+            const livekitJoin = serverData.backend === 'livekit' && serverData.livekit ? serverData.livekit : null
+            if (livekitJoin) {
+              const { Room } = await import('livekit-client')
+              const { createLiveKitTransport } = await import('../lib/calls/livekit-transport.js')
+              peerManager = createLiveKitTransport({
+                room: new Room(),
+                localStream: media.stream,
+                onRemoteStream: () => notify(),
+                onPeerState: () => notify()
               })
-            }
+              await peerManager.connect(livekitJoin.url, livekitJoin.token)
+            } else {
+              const exchange = createCallKeyExchange({ userId: myUserId, callId: activeCallId })
+              const holder = isKeyHolder([...participants, myUserId]) === myUserId
+              if (holder) exchange.generateCallKey()
 
-            peerManager = createPeerManager({
-              iceServers,
-              localStream: media.stream,
-              onSignalOut: (peerKey, payload) => {
-                const [targetUserId, targetClientId = 'default'] = String(peerKey).split(':')
-                if (!exchange.callKey()) {
-                  pendingOutgoing.push([targetUserId, targetClientId, payload])
-                  return
+              const pendingOutgoing = []
+              const sendSignal = async (targetUserId, targetClientId, payload) => {
+                if (exchange.callKey()) {
+                  const sealed = await exchange.seal(payload, targetUserId).catch(() => null)
+                  if (sealed) {
+                    await postSignal(roomId, activeCallId, clientId, targetUserId, targetClientId, sealed)
+                    return
+                  }
                 }
-                void sendSignal(targetUserId, targetClientId, payload)
-              },
-              onRemoteStream: () => notify(),
-              onPeerState: (_peerKey, peerState) => {
-              // A failed connection may mean stale TURN credentials.
-              if (peerState === 'failed') void instanceContext.turn?.credentials?.(true).catch?.(() => null)
-              notify()
+                await postSignal(roomId, activeCallId, clientId, targetUserId, targetClientId, payload)
+              }
+
+              for (const participant of participants) {
+                if (participant === myUserId) continue
+                await postSignal(roomId, activeCallId, clientId, participant, 'default', {
+                  signal_type: 'ephemeral_key',
+                  payload: { key: bytesToBase64Url(exchange.ephemeralPublicKey) }
+                })
+              }
+
+              peerManager = createPeerManager({
+                iceServers,
+                localStream: media.stream,
+                onSignalOut: (peerKey, payload) => {
+                  const [targetUserId, targetClientId = 'default'] = String(peerKey).split(':')
+                  if (!exchange.callKey()) {
+                    pendingOutgoing.push([targetUserId, targetClientId, payload])
+                    return
+                  }
+                  void sendSignal(targetUserId, targetClientId, payload)
+                },
+                onRemoteStream: () => notify(),
+                onPeerState: (_peerKey, peerState) => {
+                // A failed connection may mean stale TURN credentials.
+                if (peerState === 'failed') void instanceContext.turn?.credentials?.(true).catch?.(() => null)
+                notify()
+              }
+              })
+
             }
-            })
 
             if (initialMuted) peerManager.setAudioMuted(true)
             if (!initialVideo) peerManager.setVideoEnabled(false)
@@ -400,11 +417,12 @@ export default definePlugin({
             return active
           },
           async connectPeer(targetUserId, targetClientId = 'default', opts = {}) {
-            if (!peerManager) return null
+            // Mesh-only: LiveKit manages its own peer connections.
+            if (!peerManager || active?.backend === 'livekit') return null
             return peerManager.connectPeer(`${targetUserId}:${targetClientId}`, opts)
           },
           async signalPeer(targetUserId, targetClientId, signalPayload) {
-            if (!active) return
+            if (!active || active.backend === 'livekit') return
             await postSignal(active.roomId, active.call_id ?? active.callId, active.clientId, targetUserId, targetClientId, signalPayload)
           },
           toggleMute() {
