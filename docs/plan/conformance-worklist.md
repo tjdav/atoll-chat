@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-22 | Chat chrome glass: the top bar is lighter (62% of surface-0 instead of 76% of surface-1), blurs more (20px, saturate 1.4), and swaps the hard divider for a softened one plus a soft shadow, so the thread reads through it as glass. The reduced-transparency fallback is unchanged. |
+
 | 2026-12-21 | Checkbox/switch migration (slice 3): the P2P member picker demo rows use `ui-checkbox` with slotted labels (the rich label slot). No raw `type="checkbox"` remains in the app or shared templates - 23 preference toggles are `ui-switch` and the remaining checkboxes are `ui-checkbox`. |
 
 | 2026-12-21 | Checkbox/switch migration (slice 2): the 16 settings-section toggles across the seven settings sections (media, privacy, chats, calls, transcription, appearance, notifications) are `ui-switch` controls in div rows, keeping their `ref` and `data-setting-key`, so the existing bind/subscribe code works through the forwarded `checked` property. Tests assert `aria-checked` on the switch control. Only the P2P picker demo rows remain on raw checkboxes. |
