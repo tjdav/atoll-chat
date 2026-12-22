@@ -38,9 +38,10 @@
   .chat-chrome--bottom { bottom: var(--chat-keyboard-inset, 0px); }
   @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     .chat-chrome {
-      background: color-mix(in srgb, var(--color-surface-1) 76%, transparent);
-      -webkit-backdrop-filter: blur(18px) saturate(1.2);
-      backdrop-filter: blur(18px) saturate(1.2);
+      /* Low enough alpha that the thread reads through the blur. */
+      background: color-mix(in srgb, var(--color-surface-0) 62%, transparent);
+      -webkit-backdrop-filter: blur(20px) saturate(1.4);
+      backdrop-filter: blur(20px) saturate(1.4);
     }
   }
   @media (prefers-reduced-transparency: reduce) {
@@ -50,7 +51,10 @@
       backdrop-filter: none;
     }
   }
-  .chat-chrome--top { border-bottom: 1px solid var(--color-divider); }
+  .chat-chrome--top {
+    border-bottom: 1px solid color-mix(in srgb, var(--color-divider) 60%, transparent);
+    box-shadow: 0 1px 16px rgb(0 0 0 / 6%);
+  }
   .chat-chrome--bottom { border-top: 1px solid var(--color-divider); }
   .chat-chrome__banner { background: var(--color-surface-1); }
   @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
