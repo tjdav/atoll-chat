@@ -122,7 +122,7 @@ test('username save explains the warning and requires the matching tail @auth', 
   await expect(continueBtn).toBeEnabled()
 })
 
-test('account state shows the deleted state with a start-over action @auth', async ({ page }) => {
+test('account state shows the deleted state with a start-over action @auth @responsive', async ({ page }) => {
   await page.goto('/account/?state=deleted')
   await expect(page.locator('app-auth-account-state')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Account deleted' })).toBeVisible()
@@ -384,7 +384,7 @@ test('core slash commands report live state, cycle the theme and leave the room 
   await expect(page.locator('chat-room-list button', { hasText: 'Leave Me' })).toHaveCount(0)
 })
 
-test('screen lock covers the app after the configured timeout @security', async ({ page }, testInfo) => {
+test('screen lock covers the app after the configured timeout @security @responsive', async ({ page }, testInfo) => {
   await page.addInitScript(() => localStorage.setItem('atoll_session_token', 'test-session-token'))
   await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
     status: 200,
@@ -944,7 +944,7 @@ test('the read-aloud toggle flips the composer state @chat @responsive', async (
   await expect(toggle).toHaveAttribute('aria-pressed', 'false')
 })
 
-test('the room list search explains when nothing matches @chat', async ({ page }) => {
+test('the room list search explains when nothing matches @chat @responsive', async ({ page }) => {
   await openApp(page, '/app/')
   const list = page.locator('chat-room-list')
   const empty = list.locator('util-empty-state')
@@ -962,7 +962,7 @@ test('the room list search explains when nothing matches @chat', async ({ page }
   await expect(empty.locator('[slot="action"]')).toBeVisible()
 })
 
-test('the emoji picker inserts into the composer and reacts to a message @chat', async ({ page }, testInfo) => {
+test('the emoji picker inserts into the composer and reacts to a message @chat @responsive', async ({ page }, testInfo) => {
   await openApp(page, '/app/')
   await page.locator('[data-action="create-room"]').click()
   await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Emoji Room')
@@ -2246,7 +2246,7 @@ test('core.join deep-link pre-fills invite code and joins room into core.chat @c
   await expect(page.locator('chat-room-header h2')).toHaveText('Joined: ATOLL-42')
 })
 
-test('non-admin navigation to core.admin is guarded and redirects to core.chat @admin', async ({ page }) => {
+test('non-admin navigation to core.admin is guarded and redirects to core.chat @admin @responsive', async ({ page }) => {
   await openApp(page, '/app/?rail=core.admin&list=admin&detail=admin-section')
   await expect(page.locator('surface-host .surface-host')).toHaveAttribute('data-extension-id', 'core.chat')
   await expect(page.locator('chat-room-list')).toBeAttached()

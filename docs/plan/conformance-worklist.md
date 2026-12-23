@@ -14,6 +14,7 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 | Date | Change |
 |---|---|
 | 2026-12-23 | `ui-modal` close fix: the close button is hidden when the modal shows actions (the condition was inverted in #890, so it stayed visible); it now only appears for a modal with no action buttons. |
+| 2026-12-23 | Responsive E2E (app): every Playwright test is classified - `@responsive` (33 app tests plus the 8 axe audits) runs on mobile, tablet and desktop, untagged tests run on desktop only. The mobile/tablet projects filter with `grep`, cutting the suite from ~198 to ~148 executions. |
 
 | 2026-12-23 | `ui-modal`: the close button only renders when the modal has no action buttons (it is not part of the LDSM stack) - Cancel/Back, Escape and the scrim remain the dismissals. A blocked dismissal on a decision modal (interrupt or `dismissible=false`) now shakes the dialog, with a static danger-ring flash under `prefers-reduced-motion`. The gallery's interrupt variant asserts the scrim cannot close it, and the room-nicknames tests use Back. |
 
