@@ -21,7 +21,7 @@ export default definePlugin({
   },
   client: {
     context: async (_pluginContext) => {
-      const { nativePlatform } = await import('../lib/native-bridges.js')
+      const { callNative, nativePlatform } = await import('../lib/native-bridges.js')
       const clockModule = await import('../lib/lifecycle/background-clock.js')
       const platform = nativePlatform()
       let lifecycle
@@ -35,6 +35,13 @@ export default definePlugin({
         const { App } = await import('@capacitor/app')
         const { createCapacitorLifecycle } = await import('../lib/lifecycle/capacitor.js')
         lifecycle = createCapacitorLifecycle({ app: App })
+        // Drop the unwrapped native vault key when the app leaves the
+        // foreground; the next access re-authenticates (biometric if enrolled).
+        if (platform === 'ios' || platform === 'android') {
+          lifecycle.onBackground(() => {
+            void Promise.resolve(callNative('SecureStorage', 'lock')).catch(() => {})
+          })
+        }
       } else {
         const { createWebLifecycle } = await import('../lib/lifecycle/web.js')
         lifecycle = createWebLifecycle()

@@ -91,14 +91,14 @@ test('web platform reports no native bridge', async () => {
   })
 })
 
-test('secure storage delegates to the native plugin on Capacitor', async () => {
+test('secure storage delegates to the native plugin on Capacitor without a JS cache', async () => {
   const calls = []
   await withWindow({
     Capacitor: {
       getPlatform: () => 'ios',
       Plugins: {
         SecureStorage: {
-          get: async (args) => { calls.push(['get', args]); return 'native-secret' },
+          get: async (args) => { calls.push(['get', args]); return { value: 'native-secret' } },
           set: async (args) => { calls.push(['set', args]); return true },
           delete: async (args) => { calls.push(['delete', args]); return true },
           clear: async (args) => { calls.push(['clear', args]); return true }
@@ -115,21 +115,22 @@ test('secure storage delegates to the native plugin on Capacitor', async () => {
     assert.deepEqual(calls, [
       ['get', { key: 'token' }],
       ['set', { key: 'token', value: 'native-secret' }],
+      ['get', { key: 'token' }],
       ['delete', { key: 'token' }],
       ['clear', {}]
     ])
   })
 })
 
-test('secure storage falls back to the web store when Capacitor lacks a SecureStorage plugin', async () => {
+test('secure storage fails closed on Capacitor when the native plugin is missing', async () => {
   await withWindow({
     Capacitor: { getPlatform: () => 'android', Plugins: {} }
   }, async () => {
     const storage = (await secureStoragePlugin.client.context({}))({})
-    assert.equal(await storage.set('derived:key', 'android-secret'), 'android-secret')
-    assert.equal(await storage.get('derived:key'), 'android-secret')
-    await storage.delete('derived:key')
-    assert.equal(await storage.get('derived:key'), null)
+    await assert.rejects(() => storage.get('derived:key'), /SecureStorage native plugin is unavailable/)
+    await assert.rejects(() => storage.set('derived:key', 'android-secret'), /SecureStorage native plugin is unavailable/)
+    await assert.rejects(() => storage.delete('derived:key'), /SecureStorage native plugin is unavailable/)
+    await assert.rejects(() => storage.clear(), /SecureStorage native plugin is unavailable/)
   })
 })
 
@@ -147,25 +148,51 @@ test('secure storage falls back to an in-memory store on web', async () => {
   })
 })
 
-test('native secure storage failures are non-fatal', async () => {
+test('native secure storage failures reject instead of falling back', async () => {
   await withWindow({
     Capacitor: {
       getPlatform: () => 'android',
       Plugins: {
         SecureStorage: {
-          set: async () => { throw new Error('keychain unavailable') },
-          get: async () => { throw new Error('keychain unavailable') },
-          delete: async () => { throw new Error('keychain unavailable') },
-          clear: async () => { throw new Error('keychain unavailable') }
+          set: async () => { throw new Error('keystore unavailable') },
+          get: async () => { throw new Error('keystore unavailable') },
+          delete: async () => { throw new Error('keystore unavailable') },
+          clear: async () => { throw new Error('keystore unavailable') }
         }
       }
     }
   }, async () => {
     const storage = (await secureStoragePlugin.client.context({}))({})
-    assert.equal(await storage.set('token', 'cached'), 'cached')
-    assert.equal(await storage.get('token'), 'cached')
-    assert.equal(await storage.delete('token'), true)
-    assert.equal(await storage.clear(), true)
+    await assert.rejects(() => storage.get('token'), /keystore unavailable/)
+    await assert.rejects(() => storage.set('token', 'cached'), /keystore unavailable/)
+    await assert.rejects(() => storage.delete('token'), /keystore unavailable/)
+    await assert.rejects(() => storage.clear(), /keystore unavailable/)
+  })
+})
+
+test('biometrics unwraps native Capacitor results and refreshes enrolled state', async () => {
+  await withWindow({
+    Capacitor: {
+      getPlatform: () => 'android',
+      Plugins: {
+        Biometrics: {
+          available: async () => ({ value: true }),
+          enrolled: async () => ({ value: true }),
+          enrol: async () => ({ value: true }),
+          verify: async () => ({ value: true }),
+          wipePIN: async () => ({ value: true })
+        }
+      }
+    }
+  }, async () => {
+    const api = (await biometricsPlugin.client.context({}))({})
+    assert.equal(api.platform(), 'android')
+    assert.equal(await api.available(), true)
+    assert.equal(api.enrolled(), true)
+    assert.equal(await api.verify(), true)
+    assert.equal(await api.enrol(), true)
+    await api.wipePIN()
+    assert.equal(api.enrolled(), false)
   })
 })
 

@@ -21,18 +21,33 @@ export default definePlugin({
       const { createWebSecureStore } = await import('../lib/storage/secure-store-web.js')
       const webStore = createWebSecureStore()
       const memory = new Map()
+      const platform = nativePlatform()
+      const isTauri = platform === 'tauri'
+      // Capacitor's getPlatform() returns android/ios natively, while the web
+      // build of a Capacitor shell reports 'web' (or isNativePlatform false).
+      const isCapacitor = platform === 'android' ||
+        platform === 'ios' ||
+        platform === 'capacitor' ||
+        Boolean(globalThis.window?.Capacitor?.isNativePlatform?.())
+      const hasCapacitorPlugin = () => Boolean(globalThis.window?.Capacitor?.Plugins?.SecureStorage)
 
-      const isNative = () => {
-        const platform = nativePlatform()
-        if (platform === 'tauri') return true
-        // Capacitor builds only have a native secure store when the
-        // SecureStorage plugin is actually registered; otherwise fall back to
-        // the encrypted web store so sessions survive a reload.
-        return Boolean(globalThis.window?.Capacitor?.Plugins?.SecureStorage)
+      const unwrapValue = (result) => {
+        if (result && typeof result === 'object' && !Array.isArray(result) && 'value' in result) {
+          return result.value ?? null
+        }
+        return result ?? null
+      }
+
+      const capacitorCall = async (method, args = {}) => {
+        if (!hasCapacitorPlugin()) {
+          throw new Error('SecureStorage native plugin is unavailable')
+        }
+        return callNative('SecureStorage', method, args)
       }
 
       // One-time move of plaintext sessionStorage secrets into the
-      // encrypted store, then delete the plaintext copies.
+      // encrypted web store, then delete the plaintext copies. Only the web
+      // backend migrates; native Capacitor storage starts fail-closed.
       const migrateLegacy = async (key) => {
         try {
           const legacy = globalThis.sessionStorage?.getItem?.(`${LEGACY_PREFIX}${key}`)
@@ -47,9 +62,12 @@ export default definePlugin({
 
       return (_instanceContext) => ({
         get: async (key) => {
+          if (isCapacitor) {
+            return unwrapValue(await capacitorCall('get', { key }))
+          }
           if (memory.has(key)) return memory.get(key)
           let value = null
-          if (isNative()) {
+          if (isTauri) {
             try {
               value = await callNative('SecureStorage', 'get', { key })
             } catch {
@@ -63,8 +81,12 @@ export default definePlugin({
         },
 
         set: async (key, value) => {
+          if (isCapacitor) {
+            await capacitorCall('set', { key, value })
+            return value
+          }
           memory.set(key, value)
-          if (isNative()) {
+          if (isTauri) {
             await callNative('SecureStorage', 'set', { key, value }).catch(() => {})
           } else {
             await webStore.set(key, value)
@@ -73,8 +95,12 @@ export default definePlugin({
         },
 
         delete: async (key) => {
+          if (isCapacitor) {
+            await capacitorCall('delete', { key })
+            return true
+          }
           memory.delete(key)
-          if (isNative()) {
+          if (isTauri) {
             await callNative('SecureStorage', 'delete', { key }).catch(() => {})
           } else {
             await webStore.delete(key)
@@ -83,11 +109,12 @@ export default definePlugin({
         },
 
         clear: async () => {
-          memory.clear()
-          if (isNative()) {
-            await callNative('SecureStorage', 'clear').catch(() => {})
+          if (!isCapacitor) {
+            memory.clear()
+            if (isTauri) await callNative('SecureStorage', 'clear').catch(() => {})
+            else await webStore.clear()
           } else {
-            await webStore.clear()
+            await capacitorCall('clear')
           }
           try {
             const session = globalThis.sessionStorage

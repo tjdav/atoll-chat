@@ -1,0 +1,26 @@
+{
+  "name": "@atoll/capacitor-secure-storage",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Atoll native SecureStorage (Android Keystore / iOS Keychain vault) and Biometrics (BiometricPrompt / LocalAuthentication) Capacitor plugins.",
+  "main": "index.js",
+  "files": [
+    "android/src/main/",
+    "android/build.gradle",
+    "ios/Sources",
+    "AtollCapacitorSecureStorage.podspec",
+    "index.js"
+  ],
+  "capacitor": {
+    "android": {
+      "src": "android"
+    },
+    "ios": {
+      "src": "ios"
+    }
+  },
+  "peerDependencies": {
+    "@capacitor/core": ">=7.0.0"
+  }
+}

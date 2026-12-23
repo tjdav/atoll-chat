@@ -22,6 +22,10 @@ export default definePlugin({
       }
 
       const challenge = () => crypto.getRandomValues(new Uint8Array(32))
+      const unwrapBool = (value) => {
+        if (value && typeof value === 'object' && 'value' in value) return Boolean(value.value)
+        return Boolean(value)
+      }
 
       return (instanceContext) => {
         let enrolled = false
@@ -50,7 +54,13 @@ export default definePlugin({
 
           available: async () => {
             const native = await callNative('Biometrics', 'available')
-            if (native !== null) return Boolean(native)
+            if (native !== null) {
+              // Native enrolment state lives in the OS vault/Keychain and
+              // must be refreshed for the Settings toggle after reload.
+              const nativeEnrolled = await callNative('Biometrics', 'enrolled')
+              if (nativeEnrolled !== null) enrolled = unwrapBool(nativeEnrolled)
+              return unwrapBool(native)
+            }
             return platformAuthenticator()
           },
 
@@ -59,7 +69,7 @@ export default definePlugin({
           enrol: async () => {
             const native = await callNative('Biometrics', 'enrol')
             if (native !== null) {
-              enrolled = Boolean(native)
+              enrolled = unwrapBool(native)
               return enrolled
             }
             if (typeof globalThis.navigator?.credentials?.create !== 'function') {
@@ -92,7 +102,7 @@ export default definePlugin({
 
           verify: async () => {
             const native = await callNative('Biometrics', 'verify')
-            if (native !== null) return Boolean(native)
+            if (native !== null) return unwrapBool(native)
 
             const id = await loadCredential()
             if (!id || typeof globalThis.navigator?.credentials?.get !== 'function') return false
