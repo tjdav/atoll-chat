@@ -19,6 +19,9 @@
     height: 20px;
     display: inline-block;
   }
+  /* The injected Solar svg carries its own 24x24 size; let it fill the
+     viewport instead so the glyph is centered in any icon size. */
+  .ui-icon > svg { width: 100%; height: 100%; display: block; }
   .ui-icon--xs { width: 12px; height: 12px; }
   .ui-icon--sm { width: 16px; height: 16px; }
   .ui-icon--md { width: 20px; height: 20px; }
@@ -63,7 +66,11 @@
       }
       try {
         const svg = await icons.get(name, readVariant())
-        if (!signal.aborted) svgEl.innerHTML = svg
+        // The Solar markup carries its own 24x24 size; drop it so the glyph
+        // fills (and centers in) whatever size this icon is rendered at.
+        const fitted = String(svg).replace(/^<svg([^>]*)>/, (tag, attrs) =>
+          `<svg${attrs.replace(/\s(?:width|height)="[^"]*"/g, '')}>`)
+        if (!signal.aborted) svgEl.innerHTML = fitted
       } catch {}
     }
 

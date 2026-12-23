@@ -2142,8 +2142,17 @@ test('calls run from the room header through the in-call controls, a draggable P
   }
   await expect(page.getByRole('dialog', { name: 'Start a call' })).toBeVisible()
   await expect(page.locator('[data-action="precall-mic"]')).toBeVisible()
-  // The nested ui-icon inside the shared surface must actually render.
+  // The nested ui-icon inside the shared surface must actually render and
+  // fill its viewport (the glyph used to sit at the top of the button).
   await expect(page.locator('[data-action="precall-mic"] ui-icon svg > *').first()).toBeVisible()
+  const iconBox = await page.locator('[data-action="precall-mic"] ui-icon > svg').evaluate((outer) => {
+    const inner = outer.querySelector('svg')
+    const outerBox = outer.getBoundingClientRect()
+    const innerBox = inner.getBoundingClientRect()
+    return { outerH: outerBox.height, innerH: innerBox.height, offsetTop: innerBox.top - outerBox.top }
+  })
+  expect(iconBox.innerH).toBeGreaterThan(iconBox.outerH * 0.8)
+  expect(iconBox.offsetTop).toBeCloseTo((iconBox.outerH - iconBox.innerH) / 2, 0)
   await expect(page.locator('[data-action="precall-camera"]')).toBeVisible()
   await expect(page.locator('[data-action="precall-speaker"]')).toBeVisible()
   await page.getByRole('dialog', { name: 'Start a call' }).locator('input[name="room"]').fill('engineering')
