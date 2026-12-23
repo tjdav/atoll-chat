@@ -4,7 +4,7 @@
     <div class="chat-room-header__actions">
       <slot-host name="chat.headerActions"></slot-host>
       <button type="button" class="chat-room-header__btn" ref="clearLocalBtn" hidden="{{ hideClearLocal }}" data-action="clear-local">{{ clearLocalLabel }}</button>
-      <button type="button" class="chat-room-header__btn" ref="settingsBtn" data-action="room-settings" aria-label="{{ roomSettingsLabel }}"><ui-icon name="settings" size="sm" aria-hidden="true"></ui-icon></button>
+      <button type="button" class="c-btn--icon" ref="settingsBtn" data-action="room-settings" aria-label="{{ roomSettingsLabel }}"><ui-icon name="settings" size="lg" aria-hidden="true"></ui-icon></button>
     </div>
   </header>
 </template>
