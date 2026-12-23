@@ -114,14 +114,14 @@
   .chat-msg__attachment-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
   .chat-msg__attachment-badge { padding: 1px 6px; border-radius: var(--radius-pill); background: rgba(255, 255, 255, 0.22); font-size: 10px; font-weight: 700; letter-spacing: 0.03em; flex-shrink: 0; }
   .chat-msg__attachment-dl { border: 1px solid currentColor; background: transparent; color: inherit; border-radius: var(--radius-control); padding: 2px 8px; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; flex-shrink: 0; }
-  .chat-msg__footer { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-1); font-size: 11px; }
+  .chat-msg__footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin-top: var(--space-1); font-size: 11px; }
   .chat-msg__edited { font-style: italic; opacity: 0.85; }
   .chat-msg__timer { font-size: 11px; opacity: 0.8; }
   .chat-msg__state { font-size: 11px; opacity: 0.85; }
   .chat-msg__state[data-send-state="failed"] { color: var(--color-danger); opacity: 1; }
   .chat-thread__disappearing { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); align-self: stretch; padding: var(--space-1) var(--space-3); border-radius: var(--radius-control); background: var(--color-accent-tint); color: var(--color-accent-700); font-size: var(--font-size-xs); }
   .chat-thread__disappearing-close { border: 0; background: transparent; color: inherit; font-size: 14px; cursor: pointer; padding: 0 4px; }
-  .chat-msg__actions { display: flex; gap: 4px; }
+  .chat-msg__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; margin-inline-start: auto; min-width: 0; }
   .chat-msg__act-btn { border: 0; background: var(--color-surface-2); color: var(--color-text-primary); border-radius: var(--radius-pill); padding: 2px 6px; font-size: 11px; cursor: pointer; }
   /* Opaque on purpose: axe samples the button while the thread re-renders, so
      a translucent overlay could be composited over the light thread instead of
