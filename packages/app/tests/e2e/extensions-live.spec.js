@@ -18,12 +18,15 @@ test('owner boot hydrates /api/v1/users/me, unlocks core.admin in rail, and load
   await page.locator('[data-rail-id="core.admin"]').click()
   await expect(page.locator('admin-list')).toBeVisible()
   await expect(page.locator('admin-detail .admin-detail__status')).toContainText('/api/v1/admin/config (live)')
+  await expect(page.locator('admin-detail util-empty-state')).toBeHidden()
 
   // Navigate to Invites and create a real SQLite registration invite
   await page.locator('admin-list [data-section="invites"]').click()
   await expect(page.locator('admin-detail .admin-detail__status')).toContainText('/api/v1/admin/invites (live)')
+  await expect(page.locator('admin-detail util-empty-state')).toBeHidden()
   await page.locator('[data-action="create-admin-invite"]').click()
   await expect(page.locator('admin-detail')).toContainText('Created invite:')
+  await expect(page.locator('admin-detail util-empty-state')).toBeHidden()
 
   // Check Audit Log and Key Transparency live endpoints
   await page.locator('admin-list [data-section="audit"]').click()
