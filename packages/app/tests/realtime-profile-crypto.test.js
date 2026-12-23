@@ -71,14 +71,21 @@ test('chat.startRealtime dispatches Sockudo message.new, message.edited, reactio
   assert.equal(list[0].plaintext, 'Hello edited realtime!')
   assert.equal(list[0].edited, true)
 
-  // 3. Incoming reaction.added
+  // 3. Incoming reaction.added (server payload uses the `reaction` field)
   for (const h of handlers.get('reaction.added') ?? []) {
-    await h({ room_id: 'r-rt', message_id: 'm-1', emoji: '🎉' })
+    await h({ id: 'rx-1', room_id: 'r-rt', message_id: 'm-1', reaction: '🎉', sender_user_id: 'u-bob' })
   }
   list = await chat.listMessages('r-rt')
-  assert.deepEqual(list[0].reactions, [{ emoji: '🎉', count: 1, byMe: false, by: ['member'] }])
+  assert.deepEqual(list[0].reactions, [{ emoji: '🎉', count: 1, byMe: false, by: ['u-bob'] }])
 
-  // 4. Incoming message.deleted
+  // 4. Incoming reaction.removed removes the row again
+  for (const h of handlers.get('reaction.removed') ?? []) {
+    await h({ id: 'rx-1', room_id: 'r-rt', message_id: 'm-1' })
+  }
+  list = await chat.listMessages('r-rt')
+  assert.deepEqual(list[0].reactions, [])
+
+  // 5. Incoming message.deleted
   for (const h of handlers.get('message.deleted') ?? []) {
     await h({ room_id: 'r-rt', message_id: 'm-1' })
   }
@@ -86,7 +93,7 @@ test('chat.startRealtime dispatches Sockudo message.new, message.edited, reactio
   assert.equal(list.length, 1)
   assert.equal(list[0].deleted, true)
   assert.equal(list[0].plaintext, '')
-  assert.ok(received.length >= 4)
+  assert.ok(received.length >= 5)
 
   ac.abort()
 })
