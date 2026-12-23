@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-23 | E2E harness: every run now starts from a clean database. A leftover server at the base URL is stopped before the fresh one starts (the old behaviour silently reused it and accumulated state), and the run fails with an actionable message if it cannot be stopped; only an explicitly configured `ATOLL_E2E_BASE_URL` is reused deliberately. README troubleshooting updated. |
+
 | 2026-12-23 | Rail icons: the sidebar rail drops the text labels into floating tooltips (hover and keyboard focus, placement right; the avatar gets a Profile tooltip) and uses 24px icons, while the mobile bottom bar keeps its labels. The active item uses a filled icon variant - `solar-map.js` now bundles bold counterparts for the rail icons and `getIconModule` resolves `variant="filled"` with an outline fallback. Shell-test assertions cover the tooltip and the filled active icon. Floating tooltip surfaces now carry `role="tooltip"` and can be hosted inside a landmark (the rail's aside), which keeps the live admin axe audit clean. |
 
 | 2026-12-22 | Chat chrome glass: the top bar is lighter (62% of surface-0 instead of 76% of surface-1), blurs more (20px, saturate 1.4), and swaps the hard divider for a softened one plus a soft shadow, so the thread reads through it as glass. The reduced-transparency fallback is unchanged. |

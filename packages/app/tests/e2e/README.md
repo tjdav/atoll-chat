@@ -45,7 +45,7 @@ rm -f /tmp/opencode/atoll-e2e.db*
 ```
 
 Common causes:
-- **A server left running from an earlier session.** `global-setup.js` reuses any healthy server at the base URL, so an old binary or old database silently serves the run. Kill it (or only reuse it deliberately through `ATOLL_E2E_BASE_URL`).
+- **A server left running from an earlier session.** `global-setup.js` now stops a leftover server and starts a fresh one on a clean database; only an explicitly configured `ATOLL_E2E_BASE_URL` is reused as-is.
 - **Stale `dist`.** The harness rebuilds it, but a manual `coralite build` without `CORALITE_PRESERVE_TESTID=true` strips the test ids the specs rely on.
 - **Rate limits / duplicate usernames from a reused DB.** Registration and OPRF endpoints throttle per IP; a fresh DB avoids cascading login failures.
 - **Port 8080 busy.** Copy `scripts/start-e2e-server.sh` with 8080→8081 and set `ATOLL_E2E_BASE_URL=http://127.0.0.1:8081`.
