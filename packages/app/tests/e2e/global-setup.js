@@ -31,10 +31,25 @@ export default async function globalSetup() {
     stdio: 'inherit'
   })
 
+  // Always start from a clean database: stop a server left over from a
+  // previous run (it is restarted with a wiped SQLite file below). An
+  // explicitly configured ATOLL_E2E_BASE_URL is reused deliberately.
+  const explicitServer = Boolean(process.env.ATOLL_E2E_BASE_URL)
   if (await healthy()) {
-    console.log(`[e2e] reusing already-running server at ${baseUrl}`)
-    writeFileSync(pidFile, '')
-    return
+    if (explicitServer) {
+      console.log(`[e2e] reusing configured server at ${baseUrl}`)
+      writeFileSync(pidFile, '')
+      return
+    }
+    console.log(`[e2e] stopping the leftover server at ${baseUrl} for a clean database`)
+    const previous = existsSync(pidFile) ? readFileSync(pidFile, 'utf8').trim() : ''
+    if (previous) {
+      try { process.kill(Number(previous), 'SIGTERM') } catch {}
+    }
+    for (let attempt = 0; attempt < 60 && await healthy(); attempt += 1) await sleep(250)
+    if (await healthy()) {
+      throw new Error(`[e2e] a server is already running at ${baseUrl} and cannot be stopped by the harness; stop it or set ATOLL_E2E_BASE_URL to reuse it deliberately`)
+    }
   }
 
   if (existsSync(pidFile)) {
