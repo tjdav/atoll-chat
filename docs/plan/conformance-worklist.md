@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-23 | Icons: `ui-icon` centers its glyph - the injected Solar svg keeps only its viewBox (`width`/`height` stripped) and fills the icon viewport, so icons no longer sit at the top of their buttons at every icon size. The video call header action uses the `videocamera` icon (added to the icon map), and a calls-test assertion checks the glyph is centered. |
+
 | 2026-12-23 | Icon-only buttons: `.c-btn--icon` is now a modern 44px circular action (transparent background, muted icon that darkens on hover, hover/active fills, focus ring and a pressed state), and the chat room settings, voice/video call and hangouts header actions use it with 24px icons instead of bordered chips. |
 
 | 2026-12-23 | E2E harness: every run now starts from a clean database. A leftover server at the base URL is stopped before the fresh one starts (the old behaviour silently reused it and accumulated state), and the run fails with an actionable message if it cannot be stopped; only an explicitly configured `ATOLL_E2E_BASE_URL` is reused deliberately. README troubleshooting updated. |
