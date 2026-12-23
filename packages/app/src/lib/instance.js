@@ -80,3 +80,64 @@ export function instanceDbKey(origin, userId) {
   const host = new URL(normalizeInstanceOrigin(origin)).host.replace(/[^a-zA-Z0-9._-]/g, '_')
   return `${host}_${userId}`
 }
+
+
+/**
+ * Rewrites a server API path onto the active instance origin when the page is
+ * not served by that instance (e.g. the Capacitor bundle at https://localhost
+ * talking to a self-hosted server). Local app assets are left alone.
+ *
+ * @param {string | URL | Request} input
+ * @param {{ origin?: string, pageOrigin?: string }} [options]
+ * @returns {string | URL | Request}
+ */
+export function resolveInstanceUrl(input, options = {}) {
+  const origin = options.origin ?? getActiveInstance()
+  const pageOrigin = options.pageOrigin ?? globalThis.location?.origin
+  if (!origin || !pageOrigin || origin === pageOrigin) return input
+  const raw = typeof input === 'string'
+    ? input
+    : input instanceof URL
+      ? input.href
+      : typeof Request !== 'undefined' && input instanceof Request
+        ? input.url
+        : null
+  if (!raw || !raw.startsWith('/') || raw.startsWith('//')) return input
+  const isServerPath = raw.startsWith('/api/') || raw.startsWith('/ws/') || raw === '/api' || raw === '/ws'
+  if (!isServerPath) return input
+  const resolved = `${origin.replace(/\/+$/, '')}${raw}`
+  if (typeof input === 'string') return resolved
+  if (input instanceof URL) return new URL(resolved)
+  if (typeof Request !== 'undefined' && input instanceof Request) return new Request(resolved, input)
+  return resolved
+}
+
+/**
+ * Resolves a relative server endpoint (for example a capabilities
+ * `auth_endpoint`) against the active instance origin.
+ *
+ * @param {string} path
+ * @param {string} [origin]
+ */
+export function resolveInstanceEndpoint(path, origin = getActiveInstance()) {
+  if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//')) return path
+  if (!origin) return path
+  return `${origin.replace(/\/+$/, '')}${path}`
+}
+
+/**
+ * Installs a one-time fetch wrapper that routes relative server requests to
+ * the active instance. Safe to call on every platform; a no-op when the page
+ * origin already is the active instance.
+ *
+ * @param {{ fetchImpl?: typeof fetch, pageOrigin?: string, origin?: string }} [options]
+ */
+export function installInstanceFetch(options = {}) {
+  const marker = '__atollInstanceFetchInstalled'
+  if (globalThis[marker]) return false
+  const fetchImpl = options.fetchImpl ?? globalThis.fetch
+  if (typeof fetchImpl !== 'function') return false
+  globalThis.fetch = (input, init) => fetchImpl(resolveInstanceUrl(input, options), init)
+  globalThis[marker] = true
+  return true
+}

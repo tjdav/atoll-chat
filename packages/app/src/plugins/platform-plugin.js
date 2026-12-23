@@ -12,7 +12,9 @@ export default definePlugin({
     })
   },
   client: {
-    context: (_pluginContext) => {
+    context: async (_pluginContext) => {
+      const { installInstanceFetch } = await import('../lib/instance.js')
+      installInstanceFetch()
       const detectRuntime = () => {
         if (globalThis.Capacitor?.isNativePlatform?.()) return 'capacitor'
         if (globalThis.__TAURI__ || globalThis.__TAURI_INTERNALS__) return 'tauri'

@@ -56,10 +56,11 @@ pub mod sync;
 pub mod welcomes;
 
 use axum::{
+    http::{header, HeaderName, HeaderValue, Method},
     routing::{delete, get, patch, post},
     Router,
 };
-use tower_http::cors::CorsLayer;
+use tower_http::cors::{AllowHeaders, AllowMethods, AllowOrigin, CorsLayer, ExposeHeaders};
 use tower_http::trace::TraceLayer;
 
 pub use altcha::{verify_altcha_payload, AltchaConfig, AltchaError};
@@ -684,16 +685,64 @@ pub fn build_app(state: AppState) -> Router {
         tracing::info!("CORS mode: permissive (development)");
         CorsLayer::permissive()
     } else {
+        // Native shells load their bundled UI from a local WebView origin and
+        // talk to the selected instance cross-origin, so they need to be in
+        // the allow-list alongside the web APP_URL.
+        let native_origins = [
+            "https://localhost",
+            "http://localhost",
+            "capacitor://localhost",
+            "tauri://localhost",
+            "http://tauri.localhost",
+        ];
+        let mut origins: Vec<HeaderValue> = Vec::new();
+        let mut origin_labels: Vec<String> = Vec::new();
         if let Some(app_url) = &state.config.app_url {
-            tracing::info!("CORS mode: restricted to {}", app_url);
-            CorsLayer::new().allow_origin(
-                app_url
-                    .parse::<axum::http::HeaderValue>()
-                    .expect("Invalid APP_URL for CORS"),
-            )
-        } else {
+            if let Ok(value) = app_url.parse::<HeaderValue>() {
+                origins.push(value);
+                origin_labels.push(app_url.clone());
+            }
+        }
+        for origin in native_origins {
+            if let Ok(value) = origin.parse::<HeaderValue>() {
+                origins.push(value);
+                origin_labels.push(origin.to_string());
+            }
+        }
+        if origins.is_empty() {
             tracing::info!("CORS mode: no origin allowed (APP_URL missing)");
             CorsLayer::new()
+        } else {
+            tracing::info!("CORS mode: restricted to {}", origin_labels.join(", "));
+            let methods: Vec<Method> = vec![
+                Method::GET,
+                Method::POST,
+                Method::PUT,
+                Method::PATCH,
+                Method::DELETE,
+                Method::HEAD,
+                Method::OPTIONS,
+            ];
+            let headers: Vec<HeaderName> = vec![
+                header::ACCEPT,
+                header::AUTHORIZATION,
+                header::CONTENT_TYPE,
+                header::RANGE,
+                header::IF_NONE_MATCH,
+                header::IF_MODIFIED_SINCE,
+            ];
+            let expose: Vec<HeaderName> = vec![
+                header::ACCEPT_RANGES,
+                header::CONTENT_DISPOSITION,
+                header::CONTENT_LENGTH,
+                header::CONTENT_RANGE,
+                header::ETAG,
+            ];
+            CorsLayer::new()
+                .allow_origin(AllowOrigin::list(origins))
+                .allow_methods(AllowMethods::list(methods))
+                .allow_headers(AllowHeaders::list(headers))
+                .expose_headers(ExposeHeaders::list(expose))
         }
     };
 
