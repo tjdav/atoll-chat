@@ -12,7 +12,7 @@ export default defineExtension({
   rail: {
     icon: { name: 'document-text' },
     order: 30,
-    mobile: { placement: 'bottom', order: 3 }
+    mobile: { placement: 'more' }
   },
   list: {
     route: 'documents',

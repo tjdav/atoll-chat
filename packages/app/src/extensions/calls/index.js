@@ -12,7 +12,7 @@ export default defineExtension({
   rail: {
     icon: { name: 'phone' },
     order: 50,
-    mobile: { placement: 'more' }
+    mobile: { placement: 'bottom', order: 2 }
   },
   list: {
     route: 'calls',

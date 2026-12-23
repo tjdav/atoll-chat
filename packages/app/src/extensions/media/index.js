@@ -12,7 +12,7 @@ export default defineExtension({
   rail: {
     icon: { name: 'gallery' },
     order: 20,
-    mobile: { placement: 'bottom', order: 2 }
+    mobile: { placement: 'bottom', order: 3 }
   },
   list: {
     route: 'media',

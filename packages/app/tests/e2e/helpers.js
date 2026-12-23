@@ -59,7 +59,7 @@ export async function registerUser(page, username, password, inviteCode = null) 
   await assertUrl(page, '/recovery-codes')
 }
 
-const MORE_RAIL_IDS = new Set(['core.links', 'core.calls', 'core.settings', 'core.admin'])
+const MORE_RAIL_IDS = new Set(['core.links', 'core.documents', 'core.settings', 'core.admin'])
 
 /**
  * Clicks a rail destination on any viewport: the mobile bottom bar (with the
