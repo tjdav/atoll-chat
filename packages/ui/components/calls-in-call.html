@@ -42,7 +42,7 @@
 <style>
   :host { display: block; height: 100%; }
   .incall { height: 100%; min-height: 460px; display: flex; flex-direction: column; background: #111; color: #fff; }
-  .incall__top { display: flex; justify-content: space-between; padding: var(--space-4); font-size: 13px; color: #bbb; }
+  .incall__top { display: flex; justify-content: space-between; padding: calc(var(--space-4) + env(safe-area-inset-top, 0px)) var(--space-4) var(--space-4) var(--mobile-back-inset, var(--space-4)); font-size: 13px; color: #bbb; }
   .incall__stage { position: relative; flex: 1; min-height: 0; display: flex; }
   .incall__mock { flex: 1; display: grid; place-items: center; padding: var(--space-4); }
   .incall__big { position: relative; width: min(80%, 900px); aspect-ratio: 16 / 9; display: grid; place-items: center; border-radius: var(--radius-panel); background: #222; color: #888; font-weight: 700; }

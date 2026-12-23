@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-23 | Mobile in-call back fix: the shared `calls-in-call` primitive's `.incall__top` rule now applies the `--mobile-back-inset` and top safe-area padding, matching the app rule so the shell chevron no longer overlaps the call label. |
+
 | 2026-12-23 | Mobile back button redesign: the bordered back strip above the detail pane is gone. The shell now overlays a 32px left chevron (`arrow-left`, accent, white on the immersive session/call surfaces) in a 44px `.c-btn--icon` target over the top-left of the detail header, and the header reserves the space through the inherited `--mobile-back-inset` custom property. `ui-panel`, `chat-room-header`, `session-full` and the call top bar adopt the inset and take over `env(safe-area-inset-top)`; the button keeps `data-action="mobile-back"` and the drill-in visibility rule. |
 
 | 2026-12-23 | Responsive E2E (live): the live suite gains mobile (390×844, touch) and tablet (1024×768) projects filtered to `@responsive`, and five layout-critical journeys are tagged - OPAQUE auth, message sync/read-state, join redeem, settings persistence and the axe-live audit. The E2E helpers gained `clickRail`/`backIfVisible`, the settings spec returns from the mobile drill-in before switching sections, and the message spec uses the send button (Enter does not send on touch layouts). Mobile + tablet: 10 passed; desktop unchanged. |
