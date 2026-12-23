@@ -29,6 +29,17 @@ export CLEANUP_ENABLED=false
 export PUSH_ENABLED=false
 export PUSH_DELIVERY_ENABLED=false
 
+# Realtime relay (opt-in): ATOLL_DEV_REALTIME=1 starts/reuses the same fixed
+# Sockudo fixture as the E2E suite and points the dev server at it. Leave it
+# off by default so local startup stays lightweight and offline-usable.
+if [ "${ATOLL_DEV_REALTIME:-0}" = "1" ]; then
+  bash "$ROOT/packages/app/scripts/start-e2e-sockudo.sh"
+  export WEBSOCKET_URL=http://127.0.0.1:6001
+  export PUSHER_APP_ID=chat
+  export PUSHER_APP_KEY=e2e-key
+  export PUSHER_APP_SECRET=e2e-secret
+fi
+
 printf 'session_type = []\n' > "$SESSION_TYPES_CONFIG_PATH"
 mkdir -p "$STORAGE_FS_PATH" "$STT_MODELS_PATH" "$TTS_MODELS_PATH" "$(dirname "$KEY_TRANSPARENCY_LOG_PATH")"
 

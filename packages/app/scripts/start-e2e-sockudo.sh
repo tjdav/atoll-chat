@@ -1,14 +1,21 @@
 #!/usr/bin/env bash
-# Starts a local Sockudo relay for the realtime E2E specs.
+# Starts (or reuses) a local Sockudo relay for the realtime E2E specs and the
+# opt-in dev server realtime mode.
 #
 # The Rust server advertises this relay when it is reachable on :6001
-# (start-e2e-server.sh wires the matching app credentials), so the app can
-# exercise typing indicators and other realtime events end to end.
+# (start-e2e-server.sh / start-dev-server.sh wire the matching app
+# credentials), so the app can exercise typing indicators and other realtime
+# events end to end.
 set -euo pipefail
 
 NAME=atoll-e2e-sockudo
 CONFIG=/tmp/opencode/atoll-e2e-sockudo.json
 IMAGE=sockudo/sockudo:latest
+
+if docker ps --format '{{.Names}}' | grep -qx "$NAME" && curl -sf -o /dev/null http://127.0.0.1:6001/up 2>/dev/null; then
+  echo "Sockudo relay already ready on :6001"
+  exit 0
+fi
 
 mkdir -p /tmp/opencode
 docker rm -f "$NAME" >/dev/null 2>&1 || true
