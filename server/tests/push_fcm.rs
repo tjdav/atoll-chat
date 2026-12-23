@@ -4,7 +4,7 @@ use server::push::fcm::FcmSender;
 use server::push::payload::build_message_payload;
 use server::push::sender::{PushSender, SendError};
 use server::push::subscriptions::PushSubscription;
-use wiremock::matchers::{header, method, path};
+use wiremock::matchers::{body_partial_json, header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const RSA_PRIVATE_KEY: &str = "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQCyy6CREL6/k47T\n5/g9UE7UN184i7G7tT47otbeRjwZFKs+laPJ0C302tg848QxkrCJ9+B6RYGT+dKq\nJ3CVqh5ndIeHO/HEZPxIjyzE8It7SoahcKq+PP8x2wKvvFGK4adXeK0e/x6GN8tm\n2ySH76yzYdeaPZQPJ+uQBegZBhwEHNQHlYfygDwwZV0aiIfGhkupP2X32LVauyL1\nAeWNrYD4Bu6vMa0XBTCHRmd1jXfj3VPXL9RLmDZl8vNEemVu3TKS/qs9uKS2xECP\n6PpA8aLzP8BBk6T+2gmFr04seL3o1PWjwfcGRUGljIHsCaRWxsD8HPQJ4eKZ/FRM\nUNY3z59RAgMBAAECgf95SlSivw6nknJR+WDC4g1ClE2vDmqD7BqhBNa+nZF8x4i5\nQXTbHglkZxGfkjkwvVJa8M0CJXoXPbgBC2r/chMuG4nVM9UkZggUhmGDOFYRotJc\nsmch/D8ikxrqHIE0td/PzGL6TsIQ9ciw/fjKPs0+43ZfgWaaNs/r5BXk4+rIM6Po\ndTiVpVk6XFY/uUWmWJDY/NE7fBFbjuTAHdCx89gfqJpobS6JkmiqiZ/rAVYSWVAj\njV6OL+GXhnDsQMkhzA8fK/sQ+WzGdW70X6i85Sv5G8FCYwD+KGfKqgeqdq8WxM87\ncr7xOMrLF3VXqbGqm+fXRb90Y/mHWAOvGwm8dAECgYEA3ENodXTxcqsCs4uSQqK7\nk40G0ZNM+U4KuA2dhjgCZc7etKw2TaIByry0mFDh9RbNUavqmpnrPWENJ+9fRKiS\nyLmV/Q0Br70G1wlfkDFDvNmrwzkTMNaGRHkgjqbnY2JK5XoOhTdn9wqo9D6113T3\nIRlEgo2ZnL7NY586JPji1ZECgYEAz83bzp6s2+MsRWeQSAddUZ8XK2iF4xmGSA20\nHz5s5AQOGIA8WKGZV66kDV245PXRh5eRnsGP1H4oFGBd5EK6p2OiBM99uePM1AiK\neZ7U2YTGBFpZvU1usvFuFv05YBlH4P2W+lKY5GEUUZUSZTXg9jGxP8TMzJvRw24E\nbimQTcECgYEA1tUEYHOUP+Rd+SLroAS68Xo+qVCDZjHhMI1PFCcy53uzKgNB38xg\n9Q3DE0DocrUvwzXr16jCkZZET6wgfoXwzMh+a1cxSugScNBanff++oZQClRzzFGg\nmc6Om7RcwUmQhWvcF8DnrUN/cOJtV91kYKsVcESODBzplP4rpv39uJECgYEAnVqK\nqWjqCA97xIppbMF23omTZ+FcEN2RGxqVXFtO5VJUwiTIjWzAyu6Jdz2S9n1VzlDt\nicOUgBmPi+506pXE9V+yneXolEx1G9Hj2bh2AMhTkZRBA+GQg5vh+zKAsc4y6aHd\nI2xMLhN86VHyfgVQddynFVyWoBEVw+CZJjn+9YECgYEA0RAztKxklLT6Y2+hQGvc\nYT0/0qOFBl7Re7VsjfvVX/3dvquXdcu3zLDnd5shlthIHPkKVR6SNX6XN3sHl7dJ\nbGRFNO/y12jzddQcDpAqIIne0GwrZLZUvO61FDkNdKMuTz1qpqw+h3D4fkYtkHM6\nWDPTJJnpkNvnukVsNAaT2Kk=\n-----END PRIVATE KEY-----";
@@ -90,6 +90,16 @@ async fn test_fcm_send_success() {
         .and(path("/v1/projects/test-fcm-project/messages:send"))
         .and(header("Authorization", "Bearer mock-oauth-token"))
         .and(header("Content-Type", "application/json"))
+        .and(body_partial_json(json!({
+            "message": {
+                "android": {
+                    "notification": {
+                        "channel_id": "messages",
+                        "click_action": "FCM_PLUGIN_ACTIVITY"
+                    }
+                }
+            }
+        })))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "name": "projects/test-fcm-project/messages/12345"
         })))

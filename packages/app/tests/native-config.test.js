@@ -71,6 +71,13 @@ test('app package declares native scripts and dependencies', () => {
   }
 })
 
+test('Trapeze config adds the Android push channel and tap action', () => {
+  const trapeze = text('../trapeze.yml')
+  assert.match(trapeze, /com\.google\.firebase\.messaging\.default_notification_channel_id/)
+  assert.match(trapeze, /android:value="messages"/)
+  assert.match(trapeze, /FCM_PLUGIN_ACTIVITY/)
+})
+
 test('Trapeze config registers the atoll scheme and mobile icons', () => {
   const trapeze = text('../trapeze.yml')
   assert.match(trapeze, /custom_url_scheme/)

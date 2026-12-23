@@ -138,7 +138,8 @@ impl PushSender for FcmSender {
                     "priority": "high",
                     "collapse_key": payload.collapse_key,
                     "notification": {
-                        "channel_id": "messages"
+                        "channel_id": "messages",
+                        "click_action": "FCM_PLUGIN_ACTIVITY"
                     }
                 }
             }

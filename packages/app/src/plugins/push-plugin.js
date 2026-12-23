@@ -8,6 +8,7 @@ export default definePlugin({
     context: async (_pluginContext) => {
       const {
         clearNativePushState,
+        ensureNativeNotificationChannel,
         nativePushTarget,
         nativeSubscriptionBody,
         onNativePushEvent,
@@ -63,7 +64,10 @@ export default definePlugin({
           })
         }
         const bootTarget = nativeTarget()
-        if (bootTarget) bindNativeEvents(bootTarget)
+        if (bootTarget) {
+          bindNativeEvents(bootTarget)
+          void ensureNativeNotificationChannel(bootTarget)
+        }
 
         // "Mark as read" notification action: the service worker forwards the
         // room and the app advances its read state to the newest message.
