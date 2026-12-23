@@ -43,7 +43,7 @@
 <style>
   :host { display: block; height: 100%; }
   .session-full { height: 100%; min-height: 480px; display: flex; flex-direction: column; background: #111; color: #fff; }
-  .session-full__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-4); border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+  .session-full__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: calc(var(--space-4) + env(safe-area-inset-top, 0px)) var(--space-4) var(--space-4) var(--mobile-back-inset, var(--space-4)); border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
   .session-full__title-wrap { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
   .session-full__title { margin: 0; font-size: var(--font-size-base); font-weight: 600; }
   .session-full__count { color: #bbb; font-size: 13px; }
