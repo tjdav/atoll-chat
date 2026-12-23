@@ -483,6 +483,15 @@
       }
       realtimeStarted = true
       chat.startRealtime(signal)
+      // Incoming calls arrive as call.started room events, so every known
+      // room channel must stay subscribed even while the user is on the room
+      // list or another screen.
+      const subscribeKnownRooms = async () => {
+        const ids = await chat.listRoomIds?.().catch?.(() => []) ?? []
+        for (const roomId of ids) socket.subscribeRoom(roomId)
+      }
+      void subscribeKnownRooms()
+      chat.onRoomsChange?.(() => { void subscribeKnownRooms() }, signal)
       // A deep link boots straight into a room: the route subscriber only
       // covers later navigation, so subscribe the current room here.
       const route = router.getRoute()

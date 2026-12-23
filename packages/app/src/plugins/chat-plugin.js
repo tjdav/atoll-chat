@@ -1043,6 +1043,15 @@ export default definePlugin({
           return []
         },
 
+        /** Local (non-left) room ids, used to keep room channels subscribed. */
+        async listRoomIds() {
+          const sqlite = await getSqlite(instanceContext)
+          if (!sqlite) return []
+          return (await sqlite.repos.rooms.all())
+            .filter((row) => !row.left_at)
+            .map((row) => row.room_id)
+        },
+
         /** Persists the user's room order (local to this device). */
         /** Reorders locally at once and pushes the order to the server. */
         async reorderRooms(roomIds = []) {
