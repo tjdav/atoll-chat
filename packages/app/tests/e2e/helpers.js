@@ -59,6 +59,30 @@ export async function registerUser(page, username, password, inviteCode = null) 
   await assertUrl(page, '/recovery-codes')
 }
 
+const MORE_RAIL_IDS = new Set(['core.links', 'core.calls', 'core.settings', 'core.admin'])
+
+/**
+ * Clicks a rail destination on any viewport: the mobile bottom bar (with the
+ * More sheet) drills in, the desktop rail is always visible.
+ */
+export async function clickRail(page, extId) {
+  const isMobile = (page.viewportSize()?.width ?? 1280) < 768
+  if (isMobile) {
+    const backBtn = page.locator('[data-action="mobile-back"]')
+    if (await backBtn.isVisible()) await backBtn.click()
+    if (MORE_RAIL_IDS.has(extId)) await page.locator('[data-action="rail-more"]').click()
+  }
+  await page.locator(`[data-rail-id="${extId}"]`).click()
+}
+
+/**
+ * Leaves the mobile detail view (no-op on wider viewports).
+ */
+export async function backIfVisible(page) {
+  const backBtn = page.locator('[data-action="mobile-back"]')
+  if (await backBtn.isVisible().catch(() => false)) await backBtn.click()
+}
+
 export async function waitForAppShell(page) {
   await assertUrl(page, '/app')
   await page.locator('rail-host .rail-host').waitFor({ state: 'visible', timeout: 15_000 })

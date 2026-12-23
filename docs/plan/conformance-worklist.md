@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-23 | Responsive E2E (live): the live suite gains mobile (390×844, touch) and tablet (1024×768) projects filtered to `@responsive`, and five layout-critical journeys are tagged - OPAQUE auth, message sync/read-state, join redeem, settings persistence and the axe-live audit. The E2E helpers gained `clickRail`/`backIfVisible`, the settings spec returns from the mobile drill-in before switching sections, and the message spec uses the send button (Enter does not send on touch layouts). Mobile + tablet: 10 passed; desktop unchanged. |
+
 | 2026-12-23 | `ui-modal` close fix: the close button is hidden when the modal shows actions (the condition was inverted in #890, so it stayed visible); it now only appears for a modal with no action buttons. |
 | 2026-12-23 | Responsive E2E (app): every Playwright test is classified - `@responsive` (33 app tests plus the 8 axe audits) runs on mobile, tablet and desktop, untagged tests run on desktop only. The mobile/tablet projects filter with `grep`, cutting the suite from ~198 to ~148 executions. |
 

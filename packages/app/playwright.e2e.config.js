@@ -17,5 +17,10 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure'
   },
-  projects: [{ name: 'web', use: { viewport: { width: 1280, height: 800 } } }]
+  // Layout-critical specs run on every viewport; the rest only on desktop.
+  projects: [
+    { name: 'web', use: { viewport: { width: 1280, height: 800 } } },
+    { name: 'mobile', use: { viewport: { width: 390, height: 844 }, hasTouch: true }, grep: /@responsive/ },
+    { name: 'tablet', use: { viewport: { width: 1024, height: 768 } }, grep: /@responsive/ }
+  ]
 })

@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
-import { ensureOwnerSession } from './helpers.js'
+import { clickRail, ensureOwnerSession } from './helpers.js'
 
 const audit = async (page, name) => {
   const results = await new AxeBuilder({ page }).analyze()
@@ -11,10 +11,10 @@ const audit = async (page, name) => {
   expect(violations, `${name}:\n${violations.join('\n')}`).toEqual([])
 }
 
-test('admin surface has no axe violations @admin @a11y', async ({ page }) => {
+test('admin surface has no axe violations @admin @a11y @responsive', async ({ page }) => {
   await ensureOwnerSession(page)
 
-  await page.locator('[data-rail-id="core.admin"]').click()
+  await clickRail(page, 'core.admin')
   await expect(page.locator('admin-list')).toBeVisible()
   // The rows' accessible names come from the hydrated ui-list-item labels.
   await expect(page.locator('admin-list [data-section="config"]')).toContainText('Instance Config')

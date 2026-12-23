@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { attachStrictApiGuard, BASE_URL, ensureOwnerSession, loginUser, pageAuth, readSessionToken, registerUser, waitForAppShell } from './helpers.js'
+import { attachStrictApiGuard, BASE_URL, backIfVisible, ensureOwnerSession, loginUser, pageAuth, readSessionToken, registerUser, waitForAppShell } from './helpers.js'
 import { createMlsEngine } from '../../src/lib/crypto/mls-engine.js'
 import {
   ensureKeyPackages,
@@ -200,7 +200,7 @@ test('hangout sessions and call signaling work against SQLite and TURN @calls @s
   guard.assertClean()
 })
 
-test('core.join deep-link redeems a real SQLite room invite via POST /api/v1/rooms/join @chat @slow', async ({ page }) => {
+test('core.join deep-link redeems a real SQLite room invite via POST /api/v1/rooms/join @chat @slow @responsive', async ({ page }) => {
   await ensureOwnerSession(page)
   const guard = attachStrictApiGuard(page, { allow: ['/api/v1/invites/'] })
 
@@ -501,7 +501,7 @@ test('a member added by username joins the MLS group and exchanges messages @cha
   }
 })
 
-test('settings persist across a reload @settings @slow', async ({ page }) => {
+test('settings persist across a reload @settings @slow @responsive', async ({ page }) => {
   await ensureOwnerSession(page)
   await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=chats')
 
@@ -517,6 +517,8 @@ test('settings persist across a reload @settings @slow', async ({ page }) => {
   await expect(switchOf(page.locator('[data-setting-key="enterToSend"]'))).toHaveAttribute('aria-checked', String(!before))
 
   // Another section persists through the encrypted preferences store too.
+  // On mobile the section detail replaced the list, so go back first.
+  await backIfVisible(page)
   await page.locator('[data-settings-section="media"]').click()
   const quality = page.locator('select[data-setting-key="transcodeQuality"]')
   await expect(quality).toBeVisible()
@@ -529,6 +531,7 @@ test('settings persist across a reload @settings @slow', async ({ page }) => {
   // Leave the shared owner's preferences as this test found them so later
   // enter-to-send flows start from their expected default.
   await quality.selectOption(qualityBefore)
+  await backIfVisible(page)
   await page.locator('[data-settings-section="chats"]').click()
   const restored = page.locator('[data-setting-key="enterToSend"]')
   if (((await switchOf(restored).getAttribute('aria-checked')) === 'true') !== before) await restored.click()
