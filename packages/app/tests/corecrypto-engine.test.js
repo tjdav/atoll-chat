@@ -125,6 +125,13 @@ test('the CoreCrypto engine mirrors the ts-mls engine surface', async () => {
     const opened = await bob.decryptMessage('room-1', sealed.ciphertext)
     assert.equal(opened.plaintext, 'engine hello')
 
+    // A member who joined through a Welcome must submit the conversation's
+    // real epoch, not the stale cached zero.
+    const reply = await bob.encryptMessage('room-1', 'bob reply')
+    assert.equal(reply.epoch, await bob.getEpoch('room-1'))
+    const replyOpened = await alice.decryptMessage('room-1', reply.ciphertext)
+    assert.equal(replyOpened.plaintext, 'bob reply')
+
     // Removing a member sends a commit through the transport; the removed
     // client can no longer read the group.
     const beforeRemove = bundles.length

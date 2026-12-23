@@ -169,6 +169,10 @@ export async function createCoreCryptoEngine(options) {
 
   const encryptInternal = async (roomId, plaintext) => {
     await ensureGroup(roomId)
+    // A group created here or joined from a Welcome starts at an epoch the
+    // cached counter has not seen; the server compares the submitted epoch
+    // with the room's current epoch, so always read it from the conversation.
+    epoch = Number(await core.transaction((ctx) => ctx.conversationEpoch(conversationId(roomId))))
     const ciphertext = await core.transaction(
       (ctx) => ctx.encryptMessage(conversationId(roomId), encoder.encode(plaintext))
     )
