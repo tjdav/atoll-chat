@@ -91,6 +91,14 @@
   .chat-msg__voice-bars span { width: 3px; border-radius: 2px; background: currentColor; opacity: 0.35; }
   .chat-msg__voice-bars span[data-played="true"] { opacity: 1; }
   .chat-msg__voice-duration { font-size: 11px; font-variant-numeric: tabular-nums; }
+  .chat-msg__transcript { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin-top: var(--space-2); font-size: var(--font-size-xs); }
+  .chat-msg__transcript-label { font-weight: 600; opacity: 0.8; }
+  .chat-msg__transcript-text { margin: 0; font-size: var(--font-size-sm); white-space: pre-wrap; }
+  .chat-msg__transcript-status { opacity: 0.85; font-style: italic; }
+  .chat-msg__transcript-error { color: var(--color-danger); }
+  .chat-msg__transcribe-btn, .chat-msg__transcribe-hint { margin-top: var(--space-1); border: 0; border-radius: var(--radius-pill); padding: 2px var(--space-2); background: rgba(0, 0, 0, 0.12); color: inherit; font: inherit; font-size: 11px; cursor: pointer; }
+  .chat-msg--own .chat-msg__transcribe-btn, .chat-msg--own .chat-msg__transcribe-hint { background: rgba(255, 255, 255, 0.22); }
+  .chat-msg__transcribe-hint { font-style: italic; background: transparent; text-decoration: underline; padding-inline: 0; }
   .chat-msg__attachments { display: grid; gap: var(--space-1); margin-top: var(--space-2); position: relative; }
   .chat-msg__attachments[data-count="2"], .chat-msg__attachments[data-count="3"], .chat-msg__attachments[data-count="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .chat-msg__attachments-more { position: absolute; right: var(--space-2); bottom: var(--space-2); padding: 1px 8px; border-radius: var(--radius-pill); background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 11px; font-weight: 700; }
@@ -182,7 +190,7 @@
     }
   }
 
-  export async function client({ state, refs, chat, router, storeActions, blocked, i18n, speech, settings, preferences, floating, capabilities, signal }) {
+  export async function client({ state, refs, chat, router, storeActions, blocked, i18n, speech, transcription, settings, preferences, floating, capabilities, signal }) {
     const scrollerEl = refs('scrollerEl')
     const messagesEl = refs('messagesEl')
     const surface = refs('surface')
@@ -207,6 +215,7 @@
     const { dayKey, dayLabel, sameSenderRun, unseenAfter } = await import('../../../lib/chat/thread-groups.js')
 
     const activeRoomId = () => router.getRoute().id || 'default'
+    const autoTranscribeAttempted = new Set()
 
     let pinned = true
     let userDetached = false
@@ -861,6 +870,109 @@
 
             wrap.append(playBtn, barsEl, durationEl)
             bubble.appendChild(wrap)
+
+            const modeLabel = (mode) => i18n.t(
+              mode === 'accurate'
+                ? 'settings.transcriptionModeAccurate'
+                : mode === 'multilingual'
+                  ? 'settings.transcriptionModeMultilingual'
+                  : 'settings.transcriptionModeFast'
+            )
+            const transcriptHost = document.createElement('div')
+            transcriptHost.className = 'chat-msg__transcript'
+            let transcript = msg.transcript ?? null
+            let transcriptBusy = false
+            let transcriptStatus = ''
+            let transcriptError = ''
+            const runTranscribe = async (overrideMode = null) => {
+              if (transcriptBusy) return
+              transcriptBusy = true
+              transcriptError = ''
+              transcriptStatus = i18n.t('voice.transcribing')
+              paintTranscript()
+              try {
+                const url = chat.attachmentPreviewUrl?.(voiceMeta) ?? await chat.loadAttachmentPreview(voiceMeta)
+                if (!url) throw new Error('voice_attachment_unavailable')
+                const result = await transcription.transcribe(url, {
+                  mode: overrideMode ?? settings.get('transcriptionMode') ?? 'fast',
+                  language: settings.get('transcriptionLanguage') ?? 'auto',
+                  durationMs: msg.voice?.durationMs,
+                  signal: renderSignal,
+                  onProgress: (event) => {
+                    if (renderSignal.aborted) return
+                    if (event.stage === 'downloading') {
+                      const total = Number(event.totalBytes) || 0
+                      transcriptStatus = total > 0
+                        ? i18n.t('voice.transcribeDownloading', { size: formatBytes(total) })
+                        : i18n.t('voice.transcribing')
+                    } else if (event.stage === 'loading' || event.stage === 'transcribing') {
+                      transcriptStatus = i18n.t('voice.transcribing')
+                    }
+                    paintTranscript()
+                  }
+                })
+                if (renderSignal.aborted) return
+                transcript = result
+                msg.transcript = result
+                await chat.saveTranscript?.(roomId, msg.id, result)
+              } catch {
+                if (!renderSignal.aborted) transcriptError = i18n.t('voice.transcribeError')
+              } finally {
+                transcriptBusy = false
+                if (!renderSignal.aborted) paintTranscript()
+              }
+            }
+            const paintTranscript = () => {
+              transcriptHost.replaceChildren()
+              if (transcriptBusy) {
+                const status = document.createElement('span')
+                status.className = 'chat-msg__transcript-status'
+                status.textContent = transcriptStatus || i18n.t('voice.transcribing')
+                transcriptHost.appendChild(status)
+                return
+              }
+              if (transcript && settings.get('showTranscript') !== false) {
+                const label = document.createElement('span')
+                label.className = 'chat-msg__transcript-label'
+                label.textContent = i18n.t('voice.transcribed', { mode: modeLabel(transcript.mode) })
+                const text = document.createElement('p')
+                text.className = 'chat-msg__transcript-text'
+                text.textContent = transcript.text ?? ''
+                transcriptHost.append(label, text)
+                if (transcript.badQuality && transcript.suggestedMode) {
+                  const hint = document.createElement('button')
+                  hint.type = 'button'
+                  hint.className = 'chat-msg__transcribe-hint'
+                  hint.dataset.action = 'transcribe-voice-suggest'
+                  hint.textContent = i18n.t('voice.transcribeBadQuality', { mode: modeLabel(transcript.suggestedMode) })
+                  hint.addEventListener('click', () => { void runTranscribe(transcript.suggestedMode) }, { signal: renderSignal })
+                  transcriptHost.appendChild(hint)
+                }
+              }
+              if (transcriptError) {
+                const errorEl = document.createElement('span')
+                errorEl.className = 'chat-msg__transcript-error'
+                errorEl.role = 'alert'
+                errorEl.textContent = transcriptError
+                transcriptHost.appendChild(errorEl)
+              }
+              const button = document.createElement('button')
+              button.type = 'button'
+              button.className = 'chat-msg__transcribe-btn'
+              button.dataset.action = 'transcribe-voice'
+              button.textContent = i18n.t(transcript ? 'voice.retranscribe' : 'voice.transcribe')
+              button.addEventListener('click', () => { void runTranscribe() }, { signal: renderSignal })
+              transcriptHost.appendChild(button)
+            }
+            paintTranscript()
+            bubble.appendChild(transcriptHost)
+            if (!msg.transcript && settings.get('autoTranscribeVoice') === true && settings.get('showTranscript') !== false) {
+              const attemptedKey = `${roomId}:${msg.id}`
+              if (!autoTranscribeAttempted.has(attemptedKey)) {
+                autoTranscribeAttempted.add(attemptedKey)
+                queueMicrotask(() => { if (!renderSignal.aborted) void runTranscribe() })
+              }
+            }
 
             let voiceAudio = null
             let progress = 0

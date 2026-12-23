@@ -644,6 +644,13 @@ export default definePlugin({
           attachments,
           mentions: parseMentions(row.mentions),
           voice: parseVoice(row.voice),
+          transcript: row.transcript
+            ? {
+                text: row.transcript,
+                mode: row.transcript_mode ?? 'fast',
+                transcribedAt: row.transcribed_at ?? null
+              }
+            : null,
           linkPreview: parseLinkPreview(row.link_preview),
           sticker: parseSticker(row.sticker),
           edited: row.edited_at != null,
@@ -1443,6 +1450,32 @@ export default definePlugin({
               .map((row) => toMessage(row, rows, attachmentRows, reactionRows, me, excluded))
           }
           return []
+        },
+
+        /** Stores a local-only voice transcript for one message. */
+        async saveTranscript(roomId, messageId, transcript) {
+          const sqlite = await getSqlite(instanceContext)
+          if (!sqlite || !messageId) return null
+          const row = await sqlite.repos.messages.get(messageId)
+          if (!row) return null
+          const text = typeof transcript === 'string'
+            ? transcript
+            : String(transcript?.text ?? '')
+          const mode = typeof transcript === 'object' && transcript?.mode
+            ? String(transcript.mode)
+            : 'fast'
+          const transcribedAt = Number(transcript?.transcribedAt) || Date.now()
+          await sqlite.driver.run(
+            'UPDATE messages SET transcript = ?, transcript_mode = ?, transcribed_at = ? WHERE message_id = ?',
+            [text, mode, transcribedAt, messageId]
+          )
+          const updatedRow = {
+            ...row,
+            transcript: text,
+            transcript_mode: mode,
+            transcribed_at: transcribedAt
+          }
+          return { ...toMessage(updatedRow, [updatedRow], [], [], null), roomId }
         },
 
         async send(roomId, rawPlaintext, opts = {}) {
