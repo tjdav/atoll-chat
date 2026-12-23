@@ -167,7 +167,7 @@
     hideClose: ({ state }) =>
       state.variant === 'interrupt' ||
       state.presentation === 'nested' ||
-      (state.hideConfirm && (state.hideCancel || ['list', 'info', 'picker'].includes(state.variant))),
+      !(state.hideConfirm && (state.hideCancel || ['list', 'info', 'picker'].includes(state.variant))),
     nudgeAttr: ({ state }) => String(Boolean(state.nudge)),
     hideBack: ({ state }) => state.presentation !== 'nested',
     confirmClass: ({ state }) =>
