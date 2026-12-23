@@ -17,9 +17,11 @@ export default defineConfig({
       args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']
     }
   },
+  // Untagged tests only run once (desktop); @responsive tests run on every
+  // viewport. See docs/plan/e2e-coverage-matrix.md.
   projects: [
-    { name: 'mobile', use: { viewport: { width: 390, height: 844 }, hasTouch: true } },
-    { name: 'tablet', use: { viewport: { width: 1024, height: 768 } } },
+    { name: 'mobile', use: { viewport: { width: 390, height: 844 }, hasTouch: true }, grep: /@responsive/ },
+    { name: 'tablet', use: { viewport: { width: 1024, height: 768 } }, grep: /@responsive/ },
     { name: 'desktop', use: { viewport: { width: 1440, height: 900 } } }
   ],
   webServer: {
