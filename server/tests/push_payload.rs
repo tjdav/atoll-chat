@@ -6,6 +6,8 @@ fn test_payload_fields() {
     let payload = build_message_payload("room-123", "AAAAAAAAAAAAAAAAAAAAAA");
 
     assert_eq!(payload.notification_type, "message");
+    assert_eq!(payload.title, "Atoll Chat");
+    assert_eq!(payload.body, "New message");
     assert_eq!(payload.room_id, "room-123");
     assert_eq!(payload.sender_ref, "AAAAAAAAAAAAAAAAAAAAAA");
     assert_eq!(payload.encrypted_payload, "");
@@ -41,6 +43,8 @@ fn test_payload_json_serialization() {
     let json_val = serde_json::to_value(&payload).expect("should serialize to JSON value");
 
     assert_eq!(json_val["type"], "message");
+    assert_eq!(json_val["title"], "Atoll Chat");
+    assert_eq!(json_val["body"], "New message");
     assert_eq!(json_val["room_id"], "room-789");
     assert_eq!(json_val["sender_ref"], "AAAAAAAAAAAAAAAAAAAAAA");
     assert!(json_val.get("sender_user_id").is_none());

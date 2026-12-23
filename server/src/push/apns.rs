@@ -172,8 +172,8 @@ impl PushSender for ApnsSender {
         let envelope = ApnsPayloadEnvelope {
             aps: CustomAps {
                 alert: Some(CustomAlert {
-                    title: "New message",
-                    body: "New message",
+                    title: &payload.title,
+                    body: &payload.body,
                 }),
                 badge: Some(1),
                 sound: Some(APSSound::Sound("default")),

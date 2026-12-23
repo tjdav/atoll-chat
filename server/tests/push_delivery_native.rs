@@ -219,3 +219,98 @@ async fn test_fcm_unregistered_deletes_subscription() {
 
     assert_eq!(count, 0);
 }
+
+#[tokio::test]
+async fn test_recent_session_suppresses_fcm_until_window_elapses() {
+    let pool = common::setup_test_db().await;
+    let mock_server = MockServer::start().await;
+
+    Mock::given(method("POST"))
+        .and(path("/oauth2/token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "access_token": "native-oauth-token",
+            "token_type": "Bearer",
+            "expires_in": 3600
+        })))
+        .mount(&mock_server)
+        .await;
+
+    Mock::given(method("POST"))
+        .and(path("/v1/projects/native-push-project/messages:send"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"name": "msg1"})))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    let token_uri = format!("{}/oauth2/token", mock_server.uri());
+    let sa_json = synthetic_fcm_sa(&token_uri);
+
+    let mut config = Config::test_default();
+    config.push_enabled = true;
+    config.push_delivery_enabled = true;
+    config.push_fcm_service_account_json = Some(sa_json);
+    config.push_gateway_url = Some(mock_server.uri());
+    config.push_suppression_window_secs = 30;
+
+    let vapid_keys = VapidKeys::load_or_generate(&pool, &config)
+        .await
+        .unwrap()
+        .map(Arc::new)
+        .unwrap();
+
+    let coordinator = DeliveryCoordinator::new(pool.clone(), &config, vapid_keys)
+        .await
+        .unwrap();
+
+    setup_user(&pool, "user-a", "alice").await;
+    setup_user(&pool, "user-b", "bob").await;
+    setup_room(&pool, "room-suppressed", "user-a").await;
+    add_member(&pool, "room-suppressed", "user-b").await;
+
+    sqlx::query(
+        "INSERT INTO devices (id, user_id, client_id, platform) VALUES ('device-1', 'user-b', 'client_device-1', 'android')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO sessions (id, token_hash, user_id, device_id, created_at, expires_at, last_seen_at) \
+         VALUES ('sess-1', 'hash_1', 'user-b', 'device-1', datetime('now'), datetime('now', '+30 days'), datetime('now'))",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    register_subscription(
+        &pool,
+        RegisterRequest {
+            user_id: "user-b".to_string(),
+            platform: "android".to_string(),
+            device_id: Some("device-1".to_string()),
+            endpoint: None,
+            p256dh: None,
+            auth: None,
+            push_token: Some("android-device-push-token-suppressed".to_string()),
+            browser_id: None,
+            user_agent: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    // A session seen within the window suppresses the push (the app is still
+    // active; realtime delivers instead).
+    coordinator
+        .dispatch_message_notification("room-suppressed", "user-a")
+        .await;
+
+    // Once the device has been inactive past the window, FCM delivery runs.
+    sqlx::query("UPDATE sessions SET last_seen_at = datetime('now', '-120 seconds') WHERE id = 'sess-1'")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    coordinator
+        .dispatch_message_notification("room-suppressed", "user-a")
+        .await;
+}

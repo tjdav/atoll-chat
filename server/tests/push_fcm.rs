@@ -92,6 +92,10 @@ async fn test_fcm_send_success() {
         .and(header("Content-Type", "application/json"))
         .and(body_partial_json(json!({
             "message": {
+                "notification": {
+                    "title": "Atoll Chat",
+                    "body": "New message"
+                },
                 "android": {
                     "notification": {
                         "channel_id": "messages",
