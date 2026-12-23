@@ -12662,6 +12662,8 @@
           "version",
           "calling",
           "call_max_participants",
+          "call_backend",
+          "call_transport_privacy",
           "sessions_enabled",
           "max_sessions_per_room",
           "max_session_participants",
@@ -12723,10 +12725,18 @@
           "attachment_format": {
             "type": "string"
           },
+          "call_backend": {
+            "type": "string",
+            "description": "Call media backend: \"mesh\" or \"livekit\"."
+          },
           "call_max_participants": {
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "call_transport_privacy": {
+            "type": "string",
+            "description": "\"e2ee-mesh\" (peer-to-peer) or \"sfu\" (media terminates at LiveKit)."
           },
           "calling": {
             "type": "boolean"
@@ -13756,15 +13766,32 @@
       "JoinCallResponse": {
         "type": "object",
         "required": [
+          "backend",
           "ice_servers",
           "participants"
         ],
         "properties": {
+          "backend": {
+            "type": "string",
+            "description": "Media backend for this call: \"mesh\" or \"livekit\"."
+          },
           "ice_servers": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CallIceServer"
-            }
+            },
+            "description": "ICE servers for the mesh backend (empty for livekit)."
+          },
+          "livekit": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JoinLiveKit",
+                "description": "LiveKit connection details when backend = \"livekit\"."
+              }
+            ]
           },
           "participants": {
             "type": "array",
@@ -13772,6 +13799,30 @@
               "type": "string"
             },
             "description": "User ids currently in the call, including the caller. Clients use this\nto exchange ephemeral keys for call-signal encryption."
+          }
+        }
+      },
+      "JoinLiveKit": {
+        "type": "object",
+        "required": [
+          "url",
+          "room",
+          "token",
+          "expires_at"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "string",
+            "example": "2026-12-20T10:15:00Z"
+          },
+          "room": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
           }
         }
       },
@@ -15589,6 +15640,13 @@
               "string",
               "null"
             ]
+          },
+          "owner_claim_token": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required for the first (owner) registration when the operator set\nOWNER_CLAIM_TOKEN."
           },
           "registration_id": {
             "type": "string"
