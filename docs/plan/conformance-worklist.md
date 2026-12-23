@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-23 | CoreCrypto epoch fix: `encryptInternal` now reads `conversationEpoch` before encrypting instead of returning the cached counter (which stayed 0 after `joinFromWelcome`), so a member who joined via Welcome no longer gets `409 epoch_mismatch` on their first message. CoreCrypto engine test covers a joined member sending a reply. |
+
 | 2026-12-23 | Capacitor SQLite driver fixes (found on Android device): `execute`/`run` pass the transaction flag (`depth === 0`) so plugin v7 does not start a nested transaction during migrations; `openCapacitorConnection` closes and recreates a connection left registered by a WebView reload; Blob values are encoded as the Android Buffer shape and query byte arrays restored to `Uint8Array` (iOS keeps its Uint8Array bridge shape). Added unit tests for transactions, Blob codec and connection recovery. |
 
 | 2026-12-23 | Secure storage fallback: `secure-storage-plugin` now uses the native bridge only when the Capacitor `SecureStorage` plugin is actually registered (Tauri keeps native commands); otherwise it uses the encrypted IndexedDB web store. Fixes Android/iOS login loops where the session token and derived keys were lost on reload. |
