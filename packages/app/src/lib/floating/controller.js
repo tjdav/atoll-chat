@@ -186,6 +186,7 @@ export function createFloatingController(options = {}) {
     element.dataset.floatingId = id
     element.style.zIndex = String(FLOATING_TIERS[type])
     element.classList.add('floating-surface', `floating-${type}`, `floating-motion-${FLOATING_MOTION[type]}`)
+    if (type === 'tooltip' && !element.hasAttribute('role')) element.setAttribute('role', 'tooltip')
 
     const modal = MODAL_TYPES.has(type)
     const backdrop = modal && params.backdrop !== false
@@ -197,7 +198,10 @@ export function createFloatingController(options = {}) {
     }
 
     const previousFocus = doc.activeElement
-    doc.body.append(...[backdrop, element].filter(Boolean))
+    // Surfaces may live inside a landmark (a rail tooltip inside its nav) so
+    // assistive tech still finds them; fixed positioning keeps them anchored.
+    const container = params.container ?? doc.body
+    container.append(...[backdrop, element].filter(Boolean))
 
     const surface = {
       id,

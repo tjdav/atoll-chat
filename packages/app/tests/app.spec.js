@@ -162,6 +162,19 @@ test('app shell renders rail-host and surface-host with core.chat active by defa
   }
   await expect(page.locator('[data-rail-id="core.admin"]')).toHaveCount(0)
 
+  if (isMobile) {
+    // The bottom bar keeps its labels under the icons.
+    await expect(page.locator('[data-rail-id="core.chat"]')).toContainText('Chat')
+  } else {
+    // The sidebar drops the label into a hover/focus tooltip and fills the
+    // active icon.
+    await expect(page.locator('[data-rail-id="core.chat"] ui-icon')).toHaveAttribute('variant', 'filled')
+    await page.locator('[data-rail-id="core.chat"]').hover()
+    await expect(page.locator('.floating-tooltip')).toContainText('Chat')
+    await page.mouse.move(0, 0)
+    await expect(page.locator('.floating-tooltip')).toHaveCount(0)
+  }
+
   // Default core.chat surfaces mount dynamically with slot-host
   await expect(page.locator('chat-room-list')).toBeAttached()
   await expect(page.locator('chat-detail-view')).toBeAttached()
