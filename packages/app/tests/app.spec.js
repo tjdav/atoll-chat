@@ -1848,6 +1848,13 @@ test('rail navigation switches curation extensions (core.media, core.documents, 
   await expect(page.locator('media-grid-view')).toBeVisible()
   await expect(page.locator('media-grid-view')).toContainText('0 media items')
   await expect(page.locator('media-grid-view')).not.toContainText('{{')
+  // The filter chips wrap instead of clipping the last one at the viewport edge.
+  const filtersFit = await page.locator('.media-grid-view__filters').evaluate((el) => {
+    const vw = window.innerWidth
+    return el.scrollWidth <= el.clientWidth + 1 &&
+      [...el.querySelectorAll('.media-filter')].every((chip) => chip.getBoundingClientRect().right <= vw + 0.5)
+  })
+  expect(filtersFit).toBe(true)
   if (!isMobile) {
     await expect(page.locator('media-viewer-panel')).toBeVisible()
     await expect(page.locator('media-viewer-panel')).toContainText('No media selected')

@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-23 | Media filter wrap: `curation-media-grid` filter chips now wrap instead of scrolling horizontally, so all five filters stay visible on phones; the curation navigation test asserts every chip fits the viewport at mobile. |
+
 | 2026-12-23 | Mobile chat overflow fix: message footers and action rows now wrap inside the bubble (`flex-wrap` with right-aligned actions), so own/failed message action buttons no longer widen `.chat-thread__messages` past the viewport. Regression assertions check no horizontal scroll on mobile. |
 
 | 2026-12-23 | Mobile in-call back fix: the shared `calls-in-call` primitive's `.incall__top` rule now applies the `--mobile-back-inset` and top safe-area padding, matching the app rule so the shell chevron no longer overlaps the call label. |
