@@ -138,9 +138,43 @@ export default definePlugin({
         if (count <= 1) notifyRooms()
       }
 
+      /** Applies a decrypted edit row to its original message row. */
+      const applyEditToOriginal = async (sqlite, originalId, editRow, decoded) => {
+        const original = await sqlite.repos.messages.get(originalId)
+        if (!original) return null
+        const updated = {
+          ...original,
+          plaintext: decoded.text,
+          mentions: decoded.mentions.length > 0 ? JSON.stringify(decoded.mentions) : null,
+          voice: decoded.voice ? JSON.stringify(decoded.voice) : null,
+          link_preview: decoded.linkPreview ? JSON.stringify(decoded.linkPreview) : null,
+          sticker: decoded.sticker ? JSON.stringify(decoded.sticker) : null,
+          expires_at: decoded.expiresAt ?? original.expires_at ?? null,
+          edited_at: editRow.edited_at ?? editRow.created_at ?? Date.now(),
+          edit_sequence: Number(editRow.edit_sequence ?? (Number(original.edit_sequence ?? 0) + 1))
+        }
+        await sqlite.driver.run(
+          'UPDATE messages SET plaintext = ?, mentions = ?, voice = ?, link_preview = ?, sticker = ?, expires_at = ?, edited_at = ?, edit_sequence = ? WHERE message_id = ?',
+          [
+            updated.plaintext,
+            updated.mentions,
+            updated.voice,
+            updated.link_preview,
+            updated.sticker,
+            updated.expires_at ?? null,
+            updated.edited_at,
+            updated.edit_sequence,
+            originalId
+          ]
+        )
+        return updated
+      }
+
       /** Decrypts fetched history rows in place, consuming room-key payloads. */
       const decryptRoomHistory = async (instanceContext, roomId, sqlite) => {
-        const rows = (await sqlite.repos.messages.all()).filter((row) => row.room_id === roomId)
+        const rows = (await sqlite.repos.messages.all())
+          .filter((row) => row.room_id === roomId)
+          .sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0))
         const mls = instanceContext?.crypto?.mls?.()
         await ensureMlsGroup(instanceContext, roomId)
         if (!mls?.hasGroup(roomId)) return
@@ -149,6 +183,20 @@ export default definePlugin({
           try {
             const decrypted = await mls.decryptMessage(roomId, row.ciphertext)
             if (!decrypted?.plaintext) continue
+            if (row.edit_of) {
+              const decoded = decodeMessage(decrypted.plaintext)
+              if (decoded.attachments.length > 0) {
+                await persistAttachmentManifest(sqlite, row.edit_of, roomId, decoded.attachments)
+              }
+              await cachePeerName(sqlite, row.sender_id, decoded.senderName)
+              row.plaintext = decoded.text
+              await sqlite.driver.run(
+                'UPDATE messages SET plaintext = ? WHERE message_id = ?',
+                [row.plaintext, row.message_id]
+              )
+              await applyEditToOriginal(sqlite, row.edit_of, row, decoded)
+              continue
+            }
             const isRoomKey = await handleRoomKey(instanceContext, roomId, decrypted.plaintext)
             // Room-key messages are protocol payloads, not chat bubbles.
             const decoded = isRoomKey
@@ -219,6 +267,9 @@ export default definePlugin({
                   seq: Number(entry.seq ?? 0),
                   content_type: entry.content_type ?? 'application',
                   ciphertext: bytes,
+                  edit_of: entry.edit_of ?? null,
+                  edit_sequence: Number(entry.edit_sequence ?? 0),
+                  edited_at: entry.edited_at ? Date.parse(entry.edited_at) || null : null,
                   created_at: Date.parse(entry.created_at ?? '') || Date.now()
                 })
               }
@@ -1445,7 +1496,7 @@ export default definePlugin({
               .sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0))
 
             return roomRows
-              .filter((row) => row.content_type !== 'room-key')
+              .filter((row) => row.content_type !== 'room-key' && !row.edit_of)
               .filter((row) => !excluded.has(row.sender_id))
               .map((row) => toMessage(row, rows, attachmentRows, reactionRows, me, excluded))
           }
@@ -1711,7 +1762,8 @@ export default definePlugin({
           for (const cb of messageListeners) cb(updated)
 
           const token = getToken()
-          if (token && updated.serverMessageId && typeof globalThis.fetch === 'function') {
+          const targetMessageId = existingRow.message_id
+          if (token && targetMessageId && typeof globalThis.fetch === 'function') {
             try {
               // The edit is MLS-encrypted like a send: the server must never
               // receive the plaintext. Without a group the edit stays local.
@@ -1722,7 +1774,7 @@ export default definePlugin({
                 roomId,
                 encodeMessage(nextPlaintext, { mentions: nextMentions })
               )
-              await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(updated.serverMessageId)}`, {
+              await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(targetMessageId)}`, {
                 method: 'PATCH',
                 headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
                 body: JSON.stringify({ ciphertext: sealed.ciphertext, content_type: 'application' })
@@ -1773,12 +1825,27 @@ export default definePlugin({
 
           const token = getToken()
           const own = reactions.find((reaction) => reaction.emoji === emoji && reaction.byMe)
-          let reactionId = `local:${messageId}:${emoji}:${me}`
+          const targetMessageId = existingRow.message_id
+          const previousRow = reactionRows.find((row) =>
+            row.message_id === targetMessageId && row.emoji === emoji && row.sender_id === me
+          )
+          let reactionId = `local:${targetMessageId}:${emoji}:${me}`
 
-          if (token && updated.serverMessageId && typeof globalThis.fetch === 'function') {
+          if (token && typeof globalThis.fetch === 'function') {
             try {
-              const res = await post(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(updated.serverMessageId)}/reactions`, { emoji })
-              if (res?.id) reactionId = res.id
+              if (own) {
+                const { getClientId } = await import('../lib/auth/client-id.js')
+                const res = await post(
+                  `/api/v1/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(targetMessageId)}/reactions`,
+                  { reaction: emoji, sender_client_id: getClientId() }
+                )
+                if (res?.id) reactionId = res.id
+              } else if (previousRow?.reaction_id && !String(previousRow.reaction_id).startsWith('local:')) {
+                await fetch(
+                  `/api/v1/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(targetMessageId)}/reactions/${encodeURIComponent(previousRow.reaction_id)}`,
+                  { method: 'DELETE', headers: { authorization: `Bearer ${token}` } }
+                )
+              }
             } catch {}
           }
 
@@ -1786,14 +1853,14 @@ export default definePlugin({
             await mirrorReaction(instanceContext, {
               id: reactionId,
               roomId,
-              messageId: updated.serverMessageId ?? messageId,
+              messageId: targetMessageId,
               senderId: me,
               emoji
             })
           } else {
             const sqlite = await getSqlite(instanceContext)
             await sqlite?.driver
-              .run('DELETE FROM reactions WHERE message_id = ? AND emoji = ? AND sender_id = ?', [updated.serverMessageId ?? messageId, emoji, me])
+              .run('DELETE FROM reactions WHERE message_id = ? AND emoji = ? AND sender_id = ?', [targetMessageId, emoji, me])
               .catch(() => {})
           }
           return updated
@@ -1879,8 +1946,6 @@ export default definePlugin({
             try {
               await instanceContext?.crypto?.mlsSync?.restoreRoomGroup?.(roomId)
             } catch {}
-            const unableToDecrypt = () =>
-              instanceContext?.i18n?.t?.('chat.unableToDecrypt') ?? '[Unable to decrypt]'
             const mls = instanceContext?.crypto?.mls?.()
             if (mls && mls.hasGroup(roomId)) {
               try {
@@ -1888,7 +1953,7 @@ export default definePlugin({
                 if (typeof res?.plaintext === 'string') return res.plaintext
               } catch {}
               // The room is MLS-encrypted: never render the raw payload.
-              return unableToDecrypt()
+              return null
             }
             // Server-backed rooms are MLS-encrypted. Without the group the
             // ciphertext cannot be shown as text (the old base64 fallback
@@ -1896,13 +1961,13 @@ export default definePlugin({
             // still use the plaintext wire encoding.
             const sqlite = await getSqlite(instanceContext)
             const room = sqlite ? await sqlite.repos.rooms.get(roomId).catch(() => null) : null
-            if (room?.server_room) return unableToDecrypt()
+            if (room?.server_room) return null
             try {
               let b64 = ciphertext.replace(/-/g, '+').replace(/_/g, '/')
               while (b64.length % 4 !== 0) b64 += '='
               return new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)))
             } catch {
-              return unableToDecrypt()
+              return null
             }
           }
 
@@ -1970,7 +2035,8 @@ export default definePlugin({
             if (!sqlite) return
             const existing = await sqlite.repos.messages.get(msgId)
             if (existing) return
-            const rawPlaintext = payload.plaintext ?? await decodePayloadText(roomId, payload.ciphertext, msgId)
+            const decodedPayload = payload.plaintext ?? await decodePayloadText(roomId, payload.ciphertext, msgId)
+            const rawPlaintext = decodedPayload ?? instanceContext?.i18n?.t?.('chat.unableToDecrypt') ?? '[Unable to decrypt]'
 
             // Room Metadata Key delivery: store it, never render it as a message.
             if (await handleRoomKey(instanceContext, roomId, rawPlaintext)) {
@@ -2035,18 +2101,32 @@ export default definePlugin({
 
           unsubs.push(sock.on(SOCKET_EVENTS.messageEdited, async (payload) => {
             const roomId = payload?.room_id ?? payload?.roomId
-            const msgId = payload?.message_id ?? payload?.id
-            if (!roomId || !msgId) return
+            // The server stores edits as child rows: `id` is the edit row and
+            // `edit_of` is the original bubble id.
+            const editId = payload?.message_id ?? payload?.id
+            const originalId = payload?.edit_of ?? payload?.message_id ?? editId
+            if (!roomId || !editId || !originalId) return
             const sqlite = await getSqlite(instanceContext)
             if (!sqlite) return
-            const existing = await sqlite.repos.messages.get(msgId)
+            const existing = await sqlite.repos.messages.get(originalId)
             if (!existing) return
-            const rawPlaintext = payload.plaintext ?? await decodePayloadText(roomId, payload.ciphertext, msgId)
+            const rawPlaintext = payload.plaintext ?? await decodePayloadText(roomId, payload.ciphertext, editId)
+            // Keep the local plaintext when an edit cannot be decrypted on this
+            // device (e.g. the sender's own edit event arriving after the local
+            // edit already advanced the group state).
+            if (rawPlaintext == null) return
             const decoded = decodeMessage(rawPlaintext)
             if (decoded.attachments.length > 0) {
-              await persistAttachmentManifest(sqlite, msgId, roomId, decoded.attachments)
+              await persistAttachmentManifest(sqlite, originalId, roomId, decoded.attachments)
             }
-            const updated = { ...toMessage(existing, [existing], [], [], null), plaintext: decoded.text, mentions: decoded.mentions, edited: true, editedAt: Date.now() }
+            const updated = {
+              ...toMessage(existing, [existing], [], [], null),
+              plaintext: decoded.text,
+              mentions: decoded.mentions,
+              edited: true,
+              editedAt: Date.now(),
+              editSequence: Number(payload.edit_sequence ?? (Number(existing.edit_sequence ?? 0) + 1))
+            }
             await mirrorMessage(instanceContext, updated)
             for (const cb of messageListeners) cb(updated)
           }, signal))
@@ -2076,7 +2156,7 @@ export default definePlugin({
 
           unsubs.push(sock.on(SOCKET_EVENTS.reactionAdded, async (payload) => {
             const msgId = payload?.message_id ?? payload?.id
-            const emoji = payload?.emoji
+            const emoji = payload?.emoji ?? payload?.reaction
             if (!msgId || !emoji) return
             const sqlite = await getSqlite(instanceContext)
             if (!sqlite) return
@@ -2093,11 +2173,24 @@ export default definePlugin({
               id: payload.id ?? `remote:${msgId}:${emoji}:${payload.sender_user_id ?? 'member'}`,
               roomId: payload.room_id ?? updated.roomId,
               messageId: msgId,
-              senderId: payload.sender_user_id ?? payload.user_id ?? 'member',
-              emoji: payload.reaction ?? emoji,
+              senderId: payload.sender_user_id ?? payload.user_id ?? payload.sender_id ?? 'member',
+              emoji,
               createdAt: payload.created_at ? Date.parse(payload.created_at) : Date.now()
             })
             for (const cb of messageListeners) cb(updated)
+          }, signal))
+
+          unsubs.push(sock.on(SOCKET_EVENTS.reactionRemoved, async (payload) => {
+            const msgId = payload?.message_id
+            if (!msgId) return
+            const sqlite = await getSqlite(instanceContext)
+            if (!sqlite) return
+            if (payload?.id) await sqlite.repos.reactions.remove(payload.id).catch(() => {})
+            const existingRow = await sqlite.repos.messages.get(msgId)
+            if (!existingRow) return
+            const reactionRows = await sqlite.repos.reactions.all()
+            const existing = toMessage(existingRow, [existingRow], [], reactionRows, null)
+            for (const cb of messageListeners) cb(existing)
           }, signal))
 
           unsubs.push(sock.on(SOCKET_EVENTS.roomUpdated, async (payload) => {
