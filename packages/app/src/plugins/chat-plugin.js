@@ -1778,8 +1778,26 @@ export default definePlugin({
           const sock = instanceContext?.socket
           if (!sock || typeof sock.on !== 'function') return () => {}
 
-          const decodePayloadText = async (roomId, ciphertext) => {
-            if (typeof ciphertext !== 'string' || !ciphertext) return ''
+          const decodePayloadText = async (roomId, ciphertext, messageId = null) => {
+            let wire = typeof ciphertext === 'string' && ciphertext ? ciphertext : ''
+            if (!wire && messageId) {
+              // Realtime events carry metadata only; fetch the ciphertext.
+              const token = getToken()
+              if (token && typeof globalThis.fetch === 'function') {
+                try {
+                  const res = await fetch(
+                    `/api/v1/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(messageId)}/ciphertext`,
+                    { headers: { authorization: `Bearer ${token}` } }
+                  )
+                  if (res.ok) {
+                    const body = await res.json().catch(() => ({}))
+                    if (typeof body?.ciphertext === 'string') wire = body.ciphertext
+                  }
+                } catch {}
+              }
+            }
+            if (!wire) return ''
+            ciphertext = wire
             try {
               await instanceContext?.crypto?.mlsSync?.restoreRoomGroup?.(roomId)
             } catch {}
@@ -1865,7 +1883,7 @@ export default definePlugin({
             if (!sqlite) return
             const existing = await sqlite.repos.messages.get(msgId)
             if (existing) return
-            const rawPlaintext = payload.plaintext ?? await decodePayloadText(roomId, payload.ciphertext)
+            const rawPlaintext = payload.plaintext ?? await decodePayloadText(roomId, payload.ciphertext, msgId)
 
             // Room Metadata Key delivery: store it, never render it as a message.
             if (await handleRoomKey(instanceContext, roomId, rawPlaintext)) {
@@ -1936,7 +1954,7 @@ export default definePlugin({
             if (!sqlite) return
             const existing = await sqlite.repos.messages.get(msgId)
             if (!existing) return
-            const rawPlaintext = payload.plaintext ?? await decodePayloadText(roomId, payload.ciphertext)
+            const rawPlaintext = payload.plaintext ?? await decodePayloadText(roomId, payload.ciphertext, msgId)
             const decoded = decodeMessage(rawPlaintext)
             if (decoded.attachments.length > 0) {
               await persistAttachmentManifest(sqlite, msgId, roomId, decoded.attachments)
