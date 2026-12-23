@@ -121,8 +121,8 @@ impl PushSender for FcmSender {
             "message": {
                 "token": push_token,
                 "notification": {
-                    "title": "New message",
-                    "body": "New message"
+                    "title": payload.title,
+                    "body": payload.body
                 },
                 "data": {
                     "type": payload.notification_type,
