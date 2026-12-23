@@ -2473,6 +2473,8 @@ test('chat room modals operate live: members, invite, nicknames and delete @chat
   await page.locator('[data-action="open-room-nicknames"]').click()
   const nicknameDialog = page.getByRole('dialog', { name: 'Room nicknames' })
   await expect(nicknameDialog).toBeVisible()
+  // LDSM: no close button while the modal shows its actions.
+  await expect(nicknameDialog.locator('.ui-modal__close')).toBeHidden()
   const nicknameInput = nicknameDialog.locator('input[name="nickname"]').first()
   await nicknameInput.fill('Captain')
   await nicknameDialog.getByRole('button', { name: 'Save nickname' }).click()
