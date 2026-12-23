@@ -1,6 +1,13 @@
 import { definePlugin } from 'coralite'
 
-/** Level 2, position 15 — cursor-based delta sync engine (/api/v1/users/me/sync?since_seq=). */
+/**
+ * Level 2, position 15 — cursor-based delta sync engine (/api/v1/users/me/sync?since_seq=).
+ *
+ * The server's sync contract covers user-scoped state rows only (read state,
+ * preferences, device names, starred items, bot settings, room order and the
+ * cursor). Rooms and message history are loaded by their dedicated endpoints
+ * (`/api/v1/rooms`, `/api/v1/rooms/{id}/messages`).
+ */
 export default definePlugin({
   name: 'sync',
   server: {
@@ -75,7 +82,6 @@ export default definePlugin({
 
             const headers = { authorization: `Bearer ${token}` }
             let delta = {}
-            let fullResync = false
             // The server can ask for a full resync (schema or data reset):
             // discard the cursor, fetch from zero once, then apply normally.
             for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -84,7 +90,6 @@ export default definePlugin({
               delta = await res.json().catch(() => ({}))
               if (!delta.full_resync_required || currentCursor === 0) break
               currentCursor = 0
-              fullResync = true
               if (sqlite) await sqlite.meta.set('last_user_seq', 0)
             }
 
@@ -92,21 +97,6 @@ export default definePlugin({
             if (sqlite) {
               // One transaction: a partial apply never advances the cursor.
               await sqlite.driver.transaction(async () => {
-                for (const room of delta.rooms ?? []) {
-                  if (!room?.id) continue
-                  // The server cannot read encrypted room names: never clobber
-                  // a locally known one with its null.
-                  const existing = await sqlite.repos.rooms.get(room.id)
-                  await sqlite.repos.rooms.upsert({
-                    room_id: room.id,
-                    name: room.name ?? existing?.name ?? null,
-                    created_at: room.created_at ?? room.createdAt ?? Date.now(),
-                    updated_at: room.updated_at ?? room.updatedAt ?? Date.now(),
-                    left_at: room.left_at ?? null,
-                    requires_rejoin: room.requires_rejoin ? 1 : 0,
-                    server_room: 1
-                  })
-                }
                 // The server's room order is authoritative across devices.
                 const roomOrder = delta.room_order?.room_ids
                 if (Array.isArray(roomOrder)) {
@@ -158,39 +148,12 @@ export default definePlugin({
                   })
                   appliedPreferences = true
                 }
-                for (const msg of delta.messages ?? []) {
-                  const msgId = msg?.id ?? msg?.message_id
-                  if (!msgId) continue
-                  await sqlite.repos.messages.upsert({
-                    message_id: msgId,
-                    room_id: msg.room_id ?? '',
-                    sender_id: msg.sender_id ?? 'member',
-                    sender_type: msg.sender_type ?? 'user',
-                    epoch: msg.epoch ?? 0,
-                    seq: msg.seq ?? 0,
-                    content_type: msg.content_type ?? 'application',
-                    ciphertext: toBytes(msg.ciphertext),
-                    plaintext: msg.plaintext ?? null,
-                    created_at: toMillis(msg.created_at)
-                  })
-                }
-
-  // After a full resync the server's room list is complete: server-backed
-  // rooms it no longer returns are gone locally.
-  if (fullResync) {
-    const roomIds = new Set((delta.rooms ?? []).map((room) => room?.id).filter(Boolean))
-    for (const room of await sqlite.repos.rooms.all()) {
-      if (room.server_room && !roomIds.has(room.room_id)) {
-        await sqlite.repos.rooms.remove(room.room_id)
-      }
-    }
-  }
               })
             }
 
             if (appliedPreferences) await instanceContext?.preferences?.reload?.()
 
-            const nextSeq = delta.next_seq ?? delta.latest_seq ?? delta.user_seq
+            const nextSeq = delta.max_seq ?? delta.next_seq ?? delta.latest_seq ?? delta.user_seq
             if (typeof nextSeq === 'number' && nextSeq >= currentCursor) {
               currentCursor = nextSeq
               if (sqlite) {

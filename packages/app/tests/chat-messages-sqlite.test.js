@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import chatPlugin from '../src/plugins/chat-plugin.js'
-import syncPlugin from '../src/plugins/sync-plugin.js'
 import { encodeMessage } from '../src/lib/chat/message-envelope.js'
 
 const createTable = (key) => {
@@ -173,74 +172,6 @@ test('listMessages reconstructs messages and aggregates reactions from SQLite', 
   })
   const reply = (await chat.listMessages('r1')).find((message) => message.plaintext === 'reply text')
   assert.deepEqual(reply.replyTo, { id: second.id, sender: 'You', plaintext: 'second', expiresAt: null, expired: false, deleted: false })
-})
-
-test('sync mirrors server messages and advances the SQLite cursor', async () => {
-  const messages = createTable('message_id')
-  const rooms = createTable('room_id')
-  let cursor = null
-  const meta = {
-    get: async () => cursor,
-    set: async (key, value) => { if (key === 'last_user_seq') cursor = String(value) }
-  }
-  const legacy = {
-    get: async () => null,
-    put: async () => {},
-    clear: async () => {}
-  }
-
-  const instanceContext = {
-    auth: { session: () => ({ user_id: 'u1' }) },
-    storage: {
-      open: () => legacy,
-      openSqlite: async () => ({
-        meta,
-        driver: { transaction: async (fn) => fn() },
-        repos: {
-          rooms: {
-            get: async (roomId) => rooms.rows.get(roomId) ?? null,
-            upsert: async (row) => rooms.rows.set(row.room_id, row)
-          },
-          messages: messages.repo
-        }
-      })
-    }
-  }
-
-  const originalFetch = globalThis.fetch
-  globalThis.fetch = async () => ({
-    ok: true,
-    json: async () => ({
-      rooms: [{ id: 'r1', name: 'Design' }],
-      messages: [{
-        message_id: 'm1',
-        room_id: 'r1',
-        sender_id: 'u2',
-        epoch: 3,
-        seq: 7,
-        content_type: 'application',
-        ciphertext: 'aGVsbG8',
-        created_at: '2026-01-02T03:04:05Z'
-      }],
-      next_seq: 42
-    })
-  })
-
-  try {
-    const sync = (await syncPlugin.client.context({}))(instanceContext)
-    await sync.sync({ token: 'test-token' })
-  } finally {
-    globalThis.fetch = originalFetch
-  }
-
-  assert.equal(rooms.rows.get('r1').name, 'Design')
-  const row = messages.rows.get('m1')
-  assert.equal(row.room_id, 'r1')
-  assert.equal(row.sender_id, 'u2')
-  assert.equal(row.epoch, 3)
-  assert.equal(new TextDecoder().decode(row.ciphertext), 'hello')
-  assert.equal(row.created_at, Date.parse('2026-01-02T03:04:05Z'))
-  assert.equal(cursor, '42')
 })
 
 test('blocked senders are excluded from messages and reaction counts', async () => {
