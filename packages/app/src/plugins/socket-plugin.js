@@ -11,6 +11,7 @@ export default definePlugin({
       // Serialized context: event names are imported at runtime (no outer scope).
       const { SOCKET_EVENTS } = await import('../lib/realtime/events.js')
       const { getSessionToken } = await import('../lib/auth/token-store.js')
+      const { resolveInstanceEndpoint } = await import('../lib/instance.js')
       const { createSockudoClient } = await import('../lib/realtime/sockudo-client.js')
       const client = createSockudoClient()
 
@@ -26,7 +27,7 @@ export default definePlugin({
           client.connect({
             url: wsCaps.url,
             appKey: wsCaps.app_key,
-            authEndpoint: wsCaps.auth_endpoint ?? '/ws/auth',
+            authEndpoint: resolveInstanceEndpoint(wsCaps.auth_endpoint ?? '/ws/auth'),
             getToken: async () =>
               (await instanceContext?.secureStorage?.get?.('session_token')) ??
               getSessionToken()
