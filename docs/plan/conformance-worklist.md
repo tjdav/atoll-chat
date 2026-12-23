@@ -13,6 +13,7 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-23 | Key-package count fix: `keyPackageCountForClient` (used by `ensureKeyPackages` and `crypto-plugin.keyPackages.getCount`) now treats a client missing from `by_client` as zero instead of falling back to the user total, so a fresh device/client uploads its own packages. Added a key-packages unit test. |
 | 2026-12-23 | CoreCrypto epoch fix: `encryptInternal` now reads `conversationEpoch` before encrypting instead of returning the cached counter (which stayed 0 after `joinFromWelcome`), so a member who joined via Welcome no longer gets `409 epoch_mismatch` on their first message. CoreCrypto engine test covers a joined member sending a reply. |
 
 | 2026-12-23 | Capacitor SQLite driver fixes (found on Android device): `execute`/`run` pass the transaction flag (`depth === 0`) so plugin v7 does not start a nested transaction during migrations; `openCapacitorConnection` closes and recreates a connection left registered by a WebView reload; Blob values are encoded as the Android Buffer shape and query byte arrays restored to `Uint8Array` (iOS keeps its Uint8Array bridge shape). Added unit tests for transactions, Blob codec and connection recovery. |

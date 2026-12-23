@@ -5,7 +5,8 @@ import {
   KEY_PACKAGE_LOW_WATER,
   KEY_PACKAGE_ROTATION_MS,
   KEY_PACKAGE_TARGET,
-  ensureKeyPackages
+  ensureKeyPackages,
+  keyPackageCountForClient
 } from '../src/lib/crypto/mls-sync.js'
 import { createMlsEngine } from '../src/lib/crypto/mls-engine.js'
 import { createMemoryKv } from './helpers/memory-kv.js'
@@ -167,6 +168,34 @@ test('a quota error is not retried and a count failure skips work', async () => 
 
   const failingCount = async () => ({ ok: false, status: 503, json: async () => ({}) })
   assert.deepEqual(await run({ meta, fetchFn: failingCount }), { uploaded: 0, reason: 'count_failed' })
+})
+
+test('a client missing from by_client counts as zero, not the user total', async () => {
+  assert.equal(keyPackageCountForClient({ total: 20, by_client: { 'other-device': 20 } }, CLIENT), 0)
+  assert.equal(keyPackageCountForClient({ total: 20, by_client: { [CLIENT]: 3, other: 17 } }, CLIENT), 3)
+  assert.deepEqual(
+    keyPackageCountForClient({ devices: [{ client_id: CLIENT, unconsumed_count: 2 }] }, CLIENT),
+    2
+  )
+  assert.equal(keyPackageCountForClient({ devices: [{ client_id: 'other', unconsumed_count: 2 }] }, CLIENT), 0)
+  assert.equal(keyPackageCountForClient({ total: 5 }, CLIENT), 5)
+
+  const meta = createMeta()
+  meta.put('key_packages_rotated_at', '1000')
+  const calls = []
+  const fetchFn = async (url, options = {}) => {
+    calls.push({ url, method: options.method ?? 'GET', body: options.body ? JSON.parse(options.body) : null })
+    if (url === '/api/v1/keypackages/count') {
+      return { ok: true, status: 200, json: async () => ({ total: 20, by_client: { 'other-device': 20 } }) }
+    }
+    if (url === '/api/v1/keypackages' && options.method === 'POST') {
+      return { ok: true, status: 201, json: async () => ({ uploaded: 4 }) }
+    }
+    return { ok: false, status: 404, json: async () => ({}) }
+  }
+  const result = await run({ meta, fetchFn, now: 2000 })
+  assert.equal(result.uploaded, 4)
+  assert.equal(calls.filter((call) => call.method === 'POST').length, 1)
 })
 
 test('no token, client id or fetch means no work', async () => {

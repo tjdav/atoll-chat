@@ -114,6 +114,25 @@ export async function restoreRoomGroup({ mls, db, roomId }) {
  * `meta` is a tiny `{ get(key), put(key, value) }` store for the last rotation
  * time (defaults to the `meta` table of `db`).
  */
+/**
+ * Unconsumed key package count for one client from the server count payload.
+ *
+ * The server returns `{ total, by_client: { [client_id]: n } }`. A missing
+ * entry means zero packages for that client, not the other devices' total;
+ * older payloads used `{ devices: [{ client_id, unconsumed_count }] }`.
+ */
+export function keyPackageCountForClient(body, clientId) {
+  if (!body || typeof body !== 'object') return 0
+  if (body.by_client && typeof body.by_client === 'object') {
+    return Number(body.by_client[clientId] ?? 0)
+  }
+  if (Array.isArray(body.devices)) {
+    const match = body.devices.find((device) => device.client_id === clientId)
+    return Number(match?.unconsumed_count ?? 0)
+  }
+  return Number(body.total ?? body.unconsumed_count ?? 0)
+}
+
 export async function ensureKeyPackages({
   mls,
   db,
@@ -142,14 +161,7 @@ export async function ensureKeyPackages({
     const countRes = await fetchFn('/api/v1/keypackages/count', { headers: authHeaders(token) })
     if (!countRes.ok) return { uploaded: 0, reason: 'count_failed' }
     const body = await countRes.json().catch(() => ({}))
-    // The server returns { total, by_client: { [client_id]: n } }; older
-    // shapes used { devices: [{ client_id, unconsumed_count }] }.
-    const match = Array.isArray(body.devices)
-      ? body.devices.find((d) => d.client_id === clientId)
-      : null
-    existingCount = Number(
-      body.by_client?.[clientId] ?? match?.unconsumed_count ?? body.total ?? body.unconsumed_count ?? 0
-    )
+    existingCount = keyPackageCountForClient(body, clientId)
   } catch {
     return { uploaded: 0, reason: 'count_failed' }
   }

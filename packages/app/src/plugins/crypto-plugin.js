@@ -20,6 +20,7 @@ export default definePlugin({
       } = await import('../lib/crypto/mls-engine.js')
       const {
         ensureKeyPackages,
+        keyPackageCountForClient,
         createEncryptedRoomGroup,
         restoreRoomGroup,
         persistRoomGroup,
@@ -244,7 +245,7 @@ export default definePlugin({
               const res = await fetch('/api/v1/keypackages/count', { headers: { authorization: `Bearer ${token}` } })
               if (!res.ok) return 0
               const body = await res.json().catch(() => ({}))
-              return Number(body.by_client?.[opts.clientId] ?? body.total ?? 0)
+              return keyPackageCountForClient(body, opts.clientId)
             },
             rotate: (opts = {}) => ensureKeyPackages({
               mls: mlsEngine,
