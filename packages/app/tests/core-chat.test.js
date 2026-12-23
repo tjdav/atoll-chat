@@ -803,6 +803,35 @@ test('sender names learned from encrypted messages are cached per peer', async (
   }
 })
 
+test('server-room messages without an MLS group render undecryptable, not raw ciphertext', async () => {
+  const harness = await createHarness()
+  try {
+    const roomId = 'server-room-undecryptable'
+    await harness.db.repos.rooms.upsert({
+      room_id: roomId,
+      name: null,
+      created_at: 1,
+      updated_at: 1,
+      server_room: 1
+    })
+    const stop = harness.chat.startRealtime(new AbortController().signal)
+    const binary = Uint8Array.from([0xff, 0xfe, 0x80, 0x00, 0x01, 0xc3, 0x28])
+    await harness.socketHandlers.get('message.new')({
+      room_id: roomId,
+      message_id: 'm-garbled',
+      sender_id: 'u-bob',
+      ciphertext: Buffer.from(binary).toString('base64')
+    })
+
+    const messages = await harness.chat.listMessages(roomId)
+    assert.equal(messages.length, 1)
+    assert.equal(messages[0].plaintext, 'chat.unableToDecrypt')
+    stop()
+  } finally {
+    await harness.close()
+  }
+})
+
 test('room order is pushed to the server and applied from sync events', async () => {
   const harness = await createHarness()
   const originalFetch = globalThis.fetch

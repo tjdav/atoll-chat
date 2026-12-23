@@ -1801,6 +1801,8 @@ export default definePlugin({
             try {
               await instanceContext?.crypto?.mlsSync?.restoreRoomGroup?.(roomId)
             } catch {}
+            const unableToDecrypt = () =>
+              instanceContext?.i18n?.t?.('chat.unableToDecrypt') ?? '[Unable to decrypt]'
             const mls = instanceContext?.crypto?.mls?.()
             if (mls && mls.hasGroup(roomId)) {
               try {
@@ -1808,14 +1810,21 @@ export default definePlugin({
                 if (typeof res?.plaintext === 'string') return res.plaintext
               } catch {}
               // The room is MLS-encrypted: never render the raw payload.
-              return '[Unable to decrypt]'
+              return unableToDecrypt()
             }
+            // Server-backed rooms are MLS-encrypted. Without the group the
+            // ciphertext cannot be shown as text (the old base64 fallback
+            // rendered binary gibberish on-device); only legacy local rows
+            // still use the plaintext wire encoding.
+            const sqlite = await getSqlite(instanceContext)
+            const room = sqlite ? await sqlite.repos.rooms.get(roomId).catch(() => null) : null
+            if (room?.server_room) return unableToDecrypt()
             try {
               let b64 = ciphertext.replace(/-/g, '+').replace(/_/g, '/')
               while (b64.length % 4 !== 0) b64 += '='
               return new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)))
             } catch {
-              return ciphertext
+              return unableToDecrypt()
             }
           }
 
