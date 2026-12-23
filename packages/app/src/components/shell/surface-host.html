@@ -1,10 +1,8 @@
 <template id="surface-host">
   <div class="surface-host" role="main" data-extension-id="{{ activeExtId }}" data-mobile-view="{{ mobileView }}" data-testid="surface-host">
     <section class="surface-host__list" ref="listPane" hidden="{{ hideList }}" aria-label="{{ listPanel }}"></section>
-    <section class="surface-host__detail" aria-label="{{ detailPanel }}">
-      <div class="surface-host__mobile-bar" hidden="{{ hideMobileBack }}">
-        <button type="button" class="surface-host__back-btn" ref="mobileBackBtn" data-action="mobile-back" aria-label="{{ back2 }}">{{ back }}</button>
-      </div>
+    <section class="surface-host__detail" aria-label="{{ detailPanel }}" data-back="{{ backAttr }}">
+      <button type="button" class="c-btn--icon surface-host__back-btn" ref="mobileBackBtn" data-action="mobile-back" aria-label="{{ back2 }}" hidden="{{ hideMobileBack }}"><ui-icon name="arrow-left" size="xl" aria-hidden="true"></ui-icon></button>
       <div class="surface-host__detail-body" ref="detailPane"></div>
     </section>
     <div class="surface-host__overlay" ref="overlayBackdrop" hidden="{{ hideOverlay }}" data-testid="surface-overlay" data-presentation="{{ overlayPresentation }}">
@@ -61,6 +59,7 @@
     background: var(--color-surface-0);
   }
   .surface-host__detail {
+    position: relative;
     flex: 1;
     min-width: 0;
     min-height: 0;
@@ -71,23 +70,30 @@
     box-shadow: var(--shadow-panel);
     background: var(--color-surface-0);
   }
+  /* The chevron overlays the detail header; the header reserves the inset. */
+  .surface-host__detail .surface-host__back-btn {
+    display: none;
+    position: absolute;
+    inset-inline-start: 2px;
+    top: calc(env(safe-area-inset-top, 0px) + (var(--header-height) - 44px) / 2);
+    z-index: 10;
+    color: var(--color-accent-700);
+  }
+  .surface-host__detail .surface-host__back-btn:hover {
+    background: var(--color-surface-1);
+    color: var(--color-accent-700);
+  }
+  .surface-host__detail:has(session-full, calls-in-call-view) .surface-host__back-btn { color: #fff; }
+  .surface-host__detail:has(session-full, calls-in-call-view) .surface-host__back-btn:hover {
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+  }
   .surface-host__detail-body {
     flex: 1;
     min-height: 0;
     display: flex;
     flex-direction: column;
     overflow: hidden;
-  }
-  .surface-host__mobile-bar { display: none; }
-  .surface-host__back-btn {
-    min-height: 44px;
-    padding: 0 var(--space-3);
-    border: 0;
-    background: transparent;
-    color: var(--color-accent-700);
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
   }
   @media (max-width: 767px) {
     .surface-host { gap: 0; }
@@ -100,14 +106,8 @@
     }
     .surface-host[data-mobile-view="list"] .surface-host__detail { display: none; }
     .surface-host[data-mobile-view="detail"] .surface-host__list { display: none; }
-    .surface-host__mobile-bar {
-      display: flex;
-      align-items: center;
-      min-height: calc(var(--header-height) + env(safe-area-inset-top));
-      padding-top: env(safe-area-inset-top);
-      border-bottom: 1px solid var(--color-divider);
-      background: var(--color-surface-0);
-    }
+    .surface-host__detail[data-back="true"] { --mobile-back-inset: 48px; }
+    .surface-host__detail[data-back="true"] .surface-host__back-btn { display: inline-flex; }
   }
   .surface-host__overlay {
     position: fixed;
@@ -261,6 +261,7 @@
     hideList: ({ state }) => !state.hasList,
     mobileView: ({ state }) => (!state.hasList || state.hasDetailId ? 'detail' : 'list'),
     hideMobileBack: ({ state }) => !state.hasList || !state.hasDetailId,
+    backAttr: ({ state }) => (state.hasList && state.hasDetailId ? 'true' : null),
     hideOverlay: ({ state }) => !state.modalTitle,
     overlayTitle: ({ state }) => state.modalTitle,
     overlayPresentation: ({ state }) => state.overlayKind,
@@ -269,7 +270,6 @@
     // A null token removes the attribute: presentation must not carry ARIA.
     overlayModalAttr: ({ state }) => (state.selfChrome ? null : 'true'),
     overlayLabelAttr: ({ state }) => (state.selfChrome ? null : state.modalTitle),
-      back: ({ i18n }) => i18n.t('surfacehost.text.back'),
     listPanel: ({ i18n }) => i18n.t('surfacehost.arialabel.listPanel'),
     detailPanel: ({ i18n }) => i18n.t('surfacehost.arialabel.detailPanel'),
     back2: ({ i18n }) => i18n.t('surfacehost.arialabel.back2'),

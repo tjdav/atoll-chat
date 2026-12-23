@@ -198,7 +198,17 @@ test('room messages support send, react, edit with history, and reply @chat @res
   // On mobile, creating a room drills straight into the detail thread and hides bottom nav
   await expect(page.locator('chat-room-header h2')).toHaveText('Engineering')
   if (isMobile) {
-    await expect(page.locator('[data-action="mobile-back"]')).toBeVisible()
+    const back = page.locator('[data-action="mobile-back"]')
+    await expect(back).toBeVisible()
+    await expect(back.locator('ui-icon')).toHaveAttribute('name', 'arrow-left')
+    // The chevron shares the heading row instead of adding a separate bar.
+    const [backBox, titleBox] = await Promise.all([
+      back.boundingBox(),
+      page.locator('chat-room-header h2').boundingBox()
+    ])
+    expect(backBox.y).toBeLessThan(titleBox.y + titleBox.height)
+    expect(backBox.y + backBox.height).toBeGreaterThan(titleBox.y)
+    expect(backBox.x + backBox.width).toBeLessThanOrEqual(titleBox.x + 8)
     await expect(page.locator('rail-host .rail-host')).toBeHidden()
   } else {
     await expect(page.locator('chat-room-list button', { hasText: 'Engineering' })).toBeVisible()
