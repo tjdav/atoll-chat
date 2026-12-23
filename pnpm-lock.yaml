@@ -32,6 +32,9 @@ importers:
 
   packages/app:
     dependencies:
+      '@atoll/capacitor-secure-storage':
+        specifier: workspace:*
+        version: link:../capacitor-secure-storage
       '@atoll/extend':
         specifier: workspace:*
         version: link:../extend
@@ -131,6 +134,12 @@ importers:
         version: 0.25.12
 
   packages/bot: {}
+
+  packages/capacitor-secure-storage:
+    dependencies:
+      '@capacitor/core':
+        specifier: '>=7.0.0'
+        version: 7.6.11
 
   packages/design:
     dependencies:

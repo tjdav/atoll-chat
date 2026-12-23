@@ -68,6 +68,7 @@ platforms:
                   - CFBundleURLName: chat.atoll.app
                     CFBundleURLSchemes:
                       - atoll
+              - NSFaceIDUsageDescription: Atoll Chat uses Face ID to unlock your encrypted session.
         copy:
           - src: ../../public/icon_1024.png
             dest: App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png

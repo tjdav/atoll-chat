@@ -32,6 +32,7 @@
     "capacitor:sync:after": "trapeze run trapeze.yml -y"
   },
   "dependencies": {
+    "@atoll/capacitor-secure-storage": "workspace:*",
     "@atoll/extend": "workspace:*",
     "@atoll/ui": "workspace:*",
     "@capacitor-community/sqlite": "^7.0.3",
