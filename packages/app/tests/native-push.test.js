@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import {
+  NATIVE_NOTIFICATION_CHANNEL,
   clearNativePushState,
+  ensureNativeNotificationChannel,
   nativePushTarget,
   nativeSubscriptionBody,
   onNativePushEvent,
@@ -50,6 +52,20 @@ test('nativePushTarget only resolves on Capacitor ios/android with the plugin', 
     platform: 'android',
     plugin
   })
+})
+
+test('Android creates the messages notification channel on boot', async () => {
+  const channels = []
+  const plugin = { createChannel: async (channel) => { channels.push(channel) } }
+  assert.equal(await ensureNativeNotificationChannel({ platform: 'android', plugin }), true)
+  assert.deepEqual(channels, [NATIVE_NOTIFICATION_CHANNEL])
+  assert.equal(NATIVE_NOTIFICATION_CHANNEL.id, 'messages')
+  assert.equal(await ensureNativeNotificationChannel({ platform: 'ios', plugin }), false)
+  assert.equal(await ensureNativeNotificationChannel({ platform: 'android', plugin: {} }), false)
+  assert.equal(await ensureNativeNotificationChannel({
+    platform: 'android',
+    plugin: { createChannel: async () => { throw new Error('unavailable') } }
+  }), false)
 })
 
 test('the native push state round-trips through storage', () => {

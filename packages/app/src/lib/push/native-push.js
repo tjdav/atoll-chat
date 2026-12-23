@@ -73,6 +73,40 @@ export function nativeSubscriptionBody({
 }
 
 /**
+ * Android 8+ notification channel shared with the server FCM payload.
+ * The same id (`messages`) is configured in AndroidManifest.xml as the
+ * default channel and in server/src/push/fcm.rs.
+ */
+export const NATIVE_NOTIFICATION_CHANNEL = Object.freeze({
+  id: 'messages',
+  name: 'Messages',
+  description: 'Chat message notifications',
+  importance: 4,
+  visibility: 1,
+  vibration: true,
+  lights: true,
+  lightColor: '#297370'
+})
+
+/**
+ * Creates the Android notification channel when the plugin supports it.
+ *
+ * @param {{ platform: string, plugin: object } | null} target
+ * @returns {Promise<boolean>}
+ */
+export async function ensureNativeNotificationChannel(target) {
+  if (target?.platform !== 'android') return false
+  const createChannel = target.plugin?.createChannel
+  if (typeof createChannel !== 'function') return false
+  try {
+    await createChannel.call(target.plugin, NATIVE_NOTIFICATION_CHANNEL)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
  * Asks for permission, registers with the push service and resolves the
  * device token. Resolves null when the user denies permission.
  *
