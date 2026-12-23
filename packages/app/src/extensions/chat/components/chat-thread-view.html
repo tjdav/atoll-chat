@@ -35,6 +35,7 @@
   .chat-thread__new-divider { display: flex; align-items: center; gap: var(--space-2); color: var(--color-accent-700); font-size: var(--font-size-xs); font-weight: 600; }
   .chat-thread__new-divider::before, .chat-thread__new-divider::after { content: ""; flex: 1; height: 1px; background: currentColor; opacity: 0.5; }
   .chat-thread__empty { flex: 1; min-height: 160px; }
+  .chat-thread__skeleton { display: block; flex: 1; min-height: 200px; }
   .chat-msg-row { position: relative; display: flex; align-items: flex-end; gap: var(--space-2); width: 100%; }
   .chat-msg-row::before {
     content: '↩';
@@ -442,6 +443,18 @@
       await blocked?.ready?.()
       const blockedIds = blocked?.list?.() ?? []
       const isBlocked = (message) => Boolean(blocked?.isBlocked?.(message?.sender))
+
+      // A room's first history fetch/decrypt can take a moment on a fresh
+      // joiner or device: show the loading skeleton instead of a false empty
+      // state (or the raw room id in the header).
+      const pendingSync = Boolean(chat.isRoomSyncing?.(roomId)) ||
+        Boolean(await chat.needsRoomHistorySync?.(roomId).catch?.(() => false))
+      if (renderSignal.aborted) return
+      if (pendingSync && (roomChanged || messagesEl.childElementCount === 0)) {
+        const skeleton = document.createElement('util-skeleton')
+        skeleton.className = 'chat-thread__skeleton'
+        messagesEl.replaceChildren(skeleton)
+      }
 
       const [messages, localMessages, nicknameRows, peerNames] = await Promise.all([
         chat.listMessages(roomId, { excludeSenders: blockedIds }),

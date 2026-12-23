@@ -499,7 +499,12 @@ export async function pollAndJoinWelcomes({
         method: 'POST',
         headers: authHeaders(token)
       }).catch(() => {})
-      joinedRooms.push(joined)
+      // CoreCrypto's processWelcomeMessage result is engine-specific; the
+      // authoritative room id comes from the Welcome detail.
+      joinedRooms.push({
+        ...(joined && typeof joined === 'object' ? joined : {}),
+        roomId: detail.room_id
+      })
     }
   }
 

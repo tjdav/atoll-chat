@@ -122,15 +122,76 @@ export default definePlugin({
       // related protocol messages and the Room Metadata Key message.
       const historySynced = new Set()
       const historyInFlight = new Map()
+      const syncingRooms = new Map()
+      const historyKey = (instanceContext, roomId) =>
+        `${instanceContext?.auth?.session?.()?.user_id ?? ''}:${roomId}`
+
+      const beginRoomSync = (roomId) => {
+        const count = (syncingRooms.get(roomId) ?? 0) + 1
+        syncingRooms.set(roomId, count)
+        if (count === 1) notifyRooms()
+      }
+      const endRoomSync = (roomId) => {
+        const count = (syncingRooms.get(roomId) ?? 0) - 1
+        if (count > 0) syncingRooms.set(roomId, count)
+        else syncingRooms.delete(roomId)
+        if (count <= 1) notifyRooms()
+      }
+
+      /** Decrypts fetched history rows in place, consuming room-key payloads. */
+      const decryptRoomHistory = async (instanceContext, roomId, sqlite) => {
+        const rows = (await sqlite.repos.messages.all()).filter((row) => row.room_id === roomId)
+        const mls = instanceContext?.crypto?.mls?.()
+        await ensureMlsGroup(instanceContext, roomId)
+        if (!mls?.hasGroup(roomId)) return
+        for (const row of rows) {
+          if (row.plaintext != null || !row.ciphertext) continue
+          try {
+            const decrypted = await mls.decryptMessage(roomId, row.ciphertext)
+            if (!decrypted?.plaintext) continue
+            const isRoomKey = await handleRoomKey(instanceContext, roomId, decrypted.plaintext)
+            // Room-key messages are protocol payloads, not chat bubbles.
+            const decoded = isRoomKey
+              ? { text: '', attachments: [], mentions: [] }
+              : decodeMessage(decrypted.plaintext)
+            if (decoded.attachments.length > 0) {
+              await persistAttachmentManifest(sqlite, row.message_id, roomId, decoded.attachments)
+            }
+            await cachePeerName(sqlite, row.sender_id, decoded.senderName)
+            row.plaintext = decoded.text
+            row.mentions = decoded.mentions.length > 0 ? JSON.stringify(decoded.mentions) : null
+            row.voice = decoded.voice ? JSON.stringify(decoded.voice) : null
+            row.link_preview = decoded.linkPreview ? JSON.stringify(decoded.linkPreview) : null
+            row.sticker = decoded.sticker ? JSON.stringify(decoded.sticker) : null
+            if (decoded.expiresAt) row.expires_at = decoded.expiresAt
+            if (isRoomKey) row.content_type = 'room-key'
+            await sqlite.driver.run(
+              'UPDATE messages SET plaintext = ?, mentions = ?, voice = ?, link_preview = ?, sticker = ?, expires_at = ?, content_type = ? WHERE message_id = ?',
+              [
+                row.plaintext,
+                row.mentions,
+                row.voice,
+                row.link_preview,
+                row.sticker,
+                row.expires_at ?? null,
+                isRoomKey ? 'room-key' : (row.content_type ?? 'application'),
+                row.message_id
+              ]
+            )
+            if (isRoomKey) await refreshRoomMetadata(instanceContext, sqlite, roomId)
+          } catch {}
+        }
+      }
+
       const syncRoomHistory = async (instanceContext, roomId, sqlite) => {
         if (!sqlite) return
-        const userId = instanceContext?.auth?.session?.()?.user_id ?? ''
-        const key = `${userId}:${roomId}`
+        const key = historyKey(instanceContext, roomId)
         if (historySynced.has(key)) return
         if (historyInFlight.has(key)) return historyInFlight.get(key)
         const token = getToken()
         if (!token || typeof globalThis.fetch !== 'function') return
         const task = (async () => {
+          beginRoomSync(roomId)
           try {
             let cursor = null
             for (let page = 0; page < 20; page += 1) {
@@ -165,7 +226,12 @@ export default definePlugin({
               cursor = body.next_cursor
             }
             historySynced.add(key)
-          } catch {}
+            try {
+              await decryptRoomHistory(instanceContext, roomId, sqlite)
+            } catch {}
+          } catch {} finally {
+            endRoomSync(roomId)
+          }
         })()
         historyInFlight.set(key, task)
         try { await task } finally { historyInFlight.delete(key) }
@@ -314,6 +380,43 @@ export default definePlugin({
           return true
         } catch {
           return false
+        }
+      }
+
+      /** Pulls a room's encrypted metadata from the server and decrypts its name. */
+      const fetchAndRefreshRoomMetadata = async (instanceContext, roomId) => {
+        const token = getToken()
+        if (!token || typeof globalThis.fetch !== 'function') return null
+        const sqlite = await getSqlite(instanceContext)
+        if (!sqlite) return null
+        const stored = await sqlite.repos.rooms.get(roomId)
+        // Local-only rooms (e.g. the default room) do not exist on the server.
+        if (!stored) return null
+        try {
+          const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}`, {
+            headers: { authorization: `Bearer ${token}` }
+          })
+          if (!res.ok) return null
+          const body = await res.json().catch(() => ({}))
+          const room = body.room ?? body
+          if (room?.current_user_role) roomRoles.set(roomId, String(room.current_user_role))
+          if (room) rememberRoomLimits({ ...room, id: room.id ?? roomId })
+          const metadata = room?.metadata
+          if (metadata == null || metadata === '') return null
+          const version = Number(room?.metadata_version ?? 0)
+          if (stored?.metadata_blob && stored.metadata_version === version) {
+            return readRoomMetadata(instanceContext, roomId)
+          }
+          const now = await ensureRoomRow(sqlite, roomId)
+          await sqlite.driver.run(
+            'UPDATE rooms SET metadata_blob = ?, metadata_version = ?, updated_at = ? WHERE room_id = ?',
+            [metadataFromWire(metadata), version, now, roomId]
+          )
+          await refreshRoomMetadata(instanceContext, sqlite, roomId)
+          notifyRooms()
+          return readRoomMetadata(instanceContext, roomId)
+        } catch {
+          return null
         }
       }
 
@@ -1042,40 +1145,21 @@ export default definePlugin({
         },
 
         /** Pulls the room's metadata from the server and decrypts its name. */
-        async refreshRoomMetadata(roomId) {
+        refreshRoomMetadata: (roomId) => fetchAndRefreshRoomMetadata(instanceContext, roomId),
+
+        /** True while a room's welcome/history sync and decryption is running. */
+        isRoomSyncing: (roomId) => (syncingRooms.get(roomId) ?? 0) > 0,
+
+        /** True when this server room has not fetched its history this session. */
+        async needsRoomHistorySync(roomId) {
           const token = getToken()
-          if (!token || typeof globalThis.fetch !== 'function') return null
+          if (!token || typeof globalThis.fetch !== 'function') return false
+          const key = historyKey(instanceContext, roomId)
+          if (historySynced.has(key) || historyInFlight.has(key) || (syncingRooms.get(roomId) ?? 0) > 0) return false
           const sqlite = await getSqlite(instanceContext)
-          if (!sqlite) return null
-          const stored = await sqlite.repos.rooms.get(roomId)
-          // Local-only rooms (e.g. the default room) do not exist on the server.
-          if (!stored) return null
-          try {
-            const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}`, {
-              headers: { authorization: `Bearer ${token}` }
-            })
-            if (!res.ok) return null
-            const body = await res.json().catch(() => ({}))
-            const room = body.room ?? body
-            if (room?.current_user_role) roomRoles.set(roomId, String(room.current_user_role))
-            if (room) rememberRoomLimits({ ...room, id: room.id ?? roomId })
-            const metadata = room?.metadata
-            if (metadata == null || metadata === '') return null
-            const version = Number(room?.metadata_version ?? 0)
-            if (stored?.metadata_blob && stored.metadata_version === version) {
-              return readRoomMetadata(instanceContext, roomId)
-            }
-            const now = await ensureRoomRow(sqlite, roomId)
-            await sqlite.driver.run(
-              'UPDATE rooms SET metadata_blob = ?, metadata_version = ?, updated_at = ? WHERE room_id = ?',
-              [metadataFromWire(metadata), version, now, roomId]
-            )
-            await refreshRoomMetadata(instanceContext, sqlite, roomId)
-            notifyRooms()
-            return readRoomMetadata(instanceContext, roomId)
-          } catch {
-            return null
-          }
+          if (!sqlite) return false
+          const row = await sqlite.repos.rooms.get(roomId).catch(() => null)
+          return Boolean(row?.server_room)
         },
 
         /** Per-room auto-download preference for an attachment kind. */
@@ -1342,59 +1426,20 @@ export default definePlugin({
           const sqlite = await getSqlite(instanceContext)
           if (sqlite) {
             await syncRoomHistory(instanceContext, roomId, sqlite)
+            await decryptRoomHistory(instanceContext, roomId, sqlite)
             const me = instanceContext?.auth?.session?.()?.user_id ?? null
-            const [rows, initialAttachmentRows, reactionRows] = await Promise.all([
+            const [rows, attachmentRows, reactionRows] = await Promise.all([
               sqlite.repos.messages.all(),
               sqlite.repos.attachments.all(),
               sqlite.repos.reactions.all()
             ])
-            let attachmentRows = initialAttachmentRows
             const roomRows = rows
               .filter((row) => row.room_id === roomId)
               .sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0))
 
-            // Decrypt history once and cache the plaintext back into the row.
-            const roomKeyIds = new Set()
-            let manifestStored = false
-            const mls = instanceContext?.crypto?.mls?.()
-            await ensureMlsGroup(instanceContext, roomId)
-            if (mls?.hasGroup(roomId)) {
-              for (const row of roomRows) {
-                if (row.plaintext != null || !row.ciphertext) continue
-                try {
-                  const decrypted = await mls.decryptMessage(roomId, row.ciphertext)
-                  if (decrypted?.plaintext) {
-                    const isRoomKey = await handleRoomKey(instanceContext, roomId, decrypted.plaintext)
-                    // Room-key messages are protocol payloads, not chat bubbles.
-                    if (isRoomKey) roomKeyIds.add(row.message_id)
-                    const decoded = isRoomKey
-                      ? { text: '', attachments: [], mentions: [] }
-                      : decodeMessage(decrypted.plaintext)
-                    if (decoded.attachments.length > 0) {
-                      await persistAttachmentManifest(sqlite, row.message_id, roomId, decoded.attachments)
-                      manifestStored = true
-                    }
-                    await cachePeerName(sqlite, row.sender_id, decoded.senderName)
-                    row.plaintext = decoded.text
-                    row.mentions = decoded.mentions.length > 0 ? JSON.stringify(decoded.mentions) : null
-                    row.voice = decoded.voice ? JSON.stringify(decoded.voice) : null
-                    row.link_preview = decoded.linkPreview ? JSON.stringify(decoded.linkPreview) : null
-                    row.sticker = decoded.sticker ? JSON.stringify(decoded.sticker) : null
-                    if (decoded.expiresAt) row.expires_at = decoded.expiresAt
-                    await sqlite.driver.run(
-                      'UPDATE messages SET plaintext = ?, mentions = ?, voice = ?, link_preview = ?, sticker = ?, expires_at = ? WHERE message_id = ?',
-                      [row.plaintext, row.mentions, row.voice, row.link_preview, row.sticker, row.expires_at ?? null, row.message_id]
-                    )
-                    if (isRoomKey) await refreshRoomMetadata(instanceContext, sqlite, roomId)
-                  }
-                } catch {}
-              }
-            }
-            if (manifestStored) attachmentRows = await sqlite.repos.attachments.all()
-
             return roomRows
+              .filter((row) => row.content_type !== 'room-key')
               .filter((row) => !excluded.has(row.sender_id))
-              .filter((row) => !roomKeyIds.has(row.message_id))
               .map((row) => toMessage(row, rows, attachmentRows, reactionRows, me, excluded))
           }
           return []
@@ -2121,10 +2166,46 @@ export default definePlugin({
               signal
             })
 
+            // A newly joined room syncs and decrypts its history (including the
+            // room-key message) and metadata before the user first opens it.
+            const syncJoinedRooms = async (joined) => {
+              const roomIds = [...new Set((Array.isArray(joined) ? joined : [])
+                .map((entry) => entry?.roomId ?? entry?.room_id ?? (typeof entry === 'string' ? entry : null))
+                .filter(Boolean))]
+              if (roomIds.length === 0) return
+              const sqlite = await getSqlite(instanceContext)
+              if (!sqlite) return
+              for (const roomId of roomIds) {
+                beginRoomSync(roomId)
+                try {
+                  const existing = await sqlite.repos.rooms.get(roomId).catch(() => null)
+                  if (!existing) {
+                    const now = Date.now()
+                    await sqlite.repos.rooms.upsert({
+                      room_id: roomId,
+                      name: null,
+                      created_at: now,
+                      updated_at: now,
+                      left_at: null,
+                      requires_rejoin: 0,
+                      server_room: 1
+                    }).catch(() => {})
+                  } else if (!existing.server_room) {
+                    await sqlite.repos.rooms.upsert({ ...existing, server_room: 1 }).catch(() => {})
+                  }
+                  await syncRoomHistory(instanceContext, roomId, sqlite)
+                  await fetchAndRefreshRoomMetadata(instanceContext, roomId).catch(() => null)
+                } finally {
+                  endRoomSync(roomId)
+                }
+              }
+            }
             // Publish device key packages and join any pending MLS welcomes.
-            const pollWelcomes = () => Promise
-              .resolve(instanceContext?.crypto?.mlsSync?.pollWelcomes?.())
-              .catch(() => {})
+            const pollWelcomes = () => Promise.resolve((async () => {
+              const joined = await instanceContext?.crypto?.mlsSync?.pollWelcomes?.()
+              await syncJoinedRooms(joined)
+              return joined
+            })()).catch(() => {})
             // KeyPackage lifecycle (V2-89): top up below the low-water mark,
             // rotate after 30 days, on boot, on foreground and every 5 minutes.
             const replenishKeyPackages = () => Promise.resolve((async () => {

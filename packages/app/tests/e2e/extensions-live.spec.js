@@ -419,8 +419,10 @@ test('a member added by username joins the MLS group and exchanges messages @cha
       return (body.welcomes ?? []).length
     }, { timeout: 20_000 }).toBe(0)
 
-    // Bob sees the room under its id: the name is encrypted metadata he
-    // cannot decrypt yet (RMK delivery to joiners is still open).
+    // The welcome triggers a room history + room-key sync before the room is
+    // opened, so Bob's conversation list shows the real encrypted room name.
+    await expect(bobPage.locator('chat-room-list button', { hasText: 'Two User Room' })).toBeVisible({ timeout: 20_000 })
+
     await bobPage.goto(`/app/?rail=core.chat&list=chats&detail=chat&id=${encodeURIComponent(roomId)}`)
     await waitForAppShell(bobPage)
     await expect(bobPage.locator('chat-thread-view')).toBeVisible()
