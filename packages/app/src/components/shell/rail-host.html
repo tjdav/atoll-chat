@@ -75,6 +75,9 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .rail-host[data-mode="rail"] .rail__item { min-height: 48px; padding: var(--space-2); }
+  /* The sidebar moves the label into a floating tooltip; the bottom bar keeps it. */
+  .rail-host[data-mode="rail"] .rail__item span:not(.rail__badge) { display: none; }
   .rail-host[data-mode="bottom"] .rail__item { flex: 1; border-inline-start: 0; padding: var(--space-1) 0; }
   .rail__item--active { border-inline-start-color: var(--color-accent-500); color: var(--color-accent-700); font-weight: 600; }
   .rail__badge {
@@ -147,7 +150,7 @@
     moreDestinations: ({ i18n }) => i18n.t('railhost.arialabel.moreDestinations'),
 }
 
-  export function client({ state, refs, extensions, router, auth, storeActions, i18n, signal }) {
+  export function client({ state, refs, extensions, router, auth, storeActions, i18n, floating, signal }) {
     const listEl = refs('railList')
     const avatarBtn = refs('avatarBtn')
     const moreSheet = refs('moreSheet')
@@ -157,10 +160,54 @@
       router.present({ route: 'profile' })
     }, { signal })
 
+    // Floating tooltip helper: hover and keyboard focus, never on the bottom bar.
+    const attachTooltip = (element, label, placement, abortSignal) => {
+      if (!floating?.openSurface || !label) return
+      let handle = null
+      let opening = false
+      let wanted = false
+      const show = async () => {
+        wanted = true
+        // Hover and focus can fire together: only one surface may open.
+        if (handle || opening) return
+        opening = true
+        try {
+          const opened = await floating.openSurface('tooltip', {
+            reference: element,
+            content: label,
+            placement,
+            container: element.closest('.rail-host') ?? undefined
+          })
+          opening = false
+          // Pointer left while the surface was opening.
+          if (!wanted) {
+            opened?.close?.()
+            return
+          }
+          handle = opened
+        } catch {
+          opening = false
+        }
+      }
+      const hide = () => {
+        wanted = false
+        handle?.close?.()
+        handle = null
+      }
+      element.addEventListener('mouseenter', show, { signal: abortSignal })
+      element.addEventListener('focus', show, { signal: abortSignal })
+      element.addEventListener('mouseleave', hide, { signal: abortSignal })
+      element.addEventListener('blur', hide, { signal: abortSignal })
+      // Never leave a tooltip floating after activation or a re-render.
+      element.addEventListener('click', hide, { signal: abortSignal })
+      abortSignal?.addEventListener?.('abort', hide, { once: true })
+    }
+    attachTooltip(avatarBtn, i18n.t('railhost.arialabel.profileAT'), 'right', signal)
+
     let renderAbort = new AbortController()
     signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
 
-    const makeNavBtn = (ext, activeId, ctx) => {
+    const makeNavBtn = (ext, activeId, ctx, withTooltip = false) => {
       const label = typeof ext.label === 'function' ? ext.label(ctx) : (ext.label ?? ext.id)
       const btn = document.createElement('button')
       btn.type = 'button'
@@ -172,11 +219,13 @@
       const iconEl = document.createElement('ui-icon')
       iconEl.setAttribute('aria-hidden', 'true')
       iconEl.setAttribute('name', ext.rail?.icon?.name ?? '')
-      iconEl.setAttribute('size', 'sm')
+      iconEl.setAttribute('size', 'lg')
+      iconEl.setAttribute('variant', ext.id === activeId ? 'filled' : 'outline')
 
       const labelSpan = document.createElement('span')
       labelSpan.textContent = label
       btn.append(iconEl, labelSpan)
+      if (withTooltip) attachTooltip(btn, label, 'right', renderAbort.signal)
 
       const badgeFn = typeof ext.rail?.badge === 'function'
         ? ext.rail.badge
@@ -237,7 +286,7 @@
       if (!isMobile) {
         state.moreOpen = false
         for (const { ext, ctx } of visibleExts) {
-          listEl.appendChild(makeNavBtn(ext, activeId, ctx))
+          listEl.appendChild(makeNavBtn(ext, activeId, ctx, true))
         }
         return
       }
@@ -263,7 +312,8 @@
         const iconSpan = document.createElement('ui-icon')
         iconSpan.setAttribute('aria-hidden', 'true')
         iconSpan.setAttribute('name', 'menu-dots')
-        iconSpan.setAttribute('size', 'sm')
+        iconSpan.setAttribute('size', 'lg')
+        iconSpan.setAttribute('variant', moreActive ? 'filled' : 'outline')
         const labelSpan = document.createElement('span')
         labelSpan.textContent = i18n.t('railhost.text.more')
         moreBtn.append(iconSpan, labelSpan)

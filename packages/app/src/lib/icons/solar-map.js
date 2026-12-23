@@ -46,6 +46,15 @@ import { PaletteOutlineIcon } from '@solar-icons/static/outline/palette'
 import { CupHotOutlineIcon } from '@solar-icons/static/outline/cup-hot'
 import { MusicNoteOutlineIcon } from '@solar-icons/static/outline/music-note'
 import { ClapperboardPlayOutlineIcon } from '@solar-icons/static/outline/clapperboard-play'
+// Solid counterparts for the rail's active state.
+import { ChatRoundLineBoldIcon } from '@solar-icons/static/bold/chat-round-line'
+import { GalleryBoldIcon } from '@solar-icons/static/bold/gallery'
+import { DocumentTextBoldIcon } from '@solar-icons/static/bold/document-text'
+import { LinkBoldIcon } from '@solar-icons/static/bold/link'
+import { PhoneBoldIcon } from '@solar-icons/static/bold/phone'
+import { SettingsBoldIcon } from '@solar-icons/static/bold/settings'
+import { ShieldKeyholeBoldIcon } from '@solar-icons/static/bold/shield-keyhole'
+import { MenuDotsBoldIcon } from '@solar-icons/static/bold/menu-dots'
 
 export const SOLAR_ICONS = Object.freeze({
   'chat-round-line': ChatRoundLineOutlineIcon,
@@ -86,6 +95,18 @@ export const SOLAR_ICONS = Object.freeze({
   'cup-hot': CupHotOutlineIcon,
   'music-note': MusicNoteOutlineIcon,
   'clapperboard-play': ClapperboardPlayOutlineIcon
+})
+
+/** Solid variant per icon name, for active/selected states. */
+export const SOLAR_FILLED_ICONS = Object.freeze({
+  'chat-round-line': ChatRoundLineBoldIcon,
+  gallery: GalleryBoldIcon,
+  'document-text': DocumentTextBoldIcon,
+  link: LinkBoldIcon,
+  phone: PhoneBoldIcon,
+  settings: SettingsBoldIcon,
+  'shield-keyhole': ShieldKeyholeBoldIcon,
+  'menu-dots': MenuDotsBoldIcon
 })
 
 export const CANONICAL_ICONS = Object.freeze(Object.keys(SOLAR_ICONS))
