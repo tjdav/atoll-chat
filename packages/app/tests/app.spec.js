@@ -224,6 +224,11 @@ test('room messages support send, react, edit with history, and reply @chat @res
   const firstMsg = page.locator('.chat-msg', { hasText: 'Hello extension chat!' })
   await expect(firstMsg).toBeVisible()
   await expect(page.locator('chat-thread-view util-empty-state')).toHaveCount(0)
+  if (isMobile) {
+    // Wrapped message actions must not make the thread scroll sideways.
+    const overflow = await page.locator('.chat-thread__messages').evaluate((el) => el.scrollWidth - el.clientWidth)
+    expect(overflow).toBeLessThanOrEqual(1)
+  }
 
   await firstMsg.locator('[data-action="react-msg"]').click()
   await expect(firstMsg.locator('[data-reaction-emoji="👍"]')).toContainText('👍 1')
@@ -1779,7 +1784,7 @@ test('muting a room shows an indicator in the list and persists in settings @cha
   await expect(page.locator('settings-detail-view .settings-muted-rooms li')).toHaveCount(0)
 })
 
-test('a failed send shows retry and discard actions @chat @responsive', async ({ page }) => {
+test('a failed send shows retry and discard actions @chat @responsive', async ({ page }, testInfo) => {
   await page.addInitScript(() => {
     localStorage.setItem('atoll_session_token', 'test-session-token')
     sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
@@ -1804,6 +1809,16 @@ test('a failed send shows retry and discard actions @chat @responsive', async ({
 
   await expect(page.locator('[data-send-state="failed"]').last()).toBeVisible()
   await expect(page.locator('[data-action="retry-send"]').last()).toBeVisible()
+  if (testInfo.project.name === 'mobile') {
+    // Retry/discard plus the action row wrap inside the bubble on a phone.
+    const overflow = await page.locator('.chat-thread__messages').evaluate((el) => el.scrollWidth - el.clientWidth)
+    expect(overflow).toBeLessThanOrEqual(1)
+    const [bubbleBox, actionsBox] = await Promise.all([
+      page.locator('.chat-msg--own').last().boundingBox(),
+      page.locator('.chat-msg--own .chat-msg__actions').last().boundingBox()
+    ])
+    expect(actionsBox.x + actionsBox.width).toBeLessThanOrEqual(bubbleBox.x + bubbleBox.width + 1)
+  }
 
   // Retrying still cannot reach the server, so the failed state stays.
   await page.locator('[data-action="retry-send"]').last().click()

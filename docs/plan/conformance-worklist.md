@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-23 | Mobile chat overflow fix: message footers and action rows now wrap inside the bubble (`flex-wrap` with right-aligned actions), so own/failed message action buttons no longer widen `.chat-thread__messages` past the viewport. Regression assertions check no horizontal scroll on mobile. |
+
 | 2026-12-23 | Mobile in-call back fix: the shared `calls-in-call` primitive's `.incall__top` rule now applies the `--mobile-back-inset` and top safe-area padding, matching the app rule so the shell chevron no longer overlaps the call label. |
 
 | 2026-12-23 | Mobile back button redesign: the bordered back strip above the detail pane is gone. The shell now overlays a 32px left chevron (`arrow-left`, accent, white on the immersive session/call surfaces) in a 44px `.c-btn--icon` target over the top-left of the detail header, and the header reserves the space through the inherited `--mobile-back-inset` custom property. `ui-panel`, `chat-room-header`, `session-full` and the call top bar adopt the inset and take over `env(safe-area-inset-top)`; the button keeps `data-action="mobile-back"` and the drill-in visibility rule. |
