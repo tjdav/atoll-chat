@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 import { BASE_URL, attachStrictApiGuard, ensureOwnerSession, loginUser, pageAuth, readSessionToken, waitForAppShell } from './helpers.js'
 
-test('registration / login completes real OPAQUE against Rust + SQLite and enters the app @auth @slow @critical', async ({ page }) => {
+test('registration / login completes real OPAQUE against Rust + SQLite and enters the app @auth @slow @critical @responsive', async ({ page }) => {
   await ensureOwnerSession(page)
 
   // The session token must never be exposed in Web Storage.
@@ -113,7 +113,7 @@ test('an account recovers with a recovery code and revokes its other devices @au
   }
 })
 
-test('a sent message syncs and advances read-state against SQLite @chat @slow @critical', async ({ page }) => {
+test('a sent message syncs and advances read-state against SQLite @chat @slow @critical @responsive', async ({ page }) => {
   await ensureOwnerSession(page)
   const guard = attachStrictApiGuard(page)
 
@@ -130,7 +130,8 @@ test('a sent message syncs and advances read-state against SQLite @chat @slow @c
   // Send a message through the real composer and verify styled bubble renders
   const composer = page.locator('chat-composer-bar textarea')
   await composer.fill('Hello live SQLite sync!')
-  await composer.press('Enter')
+  // The send button works on touch layouts too (Enter does not send there).
+  await page.locator('chat-composer-bar [data-testid="send"]').click()
   await expect(page.locator('chat-thread-view .chat-msg--own')).toContainText('Hello live SQLite sync!')
 
   // Verify message is persisted in SQLite and returned by /api/v1/users/me/sync
