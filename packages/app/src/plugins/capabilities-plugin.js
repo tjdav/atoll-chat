@@ -10,7 +10,10 @@ export default definePlugin({
     })
   },
   client: {
-    context: (_pluginContext) => {
+    context: async (_pluginContext) => {
+      const { installInstanceFetch } = await import('../lib/instance.js')
+      // Installed before any plugin or component issues a server request.
+      installInstanceFetch()
       const TARGET_MAJOR = 3
       // Feature flags are off when the server cannot be reached: callers keep
       // working instead of crashing, and a later call retries the fetch.
