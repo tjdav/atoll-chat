@@ -2170,6 +2170,14 @@ test('calls run from the room header through the in-call controls, a draggable P
 
   await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible()
   await expect(page.locator('calls-in-call-view [data-call-timer="true"]')).toHaveText(/^\d{2}:\d{2}$/)
+  if (isMobile) {
+    // The shell chevron overlays the call top bar; its left content clears it.
+    const [topLeftBox, backBox] = await Promise.all([
+      page.locator('calls-in-call-view .incall__top-left').boundingBox(),
+      page.locator('[data-action="mobile-back"]').boundingBox()
+    ])
+    expect(topLeftBox.x).toBeGreaterThanOrEqual(backBox.x + backBox.width)
+  }
   await page.locator('[data-action="toggle-mute"]').click()
   await expect(page.locator('[data-call-muted="true"]')).toBeVisible()
   await page.locator('[data-action="toggle-speaker"]').click()
