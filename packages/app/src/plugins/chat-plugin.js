@@ -103,6 +103,74 @@ export default definePlugin({
         }
       }
 
+      // CoreCrypto persists conversations in its own database but its
+      // hasGroup() only reflects the in-memory set; restore from storage
+      // before any hasGroup gate (e.g. decrypting history after a reload).
+      const ensureMlsGroup = async (instanceContext, roomId) => {
+        const mls = instanceContext?.crypto?.mls?.()
+        if (!mls || mls.hasGroup(roomId)) return Boolean(mls?.hasGroup?.(roomId))
+        try {
+          const restored = await instanceContext?.crypto?.mlsSync?.restoreRoomGroup?.(roomId)
+          return Boolean(restored ?? mls.hasGroup(roomId))
+        } catch {
+          return false
+        }
+      }
+
+      // Room history is not part of the user sync delta: fetch it once per room
+      // per session so a new device (or a joiner) gets the MLS commit, Welcome
+      // related protocol messages and the Room Metadata Key message.
+      const historySynced = new Set()
+      const historyInFlight = new Map()
+      const syncRoomHistory = async (instanceContext, roomId, sqlite) => {
+        if (!sqlite) return
+        const userId = instanceContext?.auth?.session?.()?.user_id ?? ''
+        const key = `${userId}:${roomId}`
+        if (historySynced.has(key)) return
+        if (historyInFlight.has(key)) return historyInFlight.get(key)
+        const token = getToken()
+        if (!token || typeof globalThis.fetch !== 'function') return
+        const task = (async () => {
+          try {
+            let cursor = null
+            for (let page = 0; page < 20; page += 1) {
+              const query = cursor
+                ? `?since_epoch=${encodeURIComponent(cursor.epoch)}&since_seq=${encodeURIComponent(cursor.seq)}&limit=100`
+                : '?limit=100'
+              const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages${query}`, {
+                headers: { authorization: `Bearer ${token}` }
+              })
+              if (!res.ok) return
+              const body = await res.json().catch(() => ({}))
+              const messages = Array.isArray(body) ? body : (body.messages ?? [])
+              for (const entry of messages) {
+                if (!entry?.id || entry.ciphertext == null) continue
+                if (await sqlite.repos.messages.get(entry.id)) continue
+                const bytes = typeof entry.ciphertext === 'string'
+                  ? decodeBase64Url(entry.ciphertext)
+                  : new Uint8Array(entry.ciphertext)
+                await sqlite.repos.messages.upsert({
+                  message_id: entry.id,
+                  room_id: entry.room_id ?? roomId,
+                  sender_id: entry.sender_id ?? entry.sender_type ?? 'member',
+                  sender_type: entry.sender_type ?? 'user',
+                  epoch: Number(entry.epoch ?? 0),
+                  seq: Number(entry.seq ?? 0),
+                  content_type: entry.content_type ?? 'application',
+                  ciphertext: bytes,
+                  created_at: Date.parse(entry.created_at ?? '') || Date.now()
+                })
+              }
+              if (!body.has_more || !body.next_cursor) break
+              cursor = body.next_cursor
+            }
+            historySynced.add(key)
+          } catch {}
+        })()
+        historyInFlight.set(key, task)
+        try { await task } finally { historyInFlight.delete(key) }
+      }
+
       const parseCardData = (value) => {
         if (!value) return null
         try { return JSON.parse(value) } catch { return null }
@@ -237,6 +305,7 @@ export default definePlugin({
           )
           if (metadata?.name) {
             await sqlite.driver.run('UPDATE rooms SET name = ? WHERE room_id = ?', [metadata.name, roomId])
+            notifyRooms()
           }
           // The disappearing timer is room metadata: every member must see it.
           if (metadata?.disappearing_timer != null) {
@@ -905,7 +974,9 @@ export default definePlugin({
           if (!secret) return false
           const rmk = await openRoomSecretsKey(instanceContext, secret)
           const mls = instanceContext?.crypto?.mls?.()
-          if (!rmk || !mls?.hasGroup(roomId)) return false
+          if (!rmk) return false
+          await ensureMlsGroup(instanceContext, roomId)
+          if (!mls?.hasGroup(roomId)) return false
 
           const sealed = await mls.encryptMessage(
             roomId,
@@ -1270,6 +1341,7 @@ export default definePlugin({
           const excluded = new Set(options.excludeSenders ?? [])
           const sqlite = await getSqlite(instanceContext)
           if (sqlite) {
+            await syncRoomHistory(instanceContext, roomId, sqlite)
             const me = instanceContext?.auth?.session?.()?.user_id ?? null
             const [rows, initialAttachmentRows, reactionRows] = await Promise.all([
               sqlite.repos.messages.all(),
@@ -1285,6 +1357,7 @@ export default definePlugin({
             const roomKeyIds = new Set()
             let manifestStored = false
             const mls = instanceContext?.crypto?.mls?.()
+            await ensureMlsGroup(instanceContext, roomId)
             if (mls?.hasGroup(roomId)) {
               for (const row of roomRows) {
                 if (row.plaintext != null || !row.ciphertext) continue
@@ -1417,6 +1490,7 @@ export default definePlugin({
               }
 
               const mls = instanceContext?.crypto?.mls?.()
+              await ensureMlsGroup(instanceContext, roomId)
               if (!mls?.hasGroup(roomId)) {
                 // Never send plaintext: try to create the room group first.
                 try {
@@ -1564,6 +1638,7 @@ export default definePlugin({
               // The edit is MLS-encrypted like a send: the server must never
               // receive the plaintext. Without a group the edit stays local.
               const mls = instanceContext?.crypto?.mls?.()
+              await ensureMlsGroup(instanceContext, roomId)
               if (!mls?.hasGroup?.(roomId)) throw new Error('MLS group unavailable')
               const sealed = await mls.encryptMessage(
                 roomId,
@@ -1793,7 +1868,11 @@ export default definePlugin({
             const rawPlaintext = payload.plaintext ?? await decodePayloadText(roomId, payload.ciphertext)
 
             // Room Metadata Key delivery: store it, never render it as a message.
-            if (await handleRoomKey(instanceContext, roomId, rawPlaintext)) return
+            if (await handleRoomKey(instanceContext, roomId, rawPlaintext)) {
+              await refreshRoomMetadata(instanceContext, sqlite, roomId)
+              notifyRooms()
+              return
+            }
 
             const decoded = decodeMessage(rawPlaintext)
             if (decoded.attachments.length > 0) {
