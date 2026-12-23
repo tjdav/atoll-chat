@@ -1,6 +1,9 @@
 <template id="chat-room-header">
   <header class="chat-room-header">
-    <h2 class="chat-room-header__title" aria-level="1">{{ roomTitleText }}</h2>
+    <h2 class="chat-room-header__title" aria-level="1">
+      <ui-spinner class="chat-room-header__spinner" size="sm" label="{{ syncingLabel }}" show-label hidden="{{ hideSyncing }}"></ui-spinner>
+      <span class="chat-room-header__title-text" hidden="{{ hideTitleText }}">{{ roomTitleText }}</span>
+    </h2>
     <div class="chat-room-header__actions">
       <slot-host name="chat.headerActions"></slot-host>
       <button type="button" class="chat-room-header__btn" ref="clearLocalBtn" hidden="{{ hideClearLocal }}" data-action="clear-local">{{ clearLocalLabel }}</button>
@@ -12,7 +15,9 @@
 <style>
   :host { display: block; }
   .chat-room-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: calc(var(--header-height) + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) var(--space-4) 0 var(--mobile-back-inset, var(--space-4)); background: transparent; }
-  .chat-room-header__title { margin: 0; font-size: var(--font-size-base); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chat-room-header__title { margin: 0; display: flex; align-items: center; min-width: 0; font-size: var(--font-size-base); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chat-room-header__title-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chat-room-header__spinner { font-size: var(--font-size-sm); font-weight: 500; }
   .chat-room-header__actions { display: flex; align-items: center; gap: var(--space-2); flex-shrink: 0; }
   .chat-room-header__actions slot-host { display: inline-flex; align-items: center; gap: var(--space-1); }
   .chat-room-header__btn { padding: var(--space-1) var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-0); color: var(--color-text-primary); font: inherit; font-size: var(--font-size-xs); cursor: pointer; }
@@ -22,15 +27,19 @@
 <script type="module">
   export const attributes = {
     roomId: { type: String, default: '' },
-    roomTitle: { type: String, default: '' }
+    roomTitle: { type: String, default: '' },
+    syncing: { type: Boolean, default: false }
   }
 
   export function server() {
-    return { hasLocal: false }
+    return { hasLocal: false, syncing: false }
   }
 
   export const getters = {
-    roomTitleText: ({ state }) => state.roomTitle,
+    roomTitleText: ({ state }) => (state.syncing ? '' : state.roomTitle),
+    syncingLabel: ({ state, i18n }) => (state.syncing ? i18n.t('chat.syncingEncryption') : ''),
+    hideSyncing: ({ state }) => !state.syncing,
+    hideTitleText: ({ state }) => Boolean(state.syncing),
     hideClearLocal: ({ state }) => !state.hasLocal,
     clearLocalLabel: ({ i18n }) => i18n.t('chat.clearLocal'),
     roomSettingsLabel: ({ i18n }) => i18n.t('chat.roomSettings')

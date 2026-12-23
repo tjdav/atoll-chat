@@ -32,6 +32,9 @@ const createContext = async () => {
         if (sql.includes('UPDATE rooms SET name')) {
           const row = rooms.get(params[1])
           if (row) row.name = params[0]
+        } else if (sql.includes('UPDATE rooms SET metadata_blob')) {
+          const row = rooms.get(params[3])
+          if (row) row.metadata_blob = params[0]
         } else if (sql.includes('UPDATE messages SET plaintext')) {
           const row = messages.get(params[1])
           if (row) row.plaintext = params[0]
@@ -163,6 +166,106 @@ test('a room-key message in history is consumed, hidden and restores the room na
   assert.equal(list.some((message) => message.id === 'm1'), false, 'room-key is not a bubble')
   assert.equal(messages.get('m1').plaintext, '')
   assert.equal(rooms.get(room.id).name, 'Secret Room')
+})
+
+test('a joined room syncs and decrypts its history and metadata before it is opened', async () => {
+  const { rooms, roomSecrets, messages, instanceContext } = await createContext()
+  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const room = await chat.createRoom('Welcome Room')
+
+  // The RMK carried by the room-key message is the room's own key.
+  const secret = roomSecrets.get(room.id)
+  const sealed = JSON.parse(Buffer.from(secret.rmk_encrypted).toString())
+  const rmkB64 = await decryptJson(instanceContext.auth.roomSecretsKey(exportKey), sealed)
+  const metadataBlob = rooms.get(room.id).metadata_blob
+
+  // Fresh joiner: the room row exists without a decrypted name or metadata.
+  rooms.get(room.id).name = null
+  rooms.get(room.id).metadata_blob = null
+
+  const handlers = {}
+  instanceContext.socket = {
+    on: (event, cb) => { handlers[event] = cb; return () => {} },
+    subscribeUser: () => {},
+    connect: () => {}
+  }
+  instanceContext.sync = { sync: async () => {} }
+  instanceContext.outbox = { flush: async () => {} }
+  instanceContext.crypto = {
+    mls: () => ({
+      hasGroup: () => true,
+      decryptMessage: async () => ({
+        plaintext: JSON.stringify({ type: 'room-key', version: 1, rmk: rmkB64 })
+      })
+    }),
+    mlsSync: {
+      ensureKeyPackages: async () => {},
+      pollWelcomes: async () => [{ roomId: room.id, epoch: 2 }]
+    }
+  }
+
+  let releaseFetch
+  const fetchGate = new Promise((resolve) => { releaseFetch = resolve })
+  const originalFetch = globalThis.fetch
+  const requests = []
+  setSessionToken('token')
+  globalThis.fetch = async (url) => {
+    requests.push(String(url))
+    if (String(url).includes('/messages')) {
+      await fetchGate
+      return {
+        ok: true,
+        json: async () => ({
+          messages: [{
+            id: 'rk-1',
+            ciphertext: Buffer.from([1, 2, 3]).toString('base64url'),
+            sender_id: 'u-owner',
+            created_at: '2026-01-01T00:00:00Z'
+          }],
+          has_more: false
+        })
+      }
+    }
+    if (String(url) === `/api/v1/rooms/${room.id}`) {
+      return {
+        ok: true,
+        json: async () => ({
+          id: room.id,
+          metadata: Buffer.from(metadataBlob).toString('base64url'),
+          metadata_version: 1
+        })
+      }
+    }
+    return { ok: false, status: 404, json: async () => ({}) }
+  }
+
+  const stop = chat.startRealtime()
+  try {
+    for (let i = 0; i < 100 && !chat.isRoomSyncing(room.id); i += 1) {
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    assert.equal(chat.isRoomSyncing(room.id), true, 'welcome sync is in progress')
+    assert.equal(rooms.get(room.id).name, null, 'name is unknown until the sync completes')
+
+    releaseFetch()
+    for (let i = 0; i < 100 && (chat.isRoomSyncing(room.id) || rooms.get(room.id).name !== 'Welcome Room'); i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+    assert.equal(chat.isRoomSyncing(room.id), false)
+    assert.equal(rooms.get(room.id).name, 'Welcome Room')
+    assert.equal(messages.get('rk-1').content_type, 'room-key')
+    assert.ok(requests.some((url) => url.includes(`/api/v1/rooms/${room.id}/messages`)))
+    assert.ok(requests.includes(`/api/v1/rooms/${room.id}`))
+
+    // The protocol message never renders as a chat bubble, even though it is
+    // already decrypted and cached before the room is opened.
+    assert.deepEqual(await chat.listMessages(room.id), [])
+  } finally {
+    releaseFetch()
+    stop()
+    globalThis.fetch = originalFetch
+    setSessionToken(null)
+  }
 })
 
 test('welcomes are polled at boot, on the ping event, and stop after teardown', async () => {

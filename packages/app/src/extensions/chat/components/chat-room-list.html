@@ -24,6 +24,7 @@
   .chat-rooms__badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-pill); display: grid; place-items: center; flex-shrink: 0; background: var(--color-accent-500); color: var(--color-text-inverse); font-size: 11px; font-weight: 700; }
   .chat-rooms__badge[data-kind="mention"] { background: var(--color-danger); }
   .chat-rooms__mute { font-size: 12px; opacity: 0.7; }
+  .chat-rooms__syncing { flex-shrink: 0; }
 </style>
 
 <script type="module">
@@ -78,6 +79,11 @@
       }
       const mute = row.querySelector('.chat-rooms__mute')
       if (mute) mute.hidden = !item.muted
+      const syncing = row.querySelector('.chat-rooms__syncing')
+      if (syncing) {
+        syncing.hidden = !item.syncing
+        if (item.syncing) syncing.setAttribute('label', i18n.t('chat.syncingEncryption'))
+      }
     }
 
     const createRow = (item) => {
@@ -87,6 +93,12 @@
       btn.type = 'button'
       btn.className = 'c-list-btn'
       const row = document.createElement('ui-list-item')
+      const spinner = document.createElement('ui-spinner')
+      spinner.className = 'chat-rooms__syncing'
+      spinner.slot = 'trailing'
+      spinner.setAttribute('size', 'sm')
+      spinner.setAttribute('label', i18n.t('chat.syncingEncryption'))
+      spinner.hidden = true
       const mute = document.createElement('span')
       mute.className = 'chat-rooms__mute'
       mute.slot = 'trailing'
@@ -97,7 +109,7 @@
       badge.className = 'chat-rooms__badge'
       badge.slot = 'trailing'
       badge.hidden = true
-      row.append(mute, badge)
+      row.append(spinner, mute, badge)
       btn.appendChild(row)
       li.appendChild(btn)
       patchRow(li, item)
@@ -156,7 +168,9 @@
 
       const activeId = router.getRoute().id
       const nextItems = []
+      const syncingLabel = i18n.t('chat.syncingEncryption')
       for (const room of filtered) {
+        const syncing = Boolean(chat.isRoomSyncing?.(room.id))
         const typing = chat.typingUsers?.(room.id) ?? []
         const summary = (await chat.roomSummary?.(room.id)) ?? { unread: 0, mention: false, preview: '' }
         const metadata = await chat.roomMetadata?.(room.id).catch?.(() => null)
@@ -174,18 +188,21 @@
           compact: settings.get('compactMode') === true,
           avatar: (room.name || room.id).slice(0, 2).toUpperCase(),
           avatarSrc,
-          label: room.name || room.id,
-          subtitle: summary.mention
-            ? i18n.t('chat.mentionedYou')
-            : summary.unread > 0
-              ? i18n.t('chat.unreadMessages', { count: summary.unread })
-              : typing.length > 0
-                ? typingText(typing)
-                : draft?.text
-                  ? i18n.t('chat.draft', { text: draft.text })
-                  : summary.preview || '',
+          label: room.name || (syncing ? syncingLabel : room.id),
+          subtitle: syncing
+            ? (room.name ? syncingLabel : '')
+            : summary.mention
+              ? i18n.t('chat.mentionedYou')
+              : summary.unread > 0
+                ? i18n.t('chat.unreadMessages', { count: summary.unread })
+                : typing.length > 0
+                  ? typingText(typing)
+                  : draft?.text
+                    ? i18n.t('chat.draft', { text: draft.text })
+                    : summary.preview || '',
           isActive: room.id === activeId,
           muted: Boolean(chat.isRoomMuted?.(room.id)),
+          syncing,
           badgeKind: summary.mention ? 'mention' : summary.unread > 0 ? 'unread' : '',
           badgeText: summary.mention ? '@' : summary.unread > 9 ? '9+' : summary.unread > 0 ? String(summary.unread) : ''
         })
@@ -214,6 +231,7 @@
             prev.subtitle !== item.subtitle ||
             prev.isActive !== item.isActive ||
             prev.muted !== item.muted ||
+            prev.syncing !== item.syncing ||
             prev.badgeText !== item.badgeText ||
             prev.badgeKind !== item.badgeKind
           ) {

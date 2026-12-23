@@ -253,6 +253,7 @@ export default Object.freeze({
   'chat.loadVideo': 'Load video',
   'chat.loadAudio': 'Load audio',
   'chat.loading': 'Loading…',
+  'chat.syncingEncryption': 'Syncing encryption state…',
   'chat.unavailable': 'Unavailable',
   'chat.unableToDecrypt': 'Unable to decrypt',
   'chat.download': 'Download',

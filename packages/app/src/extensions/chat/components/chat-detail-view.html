@@ -150,9 +150,11 @@
       setVisible(rooms.length > 0)
       const roomId = router.getRoute()?.id || 'default'
       const room = rooms.find((item) => item.id === roomId)
-      const title = room?.name || (roomId === 'default' ? 'General' : roomId)
+      const syncing = Boolean(chat.isRoomSyncing?.(roomId))
+      const title = room?.name || (roomId === 'default' ? 'General' : (syncing ? '' : roomId))
       if (headerEl.getAttribute('room-id') !== roomId) headerEl.setAttribute('room-id', roomId)
       if (headerEl.getAttribute('room-title') !== title) headerEl.setAttribute('room-title', title)
+      if (headerEl.getAttribute('syncing') !== String(syncing)) headerEl.setAttribute('syncing', String(syncing))
     }
 
     const chromeObserver = new ResizeObserver((entries) => {
