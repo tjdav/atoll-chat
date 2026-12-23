@@ -161,12 +161,14 @@ export default defineConfig({
       'media-src': ["'self'", 'blob:'],
       'img-src': ["'self'", 'data:', 'blob:', 'https:', process.env.S3_ORIGIN ?? 'https://storage.atoll.chat'],
       // Production serves the realtime socket same-origin (wss://<app>/realtime),
-      // covered by 'self'. A development build may talk to a local Sockudo on
-      // another port, so only then allow local WebSocket origins.
+      // covered by 'self'. A development build may talk to a local server or
+      // Sockudo on another port, so only then allow local HTTP/WebSocket origins.
       'connect-src': [
         "'self'",
         process.env.S3_ORIGIN ?? 'https://storage.atoll.chat',
-        ...(process.env.APP_ENV === 'production' ? [] : ['ws://localhost:*', 'ws://127.0.0.1:*'])
+        ...(process.env.APP_ENV === 'production'
+          ? []
+          : ['http://localhost:*', 'http://127.0.0.1:*', 'ws://localhost:*', 'ws://127.0.0.1:*'])
       ]
     }
   },
