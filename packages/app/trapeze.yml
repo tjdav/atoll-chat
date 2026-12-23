@@ -15,7 +15,7 @@ platforms:
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="@string/custom_url_scheme" />
               </intent-filter>
-              <intent-filter>
+              <intent-filter android:priority="0">
                 <action android:name="FCM_PLUGIN_ACTIVITY" />
                 <category android:name="android.intent.category.DEFAULT" />
               </intent-filter>
