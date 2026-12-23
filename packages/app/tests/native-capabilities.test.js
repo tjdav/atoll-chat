@@ -121,6 +121,18 @@ test('secure storage delegates to the native plugin on Capacitor', async () => {
   })
 })
 
+test('secure storage falls back to the web store when Capacitor lacks a SecureStorage plugin', async () => {
+  await withWindow({
+    Capacitor: { getPlatform: () => 'android', Plugins: {} }
+  }, async () => {
+    const storage = (await secureStoragePlugin.client.context({}))({})
+    assert.equal(await storage.set('derived:key', 'android-secret'), 'android-secret')
+    assert.equal(await storage.get('derived:key'), 'android-secret')
+    await storage.delete('derived:key')
+    assert.equal(await storage.get('derived:key'), null)
+  })
+})
+
 test('secure storage falls back to an in-memory store on web', async () => {
   await withWindow({}, async () => {
     const storage = (await secureStoragePlugin.client.context({}))({})

@@ -24,7 +24,11 @@ export default definePlugin({
 
       const isNative = () => {
         const platform = nativePlatform()
-        return platform === 'tauri' || (platform !== 'web' && platform !== 'unknown')
+        if (platform === 'tauri') return true
+        // Capacitor builds only have a native secure store when the
+        // SecureStorage plugin is actually registered; otherwise fall back to
+        // the encrypted web store so sessions survive a reload.
+        return Boolean(globalThis.window?.Capacitor?.Plugins?.SecureStorage)
       }
 
       // One-time move of plaintext sessionStorage secrets into the
