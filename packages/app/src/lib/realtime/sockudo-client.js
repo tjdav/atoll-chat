@@ -199,6 +199,7 @@ export function createSockudoClient(options = {}) {
     },
 
     subscribeChannel: (channel) => {
+      if (channels.has(channel)) return { channel }
       channels.add(channel)
       if (socketId) {
         authorizeAndSubscribe(channel).catch(() => {})
