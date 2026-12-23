@@ -32,6 +32,12 @@ Without the flag those specs are skipped and the rest of the suite runs as
 before (the relay stays off the mainline because its extra realtime traffic
 makes unrelated specs flaky on a loaded machine).
 
+For local development, `ATOLL_DEV_REALTIME=1 pnpm dev` (or running
+`packages/app/scripts/start-dev-server.sh` directly) starts or reuses the same
+Sockudo relay with the fixture credentials and wires `WEBSOCKET_URL` /
+`PUSHER_APP_*`, so the dev server does not log unreachable publish attempts.
+The flag is opt-in; default dev startup stays offline-usable.
+
 ## Environment Overrides
 - `ATOLL_E2E_BASE_URL` — Target an already-running server instead of spawning a local one (default: `http://127.0.0.1:8080`).
 - `ATOLL_E2E_USERNAME` / `ATOLL_E2E_PASSWORD` — Override the seeded owner credentials.
