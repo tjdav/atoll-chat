@@ -41,7 +41,7 @@
   :host { display: block; height: 100%; }
   .media-grid-view__toolbar { display: flex; flex-direction: column; gap: var(--space-1); border-bottom: 1px solid var(--color-divider); }
   .media-grid-view__meta { margin: 0; padding: var(--space-2) var(--space-4) 0; font-size: var(--font-size-xs); color: var(--color-text-muted); }
-  .media-grid-view__filters { display: flex; gap: var(--space-1); padding: 0 var(--space-4) var(--space-2); overflow-x: auto; }
+  .media-grid-view__filters { display: flex; flex-wrap: wrap; gap: var(--space-1); padding: 0 var(--space-4) var(--space-2); }
   .media-filter { border: 1px solid var(--color-border); border-radius: var(--radius-pill); padding: 2px var(--space-3); background: var(--color-surface-0); color: var(--color-text-muted); font: inherit; font-size: var(--font-size-xs); white-space: nowrap; cursor: pointer; }
   .media-filter[data-active="true"] { border-color: var(--color-accent-500); background: var(--color-accent-tint); color: var(--color-accent-700); font-weight: 600; }
   .media-filter:focus-visible { outline: 2px solid var(--color-accent-500); outline-offset: 1px; }
