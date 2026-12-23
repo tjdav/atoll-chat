@@ -71,6 +71,14 @@ test('app package declares native scripts and dependencies', () => {
   }
 })
 
+test('native shells redirect directory paths to the page index.html', () => {
+  const html = text('../src/pages/index.html')
+  assert.match(html, /<script src="\/native-redirect\.js"><\/script>/)
+  const script = text('../public/native-redirect.js')
+  assert.match(script, /location\.replace\(path \+ 'index\.html' \+ location\.search \+ location\.hash\)/)
+  assert.match(script, /protocol === 'https:' && host === 'localhost'/)
+})
+
 test('Trapeze config adds the Android push channel and tap action', () => {
   const trapeze = text('../trapeze.yml')
   assert.match(trapeze, /com\.google\.firebase\.messaging\.default_notification_channel_id/)
