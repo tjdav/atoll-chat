@@ -13,6 +13,7 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-23 | Android push tap filter: give the Trapeze FCM intent-filter a `priority` attribute so its merge heuristic keeps it as a separate filter instead of folding `FCM_PLUGIN_ACTIVITY` into the custom-scheme filter (which has a `<data>` requirement and no longer matched the notification tap). Verified on-device: notification `contentIntent` launches MainActivity and `pushNotificationActionPerformed` opens the room. |
 | 2026-12-23 | Dev CSP local HTTP: non-production `connect-src` now also allows `http://localhost:*` and `http://127.0.0.1:*` (alongside local WebSockets), matching the Tauri CSP and unblocking native/web local server testing; build-config test updated. |
 | 2026-12-23 | Native push channel + tap: Trapeze config adds the FCM `messages` default channel meta-data and an `FCM_PLUGIN_ACTIVITY` intent action to the Android manifest; the app creates the `messages` channel on boot via `PushNotifications.createChannel`; the server FCM payload adds `click_action: FCM_PLUGIN_ACTIVITY` so tapping a background notification launches the app and fires `pushNotificationActionPerformed`. Added app + server tests. |
 | 2026-12-23 | Key-package count fix: `keyPackageCountForClient` (used by `ensureKeyPackages` and `crypto-plugin.keyPackages.getCount`) now treats a client missing from `by_client` as zero instead of falling back to the user total, so a fresh device/client uploads its own packages. Added a key-packages unit test. |
