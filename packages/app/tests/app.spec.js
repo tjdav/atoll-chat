@@ -2477,14 +2477,14 @@ test('chat room modals operate live: members, invite, nicknames and delete @chat
   await nicknameInput.fill('Captain')
   await nicknameDialog.getByRole('button', { name: 'Save nickname' }).click()
   await expect(page.locator('chat-room-nicknames-modal .modal-status')).toContainText('Saved')
-  await nicknameDialog.getByRole('button', { name: 'Close' }).click()
+  await nicknameDialog.getByRole('button', { name: 'Back' }).click()
 
   // The alias is stored per member and shown as the message sender.
   await expect(page.locator('chat-thread-view .chat-msg__meta')).toContainText('Captain')
   await page.locator('[data-action="room-settings"]').click()
   await page.locator('[data-action="open-room-nicknames"]').click()
   await expect(page.locator('chat-room-nicknames-modal input[name="nickname"]').first()).toHaveValue('Captain')
-  await page.getByRole('dialog', { name: 'Room nicknames' }).getByRole('button', { name: 'Close' }).click()
+  await page.getByRole('dialog', { name: 'Room nicknames' }).getByRole('button', { name: 'Back' }).click()
 
   // Ownership transfer is a real modal, not the design mock
   await page.locator('[data-action="room-settings"]').click()

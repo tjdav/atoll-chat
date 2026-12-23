@@ -626,7 +626,15 @@ const screens = [
   {
     id: '4.11.5-modal-interrupt',
     path: '/4-11-5-modal-interrupt/',
-    states: [{ name: 'default', ready: 'text=Incoming call' }]
+    states: [{
+      name: 'default',
+      ready: 'text=Incoming call',
+      // A decision modal: the scrim cannot dismiss it, it nudges instead.
+      action: async (page) => {
+        await page.locator('.ui-modal__scrim').click({ position: { x: 4, y: 4 } })
+        await expect(page.locator('ui-modal .ui-modal')).toHaveAttribute('data-nudge', 'true')
+      }
+    }]
   },
   {
     id: '4.11.5-modal-picker',

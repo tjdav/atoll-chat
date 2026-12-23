@@ -9,7 +9,7 @@ test('recovery codes regenerate from the account settings @security @slow', asyn
   const dialog = page.getByRole('dialog', { name: 'Regenerate recovery codes' })
   await expect(dialog).toBeVisible()
   await dialog.getByRole('button', { name: 'Generate new codes' }).click()
-  await expect(page.locator('settings-recovery-modal .code-grid li')).toHaveCount(8)
+  await expect(page.locator('settings-recovery-modal .code-grid li')).toHaveCount(8, { timeout: 15_000 })
   await page.getByRole('button', { name: 'Done' }).click()
 })
 

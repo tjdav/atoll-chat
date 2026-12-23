@@ -1,6 +1,6 @@
 <template id="ui-modal">
   <div class="ui-modal__scrim" ref="scrim" data-presentation="{{ presentationName }}" data-variant="{{ variantName }}">
-    <section class="ui-modal" role="dialog" aria-modal="true" aria-label="{{ titleText }}" tabindex="-1" ref="surface">
+    <section class="ui-modal" role="dialog" aria-modal="true" aria-label="{{ titleText }}" tabindex="-1" ref="surface" data-nudge="{{ nudgeAttr }}">
       <header class="ui-modal__header">
         <button type="button" class="c-btn--icon ui-modal__back" ref="backBtn" hidden="{{ hideBack }}" aria-label="{{ backLabel }}" data-modal-cancel>
           <ui-icon name="arrow-left" size="sm" aria-hidden="true"></ui-icon>
@@ -73,6 +73,21 @@
     box-shadow: none;
     text-align: start;
   }
+  .ui-modal[data-nudge="true"] { animation: ui-modal-shake 320ms ease-in-out; }
+  @keyframes ui-modal-shake {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-6px); }
+    40% { transform: translateX(6px); }
+    60% { transform: translateX(-4px); }
+    80% { transform: translateX(4px); }
+  }
+  /* No motion: flash a ring so the blocked attempt is still visible. */
+  @media (prefers-reduced-motion: reduce) {
+    .ui-modal[data-nudge="true"] {
+      animation: none;
+      box-shadow: 0 0 0 2px var(--color-danger), var(--shadow-modal);
+    }
+  }
   .ui-modal__header {
     display: flex;
     align-items: center;
@@ -135,7 +150,7 @@
   }
 
   export function server() {
-    return { typedWord: '' }
+    return { typedWord: '', nudge: false }
   }
 
   export const getters = {
@@ -147,7 +162,13 @@
         : 'custom'),
     titleText: ({ state }) => state.title,
     hideTitleBlock: ({ state }) => state.hideTitle,
-    hideClose: ({ state }) => state.variant === 'interrupt' || state.presentation === 'nested',
+    // The LDSM modal has no close button while it shows its actions; the
+    // close is only the fallback for a modal without any.
+    hideClose: ({ state }) =>
+      state.variant === 'interrupt' ||
+      state.presentation === 'nested' ||
+      (state.hideConfirm && (state.hideCancel || ['list', 'info', 'picker'].includes(state.variant))),
+    nudgeAttr: ({ state }) => String(Boolean(state.nudge)),
     hideBack: ({ state }) => state.presentation !== 'nested',
     confirmClass: ({ state }) =>
       (state.tone || (state.variant === 'confirm' ? 'danger' : 'primary')) === 'danger'
@@ -201,8 +222,23 @@
     closeBtn.addEventListener('click', cancel, { signal })
     backBtn.addEventListener('click', cancel, { signal })
 
+    let nudgeTimer = null
+    const nudge = () => {
+      if (nudgeTimer) clearTimeout(nudgeTimer)
+      state.nudge = true
+      nudgeTimer = setTimeout(() => {
+        state.nudge = false
+        nudgeTimer = null
+      }, 400)
+    }
+    signal.addEventListener('abort', () => { if (nudgeTimer) clearTimeout(nudgeTimer) }, { once: true })
+
     scrim.addEventListener('click', (event) => {
-      if (event.target !== scrim || !state.canDismiss) return
+      if (event.target !== scrim) return
+      if (!state.canDismiss) {
+        nudge()
+        return
+      }
       cancel()
     }, { signal })
 
@@ -211,8 +247,12 @@
     }, { signal })
 
     window.addEventListener('keydown', (event) => {
-      if (event.key !== 'Escape' || !state.canDismiss) return
+      if (event.key !== 'Escape') return
       event.preventDefault()
+      if (!state.canDismiss) {
+        nudge()
+        return
+      }
       cancel()
     }, { signal })
 
