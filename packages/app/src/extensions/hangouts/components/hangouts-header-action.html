@@ -1,7 +1,7 @@
 <template id="hangouts-header-action">
   <span class="hangouts-hdr">
-    <button type="button" class="hangouts-hdr__btn" ref="sessionsBtn" data-action="open-sessions" data-has-active="{{ hasActiveAttr }}" aria-label="{{ sessions }}">
-      <ui-icon name="headphones-round" size="sm" aria-hidden="true"></ui-icon>
+    <button type="button" class="c-btn--icon hangouts-hdr__btn" ref="sessionsBtn" data-action="open-sessions" data-has-active="{{ hasActiveAttr }}" aria-label="{{ sessions }}">
+      <ui-icon name="headphones-round" size="lg" aria-hidden="true"></ui-icon>
       <span class="hangouts-hdr__badge" hidden="{{ hideBadge }}">{{ badgeCount }}</span>
     </button>
   </span>
@@ -10,10 +10,9 @@
 <style>
   :host { display: inline-flex; }
   .hangouts-hdr { display: inline-flex; align-items: center; }
-  .hangouts-hdr__btn { position: relative; display: inline-flex; align-items: center; gap: 4px; padding: var(--space-1) var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-0); color: var(--color-text-primary); font: inherit; font-size: var(--font-size-xs); cursor: pointer; }
-  .hangouts-hdr__btn:hover { border-color: var(--color-accent-500); color: var(--color-accent-700); }
-  .hangouts-hdr__btn[data-has-active="true"] { border-color: var(--color-accent-500); background: var(--color-accent-tint); color: var(--color-accent-700); }
-  .hangouts-hdr__badge { font-size: 11px; font-weight: 700; }
+  .hangouts-hdr__btn { position: relative; }
+  .hangouts-hdr__btn[data-has-active="true"] { background: var(--color-accent-tint); color: var(--color-accent-700); }
+  .hangouts-hdr__badge { position: absolute; top: 2px; inset-inline-end: 2px; font-size: 11px; font-weight: 700; }
 </style>
 
 <script type="module">

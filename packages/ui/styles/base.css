@@ -89,8 +89,26 @@ a { color: var(--color-accent-700); }
 .c-btn--secondary { background: transparent; border-color: var(--color-border); color: var(--color-text-primary); }
 .c-btn--danger { background: var(--color-danger); color: var(--color-text-inverse); }
 .c-btn--sm { min-height: 32px; padding: 0 var(--space-3); font-size: var(--font-size-xs); }
-.c-btn--icon { min-width: 40px; min-height: 40px; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-text-primary); font-size: 20px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
-.c-btn--icon:hover { background: var(--color-surface-1); }
+.c-btn--icon {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 20px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background 120ms ease-out, color 120ms ease-out;
+}
+.c-btn--icon:hover { background: var(--color-surface-1); color: var(--color-text-primary); }
+.c-btn--icon:active { background: var(--color-surface-2); }
+.c-btn--icon:focus-visible { outline: 2px solid var(--color-accent-500); outline-offset: 2px; }
+.c-btn--icon[data-active="true"], .c-btn--icon[aria-pressed="true"] { background: var(--color-accent-tint); color: var(--color-accent-700); }
 .c-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .c-badge { display: inline-flex; align-items: center; padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--color-surface-1); color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: 600; white-space: nowrap; }

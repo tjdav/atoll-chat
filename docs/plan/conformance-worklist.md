@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-23 | Icon-only buttons: `.c-btn--icon` is now a modern 44px circular action (transparent background, muted icon that darkens on hover, hover/active fills, focus ring and a pressed state), and the chat room settings, voice/video call and hangouts header actions use it with 24px icons instead of bordered chips. |
+
 | 2026-12-23 | E2E harness: every run now starts from a clean database. A leftover server at the base URL is stopped before the fresh one starts (the old behaviour silently reused it and accumulated state), and the run fails with an actionable message if it cannot be stopped; only an explicitly configured `ATOLL_E2E_BASE_URL` is reused deliberately. README troubleshooting updated. |
 
 | 2026-12-23 | Rail icons: the sidebar rail drops the text labels into floating tooltips (hover and keyboard focus, placement right; the avatar gets a Profile tooltip) and uses 24px icons, while the mobile bottom bar keeps its labels. The active item uses a filled icon variant - `solar-map.js` now bundles bold counterparts for the rail icons and `getIconModule` resolves `variant="filled"` with an outline fallback. Shell-test assertions cover the tooltip and the filled active icon. Floating tooltip surfaces now carry `role="tooltip"` and can be hosted inside a landmark (the rail's aside), which keeps the live admin axe audit clean. |
