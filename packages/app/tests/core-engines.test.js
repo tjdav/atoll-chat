@@ -117,7 +117,7 @@ test('Sockudo client authorizes private channels via /ws/auth, answers pings, an
   client.disconnect()
 })
 
-test('sync plugin fetches since_seq delta and persists rooms, messages, and cursor in SQLite', async () => {
+test('sync plugin fetches since_seq state rows and persists the cursor in SQLite', async () => {
   const { DatabaseSync } = await import('node:sqlite')
   const sqliteDb = new DatabaseSync(':memory:')
   let depth = 0
@@ -149,9 +149,7 @@ test('sync plugin fetches since_seq delta and persists rooms, messages, and curs
       ok: true,
       status: 200,
       json: async () => ({
-        next_seq: 42,
-        rooms: [{ id: 'room-1', name: 'Alpha' }],
-        messages: [{ id: 'msg-1', room_id: 'room-1', ciphertext: 'abc' }],
+        max_seq: 42,
         user_preferences: [{ key: 'app:theme', value: Buffer.from('sealed-theme').toString('base64url'), user_seq: 7 }],
         device_state: [
           { device_id: 'dev-1', encrypted_device_name: Buffer.from('sealed-name').toString('base64url'), user_seq: 3, updated_at: '2026-12-14T00:00:00Z' },
@@ -172,8 +170,6 @@ test('sync plugin fetches since_seq delta and persists rooms, messages, and curs
     assert.equal(syncApi.cursor(), 42)
 
     const sqlite = await storageApi.openSqlite('u1')
-    assert.equal((await sqlite.repos.rooms.get('room-1')).name, 'Alpha')
-    assert.equal((await sqlite.repos.messages.get('msg-1')).room_id, 'room-1')
     assert.equal((await sqlite.repos.readState.get('room-1')).last_read_message_id, 'msg-1')
     assert.equal(await sqlite.repos.readState.get('room-2'), null)
     const deviceRow = await sqlite.repos.deviceNames.get('dev-1')
@@ -194,8 +190,11 @@ test('sync plugin fetches since_seq delta and persists rooms, messages, and curs
         ok: true,
         status: 200,
         json: async () => (since === '42'
-          ? { full_resync_required: true, next_seq: 50 }
-          : { rooms: [{ id: 'room-2', name: 'Beta' }], next_seq: 60 })
+          ? { full_resync_required: true, max_seq: 50 }
+          : {
+              max_seq: 60,
+              read_state: [{ room_id: 'room-3', last_read_message_id: 'msg-3', updated_at: '2026-12-15T00:00:00Z' }]
+            })
       }
     }
     const resync = await syncApi.sync({ token: 'test-token' })
@@ -204,19 +203,31 @@ test('sync plugin fetches since_seq delta and persists rooms, messages, and curs
       '/api/v1/users/me/sync?since_seq=0'
     ])
     assert.equal(resync.cursor, 60)
-    assert.equal((await sqlite.repos.rooms.get('room-2')).name, 'Beta')
-    // The refetched room list is complete: room-1 is gone from the server.
-    assert.equal(await sqlite.repos.rooms.get('room-1'), null)
+    assert.equal((await sqlite.repos.readState.get('room-3')).last_read_message_id, 'msg-3')
 
-    // The server cannot read encrypted room names: a delta without one must
-    // not erase the locally decrypted name.
+    // The server sync endpoint owns user-scoped state only: rooms and message
+    // history are loaded through their own endpoints and must not be touched
+    // even if a payload carries extra fields.
+    await sqlite.repos.rooms.upsert({
+      room_id: 'room-keep',
+      name: 'Local',
+      created_at: 1,
+      updated_at: 1,
+      server_room: 1
+    })
     globalThis.fetch = async () => ({
       ok: true,
       status: 200,
-      json: async () => ({ rooms: [{ id: 'room-2' }], next_seq: 61 })
+      json: async () => ({
+        max_seq: 61,
+        rooms: [{ id: 'room-gone', name: 'Gone' }],
+        messages: [{ id: 'msg-gone', room_id: 'room-gone', ciphertext: 'abc' }]
+      })
     })
     await syncApi.sync({ token: 'test-token' })
-    assert.equal((await sqlite.repos.rooms.get('room-2')).name, 'Beta')
+    assert.equal((await sqlite.repos.rooms.get('room-keep')).name, 'Local')
+    assert.equal(await sqlite.repos.rooms.get('room-gone'), null)
+    assert.equal(await sqlite.repos.messages.get('msg-gone'), null)
   } finally {
     globalThis.fetch = origFetch
   }
