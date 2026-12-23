@@ -8,7 +8,7 @@ import { openApp } from './helpers/open-app.js'
 const toBase64 = (bytes) => Buffer.from(bytes).toString('base64')
 const fromBase64 = (value) => Uint8Array.from(Buffer.from(value, 'base64'))
 
-const MORE_RAIL_IDS = new Set(['core.links', 'core.calls', 'core.settings', 'core.admin'])
+const MORE_RAIL_IDS = new Set(['core.links', 'core.documents', 'core.settings', 'core.admin'])
 
 async function clickRail(page, extId, isMobile) {
   if (isMobile) {
@@ -149,15 +149,22 @@ test('app shell renders rail-host and surface-host with core.chat active by defa
 
   // Rail items render from registry (core.admin hidden for non-admin users)
   await expect(page.locator('[data-rail-id="core.chat"]')).toBeVisible()
-  await expect(page.locator('[data-rail-id="core.media"]')).toBeVisible()
-  await expect(page.locator('[data-rail-id="core.documents"]')).toBeVisible()
   if (isMobile) {
-    await expect(page.locator('[data-action="rail-more"]')).toBeVisible()
+    // The bottom bar prioritises the main surfaces, in this order.
+    await expect(page.locator('rail-host .rail__nav > [data-rail-id]')).toHaveCount(3)
+    const ids = await page.locator('rail-host .rail__nav > *').evaluateAll((items) =>
+      items.map((item) => item.dataset.railId ?? item.dataset.action)
+    )
+    expect(ids).toEqual(['core.chat', 'core.calls', 'core.media', 'rail-more'])
+    await expect(page.locator('rail-host .rail__nav [data-rail-id="core.documents"]')).toHaveCount(0)
+    await expect(page.locator('[data-rail-id="core.documents"]')).toBeHidden()
     await page.locator('[data-action="rail-more"]').click()
+    await expect(page.locator('[data-rail-id="core.documents"]')).toBeVisible()
     await expect(page.locator('[data-rail-id="core.settings"]')).toBeVisible()
     await expect(page.locator('[data-rail-id="core.links"]')).toBeVisible()
-    await expect(page.locator('[data-rail-id="core.calls"]')).toBeVisible()
   } else {
+    await expect(page.locator('[data-rail-id="core.media"]')).toBeVisible()
+    await expect(page.locator('[data-rail-id="core.documents"]')).toBeVisible()
     await expect(page.locator('[data-rail-id="core.settings"]')).toBeVisible()
   }
   await expect(page.locator('[data-rail-id="core.admin"]')).toHaveCount(0)

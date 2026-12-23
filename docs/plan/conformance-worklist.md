@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-23 | Mobile bottom bar priority: the mobile menu is now Chat, Calls, Media, More (Calls moved from the More sheet to bottom placement order 2; Media is order 3; Documents moved to the More sheet). Test helpers and the shell test assert the order and that Documents appears in More on mobile while staying in the desktop rail. |
+
 | 2026-12-23 | Media filter wrap: `curation-media-grid` filter chips now wrap instead of scrolling horizontally, so all five filters stay visible on phones; the curation navigation test asserts every chip fits the viewport at mobile. |
 
 | 2026-12-23 | Mobile chat overflow fix: message footers and action rows now wrap inside the bubble (`flex-wrap` with right-aligned actions), so own/failed message action buttons no longer widen `.chat-thread__messages` past the viewport. Regression assertions check no horizontal scroll on mobile. |
