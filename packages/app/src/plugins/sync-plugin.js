@@ -82,6 +82,7 @@ export default definePlugin({
 
             const headers = { authorization: `Bearer ${token}` }
             let delta = {}
+            let fullResync = false
             // The server can ask for a full resync (schema or data reset):
             // discard the cursor, fetch from zero once, then apply normally.
             for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -90,6 +91,7 @@ export default definePlugin({
               delta = await res.json().catch(() => ({}))
               if (!delta.full_resync_required || currentCursor === 0) break
               currentCursor = 0
+              fullResync = true
               if (sqlite) await sqlite.meta.set('last_user_seq', 0)
             }
 
@@ -97,6 +99,12 @@ export default definePlugin({
             if (sqlite) {
               // One transaction: a partial apply never advances the cursor.
               await sqlite.driver.transaction(async () => {
+                // Server-ahead rows without tombstones (bot settings) get a
+                // clean slate on full resync so removals do not linger.
+                if (fullResync) {
+                  await sqlite.repos.starredItems.clear()
+                  await sqlite.repos.botSettings.clear()
+                }
                 // The server's room order is authoritative across devices.
                 const roomOrder = delta.room_order?.room_ids
                 if (Array.isArray(roomOrder)) {
@@ -147,6 +155,36 @@ export default definePlugin({
                     updated_at: Date.now()
                   })
                   appliedPreferences = true
+                }
+                // Starred items are v1.1 in the client, but the server already
+                // syncs them (including delete tombstones); keep the local
+                // projection ready for the deferred UI.
+                for (const item of delta.starred_items ?? []) {
+                  if (!item?.item_id || !item?.item_type) continue
+                  await sqlite.repos.starredItems.upsert({
+                    item_id: item.item_id,
+                    item_type: item.item_type,
+                    room_id: item.room_id ?? '',
+                    user_seq: item.user_seq ?? 0,
+                    starred_at: toMillis(item.starred_at),
+                    deleted_at: item.deleted_at ? toMillis(item.deleted_at) : null
+                  })
+                }
+                // Bot settings are opaque to the client; secret settings have
+                // no client-side ciphertext. Persist both shapes for the
+                // deferred bots UI and live owner events.
+                for (const setting of delta.bot_settings ?? []) {
+                  if (!setting?.bot_id || !setting?.key) continue
+                  await sqlite.repos.botSettings.upsert({
+                    bot_id: setting.bot_id,
+                    key: setting.key,
+                    is_secret: setting.is_secret ? 1 : 0,
+                    value_encrypted_client: setting.value_encrypted_client == null
+                      ? null
+                      : toBytes(setting.value_encrypted_client),
+                    user_seq: setting.user_seq ?? 0,
+                    updated_at: Date.now()
+                  })
                 }
               })
             }
