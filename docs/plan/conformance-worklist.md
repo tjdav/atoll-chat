@@ -13,6 +13,8 @@ Framework: Coralite 1.6.1 (the spec text still says 1.5.0 in places; 1.6.1 is th
 
 | Date | Change |
 |---|---|
+| 2026-12-23 | `ui-modal`: the close button only renders when the modal has no action buttons (it is not part of the LDSM stack) - Cancel/Back, Escape and the scrim remain the dismissals. A blocked dismissal on a decision modal (interrupt or `dismissible=false`) now shakes the dialog, with a static danger-ring flash under `prefers-reduced-motion`. The gallery's interrupt variant asserts the scrim cannot close it, and the room-nicknames tests use Back. |
+
 | 2026-12-23 | Icons: `ui-icon` centers its glyph - the injected Solar svg keeps only its viewBox (`width`/`height` stripped) and fills the icon viewport, so icons no longer sit at the top of their buttons at every icon size. The video call header action uses the `videocamera` icon (added to the icon map), and a calls-test assertion checks the glyph is centered. |
 
 | 2026-12-23 | Icon-only buttons: `.c-btn--icon` is now a modern 44px circular action (transparent background, muted icon that darkens on hover, hover/active fills, focus ring and a pressed state), and the chat room settings, voice/video call and hangouts header actions use it with 24px icons instead of bordered chips. |
