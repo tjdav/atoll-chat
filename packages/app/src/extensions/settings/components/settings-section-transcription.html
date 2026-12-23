@@ -24,6 +24,11 @@
         <option value="fr">Français</option>
       </select>
     </label>
+    <div class="c-setting-row">
+      <span class="c-setting-row__label">{{ downloadedModesLabel }}</span>
+      <span class="c-meta" ref="modelsStatus">{{ noDownloadedModesLabel }}</span>
+    </div>
+    <div class="c-stack c-stack--xs" ref="modelsList"></div>
   </div>
 </template>
 
@@ -36,10 +41,12 @@
     transcriptionModeAccurate: ({ i18n }) => i18n.t('settings.transcriptionModeAccurate'),
     transcriptionModeMultilingual: ({ i18n }) => i18n.t('settings.transcriptionModeMultilingual'),
     transcriptionLanguageLabel: ({ i18n }) => i18n.t('settings.transcriptionLanguage'),
-    transcriptionLanguageAuto: ({ i18n }) => i18n.t('settings.transcriptionLanguageAuto')
+    transcriptionLanguageAuto: ({ i18n }) => i18n.t('settings.transcriptionLanguageAuto'),
+    downloadedModesLabel: ({ i18n }) => i18n.t('settings.downloadedModes'),
+    noDownloadedModesLabel: ({ i18n }) => i18n.t('settings.noDownloadedModes')
   }
 
-  export function client({ refs, settings, signal }) {
+  export function client({ refs, settings, transcription, i18n, signal }) {
     refs('autoTranscribeInput').addEventListener('change', () => {
       settings.set('autoTranscribeVoice', refs('autoTranscribeInput').checked)
     }, { signal })
@@ -71,5 +78,52 @@
     refs('showTranscriptInput').checked = Boolean(settings.get('showTranscript') ?? true)
     refs('transcriptionModeSelect').value = settings.get('transcriptionMode') ?? 'fast'
     refs('transcriptionLanguageSelect').value = settings.get('transcriptionLanguage') ?? 'auto'
+
+    const modelsList = refs('modelsList')
+    const modelsStatus = refs('modelsStatus')
+    const modeLabel = (mode) => i18n.t(
+      mode === 'accurate'
+        ? 'settings.transcriptionModeAccurate'
+        : mode === 'multilingual'
+          ? 'settings.transcriptionModeMultilingual'
+          : 'settings.transcriptionModeFast'
+    )
+    const formatSize = (bytes) => {
+      const value = Number(bytes) || 0
+      if (value >= 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MB`
+      if (value >= 1024) return `${Math.round(value / 1024)} KB`
+      return `${value} B`
+    }
+    let refreshSeq = 0
+    const refreshModels = async () => {
+      const seq = ++refreshSeq
+      const models = await transcription?.getDownloadedModels?.().catch?.(() => []) ?? []
+      if (seq !== refreshSeq || signal.aborted) return
+      modelsList.replaceChildren()
+      modelsStatus.hidden = models.length > 0
+      for (const model of models) {
+        const row = document.createElement('div')
+        row.className = 'c-setting-row'
+        row.dataset.sttModelId = model.id
+        const name = document.createElement('span')
+        name.className = 'c-setting-row__label'
+        name.textContent = `${model.mode ? modeLabel(model.mode) : model.id} · ${formatSize(model.sizeBytes)}`
+        const remove = document.createElement('button')
+        remove.type = 'button'
+        remove.className = 'c-btn c-btn--secondary c-btn--sm'
+        remove.dataset.action = 'delete-stt-model'
+        remove.dataset.modelId = model.id
+        remove.textContent = i18n.t('settings.deleteModel')
+        remove.addEventListener('click', async () => {
+          remove.disabled = true
+          await transcription?.deleteModel?.(model.id, { mode: model.mode }).catch?.(() => false)
+          await refreshModels()
+        }, { signal })
+        row.append(name, remove)
+        modelsList.appendChild(row)
+      }
+    }
+    globalThis.addEventListener?.('atoll:stt-models-changed', () => { void refreshModels() }, { signal })
+    void refreshModels()
   }
 </script>

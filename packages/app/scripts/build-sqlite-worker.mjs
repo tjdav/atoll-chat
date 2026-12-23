@@ -37,4 +37,14 @@ copyFileSync(
   join(outDir, 'corecrypto.wasm')
 )
 
+// Local ONNX Runtime assets for the STT pipeline (no CDN fetch allowed by CSP).
+const ortOutDir = join(outDir, 'ort')
+mkdirSync(ortOutDir, { recursive: true })
+for (const name of ['ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm']) {
+  copyFileSync(
+    join(root, 'node_modules', 'onnxruntime-web', 'dist', name),
+    join(ortOutDir, name)
+  )
+}
+
 console.log('WASM assets written to public/assets/')

@@ -174,6 +174,38 @@ test('listMessages reconstructs messages and aggregates reactions from SQLite', 
   assert.deepEqual(reply.replyTo, { id: second.id, sender: 'You', plaintext: 'second', expiresAt: null, expired: false, deleted: false })
 })
 
+test('voice transcripts persist locally and are returned with messages', async () => {
+  const { messages, instanceContext } = createChatContext()
+  const sqlite = await instanceContext.storage.openSqlite('u1')
+  const originalRun = sqlite.driver.run
+  sqlite.driver.run = async (sql, params = []) => {
+    if (sql.includes('UPDATE messages SET transcript')) {
+      const row = messages.rows.get(params[3])
+      if (row) {
+        row.transcript = params[0]
+        row.transcript_mode = params[1]
+        row.transcribed_at = params[2]
+      }
+      return { changes: 1 }
+    }
+    return originalRun(sql, params)
+  }
+  messages.rows.set('m-voice', {
+    message_id: 'm-voice',
+    room_id: 'r1',
+    sender_id: 'u2',
+    plaintext: '',
+    voice: JSON.stringify({ durationMs: 1000, peaks: [] }),
+    created_at: 1,
+    send_state: 'sent'
+  })
+  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const saved = await chat.saveTranscript('r1', 'm-voice', { text: 'hello', mode: 'fast', transcribedAt: 123 })
+  assert.deepEqual(saved.transcript, { text: 'hello', mode: 'fast', transcribedAt: 123 })
+  const [message] = await chat.listMessages('r1')
+  assert.deepEqual(message.transcript, { text: 'hello', mode: 'fast', transcribedAt: 123 })
+})
+
 test('blocked senders are excluded from messages and reaction counts', async () => {
   const { messages, reactions, instanceContext } = createChatContext()
   const chat = (await chatPlugin.client.context({}))(instanceContext)

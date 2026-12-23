@@ -43,6 +43,7 @@
     "@capacitor/push-notifications": "^7.0.7",
     "@capacitor/status-bar": "^7.0.6",
     "@floating-ui/dom": "^1.8.0",
+    "@huggingface/transformers": "4.3.2",
     "@noble/curves": "^2.4.0",
     "@noble/hashes": "^1.8.0",
     "@serenity-kit/opaque": "1.1.0",
@@ -53,6 +54,7 @@
     "dompurify": "^3.5.1",
     "emoji-picker-element": "^1.30.0",
     "livekit-client": "^2.26.3",
+    "onnxruntime-web": "1.30.0",
     "qrcode": "^1.5.4",
     "snarkdown": "^2.0.0",
     "ts-mls": "^2.0.0"
