@@ -3,13 +3,14 @@ use tokio::sync::Mutex;
 
 static TEST_MUTEX: Mutex<()> = Mutex::const_new(());
 
-const KNOWN_MIGRATIONS: [&str; 6] = [
+const KNOWN_MIGRATIONS: [&str; 7] = [
     "0001_v2_schema.sql",
     "0002_room_transfers.sql",
     "0003_kt_rotation.sql",
     "0004_device_links.sql",
     "0005_passkeys.sql",
     "0006_passkey_stepups.sql",
+    "0007_call_mode.sql",
 ];
 
 fn migration_file_count() -> i64 {
@@ -223,4 +224,5 @@ async fn test_target_v2_schema_structural_matches_expectation() {
     assert!(current_dump.contains("user_preferences|value_encrypted|TEXT|1||0"));
     assert!(!current_dump.contains("user_preferences|value_json|"));
     assert!(current_dump.contains("room_sessions|session_type|TEXT|1||0"));
+    assert!(current_dump.contains("call_sessions|mode|TEXT|1|'voice'|0"));
 }

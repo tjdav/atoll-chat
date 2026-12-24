@@ -904,6 +904,7 @@ test('call-plugin resolves decrypted room names for server call history', async 
           initiator_id: 'u2',
           started_at: '2026-12-24T10:00:00Z',
           ended_at: '2026-12-24T10:01:00Z',
+          mode: 'video',
           active: false
         }]
       }
@@ -935,6 +936,7 @@ test('call-plugin resolves decrypted room names for server call history', async 
     assert.equal(refreshes, 1)
     assert.equal(entries[0].roomName, 'Phone Renamed')
     assert.equal(api.history()[0].roomName, 'Phone Renamed')
+    assert.equal(api.history()[0].mode, 'video')
     assert.equal(api.history()[0].status, 'ended')
     assert.equal(api.history()[0].durationSec, 60)
   } finally {
