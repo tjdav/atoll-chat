@@ -700,6 +700,60 @@ test('call plugin resolves decrypted room and locally learned caller names for i
   api.declineIncoming()
 })
 
+test('call-plugin resolves decrypted room names for server call history', async () => {
+  const originalFetch = globalThis.fetch
+  let refreshes = 0
+  setSessionToken('test-session-token')
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('/api/v1/rooms/room-1/calls')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => [{
+          call_id: 'c1',
+          room_id: 'room-1',
+          initiator_id: 'u2',
+          started_at: '2026-12-24T10:00:00Z',
+          ended_at: '2026-12-24T10:01:00Z',
+          active: false
+        }]
+      }
+    }
+    return { ok: true, status: 200, json: async () => ({}) }
+  }
+  try {
+    const api = (await callPlugin.client.context({}))({
+      auth: { session: () => ({ user_id: 'u1' }) },
+      storage: {
+        openSqlite: async () => ({
+          repos: {
+            rooms: {
+              get: async (roomId) => (roomId === 'room-1' ? { room_id: 'room-1', name: null } : null)
+            }
+          }
+        })
+      },
+      chat: {
+        roomMetadata: async () => null,
+        refreshRoomMetadata: async () => {
+          refreshes += 1
+          return { name: 'Phone Renamed' }
+        }
+      },
+      socket: { on: () => () => {} }
+    })
+    const entries = await api.loadServerHistory('room-1')
+    assert.equal(refreshes, 1)
+    assert.equal(entries[0].roomName, 'Phone Renamed')
+    assert.equal(api.history()[0].roomName, 'Phone Renamed')
+    assert.equal(api.history()[0].status, 'ended')
+    assert.equal(api.history()[0].durationSec, 60)
+  } finally {
+    globalThis.fetch = originalFetch
+    clearSessionToken()
+  }
+})
+
 test('call plugin settles incoming calls from call.started events', async () => {
   const handlers = new Map()
   const api = (await callPlugin.client.context({}))({
