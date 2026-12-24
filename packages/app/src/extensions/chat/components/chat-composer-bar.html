@@ -1044,7 +1044,7 @@
         content = sheet
       }
       emojiSurface = await floating.openSurface(isNarrow ? 'sheet' : 'picker', {
-        reference: event.detail?.reference,
+        reference: isNarrow ? null : event.detail?.reference,
         content,
         onClose: () => { emojiSurface = null }
       })

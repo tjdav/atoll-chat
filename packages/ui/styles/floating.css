@@ -30,16 +30,19 @@
   }
 
   .floating-sheet {
-    left: 0;
-    right: 0;
+    inset-inline: 0;
     bottom: 0;
     top: auto;
+    width: 100%;
     max-width: none;
+    margin: 0;
     border-radius: var(--radius-modal) var(--radius-modal) 0 0;
     padding: var(--space-4);
     max-height: 80dvh;
     padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
   }
+  .floating-sheet .ui-sheet__body { width: 100%; display: flex; flex-direction: column; align-items: center; }
+  .floating-sheet .ui-sheet__body > * { max-width: 100%; }
 
   .floating-drawer {
     top: 0;
