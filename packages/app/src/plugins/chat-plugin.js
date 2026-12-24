@@ -39,6 +39,7 @@ export default definePlugin({
       const readCountListeners = new Set()
       const localListeners = new Set()
       const roomListeners = new Set()
+      const readStateListeners = new Set()
       const membershipListeners = new Set()
       // Last known role for the current user, per room (from /rooms payloads).
       const roomRoles = new Map()
@@ -800,6 +801,10 @@ export default definePlugin({
         for (const cb of roomListeners) cb()
       }
 
+      const notifyReadState = (roomId) => {
+        for (const cb of readStateListeners) cb(roomId)
+      }
+
       /**
        * Attachment kinds (and the stored group names themselves) map onto the
        * three auto-download groups; anything else counts as a document.
@@ -963,6 +968,20 @@ export default definePlugin({
           return { bytes: fallback, status: fallback ? 200 : 404, contentRange: null }
         }
 
+        // Serialize per-room read-state writes so rapid scroll updates cannot
+        // finish out of order and move the cursor backwards.
+        const readStateWrites = new Map()
+        const enqueueReadStateWrite = (roomId, task) => {
+          const previous = readStateWrites.get(roomId) ?? Promise.resolve()
+          const next = previous.catch(() => {}).then(task)
+          readStateWrites.set(roomId, next)
+          const cleanup = () => {
+            if (readStateWrites.get(roomId) === next) readStateWrites.delete(roomId)
+          }
+          next.then(cleanup, cleanup)
+          return next
+        }
+
         /**
          * Marks a room read up to its newest stored message. Used by the
          * service worker's "Mark as read" notification action, which only
@@ -978,17 +997,20 @@ export default definePlugin({
             .sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0))
             .at(-1)
           if (!latest) return false
-          try {
-            await sqlite.repos.readState.upsert({
-              room_id: roomId,
-              last_read_message_id: latest.message_id,
-              updated_at: Date.now()
-            })
-          } catch {}
-          // Read receipts are optional per room; local unread state still
-          // advances so the divider and badges behave.
-          if (readReceiptsFor(roomId)) readStateFlusher.push(roomId, latest.message_id)
-          return true
+          return enqueueReadStateWrite(roomId, async () => {
+            try {
+              await sqlite.repos.readState.upsert({
+                room_id: roomId,
+                last_read_message_id: latest.message_id,
+                updated_at: Date.now()
+              })
+            } catch {}
+            // Read receipts are optional per room; local unread state still
+            // advances so the divider and badges behave.
+            if (readReceiptsFor(roomId)) readStateFlusher.push(roomId, latest.message_id)
+            notifyReadState(roomId)
+            return true
+          })
         }
 
         return {
@@ -1405,6 +1427,13 @@ export default definePlugin({
         onRoomsChange(callback, signal) {
           roomListeners.add(callback)
           const unsub = () => roomListeners.delete(callback)
+          signal?.addEventListener?.('abort', unsub, { once: true })
+          return unsub
+        },
+
+        onReadStateChange(callback, signal) {
+          readStateListeners.add(callback)
+          const unsub = () => readStateListeners.delete(callback)
           signal?.addEventListener?.('abort', unsub, { once: true })
           return unsub
         },
@@ -2723,7 +2752,7 @@ export default definePlugin({
         /** Marks a room read up to its newest stored message. */
         markRoomRead,
 
-        readState: async (roomId, lastReadMessageId) => {
+        readState: (roomId, lastReadMessageId) => enqueueReadStateWrite(roomId, async () => {
           const sqlite = await getSqlite(instanceContext)
           try {
             await sqlite?.repos.readState.upsert({
@@ -2735,11 +2764,11 @@ export default definePlugin({
           // Read receipts are optional per room; local unread state still
           // advances so the divider and badges behave.
           if (readReceiptsFor(roomId)) readStateFlusher.push(roomId, lastReadMessageId)
-          // No room notification here: the thread marks read while rendering,
-          // and re-rendering from that would loop. The list re-syncs on route
-          // changes and new messages instead.
+          // Notify the conversation list without re-rendering the active
+          // thread (which marks read while rendering).
+          notifyReadState(roomId)
           return true
-        },
+        }),
 
         react: (messageId, emoji) => post(`/api/v1/messages/${encodeURIComponent(messageId)}/reactions`, { emoji }),
         reply: (messageId, text) => post(`/api/v1/messages/${encodeURIComponent(messageId)}/reply`, { text }),

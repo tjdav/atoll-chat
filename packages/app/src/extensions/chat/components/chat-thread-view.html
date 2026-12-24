@@ -260,6 +260,7 @@
       pinning = false
       pinned = true
       paintScrollChrome()
+      scrollState?.syncRead()
     }
 
     const pinToLatest = (smooth = false) => {
@@ -271,6 +272,7 @@
       if (!smooth) {
         pinning = false
         scrollerEl.scrollTop = scrollerEl.scrollHeight
+        scrollState?.syncRead()
         return
       }
       pinning = true
@@ -343,6 +345,7 @@
       if (bottomChanged && !userDetached) scrollerEl.scrollTop = scrollerEl.scrollHeight
       lastScrollTop = scrollerEl.scrollTop
       paintScrollChrome()
+      scrollState?.syncRead()
     }, { signal })
 
     globalThis.addEventListener('atoll:chat-scroll-delta', (event) => {
@@ -372,6 +375,7 @@
       }
       lastScrollTop = scrollerEl.scrollTop
       paintScrollChrome()
+      scrollState?.syncRead()
       publishScrollbarWidth()
     })
     scrollerObserver.observe(scrollerEl)
@@ -382,6 +386,7 @@
       if (pinned && !userDetached) scrollerEl.scrollTop = scrollerEl.scrollHeight
       lastScrollTop = scrollerEl.scrollTop
       paintScrollChrome()
+      scrollState?.syncRead()
     })
     contentObserver.observe(messagesEl)
     signal.addEventListener('abort', () => contentObserver.disconnect(), { once: true })
@@ -434,25 +439,12 @@
     let lastOwnMessageId = null
     let scrollState = null
     let listRendering = false
-    let scrollGesture = false
-    let scrollGestureTimer = null
-    const markScrollGesture = () => {
-      scrollGesture = true
-      clearTimeout(scrollGestureTimer)
-      scrollGestureTimer = setTimeout(() => { scrollGesture = false }, 500)
-      scrollGestureTimer?.unref?.()
-    }
-    scrollerEl.addEventListener('wheel', markScrollGesture, { signal, passive: true })
-    scrollerEl.addEventListener('touchstart', markScrollGesture, { signal, passive: true })
-    scrollerEl.addEventListener('pointerdown', markScrollGesture, { signal, passive: true })
-    scrollerEl.addEventListener('keydown', markScrollGesture, { signal })
-    signal.addEventListener('abort', () => clearTimeout(scrollGestureTimer), { once: true })
     signal.addEventListener('abort', () => {
       renderAbort.abort()
       domAbort.abort()
     }, { once: true })
 
-    scrollerEl.addEventListener('scroll', (event) => {
+    scrollerEl.addEventListener('scroll', () => {
       if (listRendering && messagesEl.childElementCount === 0) return
       captureAnchor()
       const top = scrollerEl.scrollTop
@@ -463,7 +455,7 @@
           // Content or insets grew under a pinned reader: stay pinned.
           scrollerEl.scrollTop = scrollerEl.scrollHeight
           lastScrollTop = scrollerEl.scrollTop
-          if (!listRendering) scrollState?.markReadNewest()
+          if (!listRendering) scrollState?.syncRead()
           return
         }
         if (userDetached !== !atBottom) userScrollSeq += 1
@@ -475,22 +467,7 @@
       }
       lastScrollTop = scrollerEl.scrollTop
       if (listRendering || !scrollState) return
-      const explicitScroll = !event.isTrusted || scrollGesture
-      // Scrolled past the divider: everything from there on is being read.
-      const divider = scrollState.currentDivider()
-      if (divider && explicitScroll) {
-        const containerRect = scrollerEl.getBoundingClientRect()
-        if (divider.getBoundingClientRect().bottom < containerRect.top) scrollState.clearDivider()
-      }
-      if (!atBottom) return
-      // A user reaching the end, or a test dispatching a scroll, clears the
-      // divider. Geometry-driven scroll events leave it in place.
-      if (explicitScroll) {
-        scrollState.clearDivider()
-        scrollState.markReadNewest()
-      } else if (!scrollState.currentDivider()) {
-        scrollState.markReadNewest()
-      }
+      scrollState.syncRead()
     }, { signal, passive: true })
 
     refs('loadOlder').addEventListener('load-more', async () => {
@@ -1693,30 +1670,58 @@
       paintScrollChrome()
       lastRenderedId = visibleMessages.at(-1)?.id ?? lastRenderedId
 
-      let markedReadId = null
+      let lastMarkedIndex = -1
+      if (lastReadId) {
+        const readIndex = visibleMessages.findIndex((message) => message.id === lastReadId)
+        lastMarkedIndex = readIndex >= 0 ? readIndex : visibleMessages.length - 1
+      }
       const markRead = (messageId) => {
-        if (!messageId || markedReadId === messageId) return
-        markedReadId = messageId
+        if (!messageId) return
+        const index = visibleMessages.findIndex((message) => message.id === messageId)
+        if (index < 0 || index <= lastMarkedIndex) return
+        lastMarkedIndex = index
         void chat.readState(roomId, messageId)
       }
-      const clearDivider = () => {
+      const lastVisibleMessageId = () => {
+        if (isAtScrollBottom()) return visibleMessages.at(-1)?.id ?? null
+        const containerRect = scrollerEl.getBoundingClientRect()
+        const visibleTop = containerRect.top + topInset
+        const visibleBottom = containerRect.bottom - bottomInset
+        let lastId = null
+        for (const el of messagesEl.querySelectorAll('[data-message-id]')) {
+          const rect = el.getBoundingClientRect()
+          if (rect.bottom <= visibleTop) continue
+          if (rect.top >= visibleBottom) break
+          lastId = el.dataset.messageId ?? null
+        }
+        return lastId
+      }
+      const removeDivider = () => {
         if (!dividerEl) return
         dividerEl.remove()
         dividerEl = null
-        markRead(visibleMessages[dividerIndex]?.id)
+      }
+      const syncRead = () => {
+        if (isAtScrollBottom()) {
+          removeDivider()
+          markRead(visibleMessages.at(-1)?.id)
+          return
+        }
+        if (dividerEl) {
+          const containerRect = scrollerEl.getBoundingClientRect()
+          if (dividerEl.getBoundingClientRect().bottom < containerRect.top) removeDivider()
+        }
+        markRead(lastVisibleMessageId())
       }
 
       scrollState = {
         currentDivider: () => dividerEl,
-        clearDivider,
-        markReadNewest: () => markRead(visibleMessages.at(-1)?.id)
+        clearDivider: removeDivider,
+        markReadNewest: () => markRead(visibleMessages.at(-1)?.id),
+        syncRead
       }
       listRendering = false
-
-      // A short room shows everything at once: all of it is read.
-      if (!dividerEl && scrollerEl.scrollHeight <= scrollerEl.clientHeight + 8) {
-        markRead(visibleMessages.at(-1)?.id)
-      }
+      syncRead()
       requestAnimationFrame(publishScrollbarWidth)
       } finally {
         if (!domMounted) renderDom.abort()

@@ -299,6 +299,12 @@
     chat.onTyping?.(() => { void sync() }, signal)
     // Unread counts and previews change with every message.
     chat.onMessage?.(() => { void sync() }, signal)
+    let readStateTimer = null
+    chat.onReadStateChange?.(() => {
+      clearTimeout(readStateTimer)
+      readStateTimer = setTimeout(() => { void sync() }, 100)
+    }, signal)
+    signal.addEventListener('abort', () => clearTimeout(readStateTimer), { once: true })
     router.subscribe(sync, signal)
     void sync()
   }

@@ -392,6 +392,45 @@ test('room summaries expose unread counts, mentions and the last preview', async
   assert.equal((await chat.roomSummary('r1')).unread, 0)
 })
 
+test('read-state updates notify listeners for the conversation list', async () => {
+  const { messages, instanceContext } = createChatContext()
+  instanceContext.settings = { get: (key) => key === 'readReceipts' ? false : true }
+  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const seen = []
+  chat.onReadStateChange((roomId) => seen.push(roomId))
+
+  await chat.readState('r1', 'm1')
+  assert.deepEqual(seen, ['r1'])
+
+  messages.rows.set('m1', {
+    message_id: 'm1', room_id: 'r1', sender_id: 'u2', plaintext: 'latest', created_at: 1, send_state: 'sent'
+  })
+  assert.equal(await chat.markRoomRead('r1'), true)
+  assert.deepEqual(seen, ['r1', 'r1'])
+})
+
+test('rapid per-room read-state writes finish in order', async () => {
+  const { readState, instanceContext } = createChatContext()
+  instanceContext.settings = { get: (key) => key === 'readReceipts' ? false : true }
+  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const originalUpsert = readState.repo.upsert
+  let releaseFirst
+  readState.repo.upsert = async (row) => {
+    if (row.last_read_message_id === 'm1') {
+      await new Promise((resolve) => { releaseFirst = resolve })
+    }
+    await originalUpsert(row)
+  }
+
+  const first = chat.readState('r1', 'm1')
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  const second = chat.readState('r1', 'm2')
+  releaseFirst()
+  await Promise.all([first, second])
+
+  assert.equal(readState.rows.get('r1').last_read_message_id, 'm2')
+})
+
 test('reordering rooms persists positions and listRooms honours them', async () => {
   const { instanceContext, rooms, roomOrder } = createChatContext()
   const chat = (await chatPlugin.client.context({}))(instanceContext)

@@ -68,7 +68,7 @@ export function summarizeRoom(rows = [], {
   attachmentsByMessage = new Map(),
   previewLimit = 120
 } = {}) {
-  const isSelf = (senderId) => (selfId ? senderId === selfId : senderId === 'You')
+  const isSelf = (senderId) => senderId === 'You' || (Boolean(selfId) && senderId === selfId)
   const ordered = [...(rows ?? [])]
     .filter(Boolean)
     .sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0))

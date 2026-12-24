@@ -1359,12 +1359,12 @@ test('the jump-to-latest FAB appears when scrolled up and returns to the end @ch
   const fab = page.locator('chat-thread-view [data-action="jump-latest"]')
   const body = Array.from({ length: 6 }, (_, index) => `line ${index + 1}`).join('\n')
 
-  // A short room cannot scroll, even while its first unread divider is shown:
-  // the reader is already at the end, so the FAB stays hidden.
+  // A short room fits on screen: its first message is marked read at once
+  // and the FAB stays hidden.
   await composer.fill(`message 1\n${body}`)
   await composer.press('Enter')
   await expect(page.locator('.chat-msg')).toHaveCount(1)
-  await expect(page.locator('chat-thread-view [data-new-messages-divider]')).toBeVisible()
+  await expect(page.locator('chat-thread-view [data-new-messages-divider]')).toHaveCount(0)
   await expect(fab).toBeHidden()
   await expect(fab.locator('ui-icon')).toHaveAttribute('name', 'alt-arrow-down')
   await expect(fab.locator('ui-icon svg path')).not.toHaveCount(0)
@@ -1787,6 +1787,11 @@ test('returning to the chat rail reopens the last room @chat @responsive', async
 
 test('the conversation list shows the last message preview without an unread badge for own messages @chat @responsive', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
   await openApp(page, '/app/')
   await page.locator('[data-action="create-room"]').click()
   await page.locator('chat-room-create input[data-room-name]').fill('Indicators Room')
