@@ -517,10 +517,39 @@ export default definePlugin({
             notify()
             return active.muted
           },
-          toggleVideo() {
+          async toggleVideo() {
             if (!active) return false
-            active = { ...active, videoEnabled: !active.videoEnabled }
-            peerManager?.setVideoEnabled(active.videoEnabled)
+            const callId = active.callId
+            if (!active.videoEnabled) {
+              const localStream = peerManager?.getLocalStream?.() ?? null
+              const hasVideo = Boolean(
+                localStream &&
+                typeof localStream.getVideoTracks === 'function' &&
+                localStream.getVideoTracks().length > 0
+              )
+              if (!hasVideo) {
+                const media = await acquireLocalMedia({ audio: false, video: true })
+                if (!active || active.callId !== callId) {
+                  for (const track of media.stream?.getTracks?.() ?? []) {
+                    try { track.stop() } catch {}
+                  }
+                  return false
+                }
+                const track = media.stream?.getVideoTracks?.()[0] ?? null
+                if (!track) {
+                  active = { ...active, videoEnabled: false }
+                  notify()
+                  return false
+                }
+                await peerManager?.addLocalTrack?.(track)
+              }
+              if (!active || active.callId !== callId) return false
+              active = { ...active, videoEnabled: true }
+              peerManager?.setVideoEnabled(true)
+            } else {
+              active = { ...active, videoEnabled: false }
+              peerManager?.setVideoEnabled(false)
+            }
             notify()
             return active.videoEnabled
           },
