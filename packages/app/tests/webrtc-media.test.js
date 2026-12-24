@@ -488,6 +488,91 @@ test('call-plugin falls back to leave and a leave signal when /end is forbidden'
   }
 })
 
+test('call-plugin rotates and redistributes the call key when participants join or leave', async () => {
+  const handlers = new Map()
+  const posts = []
+  const originalFetch = globalThis.fetch
+  setSessionToken('test-session-token')
+  globalThis.fetch = async (url, options = {}) => {
+    const href = String(url)
+    if (href.includes('/users/me/devices')) {
+      return { ok: true, status: 200, json: async () => ({ devices: [{ client_id: 'client_self_123456' }] }) }
+    }
+    if (href.includes('/calls/call-1/join')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          backend: 'mesh',
+          participants: ['u_a_self', 'u_z_old'],
+          participant_clients: [
+            { user_id: 'u_a_self', client_ids: ['client_self_123456'] },
+            { user_id: 'u_z_old', client_ids: ['client_old_123456'] }
+          ]
+        })
+      }
+    }
+    if (href.includes('/signal')) {
+      posts.push(JSON.parse(options.body))
+      return { ok: true, status: 200, json: async () => ({ delivered_to: 1 }) }
+    }
+    return { ok: true, status: 200, json: async () => ({}) }
+  }
+  const envelope = (post) => {
+    try { return JSON.parse(Buffer.from(post.envelope, 'base64').toString('utf8')) } catch { return null }
+  }
+  const callKeysTo = (targetClientId) => posts.filter((post) =>
+    post.target_client_id === targetClientId && envelope(post)?.signal_type === 'call_key'
+  ).length
+  const peerPublicKey = () => Buffer.from(x25519.getPublicKey(crypto.getRandomValues(new Uint8Array(32)))).toString('base64url')
+  const sendEphemeral = (userId, clientId, key) => handlers.get('call.signal')({
+    call_id: 'call-1',
+    sender_user_id: userId,
+    sender_client_id: clientId,
+    target_client_id: 'client_self_123456',
+    envelope: Buffer.from(JSON.stringify({
+      signal_type: 'ephemeral_key',
+      payload: { key }
+    })).toString('base64')
+  })
+  try {
+    const api = (await callPlugin.client.context({}))({
+      auth: { session: () => ({ user_id: 'u_a_self' }) },
+      turn: { credentials: async () => null },
+      socket: {
+        on: (event, handler) => {
+          handlers.set(event, handler)
+          return () => {}
+        }
+      }
+    })
+    await api.start('room-1', 'voice', { callId: 'call-1' })
+    await sendEphemeral('u_z_old', 'client_old_123456', peerPublicKey())
+    assert.equal(callKeysTo('client_old_123456'), 1)
+
+    // A new participant joins: the holder rotates and wraps the new key to all peers.
+    await sendEphemeral('u_z_new', 'client_new_123456', peerPublicKey())
+    assert.equal(callKeysTo('client_old_123456'), 2)
+    assert.equal(callKeysTo('client_new_123456'), 1)
+
+    // A participant leaves: the holder rotates again for the remaining peers.
+    await handlers.get('call.signal')({
+      call_id: 'call-1',
+      sender_user_id: 'u_z_new',
+      sender_client_id: 'client_new_123456',
+      target_client_id: 'client_self_123456',
+      envelope: Buffer.from(JSON.stringify({ signal_type: 'leave', payload: {} })).toString('base64')
+    })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    assert.equal(callKeysTo('client_old_123456'), 3)
+    assert.equal(callKeysTo('client_new_123456'), 1)
+    await api.end()
+  } finally {
+    globalThis.fetch = originalFetch
+    clearSessionToken()
+  }
+})
+
 test('call-plugin records remote video media state signals from peers', async () => {
   const handlers = new Map()
   const events = []
