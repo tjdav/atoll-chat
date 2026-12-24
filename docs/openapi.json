@@ -12619,6 +12619,24 @@
           }
         }
       },
+      "CallParticipantClient": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "client_ids"
+        ],
+        "properties": {
+          "client_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "user_id": {
+            "type": "string"
+          }
+        }
+      },
       "CallSignalRequest": {
         "type": "object",
         "required": [
@@ -13760,6 +13778,13 @@
         "properties": {
           "client_id": {
             "type": "string"
+          },
+          "mode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Call mode advertised to callees: \"voice\" (default) or \"video\"."
           }
         }
       },
@@ -13768,7 +13793,8 @@
         "required": [
           "backend",
           "ice_servers",
-          "participants"
+          "participants",
+          "participant_clients"
         ],
         "properties": {
           "backend": {
@@ -13792,6 +13818,13 @@
                 "description": "LiveKit connection details when backend = \"livekit\"."
               }
             ]
+          },
+          "participant_clients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CallParticipantClient"
+            },
+            "description": "Active client ids for each participant, used as the target of call\nsignals because the server routes to an occupied client."
           },
           "participants": {
             "type": "array",

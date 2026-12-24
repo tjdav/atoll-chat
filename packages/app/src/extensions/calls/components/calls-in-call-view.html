@@ -28,6 +28,7 @@
   .incall__stage { position: relative; flex: 1; display: grid; place-items: center; padding: var(--space-4); overflow: hidden; }
   .incall__big { position: relative; width: min(86%, 840px); aspect-ratio: 16 / 9; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: var(--radius-panel); background: #222; color: #888; font-weight: 700; overflow: hidden; }
   .incall__video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .incall__audio { display: none; }
   .incall__avatar { display: none; }
   .incall__caller-name { display: none; margin-top: var(--space-3); font-size: var(--font-size-xl); font-weight: 600; color: #fff; }
   .incall__waveform { display: none; }
@@ -134,7 +135,7 @@
         if (!participant || participant === active.userId || connectedPeers.has(participant)) continue
         if (String(active.userId) >= String(participant)) continue
         connectedPeers.add(participant)
-        Promise.resolve(call.connectPeer(participant, 'default'))
+        Promise.resolve(call.connectPeer(participant))
           .then((peer) => { if (!peer) connectedPeers.delete(participant) })
           .catch(() => connectedPeers.delete(participant))
       }
@@ -222,6 +223,18 @@
       stage.className = 'incall__stage'
       stage.slot = 'stage'
       stage.dataset.call = layout
+      const remoteAudios = []
+      const remoteVideos = []
+      const createRemoteAudio = (stream) => {
+        const audio = document.createElement('audio')
+        audio.className = 'incall__audio'
+        audio.dataset.remoteAudio = 'true'
+        audio.autoplay = true
+        audio.playsInline = true
+        audio.srcObject = stream
+        remoteAudios.push(audio)
+        return audio
+      }
 
       const big = document.createElement('div')
       big.className = 'incall__big'
@@ -231,6 +244,7 @@
         video.autoplay = true
         video.playsInline = true
         video.srcObject = remoteStreams[0].stream
+        remoteVideos.push(video)
         big.appendChild(video)
       } else {
         const bigLabel = document.createElement('span')
@@ -246,6 +260,7 @@
         wave.className = 'incall__waveform'
         for (let i = 0; i < 6; i += 1) wave.appendChild(document.createElement('i'))
         big.append(bigLabel, avatar, nameEl, wave)
+        if (remoteStreams.length === 1) big.appendChild(createRemoteAudio(remoteStreams[0].stream))
       }
       stage.appendChild(big)
 
@@ -261,7 +276,10 @@
           video.autoplay = true
           video.playsInline = true
           video.srcObject = stream
+          remoteVideos.push(video)
           tile.appendChild(video)
+        } else if (stream?.getAudioTracks?.().length) {
+          tile.appendChild(createRemoteAudio(stream))
         }
         // Ring the tile while the participant's audio is above the threshold.
         const watcher = watchSpeaking(stream, {
@@ -304,8 +322,9 @@
           focus.appendChild(tile)
         }
         stage.appendChild(focus)
-      } else {
-        // Multi-peer grid
+      } else if (remoteStreams.length >= 2) {
+        // Multi-peer grid. A single remote is rendered by the 1:1 stage, so
+        // its audio/video is not mounted twice (which would double the audio).
         const grid = document.createElement('div')
         grid.className = 'incall__grid'
         for (const { peerKey, stream } of remoteStreams) {
@@ -336,6 +355,7 @@
       // re-applies after each change).
       void routeCallAudio(incall, active.speakerOn !== false)
       bodyEl.appendChild(incall)
+      for (const media of [...remoteAudios, ...remoteVideos]) void media.play?.().catch(() => {})
     }
 
     call.onChange(render, signal)

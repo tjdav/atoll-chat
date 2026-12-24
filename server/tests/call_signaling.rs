@@ -245,6 +245,19 @@ async fn test_occupancy_store_helpers() {
 
     let participant_user_ids = store.participant_user_ids(call_id, "u_alice").await;
     assert_eq!(participant_user_ids, vec!["u_bob".to_string()]);
+    assert_eq!(
+        store.participant_clients(call_id).await,
+        vec![
+            (
+                "u_alice".to_string(),
+                vec![
+                    "c_alice_dev_10000001".to_string(),
+                    "c_alice_dev_10000002".to_string()
+                ]
+            ),
+            ("u_bob".to_string(), vec!["c_bob_dev_100000001".to_string()])
+        ]
+    );
 
     // 2. remove_client
     store
