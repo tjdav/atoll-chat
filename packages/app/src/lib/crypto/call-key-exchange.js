@@ -27,7 +27,16 @@ export function createCallKeyExchange({ userId, callId, ephemeralPrivateKey }) {
   const privateKey = ephemeralPrivateKey ?? crypto.getRandomValues(new Uint8Array(32))
   const publicKey = x25519.getPublicKey(privateKey)
   const peerEphemeralKeys = new Map()
+  const previousKeys = []
   let callKey = null
+
+  const rememberKey = () => {
+    if (!callKey) return
+    const same = previousKeys.some((key) => key.length === callKey.length && key.every((byte, index) => byte === callKey[index]))
+    if (same) return
+    previousKeys.unshift(callKey)
+    if (previousKeys.length > 3) previousKeys.length = 3
+  }
 
   const exchange = {
     userId,
@@ -40,18 +49,21 @@ export function createCallKeyExchange({ userId, callId, ephemeralPrivateKey }) {
 
     /** Installs a fresh random call key (the holder's job). */
     generateCallKey() {
+      rememberKey()
       callKey = crypto.getRandomValues(new Uint8Array(32))
       return callKey
     },
 
     /** Installs a received call key. */
     setCallKey(key) {
+      rememberKey()
       callKey = key ? new Uint8Array(key) : null
       return callKey
     },
 
     /** Drops the call key on rotation; peers must receive the new one. */
     rotate() {
+      rememberKey()
       callKey = null
     },
 
@@ -75,7 +87,7 @@ export function createCallKeyExchange({ userId, callId, ephemeralPrivateKey }) {
     /** Unwraps a call key addressed to this participant. */
     async unwrap(envelope) {
       const key = await unwrapCallKey(envelope, privateKey)
-      callKey = key
+      exchange.setCallKey(key)
       return key
     },
 
@@ -86,9 +98,18 @@ export function createCallKeyExchange({ userId, callId, ephemeralPrivateKey }) {
     },
 
     /** Opens an incoming signal from a participant. */
-    open(wire, senderUserId) {
-      if (!callKey) throw new Error('Call key is not established')
-      return openCallSignal(wire, { callKey, callId, senderUserId, targetUserId: userId })
+    async open(wire, senderUserId) {
+      const keys = [callKey, ...previousKeys].filter(Boolean)
+      if (keys.length === 0) throw new Error('Call key is not established')
+      let lastError = null
+      for (const key of keys) {
+        try {
+          return await openCallSignal(wire, { callKey: key, callId, senderUserId, targetUserId: userId })
+        } catch (error) {
+          lastError = error
+        }
+      }
+      throw lastError ?? new Error('Unable to open call signal')
     }
   }
 

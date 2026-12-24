@@ -55,6 +55,19 @@ test('rotation drops the key until the new one is distributed', async () => {
   assert.deepEqual(bob.callKey(), next)
 })
 
+test('rotation keeps previous keys to decrypt in-flight signals', async () => {
+  const { alice, bob } = setup()
+  alice.generateCallKey()
+  await bob.unwrap(await alice.wrapFor('u-bob'))
+  const signal = { signal_type: 'offer', payload: { sdp: 'old' } }
+  const oldWire = await alice.seal(signal, 'u-bob')
+
+  const next = alice.generateCallKey()
+  await bob.unwrap(await alice.wrapFor('u-bob'))
+  assert.deepEqual(bob.callKey(), next)
+  assert.deepEqual(await bob.open(oldWire, 'u-alice'), signal)
+})
+
 test('a peer without an ephemeral key cannot be addressed', async () => {
   const { alice } = setup()
   alice.generateCallKey()

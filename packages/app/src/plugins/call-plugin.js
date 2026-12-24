@@ -53,6 +53,7 @@ export default definePlugin({
       let sendLeaveSignal = null
       let sendVideoStateTo = null
       let broadcastVideoState = null
+      let distributeCallKey = null
       const callHistory = []
       const listeners = new Set()
 
@@ -336,6 +337,7 @@ export default definePlugin({
             sendLeaveSignal = null
             sendVideoStateTo = null
             broadcastVideoState = null
+            distributeCallKey = null
             peerManager?.closeAll()
             peerManager = null
 
@@ -435,6 +437,23 @@ export default definePlugin({
                   }
                 }
               }
+              distributeCallKey = async () => {
+                if (!exchange?.callKey()) return
+                for (const [targetUserId, ids] of clientIdsByUser.entries()) {
+                  if (targetUserId === myUserId) continue
+                  let wrapped = null
+                  try {
+                    wrapped = await exchange.wrapFor(targetUserId)
+                  } catch {}
+                  if (!wrapped) continue
+                  for (const targetClientId of ids) {
+                    await postSignal(roomId, activeCallId, clientId, targetUserId, targetClientId, {
+                      signal_type: 'call_key',
+                      payload: wrapped
+                    })
+                  }
+                }
+              }
 
               peerManager = createPeerManager({
                 iceServers,
@@ -520,28 +539,31 @@ export default definePlugin({
                   : event?.envelope
 
                 const ensureParticipant = () => {
-                  if (senderUserId === myUserId || participantIds.has(senderUserId)) return
+                  if (senderUserId === myUserId || participantIds.has(senderUserId)) return false
                   participantIds.add(senderUserId)
-                  active = { ...active, participants: [...participantIds] }
-                  notify()
+                  if (active) active = { ...active, participants: [...participantIds] }
+                  return true
                 }
 
                 if (decoded?.signal_type === 'ephemeral_key' && decoded.payload?.key) {
+                  const wasParticipant = participantIds.has(senderUserId)
                   exchange.addPeerEphemeralKey(senderUserId, fromBase64Url(decoded.payload.key))
-                  ensureParticipant()
+                  const added = ensureParticipant()
                   if (!ephemeralSentTo.has(peerKey)) {
                     ephemeralSentTo.add(peerKey)
                     await sendEphemeral(senderUserId, senderClientId)
                   }
                   if (isKeyHolder([...participantIds]) === myUserId) {
-                    if (!exchange.callKey()) exchange.generateCallKey()
-                    const wrapped = await exchange.wrapFor(senderUserId).catch(() => null)
-                    if (wrapped) {
-                      await postSignal(roomId, activeCallId, clientId, senderUserId, senderClientId, {
-                        signal_type: 'call_key',
-                        payload: wrapped
-                      })
-                    }
+                    // Rotate on a new participant; the new holder also rotates
+                    // when a lower-id participant joins.
+                    if (!wasParticipant || !exchange.callKey()) exchange.generateCallKey()
+                    await distributeCallKey?.()
+                    if (active) notify()
+                  } else if (added) {
+                    // Wait for the holder's rotated key before connecting the
+                    // newly discovered participant; keep old keys only to
+                    // decrypt in-flight signals.
+                    if (exchange.callKey()) exchange.rotate()
                   }
                   if (active) await sendVideoStateTo?.(senderUserId, senderClientId, active.videoEnabled)
                   return
@@ -552,6 +574,7 @@ export default definePlugin({
                   if (!exchange.callKey()) return
                   flushPendingOutgoing()
                   await flushPendingIncoming()
+                  if (active) notify()
                   return
                 }
 
@@ -591,8 +614,17 @@ export default definePlugin({
                     const peerVideoEnabled = { ...(active.peerVideoEnabled ?? {}) }
                     delete peerVideoEnabled[peerKey]
                     active = { ...active, participants: [...participantIds], peerVideoEnabled }
-                    notify()
-                    if (![...participantIds].some((id) => id !== myUserId)) void api.end()
+                    const hasRemainingPeer = [...participantIds].some((id) => id !== myUserId)
+                    if (!hasRemainingPeer) {
+                      notify()
+                      void api.end()
+                    } else {
+                      if (isKeyHolder([...participantIds]) === myUserId) {
+                        exchange.generateCallKey()
+                        await distributeCallKey?.()
+                      }
+                      notify()
+                    }
                   }
                   return
                 }
@@ -701,6 +733,7 @@ export default definePlugin({
             sendLeaveSignal = null
             sendVideoStateTo = null
             broadcastVideoState = null
+            distributeCallKey = null
             peerManager?.closeAll()
             peerManager = null
 
@@ -783,6 +816,7 @@ export default definePlugin({
               sendLeaveSignal = null
               sendVideoStateTo = null
               broadcastVideoState = null
+              distributeCallKey = null
               peerManager?.closeAll()
               peerManager = null
               active = null
