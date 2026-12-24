@@ -132,7 +132,9 @@
     // passes it as an attribute instead and never sets a hash.
     const applyVariant = () => {
       const variant = globalThis.location?.hash?.slice(1)
-      if (variant) state.variantKind = variant
+      if (!variant) return
+      state.variantKind = variant
+      state.variant = variant === 'empty' ? 'empty' : 'populated'
     }
     globalThis.window?.addEventListener?.('hashchange', applyVariant, { signal })
     applyVariant()
