@@ -16,17 +16,27 @@
 
   export function client({ state, refs, floating, signal }) {
     let handle = null
+    let showSeq = 0
+    const hasBlockingSurface = () =>
+      (floating.openSurfaces?.() ?? []).some((surface) => surface.type !== 'tooltip')
 
     const show = async () => {
-      if (!state.text || handle) return
-      handle = await floating.openSurface('tooltip', {
+      if (!state.text || handle || hasBlockingSurface()) return
+      const seq = ++showSeq
+      const opened = await floating.openSurface('tooltip', {
         reference: refs('trigger'),
         content: state.text,
         placement: state.placement || undefined
       })
+      if (seq !== showSeq) {
+        opened?.close?.()
+        return
+      }
+      handle = opened
     }
 
     const hide = () => {
+      showSeq += 1
       handle?.close?.()
       handle = null
     }

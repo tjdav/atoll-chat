@@ -44,6 +44,18 @@ test('unread and mentions ignore own and tombstoned messages', () => {
   })
 })
 
+test("local own messages stored as 'You' are ignored with a session id", () => {
+  const rows = [
+    msg('m1', { sender_id: 'u-bob', plaintext: 'hello' }),
+    msg('m2', { sender_id: 'You', plaintext: 'mine', mentions: JSON.stringify([{ user_id: 'u-chat' }]) })
+  ]
+  assert.deepEqual(summarizeRoom(rows, { selfId: 'u-chat' }), {
+    unread: 1,
+    mention: false,
+    preview: 'mine'
+  })
+})
+
 test('the preview falls back from a tombstone to the previous live message', () => {
   const rows = [
     msg('m1', { plaintext: 'first' }),

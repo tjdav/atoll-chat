@@ -527,21 +527,30 @@ test('the new-messages divider marks unread messages and clears when read @chat 
   await composer.fill('already read')
   await composer.press('Enter')
   await expect(page.locator('.chat-msg', { hasText: 'already read' }).last()).toBeVisible()
+  // Server timestamps have second resolution; wait so the later raw posts
+  // sort strictly after the already-read message.
+  await page.waitForTimeout(1200)
 
-  // A later message arrives behind the thread's back (raw API post).
+  // Several later messages arrive behind the thread's back (raw API posts),
+  // enough to make the thread taller than the viewport.
   const clientId = await page.evaluate(async (headers) => (
     await (await fetch('/api/v1/users/me/devices', { headers })).json()
   ).devices?.[0]?.client_id, await pageAuth(page))
-  const status = await page.evaluate(async ({ roomId, clientId, headers }) => (
-    await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ sender_client_id: clientId, epoch: 0, content_type: 'application', ciphertext: 'AAAA' })
-    })
-  ).status, { roomId, clientId, headers: await pageAuth(page, { 'content-type': 'application/json' }) })
-  expect(status).toBeLessThan(300)
+  const statuses = await page.evaluate(async ({ roomId, clientId, headers }) => {
+    const results = []
+    for (let index = 0; index < 8; index += 1) {
+      results.push((await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ sender_client_id: clientId, epoch: 0, content_type: 'application', ciphertext: 'AAAA' })
+      })).status)
+    }
+    return results
+  }, { roomId, clientId, headers: await pageAuth(page, { 'content-type': 'application/json' }) })
+  expect(statuses.every((status) => status < 300)).toBe(true)
 
   // Reload, wait for the boot sync, then reopen the room: the divider appears.
+  await page.setViewportSize({ width: 1000, height: 500 })
   const synced = page.waitForResponse((res) => res.url().includes('/api/v1/users/me/sync'))
   await page.goto('/app/?rail=core.chat&list=chats')
   await synced
@@ -556,6 +565,44 @@ test('the new-messages divider marks unread messages and clears when read @chat 
     el.dispatchEvent(new Event('scroll'))
   })
   await expect(divider).toHaveCount(0)
+})
+
+test('unread messages in a short thread are marked read on open @chat @slow', async ({ page }) => {
+  test.slow()
+  await ensureOwnerSession(page)
+
+  await page.locator('[data-action="create-room"]').first().click()
+  await page.locator('chat-room-create input[data-room-name]').fill('Short Read Room')
+  await page.locator('chat-room-create [data-modal-confirm]').click()
+  await expect(page.locator('chat-room-header h2')).toHaveText('Short Read Room')
+  const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
+  expect(roomId).toBeTruthy()
+
+  const composer = page.locator('chat-composer-bar textarea')
+  await composer.fill('already read')
+  await composer.press('Enter')
+  await expect(page.locator('.chat-msg', { hasText: 'already read' }).last()).toBeVisible()
+
+  const clientId = await page.evaluate(async (headers) => (
+    await (await fetch('/api/v1/users/me/devices', { headers })).json()
+  ).devices?.[0]?.client_id, await pageAuth(page))
+  const status = await page.evaluate(async ({ roomId, clientId, headers }) => (
+    await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ sender_client_id: clientId, epoch: 0, content_type: 'application', ciphertext: 'AAAA' })
+    })
+  ).status, { roomId, clientId, headers: await pageAuth(page, { 'content-type': 'application/json' }) })
+  expect(status).toBeLessThan(300)
+
+  // Opening the short room shows every message, so it marks the newest read
+  // immediately and clears the divider instead of leaving it stuck forever.
+  const synced = page.waitForResponse((res) => res.url().includes('/api/v1/users/me/sync'))
+  await page.goto('/app/?rail=core.chat&list=chats')
+  await synced
+  await page.locator('chat-room-list button', { hasText: 'Short Read Room' }).click()
+  await expect(page.locator('chat-thread-view [data-new-messages-divider]')).toHaveCount(0)
+  await expect(page.locator('chat-room-list button', { hasText: 'Short Read Room' }).locator('.chat-rooms__badge')).toBeHidden()
 })
 
 // Quarantined: the linked device intermittently never sees the room it just
