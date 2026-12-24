@@ -8,6 +8,7 @@
       aria-haspopup="listbox"
       aria-expanded="{{ expandedAttr }}"
       aria-label="{{ label }}"
+      disabled="{{ isDisabled }}"
     >
       <span class="ui-search-select__value" ref="valueEl"></span>
       <ui-icon name="arrow-down" size="sm" aria-hidden="true"></ui-icon>
@@ -88,6 +89,7 @@
   }
   .ui-search-select__option:hover,
   .ui-search-select__option[aria-selected="true"] { background: var(--color-surface-1); }
+  .ui-search-select__trigger:disabled { opacity: 0.5; cursor: not-allowed; }
 </style>
 
 <script type="module">
@@ -98,7 +100,8 @@
     emptyLabel: { type: String, default: 'No results' },
     // JSON: [{ "value": "...", "label": "..." }]
     options: { type: String, default: '[]' },
-    value: { type: String, default: '' }
+    value: { type: String, default: '' },
+    disabled: { type: Boolean, default: false }
   }
 
   export function server() {
@@ -108,7 +111,8 @@
   export const getters = {
     hideLabel: ({ state }) => !state.label,
     expandedAttr: ({ state }) => String(state.open),
-    hidePopover: ({ state }) => !state.open
+    hidePopover: ({ state }) => !state.open || Boolean(state.disabled),
+    isDisabled: ({ state }) => Boolean(state.disabled)
   }
 
   export function client({ state, refs, lists, observe, signal }) {
@@ -183,6 +187,7 @@
     }
 
     triggerEl.addEventListener('click', () => {
+      if (state.disabled) return
       state.open = !state.open
       if (state.open) {
         searchEl.value = ''

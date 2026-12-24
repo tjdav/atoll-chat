@@ -1,8 +1,9 @@
 <template id="settings-section-read-aloud">
   <div class="c-stack c-stack--xs">
+    <p class="c-meta" role="status" data-testid="read-aloud-unavailable" hidden="{{ hideUnavailable }}">{{ unavailableLabel }}</p>
     <label class="c-setting-row">
       <span class="c-setting-row__label">{{ speechRateLabel }}</span>
-      <select class="c-input" ref="speechRateSelect" data-setting-key="speechRate">
+      <select class="c-input" ref="speechRateSelect" data-setting-key="speechRate" disabled="{{ readAloudDisabled }}">
         <option value="0.75">0.75×</option>
         <option value="1">1×</option>
         <option value="1.25">1.25×</option>
@@ -17,6 +18,7 @@
       empty-label="{{ voiceNoResultsLabel }}"
       options="{{ voiceOptionsJson }}"
       value="{{ selectedVoice }}"
+      disabled="{{ readAloudDisabled }}"
     ></ui-search-select>
   </div>
 </template>
@@ -28,11 +30,14 @@
     voiceSearchPlaceholder: ({ i18n }) => i18n.t('settings.voiceSearch'),
     voiceNoResultsLabel: ({ i18n }) => i18n.t('settings.voiceNoResults'),
     voiceOptionsJson: ({ state }) => state.voiceOptions,
-    selectedVoice: ({ state }) => state.chosenVoice
+    selectedVoice: ({ state }) => state.chosenVoice,
+    unavailableLabel: ({ i18n }) => i18n.t('settings.readAloudUnavailable'),
+    hideUnavailable: ({ state }) => !state.unavailable,
+    readAloudDisabled: ({ state }) => Boolean(state.unavailable)
   }
 
   export function server() {
-    return { voiceOptions: '[]', chosenVoice: '' }
+    return { voiceOptions: '[]', chosenVoice: '', unavailable: false }
   }
 
   export function client({ state, refs, settings, speech, i18n, signal }) {
@@ -45,19 +50,29 @@
       const seen = new Set([''])
       const options = [{ value: '', label: i18n.t('settings.voiceDefault') }]
       for (const voice of speech?.voices?.() ?? []) {
-        if (!voice?.name || seen.has(voice.name)) continue
-        seen.add(voice.name)
-        options.push({ value: voice.name, label: voice.name })
+        const value = voice?.id ?? voice?.name
+        if (!value || seen.has(value)) continue
+        seen.add(value)
+        options.push({ value, label: voice?.name || value })
       }
       state.voiceOptions = JSON.stringify(options)
     }
+    const syncAvailability = () => {
+      state.unavailable = speech.availability?.() === 'unavailable'
+    }
 
     publishVoices()
-    const onVoicesChanged = () => publishVoices()
-    globalThis.speechSynthesis?.addEventListener?.('voiceschanged', onVoicesChanged)
-    signal.addEventListener('abort', () => {
-      globalThis.speechSynthesis?.removeEventListener?.('voiceschanged', onVoicesChanged)
-    }, { once: true })
+    syncAvailability()
+    void speech.ready?.()?.then?.(syncAvailability)
+    const stopAvailability = speech.onAvailabilityChange?.(syncAvailability)
+    if (typeof stopAvailability === 'function') {
+      signal.addEventListener('abort', stopAvailability, { once: true })
+    }
+    const stopVoices = speech.onVoicesChange?.(publishVoices)
+    if (typeof stopVoices === 'function') {
+      signal.addEventListener('abort', stopVoices, { once: true })
+    }
+    void speech.refreshVoices?.()?.then?.(publishVoices)?.catch?.(() => {})
 
     state.chosenVoice = settings.get('speechVoice') ?? ''
     voiceSelect.addEventListener('option-select', (event) => {

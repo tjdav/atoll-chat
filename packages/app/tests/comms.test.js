@@ -217,6 +217,7 @@ test('speech plugin speaks and stops through the Web Speech API', async () => {
   }
   try {
     const speech = (await speechPlugin.client.context({}))({})
+    assert.equal(speech.availability(), 'available')
     assert.equal(speech.voices().length, 1)
     assert.equal(await speech.speak('hello', { rate: 1.2 }), true)
     assert.equal(spoken[0].text, 'hello')
@@ -224,6 +225,141 @@ test('speech plugin speaks and stops through the Web Speech API', async () => {
     speech.stop()
     assert.equal(cancelled, 2, 'cancelled before speaking and on stop')
   } finally {
+    if (previousSynth === undefined) delete globalThis.speechSynthesis
+    else globalThis.speechSynthesis = previousSynth
+    if (previousUtterance === undefined) delete globalThis.SpeechSynthesisUtterance
+    else globalThis.SpeechSynthesisUtterance = previousUtterance
+  }
+})
+
+test('speech plugin routes through the native Capacitor Speech plugin', async () => {
+  const previousWindow = globalThis.window
+  const previousSynth = globalThis.speechSynthesis
+  const previousUtterance = globalThis.SpeechSynthesisUtterance
+  const calls = []
+  let endListener = null
+  const nativePlugin = {
+    available: async () => ({ available: true }),
+    voices: async () => ({ voices: [{ id: 'voice-1', name: 'System Voice', language: 'en-US', local: true }] }),
+    speak: async (args) => {
+      calls.push({ type: 'speak', args })
+      return { started: true, utteranceId: args.utteranceId }
+    },
+    stop: async () => {
+      calls.push({ type: 'stop' })
+      return { stopped: true }
+    },
+    addListener: async (event, callback) => {
+      calls.push({ type: 'listen', event })
+      endListener = callback
+      return { remove: async () => {} }
+    }
+  }
+  globalThis.window = { Capacitor: { Plugins: { Speech: nativePlugin } } }
+  delete globalThis.speechSynthesis
+  delete globalThis.SpeechSynthesisUtterance
+  try {
+    const speech = (await speechPlugin.client.context({}))({})
+    assert.equal(speech.availability(), 'unknown')
+    assert.equal(await speech.ready(), 'available')
+    assert.equal(speech.availability(), 'available')
+    assert.deepEqual(speech.voices().map((voice) => voice.name), ['System Voice'])
+
+    const endings = []
+    const started = await speech.speak('hello', {
+      rate: 1.25,
+      pitch: 0.9,
+      voice: { id: 'voice-1', name: 'System Voice' },
+      lang: 'fr-FR',
+      onEnd: (event) => endings.push(event)
+    })
+    assert.equal(started, true)
+    const speakCall = calls.find((call) => call.type === 'speak').args
+    assert.equal(speakCall.text, 'hello')
+    assert.equal(speakCall.rate, 1.25)
+    assert.equal(speakCall.pitch, 0.9)
+    assert.equal(speakCall.voice, 'voice-1')
+    assert.equal(speakCall.language, 'fr-FR')
+    assert.equal(speakCall.cancel, true)
+    assert.equal(speech.speaking(), true)
+
+    endListener({ utteranceId: speakCall.utteranceId, cancelled: false })
+    assert.equal(endings.length, 1)
+    assert.equal(speech.speaking(), false)
+    endListener({ utteranceId: 'stale-utterance', cancelled: true })
+    assert.equal(endings.length, 1)
+
+    const pending = []
+    await speech.speak('second', { onEnd: (event) => pending.push(event) })
+    speech.stop()
+    assert.equal(pending.length, 1)
+    assert.equal(pending[0].cancelled, true)
+    assert.ok(calls.some((call) => call.type === 'stop'))
+
+    const voiceEvents = []
+    speech.onVoicesChange((voices) => voiceEvents.push(voices.length))
+    await speech.refreshVoices()
+    assert.deepEqual(voiceEvents, [1])
+    assert.equal(calls.filter((call) => call.type === 'listen').length, 1)
+  } finally {
+    if (previousWindow === undefined) delete globalThis.window
+    else globalThis.window = previousWindow
+    if (previousSynth === undefined) delete globalThis.speechSynthesis
+    else globalThis.speechSynthesis = previousSynth
+    if (previousUtterance === undefined) delete globalThis.SpeechSynthesisUtterance
+    else globalThis.SpeechSynthesisUtterance = previousUtterance
+  }
+})
+
+test('speech plugin reports unavailable when neither native nor Web Speech exists', async () => {
+  const previousWindow = globalThis.window
+  const previousSynth = globalThis.speechSynthesis
+  const previousUtterance = globalThis.SpeechSynthesisUtterance
+  delete globalThis.window
+  delete globalThis.speechSynthesis
+  delete globalThis.SpeechSynthesisUtterance
+  try {
+    const speech = (await speechPlugin.client.context({}))({})
+    assert.equal(speech.availability(), 'unavailable')
+    assert.equal(await speech.ready(), 'unavailable')
+    assert.equal(await speech.available(), false)
+    assert.equal(await speech.speak('hello'), false)
+    assert.deepEqual(speech.voices(), [])
+  } finally {
+    if (previousWindow !== undefined) globalThis.window = previousWindow
+    if (previousSynth !== undefined) globalThis.speechSynthesis = previousSynth
+    if (previousUtterance !== undefined) globalThis.SpeechSynthesisUtterance = previousUtterance
+  }
+})
+
+test('speech plugin reports unavailable when the native engine cannot initialize', async () => {
+  const previousWindow = globalThis.window
+  const previousSynth = globalThis.speechSynthesis
+  const previousUtterance = globalThis.SpeechSynthesisUtterance
+  globalThis.window = {
+    Capacitor: {
+      Plugins: {
+        Speech: {
+          available: async () => ({ available: false }),
+          voices: async () => ({ voices: [] }),
+          speak: async () => ({ started: false }),
+          stop: async () => ({ stopped: true }),
+          addListener: async () => ({ remove: async () => {} })
+        }
+      }
+    }
+  }
+  delete globalThis.speechSynthesis
+  delete globalThis.SpeechSynthesisUtterance
+  try {
+    const speech = (await speechPlugin.client.context({}))({})
+    assert.equal(await speech.ready(), 'unavailable')
+    assert.equal(speech.availability(), 'unavailable')
+    assert.equal(await speech.speak('hello'), false)
+    assert.deepEqual(speech.voices(), [])
+  } finally {
+    if (previousWindow === undefined) delete globalThis.window
+    else globalThis.window = previousWindow
     if (previousSynth === undefined) delete globalThis.speechSynthesis
     else globalThis.speechSynthesis = previousSynth
     if (previousUtterance === undefined) delete globalThis.SpeechSynthesisUtterance
