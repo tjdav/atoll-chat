@@ -53,7 +53,7 @@
     const userInput = refs('userInput')
 
     const leave = () => state.nested
-      ? router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'account' })
+      ? router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'privacy' })
       : router.dismiss()
     refs('modal').addEventListener('modal-confirm', leave, { signal })
     refs('modal').addEventListener('modal-cancel', () => { if (state.nested) leave() }, { signal })
