@@ -143,13 +143,14 @@
       const localStream = call.localStream()
       const remoteStreams = call.remoteStreams()
       const hasLocalVideo = Boolean(localStream && typeof localStream.getVideoTracks === 'function' && localStream.getVideoTracks().length > 0)
+      const hasEnabledLocalVideo = Boolean(hasLocalVideo && active.videoEnabled)
       const remotePeerHasVideo = (peerKey, stream) => {
         if (active.peerVideoEnabled?.[peerKey] === false) return false
         return Boolean(stream?.getVideoTracks?.().length)
       }
       const hasRemoteVideo = remoteStreams.some(({ peerKey, stream }) => remotePeerHasVideo(peerKey, stream))
       const isVideoMode = active.videoEnabled || active.mode === 'video' || hasRemoteVideo
-      const layout = callLayout({ remoteCount: remoteStreams.length, isVideoMode, hasLocalVideo })
+      const layout = callLayout({ remoteCount: remoteStreams.length, isVideoMode, hasLocalVideo: hasEnabledLocalVideo })
 
       const incall = document.createElement('calls-in-call')
       incall.dataset.callState = 'active'
