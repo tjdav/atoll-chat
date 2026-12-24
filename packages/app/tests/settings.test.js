@@ -6,7 +6,7 @@ import preferencesPlugin from '../src/plugins/preferences-plugin.js'
 
 const settings = async () => {
   const preferences = (await preferencesPlugin.client.context({}))({})
-  const api = settingsPlugin.client.context({})({ preferences })
+  const api = (await settingsPlugin.client.context({}))({ preferences })
   return { api, preferences }
 }
 

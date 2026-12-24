@@ -299,6 +299,7 @@ test('session surfaces have no axe violations @a11y @responsive', async ({ page 
 
   await page.locator('hangouts-strip-banner [data-action="expand-session"]').click()
   await expect(page.locator('hangouts-full-view')).toBeVisible()
+  await expect.poll(() => page.locator('hangouts-full-view .session-full').evaluate((el) => getComputedStyle(el).colorScheme)).toBe('dark')
   await audit(page, 'session full view')
 })
 
