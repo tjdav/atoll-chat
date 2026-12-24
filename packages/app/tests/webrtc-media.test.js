@@ -417,6 +417,133 @@ test('call-plugin signals occupied participant clients and wraps the call key to
   }
 })
 
+test('call-plugin falls back to leave and a leave signal when /end is forbidden', async () => {
+  const handlers = new Map()
+  const signals = []
+  const order = []
+  let leaveBody = null
+  const originalFetch = globalThis.fetch
+  setSessionToken('test-session-token')
+  globalThis.fetch = async (url, options = {}) => {
+    const href = String(url)
+    if (href.includes('/users/me/devices')) {
+      return { ok: true, status: 200, json: async () => ({ devices: [{ client_id: 'client_self_123456' }] }) }
+    }
+    if (href.includes('/calls/call-1/join')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          backend: 'mesh',
+          participants: ['u_a_self', 'u_z_peer'],
+          participant_clients: [
+            { user_id: 'u_a_self', client_ids: ['client_self_123456'] },
+            { user_id: 'u_z_peer', client_ids: ['client_peer_123456'] }
+          ]
+        })
+      }
+    }
+    if (href.includes('/signal')) {
+      signals.push(JSON.parse(options.body))
+      order.push('signal')
+      return { ok: true, status: 200, json: async () => ({ delivered_to: 1 }) }
+    }
+    if (href.endsWith('/end')) {
+      order.push('end')
+      return { ok: false, status: 403, json: async () => ({ error: 'forbidden' }) }
+    }
+    if (href.endsWith('/leave')) {
+      order.push('leave')
+      leaveBody = JSON.parse(options.body)
+      return { ok: true, status: 204, json: async () => ({}) }
+    }
+    return { ok: true, status: 200, json: async () => ({}) }
+  }
+  try {
+    const api = (await callPlugin.client.context({}))({
+      auth: { session: () => ({ user_id: 'u_a_self' }) },
+      turn: { credentials: async () => null },
+      socket: {
+        on: (event, handler) => {
+          handlers.set(event, handler)
+          return () => {}
+        }
+      }
+    })
+    await api.start('room-1', 'voice', { callId: 'call-1' })
+    assert.equal(signals.length, 1)
+    await api.end()
+    assert.deepEqual(leaveBody, { client_id: 'client_self_123456' })
+    assert.equal(api.active(), null)
+    assert.equal(signals.length, 2)
+    assert.equal(signals[1].target_user_id, 'u_z_peer')
+    assert.equal(signals[1].target_client_id, 'client_peer_123456')
+    // The leave signal must be sent while the sender is still in occupancy.
+    assert.deepEqual(order.slice(-2), ['signal', 'leave'])
+  } finally {
+    globalThis.fetch = originalFetch
+    clearSessionToken()
+  }
+})
+
+test('call-plugin ends the session when the last remote peer sends leave', async () => {
+  const handlers = new Map()
+  let endCalls = 0
+  const originalFetch = globalThis.fetch
+  setSessionToken('test-session-token')
+  globalThis.fetch = async (url, options = {}) => {
+    const href = String(url)
+    if (href.includes('/users/me/devices')) {
+      return { ok: true, status: 200, json: async () => ({ devices: [{ client_id: 'client_self_123456' }] }) }
+    }
+    if (href.includes('/calls/call-1/join')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          backend: 'mesh',
+          participants: ['u_a_self', 'u_z_peer'],
+          participant_clients: [
+            { user_id: 'u_a_self', client_ids: ['client_self_123456'] },
+            { user_id: 'u_z_peer', client_ids: ['client_peer_123456'] }
+          ]
+        })
+      }
+    }
+    if (href.endsWith('/end')) {
+      endCalls += 1
+      return { ok: true, status: 200, json: async () => ({}) }
+    }
+    return { ok: true, status: 200, json: async () => ({ delivered_to: 1 }) }
+  }
+  try {
+    const api = (await callPlugin.client.context({}))({
+      auth: { session: () => ({ user_id: 'u_a_self' }) },
+      turn: { credentials: async () => null },
+      socket: {
+        on: (event, handler) => {
+          handlers.set(event, handler)
+          return () => {}
+        }
+      }
+    })
+    await api.start('room-1', 'voice', { callId: 'call-1' })
+    await handlers.get('call.signal')({
+      call_id: 'call-1',
+      sender_user_id: 'u_z_peer',
+      sender_client_id: 'client_peer_123456',
+      target_client_id: 'client_self_123456',
+      envelope: Buffer.from(JSON.stringify({ signal_type: 'leave', payload: {} })).toString('base64')
+    })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.equal(endCalls, 1)
+    assert.equal(api.active(), null)
+  } finally {
+    globalThis.fetch = originalFetch
+    clearSessionToken()
+  }
+})
+
 test('session-plugin sendSignal signs with Ed25519 and verifySignal/decodeVerifiedSignal verifies', async () => {
   const api = (await sessionPlugin.client.context({}))({})
   const keys = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify'])
