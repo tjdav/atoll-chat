@@ -7,6 +7,7 @@
     attach-label="{{ attachLabel }}"
     read-aloud-label="{{ readAloudLabel }}"
     read-aloud-pressed="{{ readAloudPressed }}"
+    read-aloud-disabled="{{ readAloudUnavailable }}"
     emoji-label="{{ emojiLabel }}"
     send-icon="{{ sendIcon }}"
     send-button-label="{{ sendButtonLabel }}"
@@ -98,7 +99,8 @@
       pickerFileName: '',
       pickerStatus: '',
       hasText: false,
-      autoRead: false
+      autoRead: false,
+      readAloudUnavailable: false
     }
   }
 
@@ -125,7 +127,7 @@
     sendIcon: ({ state }) => (state.hasText || state.attachmentCount > 0 ? 'plane-2' : 'microphone'),
     sendButtonLabel: ({ state, i18n }) => (state.hasText || state.attachmentCount > 0 ? i18n.t('composer.send') : i18n.t('composer.record')),
     emojiLabel: ({ i18n }) => i18n.t('composer.emoji'),
-    readAloudLabel: ({ i18n }) => i18n.t('chat.readAloud'),
+    readAloudLabel: ({ state, i18n }) => i18n.t(state.readAloudUnavailable ? 'chat.readAloudUnavailable' : 'chat.readAloud'),
     readAloudPressed: ({ state }) => String(state.autoRead),
       slashCommands: ({ i18n }) => i18n.t('chatcomposerbar.arialabel.slashCommands'),
 }
@@ -137,6 +139,21 @@
     const attachInput = refs('attachInput')
     const composerEl = refs('composerEl')
     const attachmentsEl = refs('attachmentsEl')
+
+    const syncSpeechAvailability = () => {
+      state.readAloudUnavailable = speech.availability?.() === 'unavailable'
+    }
+    syncSpeechAvailability()
+    void speech.ready?.()?.then?.(syncSpeechAvailability)
+    const stopSpeechAvailability = speech.onAvailabilityChange?.(syncSpeechAvailability)
+    if (typeof stopSpeechAvailability === 'function') {
+      signal.addEventListener('abort', stopSpeechAvailability, { once: true })
+    }
+    const selectedSpeechVoice = () => {
+      const voiceId = settings.get('speechVoice')
+      if (!voiceId) return null
+      return speech.voices().find((voice) => (voice.id ?? voice.name) === voiceId) ?? null
+    }
 
     /** Grows the textarea from one line to six, then scrolls internally. */
     const autosize = () => {
@@ -994,6 +1011,7 @@
     // Read aloud: the toggle auto-reads incoming messages in this room.
     state.autoRead = Boolean(settings.get('readAloudAuto') ?? false)
     composerEl.addEventListener('composer-read-aloud', () => {
+      if (state.readAloudUnavailable) return
       state.autoRead = !state.autoRead
       settings.set('readAloudAuto', state.autoRead)
     }, { signal })
@@ -1001,10 +1019,13 @@
       if (value != null) state.autoRead = Boolean(value)
     }, { signal })
     chat.onMessage((message) => {
-      if (!state.autoRead || !message?.id || !message.plaintext || message.deleted) return
+      if (state.readAloudUnavailable || !state.autoRead || !message?.id || !message.plaintext || message.deleted) return
       if (message.sender === 'You') return
       if (message.roomId && message.roomId !== activeRoomId()) return
-      void speech.speak(message.plaintext, { rate: Number(settings.get('speechRate')) || 1 })
+      void speech.speak(message.plaintext, {
+        rate: Number(settings.get('speechRate')) || 1,
+        voice: selectedSpeechVoice()
+      })
     }, signal)
 
     let lastRoomId = activeRoomId()

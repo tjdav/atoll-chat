@@ -33,6 +33,7 @@
   },
   "dependencies": {
     "@atoll/capacitor-secure-storage": "workspace:*",
+    "@atoll/capacitor-speech": "workspace:*",
     "@atoll/extend": "workspace:*",
     "@atoll/ui": "workspace:*",
     "@capacitor-community/sqlite": "^7.0.3",

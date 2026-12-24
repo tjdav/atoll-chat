@@ -164,7 +164,8 @@
       atBottom: true,
       unseen: 0,
       copyToastMessage: '',
-      copyToastOpen: false
+      copyToastOpen: false,
+      readAloudUnavailable: false
     }
   }
 
@@ -194,6 +195,24 @@
     const scrollerEl = refs('scrollerEl')
     const messagesEl = refs('messagesEl')
     const surface = refs('surface')
+    const syncSpeechAvailability = () => {
+      const unavailable = speech.availability?.() === 'unavailable'
+      state.readAloudUnavailable = unavailable
+      for (const button of scrollerEl.querySelectorAll('[data-action="read-aloud"]')) {
+        button.hidden = unavailable
+      }
+    }
+    syncSpeechAvailability()
+    void speech.ready?.()?.then?.(syncSpeechAvailability)
+    const stopSpeechAvailability = speech.onAvailabilityChange?.(syncSpeechAvailability)
+    if (typeof stopSpeechAvailability === 'function') {
+      signal.addEventListener('abort', stopSpeechAvailability, { once: true })
+    }
+    const selectedSpeechVoice = () => {
+      const voiceId = settings.get('speechVoice')
+      if (!voiceId) return null
+      return speech.voices().find((voice) => (voice.id ?? voice.name) === voiceId) ?? null
+    }
     let copyToastTimer = null
     surface.addEventListener('toast-dismiss', () => {
       if (copyToastTimer) clearTimeout(copyToastTimer)
@@ -1387,13 +1406,13 @@
             icon: 'volume-loud',
             label: i18n.t('chat.readAloud'),
             onClick: () => {
-              const voiceName = settings.get('speechVoice')
               void speech.speak(msg.plaintext ?? '', {
                 rate: Number(settings.get('speechRate')) || 1,
-                voice: speech.voices().find((voice) => voice.name === voiceName) ?? null
+                voice: selectedSpeechVoice()
               })
             }
           })
+          speakAction.hidden = state.readAloudUnavailable
 
           const moreAction = createActionButton({
             action: 'message-menu',
@@ -1689,7 +1708,7 @@
     // ---- message context menu (V2-107) ----
     /** Speaks a message and rings its bubble until the utterance ends. */
     const readAloud = async (message) => {
-      if (!message?.plaintext) return
+      if (state.readAloudUnavailable || !message?.plaintext) return
       speakingMessageId = message.id
       const seq = ++speakingSeq
       scrollerEl.querySelectorAll('.chat-msg--speaking').forEach((el) => el.classList.remove('chat-msg--speaking'))
@@ -1701,7 +1720,7 @@
       }
       const started = await speech.speak(message.plaintext, {
         rate: Number(settings.get('speechRate')) || 1,
-        voice: speech.voices().find((voice) => voice.name === settings.get('speechVoice')) ?? null,
+        voice: selectedSpeechVoice(),
         onEnd: clear
       })
       if (!started) clear()
@@ -1778,7 +1797,7 @@
         if (canUnsend) items.push({ id: 'unsend', label: i18n.t('chatMenu.unsend'), variant: 'danger' })
         if (canDeleteAny) items.push({ id: 'unsend', label: i18n.t('chatMenu.deleteForEveryone'), variant: 'danger' })
         items.push({ id: 'delete-for-me', label: i18n.t('chatMenu.deleteForMe'), variant: 'danger' })
-        if (msg.plaintext) items.push({ id: 'read-aloud', label: i18n.t('chat.readAloud') })
+        if (msg.plaintext && !state.readAloudUnavailable) items.push({ id: 'read-aloud', label: i18n.t('chat.readAloud') })
       }
 
       let virtual = null

@@ -1001,6 +1001,49 @@ test('the read-aloud toggle flips the composer state @chat @responsive', async (
   await expect(toggle).toHaveAttribute('aria-pressed', 'false')
 })
 
+test('read aloud controls explain when no speech backend is available @chat @responsive', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('atoll_session_token', 'test-session-token')
+    Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: undefined })
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { configurable: true, value: undefined })
+  })
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
+  await page.goto('/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input[data-room-name]').fill('No Speech Room')
+  await page.locator('chat-room-create [data-modal-confirm]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+  await expect(page.locator('chat-room-header h2')).toHaveText('No Speech Room')
+
+  const toggle = page.locator('chat-composer-bar [data-action="read-aloud-toggle"]')
+  await expect(toggle).toBeDisabled()
+  await expect(toggle).toHaveAttribute('aria-label', "Read aloud isn't available on this device")
+
+  const composer = page.locator('chat-composer-bar textarea')
+  await composer.fill('no speech')
+  await composer.press('Enter')
+  const bubble = page.locator('.chat-msg', { hasText: 'no speech' }).last()
+  await expect(bubble).toBeVisible()
+  await expect(bubble.locator('[data-action="read-aloud"]')).toBeHidden()
+
+  await bubble.click({ button: 'right' })
+  const menu = page.locator('ui-menu[role="menu"]').last()
+  await expect(menu).toBeVisible()
+  await expect(menu.getByRole('menuitem', { name: 'Read aloud' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+
+  await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=read-aloud')
+  const section = page.locator('settings-section-read-aloud')
+  await expect(section).toBeVisible({ timeout: 15_000 })
+  await expect(section.locator('[data-testid="read-aloud-unavailable"]')).toBeVisible()
+  await expect(section.locator('select[data-setting-key="speechRate"]')).toBeDisabled()
+  await expect(section.locator('ui-search-select .ui-search-select__trigger')).toBeDisabled()
+})
+
 test('the room list search explains when nothing matches @chat @responsive', async ({ page }) => {
   await openApp(page, '/app/')
   const list = page.locator('chat-room-list')

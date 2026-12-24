@@ -1,0 +1,26 @@
+{
+  "name": "@atoll/capacitor-speech",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Atoll native Text-to-Speech (Android TextToSpeech / iOS AVSpeechSynthesizer) Capacitor plugin.",
+  "main": "index.js",
+  "files": [
+    "android/src/main/",
+    "android/build.gradle",
+    "ios/Sources",
+    "AtollCapacitorSpeech.podspec",
+    "index.js"
+  ],
+  "capacitor": {
+    "android": {
+      "src": "android"
+    },
+    "ios": {
+      "src": "ios"
+    }
+  },
+  "peerDependencies": {
+    "@capacitor/core": ">=7.0.0"
+  }
+}
