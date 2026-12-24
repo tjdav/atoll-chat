@@ -465,7 +465,51 @@ test('call plugin surfaces incoming calls from call.started events', async () =>
   assert.equal(api.history()[0].status, 'declined')
 })
 
-test('call plugin settles incoming calls from call.ended events', async () => {
+test('call plugin resolves decrypted room and locally learned caller names for incoming calls', async () => {
+  const handlers = new Map()
+  let metadata = null
+  let refreshes = 0
+  let nicknames = [{ user_id: 'u2', nickname: 'Bobby' }]
+  let peerNames = { u2: 'Bob' }
+  const api = (await callPlugin.client.context({}))({
+    auth: { session: () => ({ user_id: 'u1' }) },
+    chat: {
+      roomMetadata: async () => metadata,
+      refreshRoomMetadata: async () => {
+        refreshes += 1
+        metadata = { name: 'Phone Renamed' }
+        return metadata
+      },
+      listNicknames: async () => nicknames,
+      listPeerNames: async () => peerNames
+    },
+    socket: {
+      on: (event, handler) => {
+        handlers.set(event, handler)
+        return () => {}
+      }
+    }
+  })
+
+  handlers.get('call.started')({ call_id: 'c1', room_id: 'r1', initiator_id: 'u2', mode: 'voice' })
+  assert.equal(api.incoming()?.callerName, '@u2')
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(refreshes, 1)
+  assert.equal(api.incoming()?.roomName, 'Phone Renamed')
+  assert.equal(api.incoming()?.callerName, 'Bobby')
+  api.declineIncoming()
+
+  metadata = { name: 'Phone Renamed' }
+  nicknames = []
+  peerNames = {}
+  handlers.get('call.started')({ call_id: 'c2', room_id: 'r1', initiator_id: 'u_abcdef123456' })
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(api.incoming()?.roomName, 'Phone Renamed')
+  assert.equal(api.incoming()?.callerName, '@123456')
+  api.declineIncoming()
+})
+
+test('call plugin settles incoming calls from call.started events', async () => {
   const handlers = new Map()
   const api = (await callPlugin.client.context({}))({
     auth: { session: () => ({ user_id: 'u1' }) },

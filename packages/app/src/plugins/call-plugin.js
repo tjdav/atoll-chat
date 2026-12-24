@@ -21,6 +21,7 @@ export default definePlugin({
       const { getSessionToken } = await import('../lib/auth/token-store.js')
       const { acquireLocalMedia, createPeerManager } = await import('../lib/realtime/webrtc-media.js')
       const { createCallKeyExchange, isKeyHolder } = await import('../lib/crypto/call-key-exchange.js')
+      const { placeholderName } = await import('../lib/chat/room-members.js')
       const { bytesToBase64Url, fromBase64Url } = await import('../lib/c2sp.js')
       const encoder = new TextEncoder()
       const decoder = new TextDecoder()
@@ -82,6 +83,35 @@ export default definePlugin({
         const defaultMode = instanceContext?.preferences?.get?.('app:defaultCallMode')
         if (defaultMode === 'video' || defaultMode === 'voice') {
           preCallDraftState = { ...preCallDraftState, mode: defaultMode }
+        }
+
+        /**
+         * Resolves the decrypted room name and the caller's locally learned
+         * name for an incoming call. The server never knows either, so it can
+         * only send the raw ids.
+         */
+        const resolveIncomingNames = async (callId, roomId, initiatorId, fallback = {}) => {
+          let roomName = fallback.roomName || roomId || 'General'
+          let callerName = fallback.callerName || (initiatorId ? placeholderName(initiatorId) : 'Caller')
+          try {
+            let metadata = await instanceContext?.chat?.roomMetadata?.(roomId)
+            if (!metadata?.name) metadata = await instanceContext?.chat?.refreshRoomMetadata?.(roomId)
+            if (metadata?.name) roomName = metadata.name
+          } catch {}
+          if (initiatorId && initiatorId !== myUserId) {
+            try {
+              const nicknames = await instanceContext?.chat?.listNicknames?.(roomId) ?? []
+              const nickname = nicknames.find?.((row) => row?.user_id === initiatorId)?.nickname
+              const peerNames = await instanceContext?.chat?.listPeerNames?.() ?? {}
+              const resolvedCaller = String(nickname ?? '').trim() || String(peerNames?.[initiatorId] ?? '').trim()
+              if (resolvedCaller) callerName = resolvedCaller
+            } catch {}
+            if (!callerName || callerName === initiatorId) callerName = placeholderName(initiatorId)
+          }
+          const names = { roomName, callerName }
+          if (incomingCall?.callId === callId) incomingCall = { ...incomingCall, ...names }
+          if (active?.callId === callId) active = { ...active, ...names }
+          if (incomingCall?.callId === callId || active?.callId === callId) notify()
         }
 
         const stopRingtone = () => {
@@ -602,12 +632,16 @@ export default definePlugin({
             if (active && (active.callId === event.call_id || active.call_id === event.call_id)) return
             if (event.initiator_id && event.initiator_id === myUserId) return
             if (incomingCall?.callId === event.call_id) return
-            api.receiveIncoming({
+            const incoming = api.receiveIncoming({
               callId: event.call_id,
               roomId: event.room_id,
               roomName: event.room_name ?? event.room_id,
-              callerName: event.initiator_name ?? event.initiator_id ?? 'Caller',
+              callerName: event.initiator_name ?? (event.initiator_id ? placeholderName(event.initiator_id) : 'Caller'),
               mode: event.mode ?? 'voice'
+            })
+            void resolveIncomingNames(event.call_id, event.room_id, event.initiator_id ?? null, {
+              roomName: incoming?.roomName,
+              callerName: event.initiator_name ?? null
             })
           })
 

@@ -44,6 +44,8 @@
       state.mode = inc.mode === 'video' ? 'video' : 'voice'
     }
     syncFromIncoming()
+    // The decrypted room/caller names resolve asynchronously after ring.
+    call.onChange(syncFromIncoming, signal)
 
     const timer = setInterval(() => {
       if (!call.incoming()) {

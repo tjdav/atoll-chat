@@ -56,9 +56,10 @@
   export const getters = {
     callKind: ({ state }) => state.variant === 'video' ? 'video' : 'voice',
     callerInitials: ({ state }) => {
-      const parts = String(state.callerName || 'CA').trim().split(/\s+/).filter(Boolean)
+      const label = String(state.callerName || 'CA').replace(/^@/, '').trim()
+      const parts = label.split(/\s+/).filter(Boolean)
       if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase()
-      return String(state.callerName || 'CA').slice(0, 2).toUpperCase()
+      return label.slice(0, 2).toUpperCase()
     },
     callTypeLabel: ({ state }) => state.typeLabel ||
       (state.variant === 'video' ? 'Incoming video call' : 'Incoming voice call'),

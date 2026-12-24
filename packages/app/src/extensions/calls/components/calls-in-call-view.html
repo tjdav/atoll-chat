@@ -94,9 +94,9 @@
     }, { once: true })
 
     const initialsOf = (name) => {
-      const parts = String(name || 'CA').trim().split(/\s+/).filter(Boolean)
+      const parts = String(name || 'CA').replace(/^@/, '').trim().split(/\s+/).filter(Boolean)
       if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase()
-      return String(name || 'CA').slice(0, 2).toUpperCase()
+      return String(name || 'CA').replace(/^@/, '').slice(0, 2).toUpperCase()
     }
 
     const formatClock = (startedAt) => {
