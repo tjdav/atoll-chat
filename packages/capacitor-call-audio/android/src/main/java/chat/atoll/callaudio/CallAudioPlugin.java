@@ -13,14 +13,23 @@ import com.getcapacitor.annotation.CapacitorPlugin;
  * Native call audio routing backed by Android's AudioManager.
  *
  * WebView's HTMLMediaElement.setSinkId is unsupported on Android, so this
- * bridge puts the device in communication mode and selects the speaker or
- * earpiece for active calls, restoring normal mode when the call ends.
+ * bridge puts the device in communication mode and selects the speaker when
+ * enabled, or a connected Bluetooth/wired headset (falling back to the
+ * earpiece) when disabled. Normal audio mode is restored when the call ends.
  */
 @CapacitorPlugin(name = "CallAudio")
 public class CallAudioPlugin extends Plugin {
 
     private AudioManager audioManager() {
         return (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+    }
+
+    private static boolean isHeadsetType(int type) {
+        return type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+            || type == AudioDeviceInfo.TYPE_BLE_HEADSET
+            || type == AudioDeviceInfo.TYPE_WIRED_HEADSET
+            || type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES
+            || type == AudioDeviceInfo.TYPE_USB_HEADSET;
     }
 
     @PluginMethod
@@ -32,15 +41,22 @@ public class CallAudioPlugin extends Plugin {
             if (manager != null) {
                 manager.setMode(AudioManager.MODE_IN_COMMUNICATION);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    int targetType = enabled
-                        ? AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
-                        : AudioDeviceInfo.TYPE_BUILTIN_EARPIECE;
+                    AudioDeviceInfo selected = null;
                     for (AudioDeviceInfo device : manager.getAvailableCommunicationDevices()) {
-                        if (device.getType() == targetType) {
-                            manager.setCommunicationDevice(device);
+                        int type = device.getType();
+                        if (enabled) {
+                            if (type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) {
+                                selected = device;
+                                break;
+                            }
+                        } else if (isHeadsetType(type)) {
+                            selected = device;
                             break;
+                        } else if (selected == null && type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE) {
+                            selected = device;
                         }
                     }
+                    if (selected != null) manager.setCommunicationDevice(selected);
                 } else {
                     manager.setSpeakerphoneOn(enabled);
                 }
