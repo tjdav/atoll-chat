@@ -14,7 +14,7 @@
   >
     <label slot="name" class="c-field room-create__name" hidden="{{ hideName }}">
       <span class="c-field__label">{{ roomName }}</span>
-      <input class="c-input" ref="nameInput" type="text" maxlength="100" placeholder="{{ eGDesignTeam }}">
+      <input class="c-input" ref="nameInput" type="text" maxlength="100" placeholder="{{ eGDesignTeam }}" data-room-name="true">
     </label>
     <ul slot="selected" class="room-create__selected" ref="selectedEl" aria-label="{{ selectedMembers }}" hidden="{{ hideSelected }}"></ul>
   </room-create>
@@ -63,8 +63,37 @@
 
   export function client({ state, refs, chat, router, extensions, crypto, auth, notificationRouter, i18n, signal }) {
     const surface = refs('surface')
-    const nameInput = refs('nameInput')
+    const currentNameInput = () => refs('nameInput')
     const selectedEl = refs('selectedEl')
+
+    const DRAFT_KEY = 'atoll_room_name_draft'
+    const readDraft = () => {
+      try { return sessionStorage.getItem(DRAFT_KEY) || '' } catch { return '' }
+    }
+    let nameDraft = readDraft()
+    signal.addEventListener('abort', () => {
+      try { sessionStorage.removeItem(DRAFT_KEY) } catch {}
+    }, { once: true })
+    // The name field is projected into the shared room-create surface; keep
+    // the typed value even if that node is re-created during hydration.
+    const nameSelector = 'input[data-room-name], chat-room-create input[data-testid="room-name"]'
+    surface.addEventListener('input', (event) => {
+      const target = event.target
+      if (!target?.matches?.(nameSelector)) return
+      nameDraft = target.value
+      try { sessionStorage.setItem(DRAFT_KEY, target.value) } catch {}
+    }, { signal })
+    const nameValue = () => {
+      const refInput = currentNameInput()
+      const liveInput = surface?.querySelector?.('input[data-room-name], input[data-testid="room-name"]') ??
+        document.querySelector?.('chat-room-create input[data-room-name], chat-room-create input[data-testid="room-name"]')
+      const value = refInput?.value || liveInput?.value || ''
+      if (value) {
+        nameDraft = value
+        try { sessionStorage.setItem(DRAFT_KEY, value) } catch {}
+      }
+      return value || readDraft() || nameDraft
+    }
 
     let createRoomLib = null
     const loadCreateRoomLib = () => (createRoomLib ??= import('../../../lib/chat/room-create.js'))
@@ -93,7 +122,7 @@
       }
       state.memberCount = selected.size
       // Auto-nudge: a big group expands the name field and focuses it.
-      if (shouldNudge(selected.size + 1)) nameInput.focus()
+      if (shouldNudge(selected.size + 1)) currentNameInput()?.focus()
     }
 
     const addMember = async (username) => {
@@ -149,9 +178,10 @@
       if (creating) return
       setError('')
 
+      const typedName = nameValue()
       const { defaultRoomName, sanitizeRoomName } = await loadCreateRoomLib()
       const otherNames = [...selected.values()].map((member) => member.name)
-      const customName = sanitizeRoomName(nameInput.value)
+      const customName = sanitizeRoomName(typedName)
       const name = customName || defaultRoomName(otherNames) || i18n.t('chatroomcreate.text.untitled')
 
       creating = true

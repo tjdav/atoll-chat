@@ -349,6 +349,43 @@
     signal.addEventListener('abort', () => scrollerObserver.disconnect(), { once: true })
 
     let renderAbort = new AbortController()
+    // DOM listeners belong to the mounted nodes, not to one async render pass:
+    // a newer render must keep the visible thread interactive until it swaps
+    // in its replacement nodes (otherwise clicks on the old nodes are lost).
+    let domAbort = new AbortController()
+    // Ephemeral decorations belong to a message, not a bubble node: a render
+    // that swaps the row must keep showing the active read-aloud ring and the
+    // reply-jump highlight for the rest of their lifetime.
+    let speakingMessageId = null
+    let speakingSeq = 0
+    let highlightMessageId = null
+    let highlightSeq = 0
+    let highlightTimer = null
+    const messageSelector = (id) => `[data-message-id="${CSS.escape(id)}"]`
+    const paintMessageDecorations = () => {
+      if (speakingMessageId) {
+        messagesEl.querySelector(messageSelector(speakingMessageId))?.classList.add('chat-msg--speaking')
+      }
+      if (highlightMessageId) {
+        messagesEl.querySelector(messageSelector(highlightMessageId))?.classList.add('chat-msg--highlight')
+      }
+    }
+    const jumpToMessage = (messageId) => {
+      const target = scrollerEl.querySelector(messageSelector(messageId))
+      if (!target) return
+      target.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      highlightMessageId = messageId
+      const seq = ++highlightSeq
+      if (highlightTimer) clearTimeout(highlightTimer)
+      scrollerEl.querySelectorAll('.chat-msg--highlight').forEach((el) => el.classList.remove('chat-msg--highlight'))
+      paintMessageDecorations()
+      highlightTimer = setTimeout(() => {
+        if (seq !== highlightSeq) return
+        highlightMessageId = null
+        scrollerEl.querySelectorAll('.chat-msg--highlight').forEach((el) => el.classList.remove('chat-msg--highlight'))
+      }, 900)
+    }
+    signal.addEventListener('abort', () => clearTimeout(highlightTimer), { once: true })
     let reactionSurface = null
     let pageSize = 50
     let lastRenderedId = null
@@ -372,7 +409,10 @@
     scrollerEl.addEventListener('pointerdown', markScrollGesture, { signal, passive: true })
     scrollerEl.addEventListener('keydown', markScrollGesture, { signal })
     signal.addEventListener('abort', () => clearTimeout(scrollGestureTimer), { once: true })
-    signal.addEventListener('abort', () => renderAbort.abort(), { once: true })
+    signal.addEventListener('abort', () => {
+      renderAbort.abort()
+      domAbort.abort()
+    }, { once: true })
 
     scrollerEl.addEventListener('scroll', (event) => {
       if (listRendering && messagesEl.childElementCount === 0) return
@@ -431,6 +471,19 @@
       // Snapshot the signal: a later render reassigns renderAbort, and this
       // render must still see itself as aborted.
       const renderSignal = renderAbort.signal
+      const renderDom = new AbortController()
+      const domSignal = renderDom.signal
+      let domMounted = false
+      const mount = (nodes) => {
+        messagesEl.replaceChildren(...nodes)
+        paintMessageDecorations()
+        if (domMounted) return
+        domMounted = true
+        const previous = domAbort
+        domAbort = renderDom
+        previous.abort()
+      }
+      try {
       const renderRoot = document.createDocumentFragment()
       const previousScrollTop = scrollerEl.scrollTop
       const forceBottom = forceBottomOnNextRender
@@ -462,7 +515,7 @@
       if (pendingSync && (roomChanged || messagesEl.childElementCount === 0)) {
         const skeleton = document.createElement('util-skeleton')
         skeleton.className = 'chat-thread__skeleton'
-        messagesEl.replaceChildren(skeleton)
+        mount([skeleton])
       }
 
       const [messages, localMessages, nicknameRows, peerNames] = await Promise.all([
@@ -512,7 +565,7 @@
         close.addEventListener('click', () => {
           sessionStorage.setItem(bannerKey, '1')
           banner.remove()
-        }, { signal: renderSignal })
+        }, { signal: domSignal })
         banner.append(label, close)
         return banner
       }
@@ -558,7 +611,7 @@
         empty.setAttribute('heading', i18n.t('chat.roomStart'))
         empty.setAttribute('body', i18n.t('chat.roomStartBody'))
         renderRoot.appendChild(empty)
-        messagesEl.replaceChildren(...renderRoot.childNodes)
+        mount(renderRoot.childNodes)
         scrollState = null
         listRendering = false
         paintScrollChrome()
@@ -636,7 +689,7 @@
         iconEl.setAttribute('size', 'sm')
         iconEl.setAttribute('aria-hidden', 'true')
         button.appendChild(iconEl)
-        button.addEventListener('click', () => onClick(button), { signal: renderSignal })
+        button.addEventListener('click', () => onClick(button), { signal: domSignal })
         const tip = document.createElement('ui-tooltip')
         tip.setAttribute('text', label)
         tip.appendChild(button)
@@ -716,21 +769,17 @@
 
             // Tapping the quote jumps to the original when it is on screen.
             const jumpToOriginal = () => {
-              const target = scrollerEl.querySelector(`[data-message-id="${CSS.escape(msg.replyTo.id)}"]`)
-              if (!target) return
-              target.scrollIntoView({ block: 'center', behavior: 'smooth' })
-              target.classList.add('chat-msg--highlight')
-              setTimeout(() => target.classList.remove('chat-msg--highlight'), 900)
+              jumpToMessage(msg.replyTo.id)
             }
             quote.tabIndex = 0
             quote.setAttribute('role', 'button')
             quote.setAttribute('aria-label', i18n.t('chat.jumpToOriginal'))
-            quote.addEventListener('click', jumpToOriginal, { signal: renderSignal })
+            quote.addEventListener('click', jumpToOriginal, { signal: domSignal })
             quote.addEventListener('keydown', (event) => {
               if (event.key !== 'Enter' && event.key !== ' ') return
               event.preventDefault()
               jumpToOriginal()
-            }, { signal: renderSignal })
+            }, { signal: domSignal })
             bubble.appendChild(quote)
           }
 
@@ -945,7 +994,7 @@
                   hint.className = 'chat-msg__transcribe-hint'
                   hint.dataset.action = 'transcribe-voice-suggest'
                   hint.textContent = i18n.t('voice.transcribeBadQuality', { mode: modeLabel(transcript.suggestedMode) })
-                  hint.addEventListener('click', () => { void runTranscribe(transcript.suggestedMode) }, { signal: renderSignal })
+                  hint.addEventListener('click', () => { void runTranscribe(transcript.suggestedMode) }, { signal: domSignal })
                   transcriptHost.appendChild(hint)
                 }
               }
@@ -961,7 +1010,7 @@
               button.className = 'chat-msg__transcribe-btn'
               button.dataset.action = 'transcribe-voice'
               button.textContent = i18n.t(transcript ? 'voice.retranscribe' : 'voice.transcribe')
-              button.addEventListener('click', () => { void runTranscribe() }, { signal: renderSignal })
+              button.addEventListener('click', () => { void runTranscribe() }, { signal: domSignal })
               transcriptHost.appendChild(button)
             }
             paintTranscript()
@@ -994,12 +1043,12 @@
               const rect = barsEl.getBoundingClientRect()
               if (!rect.width) return
               seekTo((event.clientX - rect.left) / rect.width)
-            }, { signal: renderSignal })
+            }, { signal: domSignal })
             barsEl.addEventListener('keydown', (event) => {
               if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
               event.preventDefault()
               seekTo(progress + (event.key === 'ArrowRight' ? 0.05 : -0.05))
-            }, { signal: renderSignal })
+            }, { signal: domSignal })
             const stopVoice = () => {
               voiceAudio?.pause?.()
               voiceAudio = null
@@ -1007,7 +1056,7 @@
               playBtn.setAttribute('aria-label', i18n.t('voice.play'))
               paint(0)
             }
-            renderSignal.addEventListener('abort', stopVoice, { once: true })
+            domSignal.addEventListener('abort', stopVoice, { once: true })
 
             playBtn.addEventListener('click', async () => {
               if (voiceAudio) {
@@ -1025,7 +1074,7 @@
               })
               voiceAudio.addEventListener('ended', stopVoice)
               await voiceAudio.play().catch(() => stopVoice())
-            }, { signal: renderSignal })
+            }, { signal: domSignal })
           }
 
           const attachmentList = msg.voice ? allAttachments.slice(1) : allAttachments
@@ -1050,7 +1099,7 @@
               previewUrl = null
               previewOwned = false
             }
-            renderSignal.addEventListener('abort', releasePreview, { once: true })
+            domSignal.addEventListener('abort', releasePreview, { once: true })
 
             const showPreview = (url, { owned = false, thumbnail = false } = {}) => {
               if (!url) return null
@@ -1071,12 +1120,12 @@
                   el.setAttribute('role', 'button')
                   el.setAttribute('aria-label', i18n.t('chat.openImage', { name: sanitizeFilename(meta.name) }))
                   const openViewer = () => router.present({ route: 'media-viewer', id: meta.id, params: { roomId } })
-                  el.addEventListener('click', openViewer, { signal: renderSignal })
+                  el.addEventListener('click', openViewer, { signal: domSignal })
                   el.addEventListener('keydown', (event) => {
                     if (event.key !== 'Enter' && event.key !== ' ') return
                     event.preventDefault()
                     openViewer()
-                  }, { signal: renderSignal })
+                  }, { signal: domSignal })
                 }
               } else {
                 // Video plays inline; audio has no full-screen form.
@@ -1090,7 +1139,7 @@
                   expand.textContent = i18n.t('chat.expandVideo')
                   expand.addEventListener('click', () => {
                     router.present({ route: 'media-viewer', id: meta.id, params: { roomId } })
-                  }, { signal: renderSignal })
+                  }, { signal: domSignal })
                   att.append(expand)
                 }
               }
@@ -1116,7 +1165,7 @@
                     el.addEventListener('click', async () => {
                       const url = await chat.loadAttachmentPreview(meta)
                       if (url && !renderSignal.aborted) showPreview(url)
-                    }, { signal: renderSignal })
+                    }, { signal: domSignal })
                   } catch {}
                 })()
               } else {
@@ -1141,7 +1190,7 @@
                   } catch {
                     loadBtn.textContent = i18n.t('chat.unableToDecrypt')
                   }
-                }, { signal: renderSignal })
+                }, { signal: domSignal })
                 att.prepend(loadBtn)
                 // Media & Storage: a room can pre-load media automatically
                 // (the click path above stays as the fallback).
@@ -1203,7 +1252,7 @@
               } finally {
                 dlBtn.disabled = false
               }
-            }, { signal: renderSignal })
+            }, { signal: domSignal })
 
             att.append(info, dlBtn)
             grid.appendChild(att)
@@ -1290,8 +1339,8 @@
                   retryBtn.disabled = false
                   discardBtn.disabled = false
                 }
-              }, { signal: renderSignal })
-              discardBtn.addEventListener('click', () => { void chat.discardSend?.(msg.id) }, { signal: renderSignal })
+              }, { signal: domSignal })
+              discardBtn.addEventListener('click', () => { void chat.discardSend?.(msg.id) }, { signal: domSignal })
 
               footer.append(retryBtn, discardBtn)
             }
@@ -1395,7 +1444,7 @@
               pill.textContent = `${rx.emoji} ${rx.count}`
               pill.addEventListener('click', () => {
                 chat.toggleReaction(roomId, msg.id, rx.emoji)
-              }, { signal: renderSignal })
+              }, { signal: domSignal })
               rxWrap.appendChild(pill)
             }
             bubble.appendChild(rxWrap)
@@ -1405,7 +1454,7 @@
           bubble.addEventListener('contextmenu', (event) => {
             event.preventDefault()
             void openMessageMenu(msg, bubble, { x: event.clientX, y: event.clientY })
-          }, { signal: renderSignal })
+          }, { signal: domSignal })
 
           // Touch gestures: long-press opens the menu, a horizontal drag
           // replies (client spec §7.3). A drag cancels the pending press.
@@ -1444,16 +1493,16 @@
               pressTimer = null
               if (!swiping) void openMessageMenu(msg, bubble, pressStart)
             }, 500)
-          }, { signal: renderSignal })
+          }, { signal: domSignal })
           bubble.addEventListener('pointerup', () => {
             cancelPress()
             if (swiping && swipeDx >= SWIPE_TRIGGER) startReply()
             resetSwipe()
-          }, { signal: renderSignal })
+          }, { signal: domSignal })
           bubble.addEventListener('pointercancel', () => {
             cancelPress()
             resetSwipe()
-          }, { signal: renderSignal })
+          }, { signal: domSignal })
           bubble.addEventListener('pointermove', (event) => {
             if (!pressStart) return
             const dx = event.clientX - pressStart.x
@@ -1472,7 +1521,7 @@
             }
             swipeDx = Math.max(0, Math.min(SWIPE_MAX, dx))
             bubble.style.transform = `translateX(${swipeDx}px)`
-          }, { signal: renderSignal })
+          }, { signal: domSignal })
 
           appendRow(bubble, { isOwn, groupFirst, groupLast, msg })
         } else {
@@ -1543,7 +1592,7 @@
           dismissBtn.appendChild(dismissIcon)
           dismissBtn.addEventListener('click', () => {
             chat.dismissLocal(loc.id, roomId)
-          }, { signal: renderSignal })
+          }, { signal: domSignal })
 
           // V2-39 swipe-left pointer gesture (80px threshold)
           let startX = 0
@@ -1553,28 +1602,28 @@
             startX = e.clientX
             startY = e.clientY
             tracking = true
-          }, { signal: renderSignal })
+          }, { signal: domSignal })
           card.addEventListener('pointermove', (e) => {
             if (!tracking) return
             const dx = e.clientX - startX
             const dy = Math.abs(e.clientY - startY)
             if (dy > Math.abs(dx)) { tracking = false; return }
             if (dx < 0) card.style.transform = `translateX(${Math.max(dx, -120)}px)`
-          }, { signal: renderSignal })
+          }, { signal: domSignal })
           card.addEventListener('pointerup', (e) => {
             if (!tracking) return
             const dx = e.clientX - startX
             card.style.transform = ''
             tracking = false
             if (dx < -80) chat.dismissLocal(loc.id, roomId)
-          }, { signal: renderSignal })
+          }, { signal: domSignal })
 
           card.append(contentWrap, dismissBtn)
           renderRoot.appendChild(card)
         }
       }
 
-      messagesEl.replaceChildren(...renderRoot.childNodes)
+      mount(renderRoot.childNodes)
 
       // Start reading where the user left off; otherwise keep the end in view.
       const availableHeight = scrollerEl.clientHeight - topInset - bottomInset
@@ -1624,6 +1673,9 @@
         markRead(visibleMessages.at(-1)?.id)
       }
       requestAnimationFrame(publishScrollbarWidth)
+      } finally {
+        if (!domMounted) renderDom.abort()
+      }
     }
 
     const refreshTyping = () => {
@@ -1638,9 +1690,15 @@
     /** Speaks a message and rings its bubble until the utterance ends. */
     const readAloud = async (message) => {
       if (!message?.plaintext) return
-      const bubble = messagesEl.querySelector(`[data-message-id="${CSS.escape(message.id)}"]`)
-      const clear = () => bubble?.classList.remove('chat-msg--speaking')
-      bubble?.classList.add('chat-msg--speaking')
+      speakingMessageId = message.id
+      const seq = ++speakingSeq
+      scrollerEl.querySelectorAll('.chat-msg--speaking').forEach((el) => el.classList.remove('chat-msg--speaking'))
+      paintMessageDecorations()
+      const clear = () => {
+        if (seq !== speakingSeq) return
+        speakingMessageId = null
+        scrollerEl.querySelectorAll('.chat-msg--speaking').forEach((el) => el.classList.remove('chat-msg--speaking'))
+      }
       const started = await speech.speak(message.plaintext, {
         rate: Number(settings.get('speechRate')) || 1,
         voice: speech.voices().find((voice) => voice.name === settings.get('speechVoice')) ?? null,

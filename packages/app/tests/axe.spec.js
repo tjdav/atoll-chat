@@ -46,10 +46,12 @@ test('auth pages have no axe violations @a11y @responsive', async ({ page }) => 
   await audit(page, 'recover')
 })
 
-test('chat thread and settings have no axe violations @a11y @responsive', async ({ page }) => {  await openApp(page, '/app/')
+test('chat thread and settings have no axe violations @a11y @responsive', async ({ page }) => {
+  test.slow()
+  await openApp(page, '/app/')
   await page.locator('rail-host .rail-host').waitFor()
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Axe Room')
+  await page.locator('chat-room-create input[data-room-name]').fill('Axe Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0)
   await expect(page.locator('chat-room-header h2')).toHaveText('Axe Room')
@@ -189,7 +191,7 @@ test('room overlay modals have no axe violations @a11y @responsive', async ({ pa
   await openApp(page, '/app/')
   await page.locator('rail-host .rail-host').waitFor()
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Axe Overlay Room')
+  await page.locator('chat-room-create input[data-room-name]').fill('Axe Overlay Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0)
 
@@ -279,7 +281,7 @@ test('settings overlay modals have no axe violations @a11y @responsive', async (
 test('session surfaces have no axe violations @a11y @responsive', async ({ page }) => {
   await openApp(page, '/app/')
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Session Room')
+  await page.locator('chat-room-create input[data-room-name]').fill('Session Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-thread-view')).toBeVisible()

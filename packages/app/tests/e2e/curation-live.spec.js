@@ -9,7 +9,7 @@ test('live curation documents and media list, detail, filter and delete from rea
   const guard = attachStrictApiGuard(page, { allow: ['/sessions'] })
 
   await page.locator('[data-action="create-room"]').first().click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Curation Room')
+  await page.locator('chat-room-create input[data-room-name]').fill('Curation Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-thread-view')).toBeVisible({ timeout: 15_000 })

@@ -122,6 +122,10 @@ export default definePlugin({
       // related protocol messages and the Room Metadata Key message.
       const historySynced = new Set()
       const historyInFlight = new Map()
+      // Failed server history fetches back off instead of re-notifying the
+      // room on every render (which would abort and retry the render forever).
+      const historyRetryAfter = new Map()
+      const HISTORY_RETRY_MS = 30_000
       const syncingRooms = new Map()
       const historyKey = (instanceContext, roomId) =>
         `${instanceContext?.auth?.session?.()?.user_id ?? ''}:${roomId}`
@@ -236,8 +240,16 @@ export default definePlugin({
         const key = historyKey(instanceContext, roomId)
         if (historySynced.has(key)) return
         if (historyInFlight.has(key)) return historyInFlight.get(key)
+        if ((historyRetryAfter.get(key) ?? 0) > Date.now()) return
         const token = getToken()
         if (!token || typeof globalThis.fetch !== 'function') return
+        // Local-only rooms do not exist on the server: never fetch history for
+        // them (the 404 would otherwise trigger a room notification loop).
+        const roomRow = await sqlite.repos.rooms.get(roomId).catch(() => null)
+        if (roomRow && !roomRow.server_room) {
+          historySynced.add(key)
+          return
+        }
         const task = (async () => {
           beginRoomSync(roomId)
           try {
@@ -249,7 +261,11 @@ export default definePlugin({
               const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages${query}`, {
                 headers: { authorization: `Bearer ${token}` }
               })
-              if (!res.ok) return
+              if (!res.ok) {
+                if (res.status === 403 || res.status === 404) historySynced.add(key)
+                else historyRetryAfter.set(key, Date.now() + HISTORY_RETRY_MS)
+                return
+              }
               const body = await res.json().catch(() => ({}))
               const messages = Array.isArray(body) ? body : (body.messages ?? [])
               for (const entry of messages) {
@@ -280,7 +296,9 @@ export default definePlugin({
             try {
               await decryptRoomHistory(instanceContext, roomId, sqlite)
             } catch {}
-          } catch {} finally {
+          } catch {
+            historyRetryAfter.set(key, Date.now() + HISTORY_RETRY_MS)
+          } finally {
             endRoomSync(roomId)
           }
         })()
@@ -1613,9 +1631,15 @@ export default definePlugin({
 
           for (const cb of messageListeners) cb(msg)
 
-          // Encrypt via ts-mls if group state exists and post to server when authenticated
+          // Encrypt via ts-mls if group state exists and post to server when
+          // this is a server-backed room and the user is authenticated.
+          const sendSqlite = await getSqlite(instanceContext)
+          const roomRow = sendSqlite
+            ? await sendSqlite.repos.rooms.get(roomId).catch(() => null)
+            : null
+          const serverBacked = !sendSqlite || Boolean(roomRow?.server_room)
           const token = getToken()
-          if (token && opts.dispatch !== false && typeof globalThis.fetch === 'function') {
+          if (token && serverBacked && opts.dispatch !== false && typeof globalThis.fetch === 'function') {
             try {
               const authHeaders = { authorization: `Bearer ${token}` }
               let clientId = opts.clientId ?? null
@@ -1770,9 +1794,13 @@ export default definePlugin({
           await mirrorMessage(instanceContext, updated)
           for (const cb of messageListeners) cb(updated)
 
+          const roomRow = sqlite
+            ? await sqlite.repos.rooms.get(roomId).catch(() => null)
+            : null
+          const serverBacked = !sqlite || Boolean(roomRow?.server_room)
           const token = getToken()
           const targetMessageId = existingRow.message_id
-          if (token && targetMessageId && typeof globalThis.fetch === 'function') {
+          if (token && serverBacked && targetMessageId && typeof globalThis.fetch === 'function') {
             try {
               // The edit is MLS-encrypted like a send: the server must never
               // receive the plaintext. Without a group the edit stays local.
@@ -1832,6 +1860,10 @@ export default definePlugin({
           await mirrorMessage(instanceContext, updated)
           for (const cb of messageListeners) cb(updated)
 
+          const roomRow = sqlite
+            ? await sqlite.repos.rooms.get(roomId).catch(() => null)
+            : null
+          const serverBacked = !sqlite || Boolean(roomRow?.server_room)
           const token = getToken()
           const own = reactions.find((reaction) => reaction.emoji === emoji && reaction.byMe)
           const targetMessageId = existingRow.message_id
@@ -1840,7 +1872,7 @@ export default definePlugin({
           )
           let reactionId = `local:${targetMessageId}:${emoji}:${me}`
 
-          if (token && typeof globalThis.fetch === 'function') {
+          if (token && serverBacked && typeof globalThis.fetch === 'function') {
             try {
               if (own) {
                 const { getClientId } = await import('../lib/auth/client-id.js')
