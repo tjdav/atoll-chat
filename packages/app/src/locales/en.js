@@ -255,6 +255,7 @@ export default Object.freeze({
   'chat.loadAudio': 'Load audio',
   'chat.loading': 'Loading…',
   'chat.syncingEncryption': 'Syncing encryption state…',
+  'chat.unnamedRoom': 'Room',
   'chat.unavailable': 'Unavailable',
   'chat.unableToDecrypt': 'Unable to decrypt',
   'chat.download': 'Download',

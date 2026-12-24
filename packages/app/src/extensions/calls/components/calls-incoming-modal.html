@@ -33,14 +33,14 @@
     timeoutLabel: ({ state, i18n }) => state.timedOut ? i18n.t('calls.autoDeclined') : i18n.t('calls.ringing', { seconds: state.secondsLeft })
   }
 
-  export function client({ refs, state, call, router, signal }) {
+  export function client({ refs, state, call, router, i18n, signal }) {
     const incoming = refs('incoming')
 
     const syncFromIncoming = () => {
       const inc = call.incoming()
       if (!inc) return
       state.callerName = inc.callerName || 'Caller'
-      state.roomName = inc.roomName || inc.roomId || 'General'
+      state.roomName = inc.roomName || i18n.t('calls.room')
       state.mode = inc.mode === 'video' ? 'video' : 'voice'
     }
     syncFromIncoming()

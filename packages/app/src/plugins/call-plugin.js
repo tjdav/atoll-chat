@@ -89,9 +89,11 @@ export default definePlugin({
           preCallDraftState = { ...preCallDraftState, mode: defaultMode }
         }
 
+        const defaultRoomName = () => instanceContext?.i18n?.t?.('calls.room') || 'Room'
+
         /** Resolves a room's decrypted name, refreshing metadata if needed. */
         const resolveRoomName = async (roomId, fallback = null) => {
-          let roomName = fallback && fallback !== roomId ? fallback : (roomId || 'General')
+          let roomName = fallback && fallback !== roomId ? fallback : defaultRoomName()
           try {
             let metadata = await instanceContext?.chat?.roomMetadata?.(roomId)
             if (!metadata?.name) metadata = await instanceContext?.chat?.refreshRoomMetadata?.(roomId)
@@ -106,7 +108,7 @@ export default definePlugin({
          * only send the raw ids.
          */
         const resolveIncomingNames = async (callId, roomId, initiatorId, fallback = {}) => {
-          let roomName = await resolveRoomName(roomId, fallback.roomName || roomId || 'General')
+          let roomName = await resolveRoomName(roomId, fallback.roomName || null)
           let callerName = fallback.callerName || (initiatorId ? placeholderName(initiatorId) : 'Caller')
           if (initiatorId && initiatorId !== myUserId) {
             try {
@@ -731,15 +733,16 @@ export default definePlugin({
             if (active && (active.callId === event.call_id || active.call_id === event.call_id)) return
             if (event.initiator_id && event.initiator_id === myUserId) return
             if (incomingCall?.callId === event.call_id) return
-            const incoming = api.receiveIncoming({
+            const eventRoomName = event.room_name && event.room_name !== event.room_id ? event.room_name : null
+            api.receiveIncoming({
               callId: event.call_id,
               roomId: event.room_id,
-              roomName: event.room_name ?? event.room_id,
+              roomName: eventRoomName ?? defaultRoomName(),
               callerName: event.initiator_name ?? (event.initiator_id ? placeholderName(event.initiator_id) : 'Caller'),
               mode: event.mode ?? 'voice'
             })
             void resolveIncomingNames(event.call_id, event.room_id, event.initiator_id ?? null, {
-              roomName: incoming?.roomName,
+              roomName: eventRoomName,
               callerName: event.initiator_name ?? null
             })
           })
