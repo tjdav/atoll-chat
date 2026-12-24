@@ -1,9 +1,9 @@
 /**
  * Call audio output routing (V2-65).
  *
- * The speaker toggle picks an output device among those the platform
- * exposes. Mobile earpiece/Bluetooth routing is owned by the native audio
- * session (CallKit, V2-70); on the web this is the only mechanism available.
+ * On the web the speaker toggle picks an output device via setSinkId. On
+ * Capacitor Android/iOS, where setSinkId is unavailable, the tracked
+ * CallAudio plugin selects the speaker/earpiece in the native audio session.
  */
 
 /**
@@ -34,6 +34,44 @@ export async function applyAudioOutput(element, deviceId) {
   if (!element || typeof element.setSinkId !== 'function' || !deviceId) return false
   try {
     await element.setSinkId(deviceId)
+    return true
+  } catch {
+    return false
+  }
+}
+
+const nativeCallAudio = () => {
+  if (typeof globalThis === 'undefined') return null
+  return globalThis.window?.Capacitor?.Plugins?.CallAudio ??
+    globalThis.Capacitor?.Plugins?.CallAudio ?? null
+}
+
+/**
+ * Applies the native speaker/earpiece route when the CallAudio plugin exists.
+ * Resolves to whether the native bridge was invoked successfully.
+ *
+ * @param {boolean} speakerOn
+ */
+export async function setNativeSpeaker(speakerOn) {
+  const plugin = nativeCallAudio()
+  if (!plugin || typeof plugin.setSpeaker !== 'function') return false
+  try {
+    await plugin.setSpeaker({ enabled: Boolean(speakerOn) })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Restores normal audio mode after a call ends. Resolves to whether the
+ * native CallAudio plugin handled the reset.
+ */
+export async function resetNativeCallAudio() {
+  const plugin = nativeCallAudio()
+  if (!plugin || typeof plugin.reset !== 'function') return false
+  try {
+    await plugin.reset()
     return true
   } catch {
     return false

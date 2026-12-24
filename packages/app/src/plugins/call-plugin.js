@@ -22,6 +22,7 @@ export default definePlugin({
       const { acquireLocalMedia, createPeerManager } = await import('../lib/realtime/webrtc-media.js')
       const { createCallKeyExchange, isKeyHolder } = await import('../lib/crypto/call-key-exchange.js')
       const { placeholderName } = await import('../lib/chat/room-members.js')
+      const { setNativeSpeaker, resetNativeCallAudio } = await import('../lib/calls/audio-output.js')
       const { bytesToBase64Url, fromBase64Url } = await import('../lib/c2sp.js')
       const encoder = new TextEncoder()
       const decoder = new TextDecoder()
@@ -551,6 +552,7 @@ export default definePlugin({
               }
             }
 
+            void setNativeSpeaker(active.speakerOn !== false)
             callHistory.unshift({ ...active, status: 'active', durationSec: 0 })
             notify()
             return active
@@ -615,6 +617,7 @@ export default definePlugin({
           toggleSpeaker() {
             if (!active) return false
             active = { ...active, speakerOn: !active.speakerOn }
+            void setNativeSpeaker(active.speakerOn !== false)
             notify()
             return active.speakerOn
           },
@@ -629,6 +632,7 @@ export default definePlugin({
             const ended = active
             const leaveNotifier = sendLeaveSignal
             stopRingtone()
+            void resetNativeCallAudio()
             signalUnsub?.()
             signalUnsub = null
             sendLeaveSignal = null
@@ -707,6 +711,7 @@ export default definePlugin({
             if (incomingCall?.callId === event.call_id) incomingCall = null
             if (active && (active.callId === event.call_id || active.call_id === event.call_id)) {
               stopRingtone()
+              void resetNativeCallAudio()
               signalUnsub?.()
               signalUnsub = null
               sendLeaveSignal = null

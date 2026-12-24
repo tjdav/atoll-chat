@@ -1,0 +1,26 @@
+{
+  "name": "@atoll/capacitor-call-audio",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Atoll native CallAudio (Android AudioManager / iOS AVAudioSession) Capacitor plugin for voice/video call routing.",
+  "main": "index.js",
+  "files": [
+    "android/src/main/",
+    "android/build.gradle",
+    "ios/Sources",
+    "AtollCapacitorCallAudio.podspec",
+    "index.js"
+  ],
+  "capacitor": {
+    "android": {
+      "src": "android"
+    },
+    "ios": {
+      "src": "ios"
+    }
+  },
+  "peerDependencies": {
+    "@capacitor/core": ">=7.0.0"
+  }
+}
