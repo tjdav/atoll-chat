@@ -1823,17 +1823,17 @@
 
       const items = []
       if (msg.deleted) {
-        items.push({ id: 'delete-for-me', label: i18n.t('chatMenu.deleteForMe'), variant: 'danger' })
+        items.push({ id: 'delete-for-me', label: i18n.t('chatMenu.deleteForMe'), icon: 'trash-bin-minimalistic', variant: 'danger' })
       } else {
-        if (msg.plaintext) items.push({ id: 'copy', label: i18n.t('chatMenu.copy') })
-        items.push({ id: 'reply', label: i18n.t('chat.reply') })
-        items.push({ id: 'react', label: i18n.t('chatMenu.react') })
-        if (msg.edited) items.push({ id: 'show-original', label: i18n.t('chatMenu.showOriginal') })
-        if (canEdit) items.push({ id: 'edit', label: i18n.t('chat.edit') })
-        if (canUnsend) items.push({ id: 'unsend', label: i18n.t('chatMenu.unsend'), variant: 'danger' })
-        if (canDeleteAny) items.push({ id: 'unsend', label: i18n.t('chatMenu.deleteForEveryone'), variant: 'danger' })
-        items.push({ id: 'delete-for-me', label: i18n.t('chatMenu.deleteForMe'), variant: 'danger' })
-        if (msg.plaintext && !state.readAloudUnavailable) items.push({ id: 'read-aloud', label: i18n.t('chat.readAloud') })
+        if (msg.plaintext) items.push({ id: 'copy', label: i18n.t('chatMenu.copy'), icon: 'copy' })
+        items.push({ id: 'reply', label: i18n.t('chat.reply'), icon: 'reply' })
+        items.push({ id: 'react', label: i18n.t('chatMenu.react'), icon: 'smile-circle' })
+        if (msg.edited) items.push({ id: 'show-original', label: i18n.t('chatMenu.showOriginal'), icon: 'eye' })
+        if (canEdit) items.push({ id: 'edit', label: i18n.t('chat.edit'), icon: 'pen' })
+        if (canUnsend) items.push({ id: 'unsend', label: i18n.t('chatMenu.unsend'), icon: 'trash-bin-minimalistic', variant: 'danger' })
+        if (canDeleteAny) items.push({ id: 'unsend', label: i18n.t('chatMenu.deleteForEveryone'), icon: 'trash-bin-trash', variant: 'danger' })
+        items.push({ id: 'delete-for-me', label: i18n.t('chatMenu.deleteForMe'), icon: 'trash-bin-minimalistic', variant: 'danger' })
+        if (msg.plaintext && !state.readAloudUnavailable) items.push({ id: 'read-aloud', label: i18n.t('chat.readAloud'), icon: 'volume-loud' })
       }
 
       // Phones present the actions as a bottom sheet (client spec §7.2).
@@ -1857,6 +1857,7 @@
       const menu = document.createElement('ui-menu')
       menu.setAttribute('items', JSON.stringify(items))
       menu.setAttribute('label', i18n.t('chatMenu.label'))
+      menu.setAttribute('variant', isNarrow ? 'sheet' : 'menu')
 
       let content = menu
       if (isNarrow) {

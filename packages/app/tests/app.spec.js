@@ -1047,12 +1047,23 @@ test('leaving and deleting a room require confirmation @chat @responsive', async
   await expect(page.locator('chat-room-list button', { hasText: 'Delete Me Room' })).toHaveCount(0)
 })
 
-test('auto-read new messages is a per-room setting in room settings @chat @responsive', async ({ page }) => {
+test('auto-read new messages is a per-room setting in room settings @chat @responsive', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile'
   await openApp(page, '/app/')
-  await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[data-room-name]').fill('Toggle Room')
-  await page.locator('chat-room-create [data-modal-confirm]').click()
-  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+  const createRoom = async (name) => {
+    await page.locator('[data-action="create-room"]').click()
+    await page.locator('chat-room-create input[data-room-name]').fill(name)
+    await page.locator('chat-room-create [data-modal-confirm]').click()
+    await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+    await expect(page.locator('chat-room-header h2')).toHaveText(name)
+  }
+  await createRoom('Toggle Room')
+  if (isMobile) await page.locator('[data-action="mobile-back"]').click()
+  await createRoom('Other Room')
+  if (isMobile) await page.locator('[data-action="mobile-back"]').click()
+
+  await page.locator('chat-room-list button', { hasText: 'Toggle Room' }).click()
+  await expect(page.locator('chat-room-header h2')).toHaveText('Toggle Room')
   await expect(page.locator('chat-composer-bar [data-action="read-aloud-toggle"]')).toHaveCount(0)
 
   const openSettings = async () => {
@@ -1063,7 +1074,7 @@ test('auto-read new messages is a per-room setting in room settings @chat @respo
   }
   const switchOf = (locator) => locator.locator('[role="switch"]')
   let dialog = await openSettings()
-  let toggle = dialog.locator('[data-action="room-read-aloud"]')
+  const toggle = dialog.locator('[data-action="room-read-aloud"]')
   await expect(switchOf(toggle)).toHaveAttribute('aria-checked', 'false')
   await toggle.click()
   await expect(switchOf(toggle)).toHaveAttribute('aria-checked', 'true')
@@ -1076,13 +1087,9 @@ test('auto-read new messages is a per-room setting in room settings @chat @respo
   await expect(dialog).toHaveCount(0)
 
   // A different room starts off.
-  if (await page.locator('[data-action="mobile-back"]').isVisible().catch(() => false)) {
-    await page.locator('[data-action="mobile-back"]').click()
-  }
-  await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[data-room-name]').fill('Other Room')
-  await page.locator('chat-room-create [data-modal-confirm]').click()
-  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+  if (isMobile) await page.locator('[data-action="mobile-back"]').click()
+  await page.locator('chat-room-list button', { hasText: 'Other Room' }).click()
+  await expect(page.locator('chat-room-header h2')).toHaveText('Other Room')
   dialog = await openSettings()
   await expect(switchOf(dialog.locator('[data-action="room-read-aloud"]'))).toHaveAttribute('aria-checked', 'false')
 })
@@ -1762,6 +1769,17 @@ test('the message context menu opens on right-click and routes actions @chat @re
   await expect(menu).toContainText('Copy')
   await expect(menu).toContainText('Reply')
   await expect(menu).toContainText('Delete for me')
+  await expect(menu.getByRole('menuitem', { name: 'Copy' }).locator('ui-icon')).toHaveAttribute('name', 'copy')
+  await expect(menu.getByRole('menuitem', { name: 'Copy' }).locator('ui-icon svg path')).not.toHaveCount(0)
+  await expect(menu.getByRole('menuitem', { name: 'Reply' }).locator('ui-icon')).toHaveAttribute('name', 'reply')
+  await expect(menu.getByRole('menuitem', { name: 'React' }).locator('ui-icon')).toHaveAttribute('name', 'smile-circle')
+  await expect(menu.getByRole('menuitem', { name: 'Edit' }).locator('ui-icon')).toHaveAttribute('name', 'pen')
+  await expect(menu.getByRole('menuitem', { name: 'Unsend' }).locator('ui-icon')).toHaveAttribute('name', 'trash-bin-minimalistic')
+  await expect(menu.getByRole('menuitem', { name: 'Delete for me' }).locator('ui-icon')).toHaveAttribute('name', 'trash-bin-minimalistic')
+  await expect(menu.getByRole('menuitem', { name: 'Read aloud' }).locator('ui-icon')).toHaveAttribute('name', 'volume-loud')
+  expect(await menu.evaluate((el) =>
+    [...el.querySelectorAll('.ui-menu__item')].filter((item) => !item.querySelector('ui-icon')).map((item) => item.textContent)
+  )).toEqual([])
   // Phones present the actions as a full-width bottom sheet anchored to the
   // viewport, not to the pressed message/pointer.
   if (testInfo.project.name === 'mobile') {
@@ -1775,6 +1793,14 @@ test('the message context menu opens on right-click and routes actions @chat @re
     expect(await sheet.evaluate((el) => ({ left: el.style.left, top: el.style.top }))).toEqual({ left: '', top: '' })
     const menuBox = await menu.boundingBox()
     expect(Math.abs((menuBox.x + menuBox.width / 2) - viewport.width / 2)).toBeLessThanOrEqual(2)
+    expect(menuBox.width).toBeGreaterThan(sheetBox.width - 40)
+    const menuStyle = await menu.locator('.ui-menu').evaluate((el) => {
+      const style = getComputedStyle(el)
+      return { boxShadow: style.boxShadow, maxWidth: style.maxWidth, background: style.backgroundColor }
+    })
+    expect(menuStyle).toEqual({ boxShadow: 'none', maxWidth: 'none', background: 'rgba(0, 0, 0, 0)' })
+  } else {
+    expect(await menu.locator('.ui-menu').evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe('none')
   }
 
   // Reply routes into the composer.

@@ -11,6 +11,10 @@
 import { ArrowDownOutlineIcon } from '@solar-icons/static/outline/arrow-down'
 import { AltArrowDownOutlineIcon } from '@solar-icons/static/outline/alt-arrow-down'
 import { ArrowLeftOutlineIcon } from '@solar-icons/static/outline/arrow-left'
+import { CopyOutlineIcon } from '@solar-icons/static/outline/copy'
+import { EyeOutlineIcon } from '@solar-icons/static/outline/eye'
+import { TrashBinMinimalisticOutlineIcon } from '@solar-icons/static/outline/trash-bin-minimalistic'
+import { TrashBinTrashOutlineIcon } from '@solar-icons/static/outline/trash-bin-trash'
 import { SettingsOutlineIcon } from '@solar-icons/static/outline/settings'
 import { ChatRoundLineOutlineIcon } from '@solar-icons/static/outline/chat-round-line'
 import { GalleryOutlineIcon } from '@solar-icons/static/outline/gallery'
@@ -72,6 +76,10 @@ export const SOLAR_ICONS = Object.freeze({
   'arrow-down': ArrowDownOutlineIcon,
   'alt-arrow-down': AltArrowDownOutlineIcon,
   'arrow-left': ArrowLeftOutlineIcon,
+  copy: CopyOutlineIcon,
+  eye: EyeOutlineIcon,
+  'trash-bin-minimalistic': TrashBinMinimalisticOutlineIcon,
+  'trash-bin-trash': TrashBinTrashOutlineIcon,
   'close-circle': CloseCircleOutlineIcon,
   microphone: MicrophoneOutlineIcon,
   muted: MutedOutlineIcon,
