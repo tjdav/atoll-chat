@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 import { x25519 } from '@noble/curves/ed25519.js'
 import { hkdf } from '@noble/hashes/hkdf.js'
@@ -109,24 +110,58 @@ test('recovery codes confirm the 3rd code before continuing @auth', async ({ pag
   await expect(continueBtn).toBeEnabled()
 })
 
-test('username save explains the warning and requires the matching tail @auth', async ({ page }) => {
+test('username save explains the warning, requires the matching tail, copies/downloads and clears the pending gate @auth', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.goto('/')
+  await page.evaluate(() => {
+    sessionStorage.setItem('atoll_pending_username', 'coral-otter-lagoon-4729')
+    sessionStorage.setItem('atoll_pending_recovery_codes', JSON.stringify(['AAAA-BBBB-CCCC-DDDD']))
+  })
   await page.goto('/username-save/')
   await waitForHydrated(page)
   await expect(page.locator('app-auth-username-save')).toBeVisible()
-  await expect(page.locator('.save-username')).toHaveText('coral-dolphin-lagoon-4729')
+  await expect(page.locator('.save-username')).toHaveText('coral-otter-lagoon-4729')
+  await expect(page.locator('.save-warning')).toContainText('only time')
+
+  // Copy writes the generated username to the clipboard and updates the action.
+  const copyBtn = page.locator('[data-testid="copy"]')
+  await copyBtn.click()
+  await expect(copyBtn).toHaveText('Copied')
+  await expect(page.locator('.save-helper')).toBeHidden()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('coral-otter-lagoon-4729')
+
+  // Download writes a text file containing the username.
+  const downloadPromise = page.waitForEvent('download')
+  await page.locator('[data-testid="download"]').click()
+  const download = await downloadPromise
+  expect(download.suggestedFilename()).toBe('atoll-username.txt')
+  expect(await readFile(await download.path(), 'utf8')).toContain('coral-otter-lagoon-4729')
+  await expect(page.locator('[data-testid="download"]')).toHaveText('Downloaded')
+
   const continueBtn = page.locator('[data-testid="continue"]')
   await expect(continueBtn).toBeDisabled()
   await page.locator('#username-confirm').fill('wrong-tail-123')
   await expect(page.locator('[data-testid="confirm-error"]')).toBeVisible()
   await page.locator('#username-confirm').fill('lagoon-4729')
+  await expect(page.locator('[data-testid="confirm-error"]')).toBeHidden()
   await expect(continueBtn).toBeEnabled()
+
+  await continueBtn.click()
+  await page.waitForURL(/\/recovery-codes\//)
+  expect(await page.evaluate(() => sessionStorage.getItem('atoll_pending_username'))).toBeNull()
 })
 
-test('account state shows the deleted state with a start-over action @auth @responsive', async ({ page }) => {
+test('account state shows deleted/disabled states and start over returns to the auth gate @auth @responsive', async ({ page }) => {
   await page.goto('/account/?state=deleted')
   await expect(page.locator('app-auth-account-state')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Account deleted' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Start over' })).toBeVisible()
+  await page.evaluate(() => localStorage.setItem('atoll_device_id', 'device-test'))
+
+  await page.getByRole('button', { name: 'Start over' }).click()
+  await page.waitForURL((url) => url.pathname === '/')
+  await expect(page.locator('app-auth-login')).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem('atoll_device_id'))).toBeNull()
 
   await page.goto('/account/?state=disabled')
   await expect(page.getByRole('heading', { name: 'Account disabled' })).toBeVisible()
