@@ -89,19 +89,25 @@ export default definePlugin({
           preCallDraftState = { ...preCallDraftState, mode: defaultMode }
         }
 
+        /** Resolves a room's decrypted name, refreshing metadata if needed. */
+        const resolveRoomName = async (roomId, fallback = null) => {
+          let roomName = fallback && fallback !== roomId ? fallback : (roomId || 'General')
+          try {
+            let metadata = await instanceContext?.chat?.roomMetadata?.(roomId)
+            if (!metadata?.name) metadata = await instanceContext?.chat?.refreshRoomMetadata?.(roomId)
+            if (metadata?.name) roomName = metadata.name
+          } catch {}
+          return roomName
+        }
+
         /**
          * Resolves the decrypted room name and the caller's locally learned
          * name for an incoming call. The server never knows either, so it can
          * only send the raw ids.
          */
         const resolveIncomingNames = async (callId, roomId, initiatorId, fallback = {}) => {
-          let roomName = fallback.roomName || roomId || 'General'
+          let roomName = await resolveRoomName(roomId, fallback.roomName || roomId || 'General')
           let callerName = fallback.callerName || (initiatorId ? placeholderName(initiatorId) : 'Caller')
-          try {
-            let metadata = await instanceContext?.chat?.roomMetadata?.(roomId)
-            if (!metadata?.name) metadata = await instanceContext?.chat?.refreshRoomMetadata?.(roomId)
-            if (metadata?.name) roomName = metadata.name
-          } catch {}
           if (initiatorId && initiatorId !== myUserId) {
             try {
               const nicknames = await instanceContext?.chat?.listNicknames?.(roomId) ?? []
@@ -114,7 +120,11 @@ export default definePlugin({
           }
           const names = { roomName, callerName }
           if (incomingCall?.callId === callId) incomingCall = { ...incomingCall, ...names }
-          if (active?.callId === callId) active = { ...active, ...names }
+          if (active?.callId === callId) {
+            active = { ...active, ...names }
+            const idx = callHistory.findIndex((entry) => entry.callId === callId)
+            if (idx !== -1) callHistory[idx] = { ...callHistory[idx], ...names }
+          }
           if (incomingCall?.callId === callId || active?.callId === callId) notify()
         }
 
@@ -164,6 +174,7 @@ export default definePlugin({
               : null
             const room = await sqlite?.repos?.rooms?.get?.(roomId).catch?.(() => null)
             if (!room) return []
+            const roomName = await resolveRoomName(roomId, room?.name ?? null)
             let entries = []
             try {
               const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/calls`, {
@@ -177,7 +188,7 @@ export default definePlugin({
                 return {
                   callId: row.call_id,
                   roomId: row.room_id,
-                  roomName: row.room_id,
+                  roomName,
                   mode: 'voice',
                   direction: row.initiator_id === myUserId ? 'outgoing' : 'incoming',
                   status: row.active ? 'active' : 'ended',
