@@ -243,8 +243,15 @@
     let pinning = false
     let userScrollSeq = 0
 
+    const isAtScrollBottom = () =>
+      scrollerEl.scrollHeight <= scrollerEl.clientHeight + 8 ||
+      scrollerEl.scrollTop + scrollerEl.clientHeight >= scrollerEl.scrollHeight - 8
+
     const paintScrollChrome = () => {
-      state.atBottom = pinned
+      // Geometry is authoritative for the FAB: a pending unread divider can
+      // leave `pinned` false in a short room, while async content growth can
+      // leave `pinned` true just above the end.
+      state.atBottom = isAtScrollBottom()
       state.unseen = unseen
     }
 
@@ -335,6 +342,7 @@
       bottomInset = nextBottom
       if (bottomChanged && !userDetached) scrollerEl.scrollTop = scrollerEl.scrollHeight
       lastScrollTop = scrollerEl.scrollTop
+      paintScrollChrome()
     }, { signal })
 
     globalThis.addEventListener('atoll:chat-scroll-delta', (event) => {
@@ -363,10 +371,20 @@
         scrollerEl.scrollTop += currentRect.top - (containerRect.top + anchorOffset)
       }
       lastScrollTop = scrollerEl.scrollTop
+      paintScrollChrome()
       publishScrollbarWidth()
     })
     scrollerObserver.observe(scrollerEl)
     signal.addEventListener('abort', () => scrollerObserver.disconnect(), { once: true })
+
+    const contentObserver = new ResizeObserver(() => {
+      if (listRendering) return
+      if (pinned && !userDetached) scrollerEl.scrollTop = scrollerEl.scrollHeight
+      lastScrollTop = scrollerEl.scrollTop
+      paintScrollChrome()
+    })
+    contentObserver.observe(messagesEl)
+    signal.addEventListener('abort', () => contentObserver.disconnect(), { once: true })
 
     let renderAbort = new AbortController()
     // DOM listeners belong to the mounted nodes, not to one async render pass:
@@ -1658,7 +1676,7 @@
       const fitsOnScreen = contentHeight <= availableHeight + 8
       const sendPins = renderScrollSeq === userScrollSeq
       const explicitSend = (forceBottom && sendPins) || (ownSent && sendPins)
-      const preferBottom = explicitSend || (!dividerEl && !userDetached && (fitsOnScreen || pinned || !roomChanged))
+      const preferBottom = explicitSend || fitsOnScreen || (!dividerEl && !userDetached && (fitsOnScreen || pinned || !roomChanged))
       if (preferBottom) {
         pinned = true
         userDetached = false

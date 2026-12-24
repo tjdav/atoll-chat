@@ -1355,16 +1355,27 @@ test('the jump-to-latest FAB appears when scrolled up and returns to the end @ch
   await expect(page.locator('chat-room-header h2')).toHaveText('Scrolling Room')
 
   const composer = page.locator('chat-composer-bar textarea')
+  const messages = page.locator('chat-thread-view .chat-thread__messages')
+  const fab = page.locator('chat-thread-view [data-action="jump-latest"]')
   const body = Array.from({ length: 6 }, (_, index) => `line ${index + 1}`).join('\n')
-  for (let index = 1; index <= 8; index += 1) {
+
+  // A short room cannot scroll, even while its first unread divider is shown:
+  // the reader is already at the end, so the FAB stays hidden.
+  await composer.fill(`message 1\n${body}`)
+  await composer.press('Enter')
+  await expect(page.locator('.chat-msg')).toHaveCount(1)
+  await expect(page.locator('chat-thread-view [data-new-messages-divider]')).toBeVisible()
+  await expect(fab).toBeHidden()
+  await expect(fab.locator('ui-icon')).toHaveAttribute('name', 'alt-arrow-down')
+  await expect(fab.locator('ui-icon svg path')).not.toHaveCount(0)
+
+  for (let index = 2; index <= 8; index += 1) {
     await composer.fill(`message ${index}\n${body}`)
     await composer.press('Enter')
     await page.waitForTimeout(100)
   }
   await expect(page.locator('.chat-msg')).toHaveCount(8)
 
-  const messages = page.locator('chat-thread-view .chat-thread__messages')
-  const fab = page.locator('chat-thread-view [data-action="jump-latest"]')
   const pane = page.locator('chat-detail-view .chat-detail-view')
   const topChrome = page.locator('chat-detail-view .chat-chrome--top')
   const bottomChrome = page.locator('chat-detail-view .chat-chrome--bottom')
@@ -1397,8 +1408,9 @@ test('the jump-to-latest FAB appears when scrolled up and returns to the end @ch
   )).toBe(true)
   await expect(fab).toBeHidden()
 
-  // The FAB itself returns to the end after scrolling up again.
-  await page.waitForTimeout(120)
+  // The FAB itself returns to the end after scrolling up again. Let the
+  // post-send delayed pin settle before scrolling away.
+  await page.waitForTimeout(300)
   await messages.evaluate((element) => { element.scrollTop = 0 })
   await expect(fab).toBeVisible()
   await fab.click()
