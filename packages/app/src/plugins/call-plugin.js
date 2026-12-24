@@ -121,13 +121,24 @@ export default definePlugin({
             if (!callerName || callerName === initiatorId) callerName = placeholderName(initiatorId)
           }
           const names = { roomName, callerName }
-          if (incomingCall?.callId === callId) incomingCall = { ...incomingCall, ...names }
+          let changed = false
+          if (incomingCall?.callId === callId) {
+            incomingCall = { ...incomingCall, ...names }
+            changed = true
+          }
           if (active?.callId === callId) {
             active = { ...active, ...names }
-            const idx = callHistory.findIndex((entry) => entry.callId === callId)
-            if (idx !== -1) callHistory[idx] = { ...callHistory[idx], ...names }
+            changed = true
           }
-          if (incomingCall?.callId === callId || active?.callId === callId) notify()
+          const idx = callHistory.findIndex((entry) => entry.callId === callId)
+          if (idx !== -1) {
+            const entry = callHistory[idx]
+            if (entry.roomName !== roomName || entry.callerName !== callerName) {
+              callHistory[idx] = { ...entry, ...names }
+              changed = true
+            }
+          }
+          if (changed) notify()
         }
 
         const stopRingtone = () => {
