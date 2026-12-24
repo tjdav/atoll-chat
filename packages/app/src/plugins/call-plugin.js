@@ -49,6 +49,7 @@ export default definePlugin({
       let preCallDraftState = { roomId: 'general', roomName: 'General', mode: 'voice' }
       let peerManager = null
       let signalUnsub = null
+      let sendLeaveSignal = null
       const callHistory = []
       const listeners = new Set()
 
@@ -305,6 +306,7 @@ export default definePlugin({
             // Tear down any previous call media cleanly
             signalUnsub?.()
             signalUnsub = null
+            sendLeaveSignal = null
             peerManager?.closeAll()
             peerManager = null
 
@@ -375,6 +377,18 @@ export default definePlugin({
                   signal_type: 'ephemeral_key',
                   payload: { key: bytesToBase64Url(exchange.ephemeralPublicKey) }
                 })
+              }
+              sendLeaveSignal = async () => {
+                if (!sendSignal) return
+                for (const [targetUserId, ids] of clientIdsByUser.entries()) {
+                  if (targetUserId === myUserId) continue
+                  for (const targetClientId of ids) {
+                    await sendSignal(targetUserId, targetClientId, {
+                      signal_type: 'leave',
+                      payload: {}
+                    })
+                  }
+                }
               }
 
               peerManager = createPeerManager({
@@ -505,6 +519,21 @@ export default definePlugin({
                   signal = await exchange.open(event.envelope, senderUserId).catch(() => null)
                 }
                 if (!signal) return
+                if (signal.signal_type === 'leave') {
+                  peerManager.closePeer(peerKey)
+                  const ids = clientIdsByUser.get(senderUserId)
+                  ids?.delete(senderClientId)
+                  if (!ids || ids.size === 0) {
+                    clientIdsByUser.delete(senderUserId)
+                    participantIds.delete(senderUserId)
+                  }
+                  if (active) {
+                    active = { ...active, participants: [...participantIds] }
+                    notify()
+                    if (![...participantIds].some((id) => id !== myUserId)) void api.end()
+                  }
+                  return
+                }
                 await peerManager.handleSignal(peerKey, signal, { polite: true })
               })
               if (typeof unsub === 'function') signalUnsub = unsub
@@ -598,19 +627,34 @@ export default definePlugin({
           async end() {
             if (!active) return
             const ended = active
+            const leaveNotifier = sendLeaveSignal
             stopRingtone()
             signalUnsub?.()
             signalUnsub = null
+            sendLeaveSignal = null
             peerManager?.closeAll()
             peerManager = null
 
             const token = getSessionToken()
             if (typeof globalThis.fetch === 'function') {
               try {
-                await fetch(`/api/v1/rooms/${encodeURIComponent(ended.roomId)}/calls/${encodeURIComponent(ended.callId)}/end`, {
+                const endRes = await fetch(`/api/v1/rooms/${encodeURIComponent(ended.roomId)}/calls/${encodeURIComponent(ended.callId)}/end`, {
                   method: 'POST',
                   headers: token ? { authorization: `Bearer ${token}` } : {}
                 })
+                // Only the initiator/room owner may close the call record. A
+                // regular callee leaves the call and tells the remaining
+                // peers, so a 1:1 caller can end the session on their behalf.
+                if (endRes?.status === 403 && token) {
+                  // Notify while still in call occupancy; the signal endpoint
+                  // rejects senders that have already left.
+                  await leaveNotifier?.().catch?.(() => null)
+                  await fetch(`/api/v1/rooms/${encodeURIComponent(ended.roomId)}/calls/${encodeURIComponent(ended.callId)}/leave`, {
+                    method: 'POST',
+                    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+                    body: JSON.stringify({ client_id: ended.clientId })
+                  }).catch(() => null)
+                }
               } catch {}
             }
             const endedAt = Date.now()
@@ -665,6 +709,7 @@ export default definePlugin({
               stopRingtone()
               signalUnsub?.()
               signalUnsub = null
+              sendLeaveSignal = null
               peerManager?.closeAll()
               peerManager = null
               active = null
