@@ -931,3 +931,63 @@ test('decrypted messages route notifications with a mention override', async () 
     await harness.close()
   }
 })
+
+test('local rooms skip server history and failed history fetches back off', async () => {
+  const harness = await createHarness()
+  const originalFetch = globalThis.fetch
+  let calls = []
+  let nextStatus = 404
+  globalThis.fetch = async (url) => {
+    calls.push(String(url))
+    return { ok: false, status: nextStatus, json: async () => ({}) }
+  }
+  try {
+    setSessionToken('test-token')
+
+    // A room that could not be created on the server stays local and never
+    // asks the server for history (which would 404 and retrigger renders).
+    const local = await harness.chat.createRoom('Local Room')
+    calls = []
+    assert.deepEqual(await harness.chat.listMessages(local.id), [])
+    assert.deepEqual(calls, [])
+    // Repeated opens stay quiet.
+    await harness.chat.listMessages(local.id)
+    assert.deepEqual(calls, [])
+
+    // A local-only room never dispatches send/edit/reaction requests to the
+    // server even when a session token is present.
+    const localMessage = await harness.chat.send(local.id, 'stays local')
+    await harness.chat.updateMessage(local.id, localMessage.id, 'edited locally')
+    await harness.chat.toggleReaction(local.id, localMessage.id, '👍')
+    assert.deepEqual(calls, [])
+    const localRows = await harness.chat.listMessages(local.id)
+    assert.equal(localRows.length, 1)
+    assert.equal(localRows[0].plaintext, 'edited locally')
+    assert.deepEqual(localRows[0].reactions, [{ emoji: '👍', count: 1, byMe: true, by: ['u-chat'] }])
+
+    // A server-backed room whose history fetch fails does not re-fetch on
+    // every render: 404 marks it handled, other errors use a cooldown.
+    const gone = await harness.chat.createRoom('Gone Room')
+    await harness.db.driver.run('UPDATE rooms SET server_room = 1 WHERE room_id = ?', [gone.id])
+    calls = []
+    nextStatus = 404
+    await harness.chat.listMessages(gone.id)
+    assert.equal(calls.length, 1)
+    assert.match(calls[0], /\/messages/)
+    await harness.chat.listMessages(gone.id)
+    assert.equal(calls.length, 1)
+
+    const failing = await harness.chat.createRoom('Failing Room')
+    await harness.db.driver.run('UPDATE rooms SET server_room = 1 WHERE room_id = ?', [failing.id])
+    calls = []
+    nextStatus = 500
+    await harness.chat.listMessages(failing.id)
+    assert.equal(calls.length, 1)
+    await harness.chat.listMessages(failing.id)
+    assert.equal(calls.length, 1)
+  } finally {
+    globalThis.fetch = originalFetch
+    setSessionToken(null)
+    await harness.close()
+  }
+})

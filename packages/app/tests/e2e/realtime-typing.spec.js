@@ -20,7 +20,7 @@ test('typing indicators travel over the realtime relay @realtime', async ({ page
 
   // Alice creates a room and lands in it.
   await page.locator('[data-action="create-room"]').first().click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Typing Room')
+  await page.locator('chat-room-create input[data-room-name]').fill('Typing Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))

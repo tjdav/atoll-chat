@@ -309,6 +309,9 @@
       const seq = ++restoreSeq
       const draft = await chat.getDraft?.(roomId).catch?.(() => null)
       if (seq !== restoreSeq || signal.aborted) return
+      // Never overwrite text (or a send that already consumed it) typed while
+      // the draft lookup was in flight.
+      if (inputEl.value) return
       inputEl.value = draft?.text ?? ''
       updateSendState()
       if (!draft?.replyTo) return

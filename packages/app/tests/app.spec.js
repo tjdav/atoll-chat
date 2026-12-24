@@ -27,7 +27,7 @@ async function clickRail(page, extId, isMobile) {
 const createRoom = async (page, name) => {
   await page.locator('[data-action="create-room"]').click()
   await expect(page.locator('chat-room-create ui-modal [role="dialog"]')).toBeVisible()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill(name)
+  await page.locator('chat-room-create input[data-room-name]').fill(name)
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
 }
@@ -393,7 +393,7 @@ test('core slash commands report live state, cycle the theme and leave the room 
 
   // Create a room first: on mobile the composer only exists in the thread.
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Leave Me')
+  await page.locator('chat-room-create input[data-room-name]').fill('Leave Me')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-room-header h2')).toHaveText('Leave Me')
@@ -546,7 +546,7 @@ test('markdown message bodies render the supported subset and strip raw HTML @ch
   })
   await openApp(page, '/app/')
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Markdown Room')
+  await page.locator('chat-room-create input[data-room-name]').fill('Markdown Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-room-header h2')).toHaveText('Markdown Room')
@@ -584,7 +584,7 @@ test('markdown message bodies render the supported subset and strip raw HTML @ch
 test('mentioning a room member renders a pill and avoids code spans @chat', async ({ page }) => {
   await openApp(page, '/app/')
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Mentions Room')
+  await page.locator('chat-room-create input[data-room-name]').fill('Mentions Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-room-header h2')).toHaveText('Mentions Room')
@@ -628,7 +628,7 @@ test('mentioning a room member renders a pill and avoids code spans @chat', asyn
 test('the member list groups roles and kicks a member @chat @responsive', async ({ page }) => {
   await openApp(page, '/app/')
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Member Roles Room')
+  await page.locator('chat-room-create input[data-room-name]').fill('Member Roles Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
@@ -692,7 +692,7 @@ test('room privacy toggles persist and owner retention changes PATCH the room @c
   })
   await page.goto('/app/')
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Privacy Room')
+  await page.locator('chat-room-create input[data-room-name]').fill('Privacy Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
@@ -926,7 +926,7 @@ test('leaving and deleting a room require confirmation @chat @responsive', async
   })
   await page.goto('/app/')
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Confirmation Room')
+  await page.locator('chat-room-create input[data-room-name]').fill('Confirmation Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
 
@@ -967,7 +967,7 @@ test('leaving and deleting a room require confirmation @chat @responsive', async
 
   // Delete (owner): type-to-confirm.
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Delete Me Room')
+  await page.locator('chat-room-create input[data-room-name]').fill('Delete Me Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
 
@@ -990,7 +990,7 @@ test('leaving and deleting a room require confirmation @chat @responsive', async
 test('the read-aloud toggle flips the composer state @chat @responsive', async ({ page }, testInfo) => {
   await openApp(page, '/app/')
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Toggle Room')
+  await page.locator('chat-room-create input[data-room-name]').fill('Toggle Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   const toggle = page.locator('chat-composer-bar [data-action="read-aloud-toggle"]')
@@ -1022,7 +1022,7 @@ test('the room list search explains when nothing matches @chat @responsive', asy
 test('the emoji picker inserts into the composer and reacts to a message @chat @responsive', async ({ page }, testInfo) => {
   await openApp(page, '/app/')
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Emoji Room')
+  await page.locator('chat-room-create input[data-room-name]').fill('Emoji Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-room-header h2')).toHaveText('Emoji Room')
@@ -1060,7 +1060,7 @@ test('a recorded voice message previews and sends with a waveform @attachments',
     body: JSON.stringify({ id: 'att-voice-1' })
   }))
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Voice Room')
+  await page.locator('chat-room-create input[data-room-name]').fill('Voice Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-room-header h2')).toHaveText('Voice Room')
@@ -1127,7 +1127,7 @@ test('the composer autogrows, keeps a per-room draft and toggles the mic @chat @
   const isMobile = testInfo.project.name === 'mobile'
   await openApp(page, '/app/')
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Draft Room')
+  await page.locator('chat-room-create input[data-room-name]').fill('Draft Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-room-header h2')).toHaveText('Draft Room')
@@ -1170,7 +1170,7 @@ test('the composer autogrows, keeps a per-room draft and toggles the mic @chat @
   // Switching rooms flushes the draft; the list shows a draft preview.
   if (isMobile) await page.locator('[data-action="mobile-back"]').click()
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Second Room')
+  await page.locator('chat-room-create input[data-room-name]').fill('Second Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-room-header h2')).toHaveText('Second Room')
@@ -1195,7 +1195,7 @@ test('the composer autogrows, keeps a per-room draft and toggles the mic @chat @
 test('messages group by sender and become tombstones when deleted @chat', async ({ page }) => {
   await openApp(page, '/app/')
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Grouping Room')
+  await page.locator('chat-room-create input[data-room-name]').fill('Grouping Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-room-header h2')).toHaveText('Grouping Room')
@@ -1239,7 +1239,7 @@ test('messages group by sender and become tombstones when deleted @chat', async 
 test('the jump-to-latest FAB appears when scrolled up and returns to the end @chat', async ({ page }) => {
   await openApp(page, '/app/')
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Scrolling Room')
+  await page.locator('chat-room-create input[data-room-name]').fill('Scrolling Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-room-header h2')).toHaveText('Scrolling Room')
@@ -1377,7 +1377,7 @@ test('a sent URL gets a link preview card from the proxy @chat', async ({ page }
   // The header and composer only exist while a room does.
   await page.goto('/app/')
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Preview Room')
+  await page.locator('chat-room-create input[data-room-name]').fill('Preview Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-room-header h2')).toHaveText('Preview Room')
@@ -1407,7 +1407,7 @@ test('a sent URL gets a link preview card from the proxy @chat', async ({ page }
 test('a disappearing timer badges new messages and shows a dismissible banner @chat', async ({ page }) => {
   await openApp(page, '/app/')
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Disappearing Room')
+  await page.locator('chat-room-create input[data-room-name]').fill('Disappearing Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-room-header h2')).toHaveText('Disappearing Room')
@@ -1440,7 +1440,7 @@ test('a disappearing timer badges new messages and shows a dismissible banner @c
 test('a sticker from the picker sends a sticker message @chat @responsive', async ({ page }) => {
   await openApp(page, '/app/')
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Sticker Room')
+  await page.locator('chat-room-create input[data-room-name]').fill('Sticker Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-room-header h2')).toHaveText('Sticker Room')
@@ -1472,7 +1472,8 @@ test('the message context menu opens on right-click and routes actions @chat @re
       value: {
         speak (utterance) {
           window.__spoken.push(utterance.text)
-          setTimeout(() => utterance.onend?.(), 50)
+          // Keep the speaking state long enough to observe under load.
+          setTimeout(() => utterance.onend?.(), 1000)
         },
         cancel () {},
         getVoices: () => [],
@@ -1482,7 +1483,7 @@ test('the message context menu opens on right-click and routes actions @chat @re
   })
   await openApp(page, '/app/')
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Menu Room')
+  await page.locator('chat-room-create input[data-room-name]').fill('Menu Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-room-header h2')).toHaveText('Menu Room')
@@ -1539,7 +1540,7 @@ test('the message context menu opens on right-click and routes actions @chat @re
 test('a reply quotes its original, jumps to it, and shows a deleted placeholder @chat', async ({ page }) => {
   await openApp(page, '/app/')
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Replies Room')
+  await page.locator('chat-room-create input[data-room-name]').fill('Replies Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
 
@@ -1571,7 +1572,7 @@ test('a reply quotes its original, jumps to it, and shows a deleted placeholder 
 test('a horizontal touch swipe replies while a vertical drag scrolls @chat @responsive', async ({ page }) => {
   await openApp(page, '/app/')
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Swipe Room')
+  await page.locator('chat-room-create input[data-room-name]').fill('Swipe Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
 
@@ -1582,11 +1583,14 @@ test('a horizontal touch swipe replies while a vertical drag scrolls @chat @resp
   await expect(bubble).toBeVisible()
 
   const gesture = async (points) => {
-    const [start, ...rest] = points
-    const init = ([clientX, clientY]) => ({ pointerType: 'touch', pointerId: 1, clientX, clientY, bubbles: true })
-    await bubble.dispatchEvent('pointerdown', init(start))
-    for (const point of rest) await bubble.dispatchEvent('pointermove', init(point))
-    await bubble.dispatchEvent('pointerup', init(points.at(-1)))
+    // Dispatch the whole gesture on one node in a single task so a concurrent
+    // render replacing the bubble cannot split the pointer sequence.
+    await bubble.evaluate((el, trail) => {
+      const init = ([clientX, clientY]) => ({ pointerType: 'touch', pointerId: 1, clientX, clientY, bubbles: true })
+      el.dispatchEvent(new PointerEvent('pointerdown', init(trail[0])))
+      for (const point of trail.slice(1)) el.dispatchEvent(new PointerEvent('pointermove', init(point)))
+      el.dispatchEvent(new PointerEvent('pointerup', init(trail.at(-1))))
+    }, points)
   }
 
   // Vertical intent belongs to the message scroller.
@@ -1606,7 +1610,7 @@ test('older messages are paginated behind an accessible control @chat @responsiv
   test.slow()
   await openApp(page, '/app/')
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Pagination Room')
+  await page.locator('chat-room-create input[data-room-name]').fill('Pagination Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
 
@@ -1647,7 +1651,7 @@ test('returning to the chat rail reopens the last room @chat @responsive', async
   await page.goto('/app/')
 
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Remember Me')
+  await page.locator('chat-room-create input[data-room-name]').fill('Remember Me')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-room-header h2')).toHaveText('Remember Me')
@@ -1663,7 +1667,7 @@ test('the conversation list shows the last message preview without an unread bad
   const isMobile = testInfo.project.name === 'mobile'
   await openApp(page, '/app/')
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Indicators Room')
+  await page.locator('chat-room-create input[data-room-name]').fill('Indicators Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
 
@@ -1692,7 +1696,7 @@ test('renaming a room in settings updates the encrypted metadata and the thread 
 
   await page.goto('/app/')
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Ops')
+  await page.locator('chat-room-create input[data-room-name]').fill('Ops')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-room-header h2')).toHaveText('Ops')
@@ -1733,7 +1737,7 @@ test('a room avatar uploads as an encrypted attachment and shows in the list @at
 
   await page.goto('/app/')
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Avatar Room')
+  await page.locator('chat-room-create input[data-room-name]').fill('Avatar Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
 
@@ -1782,7 +1786,7 @@ test('muting a room shows an indicator in the list and persists in settings @cha
   }
   await openApp(page, '/app/')
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Mute Room')
+  await page.locator('chat-room-create input[data-room-name]').fill('Mute Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
 
@@ -1836,10 +1840,20 @@ test('a failed send shows retry and discard actions @chat @responsive', async ({
     contentType: 'application/json',
     body: JSON.stringify({ id: 'user-test' })
   }))
+  // A server-backed room: creating it succeeds, but posting messages fails
+  // because no MLS group can be established against this instance.
+  await page.route(/\/api\/v1\/rooms$/, (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    return route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({ id: 'room-failed-send' })
+    })
+  })
 
   await page.goto('/app/')
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Failed Send Room')
+  await page.locator('chat-room-create input[data-room-name]').fill('Failed Send Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-room-header h2')).toHaveText('Failed Send Room')
@@ -1877,7 +1891,7 @@ test('rail navigation switches curation extensions (core.media, core.documents, 
 
   // Share a link in chat first so core.links indexes it automatically
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Design')
+  await page.locator('chat-room-create input[data-room-name]').fill('Design')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   const composerInput = page.locator('chat-composer-bar textarea')
@@ -2129,7 +2143,7 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
     await page.locator('[data-setting-key="compactMode"]').click()
     await page.locator('[data-rail-id="core.chat"]').click()
     await page.locator('[data-action="create-room"]').click()
-    await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Compact Room')
+    await page.locator('chat-room-create input[data-room-name]').fill('Compact Room')
     await page.locator('chat-room-create [data-modal-confirm]').click()
     await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
     await expect(page.locator('chat-room-list ui-list-item').first()).toHaveAttribute('density', 'compact')
@@ -2486,7 +2500,7 @@ test('chat room modals operate live: members, invite, nicknames and delete @chat
   // 2. Chat Room Settings -> Members, Invite, Nicknames
   await clickRail(page, 'core.chat', isMobile)
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill('Modal Room')
+  await page.locator('chat-room-create input[data-room-name]').fill('Modal Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
 
@@ -2602,7 +2616,8 @@ test('backgrounding engages the privacy screen @security', async ({ page }) => {
   await expect(html).toHaveAttribute('data-privacy', 'visible')
 })
 
-test('rooms can be reordered with the keyboard and keep the order @chat', async ({ page }) => {
+test('rooms can be reordered with the keyboard and keep the order @chat', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile'
   await page.addInitScript(() => {
     localStorage.setItem('atoll_session_token', 'test-session-token')
   })
@@ -2618,11 +2633,10 @@ test('rooms can be reordered with the keyboard and keep the order @chat', async 
   await page.goto('/app/')
   for (const name of ['First Room', 'Second Room']) {
     await page.locator('[data-action="create-room"]').first().click()
-    await page.locator('chat-room-create input[placeholder="e.g. Design Team"]').fill(name)
+    await page.locator('chat-room-create input[data-room-name]').fill(name)
     await page.locator('chat-room-create [data-modal-confirm]').click()
     await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
-    const back = page.locator('[data-action="mobile-back"]')
-    if (await back.isVisible()) await back.click()
+    if (isMobile) await page.locator('[data-action="mobile-back"]').click()
     await expect(page.locator('chat-room-list')).toBeVisible()
   }
 

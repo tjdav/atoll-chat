@@ -301,6 +301,14 @@
     const detailPane = refs('detailPane')
     const overlayBackdrop = refs('overlayBackdrop')
 
+    // Preserve the room-name field's typed value even if the overlay
+    // hydration swaps the projected slot node before its client attaches.
+    document.addEventListener('input', (event) => {
+      const target = event.target
+      if (!target?.matches?.('input[data-room-name], chat-room-create input[data-testid="room-name"]')) return
+      try { sessionStorage.setItem('atoll_room_name_draft', target.value) } catch {}
+    }, { signal, capture: true })
+
     // Privacy screen: cover content while backgrounded so app-switcher
     // snapshots never show messages (client spec §7.10).
     document.documentElement.dataset.privacy = 'visible'
@@ -392,7 +400,57 @@
       ...(route.id ? { id: route.id, roomId: route.id } : {})
     })
 
-    const syncRoute = async (route) => {
+    // Coralite stamps a component's template before its lazily loaded child
+    // components hydrate. Those children then move the projected slot nodes,
+    // which blurs and drops text from an already visible input and can leave
+    // buttons without listeners. Resolve definitions, render and client start
+    // for the whole tree before revealing an overlay.
+    const waitForMountTree = async (root, isCancelled) => {
+      const deadline = Date.now() + 4000
+      const attempted = new Set()
+      while (!isCancelled() && Date.now() < deadline) {
+        const nodes = [root, ...root.querySelectorAll('*')]
+        const loads = []
+        for (const node of nodes) {
+          const tag = node.localName
+          if (!tag?.includes('-') || customElements.get(tag) || attempted.has(tag)) continue
+          attempted.add(tag)
+          const load = globalThis.__coralite__?.dom?.loadComponent
+          if (typeof load === 'function') {
+            loads.push(Promise.resolve(load(tag)).catch(() => {}))
+          } else if (typeof customElements.whenDefined === 'function') {
+            loads.push(customElements.whenDefined(tag).catch(() => {}))
+          }
+        }
+        if (loads.length > 0) {
+          await Promise.all(loads)
+          continue
+        }
+
+        let pendingClient = false
+        const updates = []
+        for (const node of nodes) {
+          if (node.componentOptions) {
+            if (node.componentOptions.client && node._hasRunClient !== true) pendingClient = true
+          } else if (node.updateComplete && typeof node.updateComplete.then === 'function') {
+            updates.push(Promise.resolve(node.updateComplete).catch(() => {}))
+          }
+        }
+        if (updates.length > 0) await Promise.all(updates)
+        if (pendingClient) {
+          await new Promise((resolve) => setTimeout(resolve, 0))
+          continue
+        }
+
+        const unseen = [root, ...root.querySelectorAll('*')].some((node) => {
+          const tag = node.localName
+          return tag?.includes('-') && !customElements.get(tag) && !attempted.has(tag)
+        })
+        if (!unseen) return
+      }
+    }
+
+    const syncRoute = async (route, generation) => {
       const ext = await resolveTargetExtension(route)
       if (!ext) return
       const scope = buildScope(route)
@@ -435,21 +493,30 @@
         if (resolved && resolved.config?.component) {
           if (mountedOverlayRoute !== route.overlay) {
             overlayBody.replaceChildren()
+            mountedOverlayEl = null
+            mountedOverlayRoute = null
+            state.modalTitle = ''
+            state.selfChrome = false
+            state.overlayKind = 'modal'
             const el = document.createElement(resolved.config.component)
             extensions.registerMount(el, {
               extensionId: resolved.extension.id,
               surface: 'overlay',
               scope
             })
+            const selfChrome = resolved.config.chrome === 'self'
+            const presentation = resolved.config.presentation === 'drawer' ? 'drawer' : 'modal'
+            if (selfChrome) {
+              // The component passes the presentation to its ui-modal.
+              el.setAttribute('presentation', presentation)
+            }
             overlayBody.appendChild(el)
+            await waitForMountTree(el, () => generation !== routeGeneration)
+            if (generation !== routeGeneration) return
             mountedOverlayEl = el
             mountedOverlayRoute = route.overlay
-            state.selfChrome = resolved.config.chrome === 'self'
-            if (state.selfChrome) {
-              // The component passes the presentation to its ui-modal.
-              el.setAttribute('presentation', resolved.config.presentation === 'drawer' ? 'drawer' : 'modal')
-            }
-            state.overlayKind = resolved.config.presentation === 'drawer' ? 'drawer' : 'modal'
+            state.selfChrome = selfChrome
+            state.overlayKind = presentation
             const ctx = extensions.createCtxFor(resolved.extension.id, { surface: 'overlay', scope })
             state.modalTitle = typeof resolved.config.title === 'function'
               ? resolved.config.title(ctx)
@@ -458,7 +525,7 @@
             extensions.updateScope(mountedOverlayEl, scope)
           }
         }
-      } else if (mountedOverlayRoute) {
+      } else if (mountedOverlayRoute || overlayBody.firstChild) {
         overlayBody.replaceChildren()
         mountedOverlayRoute = null
         mountedOverlayEl = null
@@ -498,14 +565,26 @@
       if (route.rail === 'core.chat' && route.id) socket.subscribeRoom(route.id)
     }
 
+    let routeGeneration = 0
+    let syncQueue = Promise.resolve()
+    const enqueueSync = (route) => {
+      const generation = ++routeGeneration
+      syncQueue = syncQueue
+        .then(() => {
+          if (generation !== routeGeneration) return
+          return syncRoute(route, generation)
+        })
+        .catch(() => {})
+    }
+
     router.subscribe((route) => {
-      syncRoute(route)
+      enqueueSync(route)
       if (realtimeStarted && route.rail === 'core.chat' && route.id) {
         socket.subscribeRoom(route.id)
       }
     }, signal)
     ensureRealtime()
-    syncRoute(router.getRoute())
+    enqueueSync(router.getRoute())
 
     // Client spec §3.9: an incompatible server major version halts the UI.
     refs('reloadBtn').addEventListener('click', () => location.reload(), { signal })
