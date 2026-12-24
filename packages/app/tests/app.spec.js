@@ -1369,7 +1369,51 @@ test('the mobile camera button attaches a captured photo @chat @responsive', asy
   const attachment = page.locator('chat-composer-bar .composer-attachment').first()
   await expect(attachment).toBeVisible({ timeout: 15_000 })
   await expect(attachment).toContainText('camera.png')
+  const thumb = attachment.locator('.composer-attachment__thumb')
+  await expect(thumb).toBeVisible()
+  await expect(thumb).toHaveAttribute('src', /^blob:/)
+  await expect.poll(() => thumb.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0)
   await expect(page.locator('chat-composer-bar button[type="submit"]')).toHaveAttribute('aria-label', 'Send message')
+})
+
+test('composer image attachments show thumbnails while other files keep icons @chat @responsive', async ({ page }) => {
+  await openApp(page, '/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input[data-room-name]').fill('Thumbnail Room')
+  await page.locator('chat-room-create [data-modal-confirm]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+  await expect(page.locator('chat-room-header h2')).toHaveText('Thumbnail Room')
+
+  const fileInput = page.locator('chat-composer-bar input[type="file"]')
+  await fileInput.setInputFiles({
+    name: 'photo.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+      'base64'
+    )
+  })
+  const photoRow = page.locator('chat-composer-bar .composer-attachment').first()
+  await expect(photoRow).toBeVisible({ timeout: 15_000 })
+  await expect(photoRow).toContainText('photo.png')
+  const thumb = photoRow.locator('.composer-attachment__thumb')
+  await expect(thumb).toBeVisible()
+  await expect(thumb).toHaveAttribute('src', /^blob:/)
+  await expect.poll(() => thumb.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0)
+  expect(await photoRow.evaluate((row) => row.firstElementChild?.tagName)).toBe('IMG')
+  await photoRow.locator('.composer-attachment__remove').click()
+  await expect(photoRow).toHaveCount(0)
+
+  await fileInput.setInputFiles({
+    name: 'notes.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('plain text attachment')
+  })
+  const noteRow = page.locator('chat-composer-bar .composer-attachment').first()
+  await expect(noteRow).toContainText('notes.txt')
+  await expect(noteRow.locator('.composer-attachment__thumb')).toHaveCount(0)
+  await expect(noteRow.locator('ui-icon').first()).toBeAttached()
+  expect(await noteRow.evaluate((row) => row.firstElementChild?.tagName)).toBe('UI-ICON')
 })
 
 test('messages group by sender and become tombstones when deleted @chat', async ({ page }) => {
