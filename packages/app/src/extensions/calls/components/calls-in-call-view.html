@@ -143,7 +143,11 @@
       const localStream = call.localStream()
       const remoteStreams = call.remoteStreams()
       const hasLocalVideo = Boolean(localStream && typeof localStream.getVideoTracks === 'function' && localStream.getVideoTracks().length > 0)
-      const hasRemoteVideo = remoteStreams.some(({ stream }) => Boolean(stream?.getVideoTracks?.().length))
+      const remotePeerHasVideo = (peerKey, stream) => {
+        if (active.peerVideoEnabled?.[peerKey] === false) return false
+        return Boolean(stream?.getVideoTracks?.().length)
+      }
+      const hasRemoteVideo = remoteStreams.some(({ peerKey, stream }) => remotePeerHasVideo(peerKey, stream))
       const isVideoMode = active.videoEnabled || active.mode === 'video' || hasRemoteVideo
       const layout = callLayout({ remoteCount: remoteStreams.length, isVideoMode, hasLocalVideo })
 
@@ -239,7 +243,7 @@
 
       const big = document.createElement('div')
       big.className = 'incall__big'
-      if (remoteStreams.length === 1 && isVideoMode) {
+      if (remoteStreams.length === 1 && remotePeerHasVideo(remoteStreams[0].peerKey, remoteStreams[0].stream)) {
         const video = document.createElement('video')
         video.className = 'incall__video'
         video.autoplay = true
@@ -269,7 +273,7 @@
         const tile = document.createElement('call-participant')
         tile.className = 'incall__grid-tile'
         tile.setAttribute('label', peerKey)
-        const hasVideo = Boolean(stream?.getVideoTracks?.().length)
+        const hasVideo = remotePeerHasVideo(peerKey, stream)
         tile.toggleAttribute('has-video', hasVideo)
         if (hasVideo) {
           const video = document.createElement('video')
