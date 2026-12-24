@@ -97,4 +97,19 @@
     hideBody: ({ state }) => state.variant === 'empty',
     hideEmpty: ({ state }) => state.variant !== 'empty'
   }
+
+  export function client({ root, state }) {
+    const host = root?.host ?? root
+    // Parent attribute updates can land before this element has its own state
+    // (Coralite skips attributeChangedCallback pre-hydration); re-read the
+    // current attributes once the client runs so those updates are not lost.
+    const sync = () => {
+      for (const key of ['heading', 'surface', 'variant', 'headless']) {
+        const attr = key.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase()
+        const value = host.getAttribute(attr)
+        if (value !== null) state[key] = value
+      }
+    }
+    sync()
+  }
 </script>
