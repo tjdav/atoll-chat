@@ -608,6 +608,82 @@ test('call-plugin ends the session when the last remote peer sends leave', async
   }
 })
 
+test('call-plugin keeps a group call alive when one of several remote peers leaves', async () => {
+  const handlers = new Map()
+  const signals = []
+  let endCalls = 0
+  const originalFetch = globalThis.fetch
+  setSessionToken('test-session-token')
+  globalThis.fetch = async (url, options = {}) => {
+    const href = String(url)
+    if (href.includes('/users/me/devices')) {
+      return { ok: true, status: 200, json: async () => ({ devices: [{ client_id: 'client_self_123456' }] }) }
+    }
+    if (href.includes('/calls/call-1/join')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          backend: 'mesh',
+          participants: ['u_a_self', 'u_b_peer', 'u_c_peer'],
+          participant_clients: [
+            { user_id: 'u_a_self', client_ids: ['client_self_123456'] },
+            { user_id: 'u_b_peer', client_ids: ['client_peer_b_123456'] },
+            { user_id: 'u_c_peer', client_ids: ['client_peer_c_123456'] }
+          ]
+        })
+      }
+    }
+    if (href.includes('/signal')) {
+      signals.push(JSON.parse(options.body))
+      return { ok: true, status: 200, json: async () => ({ delivered_to: 1 }) }
+    }
+    if (href.endsWith('/end')) {
+      endCalls += 1
+      return { ok: true, status: 200, json: async () => ({}) }
+    }
+    return { ok: true, status: 200, json: async () => ({}) }
+  }
+  try {
+    const api = (await callPlugin.client.context({}))({
+      auth: { session: () => ({ user_id: 'u_a_self' }) },
+      turn: { credentials: async () => null },
+      socket: {
+        on: (event, handler) => {
+          handlers.set(event, handler)
+          return () => {}
+        }
+      }
+    })
+    await api.start('room-1', 'voice', { callId: 'call-1' })
+    // Initial ephemeral keys go to both existing group peers.
+    assert.ok(signals.some((s) => s.target_client_id === 'client_peer_b_123456'))
+    assert.ok(signals.some((s) => s.target_client_id === 'client_peer_c_123456'))
+
+    const sendLeave = (userId, clientId) => handlers.get('call.signal')({
+      call_id: 'call-1',
+      sender_user_id: userId,
+      sender_client_id: clientId,
+      target_client_id: 'client_self_123456',
+      envelope: Buffer.from(JSON.stringify({ signal_type: 'leave', payload: {} })).toString('base64')
+    })
+
+    await sendLeave('u_b_peer', 'client_peer_b_123456')
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    assert.equal(endCalls, 0)
+    assert.equal(api.active().participants.includes('u_b_peer'), false)
+    assert.equal(api.active().participants.includes('u_c_peer'), true)
+
+    await sendLeave('u_c_peer', 'client_peer_c_123456')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.equal(endCalls, 1)
+    assert.equal(api.active(), null)
+  } finally {
+    globalThis.fetch = originalFetch
+    clearSessionToken()
+  }
+})
+
 test('session-plugin sendSignal signs with Ed25519 and verifySignal/decodeVerifiedSignal verifies', async () => {
   const api = (await sessionPlugin.client.context({}))({})
   const keys = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify'])
