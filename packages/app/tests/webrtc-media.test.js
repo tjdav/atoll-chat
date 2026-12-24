@@ -787,6 +787,21 @@ test('call plugin resolves decrypted room and locally learned caller names for i
   assert.equal(api.incoming()?.roomName, 'Room')
   assert.notEqual(api.incoming()?.roomName, 'r1')
   api.declineIncoming()
+
+  // Declining before async metadata finishes still backfills the history row.
+  metadata = { name: 'Phone Renamed' }
+  refreshReturns = { name: 'Phone Renamed' }
+  nicknames = []
+  peerNames = { u2: 'Bob' }
+  handlers.get('call.started')({ call_id: 'c4', room_id: 'r1', initiator_id: 'u2' })
+  const declined = api.declineIncoming()
+  assert.equal(declined.callId, 'c4')
+  assert.equal(api.history().find((entry) => entry.callId === 'c4')?.roomName, 'Room')
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  const declinedRow = api.history().find((entry) => entry.callId === 'c4')
+  assert.equal(declinedRow?.roomName, 'Phone Renamed')
+  assert.equal(declinedRow?.callerName, 'Bob')
+  assert.equal(declinedRow?.status, 'declined')
 })
 
 test('call-plugin resolves decrypted room names for server call history', async () => {
