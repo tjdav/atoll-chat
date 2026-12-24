@@ -97,7 +97,12 @@ test('call plugin supports speaker/minimize toggles and incoming accept/missed l
   const active = await api.acceptIncoming()
   assert.equal(active.roomName, 'Ops')
   assert.equal(active.direction, 'incoming')
+  // Speaker is opt-in: calls start on the system/earpiece route.
+  assert.equal(active.speakerOn, false)
+  assert.equal(api.toggleSpeaker(), true)
+  assert.equal(api.active().speakerOn, true)
   assert.equal(api.toggleSpeaker(), false)
+  assert.equal(api.active().speakerOn, false)
   assert.equal(api.setMinimized(true), true)
   assert.equal(api.active().minimized, true)
   await api.end()

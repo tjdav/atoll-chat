@@ -330,7 +330,8 @@ export default definePlugin({
 
             const initialMuted = Boolean(opts.muted ?? false)
             const initialVideo = opts.videoEnabled !== undefined ? Boolean(opts.videoEnabled) : mode === 'video'
-            const initialSpeaker = opts.speakerOn !== undefined ? Boolean(opts.speakerOn) : true
+            // Default to the system route (earpiece/headset); speaker is opt-in.
+            const initialSpeaker = opts.speakerOn !== undefined ? Boolean(opts.speakerOn) : false
 
             const media = await acquireLocalMedia({ audio: true, video: initialVideo })
             const activeCallId = serverData.call_id ?? callId
