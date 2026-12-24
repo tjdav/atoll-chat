@@ -127,6 +127,8 @@ pub struct RoomCallView {
     pub started_at: DateTime<Utc>,
     #[schema(value_type = Option<String>, example = "2026-10-12T00:00:00Z")]
     pub ended_at: Option<DateTime<Utc>>,
+    /// Call mode recorded at join time: "voice" or "video".
+    pub mode: String,
     pub active: bool,
 }
 
@@ -145,8 +147,8 @@ pub async fn list_room_calls(
         return Err(CallError::RoomNotFound);
     }
 
-    let rows: Vec<(String, String, String, DateTime<Utc>, Option<DateTime<Utc>>)> = sqlx::query_as(
-        "SELECT id, room_id, initiator_id, started_at, ended_at
+    let rows: Vec<(String, String, String, DateTime<Utc>, Option<DateTime<Utc>>, String)> = sqlx::query_as(
+        "SELECT id, room_id, initiator_id, started_at, ended_at, mode
          FROM call_sessions WHERE room_id = ?
          ORDER BY started_at DESC LIMIT ?",
     )
@@ -157,12 +159,13 @@ pub async fn list_room_calls(
 
     Ok(rows
         .into_iter()
-        .map(|(call_id, room_id, initiator_id, started_at, ended_at)| RoomCallView {
+        .map(|(call_id, room_id, initiator_id, started_at, ended_at, mode)| RoomCallView {
             call_id,
             room_id,
             initiator_id,
             started_at,
             ended_at,
+            mode,
             active: ended_at.is_none(),
         })
         .collect())
@@ -203,6 +206,11 @@ pub async fn join_call(
         return Err(CallError::ClientNotOwned);
     }
 
+    let mode = match req.mode.as_deref() {
+        Some("video") => "video",
+        _ => "voice",
+    };
+
     // 3. Transactional session lookup or creation
     let mut tx = pool.begin().await?;
 
@@ -225,11 +233,12 @@ pub async fn join_call(
         }
         None => {
             let (started_at,): (DateTime<Utc>,) = sqlx::query_as(
-                "INSERT INTO call_sessions (id, room_id, initiator_id, started_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP) RETURNING started_at",
+                "INSERT INTO call_sessions (id, room_id, initiator_id, started_at, mode) VALUES (?, ?, ?, CURRENT_TIMESTAMP, ?) RETURNING started_at",
             )
             .bind(call_id)
             .bind(room_id)
             .bind(caller_id)
+            .bind(mode)
             .fetch_one(&mut *tx)
             .await?;
 
@@ -257,10 +266,6 @@ pub async fn join_call(
 
     // 6. If first join, publish call.started and write audit log
     if first_join {
-        let mode = match req.mode.as_deref() {
-            Some("video") => "video",
-            _ => "voice",
-        };
         let channel = format!("private-room-{}", room_id);
         let event_payload = serde_json::json!({
             "call_id": call_id,

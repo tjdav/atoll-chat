@@ -203,7 +203,7 @@ export default definePlugin({
                   callId: row.call_id,
                   roomId: row.room_id,
                   roomName,
-                  mode: 'voice',
+                  mode: row.mode === 'video' ? 'video' : 'voice',
                   direction: row.initiator_id === myUserId ? 'outgoing' : 'incoming',
                   status: row.active ? 'active' : 'ended',
                   durationSec: startedAt && endedAt ? Math.max(0, Math.round((endedAt - startedAt) / 1000)) : 0,

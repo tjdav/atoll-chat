@@ -256,8 +256,8 @@ async fn test_join_call_first_join_creates_session_publishes_event_and_logs_audi
     );
 
     // Verify call_sessions row created in DB
-    let (db_initiator, ended_at): (String, Option<String>) = sqlx::query_as(
-        "SELECT initiator_id, ended_at FROM call_sessions WHERE id = ? AND room_id = ?",
+    let (db_initiator, ended_at, db_mode): (String, Option<String>, String) = sqlx::query_as(
+        "SELECT initiator_id, ended_at, mode FROM call_sessions WHERE id = ? AND room_id = ?",
     )
     .bind(&call_id)
     .bind(&room_id)
@@ -266,6 +266,7 @@ async fn test_join_call_first_join_creates_session_publishes_event_and_logs_audi
     .unwrap();
     assert_eq!(db_initiator, alice_id);
     assert!(ended_at.is_none());
+    assert_eq!(db_mode, "video");
 
     // Verify in-memory occupancy
     assert!(call_occupancy.is_participant(&call_id, &alice_id).await);
@@ -950,7 +951,37 @@ async fn test_list_room_calls_returns_history_to_members_only() {
     let calls: Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(calls.as_array().unwrap().len(), 1);
     assert_eq!(calls[0]["call_id"], call_id.as_str());
+    assert_eq!(calls[0]["mode"], "voice");
     assert_eq!(calls[0]["active"], true);
+
+    // A video call keeps its mode in history.
+    let video_call_id = ulid::Ulid::new().to_string();
+    sqlx::query(
+        "INSERT INTO call_sessions (id, room_id, initiator_id, started_at, mode) VALUES (?, ?, ?, CURRENT_TIMESTAMP, 'video')",
+    )
+    .bind(&video_call_id)
+    .bind(&room_id)
+    .bind(&bob_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let req = Request::builder()
+        .method("GET")
+        .uri(format!("/api/v1/rooms/{}/calls", room_id))
+        .header(header::AUTHORIZATION, format!("Bearer {}", bob_token))
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let calls: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(calls.as_array().unwrap().len(), 2);
+    let video = calls.as_array().unwrap().iter()
+        .find(|row| row["call_id"] == video_call_id.as_str())
+        .expect("video call should be in history");
+    assert_eq!(video["mode"], "video");
 
     // A non-member gets the same not-found as a missing room.
     let (_charlie_id, charlie_token) =
