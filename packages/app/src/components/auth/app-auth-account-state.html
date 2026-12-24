@@ -35,12 +35,16 @@
   export async function client({ refs, state, signal, auth, secureStorage }) {
     const surface = refs('surface')
     const syncState = () => {
+      if (signal.aborted) return
       const param = new URLSearchParams(location.search).get('state')
       const hash = location.hash.slice(1)
       state.accountState = param || hash || 'disabled'
     }
     window.addEventListener('hashchange', syncState, { signal })
-    syncState()
+    // The child hydrates its own default attributes; an attribute update
+    // that lands before its state exists is discarded during hydration.
+    Promise.resolve(globalThis.customElements?.whenDefined?.('auth-account-state'))
+      .then(syncState, syncState)
 
     surface.addEventListener('auth-start-over', async () => {
       localStorage.removeItem('atoll_device_id')

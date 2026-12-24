@@ -27,7 +27,7 @@
     refs('logoutClearBtn').addEventListener('click', async () => {
       const userId = auth.session()?.user_id ?? '__anon__'
       await storage.remove(userId)
-      auth.setSession(null)
+      await auth.logout()
     }, { signal })
   }
 </script>
