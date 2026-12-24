@@ -7,6 +7,8 @@ import {
   signSignalEnvelope,
   verifySignalEnvelope
 } from '../src/lib/realtime/webrtc-media.js'
+import { x25519 } from '@noble/curves/ed25519.js'
+import { clearSessionToken, setSessionToken } from '../src/lib/auth/token-store.js'
 import callPlugin from '../src/plugins/call-plugin.js'
 import sessionPlugin from '../src/plugins/session-plugin.js'
 
@@ -200,6 +202,80 @@ test('call-plugin wires socket call.signal listener and exposes mediaState', asy
 
   await api.end()
   assert.equal(unsubscribed, true)
+})
+
+test('call-plugin signals occupied participant clients and wraps the call key to the sender', async () => {
+  const handlers = new Map()
+  const posts = []
+  const originalFetch = globalThis.fetch
+  setSessionToken('test-session-token')
+  const peekEnvelope = (wire) => JSON.parse(Buffer.from(wire, 'base64').toString('utf8'))
+  globalThis.fetch = async (url, options = {}) => {
+    const href = String(url)
+    if (href.includes('/users/me/devices')) {
+      return { ok: true, json: async () => ({ devices: [{ client_id: 'client_self_123456' }] }) }
+    }
+    if (href.includes('/calls/call-1/join')) {
+      return {
+        ok: true,
+        json: async () => ({
+          backend: 'mesh',
+          participants: ['u_a_self', 'u_z_peer'],
+          participant_clients: [
+            { user_id: 'u_a_self', client_ids: ['client_self_123456'] },
+            { user_id: 'u_z_peer', client_ids: ['client_peer_123456'] }
+          ]
+        })
+      }
+    }
+    if (href.includes('/signal')) {
+      posts.push(JSON.parse(options.body))
+      return { ok: true, json: async () => ({ delivered_to: 1 }) }
+    }
+    return { ok: true, json: async () => ({}) }
+  }
+  try {
+    const api = (await callPlugin.client.context({}))({
+      auth: { session: () => ({ user_id: 'u_a_self' }) },
+      turn: { credentials: async () => null },
+      socket: {
+        on: (event, handler) => {
+          handlers.set(event, handler)
+          return () => {}
+        }
+      }
+    })
+    await api.start('room-1', 'voice', { callId: 'call-1' })
+
+    // The joiner targets the peer's occupied client id, never "default".
+    assert.equal(posts.length, 1)
+    assert.equal(posts[0].target_client_id, 'client_peer_123456')
+    assert.equal(posts[0].target_user_id, 'u_z_peer')
+    const initial = peekEnvelope(posts[0].envelope)
+    assert.equal(initial.signal_type, 'ephemeral_key')
+
+    // The holder (lowest user id) replies to the sender's client id with the
+    // wrapped call key and records the peer as a participant.
+    const peerKey = Buffer.from(x25519.getPublicKey(crypto.getRandomValues(new Uint8Array(32)))).toString('base64url')
+    await handlers.get('call.signal')({
+      call_id: 'call-1',
+      sender_user_id: 'u_z_peer',
+      sender_client_id: 'client_peer_123456',
+      target_client_id: 'client_self_123456',
+      envelope: Buffer.from(JSON.stringify({
+        signal_type: 'ephemeral_key',
+        payload: { key: peerKey }
+      })).toString('base64')
+    })
+    const wrapped = posts.find((post) => peekEnvelope(post.envelope).signal_type === 'call_key')
+    assert.ok(wrapped)
+    assert.equal(wrapped.target_user_id, 'u_z_peer')
+    assert.equal(wrapped.target_client_id, 'client_peer_123456')
+    await api.end()
+  } finally {
+    globalThis.fetch = originalFetch
+    clearSessionToken()
+  }
 })
 
 test('session-plugin sendSignal signs with Ed25519 and verifySignal/decodeVerifiedSignal verifies', async () => {

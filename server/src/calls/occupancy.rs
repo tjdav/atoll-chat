@@ -123,6 +123,22 @@ impl CallOccupancyStore {
         result
     }
 
+    pub async fn participant_clients(&self, call_id: &str) -> Vec<(String, Vec<String>)> {
+        let map = self.inner.read().await;
+        let mut result = Vec::new();
+        if let Some(call) = map.get(call_id) {
+            for (user_id, participant) in &call.participants {
+                if !participant.client_ids.is_empty() {
+                    let mut client_ids: Vec<String> = participant.client_ids.iter().cloned().collect();
+                    client_ids.sort();
+                    result.push((user_id.clone(), client_ids));
+                }
+            }
+        }
+        result.sort_by(|a, b| a.0.cmp(&b.0));
+        result
+    }
+
     pub async fn participant_count(&self, call_id: &str) -> usize {
         let map = self.inner.read().await;
         if let Some(call) = map.get(call_id) {

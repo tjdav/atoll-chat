@@ -17,6 +17,7 @@
   :host { display: block; }
   .pip-window__media { width: 100%; height: 100%; display: grid; place-items: center; font-size: 22px; font-weight: 700; color: var(--color-accent-500); background: #222; }
   .pip-window__video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .pip-window__audio { display: none; }
 </style>
 
 <script type="module">
@@ -73,7 +74,8 @@
 
       mediaEl.replaceChildren()
       const remotes = call.remoteStreams()
-      const stream = remotes[0]?.stream ?? (active.videoEnabled ? call.localStream() : null)
+      const remote = remotes[0]?.stream ?? null
+      const stream = remote ?? (active.videoEnabled ? call.localStream() : null)
       if (stream && typeof stream.getVideoTracks === 'function' && stream.getVideoTracks().length > 0) {
         const video = document.createElement('video')
         video.className = 'pip-window__video'
@@ -84,6 +86,16 @@
         mediaEl.appendChild(video)
       } else {
         mediaEl.textContent = String(label).slice(0, 2).toUpperCase()
+        if (remote?.getAudioTracks?.().length) {
+          const audio = document.createElement('audio')
+          audio.className = 'pip-window__audio'
+          audio.dataset.remoteAudio = 'true'
+          audio.autoplay = true
+          audio.playsInline = true
+          audio.srcObject = remote
+          mediaEl.appendChild(audio)
+          void audio.play?.().catch(() => {})
+        }
       }
     }
 

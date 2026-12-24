@@ -229,7 +229,7 @@ async fn test_join_call_first_join_creates_session_publishes_event_and_logs_audi
         .header(header::AUTHORIZATION, format!("Bearer {}", alice_token))
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(
-            json!({ "client_id": "client_alice_join_101" }).to_string(),
+            json!({ "client_id": "client_alice_join_101", "mode": "video" }).to_string(),
         ))
         .unwrap();
 
@@ -246,6 +246,14 @@ async fn test_join_call_first_join_creates_session_publishes_event_and_logs_audi
     let join_json: Value = serde_json::from_slice(&body_bytes).unwrap();
     assert!(join_json["ice_servers"].is_array());
     assert_eq!(join_json["ice_servers"].as_array().unwrap().len(), 0);
+    assert_eq!(join_json["participants"], json!([alice_id.clone()]));
+    assert_eq!(
+        join_json["participant_clients"],
+        json!([{
+            "user_id": alice_id.clone(),
+            "client_ids": ["client_alice_join_101"]
+        }])
+    );
 
     // Verify call_sessions row created in DB
     let (db_initiator, ended_at): (String, Option<String>) = sqlx::query_as(
@@ -284,6 +292,7 @@ async fn test_join_call_first_join_creates_session_publishes_event_and_logs_audi
     assert_eq!(data_json["call_id"], call_id);
     assert_eq!(data_json["room_id"], room_id);
     assert_eq!(data_json["initiator_id"], alice_id);
+    assert_eq!(data_json["mode"], "video");
     assert!(data_json["started_at"].is_string());
 
     // Verify call.start audit entry

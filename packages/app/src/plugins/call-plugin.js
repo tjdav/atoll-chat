@@ -286,11 +286,34 @@ export default definePlugin({
             const activeCallId = serverData.call_id ?? callId
 
             const myUserId = instanceContext?.auth?.session?.()?.user_id ?? 'local'
-            const participants = Array.isArray(serverData.participants) ? serverData.participants : []
+            const participantIds = new Set(Array.isArray(serverData.participants) ? serverData.participants : [])
+            participantIds.add(myUserId)
+            const clientIdsByUser = new Map()
+            if (Array.isArray(serverData.participant_clients)) {
+              for (const entry of serverData.participant_clients) {
+                if (!entry?.user_id) continue
+                const ids = Array.isArray(entry.client_ids) ? entry.client_ids.filter(Boolean) : []
+                if (!ids.length) continue
+                const set = clientIdsByUser.get(entry.user_id) ?? new Set()
+                for (const id of ids) set.add(id)
+                clientIdsByUser.set(entry.user_id, set)
+              }
+            }
+            const ownClientIds = clientIdsByUser.get(myUserId) ?? new Set()
+            ownClientIds.add(clientId)
+            clientIdsByUser.set(myUserId, ownClientIds)
+
             // The server answers with the backend for this call. LiveKit
             // handles media and signaling; the server keeps call lifecycle,
             // ringing and occupancy.
             const livekitJoin = serverData.backend === 'livekit' && serverData.livekit ? serverData.livekit : null
+            let exchange = null
+            const pendingOutgoing = []
+            const pendingIncoming = []
+            const ephemeralSentTo = new Set()
+            let sendSignal = null
+            let sendEphemeral = null
+
             if (livekitJoin) {
               const { Room } = await import('livekit-client')
               const { createLiveKitTransport } = await import('../lib/calls/livekit-transport.js')
@@ -302,12 +325,11 @@ export default definePlugin({
               })
               await peerManager.connect(livekitJoin.url, livekitJoin.token)
             } else {
-              const exchange = createCallKeyExchange({ userId: myUserId, callId: activeCallId })
-              const holder = isKeyHolder([...participants, myUserId]) === myUserId
-              if (holder) exchange.generateCallKey()
+              exchange = createCallKeyExchange({ userId: myUserId, callId: activeCallId })
+              if (isKeyHolder([...participantIds]) === myUserId) exchange.generateCallKey()
 
-              const pendingOutgoing = []
-              const sendSignal = async (targetUserId, targetClientId, payload) => {
+              sendSignal = async (targetUserId, targetClientId, payload) => {
+                if (!targetClientId) return
                 if (exchange.callKey()) {
                   const sealed = await exchange.seal(payload, targetUserId).catch(() => null)
                   if (sealed) {
@@ -317,10 +339,9 @@ export default definePlugin({
                 }
                 await postSignal(roomId, activeCallId, clientId, targetUserId, targetClientId, payload)
               }
-
-              for (const participant of participants) {
-                if (participant === myUserId) continue
-                await postSignal(roomId, activeCallId, clientId, participant, 'default', {
+              sendEphemeral = async (targetUserId, targetClientId) => {
+                if (!targetUserId || !targetClientId) return
+                await postSignal(roomId, activeCallId, clientId, targetUserId, targetClientId, {
                   signal_type: 'ephemeral_key',
                   payload: { key: bytesToBase64Url(exchange.ephemeralPublicKey) }
                 })
@@ -330,7 +351,7 @@ export default definePlugin({
                 iceServers,
                 localStream: media.stream,
                 onSignalOut: (peerKey, payload) => {
-                  const [targetUserId, targetClientId = 'default'] = String(peerKey).split(':')
+                  const [targetUserId, targetClientId] = String(peerKey).split(':')
                   if (!exchange.callKey()) {
                     pendingOutgoing.push([targetUserId, targetClientId, payload])
                     return
@@ -339,59 +360,15 @@ export default definePlugin({
                 },
                 onRemoteStream: () => notify(),
                 onPeerState: (_peerKey, peerState) => {
-                // A failed connection may mean stale TURN credentials.
-                if (peerState === 'failed') void instanceContext.turn?.credentials?.(true).catch?.(() => null)
-                notify()
-              }
+                  // A failed connection may mean stale TURN credentials.
+                  if (peerState === 'failed') void instanceContext.turn?.credentials?.(true).catch?.(() => null)
+                  notify()
+                }
               })
-
             }
 
             if (initialMuted) peerManager.setAudioMuted(true)
             if (!initialVideo) peerManager.setVideoEnabled(false)
-
-            if (typeof instanceContext.socket?.on === 'function') {
-              const unsub = instanceContext.socket.on(SOCKET_EVENTS.callSignal, async (event) => {
-                if (!active || !peerManager) return
-                if (event?.call_id && event.call_id !== active.callId && event.call_id !== active.call_id) return
-                const senderUserId = event.sender_user_id ?? 'peer'
-                const peerKey = `${senderUserId}:${event.sender_client_id ?? 'default'}`
-                const decoded = typeof event?.envelope === 'string'
-                  ? decodeEnvelope(event.envelope)
-                  : event?.envelope
-
-                if (decoded?.signal_type === 'ephemeral_key' && decoded.payload?.key) {
-                  exchange.addPeerEphemeralKey(senderUserId, fromBase64Url(decoded.payload.key))
-                  if (holder && exchange.callKey()) {
-                    const wrapped = await exchange.wrapFor(senderUserId).catch(() => null)
-                    if (wrapped) {
-                      await postSignal(roomId, activeCallId, clientId, senderUserId, 'default', {
-                        signal_type: 'call_key',
-                        payload: wrapped
-                      })
-                    }
-                  }
-                  return
-                }
-
-                if (decoded?.signal_type === 'call_key' && decoded.payload) {
-                  await exchange.unwrap(decoded.payload).catch(() => null)
-                  const queued = pendingOutgoing.splice(0, pendingOutgoing.length)
-                  for (const [targetUserId, targetClientId, payload] of queued) {
-                    void sendSignal(targetUserId, targetClientId, payload)
-                  }
-                  return
-                }
-
-                let signal = decoded
-                if (!signal && typeof event?.envelope === 'string' && exchange.callKey()) {
-                  signal = await exchange.open(event.envelope, senderUserId).catch(() => null)
-                }
-                if (!signal) return
-                await peerManager.handleSignal(peerKey, signal, { polite: true })
-              })
-              if (typeof unsub === 'function') signalUnsub = unsub
-            }
 
             active = {
               ...serverData,
@@ -407,19 +384,127 @@ export default definePlugin({
               videoEnabled: initialVideo,
               speakerOn: initialSpeaker,
               minimized: false,
-              participants,
+              participants: [...participantIds],
+              clientIdsByUser,
               mediaState: media.mediaState,
               mediaError: media.error,
               startedAt: Date.now()
             }
+
+            const recordPeerClient = (userId, senderClientId) => {
+              if (!userId || !senderClientId) return
+              const ids = clientIdsByUser.get(userId) ?? new Set()
+              ids.add(senderClientId)
+              clientIdsByUser.set(userId, ids)
+            }
+
+            const flushPendingOutgoing = () => {
+              if (!sendSignal || !exchange?.callKey()) return
+              const queued = pendingOutgoing.splice(0, pendingOutgoing.length)
+              for (const [targetUserId, targetClientId, payload] of queued) {
+                void sendSignal(targetUserId, targetClientId, payload)
+              }
+            }
+
+            const flushPendingIncoming = async () => {
+              if (!exchange?.callKey() || !peerManager) return
+              const queued = pendingIncoming.splice(0, pendingIncoming.length)
+              for (const item of queued) {
+                const signal = await exchange.open(item.wire, item.senderUserId).catch(() => null)
+                if (signal) await peerManager.handleSignal(item.peerKey, signal, { polite: true })
+              }
+            }
+
+            if (!livekitJoin && typeof instanceContext.socket?.on === 'function') {
+              const unsub = instanceContext.socket.on(SOCKET_EVENTS.callSignal, async (event) => {
+                if (!active || !peerManager || !exchange) return
+                if (event?.call_id && event.call_id !== active.callId && event.call_id !== active.call_id) return
+                if (event?.target_client_id && event.target_client_id !== clientId) return
+                const senderUserId = event.sender_user_id ?? 'peer'
+                const senderClientId = event.sender_client_id ?? null
+                if (!senderClientId) return
+                recordPeerClient(senderUserId, senderClientId)
+                const peerKey = `${senderUserId}:${senderClientId}`
+                const decoded = typeof event?.envelope === 'string'
+                  ? decodeEnvelope(event.envelope)
+                  : event?.envelope
+
+                const ensureParticipant = () => {
+                  if (senderUserId === myUserId || participantIds.has(senderUserId)) return
+                  participantIds.add(senderUserId)
+                  active = { ...active, participants: [...participantIds] }
+                  notify()
+                }
+
+                if (decoded?.signal_type === 'ephemeral_key' && decoded.payload?.key) {
+                  exchange.addPeerEphemeralKey(senderUserId, fromBase64Url(decoded.payload.key))
+                  ensureParticipant()
+                  if (!ephemeralSentTo.has(peerKey)) {
+                    ephemeralSentTo.add(peerKey)
+                    await sendEphemeral(senderUserId, senderClientId)
+                  }
+                  if (isKeyHolder([...participantIds]) === myUserId) {
+                    if (!exchange.callKey()) exchange.generateCallKey()
+                    const wrapped = await exchange.wrapFor(senderUserId).catch(() => null)
+                    if (wrapped) {
+                      await postSignal(roomId, activeCallId, clientId, senderUserId, senderClientId, {
+                        signal_type: 'call_key',
+                        payload: wrapped
+                      })
+                    }
+                  }
+                  return
+                }
+
+                if (decoded?.signal_type === 'call_key' && decoded.payload) {
+                  await exchange.unwrap(decoded.payload).catch(() => null)
+                  if (!exchange.callKey()) return
+                  flushPendingOutgoing()
+                  await flushPendingIncoming()
+                  return
+                }
+
+                let signal = decoded
+                if (!signal) {
+                  if (!exchange.callKey()) {
+                    if (typeof event?.envelope === 'string') {
+                      pendingIncoming.push({ peerKey, wire: event.envelope, senderUserId })
+                    }
+                    return
+                  }
+                  signal = await exchange.open(event.envelope, senderUserId).catch(() => null)
+                }
+                if (!signal) return
+                await peerManager.handleSignal(peerKey, signal, { polite: true })
+              })
+              if (typeof unsub === 'function') signalUnsub = unsub
+            }
+
+            if (!livekitJoin && sendEphemeral) {
+              for (const [targetUserId, ids] of clientIdsByUser.entries()) {
+                if (targetUserId === myUserId) continue
+                for (const targetClientId of ids) {
+                  const peerKey = `${targetUserId}:${targetClientId}`
+                  if (ephemeralSentTo.has(peerKey)) continue
+                  ephemeralSentTo.add(peerKey)
+                  await sendEphemeral(targetUserId, targetClientId)
+                }
+              }
+            }
+
             callHistory.unshift({ ...active, status: 'active', durationSec: 0 })
             notify()
             return active
           },
-          async connectPeer(targetUserId, targetClientId = 'default', opts = {}) {
+          async connectPeer(targetUserId, targetClientId, opts = {}) {
             // Mesh-only: LiveKit manages its own peer connections.
             if (!peerManager || active?.backend === 'livekit') return null
-            return peerManager.connectPeer(`${targetUserId}:${targetClientId}`, opts)
+            const ids = active?.clientIdsByUser?.get?.(targetUserId)
+            const resolvedClientId = targetClientId && targetClientId !== 'default'
+              ? targetClientId
+              : ids?.values?.().next?.().value ?? null
+            if (!resolvedClientId) return null
+            return peerManager.connectPeer(`${targetUserId}:${resolvedClientId}`, opts)
           },
           async signalPeer(targetUserId, targetClientId, signalPayload) {
             if (!active || active.backend === 'livekit') return

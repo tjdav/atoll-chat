@@ -16,6 +16,15 @@ use utoipa::ToSchema;
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct JoinCallRequest {
     pub client_id: String,
+    /// Call mode advertised to callees: "voice" (default) or "video".
+    #[serde(default)]
+    pub mode: Option<String>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct CallParticipantClient {
+    pub user_id: String,
+    pub client_ids: Vec<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -27,6 +36,9 @@ pub struct JoinCallResponse {
     /// User ids currently in the call, including the caller. Clients use this
     /// to exchange ephemeral keys for call-signal encryption.
     pub participants: Vec<String>,
+    /// Active client ids for each participant, used as the target of call
+    /// signals because the server routes to an occupied client.
+    pub participant_clients: Vec<CallParticipantClient>,
     /// LiveKit connection details when backend = "livekit".
     #[serde(skip_serializing_if = "Option::is_none")]
     pub livekit: Option<JoinLiveKit>,
@@ -245,12 +257,17 @@ pub async fn join_call(
 
     // 6. If first join, publish call.started and write audit log
     if first_join {
+        let mode = match req.mode.as_deref() {
+            Some("video") => "video",
+            _ => "voice",
+        };
         let channel = format!("private-room-{}", room_id);
         let event_payload = serde_json::json!({
             "call_id": call_id,
             "room_id": room_id,
             "initiator_id": initiator_id,
             "started_at": started_at,
+            "mode": mode,
         });
 
         if let Err(e) = publisher
@@ -300,6 +317,15 @@ pub async fn join_call(
         .participant_user_ids(call_id, "")
         .await;
     participants.sort();
+    let participant_clients = call_occupancy
+        .participant_clients(call_id)
+        .await
+        .into_iter()
+        .map(|(user_id, client_ids)| CallParticipantClient {
+            user_id,
+            client_ids,
+        })
+        .collect();
 
     let livekit = if backend == "livekit" {
         Some(mint_livekit_join(config, call_id, room_id, caller_id, &req.client_id).await?)
@@ -311,6 +337,7 @@ pub async fn join_call(
         backend,
         ice_servers,
         participants,
+        participant_clients,
         livekit,
     })
 }
