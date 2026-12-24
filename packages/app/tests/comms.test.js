@@ -70,8 +70,9 @@ test('call plugin tracks history, mute/video toggles, and notifies subscribers',
   assert.equal(api.history().length, 1)
   assert.equal(api.toggleMute(), true)
   assert.equal(api.active().muted, true)
-  assert.equal(api.toggleVideo(), true)
-  assert.equal(api.active().videoEnabled, true)
+  // No media hardware in this unit environment: enabling video reports failure.
+  assert.equal(await api.toggleVideo(), false)
+  assert.equal(api.active().videoEnabled, false)
 
   await api.end()
   assert.equal(api.active(), null)

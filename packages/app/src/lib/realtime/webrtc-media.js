@@ -160,6 +160,37 @@ export function createPeerManager({
       return entry.pc
     },
 
+    /**
+     * Adds a newly acquired local track (for example a camera enabled
+     * mid-call) to the local stream and every active peer connection, then
+     * renegotiates each peer so the remote side starts receiving it.
+     */
+    async addLocalTrack(track) {
+      if (!track) return false
+      if (!localStream && typeof globalThis.MediaStream === 'function') {
+        localStream = new globalThis.MediaStream([track])
+      }
+      if (localStream && typeof localStream.addTrack === 'function') {
+        const existing = typeof localStream.getTracks === 'function' ? localStream.getTracks() : []
+        if (!existing.includes(track)) localStream.addTrack(track)
+      }
+
+      for (const [peerKey, entry] of peers.entries()) {
+        try {
+          entry.pc.addTrack(track, localStream ?? new globalThis.MediaStream([track]))
+          entry.makingOffer = true
+          try {
+            const offer = await entry.pc.createOffer()
+            await entry.pc.setLocalDescription(offer)
+            onSignalOut(peerKey, { type: 'offer', sdp: entry.pc.localDescription?.sdp ?? offer.sdp })
+          } finally {
+            entry.makingOffer = false
+          }
+        } catch {}
+      }
+      return true
+    },
+
     async handleSignal(peerKey, signal, { polite = true } = {}) {
       const entry = getOrCreatePeer(peerKey, polite)
       if (!entry || !signal) return false

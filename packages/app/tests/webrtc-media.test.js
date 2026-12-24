@@ -175,6 +175,145 @@ test('createPeerManager exchanges offer, answer, buffered ICE candidates, and cl
   assert.equal(remoteStreams.length, 0)
 })
 
+test('createPeerManager adds a mid-call local track and renegotiates active peers', async () => {
+  const audioTrack = { kind: 'audio', enabled: true, stopped: false, stop() { this.stopped = true } }
+  const videoTrack = { kind: 'video', enabled: true, stopped: false, stop() { this.stopped = true } }
+  const tracks = [audioTrack]
+  const stream = {
+    getTracks: () => [...tracks],
+    getAudioTracks: () => tracks.filter((track) => track.kind === 'audio'),
+    getVideoTracks: () => tracks.filter((track) => track.kind === 'video'),
+    addTrack: (track) => { tracks.push(track) }
+  }
+  const signals = []
+  const manager = createPeerManager({
+    localStream: stream,
+    onSignalOut: (peerKey, sig) => signals.push({ peerKey, sig }),
+    PeerConnectionCtor: MockRTCPeerConnection
+  })
+  const pc = await manager.connectPeer('bob:dev1', { polite: false })
+  await manager.handleSignal('bob:dev1', { type: 'answer', sdp: 'answer' }, { polite: false })
+  assert.equal(pc.addedTracks.length, 1)
+  const signalsBefore = signals.length
+
+  assert.equal(await manager.addLocalTrack(videoTrack), true)
+  assert.equal(manager.getLocalStream().getVideoTracks().length, 1)
+  assert.equal(pc.addedTracks.length, 2)
+  assert.equal(pc.addedTracks[1].track, videoTrack)
+  assert.equal(signals.length, signalsBefore + 1)
+  assert.equal(signals.at(-1).sig.type, 'offer')
+  assert.equal(signals.at(-1).peerKey, 'bob:dev1')
+  manager.closeAll()
+  assert.equal(videoTrack.stopped, true)
+})
+
+test('call-plugin toggleVideo acquires a camera track once and renegotiates the peer', async () => {
+  const audioTrack = { kind: 'audio', enabled: true, stopped: false, stop() { this.stopped = true } }
+  const videoTrack = { kind: 'video', enabled: true, stopped: false, stop() { this.stopped = true } }
+  const streamTracks = [audioTrack]
+  const audioStream = {
+    getTracks: () => [...streamTracks],
+    getAudioTracks: () => streamTracks.filter((track) => track.kind === 'audio'),
+    getVideoTracks: () => streamTracks.filter((track) => track.kind === 'video'),
+    addTrack: (track) => { streamTracks.push(track) }
+  }
+  const videoStream = {
+    getTracks: () => [videoTrack],
+    getAudioTracks: () => [],
+    getVideoTracks: () => [videoTrack]
+  }
+  const gumCalls = []
+  const mediaDevices = {
+    getUserMedia: async (constraints) => {
+      gumCalls.push(constraints)
+      return constraints.video ? videoStream : audioStream
+    }
+  }
+  const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+  const peerConnectionDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'RTCPeerConnection')
+  const originalFetch = globalThis.fetch
+  const handlers = new Map()
+  const posts = []
+  Object.defineProperty(globalThis, 'navigator', {
+    value: { mediaDevices },
+    configurable: true
+  })
+  Object.defineProperty(globalThis, 'RTCPeerConnection', {
+    value: MockRTCPeerConnection,
+    configurable: true,
+    writable: true
+  })
+  setSessionToken('test-session-token')
+  globalThis.fetch = async (url, options = {}) => {
+    const href = String(url)
+    if (href.includes('/users/me/devices')) {
+      return { ok: true, json: async () => ({ devices: [{ client_id: 'client_self_123456' }] }) }
+    }
+    if (href.includes('/calls/call-1/join')) {
+      return {
+        ok: true,
+        json: async () => ({
+          backend: 'mesh',
+          participants: ['u_a_self', 'u_z_peer'],
+          participant_clients: [
+            { user_id: 'u_a_self', client_ids: ['client_self_123456'] },
+            { user_id: 'u_z_peer', client_ids: ['client_peer_123456'] }
+          ]
+        })
+      }
+    }
+    if (href.includes('/signal')) {
+      posts.push(JSON.parse(options.body))
+      return { ok: true, json: async () => ({ delivered_to: 1 }) }
+    }
+    return { ok: true, json: async () => ({}) }
+  }
+  try {
+    const api = (await callPlugin.client.context({}))({
+      auth: { session: () => ({ user_id: 'u_a_self' }) },
+      turn: { credentials: async () => null },
+      socket: {
+        on: (event, handler) => {
+          handlers.set(event, handler)
+          return () => {}
+        }
+      }
+    })
+    await api.start('room-1', 'voice', { callId: 'call-1' })
+    await api.connectPeer('u_z_peer')
+    assert.equal(gumCalls.length, 1)
+    assert.deepEqual(gumCalls[0], { audio: true, video: false })
+    const postsBeforeCamera = posts.length
+
+    assert.equal(await api.toggleVideo(), true)
+    assert.equal(api.active().videoEnabled, true)
+    assert.equal(api.localStream().getVideoTracks().length, 1)
+    assert.equal(gumCalls.length, 2)
+    assert.deepEqual(gumCalls[1], { audio: false, video: true })
+    assert.equal(videoTrack.enabled, true)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.ok(posts.length > postsBeforeCamera)
+
+    assert.equal(await api.toggleVideo(), false)
+    assert.equal(api.active().videoEnabled, false)
+    assert.equal(videoTrack.enabled, false)
+    assert.equal(gumCalls.length, 2)
+
+    assert.equal(await api.toggleVideo(), true)
+    assert.equal(api.active().videoEnabled, true)
+    assert.equal(videoTrack.enabled, true)
+    assert.equal(gumCalls.length, 2)
+    await api.end()
+  } finally {
+    globalThis.fetch = originalFetch
+    clearSessionToken()
+    if (navigatorDescriptor) Object.defineProperty(globalThis, 'navigator', navigatorDescriptor)
+    else delete globalThis.navigator
+    if (peerConnectionDescriptor) Object.defineProperty(globalThis, 'RTCPeerConnection', peerConnectionDescriptor)
+    else delete globalThis.RTCPeerConnection
+  }
+})
+
 test('createPeerManager resolves offer glare using polite/impolite roles', async () => {
   const impolite = createPeerManager({ PeerConnectionCtor: MockRTCPeerConnection })
   await impolite.connectPeer('peer:1', { polite: false })
