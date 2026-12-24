@@ -169,6 +169,7 @@
       const activeId = router.getRoute().id
       const nextItems = []
       const syncingLabel = i18n.t('chat.syncingEncryption')
+      const unnamedRoomLabel = i18n.t('chat.unnamedRoom')
       for (const room of filtered) {
         const syncing = Boolean(chat.isRoomSyncing?.(room.id))
         const typing = chat.typingUsers?.(room.id) ?? []
@@ -186,9 +187,9 @@
         nextItems.push({
           id: room.id,
           compact: settings.get('compactMode') === true,
-          avatar: (room.name || room.id).slice(0, 2).toUpperCase(),
+          avatar: (room.name || unnamedRoomLabel).slice(0, 2).toUpperCase(),
           avatarSrc,
-          label: room.name || (syncing ? syncingLabel : room.id),
+          label: room.name || (syncing ? syncingLabel : unnamedRoomLabel),
           subtitle: syncing
             ? (room.name ? syncingLabel : '')
             : summary.mention

@@ -660,6 +660,7 @@ test('call plugin resolves decrypted room and locally learned caller names for i
   const handlers = new Map()
   let metadata = null
   let refreshes = 0
+  let refreshReturns = { name: 'Phone Renamed' }
   let nicknames = [{ user_id: 'u2', nickname: 'Bobby' }]
   let peerNames = { u2: 'Bob' }
   const api = (await callPlugin.client.context({}))({
@@ -668,7 +669,7 @@ test('call plugin resolves decrypted room and locally learned caller names for i
       roomMetadata: async () => metadata,
       refreshRoomMetadata: async () => {
         refreshes += 1
-        metadata = { name: 'Phone Renamed' }
+        metadata = refreshReturns
         return metadata
       },
       listNicknames: async () => nicknames,
@@ -684,6 +685,8 @@ test('call plugin resolves decrypted room and locally learned caller names for i
 
   handlers.get('call.started')({ call_id: 'c1', room_id: 'r1', initiator_id: 'u2', mode: 'voice' })
   assert.equal(api.incoming()?.callerName, '@u2')
+  assert.equal(api.incoming()?.roomName, 'Room')
+  assert.notEqual(api.incoming()?.roomName, 'r1')
   await new Promise((resolve) => setTimeout(resolve, 0))
   assert.equal(refreshes, 1)
   assert.equal(api.incoming()?.roomName, 'Phone Renamed')
@@ -697,6 +700,16 @@ test('call plugin resolves decrypted room and locally learned caller names for i
   await new Promise((resolve) => setTimeout(resolve, 0))
   assert.equal(api.incoming()?.roomName, 'Phone Renamed')
   assert.equal(api.incoming()?.callerName, '@123456')
+  api.declineIncoming()
+
+  // An unsynced room without decryptable metadata uses a generic label,
+  // never the raw room id.
+  metadata = null
+  refreshReturns = null
+  handlers.get('call.started')({ call_id: 'c3', room_id: 'r1', initiator_id: 'u_abcdef123456' })
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(api.incoming()?.roomName, 'Room')
+  assert.notEqual(api.incoming()?.roomName, 'r1')
   api.declineIncoming()
 })
 
