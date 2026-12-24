@@ -30,7 +30,8 @@
     flex-direction: column;
   }
   .chat-thread__content { flex: 1 0 auto; display: flex; flex-direction: column; gap: var(--space-3); }
-  .chat-thread__date { position: sticky; top: calc(var(--chat-top-inset, 0px) + var(--space-2)); z-index: 1; align-self: center; padding: 2px var(--space-3); border-radius: var(--radius-pill); background: var(--color-surface-2); font-size: var(--font-size-xs); color: var(--color-text-muted); }
+  .chat-thread__day { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+  .chat-thread__date { position: sticky; top: 0; z-index: 1; align-self: center; padding: 2px var(--space-3); border-radius: var(--radius-pill); background: var(--color-surface-2); font-size: var(--font-size-xs); color: var(--color-text-muted); }
   [hidden] { display: none !important; }
   .chat-thread__new-divider { display: flex; align-items: center; gap: var(--space-2); color: var(--color-accent-700); font-size: var(--font-size-xs); font-weight: 600; }
   .chat-thread__new-divider::before, .chat-thread__new-divider::after { content: ""; flex: 1; height: 1px; background: currentColor; opacity: 0.5; }
@@ -647,6 +648,7 @@
       // The first unread message can be older than the rendered page.
       let dividerAtTop = dividerWindowPosition(dividerIndex, visibleMessages.length, pagedMessages.length).atTop
       let dividerEl = null
+      let dayRoot = renderRoot
       const appendDivider = () => {
         if (dividerEl || renderRoot.querySelector('[data-new-messages-divider]')) return
         dividerEl = document.createElement('div')
@@ -654,7 +656,7 @@
         dividerEl.dataset.newMessagesDivider = 'true'
         dividerEl.setAttribute('role', 'separator')
         dividerEl.textContent = i18n.t('chat.newMessages')
-        renderRoot.appendChild(dividerEl)
+        dayRoot.appendChild(dividerEl)
       }
 
       // ---- day separators and 5-minute grouping (V2-45) ----
@@ -693,7 +695,7 @@
           row.appendChild(avatar)
         }
         row.appendChild(bubble)
-        renderRoot.appendChild(row)
+        dayRoot.appendChild(row)
       }
 
       // One icon button with a floating tooltip for every message action.
@@ -724,11 +726,17 @@
         const next = timeline[index + 1]
         if (!previous || dayKey(previous.ts) !== dayKey(item.ts)) {
           if (renderSignal.aborted) return
+          // A day section constrains its sticky label so the previous day's
+          // label is pushed away instead of stacking over the next one.
+          const daySection = document.createElement('div')
+          daySection.className = 'chat-thread__day'
+          dayRoot = daySection
           const separator = document.createElement('div')
           separator.className = 'chat-thread__date'
           separator.setAttribute('role', 'separator')
           separator.textContent = dayLabelFor(item.ts)
-          renderRoot.appendChild(separator)
+          daySection.appendChild(separator)
+          renderRoot.appendChild(daySection)
         }
         if (item.kind === 'message' && dividerAtTop) {
           appendDivider()
@@ -1638,7 +1646,7 @@
           }, { signal: domSignal })
 
           card.append(contentWrap, dismissBtn)
-          renderRoot.appendChild(card)
+          dayRoot.appendChild(card)
         }
       }
 
