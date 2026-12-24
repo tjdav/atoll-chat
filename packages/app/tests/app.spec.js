@@ -1318,6 +1318,13 @@ test('messages group by sender and become tombstones when deleted @chat', async 
   await expect(dates).toHaveText('Today')
   const bubbles = page.locator('chat-thread-view .chat-msg')
   await expect(bubbles).toHaveCount(2)
+  // The day label sits above the first bubble in flow instead of being shifted
+  // into the bubble by the sticky inset.
+  const [dateBox, firstBubbleBox] = await Promise.all([
+    dates.boundingBox(),
+    bubbles.nth(0).boundingBox()
+  ])
+  expect(dateBox.y + dateBox.height).toBeLessThanOrEqual(firstBubbleBox.y)
   for (const bubble of await bubbles.all()) {
     await expect(bubble.locator('time.chat-msg__time')).toHaveCount(1)
   }
