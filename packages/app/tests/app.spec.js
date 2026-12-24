@@ -229,6 +229,66 @@ test('app shell renders rail-host and surface-host with core.chat active by defa
   await expect(page.locator('chat-composer-bar')).toBeHidden()
 })
 
+test('native status bar follows light, dark and dark-surface themes @shell @responsive', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__statusBarStyles = []
+    window.__statusBarOverlays = []
+    window.Capacitor = {
+      Plugins: {
+        StatusBar: {
+          setStyle: async ({ style }) => { window.__statusBarStyles.push(style) },
+          setOverlaysWebView: async ({ overlay }) => { window.__statusBarOverlays.push(overlay) }
+        }
+      }
+    }
+  })
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
+
+  // Auth pages initialise the global appearance controller too.
+  await page.goto('/')
+  await expect(page.locator('app-auth-login')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => window.__statusBarStyles.at(-1))).toBe('LIGHT')
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('light')
+
+  await page.evaluate(() => localStorage.setItem('atoll_session_token', 'test-session-token'))
+  await page.goto('/app/')
+  await expect(page.locator('rail-host .rail-host')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => window.__statusBarStyles.at(-1))).toBe('LIGHT')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'system')
+  const setTheme = (theme) => page.evaluate((value) => {
+    document.querySelector('surface-host')._resolvedClientContext.settings.set('theme', value)
+  }, theme)
+
+  // An explicit dark theme switches to light status-bar icons.
+  await setTheme('dark')
+  await expect.poll(() => page.evaluate(() => window.__statusBarStyles.at(-1))).toBe('DARK')
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('dark')
+
+  // A dark full-screen surface updates the style even under the light theme.
+  await setTheme('light')
+  await expect.poll(() => page.evaluate(() => window.__statusBarStyles.at(-1))).toBe('LIGHT')
+  await page.evaluate(() => {
+    const cover = document.createElement('div')
+    cover.id = 'status-bar-dark-surface'
+    cover.style.cssText = 'position:fixed;inset:0;background:#111;color-scheme:dark;z-index:99999'
+    document.body.appendChild(cover)
+    window.dispatchEvent(new CustomEvent('atoll:surface-changed'))
+  })
+  await expect.poll(() => page.evaluate(() => window.__statusBarStyles.at(-1))).toBe('DARK')
+  await page.evaluate(() => {
+    document.getElementById('status-bar-dark-surface')?.remove()
+    window.dispatchEvent(new CustomEvent('atoll:surface-changed'))
+  })
+  await expect.poll(() => page.evaluate(() => window.__statusBarStyles.at(-1))).toBe('LIGHT')
+
+  // The transparent overlap is configured explicitly.
+  expect(await page.evaluate(() => window.__statusBarOverlays)).toContain(true)
+})
+
 test('room messages support send, react, edit with history, and reply @chat @responsive', async ({ page }, testInfo) => {
   test.slow()
   const isMobile = testInfo.project.name === 'mobile'
@@ -2291,6 +2351,7 @@ test('calls run from the room header through the in-call controls, a draggable P
 
   await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible()
   await expect(page.locator('calls-in-call-view [data-call-timer="true"]')).toHaveText(/^\d{2}:\d{2}$/)
+  await expect.poll(() => page.locator('calls-in-call-view .incall').evaluate((el) => getComputedStyle(el).colorScheme)).toBe('dark')
   if (isMobile) {
     // The shell chevron overlays the call top bar; its left content clears it.
     const [topLeftBox, backBox] = await Promise.all([

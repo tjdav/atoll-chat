@@ -570,9 +570,12 @@
     const enqueueSync = (route) => {
       const generation = ++routeGeneration
       syncQueue = syncQueue
-        .then(() => {
+        .then(async () => {
           if (generation !== routeGeneration) return
-          return syncRoute(route, generation)
+          await syncRoute(route, generation)
+          if (generation === routeGeneration) {
+            globalThis.dispatchEvent?.(new CustomEvent('atoll:surface-changed'))
+          }
         })
         .catch(() => {})
     }
