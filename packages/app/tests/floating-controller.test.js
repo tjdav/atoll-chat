@@ -117,6 +117,48 @@ test('anchored surfaces track their reference and stop on close', async () => {
   modal.close()
 })
 
+test('sheet and drawer surfaces ignore references and stay CSS-positioned', async () => {
+  const doc = {
+    body: element(),
+    activeElement: null,
+    createElement: () => element(),
+    addEventListener () {},
+    removeEventListener () {}
+  }
+  let computeCalls = 0
+  let trackCalls = 0
+  const controller = createFloatingController({
+    document: doc,
+    compute: async () => {
+      computeCalls += 1
+      return { x: 120, y: 340, placement: 'bottom-start' }
+    },
+    autoUpdate: () => {
+      trackCalls += 1
+      return () => {}
+    }
+  })
+  const reference = element()
+
+  const sheetContent = element()
+  const sheet = await controller.open('sheet', { reference, content: sheetContent })
+  assert.equal(computeCalls, 0)
+  assert.equal(trackCalls, 0)
+  assert.equal(sheetContent.style.left, undefined)
+  assert.equal(sheetContent.style.top, undefined)
+  assert.equal(sheetContent.dataset.placement, 'bottom')
+  sheet.close()
+
+  const drawerContent = element()
+  const drawer = await controller.open('drawer', { reference, content: drawerContent })
+  assert.equal(computeCalls, 0)
+  assert.equal(trackCalls, 0)
+  assert.equal(drawerContent.style.left, undefined)
+  assert.equal(drawerContent.style.top, undefined)
+  assert.equal(drawerContent.dataset.placement, 'left')
+  drawer.close()
+})
+
 test('toggle closes an open surface for the same reference and reopens it', async () => {
   const doc = {
     body: element(),

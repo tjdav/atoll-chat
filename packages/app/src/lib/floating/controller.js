@@ -120,7 +120,10 @@ export function createFloatingController(options = {}) {
 
   const updatePosition = async (surface) => {
     const { type, reference, element, arrow: arrowElement } = surface
-    if (!reference || type === 'modal') {
+    // Modals, sheets and drawers are positioned by their own CSS (centered,
+    // edge-docked, etc.); Floating UI anchoring would override that with
+    // inline left/top coordinates and make sheets jump to their reference.
+    if (!reference || MODAL_TYPES.has(type)) {
       element.dataset.placement = FLOATING_PLACEMENTS[type]
       return
     }
@@ -221,7 +224,7 @@ export function createFloatingController(options = {}) {
 
     // Async content (emoji picker, sticker grid, lists) changes the size after
     // the first position: keep the surface anchored to its reference.
-    const resizeObserver = typeof ResizeObserver === 'function'
+    const resizeObserver = !modal && typeof ResizeObserver === 'function'
       ? new ResizeObserver(() => { void updatePosition(surface) })
       : null
     resizeObserver?.observe(element)

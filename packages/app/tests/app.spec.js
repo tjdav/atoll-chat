@@ -1167,8 +1167,20 @@ test('the emoji picker inserts into the composer and reacts to a message @chat @
   await page.locator('chat-composer-bar [data-action="emoji"]').click()
   const picker = page.locator('chat-emoji-picker emoji-picker')
   await expect(picker).toBeVisible({ timeout: 15_000 })
-  // Phones present the picker as a bottom sheet.
-  if (testInfo.project.name === 'mobile') await expect(page.locator('ui-sheet')).toBeVisible()
+  // Phones present the picker as a full-width bottom sheet, regardless of
+  // which composer button opened it.
+  if (testInfo.project.name === 'mobile') {
+    const sheet = page.locator('ui-sheet')
+    await expect(sheet).toBeVisible()
+    const viewport = page.viewportSize()
+    const sheetBox = await sheet.boundingBox()
+    expect(Math.abs(sheetBox.x)).toBeLessThanOrEqual(1)
+    expect(Math.abs(sheetBox.width - viewport.width)).toBeLessThanOrEqual(1)
+    expect(Math.abs(sheetBox.y + sheetBox.height - viewport.height)).toBeLessThanOrEqual(1)
+    expect(await sheet.evaluate((el) => ({ left: el.style.left, top: el.style.top }))).toEqual({ left: '', top: '' })
+    const pickerBox = await picker.boundingBox()
+    expect(Math.abs((pickerBox.x + pickerBox.width / 2) - viewport.width / 2)).toBeLessThanOrEqual(2)
+  }
   await picker.evaluate((el) => el.dispatchEvent(new CustomEvent('emoji-click', { detail: { unicode: '😀' } })))
   await expect(composer).toHaveValue('hello 😀')
   await expect(picker).toHaveCount(0)
@@ -1514,7 +1526,10 @@ test('the jump-to-latest FAB appears when scrolled up and returns to the end @ch
   await messages.evaluate((element) => { element.scrollTop = element.scrollHeight })
   await expect(fab).toBeHidden()
   await page.waitForTimeout(120)
-  await messages.evaluate((element) => { element.scrollTop = 0 })
+  await messages.evaluate((element) => {
+    element.scrollTop = 0
+    element.dispatchEvent(new Event('scroll'))
+  })
   await expect(fab).toBeVisible()
   await expect(fab).toHaveAttribute('aria-label', 'Jump to latest')
   const firstMessageBox = await page.locator('chat-thread-view .chat-msg').first().boundingBox()
@@ -1532,7 +1547,10 @@ test('the jump-to-latest FAB appears when scrolled up and returns to the end @ch
   // The FAB itself returns to the end after scrolling up again. Let the
   // post-send delayed pin settle before scrolling away.
   await page.waitForTimeout(300)
-  await messages.evaluate((element) => { element.scrollTop = 0 })
+  await messages.evaluate((element) => {
+    element.scrollTop = 0
+    element.dispatchEvent(new Event('scroll'))
+  })
   await expect(fab).toBeVisible()
   await fab.click()
   await expect(fab).toBeHidden()
@@ -1744,8 +1762,20 @@ test('the message context menu opens on right-click and routes actions @chat @re
   await expect(menu).toContainText('Copy')
   await expect(menu).toContainText('Reply')
   await expect(menu).toContainText('Delete for me')
-  // Phones present the actions as a bottom sheet.
-  if (testInfo.project.name === 'mobile') await expect(page.locator('ui-sheet')).toBeVisible()
+  // Phones present the actions as a full-width bottom sheet anchored to the
+  // viewport, not to the pressed message/pointer.
+  if (testInfo.project.name === 'mobile') {
+    const sheet = page.locator('ui-sheet')
+    await expect(sheet).toBeVisible()
+    const viewport = page.viewportSize()
+    const sheetBox = await sheet.boundingBox()
+    expect(Math.abs(sheetBox.x)).toBeLessThanOrEqual(1)
+    expect(Math.abs(sheetBox.width - viewport.width)).toBeLessThanOrEqual(1)
+    expect(Math.abs(sheetBox.y + sheetBox.height - viewport.height)).toBeLessThanOrEqual(1)
+    expect(await sheet.evaluate((el) => ({ left: el.style.left, top: el.style.top }))).toEqual({ left: '', top: '' })
+    const menuBox = await menu.boundingBox()
+    expect(Math.abs((menuBox.x + menuBox.width / 2) - viewport.width / 2)).toBeLessThanOrEqual(2)
+  }
 
   // Reply routes into the composer.
   await menu.getByRole('menuitem', { name: 'Reply' }).click()

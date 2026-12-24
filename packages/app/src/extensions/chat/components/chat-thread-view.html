@@ -1836,9 +1836,11 @@
         if (msg.plaintext && !state.readAloudUnavailable) items.push({ id: 'read-aloud', label: i18n.t('chat.readAloud') })
       }
 
+      // Phones present the actions as a bottom sheet (client spec §7.2).
+      const isNarrow = Boolean(window.matchMedia?.('(max-width: 767px)')?.matches)
       let virtual = null
       let reference = bubble
-      if (point) {
+      if (point && !isNarrow) {
         virtual = document.createElement('span')
         Object.assign(virtual.style, {
           position: 'fixed',
@@ -1856,8 +1858,6 @@
       menu.setAttribute('items', JSON.stringify(items))
       menu.setAttribute('label', i18n.t('chatMenu.label'))
 
-      // Phones present the actions as a bottom sheet (client spec §7.2).
-      const isNarrow = Boolean(window.matchMedia?.('(max-width: 767px)')?.matches)
       let content = menu
       if (isNarrow) {
         const sheet = document.createElement('ui-sheet')
@@ -1867,7 +1867,7 @@
       }
 
       const surface = await floating.openSurface(isNarrow ? 'sheet' : 'contextmenu', {
-        reference,
+        reference: isNarrow ? null : reference,
         content,
         onClose: () => virtual?.remove()
       })
