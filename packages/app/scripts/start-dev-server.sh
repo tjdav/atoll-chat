@@ -15,8 +15,8 @@ export ATTACHMENT_BUCKET_SIZES=65536,524288,4194304,16777216,33554432,67108864,1
 export ATTACHMENT_TOLERANCE_BYTES=256
 export MAX_FILE_SIZE_BYTES=157286400
 export CALLING_ENABLED=true
-export TURN_URL=turn:127.0.0.1:3478
-export TURN_SHARED_SECRET=dev-secret
+export TURN_URL="${TURN_URL:-turn:127.0.0.1:3478}"
+export TURN_SHARED_SECRET="${TURN_SHARED_SECRET:-dev-secret}"
 export TURN_TTL_SECONDS=3600
 export MODEL_HOSTING_ENABLED=false
 export MODEL_STORAGE_PATH=/tmp/opencode/atoll-dev-models
@@ -28,6 +28,13 @@ export BACKUP_ENABLED=false
 export CLEANUP_ENABLED=false
 export PUSH_ENABLED=false
 export PUSH_DELIVERY_ENABLED=false
+
+# TURN relay (opt-in): start/reuse a host-network coturn fixture whose shared
+# secret matches TURN_URL / TURN_SHARED_SECRET so dev callers receive usable
+# relay credentials. Leave off by default for environments without Docker.
+if [ "${ATOLL_DEV_TURN:-0}" = "1" ]; then
+  ATOLL_TURN_SHARED_SECRET="$TURN_SHARED_SECRET" bash "$ROOT/packages/app/scripts/start-dev-turn.sh"
+fi
 
 # Realtime relay (opt-in): ATOLL_DEV_REALTIME=1 starts/reuses the same fixed
 # Sockudo fixture as the E2E suite and points the dev server at it. Leave it
