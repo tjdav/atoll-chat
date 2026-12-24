@@ -51,6 +51,8 @@ export default definePlugin({
       let peerManager = null
       let signalUnsub = null
       let sendLeaveSignal = null
+      let sendVideoStateTo = null
+      let broadcastVideoState = null
       const callHistory = []
       const listeners = new Set()
 
@@ -308,6 +310,8 @@ export default definePlugin({
             signalUnsub?.()
             signalUnsub = null
             sendLeaveSignal = null
+            sendVideoStateTo = null
+            broadcastVideoState = null
             peerManager?.closeAll()
             peerManager = null
 
@@ -391,6 +395,21 @@ export default definePlugin({
                   }
                 }
               }
+              sendVideoStateTo = async (targetUserId, targetClientId, videoEnabled) => {
+                if (!sendSignal || !targetUserId || !targetClientId) return
+                await sendSignal(targetUserId, targetClientId, {
+                  signal_type: 'media_state',
+                  payload: { videoEnabled: Boolean(videoEnabled) }
+                })
+              }
+              broadcastVideoState = async (videoEnabled) => {
+                for (const [targetUserId, ids] of clientIdsByUser.entries()) {
+                  if (targetUserId === myUserId) continue
+                  for (const targetClientId of ids) {
+                    await sendVideoStateTo(targetUserId, targetClientId, videoEnabled)
+                  }
+                }
+              }
 
               peerManager = createPeerManager({
                 iceServers,
@@ -431,6 +450,7 @@ export default definePlugin({
               minimized: false,
               participants: [...participantIds],
               clientIdsByUser,
+              peerVideoEnabled: {},
               mediaState: media.mediaState,
               mediaError: media.error,
               startedAt: Date.now()
@@ -498,6 +518,7 @@ export default definePlugin({
                       })
                     }
                   }
+                  if (active) await sendVideoStateTo?.(senderUserId, senderClientId, active.videoEnabled)
                   return
                 }
 
@@ -520,6 +541,19 @@ export default definePlugin({
                   signal = await exchange.open(event.envelope, senderUserId).catch(() => null)
                 }
                 if (!signal) return
+                if (signal.signal_type === 'media_state') {
+                  if (active) {
+                    active = {
+                      ...active,
+                      peerVideoEnabled: {
+                        ...(active.peerVideoEnabled ?? {}),
+                        [peerKey]: Boolean(signal.payload?.videoEnabled)
+                      }
+                    }
+                    notify()
+                  }
+                  return
+                }
                 if (signal.signal_type === 'leave') {
                   peerManager.closePeer(peerKey)
                   const ids = clientIdsByUser.get(senderUserId)
@@ -529,7 +563,9 @@ export default definePlugin({
                     participantIds.delete(senderUserId)
                   }
                   if (active) {
-                    active = { ...active, participants: [...participantIds] }
+                    const peerVideoEnabled = { ...(active.peerVideoEnabled ?? {}) }
+                    delete peerVideoEnabled[peerKey]
+                    active = { ...active, participants: [...participantIds], peerVideoEnabled }
                     notify()
                     if (![...participantIds].some((id) => id !== myUserId)) void api.end()
                   }
@@ -607,9 +643,11 @@ export default definePlugin({
               if (!active || active.callId !== callId) return false
               active = { ...active, videoEnabled: true }
               peerManager?.setVideoEnabled(true)
+              void broadcastVideoState?.(true)
             } else {
               active = { ...active, videoEnabled: false }
               peerManager?.setVideoEnabled(false)
+              void broadcastVideoState?.(false)
             }
             notify()
             return active.videoEnabled
@@ -636,6 +674,8 @@ export default definePlugin({
             signalUnsub?.()
             signalUnsub = null
             sendLeaveSignal = null
+            sendVideoStateTo = null
+            broadcastVideoState = null
             peerManager?.closeAll()
             peerManager = null
 
@@ -715,6 +755,8 @@ export default definePlugin({
               signalUnsub?.()
               signalUnsub = null
               sendLeaveSignal = null
+              sendVideoStateTo = null
+              broadcastVideoState = null
               peerManager?.closeAll()
               peerManager = null
               active = null

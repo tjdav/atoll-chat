@@ -292,7 +292,7 @@ test('call-plugin toggleVideo acquires a camera track once and renegotiates the 
     assert.deepEqual(gumCalls[1], { audio: false, video: true })
     assert.equal(videoTrack.enabled, true)
     await new Promise((resolve) => setTimeout(resolve, 20))
-    assert.ok(posts.length > postsBeforeCamera)
+    assert.ok(posts.length >= postsBeforeCamera + 2)
 
     assert.equal(await api.toggleVideo(), false)
     assert.equal(api.active().videoEnabled, false)
@@ -348,7 +348,9 @@ test('call-plugin signals occupied participant clients and wraps the call key to
   const posts = []
   const originalFetch = globalThis.fetch
   setSessionToken('test-session-token')
-  const peekEnvelope = (wire) => JSON.parse(Buffer.from(wire, 'base64').toString('utf8'))
+  const peekEnvelope = (wire) => {
+    try { return JSON.parse(Buffer.from(wire, 'base64').toString('utf8')) } catch { return null }
+  }
   globalThis.fetch = async (url, options = {}) => {
     const href = String(url)
     if (href.includes('/users/me/devices')) {
@@ -406,7 +408,7 @@ test('call-plugin signals occupied participant clients and wraps the call key to
         payload: { key: peerKey }
       })).toString('base64')
     })
-    const wrapped = posts.find((post) => peekEnvelope(post.envelope).signal_type === 'call_key')
+    const wrapped = posts.find((post) => peekEnvelope(post.envelope)?.signal_type === 'call_key')
     assert.ok(wrapped)
     assert.equal(wrapped.target_user_id, 'u_z_peer')
     assert.equal(wrapped.target_client_id, 'client_peer_123456')
@@ -480,6 +482,68 @@ test('call-plugin falls back to leave and a leave signal when /end is forbidden'
     assert.equal(signals[1].target_client_id, 'client_peer_123456')
     // The leave signal must be sent while the sender is still in occupancy.
     assert.deepEqual(order.slice(-2), ['signal', 'leave'])
+  } finally {
+    globalThis.fetch = originalFetch
+    clearSessionToken()
+  }
+})
+
+test('call-plugin records remote video media state signals from peers', async () => {
+  const handlers = new Map()
+  const events = []
+  const originalFetch = globalThis.fetch
+  setSessionToken('test-session-token')
+  globalThis.fetch = async (url, options = {}) => {
+    const href = String(url)
+    if (href.includes('/users/me/devices')) {
+      return { ok: true, status: 200, json: async () => ({ devices: [{ client_id: 'client_self_123456' }] }) }
+    }
+    if (href.includes('/calls/call-1/join')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          backend: 'mesh',
+          participants: ['u_a_self', 'u_z_peer'],
+          participant_clients: [
+            { user_id: 'u_a_self', client_ids: ['client_self_123456'] },
+            { user_id: 'u_z_peer', client_ids: ['client_peer_123456'] }
+          ]
+        })
+      }
+    }
+    return { ok: true, status: 200, json: async () => ({ delivered_to: 1 }) }
+  }
+  try {
+    const api = (await callPlugin.client.context({}))({
+      auth: { session: () => ({ user_id: 'u_a_self' }) },
+      turn: { credentials: async () => null },
+      socket: {
+        on: (event, handler) => {
+          handlers.set(event, handler)
+          return () => {}
+        }
+      }
+    })
+    api.onChange((active) => events.push(active))
+    await api.start('room-1', 'voice', { callId: 'call-1' })
+    const sendState = (videoEnabled) => handlers.get('call.signal')({
+      call_id: 'call-1',
+      sender_user_id: 'u_z_peer',
+      sender_client_id: 'client_peer_123456',
+      target_client_id: 'client_self_123456',
+      envelope: Buffer.from(JSON.stringify({
+        signal_type: 'media_state',
+        payload: { videoEnabled }
+      })).toString('base64')
+    })
+    const before = events.length
+    await sendState(false)
+    assert.equal(api.active().peerVideoEnabled['u_z_peer:client_peer_123456'], false)
+    assert.ok(events.length > before)
+    await sendState(true)
+    assert.equal(api.active().peerVideoEnabled['u_z_peer:client_peer_123456'], true)
+    await api.end()
   } finally {
     globalThis.fetch = originalFetch
     clearSessionToken()
