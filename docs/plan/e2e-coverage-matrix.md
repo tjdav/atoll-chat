@@ -51,7 +51,7 @@ Areas: `@auth`, `@shell`, `@chat`, `@attachments`, `@calls`, `@sessions`,
 | Registration view (username modes, theme, reroll, invite prefill) | app | `app.spec.js:65` | covered | |
 | Recovery view (mismatch) + recovery codes confirmation | app | `app.spec.js:81` | covered | |
 | Pending generated username gate | app | `app.spec.js:2505` | covered | |
-| Username-save and account-state pages | app | via `settings`/auth flows | gap | No dedicated test; the pages render in the auth page loop. |
+| Username-save and account-state pages | app | `app.spec.js:113`, `app.spec.js:154` | covered | Copy/clipboard, download file, tail confirmation, pending gate clear and start-over sign-out. |
 | Passkey sign-in | - | - | gap | Deliberate: passkeys are a step-up, not a password replacement (E2EE key derivation). |
 
 ### shell
