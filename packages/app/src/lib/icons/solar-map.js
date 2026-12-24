@@ -9,6 +9,7 @@
  * strings exported by each module as `<PascalCase>OutlineIcon`.
  */
 import { ArrowDownOutlineIcon } from '@solar-icons/static/outline/arrow-down'
+import { AltArrowDownOutlineIcon } from '@solar-icons/static/outline/alt-arrow-down'
 import { ArrowLeftOutlineIcon } from '@solar-icons/static/outline/arrow-left'
 import { SettingsOutlineIcon } from '@solar-icons/static/outline/settings'
 import { ChatRoundLineOutlineIcon } from '@solar-icons/static/outline/chat-round-line'
@@ -68,6 +69,7 @@ export const SOLAR_ICONS = Object.freeze({
   'menu-dots': MenuDotsOutlineIcon,
   'headphones-round': HeadphonesRoundOutlineIcon,
   'arrow-down': ArrowDownOutlineIcon,
+  'alt-arrow-down': AltArrowDownOutlineIcon,
   'arrow-left': ArrowLeftOutlineIcon,
   'close-circle': CloseCircleOutlineIcon,
   microphone: MicrophoneOutlineIcon,

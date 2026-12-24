@@ -43,7 +43,7 @@
     <ui-toast class="thread__toast" ref="toast" hidden="{{ hideToast }}" message="{{ toastMessage }}" variant="success" dismiss-label="{{ toastDismissLabel }}"></ui-toast>
 
     <button type="button" class="thread__fab" ref="fabBtn" hidden="{{ hideFab }}" data-action="jump-latest" data-testid="jump-latest" aria-label="{{ fabLabel }}">
-      <span aria-hidden="true">↓</span>
+      <ui-icon class="thread__fab-icon" name="alt-arrow-down" size="sm" aria-hidden="true"></ui-icon>
       <span class="thread__fab-count" hidden="{{ hideCount }}">{{ unseenCount }}</span>
     </button>
 
@@ -83,6 +83,7 @@
   .thread__status--error { color: var(--color-danger); }
   .thread__toast { position: absolute; inset-inline-start: 50%; bottom: calc(var(--chat-bottom-inset, 0px) + var(--space-3)); transform: translateX(-50%); z-index: 5; }
   .thread__fab { position: absolute; inset-inline-end: var(--space-4); bottom: calc(var(--chat-bottom-inset, 0px) + var(--space-3)); z-index: 4; display: inline-flex; align-items: center; gap: var(--space-1); min-height: 32px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-pill); background: var(--color-accent-500); color: var(--color-text-inverse); box-shadow: var(--shadow-float); font: inherit; font-size: var(--font-size-xs); font-weight: 600; cursor: pointer; }
+  .thread__fab-icon { flex-shrink: 0; }
   .thread__fab-count { min-width: 1.5em; padding: 0 4px; border-radius: var(--radius-pill); background: rgba(255, 255, 255, 0.25); font-size: 10px; text-align: center; }
   .thread__typing { position: absolute; inset-inline-start: var(--space-4); bottom: calc(var(--chat-bottom-inset, 0px) + var(--space-3)); z-index: 4; display: flex; align-items: center; gap: var(--space-2); max-width: min(45%, 320px); padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-surface-2) 90%, transparent); color: var(--color-text-muted); font-size: var(--font-size-xs); pointer-events: none; }
   .thread__typing-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
