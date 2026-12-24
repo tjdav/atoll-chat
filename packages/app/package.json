@@ -32,6 +32,7 @@
     "capacitor:sync:after": "trapeze run trapeze.yml -y"
   },
   "dependencies": {
+    "@atoll/capacitor-call-audio": "workspace:*",
     "@atoll/capacitor-secure-storage": "workspace:*",
     "@atoll/capacitor-speech": "workspace:*",
     "@atoll/extend": "workspace:*",

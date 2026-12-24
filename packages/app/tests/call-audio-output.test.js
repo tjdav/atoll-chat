@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { applyAudioOutput, pickOutputDevice, routeCallAudio } from '../src/lib/calls/audio-output.js'
+import {
+  applyAudioOutput,
+  pickOutputDevice,
+  resetNativeCallAudio,
+  routeCallAudio,
+  setNativeSpeaker
+} from '../src/lib/calls/audio-output.js'
 
 const devices = [
   { kind: 'audioinput', deviceId: 'mic' },
@@ -38,4 +44,45 @@ test('routeCallAudio applies the chosen device to every media element', async ()
 
   // No media devices API: nothing changes.
   assert.equal(await routeCallAudio(root, true, {}), 0)
+})
+
+test('native CallAudio bridge sets the speaker route and resets after a call', async () => {
+  const calls = []
+  const previousWindow = globalThis.window
+  globalThis.window = {
+    Capacitor: {
+      Plugins: {
+        CallAudio: {
+          setSpeaker: async (opts) => { calls.push(['speaker', opts.enabled]) },
+          reset: async () => { calls.push(['reset']) }
+        }
+      }
+    }
+  }
+  try {
+    assert.equal(await setNativeSpeaker(true), true)
+    assert.equal(await setNativeSpeaker(false), true)
+    assert.equal(await resetNativeCallAudio(), true)
+    assert.deepEqual(calls, [['speaker', true], ['speaker', false], ['reset']])
+
+    globalThis.window = {}
+    assert.equal(await setNativeSpeaker(true), false)
+    assert.equal(await resetNativeCallAudio(), false)
+
+    globalThis.window = {
+      Capacitor: {
+        Plugins: {
+          CallAudio: {
+            setSpeaker: async () => { throw new Error('denied') },
+            reset: async () => { throw new Error('denied') }
+          }
+        }
+      }
+    }
+    assert.equal(await setNativeSpeaker(true), false)
+    assert.equal(await resetNativeCallAudio(), false)
+  } finally {
+    if (previousWindow === undefined) delete globalThis.window
+    else globalThis.window = previousWindow
+  }
 })
