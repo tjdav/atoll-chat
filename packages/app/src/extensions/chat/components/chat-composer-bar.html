@@ -5,9 +5,7 @@
     context-label="{{ contextLabel }}"
     cancel-label="{{ cancelLabel }}"
     attach-label="{{ attachLabel }}"
-    read-aloud-label="{{ readAloudLabel }}"
-    read-aloud-pressed="{{ readAloudPressed }}"
-    read-aloud-disabled="{{ readAloudUnavailable }}"
+    multiline="{{ multilineAttr }}"
     emoji-label="{{ emojiLabel }}"
     send-icon="{{ sendIcon }}"
     send-button-label="{{ sendButtonLabel }}"
@@ -34,6 +32,7 @@
     <slot-host slot="toolbar" name="chat.composerToolbar"></slot-host>
     <textarea slot="input" class="composer-bar__input" ref="inputEl" rows="1" placeholder="{{ messagePlaceholder }}" aria-label="{{ messageInputLabel }}" aria-autocomplete="list" aria-controls="mention-listbox"></textarea>
     <chat-voice-recorder slot="input" mic="false" ref="voiceEl"></chat-voice-recorder>
+    <button type="button" class="composer-bar__camera" slot="actions" ref="cameraBtn" data-action="camera" aria-label="{{ cameraLabel }}" hidden="{{ hideCamera }}"><ui-icon name="camera" size="sm" aria-hidden="true"></ui-icon></button>
   </chat-composer>
   <input type="file" ref="attachInput" multiple hidden />
 </template>
@@ -67,6 +66,16 @@
     resize: none;
     overflow-y: hidden;
   }
+  .composer-bar__input::placeholder {
+    color: var(--color-text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .composer-bar__camera { width: 40px; height: 40px; border: 0; border-radius: 50%; display: grid; place-items: center; background: transparent; color: var(--color-text-muted); cursor: pointer; flex-shrink: 0; }
+  .composer-bar__camera:hover { background: var(--color-surface-1); color: var(--color-text-primary); }
+  .composer-bar__camera:disabled { opacity: 0.45; cursor: not-allowed; }
+  [hidden] { display: none !important; }
   .composer-attachments { display: flex; flex-direction: column; gap: var(--space-1); margin-bottom: var(--space-2); }
   .composer-attachment { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-0); box-shadow: var(--shadow-panel); font-size: var(--font-size-xs); }
   .composer-attachment[data-status="failed"] { border: 1px solid var(--color-danger); }
@@ -99,8 +108,8 @@
       pickerFileName: '',
       pickerStatus: '',
       hasText: false,
-      autoRead: false,
-      readAloudUnavailable: false
+      multiline: false,
+      showCamera: false
     }
   }
 
@@ -127,12 +136,13 @@
     sendIcon: ({ state }) => (state.hasText || state.attachmentCount > 0 ? 'plane-2' : 'microphone'),
     sendButtonLabel: ({ state, i18n }) => (state.hasText || state.attachmentCount > 0 ? i18n.t('composer.send') : i18n.t('composer.record')),
     emojiLabel: ({ i18n }) => i18n.t('composer.emoji'),
-    readAloudLabel: ({ state, i18n }) => i18n.t(state.readAloudUnavailable ? 'chat.readAloudUnavailable' : 'chat.readAloud'),
-    readAloudPressed: ({ state }) => String(state.autoRead),
-      slashCommands: ({ i18n }) => i18n.t('chatcomposerbar.arialabel.slashCommands'),
-}
+    cameraLabel: ({ i18n }) => i18n.t('composer.takePhoto'),
+    hideCamera: ({ state }) => !state.showCamera,
+    multilineAttr: ({ state }) => String(Boolean(state.multiline)),
+    slashCommands: ({ i18n }) => i18n.t('chatcomposerbar.arialabel.slashCommands')
+  }
 
-  export function client({ state, refs, chat, command, router, extensions, storeActions, settings, platform, i18n, auth, p2p, floating, speech, signal }) {
+  export function client({ state, refs, chat, command, router, extensions, storeActions, settings, platform, i18n, auth, p2p, pickers, floating, signal }) {
     const inputEl = refs('inputEl')
     const voiceEl = refs('voiceEl')
     const paletteEl = refs('paletteEl')
@@ -140,20 +150,11 @@
     const composerEl = refs('composerEl')
     const attachmentsEl = refs('attachmentsEl')
 
-    const syncSpeechAvailability = () => {
-      state.readAloudUnavailable = speech.availability?.() === 'unavailable'
+    const syncMobileCamera = (category) => {
+      state.showCamera = category === 'mobile'
     }
-    syncSpeechAvailability()
-    void speech.ready?.()?.then?.(syncSpeechAvailability)
-    const stopSpeechAvailability = speech.onAvailabilityChange?.(syncSpeechAvailability)
-    if (typeof stopSpeechAvailability === 'function') {
-      signal.addEventListener('abort', stopSpeechAvailability, { once: true })
-    }
-    const selectedSpeechVoice = () => {
-      const voiceId = settings.get('speechVoice')
-      if (!voiceId) return null
-      return speech.voices().find((voice) => (voice.id ?? voice.name) === voiceId) ?? null
-    }
+    syncMobileCamera(platform.category())
+    platform.onResize?.((category) => syncMobileCamera(category), signal)
 
     /** Grows the textarea from one line to six, then scrolls internally. */
     const autosize = () => {
@@ -162,7 +163,17 @@
       const height = Math.min(Math.max(inputEl.scrollHeight, 40), max)
       inputEl.style.height = `${height}px`
       inputEl.style.overflowY = inputEl.scrollHeight > max ? 'auto' : 'hidden'
+      state.multiline = height > 48
     }
+    let inputWidth = inputEl.clientWidth
+    const inputObserver = new ResizeObserver((entries) => {
+      const width = entries[0].contentRect.width
+      if (Math.abs(width - inputWidth) < 0.5) return
+      inputWidth = width
+      autosize()
+    })
+    inputObserver.observe(inputEl)
+    signal.addEventListener('abort', () => inputObserver.disconnect(), { once: true })
 
     /** The send button is a mic while the composer is empty. */
     const updateSendState = () => {
@@ -940,6 +951,22 @@
 
     composerEl.addEventListener('composer-attach', () => { attachInput.click() }, { signal })
 
+    const cameraBtn = refs('cameraBtn')
+    let cameraPending = false
+    cameraBtn.addEventListener('click', async () => {
+      if (cameraPending) return
+      cameraPending = true
+      cameraBtn.disabled = true
+      inputEl.blur()
+      try {
+        const file = await pickers.camera()
+        if (file) addFiles([file])
+      } finally {
+        cameraPending = false
+        cameraBtn.disabled = false
+      }
+    }, { signal })
+
     attachInput.addEventListener('change', () => {
       const files = [...(attachInput.files ?? [])]
       attachInput.value = ''
@@ -1007,26 +1034,6 @@
       inputEl.dispatchEvent(new Event('input'))
       inputEl.focus()
     }, { signal })
-
-    // Read aloud: the toggle auto-reads incoming messages in this room.
-    state.autoRead = Boolean(settings.get('readAloudAuto') ?? false)
-    composerEl.addEventListener('composer-read-aloud', () => {
-      if (state.readAloudUnavailable) return
-      state.autoRead = !state.autoRead
-      settings.set('readAloudAuto', state.autoRead)
-    }, { signal })
-    settings.subscribe('readAloudAuto', (value) => {
-      if (value != null) state.autoRead = Boolean(value)
-    }, { signal })
-    chat.onMessage((message) => {
-      if (state.readAloudUnavailable || !state.autoRead || !message?.id || !message.plaintext || message.deleted) return
-      if (message.sender === 'You') return
-      if (message.roomId && message.roomId !== activeRoomId()) return
-      void speech.speak(message.plaintext, {
-        rate: Number(settings.get('speechRate')) || 1,
-        voice: selectedSpeechVoice()
-      })
-    }, signal)
 
     let lastRoomId = activeRoomId()
     router.subscribe((route) => {

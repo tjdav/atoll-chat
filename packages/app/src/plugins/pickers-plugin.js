@@ -15,7 +15,24 @@ export default definePlugin({
         input.type = 'file'
         input.accept = accept
         if (capture) input.setAttribute('capture', capture)
-        input.addEventListener('change', () => resolve(input.files?.[0] ?? null), { once: true })
+        let settled = false
+        let focusTimer = null
+        const finish = (file) => {
+          if (settled) return
+          settled = true
+          if (focusTimer) clearTimeout(focusTimer)
+          globalThis.removeEventListener?.('focus', onFocus)
+          resolve(file)
+        }
+        const onFocus = () => {
+          focusTimer = setTimeout(() => {
+            if (!input.files?.length) finish(null)
+          }, 300)
+          focusTimer?.unref?.()
+        }
+        input.addEventListener('change', () => finish(input.files?.[0] ?? null), { once: true })
+        input.addEventListener('cancel', () => finish(null), { once: true })
+        globalThis.addEventListener?.('focus', onFocus, { once: true })
         input.click()
       })
 

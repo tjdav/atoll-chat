@@ -1047,18 +1047,44 @@ test('leaving and deleting a room require confirmation @chat @responsive', async
   await expect(page.locator('chat-room-list button', { hasText: 'Delete Me Room' })).toHaveCount(0)
 })
 
-test('the read-aloud toggle flips the composer state @chat @responsive', async ({ page }, testInfo) => {
+test('auto-read new messages is a per-room setting in room settings @chat @responsive', async ({ page }) => {
   await openApp(page, '/app/')
   await page.locator('[data-action="create-room"]').click()
   await page.locator('chat-room-create input[data-room-name]').fill('Toggle Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
-  const toggle = page.locator('chat-composer-bar [data-action="read-aloud-toggle"]')
-  await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.locator('chat-composer-bar [data-action="read-aloud-toggle"]')).toHaveCount(0)
+
+  const openSettings = async () => {
+    await page.locator('[data-action="room-settings"]').click()
+    const dialog = page.getByRole('dialog', { name: 'Room settings' })
+    await expect(dialog).toBeVisible()
+    return dialog
+  }
+  const switchOf = (locator) => locator.locator('[role="switch"]')
+  let dialog = await openSettings()
+  let toggle = dialog.locator('[data-action="room-read-aloud"]')
+  await expect(switchOf(toggle)).toHaveAttribute('aria-checked', 'false')
   await toggle.click()
-  await expect(toggle).toHaveAttribute('aria-pressed', 'true')
-  await toggle.click()
-  await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  await expect(switchOf(toggle)).toHaveAttribute('aria-checked', 'true')
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  await expect(dialog).toHaveCount(0)
+
+  dialog = await openSettings()
+  await expect(switchOf(dialog.locator('[data-action="room-read-aloud"]'))).toHaveAttribute('aria-checked', 'true')
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  await expect(dialog).toHaveCount(0)
+
+  // A different room starts off.
+  if (await page.locator('[data-action="mobile-back"]').isVisible().catch(() => false)) {
+    await page.locator('[data-action="mobile-back"]').click()
+  }
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input[data-room-name]').fill('Other Room')
+  await page.locator('chat-room-create [data-modal-confirm]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+  dialog = await openSettings()
+  await expect(switchOf(dialog.locator('[data-action="room-read-aloud"]'))).toHaveAttribute('aria-checked', 'false')
 })
 
 test('read aloud controls explain when no speech backend is available @chat @responsive', async ({ page }) => {
@@ -1079,9 +1105,14 @@ test('read aloud controls explain when no speech backend is available @chat @res
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-room-header h2')).toHaveText('No Speech Room')
 
-  const toggle = page.locator('chat-composer-bar [data-action="read-aloud-toggle"]')
-  await expect(toggle).toBeDisabled()
-  await expect(toggle).toHaveAttribute('aria-label', "Read aloud isn't available on this device")
+  await expect(page.locator('chat-composer-bar [data-action="read-aloud-toggle"]')).toHaveCount(0)
+  await page.locator('[data-action="room-settings"]').click()
+  const settingsDialog = page.getByRole('dialog', { name: 'Room settings' })
+  await expect(settingsDialog).toBeVisible()
+  const autoRead = settingsDialog.locator('[data-action="room-read-aloud"]')
+  await expect(autoRead.locator('[role="switch"]')).toBeDisabled()
+  await expect(settingsDialog.locator('.room-settings__hint[role="status"]')).toContainText("Read aloud isn't available")
+  await settingsDialog.getByRole('button', { name: 'Done' }).click()
 
   const composer = page.locator('chat-composer-bar textarea')
   await composer.fill('no speech')
@@ -1228,6 +1259,7 @@ test('the read-aloud voice picker virtualizes and filters a large list @chat @re
 
 test('the composer autogrows, keeps a per-room draft and toggles the mic @chat @responsive', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   await openApp(page, '/app/')
   await page.locator('[data-action="create-room"]').click()
   await page.locator('chat-room-create input[data-room-name]').fill('Draft Room')
@@ -1237,7 +1269,14 @@ test('the composer autogrows, keeps a per-room draft and toggles the mic @chat @
 
   const composer = page.locator('chat-composer-bar textarea')
   const send = page.locator('chat-composer-bar button[type="submit"]')
+  const field = page.locator('chat-composer-bar .composer-bar__field')
+  await expect(composer).toHaveAttribute('placeholder', 'Message…')
   await expect(send).toHaveAttribute('aria-label', 'Record voice message')
+
+  // The send/mic control sits outside the composer pill.
+  const [fieldBox, sendBox] = [await field.boundingBox(), await send.boundingBox()]
+  expect(sendBox.x).toBeGreaterThanOrEqual(fieldBox.x + fieldBox.width - 1)
+  await expect.poll(() => field.evaluate((el) => getComputedStyle(el).borderRadius)).toBe('24px')
 
   // The textarea grows with its content instead of scrolling a single line.
   const single = await composer.evaluate((el) => el.getBoundingClientRect().height)
@@ -1246,6 +1285,15 @@ test('the composer autogrows, keeps a per-room draft and toggles the mic @chat @
   const tall = await composer.evaluate((el) => el.getBoundingClientRect().height)
   expect(tall).toBeGreaterThan(single + 20)
   await expect(send).toHaveAttribute('aria-label', 'Send message')
+  await expect.poll(() => field.evaluate((el) => getComputedStyle(el).borderRadius)).toBe('12px')
+  await expect(field).toHaveCSS('transition-property', 'border-radius')
+  await composer.fill('')
+  await expect.poll(() => field.evaluate((el) => getComputedStyle(el).borderRadius)).toBe('24px')
+
+  // The camera shortcut is mobile-only.
+  const camera = page.locator('chat-composer-bar [data-action="camera"]')
+  if (isMobile) await expect(camera).toBeVisible()
+  else await expect(camera).toBeHidden()
 
   // An attachment alone also turns the mic into send.
   await composer.fill('')
@@ -1293,6 +1341,35 @@ test('the composer autogrows, keeps a per-room draft and toggles the mic @chat @
   await expect(composer).toHaveValue('')
   await expect(send).toHaveAttribute('aria-label', 'Record voice message')
   await expect(page.locator('chat-room-list button', { hasText: 'Draft Room' })).not.toContainText('Draft:')
+})
+
+test('the mobile camera button attaches a captured photo @chat @responsive', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile', 'camera shortcut is mobile-only')
+  await openApp(page, '/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input[data-room-name]').fill('Camera Room')
+  await page.locator('chat-room-create [data-modal-confirm]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+  await expect(page.locator('chat-room-header h2')).toHaveText('Camera Room')
+
+  const camera = page.locator('chat-composer-bar [data-action="camera"]')
+  await expect(camera).toBeVisible()
+  await expect(camera).toHaveAttribute('aria-label', 'Take photo')
+  const chooserPromise = page.waitForEvent('filechooser')
+  await camera.click()
+  const chooser = await chooserPromise
+  await chooser.setFiles({
+    name: 'camera.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+      'base64'
+    )
+  })
+  const attachment = page.locator('chat-composer-bar .composer-attachment').first()
+  await expect(attachment).toBeVisible({ timeout: 15_000 })
+  await expect(attachment).toContainText('camera.png')
+  await expect(page.locator('chat-composer-bar button[type="submit"]')).toHaveAttribute('aria-label', 'Send message')
 })
 
 test('messages group by sender and become tombstones when deleted @chat', async ({ page }) => {

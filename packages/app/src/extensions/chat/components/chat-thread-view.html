@@ -214,6 +214,11 @@
       if (!voiceId) return null
       return speech.voices().find((voice) => (voice.id ?? voice.name) === voiceId) ?? null
     }
+    const autoReadFor = (roomId) => {
+      const override = preferences?.get?.(`room:readAloud:${roomId}`)
+      if (override != null) return Boolean(override)
+      return settings.get('readAloudAuto') === true
+    }
     let copyToastTimer = null
     surface.addEventListener('toast-dismiss', () => {
       if (copyToastTimer) clearTimeout(copyToastTimer)
@@ -1908,6 +1913,15 @@
             if (sentScrollSeq === userScrollSeq && !userDetached) pinToLatest(false)
           })
         }, 120)
+      }
+      if (!state.readAloudUnavailable && message?.id && message.plaintext && !message.deleted) {
+        const roomId = message.roomId || activeRoomId()
+        if (roomId === activeRoomId() && message.sender !== 'You' && autoReadFor(roomId)) {
+          void speech.speak(message.plaintext, {
+            rate: Number(settings.get('speechRate')) || 1,
+            voice: selectedSpeechVoice()
+          })
+        }
       }
       render()
     }, signal)

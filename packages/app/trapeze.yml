@@ -22,6 +22,16 @@ platforms:
             </activity>
             <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="messages" />
           </application>
+      - file: AndroidManifest.xml
+        target: manifest
+        merge: |
+          <manifest>
+            <queries>
+              <intent>
+                <action android:name="android.media.action.IMAGE_CAPTURE" />
+              </intent>
+            </queries>
+          </manifest>
     xml:
       - resFile: values/strings.xml
         target: resources/string[@name="custom_url_scheme"]

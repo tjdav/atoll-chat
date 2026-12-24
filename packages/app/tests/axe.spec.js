@@ -67,7 +67,7 @@ test('chat thread and settings have no axe violations @a11y @responsive', async 
   await composer.press('Enter')
   await expect(page.locator('chat-message-body strong', { hasText: 'Accessible' })).toBeVisible()
   await expect(page.locator('chat-composer-bar')).not.toContainText('{{')
-  await expect(page.locator('chat-composer-bar textarea')).toHaveAttribute('placeholder', 'Message or /command…')
+  await expect(page.locator('chat-composer-bar textarea')).toHaveAttribute('placeholder', 'Message…')
 
   // Edit history is another overlay batch.
   await page.locator('.chat-msg').last().locator('[data-action="edit-msg"]').click()

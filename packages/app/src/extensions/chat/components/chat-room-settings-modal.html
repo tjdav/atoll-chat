@@ -67,6 +67,11 @@
       <span class="c-setting-row__label">{{ previewsLabel }}</span>
       <ui-switch ref="previewsToggle" label="{{ previewsLabel }}" data-action="room-previews"></ui-switch>
     </div>
+    <div class="c-setting-row">
+      <span class="c-setting-row__label">{{ autoReadLabel }}</span>
+      <ui-switch ref="readAloudToggle" label="{{ autoReadLabel }}" data-action="room-read-aloud" disabled="{{ readAloudDisabled }}"></ui-switch>
+    </div>
+    <p class="c-meta room-settings__hint" role="status" hidden="{{ hideReadAloudUnavailable }}">{{ readAloudUnavailableHint }}</p>
 
     <p class="c-field__label room-settings__section">{{ privacy }}</p>
     <div class="c-setting-row">
@@ -226,7 +231,8 @@
       isDirect: false,
       peerId: '',
       peerName: '',
-      peerBlocked: false
+      peerBlocked: false,
+      readAloudUnavailable: false
     }
   }
 
@@ -281,6 +287,10 @@
       disappearingMessages: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.disappearingMessages'),
     muteNotifications: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.muteNotifications'),
     previewsLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.messagePreviews'),
+    autoReadLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.autoRead'),
+    readAloudDisabled: ({ state }) => Boolean(state.readAloudUnavailable),
+    hideReadAloudUnavailable: ({ state }) => !state.readAloudUnavailable,
+    readAloudUnavailableHint: ({ i18n }) => i18n.t('settings.readAloudUnavailable'),
     hideDirect: ({ state }) => !state.isDirect,
     hideDirectMembers: ({ state }) => state.isDirect,
     peerNameText: ({ state }) => state.peerName,
@@ -314,9 +324,22 @@
     transferOwnership: ({ i18n }) => i18n.t('chatroomsettingsmodal.label.transferOwnership'),
 }
 
-  export async function client({ state, refs, router, chat, capabilities, preferences, auth, blocked, i18n, signal }) {
+  export async function client({ state, refs, router, chat, capabilities, preferences, auth, blocked, i18n, settings, speech, signal }) {
     const roomId = router.getRoute().id || ''
     state.roomMeta = roomId ? `Room ID: ${roomId}` : 'Active room'
+    const readAloudKey = `room:readAloud:${roomId}`
+    const readAloudToggle = refs('readAloudToggle')
+    const syncReadAloudAvailability = () => {
+      state.readAloudUnavailable = speech.availability?.() === 'unavailable'
+      if (state.readAloudUnavailable) readAloudToggle.setAttribute('disabled', '')
+      else readAloudToggle.removeAttribute('disabled')
+    }
+    syncReadAloudAvailability()
+    void speech.ready?.()?.then?.(syncReadAloudAvailability)
+    const stopReadAloudAvailability = speech.onAvailabilityChange?.(syncReadAloudAvailability)
+    if (typeof stopReadAloudAvailability === 'function') {
+      signal.addEventListener('abort', stopReadAloudAvailability, { once: true })
+    }
 
     const formatSize = (bytes) => {
       const value = Number(bytes) || 0
@@ -382,6 +405,10 @@
     refs('previewsToggle').addEventListener('change', () => {
       preferences.set(previewsKey, refs('previewsToggle').checked)
     }, { signal })
+    const storedAutoRead = preferences.get(readAloudKey)
+    readAloudToggle.checked = storedAutoRead != null
+      ? Boolean(storedAutoRead)
+      : settings.get('readAloudAuto') === true
     refs('readReceiptsToggle').checked = chat.readReceipts?.(roomId) !== false
     refs('typingIndicatorsToggle').checked = chat.typingIndicators?.(roomId) !== false
     // The select is managed outside reactive state: every reactive write
@@ -399,6 +426,8 @@
         chat.setRoomReadReceipts?.(roomId, target.checked)
       } else if (target.dataset?.action === 'room-typing-indicators') {
         chat.setRoomTypingIndicators?.(roomId, target.checked)
+      } else if (target.dataset?.action === 'room-read-aloud') {
+        if (!state.readAloudUnavailable) preferences.set(readAloudKey, Boolean(target.checked))
       } else if (target.name === 'retentionDays') {
         retentionTouched = true
         retentionSelection = target.value
