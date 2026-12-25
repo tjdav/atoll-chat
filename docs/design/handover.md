@@ -629,8 +629,8 @@ The app after login. All screens in this section live inside the shell (rail + p
 | Image | Bubble with square thumbnail, tap to open viewer |
 | Video | Bubble with thumbnail + play icon + duration badge |
 | Audio/voice | Bubble with waveform + play button + duration |
-| Document | Bubble with file icon + filename + size |
-| Multi-attachment (2–5) | Grid layout per §4.2.8 |
+| Document | Compact file card with file icon + filename + size + Download |
+| Multi-attachment (2–5) | Clean media tiles per §4.2.8 (1 full, 2 columns, 3 left tall + right stack, 4 2×2, 5+ 2×2 with `+N`); documents/audio stay compact file cards in mixed groups |
 | Reply quote | Parent quote bar above content |
 | With reactions | Reaction chips below bubble |
 | Mention | Accent pill inside text |
@@ -707,7 +707,7 @@ Mobile / portrait tablet: `[‹] [Room Avatar] [Room Name] [phone] [headphones] 
 | Empty | Mic icon on send button |
 | Has text | Send icon (arrow) on send button, accent-colored |
 | Reply preview visible | Reply bar above composer: quoted sender + snippet + ✕ |
-| Attachment preview visible | Preview strip above composer with thumbnails + ✕ per item + caption input |
+| Attachment preview visible | Compact card above composer: horizontal 64px square thumbnail strip (image preview or category icon/extension) with count, one batch quality select, per-tile progress/check/retry/× overlays, and caption input (`Add a caption…`) |
 | Editing | Banner above composer: "Editing message" + original text preview + ✕ |
 | Sending message | Send button shows loading spinner |
 | Slash typed | Slash palette opens above composer |
@@ -808,20 +808,14 @@ Each item: icon + label, 48px height.
 
 ```
 ┌──────────────────────────────────────────┐
-│ [✕]  Attachments (3 of 10)              │ ← Header
-├──────────────────────────────────────────┤
-│                                          │
-│  ┌────┐ ┌────┐ ┌────┐ ┌────┐            │ ← Thumbnail strip (horizontal scroll)
-│  │img │ │img │ │img │ │img │            │
-│  │ 1  │ │ 2  │ │ 3  │ │ 4  │            │
-│  └────┘ └────┘ └────┘ └────┘            │
-│                                          │
-│  [Caption input                        ] │
-│                                          │
-├──────────────────────────────────────────┤
-│ [Cancel]                       [Send]    │
+│ 3 attachments               [Quality ▾]  │ ← Inline tray above composer
+│ ┌────┐ ┌────┐ ┌────┐                     │ ← Horizontal 64px square strip
+│ │img │ │img │ │TXT │                     │   status/retry + × overlays
+│ └────┘ └────┘ └────┘                     │
+│  [ Add a caption…                      ] │ ← Caption input (optional)
 └──────────────────────────────────────────┘
 ```
+Sending without a caption stores an empty caption; no generated `Shared …` text is added.
 
 **Thumbnail states:**
 

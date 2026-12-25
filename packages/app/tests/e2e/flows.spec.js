@@ -270,7 +270,9 @@ test('an mp4 uploads through the composer as a video attachment @attachments @sl
 
   const card = page.locator('chat-thread-view [data-attachment-id]').last()
   await expect(card).toBeVisible()
-  await expect(card).toContainText('sample.mp4')
+  await expect(card).toHaveAttribute('aria-label', /sample\.mp4/)
+  await expect(card).toHaveAttribute('data-attachment-kind', 'video')
+  await expect(card.locator('.chat-msg__media-badge')).toBeVisible()
   expect(errors, `unexpected errors:\n${errors.join('\n')}`).toEqual([])
   guard.assertClean()
 })
@@ -374,12 +376,17 @@ test('the composer runs images through the media pipeline before upload @attachm
 
   const attachmentCard = page.locator('chat-thread-view [data-attachment-id]').last()
   await expect(attachmentCard).toBeVisible()
-  await expect(attachmentCard).toContainText(/pixel\.(avif|webp)/)
+  await expect(attachmentCard).toHaveAttribute('aria-label', /pixel\.(avif|webp)/)
+  await expect(attachmentCard).not.toContainText('.png')
 
-  // The stored bytes are the re-encoded image, not the original PNG.
+  // Media tiles stay clean; downloading lives in the media viewer.
+  await attachmentCard.click()
+  await expect(page.locator('media-viewer-panel')).toBeVisible()
   const downloadPromise = page.waitForEvent('download')
-  await attachmentCard.locator('[data-action="download-attachment"]').click()
+  await page.locator('curation-media-viewer [data-action="download-media"]').click()
   const download = await downloadPromise
+  await page.locator('surface-host .surface-host__overlay-close').click()
+  await expect(page.locator('media-viewer-panel')).toBeHidden()
   const filename = download.suggestedFilename()
   expect(filename).toMatch(/pixel\.(avif|webp)/)
   const bytes = await readFile(await download.path())
@@ -391,7 +398,7 @@ test('the composer runs images through the media pipeline before upload @attachm
   }
   expect(bytes.subarray(0, 8)).not.toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
 
-  // Own bytes are cached, so the inline image preview renders immediately.
+  // Own bytes are cached, so the tile preview renders immediately.
   await expect(page.locator('chat-thread-view img.chat-msg__attachment-preview')).toBeVisible()
 
   // After a reload the cache is cold: the small thumbnail loads automatically.
@@ -401,15 +408,13 @@ test('the composer runs images through the media pipeline before upload @attachm
   const thumbnail = reloadedCard.locator('img.chat-msg__attachment-preview[data-thumbnail="true"]')
   await expect(thumbnail).toBeVisible()
 
-  // Clicking the thumbnail fetches the full image on demand.
-  await thumbnail.click()
-  await expect(reloadedCard.locator('img.chat-msg__attachment-preview:not([data-thumbnail])')).toBeVisible()
-
-  // Clicking the image opens the full viewer as an overlay: the chat route
-  // stays behind it, and dismissing restores the room route.
+  // Tapping the tile opens the full viewer as an overlay: the chat route
+  // stays behind it, the viewer fetches the full image on demand, and
+  // dismissing restores the room route.
   const roomId = new URL(page.url()).searchParams.get('id')
-  await reloadedCard.locator('img.chat-msg__attachment-preview:not([data-thumbnail])').click()
+  await reloadedCard.click()
   await expect(page.locator('media-viewer-panel')).toBeVisible()
+  await expect(page.locator('media-viewer-panel .media-viewer__preview:not([hidden])')).toBeVisible({ timeout: 15_000 })
   const viewerUrl = new URL(page.url())
   expect(viewerUrl.searchParams.get('rail')).toBe('core.chat')
   expect(viewerUrl.searchParams.get('overlay')).toBe('media-viewer')

@@ -44,7 +44,7 @@ test('live curation documents and media list, detail, filter and delete from rea
   })
   expect((await uploadImage).status()).toBe(201)
   await page.locator('chat-composer-bar button[type="submit"]').click()
-  await expect(page.locator('chat-thread-view [data-attachment-id]').last()).toContainText(/curation-pixel\./)
+  await expect(page.locator('chat-thread-view [data-attachment-id]').last()).toHaveAttribute('aria-label', /curation-pixel\./)
 
   // Documents list shows the shared text file in today's group.
   await clickRail(page, 'core.documents')
@@ -105,7 +105,7 @@ test('live curation documents and media list, detail, filter and delete from rea
   await mediaTile.click()
   await expect(page.locator('media-viewer-panel')).toBeVisible()
   await expect(page.locator('media-viewer-panel [data-media-title="true"]')).toContainText(/curation-pixel\./)
-  await expect(page.locator('media-viewer-panel .media-viewer__preview')).toBeVisible()
+  await expect(page.locator('media-viewer-panel img.media-viewer__preview')).toBeVisible()
   await expect(page.locator('media-viewer-panel')).toContainText(/image\/(webp|avif)/)
   await page.locator('curation-media-viewer [data-action="zoom-in"]').click()
   await expect(page.locator('curation-media-viewer [data-zoom-label="true"]')).toHaveText('1.5×')
