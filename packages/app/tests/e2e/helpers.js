@@ -47,12 +47,12 @@ export async function registerUser(page, username, password, inviteCode = null) 
   const url = inviteCode ? `/register/?invite=${encodeURIComponent(inviteCode)}` : '/register/'
   await page.goto(url)
   await waitForHydrated(page)
-  if (inviteCode) {
-    const inviteInput = page.locator('input[name="invite"]')
-    if (await inviteInput.count()) {
-      await inviteInput.first().fill(inviteCode)
-    }
+  const inviteInput = page.locator('input[name="invite"]')
+  if (await inviteInput.count() && await inviteInput.first().isVisible()) {
+    if (inviteCode) await inviteInput.first().fill(inviteCode)
+    await page.locator('button[type="submit"]').click()
   }
+  await page.locator('input[name="username"]').waitFor({ state: 'visible', timeout: 15_000 })
   await page.locator('input[name="username"]').fill(username)
   await page.locator('input[name="password"]').fill(password)
   await page.locator('button[type="submit"]').click()

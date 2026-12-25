@@ -16,7 +16,7 @@ for (const path of authPages) {
     expect(style.shadow).toBe('none')
     expect(style.background).toBe('rgba(0, 0, 0, 0)')
 
-    const field = page.locator('ui-input').first()
+    const field = page.locator('ui-input:visible').first()
     const input = field.locator('input')
     const inputStyle = await input.evaluate((el) => {
       const css = getComputedStyle(el)
@@ -105,6 +105,27 @@ test('dark theme uses contrast-safe input borders and focus rings', async ({ pag
   expect(focused.outlineWidth).toBe('2px')
 })
 
+test('register invite gate is shown only for invite-required instances', async ({ page }) => {
+  await page.goto('/4-1-2-register/#invite-gate')
+  const invite = page.locator('input[name="invite"]')
+  await expect(invite).toBeVisible()
+  await expect(page.locator('ui-input').first()).toContainText('Invite code')
+  await expect(page.getByText('Enter the invite code from your server admin to continue.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible()
+  await expect(page.locator('input[name="username"]')).toBeHidden()
+  await expect(page.locator('.altcha')).toBeVisible()
+
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(overflow).toBeLessThanOrEqual(1)
+})
+
+test('open registration omits the invite gate', async ({ page }) => {
+  await page.goto('/4-1-2-register/#choose-own')
+  await expect(page.locator('input[name="invite"]')).toBeHidden()
+  await expect(page.locator('input[name="username"]')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Create account' })).toBeVisible()
+})
+
 test('register preference and generated style controls are labelled and accessible', async ({ page }) => {
   await page.goto('/4-1-2-register/#generate-one')
   const preference = page.getByRole('radiogroup', { name: 'Username preference' })
@@ -163,4 +184,8 @@ test('auth screens have no axe violations', async ({ page }) => {
   const generated = await new AxeBuilder({ page }).analyze()
   const violations = generated.violations.map((v) => `${v.id}: ${v.nodes.length}`)
   expect(violations, `4-1-2-register#generate-one: ${violations.join(', ')}`).toEqual([])
+  await page.goto('/4-1-2-register/#invite-gate')
+  const gate = await new AxeBuilder({ page }).analyze()
+  const gateViolations = gate.violations.map((v) => `${v.id}: ${v.nodes.length}`)
+  expect(gateViolations, `4-1-2-register#invite-gate: ${gateViolations.join(', ')}`).toEqual([])
 })

@@ -15,51 +15,58 @@
   >
     <img slot="brand" class="auth-logo" src="/logo.svg" alt="Atoll Chat" width="48" height="48">
 
-    <ui-input slot="fields" ref="invite" name="invite" label="{{ inviteCodeLabel }}" placeholder="ABC12345" autocomplete="off" required="{{ inviteRequiredAttr }}" error="{{ inviteError }}" hidden="{{ hideInvite }}" data-testid="invite"></ui-input>
+    <div slot="fields" class="invite-gate" hidden="{{ hideInviteStep }}">
+      <ui-input ref="inviteGate" name="invite" autocomplete="off" label="{{ inviteCodeLabel }}" placeholder="ABC12345" required="true" error="{{ inviteError }}" data-testid="invite"></ui-input>
+      <p class="auth-helper">{{ inviteGateHelper }}</p>
+    </div>
 
     <div slot="fields" class="altcha" hidden="{{ hideAltcha }}" data-state="{{ altchaStatus }}">
       <button class="altcha__box" type="button" ref="altchaBtn" data-testid="altcha">{{ altchaLabel }}</button>
       <button class="altcha__retry" type="button" ref="altchaRetry" hidden="{{ hideAltchaRetry }}" data-testid="altcha-retry">{{ retryLabel }}</button>
     </div>
 
-    <div slot="fields" class="auth-preference">
-      <p class="auth-preference-label" id="username-preference-label">{{ usernamePreferenceLabel }}</p>
-      <p class="auth-helper" id="username-preference-help">{{ usernamePreferenceHelp }}</p>
-      <div class="segmented" role="radiogroup" aria-labelledby="username-preference-label" aria-describedby="username-preference-help">
-        <button class="segmented__item {{ ownTabClass }}" type="button" role="radio" aria-checked="{{ ownChecked }}" tabindex="{{ ownTabindex }}" ref="modeOwn" data-testid="mode-own">{{ chooseOwnLabel }}</button>
-        <button class="segmented__item {{ generateTabClass }}" type="button" role="radio" aria-checked="{{ generateChecked }}" tabindex="{{ generateTabindex }}" ref="modeGenerate" data-testid="mode-generate">{{ generateOneLabel }}</button>
+    <div slot="fields" class="auth-details" hidden="{{ hideDetailsStep }}">
+      <div class="auth-preference">
+        <p class="auth-preference-label" id="username-preference-label">{{ usernamePreferenceLabel }}</p>
+        <p class="auth-helper" id="username-preference-help">{{ usernamePreferenceHelp }}</p>
+        <div class="segmented" role="radiogroup" aria-labelledby="username-preference-label" aria-describedby="username-preference-help">
+          <button class="segmented__item {{ ownTabClass }}" type="button" role="radio" aria-checked="{{ ownChecked }}" tabindex="{{ ownTabindex }}" ref="modeOwn" data-testid="mode-own">{{ chooseOwnLabel }}</button>
+          <button class="segmented__item {{ generateTabClass }}" type="button" role="radio" aria-checked="{{ generateChecked }}" tabindex="{{ generateTabindex }}" ref="modeGenerate" data-testid="mode-generate">{{ generateOneLabel }}</button>
+        </div>
       </div>
-    </div>
 
-    <div slot="fields" hidden="{{ hideOwnFields }}">
-      <ui-input ref="username" name="username" autocomplete="username" label="{{ usernameLabel }}" placeholder="{{ usernameLabel }}" required="true" error="{{ usernameError }}" data-testid="username"></ui-input>
-      <p class="auth-helper auth-own-help">{{ ownUsernameHelp }}</p>
-    </div>
-
-    <div slot="fields" class="generate-panel" hidden="{{ hideGenerateFields }}">
-      <p class="auth-preference-label" id="username-style-label">{{ usernameStyleLabel }}</p>
-      <p class="auth-helper" id="username-style-help">{{ usernameStyleHelp }}</p>
-      <div class="theme-picker" role="radiogroup" aria-labelledby="username-style-label" aria-describedby="username-style-help">
-        <button class="theme-card theme-card--ocean {{ oceanCardClass }}" type="button" role="radio" aria-checked="{{ oceanChecked }}" ref="themeOcean" data-testid="theme-ocean">{{ themeOceanLabel }}</button>
-        <button class="theme-card theme-card--forest {{ forestCardClass }}" type="button" role="radio" aria-checked="{{ forestChecked }}" ref="themeForest" data-testid="theme-forest">{{ themeForestLabel }}</button>
+      <div hidden="{{ hideOwnFields }}">
+        <ui-input ref="username" name="username" autocomplete="username" label="{{ usernameLabel }}" placeholder="{{ usernameLabel }}" required="true" error="{{ usernameError }}" data-testid="username"></ui-input>
+        <p class="auth-helper auth-own-help">{{ ownUsernameHelp }}</p>
       </div>
-      <details class="username-why">
-        <summary>{{ whyGenerateLabel }}</summary>
-        <ul>
-          <li>{{ whyGenerateBenefit1 }}</li>
-          <li>{{ whyGenerateBenefit2 }}</li>
-          <li>{{ whyGenerateBenefit3 }}</li>
-          <li><strong>{{ whyGenerateCaveatLabel }}</strong> {{ whyGenerateCaveat }}</li>
-        </ul>
-      </details>
-      <p class="auth-preference-label">{{ suggestedLabel }}</p>
-      <ul class="candidate-list" ref="candidateList" data-testid="candidate-list"></ul>
-      <button class="c-btn c-btn--secondary reroll-btn" type="button" ref="reroll" data-testid="reroll">{{ rerollLabel }}</button>
+
+      <div class="generate-panel" hidden="{{ hideGenerateFields }}">
+        <p class="auth-preference-label" id="username-style-label">{{ usernameStyleLabel }}</p>
+        <p class="auth-helper" id="username-style-help">{{ usernameStyleHelp }}</p>
+        <div class="theme-picker" role="radiogroup" aria-labelledby="username-style-label" aria-describedby="username-style-help">
+          <button class="theme-card theme-card--ocean {{ oceanCardClass }}" type="button" role="radio" aria-checked="{{ oceanChecked }}" tabindex="{{ oceanTabindex }}" ref="themeOcean" data-testid="theme-ocean">{{ themeOceanLabel }}</button>
+          <button class="theme-card theme-card--forest {{ forestCardClass }}" type="button" role="radio" aria-checked="{{ forestChecked }}" tabindex="{{ forestTabindex }}" ref="themeForest" data-testid="theme-forest">{{ themeForestLabel }}</button>
+        </div>
+        <details class="username-why">
+          <summary>{{ whyGenerateLabel }}</summary>
+          <ul>
+            <li>{{ whyGenerateBenefit1 }}</li>
+            <li>{{ whyGenerateBenefit2 }}</li>
+            <li>{{ whyGenerateBenefit3 }}</li>
+            <li><strong>{{ whyGenerateCaveatLabel }}</strong> {{ whyGenerateCaveat }}</li>
+          </ul>
+        </details>
+        <p class="auth-preference-label">{{ suggestedLabel }}</p>
+        <ul class="candidate-list" ref="candidateList" data-testid="candidate-list"></ul>
+        <button class="c-btn c-btn--secondary reroll-btn" type="button" ref="reroll" data-testid="reroll">{{ rerollLabel }}</button>
+      </div>
+
+      <ui-input ref="displayName" name="displayName" placeholder="{{ displayNameLabel }}" label="{{ displayNameOptionalLabel }}" hint="{{ displayNameHint }}" data-testid="display-name"></ui-input>
+
+      <ui-input ref="password" name="password" type="password" autocomplete="new-password" label="{{ passwordLabel }}" placeholder="{{ passwordLabel }}" required="true" error="{{ passwordError }}" show-password-label="{{ showPasswordLabel }}" hide-password-label="{{ hidePasswordLabel }}" described-by-extra="auth-register-message" data-testid="password"></ui-input>
+
+      <button class="auth-change-invite" type="button" ref="inviteBack" hidden="{{ hideInviteBack }}">{{ changeInviteCodeLabel }}</button>
     </div>
-
-    <ui-input slot="fields" ref="displayName" name="displayName" placeholder="{{ displayNameLabel }}" label="{{ displayNameOptionalLabel }}" hint="{{ displayNameHint }}" data-testid="display-name"></ui-input>
-
-    <ui-input slot="fields" ref="password" name="password" type="password" autocomplete="new-password" label="{{ passwordLabel }}" placeholder="{{ passwordLabel }}" required="true" error="{{ passwordError }}" show-password-label="{{ showPasswordLabel }}" hide-password-label="{{ hidePasswordLabel }}" described-by-extra="auth-register-message" data-testid="password"></ui-input>
   </auth-register>
 </template>
 
@@ -75,8 +82,12 @@
   .altcha[data-state="solved"] .altcha__box { border-color: var(--color-success); color: var(--color-success); }
   .altcha[data-state="error"] .altcha__box { border-color: var(--color-danger); color: var(--color-danger-text); }
   .altcha__retry { border: 0; background: transparent; color: var(--color-accent-text); cursor: pointer; font-size: 13px; }
+  .invite-gate, .auth-details { display: flex; flex-direction: column; gap: var(--space-3); }
+  .invite-gate { gap: var(--space-2); }
   .generate-panel { display: flex; flex-direction: column; gap: var(--space-3); }
   .auth-own-help { margin-top: var(--space-2); }
+  .auth-change-invite { align-self: flex-start; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--color-accent-text); cursor: pointer; font-size: var(--font-size-sm); text-decoration: underline; }
+  .auth-change-invite:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; border-radius: var(--radius-sm); }
   .theme-picker { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
   .theme-card { min-height: 64px; border: 2px solid transparent; border-radius: var(--radius-control); cursor: pointer; font-weight: var(--font-weight-semibold); }
   .theme-card--ocean { background: linear-gradient(135deg, var(--color-accent-500), var(--color-accent-700)); color: var(--color-text-inverse); }
@@ -97,6 +108,12 @@
       theme: 'ocean',
       altchaEnabled: false,
       altchaStatus: 'ready',
+      registrationReady: false,
+      registrationInviteRequired: true,
+      registrationStep: 'invite',
+      inviteCode: '',
+      inviteTicket: '',
+      inviteSubmitting: false,
       submitting: false,
       errorMessage: '',
       inviteError: '',
@@ -109,14 +126,16 @@
   }
 
   export const getters = {
-    hideInvite: ({ state }) => Boolean(state.claiming),
     hideOwnFields: ({ state }) => state.usernameMode !== 'own',
     hideGenerateFields: ({ state }) => state.usernameMode !== 'generate',
     ownTabClass: ({ state }) => state.usernameMode === 'own' ? 'segmented__item--active' : '',
     generateTabClass: ({ state }) => state.usernameMode === 'generate' ? 'segmented__item--active' : '',
     oceanCardClass: ({ state }) => state.theme === 'ocean' ? 'theme-card--active' : '',
     forestCardClass: ({ state }) => state.theme === 'forest' ? 'theme-card--active' : '',
-    hideAltcha: ({ state }) => !state.altchaEnabled,
+    hideInviteStep: ({ state }) => !state.registrationReady || !state.registrationInviteRequired || state.registrationStep !== 'invite',
+    hideDetailsStep: ({ state }) => !state.registrationReady || (state.registrationInviteRequired && state.registrationStep !== 'details'),
+    hideInviteBack: ({ state }) => !state.registrationInviteRequired || state.claiming,
+    hideAltcha: ({ state }) => !state.registrationReady || !state.altchaEnabled || (state.registrationInviteRequired && state.registrationStep !== 'invite'),
     hideAltchaRetry: ({ state }) => state.altchaStatus !== 'error',
     altchaLabel: ({ state }) => ({
       loading: 'Verifying…',
@@ -127,6 +146,8 @@
     createTitle: ({ i18n }) => i18n.t('auth.createAccountTitle'),
     createSubtitle: ({ i18n }) => i18n.t('auth.createAccountSubtitle'),
     inviteCodeLabel: ({ i18n }) => i18n.t('auth.inviteCode'),
+    inviteGateHelper: ({ i18n }) => i18n.t('auth.inviteGateHelper'),
+    changeInviteCodeLabel: ({ i18n }) => i18n.t('auth.changeInviteCode'),
     retryLabel: ({ i18n }) => i18n.t('auth.retry'),
     usernamePreferenceLabel: ({ i18n }) => i18n.t('auth.usernamePreference'),
     usernamePreferenceHelp: ({ i18n }) => i18n.t('auth.usernamePreferenceHelp'),
@@ -150,7 +171,6 @@
     chooseOwnLabel: ({ i18n }) => i18n.t('auth.chooseOwn'),
     generateOneLabel: ({ i18n }) => i18n.t('auth.generateOne'),
     usernameLabel: ({ i18n }) => i18n.t('auth.username'),
-    inviteRequiredAttr: ({ state }) => (state.claiming ? null : 'true'),
     displayNameHint: ({ i18n }) => i18n.t('auth.displayNameHint'),
     showPasswordLabel: ({ i18n }) => i18n.t('auth.showPassword'),
     hidePasswordLabel: ({ i18n }) => i18n.t('auth.hidePassword'),
@@ -163,37 +183,45 @@
     passwordLabel: ({ i18n }) => i18n.t('auth.password'),
     alreadyHaveAccount: ({ i18n }) => i18n.t('auth.alreadyHaveAccount'),
     footerText: ({ i18n }) => i18n.t('auth.footer'),
-    submitLabel: ({ state, i18n }) => state.submitting ? i18n.t('auth.creatingAccount') : i18n.t('auth.createAccountAction'),
-    submitDisabled: ({ state }) => state.submitting
+    submitLabel: ({ state, i18n }) => {
+      if (!state.registrationReady || (state.registrationInviteRequired && state.registrationStep === 'invite')) {
+        return state.inviteSubmitting ? i18n.t('auth.checkingInvite') : i18n.t('auth.continue')
+      }
+      return state.submitting ? i18n.t('auth.creatingAccount') : i18n.t('auth.createAccountAction')
+    },
+    submitDisabled: ({ state }) => !state.registrationReady || state.inviteSubmitting || state.submitting
   }
 
   export async function client({ root, refs, state, signal, auth, i18n, secureStorage }) {
     const surface = refs('surface')
-    const validateFields = ({ invite, username, password }) => {
-      state.inviteError = !state.claiming && !invite ? i18n.t('auth.inviteRequired') : ''
+    const validateFields = ({ username, password }) => {
       state.usernameError = username ? '' : i18n.t('auth.usernameRequired')
       state.passwordError = password ? '' : i18n.t('auth.passwordRequired')
-      return !state.inviteError && !state.usernameError && !state.passwordError
+      return !state.usernameError && !state.passwordError
     }
     const liveValidate = () => {
-      if (!state.submitted) return
+      if (!state.submitted || state.registrationStep !== 'details') return
       validateFields({
-        invite: String(refs('invite').value ?? '').trim(),
         username: state.usernameMode === 'generate' ? selectedCandidate : String(refs('username').value ?? '').trim(),
         password: String(refs('password').value ?? '')
       })
     }
-    for (const field of ['invite', 'username', 'password']) {
+    for (const field of ['username', 'password']) {
       refs(field).addEventListener('input', liveValidate, { signal })
     }
+    refs('inviteGate').addEventListener('input', () => {
+      state.inviteCode = String(refs('inviteGate').value ?? '').trim()
+      if (state.inviteError) state.inviteError = ''
+    }, { signal })
     const { getClientId, getClientPlatform } = await import('../../lib/auth/client-id.js')
-    // Pre-fill invite code synchronously from ?invite= query parameter
+    // Pre-fill the invite gate synchronously from ?invite= query parameter.
     const queryInvite = new URLSearchParams(location.search).get('invite')
     if (queryInvite) {
-      refs('invite').value = queryInvite
+      refs('inviteGate').value = queryInvite
+      state.inviteCode = queryInvite.trim()
     }
-    // Owner claim link from the PaaS (?claim=<one-time token>). The invite
-    // field is hidden; the token is sent on registration finish.
+    // Owner claim link from the PaaS (?claim=<one-time token>). This is the
+    // first-user bootstrap path; skip the invite gate and send the token on finish.
     const claimToken = new URLSearchParams(location.search).get('claim')
     if (claimToken) {
       state.claiming = true
@@ -242,15 +270,77 @@
         const challenge = await res.json()
         altchaPayload = await authClient.solveAltchaChallenge(challenge)
         state.altchaStatus = 'solved'
+        state.errorMessage = ''
       } catch {
         state.altchaStatus = 'error'
       }
     }
 
+    const inviteReasonMessage = (reason) => ({
+      not_found: i18n.t('auth.inviteNotFound'),
+      expired: i18n.t('auth.inviteExpired'),
+      revoked: i18n.t('auth.inviteRevoked'),
+      exhausted: i18n.t('auth.inviteExhausted')
+    })[reason] ?? i18n.t('auth.inviteInvalid')
+
+    const validateInviteStep = async () => {
+      if (state.inviteSubmitting) return
+      const code = String(refs('inviteGate').value ?? '').trim()
+      state.inviteCode = code
+      state.inviteError = ''
+      state.errorMessage = ''
+      if (!code) {
+        state.inviteError = i18n.t('auth.inviteRequired')
+        return
+      }
+      if (state.altchaEnabled && !altchaPayload) {
+        await runAltcha()
+        if (!altchaPayload) {
+          if (state.altchaStatus !== 'error') state.errorMessage = 'Please complete the human verification challenge.'
+          return
+        }
+      }
+      state.inviteSubmitting = true
+      try {
+        const authClient = await authClientPromise
+        const result = await authClient.validateInviteCode(code, altchaPayload)
+        if (!result?.valid) {
+          state.inviteError = inviteReasonMessage(result?.reason)
+          return
+        }
+        state.inviteCode = code
+        state.inviteTicket = String(result.invite_ticket ?? '')
+        state.registrationStep = 'details'
+        state.inviteError = ''
+        state.errorMessage = ''
+      } catch (err) {
+        if (err?.status === 429 || err?.kind === 'rate-limited') {
+          state.errorMessage = err.message || 'Too many attempts. Try again later.'
+        } else if (err?.status === 400 && /altcha/i.test(err.message ?? '')) {
+          altchaPayload = null
+          state.altchaStatus = 'ready'
+          state.errorMessage = 'Please complete the human verification challenge.'
+        } else {
+          state.errorMessage = err?.message || 'Could not validate that invite code. Try again.'
+        }
+      } finally {
+        state.inviteSubmitting = false
+      }
+    }
+
     // Attach all DOM listeners synchronously before any async work
     refs('altchaBtn').addEventListener('click', runAltcha, { signal })
-    ;(root?.host ?? root).dataset.authReady = 'true'
     refs('altchaRetry').addEventListener('click', runAltcha, { signal })
+    refs('inviteBack').addEventListener('click', () => {
+      state.registrationStep = 'invite'
+      state.inviteTicket = ''
+      state.inviteError = ''
+      state.errorMessage = ''
+      altchaPayload = null
+      state.altchaStatus = 'ready'
+      refs('inviteGate').value = state.inviteCode || String(refs('inviteGate').value ?? '')
+      refs('inviteGate').focus()
+    }, { signal })
 
     const chooseMode = (mode, focus = false) => {
       state.usernameMode = mode
@@ -290,22 +380,32 @@
     }, { signal })
 
     surface.addEventListener('auth-submit', async () => {
+      if (!state.registrationReady) return
+      if (state.registrationInviteRequired && state.registrationStep === 'invite') {
+        await validateInviteStep()
+        return
+      }
       if (state.submitting) return
+      if (state.registrationInviteRequired && !state.inviteTicket) {
+        state.registrationStep = 'invite'
+        state.inviteError = i18n.t('auth.inviteInvalid')
+        return
+      }
 
       const rawUsername = state.usernameMode === 'generate'
         ? selectedCandidate
         : String(refs('username').value ?? '').trim()
       const password = String(refs('password').value ?? '')
       const displayName = String(refs('displayName').value ?? '').trim()
-      const inviteValue = String(refs('invite').value ?? '').trim()
-      const inviteCode = inviteValue || undefined
+      const inviteCode = state.registrationInviteRequired ? state.inviteCode.trim() : undefined
+      const inviteTicket = state.registrationInviteRequired ? state.inviteTicket : null
 
       state.submitted = true
       state.errorMessage = ''
-      if (!validateFields({ invite: inviteValue, username: rawUsername, password })) {
+      if (!validateFields({ username: rawUsername, password })) {
         return
       }
-      if (state.altchaEnabled && !altchaPayload) {
+      if (!inviteTicket && state.altchaEnabled && !altchaPayload) {
         await runAltcha()
         if (!altchaPayload) {
           state.errorMessage = 'Please complete the human verification challenge.'
@@ -325,12 +425,15 @@
 
         const { token: oprfToken, lookupToken: usernameToken } = await authClient.resolveUsernameKeys(rawUsername)
         const { clientRegistrationState, registrationRequest } = opaque.client.startRegistration({ password })
+        const proofBody = inviteTicket
+          ? { invite_ticket: inviteTicket }
+          : (altchaPayload ? { altcha: altchaPayload } : {})
         const challenge = await authClient.postAuthJson('/api/v1/auth/register/start', {
           registration_request: registrationRequest,
           username_token: usernameToken,
           client_id: getClientId(),
           platform: getClientPlatform(),
-          ...(altchaPayload ? { altcha: altchaPayload } : {})
+          ...proofBody
         })
         const { registrationRecord, exportKey } = opaque.client.finishRegistration({
           clientRegistrationState,
@@ -355,7 +458,7 @@
           ...(inviteCode ? { invite_code: inviteCode } : {}),
           ...(claimToken ? { owner_claim_token: claimToken } : {}),
           ...(encryptedDisplay ? { encrypted_display: encryptedDisplay } : {}),
-          ...(altchaPayload ? { altcha: altchaPayload } : {})
+          ...proofBody
         })
 
         await auth.storeDerivedKeys(oprfToken)
@@ -372,16 +475,27 @@
           location.assign('/recovery-codes/')
         }
       } catch (err) {
-        state.errorMessage = err?.message || 'Registration failed'
+        if (state.registrationInviteRequired && (err?.status === 403 || /invite_ticket|invalid or expired invite/i.test(err?.message ?? ''))) {
+          state.registrationStep = 'invite'
+          state.inviteTicket = ''
+          state.inviteError = i18n.t('auth.inviteInvalid')
+          state.errorMessage = ''
+          altchaPayload = null
+          state.altchaStatus = 'ready'
+        } else {
+          state.errorMessage = err?.message || 'Registration failed'
+        }
         state.submitting = false
       }
     }, { signal })
 
     const authClient = await authClientPromise
     const caps = await authClient.fetchAuthCapabilities()
-    if (caps?.altcha?.enabled) {
-      state.altchaEnabled = true
-      state.altchaStatus = 'ready'
-    }
+    state.altchaEnabled = Boolean(caps?.altcha?.enabled)
+    state.altchaStatus = 'ready'
+    state.registrationInviteRequired = (caps?.registration?.invite_required ?? true) && !state.claiming
+    state.registrationStep = state.registrationInviteRequired ? 'invite' : 'details'
+    state.registrationReady = true
+    ;(root?.host ?? root).dataset.authReady = 'true'
   }
 </script>

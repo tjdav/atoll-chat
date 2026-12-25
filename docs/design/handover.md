@@ -236,15 +236,17 @@ The auth gate is a **separate static page** (`index.html`). It's shown before th
 **Layout:**
 - Same flat auth page (max-width 480px); no outer card border/shadow.
 - Title: "Create your account"
-- Shared fields: required invite code (marked `*`), then ALTCHA proof-of-work widget; password field gets the shared visibility toggle.
-- Immediately below ALTCHA and directly above the username-related fields: visible `Username preference` label above a segmented control `Choose your own` | `Generate one` (radiogroup semantics, Arrow/Home/End keyboard switching, roving tabindex) with helper copy: "Pick a name you’ll remember, or let Atoll generate a random one that isn’t tied to your identity."
+- Registration is conditional on `capabilities.registration.invite_required`. When true it is a two-step form; when false the invite gate is omitted entirely and the account form opens directly.
+- Invite-required Step 1 (invite gate): `Invite code` field (required `*`), helper "Enter the invite code from your server admin to continue.", ALTCHA proof-of-work widget (when enabled), and `Continue` primary action. A valid code advances to Step 2; invalid/expired/revoked/used codes keep Step 1 and show the inline error. `?invite=<code>` prefills Step 1; owner-claim links (`?claim=`) skip the gate.
+- Invite-required Step 2: the account form below with no invite field and no second ALTCHA widget; a `Change invite code` link returns to Step 1.
+- Step 2 details (and the direct open-registration form): the username-related fields begin with the visible `Username preference` label above a segmented control `Choose your own` | `Generate one` (radiogroup semantics, Arrow/Home/End keyboard switching, roving tabindex) with helper copy: "Pick a name you’ll remember, or let Atoll generate a random one that isn’t tied to your identity."
 - Below the segmented control, the appropriate mode's fields. In own mode, the username input is followed by helper copy: "Use a name you’ll recognize. Avoid personal details you don’t want in your login name."
 
 **Mode: Choose your own** (default)
 
 **Fields:**
-- Invite code input (8-character format, uppercase)
-- ALTCHA proof-of-work widget
+- Invite gate when required (Step 1); otherwise account fields open directly
+- ALTCHA proof-of-work widget (in Step 1 when invite-required, otherwise above the account fields)
 - Segmented control with `Choose your own` active
 - Username input
 - Own-mode helper: "Use a name you’ll recognize. Avoid personal details you don’t want in your login name."
@@ -256,8 +258,8 @@ The auth gate is a **separate static page** (`index.html`). It's shown before th
 **Mode: Generate one**
 
 **Fields:**
-- Invite code
-- ALTCHA widget
+- Invite gate when required (Step 1); otherwise account fields open directly
+- ALTCHA widget (Step 1 when invite-required, otherwise above the account fields)
 - Segmented control with `Generate one` active
 - Username style label `Username style` and helper "Ocean uses sea-inspired words; Forest uses woodland words." above two radio cards — **Ocean** | **Forest**. Ocean = blue-green gradient with wave motif. Forest = deep green with leaf motif.
 - Expandable disclosure `Why generate a username?` (keyboard-focusable summary, ≥44px) with rationale and honest limits:
@@ -287,6 +289,10 @@ The auth gate is a **separate static page** (`index.html`). It's shown before th
 - Segmented control: `Choose your own` / `Generate one`
 - Own-mode helper: `Use a name you'll recognize. Avoid personal details you don't want in your login name.`
 - Invite label: `Invite code`
+- Invite helper: `Enter the invite code from your server admin to continue.`
+- Invite continue: `Continue` (checking: `Checking…`)
+- Change invite link (Step 2): `Change invite code`
+- Invite errors: `Enter your invite code` / `That invite code isn’t valid. Check the code and try again.` / `Invite code not found. Check the code and try again.` / `This invite code has expired.` / `This invite code has been revoked.` / `This invite code has already been used.`
 - Username: `Username`
 - Display name: `Display name`
 - Password: `Password`
@@ -2398,18 +2404,21 @@ The filenames use the §4 screen numbers from this document.
 - [4.1.2-register-desktop-altcha-solved](../../packages/design/screenshots/4.1.2-register-desktop-altcha-solved.png)
 - [4.1.2-register-desktop-choose-own](../../packages/design/screenshots/4.1.2-register-desktop-choose-own.png)
 - [4.1.2-register-desktop-generate-one](../../packages/design/screenshots/4.1.2-register-desktop-generate-one.png)
+- [4.1.2-register-desktop-invite-gate](../../packages/design/screenshots/4.1.2-register-desktop-invite-gate.png)
 - [4.1.2-register-mobile-altcha-error](../../packages/design/screenshots/4.1.2-register-mobile-altcha-error.png)
 - [4.1.2-register-mobile-altcha-loading](../../packages/design/screenshots/4.1.2-register-mobile-altcha-loading.png)
 - [4.1.2-register-mobile-altcha-ready](../../packages/design/screenshots/4.1.2-register-mobile-altcha-ready.png)
 - [4.1.2-register-mobile-altcha-solved](../../packages/design/screenshots/4.1.2-register-mobile-altcha-solved.png)
 - [4.1.2-register-mobile-choose-own](../../packages/design/screenshots/4.1.2-register-mobile-choose-own.png)
 - [4.1.2-register-mobile-generate-one](../../packages/design/screenshots/4.1.2-register-mobile-generate-one.png)
+- [4.1.2-register-mobile-invite-gate](../../packages/design/screenshots/4.1.2-register-mobile-invite-gate.png)
 - [4.1.2-register-tablet-altcha-error](../../packages/design/screenshots/4.1.2-register-tablet-altcha-error.png)
 - [4.1.2-register-tablet-altcha-loading](../../packages/design/screenshots/4.1.2-register-tablet-altcha-loading.png)
 - [4.1.2-register-tablet-altcha-ready](../../packages/design/screenshots/4.1.2-register-tablet-altcha-ready.png)
 - [4.1.2-register-tablet-altcha-solved](../../packages/design/screenshots/4.1.2-register-tablet-altcha-solved.png)
 - [4.1.2-register-tablet-choose-own](../../packages/design/screenshots/4.1.2-register-tablet-choose-own.png)
 - [4.1.2-register-tablet-generate-one](../../packages/design/screenshots/4.1.2-register-tablet-generate-one.png)
+- [4.1.2-register-tablet-invite-gate](../../packages/design/screenshots/4.1.2-register-tablet-invite-gate.png)
 
 ### 4.1.3-username-save
 

@@ -3,8 +3,9 @@ mod common;
 use axum::{
     body::Body,
     http::{header, Request, StatusCode},
+    Router,
 };
-use common::{login_user, register_user, setup_test_app, setup_test_app_with_config};
+use common::{fetch_and_solve_altcha, login_user, register_user, setup_test_app, setup_test_app_with_config};
 use serde_json::{json, Value};
 use server::routes;
 use sqlx::SqlitePool;
@@ -14,6 +15,14 @@ use tower::ServiceExt;
 const OWNER_CLIENT: &str = "client_owner_1234567";
 const INVITER_CLIENT: &str = "client_inviter_123456";
 const MEMBER_CLIENT: &str = "client_member_1234567";
+
+async fn altcha_query(app: &Router) -> String {
+    fetch_and_solve_altcha(app)
+        .await
+        .replace('+', "%2B")
+        .replace('/', "%2F")
+        .replace('=', "%3D")
+}
 
 async fn grant_role(pool: &SqlitePool, user_id: &str, role_name: &str) {
     let role_id: String = sqlx::query_scalar("SELECT id FROM roles WHERE name = ?")
@@ -628,9 +637,10 @@ async fn test_14_public_code_validation_returns_valid_for_fresh_code() {
     .unwrap();
     let code = inv_body["code"].as_str().unwrap();
 
+    let altcha = altcha_query(&app).await;
     let val_req = Request::builder()
         .method("GET")
-        .uri(format!("/api/v1/invites/{code}"))
+        .uri(format!("/api/v1/invites/{code}?altcha={altcha}"))
         .body(Body::empty())
         .unwrap();
     let val_resp = app.clone().oneshot(val_req).await.unwrap();
@@ -657,9 +667,10 @@ async fn test_15_public_code_validation_returns_invalid_for_expired_code() {
     .await
     .unwrap();
 
+    let altcha = altcha_query(&app).await;
     let val_req = Request::builder()
         .method("GET")
-        .uri("/api/v1/invites/EXP12345")
+        .uri(format!("/api/v1/invites/EXP12345?altcha={altcha}"))
         .body(Body::empty())
         .unwrap();
     let val_resp = app.clone().oneshot(val_req).await.unwrap();
@@ -686,9 +697,10 @@ async fn test_16_public_code_validation_returns_invalid_for_revoked_code() {
     .await
     .unwrap();
 
+    let altcha = altcha_query(&app).await;
     let val_req = Request::builder()
         .method("GET")
-        .uri("/api/v1/invites/REV12345")
+        .uri(format!("/api/v1/invites/REV12345?altcha={altcha}"))
         .body(Body::empty())
         .unwrap();
     let val_resp = app.clone().oneshot(val_req).await.unwrap();
@@ -715,9 +727,10 @@ async fn test_17_public_code_validation_returns_invalid_for_exhausted_code() {
     .await
     .unwrap();
 
+    let altcha = altcha_query(&app).await;
     let val_req = Request::builder()
         .method("GET")
-        .uri("/api/v1/invites/EXH12345")
+        .uri(format!("/api/v1/invites/EXH12345?altcha={altcha}"))
         .body(Body::empty())
         .unwrap();
     let val_resp = app.clone().oneshot(val_req).await.unwrap();
@@ -737,9 +750,10 @@ async fn test_17_public_code_validation_returns_invalid_for_exhausted_code() {
 async fn test_18_public_code_validation_returns_invalid_for_unknown_code() {
     let (app, _pool) = setup_test_app().await;
 
+    let altcha = altcha_query(&app).await;
     let val_req = Request::builder()
         .method("GET")
-        .uri("/api/v1/invites/UNKNOWN1")
+        .uri(format!("/api/v1/invites/UNKNOWN1?altcha={altcha}"))
         .body(Body::empty())
         .unwrap();
     let val_resp = app.clone().oneshot(val_req).await.unwrap();

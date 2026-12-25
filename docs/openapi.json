@@ -3907,13 +3907,65 @@
         ]
       }
     },
+    "/api/v1/invites/validate": {
+      "post": {
+        "tags": [
+          "Public"
+        ],
+        "summary": "Validate invite with ALTCHA",
+        "description": "Validate a server invite code without consuming it. Requires ALTCHA when enabled and issues a short-lived invite_ticket for the registration steps (Server Spec v3.0.4 §7.3, §8.1).",
+        "operationId": "validate_invite_handler",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValidateInviteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Invite validation result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidateInviteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ALTCHA verification failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/invites/{code}": {
       "get": {
         "tags": [
           "Public"
         ],
         "summary": "Public invite validation",
-        "description": "Validate a server invite code publicly without consuming it (Server Spec v3.0.4 §7.3, §8.1).",
+        "description": "Validate a server invite code publicly without consuming it. When ALTCHA is enabled, pass a solved payload in ?altcha= (Server Spec v3.0.4 §7.3, §8.1).",
         "operationId": "validate_invite_public_handler",
         "parameters": [
           {
@@ -3924,6 +3976,17 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "altcha",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           }
         ],
         "responses": {
@@ -3933,6 +3996,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ValidateInviteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ALTCHA verification failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -12696,6 +12769,7 @@
           "websocket",
           "client_events_enabled",
           "altcha",
+          "registration",
           "storage_backend",
           "storage_presign_supported",
           "storage_presign_max_ttl_seconds",
@@ -12830,6 +12904,9 @@
           "reactions_per_message": {
             "type": "integer",
             "format": "int64"
+          },
+          "registration": {
+            "$ref": "#/components/schemas/RegistrationCapability"
           },
           "safety_number_mode": {
             "type": "string"
@@ -15674,6 +15751,13 @@
               "null"
             ]
           },
+          "invite_ticket": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Short-lived proof from POST /invites/validate after ALTCHA + invite validation."
+          },
           "owner_claim_token": {
             "type": [
               "string",
@@ -15739,6 +15823,13 @@
               "null"
             ],
             "description": "Device identity for the session issued at registration."
+          },
+          "invite_ticket": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Short-lived proof from POST /invites/validate after ALTCHA + invite validation."
           },
           "lookup_token": {
             "type": [
@@ -15833,6 +15924,18 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "RegistrationCapability": {
+        "type": "object",
+        "required": [
+          "invite_required"
+        ],
+        "properties": {
+          "invite_required": {
+            "type": "boolean",
+            "description": "True when registration requires a server invite (i.e. the bootstrap\nowner already exists or the instance is otherwise closed)."
           }
         }
       },
@@ -17733,6 +17836,23 @@
           }
         }
       },
+      "ValidateInviteRequest": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "altcha": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "code": {
+            "type": "string"
+          }
+        }
+      },
       "ValidateInviteResponse": {
         "type": "object",
         "required": [
@@ -17745,6 +17865,13 @@
               "null"
             ],
             "example": "2026-10-12T00:00:00Z"
+          },
+          "invite_ticket": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Short-lived proof that ALTCHA + invite validation succeeded. Pass to\nregister/start and register/finish instead of a fresh ALTCHA payload."
           },
           "reason": {
             "type": [

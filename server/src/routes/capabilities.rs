@@ -24,6 +24,13 @@ pub struct AltchaCapView {
 }
 
 #[derive(Serialize, ToSchema)]
+pub struct RegistrationCapability {
+    /// True when registration requires a server invite (i.e. the bootstrap
+    /// owner already exists or the instance is otherwise closed).
+    pub invite_required: bool,
+}
+
+#[derive(Serialize, ToSchema)]
 pub struct WebSocketCapability {
     pub url: String,
     pub protocol: String,
@@ -56,6 +63,7 @@ pub struct CapabilitiesResponse {
     /// Reflects the server's configured client events capability (Server Spec v3.0.4 §5.19). Note: The Sockudo container's enableClientMessages setting must match for typing events to work.
     pub client_events_enabled: bool,
     pub altcha: AltchaCapView,
+    pub registration: RegistrationCapability,
     pub storage_backend: String,
     pub storage_presign_supported: bool,
     pub storage_presign_max_ttl_seconds: u64,
@@ -217,6 +225,14 @@ pub async fn handler(State(state): State<AppState>) -> impl IntoResponse {
         cost: state.altcha_config.cost,
     };
 
+    let user_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap_or(1);
+    let registration = RegistrationCapability {
+        invite_required: user_count > 0,
+    };
+
     let websocket = WebSocketCapability {
         url: websocket_url,
         protocol: WEBSOCKET_PROTOCOL.to_string(),
@@ -249,6 +265,7 @@ pub async fn handler(State(state): State<AppState>) -> impl IntoResponse {
         websocket,
         client_events_enabled: state.config.websocket_enable_client_events,
         altcha,
+        registration,
         storage_backend: state.config.storage_backend.clone(),
         storage_presign_supported,
         storage_presign_max_ttl_seconds,

@@ -458,6 +458,10 @@ pub fn build_app(state: AppState) -> Router {
             delete(routes::invites::revoke_invite_handler),
         )
         .route(
+            "/invites/validate",
+            post(routes::invites::validate_invite_handler),
+        )
+        .route(
             "/invites/{code}",
             get(routes::invites::validate_invite_public_handler),
         )

@@ -1,9 +1,9 @@
 # Atoll Design Specification
 
 **Status:** Normative — authoritative design specification for Atoll Chat UI
-**Version:** 1.3.0
+**Version:** 1.4.0
 **Last updated:** 2026-12-25
-**Changelog:** 1.3.0 — added generated-username preference, style, generator contract and disclosure rules (`ADS-CMP-AUTH-009`–`ADS-CMP-AUTH-012`); 1.2.0 — added auth surface/input/password-reveal rules (`ADS-CMP-AUTH-*`), `--color-input-border`, and `eye-closed` icon; 1.1.0 — defined canonical `--color-accent-text`, `--color-scrim`, `--color-focus-ring`, `--color-call-*`, font weight/line-height tokens and `--radius-sheet`; permitted 48px empty-state icon size (`2xl`); refreshed gap status.
+**Changelog:** 1.4.0 — added conditional two-step invite validation, ALTCHA-gated invite checks and registration ticket rules (`ADS-CMP-AUTH-013`–`ADS-CMP-AUTH-014`); 1.3.0 — added generated-username preference, style, generator contract and disclosure rules (`ADS-CMP-AUTH-009`–`ADS-CMP-AUTH-012`); 1.2.0 — added auth surface/input/password-reveal rules (`ADS-CMP-AUTH-*`), `--color-input-border`, and `eye-closed` icon; 1.1.0 — defined canonical `--color-accent-text`, `--color-scrim`, `--color-focus-ring`, `--color-call-*`, font weight/line-height tokens and `--radius-sheet`; permitted 48px empty-state icon size (`2xl`); refreshed gap status.
 **LDSM baseline:** LINE Design System for Messenger (LDSM) v3.5, public site snapshot retrieved 2026-12-25
 **Companion:** [`docs/specs/atoll-design-gaps.md`](atoll-design-gaps.md) (non-normative implementation status)
 **Coralite authoring authority:** [`AGENTS.md`](../../AGENTS.md)
@@ -509,6 +509,27 @@ to the handover's §4 numbering.
   candidate usernames offline, though the larger word pool makes that expensive; chosen
   low-entropy usernames remain dependent on rate limiting. The UI MUST NOT claim generated
   usernames are secret or strictly non-enumerable. *(Verify: auto:packages/app/tests/app.spec.js, packages/design/tests/auth-layout.spec.js)*
+
+- **ADS-CMP-AUTH-013** Conditional invite gate: the register view reads
+  `capabilities.registration.invite_required` before showing fields; when true it is a two-step
+  form — Step 1 has only the `Invite code` field, ALTCHA (when enabled), helper “Enter the invite
+  code from your server admin to continue.” and a `Continue` primary action; a correct code
+  advances to Step 2, an invalid code keeps Step 1 and shows a field error (not found, expired,
+  revoked, used, or required). Step 2 contains username preference/style/candidates, display name
+  and password, omits the invite field and ALTCHA, and offers `Change invite code` to return to
+  Step 1. When `invite_required` is false, Step 1 and the invite field are not rendered; the
+  registration form opens directly with ALTCHA on the details step. `?invite=<code>` prefills
+  Step 1 and `?claim=<token>` skips it. If capabilities cannot be loaded, fail closed to the
+  invite gate. *(Verify: auto:packages/app/tests/app.spec.js,
+  packages/design/tests/auth-layout.spec.js)*
+- **ADS-CMP-AUTH-014** Invite validation and proof: Step 1 posts the code and solved ALTCHA to
+  `POST /api/v1/invites/validate`; the server rate-limits by trusted client IP, verifies ALTCHA
+  server-side before revealing code validity, and returns a short-lived single-use
+  `invite_ticket` for a valid code. `register/start` and `register/finish` accept that ticket in
+  place of a second ALTCHA payload, bind it to the validated invite and consume it at finish;
+  the invite itself is still consumed atomically at finish, and expiry/rejection returns the user
+  to Step 1 with an error. Public `GET /api/v1/invites/{code}` validation is also ALTCHA-gated
+  when enabled and never bypasses the rate limit. *(Verify: auto:server/tests/registration.rs, packages/app/tests/auth-client.test.js)*
 
 ### 6.2 Conversation list and message thread
 
