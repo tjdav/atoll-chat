@@ -20,3 +20,7 @@ export function normalizeRoomTheme(value) {
 export function roomThemePreferenceKey(roomId) {
   return `room:theme:${String(roomId ?? '').trim() || 'default'}`
 }
+
+export function currentRoomTheme(preferences, roomId) {
+  return normalizeRoomTheme(preferences?.get?.(roomThemePreferenceKey(roomId)))
+}

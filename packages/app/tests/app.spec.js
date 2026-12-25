@@ -1316,6 +1316,80 @@ test('room settings applies accessible per-room chat themes and persists them @c
   await dialog.getByRole('button', { name: 'Done' }).click()
 })
 
+test('room theme applies to chat-owned floating surfaces while app dialogs stay neutral @chat @responsive', async ({ page }, testInfo) => {
+  await openApp(page, '/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input[data-room-name]').fill('Floating Theme Room')
+  await page.locator('chat-room-create [data-modal-confirm]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+  await expect(page.locator('chat-room-header h2')).toHaveText('Floating Theme Room')
+  const composer = page.locator('chat-composer-bar textarea')
+  await composer.fill('themed floating surface target')
+  await composer.press('Enter')
+  const message = page.locator('.chat-msg', { hasText: 'themed floating surface target' }).last()
+  await expect(message).toBeVisible()
+
+  await page.locator('[data-action="room-settings"]').click()
+  const settings = page.getByRole('dialog', { name: 'Room settings' })
+  await expect(settings).toBeVisible()
+  await settings.locator('[data-theme-id="ocean"]').click()
+  const detail = page.locator('chat-detail-view .chat-detail-view')
+  await expect(detail).toHaveAttribute('data-chat-theme', 'ocean')
+  await settings.getByRole('button', { name: 'Done' }).click()
+  await expect(settings).toHaveCount(0)
+  const detailTokens = await detail.evaluate((el) => {
+    const css = getComputedStyle(el)
+    return { surface0: css.getPropertyValue('--color-surface-0').trim(), text: css.getPropertyValue('--color-text-primary').trim() }
+  })
+
+  const assertThemedSurface = async (locator) => {
+    await expect(locator).toHaveAttribute('data-chat-theme', 'ocean')
+    const tokens = await locator.evaluate((el) => {
+      const css = getComputedStyle(el)
+      return { surface0: css.getPropertyValue('--color-surface-0').trim(), text: css.getPropertyValue('--color-text-primary').trim() }
+    })
+    expect(tokens).toEqual(detailTokens)
+  }
+
+  // Composer emoji picker (picker on desktop/tablet, sheet wrapper on mobile).
+  await page.locator('chat-composer-bar [data-action="emoji"]').click()
+  const composerPicker = page.locator('chat-emoji-picker')
+  await expect(composerPicker.locator('emoji-picker')).toBeVisible({ timeout: 15_000 })
+  await assertThemedSurface(composerPicker)
+  if (testInfo.project.name === 'mobile') await assertThemedSurface(page.locator('ui-sheet').last())
+  await page.keyboard.press('Escape')
+  await expect(composerPicker).toHaveCount(0)
+
+  // Reaction picker.
+  await message.locator('[data-action="react-more"]').click()
+  const reactionPicker = page.locator('chat-emoji-picker')
+  await expect(reactionPicker.locator('emoji-picker')).toBeVisible({ timeout: 15_000 })
+  await assertThemedSurface(reactionPicker)
+  await page.keyboard.press('Escape')
+  await expect(reactionPicker).toHaveCount(0)
+
+  // Message action menu/sheet.
+  await message.click({ button: 'right' })
+  const menu = page.locator('ui-menu[role="menu"]').last()
+  await expect(menu).toBeVisible()
+  await assertThemedSurface(menu)
+  if (testInfo.project.name === 'mobile') await assertThemedSurface(page.locator('ui-sheet').last())
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+
+  // Global app dialogs remain on the neutral app theme, not the room theme.
+  await page.locator('[data-action="room-settings"]').click()
+  const dialog = page.getByRole('dialog', { name: 'Room settings' })
+  await expect(dialog).toBeVisible()
+  expect(await dialog.evaluate((el) => Boolean(el.closest('[data-chat-theme]')))).toBe(false)
+  const dialogTokens = await dialog.evaluate((el) => {
+    const css = getComputedStyle(el)
+    return { surface0: css.getPropertyValue('--color-surface-0').trim(), text: css.getPropertyValue('--color-text-primary').trim() }
+  })
+  expect(dialogTokens).not.toEqual(detailTokens)
+  await dialog.getByRole('button', { name: 'Done' }).click()
+})
+
 test('auto-read new messages is a per-room setting in room settings @chat @responsive', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
   await openApp(page, '/app/')

@@ -1016,7 +1016,7 @@ Same emoji picker component as the composer but without the sticker tab.
    - **E2EE badge** below name: shield icon + "End-to-end encrypted"
 
 2. **Customize chat** (per-user, collapsed by default)
-   - Chat theme: two-column radiogroup of eight preview cards — `Default`, `Ocean`, `Forest`, `Dusk`, `Sunrise`, `Midnight`, `Blossom`, `Plain`. Each card previews its wallpaper/gradient, incoming/outgoing bubble, header and composer colors. Selection applies immediately to that room for this user only (`room:theme:<roomId>`), syncs across the user’s devices and persists on reopen.
+   - Chat theme: two-column radiogroup of eight preview cards — `Default`, `Ocean`, `Forest`, `Dusk`, `Sunrise`, `Midnight`, `Blossom`, `Plain`. Each card previews its wallpaper/gradient, incoming/outgoing bubble, header and composer colors. Selection applies immediately to that room for this user only (`room:theme:<roomId>`), syncs across the user’s devices and persists on reopen. Chat-owned floating surfaces opened from the room (composer emoji/sticker picker, reaction picker, message action menu/sheet, tooltips) inherit the room theme; app-wide dialogs (Room settings, edit history, media viewer) stay on the app theme.
    - Edit nicknames (opens nicknames editor)
 
 3. **Members** (always visible)

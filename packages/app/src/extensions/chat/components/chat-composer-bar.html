@@ -1035,11 +1035,14 @@
       }
       const picker = document.createElement('chat-emoji-picker')
       picker.setAttribute('context', 'composer')
+      const theme = chat.roomTheme?.(activeRoomId()) ?? 'default'
+      picker.dataset.chatTheme = theme
       // Phones present the picker as a bottom sheet (client spec §7.2).
       const isNarrow = Boolean(window.matchMedia?.('(max-width: 767px)')?.matches)
       let content = picker
       if (isNarrow) {
         const sheet = document.createElement('ui-sheet')
+        sheet.dataset.chatTheme = theme
         sheet.appendChild(picker)
         content = sheet
       }
@@ -1048,6 +1051,7 @@
         content,
         onClose: () => { emojiSurface = null }
       })
+      if (emojiSurface?.element) emojiSurface.element.dataset.chatTheme = theme
     }, { signal })
 
     storeActions.subscribe('stickerSelected', async (payload) => {

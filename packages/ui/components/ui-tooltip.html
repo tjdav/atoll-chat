@@ -14,7 +14,8 @@
     placement: { type: String, default: '' }
   }
 
-  export function client({ state, refs, floating, signal }) {
+  export function client({ root, state, refs, floating, signal }) {
+    const host = root?.host ?? root
     let handle = null
     let showSeq = 0
     const hasBlockingSurface = () =>
@@ -32,6 +33,9 @@
         opened?.close?.()
         return
       }
+      // Tooltips opened from a themed chat surface inherit its room theme.
+      const theme = host?.closest?.('[data-chat-theme]')?.dataset?.chatTheme
+      if (theme && opened?.element?.dataset) opened.element.dataset.chatTheme = theme
       handle = opened
     }
 

@@ -567,14 +567,18 @@ to the handover's §4 numbering.
   and composer colors; selection is per user per room (`room:theme:<roomId>`), applies immediately
   to that room only, persists across reopening/reloading and syncs across the user's devices.
   Radiogroup uses `aria-checked`, roving `tabindex`, Arrow/Home/End keyboard navigation and 44px
-  targets. *(Verify: auto:packages/app/tests/app.spec.js, packages/design/tests/screens.spec.js)*
+  targets. Cross-device sync is verified live via the encrypted preference `preference.updated`
+  channel. *(Verify: auto:packages/app/tests/app.spec.js, packages/app/tests/e2e/theme-sync-live.spec.js, packages/design/tests/screens.spec.js)*
 - **ADS-CMP-ROOM-004** Chat themes scope their tokens inside the room detail surface so the room
   list, rail and settings modal keep the app theme. `Default` keeps the tiled Atoll wallpapers;
   other themes use solid/gradient backgrounds and theme-specific bubbles, header chrome and
   composer chrome, with light and dark variants following the app Light/Dark/System setting. Every
   theme × light/dark palette MUST meet WCAG 2.1 AA contrast (4.5:1 normal text, 3:1 large text/UI/
   focus/input borders) for bubbles, header, composer, date pills, placeholders, links and action
-  buttons. *(Verify: auto:packages/app/tests/room-themes.test.js, packages/app/tests/app.spec.js)*
+  buttons. Chat-owned floating surfaces opened from the room (composer emoji/sticker picker,
+  reaction picker, message action menu/sheet and tooltips) inherit the room theme; app-wide
+  dialogs (Room settings, edit history, media viewer) intentionally remain on the app theme.
+  *(Verify: auto:packages/app/tests/room-themes.test.js, packages/app/tests/app.spec.js)*
 - **ADS-CMP-SETTINGS-001** Settings sections are ordered, unique, localized, and contain one clear
   heading; destructive actions are last and styled danger. *(Verify: auto:packages/app/tests/settings-sections.test.js)*
 - **ADS-CMP-NOTIFY-001** In-app banners/notifications never obscure critical controls, are dated by

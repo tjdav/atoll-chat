@@ -1396,11 +1396,13 @@
               const content = document.createElement('chat-emoji-picker')
               content.setAttribute('context', 'reaction')
               content.setAttribute('message-id', msg.id)
+              content.dataset.chatTheme = chat.roomTheme?.(roomId) ?? 'default'
               reactionSurface = await floating.openSurface('picker', {
                 reference,
                 content,
                 onClose: () => { reactionSurface = null }
               })
+              if (reactionSurface?.element) reactionSurface.element.dataset.chatTheme = content.dataset.chatTheme
             }
           })
 
@@ -1788,11 +1790,13 @@
           const content = document.createElement('chat-emoji-picker')
           content.setAttribute('context', 'reaction')
           content.setAttribute('message-id', msg.id)
+          content.dataset.chatTheme = chat.roomTheme?.(activeRoomId()) ?? 'default'
           reactionSurface = await floating.openSurface('picker', {
             reference: bubble,
             content,
             onClose: () => { reactionSurface = null }
           })
+          if (reactionSurface?.element) reactionSurface.element.dataset.chatTheme = content.dataset.chatTheme
           break
         }
         case 'show-original':
@@ -1863,11 +1867,14 @@
       menu.setAttribute('items', JSON.stringify(items))
       menu.setAttribute('label', i18n.t('chatMenu.label'))
       menu.setAttribute('variant', isNarrow ? 'sheet' : 'menu')
+      const theme = chat.roomTheme?.(activeRoomId()) ?? 'default'
+      menu.dataset.chatTheme = theme
 
       let content = menu
       if (isNarrow) {
         const sheet = document.createElement('ui-sheet')
         sheet.setAttribute('title', i18n.t('chatMenu.label'))
+        sheet.dataset.chatTheme = theme
         sheet.appendChild(menu)
         content = sheet
       }
@@ -1877,6 +1884,7 @@
         content,
         onClose: () => virtual?.remove()
       })
+      if (surface?.element) surface.element.dataset.chatTheme = theme
       menu.addEventListener('select', (event) => {
         const action = event.detail?.id
         surface.close()
