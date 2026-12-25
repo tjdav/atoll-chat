@@ -37,6 +37,7 @@
   export function server() {
     return {
       roomName: 'General',
+      presentation: 'modal',
       micOn: true,
       cameraOn: false,
       speakerOn: false,
@@ -62,10 +63,11 @@
     previewLabel: ({ state }) => state.previewStatus
   }
 
-  export async function client({ refs, state, call, chat, extensions, router, signal }) {
+  export async function client({ refs, state, call, chat, extensions, platform, router, signal }) {
     const { acquireLocalMedia } = await import('../../../lib/realtime/webrtc-media.js')
     const ctx = extensions.createCtxFor('core.calls', { surface: 'overlay', signal })
     const surface = refs('surface')
+    state.presentation = platform?.category?.() === 'mobile' ? 'fullscreen' : 'modal'
     const roomInput = refs('roomInput')
     const roomsList = refs('roomsList')
     const previewVideo = refs('previewVideo')

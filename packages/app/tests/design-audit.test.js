@@ -117,3 +117,60 @@ test('design spec and gap register stay in sync', () => {
   const undocumented = gapTagged.filter((id) => !referenced.has(id))
   assert.deepEqual(undocumented, [], `gap-tagged requirements missing from gap register: ${undocumented.join(', ')}`)
 })
+
+const parseTokenBlock = (source, selector) => {
+  const start = source.indexOf(selector)
+  if (start < 0) return {}
+  const open = source.indexOf('{', start)
+  let depth = 0
+  let end = open
+  for (let i = open; i < source.length; i += 1) {
+    if (source[i] === '{') depth += 1
+    else if (source[i] === '}') {
+      depth -= 1
+      if (depth === 0) { end = i; break }
+    }
+  }
+  const block = source.slice(open + 1, end)
+  const map = {}
+  for (const m of block.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)) map[m[1]] = m[2].trim()
+  return map
+}
+const hexLum = (hex) => {
+  const h = hex.replace('#', '')
+  const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16) / 255)
+  const lin = (c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+}
+const contrast = (a, b) => {
+  const [l1, l2] = [hexLum(a), hexLum(b)].sort((x, y) => y - x)
+  return (l1 + 0.05) / (l2 + 0.05)
+}
+
+test('core token pairs meet WCAG AA contrast in light and dark themes', () => {
+  const source = read(join(ROOT, 'packages/ui/styles/tokens.css'))
+  const light = parseTokenBlock(source, ':root')
+  const dark = parseTokenBlock(source, '[data-theme="dark"]')
+  for (const [theme, tokens] of [['light', light], ['dark', dark]]) {
+    const pairs = [
+      ['--color-text-primary', '--color-surface-0', 4.5],
+      ['--color-text-primary', '--color-surface-1', 4.5],
+      ['--color-text-primary', '--color-surface-2', 4.5],
+      ['--color-text-muted', '--color-surface-0', 4.5],
+      ['--color-text-muted', '--color-surface-1', 4.5],
+      ['--color-accent-text', '--color-surface-0', 4.5],
+      ['--color-danger-text', '--color-surface-0', 4.5],
+      ['--color-text-inverse', '--color-accent-contrast', 4.5]
+    ]
+    for (const [fg, bg, min] of pairs) {
+      const ratio = contrast(tokens[fg], tokens[bg])
+      assert.ok(ratio >= min, `${theme}: ${fg} (${tokens[fg]}) on ${bg} (${tokens[bg]}) is ${ratio.toFixed(2)}:1, needs ${min}:1`)
+    }
+  }
+})
+
+test('[hidden] is always removed from layout and accessibility tree', () => {
+  const base = read(join(ROOT, 'packages/ui/styles/base.css'))
+  assert.match(base, /\[hidden\]\s*\{\s*display:\s*none\s*!important;/)
+})
