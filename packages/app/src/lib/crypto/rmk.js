@@ -43,6 +43,9 @@ export const deriveSessionSignalKey = (rmk, sessionId) =>
 /** `p2p_signal_key = HKDF(RMK, "p2p-signal-v1", 32)` */
 export const deriveP2pSignalKey = (rmk) => expand(rmk, encoder.encode('p2p-signal-v1'))
 
+/** `room_history_key = HKDF(RMK, "room-history-v1", 32)` for portable own-device history copies. */
+export const deriveRoomHistoryKey = (rmk) => expand(rmk, encoder.encode('room-history-v1'))
+
 const importKey = (raw, usages) => crypto.subtle.importKey('raw', raw, 'AES-GCM', false, usages)
 
 /**

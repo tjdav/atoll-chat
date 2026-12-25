@@ -12,6 +12,17 @@ const createContext = async () => {
   const rooms = new Map()
   const roomSecrets = new Map()
   const messages = new Map()
+  const prefs = new Map()
+  const prefSubs = new Map()
+  const preferences = {
+    get: (key) => prefs.get(key) ?? null,
+    set: async (key, value) => { prefs.set(key, value); return value },
+    subscribe: (key, cb) => {
+      if (!prefSubs.has(key)) prefSubs.set(key, new Set())
+      prefSubs.get(key).add(cb)
+      return () => prefSubs.get(key)?.delete(cb)
+    }
+  }
   const repo = (map, key) => ({
     all: async () => [...map.values()],
     get: async (id) => map.get(id) ?? null,
@@ -53,9 +64,12 @@ const createContext = async () => {
     rooms,
     roomSecrets,
     messages,
+    prefs,
+    preferences,
     instanceContext: {
       auth: { ...auth, session: () => ({ user_id: 'u1' }) },
       secureStorage,
+      preferences,
       storage: {
         openSqlite: async () => sqlite,
         open: () => ({
@@ -91,10 +105,22 @@ test('shareRoomKey posts the RMK encrypted under MLS', async () => {
   assert.equal(posts.length, 1)
   assert.equal(posts[0].body.sender_client_id, 'c1')
   assert.equal(posts[0].body.epoch, 4)
-  const payload = JSON.parse(atob(posts[0].body.ciphertext))
+  const { decodeRoomEnvelope, decryptRoomHistoryCopy } = await import('../src/lib/crypto/room-history.js')
+  const envelope = decodeRoomEnvelope(posts[0].body.ciphertext)
+  assert.ok(envelope, 'outbound ciphertext is a portable envelope')
+  const payload = JSON.parse(atob(envelope.mls))
   assert.equal(payload.type, 'room-key')
   assert.ok(payload.rmk)
   assert.ok(roomSecrets.get(room.id))
+  const secret = roomSecrets.get(room.id)
+  const sealed = JSON.parse(Buffer.from(secret.rmk_encrypted).toString())
+  const rmk = await decryptJson(instanceContext.auth.roomSecretsKey(exportKey), sealed)
+  const historyText = await decryptRoomHistoryCopy(
+    Uint8Array.from(Buffer.from(rmk, 'base64url')),
+    envelope.history,
+    room.id
+  )
+  assert.equal(JSON.parse(historyText).rmk, payload.rmk)
 })
 
 test('an incoming room-key message is stored, not rendered', async () => {
@@ -301,4 +327,92 @@ test('welcomes are polled at boot, on the ping event, and stop after teardown', 
 
   stop()
   assert.equal(handlers['mls.welcome_ready'], undefined, 'unsubscribed')
+})
+
+
+test('a room RMK is backed up and hydrated on another device from preferences', async () => {
+  const { rooms, prefs, instanceContext } = await createContext()
+  const chatA = (await chatPlugin.client.context({}))(instanceContext)
+  const room = await chatA.createRoom('Backed Up Room')
+  const backupKey = `room:key:${room.id}`
+  assert.ok(prefs.get(backupKey), 'room creation writes the encrypted preference backup')
+  const metadataBlob = rooms.get(room.id).metadata_blob
+
+  const other = await createContext()
+  const chatB = (await chatPlugin.client.context({}))(other.instanceContext)
+  await other.preferences.set(backupKey, prefs.get(backupKey))
+  other.rooms.set(room.id, {
+    room_id: room.id,
+    name: null,
+    metadata_blob: metadataBlob,
+    metadata_version: 1,
+    server_room: 1
+  })
+
+  const metadata = await chatB.roomMetadata(room.id)
+  assert.equal(metadata?.name, 'Backed Up Room')
+  assert.ok(other.roomSecrets.get(room.id), 'local room secret is hydrated')
+})
+
+test('a second device decrypts wrapped history without MLS state using the RMK backup', async () => {
+  const { rooms, prefs, instanceContext } = await createContext()
+  const chatA = (await chatPlugin.client.context({}))(instanceContext)
+  const room = await chatA.createRoom('Portable Room')
+  const metadataBlob = rooms.get(room.id).metadata_blob
+  const backupKey = `room:key:${room.id}`
+  const { encryptRoomHistoryCopy, packRoomEnvelope } = await import('../src/lib/crypto/room-history.js')
+  const rmk = Uint8Array.from(Buffer.from(prefs.get(backupKey), 'base64url'))
+  const plaintext = 'hello from the other device'
+  const envelope = packRoomEnvelope(
+    Buffer.from('legacy-mls-ciphertext').toString('base64'),
+    await encryptRoomHistoryCopy(rmk, plaintext, room.id)
+  )
+
+  const other = await createContext()
+  await other.preferences.set(backupKey, prefs.get(backupKey))
+  other.rooms.set(room.id, {
+    room_id: room.id,
+    name: null,
+    metadata_blob: metadataBlob,
+    metadata_version: 1,
+    server_room: 1
+  })
+  other.messages.set('m-portable', {
+    message_id: 'm-portable',
+    room_id: room.id,
+    sender_id: 'u2',
+    ciphertext: new Uint8Array(envelope),
+    plaintext: null,
+    content_type: 'application',
+    created_at: 1
+  })
+  const chatB = (await chatPlugin.client.context({}))(other.instanceContext)
+  const list = await chatB.listMessages(room.id)
+  assert.equal(list.length, 1)
+  assert.equal(list[0].plaintext, plaintext)
+  assert.equal(list[0].unavailable, false)
+})
+
+test('legacy MLS-only history rows stay marked unavailable without an MLS group', async () => {
+  const { prefs, instanceContext } = await createContext()
+  const chatA = (await chatPlugin.client.context({}))(instanceContext)
+  const room = await chatA.createRoom('Legacy Room')
+  const backupKey = `room:key:${room.id}`
+  const other = await createContext()
+  await other.preferences.set(backupKey, prefs.get(backupKey))
+  other.rooms.set(room.id, { room_id: room.id, name: null, server_room: 1 })
+  other.messages.set('m-legacy', {
+    message_id: 'm-legacy',
+    room_id: room.id,
+    sender_id: 'u2',
+    ciphertext: Uint8Array.from([1, 2, 3]),
+    plaintext: null,
+    content_type: 'application',
+    created_at: 1
+  })
+  const chatB = (await chatPlugin.client.context({}))(other.instanceContext)
+  const list = await chatB.listMessages(room.id)
+  assert.equal(list.length, 1)
+  assert.equal(list[0].unavailable, true)
+  assert.equal(list[0].plaintext, '')
 })

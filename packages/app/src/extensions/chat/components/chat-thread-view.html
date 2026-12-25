@@ -77,6 +77,7 @@
   .chat-msg__meta { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-xs); margin-bottom: 4px; }
   .chat-msg__reply { padding: var(--space-1) var(--space-2); margin-bottom: var(--space-2); border-inline-start: 2px solid currentColor; border-radius: var(--radius-sm); background: color-mix(in srgb, currentColor 8%, transparent); font-size: var(--font-size-xs); }
   .chat-msg__body { word-break: break-word; font-size: var(--font-size-base); }
+  .chat-msg__body--unavailable { color: var(--color-text-muted); font-style: italic; }
   /* Local messages are plain text; the rich body component owns its pre-wrap. */
   .chat-local-msg .chat-msg__body { white-space: pre-wrap; }
   .chat-msg__sticker img { display: block; width: 128px; height: 128px; animation: sticker-pop 220ms ease-out; }
@@ -841,8 +842,11 @@
           } else {
             const body = document.createElement('chat-message-body')
             body.className = 'chat-msg__body'
+            if (msg.unavailable) body.classList.add('chat-msg__body--unavailable')
             // pre-wrap would render leading/trailing blank lines as a gap.
-            body.setAttribute('text', String(msg.plaintext ?? '').trim())
+            body.setAttribute('text', msg.unavailable
+              ? i18n.t('chat.historyUnavailable')
+              : String(msg.plaintext ?? '').trim())
             if (msg.mentions?.length) body.setAttribute('mentions', JSON.stringify(msg.mentions))
             bubble.appendChild(body)
           }

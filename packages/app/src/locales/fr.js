@@ -258,6 +258,7 @@ export default Object.freeze({
   'chat.unnamedRoom': 'Salon',
   'chat.unavailable': 'Indisponible',
   'chat.unableToDecrypt': 'Déchiffrement impossible',
+  'chat.historyUnavailable': 'Envoyé avant l’arrivée de cet appareil ; l’historique est indisponible ici.',
   'chat.download': 'Télécharger',
   'chat.downloadNamed': 'Télécharger {name}',
   'chat.downloading': 'Téléchargement…',

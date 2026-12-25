@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import { BASE_URL, attachStrictApiGuard, ensureOwnerSession, loginUser, pageAuth, readSessionToken, waitForAppShell, waitForHydrated } from './helpers.js'
+import { BASE_URL, OWNER_USER, attachStrictApiGuard, ensureOwnerSession, loginUser, pageAuth, readSessionToken, waitForAppShell, waitForHydrated } from './helpers.js'
 
 test('registration / login completes real OPAQUE against Rust + SQLite and enters the app @auth @slow @critical @responsive', async ({ page }) => {
   await ensureOwnerSession(page)
@@ -166,6 +166,35 @@ test('a sent message syncs and advances read-state against SQLite @chat @slow @c
   expect(readState).toBe(200)
 
   guard.assertClean()
+})
+
+test('a same-account second device syncs room metadata and encrypted history @chat @slow', async ({ page, browser }) => {
+  await ensureOwnerSession(page)
+  const roomName = `Second Device ${Date.now()}`
+  await page.locator('[data-action="create-room"]').click()
+  await expect(page.locator('chat-room-create ui-modal [role="dialog"]')).toBeVisible()
+  await page.locator('chat-room-create input[data-room-name]').fill(roomName)
+  await page.locator('chat-room-create [data-modal-confirm]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+  await expect(page.locator('chat-room-header h2')).toHaveText(roomName)
+  const composer = page.locator('chat-composer-bar textarea')
+  await composer.fill('History across devices')
+  await page.locator('chat-composer-bar [data-testid="send"]').click()
+  await expect(page.locator('chat-thread-view .chat-msg--own')).toContainText('History across devices')
+
+  const secondContext = await browser.newContext()
+  const secondPage = await secondContext.newPage()
+  try {
+    await loginUser(secondPage, OWNER_USER.username, OWNER_USER.password)
+    const row = secondPage.locator('chat-room-list button', { hasText: roomName })
+    await expect(row).toBeVisible({ timeout: 30_000 })
+    await row.click()
+    await expect(secondPage.locator('chat-room-header h2')).toHaveText(roomName)
+    await expect(secondPage.locator('chat-thread-view .chat-msg', { hasText: 'History across devices' }))
+      .toBeVisible({ timeout: 30_000 })
+  } finally {
+    await secondContext.close()
+  }
 })
 
 test('a room avatar uploads as an encrypted attachment and resolves after a reload @attachments @slow', async ({ page }) => {
