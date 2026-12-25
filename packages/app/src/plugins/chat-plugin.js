@@ -22,6 +22,7 @@ export default definePlugin({
       } = await import('../lib/c2sp.js')
       const { decodeMessage, encodeMessage, isEnvelope, normalizeLinkPreview, normalizeSticker, normalizeVoice } = await import('../lib/chat/message-envelope.js')
       const { normalizeMentions } = await import('../lib/chat/mentions.js')
+      const { currentRoomTheme, normalizeRoomTheme, roomThemePreferenceKey } = await import('../lib/chat/themes.js')
       const { expiresAtFor, partitionExpired } = await import('../lib/chat/disappearing.js')
       const { createReadStateFlusher } = await import('../lib/chat/read-state.js')
       const {
@@ -1356,6 +1357,14 @@ export default definePlugin({
 
         /** Muted rooms suppress banners/push (mentions still get through). */
         isRoomMuted: (roomId) => Boolean(instanceContext?.preferences?.get?.(`room:muted:${roomId}`)),
+
+        /** Per-user, per-room chat theme (`room:theme:<roomId>`). */
+        roomTheme: (roomId) => currentRoomTheme(instanceContext?.preferences, roomId),
+        setRoomTheme: (roomId, theme) => {
+          const next = normalizeRoomTheme(theme)
+          instanceContext?.preferences?.set?.(roomThemePreferenceKey(roomId), next)
+          return next
+        },
 
         /**
          * Per-room read receipts. An explicit room override wins over the

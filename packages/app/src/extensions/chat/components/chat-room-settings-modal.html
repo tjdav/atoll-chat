@@ -26,6 +26,87 @@
       </div>
     </div>
 
+    <section class="room-theme-picker" aria-labelledby="room-theme-label">
+      <div class="room-theme-picker__heading">
+        <p class="c-field__label" id="room-theme-label">{{ chatThemeLabel }}</p>
+        <p class="c-meta" id="room-theme-hint">{{ chatThemeHint }}</p>
+      </div>
+      <div class="room-theme-grid" role="radiogroup" aria-labelledby="room-theme-label" aria-describedby="room-theme-hint">
+      <button class="room-theme-option" type="button" role="radio" aria-checked="{{ roomThemeDefaultChecked }}" tabindex="{{ roomThemeDefaultTabindex }}" data-action="select-room-theme" data-theme-id="default">
+        <span class="room-theme-preview" data-chat-theme="default" aria-hidden="true">
+          <span class="room-theme-preview__header"></span>
+          <span class="room-theme-preview__bubble room-theme-preview__bubble--in"></span>
+          <span class="room-theme-preview__bubble room-theme-preview__bubble--out"></span>
+          <span class="room-theme-preview__composer"></span>
+        </span>
+        <span class="room-theme-option__label">{{ themeDefaultLabel }}</span>
+      </button>
+      <button class="room-theme-option" type="button" role="radio" aria-checked="{{ roomThemeOceanChecked }}" tabindex="{{ roomThemeOceanTabindex }}" data-action="select-room-theme" data-theme-id="ocean">
+        <span class="room-theme-preview" data-chat-theme="ocean" aria-hidden="true">
+          <span class="room-theme-preview__header"></span>
+          <span class="room-theme-preview__bubble room-theme-preview__bubble--in"></span>
+          <span class="room-theme-preview__bubble room-theme-preview__bubble--out"></span>
+          <span class="room-theme-preview__composer"></span>
+        </span>
+        <span class="room-theme-option__label">{{ themeOceanLabel }}</span>
+      </button>
+      <button class="room-theme-option" type="button" role="radio" aria-checked="{{ roomThemeForestChecked }}" tabindex="{{ roomThemeForestTabindex }}" data-action="select-room-theme" data-theme-id="forest">
+        <span class="room-theme-preview" data-chat-theme="forest" aria-hidden="true">
+          <span class="room-theme-preview__header"></span>
+          <span class="room-theme-preview__bubble room-theme-preview__bubble--in"></span>
+          <span class="room-theme-preview__bubble room-theme-preview__bubble--out"></span>
+          <span class="room-theme-preview__composer"></span>
+        </span>
+        <span class="room-theme-option__label">{{ themeForestLabel }}</span>
+      </button>
+      <button class="room-theme-option" type="button" role="radio" aria-checked="{{ roomThemeDuskChecked }}" tabindex="{{ roomThemeDuskTabindex }}" data-action="select-room-theme" data-theme-id="dusk">
+        <span class="room-theme-preview" data-chat-theme="dusk" aria-hidden="true">
+          <span class="room-theme-preview__header"></span>
+          <span class="room-theme-preview__bubble room-theme-preview__bubble--in"></span>
+          <span class="room-theme-preview__bubble room-theme-preview__bubble--out"></span>
+          <span class="room-theme-preview__composer"></span>
+        </span>
+        <span class="room-theme-option__label">{{ themeDuskLabel }}</span>
+      </button>
+      <button class="room-theme-option" type="button" role="radio" aria-checked="{{ roomThemeSunriseChecked }}" tabindex="{{ roomThemeSunriseTabindex }}" data-action="select-room-theme" data-theme-id="sunrise">
+        <span class="room-theme-preview" data-chat-theme="sunrise" aria-hidden="true">
+          <span class="room-theme-preview__header"></span>
+          <span class="room-theme-preview__bubble room-theme-preview__bubble--in"></span>
+          <span class="room-theme-preview__bubble room-theme-preview__bubble--out"></span>
+          <span class="room-theme-preview__composer"></span>
+        </span>
+        <span class="room-theme-option__label">{{ themeSunriseLabel }}</span>
+      </button>
+      <button class="room-theme-option" type="button" role="radio" aria-checked="{{ roomThemeMidnightChecked }}" tabindex="{{ roomThemeMidnightTabindex }}" data-action="select-room-theme" data-theme-id="midnight">
+        <span class="room-theme-preview" data-chat-theme="midnight" aria-hidden="true">
+          <span class="room-theme-preview__header"></span>
+          <span class="room-theme-preview__bubble room-theme-preview__bubble--in"></span>
+          <span class="room-theme-preview__bubble room-theme-preview__bubble--out"></span>
+          <span class="room-theme-preview__composer"></span>
+        </span>
+        <span class="room-theme-option__label">{{ themeMidnightLabel }}</span>
+      </button>
+      <button class="room-theme-option" type="button" role="radio" aria-checked="{{ roomThemeBlossomChecked }}" tabindex="{{ roomThemeBlossomTabindex }}" data-action="select-room-theme" data-theme-id="blossom">
+        <span class="room-theme-preview" data-chat-theme="blossom" aria-hidden="true">
+          <span class="room-theme-preview__header"></span>
+          <span class="room-theme-preview__bubble room-theme-preview__bubble--in"></span>
+          <span class="room-theme-preview__bubble room-theme-preview__bubble--out"></span>
+          <span class="room-theme-preview__composer"></span>
+        </span>
+        <span class="room-theme-option__label">{{ themeBlossomLabel }}</span>
+      </button>
+      <button class="room-theme-option" type="button" role="radio" aria-checked="{{ roomThemePlainChecked }}" tabindex="{{ roomThemePlainTabindex }}" data-action="select-room-theme" data-theme-id="plain">
+        <span class="room-theme-preview" data-chat-theme="plain" aria-hidden="true">
+          <span class="room-theme-preview__header"></span>
+          <span class="room-theme-preview__bubble room-theme-preview__bubble--in"></span>
+          <span class="room-theme-preview__bubble room-theme-preview__bubble--out"></span>
+          <span class="room-theme-preview__composer"></span>
+        </span>
+        <span class="room-theme-option__label">{{ themePlainLabel }}</span>
+      </button>
+      </div>
+    </section>
+
     <div class="c-field" hidden="{{ hideManage }}">
       <label class="c-field__label" for="room-name">{{ roomNameLabel }}</label>
       <div class="room-settings__rename">
@@ -200,6 +281,21 @@
   .room-settings__disclosure:hover, .room-settings__disclosure:focus-visible { color: var(--color-text-primary); }
   .room-settings__section-body { display: flex; flex-direction: column; gap: var(--space-2); }
   .room-settings__retention-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .room-theme-picker { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-4); }
+  .room-theme-picker__heading { display: flex; flex-direction: column; gap: 4px; }
+  .room-theme-picker__heading .c-meta { margin: 0; }
+  .room-theme-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+  .room-theme-option { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-1); border: 2px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-0); color: var(--color-text-primary); font: inherit; font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); text-align: start; cursor: pointer; min-height: 44px; }
+  .room-theme-option:hover { border-color: var(--color-text-muted); }
+  .room-theme-option:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+  .room-theme-option[aria-checked="true"] { border-color: var(--color-accent-text); box-shadow: 0 0 0 1px var(--color-accent-text); }
+  .room-theme-preview { position: relative; display: block; height: 72px; border-radius: calc(var(--radius-control) - 2px); overflow: hidden; border: 1px solid color-mix(in srgb, var(--color-border) 60%, transparent); background-color: var(--color-surface-1); background-image: var(--chat-wallpaper-image); background-position: center; background-size: cover; background-repeat: no-repeat; }
+  .room-theme-preview__header { display: block; height: 16px; background: var(--chat-theme-header-bg, color-mix(in srgb, var(--color-surface-0) 82%, var(--color-surface-1))); border-bottom: 1px solid var(--color-divider); }
+  .room-theme-preview__bubble { position: absolute; display: block; height: 12px; border-radius: var(--radius-pill); }
+  .room-theme-preview__bubble--in { top: 22px; left: 8px; width: 38%; background: var(--color-surface-0); border: 1px solid var(--color-border); }
+  .room-theme-preview__bubble--out { top: 38px; right: 8px; width: 46%; background: var(--color-accent-contrast); }
+  .room-theme-preview__composer { position: absolute; bottom: 0; left: 0; right: 0; height: 18px; background: var(--chat-theme-composer-bg, color-mix(in srgb, var(--color-surface-0) 72%, var(--color-surface-1))); border-top: 1px solid var(--color-divider); }
+  .room-theme-option__label { padding: 0 2px 2px; }
   [hidden] { display: none !important; }
 </style>
 
@@ -210,6 +306,7 @@
 
   export function server() {
     return {
+      roomTheme: 'default',
       roomMeta: '',
       roomNameText: '',
       canManage: false,
@@ -237,6 +334,32 @@
   }
 
   export const getters = {
+    chatThemeLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.chatTheme'),
+    chatThemeHint: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.chatThemeHint'),
+    themeDefaultLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.themeDefault'),
+    themeOceanLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.themeOcean'),
+    themeForestLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.themeForest'),
+    themeDuskLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.themeDusk'),
+    themeSunriseLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.themeSunrise'),
+    themeMidnightLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.themeMidnight'),
+    themeBlossomLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.themeBlossom'),
+    themePlainLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.themePlain'),
+    roomThemeDefaultChecked: ({ state }) => String(state.roomTheme === 'default'),
+    roomThemeOceanChecked: ({ state }) => String(state.roomTheme === 'ocean'),
+    roomThemeForestChecked: ({ state }) => String(state.roomTheme === 'forest'),
+    roomThemeDuskChecked: ({ state }) => String(state.roomTheme === 'dusk'),
+    roomThemeSunriseChecked: ({ state }) => String(state.roomTheme === 'sunrise'),
+    roomThemeMidnightChecked: ({ state }) => String(state.roomTheme === 'midnight'),
+    roomThemeBlossomChecked: ({ state }) => String(state.roomTheme === 'blossom'),
+    roomThemePlainChecked: ({ state }) => String(state.roomTheme === 'plain'),
+    roomThemeDefaultTabindex: ({ state }) => state.roomTheme === 'default' ? '0' : '-1',
+    roomThemeOceanTabindex: ({ state }) => state.roomTheme === 'ocean' ? '0' : '-1',
+    roomThemeForestTabindex: ({ state }) => state.roomTheme === 'forest' ? '0' : '-1',
+    roomThemeDuskTabindex: ({ state }) => state.roomTheme === 'dusk' ? '0' : '-1',
+    roomThemeSunriseTabindex: ({ state }) => state.roomTheme === 'sunrise' ? '0' : '-1',
+    roomThemeMidnightTabindex: ({ state }) => state.roomTheme === 'midnight' ? '0' : '-1',
+    roomThemeBlossomTabindex: ({ state }) => state.roomTheme === 'blossom' ? '0' : '-1',
+    roomThemePlainTabindex: ({ state }) => state.roomTheme === 'plain' ? '0' : '-1',
     titleLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.title'),
     roomMetaText: ({ state }) => state.roomMeta,
     roomTitle: ({ state }) => state.roomNameText,
@@ -327,6 +450,44 @@
   export async function client({ state, refs, router, chat, capabilities, preferences, auth, blocked, i18n, settings, speech, signal }) {
     const roomId = router.getRoute().id || ''
     state.roomMeta = roomId ? `Room ID: ${roomId}` : 'Active room'
+    const { ROOM_THEMES, normalizeRoomTheme, roomThemePreferenceKey } = await import('../../../lib/chat/themes.js')
+    const themeKey = roomThemePreferenceKey(roomId)
+    state.roomTheme = normalizeRoomTheme(preferences?.get?.(themeKey))
+    const themeOrder = ROOM_THEMES.map((theme) => theme.id)
+    const surface = refs('surface')
+    const focusThemeOption = (id) => {
+      queueMicrotask(() => requestAnimationFrame(() => {
+        surface.querySelector(`[data-action="select-room-theme"][data-theme-id="${id}"]`)?.focus()
+      }))
+    }
+    const chooseRoomTheme = (id, focus = false) => {
+      const next = normalizeRoomTheme(id)
+      state.roomTheme = next
+      preferences?.set?.(themeKey, next)
+      if (focus) focusThemeOption(next)
+    }
+    preferences?.subscribe?.(themeKey, (value) => {
+      state.roomTheme = normalizeRoomTheme(value)
+    }, { signal })
+    surface.addEventListener('click', (event) => {
+      const option = event.target.closest?.('[data-action="select-room-theme"]')
+      if (!option) return
+      chooseRoomTheme(option.dataset.themeId)
+    }, { signal })
+    surface.addEventListener('keydown', (event) => {
+      const option = event.target.closest?.('[data-action="select-room-theme"]')
+      if (!option) return
+      const current = themeOrder.indexOf(option.dataset.themeId)
+      if (current < 0) return
+      let next = current
+      if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (current + 1) % themeOrder.length
+      else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (current - 1 + themeOrder.length) % themeOrder.length
+      else if (event.key === 'Home') next = 0
+      else if (event.key === 'End') next = themeOrder.length - 1
+      else return
+      event.preventDefault()
+      chooseRoomTheme(themeOrder[next], true)
+    }, { signal })
     const readAloudKey = `room:readAloud:${roomId}`
     const readAloudToggle = refs('readAloudToggle')
     const syncReadAloudAvailability = () => {
@@ -375,7 +536,6 @@
       return i18n.t('chatroomsettingsmodal.text.retentionSaved', { days: retentionDays })
     }
 
-    const surface = refs('surface')
     surface.addEventListener('room-settings-done', () => router.dismiss(), { signal })
     surface.addEventListener('room-settings-action', (event) => {
       const routes = { 'open-room-members': 'room-members', 'open-room-invite': 'room-invite', 'open-room-nicknames': 'room-nicknames', 'open-room-transfer': 'room-transfer' }

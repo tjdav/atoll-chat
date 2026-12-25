@@ -29,6 +29,9 @@
 
   /* Default chat wallpaper, theme-swapped below. */
   --chat-wallpaper-image: url('/assets/wallpaper/default_light.webp');
+  --chat-wallpaper-size: 378px auto;
+  --chat-wallpaper-repeat: repeat;
+  --chat-wallpaper-position: center top;
 
   --color-danger: #E55050;
   /* Danger text on surfaces: 4.5:1 contrast (the accent danger is for fills). */
@@ -204,4 +207,449 @@
     --shadow-float: 0 4px 12px rgba(0, 0, 0, 0.45);
     --shadow-modal: 0 12px 48px rgba(0, 0, 0, 0.6);
   }
+}
+
+/* Chat room theme presets. Applied per-room on [data-chat-theme]; each has light/dark tokens. */
+[data-chat-theme="plain"] {
+  --chat-wallpaper-image: none;
+  --chat-wallpaper-size: auto;
+  --chat-wallpaper-repeat: no-repeat;
+  --chat-wallpaper-position: center;
+  --chat-theme-header-bg: var(--color-surface-1);
+  --chat-theme-composer-bg: var(--color-surface-1);
+}
+[data-chat-theme="ocean"] {
+  --chat-wallpaper-image: linear-gradient(135deg, #D9F6FA 0%, #B5E2F1 48%, #C7D4F4 100%);
+  --chat-wallpaper-size: cover;
+  --chat-wallpaper-repeat: no-repeat;
+  --chat-wallpaper-position: center;
+  --chat-theme-header-bg: #DDF1F7;
+  --chat-theme-composer-bg: #DDF1F7;
+  --color-surface-0: #F7FDFF;
+  --color-surface-1: #DDF1F7;
+  --color-surface-2: #C6E5EF;
+  --color-surface-3: #C6E5EF;
+  --color-text-primary: #082F3D;
+  --color-text-muted: #2F5662;
+  --color-text-inverse: #FFFFFF;
+  --color-accent-500: #0D5C70;
+  --color-accent-700: #084352;
+  --color-accent-contrast: #0D5C70;
+  --color-accent-tint: #D3EEF4;
+  --color-accent-text: #0A5365;
+  --color-border: #5A8794;
+  --color-divider: #5A8794;
+  --color-input-border: #5A8794;
+  --color-focus-ring: #0D5C70;
+}
+[data-chat-theme="forest"] {
+  --chat-wallpaper-image: linear-gradient(135deg, #EDF4DF 0%, #D6E8C8 50%, #F1E8D0 100%);
+  --chat-wallpaper-size: cover;
+  --chat-wallpaper-repeat: no-repeat;
+  --chat-wallpaper-position: center;
+  --chat-theme-header-bg: #E6EEDC;
+  --chat-theme-composer-bg: #E6EEDC;
+  --color-surface-0: #FBFAF5;
+  --color-surface-1: #E6EEDC;
+  --color-surface-2: #D6E2C7;
+  --color-surface-3: #D6E2C7;
+  --color-text-primary: #1B2A17;
+  --color-text-muted: #415739;
+  --color-text-inverse: #FFFFFF;
+  --color-accent-500: #2E6B3E;
+  --color-accent-700: #1E4B2B;
+  --color-accent-contrast: #2E6B3E;
+  --color-accent-tint: #DCEAD2;
+  --color-accent-text: #265F37;
+  --color-border: #5D7A5D;
+  --color-divider: #5D7A5D;
+  --color-input-border: #5D7A5D;
+  --color-focus-ring: #2E6B3E;
+}
+[data-chat-theme="dusk"] {
+  --chat-wallpaper-image: linear-gradient(135deg, #F3E7FF 0%, #F3D6EA 50%, #FFD9C8 100%);
+  --chat-wallpaper-size: cover;
+  --chat-wallpaper-repeat: no-repeat;
+  --chat-wallpaper-position: center;
+  --chat-theme-header-bg: #EBE1F5;
+  --chat-theme-composer-bg: #EBE1F5;
+  --color-surface-0: #FDF9FF;
+  --color-surface-1: #EBE1F5;
+  --color-surface-2: #DFD2ED;
+  --color-surface-3: #DFD2ED;
+  --color-text-primary: #2A1B36;
+  --color-text-muted: #564168;
+  --color-text-inverse: #FFFFFF;
+  --color-accent-500: #6B3F8A;
+  --color-accent-700: #4A2A62;
+  --color-accent-contrast: #6B3F8A;
+  --color-accent-tint: #EDE0F8;
+  --color-accent-text: #5F367E;
+  --color-border: #7E6793;
+  --color-divider: #7E6793;
+  --color-input-border: #7E6793;
+  --color-focus-ring: #6B3F8A;
+}
+[data-chat-theme="sunrise"] {
+  --chat-wallpaper-image: linear-gradient(135deg, #FFF1C9 0%, #FFD6AF 50%, #F7BFC5 100%);
+  --chat-wallpaper-size: cover;
+  --chat-wallpaper-repeat: no-repeat;
+  --chat-wallpaper-position: center;
+  --chat-theme-header-bg: #F9E9D2;
+  --chat-theme-composer-bg: #F9E9D2;
+  --color-surface-0: #FFFDF7;
+  --color-surface-1: #F9E9D2;
+  --color-surface-2: #F2D9B8;
+  --color-surface-3: #F2D9B8;
+  --color-text-primary: #35200E;
+  --color-text-muted: #65452B;
+  --color-text-inverse: #FFFFFF;
+  --color-accent-500: #9A451F;
+  --color-accent-700: #753014;
+  --color-accent-contrast: #9A451F;
+  --color-accent-tint: #FBE3CC;
+  --color-accent-text: #8A3D18;
+  --color-border: #9C7250;
+  --color-divider: #9C7250;
+  --color-input-border: #9C7250;
+  --color-focus-ring: #9A451F;
+}
+[data-chat-theme="midnight"] {
+  --chat-wallpaper-image: linear-gradient(135deg, #E9EFF9 0%, #D0DCEF 50%, #BDCBEA 100%);
+  --chat-wallpaper-size: cover;
+  --chat-wallpaper-repeat: no-repeat;
+  --chat-wallpaper-position: center;
+  --chat-theme-header-bg: #E2E8F2;
+  --chat-theme-composer-bg: #E2E8F2;
+  --color-surface-0: #F8FAFD;
+  --color-surface-1: #E2E8F2;
+  --color-surface-2: #D3DCEB;
+  --color-surface-3: #D3DCEB;
+  --color-text-primary: #141C2B;
+  --color-text-muted: #425069;
+  --color-text-inverse: #FFFFFF;
+  --color-accent-500: #2C426F;
+  --color-accent-700: #1B2B4B;
+  --color-accent-contrast: #2C426F;
+  --color-accent-tint: #DEE5F5;
+  --color-accent-text: #283D68;
+  --color-border: #687B99;
+  --color-divider: #687B99;
+  --color-input-border: #687B99;
+  --color-focus-ring: #284B8C;
+}
+[data-chat-theme="blossom"] {
+  --chat-wallpaper-image: linear-gradient(135deg, #FFE6F0 0%, #F7D5EC 50%, #E8D8FF 100%);
+  --chat-wallpaper-size: cover;
+  --chat-wallpaper-repeat: no-repeat;
+  --chat-wallpaper-position: center;
+  --chat-theme-header-bg: #F8E1EB;
+  --chat-theme-composer-bg: #F8E1EB;
+  --color-surface-0: #FFF8FB;
+  --color-surface-1: #F8E1EB;
+  --color-surface-2: #F0CFDE;
+  --color-surface-3: #F0CFDE;
+  --color-text-primary: #361824;
+  --color-text-muted: #683E50;
+  --color-text-inverse: #FFFFFF;
+  --color-accent-500: #9C2F5C;
+  --color-accent-700: #742043;
+  --color-accent-contrast: #9C2F5C;
+  --color-accent-tint: #F9DDE9;
+  --color-accent-text: #8C2852;
+  --color-border: #946B7E;
+  --color-divider: #946B7E;
+  --color-input-border: #946B7E;
+  --color-focus-ring: #9C2F5C;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) [data-chat-theme="ocean"] {
+    --chat-wallpaper-image: linear-gradient(135deg, #052A38 0%, #0B4455 50%, #132E4D 100%);
+    --chat-wallpaper-size: cover;
+    --chat-wallpaper-repeat: no-repeat;
+    --chat-wallpaper-position: center;
+    --chat-theme-header-bg: #103542;
+    --chat-theme-composer-bg: #103542;
+    --color-surface-0: #0B2632;
+    --color-surface-1: #103542;
+    --color-surface-2: #184654;
+    --color-surface-3: #184654;
+    --color-text-primary: #F2FBFD;
+    --color-text-muted: #B3D3DD;
+    --color-text-inverse: #05202A;
+    --color-accent-500: #5FD7EA;
+    --color-accent-700: #0D5C70;
+    --color-accent-contrast: #5FD7EA;
+    --color-accent-tint: #153F4C;
+    --color-accent-text: #7EE3F2;
+    --color-border: #6E9AAA;
+    --color-divider: #6E9AAA;
+    --color-input-border: #6E9AAA;
+    --color-focus-ring: #7EE3F2;
+  }
+  :root:not([data-theme="light"]) [data-chat-theme="forest"] {
+    --chat-wallpaper-image: linear-gradient(135deg, #0B1D12 0%, #1A3A26 50%, #2F3F20 100%);
+    --chat-wallpaper-size: cover;
+    --chat-wallpaper-repeat: no-repeat;
+    --chat-wallpaper-position: center;
+    --chat-theme-header-bg: #1C3122;
+    --chat-theme-composer-bg: #1C3122;
+    --color-surface-0: #142218;
+    --color-surface-1: #1C3122;
+    --color-surface-2: #274431;
+    --color-surface-3: #274431;
+    --color-text-primary: #F3F8EE;
+    --color-text-muted: #BDD1B6;
+    --color-text-inverse: #0C1C10;
+    --color-accent-500: #86D89B;
+    --color-accent-700: #2E6B3E;
+    --color-accent-contrast: #86D89B;
+    --color-accent-tint: #233D2B;
+    --color-accent-text: #9FE4B1;
+    --color-border: #6F9278;
+    --color-divider: #6F9278;
+    --color-input-border: #6F9278;
+    --color-focus-ring: #9FE4B1;
+  }
+  :root:not([data-theme="light"]) [data-chat-theme="dusk"] {
+    --chat-wallpaper-image: linear-gradient(135deg, #1A1026 0%, #3A1E45 50%, #59293F 100%);
+    --chat-wallpaper-size: cover;
+    --chat-wallpaper-repeat: no-repeat;
+    --chat-wallpaper-position: center;
+    --chat-theme-header-bg: #2F1E3D;
+    --chat-theme-composer-bg: #2F1E3D;
+    --color-surface-0: #22152D;
+    --color-surface-1: #2F1E3D;
+    --color-surface-2: #3E2A50;
+    --color-surface-3: #3E2A50;
+    --color-text-primary: #FBF5FF;
+    --color-text-muted: #D2BDDF;
+    --color-text-inverse: #1C1025;
+    --color-accent-500: #D6A4FF;
+    --color-accent-700: #6B3F8A;
+    --color-accent-contrast: #D6A4FF;
+    --color-accent-tint: #39264B;
+    --color-accent-text: #E4BEFF;
+    --color-border: #9179A3;
+    --color-divider: #9179A3;
+    --color-input-border: #9179A3;
+    --color-focus-ring: #E4BEFF;
+  }
+  :root:not([data-theme="light"]) [data-chat-theme="sunrise"] {
+    --chat-wallpaper-image: linear-gradient(135deg, #2A1710 0%, #5A2B17 50%, #7A3B2A 100%);
+    --chat-wallpaper-size: cover;
+    --chat-wallpaper-repeat: no-repeat;
+    --chat-wallpaper-position: center;
+    --chat-theme-header-bg: #3A2418;
+    --chat-theme-composer-bg: #3A2418;
+    --color-surface-0: #2A1A12;
+    --color-surface-1: #3A2418;
+    --color-surface-2: #4B3020;
+    --color-surface-3: #4B3020;
+    --color-text-primary: #FFF8F0;
+    --color-text-muted: #E5C7B0;
+    --color-text-inverse: #2A140B;
+    --color-accent-500: #FFB07A;
+    --color-accent-700: #9A451F;
+    --color-accent-contrast: #FFB07A;
+    --color-accent-tint: #4A2D1D;
+    --color-accent-text: #FFC79E;
+    --color-border: #9A7560;
+    --color-divider: #9A7560;
+    --color-input-border: #9A7560;
+    --color-focus-ring: #FFC79E;
+  }
+  :root:not([data-theme="light"]) [data-chat-theme="midnight"] {
+    --chat-wallpaper-image: linear-gradient(135deg, #070B14 0%, #121A2D 50%, #1F2A45 100%);
+    --chat-wallpaper-size: cover;
+    --chat-wallpaper-repeat: no-repeat;
+    --chat-wallpaper-position: center;
+    --chat-theme-header-bg: #171E30;
+    --chat-theme-composer-bg: #171E30;
+    --color-surface-0: #0E1320;
+    --color-surface-1: #171E30;
+    --color-surface-2: #222C43;
+    --color-surface-3: #222C43;
+    --color-text-primary: #F2F5FC;
+    --color-text-muted: #B7C2DA;
+    --color-text-inverse: #0A0F1A;
+    --color-accent-500: #9BB7FF;
+    --color-accent-700: #283B63;
+    --color-accent-contrast: #9BB7FF;
+    --color-accent-tint: #1E2940;
+    --color-accent-text: #B5CBFF;
+    --color-border: #6C7B9B;
+    --color-divider: #6C7B9B;
+    --color-input-border: #6C7B9B;
+    --color-focus-ring: #B5CBFF;
+  }
+  :root:not([data-theme="light"]) [data-chat-theme="blossom"] {
+    --chat-wallpaper-image: linear-gradient(135deg, #21101A 0%, #452033 50%, #5A2A45 100%);
+    --chat-wallpaper-size: cover;
+    --chat-wallpaper-repeat: no-repeat;
+    --chat-wallpaper-position: center;
+    --chat-theme-header-bg: #3A1E2E;
+    --chat-theme-composer-bg: #3A1E2E;
+    --color-surface-0: #2A1621;
+    --color-surface-1: #3A1E2E;
+    --color-surface-2: #4C283D;
+    --color-surface-3: #4C283D;
+    --color-text-primary: #FFF4F9;
+    --color-text-muted: #E5BDD0;
+    --color-text-inverse: #240E1A;
+    --color-accent-500: #FF9EC7;
+    --color-accent-700: #9C2F5C;
+    --color-accent-contrast: #FF9EC7;
+    --color-accent-tint: #48263A;
+    --color-accent-text: #FFB3D4;
+    --color-border: #996E82;
+    --color-divider: #996E82;
+    --color-input-border: #996E82;
+    --color-focus-ring: #FFB3D4;
+  }
+}
+[data-theme="dark"] [data-chat-theme="ocean"] {
+  --chat-wallpaper-image: linear-gradient(135deg, #052A38 0%, #0B4455 50%, #132E4D 100%);
+  --chat-wallpaper-size: cover;
+  --chat-wallpaper-repeat: no-repeat;
+  --chat-wallpaper-position: center;
+  --chat-theme-header-bg: #103542;
+  --chat-theme-composer-bg: #103542;
+  --color-surface-0: #0B2632;
+  --color-surface-1: #103542;
+  --color-surface-2: #184654;
+  --color-surface-3: #184654;
+  --color-text-primary: #F2FBFD;
+  --color-text-muted: #B3D3DD;
+  --color-text-inverse: #05202A;
+  --color-accent-500: #5FD7EA;
+  --color-accent-700: #0D5C70;
+  --color-accent-contrast: #5FD7EA;
+  --color-accent-tint: #153F4C;
+  --color-accent-text: #7EE3F2;
+  --color-border: #6E9AAA;
+  --color-divider: #6E9AAA;
+  --color-input-border: #6E9AAA;
+  --color-focus-ring: #7EE3F2;
+}
+[data-theme="dark"] [data-chat-theme="forest"] {
+  --chat-wallpaper-image: linear-gradient(135deg, #0B1D12 0%, #1A3A26 50%, #2F3F20 100%);
+  --chat-wallpaper-size: cover;
+  --chat-wallpaper-repeat: no-repeat;
+  --chat-wallpaper-position: center;
+  --chat-theme-header-bg: #1C3122;
+  --chat-theme-composer-bg: #1C3122;
+  --color-surface-0: #142218;
+  --color-surface-1: #1C3122;
+  --color-surface-2: #274431;
+  --color-surface-3: #274431;
+  --color-text-primary: #F3F8EE;
+  --color-text-muted: #BDD1B6;
+  --color-text-inverse: #0C1C10;
+  --color-accent-500: #86D89B;
+  --color-accent-700: #2E6B3E;
+  --color-accent-contrast: #86D89B;
+  --color-accent-tint: #233D2B;
+  --color-accent-text: #9FE4B1;
+  --color-border: #6F9278;
+  --color-divider: #6F9278;
+  --color-input-border: #6F9278;
+  --color-focus-ring: #9FE4B1;
+}
+[data-theme="dark"] [data-chat-theme="dusk"] {
+  --chat-wallpaper-image: linear-gradient(135deg, #1A1026 0%, #3A1E45 50%, #59293F 100%);
+  --chat-wallpaper-size: cover;
+  --chat-wallpaper-repeat: no-repeat;
+  --chat-wallpaper-position: center;
+  --chat-theme-header-bg: #2F1E3D;
+  --chat-theme-composer-bg: #2F1E3D;
+  --color-surface-0: #22152D;
+  --color-surface-1: #2F1E3D;
+  --color-surface-2: #3E2A50;
+  --color-surface-3: #3E2A50;
+  --color-text-primary: #FBF5FF;
+  --color-text-muted: #D2BDDF;
+  --color-text-inverse: #1C1025;
+  --color-accent-500: #D6A4FF;
+  --color-accent-700: #6B3F8A;
+  --color-accent-contrast: #D6A4FF;
+  --color-accent-tint: #39264B;
+  --color-accent-text: #E4BEFF;
+  --color-border: #9179A3;
+  --color-divider: #9179A3;
+  --color-input-border: #9179A3;
+  --color-focus-ring: #E4BEFF;
+}
+[data-theme="dark"] [data-chat-theme="sunrise"] {
+  --chat-wallpaper-image: linear-gradient(135deg, #2A1710 0%, #5A2B17 50%, #7A3B2A 100%);
+  --chat-wallpaper-size: cover;
+  --chat-wallpaper-repeat: no-repeat;
+  --chat-wallpaper-position: center;
+  --chat-theme-header-bg: #3A2418;
+  --chat-theme-composer-bg: #3A2418;
+  --color-surface-0: #2A1A12;
+  --color-surface-1: #3A2418;
+  --color-surface-2: #4B3020;
+  --color-surface-3: #4B3020;
+  --color-text-primary: #FFF8F0;
+  --color-text-muted: #E5C7B0;
+  --color-text-inverse: #2A140B;
+  --color-accent-500: #FFB07A;
+  --color-accent-700: #9A451F;
+  --color-accent-contrast: #FFB07A;
+  --color-accent-tint: #4A2D1D;
+  --color-accent-text: #FFC79E;
+  --color-border: #9A7560;
+  --color-divider: #9A7560;
+  --color-input-border: #9A7560;
+  --color-focus-ring: #FFC79E;
+}
+[data-theme="dark"] [data-chat-theme="midnight"] {
+  --chat-wallpaper-image: linear-gradient(135deg, #070B14 0%, #121A2D 50%, #1F2A45 100%);
+  --chat-wallpaper-size: cover;
+  --chat-wallpaper-repeat: no-repeat;
+  --chat-wallpaper-position: center;
+  --chat-theme-header-bg: #171E30;
+  --chat-theme-composer-bg: #171E30;
+  --color-surface-0: #0E1320;
+  --color-surface-1: #171E30;
+  --color-surface-2: #222C43;
+  --color-surface-3: #222C43;
+  --color-text-primary: #F2F5FC;
+  --color-text-muted: #B7C2DA;
+  --color-text-inverse: #0A0F1A;
+  --color-accent-500: #9BB7FF;
+  --color-accent-700: #283B63;
+  --color-accent-contrast: #9BB7FF;
+  --color-accent-tint: #1E2940;
+  --color-accent-text: #B5CBFF;
+  --color-border: #6C7B9B;
+  --color-divider: #6C7B9B;
+  --color-input-border: #6C7B9B;
+  --color-focus-ring: #B5CBFF;
+}
+[data-theme="dark"] [data-chat-theme="blossom"] {
+  --chat-wallpaper-image: linear-gradient(135deg, #21101A 0%, #452033 50%, #5A2A45 100%);
+  --chat-wallpaper-size: cover;
+  --chat-wallpaper-repeat: no-repeat;
+  --chat-wallpaper-position: center;
+  --chat-theme-header-bg: #3A1E2E;
+  --chat-theme-composer-bg: #3A1E2E;
+  --color-surface-0: #2A1621;
+  --color-surface-1: #3A1E2E;
+  --color-surface-2: #4C283D;
+  --color-surface-3: #4C283D;
+  --color-text-primary: #FFF4F9;
+  --color-text-muted: #E5BDD0;
+  --color-text-inverse: #240E1A;
+  --color-accent-500: #FF9EC7;
+  --color-accent-700: #9C2F5C;
+  --color-accent-contrast: #FF9EC7;
+  --color-accent-tint: #48263A;
+  --color-accent-text: #FFB3D4;
+  --color-border: #996E82;
+  --color-divider: #996E82;
+  --color-input-border: #996E82;
+  --color-focus-ring: #FFB3D4;
 }
