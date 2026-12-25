@@ -39,6 +39,8 @@ for (const path of authPages) {
 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(overflow).toBeLessThanOrEqual(1)
+    const ids = await page.locator('ui-input [id]').evaluateAll((els) => els.map((el) => el.id))
+    expect(new Set(ids).size).toBe(ids.length)
   })
 }
 
@@ -50,6 +52,7 @@ test('password visibility toggle is accessible, preserves value and never submit
   await expect(input).toHaveAttribute('type', 'password')
   await expect(toggle).toHaveAttribute('aria-label', 'Show password')
   await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  await expect(input).toHaveAttribute('aria-describedby', /auth-login-message/)
   const box = await toggle.boundingBox()
   expect(box.width).toBeGreaterThanOrEqual(44)
   expect(box.height).toBeGreaterThanOrEqual(44)

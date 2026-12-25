@@ -47,10 +47,10 @@
           </div>
 
           <ui-input label="Display name" name="displayName" placeholder="Display name" hint="Defaults to your username if left blank."></ui-input>
-          <ui-input label="Password" name="password" type="password" placeholder="Password" required="true" show-password-label="{{ showPasswordLabel }}" hide-password-label="{{ hidePasswordLabel }}"></ui-input>
+          <ui-input label="Password" name="password" type="password" placeholder="Password" required="true" show-password-label="{{ showPasswordLabel }}" hide-password-label="{{ hidePasswordLabel }}" described-by-extra="auth-register-message"></ui-input>
         </slot>
 
-        <p class="auth-form__message auth-form__message--error" role="alert" hidden="{{ hideError }}" data-testid="error">{{ errorText }}</p>
+        <p class="auth-form__message auth-form__message--error" id="auth-register-message" role="alert" hidden="{{ hideError }}" data-testid="error">{{ errorText }}</p>
         <button class="c-btn c-btn--primary auth-submit" type="submit" disabled="{{ submitDisabled }}" data-testid="submit">{{ submitLabel }}</button>
       </form>
 

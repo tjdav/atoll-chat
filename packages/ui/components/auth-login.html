@@ -14,9 +14,9 @@
       <form class="auth-form" ref="form" novalidate>
         <ui-input ref="username" name="username" autocomplete="username" label="{{ usernameLabel }}" placeholder="{{ usernameLabel }}" required="true" error="{{ usernameError }}" data-testid="username"></ui-input>
 
-        <ui-input ref="password" name="password" type="password" autocomplete="current-password" label="{{ passwordLabel }}" placeholder="{{ passwordLabel }}" required="true" error="{{ passwordError }}" show-password-label="{{ showPasswordLabel }}" hide-password-label="{{ hidePasswordLabel }}" data-testid="password"></ui-input>
+        <ui-input ref="password" name="password" type="password" autocomplete="current-password" label="{{ passwordLabel }}" placeholder="{{ passwordLabel }}" required="true" error="{{ passwordError }}" show-password-label="{{ showPasswordLabel }}" hide-password-label="{{ hidePasswordLabel }}" described-by-extra="auth-login-message" data-testid="password"></ui-input>
 
-        <p class="auth-form__message auth-form__message--{{ messageTone }}" role="alert" hidden="{{ hideMessage }}" data-testid="{{ messageTestId }}">{{ errorText }}</p>
+        <p class="auth-form__message auth-form__message--{{ messageTone }}" id="auth-login-message" role="alert" hidden="{{ hideMessage }}" data-testid="{{ messageTestId }}">{{ errorText }}</p>
 
         <button class="c-btn c-btn--primary auth-submit" type="submit" disabled="{{ submitDisabledState }}" data-testid="submit">{{ submitText }}</button>
         <button class="c-btn c-btn--secondary auth-biometric" type="button" ref="biometricBtn" hidden="{{ hideBiometric }}" data-testid="biometric-unlock">{{ unlockBiometricsLabel }}</button>

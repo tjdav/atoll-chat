@@ -95,17 +95,18 @@
     disabled: { type: Boolean, default: false },
     hint: { type: String, default: '' },
     showPasswordLabel: { type: String, default: 'Show password' },
-    hidePasswordLabel: { type: String, default: 'Hide password' }
+    hidePasswordLabel: { type: String, default: 'Hide password' },
+    describedByExtra: { type: String, default: '' }
   }
 
   export function server() {
-    return { revealed: false }
+    return { revealed: false, uid: '' }
   }
 
   export const getters = {
-    inputId: ({ state }) => `ui-input-${String(state.name || 'field').replace(/[^a-zA-Z0-9_-]/g, '-')}`,
-    hintId: ({ state }) => `ui-input-${String(state.name || 'field').replace(/[^a-zA-Z0-9_-]/g, '-')}-hint`,
-    errorId: ({ state }) => `ui-input-${String(state.name || 'field').replace(/[^a-zA-Z0-9_-]/g, '-')}-error`,
+    inputId: ({ state }) => `ui-input-${state.uid || String(state.name || 'field').replace(/[^a-zA-Z0-9_-]/g, '-')}`,
+    hintId: ({ state }) => `ui-input-${state.uid || String(state.name || 'field').replace(/[^a-zA-Z0-9_-]/g, '-')}-hint`,
+    errorId: ({ state }) => `ui-input-${state.uid || String(state.name || 'field').replace(/[^a-zA-Z0-9_-]/g, '-')}-error`,
     hideLabel: ({ state }) => !state.label,
     hideRequiredMark: ({ state }) => !state.required,
     hideHint: ({ state }) => !state.hint,
@@ -125,9 +126,11 @@
     revealedAttr: ({ state }) => String(Boolean(state.revealed)),
     autocompleteName: ({ state }) => state.autocomplete || 'off',
     describedBy: ({ state }) => {
+      const key = state.uid || String(state.name || 'field').replace(/[^a-zA-Z0-9_-]/g, '-')
       const ids = []
-      if (state.hint) ids.push(`ui-input-${String(state.name || 'field').replace(/[^a-zA-Z0-9_-]/g, '-')}-hint`)
-      if (state.error) ids.push(`ui-input-${String(state.name || 'field').replace(/[^a-zA-Z0-9_-]/g, '-')}-error`)
+      if (state.hint) ids.push(`ui-input-${key}-hint`)
+      if (state.error) ids.push(`ui-input-${key}-error`)
+      if (state.describedByExtra) ids.push(state.describedByExtra)
       return ids.length > 0 ? ids.join(' ') : null
     }
   }
@@ -136,6 +139,10 @@
     const control = refs('control')
     const host = root?.host ?? root
     if (!host) return
+    const rawCid = host.getAttribute('data-cid') || ''
+    state.uid = rawCid
+      ? rawCid.replace(/[^a-zA-Z0-9_-]/g, '-')
+      : `field-${(globalThis.__atollInputSeq = (globalThis.__atollInputSeq || 0) + 1)}`
 
     // Keep `refs('field').value` working after migrating from a raw <input>.
     Object.defineProperty(host, 'value', {

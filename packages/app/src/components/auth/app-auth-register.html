@@ -44,7 +44,7 @@
 
     <ui-input slot="fields" ref="displayName" name="displayName" placeholder="{{ displayNameLabel }}" label="{{ displayNameOptionalLabel }}" hint="{{ displayNameHint }}" data-testid="display-name"></ui-input>
 
-    <ui-input slot="fields" ref="password" name="password" type="password" autocomplete="new-password" label="{{ passwordLabel }}" placeholder="{{ passwordLabel }}" required="true" error="{{ passwordError }}" show-password-label="{{ showPasswordLabel }}" hide-password-label="{{ hidePasswordLabel }}" data-testid="password"></ui-input>
+    <ui-input slot="fields" ref="password" name="password" type="password" autocomplete="new-password" label="{{ passwordLabel }}" placeholder="{{ passwordLabel }}" required="true" error="{{ passwordError }}" show-password-label="{{ showPasswordLabel }}" hide-password-label="{{ hidePasswordLabel }}" described-by-extra="auth-register-message" data-testid="password"></ui-input>
   </auth-register>
 </template>
 
@@ -197,6 +197,7 @@
         li.appendChild(label)
         list.appendChild(li)
       }
+      liveValidate()
     }
 
     const runAltcha = async () => {

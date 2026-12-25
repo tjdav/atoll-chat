@@ -16,11 +16,12 @@
 
         <ui-input ref="recoveryCode" name="code" placeholder="{{ codePlaceholder }}" autocomplete="off" label="{{ codeLabel }}" required="true" error="{{ codeError }}" data-testid="recovery-code"></ui-input>
 
-        <ui-input ref="password" name="newPassword" type="password" autocomplete="new-password" label="{{ newPasswordLabel }}" placeholder="{{ newPasswordLabel }}" required="true" error="{{ passwordError }}" show-password-label="{{ showPasswordLabel }}" hide-password-label="{{ hidePasswordLabel }}" data-testid="password"></ui-input>
+        <ui-input ref="password" name="newPassword" type="password" autocomplete="new-password" label="{{ newPasswordLabel }}" placeholder="{{ newPasswordLabel }}" required="true" error="{{ passwordError }}" show-password-label="{{ showPasswordLabel }}" hide-password-label="{{ hidePasswordLabel }}" described-by-extra="auth-recover-message" data-testid="password"></ui-input>
 
         <ui-input ref="confirmPassword" name="confirmPassword" type="password" autocomplete="new-password" label="{{ confirmPasswordLabel }}" placeholder="{{ confirmPasswordLabel }}" required="true" error="{{ confirmPasswordError }}" show-password-label="{{ showPasswordLabel }}" hide-password-label="{{ hidePasswordLabel }}" data-testid="confirm-password"></ui-input>
 
-        <p class="auth-form__message auth-form__message--{{ messageTone }}" role="alert" hidden="{{ hideMessage }}" data-testid="{{ messageTestId }}">{{ messageText }}</p>
+        <p class="auth-form__message auth-form__message--error" id="auth-recover-mismatch" role="alert" hidden="{{ hideMismatchInline }}">{{ mismatchText }}</p>
+        <p class="auth-form__message auth-form__message--{{ messageTone }}" id="auth-recover-message" role="alert" hidden="{{ hideMessage }}" data-testid="{{ messageTestId }}">{{ messageText }}</p>
 
         <button class="c-btn c-btn--primary auth-submit" type="submit" disabled="{{ submitDisabledState }}" data-testid="submit">{{ submitText }}</button>
       </form>
@@ -73,9 +74,10 @@
     messageTone: ({ state }) => state.status === 'rate-limited' ? 'rate' : 'error',
     messageTestId: ({ state }) =>
       state.status === 'rate-limited' ? 'rate-limit' : state.status === 'password-mismatch' ? 'mismatch' : 'error',
-    messageText: ({ state }) => state.status === 'password-mismatch' ? state.mismatchText : state.errorText,
+    messageText: ({ state }) => state.status === 'password-mismatch' ? '' : state.errorText,
+    hideMismatchInline: ({ state }) => state.status !== 'password-mismatch',
     hideMessage: ({ state }) =>
-      !['error', 'password-mismatch', 'rate-limited', 'network-error'].includes(state.status) || Boolean(state.usernameError || state.codeError || state.passwordError || state.confirmPasswordError),
+      !['error', 'rate-limited', 'network-error'].includes(state.status) || Boolean(state.usernameError || state.codeError || state.passwordError || state.confirmPasswordError),
     submitText: ({ state }) => state.status === 'validating' ? state.busyLabel : state.submitLabel,
     submitDisabledState: ({ state }) => state.status === 'validating' || state.status === 'rate-limited'
   }
@@ -110,7 +112,10 @@
     window.addEventListener('hashchange', applyVariant, { signal })
     window.addEventListener('input', (event) => {
       const field = event.target instanceof Element ? event.target.closest('ui-input')?.getAttribute('name') : null
-      if (field === 'confirmPassword' || field === 'newPassword') state.confirmPasswordError = ''
+      if (field === 'confirmPassword' || field === 'newPassword') {
+        state.confirmPasswordError = ''
+        if (state.status === 'password-mismatch') state.status = 'idle'
+      }
     }, { signal })
     applyVariant()
   }
