@@ -1,5 +1,5 @@
 <template id="chat-detail-view">
-  <div class="chat-detail-view" ref="layoutEl" data-testid="chat-detail-view">
+  <div class="chat-detail-view" ref="layoutEl" data-testid="chat-detail-view" data-chat-theme="default">
     <div class="chat-detail-view__thread" ref="threadHost" hidden>
       <chat-thread-view></chat-thread-view>
     </div>
@@ -34,31 +34,41 @@
     inset-inline-end: var(--chat-scrollbar-width, 0px);
     background: var(--color-surface-1);
   }
-  .chat-chrome--top { top: 0; }
-  .chat-chrome--bottom { bottom: var(--chat-keyboard-inset, 0px); }
+  .chat-chrome--top {
+    top: 0;
+    background: var(--chat-theme-header-bg, var(--color-surface-1));
+  }
+  .chat-chrome--bottom {
+    bottom: var(--chat-keyboard-inset, 0px);
+    background: var(--chat-theme-composer-bg, var(--color-surface-1));
+  }
   @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     .chat-chrome {
       /* Low enough alpha that the thread reads through the blur. */
-      background: color-mix(in srgb, var(--color-surface-0) 62%, transparent);
+      background: var(--chat-theme-composer-bg, color-mix(in srgb, var(--color-surface-0) 62%, transparent));
       -webkit-backdrop-filter: blur(20px) saturate(1.4);
       backdrop-filter: blur(20px) saturate(1.4);
+    }
+    .chat-chrome--top {
+      background: var(--chat-theme-header-bg, var(--chat-theme-composer-bg, color-mix(in srgb, var(--color-surface-0) 62%, transparent)));
     }
   }
   @media (prefers-reduced-transparency: reduce) {
     .chat-chrome {
-      background: var(--color-surface-1);
+      background: var(--chat-theme-composer-bg, var(--color-surface-1));
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
     }
+    .chat-chrome--top { background: var(--chat-theme-header-bg, var(--color-surface-1)); }
   }
   .chat-chrome--top {
     border-bottom: 1px solid color-mix(in srgb, var(--color-divider) 60%, transparent);
     box-shadow: var(--shadow-float);
   }
   .chat-chrome--bottom { border-top: 1px solid var(--color-divider); }
-  .chat-chrome__banner { background: var(--color-surface-1); }
+  .chat-chrome__banner { background: var(--chat-theme-header-bg, var(--color-surface-1)); }
   @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .chat-chrome__banner { background: color-mix(in srgb, var(--color-surface-1) 90%, transparent); }
+    .chat-chrome__banner { background: var(--chat-theme-header-bg, color-mix(in srgb, var(--color-surface-1) 90%, transparent)); }
   }
   [hidden] { display: none !important; }
 </style>
@@ -68,7 +78,8 @@
     return {}
   }
 
-  export async function client({ refs, chat, router, signal }) {
+  export async function client({ refs, chat, router, preferences, signal }) {
+    const { normalizeRoomTheme, roomThemePreferenceKey } = await import('../../../lib/chat/themes.js')
     const layoutEl = refs('layoutEl')
     const threadHost = refs('threadHost')
     const topLayer = refs('topLayer')
@@ -239,5 +250,30 @@
     chat.onRoomsChange(refreshRoom, signal)
     router.subscribe(refreshRoom, signal)
     void refreshRoom()
+
+    // Per-user, per-room chat theme (room:theme:<roomId>).
+    let themeRoomId = null
+    let unsubscribeTheme = null
+    const activeRoomId = () => router.getRoute()?.id || 'default'
+    const applyRoomTheme = () => {
+      const theme = normalizeRoomTheme(preferences?.get?.(roomThemePreferenceKey(activeRoomId())))
+      if (layoutEl.dataset.chatTheme !== theme) layoutEl.dataset.chatTheme = theme
+    }
+    const syncRoomTheme = () => {
+      const roomId = activeRoomId()
+      if (roomId !== themeRoomId) {
+        unsubscribeTheme?.()
+        themeRoomId = roomId
+        unsubscribeTheme = preferences?.subscribe?.(roomThemePreferenceKey(roomId), () => {
+          applyRoomTheme()
+        }, signal)
+      }
+      applyRoomTheme()
+    }
+    router.subscribe(syncRoomTheme, signal)
+    signal.addEventListener('abort', () => {
+      if (typeof unsubscribeTheme === 'function') unsubscribeTheme()
+    }, { once: true })
+    syncRoomTheme()
   }
 </script>

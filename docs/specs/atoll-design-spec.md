@@ -1,9 +1,9 @@
 # Atoll Design Specification
 
 **Status:** Normative — authoritative design specification for Atoll Chat UI
-**Version:** 1.4.0
+**Version:** 1.5.0
 **Last updated:** 2026-12-25
-**Changelog:** 1.4.0 — added conditional two-step invite validation, ALTCHA-gated invite checks and registration ticket rules (`ADS-CMP-AUTH-013`–`ADS-CMP-AUTH-014`); 1.3.0 — added generated-username preference, style, generator contract and disclosure rules (`ADS-CMP-AUTH-009`–`ADS-CMP-AUTH-012`); 1.2.0 — added auth surface/input/password-reveal rules (`ADS-CMP-AUTH-*`), `--color-input-border`, and `eye-closed` icon; 1.1.0 — defined canonical `--color-accent-text`, `--color-scrim`, `--color-focus-ring`, `--color-call-*`, font weight/line-height tokens and `--radius-sheet`; permitted 48px empty-state icon size (`2xl`); refreshed gap status.
+**Changelog:** 1.5.0 — added per-room chat themes with eight presets, WCAG AA contrast matrix and room-settings picker (`ADS-CMP-ROOM-003`–`ADS-CMP-ROOM-004`); 1.4.0 — added conditional two-step invite validation, ALTCHA-gated invite checks and registration ticket rules (`ADS-CMP-AUTH-013`–`ADS-CMP-AUTH-014`); 1.3.0 — added generated-username preference, style, generator contract and disclosure rules (`ADS-CMP-AUTH-009`–`ADS-CMP-AUTH-012`); 1.2.0 — added auth surface/input/password-reveal rules (`ADS-CMP-AUTH-*`), `--color-input-border`, and `eye-closed` icon; 1.1.0 — defined canonical `--color-accent-text`, `--color-scrim`, `--color-focus-ring`, `--color-call-*`, font weight/line-height tokens and `--radius-sheet`; permitted 48px empty-state icon size (`2xl`); refreshed gap status.
 **LDSM baseline:** LINE Design System for Messenger (LDSM) v3.5, public site snapshot retrieved 2026-12-25
 **Companion:** [`docs/specs/atoll-design-gaps.md`](atoll-design-gaps.md) (non-normative implementation status)
 **Coralite authoring authority:** [`AGENTS.md`](../../AGENTS.md)
@@ -561,6 +561,20 @@ to the handover's §4 numbering.
   use the dialog/sheet/drawer model of §7 according to platform tier. *(Verify: gap)*
 - **ADS-CMP-ROOM-002** Destructive room deletion requires typed/confirmation treatment and danger
   actions; member removal is never one-tap without an undo or confirmation. *(Verify: manual)*
+- **ADS-CMP-ROOM-003** Room settings `Customize chat` includes a per-user, per-room `Chat theme`
+  radiogroup with eight presets: `Default`, `Ocean`, `Forest`, `Dusk`, `Sunrise`, `Midnight`,
+  `Blossom`, `Plain`. Each option renders a mini preview of its wallpaper/gradient, bubble, header
+  and composer colors; selection is per user per room (`room:theme:<roomId>`), applies immediately
+  to that room only, persists across reopening/reloading and syncs across the user's devices.
+  Radiogroup uses `aria-checked`, roving `tabindex`, Arrow/Home/End keyboard navigation and 44px
+  targets. *(Verify: auto:packages/app/tests/app.spec.js, packages/design/tests/screens.spec.js)*
+- **ADS-CMP-ROOM-004** Chat themes scope their tokens inside the room detail surface so the room
+  list, rail and settings modal keep the app theme. `Default` keeps the tiled Atoll wallpapers;
+  other themes use solid/gradient backgrounds and theme-specific bubbles, header chrome and
+  composer chrome, with light and dark variants following the app Light/Dark/System setting. Every
+  theme × light/dark palette MUST meet WCAG 2.1 AA contrast (4.5:1 normal text, 3:1 large text/UI/
+  focus/input borders) for bubbles, header, composer, date pills, placeholders, links and action
+  buttons. *(Verify: auto:packages/app/tests/room-themes.test.js, packages/app/tests/app.spec.js)*
 - **ADS-CMP-SETTINGS-001** Settings sections are ordered, unique, localized, and contain one clear
   heading; destructive actions are last and styled danger. *(Verify: auto:packages/app/tests/settings-sections.test.js)*
 - **ADS-CMP-NOTIFY-001** In-app banners/notifications never obscure critical controls, are dated by

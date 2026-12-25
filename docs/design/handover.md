@@ -1016,7 +1016,7 @@ Same emoji picker component as the composer but without the sticker tab.
    - **E2EE badge** below name: shield icon + "End-to-end encrypted"
 
 2. **Customize chat** (per-user, collapsed by default)
-   - Theme (v1.1 deferred)
+   - Chat theme: two-column radiogroup of eight preview cards — `Default`, `Ocean`, `Forest`, `Dusk`, `Sunrise`, `Midnight`, `Blossom`, `Plain`. Each card previews its wallpaper/gradient, incoming/outgoing bubble, header and composer colors. Selection applies immediately to that room for this user only (`room:theme:<roomId>`), syncs across the user’s devices and persists on reopen.
    - Edit nicknames (opens nicknames editor)
 
 3. **Members** (always visible)
@@ -1065,6 +1065,9 @@ Same emoji picker component as the composer but without the sticker tab.
 **Copy (exact):**
 - Title: `{roomName}`
 - E2EE badge: `End-to-end encrypted`
+- Chat theme label: `Chat theme`
+- Chat theme hint: `Changes this room’s wallpaper, bubbles, header and composer for you.`
+- Chat theme names: `Default`, `Ocean`, `Forest`, `Dusk`, `Sunrise`, `Midnight`, `Blossom`, `Plain`
 - Section headers: `Customize chat`, `Members`, `Notifications`, `Privacy`, `Media & storage`, `Retention & limits`, `Moderation`, `Danger zone`, `Leave room`
 - Leave row: `Leave room`
 - Delete row: `Delete room`

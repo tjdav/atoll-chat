@@ -1215,6 +1215,107 @@ test('leaving and deleting a room require confirmation @chat @responsive', async
   await expect(page.locator('chat-room-list button', { hasText: 'Delete Me Room' })).toHaveCount(0)
 })
 
+test('room settings applies accessible per-room chat themes and persists them @chat @responsive', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile'
+  await openApp(page, '/app/')
+  const createRoom = async (name) => {
+    await page.locator('[data-action="create-room"]').click()
+    await page.locator('chat-room-create input[data-room-name]').fill(name)
+    await page.locator('chat-room-create [data-modal-confirm]').click()
+    await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+    await expect(page.locator('chat-room-header h2')).toHaveText(name)
+  }
+  await createRoom('Theme Room')
+  if (isMobile) await page.locator('[data-action="mobile-back"]').click()
+  await createRoom('Other Theme Room')
+  if (isMobile) await page.locator('[data-action="mobile-back"]').click()
+  await page.locator('chat-room-list').getByRole('button', { name: 'Theme Room', exact: true }).click()
+  await expect(page.locator('chat-room-header h2')).toHaveText('Theme Room')
+
+  const detail = page.locator('chat-detail-view .chat-detail-view')
+  const thread = page.locator('chat-thread-view .chat-thread__messages')
+  const openSettings = async () => {
+    await page.locator('[data-action="room-settings"]').click()
+    const dialog = page.getByRole('dialog', { name: 'Room settings' })
+    await expect(dialog).toBeVisible()
+    return dialog
+  }
+  const readTheme = async () => page.evaluate(() => {
+    const root = document.querySelector('chat-detail-view .chat-detail-view')
+    const messages = document.querySelector('chat-thread-view .chat-thread__messages')
+    const header = document.querySelector('chat-detail-view .chat-chrome--top')
+    const composer = document.querySelector('chat-detail-view .chat-chrome--bottom')
+    const rootStyle = getComputedStyle(root)
+    return {
+      theme: root.dataset.chatTheme,
+      surface0: rootStyle.getPropertyValue('--color-surface-0').trim(),
+      backgroundImage: getComputedStyle(messages).backgroundImage,
+      headerBg: getComputedStyle(header).backgroundColor,
+      composerBg: getComputedStyle(composer).backgroundColor
+    }
+  })
+
+  await expect(detail).toHaveAttribute('data-chat-theme', 'default')
+  const defaults = await readTheme()
+  expect(defaults.backgroundImage).toContain('/assets/wallpaper/default_light.webp')
+  expect(defaults.backgroundImage).not.toContain('linear-gradient')
+
+  let dialog = await openSettings()
+  const group = dialog.getByRole('radiogroup', { name: 'Chat theme' })
+  await expect(group).toBeVisible()
+  await expect(group.getByRole('radio')).toHaveCount(8)
+  await expect(dialog.locator('[data-theme-id="default"]')).toHaveAttribute('aria-checked', 'true')
+  await expect(dialog.locator('[data-theme-id="default"]')).toHaveAttribute('tabindex', '0')
+  await expect(dialog.locator('[data-theme-id="ocean"]')).toHaveAttribute('tabindex', '-1')
+
+  // Keyboard radiogroup navigation updates selection and focus.
+  await dialog.locator('[data-theme-id="default"]').focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(dialog.locator('[data-theme-id="ocean"]')).toBeFocused()
+  await expect(dialog.locator('[data-theme-id="ocean"]')).toHaveAttribute('aria-checked', 'true')
+  await expect(detail).toHaveAttribute('data-chat-theme', 'ocean')
+  const ocean = await readTheme()
+  expect(ocean.backgroundImage).toContain('linear-gradient')
+  expect(ocean.surface0).not.toBe(defaults.surface0)
+  expect(ocean.headerBg).not.toBe(defaults.headerBg)
+  expect(ocean.composerBg).not.toBe(defaults.composerBg)
+
+  // Every preset applies its own background treatment.
+  for (const id of ['forest', 'dusk', 'sunrise', 'midnight', 'blossom']) {
+    await dialog.locator(`[data-theme-id="${id}"]`).click()
+    await expect(detail).toHaveAttribute('data-chat-theme', id)
+    await expect(dialog.locator(`[data-theme-id="${id}"]`)).toHaveAttribute('aria-checked', 'true')
+    expect((await readTheme()).backgroundImage).toContain('linear-gradient')
+  }
+  await dialog.locator('[data-theme-id="plain"]').click()
+  await expect(detail).toHaveAttribute('data-chat-theme', 'plain')
+  expect((await readTheme()).backgroundImage).toBe('none')
+  await page.keyboard.press('Home')
+  await expect(dialog.locator('[data-theme-id="default"]')).toBeFocused()
+  await expect(detail).toHaveAttribute('data-chat-theme', 'default')
+
+  // Choose Forest for this room only.
+  await dialog.locator('[data-theme-id="forest"]').click()
+  await expect(detail).toHaveAttribute('data-chat-theme', 'forest')
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(thread).toBeVisible()
+
+  // A different room keeps its default; reopening the first room restores Forest.
+  if (isMobile) await page.locator('[data-action="mobile-back"]').click()
+  await page.locator('chat-room-list button', { hasText: 'Other Theme Room' }).click()
+  await expect(detail).toHaveAttribute('data-chat-theme', 'default')
+  if (isMobile) await page.locator('[data-action="mobile-back"]').click()
+  await page.locator('chat-room-list').getByRole('button', { name: 'Theme Room', exact: true }).click()
+  await expect(detail).toHaveAttribute('data-chat-theme', 'forest')
+
+  // Reopening settings shows the persisted selection.
+  dialog = await openSettings()
+  await expect(dialog.locator('[data-theme-id="forest"]')).toHaveAttribute('aria-checked', 'true')
+  await expect(dialog.locator('[data-theme-id="forest"]')).toHaveAttribute('tabindex', '0')
+  await dialog.getByRole('button', { name: 'Done' }).click()
+})
+
 test('auto-read new messages is a per-room setting in room settings @chat @responsive', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
   await openApp(page, '/app/')
