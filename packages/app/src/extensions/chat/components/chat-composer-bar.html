@@ -76,17 +76,22 @@
   .composer-bar__camera:hover { background: var(--color-surface-1); color: var(--color-text-primary); }
   .composer-bar__camera:disabled { opacity: 0.45; cursor: not-allowed; }
   [hidden] { display: none !important; }
-  .composer-attachments { display: flex; flex-direction: column; gap: var(--space-1); margin-bottom: var(--space-2); }
-  .composer-attachment { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-0); box-shadow: var(--shadow-panel); font-size: var(--font-size-xs); }
-  .composer-attachment[data-status="failed"] { border: 1px solid var(--color-danger); }
-  .composer-attachment__thumb { width: 44px; height: 44px; border-radius: var(--radius-control); object-fit: cover; flex-shrink: 0; background: var(--color-surface-2); display: block; }
-  .composer-attachment__info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .composer-attachment__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--font-weight-semibold); }
-  .composer-attachment__meta { color: var(--color-text-muted); }
-  .composer-attachment__progress { width: 100%; height: 4px; accent-color: var(--color-accent-500); }
-  .composer-attachment__quality { align-self: flex-start; margin-top: 2px; padding: 1px 4px; border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-1); color: var(--color-text-primary); font: inherit; font-size: var(--font-size-xs); }
-  .composer-attachment__retry { border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-1); color: var(--color-text-primary); font: inherit; font-size: var(--font-size-xs); padding: 2px 8px; cursor: pointer; }
-  .composer-attachment__remove { border: 0; background: transparent; color: var(--color-text-muted); display: grid; place-items: center; cursor: pointer; padding: 2px; }
+  .composer-attachments { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-2); padding: var(--space-2); border-radius: var(--radius-modal); background: var(--color-surface-0); box-shadow: var(--shadow-float); }
+  .composer-attachments__bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 24px; color: var(--color-text-muted); font-size: var(--font-size-xs); }
+  .composer-attachments__count { font-weight: var(--font-weight-medium); }
+  .composer-attachments__strip { display: flex; gap: var(--space-2); overflow-x: auto; padding-bottom: 2px; scroll-snap-type: x proximity; }
+  .composer-attachment { position: relative; flex: 0 0 64px; width: 64px; height: 64px; display: grid; place-items: center; overflow: hidden; border-radius: var(--radius-control); background: var(--color-surface-2); color: var(--color-text-muted); scroll-snap-align: start; }
+  .composer-attachment[data-status="failed"] { box-shadow: inset 0 0 0 2px var(--color-danger); }
+  .composer-attachment__thumb { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .composer-attachment__ext { position: absolute; inset-inline: 0; bottom: 4px; overflow: hidden; padding: 0 4px; color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); line-height: 1; text-align: center; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
+  .composer-attachment__state { position: absolute; top: 4px; inset-inline-start: 4px; color: var(--color-success); }
+  .composer-attachment__state[data-status="failed"] { color: var(--color-danger-text); }
+  .composer-attachment__status { position: absolute; inset: 0; pointer-events: none; }
+  .composer-attachment__status button { pointer-events: auto; }
+  .composer-attachment__progress { position: absolute; inset-inline: 0; bottom: 0; width: 100%; height: 4px; accent-color: var(--color-accent-500); }
+  .composer-attachment__quality { min-height: 24px; padding: 1px 4px; border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-1); color: var(--color-text-primary); font: inherit; font-size: var(--font-size-xs); }
+  .composer-attachment__retry { position: absolute; inset-inline: 4px; bottom: 4px; padding: 2px 4px; border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-0); color: var(--color-text-primary); font: inherit; font-size: var(--font-size-xs); line-height: 1.1; cursor: pointer; }
+  .composer-attachment__remove { position: absolute; top: 2px; inset-inline-end: 2px; width: 22px; height: 22px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--color-surface-0) 88%, transparent); color: var(--color-text-primary); cursor: pointer; }
   .composer-picker { margin-bottom: var(--space-2); padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-float); display: flex; flex-direction: column; gap: var(--space-2); }
   .composer-picker__header { display: flex; justify-content: space-between; gap: var(--space-2); font-size: var(--font-size-xs); }
   .composer-picker__title { font-weight: var(--font-weight-bold); }
@@ -129,7 +134,9 @@
     pickerSendLabel: ({ i18n }) => i18n.t('p2p.pickerSend'),
     cancelLabel: ({ i18n }) => i18n.t('composer.cancel'),
     attachLabel: ({ i18n }) => i18n.t('composer.attach'),
-    messagePlaceholder: ({ i18n }) => i18n.t('composer.messagePlaceholder'),
+    messagePlaceholder: ({ state, i18n }) => i18n.t(state.attachmentCount > 0
+      ? 'composer.captionPlaceholder'
+      : 'composer.messagePlaceholder'),
     messageInputLabel: ({ i18n }) => i18n.t('composer.messageInput'),
     sendLabel: ({ i18n }) => i18n.t('composer.send'),
     // Attachments also turn the mic into send, not just text.
@@ -805,97 +812,163 @@
       if (!signal.aborted) renderAttachments()
     }).catch(() => {})
 
-    /** Rebuilds the preview rows from the queue (template stays static). */
+    /** Compact thumbnail tray; tiles are keyed so progress ticks never steal focus. */
+    const attachmentTiles = new Map()
     const renderAttachments = () => {
-      attachmentsEl.replaceChildren()
       state.attachmentCount = pendingAttachments.length
+      if (pendingAttachments.length === 0) {
+        attachmentTiles.clear()
+        attachmentsEl.replaceChildren()
+        return
+      }
 
-      for (const entry of pendingAttachments) {
-        const row = document.createElement('div')
-        row.className = 'composer-attachment'
-        row.dataset.attachmentKey = entry.key
-        row.dataset.status = entry.status
-
-        const mimeType = entry.meta?.mimeType ?? entry.file.type
-        const isImage = isImageFile(entry.file)
-        const previewUrl = (isImage && entry.meta ? chat.attachmentPreviewUrl?.(entry.meta) : null) ||
-          entry.filePreviewUrl
-        row.dataset.attachmentKind = isImage
-          ? 'image'
-          : (attachmentHelpers?.attachmentKind?.(mimeType) ?? 'document')
-
-        let leading
-        if (isImage && previewUrl) {
-          leading = document.createElement('img')
-          leading.className = 'composer-attachment__thumb'
-          leading.alt = ''
-          leading.decoding = 'async'
-          leading.src = previewUrl
-        } else {
-          leading = document.createElement('ui-icon')
-          const display = entry.status === 'failed'
-            ? { icon: 'danger-triangle' }
-            : (attachmentHelpers?.attachmentDisplay?.(entry.file.name, mimeType) ?? { icon: 'paperclip' })
-          leading.setAttribute('name', display.icon)
-          leading.setAttribute('size', 'sm')
-          leading.setAttribute('aria-hidden', 'true')
-        }
-
-        const info = document.createElement('div')
-        info.className = 'composer-attachment__info'
-        const name = document.createElement('span')
-        name.className = 'composer-attachment__name'
-        name.textContent = entry.file.name
-        const metaText = document.createElement('span')
-        metaText.className = 'composer-attachment__meta'
-        metaText.textContent = entry.detail
-        info.append(name, metaText)
-
-        const progress = document.createElement('ui-progress')
-        progress.className = 'composer-attachment__progress'
-        progress.setAttribute('max', '100')
-        progress.setAttribute('value', String(entry.percent))
-        progress.setAttribute('label', i18n.t('composer.attachmentProgress'))
-        if (entry.status !== 'processing') progress.hidden = true
-        info.appendChild(progress)
-
+      let bar = attachmentsEl.querySelector('.composer-attachments__bar')
+      if (!bar) {
+        bar = document.createElement('div')
+        bar.className = 'composer-attachments__bar'
+        const count = document.createElement('span')
+        count.className = 'composer-attachments__count'
         const quality = document.createElement('select')
         quality.className = 'composer-attachment__quality'
-        quality.setAttribute('aria-label', i18n.t('composer.qualityFor', { name: entry.file.name }))
+        quality.setAttribute('aria-label', i18n.t('composer.quality'))
         for (const preset of ['high', 'balanced', 'small']) {
           const option = document.createElement('option')
           option.value = preset
           option.textContent = i18n.t(`composer.quality${preset[0].toUpperCase()}${preset.slice(1)}`)
           quality.appendChild(option)
         }
-        quality.value = entry.preset
-        quality.addEventListener('change', () => startAttachment(entry, quality.value), { signal })
-        info.appendChild(quality)
+        quality.addEventListener('change', () => {
+          const preset = quality.value
+          for (const entry of pendingAttachments) {
+            if (entry.preset !== preset) startAttachment(entry, preset)
+          }
+        }, { signal })
+        bar.append(count, quality)
+        attachmentsEl.appendChild(bar)
+      }
+      bar.querySelector('.composer-attachments__count').textContent =
+        i18n.t('composer.attachmentsCount', { count: pendingAttachments.length })
+      const quality = bar.querySelector('.composer-attachment__quality')
+      if (document.activeElement !== quality) quality.value = pendingAttachments[0].preset
 
-        row.append(leading, info)
+      let strip = attachmentsEl.querySelector('.composer-attachments__strip')
+      if (!strip) {
+        strip = document.createElement('div')
+        strip.className = 'composer-attachments__strip'
+        strip.setAttribute('role', 'list')
+        attachmentsEl.appendChild(strip)
+      }
+      strip.setAttribute('aria-label', i18n.t('composer.attachmentsCount', { count: pendingAttachments.length }))
 
-        if (entry.status === 'failed') {
+      const liveKeys = new Set(pendingAttachments.map((entry) => entry.key))
+      for (const [key, tile] of attachmentTiles) {
+        if (!liveKeys.has(key)) {
+          tile.remove()
+          attachmentTiles.delete(key)
+        }
+      }
+
+      for (const entry of pendingAttachments) {
+        let tile = attachmentTiles.get(entry.key)
+        if (!tile) {
+          tile = document.createElement('div')
+          tile.className = 'composer-attachment'
+          tile.dataset.attachmentKey = entry.key
+          tile.setAttribute('role', 'listitem')
+          tile.title = entry.file.name
+
+          const mimeType = entry.meta?.mimeType ?? entry.file.type
+          const isImage = isImageFile(entry.file)
+          const previewUrl = (isImage && entry.meta ? chat.attachmentPreviewUrl?.(entry.meta) : null) ||
+            entry.filePreviewUrl
+          tile.dataset.attachmentKind = isImage
+            ? 'image'
+            : (attachmentHelpers?.attachmentKind?.(mimeType) ?? 'document')
+
+          if (isImage && previewUrl) {
+            const thumb = document.createElement('img')
+            thumb.className = 'composer-attachment__thumb'
+            thumb.alt = ''
+            thumb.decoding = 'async'
+            thumb.src = previewUrl
+            tile.appendChild(thumb)
+          } else {
+            const leading = document.createElement('ui-icon')
+            const display = attachmentHelpers?.attachmentDisplay?.(entry.file.name, mimeType) ?? { icon: 'paperclip' }
+            leading.setAttribute('name', display.icon)
+            leading.setAttribute('size', 'md')
+            leading.setAttribute('aria-hidden', 'true')
+            tile.appendChild(leading)
+            const ext = document.createElement('span')
+            ext.className = 'composer-attachment__ext'
+            ext.setAttribute('aria-hidden', 'true')
+            ext.textContent = (String(entry.file.name ?? '').split('.').pop()?.slice(0, 4) || 'file').toUpperCase()
+            tile.appendChild(ext)
+          }
+
+          const remove = document.createElement('button')
+          remove.type = 'button'
+          remove.className = 'composer-attachment__remove'
+          remove.setAttribute('aria-label', i18n.t('composer.removeAttachment', { name: entry.file.name }))
+          const removeIcon = document.createElement('ui-icon')
+          removeIcon.setAttribute('name', 'close-circle')
+          removeIcon.setAttribute('size', 'xs')
+          removeIcon.setAttribute('aria-hidden', 'true')
+          remove.appendChild(removeIcon)
+          remove.addEventListener('click', () => removeAttachment(entry.key), { signal })
+          tile.appendChild(remove)
+          attachmentTiles.set(entry.key, tile)
+        }
+
+        tile.dataset.status = entry.status
+        tile.setAttribute('aria-label', [entry.file.name, entry.detail].filter(Boolean).join(' · '))
+
+        let status = tile.querySelector('.composer-attachment__status')
+        if (!status) {
+          status = document.createElement('div')
+          status.className = 'composer-attachment__status'
+          status.setAttribute('aria-hidden', 'true')
+          const remove = tile.querySelector('.composer-attachment__remove')
+          tile.insertBefore(status, remove)
+        }
+        status.replaceChildren()
+        if (entry.status === 'processing') {
+          const progress = document.createElement('ui-progress')
+          progress.className = 'composer-attachment__progress'
+          progress.setAttribute('max', '100')
+          progress.setAttribute('value', String(entry.percent))
+          progress.setAttribute('label', i18n.t('composer.attachmentProgress'))
+          status.appendChild(progress)
+        } else if (entry.status === 'ready') {
+          const ready = document.createElement('ui-icon')
+          ready.className = 'composer-attachment__state'
+          ready.setAttribute('name', 'check-circle')
+          ready.setAttribute('size', 'xs')
+          ready.setAttribute('aria-hidden', 'true')
+          status.appendChild(ready)
+        } else if (entry.status === 'failed') {
+          const failed = document.createElement('ui-icon')
+          failed.className = 'composer-attachment__state'
+          failed.dataset.status = 'failed'
+          failed.setAttribute('name', 'danger-triangle')
+          failed.setAttribute('size', 'xs')
+          failed.setAttribute('aria-hidden', 'true')
+          status.appendChild(failed)
           const retry = document.createElement('button')
           retry.type = 'button'
           retry.className = 'composer-attachment__retry'
           retry.textContent = i18n.t('composer.retry')
           retry.addEventListener('click', () => startAttachment(entry, entry.preset), { signal })
-          row.appendChild(retry)
+          status.appendChild(retry)
         }
 
-        const remove = document.createElement('button')
-        remove.type = 'button'
-        remove.className = 'composer-attachment__remove'
-        remove.setAttribute('aria-label', i18n.t('composer.removeAttachment', { name: entry.file.name }))
-        const removeIcon = document.createElement('ui-icon')
-        removeIcon.setAttribute('name', 'close-circle')
-        removeIcon.setAttribute('size', 'sm')
-        removeIcon.setAttribute('aria-hidden', 'true')
-        remove.appendChild(removeIcon)
-        remove.addEventListener('click', () => removeAttachment(entry.key), { signal })
-        row.appendChild(remove)
-
-        attachmentsEl.appendChild(row)
+        if (tile.parentNode !== strip) strip.appendChild(tile)
+      }
+      // Keep DOM order in sync with the queue without touching focused tiles.
+      for (const [index, entry] of pendingAttachments.entries()) {
+        const tile = attachmentTiles.get(entry.key)
+        const current = strip.children[index] ?? null
+        if (current !== tile) strip.insertBefore(tile, current)
       }
     }
 
@@ -1118,7 +1191,7 @@
         await Promise.all(pendingAttachments.map((entry) => entry.promise))
         const ready = pendingAttachments.filter((entry) => entry.meta)
         if (ready.length === 0) return
-        const caption = text || `Shared ${ready.map((entry) => entry.meta.name).join(', ')}`
+        const caption = text
         const attachments = ready.map((entry) => entry.meta)
         const mentions = normalizeMentions(caption, pendingMentions)
         pendingMentions = []

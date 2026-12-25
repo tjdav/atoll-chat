@@ -23,6 +23,7 @@
   >
     <div slot="media" class="media-viewer__media-slot" ref="stageEl">
       <img class="media-viewer__preview" ref="previewImg">
+      <video class="media-viewer__preview" ref="previewVideo" controls playsinline hidden></video>
     </div>
     <div slot="strip" ref="stripEl"></div>
   </curation-media-viewer>
@@ -78,11 +79,12 @@
     thumbnails: ({ i18n }) => i18n.t('mediaviewerpanel.arialabel.thumbnails')
   }
 
-  export async function client({ state, refs, auth, storage, router, i18n, signal }) {
+  export async function client({ state, refs, auth, storage, router, i18n, chat, signal }) {
     const { blobCache } = await import('../../../lib/blob-cache.js')
     const { formatBytes } = await import('../../../lib/curation.js')
     const surface = refs('surface')
     const previewImg = refs('previewImg')
+    const previewVideo = refs('previewVideo')
     const stripEl = refs('stripEl')
     const stageEl = refs('stageEl')
     const getDb = async () => storage.openCuration(auth.session()?.user_id ?? '__anon__')
@@ -99,6 +101,11 @@
       }
       previewImg.removeAttribute('src')
       previewImg.style.transform = ''
+      previewImg.hidden = false
+      previewVideo.pause?.()
+      previewVideo.removeAttribute('src')
+      previewVideo.load?.()
+      previewVideo.hidden = true
       state.hasPreview = false
     }
     signal.addEventListener('abort', revokeBlob, { once: true })
@@ -174,8 +181,9 @@
       else if (dx < 0 && state.hasNext) goTo(siblings[index() + 1]?.id)
     }, { signal })
 
-    surface.addEventListener('media-download', () => {
-      const bytes = currentItem ? blobCache.get(currentItem.id) : null
+    surface.addEventListener('media-download', async () => {
+      let bytes = currentItem ? blobCache.get(currentItem.id) : null
+      if (!bytes && currentItem) bytes = await chat?.loadAttachmentPreview?.(currentItem).then(() => blobCache.get(currentItem.id)).catch(() => null)
       if (!bytes) return
       const url = URL.createObjectURL(new Blob([bytes], { type: currentItem.mimeType || 'application/octet-stream' }))
       const a = document.createElement('a')
@@ -249,11 +257,25 @@
       updateNeighbours()
       renderStrip()
 
-      const bytes = blobCache.get(item.id)
-      if (seq !== renderSeq) return
-      if (bytes && (item.mimeType || '').startsWith('image/')) {
-        activeBlobUrl = URL.createObjectURL(new Blob([bytes], { type: item.mimeType }))
+      let bytes = blobCache.get(item.id)
+      if (!bytes && chat?.loadAttachmentPreview) {
+        await chat.loadAttachmentPreview(item).catch(() => null)
+        if (seq !== renderSeq) return
+        bytes = blobCache.get(item.id)
+      }
+      if (!bytes) return
+      const mime = item.mimeType || ''
+      if (mime.startsWith('image/')) {
+        activeBlobUrl = URL.createObjectURL(new Blob([bytes], { type: mime }))
+        previewImg.hidden = false
+        previewVideo.hidden = true
         previewImg.src = activeBlobUrl
+        state.hasPreview = true
+      } else if (mime.startsWith('video/')) {
+        activeBlobUrl = URL.createObjectURL(new Blob([bytes], { type: mime }))
+        previewImg.hidden = true
+        previewVideo.hidden = false
+        previewVideo.src = activeBlobUrl
         state.hasPreview = true
       }
     }

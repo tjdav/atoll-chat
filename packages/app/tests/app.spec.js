@@ -1787,7 +1787,7 @@ test('the mobile camera button attaches a captured photo @chat @responsive', asy
   })
   const attachment = page.locator('chat-composer-bar .composer-attachment').first()
   await expect(attachment).toBeVisible({ timeout: 15_000 })
-  await expect(attachment).toContainText('camera.png')
+  await expect(attachment).toHaveAttribute('aria-label', /camera\.png/)
   const thumb = attachment.locator('.composer-attachment__thumb')
   await expect(thumb).toBeVisible()
   await expect(thumb).toHaveAttribute('src', /^blob:/)
@@ -1814,7 +1814,9 @@ test('composer image attachments show thumbnails while other files keep icons @c
   })
   const photoRow = page.locator('chat-composer-bar .composer-attachment').first()
   await expect(photoRow).toBeVisible({ timeout: 15_000 })
-  await expect(photoRow).toContainText('photo.png')
+  await expect(photoRow).toHaveAttribute('aria-label', /photo\.png/)
+  await expect(photoRow).not.toContainText('photo.png')
+  await expect(page.locator('chat-composer-bar textarea')).toHaveAttribute('placeholder', 'Add a caption…')
   const thumb = photoRow.locator('.composer-attachment__thumb')
   await expect(thumb).toBeVisible()
   await expect(thumb).toHaveAttribute('src', /^blob:/)
@@ -1829,10 +1831,91 @@ test('composer image attachments show thumbnails while other files keep icons @c
     buffer: Buffer.from('plain text attachment')
   })
   const noteRow = page.locator('chat-composer-bar .composer-attachment').first()
-  await expect(noteRow).toContainText('notes.txt')
+  await expect(noteRow).toHaveAttribute('aria-label', /notes\.txt/)
+  await expect(noteRow).toContainText('TXT')
   await expect(noteRow.locator('.composer-attachment__thumb')).toHaveCount(0)
   await expect(noteRow.locator('ui-icon').first()).toBeAttached()
   expect(await noteRow.evaluate((row) => row.firstElementChild?.tagName)).toBe('UI-ICON')
+  await expect(page.locator('chat-composer-bar .composer-attachment__quality')).toHaveCount(1)
+})
+
+test('attachment-only messages use compact media tiles and omit generated captions @attachments @chat', async ({ page }) => {
+  await openApp(page, '/app/')
+  let uploadCount = 0
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/attachments$/, (route) => route.fulfill({
+    status: 201,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: `att-mock-${++uploadCount}` })
+  }))
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input[data-room-name]').fill('Media Tiles Room')
+  await page.locator('chat-room-create [data-modal-confirm]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+  await expect(page.locator('chat-room-header h2')).toHaveText('Media Tiles Room')
+
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+    'base64'
+  )
+  const fileInput = page.locator('chat-composer-bar input[type="file"]')
+  await fileInput.setInputFiles(['one.png', 'two.png', 'three.png', 'four.png', 'five.png'].map((name) => ({
+    name,
+    mimeType: 'image/png',
+    buffer: png
+  })))
+  await expect(page.locator('chat-composer-bar .composer-attachment')).toHaveCount(5)
+  await expect(page.locator('chat-composer-bar .composer-attachments__count')).toHaveText('5 attachments')
+  await expect(page.locator('chat-composer-bar .composer-attachments__strip')).toHaveCSS('overflow-x', 'auto')
+  await expect(page.locator('chat-composer-bar .composer-attachment__quality')).toHaveCount(1)
+  await expect(page.locator('chat-composer-bar textarea')).toHaveAttribute('placeholder', 'Add a caption…')
+  await expect(page.locator('chat-composer-bar .composer-attachment').first()).toBeVisible()
+  const tileBox = await page.locator('chat-composer-bar .composer-attachment').first().boundingBox()
+  expect(tileBox.width).toBeLessThanOrEqual(70)
+  expect(tileBox.height).toBeLessThanOrEqual(70)
+  await page.locator('chat-composer-bar button[type="submit"]').click()
+
+  const message = page.locator('chat-thread-view .chat-msg').last()
+  const grid = message.locator('.chat-msg__media-grid[data-count="more"]')
+  await expect(grid).toBeVisible({ timeout: 15_000 })
+  await expect(grid.locator('.chat-msg__media-tile')).toHaveCount(4)
+  await expect(grid.locator('.chat-msg__media-more')).toHaveText('+1')
+  await expect(message.locator('.chat-msg__body')).toHaveCount(0)
+  await expect(message).not.toContainText('Shared ')
+  await expect(message.locator('.chat-msg__attachment-dl')).toHaveCount(0)
+  await expect(grid.locator('.chat-msg__media-tile').first()).toHaveAttribute('aria-label', /one\.(png|webp|avif)/)
+  await expect(grid.locator('.chat-msg__media-tile').first()).not.toContainText('.png')
+  await expect(page.locator('chat-composer-bar textarea')).toHaveAttribute('placeholder', 'Message…')
+
+  // Three media items use the spec's tall-left + right-stack layout.
+  await fileInput.setInputFiles(['a.png', 'b.png', 'c.png'].map((name) => ({
+    name,
+    mimeType: 'image/png',
+    buffer: png
+  })))
+  await page.locator('chat-composer-bar button[type="submit"]').click()
+  const three = page.locator('chat-thread-view .chat-msg').last().locator('.chat-msg__media-grid[data-count="3"]')
+  await expect(three).toBeVisible({ timeout: 15_000 })
+  const [leftBox, rightBox] = await Promise.all([
+    three.locator('.chat-msg__media-tile').nth(0).boundingBox(),
+    three.locator('.chat-msg__media-tile').nth(1).boundingBox()
+  ])
+  expect(leftBox.height).toBeGreaterThan(rightBox.height + 20)
+
+  // Mixed groups render clean media tiles plus compact document rows and keep the caption verbatim.
+  await fileInput.setInputFiles([
+    { name: 'caption.png', mimeType: 'image/png', buffer: png },
+    { name: 'itinerary.txt', mimeType: 'text/plain', buffer: Buffer.from('day one') }
+  ])
+  await expect(page.locator('chat-composer-bar .composer-attachment')).toHaveCount(2)
+  await page.locator('chat-composer-bar textarea').fill('Trip photos')
+  await page.locator('chat-composer-bar button[type="submit"]').click()
+  const mixed = page.locator('chat-thread-view .chat-msg').last()
+  await expect(mixed.locator('.chat-msg__body')).toHaveText('Trip photos', { timeout: 15_000 })
+  await expect(mixed.locator('.chat-msg__media-grid[data-count="1"] .chat-msg__media-tile')).toHaveCount(1)
+  const docCard = mixed.locator('.chat-msg__attachment')
+  await expect(docCard).toHaveCount(1)
+  await expect(docCard).toContainText('itinerary.txt')
+  await expect(docCard.locator('[data-action="download-attachment"]')).toBeVisible()
 })
 
 test('messages group by sender and become tombstones when deleted @chat', async ({ page }) => {

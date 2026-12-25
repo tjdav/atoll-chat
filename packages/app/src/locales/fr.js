@@ -2,6 +2,7 @@
 export default Object.freeze({
   'common.back': 'Retour',
   'chat.openImage': 'Ouvrir {name} dans la visionneuse',
+  'chat.openVideo': 'Ouvrir {name} dans la visionneuse',
   'chat.expandVideo': 'Agrandir',
   'chat.readBy': 'Lu par {count}',
   'shell.sessionExpiredTitle': 'Votre session a expiré',
@@ -26,6 +27,8 @@ export default Object.freeze({
   'composer.uploadFailed': 'Échec de l’envoi',
   'composer.attach': 'Joindre un fichier',
   'composer.messagePlaceholder': 'Message…',
+  'composer.captionPlaceholder': 'Ajouter une légende…',
+  'composer.attachmentsCount': '{count} pièces jointes',
   'composer.messageInput': 'Saisie du message',
   'composer.takePhoto': 'Prendre une photo',
   'composer.send': 'Envoyer le message',

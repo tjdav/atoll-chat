@@ -106,13 +106,28 @@
   .chat-msg__transcribe-btn, .chat-msg__transcribe-hint { margin-top: var(--space-1); border: 0; border-radius: var(--radius-pill); padding: 2px var(--space-2); background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; font: inherit; font-size: var(--font-size-xs); cursor: pointer; }
   .chat-msg--own .chat-msg__transcribe-btn, .chat-msg--own .chat-msg__transcribe-hint { background: color-mix(in srgb, var(--color-call-text) 22%, transparent); }
   .chat-msg__transcribe-hint { font-style: italic; background: transparent; text-decoration: underline; padding-inline: 0; }
-  .chat-msg__attachments { display: grid; gap: var(--space-1); margin-top: var(--space-2); position: relative; }
-  .chat-msg__attachments[data-count="2"], .chat-msg__attachments[data-count="3"], .chat-msg__attachments[data-count="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .chat-msg__attachments-more { position: absolute; right: var(--space-2); bottom: var(--space-2); padding: 1px 8px; border-radius: var(--radius-pill); background: var(--color-call-badge); color: var(--color-call-text); font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); }
+  .chat-msg__attachments { display: flex; flex-direction: column; gap: var(--space-1); margin-top: 0; position: relative; }
+  .chat-msg__body + .chat-msg__attachments,
+  .chat-msg__preview + .chat-msg__attachments,
+  .chat-msg__voice + .chat-msg__attachments { margin-top: var(--space-2); }
+  .chat-msg__media-grid { display: grid; gap: 4px; width: min(280px, 100%); max-width: 100%; overflow: hidden; border-radius: var(--radius-control); }
+  .chat-msg__media-grid[data-count="1"] { grid-template-columns: 1fr; width: min(240px, 100%); }
+  .chat-msg__media-grid[data-count="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .chat-msg__media-grid[data-count="3"] { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); aspect-ratio: 1; }
+  .chat-msg__media-grid[data-count="4"], .chat-msg__media-grid[data-count="more"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .chat-msg__media-tile { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1; min-width: 0; padding: 0; border: 0; overflow: hidden; border-radius: 0; background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; font: inherit; cursor: pointer; }
+  .chat-msg__media-grid[data-count="3"] .chat-msg__media-tile { aspect-ratio: auto; }
+  .chat-msg__media-grid[data-count="3"] .chat-msg__media-tile:first-child { grid-row: 1 / span 2; }
+  .chat-msg__media-grid[data-count="1"] .chat-msg__media-tile { border-radius: var(--radius-control); }
+  .chat-msg__media-tile:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+  .chat-msg__media-tile .chat-msg__attachment-preview { width: 100%; height: 100%; max-height: none; margin: 0; border-radius: 0; object-fit: cover; display: block; background: transparent; }
+  .chat-msg__media-video { pointer-events: none; }
+  .chat-msg__media-placeholder { opacity: 0.75; }
+  .chat-msg__media-badge { position: absolute; inset-inline-end: 6px; bottom: 6px; display: inline-flex; align-items: center; gap: 2px; padding: 1px 6px; border-radius: var(--radius-pill); background: var(--color-call-badge); color: var(--color-call-text); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); line-height: 1.3; }
+  .chat-msg__media-more { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; background: var(--color-call-badge); color: var(--color-call-text); font-size: var(--font-size-2xl); font-weight: var(--font-weight-bold); }
+  .chat-msg__attachment-files { display: flex; flex-direction: column; gap: var(--space-1); }
   .chat-msg__attachment { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: color-mix(in srgb, currentColor 10%, transparent); font-size: var(--font-size-xs); }
-  .chat-msg__attachment-preview { flex-basis: 100%; display: block; width: 100%; max-height: 240px; margin-bottom: var(--space-2); border-radius: var(--radius-control); object-fit: cover; background: color-mix(in srgb, currentColor 15%, transparent); }
-  img.chat-msg__attachment-preview { cursor: zoom-in; }
-  .chat-msg__attachment-expand { align-self: flex-start; margin-bottom: var(--space-2); padding: 2px var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-0); color: var(--color-text-primary); font: inherit; font-size: var(--font-size-xs); cursor: pointer; }
+  .chat-msg__attachment-preview { display: block; width: 100%; max-height: 240px; margin-bottom: var(--space-2); border-radius: var(--radius-control); object-fit: cover; background: color-mix(in srgb, currentColor 15%, transparent); }
   .chat-msg__attachment-load { flex-basis: 100%; margin-bottom: var(--space-2); padding: var(--space-2); border: 1px dashed currentColor; border-radius: var(--radius-control); background: transparent; color: inherit; font: inherit; font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); cursor: pointer; opacity: 0.9; }
   .chat-msg__attachment-icon[data-tone="document"] { color: var(--color-danger-text); }
   .chat-msg__attachment-icon[data-tone="sheet"] { color: var(--color-success); }
@@ -246,6 +261,144 @@
     const { dayKey, dayLabel, sameSenderRun, unseenAfter } = await import('../../../lib/chat/thread-groups.js')
 
     const activeRoomId = () => router.getRoute().id || 'default'
+
+    /** Compact media tile for a message attachment (image/video only). */
+    const createMediaTile = (meta, domSignal) => {
+      const roomId = activeRoomId()
+      const kind = attachmentKind(meta.mimeType)
+      const name = sanitizeFilename(meta.name)
+      const tile = document.createElement('button')
+      tile.type = 'button'
+      tile.className = 'chat-msg__media-tile'
+      tile.dataset.attachmentId = meta.id
+      tile.dataset.attachmentKind = kind
+      tile.title = name
+      tile.setAttribute('aria-label', kind === 'video'
+        ? i18n.t('chat.openVideo', { name })
+        : i18n.t('chat.openImage', { name }))
+
+      let currentPreview = null
+      let previewUrl = null
+      let previewOwned = false
+      let loadedFull = false
+
+      const releasePreview = () => {
+        if (currentPreview) currentPreview.remove()
+        if (previewOwned && previewUrl) URL.revokeObjectURL(previewUrl)
+        currentPreview = null
+        previewUrl = null
+        previewOwned = false
+      }
+      domSignal.addEventListener('abort', releasePreview, { once: true })
+
+      const mountPreview = (element, { url = null, owned = false, full = false } = {}) => {
+        if (currentPreview) currentPreview.remove()
+        if (previewOwned && previewUrl) URL.revokeObjectURL(previewUrl)
+        currentPreview = element
+        previewUrl = url
+        previewOwned = owned
+        loadedFull = full
+        tile.prepend(element)
+      }
+
+      const showImage = (url, { owned = false, thumbnail = false } = {}) => {
+        const img = document.createElement('img')
+        img.className = 'chat-msg__attachment-preview'
+        img.dataset.attachmentPreview = 'true'
+        img.src = url
+        img.alt = name
+        if (thumbnail) {
+          img.dataset.thumbnail = 'true'
+          tile.dataset.thumbnail = 'true'
+        }
+        mountPreview(img, { url, owned, full: !thumbnail })
+        return img
+      }
+
+      const showVideo = (url, { owned = false } = {}) => {
+        const video = document.createElement('video')
+        video.className = 'chat-msg__attachment-preview chat-msg__media-video'
+        video.dataset.attachmentPreview = 'true'
+        video.src = url
+        video.muted = true
+        video.playsInline = true
+        video.preload = 'metadata'
+        video.addEventListener('loadedmetadata', () => {
+          try { video.currentTime = 0.01 } catch {}
+        }, { once: true, signal: domSignal })
+        mountPreview(video, { url, owned, full: true })
+        return video
+      }
+
+      const showPlaceholder = () => {
+        if (currentPreview) currentPreview.remove()
+        const icon = document.createElement('ui-icon')
+        icon.className = 'chat-msg__media-placeholder'
+        icon.setAttribute('name', kind === 'video' ? 'clapperboard-play' : 'gallery')
+        icon.setAttribute('size', 'lg')
+        icon.setAttribute('aria-hidden', 'true')
+        mountPreview(icon)
+      }
+
+      const loadFull = async () => {
+        try {
+          const url = await chat.loadAttachmentPreview(meta)
+          if (!url || domSignal.aborted) return false
+          if (kind === 'video') showVideo(url)
+          else showImage(url)
+          tile.dataset.loaded = 'true'
+          return true
+        } catch {
+          tile.dataset.failed = 'true'
+          return false
+        }
+      }
+
+      // Tapping a tile opens the viewer; the viewer fetches the full media on demand.
+      tile.addEventListener('click', () => {
+        router.present({ route: 'media-viewer', id: meta.id, params: { roomId } })
+      }, { signal: domSignal })
+
+      const cached = chat.attachmentPreviewUrl?.(meta)
+      if (cached) {
+        if (kind === 'video') showVideo(cached)
+        else showImage(cached)
+      } else if (meta.thumbnailFileId) {
+        showPlaceholder()
+        void (async () => {
+          try {
+            const thumb = await chat.downloadAttachmentThumbnail(meta)
+            if (!thumb || domSignal.aborted || loadedFull) return
+            const url = URL.createObjectURL(new Blob([thumb], { type: 'image/webp' }))
+            showImage(url, { owned: true, thumbnail: true })
+          } catch {}
+        })()
+      } else {
+        showPlaceholder()
+      }
+
+      // Preserve Media & Storage auto-download for photos/videos.
+      if (!loadedFull && !cached && !domSignal.aborted && chat.autoDownload?.(roomId, kind)) {
+        void loadFull()
+      }
+
+      if (kind === 'video') {
+        const badge = document.createElement('span')
+        badge.className = 'chat-msg__media-badge'
+        const icon = document.createElement('ui-icon')
+        icon.setAttribute('name', 'clapperboard-play')
+        icon.setAttribute('size', 'xs')
+        icon.setAttribute('aria-hidden', 'true')
+        badge.appendChild(icon)
+        if (Number(meta.duration) > 0) {
+          const duration = document.createElement('span')
+          duration.textContent = formatDuration(Number(meta.duration))
+          badge.appendChild(duration)
+        }
+        tile.appendChild(badge)
+      }
+      return tile
+    }
     const autoTranscribeAttempted = new Set()
 
     let pinned = true
@@ -817,6 +970,14 @@
             bubble.appendChild(quote)
           }
 
+          const allAttachments = msg.attachments?.length
+            ? msg.attachments
+            : (msg.attachment ? [msg.attachment] : [])
+          const rawText = String(msg.plaintext ?? '').trim()
+          const legacyGeneratedCaption = allAttachments.length > 0 &&
+            rawText === `Shared ${allAttachments.map((item) => item.name).join(', ')}`
+          const displayText = legacyGeneratedCaption ? '' : rawText
+
           if (msg.sticker) {
             const stickerEl = document.createElement('div')
             stickerEl.className = 'chat-msg__sticker'
@@ -839,14 +1000,14 @@
               stickerEl.appendChild(unknown)
             }
             bubble.appendChild(stickerEl)
-          } else {
+          } else if (msg.unavailable || displayText) {
             const body = document.createElement('chat-message-body')
             body.className = 'chat-msg__body'
             if (msg.unavailable) body.classList.add('chat-msg__body--unavailable')
             // pre-wrap would render leading/trailing blank lines as a gap.
             body.setAttribute('text', msg.unavailable
               ? i18n.t('chat.historyUnavailable')
-              : String(msg.plaintext ?? '').trim())
+              : displayText)
             if (msg.mentions?.length) body.setAttribute('mentions', JSON.stringify(msg.mentions))
             bubble.appendChild(body)
           }
@@ -912,10 +1073,6 @@
             card.appendChild(content)
             bubble.appendChild(card)
           }
-
-          const allAttachments = msg.attachments?.length
-            ? msg.attachments
-            : (msg.attachment ? [msg.attachment] : [])
 
           // Voice messages render a waveform player; the audio attachment is
           // its payload and is not repeated as a generic file row.
@@ -1116,190 +1273,169 @@
 
           const attachmentList = msg.voice ? allAttachments.slice(1) : allAttachments
           if (attachmentList.length > 0) {
-            const grid = document.createElement('div')
-            grid.className = 'chat-msg__attachments'
-            grid.dataset.count = String(attachmentList.length)
-            bubble.appendChild(grid)
-            for (const meta of attachmentList.slice(0, 4)) {
-            const kind = attachmentKind(meta.mimeType)
-            const display = attachmentDisplay(meta.name, meta.mimeType)
-            const att = document.createElement('div')
-            att.className = 'chat-msg__attachment'
-            att.dataset.attachmentId = meta.id
-            att.dataset.attachmentKind = kind
+            const host = document.createElement('div')
+            host.className = 'chat-msg__attachments'
+            host.dataset.count = String(attachmentList.length)
 
-            let previewEl = null
-            let previewUrl = null
-            let previewOwned = false
-            const releasePreview = () => {
-              if (previewOwned && previewUrl) URL.revokeObjectURL(previewUrl)
-              previewUrl = null
-              previewOwned = false
-            }
-            domSignal.addEventListener('abort', releasePreview, { once: true })
+            const mediaList = attachmentList.filter((meta) => {
+              const kind = attachmentKind(meta.mimeType)
+              return kind === 'image' || kind === 'video'
+            })
+            const fileList = attachmentList.filter((meta) => {
+              const kind = attachmentKind(meta.mimeType)
+              return kind !== 'image' && kind !== 'video'
+            })
 
-            const showPreview = (url, { owned = false, thumbnail = false } = {}) => {
-              if (!url) return null
-              if (previewEl) previewEl.remove()
-              releasePreview()
-              previewUrl = url
-              previewOwned = owned
-              const el = document.createElement(kind === 'image' ? 'img' : kind === 'video' ? 'video' : 'audio')
-              el.className = 'chat-msg__attachment-preview'
-              el.dataset.attachmentPreview = 'true'
-              el.src = url
-              if (kind === 'image') {
-                el.alt = sanitizeFilename(meta.name)
-                // The full image opens the viewer as an overlay (the chat
-                // stays behind); a thumbnail first loads the full image.
-                if (!thumbnail) {
-                  el.tabIndex = 0
-                  el.setAttribute('role', 'button')
-                  el.setAttribute('aria-label', i18n.t('chat.openImage', { name: sanitizeFilename(meta.name) }))
-                  const openViewer = () => router.present({ route: 'media-viewer', id: meta.id, params: { roomId } })
-                  el.addEventListener('click', openViewer, { signal: domSignal })
-                  el.addEventListener('keydown', (event) => {
-                    if (event.key !== 'Enter' && event.key !== ' ') return
-                    event.preventDefault()
-                    openViewer()
-                  }, { signal: domSignal })
+            if (mediaList.length > 0) {
+              const grid = document.createElement('div')
+              grid.className = 'chat-msg__media-grid'
+              grid.dataset.count = mediaList.length >= 5 ? 'more' : String(mediaList.length)
+              const visible = mediaList.slice(0, 4)
+              for (const [mediaIndex, meta] of visible.entries()) {
+                const tile = createMediaTile(meta, domSignal)
+                if (mediaIndex === visible.length - 1 && mediaList.length > 4) {
+                  const more = document.createElement('span')
+                  more.className = 'chat-msg__media-more'
+                  more.textContent = `+${mediaList.length - 4}`
+                  more.setAttribute('aria-hidden', 'true')
+                  tile.appendChild(more)
                 }
-              } else {
-                // Video plays inline; audio has no full-screen form.
-                el.controls = true
-                if (kind === 'video') {
-                  const expand = document.createElement('button')
-                  expand.type = 'button'
-                  expand.className = 'chat-msg__attachment-expand'
-                  expand.dataset.action = 'expand-video'
-                  expand.setAttribute('aria-label', i18n.t('chat.expandVideo'))
-                  expand.textContent = i18n.t('chat.expandVideo')
-                  expand.addEventListener('click', () => {
-                    router.present({ route: 'media-viewer', id: meta.id, params: { roomId } })
-                  }, { signal: domSignal })
-                  att.append(expand)
-                }
+                grid.appendChild(tile)
               }
-              previewEl = el
-              att.prepend(el)
-              return el
+              host.appendChild(grid)
             }
 
-            if (kind !== 'document') {
-              const cached = chat.attachmentPreviewUrl?.(meta)
-              if (cached) {
-                showPreview(cached)
-              } else if (kind === 'image' && meta.thumbnailFileId) {
-                // Small thumbnails load automatically; the full image on click.
-                void (async () => {
-                  try {
-                    const thumb = await chat.downloadAttachmentThumbnail(meta)
-                    if (!thumb || renderSignal.aborted) return
-                    const blob = new Blob([thumb], { type: 'image/webp' })
-                    const el = showPreview(URL.createObjectURL(blob), { owned: true, thumbnail: true })
-                    if (!el) return
-                    el.dataset.thumbnail = 'true'
-                    el.addEventListener('click', async () => {
-                      const url = await chat.loadAttachmentPreview(meta)
-                      if (url && !renderSignal.aborted) showPreview(url)
+            if (fileList.length > 0) {
+              const files = document.createElement('div')
+              files.className = 'chat-msg__attachment-files'
+              for (const meta of fileList) {
+                const kind = attachmentKind(meta.mimeType)
+                const display = attachmentDisplay(meta.name, meta.mimeType)
+                const att = document.createElement('div')
+                att.className = 'chat-msg__attachment'
+                att.dataset.attachmentId = meta.id
+                att.dataset.attachmentKind = kind
+
+                let previewEl = null
+                let previewUrl = null
+                let previewOwned = false
+                const releasePreview = () => {
+                  if (previewOwned && previewUrl) URL.revokeObjectURL(previewUrl)
+                  previewUrl = null
+                  previewOwned = false
+                }
+                domSignal.addEventListener('abort', releasePreview, { once: true })
+
+                const showPreview = (url, { owned = false } = {}) => {
+                  if (!url) return null
+                  if (previewEl) previewEl.remove()
+                  releasePreview()
+                  previewUrl = url
+                  previewOwned = owned
+                  const el = document.createElement('audio')
+                  el.className = 'chat-msg__attachment-preview'
+                  el.dataset.attachmentPreview = 'true'
+                  el.src = url
+                  el.controls = true
+                  previewEl = el
+                  att.prepend(el)
+                  return el
+                }
+
+                if (kind === 'audio') {
+                  const cached = chat.attachmentPreviewUrl?.(meta)
+                  if (cached) {
+                    showPreview(cached)
+                  } else {
+                    // Full media is only fetched on request (client spec §11.6).
+                    const loadBtn = document.createElement('button')
+                    loadBtn.type = 'button'
+                    loadBtn.className = 'chat-msg__attachment-load'
+                    loadBtn.dataset.action = 'load-preview'
+                    loadBtn.setAttribute('aria-label', i18n.t('chat.loadPreview', { name: sanitizeFilename(meta.name) }))
+                    loadBtn.textContent = i18n.t('chat.loadAudio')
+                    loadBtn.addEventListener('click', async () => {
+                      loadBtn.disabled = true
+                      loadBtn.textContent = i18n.t('chat.loading')
+                      try {
+                        const url = await chat.loadAttachmentPreview(meta)
+                        if (url) {
+                          showPreview(url)
+                          loadBtn.remove()
+                        } else {
+                          loadBtn.textContent = i18n.t('chat.unavailable')
+                        }
+                      } catch {
+                        loadBtn.textContent = i18n.t('chat.unableToDecrypt')
+                      }
                     }, { signal: domSignal })
-                  } catch {}
-                })()
-              } else {
-                // Full media is only fetched on request (client spec §11.6).
-                const loadBtn = document.createElement('button')
-                loadBtn.type = 'button'
-                loadBtn.className = 'chat-msg__attachment-load'
-                loadBtn.dataset.action = 'load-preview'
-                loadBtn.setAttribute('aria-label', i18n.t('chat.loadPreview', { name: sanitizeFilename(meta.name) }))
-                loadBtn.textContent = i18n.t(kind === 'image' ? 'chat.loadImage' : kind === 'video' ? 'chat.loadVideo' : 'chat.loadAudio')
-                loadBtn.addEventListener('click', async () => {
-                  loadBtn.disabled = true
-                  loadBtn.textContent = i18n.t('chat.loading')
+                    att.prepend(loadBtn)
+                    if (!domSignal.aborted && chat.autoDownload?.(roomId, kind)) loadBtn.click()
+                  }
+                }
+
+                const info = document.createElement('div')
+                info.className = 'chat-msg__attachment-info'
+
+                const attIcon = document.createElement('ui-icon')
+                attIcon.className = 'chat-msg__attachment-icon'
+                attIcon.setAttribute('name', display.icon)
+                attIcon.setAttribute('size', 'xs')
+                attIcon.setAttribute('aria-hidden', 'true')
+                attIcon.dataset.tone = display.tone
+                info.appendChild(attIcon)
+
+                const nameWrap = document.createElement('div')
+                nameWrap.className = 'chat-msg__attachment-meta'
+                const nameSpan = document.createElement('span')
+                nameSpan.className = 'chat-msg__attachment-name'
+                nameSpan.textContent = sanitizeFilename(meta.name)
+                nameSpan.title = meta.name ?? ''
+                const sizeSpan = document.createElement('span')
+                sizeSpan.className = 'chat-msg__attachment-size'
+                sizeSpan.textContent = [
+                  formatBytes(meta.size),
+                  meta.duration ? formatDuration(meta.duration) : null
+                ].filter(Boolean).join(' · ')
+                nameWrap.append(nameSpan, sizeSpan)
+                info.appendChild(nameWrap)
+
+                const dlBtn = document.createElement('button')
+                dlBtn.type = 'button'
+                dlBtn.className = 'chat-msg__attachment-dl'
+                dlBtn.dataset.action = 'download-attachment'
+                dlBtn.setAttribute('aria-label', i18n.t('chat.downloadNamed', { name: meta.name }))
+                dlBtn.textContent = i18n.t('chat.download')
+                dlBtn.addEventListener('click', async () => {
+                  dlBtn.disabled = true
+                  dlBtn.textContent = i18n.t('chat.downloading')
                   try {
-                    const url = await chat.loadAttachmentPreview(meta)
-                    if (url) {
-                      showPreview(url)
-                      loadBtn.remove()
+                    const { bytes } = await chat.downloadAttachment(meta, {
+                      forceRemote: Boolean(meta.serverAttachmentId)
+                    })
+                    if (bytes) {
+                      const blob = new Blob([bytes], { type: meta.mimeType || 'application/octet-stream' })
+                      const url = URL.createObjectURL(blob)
+                      const a = document.createElement('a')
+                      a.href = url
+                      a.download = meta.name || meta.id
+                      a.click()
+                      setTimeout(() => URL.revokeObjectURL(url), 1000)
+                      dlBtn.textContent = i18n.t('chat.downloaded')
                     } else {
-                      loadBtn.textContent = i18n.t('chat.unavailable')
+                      dlBtn.textContent = i18n.t('chat.unavailable')
                     }
-                  } catch {
-                    loadBtn.textContent = i18n.t('chat.unableToDecrypt')
+                  } finally {
+                    dlBtn.disabled = false
                   }
                 }, { signal: domSignal })
-                att.prepend(loadBtn)
-                // Media & Storage: a room can pre-load media automatically
-                // (the click path above stays as the fallback).
-                if (!renderSignal.aborted && chat.autoDownload?.(roomId, kind)) loadBtn.click()
+
+                att.append(info, dlBtn)
+                files.appendChild(att)
               }
+              host.appendChild(files)
             }
-
-            const info = document.createElement('div')
-            info.className = 'chat-msg__attachment-info'
-
-            const attIcon = document.createElement('ui-icon')
-            attIcon.className = 'chat-msg__attachment-icon'
-            attIcon.setAttribute('name', display.icon)
-            attIcon.setAttribute('size', 'xs')
-            attIcon.setAttribute('aria-hidden', 'true')
-            attIcon.dataset.tone = display.tone
-            info.appendChild(attIcon)
-
-            const nameWrap = document.createElement('div')
-            nameWrap.className = 'chat-msg__attachment-meta'
-            const nameSpan = document.createElement('span')
-            nameSpan.className = 'chat-msg__attachment-name'
-            nameSpan.textContent = sanitizeFilename(meta.name)
-            nameSpan.title = meta.name ?? ''
-            const sizeSpan = document.createElement('span')
-            sizeSpan.className = 'chat-msg__attachment-size'
-            sizeSpan.textContent = [
-              formatBytes(meta.size),
-              meta.duration ? formatDuration(meta.duration) : null
-            ].filter(Boolean).join(' · ')
-            nameWrap.append(nameSpan, sizeSpan)
-            info.appendChild(nameWrap)
-
-            const dlBtn = document.createElement('button')
-            dlBtn.type = 'button'
-            dlBtn.className = 'chat-msg__attachment-dl'
-            dlBtn.dataset.action = 'download-attachment'
-            dlBtn.setAttribute('aria-label', i18n.t('chat.downloadNamed', { name: meta.name }))
-            dlBtn.textContent = i18n.t('chat.download')
-            dlBtn.addEventListener('click', async () => {
-              dlBtn.disabled = true
-              dlBtn.textContent = i18n.t('chat.downloading')
-              try {
-                const { bytes } = await chat.downloadAttachment(meta, {
-                  forceRemote: Boolean(meta.serverAttachmentId)
-                })
-                if (bytes) {
-                  const blob = new Blob([bytes], { type: meta.mimeType || 'application/octet-stream' })
-                  const url = URL.createObjectURL(blob)
-                  const a = document.createElement('a')
-                  a.href = url
-                  a.download = meta.name || meta.id
-                  a.click()
-                  setTimeout(() => URL.revokeObjectURL(url), 1000)
-                  dlBtn.textContent = i18n.t('chat.downloaded')
-                } else {
-                  dlBtn.textContent = i18n.t('chat.unavailable')
-                }
-              } finally {
-                dlBtn.disabled = false
-              }
-            }, { signal: domSignal })
-
-            att.append(info, dlBtn)
-            grid.appendChild(att)
-            }
-            if (attachmentList.length > 4) {
-              const more = document.createElement('span')
-              more.className = 'chat-msg__attachments-more'
-              more.textContent = `+${attachmentList.length - 4}`
-              grid.appendChild(more)
-            }
+            bubble.appendChild(host)
           }
 
           const footer = document.createElement('div')
