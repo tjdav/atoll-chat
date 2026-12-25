@@ -1,5 +1,5 @@
 <template id="settings-recovery-modal">
-  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" variant="info" confirm-label="{{ done }}">
+  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" back-label="{{ backLabel }}" variant="info" confirm-label="{{ done }}">
     <p class="c-callout c-callout--warning">{{ generatingNewRecoveryCodesInvalidatesAllPrevious }}</p>
 
     <ul class="code-grid" ref="codeGrid"></ul>
@@ -29,6 +29,7 @@
 
   export const getters = {
     titleLabel: ({ i18n }) => i18n.t('settingsrecoverymodal.text.title'),
+    backLabel: ({ i18n }) => i18n.t('common.back'),
     copyLabel: ({ state, i18n }) => i18n.t(state.copied ? 'settingsrecoverymodal.text.copied' : 'settingsrecoverymodal.text.copyAll'),
     generatingNewRecoveryCodesInvalidatesAllPrevious: ({ i18n }) => i18n.t('settingsrecoverymodal.text.generatingNewRecoveryCodesInvalidatesAllPrevious'),
     generateNewCodes: ({ i18n }) => i18n.t('settingsrecoverymodal.text.generateNewCodes'),
@@ -42,7 +43,12 @@
     const downloadBtn = refs('downloadBtn')
     const copyBtn = refs('copyBtn')
 
-    refs('modal').addEventListener('modal-confirm', () => router.dismiss(), { signal })
+    const leave = () => router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'account' })
+    refs('modal').addEventListener('modal-confirm', () => {
+      if (state.presentation === 'subpage') leave()
+      else router.dismiss()
+    }, { signal })
+    refs('modal').addEventListener('subpage-cancel', leave, { signal })
 
     const patchRow = (li, item) => {
       li.textContent = item.code

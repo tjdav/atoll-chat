@@ -54,7 +54,7 @@ test('typing indicators travel over the realtime relay @realtime', async ({ page
     await page.locator('[data-testid="add-member"]').click()
     await expect(page.locator('chat-room-members-modal [data-testid="status"]'))
       .toContainText(`Added ${bobUsername}`, { timeout: 30_000 })
-    await page.getByRole('dialog', { name: 'Room members' }).getByRole('button', { name: 'Back' }).click()
+    await page.getByRole('region', { name: 'Room members' }).getByRole('button', { name: 'Back' }).click()
     await page.getByRole('dialog', { name: 'Room settings' }).getByRole('button', { name: 'Done' }).click()
 
     // Bob opens the same room (a fresh load processes the MLS welcome).

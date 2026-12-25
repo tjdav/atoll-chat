@@ -1,5 +1,5 @@
 <template id="room-member-list">
-  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleText }}" variant="list" confirm-label="{{ doneLabel }}">
+  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleText }}" variant="list" confirm-label="{{ doneLabel }}" back-label="{{ backLabel }}">
     <p class="c-meta" role="status" data-testid="status"><ui-spinner size="sm" hidden="{{ hideLoading }}"></ui-spinner>{{ statusText }}</p>
 
     <form class="add-member" ref="addForm">
@@ -20,7 +20,7 @@
     </slot>
     <p class="c-meta members-empty" hidden="{{ hideEmpty }}">{{ noMembersLabel }}</p>
 
-    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="backBtn" data-action="members-back">{{ backLabel }}</button>
+    <button slot="footer" class="c-btn c-btn--secondary" type="button" ref="backBtn" data-action="members-back" hidden="{{ hideBackAction }}">{{ backLabel }}</button>
   </ui-modal>
 </template>
 
@@ -52,7 +52,8 @@
 
   export const getters = {
     hideLoading: ({ state }) => !state.loading,
-    hideEmpty: ({ state }) => state.hasMembers
+    hideEmpty: ({ state }) => state.hasMembers,
+    hideBackAction: ({ state }) => state.presentation === 'subpage'
   }
 
   export function client({ root, refs, state, signal }) {

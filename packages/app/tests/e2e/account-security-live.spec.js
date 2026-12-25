@@ -6,11 +6,12 @@ test('recovery codes regenerate from the account settings @security @slow', asyn
   await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
 
   await page.locator('[data-action="open-recovery"]').click()
-  const dialog = page.getByRole('dialog', { name: 'Regenerate recovery codes' })
-  await expect(dialog).toBeVisible()
-  await dialog.getByRole('button', { name: 'Generate new codes' }).click()
+  const recovery = page.getByRole('region', { name: 'Regenerate recovery codes' })
+  await expect(recovery).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Regenerate recovery codes' })).toHaveCount(0)
+  await recovery.getByRole('button', { name: 'Generate new codes' }).click()
   await expect(page.locator('settings-recovery-modal .code-grid li')).toHaveCount(8, { timeout: 15_000 })
-  await page.getByRole('button', { name: 'Done' }).click()
+  await recovery.getByRole('button', { name: 'Done' }).click()
 })
 
 test('a throwaway account deletes itself from the account settings @security @slow', async ({ page, browser }) => {
@@ -73,7 +74,7 @@ test('changing the password rotates the identity, revokes the session and switch
     await expect(account.locator('[data-action="open-password"]')).toBeVisible({ timeout: 15_000 })
 
     await account.locator('[data-action="open-password"]').click()
-    await expect(account.getByRole('dialog', { name: 'Change password' })).toBeVisible()
+    await expect(account.getByRole('region', { name: 'Change password' })).toBeVisible()
     await account.locator('input[name="newPassword"]').fill(newPassword)
     await account.locator('input[name="confirmPassword"]').fill(newPassword)
     await account.getByRole('button', { name: 'Update password' }).click()
@@ -104,8 +105,8 @@ test('blocked users persist in local SQLite across reload and can be unblocked @
   await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=privacy')
   await expect(page.locator('settings-detail-view')).toBeVisible({ timeout: 15_000 })
   await page.locator('[data-action="open-blocked"]').click()
-  await expect(page.getByRole('dialog', { name: 'Blocked users' })).toBeVisible()
-  const dialog = page.getByRole('dialog', { name: 'Blocked users' })
+  await expect(page.getByRole('region', { name: 'Blocked users' })).toBeVisible()
+  const dialog = page.getByRole('region', { name: 'Blocked users' })
   await expect(dialog.locator('util-empty-state')).toBeVisible()
 
   await dialog.locator('input[name="blockUser"]').fill('spammer-42')
@@ -142,7 +143,7 @@ test('revoking another device deletes its sessions from the server and the devic
     await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
     await expect(page.locator('settings-detail-view')).toBeVisible({ timeout: 15_000 })
     await page.locator('[data-action="open-devices"]').click()
-    const dialog = page.getByRole('dialog', { name: 'Linked devices' })
+    const dialog = page.getByRole('region', { name: 'Linked devices' })
     await expect(dialog).toBeVisible()
 
     const currentRow = dialog.locator('.c-modal-list__row', { hasText: 'This device' })

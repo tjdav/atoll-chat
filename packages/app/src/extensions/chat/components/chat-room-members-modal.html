@@ -99,10 +99,15 @@
     noMembers: ({ i18n }) => i18n.t('chatroommembersmodal.text.noMembers')
   }
 
-  export async function client({ state, refs, lists, router, auth, crypto, blocked, chat, i18n, signal }) {
+  export async function client({ root, state, refs, lists, router, auth, crypto, blocked, chat, i18n, signal }) {
+    const host = root?.host ?? root
+    const inline = state.presentation === 'subpage'
     const roomId = router.getRoute().id || ''
     const surface = refs('surface')
-    surface.addEventListener('members-back', () => router.present({ route: 'room-settings', id: roomId }), { signal })
+    surface.addEventListener('members-back', () => {
+      if (inline) host?.dispatchEvent?.(new CustomEvent('subpage-cancel', { bubbles: true, composed: true }))
+      else router.present({ route: 'room-settings', id: roomId })
+    }, { signal })
     const listEl = refs('listEl')
     const GROUP_RANK = { owner: 0, moderator: 1, member: 2, bot: 3 }
     const GROUP_LABEL = {
@@ -131,7 +136,10 @@
     // confirmation status is not replaced by a member count.
     const locallyRemoved = new Set()
 
-    surface.addEventListener('members-done', () => router.dismiss(), { signal })
+    surface.addEventListener('members-done', () => {
+      if (inline) host?.dispatchEvent?.(new CustomEvent('subpage-done', { bubbles: true, composed: true }))
+      else router.dismiss()
+    }, { signal })
 
     // Listeners attach before any await: a fast user must never click an inert
     // control while members load.
@@ -144,7 +152,19 @@
 
       if (action === 'verify-member') {
         const userId = button.dataset.userId
-        if (userId) router.present({ route: 'safety-number', id: userId })
+        if (!userId) return
+        if (inline) {
+          host?.dispatchEvent?.(new CustomEvent('subpage-push', {
+            bubbles: true,
+            composed: true,
+            detail: {
+              tag: 'safety-number-modal',
+              attrs: { presentation: 'subpage', 'target-user-id': userId }
+            }
+          }))
+        } else {
+          router.present({ route: 'safety-number', id: userId })
+        }
         return
       }
       if (!item) return

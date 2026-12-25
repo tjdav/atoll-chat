@@ -50,7 +50,7 @@ test('a disappearing timer syncs live and a kick removes the member from the ope
     await page.locator('[data-testid="add-member"]').click()
     await expect(page.locator('chat-room-members-modal [data-testid="status"]'))
       .toContainText(`Added ${bobUsername}`, { timeout: 30_000 })
-    await page.getByRole('dialog', { name: 'Room members' }).getByRole('button', { name: 'Back' }).click()
+    await page.getByRole('region', { name: 'Room members' }).getByRole('button', { name: 'Back' }).click()
     await page.getByRole('dialog', { name: 'Room settings' }).getByRole('button', { name: 'Done' }).click()
 
     // Bob processes the welcome and opens the room so his socket subscribes.
@@ -86,7 +86,7 @@ test('a disappearing timer syncs live and a kick removes the member from the ope
     const bobMe = await (await fetch(`${BASE_URL}/api/v1/users/me`, { headers: await pageAuth(bobPage) })).json()
     await page.locator('[data-action="room-settings"]').click()
     await page.locator('[data-action="open-room-members"]').click()
-    const membersDialog = page.getByRole('dialog', { name: 'Room members' })
+    const membersDialog = page.getByRole('region', { name: 'Room members' })
     await expect(membersDialog).toBeVisible()
     const bobRow = membersDialog.locator('.member-row', {
       has: page.locator(`[data-user-id="${bobMe.id}"]`)

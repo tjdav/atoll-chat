@@ -42,16 +42,24 @@
     done: ({ i18n }) => i18n.t('chatroominvitemodal.text.done')
   }
 
-  export async function client({ state, refs, router, auth, i18n, signal }) {
+  export async function client({ root, state, refs, router, auth, i18n, signal }) {
+    const host = root?.host ?? root
+    const inline = state.presentation === 'subpage'
     const roomId = router.getRoute().id || ''
     const surface = refs('surface')
-    surface.addEventListener('invite-back', () => router.present({ route: 'room-settings', id: roomId }), { signal })
+    surface.addEventListener('invite-back', () => {
+      if (inline) host?.dispatchEvent?.(new CustomEvent('subpage-cancel', { bubbles: true, composed: true }))
+      else router.present({ route: 'room-settings', id: roomId })
+    }, { signal })
     const listEl = refs('listEl')
     const token = auth.getToken?.()
     const invitesLib = await import('../../../lib/chat/invites.js')
     const linkFor = (code) => invitesLib.inviteLink(location.origin, code)
 
-    surface.addEventListener('invite-done', () => router.dismiss(), { signal })
+    surface.addEventListener('invite-done', () => {
+      if (inline) host?.dispatchEvent?.(new CustomEvent('subpage-done', { bubbles: true, composed: true }))
+      else router.dismiss()
+    }, { signal })
 
     const metaText = (item) => {
       const parts = []

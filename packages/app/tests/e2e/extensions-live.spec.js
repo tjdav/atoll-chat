@@ -91,7 +91,8 @@ test('core.profile PATCH /api/v1/users/me persists across reload and V2-209 prob
 
   // Edit profile via core.profile overlay -> PATCH /api/v1/users/me
   await page.locator('[data-action="edit-profile"]').click()
-  await expect(page.locator('profile-edit-view ui-modal [role="dialog"]')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Profile' })).toBeVisible()
+  await expect(page.locator('profile-edit-view ui-modal[role="dialog"]')).toHaveCount(0)
   await page.locator('profile-edit-view form input').fill('Owner Live')
   await page.locator('profile-edit-view [data-modal-confirm]').click()
   await expect(page.locator('profile-edit-view')).toHaveCount(0)
@@ -453,10 +454,12 @@ test('a member added by username joins the MLS group and exchanges messages @cha
     await bobPage.keyboard.press('Escape')
 
     // Alice applies a retention change, then kicks Bob from the member list.
-    const aliceMembers = page.getByRole('dialog', { name: 'Room members' })
+    const aliceMembers = page.getByRole('region', { name: 'Room members' })
+    await expect(aliceMembers).toBeVisible()
     await aliceMembers.getByRole('button', { name: 'Done' }).click()
-    await page.locator('[data-action="room-settings"]').click()
+    await expect(aliceMembers).toHaveCount(0)
     const aliceSettings = page.getByRole('dialog', { name: 'Room settings' })
+    await expect(aliceSettings).toBeVisible()
     // Sections start collapsed; expanding is persisted per room.
     await aliceSettings.locator('[data-action="toggle-section"][data-section="retention"]').click()
     await expect(aliceSettings.locator('[data-action="save-retention"]')).toBeVisible()
@@ -474,7 +477,7 @@ test('a member added by username joins the MLS group and exchanges messages @cha
 
     await page.locator('[data-action="room-settings"]').click()
     await page.locator('[data-action="open-room-members"]').click()
-    const membersDialog = page.getByRole('dialog', { name: 'Room members' })
+    const membersDialog = page.getByRole('region', { name: 'Room members' })
     await expect(membersDialog).toBeVisible()
     const bobMe = await (await fetch(`${BASE_URL}/api/v1/users/me`, { headers: await pageAuth(bobPage) })).json()
     const bobRow = membersDialog.locator('.member-row', {
