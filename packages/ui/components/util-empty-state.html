@@ -1,5 +1,5 @@
 <template id="util-empty-state">
-  <div class="util-empty" data-variant="{{ variantName }}">
+  <div class="util-empty" data-variant="{{ variantName }}" data-quiet="{{ quietAttr }}">
     <ui-icon
       name="{{ emptyIcon }}"
       size="2xl"
@@ -28,6 +28,7 @@
     color: var(--color-text-muted);
     background: var(--color-surface-0);
   }
+  .util-empty[data-quiet="true"] { background: transparent; }
   .util-empty[data-variant="error"] { color: var(--color-danger-text); }
   .util-empty__heading { color: var(--color-text-primary); font-size: var(--font-size-base); }
   .util-empty[data-variant="error"] .util-empty__heading { color: var(--color-danger-text); }
@@ -62,6 +63,7 @@
     body: { type: String, default: '' },
     variant: { type: String, default: 'empty' },
     actionLabel: { type: String, default: '' },
+    quiet: { type: Boolean, default: false },
     demo: { type: Boolean, default: false }
   }
 
@@ -73,6 +75,7 @@
     variantName: ({ state }) => (['empty', 'no-results', 'error'].includes(state.variant) ? state.variant : 'empty'),
     emptyIcon: ({ state }) => state.icon || DEFAULT_ICONS[state.variant] || DEFAULT_ICONS.empty,
     iconTone: ({ state }) => (state.variant === 'error' ? 'danger' : ''),
+    quietAttr: ({ state }) => String(state.quiet === true),
     emptyTitle: ({ state }) => state.heading,
     emptyBody: ({ state }) => state.body,
     actionText: ({ state }) => state.actionLabel,

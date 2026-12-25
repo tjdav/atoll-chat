@@ -632,6 +632,7 @@
         const empty = document.createElement('util-empty-state')
         empty.className = 'chat-thread__empty'
         empty.setAttribute('variant', 'empty')
+        empty.setAttribute('quiet', 'true')
         empty.setAttribute('icon', 'chat-round-line')
         empty.setAttribute('heading', i18n.t('chat.roomStart'))
         empty.setAttribute('body', i18n.t('chat.roomStartBody'))
