@@ -987,6 +987,17 @@ test('room privacy toggles persist and owner retention changes PATCH the room @c
   await page.locator('[data-action="room-settings"]').click()
   const dialog = page.getByRole('dialog', { name: 'Room settings' })
   await expect(dialog).toBeVisible()
+  const modalPadding = await dialog.evaluate((el) => {
+    const css = getComputedStyle(el)
+    return { top: parseFloat(css.paddingTop), right: parseFloat(css.paddingRight), bottom: parseFloat(css.paddingBottom), left: parseFloat(css.paddingLeft) }
+  })
+  expect(modalPadding.top).toBeGreaterThanOrEqual(16)
+  expect(modalPadding.right).toBeGreaterThanOrEqual(16)
+  expect(modalPadding.bottom).toBeGreaterThanOrEqual(16)
+  expect(modalPadding.left).toBeGreaterThanOrEqual(16)
+  const roomSettingsTitle = await dialog.locator('.ui-modal__title').boundingBox()
+  expect(roomSettingsTitle.x).toBeGreaterThanOrEqual(8)
+  expect(roomSettingsTitle.y).toBeGreaterThanOrEqual(8)
 
   // Profile block: room name and the composite avatar.
   await expect(dialog.locator('.room-settings__profile-name')).toHaveText('Privacy Room')
@@ -2747,6 +2758,16 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
   await page.locator('[data-action="edit-profile"]').click()
   const profileDialog = page.locator('profile-edit-view ui-modal [role="dialog"]')
   await expect(profileDialog).toBeVisible()
+  const nestedPadding = await profileDialog.evaluate((el) => {
+    const css = getComputedStyle(el)
+    return { top: parseFloat(css.paddingTop), left: parseFloat(css.paddingLeft), right: parseFloat(css.paddingRight) }
+  })
+  expect(nestedPadding.top).toBeGreaterThanOrEqual(16)
+  expect(nestedPadding.left).toBeGreaterThanOrEqual(16)
+  expect(nestedPadding.right).toBeGreaterThanOrEqual(16)
+  const nestedTitle = await profileDialog.locator('.ui-modal__title').boundingBox()
+  expect(nestedTitle.x).toBeGreaterThanOrEqual(8)
+  expect(nestedTitle.y).toBeGreaterThanOrEqual(8)
   await page.locator('profile-edit-view form input').fill('Alice Rivera')
   await page.locator('profile-edit-view [data-modal-confirm]').click()
   await expect(page.locator('[data-profile-name="true"]')).toContainText('Alice Rivera')
@@ -2922,7 +2943,18 @@ test('calls run from the room header through the in-call controls, a draggable P
     await expect(page.locator('calls-history-view')).toBeVisible()
     await page.locator('[data-action="start-call"]').click()
   }
-  await expect(page.getByRole('dialog', { name: 'Start a call' })).toBeVisible()
+  const preCallDialog = page.getByRole('dialog', { name: 'Start a call' })
+  await expect(preCallDialog).toBeVisible()
+  const preCallPadding = await preCallDialog.evaluate((el) => {
+    const css = getComputedStyle(el)
+    return { top: parseFloat(css.paddingTop), left: parseFloat(css.paddingLeft), right: parseFloat(css.paddingRight) }
+  })
+  expect(preCallPadding.top).toBeGreaterThanOrEqual(16)
+  expect(preCallPadding.left).toBeGreaterThanOrEqual(16)
+  expect(preCallPadding.right).toBeGreaterThanOrEqual(16)
+  const preCallTitle = await preCallDialog.locator('.ui-modal__title').boundingBox()
+  expect(preCallTitle.x).toBeGreaterThanOrEqual(8)
+  expect(preCallTitle.y).toBeGreaterThanOrEqual(8)
   await expect(page.locator('[data-action="precall-mic"]')).toBeVisible()
   // The nested ui-icon inside the shared surface must actually render and
   // fill its viewport (the glyph used to sit at the top of the button).

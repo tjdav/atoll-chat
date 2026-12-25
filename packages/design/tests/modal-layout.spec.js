@@ -103,18 +103,24 @@ test('the drawer is right-anchored and narrower than a modal', async ({ page }) 
   await page.goto('/4-11-5-modal-drawer/')
   const surface = dialog(page)
   await expect(surface).toHaveCSS('max-width', '420px')
+  await expect(surface).toHaveCSS('padding-left', '32px')
+  await expect(surface).toHaveCSS('padding-top', '32px')
 
   const [surfaceBox, viewport] = await Promise.all([
     surface.boundingBox(),
     page.evaluate(() => ({ width: window.innerWidth }))
   ])
   expect(Math.round(surfaceBox.x + surfaceBox.width)).toBe(viewport.width)
+  const headingBox = await surface.getByRole('heading', { name: 'Room settings' }).boundingBox()
+  expect(headingBox.x).toBeGreaterThanOrEqual(surfaceBox.x + 16)
 })
 
 test('the nested presentation has a back arrow, no scrim tint and no close button', async ({ page }) => {
   await page.goto('/4-11-5-modal-nested/')
   const surface = dialog(page)
   await expect(surface).toHaveCSS('max-width', 'none')
+  await expect(surface).toHaveCSS('padding-left', '32px')
+  await expect(surface).toHaveCSS('padding-top', '32px')
   await expect(page.locator('ui-modal .ui-modal__back')).toBeVisible()
   await expect(page.locator('ui-modal .ui-modal__close')).toBeHidden()
   await expect(page.locator('ui-modal .ui-modal__scrim')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
