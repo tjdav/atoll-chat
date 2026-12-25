@@ -92,6 +92,19 @@ test('literal ui-icon names are registered in the Solar map', async () => {
   assert.deepEqual([...missing.entries()], [], `unregistered icons:\n${[...missing.entries()].map(([k, v]) => `${k} (${v})`).join('\n')}`)
 })
 
+test('every canonical Solar icon has line-duotone and bold-duotone variants', async () => {
+  const { SOLAR_ICONS, SOLAR_FILLED_ICONS, SOLAR_BOLD_ICONS } = await import('../src/lib/icons/solar-map.js')
+  const names = Object.keys(SOLAR_ICONS)
+  assert.deepEqual(Object.keys(SOLAR_FILLED_ICONS).sort(), [...names].sort())
+  assert.equal(SOLAR_BOLD_ICONS, SOLAR_FILLED_ICONS)
+  const { getIconModule } = await import('../src/lib/icons/index.js')
+  for (const name of names) {
+    assert.match(getIconModule(name), /-line-duotone/, `${name} default should be line-duotone`)
+    assert.match(getIconModule(name, 'bold-duotone'), /-bold-duotone/, `${name} active should be bold-duotone`)
+    assert.match(getIconModule(name, 'filled'), /-bold-duotone/, `${name} filled alias should be bold-duotone`)
+  }
+})
+
 test('design spec and gap register stay in sync', () => {
   const specPath = join(ROOT, 'docs/specs/atoll-design-spec.md')
   const gapsPath = join(ROOT, 'docs/specs/atoll-design-gaps.md')

@@ -220,7 +220,7 @@
       iconEl.setAttribute('aria-hidden', 'true')
       iconEl.setAttribute('name', ext.rail?.icon?.name ?? '')
       iconEl.setAttribute('size', 'lg')
-      iconEl.setAttribute('variant', ext.id === activeId ? 'filled' : 'outline')
+      iconEl.setAttribute('variant', ext.id === activeId ? 'bold-duotone' : 'line-duotone')
 
       const labelSpan = document.createElement('span')
       labelSpan.textContent = label
@@ -313,7 +313,7 @@
         iconSpan.setAttribute('aria-hidden', 'true')
         iconSpan.setAttribute('name', 'menu-dots')
         iconSpan.setAttribute('size', 'lg')
-        iconSpan.setAttribute('variant', moreActive ? 'filled' : 'outline')
+        iconSpan.setAttribute('variant', moreActive ? 'bold-duotone' : 'line-duotone')
         const labelSpan = document.createElement('span')
         labelSpan.textContent = i18n.t('railhost.text.more')
         moreBtn.append(iconSpan, labelSpan)

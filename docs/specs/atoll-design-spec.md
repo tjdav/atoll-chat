@@ -1,9 +1,9 @@
 # Atoll Design Specification
 
 **Status:** Normative — authoritative design specification for Atoll Chat UI
-**Version:** 1.7.0
+**Version:** 1.8.0
 **Last updated:** 2026-12-25
-**Changelog:** 1.7.0 — added quiet transparent chat empty states over themed wallpapers (`ADS-ELM-STATE-005`); 1.6.0 — added compact portrait-tablet shell, room-avatar/chevron chat header and mobile video-call omission (`ADS-CMP-SHELL-007`, `ADS-PLT-TAB-001`–`ADS-PLT-TAB-002`); 1.5.0 — added per-room chat themes with eight presets, WCAG AA contrast matrix and room-settings picker (`ADS-CMP-ROOM-003`–`ADS-CMP-ROOM-004`); 1.4.0 — added conditional two-step invite validation, ALTCHA-gated invite checks and registration ticket rules (`ADS-CMP-AUTH-013`–`ADS-CMP-AUTH-014`); 1.3.0 — added generated-username preference, style, generator contract and disclosure rules (`ADS-CMP-AUTH-009`–`ADS-CMP-AUTH-012`); 1.2.0 — added auth surface/input/password-reveal rules (`ADS-CMP-AUTH-*`), `--color-input-border`, and `eye-closed` icon; 1.1.0 — defined canonical `--color-accent-text`, `--color-scrim`, `--color-focus-ring`, `--color-call-*`, font weight/line-height tokens and `--radius-sheet`; permitted 48px empty-state icon size (`2xl`); refreshed gap status.
+**Changelog:** 1.8.0 — switched icons to line-duotone defaults and bold-duotone active states (`ADS-FND-ICO-001`); 1.7.0 — added quiet transparent chat empty states over themed wallpapers (`ADS-ELM-STATE-005`); 1.6.0 — added compact portrait-tablet shell, room-avatar/chevron chat header and mobile video-call omission (`ADS-CMP-SHELL-007`, `ADS-PLT-TAB-001`–`ADS-PLT-TAB-002`); 1.5.0 — added per-room chat themes with eight presets, WCAG AA contrast matrix and room-settings picker (`ADS-CMP-ROOM-003`–`ADS-CMP-ROOM-004`); 1.4.0 — added conditional two-step invite validation, ALTCHA-gated invite checks and registration ticket rules (`ADS-CMP-AUTH-013`–`ADS-CMP-AUTH-014`); 1.3.0 — added generated-username preference, style, generator contract and disclosure rules (`ADS-CMP-AUTH-009`–`ADS-CMP-AUTH-012`); 1.2.0 — added auth surface/input/password-reveal rules (`ADS-CMP-AUTH-*`), `--color-input-border`, and `eye-closed` icon; 1.1.0 — defined canonical `--color-accent-text`, `--color-scrim`, `--color-focus-ring`, `--color-call-*`, font weight/line-height tokens and `--radius-sheet`; permitted 48px empty-state icon size (`2xl`); refreshed gap status.
 **LDSM baseline:** LINE Design System for Messenger (LDSM) v3.5, public site snapshot retrieved 2026-12-25
 **Companion:** [`docs/specs/atoll-design-gaps.md`](atoll-design-gaps.md) (non-normative implementation status)
 **Coralite authoring authority:** [`AGENTS.md`](../../AGENTS.md)
@@ -293,10 +293,12 @@ The canonical palette lives in `tokens.css`. Light mode:
 
 ### 4.8 Icons
 
-- **ADS-FND-ICO-001** Solar is the only icon system. Icons are outline by default; bold variants are
-  reserved for active primary rail/nav states. *(Verify: manual)*
+- **ADS-FND-ICO-001** Solar is the only icon system. Icons use `line-duotone` by default and
+  `bold-duotone` for active/filled states; every registered canonical icon MUST provide both
+  variants. *(Verify: auto:packages/app/tests/design-audit.test.js)*
 - **ADS-FND-ICO-002** Every used icon name MUST be registered in `packages/app/src/lib/icons/solar-map.js`
-  with a tree-shaken import; do not wildcard-import the icon package. *(Verify: gap)*
+  with tree-shaken `line-duotone` and `bold-duotone` imports; do not wildcard-import the icon package.
+  *(Verify: auto:packages/app/tests/design-audit.test.js)*
 - **ADS-FND-ICO-003** One glyph per meaning. Do not use a semantically different substitute (e.g.
   volume icons for microphone state, `chat-round-video` for camera, `close-circle` for end call).
   *(Verify: gap)*
@@ -433,9 +435,9 @@ to the handover's §4 numbering.
   layouts use two-pane master/detail with bottom navigation; phone and portrait tablet use the
   compact single-column shell with header, bottom nav or composer, and safe areas. See §9.
   *(Verify: auto:packages/app/tests/app.spec.js)*
-- **ADS-CMP-SHELL-002** Navigation selection state is visible and persistent; rail icons use bold
-  for the active destination and outline otherwise; labels accompany icons on the rail.
-  *(Verify: manual)*
+- **ADS-CMP-SHELL-002** Navigation selection state is visible and persistent; rail icons use
+  `bold-duotone` for the active destination and `line-duotone` otherwise; labels accompany icons on
+  the rail. *(Verify: auto:packages/app/tests/app.spec.js)*
 - **ADS-CMP-SHELL-003** The header height is 56px on phone/tablet; settings/auth screens use the
   standard header/back pattern. No custom per-screen top chrome. *(Verify: manual)*
 - **ADS-CMP-SHELL-004** Composer is floating at the bottom of the chat panel (pill, surface-0,

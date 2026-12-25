@@ -372,13 +372,15 @@ test('app shell renders rail-host and surface-host with core.chat active by defa
   }
   await expect(page.locator('[data-rail-id="core.admin"]')).toHaveCount(0)
 
+  // Active icons use bold-duotone, inactive icons use line-duotone.
+  await expect(page.locator('[data-rail-id="core.chat"] ui-icon')).toHaveAttribute('variant', 'bold-duotone')
+  await expect(page.locator('[data-rail-id="core.calls"] ui-icon')).toHaveAttribute('variant', 'line-duotone')
   if (isMobile) {
     // The bottom bar keeps its labels under the icons.
     await expect(page.locator('[data-rail-id="core.chat"]')).toContainText('Chat')
   } else {
     // The sidebar drops the label into a hover/focus tooltip and fills the
     // active icon.
-    await expect(page.locator('[data-rail-id="core.chat"] ui-icon')).toHaveAttribute('variant', 'filled')
     await page.locator('[data-rail-id="core.chat"]').hover()
     await expect(page.locator('.floating-tooltip')).toContainText('Chat')
     await page.mouse.move(0, 0)
@@ -2931,7 +2933,8 @@ test('calls run from the room header through the in-call controls, a draggable P
     const innerBox = inner.getBoundingClientRect()
     return { outerH: outerBox.height, innerH: innerBox.height, offsetTop: innerBox.top - outerBox.top }
   })
-  expect(iconBox.innerH).toBeGreaterThan(iconBox.outerH * 0.8)
+  // Line-duotone glyphs carry a small optical inset inside the 24px viewBox.
+  expect(iconBox.innerH).toBeGreaterThan(iconBox.outerH * 0.75)
   expect(iconBox.offsetTop).toBeCloseTo((iconBox.outerH - iconBox.innerH) / 2, 0)
   await expect(page.locator('[data-action="precall-camera"]')).toBeVisible()
   await expect(page.locator('[data-action="precall-speaker"]')).toBeVisible()
