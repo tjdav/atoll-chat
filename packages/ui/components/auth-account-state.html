@@ -2,46 +2,21 @@
   <main class="auth-screen">
     <div class="auth-brand">
       <slot name="brand">
-        <ui-avatar size="lg" initials="AT" label="Atoll Chat"></ui-avatar>
+        <img class="auth-logo" src="/logo.svg" alt="Atoll Chat" width="48" height="48">
       </slot>
       <h1 class="auth-brand__title">{{ brandTitle }}</h1>
     </div>
 
-    <div class="auth-card">
+    <section class="auth-card auth-card--center">
       <h2 class="auth-card__title">{{ title }}</h2>
       <p class="auth-card__subtitle">{{ subtitle }}</p>
       <button class="c-btn c-btn--primary auth-submit" type="button" ref="startOverBtn" hidden="{{ hideAction }}" data-testid="start-over">{{ actionLabel }}</button>
-    </div>
+    </section>
   </main>
 </template>
 
 <style>
   :host { display: contents; }
-  .auth-screen {
-    min-height: 100dvh;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-6);
-    padding: var(--space-6);
-    background: var(--color-surface-0);
-  }
-  .auth-brand { text-align: center; }
-  .auth-brand__title { margin: var(--space-3) 0 0; font-size: var(--font-size-xl); }
-  .auth-card {
-    width: 100%;
-    max-width: 400px;
-    padding: var(--space-8);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-panel);
-    background: var(--color-surface-0);
-    box-shadow: var(--shadow-panel);
-    text-align: center;
-  }
-  .auth-card__title { margin: 0; font-size: 24px; font-weight: var(--font-weight-bold); }
-  .auth-card__subtitle { margin: var(--space-3) 0 var(--space-6); color: var(--color-text-muted); }
-  .auth-submit { width: 100%; }
 </style>
 
 <script type="module">

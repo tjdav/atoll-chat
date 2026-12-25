@@ -192,10 +192,11 @@ The auth gate is a **separate static page** (`index.html`). It's shown before th
 **Purpose:** a returning user signs in.
 
 **Layout (all breakpoints):**
-- Centered card on a light `--surface-0` background.
-- Card max-width 400px, centered vertically and horizontally.
-- Above card: brand logo + "Atoll Chat" title.
-- Below card: subtle footer text ("Self-hosted · End-to-end encrypted" or similar).
+- Flat auth page on `--surface-0` with no outer card border, radius, or shadow; 24px inline page padding and a centered content column max 400px (480px for register).
+- Phone: three-zone composition — brand header at top (48px logo + "Atoll Chat", safe-area padding + 32px), form/actions in the flexible middle, footer pinned bottom. Short/landscape/keyboard-open viewports use a top-aligned scrollable stack with safe-area padding and no clipped fields.
+- Tablet/desktop: the column is centered when it fits. Footer contains the instance trigger (`Server / instance: <host>` + change link) above the small `Self-hosted · End-to-end encrypted` line.
+- Inputs: 48px height, 8px radius, 1px `--color-input-border` (3:1+), label above (14px/500 primary), muted placeholder, 2px inset focus ring (no glow/layout shift). Required labels show `*`; errors sit directly below the field; server/network errors sit under the password field.
+- Password fields include a trailing 44×44 eye / eye-closed visibility toggle (localized `Show password` / `Hide password`, `aria-pressed`, value/caret preserved, never submits).
 
 **Card content:**
 - Title: "Sign in"
@@ -233,9 +234,9 @@ The auth gate is a **separate static page** (`index.html`). It's shown before th
 **Purpose:** a new user chooses how to pick a username.
 
 **Layout:**
-- Same centered card.
+- Same flat auth page (max-width 480px); no outer card border/shadow.
 - Title: "Create your account"
-- Shared fields: invite code, then ALTCHA proof-of-work widget.
+- Shared fields: required invite code (marked `*`), then ALTCHA proof-of-work widget; password field gets the shared visibility toggle.
 - Immediately below ALTCHA and directly above the username-related fields: segmented control `Choose your own` | `Generate one`.
 - Below the segmented control, the appropriate mode's fields.
 
@@ -355,7 +356,7 @@ The auth gate is a **separate static page** (`index.html`). It's shown before th
 
 **Purpose:** reset the account using a recovery code.
 
-**Layout:** same centered card as login.
+**Layout:** same flat auth form as login (max-width 400px); new/confirm password fields include the visibility toggle.
 
 **Fields:**
 - Username

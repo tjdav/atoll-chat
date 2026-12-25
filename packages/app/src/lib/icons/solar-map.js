@@ -13,6 +13,7 @@ import { AltArrowDownOutlineIcon } from '@solar-icons/static/outline/alt-arrow-d
 import { ArrowLeftOutlineIcon } from '@solar-icons/static/outline/arrow-left'
 import { CopyOutlineIcon } from '@solar-icons/static/outline/copy'
 import { EyeOutlineIcon } from '@solar-icons/static/outline/eye'
+import { EyeClosedOutlineIcon } from '@solar-icons/static/outline/eye-closed'
 import { TrashBinMinimalisticOutlineIcon } from '@solar-icons/static/outline/trash-bin-minimalistic'
 import { TrashBinTrashOutlineIcon } from '@solar-icons/static/outline/trash-bin-trash'
 import { SettingsOutlineIcon } from '@solar-icons/static/outline/settings'
@@ -84,6 +85,7 @@ export const SOLAR_ICONS = Object.freeze({
   'arrow-left': ArrowLeftOutlineIcon,
   copy: CopyOutlineIcon,
   eye: EyeOutlineIcon,
+  'eye-closed': EyeClosedOutlineIcon,
   'trash-bin-minimalistic': TrashBinMinimalisticOutlineIcon,
   'trash-bin-trash': TrashBinTrashOutlineIcon,
   'close-circle': CloseCircleOutlineIcon,

@@ -2,19 +2,19 @@
   <main class="auth-screen">
     <div class="auth-brand">
       <slot name="brand">
-        <ui-avatar size="lg" initials="AT" label="Atoll Chat"></ui-avatar>
+        <img class="auth-logo" src="/logo.svg" alt="Atoll Chat" width="48" height="48">
       </slot>
       <h1 class="auth-brand__title">{{ brandTitle }}</h1>
     </div>
 
-    <div class="auth-card">
+    <section class="auth-card">
       <h2 class="auth-card__title">{{ title }}</h2>
       <p class="auth-card__subtitle">{{ subtitle }}</p>
 
       <form class="auth-form" ref="form" novalidate>
-        <ui-input ref="username" name="username" autocomplete="username" label="{{ usernameLabel }}" placeholder="{{ usernameLabel }}" data-testid="username"></ui-input>
+        <ui-input ref="username" name="username" autocomplete="username" label="{{ usernameLabel }}" placeholder="{{ usernameLabel }}" required="true" error="{{ usernameError }}" data-testid="username"></ui-input>
 
-        <ui-input ref="password" name="password" type="password" autocomplete="current-password" label="{{ passwordLabel }}" placeholder="{{ passwordLabel }}" data-testid="password"></ui-input>
+        <ui-input ref="password" name="password" type="password" autocomplete="current-password" label="{{ passwordLabel }}" placeholder="{{ passwordLabel }}" required="true" error="{{ passwordError }}" show-password-label="{{ showPasswordLabel }}" hide-password-label="{{ hidePasswordLabel }}" data-testid="password"></ui-input>
 
         <p class="auth-form__message auth-form__message--{{ messageTone }}" role="alert" hidden="{{ hideMessage }}" data-testid="{{ messageTestId }}">{{ errorText }}</p>
 
@@ -22,58 +22,23 @@
         <button class="c-btn c-btn--secondary auth-biometric" type="button" ref="biometricBtn" hidden="{{ hideBiometric }}" data-testid="biometric-unlock">{{ unlockBiometricsLabel }}</button>
       </form>
 
-      <div class="auth-card__links">
-        <a href="{{ registerHref }}" data-testid="link-register">{{ createAccountLink }}</a>
-        <a href="{{ recoverHref }}" data-testid="link-recover">{{ lostAccessLink }}</a>
+      <div class="auth-actions">
+        <a class="c-btn c-btn--secondary auth-secondary" href="{{ registerHref }}" data-testid="link-register">{{ createAccountLink }}</a>
+        <a class="auth-link" href="{{ recoverHref }}" data-testid="link-recover">{{ lostAccessLink }}</a>
       </div>
-      <div class="auth-card__instance">
+    </section>
+
+    <footer class="auth-footer-zone">
+      <div class="auth-instance">
         <slot name="instance">
           <a href="{{ instanceHref }}" data-testid="change-instance" class="auth-instance-trigger">{{ instanceLabel }}</a>
         </slot>
       </div>
-    </div>
-    <p class="auth-footer">{{ footerText }}</p>
+      <p class="auth-footer">{{ footerText }}</p>
+    </footer>
     <slot name="overlay"></slot>
   </main>
 </template>
-
-<style>
-  :host { display: contents; }
-  .auth-screen {
-    min-height: 100dvh;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-6);
-    padding: var(--space-6);
-    background: var(--color-surface-0);
-  }
-  .auth-card {
-    width: 100%;
-    max-width: 400px;
-    padding: var(--space-8);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-panel);
-    background: var(--color-surface-0);
-    box-shadow: var(--shadow-panel);
-  }
-  .auth-brand { text-align: center; }
-  .auth-brand__title { margin: var(--space-3) 0 0; font-size: var(--font-size-xl); }
-  .auth-form { display: flex; flex-direction: column; gap: var(--space-4); }
-  .auth-submit { width: 100%; }
-  .auth-biometric { width: 100%; }
-  .auth-card__instance { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--color-divider); text-align: center; font-size: 13px; }
-  .auth-instance-trigger { border: 0; background: transparent; color: var(--color-accent-text); font-size: 13px; cursor: pointer; text-decoration: underline; }
-  .auth-card__title { margin: 0; font-size: 24px; font-weight: var(--font-weight-bold); text-align: center; }
-  .auth-card__subtitle { margin: var(--space-2) 0 var(--space-6); text-align: center; color: var(--color-text-muted); }
-  .auth-form__message { margin: 0; font-size: 14px; }
-  .auth-form__message--error,
-  .auth-form__message--network { color: var(--color-danger-text); }
-  .auth-form__message--rate { color: var(--color-warning); }
-  .auth-card__links { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2) var(--space-4); margin-top: var(--space-6); font-size: 14px; }
-  .auth-footer { margin: 0; font-size: 13px; color: var(--color-text-muted); }
-</style>
 
 <script type="module">
   export const attributes = {
@@ -87,6 +52,8 @@
     submitLabel: { type: String, default: 'Sign in' },
     busyLabel: { type: String, default: 'Signing in…' },
     unlockBiometricsLabel: { type: String, default: 'Unlock with biometrics' },
+    showPasswordLabel: { type: String, default: 'Show password' },
+    hidePasswordLabel: { type: String, default: 'Hide password' },
     hideBiometric: { type: Boolean, default: true },
     createAccountLink: { type: String, default: 'Create an account' },
     lostAccessLink: { type: String, default: 'Lost access? Use a recovery code' },
@@ -94,7 +61,9 @@
     recoverHref: { type: String, default: '/recover/' },
     instanceLabel: { type: String, default: 'Server / instance: atoll.chat' },
     instanceHref: { type: String, default: '/instance/' },
-    footerText: { type: String, default: 'Self-hosted · End-to-end encrypted' }
+    footerText: { type: String, default: 'Self-hosted · End-to-end encrypted' },
+    usernameError: { type: String, default: '' },
+    passwordError: { type: String, default: '' }
   }
 
   export const getters = {
@@ -103,7 +72,7 @@
     messageTestId: ({ state }) =>
       state.status === 'rate-limited' ? 'rate-limit' : state.status === 'network-error' ? 'network-error' : 'error',
     hideMessage: ({ state }) =>
-      !['error', 'rate-limited', 'network-error'].includes(state.status),
+      !['error', 'rate-limited', 'network-error'].includes(state.status) || Boolean(state.usernameError || state.passwordError),
     submitText: ({ state }) => state.status === 'validating' ? state.busyLabel : state.submitLabel,
     submitDisabledState: ({ state }) => state.status === 'validating' || state.status === 'rate-limited'
   }

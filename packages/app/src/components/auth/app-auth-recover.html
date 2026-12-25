@@ -11,27 +11,38 @@
     status="{{ status }}"
     error-text="{{ errorMessage }}"
     mismatch-text="{{ passwordMismatch }}"
+    username-error="{{ usernameError }}"
+    code-error="{{ codeError }}"
+    password-error="{{ passwordError }}"
+    confirm-password-error="{{ confirmPasswordError }}"
     submit-label="{{ submitLabel }}"
     busy-label="{{ recoveringLabel }}"
     warning-text="{{ recoverWarning }}"
     login-href="/"
     login-link-label="{{ rememberedPassword }}"
     footer-text="{{ footerText }}"
+    show-password-label="{{ showPasswordLabel }}"
+    hide-password-label="{{ hidePasswordLabel }}"
   >
-    <img slot="brand" class="auth-brand__logo" src="/logo.svg" alt="Atoll Chat" width="48" height="48">
+    <img slot="brand" class="auth-logo" src="/logo.svg" alt="Atoll Chat" width="48" height="48">
   </auth-recover>
 </template>
 
 <style>
   :host { display: block; }
-  .auth-brand__logo { border-radius: var(--radius-control); display: block; margin: 0 auto; }
 </style>
 
 <script type="module">
   export function server() {
     return {
       status: 'idle',
-      errorMessage: ''
+      errorMessage: '',
+      usernameError: '',
+      codeError: '',
+      passwordError: '',
+      confirmPasswordError: '',
+      submitted: false,
+      confirmTouched: false
     }
   }
 
@@ -40,6 +51,8 @@
     recoverSubtitle: ({ i18n }) => i18n.t('auth.recoverSubtitle'),
     usernameLabel: ({ i18n }) => i18n.t('auth.username'),
     recoveryCodeLabel: ({ i18n }) => i18n.t('auth.recoveryCode'),
+    showPasswordLabel: ({ i18n }) => i18n.t('auth.showPassword'),
+    hidePasswordLabel: ({ i18n }) => i18n.t('auth.hidePassword'),
     newPasswordLabel: ({ i18n }) => i18n.t('auth.newPassword'),
     confirmPasswordLabel: ({ i18n }) => i18n.t('auth.confirmNewPassword'),
     recoverWarning: ({ i18n }) => i18n.t('auth.recoverWarning'),
@@ -52,6 +65,33 @@
 
   export async function client({ root, refs, state, signal, auth, secureStorage, i18n }) {
     const surface = refs('surface')
+    const fieldValue = (name) => String(surface.querySelector(`input[name="${name}"]`)?.value ?? '')
+    const validateFields = ({ username, code, password, confirm }) => {
+      state.usernameError = username ? '' : i18n.t('auth.usernameRequired')
+      state.codeError = code ? '' : i18n.t('auth.recoveryCodeRequired')
+      state.passwordError = password ? '' : i18n.t('auth.newPasswordRequired')
+      state.confirmPasswordError = confirm ? '' : i18n.t('auth.confirmPasswordRequired')
+      if (password && confirm && password !== confirm && (state.submitted || state.confirmTouched)) {
+        state.confirmPasswordError = i18n.t('auth.passwordMismatch')
+      }
+      return !state.usernameError && !state.codeError && !state.passwordError && !state.confirmPasswordError
+    }
+    const liveValidate = () => {
+      if (!state.submitted && !state.confirmTouched) return
+      validateFields({
+        username: fieldValue('username').trim(),
+        code: fieldValue('code').trim(),
+        password: fieldValue('newPassword'),
+        confirm: fieldValue('confirmPassword')
+      })
+    }
+    surface.addEventListener('input', liveValidate, { signal })
+    surface.addEventListener('focusout', (event) => {
+      if (event.target?.matches?.('input[name="confirmPassword"]')) {
+        state.confirmTouched = true
+        liveValidate()
+      }
+    }, { signal })
     surface.addEventListener('auth-submit', async (event) => {
       if (state.status === 'validating' || state.status === 'rate-limited') return
 
@@ -60,18 +100,14 @@
       const password = String(event.detail?.password ?? '')
       const confirm = String(event.detail?.confirm ?? '')
 
-      if (!username || !code || !password) {
-        state.status = 'error'
-        state.errorMessage = 'Enter your username, recovery code, and new password.'
-        return
-      }
-      if (password !== confirm) {
-        state.status = 'password-mismatch'
+      state.submitted = true
+      state.errorMessage = ''
+      if (!validateFields({ username, code, password, confirm })) {
+        state.status = 'idle'
         return
       }
 
       state.status = 'validating'
-      state.errorMessage = ''
 
       try {
         const [authClient, opaque] = await Promise.all([

@@ -35,30 +35,51 @@ body {
   }
 }
 
-/* Shared auth gate chrome — used by every §4.1 screen component. */
+/* Shared auth gate chrome — used by every §4.1 screen component (Atoll Design Spec §6.1). */
 .auth-screen {
   min-height: 100dvh;
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   gap: var(--space-6);
-  padding: var(--space-6);
+  padding: calc(var(--space-8) + env(safe-area-inset-top, 0px)) calc(var(--space-6) + env(safe-area-inset-right, 0px)) calc(var(--space-4) + env(safe-area-inset-bottom, 0px)) calc(var(--space-6) + env(safe-area-inset-left, 0px));
   background: var(--color-surface-0);
+  color: var(--color-text-primary);
+  box-sizing: border-box;
 }
+.auth-brand { width: 100%; max-width: 480px; text-align: center; }
+.auth-logo { width: 48px; height: 48px; display: block; margin: 0 auto; border-radius: var(--radius-control); object-fit: contain; }
+.auth-brand__title { margin: var(--space-3) 0 0; font-size: var(--font-size-xl); font-weight: var(--font-weight-bold); line-height: var(--line-height-heading); }
 .auth-card {
   width: 100%;
   max-width: 400px;
-  padding: var(--space-8);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-panel);
-  background: var(--color-surface-0);
-  box-shadow: var(--shadow-panel);
+  margin-block: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
-.auth-card__title { margin: 0; font-size: 24px; font-weight: var(--font-weight-bold); text-align: center; }
-.auth-card__subtitle { margin: var(--space-2) 0 var(--space-6); text-align: center; color: var(--color-text-muted); }
-.auth-card__links { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2) var(--space-4); margin-top: var(--space-6); font-size: 14px; }
-.auth-footer { margin: 0; font-size: 13px; color: var(--color-text-muted); }
+.auth-card--wide { max-width: 480px; }
+.auth-card--center { text-align: center; }
+.auth-card__title { margin: 0; font-size: var(--font-size-2xl); font-weight: var(--font-weight-bold); line-height: var(--line-height-heading); text-align: center; }
+.auth-card__subtitle { margin: var(--space-2) 0 var(--space-6); text-align: center; color: var(--color-text-muted); font-size: var(--font-size-sm); line-height: var(--line-height-body); }
+.auth-form { display: flex; flex-direction: column; gap: var(--space-4); }
+.auth-form__message { margin: 0; font-size: var(--font-size-sm); line-height: var(--line-height-body); }
+.auth-form__message--error,
+.auth-form__message--network,
+.auth-form__message--rate { color: var(--color-danger-text); }
+.auth-actions { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-4); margin-top: var(--space-6); }
+.auth-submit, .auth-biometric { width: 100%; }
+.auth-secondary { width: 100%; text-decoration: none; }
+.auth-link { align-self: center; color: var(--color-accent-text); font-size: var(--font-size-sm); text-decoration: underline; text-underline-offset: 2px; padding: var(--space-2); }
+.auth-card__links { margin: var(--space-6) 0 0; text-align: center; font-size: var(--font-size-sm); }
+.auth-card__instance { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--color-divider); text-align: center; font-size: var(--font-size-xs); }
+.auth-instance-trigger { border: 0; background: transparent; color: var(--color-accent-text); cursor: pointer; font: inherit; text-decoration: underline; text-underline-offset: 2px; padding: var(--space-2); min-height: 44px; }
+.auth-footer-zone { width: 100%; max-width: 480px; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); text-align: center; }
+.auth-instance { color: var(--color-text-muted); font-size: var(--font-size-xs); }
+.auth-footer { margin: 0; font-size: var(--font-size-xs); color: var(--color-text-muted); }
 
 .shell-placeholder { display: grid; place-items: center; height: 100%; color: var(--color-text-muted); }
 
@@ -83,6 +104,7 @@ a { color: var(--color-accent-text); }
   border-radius: var(--radius-control);
   cursor: pointer;
   font-weight: var(--font-weight-semibold);
+  text-decoration: none;
   transition: background var(--motion-duration-fast) var(--motion-ease-out), border-color var(--motion-duration-fast) var(--motion-ease-out), filter var(--motion-duration-fast) var(--motion-ease-out);
 }
 
@@ -142,16 +164,23 @@ a { color: var(--color-accent-text); }
   width: 100%;
   height: 48px;
   padding: 0 var(--space-3);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-input-border);
   border-radius: var(--radius-control);
   background: var(--color-surface-0);
   color: var(--color-text-primary);
+  font-size: var(--font-size-base);
+  color-scheme: inherit;
 }
-.c-input:focus { outline: none; border: 2px solid var(--color-accent-500); }
-.c-input[data-invalid="true"] { border-color: var(--color-danger); }
+.c-input::placeholder { color: var(--color-text-muted); opacity: 1; }
+.c-input:hover { border-color: var(--color-text-muted); }
+.c-input:focus,
+.c-input:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: -2px; border-color: var(--color-focus-ring); }
+.c-input[data-invalid="true"],
+.c-input[aria-invalid="true"] { border-color: var(--color-danger); }
+.c-input:disabled { background: var(--color-surface-1); color: var(--color-text-muted); border-color: var(--color-border); cursor: not-allowed; opacity: 1; }
 
 .c-field { display: block; margin-bottom: var(--space-4); }
-.c-field__label { display: block; margin-bottom: var(--space-2); font-size: var(--font-size-sm); color: var(--color-text-muted); }
+.c-field__label { display: block; margin-bottom: var(--space-2); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); color: var(--color-text-primary); }
 .c-field__error { display: block; margin-top: var(--space-2); font-size: var(--font-size-sm); color: var(--color-danger-text); }
 
 .c-avatar { display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--color-accent-tint); color: var(--color-accent-text); font-weight: var(--font-weight-semibold); }

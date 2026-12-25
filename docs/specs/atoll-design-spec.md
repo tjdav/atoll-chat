@@ -1,9 +1,9 @@
 # Atoll Design Specification
 
 **Status:** Normative — authoritative design specification for Atoll Chat UI
-**Version:** 1.1.0
+**Version:** 1.2.0
 **Last updated:** 2026-12-25
-**Changelog:** 1.1.0 — defined canonical `--color-accent-text`, `--color-scrim`, `--color-focus-ring`, `--color-call-*`, font weight/line-height tokens and `--radius-sheet`; permitted 48px empty-state icon size (`2xl`); refreshed gap status.
+**Changelog:** 1.2.0 — added auth surface/input/password-reveal rules (`ADS-CMP-AUTH-*`), `--color-input-border`, and `eye-closed` icon; 1.1.0 — defined canonical `--color-accent-text`, `--color-scrim`, `--color-focus-ring`, `--color-call-*`, font weight/line-height tokens and `--radius-sheet`; permitted 48px empty-state icon size (`2xl`); refreshed gap status.
 **LDSM baseline:** LINE Design System for Messenger (LDSM) v3.5, public site snapshot retrieved 2026-12-25
 **Companion:** [`docs/specs/atoll-design-gaps.md`](atoll-design-gaps.md) (non-normative implementation status)
 **Coralite authoring authority:** [`AGENTS.md`](../../AGENTS.md)
@@ -185,9 +185,10 @@ The canonical palette lives in `tokens.css`. Light mode:
 | `--color-gutter` | `#F0F2F5` / `#111111` | App shell gutter |
 | `--color-surface-0…3` | `#FFFFFF`, `#F5F5F5`, `#EAEAEA`, `#D9D9D9` (light); `#1A1A1A`, `#252525`, `#333333`, `#444444` (dark) | Elevation tiers 0–3 |
 | `--color-text-primary` | `#111111` / `#F5F5F5` | Primary text |
-| `--color-text-muted` | `#666666` / `#999999` | Secondary text |
+| `--color-text-muted` | `#666666` / `#B3B3B3` | Secondary text; AA on surface-2 |
 | `--color-text-inverse` | `#FFFFFF` / `#111111` | Text on inverse fills |
-| `--color-border` | `#E0E0E0` / `#333333` | Control borders |
+| `--color-border` | `#E0E0E0` / `#333333` | Decorative borders/dividers, disabled controls |
+| `--color-input-border` | `#8A8A8A` / `#7A7A7A` | Input/field boundary (3:1+ contrast) |
 | `--color-divider` | `#EEEEEE` / `#2A2A2A` | Dividers |
 | `--color-danger` | `#E55050` / `#FF6B6B` | Destructive fills; **not** warm accent |
 | `--color-danger-text` | `#B42318` / `#FF9B9B` | Destructive text at AA contrast |
@@ -441,6 +442,40 @@ to the handover's §4 numbering.
 - **ADS-CMP-SHELL-006** Authentication gate surfaces (login, register, username save, recovery
   codes, recovery, account, instance selection) share `.auth-*` chrome, have keyboard-accessible
   forms, and never expose secrets in logs/URLs. *(Verify: manual)*
+- **ADS-CMP-AUTH-001** Auth pages use a flat `surface-0` page with **no outer card border, radius,
+  shadow, or contrasting card background**, 24px inline page padding, and a centered content column
+  max 400px (login/recovery/link-device) or 480px (register). No horizontal overflow at 320px.
+  *(Verify: auto:packages/design/tests/auth-layout.spec.js)*
+- **ADS-CMP-AUTH-002** Phone auth layout uses three zones: brand header at top (safe-area padding +
+  32px), form/actions in the flexible middle, instance/footer pinned near the bottom. Short or
+  landscape viewports and the software keyboard fall back to a top-aligned scrollable stack without
+  clipping fields or actions. Tablet/desktop center the column when it fits. *(Verify: auto:packages/design/tests/auth-layout.spec.js)*
+- **ADS-CMP-AUTH-003** Brand lockup is a 48px logo plus `Atoll Chat` (20px/700) above the form
+  heading (`Sign in` 24px/700) and muted 14px subtitle; gallery auth pages render the real logo
+  asset (avatar fallback only when no logo is supplied). *(Verify: manual)*
+- **ADS-CMP-AUTH-004** Login actions: full-width 48px primary, full-width outlined secondary
+  `Create an account`, and centered `Lost access? Use a recovery code` text link. Footer is outside
+  the form: instance trigger (`Server / instance: <host>` + change link) above the small
+  `Self-hosted · End-to-end encrypted` line. *(Verify: auto:packages/design/tests/auth-layout.spec.js)*
+- **ADS-CMP-AUTH-005** Shared auth field contract: 48px height, 8px radius, 1px
+  `--color-input-border` (light `#8A8A8A`, dark `#7A7A7A`; 3:1+), placeholder muted, label above
+  (14px/500 primary, 8px gap), hover border `--color-text-muted`, focus 2px inset
+  `--color-focus-ring` with no glow/layout shift, invalid border `--color-danger`, disabled
+  `--color-surface-1`/`--color-border`. Required fields show `*` and `aria-required`; Display name
+  optional with helper “Defaults to your username if left blank.” *(Verify: auto:packages/design/tests/auth-layout.spec.js)*
+- **ADS-CMP-AUTH-006** Password fields (`type="password"`) automatically expose a trailing 44×44
+  visibility toggle using Solar `eye` / `eye-closed`, always visible when enabled, independent per
+  field, masked by default and on remount, preserving value and caret, with localized
+  `Show password`/`Hide password` label and `aria-pressed`; it MUST NOT submit the form. Applies to
+  login, register, recovery new/confirm, and settings password change. *(Verify: auto:packages/design/tests/auth-layout.spec.js)*
+- **ADS-CMP-AUTH-007** Validation timing: required/format field errors appear only after the first
+  submit attempt, then update live as corrected; password mismatch appears on confirm blur or submit.
+  Form-level server/network/rate-limit errors use one `role="alert"` message under the password field
+  and link the relevant input via `aria-describedby`; no layout shift when errors appear. *(Verify: auto:packages/design/tests/auth-layout.spec.js)*
+- **ADS-CMP-AUTH-008** Auth chrome and field styles are owned by shared `base.css` `.auth-*` /
+  `.c-field` / `.c-input` rules; components do not duplicate layout/border/shadow definitions.
+  Login/register/recover/link-device/username-save/recovery-code display share the same surface.
+  *(Verify: manual)*
 
 ### 6.2 Conversation list and message thread
 
