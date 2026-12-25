@@ -3,6 +3,8 @@
     ref="modal"
     presentation="{{ presentation }}"
     title="{{ titleText }}"
+    back-label="{{ backLabel }}"
+    hide-cancel="{{ hideBackAction }}"
     variant="custom"
     confirm-label="{{ confirmLabel }}"
     cancel-label="{{ backLabel }}"
@@ -46,7 +48,8 @@
   }
 
   export const getters = {
-    hideStatus: ({ state }) => !state.statusText
+    hideStatus: ({ state }) => !state.statusText,
+    hideBackAction: ({ state }) => state.presentation === 'subpage'
   }
 
   export function client({ root, refs, state, signal }) {

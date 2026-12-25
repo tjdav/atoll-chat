@@ -2,6 +2,7 @@
   <ui-modal
     ref="modal" presentation="{{ presentation }}"
     title="{{ titleLabel }}"
+    back-label="{{ backLabel }}"
     variant="form"
     confirm-label="{{ saveProfile }}"
     cancel-label="{{ cancel }}"
@@ -26,7 +27,7 @@
   }
 
   export function client({ state, refs, auth, storeActions, router, signal }) {
-    const nested = Boolean(state.nested)
+    const inline = Boolean(state.nested) || state.presentation === 'subpage'
     const formEl = refs('formEl')
     const nameInput = refs('nameInput')
 
@@ -50,7 +51,7 @@
           }).catch(() => {})
         }
       }
-      if (nested) router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'account' })
+      if (inline) router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'account' })
       else router.dismiss()
     }
 
@@ -59,13 +60,16 @@
       void save()
     }, { signal })
     refs('modal').addEventListener('modal-confirm', () => { void save() }, { signal })
+    const leave = () => router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'account' })
+    refs('modal').addEventListener('subpage-cancel', leave, { signal })
     refs('modal').addEventListener('modal-cancel', () => {
-      if (nested) router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'account' })
+      if (Boolean(state.nested)) leave()
     }, { signal })
   }
 
   export const getters = {
     titleLabel: ({ i18n }) => i18n.t('profileeditview.text.title'),
+    backLabel: ({ i18n }) => i18n.t('common.back'),
     displayName: ({ i18n }) => i18n.t('profileeditview.text.displayName'),
     cancel: ({ i18n }) => i18n.t('profileeditview.text.cancel'),
     saveProfile: ({ i18n }) => i18n.t('profileeditview.text.saveProfile'),

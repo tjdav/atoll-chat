@@ -1,5 +1,5 @@
 <template id="settings-devices-modal">
-  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" variant="list" confirm-label="{{ done }}">
+  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" back-label="{{ backLabel }}" variant="list" confirm-label="{{ done }}">
     <p class="c-meta">{{ devicesSignedInToYourAccount }}</p>
     <p class="c-meta">{{ statusText }}</p>
     <ul class="c-modal-list modal-list" ref="listEl"></ul>
@@ -78,6 +78,7 @@
 
   export const getters = {
     titleLabel: ({ i18n }) => i18n.t('settingsdevicesmodal.text.title'),
+    backLabel: ({ i18n }) => i18n.t('common.back'),
     statusText: ({ state }) => state.statusMsg,
     hideLoading: ({ state }) => !state.loading,
     devicesSignedInToYourAccount: ({ i18n }) => i18n.t('settingsdevicesmodal.text.devicesSignedInToYourAccount'),
@@ -115,11 +116,11 @@
     let pendingBundle = null
     let checkGeneration = 0
 
-    const leave = () => state.nested
-      ? router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'account' })
-      : router.dismiss()
+    const goBack = () => router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'account' })
+    const leave = () => (state.nested || state.presentation === 'subpage') ? goBack() : router.dismiss()
     refs('modal').addEventListener('modal-confirm', leave, { signal })
-    refs('modal').addEventListener('modal-cancel', () => { if (state.nested) leave() }, { signal })
+    refs('modal').addEventListener('subpage-cancel', goBack, { signal })
+    refs('modal').addEventListener('modal-cancel', () => { if (state.nested) goBack() }, { signal })
 
     const setApproveMessage = (kind, text) => {
       state.approveMsgKind = kind

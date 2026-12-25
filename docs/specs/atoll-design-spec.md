@@ -1,9 +1,9 @@
 # Atoll Design Specification
 
 **Status:** Normative — authoritative design specification for Atoll Chat UI
-**Version:** 1.9.0
+**Version:** 1.10.0
 **Last updated:** 2026-12-25
-**Changelog:** 1.9.0 — preserved modal inset/safe-area padding across drawer, fullscreen and nested presentations (`ADS-CMP-MODAL-014`); 1.8.0 — switched icons to line-duotone defaults and bold-duotone active states (`ADS-FND-ICO-001`); 1.7.0 — added quiet transparent chat empty states over themed wallpapers (`ADS-ELM-STATE-005`); 1.6.0 — added compact portrait-tablet shell, room-avatar/chevron chat header and mobile video-call omission (`ADS-CMP-SHELL-007`, `ADS-PLT-TAB-001`–`ADS-PLT-TAB-002`); 1.5.0 — added per-room chat themes with eight presets, WCAG AA contrast matrix and room-settings picker (`ADS-CMP-ROOM-003`–`ADS-CMP-ROOM-004`); 1.4.0 — added conditional two-step invite validation, ALTCHA-gated invite checks and registration ticket rules (`ADS-CMP-AUTH-013`–`ADS-CMP-AUTH-014`); 1.3.0 — added generated-username preference, style, generator contract and disclosure rules (`ADS-CMP-AUTH-009`–`ADS-CMP-AUTH-012`); 1.2.0 — added auth surface/input/password-reveal rules (`ADS-CMP-AUTH-*`), `--color-input-border`, and `eye-closed` icon; 1.1.0 — defined canonical `--color-accent-text`, `--color-scrim`, `--color-focus-ring`, `--color-call-*`, font weight/line-height tokens and `--radius-sheet`; permitted 48px empty-state icon size (`2xl`); refreshed gap status.
+**Changelog:** 1.10.0 — settings and room-settings menu rows with right chevrons now push inline sliding subpages instead of nested modals (`ADS-CMP-MODAL-015`–`ADS-CMP-MODAL-016`, `ADS-CMP-SETTINGS-002`, `ADS-CMP-ROOM-005`), using compositor-friendly `translate`/`opacity` motion (`ADS-FND-MOT-007`); 1.9.0 — preserved modal inset/safe-area padding across drawer, fullscreen and nested presentations (`ADS-CMP-MODAL-014`); 1.8.0 — switched icons to line-duotone defaults and bold-duotone active states (`ADS-FND-ICO-001`); 1.7.0 — added quiet transparent chat empty states over themed wallpapers (`ADS-ELM-STATE-005`); 1.6.0 — added compact portrait-tablet shell, room-avatar/chevron chat header and mobile video-call omission (`ADS-CMP-SHELL-007`, `ADS-PLT-TAB-001`–`ADS-PLT-TAB-002`); 1.5.0 — added per-room chat themes with eight presets, WCAG AA contrast matrix and room-settings picker (`ADS-CMP-ROOM-003`–`ADS-CMP-ROOM-004`); 1.4.0 — added conditional two-step invite validation, ALTCHA-gated invite checks and registration ticket rules (`ADS-CMP-AUTH-013`–`ADS-CMP-AUTH-014`); 1.3.0 — added generated-username preference, style, generator contract and disclosure rules (`ADS-CMP-AUTH-009`–`ADS-CMP-AUTH-012`); 1.2.0 — added auth surface/input/password-reveal rules (`ADS-CMP-AUTH-*`), `--color-input-border`, and `eye-closed` icon; 1.1.0 — defined canonical `--color-accent-text`, `--color-scrim`, `--color-focus-ring`, `--color-call-*`, font weight/line-height tokens and `--radius-sheet`; permitted 48px empty-state icon size (`2xl`); refreshed gap status.
 **LDSM baseline:** LINE Design System for Messenger (LDSM) v3.5, public site snapshot retrieved 2026-12-25
 **Companion:** [`docs/specs/atoll-design-gaps.md`](atoll-design-gaps.md) (non-normative implementation status)
 **Coralite authoring authority:** [`AGENTS.md`](../../AGENTS.md)
@@ -281,6 +281,11 @@ The canonical palette lives in `tokens.css`. Light mode:
 - **ADS-FND-MOT-006** The LDSM Easing page body is publicly empty (video-only demos); Atoll does not
   invent missing LDSM numeric easing curves. Atoll's own duration/easing tokens above govern fades.
   *(Verify: manual)*
+- **ADS-FND-MOT-007** Page/submenu push and pop motion MUST use compositor-friendly modern CSS
+  independent `translate` plus `opacity` (e.g. `@starting-style` and `transition: translate 250ms,
+  opacity`), with `will-change: translate, opacity` and paint containment while active; NEVER animate
+  layout properties (`left`, `right`, `width`, `margin`, `padding`) for slides. Reduced motion makes
+  push/pop instant. *(Verify: auto:packages/app/tests/app.spec.js, packages/design/tests/modal-layout.spec.js)*
 
 ### 4.7 Z-index and elevation
 
@@ -589,8 +594,21 @@ to the handover's §4 numbering.
   reaction picker, message action menu/sheet and tooltips) inherit the room theme; app-wide
   dialogs (Room settings, edit history, media viewer) intentionally remain on the app theme.
   *(Verify: auto:packages/app/tests/room-themes.test.js, packages/app/tests/app.spec.js)*
+- **ADS-CMP-ROOM-005** Room settings rows with a trailing right chevron (`Members`, `Invite links`,
+  `Nicknames`, `Transfer ownership`) MUST slide in an inline subpage inside the current Room
+  settings surface with a header back chevron (`alt-arrow-left`) and return to the settings list on
+  back/done; they MUST NOT open separate or nested modals. Verification inside Members stacks
+  another inline subpage and returns to Members on back. Destructive `Leave or delete room` remains
+  a modal confirmation. *(Verify: auto:packages/app/tests/app.spec.js)*
 - **ADS-CMP-SETTINGS-001** Settings sections are ordered, unique, localized, and contain one clear
   heading; destructive actions are last and styled danger. *(Verify: auto:packages/app/tests/settings-sections.test.js)*
+- **ADS-CMP-SETTINGS-002** Settings rows/menu items with a trailing right chevron (Profile, Linked
+  devices, Password, Recovery codes, Passkeys, Blocked users, Emergency wipe, extension settings
+  rows, plus Room settings submenus) MUST slide in an inline subpage within the current settings
+  surface, with a header back chevron (`alt-arrow-left`) and preserved parent list/focus on return.
+  Do not open a modal for these hierarchical submenus; reserve Popup dialogs for focused decisions
+  and destructive confirmations (e.g. typed `Delete account`, `Leave or delete room`).
+  *(Verify: auto:packages/app/tests/app.spec.js, packages/app/tests/axe.spec.js)*
 - **ADS-CMP-NOTIFY-001** In-app banners/notifications never obscure critical controls, are dated by
   live region, and respect reduced motion. *(Verify: manual)*
 - **ADS-CMP-ADMIN-001** Admin surfaces are product UI and obey the same system (tokens, focus,
@@ -642,6 +660,17 @@ dialog is the **Atoll Popup dialog**.
 - **ADS-CMP-MODAL-014** Drawer, fullscreen, and nested presentations MUST scope positioning rules
   to the scrim so the dialog surface keeps its design-system inset padding and safe-area spacing;
   the title and first content block remain visibly inset from viewport edges. *(Verify: auto:packages/app/tests/app.spec.js, packages/design/tests/modal-layout.spec.js)*
+- **ADS-CMP-MODAL-015** The `subpage` presentation of `ui-modal` is the inline drill-in surface:
+  it is a non-modal `role="region"` (no `aria-modal`, scrim, or close X), uses the standard header
+  with a leading `alt-arrow-left` back chevron next to its title, traps focus within the active
+  subpage, restores focus to its trigger on pop, and stacks independently inside the host surface
+  without creating another dialog. Popup dialogs remain for confirmations/decisions only.
+  *(Verify: auto:packages/app/tests/app.spec.js, packages/design/tests/modal-layout.spec.js)*
+- **ADS-CMP-MODAL-016** On compact phone/portrait-tablet layouts, every off-canvas drawer header
+  (including Room settings) MUST show the leading chevron back button (`alt-arrow-left`) beside
+  its title; it closes/dismisses the drawer through the normal cancel path. Wider-tier drawer
+  headers keep the right-anchored 420px drawer without an extra back control.
+  *(Verify: auto:packages/app/tests/app.spec.js, packages/design/tests/modal-layout.spec.js)*
 
 ### 7.2 Fullscreen modal, sheet, and drawer (LDSM Modal UX + Bottom Sheet)
 
@@ -678,7 +707,8 @@ dialog is the **Atoll Popup dialog**.
   that require a response with a clear dismiss action. Use fullscreen/sheet modal views for
   contained multi-step or immersive tasks on phone/tablet. Use a nested/push view for hierarchical
   profile/devices/blocked-users/flows with Back. Use a drawer on desktop for contextual panel tasks
-  (e.g. room settings). *(Verify: manual)*
+  (e.g. room settings). Menu rows with a trailing right chevron are navigation and MUST use the
+  inline sliding subpage pattern (`ADS-CMP-MODAL-015`), never a Popup. *(Verify: manual)*
 - **ADS-CMP-CHOICE-002** Do not use a Popup for navigation or a long form; do not use a fullscreen
   modal for a simple destructive confirm. *(Verify: manual)*
 - **ADS-CMP-CHOICE-003** Device-tier presentation matrix is normative in §9.5. *(Verify: manual)*

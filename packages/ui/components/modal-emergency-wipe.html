@@ -1,33 +1,36 @@
 <template id="modal-emergency-wipe">
-  <section class="nested-view" aria-label="Emergency wipe">
-    <header class="nested-view__header">
-      <button class="nested-view__back" aria-label="Back" data-testid="back" ref="backBtn">←</button>
-      <h1>Emergency wipe</h1>
-    </header>
-    <div class="nested-view__body">
-      <p class="wipe-warning">Warning: this immediately erases all local encrypted data on this device, signs you out, and returns to the auth gate. It cannot be undone.</p>
-      <label class="c-field">
-        <span class="c-field__label">Type WIPE to confirm</span>
-        <input class="c-input" type="text" autocomplete="off" data-testid="confirm" ref="confirmInput">
-      </label>
-      <p class="wipe-error" hidden="{{ hideError }}" data-testid="error">{{ errorText }}</p>
-      <button class="c-btn c-btn--danger nested-view__submit" data-testid="save" ref="wipeBtn">Wipe this device</button>
-    </div>
-  </section>
+  <ui-modal
+    ref="modal"
+    presentation="{{ presentation }}"
+    title="Emergency wipe"
+    back-label="Back"
+    variant="custom"
+    hide-confirm="true"
+    hide-cancel="true"
+  >
+    <p class="wipe-warning">Warning: this immediately erases all local encrypted data on this device, signs you out, and returns to the auth gate. It cannot be undone.</p>
+    <label class="c-field">
+      <span class="c-field__label">Type WIPE to confirm</span>
+      <input class="c-input" type="text" autocomplete="off" data-testid="confirm" ref="confirmInput">
+    </label>
+    <p class="wipe-error" hidden="{{ hideError }}" data-testid="error">{{ errorText }}</p>
+    <button class="c-btn c-btn--danger nested-view__submit" type="button" data-testid="save" ref="wipeBtn">Wipe this device</button>
+  </ui-modal>
 </template>
 
 <style>
-  .nested-view { height: 100%; display: flex; flex-direction: column; background: var(--color-surface-0); }
-  .nested-view__header { display: flex; align-items: center; gap: var(--space-3); height: var(--header-height); padding: 0 var(--space-4); border-bottom: 1px solid var(--color-divider); }
-  .nested-view__back { min-width: 44px; min-height: 44px; border: 0; background: transparent; font-size: 20px; cursor: pointer; }
-  .nested-view__header h1 { margin: 0; font-size: var(--font-size-xl); font-weight: var(--font-weight-bold); }
-  .nested-view__body { flex: 1; overflow-y: auto; padding: var(--space-6); max-width: 520px; width: 100%; }
-  .wipe-warning { margin: var(--space-2) 0 var(--space-6); font-size: var(--font-size-sm); color: var(--color-danger-text); }
-  .wipe-error { margin: 0 0 var(--space-4); font-size: var(--font-size-sm); color: var(--color-danger-text); }
+  :host { display: block; height: 100%; }
+  .wipe-warning { margin: 0; font-size: var(--font-size-sm); color: var(--color-danger-text); }
+  .wipe-error { margin: 0; font-size: var(--font-size-sm); color: var(--color-danger-text); }
   .nested-view__submit { width: 100%; }
+  [hidden] { display: none !important; }
 </style>
 
 <script type="module">
+  export const attributes = {
+    presentation: { type: String, default: 'subpage' }
+  }
+
   export function server() {
     return {
       errorMessage: '',
@@ -41,7 +44,15 @@
   }
 
   export async function client({ state, refs, router, security, signal }) {
-    refs('backBtn').addEventListener('click', () => router.dismiss(), { signal })
+    const back = () => {
+      if (state.presentation === 'subpage') {
+        router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'privacy' })
+      } else {
+        router.dismiss()
+      }
+    }
+    refs('modal').addEventListener('subpage-cancel', back, { signal })
+    refs('modal').addEventListener('modal-cancel', back, { signal })
 
     refs('wipeBtn').addEventListener('click', async () => {
       state.showError = false

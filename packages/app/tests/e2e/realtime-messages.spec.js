@@ -52,7 +52,7 @@ test('message new/edit/delete and reactions travel over the realtime relay @real
     await page.locator('[data-testid="add-member"]').click()
     await expect(page.locator('chat-room-members-modal [data-testid="status"]'))
       .toContainText(`Added ${bobUsername}`, { timeout: 30_000 })
-    await page.getByRole('dialog', { name: 'Room members' }).getByRole('button', { name: 'Back' }).click()
+    await page.getByRole('region', { name: 'Room members' }).getByRole('button', { name: 'Back' }).click()
     await page.getByRole('dialog', { name: 'Room settings' }).getByRole('button', { name: 'Done' }).click()
 
     // Bob opens the room (boot sync + MLS welcome) and subscribes to its channel.

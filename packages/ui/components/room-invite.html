@@ -1,5 +1,5 @@
 <template id="room-invite">
-  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleText }}" variant="list" confirm-label="{{ doneLabel }}">
+  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleText }}" variant="list" confirm-label="{{ doneLabel }}" back-label="{{ backLabel }}">
     <p class="c-meta">{{ introText }}</p>
 
     <div class="c-actions">
@@ -18,7 +18,7 @@
       </div>
     </slot>
 
-    <button slot="footer" class="c-btn c-btn--secondary" type="button" data-action="invite-back" ref="backBtn">{{ backLabel }}</button>
+    <button slot="footer" class="c-btn c-btn--secondary" type="button" data-action="invite-back" ref="backBtn" hidden="{{ hideBackAction }}">{{ backLabel }}</button>
   </ui-modal>
 </template>
 
@@ -48,6 +48,7 @@
   }
 
   export const getters = {
+    hideBackAction: ({ state }) => state.presentation === 'subpage',
     copyLabel: ({ state }) => state.variant === 'copied' ? 'Copied' : 'Copy',
     linkLabel: ({ state }) => state.variant === 'regenerated'
       ? 'https://chat.example/join/9xf3-new'

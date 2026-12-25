@@ -2742,6 +2742,11 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
   const isMobile = testInfo.project.name === 'mobile'
   const goSection = async (section) => {
     if (isMobile) {
+      const subBack = page.locator('settings-detail-view .settings-detail__subpage ui-modal .ui-modal__back')
+      if (await subBack.isVisible().catch(() => false)) {
+        await subBack.click()
+        await expect(subBack).toHaveCount(0)
+      }
       const backBtn = page.locator('[data-action="mobile-back"]')
       if (await backBtn.isVisible()) await backBtn.click()
     }
@@ -2754,22 +2759,28 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
   if (!isMobile) await expect(page.locator('settings-nav-list')).toBeVisible()
   await expect(page.locator('settings-detail-view')).toBeVisible()
 
-  // Edit profile via core.profile overlay
+  // Edit profile slides in as a settings subpage, not a dialog overlay.
   await page.locator('[data-action="edit-profile"]').click()
-  const profileDialog = page.locator('profile-edit-view ui-modal [role="dialog"]')
-  await expect(profileDialog).toBeVisible()
-  const nestedPadding = await profileDialog.evaluate((el) => {
+  const profileSubpage = page.getByRole('region', { name: 'Profile' })
+  await expect(profileSubpage).toBeVisible()
+  await expect(page.locator('profile-edit-view ui-modal[role="dialog"]')).toHaveCount(0)
+  await expect(profileSubpage).toHaveAttribute('data-presentation', 'subpage')
+  await expect(profileSubpage.locator('.ui-modal__back')).toBeVisible()
+  await expect(profileSubpage.locator('.ui-modal__back ui-icon')).toHaveAttribute('name', 'alt-arrow-left')
+  const nestedPadding = await profileSubpage.evaluate((el) => {
     const css = getComputedStyle(el)
     return { top: parseFloat(css.paddingTop), left: parseFloat(css.paddingLeft), right: parseFloat(css.paddingRight) }
   })
   expect(nestedPadding.top).toBeGreaterThanOrEqual(16)
   expect(nestedPadding.left).toBeGreaterThanOrEqual(16)
   expect(nestedPadding.right).toBeGreaterThanOrEqual(16)
-  const nestedTitle = await profileDialog.locator('.ui-modal__title').boundingBox()
+  const nestedTitle = await profileSubpage.locator('.ui-modal__title').boundingBox()
   expect(nestedTitle.x).toBeGreaterThanOrEqual(8)
   expect(nestedTitle.y).toBeGreaterThanOrEqual(8)
   await page.locator('profile-edit-view form input').fill('Alice Rivera')
   await page.locator('profile-edit-view [data-modal-confirm]').click()
+  await expect(profileSubpage).toHaveCount(0)
+  await expect(page).toHaveURL(/id=account/)
   await expect(page.locator('[data-profile-name="true"]')).toContainText('Alice Rivera')
 
   // Switch to Appearance and toggle theme (writes app:theme)
@@ -2820,16 +2831,18 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
     // Blocked users: the shared empty state, then add and remove a block.
     await goSection('privacy')
     await page.locator('[data-action="open-blocked"]').click()
-    const blockedDialog = page.getByRole('dialog', { name: 'Blocked users' })
-    await expect(blockedDialog).toBeVisible()
-    await expect(blockedDialog.locator('util-empty-state')).toContainText('No blocked users')
-    await blockedDialog.locator('input[name="blockUser"]').fill('u-blocked')
-    await blockedDialog.locator('button[type="submit"]').click()
-    const unblock = blockedDialog.locator('[data-unblock-id="u-blocked"]')
+    const blockedSubpage = page.getByRole('region', { name: 'Blocked users' })
+    await expect(blockedSubpage).toBeVisible()
+    await expect(blockedSubpage.locator('util-empty-state')).toContainText('No blocked users')
+    await blockedSubpage.locator('input[name="blockUser"]').fill('u-blocked')
+    await blockedSubpage.locator('button[type="submit"]').click()
+    const unblock = blockedSubpage.locator('[data-unblock-id="u-blocked"]')
     await expect(unblock).toBeVisible()
     await unblock.click()
-    await expect(blockedDialog.locator('util-empty-state')).toBeVisible()
-    await blockedDialog.getByRole('button', { name: 'Done' }).click()
+    await expect(blockedSubpage.locator('util-empty-state')).toBeVisible()
+    await blockedSubpage.getByRole('button', { name: 'Done' }).click()
+    await expect(blockedSubpage).toHaveCount(0)
+    await expect(page).toHaveURL(/id=privacy/)
 
     // Biometric unlock is managed here; headless Chromium has no platform
     // authenticator, so the action stays hidden and the status explains it.
@@ -2845,10 +2858,13 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
     // Surfaces opened after the switch use the French catalog too.
     await goSection('account')
     await page.locator('[data-action="open-devices"]').click()
-    const devicesModal = page.locator('settings-devices-modal ui-modal [role="dialog"]')
-    await expect(devicesModal).toBeVisible()
-    await expect(devicesModal).toContainText('appareil(s) actif(s)')
+    const devicesSubpage = page.locator('settings-devices-modal ui-modal[presentation="subpage"]')
+    await expect(devicesSubpage).toBeVisible()
+    await expect(page.locator('settings-devices-modal ui-modal[role="dialog"]')).toHaveCount(0)
+    await expect(devicesSubpage).toContainText('appareil(s) actif(s)')
     await page.getByRole('button', { name: 'Terminé' }).click()
+    await expect(devicesSubpage).toHaveCount(0)
+    await expect(page).toHaveURL(/id=account/)
     await goSection('appearance')
     await page.locator('select[data-setting-key="locale"]').selectOption('en')
     await expect(page.locator('settings-nav-list')).toContainText('Account')
@@ -3087,16 +3103,24 @@ test('settings account/security modals operate live @settings @responsive', asyn
     await page.locator('[data-settings-section="account"]').click()
   }
   await page.locator('[data-action="open-devices"]').click()
-  await expect(page.getByRole('dialog', { name: 'Linked devices' })).toBeVisible()
-  await page.getByRole('button', { name: 'Done' }).click()
+  const devicesSubpage = page.getByRole('region', { name: 'Linked devices' })
+  await expect(devicesSubpage).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Linked devices' })).toHaveCount(0)
+  await devicesSubpage.getByRole('button', { name: 'Done' }).click()
+  await expect(devicesSubpage).toHaveCount(0)
+  await expect(page).toHaveURL(/id=account/)
 
   await page.locator('[data-action="open-password"]').click()
-  await expect(page.getByRole('dialog', { name: 'Change password' })).toBeVisible()
+  const passwordSubpage = page.getByRole('region', { name: 'Change password' })
+  await expect(passwordSubpage).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Change password' })).toHaveCount(0)
   await page.locator('input[name="newPassword"]').fill('new-pass-1234')
   await page.locator('input[name="confirmPassword"]').fill('mismatch')
   await page.getByRole('button', { name: 'Update password' }).click()
   await expect(page.locator('settings-password-modal .modal-msg')).toContainText('Passwords do not match')
-  await page.getByRole('button', { name: 'Cancel' }).click()
+  await passwordSubpage.locator('.ui-modal__actions').getByRole('button', { name: 'Cancel' }).click()
+  await expect(passwordSubpage).toHaveCount(0)
+  await expect(page).toHaveURL(/id=account/)
 
   // The first regenerate is refused until a passkey step-up is verified.
   let regenerateCalls = 0
@@ -3140,10 +3164,14 @@ test('settings account/security modals operate live @settings @responsive', asyn
     })
   })
   await page.locator('[data-action="open-recovery"]').click()
-  await expect(page.getByRole('dialog', { name: 'Regenerate recovery codes' })).toBeVisible()
+  const recoverySubpage = page.getByRole('region', { name: 'Regenerate recovery codes' })
+  await expect(recoverySubpage).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Regenerate recovery codes' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Generate new codes' }).click()
   await expect(page.locator('settings-recovery-modal .code-grid li')).toHaveCount(8)
-  await page.getByRole('button', { name: 'Done' }).click()
+  await recoverySubpage.getByRole('button', { name: 'Done' }).click()
+  await expect(recoverySubpage).toHaveCount(0)
+  await expect(page).toHaveURL(/id=account/)
 
   await page.locator('[data-action="open-delete-account"]').click()
   await expect(page.getByRole('dialog', { name: 'Delete account' })).toBeVisible()
@@ -3203,23 +3231,31 @@ test('settings account/security modals operate live @settings @responsive', asyn
   })
 
   await page.locator('[data-action="open-passkeys"]').click()
-  await expect(page.getByRole('dialog', { name: 'Passkeys' })).toBeVisible()
+  const passkeysSubpage = page.getByRole('region', { name: 'Passkeys' })
+  await expect(passkeysSubpage).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Passkeys' })).toHaveCount(0)
   await expect(page.locator('settings-passkeys-modal [data-passkey-id="pk-1"]')).toContainText('Laptop')
   await page.locator('settings-passkeys-modal [data-remove-passkey="pk-1"]').click()
   await expect(page.locator('settings-passkeys-modal')).toContainText('No passkeys yet.')
   await page.locator('settings-passkeys-modal [data-testid="passkey-name"]').fill('Phone')
   await page.locator('settings-passkeys-modal [data-testid="add-passkey"]').click()
   await expect(page.locator('settings-passkeys-modal [data-passkey-id="pk-2"]')).toContainText('Phone')
-  await page.getByRole('dialog', { name: 'Passkeys' }).getByRole('button', { name: 'Done' }).click()
+  await passkeysSubpage.getByRole('button', { name: 'Done' }).click()
+  await expect(passkeysSubpage).toHaveCount(0)
+  await expect(page).toHaveURL(/id=privacy/)
 
   await page.locator('[data-action="open-blocked"]').click()
-  await expect(page.getByRole('dialog', { name: 'Blocked users' })).toBeVisible()
+  const blockedSubpage = page.getByRole('region', { name: 'Blocked users' })
+  await expect(blockedSubpage).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Blocked users' })).toHaveCount(0)
   await page.locator('input[name="blockUser"]').fill('spammer-42')
   await page.getByRole('button', { name: 'Block', exact: true }).click()
   await expect(page.locator('settings-blocked-modal .modal-list')).toContainText('spammer-42')
   await page.getByRole('button', { name: 'Unblock' }).click()
   await expect(page.locator('settings-blocked-modal .modal-list')).toContainText('No blocked users.')
-  await page.getByRole('button', { name: 'Done' }).click()
+  await blockedSubpage.getByRole('button', { name: 'Done' }).click()
+  await expect(blockedSubpage).toHaveCount(0)
+  await expect(page).toHaveURL(/id=privacy/)
 })
 
 test('chat room modals operate live: members, invite, nicknames and delete @chat @responsive', async ({ page }, testInfo) => {
@@ -3236,9 +3272,18 @@ test('chat room modals operate live: members, invite, nicknames and delete @chat
   await page.locator('[data-action="room-settings"]').click()
   await expect(page.getByRole('dialog', { name: 'Room settings' })).toBeVisible()
   await page.locator('[data-action="open-room-members"]').click()
-  await expect(page.getByRole('dialog', { name: 'Room members' })).toBeVisible()
-  await page.getByRole('dialog', { name: 'Room members' }).getByRole('button', { name: 'Back' }).click()
+  const membersSubpage = page.getByRole('region', { name: 'Room members' })
+  await expect(membersSubpage).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Room members' })).toHaveCount(0)
+  await expect(membersSubpage.locator('.ui-modal__back ui-icon')).toHaveAttribute('name', 'alt-arrow-left')
+  // Subpages focus the header back control, never a text input that would
+  // immediately open the phone keyboard.
+  await expect(membersSubpage.getByRole('button', { name: 'Back' })).toBeFocused()
+  await expect(page.locator('chat-room-members-modal input[data-testid="add-member-input"]')).not.toBeFocused()
+  await membersSubpage.getByRole('button', { name: 'Back' }).click()
+  await expect(membersSubpage).toHaveCount(0)
   await expect(page.getByRole('dialog', { name: 'Room settings' })).toBeVisible()
+  await expect(page.locator('[data-action="open-room-members"]')).toBeFocused()
 
   // Invites are managed against the server: mock the three endpoints so the
   // modal's create/regenerate/revoke flow runs without a backend.
@@ -3258,7 +3303,9 @@ test('chat room modals operate live: members, invite, nicknames and delete @chat
   })
 
   await page.locator('[data-action="open-room-invite"]').click()
-  await expect(page.getByRole('dialog', { name: 'Room invites' })).toBeVisible()
+  const inviteSubpage = page.getByRole('region', { name: 'Room invites' })
+  await expect(inviteSubpage).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Room invites' })).toHaveCount(0)
   // The pre-existing invite has no code in this session (the server only
   // returns codes on creation), so it renders without copy/share controls.
   await expect(page.locator('chat-room-invite-modal .modal-list li')).toHaveCount(1)
@@ -3288,7 +3335,8 @@ test('chat room modals operate live: members, invite, nicknames and delete @chat
   await revokeRow.locator('[data-confirm-ok]').click()
   await expect(page.locator('chat-room-invite-modal [role="status"]')).toContainText('Invite revoked')
   await expect(page.locator('chat-room-invite-modal .modal-list li')).toHaveCount(1)
-  await page.getByRole('dialog', { name: 'Room invites' }).getByRole('button', { name: 'Back' }).click()
+  await inviteSubpage.getByRole('button', { name: 'Back' }).click()
+  await expect(inviteSubpage).toHaveCount(0)
 
   // A spoken message gives the nickname modal a member to alias offline.
   const nickComposer = page.locator('chat-composer-bar textarea')
@@ -3296,31 +3344,38 @@ test('chat room modals operate live: members, invite, nicknames and delete @chat
   await nickComposer.press('Enter')
 
   await page.locator('[data-action="open-room-nicknames"]').click()
-  const nicknameDialog = page.getByRole('dialog', { name: 'Room nicknames' })
-  await expect(nicknameDialog).toBeVisible()
-  // Atoll Popup dialog: no close button while the modal shows its actions.
-  await expect(nicknameDialog.locator('.ui-modal__close')).toBeHidden()
-  const nicknameInput = nicknameDialog.locator('input[name="nickname"]').first()
+  const nicknameSubpage = page.getByRole('region', { name: 'Room nicknames' })
+  await expect(nicknameSubpage).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Room nicknames' })).toHaveCount(0)
+  // Subpages use the header back chevron, not a close X or duplicate Back action.
+  await expect(nicknameSubpage.locator('.ui-modal__close')).toBeHidden()
+  await expect(nicknameSubpage.getByRole('button', { name: 'Back' })).toHaveCount(1)
+  const nicknameInput = nicknameSubpage.locator('input[name="nickname"]').first()
   await nicknameInput.fill('Captain')
-  await nicknameDialog.getByRole('button', { name: 'Save nickname' }).click()
+  await nicknameSubpage.getByRole('button', { name: 'Save nickname' }).click()
   await expect(page.locator('chat-room-nicknames-modal .modal-status')).toContainText('Saved')
-  await nicknameDialog.getByRole('button', { name: 'Back' }).click()
+  await nicknameSubpage.getByRole('button', { name: 'Back' }).click()
+  await expect(nicknameSubpage).toHaveCount(0)
 
   // The alias is stored per member and shown as the message sender.
   await expect(page.locator('chat-thread-view .chat-msg__meta')).toContainText('Captain')
-  await page.locator('[data-action="room-settings"]').click()
-  await page.locator('[data-action="open-room-nicknames"]').click()
-  await expect(page.locator('chat-room-nicknames-modal input[name="nickname"]').first()).toHaveValue('Captain')
-  await page.getByRole('dialog', { name: 'Room nicknames' }).getByRole('button', { name: 'Back' }).click()
-
-  // Ownership transfer is a real modal, not the design mock
-  await page.locator('[data-action="room-settings"]').click()
   await expect(page.getByRole('dialog', { name: 'Room settings' })).toBeVisible()
+  await page.locator('[data-action="open-room-nicknames"]').click()
+  const reopenedNicknames = page.getByRole('region', { name: 'Room nicknames' })
+  await expect(reopenedNicknames).toBeVisible()
+  await expect(page.locator('chat-room-nicknames-modal input[name="nickname"]').first()).toHaveValue('Captain')
+  await reopenedNicknames.getByRole('button', { name: 'Back' }).click()
+  await expect(reopenedNicknames).toHaveCount(0)
+
+  // Ownership transfer slides in as a subpage, not a nested modal.
   await page.locator('[data-action="open-room-transfer"]').click()
-  const transferDialog = page.getByRole('dialog', { name: 'Transfer ownership' })
-  await expect(transferDialog).toBeVisible()
-  await expect(transferDialog.locator('[data-testid="transfer-status"]')).toBeHidden()
-  await transferDialog.locator('.ui-modal__actions [data-modal-cancel]').click()
+  const transferSubpage = page.getByRole('region', { name: 'Transfer ownership' })
+  await expect(transferSubpage).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Transfer ownership' })).toHaveCount(0)
+  await expect(transferSubpage.locator('[data-testid="transfer-status"]')).toBeHidden()
+  await transferSubpage.getByRole('button', { name: 'Back' }).click()
+  await expect(transferSubpage).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'Room settings' })).toBeVisible()
 })
 
 test('chat thread uses the theme-aware default wallpaper @chat @responsive', async ({ page }) => {
@@ -3512,8 +3567,9 @@ test('approving a linked device mints a session and seals the key bundle @securi
 
   await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
   await page.locator('[data-action="open-devices"]').click()
-  const modal = page.locator('settings-devices-modal ui-modal [role="dialog"]')
+  const modal = page.locator('settings-devices-modal ui-modal[presentation="subpage"]')
   await expect(modal).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Linked devices' })).toHaveCount(0)
   // Device rows are replaced by a skeleton while the request is in flight.
   await expect(modal.locator('ui-skeleton').first()).toBeVisible()
   releaseDevices()
@@ -3546,4 +3602,75 @@ test('approving a linked device mints a session and seals the key bundle @securi
     user_id: 'user-test',
     device_id: deviceId
   })
+})
+
+
+test('mobile off-canvas drawers show the header back chevron and close @chat @responsive', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile'
+  await openApp(page, '/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input[data-room-name]').fill('Drawer Back Room')
+  await page.locator('chat-room-create [data-modal-confirm]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+
+  await page.locator('[data-action="room-settings"]').click()
+  const dialog = page.getByRole('dialog', { name: 'Room settings' })
+  await expect(dialog).toBeVisible()
+  const back = dialog.locator('.ui-modal__back')
+  if (isMobile) {
+    await expect(back).toBeVisible()
+    await expect(back).toHaveAttribute('aria-label', 'Back')
+    await expect(back.locator('ui-icon')).toHaveAttribute('name', 'alt-arrow-left')
+    const titleBox = await dialog.locator('.ui-modal__title').boundingBox()
+    const backBox = await back.boundingBox()
+    expect(backBox.x + backBox.width).toBeLessThanOrEqual(titleBox.x + 1)
+    await back.click()
+    await expect(page.locator('surface-host .surface-host__overlay')).toBeHidden()
+    await expect(dialog).toHaveCount(0)
+  } else {
+    await expect(back).toBeHidden()
+  }
+})
+
+test('settings submenus slide with translate/opacity transitions and restore focus @settings', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.addInitScript(() => localStorage.setItem('atoll_session_token', 'test-session-token'))
+  await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
+  await expect(page.locator('settings-detail-view')).toBeVisible()
+
+  const trigger = page.locator('[data-action="open-devices"]')
+  await trigger.click()
+  const subpageModal = page.locator('settings-detail-view .settings-detail__subpage ui-modal[presentation="subpage"] .ui-modal')
+  await expect(subpageModal).toBeVisible()
+  const motion = await subpageModal.evaluate((el) => {
+    const css = getComputedStyle(el)
+    return {
+      transitionProperty: css.transitionProperty,
+      transitionDuration: css.transitionDuration,
+      willChange: css.willChange,
+      translate: css.translate,
+      position: css.position
+    }
+  })
+  expect(motion.transitionProperty).toContain('translate')
+  expect(motion.transitionProperty).toContain('opacity')
+  expect(motion.transitionDuration).not.toBe('0s, 0s')
+  expect(motion.willChange).toContain('translate')
+  expect(motion.position).not.toBe('fixed')
+  expect(motion.translate).not.toBe('none')
+  await expect.poll(async () => subpageModal.evaluate((el) => getComputedStyle(el).translate)).toBe('0px')
+
+  const back = page.getByRole('region', { name: 'Linked devices' }).getByRole('button', { name: 'Back' })
+  await back.click()
+  await expect(page.locator('settings-detail-view .settings-detail__subpage > *')).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await trigger.click()
+  const reduced = await page.locator('settings-detail-view .settings-detail__subpage ui-modal[presentation="subpage"] .ui-modal').evaluate((el) => {
+    const css = getComputedStyle(el)
+    return { transition: css.transitionDuration, translate: css.translate }
+  })
+  expect(parseFloat(reduced.transition)).toBeLessThanOrEqual(0.001)
+  expect(reduced.translate).toBe('0px')
 })

@@ -1,5 +1,6 @@
 <template id="room-settings">
-  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleText }}" variant="list" confirm-label="{{ doneLabel }}">
+  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleText }}" variant="list" confirm-label="{{ doneLabel }}" back-label="{{ backLabel }}">
+    <div slot="subpage" class="room-settings__subpage-layer"><slot name="subpage"></slot></div>
     <div class="room-settings__profile">
       <slot name="avatar">
         <span class="c-avatar c-avatar--md">DT</span>
@@ -61,6 +62,9 @@
 
 <style>
   :host { display: contents; }
+  .room-settings__subpage-layer { display: flex; width: 100%; height: 100%; }
+  .room-settings__subpage-layer > slot { display: flex; width: 100%; height: 100%; min-width: 0; min-height: 0; }
+  .room-settings__subpage-layer > slot > * { flex: 1; min-width: 0; min-height: 0; }
   .room-settings__profile { display: flex; align-items: center; gap: var(--space-3); }
   .room-settings__profile-text { min-width: 0; }
   .room-settings__profile-name { margin: 0; font-weight: var(--font-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -87,6 +91,7 @@
     presentation: { type: String, default: 'modal' },
     titleText: { type: String, default: 'Room settings' },
     doneLabel: { type: String, default: 'Done' },
+    backLabel: { type: String, default: 'Back' },
     roomTitle: { type: String, default: 'Design Team' },
     roomMetaText: { type: String, default: 'End-to-end encrypted' },
     permissionHint: { type: String, default: '' },

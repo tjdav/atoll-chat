@@ -1,19 +1,19 @@
 <template id="settings-section-account">
   <div class="c-stack c-stack--xs">
     <ui-profile name="{{ profileNameText }}" subtitle="{{ displayNameLabel }}" avatar="{{ profileInitials }}" data-profile-name="true">
-      <button slot="trailing" type="button" class="c-btn c-btn--secondary" ref="editProfileBtn" data-action="edit-profile">{{ editProfileLabel }}</button>
+      <button slot="trailing" type="button" class="c-btn c-btn--secondary" ref="editProfileBtn" data-action="edit-profile">{{ editProfileLabel }} <span class="settings-row__chevron" aria-hidden="true">›</span></button>
     </ui-profile>
     <div class="c-setting-row">
       <span class="c-setting-row__label">{{ linkedDevicesLabel }}</span>
-      <button type="button" class="c-btn c-btn--secondary" ref="devicesBtn" data-action="open-devices">{{ manageDevicesLabel }}</button>
+      <button type="button" class="c-btn c-btn--secondary" ref="devicesBtn" data-action="open-devices">{{ manageDevicesLabel }} <span class="settings-row__chevron" aria-hidden="true">›</span></button>
     </div>
     <div class="c-setting-row">
       <span class="c-setting-row__label">{{ passwordLabel }}</span>
-      <button type="button" class="c-btn c-btn--secondary" ref="passwordBtn" data-action="open-password">{{ changePasswordLabel }}</button>
+      <button type="button" class="c-btn c-btn--secondary" ref="passwordBtn" data-action="open-password">{{ changePasswordLabel }} <span class="settings-row__chevron" aria-hidden="true">›</span></button>
     </div>
     <div class="c-setting-row">
       <span class="c-setting-row__label">{{ recoveryCodesLabel }}</span>
-      <button type="button" class="c-btn c-btn--secondary" ref="recoveryBtn" data-action="open-recovery">{{ regenerateCodesLabel }}</button>
+      <button type="button" class="c-btn c-btn--secondary" ref="recoveryBtn" data-action="open-recovery">{{ regenerateCodesLabel }} <span class="settings-row__chevron" aria-hidden="true">›</span></button>
     </div>
     <div class="c-setting-row">
       <span class="c-setting-row__label">{{ dangerZoneLabel }}</span>
@@ -21,6 +21,10 @@
     </div>
   </div>
 </template>
+
+<style>
+  .settings-row__chevron { color: var(--color-text-muted); }
+</style>
 
 <script type="module">
   export function server() {
@@ -46,8 +50,8 @@
     // Profile and devices are nested views in the detail panel (DESIGN.md §6).
     refs('editProfileBtn').addEventListener('click', () => router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'profile' }), { signal })
     refs('devicesBtn').addEventListener('click', () => router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'devices' }), { signal })
-    refs('passwordBtn').addEventListener('click', () => router.present({ route: 'settings-password' }), { signal })
-    refs('recoveryBtn').addEventListener('click', () => router.present({ route: 'settings-recovery' }), { signal })
+    refs('passwordBtn').addEventListener('click', () => router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'password' }), { signal })
+    refs('recoveryBtn').addEventListener('click', () => router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'recovery' }), { signal })
     refs('deleteAccountBtn').addEventListener('click', () => router.present({ route: 'settings-delete-account' }), { signal })
 
     const sync = () => {

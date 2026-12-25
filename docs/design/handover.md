@@ -966,7 +966,7 @@ Same emoji picker component as the composer but without the sticker tab.
 
 **Purpose:** view and manage room members.
 
-**Layout:** list within room settings, or dedicated screen.
+**Layout:** inline subpage pushed within Room settings (header back chevron, no nested modal); standalone deep links may still open a dedicated modal fallback.
 
 **Row anatomy:**
 - Avatar (40×40)
@@ -986,7 +986,7 @@ Same emoji picker component as the composer but without the sticker tab.
 
 **Purpose:** generate and share a room invite.
 
-**Layout:** modal.
+**Layout:** modal when opened standalone; inside Room settings it slides in as an inline subpage from the `Invite links` chevron row with the same content and a header back chevron.
 
 **Content:**
 - Title: "Invite to {roomName}"
@@ -1010,7 +1010,8 @@ Same emoji picker component as the composer but without the sticker tab.
 **Layout:**
 - Desktop: off-canvas drawer sliding in from the right within Panel 3. Width `min(480px, 40%)`. No backdrop.
 - Tablet: side sheet.
-- Mobile: full-screen modal.
+- Mobile: full-screen modal. The compact off-canvas header always shows the leading chevron back button (`alt-arrow-left`) next to the title; it dismisses back to the chat.
+- Chevron rows (`Members`, `Invite links`, `Nicknames`, `Transfer ownership`) push an inline subpage inside this surface (header back chevron, GPU `translate`/`opacity` slide, focus restored to the row); they never open a nested modal. `Leave or delete room` remains a destructive modal confirmation.
 
 **Sections:**
 
@@ -1024,9 +1025,9 @@ Same emoji picker component as the composer but without the sticker tab.
    - Edit nicknames (opens nicknames editor)
 
 3. **Members** (always visible)
-   - "View all members" → opens member list
+   - "View all members" → slides in the Member list subpage
    - "Add members"
-   - "Invite via link"
+   - "Invite via link" → slides in the Invite subpage
 
 4. **Notifications** (per-user, collapsed)
    - Mute: Off / 1 hour / 8 hours / 24 hours / Forever
@@ -1080,7 +1081,7 @@ Same emoji picker component as the composer but without the sticker tab.
 
 **Purpose:** set per-room aliases for members.
 
-**Layout:** sheet.
+**Layout:** inline subpage pushed inside Room settings (header back chevron; no sheet/modal).
 
 **Content:**
 - Title: "Edit nicknames"
@@ -1092,7 +1093,7 @@ Same emoji picker component as the composer but without the sticker tab.
 
 **States:**
 
-1. **Owner initiates:** modal with member picker → confirm
+1. **Owner initiates:** inline subpage with member picker → confirm
 2. **Waiting state (owner):** "Waiting for {name} to accept…" + Cancel button
 3. **Received (recipient):** modal "You've been asked to own this room. Accept?" with Accept/Decline
 4. **Accepted:** both sides see a toast "Ownership transferred"
@@ -1516,19 +1517,19 @@ Persistent voice rooms (or future extension-owned session types).
 
 | Row | Icon | Value | Action |
 |---|---|---|---|
-| Profile | user | Display name | Opens profile edit modal |
-| Password | lock | — | Opens password change modal |
-| Recovery codes | shield-check | `Active` or `Set up` | Opens recovery codes modal |
-| Devices | devices | `3 devices` | Opens devices list |
+| Profile | user | Display name | Slides in profile edit subpage |
+| Password | lock | — | Slides in password change subpage |
+| Recovery codes | shield-check | `Active` or `Set up` | Slides in recovery codes subpage |
+| Devices | devices | `3 devices` | Slides in devices list subpage |
 | Biometric unlock | face | Toggle | Enrolls/unenrolls biometric |
-| Passkeys `[DEFERRED]` | key | — | — |
-| Blocked users | user-x | — | Opens blocked users modal |
-| Emergency wipe | trash | — | Opens emergency wipe modal |
-| Server / instance | server | Current instance host | Opens §4.1.7 instance selection (V2-209) |
+| Passkeys `[DEFERRED]` | key | — | Slides in passkeys subpage |
+| Blocked users | user-x | — | Slides in blocked users subpage |
+| Emergency wipe | trash | — | Slides in emergency wipe subpage (typed confirmation in place) |
+| Server / instance | server | Current instance host | Opens §4.1.7 instance selection (V2-209; focused modal task) |
 
 **Section header:** "Account" (sticky).
 
-**Sub-modals:**
+**Subpages (inline slide-in, not modals):**
 
 **Profile edit:**
 - Avatar (tappable to change, circular crop)
@@ -2072,8 +2073,10 @@ Implementation handles pluralization; design shows both variants.
 
 ### 10.3 Page transitions (mobile)
 
-- **Push (list → detail):** slide-in from right, 250ms.
-- **Pop (detail → list):** slide-out to right, 250ms.
+- **Push (list → detail / submenu):** slide-in from right, 250ms, using compositor-friendly modern CSS `translate` and `opacity` transitions (`@starting-style`, `will-change: translate, opacity`); never animate layout properties.
+- **Pop (detail → list / submenu back):** reverse translate/opacity out to right, 250ms; focus returns to the invoker.
+- **Reduced motion:** push/pop and drawer slides are instant.
+- **Off-canvas header:** compact drawer menus such as Room settings always show a leading chevron back button (`alt-arrow-left`) next to the title.
 - **Modal enter:** slide-up from bottom, 300ms (full-screen modal).
 - **Modal exit:** slide-down, 250ms.
 

@@ -125,3 +125,45 @@ test('the nested presentation has a back arrow, no scrim tint and no close butto
   await expect(page.locator('ui-modal .ui-modal__close')).toBeHidden()
   await expect(page.locator('ui-modal .ui-modal__scrim')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
 })
+
+
+test('the subpage presentation is a non-modal region with GPU-friendly slide motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/4-11-5-modal-subpage/')
+  await page.locator('html[data-coralite-ready="true"]').waitFor()
+  const region = page.getByRole('region', { name: 'Linked devices' })
+  await expect(region).toBeVisible()
+  await expect(page.locator('ui-modal [role="dialog"]')).toHaveCount(0)
+  await expect(region).not.toHaveAttribute('aria-modal', 'true')
+  await expect(region.locator('.ui-modal__back')).toBeVisible()
+  await expect(region.locator('.ui-modal__back ui-icon')).toHaveAttribute('name', 'alt-arrow-left')
+  const motion = await region.evaluate((el) => {
+    const css = getComputedStyle(el)
+    return {
+      transitionProperty: css.transitionProperty,
+      transitionDuration: css.transitionDuration,
+      willChange: css.willChange,
+      translate: css.translate,
+      position: css.position
+    }
+  })
+  expect(motion.transitionProperty).toContain('translate')
+  expect(motion.transitionProperty).toContain('opacity')
+  expect(motion.transitionDuration).not.toBe('0s, 0s')
+  expect(motion.willChange).toContain('translate')
+  expect(motion.position).not.toBe('fixed')
+  expect(motion.translate).not.toBe('none')
+})
+
+test('drawer headers expose the back chevron on compact layouts only', async ({ page }) => {
+  await page.goto('/4-11-5-modal-drawer/')
+  await page.locator('html[data-coralite-ready="true"]').waitFor()
+  const compact = await page.evaluate(() => matchMedia('(max-width: 767px), (max-width: 1023px) and (orientation: portrait)').matches)
+  const back = page.locator('ui-modal .ui-modal__back')
+  if (compact) {
+    await expect(back).toBeVisible()
+    await expect(back.locator('ui-icon')).toHaveAttribute('name', 'alt-arrow-left')
+  } else {
+    await expect(back).toBeHidden()
+  }
+})

@@ -115,6 +115,24 @@
     .surface-host[data-mobile-view="detail"] .surface-host__list { display: none; }
     .surface-host__detail[data-back="true"] { --mobile-back-inset: 48px; }
     .surface-host__detail[data-back="true"] .surface-host__back-btn { display: inline-flex; }
+    .surface-host[data-mobile-view="detail"] .surface-host__detail {
+      animation: surface-detail-push var(--motion-duration-slow) var(--motion-ease-out) both;
+    }
+    .surface-host[data-mobile-view="list"] .surface-host__list {
+      animation: surface-list-pop var(--motion-duration-slow) var(--motion-ease-out) both;
+    }
+  }
+  @keyframes surface-detail-push {
+    from { translate: 100% 0; opacity: 0.85; }
+    to { translate: 0 0; opacity: 1; }
+  }
+  @keyframes surface-list-pop {
+    from { translate: -12% 0; opacity: 0.85; }
+    to { translate: 0 0; opacity: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .surface-host[data-mobile-view="detail"] .surface-host__detail,
+    .surface-host[data-mobile-view="list"] .surface-host__list { animation: none; }
   }
   .surface-host__overlay {
     position: fixed;

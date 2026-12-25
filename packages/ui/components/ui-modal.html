@@ -1,9 +1,9 @@
 <template id="ui-modal">
   <div class="ui-modal__scrim" ref="scrim" data-presentation="{{ presentationName }}" data-variant="{{ variantName }}">
-    <section class="ui-modal" role="dialog" aria-modal="true" aria-label="{{ titleText }}" tabindex="-1" ref="surface" data-nudge="{{ nudgeAttr }}" data-presentation="{{ presentationName }}">
+    <section class="ui-modal" role="{{ surfaceRole }}" aria-modal="{{ ariaModalAttr }}" aria-label="{{ titleText }}" tabindex="-1" ref="surface" data-nudge="{{ nudgeAttr }}" data-presentation="{{ presentationName }}" data-subpage-open="{{ subpageOpenAttr }}" data-closing="{{ closingAttr }}">
       <header class="ui-modal__header">
         <button type="button" class="c-btn--icon ui-modal__back" ref="backBtn" hidden="{{ hideBack }}" aria-label="{{ backLabel }}" data-modal-cancel>
-          <ui-icon name="arrow-left" size="sm" aria-hidden="true"></ui-icon>
+          <ui-icon name="alt-arrow-left" size="md" aria-hidden="true"></ui-icon>
         </button>
         <h1 class="ui-modal__title" ref="titleEl" hidden="{{ hideTitleBlock }}">{{ titleText }}</h1>
         <button type="button" class="c-btn--icon ui-modal__close" ref="closeBtn" hidden="{{ hideClose }}" aria-label="{{ closeLabel }}" data-modal-cancel>
@@ -22,6 +22,7 @@
         <button type="button" class="{{ confirmClass }}" ref="confirmBtn" data-modal-confirm disabled="{{ confirmDisabledState }}" hidden="{{ hideConfirmAction }}">{{ confirmText }}</button>
         <button type="button" class="c-btn c-btn--secondary" ref="cancelBtn" data-modal-cancel hidden="{{ hideCancelAction }}">{{ cancelText }}</button>
       </div>
+      <div class="ui-modal__subpage-layer"><slot name="subpage"></slot></div>
     </section>
   </div>
 </template>
@@ -40,6 +41,7 @@
   }
   @keyframes ui-modal-scrim-in { from { opacity: 0; } to { opacity: 1; } }
   .ui-modal {
+    position: relative;
     width: 100%;
     max-width: 480px;
     max-height: 90dvh;
@@ -81,6 +83,11 @@
       var(--space-8)
       calc(var(--space-8) + env(safe-area-inset-bottom, 0px));
     text-align: start;
+    animation: ui-modal-drawer-in var(--motion-line-spring-duration) var(--motion-line-spring-08);
+  }
+  @keyframes ui-modal-drawer-in {
+    from { translate: 100% 0; opacity: 0; }
+    to { translate: 0 0; opacity: 1; }
   }
   .ui-modal__scrim[data-presentation="nested"] {
     position: static;
@@ -96,6 +103,65 @@
     box-shadow: none;
     text-align: start;
   }
+  .ui-modal__scrim[data-presentation="subpage"] {
+    position: static;
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    background: none;
+    animation: none;
+    pointer-events: auto;
+  }
+  .ui-modal__scrim[data-presentation="subpage"] .ui-modal {
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    border-radius: 0;
+    box-shadow: none;
+    text-align: start;
+    padding:
+      calc(var(--space-8) + env(safe-area-inset-top, 0px))
+      var(--space-8)
+      calc(var(--space-8) + env(safe-area-inset-bottom, 0px));
+    translate: 0 0;
+    opacity: 1;
+    transition:
+      translate 250ms var(--motion-ease-out),
+      opacity var(--motion-duration-normal) var(--motion-ease-out);
+    will-change: translate, opacity;
+    animation: none;
+  }
+  @starting-style {
+    .ui-modal__scrim[data-presentation="subpage"] .ui-modal { translate: 100% 0; opacity: 0; }
+  }
+  .ui-modal__scrim[data-presentation="subpage"] .ui-modal[data-closing="true"] {
+    translate: 100% 0;
+    opacity: 0;
+  }
+  .ui-modal__subpage-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: flex;
+    border-radius: inherit;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .ui-modal__subpage-layer > slot {
+    display: flex;
+    flex: 1;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .ui-modal__subpage-layer > slot > * {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+  }
+  .ui-modal[data-subpage-open="true"] { overflow: hidden; }
+  .ui-modal[data-subpage-open="true"] > :not(.ui-modal__subpage-layer) { visibility: hidden; }
   .ui-modal[data-nudge="true"] { animation: ui-modal-shake 320ms ease-in-out; }
   @keyframes ui-modal-shake {
     0%, 100% { transform: translateX(0); }
@@ -108,6 +174,7 @@
   @media (prefers-reduced-motion: reduce) {
     .ui-modal,
     .ui-modal__scrim { animation: none; }
+    .ui-modal__scrim[data-presentation="subpage"] .ui-modal { transition: none; }
     .ui-modal[data-nudge="true"] {
       animation: none;
       box-shadow: 0 0 0 2px var(--color-danger), var(--shadow-modal);
@@ -125,7 +192,8 @@
     font-weight: var(--font-weight-bold);
   }
   .ui-modal__scrim[data-presentation="nested"] .ui-modal__title,
-  .ui-modal__scrim[data-presentation="drawer"] .ui-modal__title { text-align: start; }
+  .ui-modal__scrim[data-presentation="drawer"] .ui-modal__title,
+  .ui-modal__scrim[data-presentation="subpage"] .ui-modal__title { text-align: start; }
   .ui-modal__header-slot:empty { display: none; }
   .ui-modal__content {
     display: flex;
@@ -171,16 +239,22 @@
     confirmDisabled: { type: Boolean, default: false },
     hideTitle: { type: Boolean, default: false },
     closeLabel: { type: String, default: 'Close' },
-    backLabel: { type: String, default: 'Back' }
+    backLabel: { type: String, default: 'Back' },
+    subpageOpen: { type: Boolean, default: false },
+    closing: { type: Boolean, default: false }
   }
 
   export function server() {
-    return { typedWord: '', nudge: false }
+    return { typedWord: '', nudge: false, compact: false }
   }
 
   export const getters = {
     presentationName: ({ state }) =>
-      (['modal', 'drawer', 'nested', 'fullscreen'].includes(state.presentation) ? state.presentation : 'modal'),
+      (['modal', 'drawer', 'nested', 'fullscreen', 'subpage'].includes(state.presentation) ? state.presentation : 'modal'),
+    surfaceRole: ({ state }) => state.presentation === 'subpage' ? 'region' : 'dialog',
+    ariaModalAttr: ({ state }) => state.presentation === 'subpage' ? null : 'true',
+    subpageOpenAttr: ({ state }) => String(Boolean(state.subpageOpen)),
+    closingAttr: ({ state }) => String(Boolean(state.closing)),
     variantName: ({ state }) =>
       (['confirm', 'form', 'list', 'info', 'interrupt', 'picker', 'custom'].includes(state.variant)
         ? state.variant
@@ -192,9 +266,14 @@
     hideClose: ({ state }) =>
       state.variant === 'interrupt' ||
       state.presentation === 'nested' ||
+      state.presentation === 'subpage' ||
       !(state.hideConfirm && (state.hideCancel || ['list', 'info', 'picker'].includes(state.variant))),
     nudgeAttr: ({ state }) => String(Boolean(state.nudge)),
-    hideBack: ({ state }) => state.presentation !== 'nested',
+    hideBack: ({ state }) => {
+      if (state.presentation === 'nested' || state.presentation === 'subpage') return false
+      if (state.presentation === 'drawer') return !state.compact
+      return true
+    },
     confirmClass: ({ state }) =>
       (state.tone || (state.variant === 'confirm' ? 'danger' : 'primary')) === 'danger'
         ? 'c-btn c-btn--danger'
@@ -220,7 +299,7 @@
       Boolean(state.confirmDisabled) || (state.confirmWord ? state.typedWord !== state.confirmWord : false),
     errorText: ({ state }) => state.error,
     hideError: ({ state }) => !state.error,
-    canDismiss: ({ state }) => state.variant !== 'interrupt' && state.dismissible !== false
+    canDismiss: ({ state }) => state.variant !== 'interrupt' && state.dismissible !== false && !state.subpageOpen
   }
 
   export function client({ root, refs, state, signal }) {
@@ -233,10 +312,15 @@
     const backBtn = refs('backBtn')
     const confirmInput = refs('confirmInput')
 
+    const compactQuery = globalThis.matchMedia?.('(max-width: 767px), (max-width: 1023px) and (orientation: portrait)')
+    const syncCompact = () => { state.compact = Boolean(compactQuery?.matches) }
+    syncCompact()
+    compactQuery?.addEventListener?.('change', syncCompact, { signal })
+
     const emit = (name) => host?.dispatchEvent?.(
       new CustomEvent(name, { bubbles: true, composed: true })
     )
-    const cancel = () => emit('modal-cancel')
+    const cancel = () => emit(state.presentation === 'subpage' ? 'subpage-cancel' : 'modal-cancel')
     const confirm = () => {
       if (state.confirmWord && state.typedWord !== state.confirmWord) return
       emit('modal-confirm')
@@ -259,7 +343,7 @@
     signal.addEventListener('abort', () => { if (nudgeTimer) clearTimeout(nudgeTimer) }, { once: true })
 
     scrim.addEventListener('click', (event) => {
-      if (event.target !== scrim) return
+      if (event.target !== scrim || state.presentation === 'subpage' || state.subpageOpen) return
       if (!state.canDismiss) {
         nudge()
         return
@@ -272,7 +356,13 @@
     }, { signal })
 
     window.addEventListener('keydown', (event) => {
-      if (event.key !== 'Escape') return
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (state.presentation === 'subpage') {
+        event.preventDefault()
+        cancel()
+        return
+      }
+      if (state.subpageOpen) return
       event.preventDefault()
       if (!state.canDismiss) {
         nudge()
@@ -286,20 +376,35 @@
       .filter((el) => !el.disabled && el.closest('[hidden]') === null)
     const titleEl = refs('titleEl')
     if (titleEl && state.title && !state.hideTitle) {
-      const titleId = 'ui-modal-title'
+      globalThis.__atollModalSeq = (globalThis.__atollModalSeq ?? 0) + 1
+      const titleId = `ui-modal-title-${globalThis.__atollModalSeq}`
       titleEl.id = titleId
       surface.setAttribute('aria-labelledby', titleId)
     }
     const previousFocus = /** @type {HTMLElement | null} */ (document.activeElement)
-    /** @type {HTMLElement | null} */
-    const initial = (state.hideConfirmInput ? null : refs('confirmInput')) ?? focusables()[0] ?? confirmBtn
-    initial?.focus?.()
+    const focusInitial = () => {
+      if (signal.aborted || !surface.isConnected) return
+      const presentation = surface.getAttribute('data-presentation') || state.presentation
+      if (presentation === 'subpage') {
+        const back = refs('backBtn')
+        const target = back && !back.hidden && back.closest('[hidden]') === null ? back : surface
+        target?.focus?.({ preventScroll: true })
+        return
+      }
+      /** @type {HTMLElement | null} */
+      const initial = (state.hideConfirmInput ? null : refs('confirmInput')) ?? focusables()[0] ?? confirmBtn
+      initial?.focus?.({ preventScroll: true })
+    }
+    // Let parent attribute bindings settle first: a newly-created subpage
+    // must focus its header back control, not an input that opens the phone
+    // keyboard on arrival.
+    requestAnimationFrame(focusInitial)
     signal.addEventListener('abort', () => {
       if (previousFocus instanceof HTMLElement) previousFocus.focus()
     }, { once: true })
 
     surface.addEventListener('keydown', (event) => {
-      if (event.key !== 'Tab') return
+      if (event.key !== 'Tab' || state.subpageOpen) return
       const items = focusables()
       if (items.length === 0) return
       const first = items[0]

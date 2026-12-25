@@ -25,3 +25,14 @@ for (const path of pages) {
     expect(violations, violations.join('\n')).toEqual([])
   })
 }
+
+
+test('4-11-5-modal-subpage has no axe violations', async ({ page }) => {
+  await page.goto('/4-11-5-modal-subpage/')
+  await expect(page.getByRole('region', { name: 'Linked devices' })).toBeVisible()
+  const results = await new AxeBuilder({ page }).analyze()
+  const violations = results.violations.map(
+    (violation) => `${violation.id} (${violation.impact}): ${violation.nodes.length} node(s) - ${violation.nodes.map((node) => node.target.join(' ')).join(' | ')}`
+  )
+  expect(violations, violations.join('\n')).toEqual([])
+})

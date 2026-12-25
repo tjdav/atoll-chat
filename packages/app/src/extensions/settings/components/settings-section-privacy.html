@@ -28,18 +28,22 @@
     </label>
     <div class="c-setting-row">
       <span class="c-setting-row__label">{{ passkeysLabel }}</span>
-      <button type="button" class="c-btn c-btn--secondary" ref="passkeysBtn" data-action="open-passkeys">{{ managePasskeysLabel }}</button>
+      <button type="button" class="c-btn c-btn--secondary" ref="passkeysBtn" data-action="open-passkeys">{{ managePasskeysLabel }} <span class="settings-row__chevron" aria-hidden="true">›</span></button>
     </div>
     <div class="c-setting-row">
       <span class="c-setting-row__label">{{ blockedUsersLabel }}</span>
-      <button type="button" class="c-btn c-btn--secondary" ref="blockedBtn" data-action="open-blocked">{{ manageBlockedLabel }}</button>
+      <button type="button" class="c-btn c-btn--secondary" ref="blockedBtn" data-action="open-blocked">{{ manageBlockedLabel }} <span class="settings-row__chevron" aria-hidden="true">›</span></button>
     </div>
     <div class="c-setting-row">
       <span class="c-setting-row__label">{{ emergencyWipeLabel }}</span>
-      <button type="button" class="c-btn c-btn--danger" ref="wipeBtn" data-action="open-wipe">{{ wipeDeviceLabel }}</button>
+      <button type="button" class="c-btn c-btn--danger" ref="wipeBtn" data-action="open-wipe">{{ wipeDeviceLabel }} <span class="settings-row__chevron" aria-hidden="true">›</span></button>
     </div>
   </div>
 </template>
+
+<style>
+  .settings-row__chevron { color: currentColor; opacity: 0.75; }
+</style>
 
 <script type="module">
   export function server() {

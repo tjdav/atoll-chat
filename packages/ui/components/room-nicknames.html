@@ -1,5 +1,5 @@
 <template id="room-nicknames">
-  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" variant="form" confirm-label="{{ saveLabel }}" cancel-label="{{ backLabel }}">
+  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" variant="form" confirm-label="{{ saveLabel }}" cancel-label="{{ backLabel }}" back-label="{{ backLabel }}" hide-cancel="{{ hideBackAction }}">
     <form ref="form" class="c-stack c-stack--xs">
       <p class="c-meta">{{ introLabel }}</p>
       <div class="nickname-list">
@@ -50,7 +50,8 @@
 
   export const getters = {
     hideEmpty: ({ state }) => state.hasMembers,
-    hideStatus: ({ state }) => !state.statusText
+    hideStatus: ({ state }) => !state.statusText,
+    hideBackAction: ({ state }) => state.presentation === 'subpage'
   }
 
   export function client({ root, refs, signal }) {

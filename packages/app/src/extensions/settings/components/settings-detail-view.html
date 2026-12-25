@@ -1,41 +1,50 @@
 <template id="settings-detail-view">
-  <ui-panel surface="detail" heading="{{ panelHeading }}" data-section="{{ activeSection }}" data-testid="settings-detail-view">
-    <button slot="header-actions" type="button" class="c-btn c-btn--secondary c-btn--sm" ref="backExtBtn" data-action="back-to-extensions" hidden="{{ hideExtSettings }}">{{ backToExtensionsLabel }}</button>
+  <div class="settings-detail" ref="shellEl">
+    <ui-panel ref="panelEl" surface="detail" heading="{{ panelHeading }}" data-section="{{ activeSection }}" data-testid="settings-detail-view">
+      <button slot="header-actions" type="button" class="c-btn c-btn--secondary c-btn--sm" ref="backExtBtn" data-action="back-to-extensions" hidden="{{ hideExtSettings }}">{{ backToExtensionsLabel }}</button>
 
-    <settings-section-account hidden="{{ hideAccount }}"></settings-section-account>
+      <settings-section-account hidden="{{ hideAccount }}"></settings-section-account>
 
-    <settings-section-media hidden="{{ hideMedia }}"></settings-section-media>
+      <settings-section-media hidden="{{ hideMedia }}"></settings-section-media>
 
-    <settings-section-appearance hidden="{{ hideAppearance }}"></settings-section-appearance>
+      <settings-section-appearance hidden="{{ hideAppearance }}"></settings-section-appearance>
 
-    <settings-section-privacy hidden="{{ hidePrivacy }}"></settings-section-privacy>
+      <settings-section-privacy hidden="{{ hidePrivacy }}"></settings-section-privacy>
 
-    <settings-section-notifications hidden="{{ hideNotifications }}"></settings-section-notifications>
+      <settings-section-notifications hidden="{{ hideNotifications }}"></settings-section-notifications>
 
-    <settings-section-chats hidden="{{ hideChats }}"></settings-section-chats>
+      <settings-section-chats hidden="{{ hideChats }}"></settings-section-chats>
 
-    <settings-section-calls hidden="{{ hideCalls }}"></settings-section-calls>
+      <settings-section-calls hidden="{{ hideCalls }}"></settings-section-calls>
 
-    <settings-section-read-aloud hidden="{{ hideReadAloud }}"></settings-section-read-aloud>
+      <settings-section-read-aloud hidden="{{ hideReadAloud }}"></settings-section-read-aloud>
 
-    <settings-section-transcription hidden="{{ hideTranscription }}"></settings-section-transcription>
+      <settings-section-transcription hidden="{{ hideTranscription }}"></settings-section-transcription>
 
-    <settings-section-instance hidden="{{ hideInstance }}"></settings-section-instance>
+      <settings-section-instance hidden="{{ hideInstance }}"></settings-section-instance>
 
-    <settings-section-extensions hidden="{{ hideExtensions }}"></settings-section-extensions>
+      <settings-section-extensions hidden="{{ hideExtensions }}"></settings-section-extensions>
 
-    <settings-section-sign-out hidden="{{ hideSignOut }}"></settings-section-sign-out>
+      <settings-section-sign-out hidden="{{ hideSignOut }}"></settings-section-sign-out>
+    </ui-panel>
 
-    <div ref="extSettingsHost" hidden="{{ hideExtSettings }}"></div>
-
-    <!-- Nested views (DESIGN.md §6): mounted only while their section is
-         active, so hidden surfaces never fetch or pollute the DOM. -->
-    <div ref="nestedHost"></div>
-  </ui-panel>
+    <!-- Submenus slide in over the detail panel instead of opening modals. -->
+    <div class="settings-detail__subpage" ref="subpageHost"></div>
+  </div>
 </template>
 
 <style>
   :host { display: block; height: 100%; }
+  .settings-detail { position: relative; height: 100%; overflow: hidden; }
+  .settings-detail__subpage {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    overflow: hidden;
+    contain: layout paint;
+    pointer-events: none;
+  }
+  .settings-detail__subpage > * { display: block; width: 100%; height: 100%; pointer-events: auto; }
 </style>
 
 <script type="module">
@@ -66,6 +75,8 @@
       blocked: i18n.t('settings.blockedUsers'),
       passkeys: i18n.t('settings.passkeys'),
       wipe: i18n.t('settings.emergencyWipe'),
+      password: i18n.t('settingspasswordmodal.text.title'),
+      recovery: i18n.t('settingsrecoverymodal.text.title'),
       'ext-settings': state.extHeading || i18n.t('settings.extensionSettings')
     }[state.sectionKey] ?? i18n.t('settings.title')),
     hideAccount: ({ state }) => state.sectionKey !== 'account',
@@ -84,79 +95,137 @@
     backToExtensionsLabel: ({ i18n }) => i18n.t('settings.backToExtensions')
   }
 
-  export async function client({ state, refs, settings, extensions, router, auth, storage, i18n, speech, signal }) {
+  export async function client({ state, refs, extensions, router, auth, i18n, signal }) {
+    const panelEl = refs('panelEl')
+    const subpageHost = refs('subpageHost')
 
-    const extSettingsHost = refs('extSettingsHost')
-    const nestedHost = refs('nestedHost')
-
-    // Nested views replace the detail content and return to Account.
+    // Submenus mount inside the detail surface and slide in over the section.
     const NESTED_SECTIONS = {
-      profile: { tag: 'profile-edit-view', attrs: { presentation: 'nested', nested: 'true' } },
-      devices: { tag: 'settings-devices-modal', attrs: { presentation: 'nested', nested: 'true' } },
-      blocked: { tag: 'settings-blocked-modal', attrs: { presentation: 'nested', nested: 'true' } },
-      passkeys: { tag: 'settings-passkeys-modal', attrs: { presentation: 'nested', nested: 'true' } },
-      wipe: { tag: 'modal-emergency-wipe', attrs: { nested: 'true' } }
+      profile: { tag: 'profile-edit-view', attrs: { presentation: 'subpage' } },
+      devices: { tag: 'settings-devices-modal', attrs: { presentation: 'subpage' } },
+      blocked: { tag: 'settings-blocked-modal', attrs: { presentation: 'subpage' } },
+      passkeys: { tag: 'settings-passkeys-modal', attrs: { presentation: 'subpage' } },
+      wipe: { tag: 'modal-emergency-wipe', attrs: { presentation: 'subpage' } },
+      password: { tag: 'settings-password-modal', attrs: { presentation: 'subpage' } },
+      recovery: { tag: 'settings-recovery-modal', attrs: { presentation: 'subpage' } }
     }
-    let mountedNestedId = null
-    const syncNested = () => {
-      const entry = NESTED_SECTIONS[state.sectionKey] ?? null
-      const nextId = entry ? state.sectionKey : null
-      if (nextId === mountedNestedId) return
-      nestedHost.replaceChildren()
-      mountedNestedId = nextId
-      if (!entry) return
-      const el = document.createElement(entry.tag)
-      for (const [name, value] of Object.entries(entry.attrs)) el.setAttribute(name, value)
-      nestedHost.appendChild(el)
+
+    const media = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
+    const prefersReducedMotion = () => media?.matches === true
+    const findModal = (element) => element?.matches?.('ui-modal') ? element : element?.querySelector?.('ui-modal')
+    const focusElement = (element) => {
+      let attempts = 0
+      const attempt = () => {
+        if (!element?.isConnected) return
+        const hidden = element.closest?.('[inert], [hidden], [aria-hidden="true"]')
+        const style = globalThis.getComputedStyle?.(element)
+        if (hidden || style?.visibility === 'hidden' || style?.display === 'none') {
+          if (attempts++ < 10) requestAnimationFrame(attempt)
+          return
+        }
+        try { element.focus?.({ preventScroll: true }) } catch {}
+      }
+      requestAnimationFrame(attempt)
+    }
+
+    let active = null
+    let previousFocus = null
+    const closing = new Set()
+
+    const finishClosing = (element, restore) => {
+      if (closing.has(element)) return
+      closing.add(element)
+      const done = () => {
+        closing.delete(element)
+        element.remove()
+        restore?.()
+      }
+      const modal = findModal(element)
+      if (prefersReducedMotion() || !modal) {
+        done()
+        return
+      }
+      modal.setAttribute('closing', '')
+      setTimeout(done, 280)
+    }
+
+    const setPanelInert = (inert) => {
+      panelEl.inert = inert
+      if (inert) panelEl.setAttribute('aria-hidden', 'true')
+      else panelEl.removeAttribute('aria-hidden')
+    }
+
+    const createSubpage = (id, extId) => {
+      if (extId != null) {
+        const ext = extensions.get(extId)
+        const label = typeof ext?.label === 'string' ? ext.label : extId
+        const modal = document.createElement('ui-modal')
+        modal.setAttribute('presentation', 'subpage')
+        modal.setAttribute('title', label)
+        modal.setAttribute('back-label', i18n.t('common.back'))
+        modal.setAttribute('variant', 'custom')
+        modal.setAttribute('hide-confirm', 'true')
+        modal.setAttribute('hide-cancel', 'true')
+        const section = document.createElement('extension-settings-section')
+        section.setAttribute('extension-id', extId)
+        modal.appendChild(section)
+        modal.addEventListener('subpage-cancel', () => {
+          router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'extensions' })
+        }, { signal })
+        return modal
+      }
+      const entry = NESTED_SECTIONS[id]
+      if (!entry) return null
+      const element = document.createElement(entry.tag)
+      for (const [name, value] of Object.entries(entry.attrs)) element.setAttribute(name, value)
+      return element
+    }
+
+    const syncNested = (id, extId) => {
+      const targetId = extId != null ? `ext:${extId}` : (NESTED_SECTIONS[id] ? id : null)
+      if (active?.id === targetId) return
+
+      if (active) {
+        const closingEl = active.el
+        const restore = previousFocus
+        active = null
+        previousFocus = null
+        setPanelInert(false)
+        finishClosing(closingEl, () => focusElement(restore))
+      }
+      if (!targetId) return
+
+      previousFocus = document.activeElement
+      const element = createSubpage(id, extId)
+      if (!element) return
+      active = { id: targetId, el: element }
+      setPanelInert(true)
+      subpageHost.appendChild(element)
     }
 
     refs('backExtBtn').addEventListener('click', () => {
       router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'extensions' })
     }, { signal })
 
-    // Preferences load asynchronously after boot: keep the selects in sync.
-    const bindToggle = (input, key) => {
-      input.addEventListener('change', () => {
-        settings.set(key, input.checked)
-      }, { signal })
-      // Persisted values may load after this view mounts.
-      settings.subscribe(key, (value) => { input.checked = Boolean(value) }, signal)
-    }
-
-    let mountedExtId = null
-
-
     const sync = () => {
       const id = router.getRoute().id || 'account'
       const isExt = id.startsWith('ext:')
+      const extId = isExt ? id.slice(4) : null
       state.sectionKey = isExt ? 'ext-settings' : id
-      syncNested()
-
       if (isExt) {
-        const extId = id.slice(4)
         const ext = extensions.get(extId)
         state.extHeading = typeof ext?.label === 'string' ? ext.label : extId
-        if (extId !== mountedExtId) {
-          extSettingsHost.replaceChildren()
-          const sec = document.createElement('extension-settings-section')
-          sec.setAttribute('extension-id', extId)
-          extSettingsHost.appendChild(sec)
-          mountedExtId = extId
-        }
-        return
       }
-
-      if (mountedExtId !== null) {
-        extSettingsHost.replaceChildren()
-        mountedExtId = null
-      }
-
-
-
+      syncNested(id, extId)
     }
 
     router.subscribe(sync, signal)
     auth.onSessionChange(sync, signal)
+    signal.addEventListener('abort', () => {
+      for (const element of [active?.el, ...closing]) element?.remove?.()
+      active = null
+      closing.clear()
+    }, { once: true })
     sync()
   }
 </script>

@@ -1,5 +1,5 @@
 <template id="settings-blocked-modal">
-  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" variant="list" confirm-label="{{ done }}">
+  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" back-label="{{ backLabel }}" variant="list" confirm-label="{{ done }}">
     <p class="c-meta">{{ blockedUsersCannotSendYouDirectMessagesOrCalls }}</p>
 
     <form class="blocked-form" ref="form">
@@ -39,6 +39,7 @@
 
   export const getters = {
     titleLabel: ({ i18n }) => i18n.t('settingsblockedmodal.text.title'),
+    backLabel: ({ i18n }) => i18n.t('common.back'),
     hideList: ({ state }) => !state.hasBlocked,
     hideEmpty: ({ state }) => state.hasBlocked,
       blockedUsersCannotSendYouDirectMessagesOrCalls: ({ i18n }) => i18n.t('settingsblockedmodal.text.blockedUsersCannotSendYouDirectMessagesOrCalls'),
@@ -52,11 +53,11 @@
     const listEl = refs('listEl')
     const userInput = refs('userInput')
 
-    const leave = () => state.nested
-      ? router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'privacy' })
-      : router.dismiss()
+    const goBack = () => router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'privacy' })
+    const leave = () => (state.nested || state.presentation === 'subpage') ? goBack() : router.dismiss()
     refs('modal').addEventListener('modal-confirm', leave, { signal })
-    refs('modal').addEventListener('modal-cancel', () => { if (state.nested) leave() }, { signal })
+    refs('modal').addEventListener('subpage-cancel', goBack, { signal })
+    refs('modal').addEventListener('modal-cancel', () => { if (state.nested) goBack() }, { signal })
 
     const patchRow = (li, item) => {
       li.firstElementChild.textContent = item.id
