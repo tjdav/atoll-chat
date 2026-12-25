@@ -27,6 +27,9 @@
         <button type="button" class="precall-toggle" ref="speakerBtn" data-active="{{ speakerOn }}" data-action="precall-speaker" aria-label="{{ toggleSpeakerLabel }}" aria-pressed="{{ speakerOn }}">
           <ui-icon name="{{ speakerIcon }}" tone="{{ speakerTone }}" size="sm" aria-hidden="true"></ui-icon>
         </button>
+        <button type="button" class="precall-toggle" ref="flipBtn" data-action="precall-flip-camera" aria-label="{{ flipLabel }}" hidden="{{ hideFlip }}">
+          <ui-icon name="camera-rotate" size="sm" aria-hidden="true"></ui-icon>
+        </button>
       </div>
     </div>
   </ui-modal>
@@ -62,6 +65,8 @@
     toggleMicLabel: { type: String, default: 'Toggle microphone' },
     toggleCameraLabel: { type: String, default: 'Toggle camera' },
     toggleSpeakerLabel: { type: String, default: 'Toggle speaker' },
+    flipLabel: { type: String, default: 'Switch camera' },
+    canFlip: { type: Boolean, default: false },
     cancelLabel: { type: String, default: 'Cancel' },
     callLabel: { type: String, default: 'Call' }
   }
@@ -80,6 +85,8 @@
       toggleMicLabel: 'Toggle microphone',
       toggleCameraLabel: 'Toggle camera',
       toggleSpeakerLabel: 'Toggle speaker',
+      flipLabel: 'Switch camera',
+      canFlip: false,
       cancelLabel: 'Cancel',
       callLabel: 'Call'
     }
@@ -99,7 +106,8 @@
     cameraIcon: ({ state }) => (state.cameraOn ? 'videocamera' : 'videocamera-off'),
     cameraTone: ({ state }) => '',
     speakerIcon: ({ state }) => (state.speakerOn ? 'volume-loud' : 'volume-cross'),
-    speakerTone: ({ state }) => ''
+    speakerTone: ({ state }) => '',
+    hideFlip: ({ state }) => !state.canFlip
   }
 
   export function client({ root, refs, state, signal }) {
@@ -120,6 +128,7 @@
       state.speakerOn = !state.speakerOn
       emit('precall-toggle-speaker', { on: state.speakerOn })
     }, { signal })
+    refs('flipBtn').addEventListener('click', () => emit('precall-flip-camera'), { signal })
     refs('modal').addEventListener('modal-cancel', () => emit('precall-cancel'), { signal })
     refs('modal').addEventListener('modal-confirm', () => emit('precall-start', {
       micOn: state.micOn,

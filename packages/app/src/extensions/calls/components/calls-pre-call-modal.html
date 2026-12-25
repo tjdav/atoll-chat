@@ -13,6 +13,8 @@
     toggle-mic-label="{{ toggleMicLabel }}"
     toggle-camera-label="{{ toggleCameraLabel }}"
     toggle-speaker-label="{{ toggleSpeakerLabel }}"
+    flip-label="{{ flipLabel }}"
+    can-flip="{{ canFlipValue }}"
     cancel-label="{{ cancelLabel }}"
     call-label="{{ callLabel }}"
   >
@@ -42,6 +44,7 @@
       cameraOn: false,
       speakerOn: false,
       hasPreviewStream: false,
+      canFlip: false,
       previewStatus: 'You'
     }
   }
@@ -53,6 +56,8 @@
     toggleMicLabel: ({ i18n }) => i18n.t('calls.toggleMic'),
     toggleCameraLabel: ({ i18n }) => i18n.t('calls.toggleCamera'),
     toggleSpeakerLabel: ({ i18n }) => i18n.t('calls.toggleSpeaker'),
+    flipLabel: ({ i18n }) => i18n.t('calls.switchCamera'),
+    canFlipValue: ({ state }) => String(Boolean(state.cameraOn && state.canFlip)),
     cancelLabel: ({ i18n }) => i18n.t('calls.cancel'),
     callLabel: ({ i18n }) => i18n.t('calls.callAction'),
     callTypeLabel: ({ state, i18n }) => state.cameraOn ? i18n.t('calls.videoCall') : i18n.t('calls.voiceCall'),
@@ -64,10 +69,11 @@
   }
 
   export async function client({ refs, state, call, chat, extensions, platform, router, signal }) {
-    const { acquireLocalMedia } = await import('../../../lib/realtime/webrtc-media.js')
+    const { acquireLocalMedia, acquireNextVideoTrack } = await import('../../../lib/realtime/webrtc-media.js')
     const ctx = extensions.createCtxFor('core.calls', { surface: 'overlay', signal })
     const surface = refs('surface')
     state.presentation = platform?.category?.() === 'mobile' ? 'fullscreen' : 'modal'
+    state.canFlip = (platform?.category?.() ?? 'desktop') !== 'desktop'
     const roomInput = refs('roomInput')
     const roomsList = refs('roomsList')
     const previewVideo = refs('previewVideo')
@@ -136,6 +142,17 @@
     }, { signal })
     surface.addEventListener('precall-toggle-speaker', (event) => {
       state.speakerOn = Boolean(event.detail?.on)
+    }, { signal })
+    surface.addEventListener('precall-flip-camera', async () => {
+      if (!previewStream) return
+      const nextTrack = await acquireNextVideoTrack({ localStream: previewStream })
+      if (!nextTrack) return
+      const oldTrack = previewStream.getVideoTracks?.()[0] ?? null
+      const nextStream = new MediaStream([nextTrack])
+      previewStream = nextStream
+      previewVideo.srcObject = nextStream
+      void previewVideo.play?.().catch(() => {})
+      try { oldTrack?.stop?.() } catch {}
     }, { signal })
     surface.addEventListener('precall-cancel', () => {
       // surface-host already dismisses the overlay on modal-cancel.
