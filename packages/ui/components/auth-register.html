@@ -13,60 +13,65 @@
 
       <form class="auth-form" ref="form" novalidate>
         <slot name="fields">
-          <ui-input label="Invite code" name="invite" placeholder="ABC12345" required="true"></ui-input>
+          <div class="auth-invite-gate" hidden="{{ hideInviteGate }}">
+            <ui-input label="Invite code" name="invite" placeholder="ABC12345" required="true"></ui-input>
+            <p class="auth-helper">Enter the invite code from your server admin to continue.</p>
+          </div>
 
           <div class="altcha" data-state="{{ altchaState }}">
             <span class="altcha__box" data-testid="altcha">{{ altchaLabel }}</span>
             <button class="altcha__retry" hidden="{{ hideAltchaRetry }}">Retry</button>
           </div>
 
-          <div class="auth-preference">
-            <p class="auth-preference-label" id="username-preference-label">Username preference</p>
-            <p class="auth-helper" id="username-preference-help">Pick a name you’ll remember, or let Atoll generate a random one that isn’t tied to your identity.</p>
-            <div class="segmented" role="radiogroup" aria-labelledby="username-preference-label" aria-describedby="username-preference-help">
-              <button type="button" role="radio" class="segmented__item {{ ownActive }}" aria-checked="{{ ownChecked }}" tabindex="{{ ownTabindex }}" data-testid="mode-own">Choose your own</button>
-              <button type="button" role="radio" class="segmented__item {{ generateActive }}" aria-checked="{{ generateChecked }}" tabindex="{{ generateTabindex }}" data-testid="mode-generate">Generate one</button>
+          <div class="auth-details" hidden="{{ hideDetailsFields }}">
+            <div class="auth-preference">
+              <p class="auth-preference-label" id="username-preference-label">Username preference</p>
+              <p class="auth-helper" id="username-preference-help">Pick a name you’ll remember, or let Atoll generate a random one that isn’t tied to your identity.</p>
+              <div class="segmented" role="radiogroup" aria-labelledby="username-preference-label" aria-describedby="username-preference-help">
+                <button type="button" role="radio" class="segmented__item {{ ownActive }}" aria-checked="{{ ownChecked }}" tabindex="{{ ownTabindex }}" data-testid="mode-own">Choose your own</button>
+                <button type="button" role="radio" class="segmented__item {{ generateActive }}" aria-checked="{{ generateChecked }}" tabindex="{{ generateTabindex }}" data-testid="mode-generate">Generate one</button>
+              </div>
             </div>
-          </div>
 
-          <div hidden="{{ hideOwnFields }}">
-            <ui-input label="Username" name="username" placeholder="Username" required="true"></ui-input>
-            <p class="auth-helper auth-own-help">Use a name you’ll recognize. Avoid personal details you don’t want in your login name.</p>
-          </div>
-
-          <div class="generate-panel" hidden="{{ hideGenerateFields }}">
-            <p class="auth-preference-label" id="username-style-label">Username style</p>
-            <p class="auth-helper" id="username-style-help">Ocean uses sea-inspired words; Forest uses woodland words.</p>
-            <div class="theme-picker" role="radiogroup" aria-labelledby="username-style-label" aria-describedby="username-style-help">
-              <button type="button" role="radio" aria-checked="true" tabindex="0" class="theme-card theme-card--ocean" data-testid="theme-ocean">Ocean</button>
-              <button type="button" role="radio" aria-checked="false" tabindex="-1" class="theme-card theme-card--forest" data-testid="theme-forest">Forest</button>
+            <div hidden="{{ hideOwnFields }}">
+              <ui-input label="Username" name="username" placeholder="Username" required="true"></ui-input>
+              <p class="auth-helper auth-own-help">Use a name you’ll recognize. Avoid personal details you don’t want in your login name.</p>
             </div>
-            <details class="username-why">
-              <summary>Why generate a username?</summary>
-              <ul>
-                <li>It isn’t based on your name, email, or a handle you use elsewhere, so it’s harder to link to your other accounts.</li>
-                <li>It’s randomly generated from a larger word pool, making it much harder to guess than common usernames.</li>
-                <li>Themed words make it easier to recognize and remember. It’s permanent, and you’ll save it on the next screen.</li>
-                <li><strong>A username is an identifier, not a secret:</strong> people you share it with can see it, and your server stores a lookup token. A server operator holding the username key can still test candidate usernames offline, though the larger word pool makes that expensive. Choose a generated name for a random, non-personal identifier—not to hide your account from the server operator.</li>
+
+            <div class="generate-panel" hidden="{{ hideGenerateFields }}">
+              <p class="auth-preference-label" id="username-style-label">Username style</p>
+              <p class="auth-helper" id="username-style-help">Ocean uses sea-inspired words; Forest uses woodland words.</p>
+              <div class="theme-picker" role="radiogroup" aria-labelledby="username-style-label" aria-describedby="username-style-help">
+                <button type="button" role="radio" aria-checked="true" tabindex="0" class="theme-card theme-card--ocean" data-testid="theme-ocean">Ocean</button>
+                <button type="button" role="radio" aria-checked="false" tabindex="-1" class="theme-card theme-card--forest" data-testid="theme-forest">Forest</button>
+              </div>
+              <details class="username-why">
+                <summary>Why generate a username?</summary>
+                <ul>
+                  <li>It isn’t based on your name, email, or a handle you use elsewhere, so it’s harder to link to your other accounts.</li>
+                  <li>It’s randomly generated from a larger word pool, making it much harder to guess than common usernames.</li>
+                  <li>Themed words make it easier to recognize and remember. It’s permanent, and you’ll save it on the next screen.</li>
+                  <li><strong>A username is an identifier, not a secret:</strong> people you share it with can see it, and your server stores a lookup token. A server operator holding the username key can still test candidate usernames offline, though the larger word pool makes that expensive. Choose a generated name for a random, non-personal identifier—not to hide your account from the server operator.</li>
+                </ul>
+              </details>
+              <p class="auth-preference-label">Suggested usernames</p>
+              <ul class="candidate-list">
+                <li><label><input type="radio" name="candidate" checked> coral-quiet-dolphin-lagoon-4729</label></li>
+                <li><label><input type="radio" name="candidate"> amber-gentle-otter-reef-8310</label></li>
+                <li><label><input type="radio" name="candidate"> misty-calm-marten-bay-2214</label></li>
+                <li><label><input type="radio" name="candidate"> silver-brisk-gull-cove-9055</label></li>
+                <li><label><input type="radio" name="candidate"> leafy-shady-finch-glade-6631</label></li>
               </ul>
-            </details>
-            <p class="auth-preference-label">Suggested usernames</p>
-            <ul class="candidate-list">
-              <li><label><input type="radio" name="candidate" checked> coral-quiet-dolphin-lagoon-4729</label></li>
-              <li><label><input type="radio" name="candidate"> amber-gentle-otter-reef-8310</label></li>
-              <li><label><input type="radio" name="candidate"> misty-calm-marten-bay-2214</label></li>
-              <li><label><input type="radio" name="candidate"> silver-brisk-gull-cove-9055</label></li>
-              <li><label><input type="radio" name="candidate"> leafy-shady-finch-glade-6631</label></li>
-            </ul>
-            <button class="c-btn c-btn--secondary reroll-btn" data-testid="reroll">Reroll</button>
-          </div>
+              <button class="c-btn c-btn--secondary reroll-btn" data-testid="reroll">Reroll</button>
+            </div>
 
-          <ui-input label="Display name" name="displayName" placeholder="Display name" hint="Defaults to your username if left blank."></ui-input>
-          <ui-input label="Password" name="password" type="password" placeholder="Password" required="true" show-password-label="{{ showPasswordLabel }}" hide-password-label="{{ hidePasswordLabel }}" described-by-extra="auth-register-message"></ui-input>
+            <ui-input label="Display name" name="displayName" placeholder="Display name" hint="Defaults to your username if left blank."></ui-input>
+            <ui-input label="Password" name="password" type="password" placeholder="Password" required="true" show-password-label="{{ showPasswordLabel }}" hide-password-label="{{ hidePasswordLabel }}" described-by-extra="auth-register-message"></ui-input>
+          </div>
         </slot>
 
         <p class="auth-form__message auth-form__message--error" id="auth-register-message" role="alert" hidden="{{ hideError }}" data-testid="error">{{ errorText }}</p>
-        <button class="c-btn c-btn--primary auth-submit" type="submit" disabled="{{ submitDisabled }}" data-testid="submit">{{ submitLabel }}</button>
+        <button class="c-btn c-btn--primary auth-submit" type="submit" disabled="{{ submitDisabled }}" data-testid="submit">{{ submitText }}</button>
       </form>
 
       <p class="auth-card__links"><a class="auth-link" href="{{ loginHref }}" data-testid="link-login">{{ loginLabel }}</a></p>
@@ -88,6 +93,7 @@
   .altcha[data-state="solved"] .altcha__box { border-color: var(--color-success); }
   .altcha[data-state="error"] .altcha__box { border-color: var(--color-danger); color: var(--color-danger-text); }
   .altcha__retry { border: 0; background: transparent; color: var(--color-accent-text); cursor: pointer; font-size: var(--font-size-sm); padding: var(--space-2); min-height: 44px; }
+  .auth-invite-gate, .auth-details { display: flex; flex-direction: column; gap: var(--space-3); }
   .generate-panel { display: flex; flex-direction: column; gap: var(--space-2); }
   .auth-own-help { margin-top: var(--space-2); }
   .theme-picker { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
@@ -138,7 +144,10 @@
     ownChecked: ({ state }) => String(state.variant !== 'generate-one'),
     generateChecked: ({ state }) => String(state.variant === 'generate-one'),
     ownTabindex: ({ state }) => state.variant === 'generate-one' ? '-1' : '0',
-    generateTabindex: ({ state }) => state.variant === 'generate-one' ? '0' : '-1'
+    generateTabindex: ({ state }) => state.variant === 'generate-one' ? '0' : '-1',
+    hideInviteGate: ({ state }) => state.variant !== 'invite-gate',
+    hideDetailsFields: ({ state }) => state.variant === 'invite-gate',
+    submitText: ({ state }) => state.variant === 'invite-gate' ? 'Continue' : state.submitLabel
   }
 
   export function client({ root, refs, state, signal }) {

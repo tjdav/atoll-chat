@@ -346,6 +346,7 @@ async fn test_08_memory_store_purge_removes_expired_entries() {
             client_id: None,
             platform: None,
             created_at: expired_time,
+            invite_ticket: None,
         },
     );
 

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import { BASE_URL, attachStrictApiGuard, ensureOwnerSession, loginUser, pageAuth, readSessionToken, waitForAppShell } from './helpers.js'
+import { BASE_URL, attachStrictApiGuard, ensureOwnerSession, loginUser, pageAuth, readSessionToken, waitForAppShell, waitForHydrated } from './helpers.js'
 
 test('registration / login completes real OPAQUE against Rust + SQLite and enters the app @auth @slow @critical @responsive', async ({ page }) => {
   await ensureOwnerSession(page)
@@ -52,8 +52,10 @@ test('an account recovers with a recovery code and revokes its other devices @au
 
   const humanUser = `human-${Date.now()}`
   await page.goto(`/register/?invite=${encodeURIComponent(invite.code)}`)
-  await page.locator('html[data-coralite-ready="true"]').waitFor()
+  await waitForHydrated(page)
   await expect(page.locator('input[name="invite"]')).toHaveValue(invite.code)
+  await page.locator('button[type="submit"]').click()
+  await page.locator('input[name="username"]').waitFor({ state: 'visible', timeout: 15_000 })
   await page.locator('input[name="username"]').fill(humanUser)
   await page.locator('input[name="displayName"]').fill('Human Alice')
   await page.locator('input[name="password"]').fill('initial-passphrase-123')

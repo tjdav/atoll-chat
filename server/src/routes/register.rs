@@ -47,6 +47,8 @@ pub struct RegisterStartRequest {
     /// Device identity for the session issued at registration.
     pub client_id: Option<String>,
     pub platform: Option<String>,
+    /// Short-lived proof from POST /invites/validate after ALTCHA + invite validation.
+    pub invite_ticket: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -71,6 +73,8 @@ pub struct RegisterFinishRequest {
     pub owner_claim_token: Option<String>,
     pub encrypted_display: Option<String>,
     pub altcha: Option<String>,
+    /// Short-lived proof from POST /invites/validate after ALTCHA + invite validation.
+    pub invite_ticket: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -82,7 +86,7 @@ pub struct RegisterFinishResponse {
     pub recovery_codes: Vec<String>,
 }
 
-fn validate_altcha(
+pub(crate) fn validate_altcha(
     altcha_config: &AltchaConfig,
     altcha_payload: Option<&str>,
 ) -> Result<(), ApiError> {
@@ -179,8 +183,20 @@ pub async fn register_start(
         return Err(ApiError::BadRequest("invalid_username_token".to_string()));
     }
 
-    // 2. Validate ALTCHA
-    validate_altcha(&state.altcha_config, body.altcha.as_deref())?;
+    // 2. Validate ALTCHA or the short-lived invite-validation ticket.
+    let invite_ticket = body
+        .invite_ticket
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    if let Some(ref ticket) = invite_ticket {
+        if state.registration_store.invite_ticket_code(ticket).is_none() {
+            return Err(ApiError::BadRequest("invalid_invite_ticket".to_string()));
+        }
+    } else {
+        validate_altcha(&state.altcha_config, body.altcha.as_deref())?;
+    }
 
     // 3. Extract credential_id bytes from lookup_token
     let credential_id = token_bytes(&lookup_token)
@@ -227,6 +243,7 @@ pub async fn register_start(
         client_id: body.client_id.clone(),
         platform: body.platform.clone(),
         created_at: Instant::now(),
+        invite_ticket,
     };
 
     state
@@ -277,8 +294,26 @@ pub async fn register_finish(
         .take(&body.registration_id)
         .ok_or_else(|| ApiError::BadRequest("unknown_registration_id".to_string()))?;
 
-    // 2. Validate ALTCHA
-    validate_altcha(&state.altcha_config, body.altcha.as_deref())?;
+    // 2. Validate ALTCHA or the invite-validation ticket bound to this registration.
+    let ticket_code = if let Some(ref pending_ticket) = pending.invite_ticket {
+        let body_ticket = body
+            .invite_ticket
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| ApiError::BadRequest("invalid_invite_ticket".to_string()))?;
+        if body_ticket != pending_ticket {
+            return Err(ApiError::BadRequest("invalid_invite_ticket".to_string()));
+        }
+        let entry = state
+            .registration_store
+            .take_invite_ticket(pending_ticket)
+            .ok_or_else(|| ApiError::BadRequest("invalid_invite_ticket".to_string()))?;
+        Some(entry.invite_code)
+    } else {
+        validate_altcha(&state.altcha_config, body.altcha.as_deref())?;
+        None
+    };
 
     // 3. Validate encrypted_display if present
     let encrypted_display = if let Some(ref disp) = body.encrypted_display {
@@ -339,6 +374,11 @@ pub async fn register_finish(
             .map(|s| s.trim())
             .filter(|s| !s.is_empty())
             .ok_or_else(|| ApiError::Forbidden("invalid or expired invite".to_string()))?;
+        if let Some(ref validated_code) = ticket_code {
+            if validated_code != invite_code {
+                return Err(ApiError::Forbidden("invalid or expired invite".to_string()));
+            }
+        }
 
         // Validate and consume invite using the invite module
         invites::validate_and_consume_invite(&state.pool, invite_code)

@@ -15,13 +15,18 @@ use server::opaque::DefaultCipherSuite;
 use server::roles;
 use tower::ServiceExt;
 
-async fn do_register(
+async fn do_register_with_proof(
     app: &Router,
     username: &str,
     password: &str,
     invite_code: Option<&str>,
+    invite_ticket: Option<&str>,
 ) -> (StatusCode, Value) {
-    let altcha1 = fetch_and_solve_altcha(app).await;
+    let altcha1 = if invite_ticket.is_some() {
+        None
+    } else {
+        Some(fetch_and_solve_altcha(app).await)
+    };
     let lookup_token = obtain_username_token(app, username).await;
 
     let mut rng = OsRng;
@@ -31,18 +36,24 @@ async fn do_register(
 
     let reg_req_b64 = STANDARD.encode(client_start.message.serialize());
 
+    let start_body = if let Some(ticket) = invite_ticket {
+        json!({
+            "lookup_token": lookup_token,
+            "registration_request": reg_req_b64,
+            "invite_ticket": ticket,
+        })
+    } else {
+        json!({
+            "lookup_token": lookup_token,
+            "registration_request": reg_req_b64,
+            "altcha": altcha1,
+        })
+    };
     let req1 = Request::builder()
         .method("POST")
         .uri("/api/v1/auth/register/start")
         .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from(
-            json!({
-                "lookup_token": lookup_token,
-                "registration_request": reg_req_b64,
-                "altcha": altcha1,
-            })
-            .to_string(),
-        ))
+        .body(Body::from(start_body.to_string()))
         .unwrap();
 
     let resp1 = app.clone().oneshot(req1).await.unwrap();
@@ -82,21 +93,27 @@ async fn do_register(
 
     let upload_b64 = STANDARD.encode(client_finish.message.serialize());
 
-    let altcha2 = fetch_and_solve_altcha(app).await;
-
+    let finish_body = if let Some(ticket) = invite_ticket {
+        json!({
+            "registration_id": reg_id,
+            "registration_upload": upload_b64,
+            "invite_code": invite_code,
+            "invite_ticket": ticket,
+        })
+    } else {
+        let altcha2 = fetch_and_solve_altcha(app).await;
+        json!({
+            "registration_id": reg_id,
+            "registration_upload": upload_b64,
+            "invite_code": invite_code,
+            "altcha": altcha2,
+        })
+    };
     let req2 = Request::builder()
         .method("POST")
         .uri("/api/v1/auth/register/finish")
         .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from(
-            json!({
-                "registration_id": reg_id,
-                "registration_upload": upload_b64,
-                "invite_code": invite_code,
-                "altcha": altcha2,
-            })
-            .to_string(),
-        ))
+        .body(Body::from(finish_body.to_string()))
         .unwrap();
 
     let resp2 = app.clone().oneshot(req2).await.unwrap();
@@ -107,6 +124,29 @@ async fn do_register(
     let json2: Value = serde_json::from_slice(&body_bytes2).unwrap_or(json!({}));
 
     (status2, json2)
+}
+
+async fn do_register(
+    app: &Router,
+    username: &str,
+    password: &str,
+    invite_code: Option<&str>,
+) -> (StatusCode, Value) {
+    do_register_with_proof(app, username, password, invite_code, None).await
+}
+
+async fn capabilities(app: &Router) -> Value {
+    let req = Request::builder()
+        .method("GET")
+        .uri("/api/v1/capabilities")
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    serde_json::from_slice(&bytes).unwrap()
 }
 
 #[tokio::test]
@@ -224,6 +264,112 @@ async fn exhausted_invite_is_rejected() {
     let (status, body) = do_register(&app, "bob", "password456", Some("EXHAUSTED123")).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(body["error"], "invalid or expired invite");
+}
+
+#[tokio::test]
+async fn capabilities_advertise_invite_requirement_after_owner_bootstrap() {
+    let (app, _pool) = setup_test_app().await;
+    assert_eq!(capabilities(&app).await["registration"]["invite_required"], false);
+    let (status, _) = do_register(&app, "alice", "password123", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(capabilities(&app).await["registration"]["invite_required"], true);
+}
+
+#[tokio::test]
+async fn invite_validation_requires_altcha_and_issues_single_use_ticket() {
+    let (app, pool) = setup_test_app().await;
+    let (status1, _) = do_register(&app, "alice", "password123", None).await;
+    assert_eq!(status1, StatusCode::OK);
+
+    sqlx::query(
+        "INSERT INTO server_invites (id, code, max_uses, current_uses) VALUES ('inv_ticket', 'TICKET1', 1, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let post_validate = |body: Value| {
+        Request::builder()
+            .method("POST")
+            .uri("/api/v1/invites/validate")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap()
+    };
+
+    let no_altcha = app
+        .clone()
+        .oneshot(post_validate(json!({ "code": "TICKET1" })))
+        .await
+        .unwrap();
+    assert_eq!(no_altcha.status(), StatusCode::BAD_REQUEST);
+    let no_altcha_body: Value = serde_json::from_slice(
+        &axum::body::to_bytes(no_altcha.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(no_altcha_body["error"], "altcha_required");
+
+    let bad_altcha = app
+        .clone()
+        .oneshot(post_validate(json!({
+            "code": "TICKET1",
+            "altcha": "invalid_base64_payload_here"
+        })))
+        .await
+        .unwrap();
+    assert_eq!(bad_altcha.status(), StatusCode::BAD_REQUEST);
+    let bad_altcha_body: Value = serde_json::from_slice(
+        &axum::body::to_bytes(bad_altcha.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(bad_altcha_body["error"], "invalid_altcha");
+
+    let altcha = fetch_and_solve_altcha(&app).await;
+    let validated = app
+        .clone()
+        .oneshot(post_validate(json!({ "code": "TICKET1", "altcha": altcha })))
+        .await
+        .unwrap();
+    assert_eq!(validated.status(), StatusCode::OK);
+    let validated_body: Value = serde_json::from_slice(
+        &axum::body::to_bytes(validated.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(validated_body["valid"], true);
+    let ticket = validated_body["invite_ticket"]
+        .as_str()
+        .expect("missing invite_ticket")
+        .to_string();
+
+    // Registration with the ticket needs no second ALTCHA solve and consumes the invite.
+    let (status2, body2) = do_register_with_proof(
+        &app,
+        "bob",
+        "password456",
+        Some("TICKET1"),
+        Some(&ticket),
+    )
+    .await;
+    assert_eq!(status2, StatusCode::OK, "{body2}");
+    assert_eq!(body2["is_owner"], false);
+    let current_uses: i64 =
+        sqlx::query_scalar("SELECT current_uses FROM server_invites WHERE code = 'TICKET1'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(current_uses, 1);
+
+    // The ticket is single-use and cannot satisfy another registration start.
+    let (status_replay, body_replay) =
+        do_register_with_proof(&app, "carol", "password789", Some("TICKET1"), Some(&ticket)).await;
+    assert_eq!(status_replay, StatusCode::BAD_REQUEST);
+    assert_eq!(body_replay["error"], "invalid_invite_ticket");
 }
 
 #[tokio::test]

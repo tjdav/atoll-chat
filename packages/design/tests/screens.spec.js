@@ -17,6 +17,7 @@ const screens = [
     path: '/4-1-2-register/',
     states: [
       { name: 'choose-own', ready: 'text=Create your account' },
+      { name: 'invite-gate', ready: 'input[name="invite"]' },
       { name: 'generate-one', ready: 'text=Suggested usernames' },
       { name: 'altcha-loading', ready: 'text=Verifying...' },
       { name: 'altcha-ready', ready: "text=I'm not a robot" },

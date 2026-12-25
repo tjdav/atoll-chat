@@ -107,10 +107,30 @@ test('auth login uses the flat surface, 48px inputs and password visibility togg
 })
 
 test('register view supports choose-your-own, generate-one, accessible preference controls, rationale, reroll, and invite prefill @auth', async ({ page }) => {
+  await page.route('**/api/v1/capabilities', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ altcha: { enabled: false }, username_oprf_enabled: true, registration: { invite_required: true } })
+  }))
+  let validatedBody = null
+  await page.route('**/api/v1/invites/validate', (route) => {
+    validatedBody = route.request().postDataJSON()
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ valid: true, remaining_uses: 1, invite_ticket: 'ticket-1' })
+    })
+  })
   await page.goto('/register/?invite=INVITE42')
   await waitForHydrated(page)
   await expect(page.locator('app-auth-register')).toBeVisible()
   await expect(page.locator('input[name="invite"]')).toHaveValue('INVITE42')
+  await expect(page.locator('input[name="username"]')).toBeHidden()
+  await expect(page.getByText('Enter the invite code from your server admin to continue.')).toBeVisible()
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect.poll(() => validatedBody).toEqual({ code: 'INVITE42' })
+  await expect(page.locator('input[name="username"]')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Change invite code' })).toBeVisible()
   const preference = page.getByRole('radiogroup', { name: 'Username preference' })
   await expect(preference).toBeVisible()
   await expect(page.getByText('Username preference', { exact: true })).toBeVisible()
@@ -171,6 +191,60 @@ test('register view supports choose-your-own, generate-one, accessible preferenc
   const rerolled = (await candidates.allTextContents()).map((text) => text.trim())
   expect(new Set(rerolled).size).toBe(5)
   expect(rerolled[0]).not.toEqual(firstBefore)
+})
+
+test('invite gate validates the code, explains expiry, and supports changing it @auth', async ({ page }) => {
+  await page.route('**/api/v1/capabilities', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ altcha: { enabled: false }, username_oprf_enabled: true, registration: { invite_required: true } })
+  }))
+  let validatedBody = null
+  await page.route('**/api/v1/invites/validate', (route) => {
+    validatedBody = route.request().postDataJSON()
+    const valid = validatedBody?.code === 'GOODCODE'
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(valid
+        ? { valid: true, remaining_uses: 1, invite_ticket: 'ticket-good' }
+        : { valid: false, reason: 'expired' })
+    })
+  })
+  await page.goto('/register/')
+  await waitForHydrated(page)
+  await expect(page.locator('input[name="invite"]')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible()
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect(page.locator('ui-input[name="invite"] .ui-input__error')).toHaveText('Enter your invite code')
+
+  await page.locator('input[name="invite"]').fill('BADCODE')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect(page.locator('ui-input[name="invite"] .ui-input__error')).toHaveText('This invite code has expired.')
+  await expect(page.locator('input[name="username"]')).toBeHidden()
+
+  await page.locator('input[name="invite"]').fill('GOODCODE')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect(page.locator('input[name="username"]')).toBeVisible()
+  await expect(page.locator('ui-input[name="invite"]')).toBeHidden()
+  await page.getByRole('button', { name: 'Change invite code' }).click()
+  await expect(page.locator('input[name="invite"]')).toBeVisible()
+  await expect(page.locator('input[name="invite"]')).toHaveValue('GOODCODE')
+  await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible()
+})
+
+test('register view omits the invite gate when capabilities say it is not required @auth', async ({ page }) => {
+  await page.route('**/api/v1/capabilities', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ altcha: { enabled: false }, username_oprf_enabled: true, registration: { invite_required: false } })
+  }))
+  await page.goto('/register/')
+  await waitForHydrated(page)
+  await expect(page.locator('input[name="invite"]')).toBeHidden()
+  await expect(page.locator('input[name="username"]')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Create account' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Change invite code' })).toBeHidden()
 })
 
 test('recover view validates password mismatch @auth', async ({ page }) => {

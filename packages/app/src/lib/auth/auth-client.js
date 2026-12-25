@@ -100,14 +100,34 @@ export async function resolveUsernameKeys(username, fetchImpl = globalThis.fetch
   }
 }
 
+const CAPABILITIES_FALLBACK = Object.freeze({
+  altcha: Object.freeze({ enabled: false }),
+  username_oprf_enabled: true,
+  // Fail closed: when capabilities cannot be loaded, keep the invite gate
+  // visible rather than silently omitting a required field.
+  registration: Object.freeze({ invite_required: true })
+})
+
 export async function fetchAuthCapabilities(fetchImpl = globalThis.fetch) {
   try {
     const res = await fetchImpl('/api/v1/capabilities')
-    if (!res.ok) return { altcha: { enabled: false }, username_oprf_enabled: true }
+    if (!res.ok) return { ...CAPABILITIES_FALLBACK, altcha: { ...CAPABILITIES_FALLBACK.altcha }, registration: { ...CAPABILITIES_FALLBACK.registration } }
     return await res.json()
   } catch {
-    return { altcha: { enabled: false }, username_oprf_enabled: true }
+    return { ...CAPABILITIES_FALLBACK, altcha: { ...CAPABILITIES_FALLBACK.altcha }, registration: { ...CAPABILITIES_FALLBACK.registration } }
   }
+}
+
+/**
+ * Validate a server invite code without consuming it. When ALTCHA is enabled,
+ * the solved payload is required by the server; a successful response carries
+ * a short-lived invite_ticket accepted by register/start and register/finish.
+ */
+export async function validateInviteCode(code, altcha = null, fetchImpl = globalThis.fetch) {
+  const body = { code: String(code ?? '').trim() }
+  const payload = String(altcha ?? '').trim()
+  if (payload) body.altcha = payload
+  return postAuthJson('/api/v1/invites/validate', body, fetchImpl)
 }
 
 export function classifyAuthError(status, payload = {}, err = null) {

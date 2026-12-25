@@ -10,7 +10,10 @@ use axum::{
     response::IntoResponse,
     Json,
 };
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine;
 use chrono::{DateTime, Utc};
+use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
@@ -67,6 +70,103 @@ pub struct ValidateInviteResponse {
     pub remaining_uses: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// Short-lived proof that ALTCHA + invite validation succeeded. Pass to
+    /// register/start and register/finish instead of a fresh ALTCHA payload.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub invite_ticket: Option<String>,
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+pub struct ValidateInviteQuery {
+    pub altcha: Option<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ValidateInviteRequest {
+    pub code: String,
+    pub altcha: Option<String>,
+}
+
+async fn validate_invite_row(
+    state: &AppState,
+    code: &str,
+) -> Result<ValidateInviteResponse, ApiError> {
+    let row = sqlx::query(
+        r#"
+        SELECT max_uses, current_uses, expires_at, revoked_at
+        FROM server_invites
+        WHERE code = ?
+        "#,
+    )
+    .bind(code.trim())
+    .fetch_optional(&state.pool)
+    .await?;
+
+    let row = match row {
+        Some(r) => r,
+        None => {
+            return Ok(ValidateInviteResponse {
+                valid: false,
+                expires_at: None,
+                remaining_uses: None,
+                reason: Some("not_found".to_string()),
+                invite_ticket: None,
+            });
+        }
+    };
+
+    use sqlx::Row;
+    let max_uses: i64 = row.get("max_uses");
+    let current_uses: i64 = row.get("current_uses");
+    let expires_at: Option<DateTime<Utc>> = row.get("expires_at");
+    let revoked_at: Option<DateTime<Utc>> = row.get("revoked_at");
+
+    if revoked_at.is_some() {
+        return Ok(ValidateInviteResponse {
+            valid: false,
+            expires_at: None,
+            remaining_uses: None,
+            reason: Some("revoked".to_string()),
+            invite_ticket: None,
+        });
+    }
+
+    let now = Utc::now();
+    if let Some(exp) = expires_at {
+        if exp < now {
+            return Ok(ValidateInviteResponse {
+                valid: false,
+                expires_at: Some(exp),
+                remaining_uses: None,
+                reason: Some("expired".to_string()),
+                invite_ticket: None,
+            });
+        }
+    }
+
+    if max_uses > 0 && current_uses >= max_uses {
+        return Ok(ValidateInviteResponse {
+            valid: false,
+            expires_at,
+            remaining_uses: Some(0),
+            reason: Some("exhausted".to_string()),
+            invite_ticket: None,
+        });
+    }
+
+    let remaining_uses = if max_uses > 0 {
+        Some(max_uses - current_uses)
+    } else {
+        None
+    };
+
+    Ok(ValidateInviteResponse {
+        valid: true,
+        expires_at,
+        remaining_uses,
+        reason: None,
+        invite_ticket: None,
+    })
 }
 
 async fn get_user_permissions(state: &AppState, user_id: &str) -> Result<Permissions, ApiError> {
@@ -362,12 +462,14 @@ pub async fn revoke_invite_handler(
     path = "/api/v1/invites/{code}",
     tag = "Public",
     summary = "Public invite validation",
-    description = "Validate a server invite code publicly without consuming it (Server Spec v3.0.4 §7.3, §8.1).",
+    description = "Validate a server invite code publicly without consuming it. When ALTCHA is enabled, pass a solved payload in ?altcha= (Server Spec v3.0.4 §7.3, §8.1).",
     params(
-        ("code" = String, Path, description = "Server invite code to validate")
+        ("code" = String, Path, description = "Server invite code to validate"),
+        ValidateInviteQuery
     ),
     responses(
         (status = 200, description = "Invite validation result", body = ValidateInviteResponse),
+        (status = 400, description = "ALTCHA verification failed", body = ErrorResponse),
         (status = 429, description = "Rate limit exceeded", body = ErrorResponse)
     )
 )]
@@ -375,14 +477,9 @@ pub async fn validate_invite_public_handler(
     State(state): State<AppState>,
     headers: HeaderMap,
     Path(code): Path<String>,
+    Query(query): Query<ValidateInviteQuery>,
 ) -> Result<Json<ValidateInviteResponse>, ApiError> {
-    let ip = headers
-        .get("x-forwarded-for")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.split(',').next())
-        .map(|s| s.trim().to_string())
-        .unwrap_or_else(|| "127.0.0.1".to_string());
-
+    let ip = rate_limit::extract_client_ip(&headers, &state.config);
     let decision = rate_limit::check(
         &state.pool,
         &state.config.rate_limits,
@@ -397,75 +494,54 @@ pub async fn validate_invite_public_handler(
         });
     }
 
-    let row = sqlx::query(
-        r#"
-        SELECT max_uses, current_uses, expires_at, revoked_at
-        FROM server_invites
-        WHERE code = ?
-        "#,
+    crate::routes::register::validate_altcha(&state.altcha_config, query.altcha.as_deref())?;
+    Ok(Json(validate_invite_row(&state, &code).await?))
+}
+
+/// POST /api/v1/invites/validate
+#[utoipa::path(
+    post,
+    path = "/api/v1/invites/validate",
+    tag = "Public",
+    summary = "Validate invite with ALTCHA",
+    description = "Validate a server invite code without consuming it. Requires ALTCHA when enabled and issues a short-lived invite_ticket for the registration steps (Server Spec v3.0.4 §7.3, §8.1).",
+    request_body = ValidateInviteRequest,
+    responses(
+        (status = 200, description = "Invite validation result", body = ValidateInviteResponse),
+        (status = 400, description = "ALTCHA verification failed", body = ErrorResponse),
+        (status = 429, description = "Rate limit exceeded", body = ErrorResponse)
     )
-    .bind(code.trim())
-    .fetch_optional(&state.pool)
+)]
+pub async fn validate_invite_handler(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<ValidateInviteRequest>,
+) -> Result<Json<ValidateInviteResponse>, ApiError> {
+    let ip = rate_limit::extract_client_ip(&headers, &state.config);
+    let decision = rate_limit::check(
+        &state.pool,
+        &state.config.rate_limits,
+        RateLimitKey::InviteRedeem { ip },
+    )
     .await?;
 
-    let row = match row {
-        Some(r) => r,
-        None => {
-            return Ok(Json(ValidateInviteResponse {
-                valid: false,
-                expires_at: None,
-                remaining_uses: None,
-                reason: Some("not_found".to_string()),
-            }));
-        }
-    };
-
-    use sqlx::Row;
-    let max_uses: i64 = row.get("max_uses");
-    let current_uses: i64 = row.get("current_uses");
-    let expires_at: Option<DateTime<Utc>> = row.get("expires_at");
-    let revoked_at: Option<DateTime<Utc>> = row.get("revoked_at");
-
-    if revoked_at.is_some() {
-        return Ok(Json(ValidateInviteResponse {
-            valid: false,
-            expires_at: None,
-            remaining_uses: None,
-            reason: Some("revoked".to_string()),
-        }));
+    if !decision.allowed {
+        return Err(ApiError::TooManyRequests {
+            message: "invite redemption rate limit exceeded".into(),
+            reset_at: decision.reset_at,
+        });
     }
 
-    let now = Utc::now();
-    if let Some(exp) = expires_at {
-        if exp < now {
-            return Ok(Json(ValidateInviteResponse {
-                valid: false,
-                expires_at: Some(exp),
-                remaining_uses: None,
-                reason: Some("expired".to_string()),
-            }));
-        }
+    crate::routes::register::validate_altcha(&state.altcha_config, body.altcha.as_deref())?;
+    let mut response = validate_invite_row(&state, &body.code).await?;
+    if response.valid {
+        let mut ticket_bytes = [0u8; 32];
+        rand::thread_rng().fill_bytes(&mut ticket_bytes);
+        let ticket = URL_SAFE_NO_PAD.encode(ticket_bytes);
+        state
+            .registration_store
+            .insert_invite_ticket(ticket.clone(), body.code.trim().to_string());
+        response.invite_ticket = Some(ticket);
     }
-
-    if max_uses > 0 && current_uses >= max_uses {
-        return Ok(Json(ValidateInviteResponse {
-            valid: false,
-            expires_at,
-            remaining_uses: Some(0),
-            reason: Some("exhausted".to_string()),
-        }));
-    }
-
-    let remaining_uses = if max_uses > 0 {
-        Some(max_uses - current_uses)
-    } else {
-        None
-    };
-
-    Ok(Json(ValidateInviteResponse {
-        valid: true,
-        expires_at,
-        remaining_uses,
-        reason: None,
-    }))
+    Ok(Json(response))
 }

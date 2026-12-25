@@ -5,12 +5,14 @@ import {
   base64UrlToBytes,
   bytesToBase64Url,
   classifyAuthError,
+  fetchAuthCapabilities,
   generateUsernames,
   isPrecomputedLookupToken,
   lastTwoWords,
   normalizeRecoveryCode,
   resolveUsernameToken,
-  solveAltchaChallenge
+  solveAltchaChallenge,
+  validateInviteCode
 } from '../src/lib/auth/auth-client.js'
 import { blindEvaluate } from '../src/lib/oprf.js'
 import { ristretto255 } from '@noble/curves/ed25519.js'
@@ -24,6 +26,30 @@ test('generateUsernames creates unique four-word + four-digit usernames for ocea
   for (const name of [...ocean, ...forest]) {
     assert.match(name, /^[a-z]+-[a-z]+-[a-z]+-[a-z]+-\d{4}$/)
   }
+})
+
+test('validateInviteCode posts the code and ALTCHA payload to the validation endpoint', async () => {
+  let captured = null
+  const result = await validateInviteCode(' TICKET42 ', 'altcha-payload', async (url, opts) => {
+    captured = { url, method: opts.method, body: JSON.parse(opts.body) }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ valid: true, remaining_uses: 1, invite_ticket: 'ticket-1' })
+    }
+  })
+  assert.deepEqual(captured, {
+    url: '/api/v1/invites/validate',
+    method: 'POST',
+    body: { code: 'TICKET42', altcha: 'altcha-payload' }
+  })
+  assert.deepEqual(result, { valid: true, remaining_uses: 1, invite_ticket: 'ticket-1' })
+})
+
+test('fetchAuthCapabilities fails closed to an invite-required registration fallback', async () => {
+  const caps = await fetchAuthCapabilities(async () => ({ ok: false, status: 404 }))
+  assert.equal(caps.registration.invite_required, true)
+  assert.equal(caps.altcha.enabled, false)
 })
 
 test('resolveUsernameToken passes through 86-char tokens and blinds human usernames via OPRF', async () => {
