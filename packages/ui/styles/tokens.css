@@ -27,6 +27,9 @@
   --color-scrim: rgba(0, 0, 0, 0.5);
   --color-focus-ring: #297370;
 
+  /* Default chat wallpaper, theme-swapped below. */
+  --chat-wallpaper-image: url('/assets/wallpaper/default_light.webp');
+
   --color-danger: #E55050;
   /* Danger text on surfaces: 4.5:1 contrast (the accent danger is for fills). */
   --color-danger-text: #B42318;
@@ -147,6 +150,7 @@
   --color-divider: #2A2A2A;
   --color-scrim: rgba(0, 0, 0, 0.5);
   --color-focus-ring: #4DD0C4;
+  --chat-wallpaper-image: url('/assets/wallpaper/default_dark.webp');
 
   --color-danger: #FF6B6B;
   --color-danger-text: #FF9B9B;
@@ -186,6 +190,7 @@
     --color-divider: #2A2A2A;
     --color-scrim: rgba(0, 0, 0, 0.5);
     --color-focus-ring: #4DD0C4;
+  --chat-wallpaper-image: url('/assets/wallpaper/default_dark.webp');
 
     --color-danger: #FF6B6B;
     --color-danger-text: #FF9B9B;
