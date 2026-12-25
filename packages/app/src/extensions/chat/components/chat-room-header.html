@@ -1,9 +1,12 @@
 <template id="chat-room-header">
   <header class="chat-room-header">
-    <h2 class="chat-room-header__title" aria-level="1">
-      <ui-spinner class="chat-room-header__spinner" size="sm" label="{{ syncingLabel }}" show-label hidden="{{ hideSyncing }}"></ui-spinner>
-      <span class="chat-room-header__title-text" hidden="{{ hideTitleText }}">{{ roomTitleText }}</span>
-    </h2>
+    <div class="chat-room-header__heading">
+      <ui-avatar class="chat-room-header__avatar" ref="avatarEl" size="sm" initials="{{ avatarInitials }}" src="{{ avatarSrc }}" aria-hidden="true"></ui-avatar>
+      <h2 class="chat-room-header__title" aria-level="1">
+        <ui-spinner class="chat-room-header__spinner" size="sm" label="{{ syncingLabel }}" show-label hidden="{{ hideSyncing }}"></ui-spinner>
+        <span class="chat-room-header__title-text" hidden="{{ hideTitleText }}">{{ roomTitleText }}</span>
+      </h2>
+    </div>
     <div class="chat-room-header__actions">
       <slot-host name="chat.headerActions"></slot-host>
       <button type="button" class="chat-room-header__btn" ref="clearLocalBtn" hidden="{{ hideClearLocal }}" data-action="clear-local">{{ clearLocalLabel }}</button>
@@ -15,6 +18,8 @@
 <style>
   :host { display: block; }
   .chat-room-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: calc(var(--header-height) + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) var(--space-4) 0 var(--mobile-back-inset, var(--space-4)); background: transparent; }
+  .chat-room-header__heading { display: flex; align-items: center; gap: var(--space-2); min-width: 0; flex: 1; }
+  .chat-room-header__avatar { flex: 0 0 auto; }
   .chat-room-header__title { margin: 0; display: flex; align-items: center; min-width: 0; font-size: var(--font-size-base); font-weight: var(--font-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chat-room-header__title-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chat-room-header__spinner { font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
@@ -32,7 +37,7 @@
   }
 
   export function server() {
-    return { hasLocal: false, syncing: false }
+    return { hasLocal: false, syncing: false, avatarSrc: '' }
   }
 
   export const getters = {
@@ -40,12 +45,14 @@
     syncingLabel: ({ state, i18n }) => (state.syncing ? i18n.t('chat.syncingEncryption') : ''),
     hideSyncing: ({ state }) => !state.syncing,
     hideTitleText: ({ state }) => Boolean(state.syncing),
+    avatarInitials: ({ state }) => String(state.roomTitle || state.roomId || '').trim().slice(0, 2).toUpperCase(),
     hideClearLocal: ({ state }) => !state.hasLocal,
     clearLocalLabel: ({ i18n }) => i18n.t('chat.clearLocal'),
     roomSettingsLabel: ({ i18n }) => i18n.t('chat.roomSettings')
   }
 
   export async function client({ state, refs, chat, router, signal }) {
+    const { resolveStoredRoomAvatar } = await import('../../../lib/chat/room-avatar.js')
     const clearLocalBtn = refs('clearLocalBtn')
     const settingsBtn = refs('settingsBtn')
     const activeRoomId = () => router.getRoute()?.id || state.roomId || 'default'
@@ -59,6 +66,19 @@
       if (state.hasLocal !== next) state.hasLocal = next
     }
 
+    let avatarSeq = 0
+    const syncAvatar = async () => {
+      const seq = ++avatarSeq
+      const roomId = activeRoomId()
+      let src = ''
+      try {
+        const metadata = await chat.roomMetadata?.(roomId)
+        src = await resolveStoredRoomAvatar(chat, metadata)
+      } catch {}
+      if (seq !== avatarSeq || signal.aborted) return
+      if (state.avatarSrc !== src) state.avatarSrc = src
+    }
+
     clearLocalBtn.addEventListener('click', async () => {
       await chat.clearLocal(activeRoomId())
     }, { signal })
@@ -68,7 +88,12 @@
     }, { signal })
 
     chat.onLocalChange(syncLocal, signal)
-    router.subscribe(syncLocal, signal)
-    syncLocal()
+    chat.onRoomsChange?.(() => { void syncAvatar() }, signal)
+    router.subscribe(() => {
+      void syncLocal()
+      void syncAvatar()
+    }, signal)
+    void syncLocal()
+    void syncAvatar()
   }
 </script>

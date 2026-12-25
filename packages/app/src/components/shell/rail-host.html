@@ -154,7 +154,7 @@
     const listEl = refs('railList')
     const avatarBtn = refs('avatarBtn')
     const moreSheet = refs('moreSheet')
-    const mobileQuery = window.matchMedia('(max-width: 767px)')
+    const mobileQuery = window.matchMedia('(max-width: 767px), (max-width: 1023px) and (orientation: portrait)')
 
     avatarBtn.addEventListener('click', () => {
       router.present({ route: 'profile' })

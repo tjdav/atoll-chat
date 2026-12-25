@@ -104,7 +104,10 @@ Three-panel layout:
 
 ### 3.2 Tablet (768–1023px)
 
-Two-panel layout:
+Portrait tablets use the **compact mobile shell** below (single column, bottom nav, drill-in detail)
+so the list and detail panes are not squashed.
+
+Wider/landscape tablet layouts use two panels:
 
 ```
 ┌──────────────┬──────────────────────────────┐
@@ -120,7 +123,7 @@ Two-panel layout:
 - List + detail side by side, same as desktop.
 - Modals are bottom sheets or centered.
 
-### 3.3 Mobile (<768px viewport)
+### 3.3 Mobile (<768px viewport; also portrait tablet)
 
 Single-column stack:
 
@@ -137,7 +140,7 @@ Single-column stack:
 ```
 
 - One view at a time. Navigating from list to detail pushes a full-screen view.
-- Back button (←) returns to the list. Close (✕) dismisses modals.
+- Back chevron (`alt-arrow-left`) returns to the list; it is shown only in compact detail view and hidden on wider tiers. Close (✕) dismisses modals.
 - Bottom nav (max 5 items): Chat, Media, Settings + up to 2 more from extensions.
 - Composer is at the bottom; virtual keyboard pushes it up.
 - Safe areas respected on all edges.
@@ -457,11 +460,11 @@ The app after login. All screens in this section live inside the shell (rail + p
 
 **Mobile chrome:**
 - Bottom nav with 5 items (same as tablet but with safe-area bottom inset).
-- Header: back arrow (or ✕ for modals), page title, contextual actions (decline, search, phone, more). Header height 56px + safe-area-top.
+- Header: back chevron (or ✕ for modals), page title, contextual actions (decline, search, phone, more). Header height 56px + safe-area-top.
 
 **Mobile header states:**
-- **List view:** no back arrow. Title is the rail's name ("Chats"). Right side: "+ new chat" icon.
-- **Detail view:** back arrow on left. Title is the item's name (room name, settings section name, media). Right side: contextual actions.
+- **List view:** no back chevron. Title is the rail's name ("Chats"). Right side: "+ new chat" icon.
+- **Detail view:** back chevron on left. The chat room header places the room avatar before the room title; the video-call action is hidden on compact layouts while voice call, sessions and settings remain. Right side: contextual actions.
 
 #### 4.2.2 Conversation list
 
@@ -667,9 +670,10 @@ Desktop: `[Room Name] [sticky] [headphones icon] [search icon] [phone icon] [⋯
 - Phone: initiates voice call.
 - Overflow: opens room menu.
 
-Mobile: `[← ] [Room Name] [phone] [headphones] [gear]`
-- Back arrow: returns to list.
-- Phone: initiates call.
+Mobile / portrait tablet: `[‹] [Room Avatar] [Room Name] [phone] [headphones] [gear]`
+- Back chevron (`alt-arrow-left`): returns to list; hidden on wider tiers.
+- Room avatar: room initials or custom avatar, placed before the room title.
+- Phone: initiates voice call. The video-call button is omitted on compact layouts.
 - Headphones: session list.
 - Gear: room settings.
 
@@ -1973,7 +1977,7 @@ Use **Solar** icons exclusively (`@solar-icons/static`). Two states per icon: `o
 Common icons used across the app:
 
 - Navigation: `home`, `chat-round`, `phone`, `settings`, `gallery`, `document`, `link`, `user`, `shield`
-- Actions: `add-circle`, `close-circle`, `check-circle`, `reply`, `smile`, `paperclip`, `microphone`, `send`, `trash`, `pencil`, `download`, `share`, `more-horizontal`, `arrow-left`, `chevron-right`
+- Actions: `add-circle`, `close-circle`, `check-circle`, `reply`, `smile`, `paperclip`, `microphone`, `send`, `trash`, `pencil`, `download`, `share`, `more-horizontal`, `arrow-left`, `alt-arrow-left` (back chevron), `chevron-right`
 - Status: `clock`, `refresh`, `warning`, `info-circle`, `lock`, `unlock`, `shield-check`, `eye-slash`, `volume`, `volume-mute`
 - Media: `play-circle`, `pause-circle`, `skip-previous`, `skip-next`
 - Chat: `bell`, `bell-off`, `chat-round`, `users`, `emoji`, `sticker`

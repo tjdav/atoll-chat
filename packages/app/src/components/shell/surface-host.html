@@ -3,7 +3,7 @@
     <section class="surface-host__list" ref="listPane" hidden="{{ hideList }}" aria-label="{{ listPanel }}"></section>
     <div class="surface-host__resizer" ref="resizer" role="separator" aria-orientation="vertical" aria-label="{{ resizeList }}" aria-valuemin="320" aria-valuemax="400" aria-valuenow="360" tabindex="0" hidden="{{ hideList }}"></div>
     <section class="surface-host__detail" aria-label="{{ detailPanel }}" data-back="{{ backAttr }}">
-      <button type="button" class="c-btn--icon surface-host__back-btn" ref="mobileBackBtn" data-action="mobile-back" aria-label="{{ back2 }}" hidden="{{ hideMobileBack }}"><ui-icon name="arrow-left" size="xl" aria-hidden="true"></ui-icon></button>
+      <button type="button" class="c-btn--icon surface-host__back-btn" ref="mobileBackBtn" data-action="mobile-back" aria-label="{{ back2 }}" hidden="{{ hideMobileBack }}"><ui-icon name="alt-arrow-left" size="xl" aria-hidden="true"></ui-icon></button>
       <div class="surface-host__detail-body" ref="detailPane"></div>
     </section>
     <div class="surface-host__overlay" ref="overlayBackdrop" hidden="{{ hideOverlay }}" data-testid="surface-overlay" data-presentation="{{ overlayPresentation }}">
@@ -64,7 +64,7 @@
   .surface-host__resizer::after { content: ''; position: absolute; inset-block: 12px; inset-inline-start: 3px; width: 2px; border-radius: var(--radius-pill); background: transparent; transition: background var(--motion-duration-fast) var(--motion-ease-out); }
   .surface-host__resizer:hover::after, .surface-host__resizer:focus-visible::after { background: var(--color-accent-500); }
   .surface-host__resizer:focus-visible { outline: none; }
-  @media (max-width: 767px) { .surface-host__resizer { display: none; } }
+  @media (max-width: 767px), (max-width: 1023px) and (orientation: portrait) { .surface-host__resizer { display: none; } }
   .surface-host__detail {
     position: relative;
     flex: 1;
@@ -102,7 +102,7 @@
     flex-direction: column;
     overflow: hidden;
   }
-  @media (max-width: 767px) {
+  @media (max-width: 767px), (max-width: 1023px) and (orientation: portrait) {
     .surface-host { gap: 0; }
     .surface-host__list,
     .surface-host__detail {
@@ -257,6 +257,7 @@
       selfChrome: false,
       incompatible: false,
       serverVersion: '',
+      compact: false,
       gate: false,
       locked: false,
       biometricUnlock: false
@@ -267,7 +268,7 @@
     activeExtId: ({ state }) => state.extId,
     hideList: ({ state }) => !state.hasList,
     mobileView: ({ state }) => (!state.hasList || state.hasDetailId ? 'detail' : 'list'),
-    hideMobileBack: ({ state }) => !state.hasList || !state.hasDetailId,
+    hideMobileBack: ({ state }) => !state.compact || !state.hasList || !state.hasDetailId,
     backAttr: ({ state }) => (state.hasList && state.hasDetailId ? 'true' : null),
     hideOverlay: ({ state }) => !state.modalTitle,
     overlayTitle: ({ state }) => state.modalTitle,
@@ -309,6 +310,10 @@
     const rootEl = refs('rootEl')
     const resizer = refs('resizer')
     const detailPane = refs('detailPane')
+    const compactQuery = globalThis.matchMedia?.('(max-width: 767px), (max-width: 1023px) and (orientation: portrait)')
+    const syncCompact = () => { state.compact = Boolean(compactQuery?.matches) }
+    syncCompact()
+    compactQuery?.addEventListener?.('change', syncCompact, { signal })
 
     // Desktop list pane is user-resizable within 320–400px (ADS-PLT-DESK-002).
     const clampWidth = (value) => Math.min(400, Math.max(320, Number.isFinite(value) ? value : 360))

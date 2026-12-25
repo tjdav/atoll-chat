@@ -21,8 +21,11 @@ export default definePlugin({
 
       const detectCategory = () => {
         const width = typeof globalThis.innerWidth === 'number' ? globalThis.innerWidth : 1280
+        const height = typeof globalThis.innerHeight === 'number' ? globalThis.innerHeight : 800
         if (width < 768) return 'mobile'
-        if (width < 1024) return 'tablet'
+        // Portrait tablets use the compact/mobile shell so the three panes
+        // never squash into a narrow column.
+        if (width < 1024) return height > width ? 'mobile' : 'tablet'
         return 'desktop'
       }
 

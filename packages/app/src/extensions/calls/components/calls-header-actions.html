@@ -1,7 +1,7 @@
 <template id="calls-header-actions">
   <span class="calls-hdr">
     <button type="button" class="c-btn--icon" ref="voiceBtn" data-action="room-voice-call" aria-label="{{ startVoiceCall }}"><ui-icon name="phone" size="lg" aria-hidden="true"></ui-icon></button>
-    <button type="button" class="c-btn--icon" ref="videoBtn" data-action="room-video-call" aria-label="{{ startVideoCall }}"><ui-icon name="videocamera" size="lg" aria-hidden="true"></ui-icon></button>
+    <button type="button" class="c-btn--icon" ref="videoBtn" data-action="room-video-call" aria-label="{{ startVideoCall }}" hidden="{{ hideVideo }}"><ui-icon name="videocamera" size="lg" aria-hidden="true"></ui-icon></button>
   </span>
 </template>
 
@@ -12,10 +12,15 @@
 
 <script type="module">
   export function server() {
-    return {}
+    return { compact: false }
   }
 
-  export function client({ refs, call, chat, router, signal }) {
+  export function client({ state, refs, call, chat, router, signal }) {
+    const compactQuery = globalThis.matchMedia?.('(max-width: 767px), (max-width: 1023px) and (orientation: portrait)')
+    const syncCompact = () => { state.compact = Boolean(compactQuery?.matches) }
+    syncCompact()
+    compactQuery?.addEventListener?.('change', syncCompact, { signal })
+
     const openPreCall = async (mode) => {
       const roomId = router.getRoute().id || 'general'
       const rooms = await chat.listRooms().catch(() => [])
@@ -35,5 +40,6 @@
   export const getters = {
     startVoiceCall: ({ i18n }) => i18n.t('callsheaderactions.arialabel.startVoiceCall'),
     startVideoCall: ({ i18n }) => i18n.t('callsheaderactions.arialabel.startVideoCall'),
+    hideVideo: ({ state }) => state.compact,
   }
 </script>
