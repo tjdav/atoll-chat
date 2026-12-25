@@ -3068,6 +3068,40 @@ test('chat room modals operate live: members, invite, nicknames and delete @chat
   await transferDialog.locator('.ui-modal__actions [data-modal-cancel]').click()
 })
 
+test('chat thread uses the theme-aware default wallpaper @chat @responsive', async ({ page }) => {
+  await openApp(page, '/app/')
+  await createRoom(page, 'Wallpaper')
+  const surface = page.locator('chat-thread-view .chat-thread__messages')
+  await expect(surface).toBeVisible()
+
+  const lightAsset = await page.request.get('/assets/wallpaper/default_light.webp')
+  expect(lightAsset.status()).toBe(200)
+  const darkAsset = await page.request.get('/assets/wallpaper/default_dark.webp')
+  expect(darkAsset.status()).toBe(200)
+
+  const style = await surface.evaluate((el) => {
+    const css = getComputedStyle(el)
+    return { image: css.backgroundImage, size: css.backgroundSize, position: css.backgroundPosition, repeat: css.backgroundRepeat }
+  })
+  expect(style.image).toContain('/assets/wallpaper/default_light.webp')
+  expect(style.size).toBe('378px auto')
+  expect(style.position).toBe('50% 0%')
+  expect(style.repeat).toBe('repeat')
+
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'dark' })
+  await expect.poll(() => surface.evaluate((el) => getComputedStyle(el).backgroundImage))
+    .toContain('/assets/wallpaper/default_dark.webp')
+
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'system' })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect.poll(() => surface.evaluate((el) => getComputedStyle(el).backgroundImage))
+    .toContain('/assets/wallpaper/default_dark.webp')
+
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expect.poll(() => surface.evaluate((el) => getComputedStyle(el).backgroundImage))
+    .toContain('/assets/wallpaper/default_light.webp')
+})
+
 test('backgrounding engages the privacy screen @security', async ({ page }) => {
   await openApp(page, '/app/')
   const html = page.locator('html')
