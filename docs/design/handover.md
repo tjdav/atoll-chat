@@ -1957,7 +1957,7 @@ All motion respects `prefers-reduced-motion: reduce`:
 
 ### 8.1 Icon set
 
-Use **Solar** icons exclusively (`@solar-icons/static`). Two states per icon: `outline` (default) and `filled` (selected/active). No other states.
+Use **Solar** icons exclusively (`@solar-icons/static`). Two states per icon: `line-duotone` (default/inactive) and `bold-duotone` (selected/active/filled). Every registered icon ships both; no outline or plain-bold glyphs are used.
 
 ### 8.2 Sizing
 

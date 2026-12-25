@@ -4,12 +4,13 @@ import { SOLAR_ICONS, SOLAR_FILLED_ICONS, CANONICAL_ICONS } from './solar-map.js
  * Resolve a canonical Solar icon name to its raw SVG markup string.
  *
  * @param {string} name — canonical icon name (e.g. 'settings', 'chat-round-line')
- * @param {'outline' | 'filled'} [state] — icon variant; falls back to outline
+ * @param {'line-duotone' | 'bold-duotone' | 'filled' | 'outline'} [state] — icon variant
  * @returns {string} raw SVG markup
  * @throws {Error} if the name is unknown
  */
-export function getIconModule(name, state = 'outline') {
-  const svg = (state === 'filled' ? SOLAR_FILLED_ICONS[name] : null) ?? SOLAR_ICONS[name]
+export function getIconModule(name, state = 'line-duotone') {
+  const bold = state === 'bold-duotone' || state === 'filled' || state === 'bold'
+  const svg = (bold ? SOLAR_FILLED_ICONS[name] : null) ?? SOLAR_ICONS[name]
   if (!svg) throw new Error(`Unknown icon: ${name}`)
   return svg
 }

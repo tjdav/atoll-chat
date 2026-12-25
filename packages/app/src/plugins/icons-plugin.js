@@ -6,7 +6,7 @@ export default definePlugin({
   name: 'icons',
   server: {
     context: (_pluginContext) => (_instanceContext) => ({
-      get: (name, state = 'outline') => serverGetIconModule(name, state),
+      get: (name, state = 'line-duotone') => serverGetIconModule(name, state),
       list: () => serverListIcons(),
       has: (name) => serverIsIconName(name)
     })
@@ -25,7 +25,7 @@ export default definePlugin({
         const name = element?.getAttribute?.('name')
         const svg = element?.querySelector?.('svg')
         if (!name || !svg || svg.childElementCount > 0) return
-        const markup = getIconModule(name, element.getAttribute('variant') || 'outline')
+        const markup = getIconModule(name, element.getAttribute('variant') || 'line-duotone')
         if (markup) svg.innerHTML = markup
       }
       const sweep = (node) => {
@@ -55,7 +55,7 @@ export default definePlugin({
       }
 
       return (_instanceContext) => ({
-        get: (name, state = 'outline') => getIconModule(name, state),
+        get: (name, state = 'line-duotone') => getIconModule(name, state),
         list: () => listIcons(),
         has: (name) => isIconName(name)
       })
