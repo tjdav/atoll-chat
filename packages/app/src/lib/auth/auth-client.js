@@ -9,19 +9,6 @@ const SAVED_INSTANCES_KEY = 'atoll_saved_instances'
 
 const LOOKUP_TOKEN_RE = /^[A-Za-z0-9_-]{86}$/
 
-const THEMES = Object.freeze({
-  ocean: {
-    adjectives: ['coral', 'amber', 'quiet', 'silver', 'cobalt', 'misty', 'brisk', 'tidal', 'sunny', 'azure', 'calm', 'drift'],
-    animals: ['dolphin', 'otter', 'marten', 'gull', 'pelican', 'narwhal', 'seal', 'tern', 'orca', 'heron', 'puffin', 'ray'],
-    places: ['lagoon', 'reef', 'bay', 'cove', 'shore', 'atoll', 'harbor', 'inlet', 'shoal', 'channel', 'tide', 'isle']
-  },
-  forest: {
-    adjectives: ['leafy', 'mossy', 'cedar', 'golden', 'fern', 'pine', 'bramble', 'willow', 'shady', 'amber', 'crisp', 'wild'],
-    animals: ['finch', 'fox', 'wren', 'badger', 'owl', 'lynx', 'hare', 'robin', 'deer', 'jay', 'moth', 'elk'],
-    places: ['glade', 'ridge', 'grove', 'brook', 'meadow', 'hollow', 'trail', 'canopy', 'vale', 'creek', 'knoll', 'glen']
-  }
-})
-
 export function bytesToBase64Url(bytes) {
   let binary = ''
   for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i])
@@ -45,7 +32,7 @@ export function isPrecomputedLookupToken(value) {
 }
 
 /**
- * Resolves a human username (e.g. "alice" or "coral-dolphin-lagoon-4729") into
+ * Resolves a human username (e.g. "alice" or "coral-quiet-dolphin-lagoon-4729") into
  * the server's 86-character base64url OPRF lookup token via POST /api/v1/oprf/blind.
  * Pre-computed 86-character base64url tokens are returned unchanged.
  */
@@ -199,27 +186,7 @@ export async function solveAltchaChallenge(challenge) {
   throw new Error('Could not solve verification challenge')
 }
 
-export function generateUsernames(theme = 'ocean', count = 5) {
-  const bank = THEMES[theme] ?? THEMES.ocean
-  const pick = (list) => {
-    const buf = crypto.getRandomValues(new Uint32Array(1))
-    return list[buf[0] % list.length]
-  }
-  const seen = new Set()
-  const out = []
-  let guard = 0
-  while (out.length < count && guard < count * 10) {
-    guard += 1
-    const digits = String(1000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9000))
-    const candidate = `${pick(bank.adjectives)}-${pick(bank.animals)}-${pick(bank.places)}-${digits}`
-    if (!seen.has(candidate)) {
-      seen.add(candidate)
-      out.push(candidate)
-    }
-  }
-  return out
-}
-
+export { generateUsernames } from '../username/generator.js'
 export function normalizeRecoveryCode(code) {
   return String(code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
 }

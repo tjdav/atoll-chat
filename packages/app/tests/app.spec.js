@@ -106,26 +106,71 @@ test('auth login uses the flat surface, 48px inputs and password visibility togg
   await expect(password).toHaveValue('hunter2-secret')
 })
 
-test('register view supports choose-your-own, generate-one themes, reroll, and invite prefill @auth', async ({ page }) => {
+test('register view supports choose-your-own, generate-one, accessible preference controls, rationale, reroll, and invite prefill @auth', async ({ page }) => {
   await page.goto('/register/?invite=INVITE42')
   await waitForHydrated(page)
   await expect(page.locator('app-auth-register')).toBeVisible()
   await expect(page.locator('input[name="invite"]')).toHaveValue('INVITE42')
+  const preference = page.getByRole('radiogroup', { name: 'Username preference' })
+  await expect(preference).toBeVisible()
+  await expect(page.getByText('Username preference', { exact: true })).toBeVisible()
+  await expect(page.getByText('Pick a name you’ll remember, or let Atoll generate a random one that isn’t tied to your identity.')).toBeVisible()
+  const chooseOwn = page.getByRole('radio', { name: 'Choose your own' })
+  const generateOne = page.getByRole('radio', { name: 'Generate one' })
+  await expect(chooseOwn).toHaveAttribute('aria-checked', 'true')
+  await expect(generateOne).toHaveAttribute('aria-checked', 'false')
+  await expect(page.getByText('Use a name you’ll recognize. Avoid personal details you don’t want in your login name.')).toBeVisible()
+
   await page.getByRole('button', { name: 'Create account' }).click()
   await expect(page.locator('ui-input[name="username"] .ui-input__error')).toHaveText('Enter your username')
   await expect(page.locator('ui-input[name="password"] .ui-input__error')).toHaveText('Enter your password')
   await page.locator('input[name="username"]').fill('alice')
   await expect(page.locator('ui-input[name="username"] .ui-input__error')).toBeHidden()
 
-  await page.getByRole('button', { name: 'Generate one' }).click()
+  // Arrow keys move selection and focus within the preference radiogroup.
+  await chooseOwn.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(generateOne).toBeFocused()
+  await expect(generateOne).toHaveAttribute('aria-checked', 'true')
+  await expect(chooseOwn).toHaveAttribute('aria-checked', 'false')
+  await expect(page.locator('ui-input[name="username"] .ui-input__error')).toBeHidden()
+
+  const style = page.getByRole('radiogroup', { name: 'Username style' })
+  await expect(page.getByText('Username style', { exact: true })).toBeVisible()
+  await expect(page.getByText('Ocean uses sea-inspired words; Forest uses woodland words.', { exact: true })).toBeVisible()
+  const ocean = page.getByRole('radio', { name: 'Ocean' })
+  const forest = page.getByRole('radio', { name: 'Forest' })
+  await expect(ocean).toHaveAttribute('aria-checked', 'true')
+  await expect(forest).toHaveAttribute('aria-checked', 'false')
+  await ocean.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(forest).toBeFocused()
+  await expect(forest).toHaveAttribute('aria-checked', 'true')
+  await expect(ocean).toHaveAttribute('aria-checked', 'false')
+
+  const why = page.locator('.username-why')
+  const summary = why.locator('summary')
+  await expect(why).not.toHaveAttribute('open', '')
+  await summary.focus()
+  await page.keyboard.press('Enter')
+  await expect(why).toHaveAttribute('open', '')
+  await expect(why).toContainText('A username is an identifier, not a secret:')
+  await expect(why).toContainText('A server operator holding the username key can still test candidate usernames offline')
+  await expect(why).toContainText('not to hide your account from the server operator')
+
   const candidates = page.locator('.candidate-list li')
   await expect(candidates).toHaveCount(5)
-  await expect(page.locator('ui-input[name="username"] .ui-input__error')).toBeHidden()
-  const firstBefore = await candidates.first().textContent()
-  await page.getByRole('button', { name: 'Forest' }).click()
+  const names = (await candidates.allTextContents()).map((text) => text.trim())
+  expect(new Set(names).size).toBe(5)
+  for (const name of names) {
+    expect(name).toMatch(/^[a-z]+-[a-z]+-[a-z]+-[a-z]+-[1-9]\d{3}$/)
+  }
+  const firstBefore = names[0]
   await page.getByRole('button', { name: 'Reroll' }).click()
   await expect(candidates).toHaveCount(5)
-  expect(await candidates.first().textContent()).not.toEqual(firstBefore)
+  const rerolled = (await candidates.allTextContents()).map((text) => text.trim())
+  expect(new Set(rerolled).size).toBe(5)
+  expect(rerolled[0]).not.toEqual(firstBefore)
 })
 
 test('recover view validates password mismatch @auth', async ({ page }) => {
@@ -163,13 +208,13 @@ test('username save explains the warning, requires the matching tail, copies/dow
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto('/')
   await page.evaluate(() => {
-    sessionStorage.setItem('atoll_pending_username', 'coral-otter-lagoon-4729')
+    sessionStorage.setItem('atoll_pending_username', 'coral-quiet-dolphin-lagoon-4729')
     sessionStorage.setItem('atoll_pending_recovery_codes', JSON.stringify(['AAAA-BBBB-CCCC-DDDD']))
   })
   await page.goto('/username-save/')
   await waitForHydrated(page)
   await expect(page.locator('app-auth-username-save')).toBeVisible()
-  await expect(page.locator('.save-username')).toHaveText('coral-otter-lagoon-4729')
+  await expect(page.locator('.save-username')).toHaveText('coral-quiet-dolphin-lagoon-4729')
   await expect(page.locator('.save-warning')).toContainText('only time')
 
   // Copy writes the generated username to the clipboard and updates the action.
@@ -177,14 +222,14 @@ test('username save explains the warning, requires the matching tail, copies/dow
   await copyBtn.click()
   await expect(copyBtn).toHaveText('Copied')
   await expect(page.locator('.save-helper')).toBeHidden()
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('coral-otter-lagoon-4729')
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('coral-quiet-dolphin-lagoon-4729')
 
   // Download writes a text file containing the username.
   const downloadPromise = page.waitForEvent('download')
   await page.locator('[data-testid="download"]').click()
   const download = await downloadPromise
   expect(download.suggestedFilename()).toBe('atoll-username.txt')
-  expect(await readFile(await download.path(), 'utf8')).toContain('coral-otter-lagoon-4729')
+  expect(await readFile(await download.path(), 'utf8')).toContain('coral-quiet-dolphin-lagoon-4729')
   await expect(page.locator('[data-testid="download"]')).toHaveText('Downloaded')
 
   const continueBtn = page.locator('[data-testid="continue"]')
@@ -3009,7 +3054,7 @@ test('rooms can be reordered with the keyboard and keep the order @chat', async 
 
 test('a pending generated username gates the app @auth', async ({ page }) => {
   await page.goto('/')
-  await page.evaluate(() => sessionStorage.setItem('atoll_pending_username', 'coral-dolphin-lagoon-4729'))
+  await page.evaluate(() => sessionStorage.setItem('atoll_pending_username', 'coral-quiet-dolphin-lagoon-4729'))
   await openApp(page, '/app/')
   await page.waitForURL(/\/username-save\//)
   await expect(page.locator('app-auth-username-save')).toBeVisible()
