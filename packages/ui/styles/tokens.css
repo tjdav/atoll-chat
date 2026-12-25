@@ -22,6 +22,7 @@
   --color-text-muted: #666666;
   --color-text-inverse: #FFFFFF;
   --color-border: #E0E0E0;
+  --color-input-border: #8A8A8A;
   --color-divider: #EEEEEE;
   --color-scrim: rgba(0, 0, 0, 0.5);
   --color-focus-ring: #297370;
@@ -142,6 +143,7 @@
   --color-text-muted: #B3B3B3;
   --color-text-inverse: #111111;
   --color-border: #333333;
+  --color-input-border: #7A7A7A;
   --color-divider: #2A2A2A;
   --color-scrim: rgba(0, 0, 0, 0.5);
   --color-focus-ring: #4DD0C4;
@@ -180,6 +182,7 @@
     --color-text-muted: #B3B3B3;
     --color-text-inverse: #111111;
     --color-border: #333333;
+    --color-input-border: #7A7A7A;
     --color-divider: #2A2A2A;
     --color-scrim: rgba(0, 0, 0, 0.5);
     --color-focus-ring: #4DD0C4;

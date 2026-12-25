@@ -7,16 +7,15 @@
     error-text="{{ errorMessage }}"
     submit-label="{{ submitLabel }}"
     submit-disabled="{{ submitDisabled }}"
+    show-password-label="{{ showPasswordLabel }}"
+    hide-password-label="{{ hidePasswordLabel }}"
     login-href="/"
     login-label="{{ alreadyHaveAccount }}"
     footer-text="{{ footerText }}"
   >
-    <img slot="brand" class="auth-brand__logo" src="/logo.svg" alt="Atoll Chat" width="48" height="48">
+    <img slot="brand" class="auth-logo" src="/logo.svg" alt="Atoll Chat" width="48" height="48">
 
-    <label slot="fields" class="c-field" hidden="{{ hideInvite }}">
-      <span class="c-field__label">{{ inviteCodeLabel }}</span>
-      <input class="c-input" ref="invite" name="invite" placeholder="ABC12345" autocomplete="off" data-testid="invite">
-    </label>
+    <ui-input slot="fields" ref="invite" name="invite" label="{{ inviteCodeLabel }}" placeholder="ABC12345" autocomplete="off" required="{{ inviteRequiredAttr }}" error="{{ inviteError }}" hidden="{{ hideInvite }}" data-testid="invite"></ui-input>
 
     <div slot="fields" class="altcha" hidden="{{ hideAltcha }}" data-state="{{ altchaStatus }}">
       <button class="altcha__box" type="button" ref="altchaBtn" data-testid="altcha">{{ altchaLabel }}</button>
@@ -29,7 +28,7 @@
     </div>
 
     <div slot="fields" hidden="{{ hideOwnFields }}">
-      <ui-input ref="username" name="username" autocomplete="username" label="{{ usernameLabel }}" placeholder="{{ usernameLabel }}" data-testid="username"></ui-input>
+      <ui-input ref="username" name="username" autocomplete="username" label="{{ usernameLabel }}" placeholder="{{ usernameLabel }}" required="true" error="{{ usernameError }}" data-testid="username"></ui-input>
     </div>
 
     <div slot="fields" class="generate-panel" hidden="{{ hideGenerateFields }}">
@@ -43,20 +42,21 @@
       <button class="c-btn c-btn--secondary reroll-btn" type="button" ref="reroll" data-testid="reroll">{{ rerollLabel }}</button>
     </div>
 
-    <ui-input slot="fields" ref="displayName" name="displayName" placeholder="{{ displayNameLabel }}" label="{{ displayNameOptionalLabel }}" data-testid="display-name"></ui-input>
+    <ui-input slot="fields" ref="displayName" name="displayName" placeholder="{{ displayNameLabel }}" label="{{ displayNameOptionalLabel }}" hint="{{ displayNameHint }}" data-testid="display-name"></ui-input>
 
-    <ui-input slot="fields" ref="password" name="password" type="password" autocomplete="new-password" label="{{ passwordLabel }}" placeholder="{{ passwordLabel }}" data-testid="password"></ui-input>
+    <ui-input slot="fields" ref="password" name="password" type="password" autocomplete="new-password" label="{{ passwordLabel }}" placeholder="{{ passwordLabel }}" required="true" error="{{ passwordError }}" show-password-label="{{ showPasswordLabel }}" hide-password-label="{{ hidePasswordLabel }}" described-by-extra="auth-register-message" data-testid="password"></ui-input>
   </auth-register>
 </template>
 
 <style>
   :host { display: block; }
-  .auth-brand__logo { border-radius: var(--radius-control); display: block; margin: 0 auto; }
   .segmented { display: flex; gap: var(--space-1); padding: var(--space-1); border-radius: var(--radius-control); background: var(--color-surface-1); }
   .segmented__item { flex: 1; min-height: 44px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-text-muted); cursor: pointer; font-size: 13px; white-space: nowrap; }
   .segmented__item--active { background: var(--color-surface-0); color: var(--color-text-primary); box-shadow: var(--shadow-panel); font-weight: var(--font-weight-semibold); }
   .altcha { display: flex; align-items: center; gap: var(--space-2); }
-  .altcha__box { padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-0); color: var(--color-text-primary); font-size: 14px; cursor: pointer; }
+  .altcha__box { display: inline-flex; align-items: center; min-height: 48px; padding: 0 var(--space-3); border: 1px solid var(--color-input-border); border-radius: var(--radius-control); background: var(--color-surface-0); color: var(--color-text-primary); font-size: var(--font-size-sm); cursor: pointer; }
+  .altcha__box:hover { border-color: var(--color-text-muted); }
+  .altcha__box:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: -2px; }
   .altcha[data-state="solved"] .altcha__box { border-color: var(--color-success); color: var(--color-success); }
   .altcha[data-state="error"] .altcha__box { border-color: var(--color-danger); color: var(--color-danger-text); }
   .altcha__retry { border: 0; background: transparent; color: var(--color-accent-text); cursor: pointer; font-size: 13px; }
@@ -67,10 +67,11 @@
   .theme-card--ocean { background: linear-gradient(135deg, var(--color-accent-500), var(--color-accent-700)); color: var(--color-text-inverse); }
   .theme-card--forest { background: linear-gradient(135deg, var(--color-success), var(--color-accent-700)); color: var(--color-text-inverse); }
   .theme-card--active { border-color: var(--color-text-primary); }
-  .candidate-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--color-divider); border-radius: var(--radius-control); overflow: hidden; }
-  .candidate-list li { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--color-divider); font-family: var(--font-mono); font-size: 13px; }
+  .candidate-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--color-input-border); border-radius: var(--radius-control); overflow: hidden; }
+  .candidate-list li { padding: 0 var(--space-3); border-bottom: 1px solid var(--color-divider); font-family: var(--font-mono); font-size: var(--font-size-sm); }
+  .candidate-list input { accent-color: var(--color-accent-500); }
   .candidate-list li:last-child { border-bottom: 0; }
-  .candidate-list label { display: flex; align-items: center; gap: var(--space-2); cursor: pointer; }
+  .candidate-list label { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; cursor: pointer; }
   .reroll-btn { align-self: flex-start; }
 </style>
 
@@ -83,6 +84,10 @@
       altchaStatus: 'ready',
       submitting: false,
       errorMessage: '',
+      inviteError: '',
+      usernameError: '',
+      passwordError: '',
+      submitted: false,
       // Set when the page is opened from an owner claim link (?claim=).
       claiming: false
     }
@@ -112,6 +117,10 @@
     chooseOwnLabel: ({ i18n }) => i18n.t('auth.chooseOwn'),
     generateOneLabel: ({ i18n }) => i18n.t('auth.generateOne'),
     usernameLabel: ({ i18n }) => i18n.t('auth.username'),
+    inviteRequiredAttr: ({ state }) => (state.claiming ? null : 'true'),
+    displayNameHint: ({ i18n }) => i18n.t('auth.displayNameHint'),
+    showPasswordLabel: ({ i18n }) => i18n.t('auth.showPassword'),
+    hidePasswordLabel: ({ i18n }) => i18n.t('auth.hidePassword'),
     themeLabel: ({ i18n }) => i18n.t('auth.theme'),
     themeOceanLabel: ({ i18n }) => i18n.t('auth.themeOcean'),
     themeForestLabel: ({ i18n }) => i18n.t('auth.themeForest'),
@@ -126,8 +135,25 @@
     submitDisabled: ({ state }) => state.submitting
   }
 
-  export async function client({ root, refs, state, signal, auth, secureStorage }) {
+  export async function client({ root, refs, state, signal, auth, i18n, secureStorage }) {
     const surface = refs('surface')
+    const validateFields = ({ invite, username, password }) => {
+      state.inviteError = !state.claiming && !invite ? i18n.t('auth.inviteRequired') : ''
+      state.usernameError = username ? '' : i18n.t('auth.usernameRequired')
+      state.passwordError = password ? '' : i18n.t('auth.passwordRequired')
+      return !state.inviteError && !state.usernameError && !state.passwordError
+    }
+    const liveValidate = () => {
+      if (!state.submitted) return
+      validateFields({
+        invite: String(refs('invite').value ?? '').trim(),
+        username: state.usernameMode === 'generate' ? selectedCandidate : String(refs('username').value ?? '').trim(),
+        password: String(refs('password').value ?? '')
+      })
+    }
+    for (const field of ['invite', 'username', 'password']) {
+      refs(field).addEventListener('input', liveValidate, { signal })
+    }
     const { getClientId, getClientPlatform } = await import('../../lib/auth/client-id.js')
     // Pre-fill invite code synchronously from ?invite= query parameter
     const queryInvite = new URLSearchParams(location.search).get('invite')
@@ -163,6 +189,7 @@
         radio.checked = i === 0
         radio.addEventListener('change', () => {
           selectedCandidate = name
+          liveValidate()
         }, { signal })
         const span = document.createElement('span')
         span.textContent = name
@@ -170,6 +197,7 @@
         li.appendChild(label)
         list.appendChild(li)
       }
+      liveValidate()
     }
 
     const runAltcha = async () => {
@@ -194,11 +222,13 @@
 
     refs('modeOwn').addEventListener('click', () => {
       state.usernameMode = 'own'
+      liveValidate()
     }, { signal })
 
     refs('modeGenerate').addEventListener('click', () => {
       state.usernameMode = 'generate'
       if (candidates.length === 0) void renderCandidates()
+      liveValidate()
     }, { signal })
 
     refs('themeOcean').addEventListener('click', () => {
@@ -223,14 +253,12 @@
         : String(refs('username').value ?? '').trim()
       const password = String(refs('password').value ?? '')
       const displayName = String(refs('displayName').value ?? '').trim()
-      const inviteCode = String(refs('invite').value ?? '').trim() || undefined
+      const inviteValue = String(refs('invite').value ?? '').trim()
+      const inviteCode = inviteValue || undefined
 
-      if (!rawUsername) {
-        state.errorMessage = 'Please choose or generate a username.'
-        return
-      }
-      if (!password) {
-        state.errorMessage = 'Please choose a password.'
+      state.submitted = true
+      state.errorMessage = ''
+      if (!validateFields({ invite: inviteValue, username: rawUsername, password })) {
         return
       }
       if (state.altchaEnabled && !altchaPayload) {

@@ -1,31 +1,86 @@
 <template id="ui-input">
-  <label class="ui-input">
-    <span class="ui-input__label c-field__label" hidden="{{ hideLabel }}">{{ label }}</span>
-    <input
-      class="ui-input__control c-input"
-      ref="control"
-      type="{{ typeName }}"
-      name="{{ name }}"
-      placeholder="{{ placeholder }}"
-      value="{{ value }}"
-      autocomplete="{{ autocompleteName }}"
-      aria-invalid="{{ invalidState }}"
-      data-invalid="{{ invalidState }}"
-    >
-    <span class="ui-input__error c-field__error" role="alert" hidden="{{ hideError }}">{{ error }}</span>
-  </label>
+  <div class="ui-input">
+    <label class="ui-input__label" for="{{ inputId }}" hidden="{{ hideLabel }}">
+      <span>{{ label }}</span>
+      <span class="ui-input__required" aria-hidden="true" hidden="{{ hideRequiredMark }}">*</span>
+    </label>
+    <div class="ui-input__field {{ revealableClass }}">
+      <input
+        class="ui-input__control c-input"
+        ref="control"
+        id="{{ inputId }}"
+        type="{{ typeName }}"
+        name="{{ name }}"
+        placeholder="{{ placeholder }}"
+        autocomplete="{{ autocompleteName }}"
+        value="{{ value }}"
+        required="{{ requiredAttr }}"
+        aria-required="{{ ariaRequired }}"
+        aria-invalid="{{ invalidState }}"
+        aria-describedby="{{ describedBy }}"
+        data-invalid="{{ invalidState }}"
+        disabled="{{ isDisabled }}"
+      >
+      <button
+        type="button"
+        class="ui-input__reveal"
+        ref="revealBtn"
+        hidden="{{ hideReveal }}"
+        aria-label="{{ revealLabel }}"
+        aria-pressed="{{ revealedAttr }}"
+        data-testid="password-reveal"
+      >
+        <ui-icon name="{{ revealIcon }}" size="md" aria-hidden="true"></ui-icon>
+      </button>
+    </div>
+    <span class="ui-input__hint" id="{{ hintId }}" hidden="{{ hideHint }}">{{ hint }}</span>
+    <span class="ui-input__error c-field__error" id="{{ errorId }}" role="alert" hidden="{{ hideError }}">{{ error }}</span>
+  </div>
 </template>
 
 <style>
   :host { display: block; }
-  .ui-input { display: flex; flex-direction: column; gap: var(--space-1); }
+  .ui-input { display: flex; flex-direction: column; gap: var(--space-2); text-align: start; }
+  .ui-input__label {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--space-1);
+    color: var(--color-text-primary);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+    line-height: 1.25;
+  }
+  .ui-input__required { color: var(--color-danger-text); }
+  .ui-input__field { position: relative; display: flex; align-items: center; }
   .ui-input__control { width: 100%; }
+  .ui-input__field--reveal .ui-input__control { padding-inline-end: 48px; }
+  .ui-input__reveal {
+    position: absolute;
+    inset-inline-end: 2px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--color-text-muted);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+  .ui-input__reveal:hover { background: var(--color-surface-1); color: var(--color-text-primary); }
+  .ui-input__reveal:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: -2px; }
+  .ui-input__hint { font-size: var(--font-size-xs); color: var(--color-text-muted); line-height: var(--line-height-body); }
+  .ui-input__error { margin-top: 0; font-size: var(--font-size-sm); }
 </style>
 
 <script type="module">
   /**
    * Primitive text field. Attributes are declared so parents can bind them
-   * through Coralite like any other ui-* primitive.
+   * through Coralite like any other ui-* primitive. Password fields get a
+   * trailing visibility toggle automatically.
    */
   export const attributes = {
     label: { type: String, default: '' },
@@ -35,25 +90,59 @@
     autocomplete: { type: String, default: 'off' },
     error: { type: String, default: '' },
     invalid: { type: Boolean, default: false },
-    value: { type: String, default: '' }
+    value: { type: String, default: '' },
+    required: { type: Boolean, default: false },
+    disabled: { type: Boolean, default: false },
+    hint: { type: String, default: '' },
+    showPasswordLabel: { type: String, default: 'Show password' },
+    hidePasswordLabel: { type: String, default: 'Hide password' },
+    describedByExtra: { type: String, default: '' }
   }
 
   export function server() {
-    return {}
+    return { revealed: false, uid: '' }
   }
 
   export const getters = {
+    inputId: ({ state }) => `ui-input-${state.uid || String(state.name || 'field').replace(/[^a-zA-Z0-9_-]/g, '-')}`,
+    hintId: ({ state }) => `ui-input-${state.uid || String(state.name || 'field').replace(/[^a-zA-Z0-9_-]/g, '-')}-hint`,
+    errorId: ({ state }) => `ui-input-${state.uid || String(state.name || 'field').replace(/[^a-zA-Z0-9_-]/g, '-')}-error`,
     hideLabel: ({ state }) => !state.label,
+    hideRequiredMark: ({ state }) => !state.required,
+    hideHint: ({ state }) => !state.hint,
     hideError: ({ state }) => !state.error,
+    hideReveal: ({ state }) => state.type !== 'password' || Boolean(state.disabled),
+    revealableClass: ({ state }) => (state.type === 'password' ? 'ui-input__field--reveal' : ''),
+    typeName: ({ state }) => {
+      if (state.type !== 'password') return state.type || 'text'
+      return state.revealed ? 'text' : 'password'
+    },
     invalidState: ({ state }) => String(Boolean(state.invalid || state.error)),
-    typeName: ({ state }) => state.type || 'text',
-    autocompleteName: ({ state }) => state.autocomplete || 'off'
+    requiredAttr: ({ state }) => (state.required ? 'true' : null),
+    ariaRequired: ({ state }) => String(Boolean(state.required)),
+    isDisabled: ({ state }) => Boolean(state.disabled),
+    revealLabel: ({ state }) => (state.revealed ? (state.hidePasswordLabel || 'Hide password') : (state.showPasswordLabel || 'Show password')),
+    revealIcon: ({ state }) => (state.revealed ? 'eye-closed' : 'eye'),
+    revealedAttr: ({ state }) => String(Boolean(state.revealed)),
+    autocompleteName: ({ state }) => state.autocomplete || 'off',
+    describedBy: ({ state }) => {
+      const key = state.uid || String(state.name || 'field').replace(/[^a-zA-Z0-9_-]/g, '-')
+      const ids = []
+      if (state.hint) ids.push(`ui-input-${key}-hint`)
+      if (state.error) ids.push(`ui-input-${key}-error`)
+      if (state.describedByExtra) ids.push(state.describedByExtra)
+      return ids.length > 0 ? ids.join(' ') : null
+    }
   }
 
   export function client({ refs, root, state, signal }) {
     const control = refs('control')
     const host = root?.host ?? root
     if (!host) return
+    const rawCid = host.getAttribute('data-cid') || ''
+    state.uid = rawCid
+      ? rawCid.replace(/[^a-zA-Z0-9_-]/g, '-')
+      : `field-${(globalThis.__atollInputSeq = (globalThis.__atollInputSeq || 0) + 1)}`
 
     // Keep `refs('field').value` working after migrating from a raw <input>.
     Object.defineProperty(host, 'value', {
@@ -67,6 +156,17 @@
       if (state.value !== control.value) state.value = control.value
     }
     control.addEventListener('input', onInput, { signal })
-    signal.addEventListener('abort', () => { host.focus = () => control.focus() }, { once: true })
+
+    refs('revealBtn').addEventListener('click', () => {
+      const start = control.selectionStart
+      const end = control.selectionEnd
+      state.revealed = !state.revealed
+      const nextType = state.revealed ? 'text' : 'password'
+      if (control.type !== nextType) control.type = nextType
+      control.focus({ preventScroll: true })
+      if (start !== null && end !== null) {
+        try { control.setSelectionRange(start, end) } catch {}
+      }
+    }, { signal })
   }
 </script>

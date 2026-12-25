@@ -8,9 +8,13 @@
     password-label="{{ passwordLabel }}"
     status="{{ status }}"
     error-text="{{ errorMessage }}"
+    username-error="{{ usernameError }}"
+    password-error="{{ passwordError }}"
     submit-label="{{ submitLabel }}"
     busy-label="{{ signingInLabel }}"
     unlock-biometrics-label="{{ unlockBiometrics }}"
+    show-password-label="{{ showPasswordLabel }}"
+    hide-password-label="{{ hidePasswordLabel }}"
     hide-biometric="{{ hideBiometric }}"
     create-account-link="{{ createAccountLink }}"
     lost-access-link="{{ lostAccessLink }}"
@@ -20,7 +24,7 @@
     instance-href="/instance/"
     footer-text="{{ footerText }}"
   >
-    <img slot="brand" class="auth-brand__logo" src="/logo.svg" alt="Atoll Chat" width="48" height="48">
+    <img slot="brand" class="auth-logo" src="/logo.svg" alt="Atoll Chat" width="48" height="48">
     <button slot="instance" class="auth-instance-trigger" type="button" ref="instanceTrigger" data-testid="change-instance">{{ instanceLabel }}</button>
     <div slot="overlay" ref="modalHost" hidden="{{ hideInstanceModal }}">
       <app-auth-instance-modal></app-auth-instance-modal>
@@ -30,8 +34,6 @@
 
 <style>
   :host { display: block; }
-  .auth-brand__logo { border-radius: var(--radius-control); display: block; margin: 0 auto; }
-  .auth-instance-trigger { border: 0; background: transparent; color: var(--color-accent-text); font-size: 13px; cursor: pointer; text-decoration: underline; }
 </style>
 
 <script type="module">
@@ -39,6 +41,9 @@
     return {
       status: 'idle',
       errorMessage: '',
+      usernameError: '',
+      passwordError: '',
+      submitted: false,
       instanceHost: 'this server',
       biometricReady: false,
       showInstanceModal: false
@@ -53,6 +58,8 @@
     usernameLabel: ({ i18n }) => i18n.t('auth.username'),
     passwordLabel: ({ i18n }) => i18n.t('auth.password'),
     unlockBiometrics: ({ i18n }) => i18n.t('auth.unlockBiometrics'),
+    showPasswordLabel: ({ i18n }) => i18n.t('auth.showPassword'),
+    hidePasswordLabel: ({ i18n }) => i18n.t('auth.hidePassword'),
     createAccountLink: ({ i18n }) => i18n.t('auth.createAccount'),
     lostAccessLink: ({ i18n }) => i18n.t('auth.lostAccess'),
     footerText: ({ i18n }) => i18n.t('auth.footer'),
@@ -63,6 +70,16 @@
 
   export async function client({ root, refs, state, signal, auth, secureStorage, biometrics, i18n }) {
     const surface = refs('surface')
+    const fieldValue = (name) => String(surface.querySelector(`input[name="${name}"]`)?.value ?? '')
+    const validateFields = (username, password) => {
+      state.usernameError = username ? '' : i18n.t('auth.usernameRequired')
+      state.passwordError = password ? '' : i18n.t('auth.passwordRequired')
+      return !state.usernameError && !state.passwordError
+    }
+    surface.addEventListener('input', () => {
+      if (!state.submitted) return
+      validateFields(fieldValue('username').trim(), fieldValue('password'))
+    }, { signal })
     const { getClientId, getClientPlatform } = await import('../../lib/auth/client-id.js')
     let rateTimer = null
     signal.addEventListener('abort', () => {
@@ -127,9 +144,12 @@
 
       const username = String(event.detail?.username ?? '').trim()
       const password = String(event.detail?.password ?? '')
-      if (!username || !password) {
-        state.status = 'error'
-        state.errorMessage = 'Enter your username and password.'
+      state.submitted = true
+      state.errorMessage = ''
+      if (!validateFields(username, password)) {
+        state.status = 'idle'
+        const firstInvalid = state.usernameError ? 'username' : 'password'
+        surface.querySelector(`input[name="${firstInvalid}"]`)?.focus()
         return
       }
 
