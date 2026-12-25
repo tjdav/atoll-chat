@@ -1,9 +1,9 @@
 # Atoll Design Specification
 
 **Status:** Normative — authoritative design specification for Atoll Chat UI
-**Version:** 1.8.0
+**Version:** 1.9.0
 **Last updated:** 2026-12-25
-**Changelog:** 1.8.0 — switched icons to line-duotone defaults and bold-duotone active states (`ADS-FND-ICO-001`); 1.7.0 — added quiet transparent chat empty states over themed wallpapers (`ADS-ELM-STATE-005`); 1.6.0 — added compact portrait-tablet shell, room-avatar/chevron chat header and mobile video-call omission (`ADS-CMP-SHELL-007`, `ADS-PLT-TAB-001`–`ADS-PLT-TAB-002`); 1.5.0 — added per-room chat themes with eight presets, WCAG AA contrast matrix and room-settings picker (`ADS-CMP-ROOM-003`–`ADS-CMP-ROOM-004`); 1.4.0 — added conditional two-step invite validation, ALTCHA-gated invite checks and registration ticket rules (`ADS-CMP-AUTH-013`–`ADS-CMP-AUTH-014`); 1.3.0 — added generated-username preference, style, generator contract and disclosure rules (`ADS-CMP-AUTH-009`–`ADS-CMP-AUTH-012`); 1.2.0 — added auth surface/input/password-reveal rules (`ADS-CMP-AUTH-*`), `--color-input-border`, and `eye-closed` icon; 1.1.0 — defined canonical `--color-accent-text`, `--color-scrim`, `--color-focus-ring`, `--color-call-*`, font weight/line-height tokens and `--radius-sheet`; permitted 48px empty-state icon size (`2xl`); refreshed gap status.
+**Changelog:** 1.9.0 — preserved modal inset/safe-area padding across drawer, fullscreen and nested presentations (`ADS-CMP-MODAL-014`); 1.8.0 — switched icons to line-duotone defaults and bold-duotone active states (`ADS-FND-ICO-001`); 1.7.0 — added quiet transparent chat empty states over themed wallpapers (`ADS-ELM-STATE-005`); 1.6.0 — added compact portrait-tablet shell, room-avatar/chevron chat header and mobile video-call omission (`ADS-CMP-SHELL-007`, `ADS-PLT-TAB-001`–`ADS-PLT-TAB-002`); 1.5.0 — added per-room chat themes with eight presets, WCAG AA contrast matrix and room-settings picker (`ADS-CMP-ROOM-003`–`ADS-CMP-ROOM-004`); 1.4.0 — added conditional two-step invite validation, ALTCHA-gated invite checks and registration ticket rules (`ADS-CMP-AUTH-013`–`ADS-CMP-AUTH-014`); 1.3.0 — added generated-username preference, style, generator contract and disclosure rules (`ADS-CMP-AUTH-009`–`ADS-CMP-AUTH-012`); 1.2.0 — added auth surface/input/password-reveal rules (`ADS-CMP-AUTH-*`), `--color-input-border`, and `eye-closed` icon; 1.1.0 — defined canonical `--color-accent-text`, `--color-scrim`, `--color-focus-ring`, `--color-call-*`, font weight/line-height tokens and `--radius-sheet`; permitted 48px empty-state icon size (`2xl`); refreshed gap status.
 **LDSM baseline:** LINE Design System for Messenger (LDSM) v3.5, public site snapshot retrieved 2026-12-25
 **Companion:** [`docs/specs/atoll-design-gaps.md`](atoll-design-gaps.md) (non-normative implementation status)
 **Coralite authoring authority:** [`AGENTS.md`](../../AGENTS.md)
@@ -639,6 +639,9 @@ dialog is the **Atoll Popup dialog**.
 - **ADS-CMP-MODAL-013** Drawer presentation uses 420px width on tablet/desktop where a drawer is
   selected, right-anchored; nested presentation has no scrim and exposes Back, not X. Platform
   overrides in §9 govern the chosen presentation. *(Verify: auto:packages/design/tests/modal-layout.spec.js)*
+- **ADS-CMP-MODAL-014** Drawer, fullscreen, and nested presentations MUST scope positioning rules
+  to the scrim so the dialog surface keeps its design-system inset padding and safe-area spacing;
+  the title and first content block remain visibly inset from viewport edges. *(Verify: auto:packages/app/tests/app.spec.js, packages/design/tests/modal-layout.spec.js)*
 
 ### 7.2 Fullscreen modal, sheet, and drawer (LDSM Modal UX + Bottom Sheet)
 

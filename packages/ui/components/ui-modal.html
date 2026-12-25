@@ -58,31 +58,37 @@
     from { opacity: 0; transform: translateY(12px) scale(0.98); }
     to { opacity: 1; transform: translateY(0) scale(1); }
   }
-  [data-presentation="fullscreen"] { place-items: stretch; padding: 0; }
-  [data-presentation="fullscreen"] .ui-modal {
+  .ui-modal__scrim[data-presentation="fullscreen"] { place-items: stretch; padding: 0; }
+  .ui-modal__scrim[data-presentation="fullscreen"] .ui-modal {
     max-width: none;
     height: 100dvh;
     max-height: none;
     border-radius: 0;
-    padding-top: calc(var(--space-4) + env(safe-area-inset-top, 0px));
-    padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+    padding:
+      calc(var(--space-8) + env(safe-area-inset-top, 0px))
+      var(--space-8)
+      calc(var(--space-8) + env(safe-area-inset-bottom, 0px));
     text-align: start;
   }
-  [data-presentation="drawer"] { place-items: stretch end; padding: 0; }
-  [data-presentation="drawer"] .ui-modal {
+  .ui-modal__scrim[data-presentation="drawer"] { place-items: stretch end; padding: 0; }
+  .ui-modal__scrim[data-presentation="drawer"] .ui-modal {
     max-width: 420px;
     height: 100dvh;
     max-height: none;
     border-radius: 0;
+    padding:
+      calc(var(--space-8) + env(safe-area-inset-top, 0px))
+      var(--space-8)
+      calc(var(--space-8) + env(safe-area-inset-bottom, 0px));
     text-align: start;
   }
-  [data-presentation="nested"] {
+  .ui-modal__scrim[data-presentation="nested"] {
     position: static;
     display: block;
     padding: 0;
     background: none;
   }
-  [data-presentation="nested"] .ui-modal {
+  .ui-modal__scrim[data-presentation="nested"] .ui-modal {
     max-width: none;
     height: 100%;
     max-height: none;
@@ -118,8 +124,8 @@
     font-size: 24px;
     font-weight: var(--font-weight-bold);
   }
-  [data-presentation="nested"] .ui-modal__title,
-  [data-presentation="drawer"] .ui-modal__title { text-align: start; }
+  .ui-modal__scrim[data-presentation="nested"] .ui-modal__title,
+  .ui-modal__scrim[data-presentation="drawer"] .ui-modal__title { text-align: start; }
   .ui-modal__header-slot:empty { display: none; }
   .ui-modal__content {
     display: flex;
