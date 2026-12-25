@@ -259,6 +259,7 @@ export default Object.freeze({
   'chat.unnamedRoom': 'Room',
   'chat.unavailable': 'Unavailable',
   'chat.unableToDecrypt': 'Unable to decrypt',
+  'chat.historyUnavailable': 'Sent before this device joined; message history is unavailable here.',
   'chat.download': 'Download',
   'chat.downloadNamed': 'Download {name}',
   'chat.downloading': 'Downloading…',
