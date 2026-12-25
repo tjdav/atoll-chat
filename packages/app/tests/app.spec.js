@@ -3081,11 +3081,12 @@ test('chat thread uses the theme-aware default wallpaper @chat @responsive', asy
 
   const style = await surface.evaluate((el) => {
     const css = getComputedStyle(el)
-    return { image: css.backgroundImage, size: css.backgroundSize, position: css.backgroundPosition }
+    return { image: css.backgroundImage, size: css.backgroundSize, position: css.backgroundPosition, repeat: css.backgroundRepeat }
   })
   expect(style.image).toContain('/assets/wallpaper/default_light.webp')
-  expect(style.size).toBe('cover')
-  expect(style.position).toBe('50% 50%')
+  expect(style.size).toBe('378px auto')
+  expect(style.position).toBe('50% 0%')
+  expect(style.repeat).toBe('repeat')
 
   await page.evaluate(() => { document.documentElement.dataset.theme = 'dark' })
   await expect.poll(() => surface.evaluate((el) => getComputedStyle(el).backgroundImage))
