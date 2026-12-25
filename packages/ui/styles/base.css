@@ -80,6 +80,15 @@ body {
 .auth-footer-zone { width: 100%; max-width: 480px; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); text-align: center; }
 .auth-instance { color: var(--color-text-muted); font-size: var(--font-size-xs); }
 .auth-footer { margin: 0; font-size: var(--font-size-xs); color: var(--color-text-muted); }
+.auth-preference { display: flex; flex-direction: column; gap: var(--space-2); }
+.auth-preference-label { margin: 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); color: var(--color-text-primary); }
+.auth-helper { margin: 0; font-size: var(--font-size-xs); color: var(--color-text-muted); line-height: var(--line-height-body); }
+.username-why { border: 1px solid var(--color-border); border-radius: var(--radius-control); padding: 0 var(--space-3); background: var(--color-surface-0); text-align: start; }
+.username-why summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); color: var(--color-accent-text); }
+.username-why summary:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; border-radius: var(--radius-sm); }
+.username-why[open] summary { padding-bottom: var(--space-2); }
+.username-why ul { margin: 0 0 var(--space-3); padding-inline-start: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--font-size-xs); color: var(--color-text-muted); line-height: var(--line-height-body); }
+.username-why li strong { color: var(--color-text-primary); font-weight: var(--font-weight-semibold); }
 
 .shell-placeholder { display: grid; place-items: center; height: 100%; color: var(--color-text-muted); }
 

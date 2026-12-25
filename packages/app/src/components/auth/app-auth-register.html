@@ -22,22 +22,37 @@
       <button class="altcha__retry" type="button" ref="altchaRetry" hidden="{{ hideAltchaRetry }}" data-testid="altcha-retry">{{ retryLabel }}</button>
     </div>
 
-    <div slot="fields" class="segmented" role="group" aria-label="{{ usernameModeLabel }}">
-      <button class="segmented__item {{ ownTabClass }}" type="button" ref="modeOwn" data-testid="mode-own">{{ chooseOwnLabel }}</button>
-      <button class="segmented__item {{ generateTabClass }}" type="button" ref="modeGenerate" data-testid="mode-generate">{{ generateOneLabel }}</button>
+    <div slot="fields" class="auth-preference">
+      <p class="auth-preference-label" id="username-preference-label">{{ usernamePreferenceLabel }}</p>
+      <p class="auth-helper" id="username-preference-help">{{ usernamePreferenceHelp }}</p>
+      <div class="segmented" role="radiogroup" aria-labelledby="username-preference-label" aria-describedby="username-preference-help">
+        <button class="segmented__item {{ ownTabClass }}" type="button" role="radio" aria-checked="{{ ownChecked }}" tabindex="{{ ownTabindex }}" ref="modeOwn" data-testid="mode-own">{{ chooseOwnLabel }}</button>
+        <button class="segmented__item {{ generateTabClass }}" type="button" role="radio" aria-checked="{{ generateChecked }}" tabindex="{{ generateTabindex }}" ref="modeGenerate" data-testid="mode-generate">{{ generateOneLabel }}</button>
+      </div>
     </div>
 
     <div slot="fields" hidden="{{ hideOwnFields }}">
       <ui-input ref="username" name="username" autocomplete="username" label="{{ usernameLabel }}" placeholder="{{ usernameLabel }}" required="true" error="{{ usernameError }}" data-testid="username"></ui-input>
+      <p class="auth-helper auth-own-help">{{ ownUsernameHelp }}</p>
     </div>
 
     <div slot="fields" class="generate-panel" hidden="{{ hideGenerateFields }}">
-      <p class="auth-section-label">{{ themeLabel }}</p>
-      <div class="theme-picker">
-        <button class="theme-card theme-card--ocean {{ oceanCardClass }}" type="button" ref="themeOcean" data-testid="theme-ocean">{{ themeOceanLabel }}</button>
-        <button class="theme-card theme-card--forest {{ forestCardClass }}" type="button" ref="themeForest" data-testid="theme-forest">{{ themeForestLabel }}</button>
+      <p class="auth-preference-label" id="username-style-label">{{ usernameStyleLabel }}</p>
+      <p class="auth-helper" id="username-style-help">{{ usernameStyleHelp }}</p>
+      <div class="theme-picker" role="radiogroup" aria-labelledby="username-style-label" aria-describedby="username-style-help">
+        <button class="theme-card theme-card--ocean {{ oceanCardClass }}" type="button" role="radio" aria-checked="{{ oceanChecked }}" ref="themeOcean" data-testid="theme-ocean">{{ themeOceanLabel }}</button>
+        <button class="theme-card theme-card--forest {{ forestCardClass }}" type="button" role="radio" aria-checked="{{ forestChecked }}" ref="themeForest" data-testid="theme-forest">{{ themeForestLabel }}</button>
       </div>
-      <p class="auth-section-label">{{ suggestedLabel }}</p>
+      <details class="username-why">
+        <summary>{{ whyGenerateLabel }}</summary>
+        <ul>
+          <li>{{ whyGenerateBenefit1 }}</li>
+          <li>{{ whyGenerateBenefit2 }}</li>
+          <li>{{ whyGenerateBenefit3 }}</li>
+          <li><strong>{{ whyGenerateCaveatLabel }}</strong> {{ whyGenerateCaveat }}</li>
+        </ul>
+      </details>
+      <p class="auth-preference-label">{{ suggestedLabel }}</p>
       <ul class="candidate-list" ref="candidateList" data-testid="candidate-list"></ul>
       <button class="c-btn c-btn--secondary reroll-btn" type="button" ref="reroll" data-testid="reroll">{{ rerollLabel }}</button>
     </div>
@@ -60,8 +75,8 @@
   .altcha[data-state="solved"] .altcha__box { border-color: var(--color-success); color: var(--color-success); }
   .altcha[data-state="error"] .altcha__box { border-color: var(--color-danger); color: var(--color-danger-text); }
   .altcha__retry { border: 0; background: transparent; color: var(--color-accent-text); cursor: pointer; font-size: 13px; }
-  .auth-section-label { margin: 0 0 var(--space-2); font-size: 13px; font-weight: var(--font-weight-semibold); color: var(--color-text-muted); }
   .generate-panel { display: flex; flex-direction: column; gap: var(--space-3); }
+  .auth-own-help { margin-top: var(--space-2); }
   .theme-picker { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
   .theme-card { min-height: 64px; border: 2px solid transparent; border-radius: var(--radius-control); cursor: pointer; font-weight: var(--font-weight-semibold); }
   .theme-card--ocean { background: linear-gradient(135deg, var(--color-accent-500), var(--color-accent-700)); color: var(--color-text-inverse); }
@@ -113,7 +128,25 @@
     createSubtitle: ({ i18n }) => i18n.t('auth.createAccountSubtitle'),
     inviteCodeLabel: ({ i18n }) => i18n.t('auth.inviteCode'),
     retryLabel: ({ i18n }) => i18n.t('auth.retry'),
-    usernameModeLabel: ({ i18n }) => i18n.t('auth.usernameMode'),
+    usernamePreferenceLabel: ({ i18n }) => i18n.t('auth.usernamePreference'),
+    usernamePreferenceHelp: ({ i18n }) => i18n.t('auth.usernamePreferenceHelp'),
+    ownUsernameHelp: ({ i18n }) => i18n.t('auth.ownUsernameHelp'),
+    usernameStyleLabel: ({ i18n }) => i18n.t('auth.usernameStyle'),
+    usernameStyleHelp: ({ i18n }) => i18n.t('auth.usernameStyleHelp'),
+    whyGenerateLabel: ({ i18n }) => i18n.t('auth.whyGenerate'),
+    whyGenerateBenefit1: ({ i18n }) => i18n.t('auth.whyGenerateBenefit1'),
+    whyGenerateBenefit2: ({ i18n }) => i18n.t('auth.whyGenerateBenefit2'),
+    whyGenerateBenefit3: ({ i18n }) => i18n.t('auth.whyGenerateBenefit3'),
+    whyGenerateCaveatLabel: ({ i18n }) => i18n.t('auth.whyGenerateCaveatLabel'),
+    whyGenerateCaveat: ({ i18n }) => i18n.t('auth.whyGenerateCaveat'),
+    ownChecked: ({ state }) => String(state.usernameMode !== 'generate'),
+    generateChecked: ({ state }) => String(state.usernameMode === 'generate'),
+    ownTabindex: ({ state }) => state.usernameMode === 'generate' ? '-1' : '0',
+    generateTabindex: ({ state }) => state.usernameMode === 'generate' ? '0' : '-1',
+    oceanChecked: ({ state }) => String(state.theme !== 'forest'),
+    forestChecked: ({ state }) => String(state.theme === 'forest'),
+    oceanTabindex: ({ state }) => state.theme === 'forest' ? '-1' : '0',
+    forestTabindex: ({ state }) => state.theme === 'forest' ? '0' : '-1',
     chooseOwnLabel: ({ i18n }) => i18n.t('auth.chooseOwn'),
     generateOneLabel: ({ i18n }) => i18n.t('auth.generateOne'),
     usernameLabel: ({ i18n }) => i18n.t('auth.username'),
@@ -121,7 +154,6 @@
     displayNameHint: ({ i18n }) => i18n.t('auth.displayNameHint'),
     showPasswordLabel: ({ i18n }) => i18n.t('auth.showPassword'),
     hidePasswordLabel: ({ i18n }) => i18n.t('auth.hidePassword'),
-    themeLabel: ({ i18n }) => i18n.t('auth.theme'),
     themeOceanLabel: ({ i18n }) => i18n.t('auth.themeOcean'),
     themeForestLabel: ({ i18n }) => i18n.t('auth.themeForest'),
     suggestedLabel: ({ i18n }) => i18n.t('auth.suggestedUsernames'),
@@ -220,26 +252,38 @@
     ;(root?.host ?? root).dataset.authReady = 'true'
     refs('altchaRetry').addEventListener('click', runAltcha, { signal })
 
-    refs('modeOwn').addEventListener('click', () => {
-      state.usernameMode = 'own'
+    const chooseMode = (mode, focus = false) => {
+      state.usernameMode = mode
+      if (mode === 'generate' && candidates.length === 0) void renderCandidates()
       liveValidate()
-    }, { signal })
+      if (focus) (mode === 'generate' ? refs('modeGenerate') : refs('modeOwn')).focus()
+    }
+    const modeButtons = { own: refs('modeOwn'), generate: refs('modeGenerate') }
+    for (const [mode, button] of Object.entries(modeButtons)) {
+      button.addEventListener('click', () => chooseMode(mode), { signal })
+      button.addEventListener('keydown', (event) => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+        event.preventDefault()
+        const target = event.key === 'Home' ? 'own' : event.key === 'End' ? 'generate' : (mode === 'own' ? 'generate' : 'own')
+        chooseMode(target, true)
+      }, { signal })
+    }
 
-    refs('modeGenerate').addEventListener('click', () => {
-      state.usernameMode = 'generate'
-      if (candidates.length === 0) void renderCandidates()
-      liveValidate()
-    }, { signal })
-
-    refs('themeOcean').addEventListener('click', () => {
-      state.theme = 'ocean'
+    const chooseTheme = (theme, focus = false) => {
+      state.theme = theme
       void renderCandidates()
-    }, { signal })
-
-    refs('themeForest').addEventListener('click', () => {
-      state.theme = 'forest'
-      void renderCandidates()
-    }, { signal })
+      if (focus) (theme === 'forest' ? refs('themeForest') : refs('themeOcean')).focus()
+    }
+    const themeButtons = { ocean: refs('themeOcean'), forest: refs('themeForest') }
+    for (const [theme, button] of Object.entries(themeButtons)) {
+      button.addEventListener('click', () => chooseTheme(theme), { signal })
+      button.addEventListener('keydown', (event) => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+        event.preventDefault()
+        const target = event.key === 'Home' ? 'ocean' : event.key === 'End' ? 'forest' : (theme === 'ocean' ? 'forest' : 'ocean')
+        chooseTheme(target, true)
+      }, { signal })
+    }
 
     refs('reroll').addEventListener('click', () => {
       void renderCandidates()
@@ -333,7 +377,6 @@
       }
     }, { signal })
 
-    void renderCandidates()
     const authClient = await authClientPromise
     const caps = await authClient.fetchAuthCapabilities()
     if (caps?.altcha?.enabled) {

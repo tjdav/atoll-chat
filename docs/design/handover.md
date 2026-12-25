@@ -237,8 +237,8 @@ The auth gate is a **separate static page** (`index.html`). It's shown before th
 - Same flat auth page (max-width 480px); no outer card border/shadow.
 - Title: "Create your account"
 - Shared fields: required invite code (marked `*`), then ALTCHA proof-of-work widget; password field gets the shared visibility toggle.
-- Immediately below ALTCHA and directly above the username-related fields: segmented control `Choose your own` | `Generate one`.
-- Below the segmented control, the appropriate mode's fields.
+- Immediately below ALTCHA and directly above the username-related fields: visible `Username preference` label above a segmented control `Choose your own` | `Generate one` (radiogroup semantics, Arrow/Home/End keyboard switching, roving tabindex) with helper copy: "Pick a name you’ll remember, or let Atoll generate a random one that isn’t tied to your identity."
+- Below the segmented control, the appropriate mode's fields. In own mode, the username input is followed by helper copy: "Use a name you’ll recognize. Avoid personal details you don’t want in your login name."
 
 **Mode: Choose your own** (default)
 
@@ -247,6 +247,7 @@ The auth gate is a **separate static page** (`index.html`). It's shown before th
 - ALTCHA proof-of-work widget
 - Segmented control with `Choose your own` active
 - Username input
+- Own-mode helper: "Use a name you’ll recognize. Avoid personal details you don’t want in your login name."
 - Display name input
 - Password input
 - "Create account" primary button
@@ -258,8 +259,13 @@ The auth gate is a **separate static page** (`index.html`). It's shown before th
 - Invite code
 - ALTCHA widget
 - Segmented control with `Generate one` active
-- Theme picker: two large toggle cards — **Ocean** | **Forest**. Ocean = blue-green gradient with wave motif. Forest = deep green with leaf motif.
-- 5 generated candidate rows (each is a radio button with a username like `coral-dolphin-lagoon-4729`)
+- Username style label `Username style` and helper "Ocean uses sea-inspired words; Forest uses woodland words." above two radio cards — **Ocean** | **Forest**. Ocean = blue-green gradient with wave motif. Forest = deep green with leaf motif.
+- Expandable disclosure `Why generate a username?` (keyboard-focusable summary, ≥44px) with rationale and honest limits:
+  - "It isn’t based on your name, email, or a handle you use elsewhere, so it’s harder to link to your other accounts."
+  - "It’s randomly generated from a larger word pool, making it much harder to guess than common usernames."
+  - "Themed words make it easier to recognize and remember. It’s permanent, and you’ll save it on the next screen."
+  - "**A username is an identifier, not a secret:** people you share it with can see it, and your server stores a lookup token. A server operator holding the username key can still test candidate usernames offline, though the larger word pool makes that expensive. Choose a generated name for a random, non-personal identifier—not to hide your account from the server operator."
+- 5 generated candidate rows (each is a radio button with a four-word + four-digit username like `coral-quiet-dolphin-lagoon-4729`)
 - "Reroll" secondary button
 - Display name input
 - Password input
@@ -276,12 +282,19 @@ The auth gate is a **separate static page** (`index.html`). It's shown before th
 
 **Copy (exact):**
 - Title: `Create your account`
+- Preference label: `Username preference`
+- Preference helper: `Pick a name you'll remember, or let Atoll generate a random one that isn't tied to your identity.`
 - Segmented control: `Choose your own` / `Generate one`
+- Own-mode helper: `Use a name you'll recognize. Avoid personal details you don't want in your login name.`
 - Invite label: `Invite code`
 - Username: `Username`
 - Display name: `Display name`
 - Password: `Password`
-- Theme picker: `Ocean` / `Forest`
+- Style label: `Username style`
+- Style helper: `Ocean uses sea-inspired words; Forest uses woodland words.`
+- Style picker: `Ocean` / `Forest`
+- Disclosure summary: `Why generate a username?`
+- Generated format: four uppercase-free hyphenated words + four digits — `adjective-adjective-animal-place-NNNN` (512 words per category per theme, distinct adjectives, uniform crypto sampling; five unique candidates; ~6.17×10^14 combinations per theme, ~49 bits)
 - Generate candidates section header: `Suggested usernames`
 - Reroll: `Reroll`
 - Primary: `Create account`
@@ -300,11 +313,11 @@ The auth gate is a **separate static page** (`index.html`). It's shown before th
 **Layout:**
 - Full-screen surface (all breakpoints).
 - Warning banner at the top: yellow/amber background, warning icon, copy: **"This is the only time you'll see this username. Save it now — it cannot be recovered."**
-- Large central display of the username: 32px, bold, monospace, letter-spacing 1px.
+- Large central display of the username: monospace bold, responsive `clamp(18px, 4.5vw, 26px)`, letter-spacing 0.4px, wrapping (`overflow-wrap: anywhere`) so four-word generated names fit at 320px.
 - Row of actions below: `[Copy]` `[Download .txt]` — each with icon.
 - Then a divider.
 - Below: confirmation input field. Label: **"Type the last two words to confirm you've saved it."**
-  - Placeholder: `e.g., lagoon-4729`
+  - Placeholder: `e.g., lagoon-4729` (the last two hyphenated tokens of a generated username, e.g. `lagoon-4729` for `coral-quiet-dolphin-lagoon-4729`)
 - Bottom: "Continue to app" primary button, **disabled** until:
   1. User has clicked Copy OR Download, AND
   2. Confirmation input matches the last two words.
@@ -316,7 +329,7 @@ The auth gate is a **separate static page** (`index.html`). It's shown before th
 | Both actions pending | Continue disabled; helper text visible |
 | Copy clicked | Copy button becomes checkmark briefly; state persists |
 | Download clicked | Download button becomes checkmark; state persists |
-| Confirm typed correctly | Continue button enables (accent color) |
+| Confirm typed correctly | Continue button enables (accent color); matching remains the last two hyphenated tokens (`place-NNNN`) |
 | Confirm typed incorrectly | Red error below input |
 
 **Copy (exact):**

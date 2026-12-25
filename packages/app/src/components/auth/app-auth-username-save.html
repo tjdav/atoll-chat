@@ -36,7 +36,7 @@
   }
 
   export const getters = {
-    displayUsername: ({ state }) => state.username || 'coral-dolphin-lagoon-4729',
+    displayUsername: ({ state }) => state.username || 'coral-quiet-dolphin-lagoon-4729',
     saveWarning: ({ i18n }) => i18n.t('auth.usernameSaveWarning'),
     yourUsername: ({ i18n }) => i18n.t('auth.yourUsername'),
     saveHelper: ({ i18n }) => i18n.t('auth.usernameSaveHelper'),
@@ -44,7 +44,7 @@
     mismatchError: ({ i18n }) => i18n.t('auth.usernameMismatch'),
     continueLabel: ({ i18n }) => i18n.t('auth.continue'),
     confirmPlaceholder: ({ state, i18n }) => {
-      const parts = (state.username || 'coral-dolphin-lagoon-4729').split('-').filter(Boolean)
+      const parts = (state.username || 'coral-quiet-dolphin-lagoon-4729').split('-').filter(Boolean)
       const tail = parts.length <= 2 ? parts.join('-') : parts.slice(-2).join('-')
       return i18n.t('auth.confirmExample', { tail })
     },
@@ -103,6 +103,6 @@
 
     const authClient = await authClientPromise
     const pending = authClient.readPendingUsername()
-    state.username = pending || 'coral-dolphin-lagoon-4729'
+    state.username = pending || 'coral-quiet-dolphin-lagoon-4729'
   }
 </script>

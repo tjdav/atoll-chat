@@ -105,6 +105,52 @@ test('dark theme uses contrast-safe input borders and focus rings', async ({ pag
   expect(focused.outlineWidth).toBe('2px')
 })
 
+test('register preference and generated style controls are labelled and accessible', async ({ page }) => {
+  await page.goto('/4-1-2-register/#generate-one')
+  const preference = page.getByRole('radiogroup', { name: 'Username preference' })
+  await expect(preference).toBeVisible()
+  await expect(page.getByText('Username preference', { exact: true })).toBeVisible()
+  await expect(page.getByText('Pick a name you’ll remember, or let Atoll generate a random one that isn’t tied to your identity.')).toBeVisible()
+  await expect(preference.getByRole('radio', { name: 'Generate one' })).toHaveAttribute('aria-checked', 'true')
+  await expect(preference.getByRole('radio', { name: 'Generate one' })).toHaveAttribute('tabindex', '0')
+  await expect(preference.getByRole('radio', { name: 'Choose your own' })).toHaveAttribute('tabindex', '-1')
+
+  const style = page.getByRole('radiogroup', { name: 'Username style' })
+  await expect(style).toBeVisible()
+  await expect(page.getByText('Username style', { exact: true })).toBeVisible()
+  await expect(page.getByText('Ocean uses sea-inspired words; Forest uses woodland words.', { exact: true })).toBeVisible()
+  await expect(style.getByRole('radio', { name: 'Ocean' })).toHaveAttribute('aria-checked', 'true')
+  await expect(style.getByRole('radio', { name: 'Forest' })).toHaveAttribute('tabindex', '-1')
+
+  const names = (await page.locator('.candidate-list li').allTextContents()).map((text) => text.trim())
+  expect(names).toHaveLength(5)
+  expect(new Set(names).size).toBe(5)
+  for (const name of names) expect(name).toMatch(/^[a-z]+-[a-z]+-[a-z]+-[a-z]+-[1-9]\d{3}$/)
+
+  const why = page.locator('.username-why')
+  await expect(why.locator('summary')).toHaveText('Why generate a username?')
+  await expect(why).not.toHaveAttribute('open', '')
+  await why.locator('summary').focus()
+  await page.keyboard.press('Enter')
+  await expect(why).toHaveAttribute('open', '')
+  await expect(why).toContainText('A username is an identifier, not a secret:')
+  await expect(why).toContainText('A server operator holding the username key can still test candidate usernames offline')
+  await expect(why).toContainText('not to hide your account from the server operator')
+})
+
+test('generated register and save screens fit a 320px viewport with four-word usernames', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 })
+  await page.goto('/4-1-2-register/#generate-one')
+  await page.locator('.username-why summary').click()
+  const registerOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(registerOverflow).toBeLessThanOrEqual(1)
+
+  await page.goto('/4-1-3-username-save/#pending')
+  await expect(page.locator('.save-username')).toHaveText('coral-quiet-dolphin-lagoon-4729')
+  const saveOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(saveOverflow).toBeLessThanOrEqual(1)
+})
+
 test('auth screens have no axe violations', async ({ page }) => {
   for (const path of authPages) {
     await page.goto(`/${path}/`)
@@ -112,4 +158,9 @@ test('auth screens have no axe violations', async ({ page }) => {
     const violations = results.violations.map((v) => `${v.id}: ${v.nodes.length}`)
     expect(violations, `${path}: ${violations.join(', ')}`).toEqual([])
   }
+  await page.goto('/4-1-2-register/#generate-one')
+  await page.locator('.username-why summary').click()
+  const generated = await new AxeBuilder({ page }).analyze()
+  const violations = generated.violations.map((v) => `${v.id}: ${v.nodes.length}`)
+  expect(violations, `4-1-2-register#generate-one: ${violations.join(', ')}`).toEqual([])
 })

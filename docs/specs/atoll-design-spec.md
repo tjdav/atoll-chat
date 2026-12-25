@@ -1,9 +1,9 @@
 # Atoll Design Specification
 
 **Status:** Normative — authoritative design specification for Atoll Chat UI
-**Version:** 1.2.0
+**Version:** 1.3.0
 **Last updated:** 2026-12-25
-**Changelog:** 1.2.0 — added auth surface/input/password-reveal rules (`ADS-CMP-AUTH-*`), `--color-input-border`, and `eye-closed` icon; 1.1.0 — defined canonical `--color-accent-text`, `--color-scrim`, `--color-focus-ring`, `--color-call-*`, font weight/line-height tokens and `--radius-sheet`; permitted 48px empty-state icon size (`2xl`); refreshed gap status.
+**Changelog:** 1.3.0 — added generated-username preference, style, generator contract and disclosure rules (`ADS-CMP-AUTH-009`–`ADS-CMP-AUTH-012`); 1.2.0 — added auth surface/input/password-reveal rules (`ADS-CMP-AUTH-*`), `--color-input-border`, and `eye-closed` icon; 1.1.0 — defined canonical `--color-accent-text`, `--color-scrim`, `--color-focus-ring`, `--color-call-*`, font weight/line-height tokens and `--radius-sheet`; permitted 48px empty-state icon size (`2xl`); refreshed gap status.
 **LDSM baseline:** LINE Design System for Messenger (LDSM) v3.5, public site snapshot retrieved 2026-12-25
 **Companion:** [`docs/specs/atoll-design-gaps.md`](atoll-design-gaps.md) (non-normative implementation status)
 **Coralite authoring authority:** [`AGENTS.md`](../../AGENTS.md)
@@ -476,6 +476,39 @@ to the handover's §4 numbering.
   `.c-field` / `.c-input` rules; components do not duplicate layout/border/shadow definitions.
   Login/register/recover/link-device/username-save/recovery-code display share the same surface.
   *(Verify: manual)*
+- **ADS-CMP-AUTH-009** Register username preference: a visible `Username preference` label sits
+  directly above a two-option segmented control (`Choose your own` / `Generate one`) with
+  radiogroup/radio semantics (`aria-labelledby`, `aria-describedby`, `aria-checked`, roving
+  `tabindex`, ArrowLeft/ArrowRight/Home/End switching and focus movement) and the localized helper
+  “Pick a name you’ll remember, or let Atoll generate a random one that isn’t tied to your
+  identity.” In own mode, the username input is followed by “Use a name you’ll recognize. Avoid
+  personal details you don’t want in your login name.” Applies identically to the app register
+  surface and the `auth-register` fallback. *(Verify: auto:packages/app/tests/app.spec.js,
+  packages/design/tests/auth-layout.spec.js)*
+- **ADS-CMP-AUTH-010** Generate-one style picker: the generic `Theme` label is replaced by visible
+  `Username style` with localized helper “Ocean uses sea-inspired words; Forest uses woodland
+  words.” Ocean/Forest remain two radio cards (roving tabindex, Arrow/Home/End keyboard switching,
+  gradient treatments per handover), followed by `Suggested usernames` and five selectable
+  candidate rows plus `Reroll`. *(Verify: auto:packages/app/tests/app.spec.js, packages/design/tests/auth-layout.spec.js)*
+- **ADS-CMP-AUTH-011** Generated username contract: format
+  `adjective-adjective-animal-place-NNNN` (four lowercase hyphenated words plus four digits
+  `1000`–`9999`, e.g. `coral-quiet-dolphin-lagoon-4729`). Each theme has its own 512-word pools
+  for adjectives, animals and places; the two adjectives are drawn without replacement; selection
+  uses a uniform `crypto.getRandomValues` rejection-sampling path (no modulo bias); a batch returns
+  five unique candidates and reroll produces a fresh batch. Namespace per theme is
+  `512 × 511 × 512 × 512 × 9000 ≈ 6.17 × 10^14` combinations (~49 bits) and is an identifier, not
+  a cryptographic secret. The save screen preserves the warning, Copy/Download requirement and
+  last-two-token confirmation (`place-NNNN`) and wraps longer four-word usernames without overflow
+  at 320px. *(Verify: auto:packages/app/tests/username-generator.test.js, packages/app/tests/app.spec.js, packages/design/tests/auth-layout.spec.js)*
+- **ADS-CMP-AUTH-012** Generate-one includes an expandable `Why generate a username?` disclosure
+  (`<details>`, keyboard-focusable summary ≥44px) containing the localized privacy rationale and
+  honest limits: random words are not tied to name/email/handles; the larger pool makes offline
+  candidate testing expensive; themed words aid recognition and the name is permanent and saved
+  next; “A username is an identifier, not a secret:” people you share it with can see it and the
+  server stores a lookup token; a server operator holding the username key can still test
+  candidate usernames offline, though the larger word pool makes that expensive; chosen
+  low-entropy usernames remain dependent on rate limiting. The UI MUST NOT claim generated
+  usernames are secret or strictly non-enumerable. *(Verify: auto:packages/app/tests/app.spec.js, packages/design/tests/auth-layout.spec.js)*
 
 ### 6.2 Conversation list and message thread
 

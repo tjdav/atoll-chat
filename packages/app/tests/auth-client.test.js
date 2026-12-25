@@ -15,14 +15,14 @@ import {
 import { blindEvaluate } from '../src/lib/oprf.js'
 import { ristretto255 } from '@noble/curves/ed25519.js'
 
-test('generateUsernames creates unique 4-part usernames for ocean and forest themes', () => {
+test('generateUsernames creates unique four-word + four-digit usernames for ocean and forest themes', () => {
   const ocean = generateUsernames('ocean', 5)
   const forest = generateUsernames('forest', 5)
   assert.equal(ocean.length, 5)
   assert.equal(forest.length, 5)
   assert.equal(new Set(ocean).size, 5)
   for (const name of [...ocean, ...forest]) {
-    assert.match(name, /^[a-z]+-[a-z]+-[a-z]+-\d{4}$/)
+    assert.match(name, /^[a-z]+-[a-z]+-[a-z]+-[a-z]+-\d{4}$/)
   }
 })
 
@@ -60,7 +60,7 @@ test('solveAltchaChallenge finds the matching SHA-256 number', async () => {
 
 test('normalizeRecoveryCode, lastTwoWords, and classifyAuthError handle edge cases', () => {
   assert.equal(normalizeRecoveryCode(' a9ws-4dfg-7hjk-0pqr '), 'A9WS4DFG7HJK0PQR')
-  assert.equal(lastTwoWords('coral-dolphin-lagoon-4729'), 'lagoon-4729')
+  assert.equal(lastTwoWords('coral-quiet-dolphin-lagoon-4729'), 'lagoon-4729')
   assert.equal(classifyAuthError(429, { retry_after: 90 }).kind, 'rate-limited')
   assert.equal(classifyAuthError(0, {}, new TypeError('Failed to fetch')).kind, 'network-error')
   assert.equal(classifyAuthError(401, { error: 'bad credentials' }).kind, 'error')
