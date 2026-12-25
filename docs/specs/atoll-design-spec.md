@@ -1,9 +1,9 @@
 # Atoll Design Specification
 
 **Status:** Normative — authoritative design specification for Atoll Chat UI
-**Version:** 1.6.0
+**Version:** 1.7.0
 **Last updated:** 2026-12-25
-**Changelog:** 1.6.0 — added compact portrait-tablet shell, room-avatar/chevron chat header and mobile video-call omission (`ADS-CMP-SHELL-007`, `ADS-PLT-TAB-001`–`ADS-PLT-TAB-002`); 1.5.0 — added per-room chat themes with eight presets, WCAG AA contrast matrix and room-settings picker (`ADS-CMP-ROOM-003`–`ADS-CMP-ROOM-004`); 1.4.0 — added conditional two-step invite validation, ALTCHA-gated invite checks and registration ticket rules (`ADS-CMP-AUTH-013`–`ADS-CMP-AUTH-014`); 1.3.0 — added generated-username preference, style, generator contract and disclosure rules (`ADS-CMP-AUTH-009`–`ADS-CMP-AUTH-012`); 1.2.0 — added auth surface/input/password-reveal rules (`ADS-CMP-AUTH-*`), `--color-input-border`, and `eye-closed` icon; 1.1.0 — defined canonical `--color-accent-text`, `--color-scrim`, `--color-focus-ring`, `--color-call-*`, font weight/line-height tokens and `--radius-sheet`; permitted 48px empty-state icon size (`2xl`); refreshed gap status.
+**Changelog:** 1.7.0 — added quiet transparent chat empty states over themed wallpapers (`ADS-ELM-STATE-005`); 1.6.0 — added compact portrait-tablet shell, room-avatar/chevron chat header and mobile video-call omission (`ADS-CMP-SHELL-007`, `ADS-PLT-TAB-001`–`ADS-PLT-TAB-002`); 1.5.0 — added per-room chat themes with eight presets, WCAG AA contrast matrix and room-settings picker (`ADS-CMP-ROOM-003`–`ADS-CMP-ROOM-004`); 1.4.0 — added conditional two-step invite validation, ALTCHA-gated invite checks and registration ticket rules (`ADS-CMP-AUTH-013`–`ADS-CMP-AUTH-014`); 1.3.0 — added generated-username preference, style, generator contract and disclosure rules (`ADS-CMP-AUTH-009`–`ADS-CMP-AUTH-012`); 1.2.0 — added auth surface/input/password-reveal rules (`ADS-CMP-AUTH-*`), `--color-input-border`, and `eye-closed` icon; 1.1.0 — defined canonical `--color-accent-text`, `--color-scrim`, `--color-focus-ring`, `--color-call-*`, font weight/line-height tokens and `--radius-sheet`; permitted 48px empty-state icon size (`2xl`); refreshed gap status.
 **LDSM baseline:** LINE Design System for Messenger (LDSM) v3.5, public site snapshot retrieved 2026-12-25
 **Companion:** [`docs/specs/atoll-design-gaps.md`](atoll-design-gaps.md) (non-normative implementation status)
 **Coralite authoring authority:** [`AGENTS.md`](../../AGENTS.md)
@@ -410,6 +410,9 @@ corresponding pattern rules; `ui-skeleton`/`ui-spinner` are the canonical loadin
   indicate indeterminate work; errors clear loading. *(Verify: manual)*
 - **ADS-ELM-STATE-004** State components use the same icon/size/tone contract as other primitives
   (e.g. pass `tone`, not unknown `color` attributes). *(Verify: gap)*
+- **ADS-ELM-STATE-005** Empty states embedded over themed chat wallpaper MUST use the quiet
+  transparent presentation so the room background remains visible; standalone list/auth empty
+  states keep their surface background. *(Verify: auto:packages/app/tests/app.spec.js)*
 
 ---
 

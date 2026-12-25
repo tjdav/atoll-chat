@@ -3293,6 +3293,10 @@ test('chat thread uses the theme-aware default wallpaper @chat @responsive', asy
   await createRoom(page, 'Wallpaper')
   const surface = page.locator('chat-thread-view .chat-thread__messages')
   await expect(surface).toBeVisible()
+  // The empty state is transparent so it does not cover the room wallpaper.
+  const emptyState = page.locator('chat-thread-view util-empty-state .util-empty')
+  await expect(emptyState).toBeVisible()
+  await expect(emptyState).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
 
   const lightAsset = await page.request.get('/assets/wallpaper/default_light.webp')
   expect(lightAsset.status()).toBe(200)
