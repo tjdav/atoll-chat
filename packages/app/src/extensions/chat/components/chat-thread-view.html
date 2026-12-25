@@ -1846,7 +1846,7 @@
       }
 
       // Phones present the actions as a bottom sheet (client spec §7.2).
-      const isNarrow = Boolean(window.matchMedia?.('(max-width: 767px)')?.matches)
+      const isNarrow = Boolean(window.matchMedia?.('(max-width: 767px), (max-width: 1023px) and (orientation: portrait)')?.matches)
       let virtual = null
       let reference = bubble
       if (point && !isNarrow) {

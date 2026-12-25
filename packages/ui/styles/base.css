@@ -201,7 +201,7 @@ a { color: var(--color-accent-text); }
 .messenger-layout { display: grid; grid-template-columns: minmax(var(--list-panel-width-min), 360px) 1fr; height: 100%; gap: var(--space-4); background: var(--color-gutter); }
 .messenger-layout > * { border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-panel); overflow: hidden; }
 .messenger-thread { position: relative; display: grid; grid-template-rows: 1fr auto; min-width: 0; background: var(--color-surface-1); }
-@media (max-width: 767px) {
+@media (max-width: 767px), (max-width: 1023px) and (orientation: portrait) {
   .messenger-layout { grid-template-columns: 1fr; gap: 0; background: var(--color-surface-0); }
   .messenger-layout > * { border-radius: 0; box-shadow: none; }
   .messenger-layout > chat-conversation-list { display: none; }

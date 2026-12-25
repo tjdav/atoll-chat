@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { colorFor, compositeAvatarDataUrl, initialsOf, validateAvatarSource } from '../src/lib/chat/room-avatar.js'
+import { colorFor, compositeAvatarDataUrl, initialsOf, resolveStoredRoomAvatar, validateAvatarSource } from '../src/lib/chat/room-avatar.js'
 
 const decode = (dataUrl) => Buffer.from(dataUrl.split(',')[1], 'base64').toString('utf8')
 
@@ -56,4 +56,15 @@ test('avatar sources are validated against the §13.7 limits', () => {
   assert.equal(validateAvatarSource({ ...image, size: 21 * 1024 * 1024 }).reason, 'size')
   assert.equal(validateAvatarSource({ ...image, width: 127 }).reason, 'dimensions')
   assert.equal(validateAvatarSource({ ...image, height: 1 }).reason, 'dimensions')
+})
+
+test('stored room avatars prefer the attachment preview and fall back to legacy data', async () => {
+  const chat = {
+    attachmentPreviewUrl: (meta) => (meta?.id === 'cached' ? 'blob:cached' : null),
+    loadAttachmentPreview: async (meta) => (meta?.id === 'remote' ? 'blob:remote' : null)
+  }
+  assert.equal(await resolveStoredRoomAvatar(chat, { avatar_meta: { id: 'cached' } }), 'blob:cached')
+  assert.equal(await resolveStoredRoomAvatar(chat, { avatar_meta: { id: 'remote' } }), 'blob:remote')
+  assert.equal(await resolveStoredRoomAvatar(chat, { avatar: 'data:image/png;base64,legacy' }), 'data:image/png;base64,legacy')
+  assert.equal(await resolveStoredRoomAvatar(chat, null), '')
 })

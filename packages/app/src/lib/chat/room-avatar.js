@@ -143,3 +143,22 @@ export async function squareAvatarBlob(bitmap, { size = ROOM_AVATAR_LIMITS.size 
   }
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
 }
+
+/**
+ * Display source for a room's stored avatar: encrypted attachment preview
+ * first, then the legacy inline data URL. Returns '' when none exists.
+ *
+ * @param {object | null | undefined} chat
+ * @param {object | null | undefined} metadata
+ * @returns {Promise<string>}
+ */
+export async function resolveStoredRoomAvatar(chat, metadata) {
+  if (!metadata) return ''
+  if (metadata.avatar_meta) {
+    const cached = chat?.attachmentPreviewUrl?.(metadata.avatar_meta)
+    if (cached) return cached
+    const loaded = await chat?.loadAttachmentPreview?.(metadata.avatar_meta).catch?.(() => null)
+    if (loaded) return loaded
+  }
+  return metadata.avatar ?? ''
+}

@@ -1038,7 +1038,7 @@
       const theme = chat.roomTheme?.(activeRoomId()) ?? 'default'
       picker.dataset.chatTheme = theme
       // Phones present the picker as a bottom sheet (client spec §7.2).
-      const isNarrow = Boolean(window.matchMedia?.('(max-width: 767px)')?.matches)
+      const isNarrow = Boolean(window.matchMedia?.('(max-width: 767px), (max-width: 1023px) and (orientation: portrait)')?.matches)
       let content = picker
       if (isNarrow) {
         const sheet = document.createElement('ui-sheet')

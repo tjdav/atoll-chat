@@ -397,6 +397,35 @@ test('app shell renders rail-host and surface-host with core.chat active by defa
   await expect(page.locator('chat-composer-bar')).toBeHidden()
 })
 
+test('portrait tablet uses the compact mobile shell with chevron back and hidden video call @shell @chat', async ({ page }) => {
+  await page.setViewportSize({ width: 834, height: 1112 })
+  await openApp(page, '/app/')
+  const rail = page.locator('rail-host .rail-host')
+  await expect(rail).toHaveAttribute('data-mode', 'bottom')
+  await expect(page.locator('[data-rail-id="core.chat"]')).toBeVisible()
+  const back = page.locator('[data-action="mobile-back"]')
+  await expect(back).toBeHidden()
+
+  await createRoom(page, 'Portrait Tablet Room')
+  await expect(page.locator('chat-room-header h2')).toHaveText('Portrait Tablet Room')
+  await expect(back).toBeVisible()
+  await expect(back.locator('ui-icon')).toHaveAttribute('name', 'alt-arrow-left')
+  await expect(page.locator('[data-action="room-video-call"]')).toBeHidden()
+  await expect(page.locator('[data-action="room-voice-call"]')).toBeVisible()
+  await expect(page.locator('.surface-host__list')).toBeHidden()
+  await expect(page.locator('.surface-host__detail')).toBeVisible()
+  const avatar = page.locator('chat-room-header .chat-room-header__avatar')
+  await expect(avatar).toBeVisible()
+  await expect(avatar).toContainText('PO')
+
+  // Rotating a tablet back to landscape restores the wider layout and hides
+  // the mobile-only back control.
+  await page.setViewportSize({ width: 1112, height: 834 })
+  await expect(back).toBeHidden()
+  await expect(page.locator('[data-action="room-video-call"]')).toBeVisible()
+  await expect(page.locator('.surface-host__list')).toBeVisible()
+})
+
 test('native status bar follows light, dark and dark-surface themes @shell @responsive', async ({ page }) => {
   await page.addInitScript(() => {
     window.__statusBarStyles = []
@@ -467,20 +496,35 @@ test('room messages support send, react, edit with history, and reply @chat @res
   await createRoom(page, 'Engineering')
   // On mobile, creating a room drills straight into the detail thread and hides bottom nav
   await expect(page.locator('chat-room-header h2')).toHaveText('Engineering')
+  const back = page.locator('[data-action="mobile-back"]')
+  const avatar = page.locator('chat-room-header .chat-room-header__avatar')
+  await expect(avatar).toBeVisible()
+  await expect(avatar).toContainText('EN')
+  expect(await avatar.evaluate((el) => {
+    const title = document.querySelector('chat-room-header h2')
+    return Boolean(title && (el.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING))
+  })).toBe(true)
+  const voiceCall = page.locator('[data-action="room-voice-call"]')
+  const videoCall = page.locator('[data-action="room-video-call"]')
+  await expect(voiceCall).toBeVisible()
   if (isMobile) {
-    const back = page.locator('[data-action="mobile-back"]')
     await expect(back).toBeVisible()
-    await expect(back.locator('ui-icon')).toHaveAttribute('name', 'arrow-left')
+    await expect(back.locator('ui-icon')).toHaveAttribute('name', 'alt-arrow-left')
     // The chevron shares the heading row instead of adding a separate bar.
-    const [backBox, titleBox] = await Promise.all([
+    const [backBox, avatarBox, titleBox] = await Promise.all([
       back.boundingBox(),
+      avatar.boundingBox(),
       page.locator('chat-room-header h2').boundingBox()
     ])
     expect(backBox.y).toBeLessThan(titleBox.y + titleBox.height)
     expect(backBox.y + backBox.height).toBeGreaterThan(titleBox.y)
-    expect(backBox.x + backBox.width).toBeLessThanOrEqual(titleBox.x + 8)
+    expect(backBox.x + backBox.width).toBeLessThanOrEqual(avatarBox.x + 1)
+    expect(avatarBox.x + avatarBox.width).toBeLessThanOrEqual(titleBox.x + 1)
     await expect(page.locator('rail-host .rail-host')).toBeHidden()
+    await expect(videoCall).toBeHidden()
   } else {
+    await expect(back).toBeHidden()
+    await expect(videoCall).toBeVisible()
     await expect(page.locator('chat-room-list button', { hasText: 'Engineering' })).toBeVisible()
   }
 
@@ -2417,6 +2461,7 @@ test('a room avatar uploads as an encrypted attachment and shows in the list @at
   await expect(preview).toHaveAttribute('src', /^blob:/)
   await page.getByRole('button', { name: 'Done' }).click()
 
+  await expect(page.locator('chat-room-header .chat-room-header__avatar img')).toHaveAttribute('src', /^blob:/, { timeout: 15_000 })
   if (!isMobile) {
     await expect(page.locator('chat-room-list ui-list-item img')).toHaveAttribute('src', /^blob:/, { timeout: 15_000 })
   }

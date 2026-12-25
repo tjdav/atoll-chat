@@ -99,6 +99,23 @@ test('platform plugin exposes runtime and viewport category', () => {
   const platform = platformPlugin.client.context({})({})
   assert.equal(platform.runtime, 'web')
   assert.equal(platform.category(), 'desktop')
+
+  const originalWidth = globalThis.innerWidth
+  const originalHeight = globalThis.innerHeight
+  try {
+    globalThis.innerWidth = 834
+    globalThis.innerHeight = 1112
+    assert.equal(platform.category(), 'mobile')
+    globalThis.innerWidth = 1112
+    globalThis.innerHeight = 834
+    assert.equal(platform.category(), 'desktop')
+    globalThis.innerWidth = 900
+    globalThis.innerHeight = 600
+    assert.equal(platform.category(), 'tablet')
+  } finally {
+    globalThis.innerWidth = originalWidth
+    globalThis.innerHeight = originalHeight
+  }
 })
 
 test('resolveHostServices wires X25519 proxy fetch (fail-closed when disabled), storage, secrets, and corePlugins gating', async () => {

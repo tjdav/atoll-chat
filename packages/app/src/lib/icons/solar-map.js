@@ -11,6 +11,7 @@
 import { ArrowDownOutlineIcon } from '@solar-icons/static/outline/arrow-down'
 import { AltArrowDownOutlineIcon } from '@solar-icons/static/outline/alt-arrow-down'
 import { ArrowLeftOutlineIcon } from '@solar-icons/static/outline/arrow-left'
+import { AltArrowLeftOutlineIcon } from '@solar-icons/static/outline/alt-arrow-left'
 import { CopyOutlineIcon } from '@solar-icons/static/outline/copy'
 import { EyeOutlineIcon } from '@solar-icons/static/outline/eye'
 import { EyeClosedOutlineIcon } from '@solar-icons/static/outline/eye-closed'
@@ -83,6 +84,7 @@ export const SOLAR_ICONS = Object.freeze({
   'arrow-down': ArrowDownOutlineIcon,
   'alt-arrow-down': AltArrowDownOutlineIcon,
   'arrow-left': ArrowLeftOutlineIcon,
+  'alt-arrow-left': AltArrowLeftOutlineIcon,
   copy: CopyOutlineIcon,
   eye: EyeOutlineIcon,
   'eye-closed': EyeClosedOutlineIcon,

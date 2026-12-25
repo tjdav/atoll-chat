@@ -1,9 +1,9 @@
 # Atoll Design Specification
 
 **Status:** Normative — authoritative design specification for Atoll Chat UI
-**Version:** 1.5.0
+**Version:** 1.6.0
 **Last updated:** 2026-12-25
-**Changelog:** 1.5.0 — added per-room chat themes with eight presets, WCAG AA contrast matrix and room-settings picker (`ADS-CMP-ROOM-003`–`ADS-CMP-ROOM-004`); 1.4.0 — added conditional two-step invite validation, ALTCHA-gated invite checks and registration ticket rules (`ADS-CMP-AUTH-013`–`ADS-CMP-AUTH-014`); 1.3.0 — added generated-username preference, style, generator contract and disclosure rules (`ADS-CMP-AUTH-009`–`ADS-CMP-AUTH-012`); 1.2.0 — added auth surface/input/password-reveal rules (`ADS-CMP-AUTH-*`), `--color-input-border`, and `eye-closed` icon; 1.1.0 — defined canonical `--color-accent-text`, `--color-scrim`, `--color-focus-ring`, `--color-call-*`, font weight/line-height tokens and `--radius-sheet`; permitted 48px empty-state icon size (`2xl`); refreshed gap status.
+**Changelog:** 1.6.0 — added compact portrait-tablet shell, room-avatar/chevron chat header and mobile video-call omission (`ADS-CMP-SHELL-007`, `ADS-PLT-TAB-001`–`ADS-PLT-TAB-002`); 1.5.0 — added per-room chat themes with eight presets, WCAG AA contrast matrix and room-settings picker (`ADS-CMP-ROOM-003`–`ADS-CMP-ROOM-004`); 1.4.0 — added conditional two-step invite validation, ALTCHA-gated invite checks and registration ticket rules (`ADS-CMP-AUTH-013`–`ADS-CMP-AUTH-014`); 1.3.0 — added generated-username preference, style, generator contract and disclosure rules (`ADS-CMP-AUTH-009`–`ADS-CMP-AUTH-012`); 1.2.0 — added auth surface/input/password-reveal rules (`ADS-CMP-AUTH-*`), `--color-input-border`, and `eye-closed` icon; 1.1.0 — defined canonical `--color-accent-text`, `--color-scrim`, `--color-focus-ring`, `--color-call-*`, font weight/line-height tokens and `--radius-sheet`; permitted 48px empty-state icon size (`2xl`); refreshed gap status.
 **LDSM baseline:** LINE Design System for Messenger (LDSM) v3.5, public site snapshot retrieved 2026-12-25
 **Companion:** [`docs/specs/atoll-design-gaps.md`](atoll-design-gaps.md) (non-normative implementation status)
 **Coralite authoring authority:** [`AGENTS.md`](../../AGENTS.md)
@@ -426,9 +426,10 @@ to the handover's §4 numbering.
 
 ### 6.1 Shell and navigation
 
-- **ADS-CMP-SHELL-001** Desktop uses the three-pane shell (rail / list / detail); tablet uses the
-  two-pane shell (list / detail) with bottom navigation; phone is a single column with header,
-  bottom nav or composer, and safe areas. See §9. *(Verify: gap)*
+- **ADS-CMP-SHELL-001** Desktop uses the three-pane shell (rail / list / detail); wider tablet
+  layouts use two-pane master/detail with bottom navigation; phone and portrait tablet use the
+  compact single-column shell with header, bottom nav or composer, and safe areas. See §9.
+  *(Verify: auto:packages/app/tests/app.spec.js)*
 - **ADS-CMP-SHELL-002** Navigation selection state is visible and persistent; rail icons use bold
   for the active destination and outline otherwise; labels accompany icons on the rail.
   *(Verify: manual)*
@@ -442,6 +443,10 @@ to the handover's §4 numbering.
 - **ADS-CMP-SHELL-006** Authentication gate surfaces (login, register, username save, recovery
   codes, recovery, account, instance selection) share `.auth-*` chrome, have keyboard-accessible
   forms, and never expose secrets in logs/URLs. *(Verify: manual)*
+- **ADS-CMP-SHELL-007** The chat detail header shows the room avatar before the room title. In
+  compact (phone/portrait-tablet) detail view the back control is a chevron (`alt-arrow-left`) and
+  is hidden on wider tiers; the video-call button is omitted in compact layout while voice call,
+  sessions and settings remain. *(Verify: auto:packages/app/tests/app.spec.js)*
 - **ADS-CMP-AUTH-001** Auth pages use a flat `surface-0` page with **no outer card border, radius,
   shadow, or contrasting card background**, 24px inline page padding, and a centered content column
   max 400px (login/recovery/link-device) or 480px (register). No horizontal overflow at 320px.
@@ -768,10 +773,12 @@ dialog is the **Atoll Popup dialog**.
 
 ### 9.3 Tablet (`768–1023px`)
 
-- **ADS-PLT-TAB-001** Two-panel master/detail: list panel 320–400px + flexible detail; bottom
-  navigation 3–5 items (max 5) following LDSM Bottom Navigation. Rail is not used at tablet. *(Verify: gap)*
-- **ADS-PLT-TAB-002** Portrait and landscape both use two-pane; selection, scroll position, and
-  active surface survive rotation. *(Verify: manual)*
+- **ADS-PLT-TAB-001** Wide/landscape tablet layouts use two-panel master/detail (list panel
+  320–400px + flexible detail) with bottom navigation 3–5 items (max 5) following LDSM Bottom
+  Navigation; portrait tablet uses the compact single-column mobile shell so panes are never
+  squashed. Rail is not used at tablet. *(Verify: auto:packages/app/tests/app.spec.js)*
+- **ADS-PLT-TAB-002** Selection, scroll position, and active surface survive rotation between the
+  compact portrait shell and the wider landscape layout. *(Verify: auto:packages/app/tests/app.spec.js)*
 - **ADS-PLT-TAB-003** Touch-first: 44px minimum targets; pointer/keyboard enhancements appear when
   the device reports hover/fine pointer/keyboard. *(Verify: gap)*
 - **ADS-PLT-TAB-004** Modals/drawers use §9.5 matrix (centered popups, sheets where chosen, drawer
