@@ -1,5 +1,5 @@
 <template id="calls-in-call-view">
-  <section class="calls-stage">
+  <section class="calls-stage" data-active="{{ activeValue }}">
     <util-empty-state
       data-call-state="idle"
       ref="idleState"
@@ -16,21 +16,26 @@
 <style>
   :host { display: block; height: 100%; }
   .calls-stage { height: 100%; display: flex; flex-direction: column; background: var(--color-surface-0); }
+  .calls-stage[data-active="true"] { position: fixed; inset: 0; z-index: var(--z-modal); background: var(--color-call-bg); }
   .calls-stage__active { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   calls-in-call { flex: 1; min-height: 0; }
 
-  .incall__top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: calc(var(--space-4) + env(safe-area-inset-top, 0px)) var(--space-4) var(--space-4) var(--mobile-back-inset, var(--space-4)); font-size: 13px; color: #bbb; }
+  .incall__top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: calc(var(--space-4) + env(safe-area-inset-top, 0px)) var(--space-4) var(--space-4) var(--mobile-back-inset, var(--space-4)); font-size: 13px; color: var(--color-call-muted); }
   .incall__top-left { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
-  .incall__badge { padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 500; background: rgba(255, 255, 255, 0.12); color: #eee; }
-  .incall__badge--action { border: 0; font: inherit; font-size: 11px; cursor: pointer; }
-  .incall__badge--action:hover { background: rgba(255, 255, 255, 0.22); }
-  .incall__timer { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: #fff; font-weight: 600; }
-  .incall__stage { position: relative; flex: 1; display: grid; place-items: center; padding: var(--space-4); overflow: hidden; }
-  .incall__big { position: relative; width: min(86%, 840px); aspect-ratio: 16 / 9; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: var(--radius-panel); background: #222; color: #888; font-weight: 700; overflow: hidden; }
+  .incall__badge { padding: 2px 10px; border-radius: 999px; font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); background: var(--color-call-control); color: var(--color-call-text); }
+  .incall__badge--action { border: 1px solid var(--color-call-control-border); border-radius: var(--radius-control); display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; font: inherit; font-size: 0; color: var(--color-call-text); cursor: pointer; }
+  .incall__badge--action:focus-visible { outline: 2px solid var(--color-call-focus-ring); outline-offset: 2px; }
+  .incall__badge--action:hover { background: var(--color-call-control-hover); }
+  .incall__timer { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--color-call-text); font-weight: var(--font-weight-semibold); }
+  .incall__stage { position: relative; flex: 1; display: grid; place-items: center; padding: var(--space-4); overflow: hidden; container-type: inline-size; }
+  .incall__stage[data-call="video-1to1"] { padding: 0; }
+  .incall__stage[data-call="video-1to1"] .incall__big { width: 100%; height: 100%; max-width: none; aspect-ratio: auto; border-radius: 0; background: var(--color-call-bg); }
+  .incall__stage[data-call="video-1to1"] .incall__video { object-fit: cover; }
+  .incall__big { position: relative; width: min(86%, 840px); aspect-ratio: 16 / 9; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: var(--radius-panel); background: var(--color-call-tile); color: var(--color-call-muted); font-weight: var(--font-weight-bold); overflow: hidden; }
   .incall__video { width: 100%; height: 100%; object-fit: cover; display: block; }
   .incall__audio { display: none; }
   .incall__avatar { display: none; }
-  .incall__caller-name { display: none; margin-top: var(--space-3); font-size: var(--font-size-xl); font-weight: 600; color: #fff; }
+  .incall__caller-name { display: none; margin-top: var(--space-3); font-size: var(--font-size-xl); font-weight: var(--font-weight-semibold); color: var(--color-call-text); }
   .incall__waveform { display: none; }
   .incall__waveform i { display: block; width: 4px; height: 8px; border-radius: var(--radius-pill); background: var(--color-accent-500); animation: incall-wave 1.1s ease-in-out infinite alternate; }
   .incall__waveform i:nth-child(2) { animation-delay: 0.15s; }
@@ -41,21 +46,29 @@
   @keyframes incall-wave { from { height: 6px; } to { height: 22px; } }
   @media (prefers-reduced-motion: reduce) { .incall__waveform i { animation: none; height: 12px; } }
 
-  .incall__grid { display: none; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-2); width: 100%; max-width: 720px; }
-  .incall__grid-tile { aspect-ratio: 4 / 3; min-width: 0; }
-  .incall__self { position: absolute; right: var(--space-4); bottom: var(--space-4); width: 100px; height: 150px; box-shadow: var(--shadow-panel); }
+  .incall__grid { display: none; flex-wrap: wrap; justify-content: center; align-content: center; gap: var(--space-2); width: 100%; max-width: 1440px; margin: 0 auto; }
+  .incall__grid-tile { flex: 0 0 calc((100% - var(--space-2)) / 2); aspect-ratio: 4 / 3; min-width: 0; height: auto; }
+  @container (min-width: 600px) {
+    .incall__grid-tile { flex-basis: calc((100% - var(--space-2)) / 2); aspect-ratio: 16 / 9; }
+    .incall__grid[data-count="3"] .incall__grid-tile,
+    .incall__grid[data-count="5"] .incall__grid-tile,
+    .incall__grid[data-count="6"] .incall__grid-tile { flex-basis: calc((100% - var(--space-2) * 2) / 3); }
+  }
+  .incall__self { position: absolute; inset-block-start: calc(var(--space-4) + env(safe-area-inset-top, 0px)); inset-inline-end: calc(var(--space-4) + env(safe-area-inset-right, 0px)); width: 100px; height: 150px; box-shadow: var(--shadow-float); border-radius: var(--radius-control); overflow: hidden; }
+  .incall__self video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
 
   .incall__stage[data-call="voice-1to1"] .incall__big { width: auto; aspect-ratio: auto; background: transparent; overflow: visible; }
   .incall__stage[data-call="voice-1to1"] .incall__big-label { display: none; }
-  .incall__stage[data-call="voice-1to1"] .incall__avatar { display: grid; place-items: center; width: 144px; height: 144px; border-radius: 50%; background: var(--color-accent-tint); color: var(--color-accent-700); font-size: 36px; font-weight: 700; }
-  .incall__stage[data-call="voice-1to1"] .incall__caller-name { display: block; }
+  .incall__stage[data-call="voice-1to1"] .incall__avatar { display: grid; place-items: center; width: 144px; height: 144px; border-radius: 50%; background: var(--color-accent-tint); color: var(--color-accent-text); font-size: 36px; font-weight: var(--font-weight-bold); }
+  .incall__stage[data-call="voice-1to1"] .incall__caller-name { display: block; margin-top: var(--space-3); font-size: var(--font-size-xl); font-weight: var(--font-weight-semibold); color: var(--color-call-text); }
   .incall__stage[data-call="voice-1to1"] .incall__waveform { display: flex; align-items: center; gap: 4px; margin-top: var(--space-4); height: 24px; }
   .incall__stage[data-call="voice-1to1"] .incall__self { display: none; }
   .incall__stage[data-call="video-group-grid"] .incall__big { display: none; }
-  .incall__stage[data-call="video-group-grid"] .incall__grid { display: grid; }
+  .incall__stage[data-call="video-group-grid"] .incall__grid { display: flex; }
+  .incall__stage[data-call="video-group-grid"] .incall__self { display: none; }
   .incall__stage[data-call="voice-group"] .incall__big { display: none; }
   .incall__stage[data-call="voice-group"] .incall__self { display: none; }
-  .incall__stage[data-call="voice-group"] .incall__grid { display: grid; }
+  .incall__stage[data-call="voice-group"] .incall__grid { display: flex; }
 </style>
 
 <script type="module">
@@ -67,11 +80,12 @@
     noActiveHeading: ({ i18n }) => i18n.t('calls.noActiveHeading'),
     noActiveBody: ({ i18n }) => i18n.t('calls.noActiveBody'),
     startCallLabel: ({ i18n }) => i18n.t('calls.startCall'),
+    activeValue: ({ state }) => String(Boolean(state.isActive)),
     hideIdle: ({ state }) => state.isActive,
     hideActive: ({ state }) => !state.isActive
   }
 
-  export async function client({ state, refs, call, extensions, router, i18n, signal }) {
+  export async function client({ state, refs, call, extensions, platform, router, i18n, signal }) {
     const { callLayout, focusOrder } = await import('../../../lib/calls/layout.js')
     const { watchSpeaking } = await import('../../../lib/calls/speaking.js')
     const { routeCallAudio } = await import('../../../lib/calls/audio-output.js')
@@ -154,6 +168,11 @@
 
       const incall = document.createElement('calls-in-call')
       incall.dataset.callState = 'active'
+      const isPhone = platform?.category?.() === 'mobile' || (globalThis.matchMedia?.('(pointer: coarse)').matches && Math.min(globalThis.innerWidth, globalThis.innerHeight) < 768)
+      incall.setAttribute('auto-hide', 'true')
+      incall.setAttribute('can-flip', String(Boolean(isVideoMode && (platform?.category?.() ?? 'desktop') !== 'desktop'))) // phone/tablet multi-camera
+      incall.setAttribute('hide-speaker', String(!isPhone))
+      incall.setAttribute('flip-label', i18n.t('calls.switchCamera'))
       incall.dataset.callMuted = String(active.muted)
       incall.setAttribute('call-layout', layout)
       incall.setAttribute('muted', String(active.muted))
@@ -173,6 +192,7 @@
         await routeCallAudio(incall, speakerOn !== false)
       }, { signal: renderAbort.signal })
       incall.addEventListener('call-toggle-video', () => call.toggleVideo(), { signal: renderAbort.signal })
+      incall.addEventListener('call-flip-camera', () => { if (typeof call.switchCamera === 'function') void call.switchCamera() }, { signal: renderAbort.signal })
       incall.addEventListener('call-minimize', () => {
         call.setMinimized(true)
         router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: active.roomId })
@@ -212,7 +232,14 @@
         layoutBtn.type = 'button'
         layoutBtn.className = 'incall__badge incall__badge--action'
         layoutBtn.dataset.action = 'toggle-call-layout'
-        layoutBtn.textContent = i18n.t(state.layout === 'focus' ? 'calls.gridView' : 'calls.focusView')
+        const layoutLabel = i18n.t(state.layout === 'focus' ? 'calls.gridView' : 'calls.focusView')
+        layoutBtn.setAttribute('aria-label', layoutLabel)
+        layoutBtn.title = layoutLabel
+        const layoutIcon = document.createElement('ui-icon')
+        layoutIcon.setAttribute('name', state.layout === 'focus' ? 'grid-2x2' : 'user-speak-rounded')
+        layoutIcon.setAttribute('size', 'md')
+        layoutIcon.setAttribute('aria-hidden', 'true')
+        layoutBtn.appendChild(layoutIcon)
         layoutBtn.addEventListener('click', () => {
           state.layout = state.layout === 'focus' ? 'grid' : 'focus'
           render()
@@ -270,36 +297,44 @@
       }
       stage.appendChild(big)
 
-      const createParticipantTile = (peerKey, stream, { onSpeaking } = {}) => {
+      const createParticipantTile = (peerKey, stream, { onSpeaking, label, muted = false, selfView = false, hasVideoOverride } = {}) => {
         const tile = document.createElement('call-participant')
         tile.className = 'incall__grid-tile'
-        tile.setAttribute('label', peerKey)
-        const hasVideo = remotePeerHasVideo(peerKey, stream)
+        tile.setAttribute('role', 'listitem')
+        tile.setAttribute('label', label || peerKey)
+        tile.toggleAttribute('muted', muted)
+        const hasVideo = hasVideoOverride ?? remotePeerHasVideo(peerKey, stream)
         tile.toggleAttribute('has-video', hasVideo)
         if (hasVideo) {
           const video = document.createElement('video')
           video.slot = 'video'
           video.autoplay = true
+          video.muted = selfView
           video.playsInline = true
           video.srcObject = stream
+          if (selfView) video.style.transform = 'scaleX(-1)'
           remoteVideos.push(video)
           tile.appendChild(video)
-        } else if (stream?.getAudioTracks?.().length) {
+        } else if (!selfView && stream?.getAudioTracks?.().length) {
           tile.appendChild(createRemoteAudio(stream))
         }
-        // Ring the tile while the participant's audio is above the threshold.
-        const watcher = watchSpeaking(stream, {
-          onSpeaking: (speaking) => {
-            tile.toggleAttribute('speaking', speaking)
-            onSpeaking?.(speaking)
-          }
-        })
-        renderAbort.signal.addEventListener('abort', () => watcher.stop(), { once: true })
+        if (!selfView) {
+          // Ring the tile while the participant's audio is above the threshold.
+          const watcher = watchSpeaking(stream, {
+            onSpeaking: (speaking) => {
+              tile.toggleAttribute('speaking', speaking)
+              onSpeaking?.(speaking)
+            }
+          })
+          renderAbort.signal.addEventListener('abort', () => watcher.stop(), { once: true })
+        }
         return tile
       }
 
       if (remoteStreams.length >= 2 && state.layout === 'focus') {
         // Focus view: one tile plus a filmstrip whose tiles pin on click.
+        let speakingTimer = null
+        renderAbort.signal.addEventListener('abort', () => { if (speakingTimer) clearTimeout(speakingTimer) }, { once: true })
         const focus = document.createElement('call-focus-view')
         focus.setAttribute('strip-label', i18n.t('calls.participants'))
         const byKey = new Map(remoteStreams.map(({ peerKey, stream }) => [peerKey, stream]))
@@ -316,26 +351,57 @@
         }
         for (const key of byKey.keys()) {
           const tile = createParticipantTile(key, byKey.get(key), {
-            onSpeaking: (speaking) => { if (speaking && !pinnedPeer) setMain(key) }
+            onSpeaking: (speaking) => {
+              if (!speaking || pinnedPeer) return
+              if (speakingTimer) clearTimeout(speakingTimer)
+              speakingTimer = setTimeout(() => {
+                if (!pinnedPeer) setMain(key)
+              }, 900)
+            }
           })
           tile.slot = key === mainKey ? 'main' : 'filmstrip'
           tile.dataset.action = 'pin-participant'
+          tile.setAttribute('role', 'button')
+          tile.setAttribute('tabindex', '0')
           tile.addEventListener('click', () => {
+            pinnedPeer = key
+            render()
+          }, { signal: renderAbort.signal })
+          tile.addEventListener('keydown', (event) => {
+            if (event.key !== 'Enter' && event.key !== ' ') return
+            event.preventDefault()
             pinnedPeer = key
             render()
           }, { signal: renderAbort.signal })
           tiles.set(key, tile)
           focus.appendChild(tile)
         }
+        const selfTile = createParticipantTile('self', localStream, {
+          label: i18n.t('calls.you'),
+          muted: Boolean(active.muted),
+          selfView: true,
+          hasVideoOverride: Boolean(hasLocalVideo && active.videoEnabled)
+        })
+        selfTile.slot = 'filmstrip'
+        selfTile.dataset.action = 'pin-participant'
+        focus.appendChild(selfTile)
         stage.appendChild(focus)
       } else if (remoteStreams.length >= 2) {
         // Multi-peer grid. A single remote is rendered by the 1:1 stage, so
         // its audio/video is not mounted twice (which would double the audio).
         const grid = document.createElement('div')
         grid.className = 'incall__grid'
+        grid.setAttribute('role', 'list')
+        grid.dataset.count = String(remoteStreams.length + 1)
         for (const { peerKey, stream } of remoteStreams) {
           grid.appendChild(createParticipantTile(peerKey, stream))
         }
+        grid.appendChild(createParticipantTile('self', localStream, {
+          label: i18n.t('calls.you'),
+          muted: Boolean(active.muted),
+          selfView: true,
+          hasVideoOverride: Boolean(hasLocalVideo && active.videoEnabled)
+        }))
         stage.appendChild(grid)
       }
 

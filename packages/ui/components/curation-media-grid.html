@@ -43,16 +43,16 @@
   .media-grid-view__meta { margin: 0; padding: var(--space-2) var(--space-4) 0; font-size: var(--font-size-xs); color: var(--color-text-muted); }
   .media-grid-view__filters { display: flex; flex-wrap: wrap; gap: var(--space-1); padding: 0 var(--space-4) var(--space-2); }
   .media-filter { border: 1px solid var(--color-border); border-radius: var(--radius-pill); padding: 2px var(--space-3); background: var(--color-surface-0); color: var(--color-text-muted); font: inherit; font-size: var(--font-size-xs); white-space: nowrap; cursor: pointer; }
-  .media-filter[data-active="true"] { border-color: var(--color-accent-500); background: var(--color-accent-tint); color: var(--color-accent-700); font-weight: 600; }
-  .media-filter:focus-visible { outline: 2px solid var(--color-accent-500); outline-offset: 1px; }
+  .media-filter[data-active="true"] { border-color: var(--color-accent-500); background: var(--color-accent-tint); color: var(--color-accent-text); font-weight: var(--font-weight-semibold); }
+  .media-filter:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 1px; }
   .media-grid-view__preview { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--color-divider); background: var(--color-surface-0); font-size: var(--font-size-xs); }
   .media-grid-view__preview-img { width: 56px; height: 56px; object-fit: cover; border-radius: var(--radius-control); background: var(--color-surface-2); }
-  .media-grid-view__preview-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .media-grid-view__preview-name { font-weight: var(--font-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .media-grid-view__preview-hint { color: var(--color-text-muted); }
   .media-grid-view__grid { padding: var(--space-1); display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--space-2); align-content: start; }
   .media-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; grid-column: 1 / -1; }
   .media-tile { position: relative; aspect-ratio: 1; display: grid; place-items: center; overflow: hidden; border-radius: 4px; background: var(--color-surface-2); color: var(--color-text-muted); font-size: 12px; }
-  .media-tile__play { position: absolute; right: 6px; bottom: 6px; padding: 2px 6px; border-radius: var(--radius-pill); background: rgba(0,0,0,0.6); color: #fff; font-size: 10px; }
+  .media-tile__play { position: absolute; right: 6px; bottom: 6px; padding: 2px 6px; border-radius: var(--radius-pill); background: var(--color-call-badge); color: var(--color-call-text); font-size: var(--font-size-xs); }
   .media-tile[data-preview="true"] { outline: 3px solid var(--color-accent-500); }
 </style>
 

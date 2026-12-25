@@ -53,6 +53,12 @@ import { PaletteOutlineIcon } from '@solar-icons/static/outline/palette'
 import { CupHotOutlineIcon } from '@solar-icons/static/outline/cup-hot'
 import { MusicNoteOutlineIcon } from '@solar-icons/static/outline/music-note'
 import { ClapperboardPlayOutlineIcon } from '@solar-icons/static/outline/clapperboard-play'
+import { CameraRotateOutlineIcon } from '@solar-icons/static/outline/camera-rotate'
+import { PipOutlineIcon } from '@solar-icons/static/outline/pip'
+import { EndCallOutlineIcon } from '@solar-icons/static/outline/end-call'
+import { Grid2x2OutlineIcon } from '@solar-icons/static/outline/grid-2x2'
+import { UserSpeakRoundedOutlineIcon } from '@solar-icons/static/outline/user-speak-rounded'
+import { PhoneCallingOutlineIcon } from '@solar-icons/static/outline/phone-calling'
 // Solid counterparts for the rail's active state.
 import { ChatRoundLineBoldIcon } from '@solar-icons/static/bold/chat-round-line'
 import { GalleryBoldIcon } from '@solar-icons/static/bold/gallery'
@@ -108,7 +114,13 @@ export const SOLAR_ICONS = Object.freeze({
   palette: PaletteOutlineIcon,
   'cup-hot': CupHotOutlineIcon,
   'music-note': MusicNoteOutlineIcon,
-  'clapperboard-play': ClapperboardPlayOutlineIcon
+  'clapperboard-play': ClapperboardPlayOutlineIcon,
+  'camera-rotate': CameraRotateOutlineIcon,
+  pip: PipOutlineIcon,
+  'end-call': EndCallOutlineIcon,
+  'grid-2x2': Grid2x2OutlineIcon,
+  'user-speak-rounded': UserSpeakRoundedOutlineIcon,
+  'phone-calling': PhoneCallingOutlineIcon
 })
 
 /** Solid variant per icon name, for active/selected states. */

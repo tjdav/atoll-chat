@@ -3,6 +3,7 @@ import { test } from 'node:test'
 
 import {
   acquireLocalMedia,
+  acquireNextVideoTrack,
   createPeerManager,
   signSignalEnvelope,
   verifySignalEnvelope
@@ -999,4 +1000,33 @@ test('call plugin honours the default call mode and ringtone preferences', async
     if (previousAudioContext === undefined) delete globalThis.AudioContext
     else globalThis.AudioContext = previousAudioContext
   }
+})
+
+test('acquireNextVideoTrack cycles cameras and peerManager.switchCamera swaps the local track', async () => {
+  const oldTrack = { kind: 'video', stopped: false, stop() { this.stopped = true }, getSettings: () => ({ deviceId: 'cam-a' }) }
+  const newTrack = { kind: 'video', stopped: false, stop() { this.stopped = true }, getSettings: () => ({ deviceId: 'cam-b' }) }
+  const tracks = [oldTrack]
+  const localStream = {
+    getTracks: () => [...tracks],
+    getVideoTracks: () => [...tracks],
+    removeTrack: (track) => { const i = tracks.indexOf(track); if (i >= 0) tracks.splice(i, 1) },
+    addTrack: (track) => { tracks.push(track) }
+  }
+  const mediaDevices = {
+    enumerateDevices: async () => [
+      { kind: 'videoinput', deviceId: 'cam-a' },
+      { kind: 'videoinput', deviceId: 'cam-b' }
+    ],
+    getUserMedia: async (constraints) => {
+      assert.equal(constraints.video.deviceId.exact, 'cam-b')
+      return { getTracks: () => [newTrack], getVideoTracks: () => [newTrack] }
+    }
+  }
+  const next = await acquireNextVideoTrack({ localStream, mediaDevices })
+  assert.equal(next, newTrack)
+  const manager = createPeerManager({ localStream })
+  const switched = await manager.switchCamera({ mediaDevices })
+  assert.equal(switched, true)
+  assert.equal(manager.getLocalStream().getVideoTracks()[0], newTrack)
+  assert.equal(oldTrack.stopped, true)
 })

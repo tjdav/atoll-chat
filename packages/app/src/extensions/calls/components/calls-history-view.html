@@ -23,12 +23,12 @@
 <style>
   :host { display: block; height: 100%; }
   .history-page__body { display: flex; flex-direction: column; }
-  .history-group-title { margin: var(--space-2) var(--space-2) var(--space-1); font-size: var(--font-size-xs); font-weight: 600; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .history-group-title { margin: var(--space-2) var(--space-2) var(--space-1); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
   .history-group__items { display: flex; flex-direction: column; gap: var(--space-1); }
   .history-trailing { display: inline-flex; align-items: center; gap: var(--space-2); flex-shrink: 0; }
   .history-time { font-size: var(--font-size-xs); color: var(--color-text-muted); white-space: nowrap; }
-  .history-redial { width: 36px; height: 36px; border: 1px solid var(--color-border); border-radius: 50%; background: var(--color-surface-1); color: var(--color-text-primary); cursor: pointer; display: grid; place-items: center; font-size: 14px; }
-  .history-redial:hover { border-color: var(--color-accent-500); color: var(--color-accent-700); }
+  .history-redial { width: 44px; height: 44px; border: 1px solid var(--color-border); border-radius: 50%; background: var(--color-surface-1); color: var(--color-text-primary); cursor: pointer; display: grid; place-items: center; font-size: 14px; }
+  .history-redial:hover { border-color: var(--color-accent-500); color: var(--color-accent-text); }
 </style>
 
 <script type="module">
@@ -108,7 +108,7 @@
       timeEl.textContent = item.timeLabel
       redialBtn.setAttribute('aria-label', i18n.t('calls.redial', { name: item.displayName }))
       const redialIcon = document.createElement('ui-icon')
-      redialIcon.setAttribute('name', item.mode === 'video' ? 'chat-round-video' : 'phone')
+      redialIcon.setAttribute('name', item.mode === 'video' ? 'videocamera' : 'phone-calling')
       redialIcon.setAttribute('size', 'sm')
       redialIcon.setAttribute('aria-hidden', 'true')
       redialBtn.replaceChildren(redialIcon)

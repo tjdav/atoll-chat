@@ -10,6 +10,8 @@
   .ui-checkbox { display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; }
   .ui-checkbox__control { width: 20px; height: 20px; margin: 0; accent-color: var(--color-accent-500); flex-shrink: 0; }
   .ui-checkbox__control:disabled { opacity: 0.5; cursor: not-allowed; }
+  .ui-checkbox { min-height: 44px; }
+  .ui-checkbox__control:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
   .ui-checkbox__label { color: var(--color-text-primary); }
 </style>
 

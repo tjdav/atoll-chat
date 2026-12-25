@@ -4,14 +4,20 @@
 > The **authoritative, executable reference** is the living spec at `packages/design/`:
 > a Coralite 1.5.0 mockup instance built from the shared `@atoll/ui` component library.
 > Screenshots in Appendix A are generated from it — edit the component, regenerate the image.
+>
+> **Authority note (2026-12-25):** Design rules are now governed by
+> [`docs/specs/atoll-design-spec.md`](../../docs/specs/atoll-design-spec.md); implementation gaps are
+> tracked in [`docs/specs/atoll-design-gaps.md`](../../docs/specs/atoll-design-gaps.md). This handover
+> remains the screen/state inventory and Stitch/prompt guide; where its rules or token names differ,
+> the new specification wins.
 
 ## How to use this handover
 
 1. Read Sections 1–11 for product context, tokens, platform contracts, screen inventory,
    component library, interactions, accessibility, iconography, copy, motion, and prompt guidance.
 2. Open the linked screenshot in Appendix A for the exact screen and state you are prompting.
-3. Use `packages/design/src/pages/<screen>.html` and `packages/ui/components/<component>.html`
-   to see the real markup and state variants (`#state` in the URL).
+3. For normative rules use `docs/specs/atoll-design-spec.md`; use `packages/design/src/pages/<screen>.html` and
+   `packages/ui/components/<component>.html` for markup examples and state variants (`#state` in the URL).
 4. Where this text and a screenshot disagree, the screenshot wins — regenerate the document if needed.
 
 ### Amendments folded into this regeneration
@@ -24,7 +30,7 @@
 ---
 ## Section 0 — How to use this document
 
-This document is the design team's source of truth. It contains:
+This handover is the screen/state inventory and prompt guide; rule authority is the Atoll Design Specification. It contains:
 
 1. **The design system** (§2) — colors, typography, spacing, motion, all values that repeat across the app.
 2. **Platform contracts** (§3) — what's different between mobile, tablet, and desktop.
@@ -59,166 +65,13 @@ The app runs on **iOS, Android, macOS, Windows, Linux, and the web** from a sing
 
 ## Section 2 — Design system
 
-This section defines every token that repeats. Use these values exactly. Component designs should reference tokens, not raw hex values, so dark mode and theming work.
+The normative design system (tokens, typography, spacing, radii, shadows, motion, icons, theme,
+and color rules) is defined in [`docs/specs/atoll-design-spec.md`](../../docs/specs/atoll-design-spec.md)
+§4. The live token values are in `packages/ui/styles/tokens.css`; legacy token tables in this
+handover have been retired so there is one vocabulary.
 
-### 2.1 Color palette (locked)
-
-The palette is fixed. Do not introduce additional hues.
-
-| Token | Value | Usage |
-|---|---|---|
-| `--accent-500` (Lagoon Blue) | `#2FB6AA` | Primary buttons, active states, links, outgoing bubbles |
-| `--accent-700` (Dark Aquamarine) | `#297370` | Accent text on light backgrounds, hover states |
-| `--accent-warm-500` (Coral Reef) | `#EC7562` | Reactions, mentions, warm emphasis — **never** for destructive actions |
-| `--neutral-warm-50` (Papaya Whip) | `#F9F1E4` | Optional warm neutral for accents, not surfaces |
-| `--neutral-warm-200` (Beige Skin) | `#E0C0A9` | Optional warm neutral for accents |
-
-**Destructive actions** (delete, wipe, remove) use a distinct red family, **not** coral: `#E55050` light mode, `#FF6B6B` dark mode.
-
-**Semantic colors:**
-
-| Token | Light | Dark | Usage |
-|---|---|---|---|
-| `--success` | `#4CAF50` | `#66BB6A` | Confirmation, verified badges |
-| `--warning` | `#FFA726` | `#FFB74D` | Warnings, degraded states |
-| `--danger` | `#E55050` | `#FF6B6B` | Destructive actions, errors |
-| `--info` | `#2196F3` | `#64B5F6` | Informational |
-
-**Dark mode accent adjustment:** `--accent-500` brightens to `#4DD0C4` in dark mode. `--accent-700` stays the same. `--accent-warm-500` stays the same.
-
-### 2.2 Surface elevation (four levels)
-
-| Token | Light | Dark | Usage |
-|---|---|---|---|
-| `--surface-0` | `#FFFFFF` | `#1A1A1A` | App background, thread background |
-| `--surface-1` | `#F5F5F5` | `#252525` | Incoming bubble, rail, list rows |
-| `--surface-2` | `#EAEAEA` | `#333333` | Composer, cards, overlay frames |
-| `--surface-3` | `#D9D9D9` | `#444444` | Popovers, tooltips, hover states |
-
-**Rule:** every surface increases opacity or darkens by exactly one step. No arbitrary grays.
-
-### 2.3 Text and border
-
-| Token | Light | Dark |
-|---|---|---|
-| `--text-primary` | `#111111` | `#F5F5F5` |
-| `--text-muted` | `#666666` | `#999999` |
-| `--text-inverse` | `#FFFFFF` | `#111111` |
-| `--border-1` | `#E0E0E0` | `#333333` |
-| `--divider` | `#EEEEEE` | `#2A2A2A` |
-
-### 2.4 Spacing scale (4px base)
-
-| Token | Value |
-|---|---|
-| `--space-1` | 4px |
-| `--space-2` | 8px |
-| `--space-3` | 12px |
-| `--space-4` | 16px |
-| `--space-6` | 24px |
-| `--space-8` | 32px |
-| `--space-12` | 48px |
-| `--space-16` | 64px |
-
-**Rules:**
-- Component internal padding: `--space-2` (buttons), `--space-4` (cards).
-- Layout gaps: `--space-2` (tight rows), `--space-4` (default), `--space-6` (sections).
-- Screen edges: `--space-4` on mobile, `--space-6` on tablet, `--space-8` on desktop.
-
-### 2.5 Typography
-
-System font stack (renders natively on each platform):
-
-```
---font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif
---font-mono: ui-monospace, "SF Mono", Consolas, monospace
-```
-
-| Token | Value | Usage |
-|---|---|---|
-| `--font-size-xs` | 12px | Timestamps, metadata, hints |
-| `--font-size-sm` | 14px | Secondary text, list previews |
-| `--font-size-base` | 16px | Body, messages |
-| `--font-size-lg` | 18px | Section headers |
-| `--font-size-xl` | 20px | Page titles |
-| `--font-size-2xl` | 24px | Modal titles, auth screens |
-
-**Weights:** `400` (normal), `500` (medium — labels), `600` (semibold — headings), `700` (bold — emphasis).
-
-**Line height:** `1.5` for body, `1.25` for headings.
-
-### 2.6 Radii
-
-| Token | Value | Usage |
-|---|---|---|
-| `--radius-sm` | 4px | Chips, tags |
-| `--radius-md` | 8px | Buttons, inputs, cards |
-| `--radius-lg` | 12px | Composer, sheets |
-| `--radius-xl` | 18px | Message bubbles |
-| `--radius-full` | 9999px | Avatars, pills |
-
-**Message bubbles** use `18px` on all corners. Grouped messages tighten inner corners to `4px` (see §4.4.3).
-
-### 2.7 Shadows
-
-| Token | Light | Dark |
-|---|---|---|
-| `--shadow-1` | `0 1px 2px rgba(0,0,0,0.05)` | `0 1px 2px rgba(0,0,0,0.3)` |
-| `--shadow-2` | `0 2px 8px rgba(0,0,0,0.08)` | `0 2px 8px rgba(0,0,0,0.4)` |
-| `--shadow-3` | `0 4px 16px rgba(0,0,0,0.12)` | `0 4px 16px rgba(0,0,0,0.5)` |
-
-### 2.8 Motion
-
-| Token | Value | Usage |
-|---|---|---|
-| `--motion-duration-fast` | 120ms | Micro-interactions, toggles |
-| `--motion-duration-normal` | 200ms | Standard transitions |
-| `--motion-duration-slow` | 320ms | Modal entrances |
-| `--motion-ease-out` | `cubic-bezier(0.16, 1, 0.3, 1)` | Elements entering |
-| `--motion-ease-in-out` | `cubic-bezier(0.65, 0, 0.35, 1)` | Elements transitioning |
-
-**Reduced motion:** all animations respect `prefers-reduced-motion: reduce`. When reduced, motion is skipped; state changes are instant.
-
-### 2.9 Z-index tiers
-
-| Tier | Value | Surface |
-|---|---|---|
-| `--z-tooltip` | 100 | Tooltips |
-| `--z-dropdown` | 200 | Dropdowns, selects |
-| `--z-popover` | 300 | Popovers, autocomplete, pickers |
-| `--z-contextmenu` | 400 | Right-click menus |
-| `--z-drawer` | 500 | Room settings drawer (desktop) |
-| `--z-sheet` | 600 | Bottom sheets (mobile) |
-| `--z-modal` | 700 | Centered modals |
-| `--z-toast` | 800 | Toasts, banners, call PiP |
-
-**Rule:** a modal always outranks a popover. A dropdown inside a modal sits at `--z-modal` + local offset. Follow the floating controller's automatic tier assignment.
-
-### 2.10 Safe areas
-
-Full-screen surfaces respect device safe areas:
-
-```
-env(safe-area-inset-top)
-env(safe-area-inset-bottom)
-env(safe-area-inset-left)
-env(safe-area-inset-right)
-```
-
-- Headers include `safe-area-inset-top`.
-- Bottom nav and composer include `safe-area-inset-bottom`.
-- Landscape side insets respected on notched devices.
-- Viewport height uses `100dvh` (dynamic viewport), not `100vh`.
-
-### 2.11 Layout metrics
-
-| Token | Value | Notes |
-|---|---|---|
-| `--rail-width` | 64px | Desktop rail |
-| `--list-panel-width-min` | 320px | Desktop list |
-| `--list-panel-width-max` | 400px | Desktop list |
-| `--header-height` | 56px | App header |
-| `--bottom-nav-height` | 56px | Mobile nav |
+Platform-specific exceptions (tablet/desktop layout, hover/keyboard rules, modal presentation) are in
+§9 of the specification.
 
 ---
 
@@ -1935,141 +1788,10 @@ Same layout as empty states, with warning icon + retry button.
 
 ## Section 5 — Component library
 
-This is the complete inventory of primitives and composed components. Designers should design each at all relevant states.
-
-### 5.1 Primitive components (27 total)
-
-#### Form inputs (8)
-
-| Component | States |
-|---|---|
-| `ui-button` | Default, hover, focus, active, disabled, loading |
-| `ui-input` | Default, focus, filled, error, disabled, with icon |
-| `ui-textarea` | Same as input + auto-grow |
-| `ui-checkbox` | Unchecked, checked, indeterminate, disabled, focus |
-| `ui-switch` | Off, on, disabled, focus |
-| `ui-radio` | Unchecked, checked, disabled, focus |
-| `ui-select` | Default, open, disabled, focus |
-| `ui-slider` | Default, dragging, disabled, focus |
-
-#### Display (8)
-
-| Component | States |
-|---|---|
-| `ui-text` | Variants: size xs-xl, weight normal-bold, color primary/muted/accent/danger, align left/center/right |
-| `ui-divider` | Horizontal, vertical |
-| `ui-card` | Elevations 0-3, padding none-lg |
-| `ui-stack` | Direction row/col, gap, align, justify, wrap |
-| `ui-badge` | Variants: success, warning, danger, info, neutral; dot-only |
-| `ui-chip` | Default, selected, removable, with icon |
-| `ui-timestamp` | Formats: time, date, relative, full |
-| `ui-skeleton` | Variants: text, circle, rectangle; multi-line |
-
-#### Interactive overlays (5)
-
-| Component | Purpose |
-|---|---|
-| `ui-tooltip` | Hover/focus hint |
-| `ui-disclosure` | Collapsible section (native details) |
-| `ui-sheet` | Bottom sheet (mobile) / modal (desktop) |
-| `ui-toast` | Transient notification |
-| `ui-context-menu` | Right-click menu |
-
-#### Media and status (6)
-
-| Component | Purpose |
-|---|---|
-| `ui-profile` | Avatar circle with initial fallback |
-| `ui-profile-group` | Composite avatar for groups |
-| `ui-image` | Image with aspect ratio, lazy loading |
-| `ui-progress` | Progress bar |
-| `ui-icon` | Solar icon wrapper |
-| `ui-spinner` | Loading spinner |
-
-### 5.2 Composed components
-
-| Component | Layout |
-|---|---|
-| `chat-bubble` | Message container (see §4.2.3) |
-| `chat-bubble-group` | Grouped bubbles |
-| `message-text` | Body with markdown |
-| `message-attachment` | Attachment in thread |
-| `message-reaction` | Reaction chips |
-| `message-meta` | Timestamp + status |
-| `message-waveform` | Voice waveform |
-| `message-audio-player` | Audio player with controls |
-| `message-transcript` | Transcript below voice |
-| `message-tombstone` | Deleted message placeholder |
-| `typing-dots` | Three animated dots |
-| `list-row` | Generic row |
-| `settings-row` | Settings row with icon-circle |
-| `conversation-row` | Room list row |
-| `media-thumbnail` | Grid thumbnail with video overlay |
-| `link-card` | Link preview card |
-| `document-row` | File row |
-| `file-icon` | Colored file type icon |
-| `nav-item` | Rail or bottom-nav item |
-| `form-field` | Label + input + hint/error |
-| `search-field` | Search input with clear button |
-| `section-header` | Group label |
-| `empty-state` | Empty state container |
-| `safety-number` | 60-digit display |
-| `call-participant` | Call tile |
-| `session-card` | Session list entry |
-| `session-strip` | Active session bar |
-| `session-bar` | In-session controls |
-| `session-participant` | Roster entry |
-
-### 5.3 Containers
-
-| Component | Purpose |
-|---|---|
-| `conversation-list` | Room list |
-| `message-thread` | Message scroll area |
-| `message-composer` | Composer |
-| `media-grid` | Media grid |
-| `document-list` | Document list |
-| `link-list` | Link list |
-| `settings-list` | Settings section list |
-| `auth-form` | Auth form container |
-| `media-viewer` | Full-screen media viewer |
-| `link-detail` | Link detail |
-| `document-detail` | Document detail |
-| `session-list` | Session list |
-| `session-roster` | Participant roster |
-| `session-create` | Create session sheet |
-| `call-participant-grid` | Call layout |
-
-### 5.4 File type icon mapping
-
-| Category | Color | Extensions |
-|---|---|---|
-| document | Red `#EF5350` | pdf, doc, docx, odt, rtf, pages |
-| spreadsheet | Green `#66BB6A` | xls, xlsx, csv, ods, numbers |
-| presentation | Orange `#FFA726` | ppt, pptx, odp, key |
-| text | Blue `#42A5F5` | txt, md, json, js, ts, py, rs, go, html, css, log |
-| archive | Amber `#FFCA28` | zip, rar, 7z, gz, tar, bz2 |
-| design | Purple `#AB47BC` | fig, sketch, xd, psd, ai |
-| audio | Teal `#26A69A` | mp3, m4a, wav, ogg, opus, flac, aac |
-| generic | Grey `#9E9E9E` | everything else |
-
-Icon size: 32×32 in lists, 48×48 in cards.
-
-### 5.5 Avatar fallback
-
-When no avatar image exists:
-- Background: deterministic color from user ID hash (palette: 8 accent colors, all WCAG-safe)
-- Initial: first character of display name, uppercase, white text, 16px bold (for 40×40 avatar)
-
-Palette for fallback avatars (all pass WCAG AA on white text):
-- `#2FB6AA` (accent-500)
-- `#297370` (accent-700)
-- `#EC7562` (accent-warm)
-- `#7E57C2` (purple)
-- `#26A69A` (teal)
-- `#EF6C00` (orange)
-- `#5C6BC0` (indigo)
-- `#8D6E63` (brown)
+The normative component, primitive, state, modal, and interaction rules live in the Atoll Design
+Specification (`docs/specs/atoll-design-spec.md` §5–§7 and §13 for calls). The generated component
+inventory (114 components) is maintained in `packages/design/INVENTORY.md`; the live gallery is
+`packages/design/src/pages/`.
 
 ---
 
@@ -2634,7 +2356,7 @@ Every screenshot below is generated by `pnpm --filter @atoll/design screenshots`
 `packages/design/`, which consumes the same `@atoll/ui` components as the real app.
 The filenames use the §4 screen numbers from this document.
 
-**573 screenshots · 72 screens · three viewports (mobile, tablet, desktop).**
+**624 screenshots · 87 gallery pages · 206 state variants · three viewports (mobile, tablet, desktop).**
 
 ### 4.1.1-login
 
@@ -3427,87 +3149,9 @@ The filenames use the §4 screen numbers from this document.
 
 ## Appendix B — Component inventory
 
-
-Generated by `packages/design/scripts/inventory.js`. Source of truth: `packages/ui/components`.
-This matrix is consumed by Phase C/D (primitives) and every component-bearing task body.
-
-| Component | File | Attributes | Getters | Test IDs | CSS classes |
-|---|---|---|---|---|---|
- | `<auth-account-state>` | `packages/ui/components/auth-account-state.html` | — | `title`, `subtitle`, `hideAction` | `start-over` | `auth-screen`, `auth-card`, `auth-card__title`, `auth-card__subtitle`, `c-btn`, `c-btn--primary`, `auth-submit` | 
- | `<auth-login>` | `packages/ui/components/auth-login.html` | — | `hideError`, `hideRateLimit`, `hideNetworkError`, `submitLabel`, `submitDisabled` | `username-field`, `password-field` | `auth-screen`, `auth-card`, `auth-brand`, `auth-brand__title`, `auth-card__title`, `auth-card__subtitle`, `auth-form`, `c-field__error`, `auth-form__message`, `auth-form__message--rate`, `auth-form__message--network`, `auth-card__links`, `auth-footer` | 
- | `<auth-recover>` | `packages/ui/components/auth-recover.html` | — | `hideError`, `hideMismatch`, `hideRateLimit`, `submitDisabled` | `recover` | `auth-screen`, `auth-card`, `auth-card__title`, `auth-card__subtitle`, `auth-form__message`, `auth-form__message--error`, `auth-form__message--rate`, `c-btn`, `c-btn--primary`, `auth-submit`, `auth-card__links` | 
- | `<auth-recovery-codes>` | `packages/ui/components/auth-recovery-codes.html` | — | `downloadLabel`, `continueDisabled`, `hideConfirmError` | `codes`, `download`, `copy-all`, `confirm`, `continue` | `c-btn`, `c-btn--primary`, `c-btn--secondary`, `c-field`, `c-field__label`, `c-input`, `c-field__error` | 
- | `<auth-register>` | `packages/ui/components/auth-register.html` | — | `hideOwnFields`, `hideGenerateFields`, `altchaState`, `altchaLabel`, `hideAltchaRetry` | `mode-own`, `mode-generate`, `altcha`, `theme-ocean`, `theme-forest`, `reroll`, `create-account` | `auth-screen`, `auth-card`, `auth-card__title`, `auth-section-label`, `c-btn`, `c-btn--secondary`, `c-btn--primary`, `auth-submit`, `auth-card__links` | 
- | `<auth-username-save>` | `packages/ui/components/auth-username-save.html` | — | `copyLabel`, `downloadLabel`, `continueDisabled`, `showHelper`, `hideConfirmError` | `username`, `copy`, `download`, `confirm`, `continue` | `c-btn`, `c-btn--secondary`, `c-field`, `c-field__label`, `c-input`, `c-field__error`, `c-btn--primary` | 
- | `<calls-history>` | `packages/ui/components/calls-history.html` | — | `hideList`, `hideEmpty` | — | `c-avatar`, `c-avatar--md` | 
- | `<calls-in-call>` | `packages/ui/components/calls-in-call.html` | — | `callLayout`, `durationLabel`, `callLabel`, `hideControls` | `remote`, `mic`, `speaker`, `video`, `minimize`, `end` | — | 
- | `<calls-incoming>` | `packages/ui/components/calls-incoming.html` | — | `callKind`, `callTypeLabel`, `hideTimeout` | `decline`, `accept`, `message` | `c-btn`, `c-btn--danger`, `c-btn--primary` | 
- | `<calls-pip>` | `packages/ui/components/calls-pip.html` | — | `pipClass`, `pipLabel` | `pip` | — | 
- | `<calls-pre-call>` | `packages/ui/components/calls-pre-call.html` | — | `callMode`, `callTypeLabel`, `hideSelfView` | `mic`, `camera`, `speaker`, `cancel`, `call` | `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
- | `<chat-app-shell>` | `packages/ui/components/chat-app-shell.html` | — | `layout`, `hideRail`, `hideNav`, `hideHeader`, `hideBack`, `hideActions`, `hideNew`, `headerTitle` | `rail-avatar`, `back`, `header-title`, `new-chat` | — | 
- | `<chat-attachment-picker>` | `packages/ui/components/chat-attachment-picker.html` | — | `layout`, `hideCamera` | `menu`, `photo`, `video`, `file`, `camera` | — | 
- | `<chat-attachment-preview>` | `packages/ui/components/chat-attachment-preview.html` | — | `thumbState`, `hideStatus`, `statusLabel`, `sendDisabled` | `close`, `thumbnails`, `caption`, `cancel`, `send` | `c-input`, `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
- | `<chat-composer>` | `packages/ui/components/chat-composer.html` | — | `hideReply`, `hideEditing`, `hideAttachments`, `hideSlash`, `sendIcon`, `inputValue` | `caption`, `attach`, `emoji`, `tts`, `message`, `send` | `c-input` | 
- | `<chat-context-menu>` | `packages/ui/components/chat-context-menu.html` | — | `menuLabel`, `hideEdit`, `hideOriginal`, `hideRemove` | `copy`, `reply`, `react`, `edit`, `original`, `delete-me`, `remove`, `read-aloud` | — | 
- | `<chat-conversation-list>` | `packages/ui/components/chat-conversation-list.html` | — | `hideSearch`, `hideMobileHeader`, `hideList`, `hideEmpty`, `hideError`, `rowClass`, `rowPreview`, `hideBadge`, `hideMention`, `hideMute` | `primary-row`, `preview` | `c-avatar`, `c-avatar--md`, `c-list__body`, `c-list__name`, `c-list__preview`, `c-list__meta`, `c-list__badge`, `c-list__mention`, `c-list__mute`, `c-list__item`, `c-btn`, `c-btn--primary`, `c-btn--secondary` | 
- | `<chat-edit-history>` | `packages/ui/components/chat-edit-history.html` | — | `sheetClass` | `sheet`, `close` | `c-btn`, `c-btn--secondary` | 
- | `<chat-hover-bar>` | `packages/ui/components/chat-hover-bar.html` | — | `barLabel` | `react`, `reply`, `edit`, `more` | — | 
- | `<chat-message-thread>` | `packages/ui/components/chat-message-thread.html` | — | `hideBody`, `hideDivider`, `hideLoading`, `hideEmpty`, `hideMls`, `hideError`, `hideFab`, `fabLabel`, `bubbleState`, `hideReceipt`, `receipt`, `hideFlag`, `flag`, `hideTombstone`, `hideLocal` | `header-actions`, `own-bubble`, `jump-latest` | — | 
- | `<chat-p2p-member-picker>` | `packages/ui/components/chat-p2p-member-picker.html` | — | `hideOfflineNote`, `offlineCount` | `cancel`, `send` | `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
- | `<chat-reactions-picker>` | `packages/ui/components/chat-reactions-picker.html` | — | `pickerLabel` | `thumbs-up` | — | 
- | `<chat-slash-palette>` | `packages/ui/components/chat-slash-palette.html` | — | `paletteTitle`, `hideFilter`, `hideCommands`, `hideNoMatches`, `hideSubcommand` | `palette`, `back` | — | 
- | `<curation-document-detail>` | `packages/ui/components/curation-document-detail.html` | — | `previewKind`, `previewLabel`, `docTitle` | — | `c-btn`, `c-btn--primary`, `c-btn--secondary` | 
- | `<curation-documents>` | `packages/ui/components/curation-documents.html` | — | `hideList`, `hideEmpty` | — | — | 
- | `<curation-link-detail>` | `packages/ui/components/curation-link-detail.html` | — | `hideOg`, `hidePlaceholder`, `infoLabel` | `open`, `view-chat` | `c-btn`, `c-btn--primary`, `c-btn--secondary` | 
- | `<curation-links>` | `packages/ui/components/curation-links.html` | — | `hideList`, `hideEmpty` | — | — | 
- | `<curation-media-grid>` | `packages/ui/components/curation-media-grid.html` | — | `hideGrid`, `hideEmpty`, `previewFlag` | — | — | 
- | `<curation-media-viewer>` | `packages/ui/components/curation-media-viewer.html` | — | `mediaState`, `counterLabel`, `mediaLabel`, `hideStrip` | `back`, `counter`, `media` | — | 
- | `<modal-blocked-users>` | `packages/ui/components/modal-blocked-users.html` | — | — | — | `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
- | `<modal-delete-account-confirm>` | `packages/ui/components/modal-delete-account-confirm.html` | — | — | — | `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
- | `<modal-devices-list>` | `packages/ui/components/modal-devices-list.html` | — | — | — | `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
- | `<modal-downloaded-modes>` | `packages/ui/components/modal-downloaded-modes.html` | — | — | — | `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
- | `<modal-downloaded-voices>` | `packages/ui/components/modal-downloaded-voices.html` | — | — | — | `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
- | `<modal-emergency-wipe>` | `packages/ui/components/modal-emergency-wipe.html` | — | — | — | `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
- | `<modal-logout-clear-confirm>` | `packages/ui/components/modal-logout-clear-confirm.html` | — | — | — | `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
- | `<modal-logout-confirm>` | `packages/ui/components/modal-logout-confirm.html` | — | — | — | `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
- | `<modal-password-change>` | `packages/ui/components/modal-password-change.html` | — | — | — | `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
- | `<modal-profile-edit>` | `packages/ui/components/modal-profile-edit.html` | — | — | — | `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
- | `<modal-recovery-codes-regenerate>` | `packages/ui/components/modal-recovery-codes-regenerate.html` | — | — | — | `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
- | `<modal-wallpaper-picker>` | `packages/ui/components/modal-wallpaper-picker.html` | — | — | — | `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
- | `<notice-banner>` | `packages/ui/components/notice-banner.html` | — | `category`, `bannerTitle`, `bannerMessage`, `duration` | `banner`, `dismiss` | — | 
- | `<room-create>` | `packages/ui/components/room-create.html` | — | `hideStepOne`, `hideStepTwo` | `member-search`, `room-name`, `avatar`, `create` | `c-input`, `c-field`, `c-field__label`, `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
- | `<room-delete>` | `packages/ui/components/room-delete.html` | — | `deleteDisabled`, `hideHint`, `hintLabel` | `confirm-input`, `cancel`, `delete` | `c-input`, `c-btn`, `c-btn--secondary`, `c-btn--danger` | 
- | `<room-invite>` | `packages/ui/components/room-invite.html` | — | `copyLabel`, `linkLabel`, `expiryLabel` | `qr`, `link`, `copy`, `share`, `regenerate` | `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
- | `<room-member-list>` | `packages/ui/components/room-member-list.html` | — | `hideList`, `hideEmpty` | `member-list`, `add-member` | `c-btn`, `c-btn--secondary`, `c-avatar`, `c-avatar--md` | 
- | `<room-nicknames>` | `packages/ui/components/room-nicknames.html` | — | `sheetLabel` | `nick-alice`, `nick-bob`, `nick-carol`, `save` | `c-field`, `c-field__label`, `c-input`, `c-btn`, `c-btn--primary` | 
- | `<room-settings>` | `packages/ui/components/room-settings.html` | — | `drawerClass`, `sectionTitle`, `sectionBody`, `hideMemberRows`, `hideConversation` | `leave` | `c-avatar`, `c-avatar--md`, `c-btn`, `c-btn--secondary` | 
- | `<room-transfer>` | `packages/ui/components/room-transfer.html` | — | `hideInitiate`, `hideWaiting`, `hideReceived`, `hideAccepted`, `hideCancelled` | `confirm`, `cancel`, `decline`, `accept` | `c-btn`, `c-btn--primary`, `c-btn--secondary` | 
- | `<session-bar>` | `packages/ui/components/session-bar.html` | — | `hideDisclosure` | `expand`, `leave`, `help` | — | 
- | `<session-create>` | `packages/ui/components/session-create.html` | — | `hideDisclosureText` | `name`, `icon`, `create`, `disclosure` | `c-field`, `c-field__label`, `c-input`, `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
- | `<session-full>` | `packages/ui/components/session-full.html` | — | `layout`, `focusLabel` | `leave` | — | 
- | `<session-list>` | `packages/ui/components/session-list.html` | — | `hideList`, `hideEmpty` | `new-session`, `join`, `joined` | `c-btn`, `c-btn--primary` | 
- | `<session-strip>` | `packages/ui/components/session-strip.html` | — | `peopleLabel`, `hideSecond` | `join`, `join-second` | — | 
- | `<settings-account>` | `packages/ui/components/settings-account.html` | — | — | — | — | 
- | `<settings-appearance>` | `packages/ui/components/settings-appearance.html` | — | — | — | — | 
- | `<settings-calls>` | `packages/ui/components/settings-calls.html` | — | — | — | — | 
- | `<settings-chats>` | `packages/ui/components/settings-chats.html` | — | — | — | — | 
- | `<settings-extensions>` | `packages/ui/components/settings-extensions.html` | — | — | — | — | 
- | `<settings-media-storage>` | `packages/ui/components/settings-media-storage.html` | — | — | — | — | 
- | `<settings-notifications>` | `packages/ui/components/settings-notifications.html` | — | — | — | — | 
- | `<settings-privacy>` | `packages/ui/components/settings-privacy.html` | — | — | — | — | 
- | `<settings-read-aloud>` | `packages/ui/components/settings-read-aloud.html` | — | — | — | — | 
- | `<settings-shell>` | `packages/ui/components/settings-shell.html` | — | `layout`, `hidePanel`, `panelTitle`, `panelBody` | — | — | 
- | `<settings-sign-out>` | `packages/ui/components/settings-sign-out.html` | — | — | — | — | 
- | `<settings-transcription>` | `packages/ui/components/settings-transcription.html` | — | — | — | — | 
- | `<ui-avatar>` | `packages/ui/components/ui-avatar.html` | `initials`, `label`, `size` | — | — | — | 
- | `<ui-button>` | `packages/ui/components/ui-button.html` | `label`, `variant`, `type`, `disabled` | — | `button` | — | 
- | `<ui-text-field>` | `packages/ui/components/ui-text-field.html` | `label`, `name`, `type`, `placeholder`, `value`, `error`, `invalid`, `autocomplete` | `hideError` | `input` | `c-field`, `c-field__label`, `c-input`, `c-field__error` | 
- | `<ui-toast>` | `packages/ui/components/ui-toast.html` | — | `toastClass`, `toastIcon`, `toastMessage` | `toast` | — | 
- | `<util-empty-state>` | `packages/ui/components/util-empty-state.html` | — | `emptyIcon`, `emptyTitle`, `emptyBody` | — | — | 
- | `<util-error-state>` | `packages/ui/components/util-error-state.html` | — | — | `retry` | `c-btn`, `c-btn--secondary` | 
- | `<util-progress-ring>` | `packages/ui/components/util-progress-ring.html` | — | — | `progress-ring` | — | 
- | `<util-skeleton>` | `packages/ui/components/util-skeleton.html` | — | — | — | — | 
- | `<util-spinner>` | `packages/ui/components/util-spinner.html` | — | — | — | — | 
+Superseded by the generated [`packages/design/INVENTORY.md`](../../packages/design/INVENTORY.md),
+regenerated with `pnpm --filter @atoll/design inventory`. See the Atoll Design Specification §5–§7
+for normative component rules.
 
 ## Authoring rules confirmed against Coralite 1.5.0
 

@@ -1,6 +1,7 @@
 <template id="surface-host">
-  <div class="surface-host" role="main" data-extension-id="{{ activeExtId }}" data-mobile-view="{{ mobileView }}" data-testid="surface-host">
+  <div class="surface-host" role="main" data-extension-id="{{ activeExtId }}" data-mobile-view="{{ mobileView }}" data-testid="surface-host" ref="rootEl">
     <section class="surface-host__list" ref="listPane" hidden="{{ hideList }}" aria-label="{{ listPanel }}"></section>
+    <div class="surface-host__resizer" ref="resizer" role="separator" aria-orientation="vertical" aria-label="{{ resizeList }}" aria-valuemin="320" aria-valuemax="400" aria-valuenow="360" tabindex="0" hidden="{{ hideList }}"></div>
     <section class="surface-host__detail" aria-label="{{ detailPanel }}" data-back="{{ backAttr }}">
       <button type="button" class="c-btn--icon surface-host__back-btn" ref="mobileBackBtn" data-action="mobile-back" aria-label="{{ back2 }}" hidden="{{ hideMobileBack }}"><ui-icon name="arrow-left" size="xl" aria-hidden="true"></ui-icon></button>
       <div class="surface-host__detail-body" ref="detailPane"></div>
@@ -43,6 +44,7 @@
 <style>
   :host { display: contents; }
   .surface-host {
+    --surface-list-width: 360px;
     position: relative;
     display: flex;
     gap: var(--space-4);
@@ -51,13 +53,18 @@
     width: 100%;
   }
   .surface-host__list {
-    width: clamp(var(--list-panel-width-min), 28vw, 360px);
-    flex: 0 0 clamp(var(--list-panel-width-min), 28vw, 360px);
+    width: clamp(var(--list-panel-width-min), var(--surface-list-width), var(--list-panel-width-max));
+    flex: 0 0 clamp(var(--list-panel-width-min), var(--surface-list-width), var(--list-panel-width-max));
     overflow-y: auto;
     border-radius: var(--radius-panel);
     box-shadow: var(--shadow-panel);
     background: var(--color-surface-0);
   }
+  .surface-host__resizer { position: absolute; inset-block: 0; inset-inline-start: calc(clamp(var(--list-panel-width-min), var(--surface-list-width), var(--list-panel-width-max)) + var(--space-1)); width: var(--space-2); cursor: col-resize; z-index: 6; }
+  .surface-host__resizer::after { content: ''; position: absolute; inset-block: 12px; inset-inline-start: 3px; width: 2px; border-radius: var(--radius-pill); background: transparent; transition: background var(--motion-duration-fast) var(--motion-ease-out); }
+  .surface-host__resizer:hover::after, .surface-host__resizer:focus-visible::after { background: var(--color-accent-500); }
+  .surface-host__resizer:focus-visible { outline: none; }
+  @media (max-width: 767px) { .surface-host__resizer { display: none; } }
   .surface-host__detail {
     position: relative;
     flex: 1;
@@ -77,16 +84,16 @@
     inset-inline-start: 2px;
     top: calc(env(safe-area-inset-top, 0px) + (var(--header-height) - 44px) / 2);
     z-index: 10;
-    color: var(--color-accent-700);
+    color: var(--color-accent-text);
   }
   .surface-host__detail .surface-host__back-btn:hover {
     background: var(--color-surface-1);
-    color: var(--color-accent-700);
+    color: var(--color-accent-text);
   }
-  .surface-host__detail:has(session-full, calls-in-call-view) .surface-host__back-btn { color: #fff; }
+  .surface-host__detail:has(session-full, calls-in-call-view) .surface-host__back-btn { color: var(--color-call-text); }
   .surface-host__detail:has(session-full, calls-in-call-view) .surface-host__back-btn:hover {
-    background: rgba(255, 255, 255, 0.12);
-    color: #fff;
+    background: var(--color-call-control);
+    color: var(--color-call-text);
   }
   .surface-host__detail-body {
     flex: 1;
@@ -115,7 +122,7 @@
     z-index: var(--z-modal);
     display: grid;
     place-items: center;
-    background: rgba(15, 23, 42, 0.48);
+    background: var(--color-scrim);
     padding: var(--space-4);
   }
   .surface-host__overlay[data-self-chrome="true"] {
@@ -150,7 +157,7 @@
     padding: var(--space-2) var(--space-4) var(--space-2) var(--space-6);
     border-bottom: 1px solid var(--color-divider);
   }
-  .surface-host__overlay-title { margin: 0; font-size: var(--font-size-base); font-weight: 600; }
+  .surface-host__overlay-title { margin: 0; font-size: var(--font-size-base); font-weight: var(--font-weight-semibold); }
   .surface-host__overlay-close { font-size: var(--font-size-lg); color: var(--color-text-muted); }
   .surface-host__overlay-body { flex: 1; overflow-y: auto; }
 
@@ -178,7 +185,7 @@
   .surface-host__gate {
     position: fixed;
     inset: 0;
-    z-index: 950;
+    z-index: var(--z-gate);
     display: grid;
     place-items: center;
     padding: var(--space-4);
@@ -188,7 +195,7 @@
   .surface-host__lock {
     position: fixed;
     inset: 0;
-    z-index: 960;
+    z-index: var(--z-lock);
     display: grid;
     place-items: center;
     padding: var(--space-4);
@@ -213,11 +220,11 @@
   .surface-host__incompatible {
     position: fixed;
     inset: 0;
-    z-index: 900;
+    z-index: var(--z-privacy);
     display: grid;
     place-items: center;
     padding: var(--space-4);
-    background: rgba(15, 23, 42, 0.72);
+    background: var(--color-scrim);
   }
   .surface-host__incompatible-card {
     display: flex;
@@ -233,7 +240,7 @@
     color: var(--color-text-primary);
   }
   .surface-host__incompatible-card p { margin: 0; font-size: var(--font-size-sm); line-height: 1.5; }
-  .surface-host__incompatible-card ui-icon { color: var(--color-danger); }
+  .surface-host__incompatible-card ui-icon { color: var(--color-danger-text); }
   @media (prefers-reduced-motion: reduce) {
     .surface-host__overlay-card { animation: none !important; }
   }
@@ -274,6 +281,7 @@
     detailPanel: ({ i18n }) => i18n.t('surfacehost.arialabel.detailPanel'),
     back2: ({ i18n }) => i18n.t('surfacehost.arialabel.back2'),
     close: ({ i18n }) => i18n.t('surfacehost.arialabel.close'),
+    resizeList: ({ i18n }) => i18n.t('surfacehost.arialabel.resizeList'),
     hideGate: ({ state }) => !state.gate,
     hideLock: ({ state }) => !state.locked,
     hideUnlock: ({ state }) => !state.biometricUnlock,
@@ -298,7 +306,52 @@
     }
 
     const listPane = refs('listPane')
+    const rootEl = refs('rootEl')
+    const resizer = refs('resizer')
     const detailPane = refs('detailPane')
+
+    // Desktop list pane is user-resizable within 320–400px (ADS-PLT-DESK-002).
+    const clampWidth = (value) => Math.min(400, Math.max(320, Number.isFinite(value) ? value : 360))
+    let listWidth = clampWidth(Number(globalThis.localStorage?.getItem?.('atoll.listPanelWidth')) || 360)
+    const applyListWidth = () => {
+      rootEl.style.setProperty('--surface-list-width', `${listWidth}px`)
+      resizer.setAttribute('aria-valuenow', String(Math.round(listWidth)))
+    }
+    applyListWidth()
+    const setListWidth = (next) => {
+      listWidth = clampWidth(next)
+      applyListWidth()
+      try { globalThis.localStorage?.setItem?.('atoll.listPanelWidth', String(listWidth)) } catch {}
+    }
+    resizer.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0 && event.pointerType === 'mouse') return
+      event.preventDefault()
+      const startX = event.clientX
+      const startWidth = listWidth
+      resizer.setPointerCapture?.(event.pointerId)
+      const onMove = (moveEvent) => {
+        if (moveEvent.pointerId !== event.pointerId) return
+        const dir = getComputedStyle(rootEl).direction === 'rtl' ? -1 : 1
+        setListWidth(startWidth + (moveEvent.clientX - startX) * dir)
+      }
+      const onUp = (upEvent) => {
+        if (upEvent.pointerId !== event.pointerId) return
+        resizer.removeEventListener('pointermove', onMove)
+        resizer.removeEventListener('pointerup', onUp)
+        resizer.removeEventListener('pointercancel', onUp)
+      }
+      resizer.addEventListener('pointermove', onMove)
+      resizer.addEventListener('pointerup', onUp)
+      resizer.addEventListener('pointercancel', onUp)
+    }, { signal })
+    resizer.addEventListener('keydown', (event) => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+      event.preventDefault()
+      const dir = getComputedStyle(rootEl).direction === 'rtl' ? -1 : 1
+      if (event.key === 'Home') setListWidth(320)
+      else if (event.key === 'End') setListWidth(400)
+      else setListWidth(listWidth + (event.key === 'ArrowRight' ? 16 * dir : -16 * dir))
+    }, { signal })
     const overlayBackdrop = refs('overlayBackdrop')
 
     // Preserve the room-name field's typed value even if the overlay
