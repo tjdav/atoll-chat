@@ -84,25 +84,25 @@
     background: var(--color-surface-0);
     box-shadow: var(--shadow-panel);
   }
-  .auth-card__title { margin: 0; font-size: 24px; font-weight: 700; text-align: center; }
+  .auth-card__title { margin: 0; font-size: 24px; font-weight: var(--font-weight-bold); text-align: center; }
   .auth-card__subtitle { margin: var(--space-2) 0 var(--space-6); text-align: center; color: var(--color-text-muted); }
   .auth-form { display: flex; flex-direction: column; gap: var(--space-4); }
   .auth-form__message { margin: 0; font-size: 14px; }
-  .auth-form__message--error { color: var(--color-danger); }
+  .auth-form__message--error { color: var(--color-danger-text); }
   .auth-submit { width: 100%; }
   .auth-card__links { text-align: center; margin: var(--space-6) 0 0; font-size: 14px; }
   .auth-footer { margin: 0; font-size: 13px; color: var(--color-text-muted); }
   .segmented { display: flex; gap: var(--space-1); padding: var(--space-1); margin-bottom: var(--space-4); border-radius: var(--radius-control); background: var(--color-surface-1); }
   .segmented__item { flex: 1; min-height: 44px; padding: 0 var(--space-1); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-text-muted); cursor: pointer; font-size: 13px; white-space: nowrap; }
-  .segmented__item--active { background: var(--color-surface-0); color: var(--color-text-primary); box-shadow: var(--shadow-panel); font-weight: 600; }
+  .segmented__item--active { background: var(--color-surface-0); color: var(--color-text-primary); box-shadow: var(--shadow-panel); font-weight: var(--font-weight-semibold); }
   .altcha { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-4); }
   .altcha__box { padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); font-size: 14px; }
   .altcha[data-state="solved"] .altcha__box { border-color: var(--color-success); color: var(--color-success); }
-  .altcha[data-state="error"] .altcha__box { border-color: var(--color-danger); color: var(--color-danger); }
-  .altcha__retry { border: 0; background: transparent; color: var(--color-accent-700); cursor: pointer; }
+  .altcha[data-state="error"] .altcha__box { border-color: var(--color-danger); color: var(--color-danger-text); }
+  .altcha__retry { border: 0; background: transparent; color: var(--color-accent-text); cursor: pointer; }
   .auth-section-label { margin: var(--space-4) 0 var(--space-2); font-size: 14px; color: var(--color-text-muted); }
   .theme-picker { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
-  .theme-card { min-height: 72px; border: 1px solid var(--color-border); border-radius: var(--radius-control); cursor: pointer; font-weight: 600; }
+  .theme-card { min-height: 72px; border: 1px solid var(--color-border); border-radius: var(--radius-control); cursor: pointer; font-weight: var(--font-weight-semibold); }
   .theme-card--ocean { background: linear-gradient(135deg, var(--color-accent-500), var(--color-accent-700)); color: var(--color-text-inverse); }
   .theme-card--forest { background: linear-gradient(135deg, var(--color-success), var(--color-accent-700)); color: var(--color-text-inverse); }
   .candidate-list { list-style: none; margin: 0 0 var(--space-2); padding: 0; }

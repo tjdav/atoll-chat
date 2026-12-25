@@ -23,13 +23,14 @@ const fromBase64 = (str) => {
 export async function acquireLocalMedia({
   audio = true,
   video = false,
+  videoConstraints,
   mediaDevices = globalThis.navigator?.mediaDevices
 } = {}) {
   if (!mediaDevices || typeof mediaDevices.getUserMedia !== 'function') {
     return { stream: null, mediaState: 'no-device', error: 'MediaDevices unavailable' }
   }
   try {
-    const stream = await mediaDevices.getUserMedia({ audio, video })
+    const stream = await mediaDevices.getUserMedia({ audio, video: videoConstraints ?? video })
     return { stream, mediaState: 'live', error: null }
   } catch (err) {
     const name = err?.name ?? ''
@@ -69,6 +70,48 @@ export async function verifySignalEnvelope(envelope, rawPublicKeyBytes) {
   } catch {
     return null
   }
+}
+
+/**
+ * Pick the next local video track (deviceId cycle or facingMode flip) and
+ * return it without touching the existing stream yet. Returns null when no
+ * alternative camera exists.
+ */
+export async function acquireNextVideoTrack ({
+  localStream,
+  mediaDevices = globalThis.navigator?.mediaDevices
+} = {}) {
+  const current = localStream?.getVideoTracks?.()?.[0] ?? null
+  if (!mediaDevices || typeof mediaDevices.getUserMedia !== 'function') return null
+  let cameras = []
+  try {
+    cameras = typeof mediaDevices.enumerateDevices === 'function'
+      ? (await mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput')
+      : []
+  } catch {}
+  const settings = current?.getSettings?.() ?? {}
+  const ids = cameras.map((d) => d.deviceId).filter(Boolean)
+  let videoConstraints = null
+  if (ids.length > 1) {
+    const index = ids.indexOf(settings.deviceId)
+    const nextId = ids[(index + 1) % ids.length]
+    if (nextId) videoConstraints = { deviceId: { exact: nextId } }
+  } else if (settings.facingMode) {
+    videoConstraints = { facingMode: { exact: settings.facingMode === 'user' ? 'environment' : 'user' } }
+  } else if (ids.length === 1 && settings.deviceId && settings.deviceId !== ids[0]) {
+    videoConstraints = { deviceId: { exact: ids[0] } }
+  }
+  if (!videoConstraints) return null
+  const media = await acquireLocalMedia({ audio: false, video: true, videoConstraints, mediaDevices })
+  const track = media.stream?.getVideoTracks?.()?.[0] ?? null
+  if (!track) return null
+  // Stop any non-video tracks on the temporary stream.
+  for (const extra of media.stream?.getTracks?.() ?? []) {
+    if (extra !== track && extra.kind !== 'video') {
+      try { extra.stop() } catch {}
+    }
+  }
+  return track
 }
 
 /**
@@ -243,6 +286,33 @@ export function createPeerManager({
       for (const track of localStream.getVideoTracks()) {
         track.enabled = Boolean(enabled)
       }
+    },
+
+    async switchCamera({ mediaDevices = globalThis.navigator?.mediaDevices } = {}) {
+      const next = await acquireNextVideoTrack({ localStream, mediaDevices })
+      if (!next) return false
+      const previous = localStream?.getVideoTracks?.()?.[0] ?? null
+      let replaced = false
+      for (const entry of peers.values()) {
+        const senders = entry.pc?.getSenders?.() ?? []
+        for (const sender of senders) {
+          if (sender.track?.kind !== 'video') continue
+          if (typeof sender.replaceTrack === 'function') {
+            await sender.replaceTrack(next)
+            replaced = true
+          }
+        }
+      }
+      if (localStream && typeof localStream.removeTrack === 'function' && previous) {
+        localStream.removeTrack(previous)
+      }
+      if (localStream && typeof localStream.addTrack === 'function') {
+        localStream.addTrack(next)
+      }
+      if (previous) {
+        try { previous.stop?.() } catch {}
+      }
+      return replaced || true
     },
 
     closePeer(peerKey) {

@@ -5,13 +5,13 @@
     <span class="pip-window__label">{{ pipLabel }}</span>
     <span class="pip-window__actions">
       <button type="button" ref="muteBtn" data-action="pip-mute" aria-label="{{ muteLabel }}" aria-pressed="{{ muted }}">
-        <ui-icon name="{{ muteIcon }}" tone="{{ muteTone }}" size="xs" aria-hidden="true"></ui-icon>
+        <ui-icon name="{{ muteIcon }}" tone="{{ muteTone }}" size="md" aria-hidden="true"></ui-icon>
       </button>
       <button type="button" ref="expandBtn" data-action="pip-expand" aria-label="{{ expandLabel }}">
-        <ui-icon name="maximize" size="xs" aria-hidden="true"></ui-icon>
+        <ui-icon name="maximize" size="md" aria-hidden="true"></ui-icon>
       </button>
       <button type="button" class="pip-window__end" ref="endBtn" data-action="pip-end" aria-label="{{ endLabel }}">
-        <ui-icon name="close-circle" size="xs" aria-hidden="true"></ui-icon>
+        <ui-icon name="end-call" size="md" aria-hidden="true"></ui-icon>
       </button>
     </span>
   </div>
@@ -24,17 +24,17 @@
     position: fixed;
     inset-inline-end: var(--space-6);
     bottom: var(--space-6);
-    z-index: 900;
+    z-index: var(--z-toast);
     width: 220px;
     height: 124px;
     display: grid;
     place-items: center;
     border-radius: var(--radius-control);
-    background: #1a1a1a;
-    color: #fff;
-    box-shadow: var(--shadow-modal, 0 12px 32px rgba(0, 0, 0, 0.35));
+    background: var(--color-call-tile);
+    color: var(--color-call-text);
+    box-shadow: var(--shadow-modal);
     overflow: hidden;
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    border: 1px solid var(--color-call-control-border);
     touch-action: none;
     cursor: grab;
   }
@@ -64,13 +64,20 @@
     cursor: nwse-resize;
     touch-action: none;
     border-radius: 4px;
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.45) 50%, transparent 50%);
+    background: linear-gradient(135deg, color-mix(in srgb, var(--color-call-text) 45%, transparent) 50%, transparent 50%);
   }
-  .pip-window__media { width: 100%; height: 100%; display: grid; place-items: center; font-size: 22px; font-weight: 700; color: var(--color-accent-500); background: #222; }
-  .pip-window__label { position: absolute; left: var(--space-2); bottom: var(--space-2); max-width: calc(100% - 16px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: #fff; background: rgba(0, 0, 0, 0.55); padding: 2px 6px; border-radius: 999px; }
-  .pip-window__actions { position: absolute; right: var(--space-1); top: var(--space-1); display: flex; gap: 2px; }
-  .pip-window__actions button { border: 0; border-radius: 50%; width: 26px; height: 26px; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 12px; cursor: pointer; display: grid; place-items: center; }
-  .pip-window__end { background: var(--color-danger) !important; }
+  .pip-window__media { width: 100%; height: 100%; display: grid; place-items: center; font-size: 22px; font-weight: var(--font-weight-bold); color: var(--color-call-focus-ring); background: var(--color-call-raised); }
+  .pip-window__label { position: absolute; inset-inline-start: var(--space-2); bottom: var(--space-2); max-width: calc(100% - 16px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-xs); color: var(--color-call-text); background: var(--color-call-badge); padding: 2px 6px; border-radius: var(--radius-pill); }
+  .pip-window__actions { position: absolute; inset-inline-end: var(--space-1); top: var(--space-1); display: flex; gap: 2px; }
+  .pip-window__actions button { position: relative; border: 0; border-radius: 50%; width: 36px; height: 36px; background: var(--color-call-badge); color: var(--color-call-text); font-size: 12px; cursor: pointer; display: grid; place-items: center; }
+  .pip-window__actions button::after { content: ''; position: absolute; inset: -4px; }
+  .pip-window__actions button:hover { background: var(--color-call-control-hover); }
+  .pip-window__actions button:focus-visible { outline: 2px solid var(--color-call-focus-ring); outline-offset: 2px; }
+  .pip-window__end { background: var(--color-call-danger) !important; color: var(--color-call-text); }
+  @media (pointer: coarse) {
+    .pip-window__actions button { width: 44px; height: 44px; }
+    .pip-window__actions button::after { inset: 0; }
+  }
 </style>
 
 <script type="module">

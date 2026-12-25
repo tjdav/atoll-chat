@@ -2563,17 +2563,18 @@ test('calls run from the room header through the in-call controls, a draggable P
   }
   await page.locator('[data-action="toggle-mute"]').click()
   await expect(page.locator('[data-call-muted="true"]')).toBeVisible()
-  await page.locator('[data-action="toggle-speaker"]').click()
+  if (isMobile) await page.locator('[data-action="toggle-speaker"]').click()
+  else await expect(page.locator('[data-action="toggle-speaker"]')).toBeHidden()
 
   // Minimize to floating PiP, then expand back and end call
   await page.locator('[data-action="minimize-call"]').click()
   await expect(page.locator('calls-pip-banner [data-pip-active="true"] .pip-window')).toBeVisible()
   // The minimized window drags and snaps to the nearest corner.
   const pip = page.locator('calls-pip-banner .pip-window')
-  await pip.hover()
+  await pip.hover({ position: { x: 20, y: 70 } })
   await page.mouse.down()
   const box = await pip.boundingBox()
-  await page.mouse.move(20, box.y + 40, { steps: 6 })
+  await page.mouse.move(20, box.y + 70, { steps: 6 })
   await page.mouse.up()
   // The drag is applied as a transform and snaps to a corner on release.
   const translateX = Number((await pip.getAttribute('style')).match(/translate\((-?[\d.]+)px/)?.[1])
@@ -2874,7 +2875,7 @@ test('chat room modals operate live: members, invite, nicknames and delete @chat
   await page.locator('[data-action="open-room-nicknames"]').click()
   const nicknameDialog = page.getByRole('dialog', { name: 'Room nicknames' })
   await expect(nicknameDialog).toBeVisible()
-  // LDSM: no close button while the modal shows its actions.
+  // Atoll Popup dialog: no close button while the modal shows its actions.
   await expect(nicknameDialog.locator('.ui-modal__close')).toBeHidden()
   const nicknameInput = nicknameDialog.locator('input[name="nickname"]').first()
   await nicknameInput.fill('Captain')

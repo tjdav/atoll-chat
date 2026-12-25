@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 /**
- * LDSM anatomy (DESIGN.md §6): the modal is a centered 480px surface with a
+ * Atoll Popup dialog anatomy (Atoll Design Spec §7): a centered 480px surface with a
  * 24px/700 title and a full-width vertical action stack, primary on top.
  */
 const variations = [
@@ -36,7 +36,7 @@ const trackEvents = (page) => page.evaluate(() => {
 const events = (page) => page.evaluate(() => window.__modalEvents)
 
 for (const [path, title] of variations) {
-  test(`${path} follows the LDSM anatomy`, async ({ page }) => {
+  test(`${path} follows the Atoll Popup dialog anatomy`, async ({ page }) => {
     await page.goto(`/${path}/`)
     const surface = dialog(page)
     await expect(surface).toBeVisible()

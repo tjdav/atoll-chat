@@ -44,8 +44,8 @@
     display: grid;
     place-items: center;
     background: var(--color-accent-tint);
-    color: var(--color-accent-700);
-    font-weight: 700;
+    color: var(--color-accent-text);
+    font-weight: var(--font-weight-bold);
     cursor: pointer;
   }
   .rail__nav { display: flex; flex-direction: column; gap: var(--space-1); flex: 1; }
@@ -62,7 +62,7 @@
     border-inline-start: 3px solid transparent;
     background: transparent;
     font: inherit;
-    font-size: 10px;
+    font-size: var(--font-size-xs);
     color: var(--color-text-muted);
     cursor: pointer;
     width: 100%;
@@ -79,7 +79,7 @@
   /* The sidebar moves the label into a floating tooltip; the bottom bar keeps it. */
   .rail-host[data-mode="rail"] .rail__item span:not(.rail__badge) { display: none; }
   .rail-host[data-mode="bottom"] .rail__item { flex: 1; border-inline-start: 0; padding: var(--space-1) 0; }
-  .rail__item--active { border-inline-start-color: var(--color-accent-500); color: var(--color-accent-700); font-weight: 600; }
+  .rail__item--active { border-inline-start-color: var(--color-accent-500); color: var(--color-accent-text); font-weight: var(--font-weight-semibold); }
   .rail__badge {
     position: absolute;
     top: 4px;
@@ -90,7 +90,7 @@
     border-radius: var(--radius-pill);
     background: var(--color-accent-500);
     color: var(--color-text-inverse);
-    font-size: 10px;
+    font-size: var(--font-size-xs);
     line-height: 16px;
     text-align: center;
   }
@@ -126,8 +126,8 @@
   }
   .rail__more-item[data-active="true"] {
     background: var(--color-accent-tint);
-    color: var(--color-accent-700);
-    font-weight: 600;
+    color: var(--color-accent-text);
+    font-weight: var(--font-weight-semibold);
   }
 </style>
 

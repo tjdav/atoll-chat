@@ -20,8 +20,8 @@
 <style>
   :host { display: block; height: 100%; }
   .doc-detail__title { margin: 0; font-size: var(--font-size-lg); }
-  .doc-preview { width: min(100%, 720px); min-height: 60%; display: grid; place-items: center; border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-panel); color: var(--color-text-muted); font-weight: 700; }
-  .doc-preview[data-kind="code"] { background: #111; color: #4DD0C4; font-family: var(--font-mono); }
+  .doc-preview { width: min(100%, 720px); min-height: 60%; display: grid; place-items: center; border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-panel); color: var(--color-text-muted); font-weight: var(--font-weight-bold); }
+  .doc-preview[data-kind="code"] { background: var(--color-call-bg); color: var(--color-accent-500); font-family: var(--font-mono); }
   .doc-preview[data-kind="file-card"] { max-width: 300px; }
 </style>
 

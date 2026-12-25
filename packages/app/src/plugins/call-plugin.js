@@ -671,6 +671,12 @@ export default definePlugin({
             notify()
             return active.muted
           },
+          async switchCamera() {
+            if (!active) return false
+            const switched = await peerManager?.switchCamera?.()
+            if (switched) notify()
+            return Boolean(switched)
+          },
           async toggleVideo() {
             if (!active) return false
             const callId = active.callId

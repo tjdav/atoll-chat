@@ -3,13 +3,14 @@
 </template>
 
 <script type="module">
-  import { defineComponent } from 'coralite'
+  export const attributes = {
+    initials: { type: String, default: '' },
+    label: { type: String, default: '' },
+    size: { type: String, default: 'md' }
+  }
 
-  export default defineComponent({
-    attributes: {
-      initials: { type: String, default: '' },
-      label: { type: String, default: '' },
-      size: { type: String, default: 'md' }
-    }
-  })
+  export function server() {
+    return {}
+  }
+
 </script>

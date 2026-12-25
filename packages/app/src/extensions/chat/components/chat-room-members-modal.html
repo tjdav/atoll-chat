@@ -31,7 +31,7 @@
     background: var(--color-surface-0);
     color: var(--color-text-muted);
     font-size: var(--font-size-xs);
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold);
     letter-spacing: 0.04em;
     text-transform: uppercase;
   }
@@ -61,9 +61,9 @@
     font-size: var(--font-size-sm);
     cursor: pointer;
   }
-  .member-actions__item:hover,
-  .member-actions__item:focus-visible { background: var(--color-surface-2); outline: none; }
-  .member-actions__item--danger { color: var(--color-danger); }
+  .member-actions__item:hover { background: var(--color-surface-2); }
+  .member-actions__item:focus-visible { background: var(--color-surface-2); outline: 2px solid var(--color-focus-ring); outline-offset: -2px; }
+  .member-actions__item--danger { color: var(--color-danger-text); }
   .member-confirm {
     flex-basis: 100%;
     display: flex;

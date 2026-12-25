@@ -23,9 +23,9 @@
 </template>
 
 <style>
-  .p2p-scrim { position: fixed; inset: 0; display: grid; place-items: center; padding: var(--space-4); background: rgba(0, 0, 0, 0.5); }
+  .p2p-scrim { position: fixed; inset: 0; display: grid; place-items: center; padding: var(--space-4); background: var(--color-scrim); }
   .p2p-modal { width: 100%; max-width: 480px; padding: var(--space-8); border-radius: var(--radius-modal); background: var(--color-surface-0); box-shadow: var(--shadow-modal); }
-  .p2p-modal h1 { margin: 0; font-size: 24px; font-weight: 700; }
+  .p2p-modal h1 { margin: 0; font-size: 24px; font-weight: var(--font-weight-bold); }
   .p2p-modal__subtitle { margin: var(--space-3) 0 var(--space-6); color: var(--color-text-muted); }
   .p2p-modal__file { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); margin-bottom: var(--space-4); border-radius: var(--radius-control); background: var(--color-surface-1); }
   .p2p-modal__members { list-style: none; margin: 0; padding: 0; }

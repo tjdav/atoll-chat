@@ -25,11 +25,11 @@
 <style>
   :host { display: contents; }
   .invite-demo { display: flex; flex-direction: column; gap: var(--space-3); text-align: center; }
-  .qr { width: 200px; height: 200px; margin: 0 auto; display: grid; place-items: center; border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-1); font-weight: 700; color: var(--color-text-muted); }
+  .qr { width: 200px; height: 200px; margin: 0 auto; display: grid; place-items: center; border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-1); font-weight: var(--font-weight-bold); color: var(--color-text-muted); }
   .invite-link { display: flex; gap: var(--space-2); align-items: center; min-width: 0; }
   .invite-link span { flex: 1; min-width: 0; padding: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 12px; }
   .invite-expiry { margin: 0; font-size: 13px; color: var(--color-text-muted); }
-  .invite-danger { color: var(--color-danger); }
+  .invite-danger { color: var(--color-danger-text); }
 </style>
 
 <script type="module">

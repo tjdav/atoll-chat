@@ -1,16 +1,24 @@
 <template id="ui-button">
-  <button class="c-btn c-btn--{{ variant }}" type="{{ type }}" disabled="{{ disabled }}" data-testid="button">{{ label }}</button>
+  <button class="c-btn c-btn--{{ variantName }}" type="{{ typeName }}" disabled="{{ isDisabled }}" aria-busy="{{ ariaBusy }}" data-testid="button">{{ label }}</button>
 </template>
 
 <script type="module">
-  import { defineComponent } from 'coralite'
+  export const attributes = {
+    label: { type: String, default: '' },
+    variant: { type: String, default: 'primary' },
+    loading: { type: Boolean, default: false },
+    type: { type: String, default: 'button' },
+    disabled: { type: Boolean, default: false }
+  }
 
-  export default defineComponent({
-    attributes: {
-      label: { type: String, default: '' },
-      variant: { type: String, default: 'primary' },
-      type: { type: String, default: 'button' },
-      disabled: { type: Boolean, default: false }
-    }
-  })
+  export function server() {
+    return {}
+  }
+
+  export const getters = {
+    variantName: ({ state }) => state.variant || 'primary',
+    typeName: ({ state }) => state.type || 'button',
+    isDisabled: ({ state }) => Boolean(state.disabled || state.loading),
+    ariaBusy: ({ state }) => String(Boolean(state.loading))
+  }
 </script>

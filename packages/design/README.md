@@ -1,5 +1,10 @@
 # @atoll/design — living design spec
 
+> **Authority note (2026-12-25):** The normative design rules are in
+> [`docs/specs/atoll-design-spec.md`](../../docs/specs/atoll-design-spec.md); implementation gaps are
+> tracked in [`docs/specs/atoll-design-gaps.md`](../../docs/specs/atoll-design-gaps.md). This package
+> is the executable gallery/screenshot instance used to inspect screens and catch drift.
+
 A Coralite 1.5.0 instance that renders the client mockups using the **same components** as the real
 app (`@atoll/ui`). Screenshots are generated artifacts, so the spec never drifts from the components.
 

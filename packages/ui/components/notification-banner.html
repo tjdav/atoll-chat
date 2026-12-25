@@ -20,7 +20,7 @@
     border: 1px solid var(--color-border);
     border-left: 3px solid var(--color-border);
     border-radius: var(--radius-control);
-    box-shadow: var(--shadow-floating);
+    box-shadow: var(--shadow-float);
     cursor: pointer;
   }
   .notification-banner[data-category="mention"] { border-left-color: var(--color-accent-500); }
@@ -32,7 +32,7 @@
   .notification-banner__title { font-size: var(--font-size-sm); }
   .notification-banner__text { font-size: var(--font-size-sm); color: var(--color-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .notification-banner__dismiss { border: 0; background: transparent; color: var(--color-text-muted); font-size: 18px; line-height: 1; cursor: pointer; padding: 2px 4px; }
-  .notification-banner__dismiss:focus-visible { outline: 2px solid var(--color-accent-500); border-radius: 4px; }
+  .notification-banner__dismiss:focus-visible { outline: 2px solid var(--color-focus-ring); border-radius: 4px; }
   .notification-banner[data-swiping="true"] { touch-action: pan-y; }
   @media (prefers-reduced-motion: no-preference) {
     .notification-banner { transition: transform 120ms ease-out, opacity 120ms ease-out; }

@@ -32,10 +32,10 @@
 <style>
   :host { display: block; height: 100%; }
   .session-full__grid-items { display: contents; }
-  .session-full__tile { position: relative; aspect-ratio: 16 / 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); border-radius: var(--radius-control); background: #262626; color: #fff; overflow: hidden; font-size: 13px; }
-  .session-full__avatar { width: 48px; height: 48px; border-radius: 50%; background: var(--color-accent-500); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 18px; }
+  .session-full__tile { position: relative; aspect-ratio: 16 / 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); border-radius: var(--radius-control); background: var(--color-call-raised); color: var(--color-call-text); overflow: hidden; font-size: 13px; }
+  .session-full__avatar { width: 48px; height: 48px; border-radius: 50%; background: var(--color-accent-contrast); color: var(--color-text-inverse); display: grid; place-items: center; font-weight: var(--font-weight-bold); font-size: 18px; }
   .session-full__video { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .session-full__label { position: absolute; left: 8px; bottom: 8px; padding: 2px 8px; border-radius: var(--radius-pill); font-size: 11px; background: rgba(0, 0, 0, 0.65); color: #fff; }
+  .session-full__label { position: absolute; left: 8px; bottom: 8px; padding: 2px 8px; border-radius: var(--radius-pill); font-size: var(--font-size-xs); background: var(--color-call-badge); color: var(--color-call-text); }
 </style>
 
 <script type="module">

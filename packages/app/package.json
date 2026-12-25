@@ -29,7 +29,8 @@
     "cap:add:ios": "cap add ios && trapeze run trapeze.yml -y --ios",
     "cap:sync:android": "cap sync android",
     "cap:sync:ios": "cap sync ios",
-    "capacitor:sync:after": "trapeze run trapeze.yml -y"
+    "capacitor:sync:after": "trapeze run trapeze.yml -y",
+    "test:reference": "playwright test --config playwright.reference.config.js"
   },
   "dependencies": {
     "@atoll/capacitor-call-audio": "workspace:*",

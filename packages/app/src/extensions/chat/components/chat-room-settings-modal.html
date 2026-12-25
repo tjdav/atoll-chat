@@ -174,12 +174,12 @@
   .room-settings__profile { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
   .room-settings__profile-avatar { width: 56px; height: 56px; border-radius: 50%; flex-shrink: 0; background: var(--color-surface-2); }
   .room-settings__profile-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-  .room-settings__profile-name { margin: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .room-settings__profile-name { margin: 0; font-weight: var(--font-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .room-settings__profile-badge { align-self: flex-start; }
   .room-settings__hint { margin: 0 0 var(--space-2); }
   .room-settings__section { margin: var(--space-3) 0 var(--space-1); }
   .room-settings__danger { padding-top: var(--space-2); border-top: 1px solid var(--color-divider); }
-  .room-settings__danger-btn { color: var(--color-danger); width: 100%; }
+  .room-settings__danger-btn { color: var(--color-danger-text); width: 100%; }
   .room-settings__rename { display: flex; gap: var(--space-2); align-items: center; }
   .room-settings__rename input { flex: 1; min-width: 0; }
   .room-settings__avatar { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
@@ -194,8 +194,8 @@
   .room-settings__crop-actions { display: flex; gap: var(--space-2); }
   .room-settings__retention { display: flex; flex-direction: column; gap: var(--space-2); }
   .room-settings__moderation { display: flex; flex-direction: column; gap: var(--space-2); }
-  .room-settings__disclosure { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: var(--space-3) 0 var(--space-1); padding: var(--space-1) 0; border: 0; background: transparent; color: var(--color-text-muted); font: inherit; font-size: var(--font-size-xs); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; text-align: start; cursor: pointer; }
-  .room-settings__disclosure::after { content: '▸'; font-size: 10px; }
+  .room-settings__disclosure { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: var(--space-3) 0 var(--space-1); padding: var(--space-1) 0; border: 0; background: transparent; color: var(--color-text-muted); font: inherit; font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); letter-spacing: 0.04em; text-transform: uppercase; text-align: start; cursor: pointer; }
+  .room-settings__disclosure::after { content: '▸'; font-size: var(--font-size-xs); }
   .room-settings__disclosure[aria-expanded="true"]::after { content: '▾'; }
   .room-settings__disclosure:hover, .room-settings__disclosure:focus-visible { color: var(--color-text-primary); }
   .room-settings__section-body { display: flex; flex-direction: column; gap: var(--space-2); }

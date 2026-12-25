@@ -15,9 +15,9 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
  | `<auth-username-save>` | `packages/ui/components/auth-username-save.html` | — | — | `username`, `copy`, `download`, `confirm`, `confirm-error`, `continue` | `c-btn`, `c-btn--secondary`, `c-field`, `c-field__label`, `c-input`, `c-field__error`, `c-btn--primary` | 
  | `<calls-history>` | `packages/ui/components/calls-history.html` | — | — | — | — | 
  | `<calls-in-call>` | `packages/ui/components/calls-in-call.html` | — | — | `remote`, `call-avatar`, `waveform` | — | 
- | `<calls-incoming>` | `packages/ui/components/calls-incoming.html` | — | — | `decline`, `accept`, `message` | `c-btn`, `c-btn--danger`, `c-btn--primary` | 
+ | `<calls-incoming>` | `packages/ui/components/calls-incoming.html` | — | — | `decline`, `accept`, `message` | — | 
  | `<calls-pip>` | `packages/ui/components/calls-pip.html` | — | — | `pip` | — | 
- | `<calls-pre-call>` | `packages/ui/components/calls-pre-call.html` | — | — | — | `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
+ | `<calls-pre-call>` | `packages/ui/components/calls-pre-call.html` | — | — | — | — | 
  | `<chat-app-shell>` | `packages/ui/components/chat-app-shell.html` | — | `layout`, `hideRail`, `hideNav`, `hideHeader`, `hideBack`, `hideActions`, `hideNew`, `headerTitle` | `rail-avatar`, `back`, `header-title`, `new-chat` | — | 
  | `<chat-attachment-picker>` | `packages/ui/components/chat-attachment-picker.html` | — | `layout`, `hideCamera` | `menu`, `photo`, `video`, `file`, `camera` | — | 
  | `<chat-attachment-preview>` | `packages/ui/components/chat-attachment-preview.html` | — | `thumbState`, `hideStatus`, `statusLabel`, `sendDisabled` | `close`, `thumbnails`, `caption`, `cancel`, `send` | `c-input`, `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
@@ -77,9 +77,9 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
  | `<settings-shell>` | `packages/ui/components/settings-shell.html` | — | `layout`, `hidePanel`, `panelTitle`, `panelBody` | — | — | 
  | `<settings-sign-out>` | `packages/ui/components/settings-sign-out.html` | — | — | — | — | 
  | `<settings-transcription>` | `packages/ui/components/settings-transcription.html` | — | — | — | — | 
- | `<ui-avatar>` | `packages/ui/components/ui-avatar.html` | `initials`, `label`, `size` | — | — | — | 
+ | `<ui-avatar>` | `packages/ui/components/ui-avatar.html` | — | — | — | — | 
  | `<ui-badge>` | `packages/ui/components/ui-badge.html` | — | — | — | — | 
- | `<ui-button>` | `packages/ui/components/ui-button.html` | `label`, `variant`, `type`, `disabled` | — | `button` | — | 
+ | `<ui-button>` | `packages/ui/components/ui-button.html` | — | — | `button` | — | 
  | `<ui-card>` | `packages/ui/components/ui-card.html` | — | — | — | — | 
  | `<ui-checkbox>` | `packages/ui/components/ui-checkbox.html` | — | — | `checkbox` | — | 
  | `<ui-chip>` | `packages/ui/components/ui-chip.html` | — | — | `chip-remove` | — | 
@@ -105,7 +105,7 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
  | `<ui-spinner>` | `packages/ui/components/ui-spinner.html` | — | — | — | — | 
  | `<ui-stack>` | `packages/ui/components/ui-stack.html` | — | — | — | — | 
  | `<ui-switch>` | `packages/ui/components/ui-switch.html` | — | — | `switch` | — | 
- | `<ui-text-field>` | `packages/ui/components/ui-text-field.html` | `label`, `name`, `type`, `placeholder`, `value`, `error`, `invalid`, `autocomplete` | `hideError` | `input` | `c-field`, `c-field__label`, `c-input`, `c-field__error` | 
+ | `<ui-text-field>` | `packages/ui/components/ui-text-field.html` | — | — | `input` | `c-field`, `c-field__label`, `c-input`, `c-field__error` | 
  | `<ui-text>` | `packages/ui/components/ui-text.html` | — | — | — | — | 
  | `<ui-textarea>` | `packages/ui/components/ui-textarea.html` | — | — | `textarea` | — | 
  | `<ui-timestamp>` | `packages/ui/components/ui-timestamp.html` | — | — | — | — | 

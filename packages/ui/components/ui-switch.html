@@ -24,7 +24,7 @@
     border-radius: 9999px;
     background: var(--color-surface-3);
     cursor: pointer;
-    transition: background 120ms ease-out;
+    transition: background var(--motion-duration-fast) var(--motion-ease-out);
   }
   .ui-switch[aria-checked="true"] { background: var(--color-accent-500); }
   .ui-switch__thumb {
@@ -35,9 +35,11 @@
     height: 20px;
     border-radius: 50%;
     background: var(--color-surface-0);
-    transition: transform 120ms ease-out;
+    transition: transform var(--motion-duration-fast) var(--motion-ease-out);
   }
   .ui-switch[aria-checked="true"] .ui-switch__thumb { transform: translateX(16px); }
+  .ui-switch::after { content: ''; position: absolute; inset: -10px; }
+  .ui-switch:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
   .ui-switch:disabled { opacity: 0.5; cursor: not-allowed; }
   @media (prefers-reduced-motion: reduce) {
     .ui-switch, .ui-switch__thumb { transition: none; }

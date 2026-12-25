@@ -38,8 +38,8 @@
   .ui-list-item[data-active="true"] {
     background: var(--color-accent-tint);
     border-left-color: var(--color-accent-500);
-    color: var(--color-accent-700);
-    font-weight: 600;
+    color: var(--color-accent-text);
+    font-weight: var(--font-weight-semibold);
   }
   .ui-list-item__avatar { flex-shrink: 0; overflow: hidden; }
   .ui-list-item__avatar-img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -51,12 +51,12 @@
     gap: 2px;
   }
   .ui-list-item__label {
-    font-weight: 500;
+    font-weight: var(--font-weight-medium);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .ui-list-item[data-active="true"] .ui-list-item__label { font-weight: 600; }
+  .ui-list-item[data-active="true"] .ui-list-item__label { font-weight: var(--font-weight-semibold); }
   .ui-list-item__subtitle {
     font-size: var(--font-size-xs);
     color: var(--color-text-muted);
@@ -66,7 +66,7 @@
   }
   .ui-list-item[data-tone="danger"] .ui-list-item__label,
   .ui-list-item[data-tone="danger"] .ui-list-item__subtitle {
-    color: var(--color-danger);
+    color: var(--color-danger-text);
   }
 </style>
 

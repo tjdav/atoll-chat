@@ -1,4 +1,5 @@
 import { RoomEvent, Track } from 'livekit-client'
+import { acquireNextVideoTrack } from '../realtime/webrtc-media.js'
 
 /**
  * LiveKit call transport.
@@ -93,6 +94,25 @@ export function createLiveKitTransport ({
           track.enabled = enabled
         }
       }
+    },
+    async switchCamera () {
+      const next = await acquireNextVideoTrack({ localStream })
+      if (!next) return false
+      const previous = localStream?.getVideoTracks?.()?.[0] ?? null
+      for (const entry of published) {
+        if (entry.track?.kind !== 'video') continue
+        const publication = entry.publication
+        if (typeof publication?.track?.replaceTrack === 'function') {
+          await publication.track.replaceTrack(next).catch(() => null)
+        } else if (typeof publication?.replaceTrack === 'function') {
+          await publication.replaceTrack(next).catch(() => null)
+        }
+        entry.track = next
+      }
+      if (localStream && previous) localStream.removeTrack?.(previous)
+      localStream?.addTrack?.(next)
+      try { previous?.stop?.() } catch {}
+      return true
     },
     closeAll () {
       if (closed) {

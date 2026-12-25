@@ -54,16 +54,16 @@
   .auth-brand__logo { border-radius: var(--radius-control); display: block; margin: 0 auto; }
   .segmented { display: flex; gap: var(--space-1); padding: var(--space-1); border-radius: var(--radius-control); background: var(--color-surface-1); }
   .segmented__item { flex: 1; min-height: 44px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-text-muted); cursor: pointer; font-size: 13px; white-space: nowrap; }
-  .segmented__item--active { background: var(--color-surface-0); color: var(--color-text-primary); box-shadow: var(--shadow-panel); font-weight: 600; }
+  .segmented__item--active { background: var(--color-surface-0); color: var(--color-text-primary); box-shadow: var(--shadow-panel); font-weight: var(--font-weight-semibold); }
   .altcha { display: flex; align-items: center; gap: var(--space-2); }
   .altcha__box { padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-0); color: var(--color-text-primary); font-size: 14px; cursor: pointer; }
   .altcha[data-state="solved"] .altcha__box { border-color: var(--color-success); color: var(--color-success); }
-  .altcha[data-state="error"] .altcha__box { border-color: var(--color-danger); color: var(--color-danger); }
-  .altcha__retry { border: 0; background: transparent; color: var(--color-accent-700); cursor: pointer; font-size: 13px; }
-  .auth-section-label { margin: 0 0 var(--space-2); font-size: 13px; font-weight: 600; color: var(--color-text-muted); }
+  .altcha[data-state="error"] .altcha__box { border-color: var(--color-danger); color: var(--color-danger-text); }
+  .altcha__retry { border: 0; background: transparent; color: var(--color-accent-text); cursor: pointer; font-size: 13px; }
+  .auth-section-label { margin: 0 0 var(--space-2); font-size: 13px; font-weight: var(--font-weight-semibold); color: var(--color-text-muted); }
   .generate-panel { display: flex; flex-direction: column; gap: var(--space-3); }
   .theme-picker { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
-  .theme-card { min-height: 64px; border: 2px solid transparent; border-radius: var(--radius-control); cursor: pointer; font-weight: 600; }
+  .theme-card { min-height: 64px; border: 2px solid transparent; border-radius: var(--radius-control); cursor: pointer; font-weight: var(--font-weight-semibold); }
   .theme-card--ocean { background: linear-gradient(135deg, var(--color-accent-500), var(--color-accent-700)); color: var(--color-text-inverse); }
   .theme-card--forest { background: linear-gradient(135deg, var(--color-success), var(--color-accent-700)); color: var(--color-text-inverse); }
   .theme-card--active { border-color: var(--color-text-primary); }

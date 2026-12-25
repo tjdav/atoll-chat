@@ -1,10 +1,12 @@
-/* Atoll Chat design tokens — source: docs/specs/DESIGN.md §2 */
+/* Atoll Chat design tokens — canonical vocabulary (Atoll Design Specification §4) */
 
 :root {
   color-scheme: light;
 
   --color-accent-500: #2FB6AA;
   --color-accent-700: #297370;
+  /* Accent text on surfaces: 4.5:1+ in both themes. */
+  --color-accent-text: #297370;
   /* Background for primary controls that carry white text (AA contrast). */
   --color-accent-contrast: #297370;
   --color-accent-warm: #EC7562;
@@ -21,13 +23,33 @@
   --color-text-inverse: #FFFFFF;
   --color-border: #E0E0E0;
   --color-divider: #EEEEEE;
+  --color-scrim: rgba(0, 0, 0, 0.5);
+  --color-focus-ring: #297370;
 
   --color-danger: #E55050;
   /* Danger text on surfaces: 4.5:1 contrast (the accent danger is for fills). */
   --color-danger-text: #B42318;
   --color-success: #4CAF50;
   --color-warning: #FFA726;
+  --color-warning-tint: rgba(255, 167, 38, 0.15);
   --color-info: #2196F3;
+  --color-danger-tint: rgba(229, 80, 80, 0.12);
+
+  /* Always-dark call stage palette (independent of app theme). */
+  --color-call-bg: #111111;
+  --color-call-tile: #1A1A1A;
+  --color-call-raised: #252525;
+  --color-call-text: #FFFFFF;
+  --color-call-muted: rgba(255, 255, 255, 0.72);
+  --color-call-badge: rgba(0, 0, 0, 0.6);
+  --color-call-control: rgba(255, 255, 255, 0.12);
+  --color-call-control-hover: rgba(255, 255, 255, 0.2);
+  --color-call-control-active: rgba(255, 255, 255, 0.28);
+  --color-call-control-border: rgba(255, 255, 255, 0.14);
+  --color-call-control-off: #F5F5F5;
+  --color-call-control-off-text: #111111;
+  --color-call-danger: #E55050;
+  --color-call-focus-ring: #4DD0C4;
 
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Consolas, monospace;
@@ -38,6 +60,14 @@
   --font-size-lg: 18px;
   --font-size-xl: 20px;
   --font-size-2xl: 24px;
+
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  --line-height-heading: 1.25;
+  --line-height-body: 1.5;
 
   --space-1: 4px;
   --space-2: 8px;
@@ -51,6 +81,7 @@
   --radius-sm: 4px;
   --radius-control: 8px;
   --radius-panel: 12px;
+  --radius-sheet: 14px;
   --radius-modal: 16px;
   --radius-bubble: 18px;
   --radius-bubble-inner: 4px;
@@ -66,6 +97,13 @@
   --motion-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --motion-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
 
+  /* LDSM LINE Spring: damping ratios 0.6 / 0.7 / 0.8, 330ms reference. */
+  --motion-line-spring-duration: 330ms;
+  --motion-line-spring-scrim-duration: 200ms;
+  --motion-line-spring-06: linear(0.000, 0.048, 0.164, 0.318, 0.481, 0.638, 0.775, 0.888, 0.974, 1.034, 1.071, 1.090, 1.095, 1.089, 1.078, 1.063, 1.048, 1.033, 1.020, 1.010, 1.000);
+  --motion-line-spring-07: linear(0.000, 0.046, 0.158, 0.301, 0.452, 0.594, 0.719, 0.822, 0.902, 0.961, 1.002, 1.027, 1.041, 1.046, 1.045, 1.041, 1.034, 1.028, 1.021, 1.015, 1.000);
+  --motion-line-spring-08: linear(0.000, 0.046, 0.152, 0.287, 0.426, 0.556, 0.670, 0.765, 0.840, 0.898, 0.941, 0.971, 0.992, 1.004, 1.011, 1.014, 1.015, 1.014, 1.013, 1.010, 1.000);
+
   --z-tooltip: 100;
   --z-dropdown: 200;
   --z-popover: 300;
@@ -74,6 +112,9 @@
   --z-sheet: 600;
   --z-modal: 700;
   --z-toast: 800;
+  --z-privacy: 900;
+  --z-gate: 950;
+  --z-lock: 960;
 
   --rail-width: 64px;
   --list-panel-width-min: 320px;
@@ -87,6 +128,7 @@
 
   --color-accent-500: #4DD0C4;
   --color-accent-700: #297370;
+  --color-accent-text: #4DD0C4;
   --color-accent-contrast: #4DD0C4;
   --color-accent-tint: rgba(77, 208, 196, 0.15);
 
@@ -97,14 +139,61 @@
   --color-surface-3: #444444;
 
   --color-text-primary: #F5F5F5;
-  --color-text-muted: #999999;
+  --color-text-muted: #B3B3B3;
   --color-text-inverse: #111111;
   --color-border: #333333;
   --color-divider: #2A2A2A;
+  --color-scrim: rgba(0, 0, 0, 0.5);
+  --color-focus-ring: #4DD0C4;
 
   --color-danger: #FF6B6B;
   --color-danger-text: #FF9B9B;
   --color-success: #66BB6A;
   --color-warning: #FFB74D;
+  --color-warning-tint: rgba(255, 183, 77, 0.15);
   --color-info: #64B5F6;
+  --color-danger-tint: rgba(255, 107, 107, 0.15);
+
+  --shadow-panel: 0 2px 8px rgba(0, 0, 0, 0.3);
+  --shadow-float: 0 4px 12px rgba(0, 0, 0, 0.45);
+  --shadow-modal: 0 12px 48px rgba(0, 0, 0, 0.6);
+}
+
+/* System appearance (default): follow OS unless light/dark is explicitly chosen. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+
+    --color-accent-500: #4DD0C4;
+    --color-accent-700: #297370;
+    --color-accent-text: #4DD0C4;
+    --color-accent-contrast: #4DD0C4;
+    --color-accent-tint: rgba(77, 208, 196, 0.15);
+
+    --color-gutter: #111111;
+    --color-surface-0: #1A1A1A;
+    --color-surface-1: #252525;
+    --color-surface-2: #333333;
+    --color-surface-3: #444444;
+
+    --color-text-primary: #F5F5F5;
+    --color-text-muted: #B3B3B3;
+    --color-text-inverse: #111111;
+    --color-border: #333333;
+    --color-divider: #2A2A2A;
+    --color-scrim: rgba(0, 0, 0, 0.5);
+    --color-focus-ring: #4DD0C4;
+
+    --color-danger: #FF6B6B;
+    --color-danger-text: #FF9B9B;
+    --color-success: #66BB6A;
+    --color-warning: #FFB74D;
+    --color-warning-tint: rgba(255, 183, 77, 0.15);
+    --color-info: #64B5F6;
+    --color-danger-tint: rgba(255, 107, 107, 0.15);
+
+    --shadow-panel: 0 2px 8px rgba(0, 0, 0, 0.3);
+    --shadow-float: 0 4px 12px rgba(0, 0, 0, 0.45);
+    --shadow-modal: 0 12px 48px rgba(0, 0, 0, 0.6);
+  }
 }

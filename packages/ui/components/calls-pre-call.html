@@ -35,15 +35,17 @@
 <style>
   :host { display: contents; }
   .precall-body { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); text-align: center; }
-  .precall-avatar { width: 96px; height: 96px; display: grid; place-items: center; border-radius: 50%; background: var(--color-accent-tint); color: var(--color-accent-700); font-size: 28px; font-weight: 700; }
-  .precall-title { font-size: 18px; font-weight: 600; }
+  .precall-avatar { width: 96px; height: 96px; display: grid; place-items: center; border-radius: 50%; background: var(--color-accent-tint); color: var(--color-accent-text); font-size: 28px; font-weight: var(--font-weight-bold); }
+  .precall-title { font-size: 18px; font-weight: var(--font-weight-semibold); }
   .precall-subtitle { margin: 0; color: var(--color-text-muted); font-size: 14px; }
   .precall-self { width: 100px; height: 150px; position: relative; overflow: hidden; display: grid; place-items: center; border-radius: var(--radius-control); background: var(--color-surface-2); color: var(--color-text-muted); font-size: 12px; }
   .precall-room-field { width: 100%; max-width: 320px; text-align: start; display: flex; flex-direction: column; gap: var(--space-1); }
   .precall-toggles { display: flex; gap: var(--space-3); }
   .precall-toggle { width: 48px; height: 48px; border: 1px solid var(--color-border); border-radius: 50%; background: var(--color-surface-0); color: var(--color-text-primary); cursor: pointer; font-size: 18px; display: grid; place-items: center; }
   .precall-toggle[data-active="true"] { background: var(--color-accent-tint); border-color: var(--color-accent-500); }
-  .precall-toggle[data-active="false"] { opacity: 0.55; }
+  .precall-toggle[data-active="false"] { background: var(--color-surface-2); color: var(--color-text-primary); }
+  .precall-toggle:hover { background: var(--color-surface-1); }
+  .precall-toggle:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
 </style>
 
 <script type="module">
@@ -93,11 +95,11 @@
     callTypeText: ({ state }) => state.callTypeLabel ||
       (state.cameraOn ? 'Video call' : 'Voice call'),
     micIcon: ({ state }) => (state.micOn ? 'microphone' : 'muted'),
-    micTone: ({ state }) => (state.micOn ? '' : 'danger'),
-    cameraIcon: ({ state }) => (state.cameraOn ? 'chat-round-video' : 'videocamera-off'),
-    cameraTone: ({ state }) => (state.cameraOn ? '' : 'danger'),
+    micTone: ({ state }) => '',
+    cameraIcon: ({ state }) => (state.cameraOn ? 'videocamera' : 'videocamera-off'),
+    cameraTone: ({ state }) => '',
     speakerIcon: ({ state }) => (state.speakerOn ? 'volume-loud' : 'volume-cross'),
-    speakerTone: ({ state }) => (state.speakerOn ? '' : 'danger')
+    speakerTone: ({ state }) => ''
   }
 
   export function client({ root, refs, state, signal }) {

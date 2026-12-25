@@ -1,11 +1,11 @@
 <template id="ui-modal">
   <div class="ui-modal__scrim" ref="scrim" data-presentation="{{ presentationName }}" data-variant="{{ variantName }}">
-    <section class="ui-modal" role="dialog" aria-modal="true" aria-label="{{ titleText }}" tabindex="-1" ref="surface" data-nudge="{{ nudgeAttr }}">
+    <section class="ui-modal" role="dialog" aria-modal="true" aria-label="{{ titleText }}" tabindex="-1" ref="surface" data-nudge="{{ nudgeAttr }}" data-presentation="{{ presentationName }}">
       <header class="ui-modal__header">
         <button type="button" class="c-btn--icon ui-modal__back" ref="backBtn" hidden="{{ hideBack }}" aria-label="{{ backLabel }}" data-modal-cancel>
           <ui-icon name="arrow-left" size="sm" aria-hidden="true"></ui-icon>
         </button>
-        <h1 class="ui-modal__title" hidden="{{ hideTitleBlock }}">{{ titleText }}</h1>
+        <h1 class="ui-modal__title" ref="titleEl" hidden="{{ hideTitleBlock }}">{{ titleText }}</h1>
         <button type="button" class="c-btn--icon ui-modal__close" ref="closeBtn" hidden="{{ hideClose }}" aria-label="{{ closeLabel }}" data-modal-cancel>
           <ui-icon name="close-circle" size="sm" aria-hidden="true"></ui-icon>
         </button>
@@ -35,8 +35,10 @@
     display: grid;
     place-items: center;
     padding: var(--space-4);
-    background: rgba(0, 0, 0, 0.5);
+    background: var(--color-scrim);
+    animation: ui-modal-scrim-in var(--motion-duration-normal) var(--motion-ease-out);
   }
+  @keyframes ui-modal-scrim-in { from { opacity: 0; } to { opacity: 1; } }
   .ui-modal {
     width: 100%;
     max-width: 480px;
@@ -50,6 +52,21 @@
     background: var(--color-surface-0);
     box-shadow: var(--shadow-modal);
     text-align: center;
+    animation: ui-modal-in var(--motion-line-spring-duration) var(--motion-line-spring-08);
+  }
+  @keyframes ui-modal-in {
+    from { opacity: 0; transform: translateY(12px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  [data-presentation="fullscreen"] { place-items: stretch; padding: 0; }
+  [data-presentation="fullscreen"] .ui-modal {
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    border-radius: 0;
+    padding-top: calc(var(--space-4) + env(safe-area-inset-top, 0px));
+    padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+    text-align: start;
   }
   [data-presentation="drawer"] { place-items: stretch end; padding: 0; }
   [data-presentation="drawer"] .ui-modal {
@@ -83,6 +100,8 @@
   }
   /* No motion: flash a ring so the blocked attempt is still visible. */
   @media (prefers-reduced-motion: reduce) {
+    .ui-modal,
+    .ui-modal__scrim { animation: none; }
     .ui-modal[data-nudge="true"] {
       animation: none;
       box-shadow: 0 0 0 2px var(--color-danger), var(--shadow-modal);
@@ -97,7 +116,7 @@
   .ui-modal__title {
     margin: 0;
     font-size: 24px;
-    font-weight: 700;
+    font-weight: var(--font-weight-bold);
   }
   [data-presentation="nested"] .ui-modal__title,
   [data-presentation="drawer"] .ui-modal__title { text-align: start; }
@@ -110,7 +129,7 @@
   .ui-modal__confirm-field { text-align: start; }
   .ui-modal__error {
     margin: 0;
-    color: var(--color-danger);
+    color: var(--color-danger-text);
     font-size: var(--font-size-sm);
   }
   .ui-modal__extra-actions {
@@ -155,14 +174,14 @@
 
   export const getters = {
     presentationName: ({ state }) =>
-      (['modal', 'drawer', 'nested'].includes(state.presentation) ? state.presentation : 'modal'),
+      (['modal', 'drawer', 'nested', 'fullscreen'].includes(state.presentation) ? state.presentation : 'modal'),
     variantName: ({ state }) =>
       (['confirm', 'form', 'list', 'info', 'interrupt', 'picker', 'custom'].includes(state.variant)
         ? state.variant
         : 'custom'),
     titleText: ({ state }) => state.title,
     hideTitleBlock: ({ state }) => state.hideTitle,
-    // The LDSM modal has no close button while it shows its actions; the
+    // The Atoll Popup dialog has no close button while it shows its actions; the
     // close is only the fallback for a modal without any.
     hideClose: ({ state }) =>
       state.variant === 'interrupt' ||
@@ -259,6 +278,12 @@
     // Focus trap: the dialog owns keyboard focus while it is open.
     const focusables = () => [...surface.querySelectorAll('input, select, textarea, button')]
       .filter((el) => !el.disabled && el.closest('[hidden]') === null)
+    const titleEl = refs('titleEl')
+    if (titleEl && state.title && !state.hideTitle) {
+      const titleId = 'ui-modal-title'
+      titleEl.id = titleId
+      surface.setAttribute('aria-labelledby', titleId)
+    }
     const previousFocus = /** @type {HTMLElement | null} */ (document.activeElement)
     /** @type {HTMLElement | null} */
     const initial = (state.hideConfirmInput ? null : refs('confirmInput')) ?? focusables()[0] ?? confirmBtn

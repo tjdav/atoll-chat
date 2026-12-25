@@ -41,7 +41,7 @@
   .ui-panel__heading {
     margin: 0;
     font-size: var(--font-size-lg);
-    font-weight: 700;
+    font-weight: var(--font-weight-bold);
     color: var(--color-text-primary);
     min-width: 0;
     overflow: hidden;
@@ -84,7 +84,7 @@
     heading: { type: String, default: '' },
     surface: { type: String, default: 'panel' },
     variant: { type: String, default: 'populated' },
-    headless: { type: String, default: 'false' }
+    headless: { type: Boolean, default: false }
   }
 
   export function server() {
@@ -92,7 +92,7 @@
   }
 
   export const getters = {
-    hideHeader: ({ state }) => state.headless === 'true',
+    hideHeader: ({ state }) => state.headless === true || state.headless === 'true',
     hideHeading: ({ state }) => state.surface === 'overlay' || !state.heading,
     hideBody: ({ state }) => state.variant === 'empty',
     hideEmpty: ({ state }) => state.variant !== 'empty'
@@ -107,7 +107,7 @@
       for (const key of ['heading', 'surface', 'variant', 'headless']) {
         const attr = key.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase()
         const value = host.getAttribute(attr)
-        if (value !== null) state[key] = value
+        if (value !== null) state[key] = key === 'headless' ? value !== 'false' : value
       }
     }
     sync()

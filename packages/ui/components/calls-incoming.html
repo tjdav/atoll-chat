@@ -6,8 +6,18 @@
     <p class="incoming-type">{{ callTypeLabel }}</p>
 
     <div class="incoming-actions">
-      <button type="button" class="c-btn c-btn--danger" ref="declineBtn" data-action="incoming-decline" data-testid="decline">{{ declineLabel }}</button>
-      <button type="button" class="c-btn c-btn--primary" ref="acceptBtn" data-action="incoming-accept" data-testid="accept">{{ acceptLabel }}</button>
+      <div class="incoming-action">
+        <button type="button" class="incoming-circle incoming-circle--decline" ref="declineBtn" data-action="incoming-decline" data-testid="decline" aria-label="{{ declineLabel }}">
+          <ui-icon name="end-call" size="lg" aria-hidden="true"></ui-icon>
+        </button>
+        <span class="incoming-action__label">{{ declineLabel }}</span>
+      </div>
+      <div class="incoming-action">
+        <button type="button" class="incoming-circle incoming-circle--accept" ref="acceptBtn" data-action="incoming-accept" data-testid="accept" aria-label="{{ acceptLabel }}">
+          <ui-icon name="phone-calling" size="lg" aria-hidden="true"></ui-icon>
+        </button>
+        <span class="incoming-action__label">{{ acceptLabel }}</span>
+      </div>
     </div>
 
     <button type="button" class="incoming-message" ref="messageBtn" data-action="incoming-message" data-testid="message">{{ messageLabel }}</button>
@@ -18,14 +28,20 @@
 <style>
   :host { display: block; }
   .incoming-screen { min-height: 440px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-6); background: var(--color-surface-1); text-align: center; }
-  .incoming-avatar { width: 120px; height: 120px; display: grid; place-items: center; border-radius: 50%; background: var(--color-accent-tint); color: var(--color-accent-700); font-size: 36px; font-weight: 700; }
-  .incoming-caller { font-size: 20px; font-weight: 700; }
+  .incoming-avatar { width: 120px; height: 120px; display: grid; place-items: center; border-radius: 50%; background: var(--color-accent-tint); color: var(--color-accent-text); font-size: 36px; font-weight: var(--font-weight-bold); }
+  .incoming-caller { font-size: 20px; font-weight: var(--font-weight-bold); }
   .incoming-room { color: var(--color-text-muted); font-size: 13px; }
   .incoming-type { margin: 0; color: var(--color-text-muted); font-size: 14px; }
-  .incoming-actions { display: flex; gap: var(--space-3); width: 100%; max-width: 340px; margin-top: var(--space-4); }
-  .incoming-actions button { flex: 1; }
-  .incoming-message { margin-top: var(--space-2); border: 0; background: transparent; color: var(--color-accent-700); cursor: pointer; font: inherit; font-size: 14px; }
-  .incoming-timeout { margin: 0; color: var(--color-danger); font-size: 13px; }
+  .incoming-actions { display: flex; gap: var(--space-8); width: 100%; max-width: 340px; margin-top: var(--space-4); align-items: center; justify-content: center; }
+  .incoming-action { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); flex: 1; }
+  .incoming-circle { width: 64px; height: 64px; border: 0; border-radius: 50%; display: grid; place-items: center; color: var(--color-text-inverse); cursor: pointer; }
+  .incoming-circle:hover { filter: brightness(0.95); }
+  .incoming-circle:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+  .incoming-circle--decline { background: var(--color-danger); }
+  .incoming-circle--accept { background: var(--color-accent-contrast); color: var(--color-text-inverse); }
+  .incoming-action__label { font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); color: var(--color-text-primary); }
+  .incoming-message { margin-top: var(--space-2); border: 0; background: transparent; color: var(--color-accent-text); cursor: pointer; font: inherit; font-size: 14px; }
+  .incoming-timeout { margin: 0; color: var(--color-danger-text); font-size: 13px; }
 </style>
 
 <script type="module">
