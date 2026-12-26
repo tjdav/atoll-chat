@@ -142,8 +142,8 @@ importers:
         specifier: ^7.1.13
         version: 7.1.13
       coralite:
-        specifier: ^1.8.0
-        version: 1.8.0(typescript@5.9.3)
+        specifier: ^1.9.0
+        version: 1.9.0(typescript@5.9.3)
       esbuild:
         specifier: ^0.25.0
         version: 0.25.12
@@ -181,14 +181,14 @@ importers:
         specifier: ^1.61.0
         version: 1.63.0
       coralite:
-        specifier: ^1.8.0
-        version: 1.8.0(typescript@5.9.3)
+        specifier: ^1.9.0
+        version: 1.9.0(typescript@5.9.3)
 
   packages/extend:
     dependencies:
       coralite:
-        specifier: ^1.8.0
-        version: 1.8.0(typescript@5.9.3)
+        specifier: ^1.9.0
+        version: 1.9.0(typescript@5.9.3)
 
   packages/recipes:
     devDependencies:
@@ -203,8 +203,8 @@ importers:
         version: 1.1.0
     devDependencies:
       coralite:
-        specifier: ^1.8.0
-        version: 1.8.0(typescript@5.9.3)
+        specifier: ^1.9.0
+        version: 1.9.0(typescript@5.9.3)
 
 packages:
 
@@ -1382,8 +1382,8 @@ packages:
     resolution: {integrity: sha512-yki5XnKuf750l50uGTllt6kKILY4nQ1eNIQatoXEByZ5dWgnKqbnqmTrBE5B4N7lrMJKQ2ytWMiTO2o0v6Ew/w==}
     engines: {node: '>= 0.6'}
 
-  coralite@1.8.0:
-    resolution: {integrity: sha512-8Amz3gbjBcs2IJHEVrWymCWLpWhWo10RcXvliD5gMaxcbWI4NUY32j3IuD+PwiSz2/FywWK13nok7Dswggz3Rg==}
+  coralite@1.9.0:
+    resolution: {integrity: sha512-p3odyLpZpv8Mn7XI+7bgR2SgizZUa5iLa/Owwmws1oIRSLXDQgTyHyKCIz+up4/i5FelvpprELPy32uMvdtauA==}
     engines: {node: '>=22.22.2'}
     hasBin: true
     peerDependencies:
@@ -4099,7 +4099,7 @@ snapshots:
 
   cookie@0.7.2: {}
 
-  coralite@1.8.0(typescript@5.9.3):
+  coralite@1.9.0(typescript@5.9.3):
     dependencies:
       '@clack/prompts': 0.11.0
       '@volar/language-core': 2.4.33

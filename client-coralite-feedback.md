@@ -2,7 +2,7 @@
 
 Status: Active — tracks client-team friction with Coralite and its upstream disposition.
 
-**Last re-verified:** 2026-12-26 against published `coralite@1.8.0` and local `feat/lists-horizontal` (`b16550ef`). Entries below keep their original report metadata and carry a `Re-check` note with the current status. **`coralite-scripts` is retired and no longer supported**; entries originally filed against it are retained only as historical reports and are re-checked against the unified `coralite` CLI.
+**Last re-verified:** 2026-12-26 against published `coralite@1.9.0`. Entries below keep their original report metadata and carry a `Re-check` note with the current status. **`coralite-scripts` is retired and no longer supported**; entries originally filed against it are retained only as historical reports and are re-checked against the unified `coralite` CLI.
 
 **Coralite reference:** https://coralite.dev/llms.txt
 **Coralite issue tracker:** https://codeberg.org/tjdavid/coralite/issues
@@ -13,11 +13,11 @@ Status: Active — tracks client-team friction with Coralite and its upstream di
 
 - **Task:** C-INFRA-2
 - **Tier:** T1 — Bug
-- **Status:** still valid in 1.8.0 (verified); filed-upstream; client-mitigated-by-input
-- **Re-check 2026-12-26:** Reproduced with published `coralite@1.8.0`: `createCoralite({ components: '/missing' })` rejects with `CoraliteError: Root directory was not found: /missing`, and `coralite build` exits 1 when the configured components directory is absent. Still requires an existing directory (even if empty) as a workaround.
-- **Client-side action taken:** Provided the missing input directory required by Coralite. Bug remains filed upstream. See task C-INFRA-2b.
-- **Issue URL:** https://codeberg.org/tjdavid/coralite/issues
-- **Component:** `coralite` v1.0.0-rc.5–v1.8.0
+- **Status:** resolved in 1.9.0 (verified)
+- **Re-check 2026-12-26 (1.9.0):** A build with a configured but missing `components` directory now succeeds with a warning (`Components directory not found: … Continuing with an empty component collection`) and exit 0 (`create.js` accepts a missing components collection via `allowMissingRoot`). Missing pages or direct `getHtmlFiles` calls still throw.
+- **Client-side action taken:** Provided the missing input directory originally; no longer required in 1.9.0.
+- **Issue URL:** https://github.com/tjdav/coralite/issues
+- **Component:** `coralite` v1.0.0-rc.5–v1.8.0; fixed in `coralite` v1.9.0
 - **Description:** `createCoralite()` throws `CoraliteError: Root directory was not found: src/components` when `components: 'src/components'` is configured in `coralite.config.js` but `src/components` does not exist on disk. Framework documentation specifies that an absent components directory should be tolerated with a warning.
 - **Impact:** Blocks build execution when starting projects or building initial skeletons prior to component creation.
 
@@ -61,13 +61,13 @@ Status: Active — tracks client-team friction with Coralite and its upstream di
 
 - **Task:** C-V-E
 - **Tier:** T4 — Documentation bug / enhancement
-- **Status:** partially resolved in 1.8.0; §6.4 remains stale/contradictory (verified)
-- **Re-check 2026-12-26:** Top-level isomorphic plugin `context` is now supported in getters (Atoll's `i18n` getter usage works), and `llms-full.txt` §7.4 documents the Getter Isomorphism Invariant: getters receive `{ state, route, root, refs, slots, signal, isServer, store }` plus ambient top-level plugin context, but **never** environment-specific `server.context`/`client.context`. However §6.4's `CoraliteGetterContext` type signature and "strictly receive `{ state, root, refs, slots, signal }`" text still omit `route`, `isServer`, `store`, and ambient context (and §6.4's own example uses `context.route.path`). Environment-specific plugin context in getters still triggers a dev warning and is unavailable.
-- **Client-side action taken:** Use top-level plugin `context` for getter helpers (e.g. `i18n`) or bridge server/client plugin data through `state`; never inject `server.context`/`client.context` into getters. Component migration patterns updated accordingly.
-- **Issue URL:** https://codeberg.org/tjdavid/coralite/issues
-- **Component:** `coralite` v1.0.0-rc.5–v1.8.0
+- **Status:** resolved in 1.9.0 (verified)
+- **Re-check 2026-12-26 (1.9.0):** `llms-full.txt` §6.4 and §7.4 now agree with the runtime: getters receive `{ state, route, root, refs, slots, signal, isServer, store }` plus ambient top-level plugin `context`, while environment-specific `server.context`/`client.context` is never injected into getters and emits a dev warning. The type signature, component guide, and diagnostic message were corrected in Coralite PR #360 (`96f80937`). Atoll's `i18n` getter usage remains valid via top-level context.
+- **Client-side action taken:** Use top-level plugin `context` for getter helpers (e.g. `i18n`) or bridge server/client plugin data through `state`; never inject `server.context`/`client.context` into getters.
+- **Issue URL:** https://github.com/tjdav/coralite/issues
+- **Component:** `coralite` v1.0.0-rc.5–v1.8.0; fixed in `coralite` v1.9.0
 - **Description:** Client Spec §26.4 and Design Decision #28 asserted that `t()` is available in getters, whereas Coralite LLM Reference §6.4 defined getter context as `{ state, root, refs, slots, signal }`. Inspection of `coralite-element.js` (lines 1858–1865) and `index.js` (line 11630) confirmed that `getter(context)` receives strictly `{ state, root, refs, slots, signal }` and does NOT receive plugin context.
-- **Impact:** Attempting to call `t()` or access environment-specific plugin context inside `getters` results in `undefined` errors; top-level plugin context now works, but §6.4's type signature still misdescribes the current context.
+- **Impact:** Attempting to call `t()` or access environment-specific plugin context inside `getters` results in `undefined` errors; resolved documentation/runtime alignment in 1.9.0.
 
 ### CF-006 — In-place SSR AST token mutation prevents multi-render SSR token substitution
 
@@ -85,11 +85,11 @@ Status: Active — tracks client-team friction with Coralite and its upstream di
 
 - **Task:** C-INFRA-24
 - **Tier:** T4 — Documentation bug / enhancement
-- **Status:** still valid in 1.8.0 (verified); filed-upstream; client-mitigated-by-architecture
-- **Re-check 2026-12-26:** Published 1.8.0 `llms-full.txt` §7.1 and `llms/plugins.md` still show `definePlugin` examples with only `context`/`server`/`client.init` and never document `client.config`; the term appears only in diagnostics (`P210`/`P302`), the i18n config paragraph, and error messages.
-- **Client-side action taken:** Authored `docs/plugins/authoring.md` documenting `client.config` delivery pattern and updated `storage-plugin.js` to set `client.config`.
-- **Issue URL:** https://codeberg.org/tjdavid/coralite/issues
-- **Component:** `coralite` v1.0.0-rc.5–v1.8.0
+- **Status:** resolved in 1.9.0 (verified)
+- **Re-check 2026-12-26 (1.9.0):** `llms-full.txt` §7.1 and `llms/plugins.md` now include `client.config` in the `definePlugin` example and add a “Plugin Configuration Delivery (`config`, `server.config`, `client.config`)” section explaining serialization and client delivery (Coralite PR #360, `96f80937`).
+- **Client-side action taken:** Authored `docs/plugins/authoring.md` documenting the `client.config` delivery pattern and updated `storage-plugin.js` to set `client.config`.
+- **Issue URL:** https://github.com/tjdav/coralite/issues
+- **Component:** `coralite` v1.0.0-rc.5–v1.8.0; fixed in `coralite` v1.9.0
 - **Description:** The Coralite LLM reference's `definePlugin` example (§7.1) shows `client.context` but omits `client.config`. The published Coralite documentation at coralite.dev documents `client.config` as the sanctioned mechanism for passing build-time data to the client. The omission in the LLM reference caused the client team to conclude that no such mechanism existed, leading to a misdiagnosis (C-V-H) and an unnecessary workaround proposal.
 - **Impact:** A verification task (C-V-H) concluded that plugin factory options cannot be delivered to the client at all. The correct mechanism (`client.config` → `pluginContext.config`) was discovered later. The misdiagnosis cost one verification cycle and one wrongly-scoped fix task.
 
@@ -97,25 +97,25 @@ Status: Active — tracks client-team friction with Coralite and its upstream di
 
 - **Task:** media viewer horizontal thumbnail strip (`feat/media-viewer-horizontal-thumb-strip`)
 - **Tier:** T2 — Bug / integration footgun
-- **Status:** fixed locally in Coralite PR #357 (`fix/lists-scroll-to-key-hidden`, commit `39f5a394`); verified 2026-12-26
-- **Re-check 2026-12-26:** PR #357 queues windowed `scrollToKey()` requests while the active viewport size is zero and flushes the latest request through the existing `ResizeObserver` once a real size is available (one animation frame for measured widths; missing keys preserve pending requests; removed keys drop; destroy cancels frames; visible calls stay immediate). Verified: the 6 new Coralite hidden-horizontal e2e tests passed; Atoll media viewer's 120-item strip centered correctly on first paint across mobile/tablet/desktop (`repeat-each=3`, 9 passed) without the client workaround; and the Redmi Note 8T debug APK showed `61 of 120`, 16 mounted cells, `scrollWidth=7914`, and current center `197` vs list center `196` (`delta=0`) using a single `requestAnimationFrame` + `scrollToKey` call.
-- **Client-side action taken:** Removed the previous non-zero `clientWidth` retry workaround from `media-viewer-panel.html`; the app now calls `scrollToKey(currentId, { align: 'center' })` once after layout frame and relies on Coralite PR #357 to defer while hidden.
-- **Issue URL:** https://codeberg.org/tjdavid/coralite/issues
-- **Component:** `coralite` local `feat/lists-horizontal` (`a7c037cd` / merge `b16550ef`, on top of v1.8.0)
-- **Description:** In `virtual: 'window'` horizontal mode, `getContainerWidth()` returns `container.clientWidth || 800`. Calling `scrollToKey(key, { align: 'center' })` while the list container is still hidden/not laid out makes the scroll offset use the 800px fallback; after the container becomes visible the strip stays off-center and does not self-correct. Reproduced in the media viewer on first paint of a 120-item strip: current thumbnail center was off by 217px on a 390px viewport, 100px at 1024px and 308px at 1440px (all matching the 800px fallback math). Waiting for `clientWidth > 0` before calling `scrollToKey` centers it exactly, and scroll metrics/gutters (`60px + 6px`, `scrollWidth = 7914` for 120 items) are otherwise correct.
-- **Impact:** Horizontal virtual lists inside lazily revealed overlays/modals can land off-center when callers reasonably call `scrollToKey` right after a store update. Consider deferring the scroll until layout width is available or recomputing/centering when the container width changes from zero.
+- **Status:** resolved in 1.9.0 (verified)
+- **Re-check 2026-12-26 (1.9.0):** Coralite PR #357 (`39f5a394`) queues windowed `scrollToKey()` requests while the active viewport size is zero and flushes the latest request through `ResizeObserver` once a real size is available (one animation frame for measured widths; missing keys preserve pending requests; removed keys drop; destroy cancels pending frames; visible calls stay immediate). Verified in 1.9.0: the 6 hidden-horizontal Coralite e2e tests pass; Atoll media viewer's 120-item strip centers correctly on first paint across mobile/tablet/desktop (`repeat-each=3`, 9 passed); and the Redmi Note 8T debug APK shows `61 of 120`, 16 mounted cells, `scrollWidth=7914`, current center `197` vs list center `196` (`delta=0`) using one `requestAnimationFrame` + `scrollToKey` call.
+- **Client-side action taken:** Removed the previous non-zero `clientWidth` retry workaround from `media-viewer-panel.html`; the app calls `scrollToKey(currentId, { align: 'center' })` once after layout and relies on Coralite 1.9.0 to defer while hidden.
+- **Issue URL:** https://github.com/tjdav/coralite/issues
+- **Component:** `coralite` local `feat/lists-horizontal` (`a7c037cd` / merge `b16550ef`), fixed in `coralite` v1.9.0
+- **Description:** In `virtual: 'window'` horizontal mode, `getContainerWidth()` returned `container.clientWidth || 800`. Calling `scrollToKey(key, { align: 'center' })` while the list container was still hidden/not laid out used the 800px fallback; after the container became visible the strip stayed off-center and did not self-correct. Reproduced in the media viewer on first paint of a 120-item strip: current thumbnail center was off by 217px on a 390px viewport, 100px at 1024px and 308px at 1440px.
+- **Impact:** Horizontal virtual lists inside lazily revealed overlays/modals could land off-center when callers reasonably called `scrollToKey` right after a store update. Resolved in 1.9.0 by deferring until layout width is available.
 
 ---
 
 ## Coralite 1.5.0 findings from the living design spec (Phase 0)
 
-Observed while building `packages/ui` + `packages/design` against 1.5.0; re-checked against `coralite@1.8.0` on 2026-12-26:
+Observed while building `packages/ui` + `packages/design` against 1.5.0; re-checked against `coralite@1.9.0` on 2026-12-26:
 
-1. **Still valid (1.8.0):** `CORALITE-E105` — getters must destructure `{ state }` (or take the whole context identifier); a bare `state` parameter is rejected/analyzed as context. Validator `function-analyzer.js` and `CORALITE-E105` remain.
-2. **Partly resolved (1.8.0):** Post-hydration parent→child attribute bindings (`<child label="{{ label }}">`) now update the child: a parent state change updated the child attribute and rendered text in a fixture. Pre-hydration attribute updates can still land before a child initializes its own state (Atoll `ui-panel` still re-reads its attributes in `client()` as a guard).
-3. **Still valid (1.8.0):** `data-testid` is stripped from production builds unless `CORALITE_PRESERVE_TESTID=true` (or `preserveTestId: true`) is set; verified in a production fixture and `runtime.js`.
-4. **Still valid (1.8.0):** `[hidden]` remains overridable by author CSS; a global `[hidden] { display: none !important; }` is needed (Coralite does not inject one).
-5. **Still valid conceptually (1.8.0):** component CSS is scoped (`@scope` in current Coralite; formerly shadow/CSS scoping), so shared class names (`.c-btn`, etc.) must be defined in global CSS to reach every component.
-6. **Resolved in 1.8.0:** Binding the native `open` attribute on `<details open="{{ openAttr }}">` now expands/collapses the element on state change (fixture verified `details.open` toggled `false`→`true` with state).
+1. **Still valid (1.9.0):** `CORALITE-E105` — getters must destructure `{ state }` (or take the whole context identifier); a bare `state` parameter is rejected/analyzed as context. Validator `function-analyzer.js` and `CORALITE-E105` remain.
+2. **Partly resolved (1.9.0):** Post-hydration parent→child attribute bindings (`<child label="{{ label }}">`) now update the child: a parent state change updated the child attribute and rendered text in a fixture. Pre-hydration attribute updates can still land before a child initializes its own state (Atoll `ui-panel` still re-reads its attributes in `client()` as a guard).
+3. **Still valid (1.9.0):** `data-testid` is stripped from production builds unless `CORALITE_PRESERVE_TESTID=true` (or `preserveTestId: true`) is set; verified in a production fixture and `runtime.js`.
+4. **Still valid (1.9.0):** `[hidden]` remains overridable by author CSS; a global `[hidden] { display: none !important; }` is needed (Coralite does not inject one).
+5. **Still valid conceptually (1.9.0):** component CSS is scoped (`@scope` in current Coralite; formerly shadow/CSS scoping), so shared class names (`.c-btn`, etc.) must be defined in global CSS to reach every component.
+6. **Resolved in 1.8.0 (still resolved in 1.9.0):** Binding the native `open` attribute on `<details open="{{ openAttr }}">` now expands/collapses the element on state change (fixture verified `details.open` toggled `false`→`true` with state).
 
 These are documented in `docs/plan/authoring-rules.md` (which still records the historical 1.5.0 verification); no upstream issue has been filed for the remaining items.
