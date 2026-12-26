@@ -92,6 +92,7 @@ import { DEFAULT_LOCALE, LOCALES } from './src/locales/index.js'
 import iconsPlugin from './src/plugins/icons-plugin.js'
 import secureStoragePlugin from './src/plugins/secure-storage-plugin.js'
 import capabilitiesPlugin from './src/plugins/capabilities-plugin.js'
+import mediaPlugin from './src/plugins/media-plugin.js'
 import authPlugin from './src/plugins/auth-plugin.js'
 import storeActionsPlugin from './src/plugins/store-actions-plugin.js'
 import routerPlugin from './src/plugins/router-plugin.js'
@@ -173,7 +174,7 @@ export default defineConfig({
       ]
     }
   },
-  // All 35 canonical positions are registered in src/config/plugin-order.js.
+  // All 36 canonical positions are registered in src/config/plugin-order.js.
   // See V2-00b / V2-00g.
   plugins: [
     listsPlugin(),
@@ -183,6 +184,7 @@ export default defineConfig({
     iconsPlugin(),
     secureStoragePlugin(),
     capabilitiesPlugin(),
+    mediaPlugin(),
     authPlugin(),
     storeActionsPlugin(),
     routerPlugin(),

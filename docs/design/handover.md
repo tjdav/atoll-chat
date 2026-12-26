@@ -710,7 +710,7 @@ Mobile / portrait tablet: `[‹] [Room Avatar] [Room Name] [phone] [headphones] 
 | Empty | Mic icon on send button |
 | Has text | Send icon (arrow) on send button, accent-colored |
 | Reply preview visible | Reply bar above composer: quoted sender + snippet + ✕ |
-| Attachment preview visible | Compact card above composer: horizontal 64px square thumbnail strip (image preview or category icon/extension) with count, one batch quality select, per-tile progress/check/retry/× overlays, and caption input (`Add a caption…`) |
+| Attachment preview visible | Compact card above composer: horizontal 64px square thumbnail strip (video preview from embedded/generated thumbnail, image preview or category icon/extension) with count, one batch quality select, per-tile progress/check/retry/× overlays, and caption input (`Add a caption…`) |
 | Editing | Banner above composer: "Editing message" + original text preview + ✕ |
 | Sending message | Send button shows loading spinner |
 | Slash typed | Slash palette opens above composer |
@@ -1018,7 +1018,7 @@ Same emoji picker component as the composer but without the sticker tab.
    - **E2EE badge** below name: shield icon + "End-to-end encrypted"
 
 2. **Customize chat** (per-user, collapsed by default)
-   - Chat theme: two-column radiogroup of eight preview cards — `Default`, `Ocean`, `Forest`, `Dusk`, `Sunrise`, `Midnight`, `Blossom`, `Plain`. Each card previews its wallpaper/gradient, incoming/outgoing bubble, header and composer colors. Selection applies immediately to that room for this user only (`room:theme:<roomId>`), syncs across the user’s devices and persists on reopen. Chat-owned floating surfaces opened from the room (composer emoji/sticker picker, reaction picker, message action menu/sheet, tooltips) inherit the room theme; app-wide dialogs (Room settings, edit history, media viewer) stay on the app theme.
+   - Chat theme: two-column radiogroup of eight preview cards — `Default`, `Ocean`, `Forest`, `Dusk`, `Sunrise`, `Midnight`, `Blossom`, `Plain`. Each card previews its wallpaper/gradient, incoming/outgoing bubble, header and composer colors. Every preset has light and dark message bubble tokens (`--chat-msg-in-bg/fg`, `--chat-msg-out-bg/fg`; Plain uses the root tokens) so incoming and outgoing message text stays readable in both schemes. Selection applies immediately to that room for this user only (`room:theme:<roomId>`), syncs across the user’s devices and persists on reopen. Chat-owned floating surfaces opened from the room (composer emoji/sticker picker, reaction picker, message action menu/sheet, tooltips) inherit the room theme; app-wide dialogs (Room settings, edit history, media viewer) stay on the app theme.
    - Edit nicknames (opens nicknames editor)
 
 3. **Members** (always visible)
@@ -1658,12 +1658,14 @@ Persistent voice rooms (or future extension-owned session types).
 
 | Row | Control |
 |---|---|
-| Theme | Select (Light/Dark/Auto) |
+| Theme | Select (System/Light/Dark) |
 | Accent color | Select (Default only in v1) |
 | Wallpaper | Link to wallpaper picker |
 | Reduced motion | Toggle |
 | Sticker animations | Toggle |
 | Language | Select (English only in v1) |
+
+**Theme resolution:** System follows the OS color scheme; Light/Dark override it. The root always resolves to an explicit `data-theme="light"` or `"dark"` (saved preference in `data-theme-preference`) and `color-scheme`, including on native Android/iOS builds via the native Appearance bridge, so themed chat surfaces never rely on WebView `prefers-color-scheme` support.
 
 **Wallpaper picker:** bundled wallpapers (5–10 presets) + "None" option. Applied on selection.
 

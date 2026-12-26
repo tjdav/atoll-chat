@@ -62,7 +62,8 @@ test('app package declares native scripts and dependencies', () => {
     assert.equal(typeof pkg.scripts[script], 'string', script)
   }
   for (const dependency of ['@capacitor/core', '@capacitor/app', '@capacitor/keyboard',
-    '@capacitor/status-bar', '@capacitor/push-notifications', '@capacitor/preferences']) {
+    '@capacitor/status-bar', '@capacitor/push-notifications', '@capacitor/preferences',
+    '@atoll/capacitor-appearance']) {
     assert.ok(pkg.dependencies[dependency], dependency)
   }
   for (const dependency of ['@capacitor/cli', '@capacitor/android', '@capacitor/ios',
@@ -94,6 +95,31 @@ test('Trapeze config registers the atoll scheme and mobile icons', () => {
   assert.match(trapeze, /icon_1024\.png/)
   assert.match(trapeze, /AppIcon-512@2x\.png/)
   assert.match(trapeze, /ic_launcher\.png/)
+  assert.match(trapeze, /native\/android\/styles\.xml/)
+})
+
+test('Android app theme is DayNight so WebView follows the system dark mode', () => {
+  const styles = text('../native/android/styles.xml')
+  assert.match(styles, /name="AppTheme" parent="Theme\.AppCompat\.DayNight\.DarkActionBar"/)
+  assert.match(styles, /name="AppTheme\.NoActionBar" parent="Theme\.AppCompat\.DayNight\.NoActionBar"/)
+  assert.match(styles, /name="postSplashScreenTheme">@style\/AppTheme\.NoActionBar/)
+})
+
+test('Appearance Capacitor plugin exposes the native system theme', () => {
+  const pkg = read('../../capacitor-appearance/package.json')
+  assert.equal(pkg.name, '@atoll/capacitor-appearance')
+  assert.equal(pkg.capacitor.android.src, 'android')
+  assert.equal(pkg.capacitor.ios.src, 'ios')
+  const android = text('../../capacitor-appearance/android/src/main/java/chat/atoll/appearance/AppearancePlugin.java')
+  assert.match(android, /@CapacitorPlugin\(name = "Appearance"\)/)
+  assert.match(android, /void systemTheme\(PluginCall call\)/)
+  assert.match(android, /result\.put\("authoritative", true\)/)
+  assert.match(android, /handleOnConfigurationChanged\(Configuration newConfig\)/)
+  assert.match(android, /notifyListeners\("change", detail\)/)
+  const ios = text('../../capacitor-appearance/ios/Sources/AppearancePlugin/AppearancePlugin.swift')
+  assert.match(ios, /public let jsName = "Appearance"/)
+  assert.match(ios, /@objc func systemTheme\(_ call: CAPPluginCall\)/)
+  assert.match(ios, /"authoritative": false/)
 })
 
 test('Trapeze keeps deep-link and launcher intent filters separate and cap add runs once', () => {

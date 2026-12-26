@@ -251,9 +251,14 @@ The canonical palette lives in `tokens.css`. Light mode:
 ### 4.5 Theme
 
 - **ADS-FND-THM-001** Three appearance modes: System (default), Light, Dark. System follows the OS
-  `prefers-color-scheme`; explicit Light/Dark selection overrides it. *(Verify: gap)*
-- **ADS-FND-THM-002** Root declares `color-scheme` to match the active theme and all tokens are
-  defined for both themes. *(Verify: manual)*
+  color scheme and resolves to an explicit root `data-theme` (`light` or `dark`) with the saved
+  mode kept in `data-theme-preference`; explicit Light/Dark selection overrides the OS for all
+  tokens and themed chat surfaces. Native Capacitor shells also read the platform appearance
+  (`Appearance` bridge, Android DayNight theme) and update on configuration changes, so theme
+  resolution never depends on a WebView honoring `prefers-color-scheme`. *(Verify: auto:packages/app/tests/appearance-scheme.test.js, packages/app/tests/app.spec.js)*
+- **ADS-FND-THM-002** Root declares `color-scheme` to match the resolved active scheme and all tokens
+  are defined for both themes; resolved theme changes apply without stale inherited text or
+  surface colours. *(Verify: auto:packages/app/tests/room-themes.test.js, packages/app/tests/app.spec.js)*
 - **ADS-FND-THM-003** Dark theme MUST be a first-class surface: every screen/state, contrast, focus
   ring, and shadow has a dark-theme definition. *(Verify: gap)*
 - **ADS-FND-THM-004** Dark accent text (`--color-accent-700`) MUST NOT be used where contrast against
@@ -453,7 +458,7 @@ to the handover's §4 numbering.
 - **ADS-CMP-SHELL-006** Authentication gate surfaces (login, register, username save, recovery
   codes, recovery, account, instance selection) share `.auth-*` chrome, have keyboard-accessible
   forms, and never expose secrets in logs/URLs. *(Verify: manual)*
-- **ADS-CMP-SHELL-008** Composer attachments render as a compact horizontal strip of 64px square thumbnails (image preview or category icon/extension) above the caption input, with an attachment count, one batch quality select, per-tile progress/status/retry and remove controls, and the caption placeholder `Add a caption…` while attachments are pending. Filenames stay in each tile's accessible label/title instead of verbose rows; sending without a caption stores an empty caption `''` and never synthesizes a `Shared …` fallback. *(Verify: auto:packages/app/tests/app.spec.js)*
+- **ADS-CMP-SHELL-008** Composer attachments render as a compact horizontal strip of 64px square thumbnails (video preview from embedded/generated thumbnail, image preview or category icon/extension) above the caption input, with an attachment count, one batch quality select, per-tile progress/status/retry and remove controls, and the caption placeholder `Add a caption…` while attachments are pending. Filenames stay in each tile's accessible label/title instead of verbose rows; sending without a caption stores an empty caption `''` and never synthesizes a `Shared …` fallback. *(Verify: auto:packages/app/tests/app.spec.js)*
 - **ADS-CMP-SHELL-007** The chat detail header shows the room avatar before the room title. In
   compact (phone/portrait-tablet) detail view the back control is a chevron (`alt-arrow-left`) and
   is hidden on wider tiers; the video-call button is omitted in compact layout while voice call,
@@ -574,7 +579,7 @@ to the handover's §4 numbering.
 - **ADS-CMP-SESSION-001** The session bar passive/active states follow the handover: passive on
   surface-1 with Join; active accent-tint with inline mic/camera/speaker controls and Leave.
   *(Verify: manual)*
-- **ADS-CMP-CURATION-002** Media grid renders a flush 3-column grid of square `object-fit: cover` thumbnails grouped under sticky date headers (`Today`, `Yesterday`, date). Tiles carry no visible filename/size cards: image/video filename, type, size and duration live in `aria-label`/`title`, video tiles show a play icon and duration badge bottom-right, and hover/focus/long-press shows subtle zoom plus an inline muted looping video preview after 250ms (disabled under reduced motion; long-press on touch). Thumbnails load lazily through the encrypted attachment/thumbnail blob cache; full media loads only on explicit hover preview/open, never as a prefetch regression. The legacy separate preview bar is removed. *(Verify: auto:packages/app/tests/app.spec.js, packages/app/tests/e2e/flows.spec.js, packages/app/tests/e2e/curation-live.spec.js)*
+- **ADS-CMP-CURATION-002** Media grid renders a flush 3-column grid of square `object-fit: cover` thumbnails grouped under sticky date headers (`Today`, `Yesterday`, date). Tiles carry no visible filename/size cards: image/video filename, type, size and duration live in `aria-label`/`title`, video tiles show a play icon and duration badge bottom-right, and hover/focus/long-press shows subtle zoom plus an inline muted looping video preview after 250ms (disabled under reduced motion; long-press on touch). Video thumbnails prefer embedded container cover/poster art, fall back to a generated poster frame when the browser can decode the video, and are persisted with the attachment (including durable local-only media rows across reloads); thumbnails load lazily through the encrypted attachment/thumbnail blob cache; full media loads only on explicit hover preview/open, never as a prefetch regression. The media grid's local Add path runs video files through the same metadata/frame pipeline before storing the row and its data-URL thumbnail. The legacy separate preview bar is removed. *(Verify: auto:packages/app/tests/app.spec.js, packages/app/tests/e2e/flows.spec.js, packages/app/tests/e2e/curation-live.spec.js)*
 - **ADS-CMP-CURATION-003** Media viewer is a full-screen always-dark stage (`--color-call-bg`) with a glass top bar containing back/close, the `N of M` counter and actions (download, open in chat when room-scoped, delete), floating zoom controls (1×–5×), and a centered bottom horizontal thumbnail strip of 60px square cells with a 6px gutter, current item highlighted and centered, virtualized for long lists (Coralite horizontal `lists.bind` windowing so only visible/overscan items mount and load thumbnails). Filename/meta remain accessible metadata rather than visible chrome; arrow keys/swipe navigate at 1×, Escape/close dismisses, and media bytes load on demand through the attachment cache from either the grid panel or the chat overlay (`chrome: 'self'`). *(Verify: auto:packages/app/tests/app.spec.js, packages/app/tests/e2e/curation-live.spec.js, packages/design/tests/screens.spec.js)*
 - **ADS-CMP-CURATION-001** Media grid, document list, link list, media viewer, and detail views
   follow list/grid density, keyboard focus, empty/error/loading states, and never show broken media.
@@ -597,7 +602,11 @@ to the handover's §4 numbering.
   composer chrome, with light and dark variants following the app Light/Dark/System setting. Every
   theme × light/dark palette MUST meet WCAG 2.1 AA contrast (4.5:1 normal text, 3:1 large text/UI/
   focus/input borders) for bubbles, header, composer, date pills, placeholders, links and action
-  buttons. Chat-owned floating surfaces opened from the room (composer emoji/sticker picker,
+  buttons. Incoming and outgoing message bubbles consume per-theme `--chat-msg-in-bg/fg` and
+  `--chat-msg-out-bg/fg` tokens declared in every preset's light and dark palettes (Plain inherits
+  the root message tokens), so message text stays readable when a custom theme is selected in either
+  scheme, including in WebViews whose media query disagrees with the OS. Chat-owned floating
+  surfaces opened from the room (composer emoji/sticker picker,
   reaction picker, message action menu/sheet and tooltips) inherit the room theme; app-wide
   dialogs (Room settings, edit history, media viewer) intentionally remain on the app theme.
   *(Verify: auto:packages/app/tests/room-themes.test.js, packages/app/tests/app.spec.js)*

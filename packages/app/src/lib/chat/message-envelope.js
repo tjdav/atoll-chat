@@ -23,7 +23,8 @@ const MANIFEST_FIELDS = Object.freeze([
   'thumbnailFileId',
   'thumbnailSize',
   'thumbnailPaddedSize',
-  'thumbnailKey'
+  'thumbnailKey',
+  'thumbnailMimeType'
 ])
 
 const pick = (attachment) => {

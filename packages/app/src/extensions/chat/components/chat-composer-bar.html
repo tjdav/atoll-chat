@@ -806,8 +806,15 @@
       String(file?.type ?? '').toLowerCase().startsWith('image/') ||
       IMAGE_EXTENSION.test(String(file?.name ?? ''))
     let attachmentHelpers = null
-    const loadAttachmentHelpers = () =>
-      (attachmentHelpers ??= import('../../../lib/media/attachment-display.js'))
+    let attachmentHelpersPromise = null
+    const loadAttachmentHelpers = () => {
+      if (attachmentHelpers) return Promise.resolve(attachmentHelpers)
+      attachmentHelpersPromise ??= import('../../../lib/media/attachment-display.js').then((mod) => {
+        attachmentHelpers = mod
+        return mod
+      })
+      return attachmentHelpersPromise
+    }
     void loadAttachmentHelpers().then(() => {
       if (!signal.aborted) renderAttachments()
     }).catch(() => {})
@@ -868,6 +875,52 @@
         }
       }
 
+      const paintAttachmentPreview = (tile, entry) => {
+        const mimeType = entry.meta?.mimeType ?? entry.file.type
+        const isImage = isImageFile(entry.file)
+        const kind = attachmentHelpers?.attachmentKind?.(mimeType) ?? 'document'
+        const previewUrl = entry.filePreviewUrl ||
+          (isImage && entry.meta ? chat.attachmentPreviewUrl?.(entry.meta) : null) ||
+          (kind === 'video' && entry.meta ? chat.attachmentThumbnailPreviewUrl?.(entry.meta) : null)
+        tile.dataset.attachmentKind = isImage ? 'image' : kind
+
+        const existingThumb = tile.querySelector('.composer-attachment__thumb')
+        const leadingIcon = tile.querySelector(':scope > ui-icon')
+        const existingExt = tile.querySelector(':scope > .composer-attachment__ext')
+        if (previewUrl) {
+          let thumb = existingThumb
+          if (!thumb) {
+            thumb = document.createElement('img')
+            thumb.className = 'composer-attachment__thumb'
+            thumb.alt = ''
+            thumb.decoding = 'async'
+            tile.insertBefore(thumb, tile.firstChild)
+          }
+          if (thumb.getAttribute('src') !== previewUrl) thumb.src = previewUrl
+          leadingIcon?.remove()
+          existingExt?.remove()
+          return
+        }
+        if (existingThumb) return
+        if (!leadingIcon) {
+          const leading = document.createElement('ui-icon')
+          const display = attachmentHelpers?.attachmentDisplay?.(entry.file.name, mimeType) ?? { icon: 'paperclip' }
+          leading.setAttribute('name', display.icon)
+          leading.setAttribute('size', 'md')
+          leading.setAttribute('aria-hidden', 'true')
+          tile.insertBefore(leading, tile.firstChild)
+        }
+        if (!existingExt) {
+          const ext = document.createElement('span')
+          ext.className = 'composer-attachment__ext'
+          ext.setAttribute('aria-hidden', 'true')
+          ext.textContent = (String(entry.file.name ?? '').split('.').pop()?.slice(0, 4) || 'file').toUpperCase()
+          const remove = tile.querySelector(':scope > .composer-attachment__remove')
+          if (remove) tile.insertBefore(ext, remove)
+          else tile.appendChild(ext)
+        }
+      }
+
       for (const entry of pendingAttachments) {
         let tile = attachmentTiles.get(entry.key)
         if (!tile) {
@@ -876,35 +929,6 @@
           tile.dataset.attachmentKey = entry.key
           tile.setAttribute('role', 'listitem')
           tile.title = entry.file.name
-
-          const mimeType = entry.meta?.mimeType ?? entry.file.type
-          const isImage = isImageFile(entry.file)
-          const previewUrl = (isImage && entry.meta ? chat.attachmentPreviewUrl?.(entry.meta) : null) ||
-            entry.filePreviewUrl
-          tile.dataset.attachmentKind = isImage
-            ? 'image'
-            : (attachmentHelpers?.attachmentKind?.(mimeType) ?? 'document')
-
-          if (isImage && previewUrl) {
-            const thumb = document.createElement('img')
-            thumb.className = 'composer-attachment__thumb'
-            thumb.alt = ''
-            thumb.decoding = 'async'
-            thumb.src = previewUrl
-            tile.appendChild(thumb)
-          } else {
-            const leading = document.createElement('ui-icon')
-            const display = attachmentHelpers?.attachmentDisplay?.(entry.file.name, mimeType) ?? { icon: 'paperclip' }
-            leading.setAttribute('name', display.icon)
-            leading.setAttribute('size', 'md')
-            leading.setAttribute('aria-hidden', 'true')
-            tile.appendChild(leading)
-            const ext = document.createElement('span')
-            ext.className = 'composer-attachment__ext'
-            ext.setAttribute('aria-hidden', 'true')
-            ext.textContent = (String(entry.file.name ?? '').split('.').pop()?.slice(0, 4) || 'file').toUpperCase()
-            tile.appendChild(ext)
-          }
 
           const remove = document.createElement('button')
           remove.type = 'button'
@@ -917,7 +941,10 @@
           remove.appendChild(removeIcon)
           remove.addEventListener('click', () => removeAttachment(entry.key), { signal })
           tile.appendChild(remove)
+          paintAttachmentPreview(tile, entry)
           attachmentTiles.set(entry.key, tile)
+        } else {
+          paintAttachmentPreview(tile, entry)
         }
 
         tile.dataset.status = entry.status

@@ -44,16 +44,9 @@ platforms:
         target: resources/color[@name="ic_launcher_background"]
         replace: |
           <color name="ic_launcher_background">#FFFFFF</color>
-      - resFile: values/styles.xml
-        target: resources/style[@name="AppTheme.NoActionBarLaunch"]
-        replace: |
-          <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
-              <item name="windowSplashScreenBackground">@color/atoll_splash_background</item>
-              <item name="windowSplashScreenAnimatedIcon">@drawable/atoll_splash_logo</item>
-              <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
-              <item name="android:windowBackground">@drawable/atoll_splash_legacy</item>
-          </style>
     copy:
+      - src: ../native/android/styles.xml
+        dest: app/src/main/res/values/styles.xml
       - src: ../assets/icon/android/mipmap-mdpi/ic_launcher.png
         dest: app/src/main/res/mipmap-mdpi/ic_launcher.png
       - src: ../assets/icon/android/mipmap-mdpi/ic_launcher_round.png

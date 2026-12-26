@@ -14,6 +14,13 @@ export default definePlugin({
       const { seal } = await import('../lib/x25519-envelope.js')
       const { blobCache } = await import('../lib/blob-cache.js')
       const {
+        cacheAttachmentThumbnail,
+        cachedAttachmentThumbnail,
+        cachedAttachmentThumbnailUrl,
+        removeAttachmentThumbnail
+      } = await import('../lib/attachment-thumbnail-cache.js')
+      const { dataUrlToBlob } = await import('../lib/media/data-url.js')
+      const {
         encryptAttachment,
         decryptAttachment,
         buildUploadForm,
@@ -740,6 +747,8 @@ export default definePlugin({
         thumbnail_size: meta.thumbnailSize ?? null,
         thumbnail_padded_size: meta.thumbnailPaddedSize ?? null,
         thumbnail_key: meta.thumbnailKey ? textBytes(meta.thumbnailKey) : null,
+        thumbnail_mime_type: meta.thumbnailMimeType ?? null,
+        thumbnail_data: meta.thumbnailData ?? null,
         created_at: meta.createdAt ?? meta.downloadedAt ?? null,
         downloaded_at: meta.downloadedAt ?? null
       })
@@ -751,6 +760,8 @@ export default definePlugin({
         thumbnailSize: row.thumbnail_size,
         thumbnailPaddedSize: row.thumbnail_padded_size,
         thumbnailKey: row.thumbnail_key ? new TextDecoder().decode(row.thumbnail_key) : null,
+        thumbnailMimeType: row.thumbnail_mime_type ?? null,
+        thumbnailData: row.thumbnail_data ?? null,
         name: row.file_name,
         mimeType: row.content_type,
         size: row.file_size,
@@ -1501,6 +1512,7 @@ export default definePlugin({
           let cleared = 0
           for (const row of rows) {
             if (blobCache.remove(row.attachment_id)) cleared += 1
+            removeAttachmentThumbnail(row.attachment_id)
           }
           return { cleared }
         },
@@ -2709,7 +2721,8 @@ export default definePlugin({
         },
 
         async uploadAttachment(roomId, file, opts = {}) {
-          const { processAttachment } = await import('../lib/media/pipeline.js')
+          const processAttachment = instanceContext?.media?.processAttachment ??
+            (await import('../lib/media/pipeline.js')).processAttachment
           const { fileNameForMime } = await import('../lib/media/presets.js')
           const processed = await processAttachment(file, {
             preset: opts.preset,
@@ -2728,14 +2741,16 @@ export default definePlugin({
           const encrypted = uploaded.encrypted
           const serverAttachmentId = uploaded.id
 
+          const thumbnailBlob = processed.thumbnail
+          const thumbnailBytes = thumbnailBlob ? new Uint8Array(await thumbnailBlob.arrayBuffer()) : null
+          const thumbnailMimeType = thumbnailBytes ? thumbnailBlob.type || 'image/webp' : null
           let thumbnailMeta = null
-          if (processed.thumbnail && serverAttachmentId && opts.thumbnail !== false) {
+          if (thumbnailBytes && serverAttachmentId && opts.thumbnail !== false) {
             try {
-              const thumbnailBytes = new Uint8Array(await processed.thumbnail.arrayBuffer())
               const thumbnailUpload = await uploadBlob(
                 roomId,
                 thumbnailBytes,
-                { name: `${name}.thumb`, type: processed.thumbnail.type || 'image/webp' },
+                { name: `${name}.thumb`, type: thumbnailMimeType },
                 opts.signal
               )
               if (thumbnailUpload.id) {
@@ -2743,7 +2758,8 @@ export default definePlugin({
                   thumbnailFileId: thumbnailUpload.id,
                   thumbnailSize: thumbnailBytes.length,
                   thumbnailPaddedSize: thumbnailUpload.encrypted.paddedSize,
-                  thumbnailKey: bytesToBase64Url(thumbnailUpload.encrypted.inputKey)
+                  thumbnailKey: bytesToBase64Url(thumbnailUpload.encrypted.inputKey),
+                  thumbnailMimeType
                 }
               }
             } catch (err) {
@@ -2771,10 +2787,12 @@ export default definePlugin({
             roomId,
             sender: 'You',
             createdAt: Date.now(),
-            ...(thumbnailMeta ?? {})
+            ...(thumbnailMeta ?? {}),
+            ...(thumbnailMimeType ? { thumbnailMimeType } : {})
           }
 
           blobCache.put(id, bytes, meta.mimeType)
+          if (thumbnailBytes) cacheAttachmentThumbnail(id, thumbnailBytes, thumbnailMimeType)
 
           return meta
         },
@@ -2785,6 +2803,13 @@ export default definePlugin({
 
         /** Synchronous object URL for an already cached attachment, or null. */
         attachmentPreviewUrl: (meta) => (meta?.id ? blobCache.url(meta.id) : null),
+
+        /** Synchronous preview URL (data URL or cached blob URL) for a thumbnail. */
+        attachmentThumbnailPreviewUrl: (meta) => {
+          if (!meta) return null
+          if (meta.thumbnailData) return meta.thumbnailData
+          return cachedAttachmentThumbnailUrl(meta.id)
+        },
 
         /** Downloads and decrypts an attachment for inline rendering. */
         async loadAttachmentPreview(meta) {
@@ -2799,9 +2824,21 @@ export default definePlugin({
           return blobCache.url(meta.id)
         },
 
-        /** Downloads and decrypts the small preview image, or null. */
+        /** Returns the small thumbnail image as a Blob with its real MIME type, or null. */
         async downloadAttachmentThumbnail(meta) {
-          if (!meta?.thumbnailFileId || !meta.thumbnailKey) return null
+          if (!meta) return null
+          const cached = cachedAttachmentThumbnail(meta.id)
+          if (cached) {
+            return new Blob([cached], { type: meta.thumbnailMimeType || 'image/webp' })
+          }
+          if (meta.thumbnailData) {
+            const persisted = dataUrlToBlob(meta.thumbnailData)
+            if (!persisted) return null
+            const bytes = new Uint8Array(await persisted.arrayBuffer())
+            cacheAttachmentThumbnail(meta.id, bytes, persisted.type)
+            return persisted
+          }
+          if (!meta.thumbnailFileId || !meta.thumbnailKey) return null
           const token = getToken()
           if (!token || typeof globalThis.fetch !== 'function') return null
           const padded = meta.thumbnailPaddedSize ?? 65536
@@ -2809,12 +2846,15 @@ export default definePlugin({
           const res = await downloadRange(meta.thumbnailFileId, 0, endByte, token)
           if (!res.ok) return null
           const ciphertext = new Uint8Array(await res.arrayBuffer())
-          return decryptAttachment(ciphertext, {
+          const bytes = await decryptAttachment(ciphertext, {
             inputKey: meta.thumbnailKey,
             originalPlaintextSize: meta.thumbnailSize ?? 0,
             purpose: meta.purpose ?? 'message',
             roomId: meta.roomId ?? ''
           })
+          const mimeType = meta.thumbnailMimeType || 'image/webp'
+          cacheAttachmentThumbnail(meta.id, bytes, mimeType)
+          return new Blob([bytes], { type: mimeType })
         },
 
         /**

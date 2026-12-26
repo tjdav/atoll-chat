@@ -6,27 +6,52 @@ import { transcodeVideo } from './transcode/video.js'
 import { transcodeAudio } from './transcode/audio.js'
 import { generateThumbnail } from './thumbnail.js'
 import { extractPoster } from './poster.js'
+import { extractMetadataThumbnails } from './metadata-thumbnail.js'
 import { stripMetadata } from './strip-metadata.js'
 import { isAbortError, throwIfAborted } from './util.js'
 
 const report = (onProgress, percent, stage) =>
   onProgress?.({ percent: Math.round(percent), stage })
 
+const VIDEO_POSTER_TIMES_MS = [1000, 0]
+
 /**
  * Runs a file through probe → transcode → metadata strip → thumbnail.
  *
- * Failures degrade to the original bytes (`quality: 'passthrough'`) instead of
- * blocking the upload; cancellation is the only fatal outcome.
+ * Video thumbnails prefer embedded cover/poster art from the container
+ * metadata, then fall back to a generated poster frame. Failures degrade to
+ * the original bytes (`quality: 'passthrough'`) instead of blocking the
+ * upload; cancellation is the only fatal outcome.
  *
  * @param {File | Blob} file
- * @param {{ preset?: string | object, stripMetadata?: boolean, signal?: AbortSignal, onProgress?: Function }} [options]
+ * @param {{
+ *   preset?: string | object,
+ *   stripMetadata?: boolean,
+ *   signal?: AbortSignal,
+ *   onProgress?: Function,
+ *   documentRef?: Document,
+ *   createBitmap?: typeof createImageBitmap,
+ *   extractMetadataThumbnails?: typeof extractMetadataThumbnails,
+ *   extractPoster?: typeof extractPoster,
+ *   generateThumbnail?: typeof generateThumbnail
+ * }} [options]
  */
 export async function processAttachment(file, options = {}) {
-  const { preset = 'balanced', stripMetadata: shouldStrip = true, onProgress, signal } = options
+  const {
+    preset = 'balanced',
+    stripMetadata: shouldStrip = true,
+    onProgress,
+    signal,
+    documentRef,
+    createBitmap,
+    extractMetadataThumbnails: extractMetadataThumbnailsFn = extractMetadataThumbnails,
+    extractPoster: extractPosterFn = extractPoster,
+    generateThumbnail: generateThumbnailFn = generateThumbnail
+  } = options
   const target = resolvePreset(preset)
   throwIfAborted(signal)
 
-  const meta = await probe(file, { signal })
+  const meta = await probe(file, { signal, documentRef, createBitmap })
   report(onProgress, 5, 'probing')
 
   const result = {
@@ -38,14 +63,20 @@ export async function processAttachment(file, options = {}) {
     duration: meta.duration ?? null,
     blob: file,
     thumbnail: null,
+    thumbnailMimeType: null,
+    thumbnailSource: null,
     poster: null,
     quality: 'original'
   }
+
+  let metadataThumbnails = []
+  const thumbnailOptions = { signal, documentRef, createBitmap }
 
   if (meta.category === 'image') {
     try {
       const out = await transcodeImage(file, target, {
         signal,
+        createBitmap,
         onProgress: (event) => report(onProgress, 10 + event.percent * 0.5, event.stage)
       })
       Object.assign(result, {
@@ -62,12 +93,20 @@ export async function processAttachment(file, options = {}) {
     if (shouldStrip) {
       report(onProgress, 65, 'stripping')
       try {
-        result.blob = await stripMetadata(result.blob, { signal })
+        result.blob = await stripMetadata(result.blob, { signal, createBitmap })
       } catch (err) {
         if (isAbortError(err)) throw err
       }
     }
   } else if (meta.category === 'video') {
+    // Read embedded cover/poster art from the original file before any
+    // transcode could strip container metadata.
+    try {
+      metadataThumbnails = await extractMetadataThumbnailsFn(file, { signal }) ?? []
+    } catch (err) {
+      if (isAbortError(err)) throw err
+      metadataThumbnails = []
+    }
     try {
       const out = await transcodeVideo(file, target, {
         signal,
@@ -84,10 +123,6 @@ export async function processAttachment(file, options = {}) {
       if (isAbortError(err)) throw err
       result.quality = 'passthrough'
     }
-    result.poster = await extractPoster(result.blob, 1000, { signal }).catch((err) => {
-      if (isAbortError(err)) throw err
-      return null
-    })
   } else if (meta.category === 'audio') {
     try {
       const out = await transcodeAudio(file, target, {
@@ -101,17 +136,62 @@ export async function processAttachment(file, options = {}) {
     }
     if (shouldStrip) {
       try {
-        result.blob = await stripMetadata(result.blob, { signal })
+        result.blob = await stripMetadata(result.blob, { signal, createBitmap })
       } catch (err) {
         if (isAbortError(err)) throw err
       }
     }
   }
 
-  if (meta.category !== 'file') {
+  if (meta.category === 'video') {
+    report(onProgress, 80, 'thumbnailing')
+    for (const candidate of metadataThumbnails) {
+      try {
+        const thumb = await generateThumbnailFn(candidate.blob, thumbnailOptions)
+        if (thumb) {
+          result.thumbnail = thumb
+          result.thumbnailMimeType = thumb.type || candidate.mimeType || 'image/webp'
+          result.thumbnailSource = 'metadata'
+          break
+        }
+      } catch (err) {
+        if (isAbortError(err)) throw err
+      }
+    }
+
+    if (!result.thumbnail) {
+      for (const atTimeMs of VIDEO_POSTER_TIMES_MS) {
+        throwIfAborted(signal)
+        let poster = null
+        try {
+          poster = await extractPosterFn(result.blob, atTimeMs, { signal, documentRef })
+        } catch (err) {
+          if (isAbortError(err)) throw err
+        }
+        if (!poster) continue
+        result.poster = poster
+        try {
+          const thumb = await generateThumbnailFn(poster, thumbnailOptions)
+          if (thumb) {
+            result.thumbnail = thumb
+            result.thumbnailMimeType = thumb.type || poster.type || 'image/jpeg'
+            result.thumbnailSource = 'poster'
+            break
+          }
+        } catch (err) {
+          if (isAbortError(err)) throw err
+        }
+      }
+    }
+  } else if (meta.category !== 'file') {
     report(onProgress, 80, 'thumbnailing')
     try {
-      result.thumbnail = await generateThumbnail(result.poster ?? result.blob, { signal })
+      const thumb = await generateThumbnailFn(result.poster ?? result.blob, thumbnailOptions)
+      if (thumb) {
+        result.thumbnail = thumb
+        result.thumbnailMimeType = thumb.type || 'image/webp'
+        result.thumbnailSource = result.poster ? 'poster' : 'source'
+      }
     } catch (err) {
       if (isAbortError(err)) throw err
     }
