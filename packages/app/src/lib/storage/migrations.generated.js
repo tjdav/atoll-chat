@@ -408,5 +408,24 @@ CREATE TABLE IF NOT EXISTS bot_settings (
 ALTER TABLE messages ADD COLUMN transcript_mode TEXT;
 ALTER TABLE messages ADD COLUMN transcribed_at INTEGER;
 `
+  },
+  {
+    name: "0022_attachment_duration.sql",
+    sql: `-- Video duration cached from the MLS attachment manifest for media-grid badges.
+ALTER TABLE attachments ADD COLUMN duration_seconds REAL;
+`
+  },
+  {
+    name: "0023_attachment_created_at.sql",
+    sql: `-- Original upload timestamp cached from the attachment manifest so media grids
+-- can sort newest-first instead of falling back to the DB insertion order.
+ALTER TABLE attachments ADD COLUMN created_at INTEGER;
+
+UPDATE attachments
+SET created_at = (
+  SELECT created_at FROM messages WHERE messages.message_id = attachments.message_id
+)
+WHERE created_at IS NULL AND message_id IS NOT NULL;
+`
   }
 ])

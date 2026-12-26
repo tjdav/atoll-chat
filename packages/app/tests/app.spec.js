@@ -2745,6 +2745,112 @@ test('rail navigation switches curation extensions (core.media, core.documents, 
   await expect(detail.locator('[data-action="view-in-chat"]')).toBeVisible()
 })
 
+test('media grid uses clean 3-column tiles and the dark full-screen viewer @curation @responsive', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile'
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await openApp(page, '/app/?rail=core.media&list=media&detail=media-viewer')
+  await expect(page.locator('media-grid-view')).toBeVisible()
+  await expect(page.locator('media-grid-view')).toContainText('0 media items')
+  const viewer = page.locator('media-viewer-panel .media-viewer')
+  const tiles = page.locator('media-grid-view button.media-tile')
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+    'base64'
+  )
+  const chooseFile = async (file) => {
+    const chooserPromise = page.waitForEvent('filechooser')
+    await page.locator('media-grid-view [data-action="add-media"]').click()
+    const chooser = await chooserPromise
+    await chooser.setFiles(file)
+  }
+  const add = async (file, count, counter) => {
+    await chooseFile(file)
+    await expect(viewer).toBeVisible({ timeout: 15_000 })
+    await expect(page.locator('curation-media-viewer [data-counter="true"]')).toHaveText(counter)
+    await page.locator('curation-media-viewer [data-action="close-viewer"]').click()
+    await expect(viewer).toBeHidden()
+    await expect(tiles).toHaveCount(count)
+  }
+
+  // First image opens the dark full-screen viewer with glass top bar, counter,
+  // actions, zoom and a live thumbnail strip.
+  await chooseFile({ name: 'one.png', mimeType: 'image/png', buffer: png })
+  await expect(viewer).toBeVisible({ timeout: 15_000 })
+  await expect(page.locator('curation-media-viewer img.media-viewer__preview:not([hidden])')).toBeVisible()
+  await expect(page.locator('curation-media-viewer [data-counter="true"]')).toHaveText('1 of 1')
+  await expect(page.locator('curation-media-viewer .media-viewer__thumb img')).toBeVisible()
+  const viewport = page.viewportSize()
+  const viewerBox = await viewer.boundingBox()
+  expect(Math.abs(viewerBox.width - viewport.width)).toBeLessThanOrEqual(1)
+  expect(Math.abs(viewerBox.height - viewport.height)).toBeLessThanOrEqual(1)
+  expect(await viewer.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(17, 17, 17)')
+  const topbar = page.locator('curation-media-viewer .media-viewer__topbar')
+  await expect(topbar).toBeVisible()
+  expect(await topbar.evaluate((el) => getComputedStyle(el).backdropFilter)).toContain('blur')
+  await expect(page.locator('curation-media-viewer [data-action="download-media"]')).toBeVisible()
+  await expect(page.locator('curation-media-viewer [data-action="open-media-chat"]')).toBeVisible()
+  await expect(page.locator('curation-media-viewer [data-action="delete-media"]')).toBeVisible()
+  await page.locator('curation-media-viewer [data-action="zoom-in"]').click()
+  await expect(page.locator('curation-media-viewer [data-zoom-label="true"]')).toHaveText('1.5×')
+  await page.locator('curation-media-viewer [data-action="close-viewer"]').click()
+  await expect(viewer).toBeHidden()
+  await expect(tiles).toHaveCount(1)
+
+  await add({ name: 'two.png', mimeType: 'image/png', buffer: png }, 2, '1 of 2')
+  await add({ name: 'three.png', mimeType: 'image/png', buffer: png }, 3, '1 of 3')
+
+  // 3-column flush square grid with sticky date header and hidden metadata.
+  await expect(page.locator('media-grid-view .media-grid-view__group').first()).toHaveText('Today')
+  const layout = await page.locator('media-grid-view .media-grid-view__grid').evaluate((el) => {
+    const style = getComputedStyle(el)
+    return { columns: style.gridTemplateColumns.split(' ').length, gap: style.columnGap }
+  })
+  expect(layout.columns).toBe(3)
+  expect(layout.gap).toBe('2px')
+  const tilesInfo = await tiles.evaluateAll((els) => els.map((el) => {
+    const rect = el.getBoundingClientRect()
+    return {
+      label: el.getAttribute('aria-label'),
+      text: el.innerText.trim(),
+      width: rect.width,
+      height: rect.height,
+      top: rect.top,
+      thumb: Boolean(el.querySelector('img.media-tile__thumb:not([hidden])'))
+    }
+  }))
+  expect(tilesInfo).toHaveLength(3)
+  for (const tile of tilesInfo) {
+    expect(tile.label).toMatch(/^Photo: (one|two|three)\.png, /)
+    expect(tile.text).toBe('')
+    expect(Math.abs(tile.width - tile.height)).toBeLessThanOrEqual(1)
+    expect(tile.thumb).toBe(true)
+    expect(Math.abs(tile.top - tilesInfo[0].top)).toBeLessThanOrEqual(1)
+  }
+  expect(Math.abs(tilesInfo[0].width - tilesInfo[1].width)).toBeLessThanOrEqual(1)
+
+  // Local video shows its play badge; desktop hover previews it inline.
+  await chooseFile('tests/fixtures/sample.mp4')
+  await expect(viewer).toBeVisible({ timeout: 15_000 })
+  await expect(page.locator('curation-media-viewer video.media-viewer__preview:not([hidden])')).toBeVisible()
+  await page.locator('curation-media-viewer [data-action="close-viewer"]').click()
+  await expect(viewer).toBeHidden()
+  await expect(tiles).toHaveCount(4)
+  const videoTile = page.locator('media-grid-view button.media-tile[data-kind="video"]').first()
+  await expect(videoTile).toHaveAttribute('aria-label', /^Video: sample\.mp4, /)
+  await expect(videoTile.locator('.media-tile__badge')).toBeVisible()
+  await expect(videoTile).not.toContainText('sample.mp4')
+  if (!isMobile) {
+    await videoTile.hover()
+    await expect(videoTile.locator('video.media-tile__preview-video')).toBeVisible({ timeout: 10_000 })
+    await page.mouse.move(0, 0)
+    await expect(videoTile.locator('video.media-tile__preview-video')).toHaveCount(0)
+    await videoTile.focus()
+    await expect(videoTile.locator('video.media-tile__preview-video')).toBeVisible({ timeout: 10_000 })
+    await videoTile.blur()
+    await expect(videoTile.locator('video.media-tile__preview-video')).toHaveCount(0)
+  }
+})
+
 test('a room created as a 1:1 shows the conversation block and toggles blocking the peer @chat @responsive', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('atoll_session_token', 'test-session-token')
