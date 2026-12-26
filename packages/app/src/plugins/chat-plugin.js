@@ -731,6 +731,7 @@ export default definePlugin({
         file_id: meta.serverAttachmentId ?? meta.id,
         thumbnail_file_id: meta.thumbnailFileId ?? null,
         file_size: meta.size ?? 0,
+        duration_seconds: meta.duration ?? null,
         padded_size: meta.paddedSize ?? meta.size ?? 0,
         content_type: meta.mimeType ?? 'application/octet-stream',
         file_name: meta.name ?? null,
@@ -739,6 +740,7 @@ export default definePlugin({
         thumbnail_size: meta.thumbnailSize ?? null,
         thumbnail_padded_size: meta.thumbnailPaddedSize ?? null,
         thumbnail_key: meta.thumbnailKey ? textBytes(meta.thumbnailKey) : null,
+        created_at: meta.createdAt ?? meta.downloadedAt ?? null,
         downloaded_at: meta.downloadedAt ?? null
       })
 
@@ -752,13 +754,14 @@ export default definePlugin({
         name: row.file_name,
         mimeType: row.content_type,
         size: row.file_size,
+        duration: row.duration_seconds ?? null,
         paddedSize: row.padded_size,
         originalPlaintextSize: row.file_size,
         encryptedSize: row.padded_size + 56 + 16 * Math.ceil(row.padded_size / 16384),
         inputKey: row.encryption_key ? new TextDecoder().decode(row.encryption_key) : null,
         encrypted: true,
         roomId: row.room_id,
-        createdAt: row.downloaded_at ?? Date.now()
+        createdAt: row.created_at ?? row.downloaded_at ?? 0
       })
 
       /** Persists attachment manifests that arrived inside an MLS payload. */

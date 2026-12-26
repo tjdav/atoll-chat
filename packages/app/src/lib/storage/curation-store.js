@@ -16,6 +16,7 @@ export const toAttachmentMeta = (row) => ({
   name: row.file_name,
   mimeType: row.content_type,
   size: row.file_size,
+  duration: row.duration_seconds ?? null,
   paddedSize: row.padded_size,
   originalPlaintextSize: row.file_size,
   encryptedSize: row.padded_size + 56 + 16 * Math.ceil(row.padded_size / 16384),
@@ -23,7 +24,7 @@ export const toAttachmentMeta = (row) => ({
   encrypted: true,
   roomId: row.room_id,
   messageId: row.message_id || null,
-  createdAt: row.downloaded_at ?? Date.now()
+  createdAt: row.created_at ?? row.downloaded_at ?? 0
 })
 
 export const toAttachmentRow = (meta) => ({
@@ -33,6 +34,7 @@ export const toAttachmentRow = (meta) => ({
   file_id: meta.serverAttachmentId ?? meta.id,
   thumbnail_file_id: meta.thumbnailFileId ?? null,
   file_size: meta.size ?? 0,
+  duration_seconds: meta.duration ?? null,
   padded_size: meta.paddedSize ?? meta.size ?? 0,
   content_type: meta.mimeType ?? 'application/octet-stream',
   file_name: meta.name ?? null,
@@ -41,6 +43,7 @@ export const toAttachmentRow = (meta) => ({
   thumbnail_size: meta.thumbnailSize ?? null,
   thumbnail_padded_size: meta.thumbnailPaddedSize ?? null,
   thumbnail_key: meta.thumbnailKey ? new TextEncoder().encode(meta.thumbnailKey) : null,
+  created_at: meta.createdAt ?? meta.downloadedAt ?? null,
   downloaded_at: meta.downloadedAt ?? null
 })
 

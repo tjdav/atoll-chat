@@ -597,6 +597,7 @@
     let pageSize = 50
     let lastRenderedId = null
     let lastRenderRoomId = null
+    let lastJumpedMessageId = null
     // Set by a fresh own send so the next successful render pins the end,
     // even if the user was previously parked on an unread divider.
     let forceBottomOnNextRender = false
@@ -1876,6 +1877,18 @@
       listRendering = false
       syncRead()
       requestAnimationFrame(publishScrollbarWidth)
+      const jumpMessageId = router.getRoute()?.params?.messageId ?? null
+      if (jumpMessageId) {
+        const jumpKey = `${activeRoomId()}:${jumpMessageId}`
+        if (lastJumpedMessageId !== jumpKey) {
+          lastJumpedMessageId = jumpKey
+          requestAnimationFrame(() => {
+            if (!renderSignal.aborted) jumpToMessage(jumpMessageId)
+          })
+        }
+      } else {
+        lastJumpedMessageId = null
+      }
       } finally {
         if (!domMounted) renderDom.abort()
       }

@@ -11,17 +11,20 @@
         <button type="button" class="media-filter" data-filter="document" data-active="{{ documentActive }}">{{ filterDocuments }}</button>
       </div>
     </div>
-    <div class="media-grid-view__preview" hidden="{{ hidePreview }}" aria-live="polite">
-      <img class="media-grid-view__preview-img" src="{{ previewImageSrc }}" alt="{{ previewName }}" hidden="{{ hidePreviewImage }}">
-      <span class="media-grid-view__preview-name">{{ previewName }}</span>
-      <span class="media-grid-view__preview-hint">{{ previewHint }}</span>
-    </div>
     <div class="media-grid-view__grid">
       <slot name="grid">
+        <div class="media-grid-view__group" role="heading" aria-level="2">Today</div>
         <div class="media-tiles">
-          <div class="media-tile">IMG</div>
-          <div class="media-tile" data-preview="{{ previewFlag }}">VID<span class="media-tile__play">▶ 0:42</span></div>
-          <div class="media-tile">IMG</div>
+          <div class="media-tile" role="img" aria-label="Photo: reef.png">
+            <span class="media-tile__thumb media-tile__thumb--reef" aria-hidden="true"></span>
+          </div>
+          <div class="media-tile" role="img" aria-label="Video: tunnel.mp4, 0:42" data-preview="{{ previewFlag }}">
+            <span class="media-tile__thumb media-tile__thumb--tunnel" aria-hidden="true"></span>
+            <span class="media-tile__badge" aria-hidden="true"><ui-icon name="clapperboard-play" size="xs" aria-hidden="true"></ui-icon>0:42</span>
+          </div>
+          <div class="media-tile" role="img" aria-label="Photo: harbour.png">
+            <span class="media-tile__thumb media-tile__thumb--harbour" aria-hidden="true"></span>
+          </div>
         </div>
       </slot>
     </div>
@@ -39,21 +42,30 @@
 
 <style>
   :host { display: block; height: 100%; }
+  ui-panel { --ui-panel-body-padding: 0; }
   .media-grid-view__toolbar { display: flex; flex-direction: column; gap: var(--space-1); border-bottom: 1px solid var(--color-divider); }
   .media-grid-view__meta { margin: 0; padding: var(--space-2) var(--space-4) 0; font-size: var(--font-size-xs); color: var(--color-text-muted); }
   .media-grid-view__filters { display: flex; flex-wrap: wrap; gap: var(--space-1); padding: 0 var(--space-4) var(--space-2); }
   .media-filter { border: 1px solid var(--color-border); border-radius: var(--radius-pill); padding: 2px var(--space-3); background: var(--color-surface-0); color: var(--color-text-muted); font: inherit; font-size: var(--font-size-xs); white-space: nowrap; cursor: pointer; }
   .media-filter[data-active="true"] { border-color: var(--color-accent-500); background: var(--color-accent-tint); color: var(--color-accent-text); font-weight: var(--font-weight-semibold); }
   .media-filter:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 1px; }
-  .media-grid-view__preview { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--color-divider); background: var(--color-surface-0); font-size: var(--font-size-xs); }
-  .media-grid-view__preview-img { width: 56px; height: 56px; object-fit: cover; border-radius: var(--radius-control); background: var(--color-surface-2); }
-  .media-grid-view__preview-name { font-weight: var(--font-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .media-grid-view__preview-hint { color: var(--color-text-muted); }
-  .media-grid-view__grid { padding: var(--space-1); display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--space-2); align-content: start; }
-  .media-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; grid-column: 1 / -1; }
-  .media-tile { position: relative; aspect-ratio: 1; display: grid; place-items: center; overflow: hidden; border-radius: 4px; background: var(--color-surface-2); color: var(--color-text-muted); font-size: 12px; }
-  .media-tile__play { position: absolute; right: 6px; bottom: 6px; padding: 2px 6px; border-radius: var(--radius-pill); background: var(--color-call-badge); color: var(--color-call-text); font-size: var(--font-size-xs); }
-  .media-tile[data-preview="true"] { outline: 3px solid var(--color-accent-500); }
+  .media-grid-view__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; align-content: start; width: 100%; padding: 0; }
+  .media-grid-view__group { position: sticky; top: 0; z-index: 2; grid-column: 1 / -1; margin: 0; padding: var(--space-1) var(--space-2); background: var(--color-surface-1); color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); text-transform: uppercase; letter-spacing: 0.04em; }
+  .media-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; grid-column: 1 / -1; }
+  .media-tile { position: relative; aspect-ratio: 1; width: 100%; min-width: 0; padding: 0; border: 0; border-radius: 0; overflow: hidden; display: block; background: var(--color-surface-2); color: var(--color-call-text); font: inherit; }
+  button.media-tile { cursor: pointer; }
+  .media-tile:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: -2px; z-index: 1; }
+  .media-tile__thumb { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; background: var(--color-surface-2); transition: transform 220ms var(--motion-ease-out); }
+  .media-tile__thumb--reef { background: linear-gradient(135deg, var(--color-accent-500), var(--color-surface-2) 55%, var(--color-call-control-active)); }
+  .media-tile__thumb--tunnel { background: linear-gradient(145deg, var(--color-call-bg), var(--color-call-raised) 45%, var(--color-accent-500)); }
+  .media-tile__thumb--harbour { background: linear-gradient(160deg, var(--color-surface-3), var(--color-surface-2) 60%, var(--color-call-control-hover)); }
+  .media-tile:hover .media-tile__thumb, .media-tile:focus-visible .media-tile__thumb { transform: scale(1.04); }
+  .media-tile__badge { position: absolute; inset-inline-end: 6px; bottom: 6px; z-index: 2; display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: var(--radius-pill); background: var(--color-call-badge); color: var(--color-call-text); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); line-height: 1.2; pointer-events: none; transition: transform 180ms var(--motion-ease-out); }
+  .media-tile:hover .media-tile__badge, .media-tile:focus-visible .media-tile__badge, .media-tile[data-preview="true"] .media-tile__badge { transform: scale(1.08); }
+  @media (prefers-reduced-motion: reduce) {
+    .media-tile__thumb, .media-tile__badge { transition: none; }
+    .media-tile:hover .media-tile__thumb, .media-tile:focus-visible .media-tile__thumb, .media-tile:hover .media-tile__badge, .media-tile:focus-visible .media-tile__badge, .media-tile[data-preview="true"] .media-tile__badge { transform: none; }
+  }
 </style>
 
 <script type="module">
@@ -69,9 +81,6 @@
     filterVideos: { type: String, default: 'Videos' },
     filterAudio: { type: String, default: 'Audio' },
     filterDocuments: { type: String, default: 'Documents' },
-    previewName: { type: String, default: '' },
-    previewHint: { type: String, default: '' },
-    previewImage: { type: String, default: '' },
     emptyVariant: { type: String, default: 'empty' },
     emptyHeading: { type: String, default: 'No media yet' },
     emptyBody: { type: String, default: 'Photos and videos shared in your chats will appear here.' },
@@ -91,9 +100,6 @@
       filterVideos: 'Videos',
       filterAudio: 'Audio',
       filterDocuments: 'Documents',
-      previewName: '',
-      previewHint: '',
-      previewImage: '',
       emptyVariant: 'empty',
       emptyHeading: 'No media yet',
       emptyBody: 'Photos and videos shared in your chats will appear here.',
@@ -108,9 +114,6 @@
     videoActive: ({ state }) => String(state.filter === 'video'),
     audioActive: ({ state }) => String(state.filter === 'audio'),
     documentActive: ({ state }) => String(state.filter === 'document'),
-    hidePreview: ({ state }) => !state.previewName,
-    hidePreviewImage: ({ state }) => !state.previewImage,
-    previewImageSrc: ({ state }) => state.previewImage || 'data:image/gif;base64,R0lGODlhAQABAAAAACw=',
     previewFlag: ({ state }) => (state.variantKind === 'video-hover-preview' ? 'true' : 'false')
   }
 

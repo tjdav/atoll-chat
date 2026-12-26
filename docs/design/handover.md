@@ -1117,20 +1117,15 @@ Extension-provided rail entries and surfaces for browsing shared media, document
 
 **Layout:**
 
-- Desktop: 3-column flush grid, 240px+ columns, with date grouping headers.
-- Tablet: 3-column.
-- Mobile: 3-column (smaller cells).
+- Desktop, tablet and mobile: 3-column flush grid of square thumbnails (2px gap, no card padding) with sticky date grouping headers.
+- Tiles are clean images/posters only: filenames, sizes, types and durations are accessible metadata (`aria-label`/`title`), not visible cards. No separate hover preview bar.
 
 **Tile anatomy:**
-- Square aspect ratio (1:1)
-- Image or video poster frame, `object-fit: cover`
-- Video overlay: small play icon + duration badge bottom-right
-- Hover/long-press: subtle zoom + play icon enlarges
-
-**Inline video preview:**
-- Desktop: hover 250ms → muted looped preview (first 2–3 chunks decrypted)
-- Mobile: long-press 250ms → same
-- Reduced motion: disabled
+- Square aspect ratio (1:1), `object-fit: cover`, flush 2px gutter
+- Image or decrypted thumbnail/poster frame; lazy-loaded from the encrypted blob cache
+- Video overlay: small play icon + duration badge bottom-right (video lifts slightly on hover/focus)
+- Hover/focus (desktop/keyboard) and long-press (touch): subtle zoom; video shows an inline muted looping preview after 250ms
+- Reduced motion: zoom/preview transitions disabled and inline video preview off
 
 **Date group headers:** "Today", "Yesterday", "March 5, 2026" — sticky.
 
@@ -1177,13 +1172,13 @@ Extension-provided rail entries and surfaces for browsing shared media, document
 
 **Purpose:** full-screen image/video viewing.
 
-**Layout:** full-screen overlay.
+**Layout:** full-screen always-dark overlay (`--color-call-bg`), even when opened from the Media panel or as a chat overlay (`chrome: 'self'`).
 
 **Anatomy:**
 
 ```
 ┌──────────────────────────────────────────────┐
-│ [← ] 3 of 47  [↓] [↗] [⋯]                   │ ← Top bar (glass)
+│ [← ] 3 of 47                    [↓] [↗] [🗑] │ ← Glass top bar
 │                                              │
 │                                              │
 │          ┌─────────────────┐                 │
@@ -1191,9 +1186,8 @@ Extension-provided rail entries and surfaces for browsing shared media, document
 │          │     IMAGE       │                 │
 │          │                 │                 │
 │          └─────────────────┘                 │
-│                                              │
-│                                              │
-│  ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐        │ ← Thumbnail strip
+│  [− 1× +]                                    │ ← Floating zoom (1×–5×)
+│  ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐        │ ← Bottom thumbnail strip (60px)
 │  │  │ │  │ │██│ │  │ │  │ │  │ │  │        │
 │  └──┘ └──┘ └──┘ └──┘ └──┘ └──┘ └──┘        │
 └──────────────────────────────────────────────┘

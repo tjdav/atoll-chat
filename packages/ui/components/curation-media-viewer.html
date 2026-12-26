@@ -1,19 +1,38 @@
 <template id="curation-media-viewer">
   <ui-panel surface="detail" heading="{{ heading }}" variant="{{ variant }}">
-    <article class="c-card c-stack">
-      <h2 class="media-viewer__title" data-media-title="true">{{ title }}</h2>
-      <p class="c-meta">{{ meta }}</p>
-      <div class="media-viewer__stage" data-media="{{ mediaState }}" hidden="{{ hidePreview }}">
+    <div class="media-viewer" role="dialog" aria-modal="true" aria-label="{{ title }}" data-media="{{ mediaState }}" hidden="{{ hideViewer }}">
+      <header class="media-viewer__topbar">
+        <button type="button" class="media-viewer__glass-btn" ref="closeBtn" data-action="close-viewer" aria-label="{{ closeLabel }}">
+          <ui-icon name="alt-arrow-left" size="md" aria-hidden="true"></ui-icon>
+        </button>
+        <span class="media-viewer__counter" data-counter="true">{{ counterLabel }}</span>
+        <span class="media-viewer__context">
+          <h2 class="media-viewer__title media-viewer__sr" data-media-title="true">{{ title }}</h2>
+          <p class="media-viewer__meta media-viewer__sr">{{ meta }}</p>
+        </span>
+        <div class="media-viewer__actions">
+          <button type="button" class="media-viewer__glass-btn" ref="downloadBtn" data-action="download-media" aria-label="{{ downloadLabel }}" title="{{ downloadLabel }}">
+            <ui-icon name="arrow-down" size="md" aria-hidden="true"></ui-icon>
+          </button>
+          <button type="button" class="media-viewer__glass-btn" ref="openChatBtn" data-action="open-media-chat" aria-label="{{ openInChatLabel }}" title="{{ openInChatLabel }}" hidden="{{ hideOpenChat }}">
+            <ui-icon name="chat-round-line" size="md" aria-hidden="true"></ui-icon>
+          </button>
+          <button type="button" class="media-viewer__glass-btn" ref="deleteBtn" data-action="delete-media" aria-label="{{ deleteLabel }}" title="{{ deleteLabel }}">
+            <ui-icon name="trash-bin-minimalistic" size="md" aria-hidden="true"></ui-icon>
+          </button>
+        </div>
+      </header>
+      <div class="media-viewer__stage" data-media="{{ mediaState }}">
         <button type="button" class="media-viewer__nav media-viewer__nav--prev" ref="prevBtn" data-action="media-prev" aria-label="{{ previousLabel }}" hidden="{{ hidePrev }}">‹</button>
         <slot name="media">
           <span class="viewer__media" data-testid="media">{{ mediaLabel }}</span>
         </slot>
         <button type="button" class="media-viewer__nav media-viewer__nav--next" ref="nextBtn" data-action="media-next" aria-label="{{ nextLabel }}" hidden="{{ hideNext }}">›</button>
-      </div>
-      <div class="media-viewer__zoom" hidden="{{ hideZoom }}">
-        <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="zoomOut" data-action="zoom-out" aria-label="{{ zoomOutLabel }}">−</button>
-        <span class="c-meta" data-zoom-label="true">{{ zoomLabel }}</span>
-        <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="zoomIn" data-action="zoom-in" aria-label="{{ zoomInLabel }}">+</button>
+        <div class="media-viewer__zoom" hidden="{{ hideZoom }}">
+          <button type="button" class="media-viewer__zoom-btn" ref="zoomOut" data-action="zoom-out" aria-label="{{ zoomOutLabel }}">−</button>
+          <span class="media-viewer__zoom-label" data-zoom-label="true">{{ zoomLabel }}</span>
+          <button type="button" class="media-viewer__zoom-btn" ref="zoomIn" data-action="zoom-in" aria-label="{{ zoomInLabel }}">+</button>
+        </div>
       </div>
       <div class="media-viewer__strip" role="group" aria-label="{{ thumbnailsLabel }}">
         <slot name="strip">
@@ -23,28 +42,158 @@
           <span class="media-viewer__thumb"><span>4</span></span>
         </slot>
       </div>
-      <div class="c-actions">
-        <button type="button" class="c-btn c-btn--secondary" ref="downloadBtn" data-action="download-media">{{ downloadLabel }}</button>
-        <button type="button" class="c-btn c-btn--secondary" ref="openChatBtn" data-action="open-media-chat" hidden="{{ hideOpenChat }}">{{ openInChatLabel }}</button>
-        <button type="button" class="c-btn c-btn--secondary" ref="deleteBtn" data-action="delete-media">{{ deleteLabel }}</button>
-      </div>
-    </article>
+    </div>
     <util-empty-state slot="empty" icon="gallery" heading="{{ emptyHeading }}" body="{{ emptyBody }}"></util-empty-state>
   </ui-panel>
 </template>
 
 <style>
   :host { display: block; height: 100%; }
-  .media-viewer__title { margin: 0; font-size: var(--font-size-lg); }
-  .media-viewer__stage { position: relative; display: flex; align-items: center; justify-content: center; gap: var(--space-2); max-height: 380px; overflow: auto; border-radius: var(--radius-panel); border: 1px solid var(--color-divider); background: var(--color-surface-0); }
-  .media-viewer__nav { position: absolute; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--color-surface-2); color: var(--color-text-primary); font-size: 20px; line-height: 1; cursor: pointer; }
+  .media-viewer {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal);
+    display: flex;
+    flex-direction: column;
+    background: var(--color-call-bg);
+    color: var(--color-call-text);
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .media-viewer[hidden], .media-viewer [hidden] { display: none !important; }
+  .media-viewer__topbar {
+    position: relative;
+    z-index: 3;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 56px;
+    padding: var(--space-1) var(--space-3);
+    background: color-mix(in srgb, var(--color-call-raised) 76%, transparent);
+    border-bottom: 1px solid var(--color-call-control-border);
+    -webkit-backdrop-filter: blur(18px) saturate(1.25);
+    backdrop-filter: blur(18px) saturate(1.25);
+  }
+  .media-viewer__counter { font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .media-viewer__context { flex: 1; min-width: 0; }
+  .media-viewer__actions { display: flex; align-items: center; gap: var(--space-1); margin-inline-start: auto; }
+  .media-viewer__glass-btn {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 50%;
+    background: var(--color-call-control);
+    color: var(--color-call-text);
+    cursor: pointer;
+    transition: background var(--motion-duration-fast) var(--motion-ease-out), transform var(--motion-duration-fast) var(--motion-ease-out);
+  }
+  .media-viewer__glass-btn:hover { background: var(--color-call-control-hover); }
+  .media-viewer__glass-btn:active { background: var(--color-call-control-active); transform: scale(0.96); }
+  .media-viewer__glass-btn:focus-visible,
+  .media-viewer__nav:focus-visible,
+  .media-viewer__zoom-btn:focus-visible { outline: 2px solid var(--color-call-focus-ring); outline-offset: 2px; }
+  .media-viewer__stage {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    place-items: center;
+    padding: var(--space-3) var(--space-4);
+    overflow: hidden;
+    touch-action: pan-y;
+  }
+  .media-viewer__nav {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 2;
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    padding: 0 0 3px;
+    border: 1px solid var(--color-call-control-border);
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--color-call-raised) 76%, transparent);
+    color: var(--color-call-text);
+    font-size: 24px;
+    line-height: 1;
+    cursor: pointer;
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+  }
+  .media-viewer__nav:hover { background: var(--color-call-control-hover); }
   .media-viewer__nav--prev { inset-inline-start: var(--space-2); }
   .media-viewer__nav--next { inset-inline-end: var(--space-2); }
-  .media-viewer__zoom { display: flex; align-items: center; gap: var(--space-2); }
-  .media-viewer__strip { display: flex; gap: var(--space-1); overflow-x: auto; padding: var(--space-1) 0; }
-  .media-viewer__thumb { flex-shrink: 0; width: 56px; height: 56px; padding: 0; border: 2px solid transparent; border-radius: var(--radius-control); background: var(--color-surface-1); overflow: hidden; }
-  .media-viewer__thumb span { display: grid; place-items: center; width: 100%; height: 100%; font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); color: var(--color-text-muted); }
+  .media-viewer__zoom {
+    position: absolute;
+    inset-inline-start: var(--space-3);
+    bottom: var(--space-3);
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--color-call-control-border);
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--color-call-raised) 76%, transparent);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+  }
+  .media-viewer__zoom-btn { width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--color-call-text); font: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
+  .media-viewer__zoom-btn:hover { background: var(--color-call-control-hover); }
+  .media-viewer__zoom-label { min-width: 2.5em; text-align: center; font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; color: var(--color-call-muted); }
+  .media-viewer__strip {
+    position: relative;
+    z-index: 3;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 78px;
+    padding: 9px var(--space-3);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    background: color-mix(in srgb, var(--color-call-raised) 76%, transparent);
+    border-top: 1px solid var(--color-call-control-border);
+    -webkit-backdrop-filter: blur(18px) saturate(1.25);
+    backdrop-filter: blur(18px) saturate(1.25);
+    scrollbar-color: var(--color-call-control) transparent;
+  }
+  .media-viewer__thumb {
+    flex: 0 0 60px;
+    width: 60px;
+    height: 60px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border: 2px solid transparent;
+    border-radius: 6px;
+    background: var(--color-call-tile);
+    color: var(--color-call-muted);
+    font: inherit;
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-bold);
+    scroll-snap-align: center;
+  }
+  .media-viewer__sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   .viewer__media { width: min(70%, 720px); aspect-ratio: 4 / 3; display: grid; place-items: center; border-radius: var(--radius-control); background: var(--color-call-tile); color: var(--color-call-muted); font-weight: var(--font-weight-bold); }
+  @media (max-width: 767px) {
+    .media-viewer__topbar { padding-inline: var(--space-2); gap: var(--space-1); }
+    .media-viewer__stage { padding: var(--space-2); }
+    .media-viewer__zoom { inset-inline-start: var(--space-2); bottom: var(--space-2); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .media-viewer__glass-btn { transition: none; }
+    .media-viewer__glass-btn:active { transform: none; }
+  }
 </style>
 
 <script type="module">
@@ -58,6 +207,8 @@
     hasNext: { type: Boolean, default: false },
     zoomLabel: { type: String, default: '1×' },
     hasRoom: { type: Boolean, default: false },
+    counterLabel: { type: String, default: '3 of 47' },
+    closeLabel: { type: String, default: 'Close media viewer' },
     emptyHeading: { type: String, default: 'No media selected' },
     emptyBody: { type: String, default: 'Select a media item from the grid to preview.' },
     previousLabel: { type: String, default: 'Previous media' },
@@ -81,6 +232,8 @@
       hasNext: false,
       zoomLabel: '1×',
       hasRoom: false,
+      counterLabel: '3 of 47',
+      closeLabel: 'Close media viewer',
       emptyHeading: 'No media selected',
       emptyBody: 'Select a media item from the grid to preview.',
       previousLabel: 'Previous media',
@@ -96,7 +249,7 @@
   }
 
   export const getters = {
-    hidePreview: ({ state }) => !state.hasPreview,
+    hideViewer: ({ state }) => state.variant === 'empty',
     hidePrev: ({ state }) => !state.hasPrev,
     hideNext: ({ state }) => !state.hasNext,
     hideZoom: ({ state }) => !state.hasPreview,
@@ -111,6 +264,7 @@
       new CustomEvent(name, { bubbles: true, composed: true, detail })
     )
 
+    refs('closeBtn').addEventListener('click', () => emit('media-close'), { signal })
     refs('prevBtn').addEventListener('click', () => emit('media-prev'), { signal })
     refs('nextBtn').addEventListener('click', () => emit('media-next'), { signal })
     refs('zoomIn').addEventListener('click', () => emit('media-zoom-in'), { signal })
@@ -123,7 +277,11 @@
     // passes attributes instead and never sets a hash.
     const applyVariant = () => {
       const variant = globalThis.location?.hash?.slice(1)
-      if (variant) state.variantKind = variant
+      if (variant) {
+        state.variantKind = variant
+        if (variant === 'empty') state.variant = 'empty'
+        else state.variant = 'populated'
+      }
     }
     globalThis.window?.addEventListener?.('hashchange', applyVariant, { signal })
     applyVariant()

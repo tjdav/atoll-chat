@@ -45,27 +45,33 @@ test('attachment metadata round-trips through the row mapping', () => {
     name: 'photo.png',
     mimeType: 'image/png',
     size: 2048,
+    duration: 42.5,
     paddedSize: 65536,
     inputKey: 'a2V5',
-    roomId: 'r1'
+    roomId: 'r1',
+    createdAt: 12345
   }
   const row = toAttachmentRow(meta)
   assert.equal(row.attachment_id, 'a1')
   assert.equal(row.file_id, 's1')
   assert.equal(row.file_size, 2048)
+  assert.equal(row.duration_seconds, 42.5)
   assert.equal(row.padded_size, 65536)
   assert.equal(row.content_type, 'image/png')
   assert.equal(row.file_name, 'photo.png')
   // Local-only attachments (no owning message) are stored as NULL.
   assert.equal(row.message_id, null)
+  assert.equal(row.created_at, 12345)
 
   const restored = toAttachmentMeta(row)
   assert.equal(restored.id, 'a1')
   assert.equal(restored.serverAttachmentId, 's1')
   assert.equal(restored.name, 'photo.png')
   assert.equal(restored.size, 2048)
+  assert.equal(restored.duration, 42.5)
   assert.equal(restored.paddedSize, 65536)
   assert.equal(restored.inputKey, 'a2V5')
+  assert.equal(restored.createdAt, 12345)
 })
 
 test('the SQLite-backed store mirrors the legacy API', async () => {

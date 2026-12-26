@@ -24,6 +24,7 @@ export default defineExtension({
     route: 'media-viewer',
     title: 'Media viewer',
     component: 'media-viewer-panel',
+    chrome: 'self',
     surfaces: ['panel', 'overlay'],
     defaultSurface: 'panel',
     back: 'auto',

@@ -12,9 +12,6 @@
     filter-videos="{{ filterVideos }}"
     filter-audio="{{ filterAudio }}"
     filter-documents="{{ filterDocuments }}"
-    preview-name="{{ previewNameValue }}"
-    preview-hint="{{ previewHint }}"
-    preview-image="{{ previewImageValue }}"
     empty-variant="{{ emptyVariantAttr }}"
     empty-heading="{{ emptyHeading }}"
     empty-body="{{ emptyBody }}"
@@ -28,10 +25,30 @@
 <style>
   :host { display: block; height: 100%; }
   .media-grid-view__grid-items { display: contents; }
-  .media-grid-view__group { position: sticky; top: 0; z-index: 1; grid-column: 1 / -1; margin: 0; padding: var(--space-1) var(--space-2); background: var(--color-surface-1); color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); text-transform: uppercase; letter-spacing: 0.04em; }
-  .media-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); padding: var(--space-2); border: 1px solid var(--color-divider); border-radius: var(--radius-control); background: var(--color-surface-1); color: var(--color-text-primary); cursor: pointer; font: inherit; font-size: var(--font-size-xs); text-align: center; min-height: 84px; }
-  .media-tile[data-active="true"] { border-color: var(--color-accent-500); background: var(--color-accent-tint); }
-  .media-tile__name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .media-grid-view__group { position: sticky; top: 0; z-index: 2; grid-column: 1 / -1; margin: 0; padding: var(--space-1) var(--space-2); background: var(--color-surface-1); color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); text-transform: uppercase; letter-spacing: 0.04em; text-align: start; }
+  .media-tile { position: relative; aspect-ratio: 1; width: 100%; min-width: 0; padding: 0; border: 0; border-radius: 0; overflow: hidden; display: block; background: var(--color-surface-2); color: var(--color-call-text); font: inherit; cursor: pointer; }
+  .media-tile:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: -2px; z-index: 1; }
+  .media-tile[data-active="true"] { outline: 2px solid var(--color-accent-500); outline-offset: -2px; z-index: 1; }
+  .media-tile__thumb { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; background: var(--color-surface-2); transition: transform 220ms var(--motion-ease-out); }
+  .media-tile__thumb[hidden] { display: none !important; }
+  .media-tile__placeholder { position: absolute; inset: 0; display: grid; place-items: center; color: var(--color-text-muted); background: var(--color-surface-2); }
+  .media-tile__placeholder[hidden] { display: none !important; }
+  .media-tile__preview-video { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: cover; pointer-events: none; background: var(--color-call-bg); }
+  .media-tile__badge { position: absolute; inset-inline-end: 6px; bottom: 6px; z-index: 2; display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: var(--radius-pill); background: var(--color-call-badge); color: var(--color-call-text); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); line-height: 1.2; pointer-events: none; transition: transform 180ms var(--motion-ease-out); }
+  .media-tile__badge[hidden] { display: none !important; }
+  .media-tile:hover .media-tile__thumb,
+  .media-tile:focus-visible .media-tile__thumb { transform: scale(1.04); }
+  .media-tile:hover .media-tile__badge,
+  .media-tile:focus-visible .media-tile__badge,
+  .media-tile[data-preview="true"] .media-tile__badge { transform: scale(1.08); }
+  @media (prefers-reduced-motion: reduce) {
+    .media-tile__thumb, .media-tile__badge { transition: none; }
+    .media-tile:hover .media-tile__thumb,
+    .media-tile:focus-visible .media-tile__thumb,
+    .media-tile:hover .media-tile__badge,
+    .media-tile:focus-visible .media-tile__badge,
+    .media-tile[data-preview="true"] .media-tile__badge { transform: none; }
+  }
 </style>
 
 <script type="module">
@@ -44,9 +61,7 @@
       addLabelText: '',
       emptyHeadingText: '',
       emptyBodyText: '',
-      emptyActionText: '',
-      previewNameText: '',
-      previewImageUrl: ''
+      emptyActionText: ''
     }
   }
 
@@ -67,23 +82,23 @@
     filterPhotos: ({ i18n }) => i18n.t('media.filterPhotos'),
     filterVideos: ({ i18n }) => i18n.t('media.filterVideos'),
     filterAudio: ({ i18n }) => i18n.t('media.filterAudio'),
-    filterDocuments: ({ i18n }) => i18n.t('media.filterDocuments'),
-    previewNameValue: ({ state }) => state.previewNameText,
-    previewImageValue: ({ state }) => state.previewImageUrl,
-    previewHint: ({ state, i18n }) => (state.previewImageUrl
-      ? i18n.t('media.previewCached')
-      : i18n.t('media.previewUncached'))
+    filterDocuments: ({ i18n }) => i18n.t('media.filterDocuments')
   }
 
-  export async function client({ state, refs, lists, auth, storage, router, i18n, signal }) {
+  export async function client({ state, refs, lists, auth, storage, router, i18n, chat, signal }) {
     const { blobCache } = await import('../../../lib/blob-cache.js')
     const { indexRoomAttachments, formatBytes } = await import('../../../lib/curation.js')
+    const { formatDuration } = await import('../../../lib/media/attachment-display.js')
     const { dayLabel, startOfDay } = await import('../../../lib/chat/thread-groups.js')
     const surface = refs('surface')
     const gridEl = refs('gridEl')
     const fileInput = refs('fileInput')
-    let previewUrl = null
     let itemsById = new Map()
+    const thumbUrls = new Map()
+    const thumbSeq = new Map()
+    const tilesById = new Map()
+    const reducedMotionQuery = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
+    const prefersReducedMotion = () => Boolean(reducedMotionQuery?.matches)
 
     const dayLabelFor = (timestamp) => dayLabel(timestamp, {
       todayLabel: i18n.t('media.today'),
@@ -91,45 +106,171 @@
       formatDate: (date, options) => i18n.formatDate(date, options)
     })
 
-    const hidePreview = () => {
-      if (previewUrl) URL.revokeObjectURL(previewUrl)
-      previewUrl = null
-      state.previewNameText = ''
-      state.previewImageUrl = ''
+    const showThumb = (tile, url) => {
+      if (!tile || !url) return
+      const img = tile.querySelector('.media-tile__thumb')
+      const placeholder = tile.querySelector('.media-tile__placeholder')
+      if (!img) return
+      img.addEventListener('error', () => {
+        img.hidden = true
+        if (placeholder) placeholder.hidden = false
+      }, { once: true, signal })
+      img.src = url
+      img.hidden = false
+      if (placeholder) placeholder.hidden = true
     }
-    signal.addEventListener('abort', hidePreview, { once: true })
 
-    // Hover/focus preview: the image appears when its decrypted bytes are
-    // already cached (viewing it in chat); otherwise only the name shows.
-    const showPreview = (item) => {
-      if (!item) return hidePreview()
-      state.previewNameText = item.name || item.id
-      const bytes = blobCache.get(item.id)
-      const isImage = String(item.mimeType || '').startsWith('image/')
-      if (previewUrl) URL.revokeObjectURL(previewUrl)
-      previewUrl = null
-      if (!bytes || !isImage) {
-        state.previewImageUrl = ''
+    const loadThumbnail = (item) => {
+      const raw = itemsById.get(item?.id)
+      if (!raw) return
+      const known = thumbUrls.get(raw.id)
+      if (known) {
+        const tile = tilesById.get(raw.id)
+        if (tile) showThumb(tile, known)
         return
       }
-      previewUrl = URL.createObjectURL(new Blob([bytes], { type: item.mimeType }))
-      state.previewImageUrl = previewUrl
+      const bytes = blobCache.get(raw.id)
+      const mime = String(raw.mimeType || '')
+      if (bytes && mime.startsWith('image/')) {
+        const url = blobCache.url(raw.id)
+        const tile = tilesById.get(raw.id)
+        if (tile) showThumb(tile, url)
+        return
+      }
+      if (!raw.thumbnailFileId || !raw.thumbnailKey) return
+      const seq = (thumbSeq.get(raw.id) ?? 0) + 1
+      thumbSeq.set(raw.id, seq)
+      void (async () => {
+        try {
+          const thumb = await chat?.downloadAttachmentThumbnail?.(raw)
+          if (!thumb || signal.aborted || thumbSeq.get(raw.id) !== seq) return
+          if (thumbUrls.has(raw.id)) URL.revokeObjectURL(thumbUrls.get(raw.id))
+          const url = URL.createObjectURL(new Blob([thumb], { type: 'image/webp' }))
+          thumbUrls.set(raw.id, url)
+          const tile = tilesById.get(raw.id)
+          if (tile) showThumb(tile, url)
+        } catch {}
+      })()
     }
 
+    // ---- Inline hover/focus/long-press preview (video) ----
+    let previewTimer = null
+    let previewToken = 0
+    let previewTile = null
+    let previewVideoEl = null
+    let touchHoldTile = null
+    let suppressClick = false
+    let suppressClickTimer = null
+
+    const stopTilePreview = () => {
+      if (previewTimer) {
+        clearTimeout(previewTimer)
+        previewTimer = null
+      }
+      previewToken += 1
+      if (previewVideoEl) {
+        try { previewVideoEl.pause() } catch {}
+        previewVideoEl.removeAttribute('src')
+        try { previewVideoEl.load() } catch {}
+        previewVideoEl.remove()
+        previewVideoEl = null
+      }
+      if (previewTile) {
+        previewTile.removeAttribute('data-preview')
+        previewTile = null
+      }
+    }
+
+    const startTilePreview = (tile, delay = 250) => {
+      if (!tile) return
+      stopTilePreview()
+      const raw = itemsById.get(tile.dataset.mediaId)
+      if (!raw || !String(raw.mimeType || '').startsWith('video/') || prefersReducedMotion()) return
+      const token = previewToken
+      previewTimer = setTimeout(async () => {
+        previewTimer = null
+        if (token !== previewToken) return
+        let url = chat?.attachmentPreviewUrl?.(raw) ?? null
+        if (!url && raw.thumbnailFileId && raw.thumbnailKey === null) {
+          // local-only media can still preview from cached bytes
+          url = blobCache.url(raw.id)
+        }
+        if (!url) {
+          try { url = await chat?.loadAttachmentPreview?.(raw) } catch {}
+        }
+        if (!url || token !== previewToken || !tile.isConnected) return
+        const video = document.createElement('video')
+        video.className = 'media-tile__preview-video'
+        video.muted = true
+        video.loop = true
+        video.playsInline = true
+        video.autoplay = true
+        video.preload = 'auto'
+        video.setAttribute('aria-hidden', 'true')
+        video.src = url
+        tile.dataset.preview = 'true'
+        previewVideoEl = video
+        previewTile = tile
+        tile.insertBefore(video, tile.querySelector('.media-tile__badge'))
+        void video.play?.().catch?.(() => {})
+      }, delay)
+    }
+
+    const tileFrom = (target) => (target instanceof Element ? target.closest('button.media-tile') : null)
+
     gridEl.addEventListener('pointerover', (event) => {
-      const tile = event.target.closest('button.media-tile')
-      if (tile) showPreview(itemsById.get(tile.dataset.mediaId))
-    }, { signal })
-    gridEl.addEventListener('focusin', (event) => {
-      const tile = event.target.closest('button.media-tile')
-      if (tile) showPreview(itemsById.get(tile.dataset.mediaId))
+      if (event.pointerType === 'touch') return
+      const tile = tileFrom(event.target)
+      if (!tile) return
+      if (tileFrom(event.relatedTarget) === tile) return
+      startTilePreview(tile)
     }, { signal })
     gridEl.addEventListener('pointerout', (event) => {
-      if (!gridEl.contains(event.relatedTarget)) hidePreview()
+      if (event.pointerType === 'touch') return
+      const tile = tileFrom(event.target)
+      if (!tile || tileFrom(event.relatedTarget) === tile) return
+      if (tile === previewTile || previewTimer) stopTilePreview()
+    }, { signal })
+    gridEl.addEventListener('focusin', (event) => {
+      const tile = tileFrom(event.target)
+      if (tile) startTilePreview(tile)
     }, { signal })
     gridEl.addEventListener('focusout', (event) => {
-      if (!gridEl.contains(event.relatedTarget)) hidePreview()
+      const tile = tileFrom(event.target)
+      if (!tile) return
+      if (tileFrom(event.relatedTarget) === tile) return
+      stopTilePreview()
     }, { signal })
+    gridEl.addEventListener('pointerdown', (event) => {
+      if (event.pointerType !== 'touch') return
+      const tile = tileFrom(event.target)
+      if (!tile) return
+      touchHoldTile = tile
+      startTilePreview(tile, 250)
+    }, { signal })
+    gridEl.addEventListener('pointerup', (event) => {
+      if (event.pointerType !== 'touch') return
+      if (touchHoldTile && (previewVideoEl || previewTile?.dataset.preview === 'true')) {
+        suppressClick = true
+        if (suppressClickTimer) clearTimeout(suppressClickTimer)
+        suppressClickTimer = setTimeout(() => { suppressClick = false }, 500)
+      }
+      touchHoldTile = null
+      stopTilePreview()
+    }, { signal })
+    gridEl.addEventListener('pointercancel', () => {
+      touchHoldTile = null
+      suppressClick = false
+      stopTilePreview()
+    }, { signal })
+
+    signal.addEventListener('abort', () => {
+      stopTilePreview()
+      if (suppressClickTimer) clearTimeout(suppressClickTimer)
+      for (const url of thumbUrls.values()) URL.revokeObjectURL(url)
+      thumbUrls.clear()
+      tilesById.clear()
+    }, { once: true })
 
     const getDb = async () => storage.openCuration(auth.session()?.user_id ?? '__anon__')
     const activeRoomId = () => router.getRoute().params?.roomId ?? null
@@ -146,29 +287,60 @@
       updateEmptyText()
     }
     localize()
-    i18n.subscribe(localize, signal)
+
+    const badgeIconFor = (kind) => {
+      if (kind === 'video') return 'clapperboard-play'
+      if (kind === 'audio') return 'music-note'
+      if (kind === 'photo') return 'gallery'
+      return 'document-text'
+    }
 
     const patchTile = (btn, item) => {
-      const [badgeEl, nameEl, sizeEl] = btn.children
       btn.dataset.mediaId = item.id
+      btn.dataset.kind = item.kind
       btn.dataset.active = String(item.isActive)
-      badgeEl.setAttribute('name', item.badge)
-      nameEl.textContent = item.name
-      sizeEl.textContent = item.sizeLabel
+      btn.setAttribute('aria-label', item.label)
+      btn.title = item.name ? `${item.name} · ${item.sizeLabel}` : item.label
+      const icon = btn.querySelector('.media-tile__placeholder ui-icon')
+      if (icon) icon.setAttribute('name', item.badge)
+      const badge = btn.querySelector('.media-tile__badge')
+      if (badge) {
+        badge.hidden = item.kind !== 'video'
+        const label = badge.querySelector('span')
+        if (label) label.textContent = item.badgeText
+      }
     }
 
     const createTile = (item) => {
       const btn = document.createElement('button')
       btn.type = 'button'
       btn.className = 'media-tile'
-      const badgeEl = document.createElement('ui-icon')
-      badgeEl.setAttribute('size', 'md')
-      badgeEl.setAttribute('aria-hidden', 'true')
-      const nameEl = document.createElement('span')
-      nameEl.className = 'media-tile__name'
-      const sizeEl = document.createElement('small')
-      btn.append(badgeEl, nameEl, sizeEl)
+      const thumb = document.createElement('img')
+      thumb.className = 'media-tile__thumb'
+      thumb.alt = ''
+      thumb.decoding = 'async'
+      thumb.hidden = true
+      const placeholder = document.createElement('span')
+      placeholder.className = 'media-tile__placeholder'
+      placeholder.setAttribute('aria-hidden', 'true')
+      const icon = document.createElement('ui-icon')
+      icon.setAttribute('name', item.badge)
+      icon.setAttribute('size', 'md')
+      icon.setAttribute('aria-hidden', 'true')
+      placeholder.appendChild(icon)
+      const badge = document.createElement('span')
+      badge.className = 'media-tile__badge'
+      badge.setAttribute('aria-hidden', 'true')
+      const badgeIcon = document.createElement('ui-icon')
+      badgeIcon.setAttribute('name', 'clapperboard-play')
+      badgeIcon.setAttribute('size', 'xs')
+      badgeIcon.setAttribute('aria-hidden', 'true')
+      const badgeText = document.createElement('span')
+      badge.append(badgeIcon, badgeText)
+      btn.append(thumb, placeholder, badge)
       patchTile(btn, item)
+      tilesById.set(item.id, btn)
+      loadThumbnail(item)
       return btn
     }
 
@@ -177,12 +349,17 @@
       container: gridEl,
       store,
       create: createTile,
-      update: patchTile,
+      update: (btn, item) => {
+        patchTile(btn, item)
+        tilesById.set(item.id, btn)
+        loadThumbnail(item)
+      },
       groupBy: (item) => item.group,
       createHeader: (group) => {
         const header = document.createElement('div')
         header.className = 'media-grid-view__group'
-        header.setAttribute('role', 'presentation')
+        header.setAttribute('role', 'heading')
+        header.setAttribute('aria-level', '2')
         header.textContent = dayLabelFor(Number(group))
         return header
       },
@@ -191,11 +368,18 @@
     })
 
     gridEl.addEventListener('click', (e) => {
+      if (suppressClick) {
+        suppressClick = false
+        if (suppressClickTimer) clearTimeout(suppressClickTimer)
+        return
+      }
       const btn = e.target.closest('button.media-tile')
       if (!btn) return
       const mediaId = btn.dataset.mediaId
       if (!mediaId) return
-      router.navigate({ rail: 'core.media', list: 'media', detail: 'media-viewer', id: mediaId })
+      stopTilePreview()
+      const params = router.getRoute().params ?? {}
+      router.navigate({ rail: 'core.media', list: 'media', detail: 'media-viewer', id: mediaId, params })
     }, { signal })
 
     let renderSeq = 0
@@ -219,14 +403,38 @@
       state.itemCount = visible.length
       updateEmptyText()
 
+      const allIds = new Set(media.map((item) => item.id))
+      for (const [id, url] of thumbUrls) {
+        if (allIds.has(id)) continue
+        URL.revokeObjectURL(url)
+        thumbUrls.delete(id)
+        thumbSeq.delete(id)
+        tilesById.delete(id)
+      }
+
       itemsById = new Map(visible.map((item) => [item.id, item]))
       const nextItems = visible.map((item) => {
-        const mime = item.mimeType || ''
+        const kind = kindOf(item.mimeType)
+        const duration = Number(item.duration) || 0
+        const name = item.name || item.id
+        const sizeLabel = formatBytes(item.size)
+        const sizeWithDuration = [sizeLabel, duration > 0 ? formatDuration(duration) : null].filter(Boolean).join(' · ')
+        const label = i18n.t(
+          kind === 'video' ? 'media.tileVideo'
+            : kind === 'audio' ? 'media.tileAudio'
+              : kind === 'photo' ? 'media.tilePhoto'
+                : 'media.tileFile',
+          { name, size: sizeWithDuration }
+        )
         return {
           id: item.id,
-          badge: mime.startsWith('video/') ? 'clapperboard-play' : mime.startsWith('audio/') ? 'music-note' : 'gallery',
-          name: item.name || item.id,
-          sizeLabel: formatBytes(item.size),
+          kind,
+          badge: badgeIconFor(kind),
+          name,
+          sizeLabel,
+          duration,
+          badgeText: duration > 0 ? formatDuration(duration) : '',
+          label,
           isActive: route.id === item.id,
           group: startOfDay(item.createdAt)
         }
@@ -238,6 +446,7 @@
         for (const existing of store.all()) {
           if (!nextIds.has(existing.id)) {
             store.remove(existing.id)
+            tilesById.delete(existing.id)
           }
         }
         for (const item of nextItems) {
@@ -245,10 +454,15 @@
           if (!prev) {
             store.append(item)
           } else if (
+            prev.kind !== item.kind ||
             prev.badge !== item.badge ||
             prev.name !== item.name ||
             prev.sizeLabel !== item.sizeLabel ||
-            prev.isActive !== item.isActive
+            prev.duration !== item.duration ||
+            prev.badgeText !== item.badgeText ||
+            prev.label !== item.label ||
+            prev.isActive !== item.isActive ||
+            prev.group !== item.group
           ) {
             store.update(item.id, item)
           }
@@ -256,18 +470,25 @@
       })
     }
 
-    // The shared surface renders the panel, the toolbar, the preview and the
-    // empty state; the app keeps the data, the filters and the file upload.
+    i18n.subscribe(() => {
+      localize()
+      void sync()
+    }, signal)
+
+    // The shared surface renders the panel, toolbar, grid and empty state;
+    // the app keeps the data, filters, thumbnails, previews and upload.
     surface.addEventListener('media-add', () => { fileInput.click() }, { signal })
     surface.addEventListener('media-filter', (event) => {
       const filter = event.detail?.filter
       if (!filter || filter === state.filter) return
       state.filter = filter
+      stopTilePreview()
       void sync()
     }, { signal })
     surface.addEventListener('media-clear-filter', () => {
       if (state.filter === 'all') return
       state.filter = 'all'
+      stopTilePreview()
       void sync()
     }, { signal })
 
@@ -290,7 +511,7 @@
       fileInput.value = ''
       // The new item may not match the active filter; show everything again.
       state.filter = 'all'
-      router.navigate({ rail: 'core.media', list: 'media', detail: 'media-viewer', id })
+      router.navigate({ rail: 'core.media', list: 'media', detail: 'media-viewer', id, params: router.getRoute().params ?? {} })
       await sync()
     }, { signal })
 

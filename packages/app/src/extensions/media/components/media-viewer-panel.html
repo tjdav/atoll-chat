@@ -10,6 +10,8 @@
     has-next="{{ hasNextAttr }}"
     zoom-label="{{ zoomLabel }}"
     has-room="{{ hasRoomAttr }}"
+    counter-label="{{ counterLabel }}"
+    close-label="{{ closeLabel }}"
     empty-heading="{{ emptyHeading }}"
     empty-body="{{ emptyBody }}"
     previous-label="{{ previous }}"
@@ -22,8 +24,9 @@
     delete-label="{{ delete }}"
   >
     <div slot="media" class="media-viewer__media-slot" ref="stageEl">
-      <img class="media-viewer__preview" ref="previewImg">
+      <img class="media-viewer__preview" ref="previewImg" alt="" hidden>
       <video class="media-viewer__preview" ref="previewVideo" controls playsinline hidden></video>
+      <audio class="media-viewer__preview media-viewer__preview--audio" ref="previewAudio" controls hidden></audio>
     </div>
     <div slot="strip" ref="stripEl"></div>
   </curation-media-viewer>
@@ -32,11 +35,17 @@
 <style>
   :host { display: block; height: 100%; }
   .media-viewer__media-slot { display: contents; }
-  .media-viewer__preview { max-width: 100%; max-height: 360px; object-fit: contain; transition: transform var(--motion-duration-fast) ease; }
-  .media-viewer__thumb { flex-shrink: 0; width: 56px; height: 56px; padding: 0; border: 2px solid transparent; border-radius: var(--radius-control); background: var(--color-surface-1); overflow: hidden; cursor: pointer; }
+  .media-viewer__preview { max-width: 100%; max-height: 100%; object-fit: contain; display: block; border-radius: 8px; background: var(--color-call-bg); transition: transform var(--motion-duration-fast) ease; transform-origin: center; }
+  .media-viewer__preview[hidden] { display: none !important; }
+  .media-viewer__preview--audio { width: min(420px, 100%); background: transparent; }
+  .media-viewer__thumb { flex: 0 0 60px; width: 60px; height: 60px; display: grid; place-items: center; padding: 0; border: 2px solid transparent; border-radius: 6px; background: var(--color-call-tile); color: var(--color-call-muted); overflow: hidden; cursor: pointer; font: inherit; font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); scroll-snap-align: center; }
   .media-viewer__thumb[aria-current="true"] { border-color: var(--color-accent-500); }
+  .media-viewer__thumb:focus-visible { outline: 2px solid var(--color-call-focus-ring); outline-offset: 2px; }
   .media-viewer__thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .media-viewer__thumb span { display: grid; place-items: center; width: 100%; height: 100%; font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); color: var(--color-text-muted); }
+  .media-viewer__thumb span { display: grid; place-items: center; width: 100%; height: 100%; font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); color: var(--color-call-muted); }
+  @media (prefers-reduced-motion: reduce) {
+    .media-viewer__preview { transition: none; }
+  }
 </style>
 
 <script type="module">
@@ -50,7 +59,9 @@
       scopeMismatch: false,
       zoom: 1,
       hasPrev: false,
-      hasNext: false
+      hasNext: false,
+      counterIndex: 0,
+      counterTotal: 0
     }
   }
 
@@ -64,6 +75,11 @@
     hasNextAttr: ({ state }) => String(state.hasNext),
     hasRoomAttr: ({ state }) => String(state.hasRoom),
     zoomLabel: ({ state }) => `${state.zoom}×`,
+    counterLabel: ({ state, i18n }) => i18n.t('media.counter', {
+      index: state.counterIndex,
+      total: state.counterTotal || state.counterIndex
+    }),
+    closeLabel: ({ i18n }) => i18n.t('media.closeViewer'),
     emptyHeading: ({ state }) => (state.status === 'missing' ? 'Media item not found' : 'No media selected'),
     emptyBody: ({ state }) => {
       if (state.scopeMismatch) return 'This media item belongs to another room.'
@@ -81,10 +97,12 @@
 
   export async function client({ state, refs, auth, storage, router, i18n, chat, signal }) {
     const { blobCache } = await import('../../../lib/blob-cache.js')
-    const { formatBytes } = await import('../../../lib/curation.js')
+    const { formatBytes, classifyAttachment } = await import('../../../lib/curation.js')
+    const { formatDuration } = await import('../../../lib/media/attachment-display.js')
     const surface = refs('surface')
     const previewImg = refs('previewImg')
     const previewVideo = refs('previewVideo')
+    const previewAudio = refs('previewAudio')
     const stripEl = refs('stripEl')
     const stageEl = refs('stageEl')
     const getDb = async () => storage.openCuration(auth.session()?.user_id ?? '__anon__')
@@ -93,6 +111,7 @@
     let activeBlobUrl = null
     let renderSeq = 0
     let siblings = []
+    let stripAbort = null
 
     const revokeBlob = () => {
       if (activeBlobUrl) {
@@ -101,18 +120,47 @@
       }
       previewImg.removeAttribute('src')
       previewImg.style.transform = ''
-      previewImg.hidden = false
+      previewImg.hidden = true
       previewVideo.pause?.()
       previewVideo.removeAttribute('src')
       previewVideo.load?.()
+      previewVideo.style.transform = ''
       previewVideo.hidden = true
+      previewAudio.pause?.()
+      previewAudio.removeAttribute('src')
+      previewAudio.load?.()
+      previewAudio.hidden = true
       state.hasPreview = false
     }
-    signal.addEventListener('abort', revokeBlob, { once: true })
+    signal.addEventListener('abort', () => {
+      revokeBlob()
+      stripAbort?.abort()
+    }, { once: true })
+
+    const closeViewer = () => {
+      const route = router.getRoute()
+      if (route.overlay === 'media-viewer') {
+        router.dismiss()
+        return
+      }
+      router.navigate({
+        rail: 'core.media',
+        list: 'media',
+        detail: 'media-viewer',
+        id: null,
+        params: route.params ?? {}
+      })
+    }
 
     const goTo = (id) => {
       if (!id) return
-      router.navigate({ rail: 'core.media', list: 'media', detail: 'media-viewer', id })
+      const route = router.getRoute()
+      const params = route.params ?? {}
+      if (route.overlay === 'media-viewer') {
+        router.present({ route: 'media-viewer', id, params })
+        return
+      }
+      router.navigate({ rail: 'core.media', list: 'media', detail: 'media-viewer', id, params })
     }
 
     const index = () => siblings.findIndex((item) => item.id === currentItem?.id)
@@ -121,9 +169,14 @@
       const at = index()
       state.hasPrev = at > 0
       state.hasNext = at >= 0 && at < siblings.length - 1
+      state.counterIndex = currentItem ? (at >= 0 ? at + 1 : 1) : 0
+      state.counterTotal = currentItem ? Math.max(siblings.length, at >= 0 ? at + 1 : 1) : 0
     }
 
     const renderStrip = () => {
+      stripAbort?.abort()
+      const controller = new AbortController()
+      stripAbort = controller
       stripEl.replaceChildren()
       for (const item of siblings.slice(0, 40)) {
         const thumb = document.createElement('button')
@@ -132,31 +185,73 @@
         thumb.dataset.mediaId = item.id
         thumb.setAttribute('aria-label', item.name || item.id)
         thumb.setAttribute('aria-current', String(item.id === currentItem?.id))
-        const bytes = blobCache.get(item.id)
-        if (bytes && String(item.mimeType || '').startsWith('image/')) {
-          const url = URL.createObjectURL(new Blob([bytes], { type: item.mimeType }))
-          const img = document.createElement('img')
-          img.src = url
-          img.alt = ''
-          img.addEventListener('load', () => URL.revokeObjectURL(url), { once: true })
-          thumb.appendChild(img)
-        } else {
+
+        const fallback = () => {
+          thumb.replaceChildren()
           const label = document.createElement('span')
           label.textContent = (item.name || item.id).slice(0, 2).toUpperCase()
           thumb.appendChild(label)
         }
-        thumb.addEventListener('click', () => goTo(item.id), { signal })
+        const mount = (url, { owned = false } = {}) => {
+          if (controller.signal.aborted) {
+            if (owned) URL.revokeObjectURL(url)
+            return
+          }
+          thumb.replaceChildren()
+          const img = document.createElement('img')
+          img.alt = ''
+          img.decoding = 'async'
+          img.src = url
+          if (owned) img.addEventListener('load', () => URL.revokeObjectURL(url), { once: true })
+          img.addEventListener('error', () => {
+            if (owned) URL.revokeObjectURL(url)
+            fallback()
+          }, { once: true, signal: controller.signal })
+          thumb.appendChild(img)
+        }
+
+        fallback()
+        const mime = String(item.mimeType || '')
+        const cached = blobCache.get(item.id)
+        if (cached && mime.startsWith('image/')) {
+          const bytes = cached
+          const url = URL.createObjectURL(new Blob([bytes], { type: mime }))
+          mount(url, { owned: true })
+        } else if (item.thumbnailFileId && item.thumbnailKey && chat?.downloadAttachmentThumbnail) {
+          void (async () => {
+            try {
+              const thumbnail = await chat.downloadAttachmentThumbnail(item)
+              if (!thumbnail || controller.signal.aborted) return
+              const url = URL.createObjectURL(new Blob([thumbnail], { type: 'image/webp' }))
+              mount(url, { owned: true })
+            } catch {}
+          })()
+        }
+        thumb.addEventListener('click', () => goTo(item.id), { signal: controller.signal })
         stripEl.appendChild(thumb)
+        if (item.id === currentItem?.id) {
+          requestAnimationFrame(() => {
+            if (controller.signal.aborted) return
+            thumb.scrollIntoView?.({ block: 'nearest', inline: 'center' })
+          })
+        }
       }
+    }
+
+    const applyZoom = () => {
+      const transform = state.zoom === 1 ? '' : `scale(${state.zoom})`
+      previewImg.style.transform = transform
+      previewVideo.style.transform = transform
     }
 
     const setZoom = (next) => {
       state.zoom = Math.min(5, Math.max(1, next))
-      previewImg.style.transform = state.zoom === 1 ? '' : `scale(${state.zoom})`
+      applyZoom()
     }
 
-    // The shared surface renders the panel and the viewer chrome; the app
-    // keeps the preview blob, the neighbours, the gestures and the storage.
+    // The shared surface renders the dark full-screen chrome; the app keeps
+    // the decrypted preview blob, neighbours, gestures and local storage.
+    surface.addEventListener('media-close', closeViewer, { signal })
     surface.addEventListener('media-prev', () => goTo(siblings[index() - 1]?.id), { signal })
     surface.addEventListener('media-next', () => goTo(siblings[index() + 1]?.id), { signal })
     surface.addEventListener('media-zoom-in', () => setZoom(state.zoom + 0.5), { signal })
@@ -165,52 +260,98 @@
     document.addEventListener('keydown', (event) => {
       if (state.status !== 'ready') return
       if (event.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return
-      if (event.key === 'ArrowLeft' && state.hasPrev) goTo(siblings[index() - 1]?.id)
-      else if (event.key === 'ArrowRight' && state.hasNext) goTo(siblings[index() + 1]?.id)
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        closeViewer()
+      } else if (event.key === 'ArrowLeft' && state.hasPrev) {
+        goTo(siblings[index() - 1]?.id)
+      } else if (event.key === 'ArrowRight' && state.hasNext) {
+        goTo(siblings[index() + 1]?.id)
+      }
     }, { signal })
 
-    // Horizontal swipe moves between items.
+    // Horizontal swipe moves between items at 1×.
     let pressX = null
     stageEl.addEventListener('pointerdown', (event) => { pressX = event.clientX }, { signal })
     stageEl.addEventListener('pointerup', (event) => {
       if (pressX === null) return
       const dx = event.clientX - pressX
       pressX = null
-      if (Math.abs(dx) < 60) return
+      if (state.zoom > 1 || Math.abs(dx) < 60) return
       if (dx > 0 && state.hasPrev) goTo(siblings[index() - 1]?.id)
       else if (dx < 0 && state.hasNext) goTo(siblings[index() + 1]?.id)
     }, { signal })
+    stageEl.addEventListener('pointercancel', () => { pressX = null }, { signal })
 
     surface.addEventListener('media-download', async () => {
       let bytes = currentItem ? blobCache.get(currentItem.id) : null
-      if (!bytes && currentItem) bytes = await chat?.loadAttachmentPreview?.(currentItem).then(() => blobCache.get(currentItem.id)).catch(() => null)
-      if (!bytes) return
+      if (!bytes && currentItem) {
+        await chat?.loadAttachmentPreview?.(currentItem).catch?.(() => null)
+        bytes = blobCache.get(currentItem.id)
+      }
+      if (!bytes || !currentItem) return
       const url = URL.createObjectURL(new Blob([bytes], { type: currentItem.mimeType || 'application/octet-stream' }))
       const a = document.createElement('a')
       a.href = url
       a.download = currentItem.name || currentItem.id
       a.click()
-      URL.revokeObjectURL(url)
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
     }, { signal })
 
     surface.addEventListener('media-open-chat', () => {
       if (!currentItem?.roomId) return
-      router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: currentItem.roomId })
+      const params = currentItem.messageId ? { messageId: currentItem.messageId } : {}
+      router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: currentItem.roomId, params })
     }, { signal })
 
     surface.addEventListener('media-delete', async () => {
       if (!currentItem) return
+      const item = currentItem
       const db = await getDb()
-      await db.delete('attachments', currentItem.id)
-      blobCache.remove(currentItem.id)
+      await db.delete('attachments', item.id)
+      blobCache.remove(item.id)
       currentItem = null
       revokeBlob()
-      router.navigate({ rail: 'core.media', list: 'media', detail: 'media-viewer' })
+      state.status = 'empty'
+      const route = router.getRoute()
+      router.navigate({
+        rail: 'core.media',
+        list: 'media',
+        detail: 'media-viewer',
+        id: null,
+        params: route.params ?? {}
+      })
     }, { signal })
+
+    const loadPreview = async (item, seq) => {
+      let bytes = blobCache.get(item.id)
+      if (!bytes) {
+        await chat?.loadAttachmentPreview?.(item).catch?.(() => null)
+        if (seq !== renderSeq) return
+        bytes = blobCache.get(item.id)
+      }
+      if (!bytes || seq !== renderSeq) return
+      const mime = item.mimeType || ''
+      activeBlobUrl = URL.createObjectURL(new Blob([bytes], { type: mime || 'application/octet-stream' }))
+      applyZoom()
+      if (mime.startsWith('video/')) {
+        previewVideo.src = activeBlobUrl
+        previewVideo.hidden = false
+      } else if (mime.startsWith('audio/')) {
+        previewAudio.src = activeBlobUrl
+        previewAudio.hidden = false
+      } else {
+        previewImg.alt = state.title || 'Media preview'
+        previewImg.src = activeBlobUrl
+        previewImg.hidden = false
+      }
+      state.hasPreview = true
+    }
 
     const render = async () => {
       const seq = ++renderSeq
       revokeBlob()
+      stripAbort?.abort()
       state.zoom = 1
 
       const route = router.getRoute()
@@ -240,47 +381,38 @@
         state.meta = ''
         state.status = 'missing'
         state.scopeMismatch = outOfScope
+        siblings = []
+        stripAbort?.abort()
+        stripEl.replaceChildren()
+        updateNeighbours()
         return
       }
       state.scopeMismatch = false
 
       currentItem = item
       state.title = item.name || item.id
-      state.meta = `${item.mimeType || 'application/octet-stream'} • ${formatBytes(item.size)} • Shared by ${item.sender || 'Unknown'}`
+      const duration = Number(item.duration) || 0
+      state.meta = [
+        item.mimeType || 'application/octet-stream',
+        formatBytes(item.size),
+        duration > 0 ? formatDuration(duration) : null,
+        `Shared by ${item.sender || 'Unknown'}`
+      ].filter(Boolean).join(' • ')
       state.status = 'ready'
       state.hasRoom = Boolean(item.roomId)
       previewImg.alt = state.title || 'Media preview'
 
       const all = await db.getAll('attachments')
       if (seq !== renderSeq) return
-      siblings = all.filter((entry) => !roomId || entry.roomId === roomId)
+      siblings = all
+        .filter((entry) => (!roomId || entry.roomId === roomId) && classifyAttachment(entry) === 'media')
+        .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0))
       updateNeighbours()
       renderStrip()
-
-      let bytes = blobCache.get(item.id)
-      if (!bytes && chat?.loadAttachmentPreview) {
-        await chat.loadAttachmentPreview(item).catch(() => null)
-        if (seq !== renderSeq) return
-        bytes = blobCache.get(item.id)
-      }
-      if (!bytes) return
-      const mime = item.mimeType || ''
-      if (mime.startsWith('image/')) {
-        activeBlobUrl = URL.createObjectURL(new Blob([bytes], { type: mime }))
-        previewImg.hidden = false
-        previewVideo.hidden = true
-        previewImg.src = activeBlobUrl
-        state.hasPreview = true
-      } else if (mime.startsWith('video/')) {
-        activeBlobUrl = URL.createObjectURL(new Blob([bytes], { type: mime }))
-        previewImg.hidden = true
-        previewVideo.hidden = false
-        previewVideo.src = activeBlobUrl
-        state.hasPreview = true
-      }
+      await loadPreview(item, seq)
     }
 
-    router.subscribe(() => { render() }, signal)
+    router.subscribe(() => { void render() }, signal)
     await render()
   }
 </script>
