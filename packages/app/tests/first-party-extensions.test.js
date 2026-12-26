@@ -14,8 +14,8 @@ import storeActionsPlugin from '../src/plugins/store-actions-plugin.js'
 import { createFrameworkStore } from './helpers/store.js'
 import commandPlugin from '../src/plugins/command-plugin.js'
 
-test('all 10 first-party extensions pass Phase 1 shape validation and Phase 2 link validation with zero warnings', () => {
-  assert.equal(extensions.length, 10)
+test('all 9 first-party extensions pass Phase 1 shape validation and Phase 2 link validation with zero warnings', () => {
+  assert.equal(extensions.length, 9)
   const registry = new ExtensionRegistry()
   for (const ext of extensions) {
     validateExtensionShape(ext)
@@ -28,7 +28,6 @@ test('all 10 first-party extensions pass Phase 1 shape validation and Phase 2 li
   assert.deepEqual(ids, [
     'core.chat',
     'core.media',
-    'core.documents',
     'core.links',
     'core.calls',
     'core.hangouts',
@@ -45,7 +44,7 @@ test('rail extensions sort by rail.order and core.admin is gated by user.isAdmin
 
   assert.deepEqual(
     registry.byRailOrder().map((e) => e.id),
-    ['core.chat', 'core.media', 'core.documents', 'core.links', 'core.calls', 'core.settings', 'core.admin']
+    ['core.chat', 'core.media', 'core.links', 'core.calls', 'core.settings', 'core.admin']
   )
 
   const store = storeActionsPlugin.client.context({ store: createFrameworkStore({ user: null }) })({})
@@ -88,10 +87,9 @@ test('first-party extensions wire slots, publicEvents, listeners, and /roll comm
     ['hangouts-strip-banner']
   )
 
-  // chat:room-selected propagates to media/documents/links listeners
+  // chat:room-selected propagates to media/links listeners
   await runtime.emit('core.chat', 'chat:room-selected', { roomId: 'room-7' })
   assert.equal(runtime.createCtxFor('core.media').state.activeRoomId, 'room-7')
-  assert.equal(runtime.createCtxFor('core.documents').state.activeRoomId, 'room-7')
   assert.equal(runtime.createCtxFor('core.links').state.activeRoomId, 'room-7')
 
   // chat:composer-insert publicEvent updates store
@@ -109,12 +107,12 @@ test('first-party extensions wire slots, publicEvents, listeners, and /roll comm
   assert.equal(store.get('localMessages')[0].roomId, 'room-7')
 })
 
-test('buildVocabulary includes all 10 first-party extensions routes, overlays, slots, commands, and sessions', () => {
+test('buildVocabulary includes all 9 first-party extensions routes, overlays, slots, commands, and sessions', () => {
   const registry = new ExtensionRegistry()
   for (const ext of extensions) registry.add(ext)
   const vocab = buildVocabulary(registry)
 
-  assert.equal(vocab.routes.details.length, 10)
+  assert.equal(vocab.routes.details.length, 9)
   assert.ok(vocab.routes.overlays.some((o) => o.route === 'room-settings' && o.extensionId === 'core.chat'))
   assert.ok(vocab.routes.overlays.some((o) => o.route === 'call-pre' && o.extensionId === 'core.calls'))
   assert.ok(vocab.commands.some((c) => c.name === 'roll' && c.extensionId === 'core.chat'))

@@ -62,8 +62,6 @@ const extensionComponents = [
   resolve(__dirname, 'src/extensions/profile/components/profile-edit-view.html'),
   resolve(__dirname, 'src/extensions/media/components/media-grid-view.html'),
   resolve(__dirname, 'src/extensions/media/components/media-viewer-panel.html'),
-  resolve(__dirname, 'src/extensions/documents/components/documents-list-view.html'),
-  resolve(__dirname, 'src/extensions/documents/components/document-detail-view.html'),
   resolve(__dirname, 'src/extensions/links/components/links-list-view.html'),
   resolve(__dirname, 'src/extensions/links/components/link-detail-view.html'),
   resolve(__dirname, 'src/extensions/calls/components/calls-history-view.html'),

@@ -9,7 +9,7 @@ import { openApp } from './helpers/open-app.js'
 const toBase64 = (bytes) => Buffer.from(bytes).toString('base64')
 const fromBase64 = (value) => Uint8Array.from(Buffer.from(value, 'base64'))
 
-const MORE_RAIL_IDS = new Set(['core.links', 'core.documents', 'core.settings', 'core.admin'])
+const MORE_RAIL_IDS = new Set(['core.links', 'core.settings', 'core.admin'])
 
 async function clickRail(page, extId, isMobile) {
   if (isMobile) {
@@ -359,17 +359,14 @@ test('app shell renders rail-host and surface-host with core.chat active by defa
       items.map((item) => item.dataset.railId ?? item.dataset.action)
     )
     expect(ids).toEqual(['core.chat', 'core.calls', 'core.media', 'rail-more'])
-    await expect(page.locator('rail-host .rail__nav [data-rail-id="core.documents"]')).toHaveCount(0)
-    await expect(page.locator('[data-rail-id="core.documents"]')).toBeHidden()
     await page.locator('[data-action="rail-more"]').click()
-    await expect(page.locator('[data-rail-id="core.documents"]')).toBeVisible()
     await expect(page.locator('[data-rail-id="core.settings"]')).toBeVisible()
     await expect(page.locator('[data-rail-id="core.links"]')).toBeVisible()
   } else {
     await expect(page.locator('[data-rail-id="core.media"]')).toBeVisible()
-    await expect(page.locator('[data-rail-id="core.documents"]')).toBeVisible()
     await expect(page.locator('[data-rail-id="core.settings"]')).toBeVisible()
   }
+  await expect(page.locator('[data-rail-id="core.documents"]')).toHaveCount(0)
   await expect(page.locator('[data-rail-id="core.admin"]')).toHaveCount(0)
 
   // Active icons use bold-duotone, inactive icons use line-duotone.
@@ -2926,7 +2923,7 @@ test('a failed send shows retry and discard actions @chat @responsive', async ({
   await expect(page.locator('.chat-msg', { hasText: 'this will fail' })).toHaveCount(0)
 })
 
-test('rail navigation switches curation extensions (core.media, core.documents, core.links) and indexes shared chat links @curation @responsive', async ({ page }, testInfo) => {
+test('rail navigation switches curation extensions (core.media, core.links) and indexes shared chat links @curation @responsive', async ({ page }, testInfo) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   const isMobile = testInfo.project.name === 'mobile'
   await openApp(page, '/app/')
@@ -2946,36 +2943,53 @@ test('rail navigation switches curation extensions (core.media, core.documents, 
   await expect(page.locator('media-grid-view')).toBeVisible()
   await expect(page.locator('media-grid-view')).toContainText('0 media items')
   await expect(page.locator('media-grid-view')).not.toContainText('{{')
-  // The filter chips wrap instead of clipping the last one at the viewport edge.
-  const filtersFit = await page.locator('.media-grid-view__filters').evaluate((el) => {
+  // All owns the first filter row; the four kind filters share one row that
+  // fits the viewport without clipping.
+  const filterRows = await page.locator('.media-grid-view__filters').evaluate((el) => {
     const vw = window.innerWidth
-    return el.scrollWidth <= el.clientWidth + 1 &&
-      [...el.querySelectorAll('.media-filter')].every((chip) => chip.getBoundingClientRect().right <= vw + 0.5)
+    const all = el.querySelector('[data-filter="all"]').getBoundingClientRect()
+    const kinds = [...el.querySelectorAll('[data-filter]:not([data-filter="all"])')].map((chip) => chip.getBoundingClientRect())
+    return {
+      allBottom: all.bottom,
+      kindTop: Math.min(...kinds.map((rect) => rect.top)),
+      kindBottoms: kinds.map((rect) => rect.bottom),
+      fits: el.scrollWidth <= el.clientWidth + 1 && kinds.every((rect) => rect.right <= vw + 0.5),
+      oneLine: kinds.every((rect) => Math.abs(rect.top - kinds[0].top) <= 1)
+    }
   })
-  expect(filtersFit).toBe(true)
+  expect(filterRows.allBottom).toBeLessThanOrEqual(filterRows.kindTop + 1)
+  expect(filterRows.oneLine).toBe(true)
+  expect(filterRows.fits).toBe(true)
+  if (isMobile) {
+    const viewport = page.viewportSize()
+    await page.setViewportSize({ width: 320, height: viewport?.height ?? 844 })
+    const narrowRows = await page.locator('.media-grid-view__filters').evaluate((el) => {
+      const vw = window.innerWidth
+      const all = el.querySelector('[data-filter="all"]').getBoundingClientRect()
+      const kinds = [...el.querySelectorAll('[data-filter]:not([data-filter="all"])')].map((chip) => chip.getBoundingClientRect())
+      return {
+        allBottom: all.bottom,
+        kindTop: Math.min(...kinds.map((rect) => rect.top)),
+        fits: el.scrollWidth <= el.clientWidth + 1 && kinds.every((rect) => rect.right <= vw + 0.5),
+        oneLine: kinds.every((rect) => Math.abs(rect.top - kinds[0].top) <= 1)
+      }
+    })
+    expect(narrowRows.allBottom).toBeLessThanOrEqual(narrowRows.kindTop + 1)
+    expect(narrowRows.oneLine).toBe(true)
+    expect(narrowRows.fits).toBe(true)
+    await page.setViewportSize(viewport)
+  }
   if (!isMobile) {
     await expect(page.locator('media-viewer-panel')).toBeVisible()
     await expect(page.locator('media-viewer-panel')).toContainText('No media selected')
   }
   expect(page.url()).toContain('rail=core.media')
 
-  await clickRail(page, 'core.documents', isMobile)
-  await expect(page.locator('surface-host .surface-host')).toHaveAttribute('data-extension-id', 'core.documents')
-  await expect(page.locator('documents-list-view')).toBeVisible()
-  if (!isMobile) await expect(page.locator('document-detail-view')).toBeVisible()
-  expect(page.url()).toContain('rail=core.documents')
-
-  // Locally added documents have no owning message and are grouped by day.
-  // Desktop keeps the list mounted while the detail opens; mobile replaces it.
-  if (!isMobile) {
-    await page.locator('documents-list-view input[type="file"]').setInputFiles({
-      name: 'notes.txt',
-      mimeType: 'text/plain',
-      buffer: Buffer.from('hello curator')
-    })
-    await expect(page.locator('documents-list-view .docs-list-view__group')).toHaveText('Today')
-    await expect(page.locator('documents-list-view')).toContainText('notes.txt')
-  }
+  await page.locator('curation-media-grid [data-filter="document"]').click()
+  await expect(page.locator('media-grid-view util-empty-state')).toBeVisible()
+  await expect(page.locator('curation-media-grid [data-filter="document"]')).toHaveAttribute('data-active', 'true')
+  await page.locator('curation-media-grid [data-filter="all"]').click()
+  await expect(page.locator('curation-media-grid [data-filter="all"]')).toHaveAttribute('data-active', 'true')
 
   await clickRail(page, 'core.links', isMobile)
   await expect(page.locator('surface-host .surface-host')).toHaveAttribute('data-extension-id', 'core.links')
@@ -2997,6 +3011,33 @@ test('rail navigation switches curation extensions (core.media, core.documents, 
   await copyToast.locator('.ui-toast__dismiss').click()
   await expect(copyToast).toBeHidden()
   await expect(detail.locator('[data-action="view-in-chat"]')).toBeVisible()
+})
+
+test('media grid includes documents under the Documents filter and opens document detail @curation @responsive', async ({ page }) => {
+  await openApp(page, '/app/?rail=core.media&list=media&detail=media-viewer')
+  await expect(page.locator('media-grid-view')).toBeVisible()
+  if ((page.viewportSize()?.width ?? 0) >= 768) await expect(page.locator('media-viewer-panel')).toBeVisible()
+  await page.locator('media-grid-view input[type="file"]').setInputFiles({
+    name: 'notes.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('hello documents')
+  })
+  const detail = page.locator('media-viewer-panel curation-document-detail')
+  await expect(detail).toBeVisible()
+  await expect(detail.locator('[data-doc-title="true"]')).toHaveText('notes.txt')
+  await expect(detail.locator('.doc-detail__preview pre')).toContainText('hello documents')
+
+  const back = page.locator('[data-action="mobile-back"]')
+  if (await back.isVisible().catch(() => false)) await back.click()
+  const tile = page.locator('media-grid-view button.media-tile[data-kind="document"]')
+  await expect(tile).toHaveCount(1)
+  await page.locator('curation-media-grid [data-filter="document"]').click()
+  await expect(page.locator('media-grid-view button.media-tile')).toHaveCount(1)
+  await expect(page.locator('curation-media-grid [data-filter="document"]')).toHaveAttribute('data-active', 'true')
+  await tile.click()
+  await expect(detail).toBeVisible()
+  await detail.locator('[data-action="delete-document"]').click()
+  await expect(page.locator('media-grid-view button.media-tile')).toHaveCount(0)
 })
 
 test('media grid uses clean 3-column tiles and the dark full-screen viewer @curation @responsive', async ({ page }, testInfo) => {

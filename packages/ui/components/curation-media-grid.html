@@ -4,11 +4,15 @@
     <div class="media-grid-view__toolbar" slot="toolbar">
       <p class="media-grid-view__meta">{{ countLabel }}</p>
       <div class="media-grid-view__filters" ref="filtersEl" role="group" aria-label="{{ filterLabel }}">
-        <button type="button" class="media-filter" data-filter="all" data-active="{{ allActive }}">{{ filterAll }}</button>
-        <button type="button" class="media-filter" data-filter="photo" data-active="{{ photoActive }}">{{ filterPhotos }}</button>
-        <button type="button" class="media-filter" data-filter="video" data-active="{{ videoActive }}">{{ filterVideos }}</button>
-        <button type="button" class="media-filter" data-filter="audio" data-active="{{ audioActive }}">{{ filterAudio }}</button>
-        <button type="button" class="media-filter" data-filter="document" data-active="{{ documentActive }}">{{ filterDocuments }}</button>
+        <div class="media-grid-view__filter-all">
+          <button type="button" class="media-filter" data-filter="all" data-active="{{ allActive }}">{{ filterAll }}</button>
+        </div>
+        <div class="media-grid-view__filter-types">
+          <button type="button" class="media-filter" data-filter="photo" data-active="{{ photoActive }}">{{ filterPhotos }}</button>
+          <button type="button" class="media-filter" data-filter="video" data-active="{{ videoActive }}">{{ filterVideos }}</button>
+          <button type="button" class="media-filter" data-filter="audio" data-active="{{ audioActive }}">{{ filterAudio }}</button>
+          <button type="button" class="media-filter" data-filter="document" data-active="{{ documentActive }}">{{ filterDocuments }}</button>
+        </div>
       </div>
     </div>
     <div class="media-grid-view__grid">
@@ -45,8 +49,11 @@
   ui-panel { --ui-panel-body-padding: 0; }
   .media-grid-view__toolbar { display: flex; flex-direction: column; gap: var(--space-1); border-bottom: 1px solid var(--color-divider); }
   .media-grid-view__meta { margin: 0; padding: var(--space-2) var(--space-4) 0; font-size: var(--font-size-xs); color: var(--color-text-muted); }
-  .media-grid-view__filters { display: flex; flex-wrap: wrap; gap: var(--space-1); padding: 0 var(--space-4) var(--space-2); }
-  .media-filter { border: 1px solid var(--color-border); border-radius: var(--radius-pill); padding: 2px var(--space-3); background: var(--color-surface-0); color: var(--color-text-muted); font: inherit; font-size: var(--font-size-xs); white-space: nowrap; cursor: pointer; }
+  .media-grid-view__filters { display: flex; flex-direction: column; gap: var(--space-1); padding: 0 var(--space-4) var(--space-2); }
+  .media-grid-view__filter-all { display: flex; }
+  .media-grid-view__filter-types { display: flex; gap: var(--space-1); max-width: 360px; }
+  .media-grid-view__filter-types .media-filter { flex: 1 1 auto; }
+  .media-filter { min-width: 0; border: 1px solid var(--color-border); border-radius: var(--radius-pill); padding: 2px var(--space-2); background: var(--color-surface-0); color: var(--color-text-muted); font: inherit; font-size: var(--font-size-xs); white-space: nowrap; text-align: center; cursor: pointer; }
   .media-filter[data-active="true"] { border-color: var(--color-accent-500); background: var(--color-accent-tint); color: var(--color-accent-text); font-weight: var(--font-weight-semibold); }
   .media-filter:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 1px; }
   .media-grid-view__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; align-content: start; width: 100%; padding: 0; }

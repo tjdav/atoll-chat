@@ -1,39 +1,68 @@
 <template id="media-viewer-panel">
-  <curation-media-viewer
-    ref="surface"
-    heading="{{ panelHeading }}"
-    variant="{{ panelVariant }}"
-    title="{{ mediaTitle }}"
-    meta="{{ mediaMeta }}"
-    has-preview="{{ hasPreviewAttr }}"
-    has-prev="{{ hasPrevAttr }}"
-    has-next="{{ hasNextAttr }}"
-    zoom-label="{{ zoomLabel }}"
-    has-room="{{ hasRoomAttr }}"
-    counter-label="{{ counterLabel }}"
-    close-label="{{ closeLabel }}"
-    empty-heading="{{ emptyHeading }}"
-    empty-body="{{ emptyBody }}"
-    previous-label="{{ previous }}"
-    next-label="{{ next }}"
-    zoom-in-label="{{ zoomIn }}"
-    zoom-out-label="{{ zoomOut }}"
-    thumbnails-label="{{ thumbnails }}"
-    download-label="{{ download }}"
-    open-in-chat-label="{{ openInChat }}"
-    delete-label="{{ delete }}"
-  >
-    <div slot="media" class="media-viewer__media-slot" ref="stageEl">
-      <img class="media-viewer__preview" ref="previewImg" alt="" hidden>
-      <video class="media-viewer__preview" ref="previewVideo" controls playsinline hidden></video>
-      <audio class="media-viewer__preview media-viewer__preview--audio" ref="previewAudio" controls hidden></audio>
-    </div>
-    <div slot="strip" class="media-viewer__strip-list" ref="stripEl"></div>
-  </curation-media-viewer>
+  <div class="media-viewer-panel__media" hidden="{{ hideMediaPane }}">
+    <curation-media-viewer
+      ref="surface"
+      heading="{{ panelHeading }}"
+      variant="{{ panelVariant }}"
+      title="{{ mediaTitle }}"
+      meta="{{ mediaMeta }}"
+      has-preview="{{ hasPreviewAttr }}"
+      has-prev="{{ hasPrevAttr }}"
+      has-next="{{ hasNextAttr }}"
+      zoom-label="{{ zoomLabel }}"
+      has-room="{{ hasRoomAttr }}"
+      counter-label="{{ counterLabel }}"
+      close-label="{{ closeLabel }}"
+      empty-heading="{{ emptyHeading }}"
+      empty-body="{{ emptyBody }}"
+      previous-label="{{ previous }}"
+      next-label="{{ next }}"
+      zoom-in-label="{{ zoomIn }}"
+      zoom-out-label="{{ zoomOut }}"
+      thumbnails-label="{{ thumbnails }}"
+      download-label="{{ download }}"
+      open-in-chat-label="{{ openInChat }}"
+      delete-label="{{ delete }}"
+    >
+      <div slot="media" class="media-viewer__media-slot" ref="stageEl">
+        <img class="media-viewer__preview" ref="previewImg" alt="" hidden>
+        <video class="media-viewer__preview" ref="previewVideo" controls playsinline hidden></video>
+        <audio class="media-viewer__preview media-viewer__preview--audio" ref="previewAudio" controls hidden></audio>
+      </div>
+      <div slot="strip" class="media-viewer__strip-list" ref="stripEl"></div>
+    </curation-media-viewer>
+  </div>
+  <div class="media-viewer-panel__document" hidden="{{ hideDocumentPane }}">
+    <curation-document-detail
+      ref="docSurface"
+      heading="{{ documentHeading }}"
+      variant="{{ documentVariant }}"
+      title="{{ documentTitle }}"
+      meta="{{ documentMeta }}"
+      preview-hint="{{ documentPreviewHint }}"
+      has-room="{{ documentHasRoom }}"
+      download-label="{{ download }}"
+      view-in-chat-label="{{ openInChat }}"
+      delete-label="{{ delete }}"
+      empty-heading="{{ documentEmptyHeading }}"
+      empty-body="{{ documentEmptyBody }}"
+    >
+      <div slot="preview" class="doc-detail__preview" ref="docPreviewEl" data-doc-preview="true"></div>
+    </curation-document-detail>
+  </div>
 </template>
 
 <style>
   :host { display: block; height: 100%; }
+  .media-viewer-panel__media,
+  .media-viewer-panel__document { height: 100%; }
+  .media-viewer-panel__media[hidden],
+  .media-viewer-panel__document[hidden] { display: none !important; }
+  .doc-detail__preview:empty { display: none; }
+  .doc-detail__preview img, .doc-detail__preview video { display: block; max-width: 100%; max-height: 320px; border-radius: var(--radius-control); }
+  .doc-detail__preview audio { width: 100%; }
+  .doc-detail__preview iframe { width: 100%; height: 420px; border: 1px solid var(--color-border); border-radius: var(--radius-control); }
+  .doc-detail__text { max-height: 320px; overflow: auto; margin: 0; padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-1); font-family: var(--font-mono); font-size: var(--font-size-xs); white-space: pre-wrap; word-break: break-word; }
   .media-viewer__media-slot { display: contents; }
   .media-viewer__preview { max-width: 100%; max-height: 100%; object-fit: contain; display: block; border-radius: 8px; background: var(--color-call-bg); transition: transform var(--motion-duration-fast) ease; transform-origin: center; }
   .media-viewer__preview[hidden] { display: none !important; }
@@ -63,11 +92,26 @@
       hasPrev: false,
       hasNext: false,
       counterIndex: 0,
-      counterTotal: 0
+      counterTotal: 0,
+      isDocument: false,
+      previewHint: ''
     }
   }
 
   export const getters = {
+    hideMediaPane: ({ state }) => state.isDocument,
+    hideDocumentPane: ({ state }) => !state.isDocument,
+    documentHeading: ({ state }) => (state.status === 'ready' ? state.title : 'Document'),
+    documentVariant: ({ state }) => (state.status === 'ready' ? 'populated' : 'empty'),
+    documentTitle: ({ state }) => state.title,
+    documentMeta: ({ state }) => state.meta,
+    documentPreviewHint: ({ state }) => state.previewHint,
+    documentHasRoom: ({ state }) => String(state.hasRoom),
+    documentEmptyHeading: ({ state }) => (state.status === 'missing' ? 'Document not found' : 'No document selected'),
+    documentEmptyBody: ({ state }) => {
+      if (state.scopeMismatch) return 'This document belongs to another room.'
+      return state.status === 'missing' ? 'This document may have been deleted.' : 'Select a document to view details.'
+    },
     panelHeading: ({ state }) => (state.status === 'ready' ? state.title : 'Media'),
     panelVariant: ({ state }) => (state.status === 'ready' ? 'populated' : 'empty'),
     mediaTitle: ({ state }) => state.title,
@@ -102,9 +146,11 @@
     const { formatBytes, classifyAttachment } = await import('../../../lib/curation.js')
     const { formatDuration } = await import('../../../lib/media/attachment-display.js')
     const surface = refs('surface')
+    const docSurface = refs('docSurface')
     const previewImg = refs('previewImg')
     const previewVideo = refs('previewVideo')
     const previewAudio = refs('previewAudio')
+    const docPreviewEl = refs('docPreviewEl')
     const stripEl = refs('stripEl')
     const stageEl = refs('stageEl')
     const getDb = async () => storage.openCuration(auth.session()?.user_id ?? '__anon__')
@@ -140,6 +186,8 @@
       previewAudio.load?.()
       previewAudio.hidden = true
       state.hasPreview = false
+      state.previewHint = ''
+      docPreviewEl.replaceChildren()
     }
     signal.addEventListener('abort', () => {
       revokeBlob()
@@ -394,7 +442,7 @@
     }, { signal })
     stageEl.addEventListener('pointercancel', () => { pressX = null }, { signal })
 
-    surface.addEventListener('media-download', async () => {
+    const downloadCurrent = async () => {
       let bytes = currentItem ? blobCache.get(currentItem.id) : null
       if (!bytes && currentItem) {
         await chat?.loadAttachmentPreview?.(currentItem).catch?.(() => null)
@@ -407,15 +455,15 @@
       a.download = currentItem.name || currentItem.id
       a.click()
       setTimeout(() => URL.revokeObjectURL(url), 1000)
-    }, { signal })
+    }
 
-    surface.addEventListener('media-open-chat', () => {
+    const openCurrentInChat = () => {
       if (!currentItem?.roomId) return
       const params = currentItem.messageId ? { messageId: currentItem.messageId } : {}
       router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: currentItem.roomId, params })
-    }, { signal })
+    }
 
-    surface.addEventListener('media-delete', async () => {
+    const deleteCurrent = async () => {
       if (!currentItem) return
       const item = currentItem
       const db = await getDb()
@@ -432,7 +480,14 @@
         id: null,
         params: route.params ?? {}
       })
-    }, { signal })
+    }
+
+    surface.addEventListener('media-download', downloadCurrent, { signal })
+    surface.addEventListener('media-open-chat', openCurrentInChat, { signal })
+    surface.addEventListener('media-delete', deleteCurrent, { signal })
+    docSurface.addEventListener('document-download', downloadCurrent, { signal })
+    docSurface.addEventListener('document-view-in-chat', openCurrentInChat, { signal })
+    docSurface.addEventListener('document-delete', deleteCurrent, { signal })
 
     const loadPreview = async (item, seq) => {
       let bytes = blobCache.get(item.id)
@@ -459,10 +514,56 @@
       state.hasPreview = true
     }
 
+    const textish = (mime) =>
+      mime.startsWith('text/') ||
+      ['application/json', 'application/xml', 'application/javascript', 'application/x-yaml'].includes(mime)
+
+    const renderDocumentPreview = (item, bytes) => {
+      docPreviewEl.replaceChildren()
+      state.previewHint = ''
+      if (!bytes) {
+        state.previewHint = i18n.t('documentdetailview.text.previewUnavailable')
+        return
+      }
+      const mime = String(item.mimeType || '')
+      activeBlobUrl = URL.createObjectURL(new Blob([bytes], { type: mime || 'application/octet-stream' }))
+      if (mime.startsWith('image/') || mime.startsWith('video/') || mime.startsWith('audio/') || mime === 'application/pdf') {
+        const tag = mime.startsWith('image/') ? 'img'
+          : mime.startsWith('video/') ? 'video'
+            : mime.startsWith('audio/') ? 'audio'
+              : 'iframe'
+        const element = document.createElement(tag)
+        element.src = activeBlobUrl
+        if (tag === 'IMG') element.alt = item.name ?? ''
+        if (tag === 'IFRAME') element.title = item.name ?? ''
+        if (tag === 'VIDEO' || tag === 'AUDIO') element.controls = true
+        docPreviewEl.appendChild(element)
+      } else if (textish(mime)) {
+        const pre = document.createElement('pre')
+        pre.className = 'doc-detail__text'
+        pre.textContent = new TextDecoder().decode(bytes.slice(0, 100_000))
+        docPreviewEl.appendChild(pre)
+      } else {
+        state.previewHint = i18n.t('documentdetailview.text.noPreview')
+      }
+    }
+
+    const loadDocumentPreview = async (item, seq) => {
+      let bytes = blobCache.get(item.id)
+      if (!bytes) {
+        await chat?.loadAttachmentPreview?.(item).catch?.(() => null)
+        if (seq !== renderSeq) return
+        bytes = blobCache.get(item.id)
+      }
+      if (seq !== renderSeq) return
+      renderDocumentPreview(item, bytes)
+    }
+
     const render = async () => {
       const seq = ++renderSeq
       revokeBlob()
       state.zoom = 1
+      state.isDocument = false
 
       const route = router.getRoute()
       const id = route.id
@@ -499,6 +600,8 @@
       state.scopeMismatch = false
 
       currentItem = item
+      const isDocument = classifyAttachment(item) === 'document'
+      state.isDocument = isDocument
       state.title = item.name || item.id
       const duration = Number(item.duration) || 0
       state.meta = [
@@ -518,7 +621,11 @@
         .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0))
       updateNeighbours()
       syncStrip()
-      await loadPreview(item, seq)
+      if (isDocument) {
+        await loadDocumentPreview(item, seq)
+      } else {
+        await loadPreview(item, seq)
+      }
     }
 
     router.subscribe(() => { void render() }, signal)

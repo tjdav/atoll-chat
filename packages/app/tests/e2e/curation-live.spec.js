@@ -46,56 +46,54 @@ test('live curation documents and media list, detail, filter and delete from rea
   await page.locator('chat-composer-bar button[type="submit"]').click()
   await expect(page.locator('chat-thread-view [data-attachment-id]').last()).toHaveAttribute('aria-label', /curation-pixel\./)
 
-  // Documents list shows the shared text file in today's group.
-  await clickRail(page, 'core.documents')
-  await expect(page.locator('documents-list-view')).toBeVisible()
-  await expect(page.locator('documents-list-view .docs-list-view__group').first()).toHaveText('Today')
-  const docRow = page.locator('documents-list-view button.c-list-btn', { hasText: 'curation-notes.txt' })
-  await expect(docRow).toBeVisible()
+  // The media grid lists the shared document alongside the image.
+  await clickRail(page, 'core.media')
+  await expect(page.locator('media-grid-view')).toBeVisible()
+  const docTile = page.locator('media-grid-view button.media-tile[data-kind="document"]')
+  await expect(docTile).toHaveCount(1)
+  await expect(docTile).toHaveAttribute('aria-label', /^File: curation-notes\.txt, /)
+  await expect(page.locator('curation-media-grid [data-filter="all"]')).toHaveAttribute('data-active', 'true')
 
-  // Search filters the list and reports an empty state for misses.
-  await page.locator('curation-documents').locator('input').first().fill('does-not-exist')
-  await expect(page.locator('documents-list-view util-empty-state')).toBeVisible()
-  await page.locator('curation-documents').locator('input').first().fill('curation-notes')
-  await expect(docRow).toBeVisible()
+  // The Documents filter narrows the grid to documents only.
+  await page.locator('curation-media-grid [data-filter="document"]').click()
+  await expect(page.locator('media-grid-view button.media-tile')).toHaveCount(1)
+  await expect(page.locator('media-grid-view button.media-tile[data-kind="document"]')).toBeVisible()
+  await expect(page.locator('curation-media-grid [data-filter="document"]')).toHaveAttribute('data-active', 'true')
 
-  // Document detail renders the cached text preview and metadata.
-  await docRow.click()
-  await expect(page.locator('document-detail-view')).toBeVisible()
-  await expect(page.locator('document-detail-view [data-doc-title="true"]')).toHaveText('curation-notes.txt')
-  await expect(page.locator('document-detail-view .doc-detail__preview pre')).toHaveText(docText)
-  await expect(page.locator('document-detail-view')).toContainText('text/plain')
+  // Opening a document tile renders the document detail in the media surface.
+  await docTile.click()
+  const documentDetail = page.locator('media-viewer-panel curation-document-detail')
+  await expect(documentDetail).toBeVisible()
+  await expect(documentDetail.locator('[data-doc-title="true"]')).toHaveText('curation-notes.txt')
+  await expect(documentDetail.locator('.doc-detail__preview pre')).toHaveText(docText)
+  await expect(documentDetail).toContainText('text/plain')
 
   // View in chat returns to the room.
-  await page.locator('curation-document-detail [data-action="open-in-chat"]').click()
+  await documentDetail.locator('[data-action="open-in-chat"]').click()
   await expect(page.locator('chat-thread-view')).toBeVisible()
   expect(new URL(page.url()).searchParams.get('id')).toBe(roomId)
 
-  // Adding a local document from the documents view opens its detail.
-  await clickRail(page, 'core.documents')
-  await expect(page.locator('documents-list-view')).toBeVisible()
-  await page.locator('documents-list-view input[type="file"]').setInputFiles({
+  // Adding a local document from Media opens its detail.
+  await clickRail(page, 'core.media')
+  await page.locator('media-grid-view input[type="file"]').setInputFiles({
     name: 'local-doc.md',
     mimeType: 'text/markdown',
     buffer: Buffer.from('# Local curation document')
   })
-  await expect(page.locator('document-detail-view [data-doc-title="true"]')).toHaveText('local-doc.md')
-  await expect(page.locator('document-detail-view .doc-detail__preview pre')).toContainText('# Local curation document')
+  await expect(documentDetail.locator('[data-doc-title="true"]')).toHaveText('local-doc.md')
+  await expect(documentDetail.locator('.doc-detail__preview pre')).toContainText('# Local curation document')
 
-  // Deleting the local document returns to the list without it.
-  await page.locator('curation-document-detail [data-action="delete-document"]').click()
-  await expect(page.locator('documents-list-view')).toBeVisible()
-  await expect(page.locator('documents-list-view button.c-list-btn', { hasText: 'local-doc.md' })).toHaveCount(0)
-  await expect(page.locator('documents-list-view button.c-list-btn', { hasText: 'curation-notes.txt' })).toBeVisible()
+  // Deleting the local document returns to the grid without it.
+  await documentDetail.locator('[data-action="delete-document"]').click()
+  await expect(page.locator('media-grid-view')).toBeVisible()
+  await expect(page.locator('media-grid-view button.media-tile[data-kind="document"]')).toHaveCount(1)
 
   // Media grid shows the shared image and filters by kind.
-  await clickRail(page, 'core.media')
-  await expect(page.locator('media-grid-view')).toBeVisible()
-  const mediaTile = page.locator('media-grid-view button.media-tile').first()
+  await expect(page.locator('curation-media-grid [data-filter="all"]')).toHaveAttribute('data-active', 'true')
+  const mediaTile = page.locator('media-grid-view button.media-tile[data-kind="photo"]').first()
   await expect(mediaTile).toBeVisible()
   await expect(mediaTile).toHaveAttribute('aria-label', /Photo: curation-pixel\./)
   await expect(mediaTile).not.toContainText(/curation-pixel\./)
-  await expect(page.locator('curation-media-grid [data-filter="all"]')).toHaveAttribute('data-active', 'true')
   await page.locator('curation-media-grid [data-filter="video"]').click()
   await expect(page.locator('media-grid-view util-empty-state')).toBeVisible()
   await expect(page.locator('curation-media-grid [data-filter="video"]')).toHaveAttribute('data-active', 'true')
@@ -119,13 +117,14 @@ test('live curation documents and media list, detail, filter and delete from rea
   await expect(page.locator('chat-thread-view')).toBeVisible()
   expect(new URL(page.url()).searchParams.get('id')).toBe(roomId)
 
-  // Re-open the media viewer and delete the item; the grid no longer lists it.
+  // Re-open the media viewer and delete the image; the grid keeps the document.
   await clickRail(page, 'core.media')
   await expect(page.locator('media-grid-view button.media-tile').first()).toBeVisible()
-  await page.locator('media-grid-view button.media-tile').first().click()
+  await page.locator('media-grid-view button.media-tile[data-kind="photo"]').first().click()
   await page.locator('curation-media-viewer [data-action="delete-media"]').click()
   await expect(page.locator('media-grid-view')).toBeVisible()
-  await expect(page.locator('media-grid-view util-empty-state')).toBeVisible()
+  await expect(page.locator('media-grid-view button.media-tile[data-kind="photo"]')).toHaveCount(0)
+  await expect(page.locator('media-grid-view button.media-tile[data-kind="document"]')).toHaveCount(1)
 
   guard.assertClean()
 })
