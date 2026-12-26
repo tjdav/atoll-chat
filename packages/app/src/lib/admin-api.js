@@ -1,10 +1,10 @@
 import { getSessionToken } from './auth/token-store.js'
 export const ADMIN_SECTIONS = Object.freeze([
-  { id: 'config', label: 'Instance Config', endpoint: '/api/v1/admin/config' },
-  { id: 'limits', label: 'Limits', endpoint: '/api/v1/admin/limits' },
-  { id: 'invites', label: 'Invites', endpoint: '/api/v1/admin/invites' },
-  { id: 'audit', label: 'Audit Log', endpoint: '/api/v1/admin/audit' },
-  { id: 'key-transparency', label: 'Key Transparency', endpoint: '/api/v1/admin/key-transparency' }
+  { id: 'config', label: 'Instance Config', labelKey: 'admin.section.config', endpoint: '/api/v1/admin/config' },
+  { id: 'limits', label: 'Limits', labelKey: 'admin.section.limits', endpoint: '/api/v1/admin/limits' },
+  { id: 'invites', label: 'Invites', labelKey: 'admin.section.invites', endpoint: '/api/v1/admin/invites' },
+  { id: 'audit', label: 'Audit Log', labelKey: 'admin.section.audit', endpoint: '/api/v1/admin/audit' },
+  { id: 'key-transparency', label: 'Key Transparency', labelKey: 'admin.section.keyTransparency', endpoint: '/api/v1/admin/key-transparency' }
 ])
 
 const getAuthHeaders = (token, extra = {}) => {

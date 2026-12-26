@@ -4173,6 +4173,191 @@ test('non-admin navigation to core.admin is guarded and redirects to core.chat @
   await expect(page.locator('chat-room-list')).toBeAttached()
 })
 
+test('admin console renders structured sections with standard components and retries failures @admin', async ({ page }) => {
+  let auditFails = true
+  const hardMax = {
+    file_size_bytes: 104857600,
+    room_size: 200,
+    rooms_per_user: 100,
+    devices_per_user: 20,
+    keypackages_per_device: 40,
+    message_size_bytes: 32768,
+    attachment_retention_days: 365,
+    call_max_participants: 20,
+    reactions_per_message: 100,
+    room_metadata_bytes: 32768,
+    edit_window_seconds: 3600
+  }
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-admin', is_owner: true })
+  }))
+  await page.route('**/api/v1/admin/config', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      moderation_mode: 'discord',
+      altcha_enabled: true,
+      safety_number_mode: 'block',
+      push_enabled: false
+    })
+  }))
+  await page.route('**/api/v1/admin/limits', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      file_size_bytes: 52428800,
+      room_size: 100,
+      rooms_per_user: 50,
+      devices_per_user: 10,
+      keypackages_per_device: 20,
+      message_size_bytes: 16384,
+      attachment_retention_days: 0,
+      call_max_participants: 8,
+      reactions_per_message: 50,
+      room_metadata_bytes: 16384,
+      edit_window_seconds: 900,
+      server_hard_max: hardMax
+    })
+  }))
+  await page.route('**/api/v1/admin/invites', (route) => {
+    if (route.request().method() === 'POST') {
+      return route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          id: 'inv-new-1',
+          code: 'WELCOME-2026',
+          max_uses: 1,
+          current_uses: 0,
+          expires_at: null,
+          created_at: '2026-12-26T12:00:00Z'
+        })
+      })
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        invites: [
+          { id: 'inv-123456789', max_uses: 5, current_uses: 2, expires_at: '2030-01-02T12:00:00Z', revoked_at: null, created_at: '2026-01-01T00:00:00Z' },
+          { id: 'inv-revoked-9', max_uses: 1, current_uses: 1, expires_at: null, revoked_at: '2026-02-01T00:00:00Z', created_at: '2026-01-01T00:00:00Z' }
+        ]
+      })
+    })
+  })
+  await page.route('**/api/v1/admin/audit', (route) => {
+    if (auditFails) return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'internal' }) })
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        entries: [
+          {
+            id: 'entry-123456789',
+            actor_id: 'abcdef1234567890',
+            action: 'config.update',
+            target_type: 'server_config',
+            target_id: 'moderation_mode',
+            metadata: { key: 'moderation_mode', value: 'discord' },
+            created_at: '2026-12-26T10:00:00Z'
+          },
+          {
+            id: 'entry-987654321',
+            actor_id: null,
+            action: 'limits.update',
+            target_type: 'server_limits',
+            target_id: null,
+            metadata: null,
+            created_at: '2026-12-25T09:00:00Z'
+          }
+        ],
+        next_before: null
+      })
+    })
+  })
+  await page.route('**/api/v1/admin/key-transparency', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      enabled: true,
+      tree_size: 1234,
+      oldest_leaf_added_at: '2026-01-01T00:00:00Z',
+      newest_leaf_added_at: '2026-12-26T12:00:00Z'
+    })
+  }))
+
+  await openApp(page, '/app/')
+  await expect(page.locator('[data-rail-id="core.admin"]')).toBeVisible({ timeout: 15_000 })
+  await page.locator('[data-rail-id="core.admin"]').click()
+  await expect(page.locator('admin-detail .ui-panel__heading')).toHaveText('Instance configuration')
+  const config = page.locator('[data-testid="admin-config"]')
+  await expect(config).toContainText('Moderation mode')
+  await expect(config).toContainText('Discord')
+  await expect(config).toContainText('Bot verification')
+  await expect(config).toContainText('Enabled')
+  await expect(config).toContainText('Safety number checks')
+  await expect(config).toContainText('Block')
+  await expect(config).toContainText('Push notifications')
+  await expect(config).toContainText('Disabled')
+  await expect(page.locator('admin-detail pre')).toHaveCount(0)
+  await expect(page.locator('admin-detail')).not.toContainText('/api/v1/admin')
+
+  await page.locator('admin-list [data-section="limits"]').click()
+  await expect(page.locator('admin-detail .ui-panel__heading')).toHaveText('Limits')
+  const limits = page.locator('[data-testid="admin-limits"]')
+  await expect(limits).toContainText('Maximum file size')
+  await expect(limits).toContainText('50 MB')
+  await expect(limits).toContainText('Server max: 100 MB')
+  await expect(limits).toContainText('Kept indefinitely')
+  await expect(limits).toContainText('15 min')
+
+  await page.locator('admin-list [data-section="invites"]').click()
+  await expect(page.locator('admin-detail .ui-panel__heading')).toHaveText('Invites')
+  const invites = page.locator('[data-testid="admin-invites"]')
+  await expect(invites).toContainText('Invite inv-1234')
+  await expect(invites).toContainText('2 / 5 uses')
+  await expect(invites).toContainText('Active')
+  await expect(invites).toContainText('Invite inv-revo')
+  await expect(invites).toContainText('Revoked')
+  await page.locator('[data-action="create-admin-invite"]').click()
+  const created = page.locator('[data-testid="admin-created-invite"]')
+  await expect(created).toBeVisible()
+  await expect(created).toContainText('New invite')
+  await expect(created).toContainText('WELCOME-2026')
+  await expect(created).toContainText('Active')
+
+  await page.locator('admin-list [data-section="audit"]').click()
+  await expect(page.locator('admin-detail .ui-panel__heading')).toHaveText('Audit log')
+  const errorState = page.locator('admin-detail util-empty-state')
+  await expect(errorState).toBeVisible()
+  await expect(errorState).toContainText('Couldn’t load this section')
+  await expect(errorState).toContainText('Check your connection and try again.')
+  await expect(page.locator('admin-detail')).not.toContainText('HTTP 500')
+  auditFails = false
+  await page.locator('admin-detail util-empty-state button.util-empty__action').click()
+  const audit = page.locator('[data-testid="admin-audit"]')
+  await expect(audit).toBeVisible()
+  await expect(audit).toContainText('Configuration updated')
+  await expect(audit).toContainText('By abcdef12')
+  await expect(audit).toContainText('Limits updated')
+  await expect(audit).toContainText('System')
+  await expect(audit).not.toContainText('metadata')
+
+  await page.locator('admin-list [data-section="key-transparency"]').click()
+  await expect(page.locator('admin-detail .ui-panel__heading')).toHaveText('Key transparency')
+  const kt = page.locator('[data-testid="admin-key-transparency"]')
+  await expect(kt).toContainText('Status')
+  await expect(kt).toContainText('Enabled')
+  await expect(kt).toContainText('Log entries')
+  await expect(kt).toContainText('1,234')
+  await expect(kt).toContainText('Oldest entry')
+  await expect(kt).toContainText('Newest entry')
+  await expect(kt.locator('ui-timestamp')).toHaveCount(2)
+  await expect(page.locator('admin-detail pre')).toHaveCount(0)
+})
+
 test('settings account/security modals operate live @settings @responsive', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
   await openApp(page, '/app/')

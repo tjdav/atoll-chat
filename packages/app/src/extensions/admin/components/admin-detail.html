@@ -1,77 +1,464 @@
 <template id="admin-detail">
   <ui-panel surface="detail" heading="{{ sectionTitle }}" data-testid="admin-detail">
     <button slot="header-actions" type="button" class="c-btn c-btn--primary c-btn--sm" ref="createInviteBtn" data-action="create-admin-invite" hidden="{{ hideCreateInvite }}">{{ createInvite }}</button>
-    <p class="c-meta admin-detail__status">{{ statusText }}</p>
-    <p class="c-card c-meta admin-detail__notice" hidden="{{ hideCreatedNotice }}">{{ createdNotice }}</p>
+    <div class="c-stack" ref="content" data-testid="admin-content"></div>
     <util-empty-state
       class="admin-detail__error"
       ref="errorState"
       variant="error"
       icon="danger-triangle"
       heading="{{ errorHeading }}"
-      body="{{ statusText }}"
+      body="{{ errorBody }}"
       action-label="{{ retryLabel }}"
       hidden="{{ hideError }}"
     ></util-empty-state>
-    <pre class="c-card admin-detail__pre" tabindex="0" hidden="{{ hidePayload }}">{{ payloadJson }}</pre>
   </ui-panel>
 </template>
 
 <style>
   :host { display: block; height: 100%; }
-  .admin-detail__pre { margin: 0; font-family: var(--font-mono); font-size: var(--font-size-xs); overflow-x: auto; }
   .admin-detail__error { height: auto; }
 </style>
 
 <script type="module">
   export function server() {
-    return { sectionKey: 'config', statusMsg: '', payload: '', createdMsg: '', failed: false }
+    return { sectionKey: 'config', failed: false }
   }
 
   export const getters = {
-    sectionTitle: ({ state }) => `Admin: ${state.sectionKey}`,
-    statusText: ({ state }) => state.statusMsg,
+    sectionTitle: ({ state, i18n }) => i18n.t({
+      config: 'admin.section.config',
+      limits: 'admin.section.limits',
+      invites: 'admin.section.invites',
+      audit: 'admin.section.audit',
+      'key-transparency': 'admin.section.keyTransparency'
+    }[state.sectionKey] ?? 'admin.section.config'),
     hideCreateInvite: ({ state }) => state.sectionKey !== 'invites',
-    hideCreatedNotice: ({ state }) => !state.createdMsg,
-    createdNotice: ({ state }) => state.createdMsg,
-    payloadJson: ({ state }) => state.payload,
-    hidePayload: ({ state }) => state.failed,
     hideError: ({ state }) => !state.failed,
     errorHeading: ({ i18n }) => i18n.t('admindetail.text.loadFailedHeading'),
+    errorBody: ({ i18n }) => i18n.t('admindetail.text.errorBody'),
     retryLabel: ({ i18n }) => i18n.t('admindetail.text.retry'),
-      createInvite: ({ i18n }) => i18n.t('admindetail.text.createInvite'),
-}
+    createInvite: ({ i18n }) => i18n.t('admindetail.text.createInvite')
+  }
 
   export async function client({ state, refs, router, i18n, signal }) {
     const { fetchAdminSection, createAdminInvite } = await import('../../../lib/admin-api.js')
+    const content = refs('content')
     const createInviteBtn = refs('createInviteBtn')
+    const t = (key, params) => i18n.t(key, params)
     let syncSeq = 0
+    let current = { section: 'config', ok: false, remote: false, data: null }
+    let createdInvite = null
+    let createFailed = false
+
+    const make = (tag, attrs = {}, text = null) => {
+      const node = document.createElement(tag)
+      for (const [key, value] of Object.entries(attrs)) {
+        if (value === null || value === undefined || value === false) continue
+        node.setAttribute(key, value === true ? '' : String(value))
+      }
+      if (text !== null) node.textContent = text
+      return node
+    }
+
+    const makeBadge = (label, variant = 'default') => make('ui-badge', { label, variant })
+    const makeTimestamp = (iso, mode = 'relative') => {
+      const timestamp = Date.parse(String(iso ?? ''))
+      if (!Number.isFinite(timestamp)) return makeBadge(t('admin.none'), 'muted')
+      return make('ui-timestamp', { timestamp, mode })
+    }
+    const makeRow = ({ label, subtitle = '', trailing = null }) => {
+      const row = make('ui-list-item', {
+        label,
+        subtitle: subtitle || undefined,
+        density: 'compact'
+      })
+      if (trailing) {
+        trailing.setAttribute('slot', 'trailing')
+        row.appendChild(trailing)
+      }
+      return row
+    }
+    const makeCard = (children, attrs = {}) => {
+      const card = make('ui-card', { variant: 'outlined', ...attrs })
+      const stack = make('div', { class: 'c-stack c-stack--xs' })
+      for (const child of children) {
+        if (child) stack.appendChild(child)
+      }
+      card.appendChild(stack)
+      return card
+    }
+    const makeEmpty = ({ heading, body }) => {
+      const empty = make('util-empty-state', {
+        variant: 'empty',
+        icon: 'shield-keyhole',
+        quiet: true,
+        heading,
+        body,
+        class: 'admin-detail__empty'
+      })
+      return empty
+    }
+    const formatNumber = (value) => i18n.formatNumber(Number(value) || 0)
+    const formatBytes = (bytes) => {
+      const value = Number(bytes) || 0
+      if (value >= 1024 * 1024) return `${i18n.formatNumber(value / (1024 * 1024), { maximumFractionDigits: 1 })} MB`
+      if (value >= 1024) return `${i18n.formatNumber(value / 1024, { maximumFractionDigits: 1 })} KB`
+      return `${formatNumber(value)} B`
+    }
+    const formatSeconds = (seconds) => {
+      const value = Number(seconds) || 0
+      if (value > 0 && value % 86400 === 0) {
+        const days = value / 86400
+        return t(days === 1 ? 'admin.unit.day' : 'admin.unit.days', { count: formatNumber(days) })
+      }
+      if (value > 0 && value % 3600 === 0) return t('admin.unit.hours', { count: formatNumber(value / 3600) })
+      if (value > 0 && value % 60 === 0) return t('admin.unit.minutes', { count: formatNumber(value / 60) })
+      return t('admin.unit.seconds', { count: formatNumber(value) })
+    }
+    const formatDays = (days) => {
+      const value = Number(days) || 0
+      if (value <= 0) return t('admin.limits.keepForever')
+      return t(value === 1 ? 'admin.unit.day' : 'admin.unit.days', { count: formatNumber(value) })
+    }
+    const formatDate = (iso) => {
+      if (!iso) return ''
+      const date = new Date(iso)
+      if (Number.isNaN(date.getTime())) return ''
+      try {
+        return i18n.formatDate(date, { dateStyle: 'medium', timeStyle: 'short' })
+      } catch {
+        return date.toLocaleString()
+      }
+    }
+    const shortId = (value) => String(value ?? '').slice(0, 8)
+    const humanizeKey = (key) => {
+      const text = String(key ?? '').replace(/[._-]+/g, ' ').trim()
+      return text ? text.charAt(0).toUpperCase() + text.slice(1) : ''
+    }
+    const boolBadge = (value) => (
+      value
+        ? makeBadge(t('admin.enabled'), 'success')
+        : makeBadge(t('admin.disabled'), 'muted')
+    )
+
+    const renderConfig = (data = {}) => {
+      const moderation = data.moderation_mode === 'discord'
+        ? t('admin.config.moderationDiscord')
+        : data.moderation_mode === 'messenger'
+          ? t('admin.config.moderationMessenger')
+          : humanizeKey(data.moderation_mode)
+      const safety = {
+        warn: { label: t('admin.config.safetyWarn'), variant: 'default' },
+        block: { label: t('admin.config.safetyBlock'), variant: 'danger' },
+        off: { label: t('admin.config.safetyOff'), variant: 'muted' }
+      }[data.safety_number_mode] ?? { label: humanizeKey(data.safety_number_mode), variant: 'default' }
+      return [makeCard([
+        makeRow({ label: t('admin.config.moderationMode'), trailing: makeBadge(moderation, 'accent') }),
+        makeRow({ label: t('admin.config.altcha'), trailing: boolBadge(Boolean(data.altcha_enabled)) }),
+        makeRow({ label: t('admin.config.safetyNumberMode'), trailing: makeBadge(safety.label, safety.variant) }),
+        makeRow({ label: t('admin.config.push'), trailing: boolBadge(Boolean(data.push_enabled)) })
+      ], { 'data-testid': 'admin-config' })]
+    }
+
+    const renderLimits = (data = {}) => {
+      const hardMax = data.server_hard_max && typeof data.server_hard_max === 'object' ? data.server_hard_max : {}
+      const fields = [
+        { key: 'file_size_bytes', labelKey: 'admin.limits.fileSize', format: formatBytes },
+        { key: 'room_size', labelKey: 'admin.limits.roomSize', format: formatNumber },
+        { key: 'rooms_per_user', labelKey: 'admin.limits.roomsPerUser', format: formatNumber },
+        { key: 'devices_per_user', labelKey: 'admin.limits.devicesPerUser', format: formatNumber },
+        { key: 'keypackages_per_device', labelKey: 'admin.limits.keyPackagesPerDevice', format: formatNumber },
+        { key: 'message_size_bytes', labelKey: 'admin.limits.messageSize', format: formatBytes },
+        { key: 'attachment_retention_days', labelKey: 'admin.limits.attachmentRetention', format: formatDays },
+        { key: 'call_max_participants', labelKey: 'admin.limits.callParticipants', format: formatNumber },
+        { key: 'reactions_per_message', labelKey: 'admin.limits.reactionsPerMessage', format: formatNumber },
+        { key: 'room_metadata_bytes', labelKey: 'admin.limits.roomMetadata', format: formatBytes },
+        { key: 'edit_window_seconds', labelKey: 'admin.limits.editWindow', format: formatSeconds }
+      ]
+      const rows = fields.map((field) => {
+        const value = field.format(data[field.key])
+        const max = hardMax[field.key] === undefined || hardMax[field.key] === null
+          ? ''
+          : t('admin.limits.serverMax', { value: field.format(hardMax[field.key]) })
+        return makeRow({
+          label: t(field.labelKey),
+          subtitle: max,
+          trailing: makeBadge(value, 'default')
+        })
+      })
+      return [makeCard(rows, { 'data-testid': 'admin-limits' })]
+    }
+
+    const inviteStatus = (invite) => {
+      if (invite.revoked_at) return { label: t('admin.invites.status.revoked'), variant: 'muted' }
+      if (invite.expires_at && Date.parse(String(invite.expires_at)) <= Date.now()) {
+        return { label: t('admin.invites.status.expired'), variant: 'muted' }
+      }
+      if (Number(invite.max_uses) > 0 && Number(invite.current_uses ?? 0) >= Number(invite.max_uses)) {
+        return { label: t('admin.invites.status.exhausted'), variant: 'muted' }
+      }
+      return { label: t('admin.invites.status.active'), variant: 'success' }
+    }
+    const inviteSubtitle = (invite) => {
+      const parts = []
+      if (Number(invite.max_uses) > 0) {
+        parts.push(t('admin.invites.uses', {
+          used: formatNumber(invite.current_uses ?? 0),
+          max: formatNumber(invite.max_uses)
+        }))
+      } else {
+        parts.push(t('admin.invites.unlimited'))
+      }
+      const expires = formatDate(invite.expires_at)
+      if (expires) parts.push(t('admin.invites.expires', { date: expires }))
+      return parts.join(' · ')
+    }
+
+    const renderInvites = (data = {}) => {
+      const blocks = []
+      if (createFailed) {
+        blocks.push(makeCard([
+          make('p', { class: 'c-field__error', role: 'alert' }, t('admin.invites.createFailed'))
+        ], { 'data-testid': 'admin-create-error' }))
+      }
+      if (createdInvite) {
+        const code = createdInvite.code ?? createdInvite.id ?? ''
+        const status = inviteStatus(createdInvite)
+        blocks.push(makeCard([
+          make('ui-text', { variant: 'label' }, t('admin.invites.newTitle')),
+          makeRow({
+            label: code || t('admin.invites.newTitle'),
+            subtitle: inviteSubtitle(createdInvite),
+            trailing: makeBadge(status.label, status.variant)
+          })
+        ], { 'data-testid': 'admin-created-invite' }))
+      }
+      const invites = Array.isArray(data.invites)
+        ? data.invites.filter((invite) => !createdInvite?.id || invite.id !== createdInvite.id)
+        : []
+      if (invites.length === 0) {
+        if (!createdInvite) {
+          blocks.push(makeEmpty({
+            heading: t('admin.invites.emptyTitle'),
+            body: t('admin.invites.emptyBody')
+          }))
+        }
+        return blocks
+      }
+      blocks.push(makeCard(invites.map((invite) => {
+        const status = inviteStatus(invite)
+        return makeRow({
+          label: t('admin.invites.item', { id: shortId(invite.id) }),
+          subtitle: inviteSubtitle(invite),
+          trailing: makeBadge(status.label, status.variant)
+        })
+      }), { 'data-testid': 'admin-invites' }))
+      return blocks
+    }
+
+    const auditActionLabel = (action) => {
+      const keys = {
+        'config.update': 'admin.audit.action.configUpdate',
+        'secret.update': 'admin.audit.action.secretUpdate',
+        'limits.update': 'admin.audit.action.limitsUpdate',
+        'role.grant': 'admin.audit.action.roleGrant',
+        'role.revoke': 'admin.audit.action.roleRevoke',
+        'invite.create': 'admin.audit.action.inviteCreate',
+        'invite.revoke': 'admin.audit.action.inviteRevoke',
+        'user.disable': 'admin.audit.action.userDisable',
+        'user.enable': 'admin.audit.action.userEnable',
+        'device.revoke': 'admin.audit.action.deviceRevoke',
+        'bootstrap.owner': 'admin.audit.action.bootstrapOwner',
+        'vapid.rotate': 'admin.audit.action.vapidRotate',
+        'altcha.rotate': 'admin.audit.action.altchaRotate',
+        'oprf.rotate': 'admin.audit.action.oprfRotate',
+        'user.delete': 'admin.audit.action.userDelete',
+        'user.export': 'admin.audit.action.userExport',
+        'message.delete': 'admin.audit.action.messageDelete',
+        'edit.create': 'admin.audit.action.editCreate',
+        'reaction.create': 'admin.audit.action.reactionCreate',
+        'reaction.delete': 'admin.audit.action.reactionDelete',
+        'recover.start': 'admin.audit.action.recoverStart',
+        'identity.rotate': 'admin.audit.action.identityRotate',
+        'recover.finish': 'admin.audit.action.recoverFinish',
+        'kt.snapshot': 'admin.audit.action.ktSnapshot',
+        'session_types.reload': 'admin.audit.action.sessionTypesReload',
+        'model.manifest_reload': 'admin.audit.action.modelReload',
+        'call.start': 'admin.audit.action.callStart',
+        'call.end': 'admin.audit.action.callEnd',
+        'session.create': 'admin.audit.action.sessionCreate',
+        'session.delete': 'admin.audit.action.sessionDelete',
+        'extension.proxy_request': 'admin.audit.action.extensionProxyRequest',
+        'bot.declaration_update': 'admin.audit.action.botDeclarationUpdate',
+        'bot.key_rotate': 'admin.audit.action.botKeyRotate',
+        'bot.operator.bound': 'admin.audit.action.botOperatorBound',
+        'bot.operator.unbound': 'admin.audit.action.botOperatorUnbound',
+        'bot.operator_queue_purged': 'admin.audit.action.botOperatorQueuePurged',
+        'websocket.config_generate': 'admin.audit.action.websocketConfigGenerate'
+      }
+      return keys[action] ? t(keys[action]) : humanizeKey(action)
+    }
+    const auditTarget = (entry) => {
+      const type = humanizeKey(entry.target_type)
+      const id = shortId(entry.target_id)
+      return [type, id].filter(Boolean).join(' ')
+    }
+
+    const renderAudit = (data = {}) => {
+      const entries = Array.isArray(data.entries) ? data.entries : []
+      if (entries.length === 0) {
+        return [makeEmpty({
+          heading: t('admin.audit.emptyTitle'),
+          body: t('admin.audit.emptyBody')
+        })]
+      }
+      const rows = entries.map((entry) => {
+        const parts = [
+          entry.actor_id
+            ? t('admin.audit.by', { actor: shortId(entry.actor_id) })
+            : t('admin.audit.actorSystem')
+        ]
+        const target = auditTarget(entry)
+        if (target) parts.push(t('admin.audit.target', { target }))
+        return makeRow({
+          label: auditActionLabel(entry.action),
+          subtitle: parts.join(' · '),
+          trailing: makeTimestamp(entry.created_at, 'relative')
+        })
+      })
+      return [makeCard(rows, { 'data-testid': 'admin-audit' })]
+    }
+
+    const renderKeyTransparency = (data = {}) => {
+      return [makeCard([
+        makeRow({
+          label: t('admin.kt.status'),
+          trailing: boolBadge(Boolean(data.enabled))
+        }),
+        makeRow({
+          label: t('admin.kt.treeSize'),
+          trailing: makeBadge(formatNumber(data.tree_size), 'default')
+        }),
+        makeRow({
+          label: t('admin.kt.oldest'),
+          trailing: makeTimestamp(data.oldest_leaf_added_at, 'absolute')
+        }),
+        makeRow({
+          label: t('admin.kt.newest'),
+          trailing: makeTimestamp(data.newest_leaf_added_at, 'absolute')
+        })
+      ], { 'data-testid': 'admin-key-transparency' })]
+    }
+
+    const renderGeneric = (data) => {
+      if (!data || typeof data !== 'object' || Array.isArray(data)) {
+        return [makeCard([
+          make('p', { class: 'c-meta' }, t('admin.value.noDetails'))
+        ])]
+      }
+      const rows = []
+      for (const [key, value] of Object.entries(data)) {
+        if (value === null || value === undefined) continue
+        if (Array.isArray(value)) {
+          rows.push(makeRow({
+            label: humanizeKey(key),
+            trailing: makeBadge(t('admin.value.items', { count: formatNumber(value.length) }), 'muted')
+          }))
+        } else if (typeof value === 'object') {
+          rows.push(makeRow({
+            label: humanizeKey(key),
+            trailing: makeBadge(t('admin.value.noDetails'), 'muted')
+          }))
+        } else if (typeof value === 'boolean') {
+          rows.push(makeRow({ label: humanizeKey(key), trailing: boolBadge(value) }))
+        } else {
+          rows.push(makeRow({
+            label: humanizeKey(key),
+            trailing: makeBadge(String(value), 'default')
+          }))
+        }
+      }
+      if (rows.length === 0) rows.push(make('p', { class: 'c-meta' }, t('admin.value.noDetails')))
+      return [makeCard(rows)]
+    }
+
+    const renderOffline = () => [makeCard([
+      makeBadge(t('admin.offline.title'), 'muted'),
+      make('p', { class: 'c-meta' }, t('admin.offline.body'))
+    ], { 'data-testid': 'admin-offline' })]
+
+    const render = () => {
+      content.replaceChildren()
+      content.setAttribute('aria-busy', 'false')
+      if (!current.ok) return
+      let blocks
+      if (!current.remote) blocks = renderOffline()
+      else if (current.section === 'config') blocks = renderConfig(current.data)
+      else if (current.section === 'limits') blocks = renderLimits(current.data)
+      else if (current.section === 'invites') blocks = renderInvites(current.data)
+      else if (current.section === 'audit') blocks = renderAudit(current.data)
+      else if (current.section === 'key-transparency') blocks = renderKeyTransparency(current.data)
+      else blocks = renderGeneric(current.data)
+      for (const block of blocks) content.appendChild(block)
+    }
+
+    const renderLoading = () => {
+      content.replaceChildren()
+      content.setAttribute('aria-busy', 'true')
+      const stack = make('div', { class: 'c-stack c-stack--xs' })
+      for (let index = 0; index < 4; index += 1) {
+        stack.appendChild(make('ui-skeleton', {
+          variant: index === 0 ? 'heading' : 'text',
+          width: index === 0 ? 'short' : index % 2 ? 'medium' : 'full'
+        }))
+      }
+      content.appendChild(makeCard([stack]))
+    }
 
     createInviteBtn.addEventListener('click', async () => {
-      const created = await createAdminInvite({ maxUses: 1, expiresInHours: 24 })
-      state.createdMsg = `Created invite: ${created.code ?? JSON.stringify(created)}`
+      if (createInviteBtn.disabled) return
+      createInviteBtn.disabled = true
+      createFailed = false
+      try {
+        const created = await createAdminInvite({ maxUses: 1, expiresInHours: 24 })
+        if (signal.aborted) return
+        createdInvite = created
+        await sync(router.getRoute())
+      } catch {
+        if (signal.aborted) return
+        createFailed = true
+        render()
+      } finally {
+        createInviteBtn.disabled = false
+      }
     }, { signal })
 
     const sync = async (route) => {
       const seq = ++syncSeq
       const section = route.id || 'config'
+      if (section !== state.sectionKey) {
+        createdInvite = null
+        createFailed = false
+      }
       state.sectionKey = section
-      state.statusMsg = i18n.t('admindetail.text.loading', { section })
-      state.createdMsg = ''
-      state.payload = ''
-
+      state.failed = false
+      current = { section, ok: false, remote: false, data: null }
+      renderLoading()
       const res = await fetchAdminSection(section)
-      if (seq !== syncSeq) return
-
-      state.failed = !res.ok
-      state.statusMsg = res.ok
-        ? `${res.endpoint} (${i18n.t(res.remote ? 'admindetail.text.live' : 'admindetail.text.offlinePreview')})`
-        : i18n.t('admindetail.text.failed', { endpoint: res.endpoint, error: res.error })
-      state.payload = JSON.stringify(res.data ?? { error: res.error }, null, 2)
+      if (seq !== syncSeq || signal.aborted) return
+      if (!res.ok) {
+        state.failed = true
+        content.replaceChildren()
+        content.setAttribute('aria-busy', 'false')
+        return
+      }
+      current = { section, ok: true, remote: res.remote, data: res.data }
+      render()
     }
 
     refs('errorState').addEventListener('action', () => { void sync(router.getRoute()) }, { signal })
-    router.subscribe((route) => { sync(route) }, signal)
+    router.subscribe((route) => { void sync(route) }, { signal })
     await sync(router.getRoute())
   }
 </script>

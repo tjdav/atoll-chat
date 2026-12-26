@@ -17,22 +17,29 @@ test('owner boot hydrates /api/v1/users/me, unlocks core.admin in rail, and load
   await expect(page.locator('[data-rail-id="core.admin"]')).toBeVisible()
   await page.locator('[data-rail-id="core.admin"]').click()
   await expect(page.locator('admin-list')).toBeVisible()
-  await expect(page.locator('admin-detail .admin-detail__status')).toContainText('/api/v1/admin/config (live)')
+  await expect(page.locator('admin-detail .ui-panel__heading')).toHaveText('Instance configuration')
+  await expect(page.locator('admin-detail [data-testid="admin-config"]')).toContainText('Moderation mode')
   await expect(page.locator('admin-detail util-empty-state')).toBeHidden()
 
   // Navigate to Invites and create a real SQLite registration invite
   await page.locator('admin-list [data-section="invites"]').click()
-  await expect(page.locator('admin-detail .admin-detail__status')).toContainText('/api/v1/admin/invites (live)')
+  await expect(page.locator('admin-detail .ui-panel__heading')).toHaveText('Invites')
   await expect(page.locator('admin-detail util-empty-state')).toBeHidden()
   await page.locator('[data-action="create-admin-invite"]').click()
-  await expect(page.locator('admin-detail')).toContainText('Created invite:')
+  const createdInvite = page.locator('admin-detail [data-testid="admin-created-invite"]')
+  await expect(createdInvite).toBeVisible()
+  await expect(createdInvite).toContainText('New invite')
+  await expect(createdInvite).toContainText(/[A-Z0-9-]{6,}/)
   await expect(page.locator('admin-detail util-empty-state')).toBeHidden()
 
   // Check Audit Log and Key Transparency live endpoints
   await page.locator('admin-list [data-section="audit"]').click()
-  await expect(page.locator('admin-detail .admin-detail__status')).toContainText('/api/v1/admin/audit (live)')
+  await expect(page.locator('admin-detail .ui-panel__heading')).toHaveText('Audit log')
+  await expect(page.locator('admin-detail [data-testid="admin-audit"], admin-detail util-empty-state')).toBeVisible()
   await page.locator('admin-list [data-section="key-transparency"]').click()
-  await expect(page.locator('admin-detail .admin-detail__status')).toContainText('/api/v1/admin/key-transparency (live)')
+  await expect(page.locator('admin-detail .ui-panel__heading')).toHaveText('Key transparency')
+  await expect(page.locator('admin-detail [data-testid="admin-key-transparency"]')).toContainText('Log entries')
+  await expect(page.locator('admin-detail pre')).toHaveCount(0)
 
   // Boot publishes this device's MLS key packages
   await expect.poll(async () => {
