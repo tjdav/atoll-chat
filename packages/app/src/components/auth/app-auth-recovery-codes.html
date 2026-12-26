@@ -16,18 +16,19 @@
     continue-label="{{ continueToApp }}"
     can-continue="{{ confirmed }}"
   >
-    <ul slot="codes" class="code-grid" ref="codeGrid" data-testid="codes"></ul>
+    <ol slot="codes" class="code-grid" ref="codeGrid" data-testid="codes"></ol>
   </auth-recovery-codes>
 </template>
 
 <style>
   :host { display: block; }
   .code-grid { list-style: none; display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--space-2); margin: 0 0 var(--space-6); padding: 0; }
-  .code-grid li { padding: var(--space-2) var(--space-1); border-radius: var(--radius-control); background: var(--color-surface-1); font-family: var(--font-mono); font-size: clamp(10px, 2.7vw, 13px); text-align: center; white-space: nowrap; }
-  /* The visible position: the confirmation asks for "the 3rd code", so each
-     code must be numbered. Purely presentational, so the item text stays the
-     code itself. */
-  .code-grid li::before { content: attr(data-code-index) "."; margin-inline-end: 4px; opacity: 0.6; font-variant-numeric: tabular-nums; }
+  .code-grid li { display: flex; align-items: center; gap: 6px; min-width: 0; font-family: var(--font-mono); font-size: clamp(10px, 2.7vw, 13px); }
+  /* The visible position sits outside the code pill: the confirmation asks
+     for "the 3rd code", so each code must be numbered. Purely presentational,
+     so the item text stays the code itself. */
+  .code-grid li::before { content: attr(data-code-index) "."; flex: none; opacity: 0.6; font-variant-numeric: tabular-nums; }
+  .code-grid .code-pill { flex: 1; min-width: 0; padding: var(--space-2) var(--space-1); border-radius: var(--radius-control); background: var(--color-surface-1); text-align: center; white-space: nowrap; }
 </style>
 
 <script type="module">
@@ -70,7 +71,10 @@
       const li = document.createElement('li')
       li.dataset.codeIndex = String(i + 1)
       li.setAttribute('aria-label', `Code ${i + 1}: ${codes[i]}`)
-      li.textContent = codes[i]
+      const pill = document.createElement('span')
+      pill.className = 'code-pill'
+      pill.textContent = codes[i]
+      li.appendChild(pill)
       grid.appendChild(li)
     }
 
