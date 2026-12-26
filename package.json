@@ -1,6 +1,7 @@
 {
   "name": "atoll",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "packageManager": "pnpm@10.30.3",
   "engines": {
@@ -10,7 +11,8 @@
     "dev": "pnpm --filter @atoll/app dev",
     "build": "pnpm --filter @atoll/app build",
     "test": "pnpm --filter @atoll/app test",
-    "lint": "pnpm -r --if-present lint"
+    "lint": "pnpm -r --if-present lint",
+    "licenses:report": "node scripts/generate-third-party-licenses.mjs"
   },
   "devDependencies": {
     "@stylistic/eslint-plugin": "^4.2.0",

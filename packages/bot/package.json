@@ -1,5 +1,6 @@
 {
   "name": "@atoll/bot",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "version": "0.0.0",
   "engines": {

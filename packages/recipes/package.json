@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "description": "The bot recipe engine. Turns intent into a running bot by composing verified primitives.",
   "type": "module",
-  "license": "AGPL-3.0",
+  "license": "AGPL-3.0-only",
   "engines": {
     "node": ">=22.22.2"
   },
