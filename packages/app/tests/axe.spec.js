@@ -322,6 +322,10 @@ test('session surfaces have no axe violations @a11y @responsive', async ({ page 
   await expect(page.locator('hangouts-full-view')).toBeVisible()
   await expect.poll(() => page.locator('hangouts-full-view .session-full').evaluate((el) => getComputedStyle(el).colorScheme)).toBe('dark')
   await audit(page, 'session full view')
+
+  await page.locator('hangouts-full-view [data-action="delete-session"]').click()
+  await expect(page.locator('hangouts-close-modal ui-modal [role="dialog"]')).toBeVisible()
+  await audit(page, 'close session')
 })
 
 test('join overlay has no axe violations @a11y @responsive', async ({ page }) => {

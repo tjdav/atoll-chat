@@ -22,12 +22,14 @@ export default defineExtension({
     component: 'hangouts-full-view',
     surfaces: ['panel', 'overlay'],
     defaultSurface: 'overlay',
+    presentation: 'immersive',
     back: 'auto',
     scope: { roomId: 'string' }
   },
   overlays: [
     { route: 'hangouts-sheet', title: 'Sessions', component: 'hangouts-list-view', scope: { roomId: 'string' } },
-    { route: 'hangout-create', title: 'New session', component: 'hangouts-create-modal', scope: { roomId: 'string' }, chrome: 'self' }
+    { route: 'hangout-create', title: 'New session', component: 'hangouts-create-modal', scope: { roomId: 'string' }, chrome: 'self' },
+    { route: 'hangout-delete', title: 'Close session', component: 'hangouts-close-modal', scope: { roomId: 'string', sessionId: 'string' }, chrome: 'self' }
   ],
   slots: [
     {

@@ -1,0 +1,72 @@
+<template id="hangouts-close-modal">
+  <ui-modal
+    ref="modal"
+    presentation="{{ presentation }}"
+    variant="confirm"
+    title="{{ titleLabel }}"
+    confirm-label="{{ confirmLabel }}"
+    cancel-label="{{ cancelLabel }}"
+    confirm-disabled="{{ busyAttr }}"
+  >
+    <p class="hangouts-close__body">{{ bodyText }}</p>
+    <p class="hangouts-close__error" role="alert" hidden="{{ hideError }}">{{ errorMessage }}</p>
+  </ui-modal>
+</template>
+
+<style>
+  :host { display: block; }
+  .hangouts-close__body { margin: 0; font-size: var(--font-size-sm); line-height: var(--line-height-body); color: var(--color-text-muted); }
+  .hangouts-close__error { margin: var(--space-2) 0 0; font-size: var(--font-size-xs); color: var(--color-danger-text); }
+</style>
+
+<script type="module">
+  export const attributes = {
+    presentation: { type: String, default: 'modal' }
+  }
+
+  export function server() {
+    return { busy: false, errorText: '', sessionName: '' }
+  }
+
+  export const getters = {
+    titleLabel: ({ i18n }) => i18n.t('hangoutsclosemodal.text.title'),
+    bodyText: ({ state, i18n }) => i18n.t('hangoutsclosemodal.text.body', {
+      name: state.sessionName || i18n.t('hangouts.sessionFallback')
+    }),
+    confirmLabel: ({ i18n }) => i18n.t('hangoutsclosemodal.text.confirm'),
+    cancelLabel: ({ i18n }) => i18n.t('hangoutsclosemodal.text.cancel'),
+    busyAttr: ({ state }) => String(Boolean(state.busy)),
+    hideError: ({ state }) => !state.errorText,
+    errorMessage: ({ state }) => state.errorText
+  }
+
+  export function client({ state, refs, session, router, i18n, signal }) {
+    const route = router.getRoute()
+    const roomId = route.params?.roomId || route.id || ''
+    const sessionId = route.params?.sessionId || ''
+    const from = route.params?.from || 'full'
+    state.sessionName = route.params?.name || i18n.t('hangouts.sessionFallback')
+    const modal = refs('modal')
+
+    modal.addEventListener('modal-confirm', async () => {
+      if (state.busy || !sessionId) return
+      state.busy = true
+      state.errorText = ''
+      const result = await session.remove(roomId, sessionId)
+      state.busy = false
+      if (!result?.ok) {
+        state.errorText = i18n.t('hangoutsclosemodal.text.failed', { status: result?.status ?? '' })
+        return
+      }
+      router.dismiss()
+      if (from === 'list') {
+        router.present({ route: 'hangouts-sheet', id: roomId, params: { roomId } })
+        return
+      }
+      const next = router.getRoute()
+      if (next.detail === 'hangout' && next.id === sessionId) {
+        router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: roomId })
+      }
+    }, { signal })
+  }
+</script>

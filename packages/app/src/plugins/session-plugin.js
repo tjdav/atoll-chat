@@ -312,6 +312,8 @@ export default definePlugin({
               name: sess?.name ?? sess?.title ?? 'Session',
               icon: sess?.icon ?? 'headphones-round',
               description: sess?.description ?? '',
+              createdByMe: sess?.createdByMe === true,
+              canDelete: sess?.canDelete === true || sess?.createdByMe === true,
               participantCount: sess?.participantCount ?? Math.max(1, joinedState.roster.length)
             }
           },
@@ -359,7 +361,8 @@ export default definePlugin({
                       title: name,
                       icon,
                       description,
-                      participantCount
+                      participantCount,
+                      canDelete: s.can_delete === true
                     })
                   }
                   // Prune sessions removed on the server for this room
@@ -413,6 +416,8 @@ export default definePlugin({
               description,
               participantCount: typeof serverData.participant_count === 'number' ? serverData.participant_count : 0,
               serverBacked,
+              createdByMe: true,
+              canDelete: true,
               createdAt: Date.now()
             }
             sessionsById.set(entry.id, entry)
@@ -557,20 +562,39 @@ export default definePlugin({
           },
 
           async remove(roomId, sessionId) {
-            if (joinedState?.sessionId === sessionId) {
-              await api.leave(roomId, sessionId)
-            }
             const token = getToken()
-            if (token && roomId && typeof globalThis.fetch === 'function') {
+            const existingForRemove = sessionsById.get(sessionId)
+            const serverBacked = existingForRemove ? existingForRemove.serverBacked !== false : true
+            let result = { ok: true, status: 0 }
+            if (serverBacked && token && roomId && typeof globalThis.fetch === 'function') {
               try {
-                await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/sessions/${encodeURIComponent(sessionId)}`, {
+                const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/sessions/${encodeURIComponent(sessionId)}`, {
                   method: 'DELETE',
                   headers: { authorization: `Bearer ${token}` }
                 })
-              } catch {}
+                if (res.status === 404) {
+                  // Already deleted elsewhere: treat as settled.
+                  result = { ok: true, status: 404 }
+                } else if (!res.ok) {
+                  return { ok: false, status: res.status }
+                } else {
+                  result = { ok: true, status: res.status }
+                }
+              } catch {
+                return { ok: false, status: 0 }
+              }
+            }
+            if (joinedState?.sessionId === sessionId) {
+              if (typeof signalUnsub === 'function') {
+                signalUnsub()
+                signalUnsub = null
+              }
+              stopSessionMedia(sessionId)
+              joinedState = null
             }
             sessionsById.delete(sessionId)
             notify()
+            return result
           },
 
           toggleMic() {

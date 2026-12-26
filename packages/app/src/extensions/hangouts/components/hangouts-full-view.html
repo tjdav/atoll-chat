@@ -1,12 +1,17 @@
 <template id="hangouts-full-view">
   <session-full
     ref="surface"
+    role="dialog"
+    aria-modal="true"
+    aria-label="{{ dialogLabel }}"
     layout="{{ layoutAttr }}"
     has-session="{{ hasSessionAttr }}"
     status="{{ statusAttr }}"
     title="{{ sessionTitle }}"
     icon="{{ sessionIcon }}"
     count-label="{{ participantLabel }}"
+    count="{{ participantCountAttr }}"
+    grid-label="{{ gridLabel }}"
     focus-name="{{ focusName }}"
     mic-on="{{ micOnAttr }}"
     speaker-on="{{ speakerOnAttr }}"
@@ -24,18 +29,55 @@
     speaker-label="{{ toggleSpeaker }}"
     camera-label="{{ toggleCamera }}"
     info-label="{{ sessionConfidentialityInfo }}"
+    can-delete="{{ canDeleteAttr }}"
+    delete-label="{{ closeSessionLabel }}"
   >
+    <div slot="focus" class="session-full__focus-items" ref="focusEl"></div>
     <div slot="grid" class="session-full__grid-items" ref="gridEl"></div>
   </session-full>
 </template>
 
 <style>
   :host { display: block; height: 100%; }
+  .session-full__focus-items,
   .session-full__grid-items { display: contents; }
-  .session-full__tile { position: relative; aspect-ratio: 16 / 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); border-radius: var(--radius-control); background: var(--color-call-raised); color: var(--color-call-text); overflow: hidden; font-size: 13px; }
-  .session-full__avatar { width: 48px; height: 48px; border-radius: 50%; background: var(--color-accent-contrast); color: var(--color-text-inverse); display: grid; place-items: center; font-weight: var(--font-weight-bold); font-size: 18px; }
-  .session-full__video { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .session-full__label { position: absolute; left: 8px; bottom: 8px; padding: 2px 8px; border-radius: var(--radius-pill); font-size: var(--font-size-xs); background: var(--color-call-badge); color: var(--color-call-text); }
+  .session-full__tile {
+    flex: 0 0 calc((100% - var(--space-2)) / 2);
+    aspect-ratio: 4 / 3;
+    min-width: 0;
+    height: auto;
+    border-radius: var(--radius-panel);
+    overflow: hidden;
+    cursor: pointer;
+  }
+  .session-full__grid-items[data-count="1"] .session-full__tile { flex-basis: 100%; }
+  @container (min-width: 600px) {
+    .session-full__tile { aspect-ratio: 16 / 9; }
+    .session-full__grid-items[data-count="1"] .session-full__tile { flex-basis: min(100%, 560px); }
+    .session-full__grid-items[data-count="3"] .session-full__tile,
+    .session-full__grid-items[data-count="5"] .session-full__tile,
+    .session-full__grid-items[data-count="6"] .session-full__tile,
+    .session-full__grid-items[data-count="7"] .session-full__tile,
+    .session-full__grid-items[data-count="8"] .session-full__tile,
+    .session-full__grid-items[data-count="9"] .session-full__tile {
+      flex-basis: calc((100% - var(--space-2) * 2) / 3);
+    }
+  }
+  .session-full__grid-items[data-layout="focus"] .session-full__tile {
+    flex: 0 0 120px;
+    width: 120px;
+    aspect-ratio: 16 / 9;
+  }
+  .session-full__focus-tile {
+    flex: 1 1 auto;
+    width: 100%;
+    height: 100%;
+    aspect-ratio: auto;
+    place-self: stretch;
+    cursor: default;
+  }
+  .session-full__tile:focus-visible { outline: 2px solid var(--color-call-focus-ring); outline-offset: 2px; }
+  .session-full__audio { display: none; }
 </style>
 
 <script type="module">
@@ -51,7 +93,11 @@
       cameraOn: false,
       speakerOn: true,
       disclosureOpen: false,
-      focusLabelValue: ''
+      focusLabelValue: '',
+      canDelete: false,
+      participantCount: 1,
+      focusKey: '',
+      pinnedKey: ''
     }
   }
 
@@ -59,11 +105,16 @@
     layoutAttr: ({ state }) => state.layoutValue,
     hasSessionAttr: ({ state }) => String(state.hasSession),
     statusAttr: ({ state }) => state.statusValue,
+    dialogLabel: ({ state, i18n }) => state.titleValue || i18n.t('hangouts.sessionFallback'),
     sessionTitle: ({ state, i18n }) => state.titleValue || i18n.t('hangouts.sessionFallback'),
     sessionIcon: ({ state }) => state.iconValue,
     participantLabel: ({ state, i18n }) => i18n.t(state.countValue === 1 ? 'hangouts.participantOne' : 'hangouts.participantMany', { count: state.countValue }),
+    participantCountAttr: ({ state }) => String(state.participantCount),
+    gridLabel: ({ i18n }) => i18n.t('hangouts.participants'),
+    canDeleteAttr: ({ state }) => String(Boolean(state.canDelete)),
     layoutToggleLabel: ({ state, i18n }) => i18n.t(state.layoutValue === 'grid' ? 'hangouts.focusView' : 'hangouts.gridView'),
     editLabel: ({ i18n }) => i18n.t('hangoutsfullview.text.edit'),
+    closeSessionLabel: ({ i18n }) => i18n.t('hangoutsfullview.text.close'),
     focusName: ({ state, i18n }) => state.focusLabelValue || i18n.t('hangouts.you'),
     micOnAttr: ({ state }) => String(state.micOn),
     speakerOnAttr: ({ state }) => String(state.speakerOn),
@@ -81,14 +132,69 @@
     sessionConfidentialityInfo: ({ i18n }) => i18n.t('hangoutsfullview.arialabel.sessionConfidentialityInfo')
   }
 
-  export function client({ state, refs, session, router, i18n, signal }) {
+  export async function client({ state, refs, session, router, chat, i18n, root, signal }) {
+    const { watchSpeaking } = await import('../../../lib/calls/speaking.js')
+    const { canDo } = await import('../../../lib/chat/permissions.js')
     const gridEl = refs('gridEl')
+    const focusEl = refs('focusEl')
     const surface = refs('surface')
+    const host = root?.host ?? root
+    const dialog = host?.closest?.('.surface-host__detail') ?? host
+    const previousFocus = globalThis.document?.activeElement ?? null
+
+    let renderAbort = new AbortController()
+    let permSeq = 0
+    signal.addEventListener('abort', () => {
+      renderAbort.abort()
+      if (previousFocus?.isConnected) previousFocus.focus?.({ preventScroll: true })
+    }, { once: true })
+
+    const activeJoined = () => session.joined()
+    const activeRoomId = () => activeJoined()?.roomId || 'default'
+    const minimize = () => {
+      const current = activeJoined()
+      router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: current?.roomId || 'default' })
+    }
+
+    // Modal focus containment and Escape-to-minimize for the immersive stage.
+    const focusTitle = () => {
+      const title = surface.querySelector?.('[data-hangout-title="true"]')
+      if (!title) return
+      if (!title.hasAttribute('tabindex')) title.setAttribute('tabindex', '-1')
+      title.focus?.({ preventScroll: true })
+    }
+    requestAnimationFrame(focusTitle)
+
+    const onKeydown = (event) => {
+      const overlayOpen = globalThis.document?.querySelector?.('.surface-host__overlay:not([hidden])')
+      if (overlayOpen) return
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        minimize()
+        return
+      }
+      if (event.key !== 'Tab' || !dialog) return
+      const focusable = [...dialog.querySelectorAll(
+        'button:not([hidden]):not([disabled]), [href], input:not([hidden]):not([disabled]), select:not([hidden]):not([disabled]), textarea:not([hidden]):not([disabled]), [tabindex]:not([tabindex="-1"])'
+      )].filter((el) => el.getClientRects().length > 0 && !el.closest('[hidden]'))
+      if (focusable.length === 0) return
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      const active = globalThis.document?.activeElement
+      if (event.shiftKey && (active === first || !dialog.contains(active))) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && (active === last || !dialog.contains(active))) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    dialog?.addEventListener?.('keydown', onKeydown, { signal })
 
     // The shared surface renders the session chrome; the app keeps the
     // behavior behind its events.
     surface.addEventListener('session-edit', () => {
-      const current = session.joined()
+      const current = activeJoined()
       if (!current) return
       router.present({
         route: 'hangout-create',
@@ -97,15 +203,26 @@
       })
     }, { signal })
 
+    surface.addEventListener('session-delete', () => {
+      const current = activeJoined()
+      if (!current) return
+      router.present({
+        route: 'hangout-delete',
+        params: {
+          roomId: current.roomId,
+          sessionId: current.sessionId,
+          name: current.name,
+          from: 'full'
+        }
+      })
+    }, { signal })
+
     surface.addEventListener('session-toggle-layout', () => {
       state.layoutValue = state.layoutValue === 'grid' ? 'focus' : 'grid'
+      render()
     }, { signal })
 
-    surface.addEventListener('session-minimize', () => {
-      const current = session.joined()
-      router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: current?.roomId || 'default' })
-    }, { signal })
-
+    surface.addEventListener('session-minimize', minimize, { signal })
     surface.addEventListener('session-rejoin', () => { void session.rejoin() }, { signal })
     surface.addEventListener('session-toggle-mic', () => { session.toggleMic() }, { signal })
     surface.addEventListener('session-toggle-speaker', () => { session.toggleSpeaker() }, { signal })
@@ -113,15 +230,171 @@
     surface.addEventListener('session-toggle-disclosure', () => { state.disclosureOpen = !state.disclosureOpen }, { signal })
 
     surface.addEventListener('session-leave', async () => {
-      const current = session.joined()
+      const current = activeJoined()
       const roomId = current?.roomId || 'default'
       state.disclosureOpen = false
       if (current) await session.leave(current.roomId, current.sessionId)
       router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: roomId })
     }, { signal })
 
+    const refreshCanDelete = async (joined) => {
+      const seq = ++permSeq
+      if (!joined) {
+        state.canDelete = false
+        return
+      }
+      if (joined.canDelete === true || joined.createdByMe === true) {
+        state.canDelete = true
+        return
+      }
+      const mode = await Promise.resolve(chat.effectiveModerationMode?.(joined.roomId) ?? 'messenger')
+        .catch?.(() => 'messenger') ?? 'messenger'
+      if (seq !== permSeq) return
+      state.canDelete = canDo(chat.roomRole?.(joined.roomId) ?? null, 'deleteSession', mode)
+    }
+
+    const rosterLabel = (peerKey, roster) => {
+      const [userId, clientId] = String(peerKey).split(':')
+      const match = roster.find((r) => r.user_id === userId) ??
+        roster.find((r) => Array.isArray(r.client_ids) && r.client_ids.includes(clientId))
+      return match?.label || i18n.t('hangouts.participantFallback')
+    }
+
+    const buildParticipants = (joined, localStream, remoteStreams) => {
+      const roster = Array.isArray(joined.roster) ? joined.roster : []
+      const localLabel = i18n.t('hangouts.you')
+      const hasLocalVideo = Boolean(
+        localStream &&
+        typeof localStream.getVideoTracks === 'function' &&
+        localStream.getVideoTracks().length > 0 &&
+        joined.cameraEnabled
+      )
+      const participants = []
+      if (remoteStreams.length === 0 && roster.length > 1) {
+        for (const p of roster) {
+          const rawLabel = p.label || ''
+          const isSelf = rawLabel === 'You' || rawLabel === localLabel || p.user_id === 'self'
+          const label = isSelf ? localLabel : (rawLabel || i18n.t('hangouts.participantFallback'))
+          participants.push({
+            key: `roster:${p.user_id ?? label}`,
+            label,
+            stream: isSelf ? localStream : null,
+            hasVideo: isSelf && hasLocalVideo,
+            muted: isSelf ? !joined.micEnabled : false,
+            self: isSelf
+          })
+        }
+        return participants
+      }
+      participants.push({
+        key: 'self',
+        label: localLabel,
+        stream: localStream,
+        hasVideo: hasLocalVideo,
+        muted: !joined.micEnabled,
+        self: true
+      })
+      const peerUserIds = new Set()
+      for (const { peerKey, stream } of remoteStreams) {
+        const userId = String(peerKey).split(':')[0]
+        peerUserIds.add(userId)
+        participants.push({
+          key: peerKey,
+          label: rosterLabel(peerKey, roster),
+          stream,
+          hasVideo: Boolean(stream?.getVideoTracks?.().length),
+          muted: false,
+          self: false
+        })
+      }
+      for (const r of roster) {
+        if (!r) continue
+        if (r.user_id && peerUserIds.has(r.user_id)) continue
+        const rawLabel = r.label || ''
+        if (rawLabel === 'You' || rawLabel === localLabel || r.user_id === 'self') continue
+        participants.push({
+          key: `roster:${r.user_id ?? rawLabel}`,
+          label: rawLabel || i18n.t('hangouts.participantFallback'),
+          stream: null,
+          hasVideo: false,
+          muted: false,
+          self: false
+        })
+      }
+      return participants
+    }
+
+    const createTile = (participant, isFocus, layout, abortSignal) => {
+      const tile = document.createElement('call-participant')
+      tile.className = isFocus ? 'session-full__tile session-full__focus-tile' : 'session-full__tile'
+      tile.setAttribute('role', 'listitem')
+      tile.setAttribute('label', participant.label)
+      tile.setAttribute('has-video', String(Boolean(participant.hasVideo)))
+      tile.setAttribute('muted', String(Boolean(participant.muted)))
+      tile.setAttribute('speaking', 'false')
+      tile.dataset.participantKey = participant.key
+      if (participant.hasVideo && participant.stream) {
+        const video = document.createElement('video')
+        video.slot = 'video'
+        video.autoplay = true
+        video.muted = Boolean(participant.self)
+        video.playsInline = true
+        video.srcObject = participant.stream
+        if (participant.self) video.style.transform = 'scaleX(-1)'
+        tile.appendChild(video)
+      } else if (!participant.self && participant.stream?.getAudioTracks?.().length) {
+        const audio = document.createElement('audio')
+        audio.className = 'session-full__audio'
+        audio.autoplay = true
+        audio.playsInline = true
+        audio.srcObject = participant.stream
+        tile.appendChild(audio)
+      }
+      if (!isFocus) {
+        tile.tabIndex = 0
+        tile.addEventListener('click', () => {
+          state.focusKey = participant.key
+          state.pinnedKey = participant.key
+          state.layoutValue = 'focus'
+          render()
+        }, { signal: abortSignal })
+        tile.addEventListener('keydown', (event) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return
+          event.preventDefault()
+          state.focusKey = participant.key
+          state.pinnedKey = participant.key
+          state.layoutValue = 'focus'
+          render()
+        }, { signal: abortSignal })
+      }
+      if (!participant.self && participant.stream) {
+        let speakingTimer = null
+        const watcher = watchSpeaking(participant.stream, {
+          onSpeaking: (speaking) => {
+            tile.setAttribute('speaking', String(speaking))
+            if (!speaking || state.pinnedKey || state.layoutValue !== 'focus') return
+            if (speakingTimer) clearTimeout(speakingTimer)
+            speakingTimer = setTimeout(() => {
+              if (state.pinnedKey || !tile.isConnected) return
+              state.focusKey = participant.key
+              render()
+            }, 900)
+          }
+        })
+        abortSignal.addEventListener('abort', () => {
+          if (speakingTimer) clearTimeout(speakingTimer)
+          watcher.stop()
+        }, { once: true })
+      }
+      return tile
+    }
+
     const render = () => {
+      renderAbort.abort()
+      renderAbort = new AbortController()
+      const abortSignal = renderAbort.signal
       gridEl.replaceChildren()
+      focusEl.replaceChildren()
       const joined = session.joined()
 
       if (!joined) {
@@ -129,68 +402,46 @@
         state.titleValue = i18n.t('hangouts.sessionFallback')
         state.iconValue = 'headphones-round'
         state.countValue = 0
+        state.participantCount = 0
         state.statusValue = 'idle'
+        state.canDelete = false
+        void refreshCanDelete(null)
         return
       }
+
+      const localStream = session.localStream(joined.sessionId)
+      const remoteStreams = session.remoteStreams(joined.sessionId)
+      const participants = buildParticipants(joined, localStream, remoteStreams)
+      let focusKey = state.focusKey
+      if (!participants.some((p) => p.key === focusKey)) {
+        focusKey = (participants.find((p) => !p.self) ?? participants[0])?.key ?? ''
+        state.focusKey = focusKey
+      }
+      const focused = participants.find((p) => p.key === focusKey) ?? participants[0]
 
       state.hasSession = true
       state.titleValue = joined.name
       state.iconValue = joined.icon || 'headphones-round'
-      state.countValue = Math.max(1, joined.roster.length, joined.participantCount)
+      state.countValue = Math.max(1, participants.length)
+      state.participantCount = Math.max(1, participants.length)
       state.statusValue = joined.state
       state.micOn = joined.micEnabled
       state.cameraOn = joined.cameraEnabled
       state.speakerOn = joined.speakerEnabled
-      state.focusLabelValue = joined.roster[0]?.label || i18n.t('hangouts.you')
+      state.focusLabelValue = focused?.label || i18n.t('hangouts.you')
+      void refreshCanDelete(joined)
 
-      const localStream = session.localStream(joined.sessionId)
-      const remoteStreams = session.remoteStreams(joined.sessionId)
-      const hasLocalVideo = Boolean(localStream && typeof localStream.getVideoTracks === 'function' && localStream.getVideoTracks().length > 0 && joined.cameraEnabled)
-
-      if (hasLocalVideo) {
-        const tile = document.createElement('div')
-        tile.className = 'session-full__tile'
-        const video = document.createElement('video')
-        video.className = 'session-full__video'
-        video.autoplay = true
-        video.muted = true
-        video.playsInline = true
-        video.srcObject = localStream
-        const label = document.createElement('span')
-        label.className = 'session-full__label'
-        label.textContent = i18n.t('hangoutsfullview.text.you')
-        tile.append(video, label)
-        gridEl.appendChild(tile)
+      const layout = state.layoutValue === 'focus' ? 'focus' : 'grid'
+      gridEl.dataset.layout = layout
+      if (layout === 'focus' && focused) {
+        focusEl.appendChild(createTile(focused, true, layout, abortSignal))
       }
-
-      for (const { peerKey, stream } of remoteStreams) {
-        const tile = document.createElement('div')
-        tile.className = 'session-full__tile'
-        const video = document.createElement('video')
-        video.className = 'session-full__video'
-        video.autoplay = true
-        video.playsInline = true
-        video.srcObject = stream
-        const label = document.createElement('span')
-        label.className = 'session-full__label'
-        label.textContent = peerKey
-        tile.append(video, label)
-        gridEl.appendChild(tile)
-      }
-
-      if (!hasLocalVideo && remoteStreams.length === 0) {
-        const participants = joined.roster.length > 0 ? joined.roster : [{ label: i18n.t('hangouts.you') }]
-        for (const p of participants) {
-          const tile = document.createElement('div')
-          tile.className = 'session-full__tile'
-          const avatar = document.createElement('div')
-          avatar.className = 'session-full__avatar'
-          avatar.textContent = (p.label || 'Y').slice(0, 1).toUpperCase()
-          const name = document.createElement('span')
-          name.textContent = p.label || i18n.t('hangouts.you')
-          tile.append(avatar, name)
-          gridEl.appendChild(tile)
-        }
+      const gridParticipants = layout === 'focus'
+        ? participants.filter((p) => p.key !== focusKey)
+        : participants
+      gridEl.dataset.count = String(gridParticipants.length)
+      for (const participant of gridParticipants) {
+        gridEl.appendChild(createTile(participant, false, layout, abortSignal))
       }
     }
 

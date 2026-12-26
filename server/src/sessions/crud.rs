@@ -31,8 +31,13 @@ pub struct RoomSessionView {
     pub metadata_version: u32,
     pub position: i32,
     pub participant_count: u32,
+    pub can_delete: bool,
     #[schema(value_type = String, example = "2026-10-12T00:00:00Z")]
     pub created_at: DateTime<Utc>,
+}
+
+fn can_delete_session(role: &str, moderation_mode: &str, user_id: &str, created_by: &str) -> bool {
+    user_id == created_by || role == "owner" || (role == "moderator" && moderation_mode == "discord")
 }
 
 #[derive(Debug, Clone, Deserialize, ToSchema)]
@@ -201,10 +206,11 @@ pub async fn list_room_sessions(
     user_id: &str,
     query: ListRoomSessionsQuery,
 ) -> Result<Vec<RoomSessionView>, RoomSessionError> {
-    check_room_membership(pool, room_id, user_id).await?;
+    let role = check_room_membership(pool, room_id, user_id).await?;
+    let server_config = config_ops::get_config(pool).await?;
 
     let mut sql = String::from(
-        "SELECT id, extension_id, session_type, metadata, metadata_version, position, created_at FROM room_sessions WHERE room_id = ?",
+        "SELECT id, extension_id, session_type, metadata, metadata_version, position, created_by, created_at FROM room_sessions WHERE room_id = ?",
     );
 
     if query.extension_id.is_some() {
@@ -239,6 +245,7 @@ pub async fn list_room_sessions(
         let metadata: Option<String> = row.get("metadata");
         let metadata_version: i32 = row.get("metadata_version");
         let position: i32 = row.get("position");
+        let created_by: String = row.get("created_by");
         let created_at: DateTime<Utc> = row.get("created_at");
 
         let participant_count = occupancy.get_participant_count(&id).await;
@@ -251,6 +258,7 @@ pub async fn list_room_sessions(
             metadata_version: metadata_version as u32,
             position,
             participant_count,
+            can_delete: can_delete_session(&role, &server_config.moderation_mode, user_id, &created_by),
             created_at,
         });
     }
@@ -321,6 +329,7 @@ pub async fn list_room_sessions_admin(
             metadata_version: metadata_version as u32,
             position,
             participant_count,
+            can_delete: false,
             created_at,
         });
     }
@@ -481,6 +490,7 @@ pub async fn create_room_session(
         metadata_version: 1,
         position: target_position,
         participant_count: 0,
+        can_delete: true,
         created_at,
     })
 }
@@ -533,9 +543,12 @@ pub async fn patch_room_session(
         None => return Err(RoomSessionError::SessionNotFound),
     };
 
-    let is_authorized = user_id == created_by
-        || role == "owner"
-        || (role == "moderator" && server_config.moderation_mode == "discord");
+    let is_authorized = can_delete_session(
+        &role,
+        &server_config.moderation_mode,
+        user_id,
+        &created_by,
+    );
 
     if !is_authorized {
         return Err(RoomSessionError::Forbidden);
@@ -561,6 +574,7 @@ pub async fn patch_room_session(
             metadata_version: cur_version as u32,
             position: cur_position,
             participant_count: 0,
+            can_delete: is_authorized,
             created_at,
         });
     }
@@ -660,6 +674,7 @@ pub async fn patch_room_session(
         metadata_version: new_version as u32,
         position: final_position,
         participant_count: 0,
+        can_delete: is_authorized,
         created_at,
     })
 }
@@ -689,9 +704,12 @@ pub async fn delete_room_session(
         None => return Err(RoomSessionError::SessionNotFound),
     };
 
-    let is_authorized = user_id == created_by
-        || role == "owner"
-        || (role == "moderator" && server_config.moderation_mode == "discord");
+    let is_authorized = can_delete_session(
+        &role,
+        &server_config.moderation_mode,
+        user_id,
+        &created_by,
+    );
 
     if !is_authorized {
         return Err(RoomSessionError::Forbidden);

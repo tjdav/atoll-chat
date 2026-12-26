@@ -4,7 +4,8 @@
     "title": "Atoll Encrypted Chat API",
     "description": "OpenAPI specification for the Atoll server API. Derived from code annotations. Source of truth remains Server Spec v3.0.6. Endpoints without a security requirement are unauthenticated. Endpoints with the bearer security requirement accept a session token or a bot token where applicable. The auth endpoints are the entry points; the bearer scheme applies after registration or login.",
     "license": {
-      "name": ""
+      "name": "AGPL-3.0-only",
+      "identifier": "AGPL-3.0-only"
     },
     "version": "3.0.6"
   },
@@ -16675,9 +16676,13 @@
           "metadata_version",
           "position",
           "participant_count",
+          "can_delete",
           "created_at"
         ],
         "properties": {
+          "can_delete": {
+            "type": "boolean"
+          },
           "created_at": {
             "type": "string",
             "example": "2026-10-12T00:00:00Z"
