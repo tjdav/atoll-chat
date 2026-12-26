@@ -28,7 +28,7 @@
       <video class="media-viewer__preview" ref="previewVideo" controls playsinline hidden></video>
       <audio class="media-viewer__preview media-viewer__preview--audio" ref="previewAudio" controls hidden></audio>
     </div>
-    <div slot="strip" ref="stripEl"></div>
+    <div slot="strip" class="media-viewer__strip-list" ref="stripEl"></div>
   </curation-media-viewer>
 </template>
 
@@ -38,9 +38,11 @@
   .media-viewer__preview { max-width: 100%; max-height: 100%; object-fit: contain; display: block; border-radius: 8px; background: var(--color-call-bg); transition: transform var(--motion-duration-fast) ease; transform-origin: center; }
   .media-viewer__preview[hidden] { display: none !important; }
   .media-viewer__preview--audio { width: min(420px, 100%); background: transparent; }
-  .media-viewer__thumb { flex: 0 0 60px; width: 60px; height: 60px; display: grid; place-items: center; padding: 0; border: 2px solid transparent; border-radius: 6px; background: var(--color-call-tile); color: var(--color-call-muted); overflow: hidden; cursor: pointer; font: inherit; font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); scroll-snap-align: center; }
+  .media-viewer__strip-list { flex: 0 1 auto; min-width: 0; max-width: 100%; margin-inline: auto; height: 60px; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .media-viewer__strip-list::-webkit-scrollbar { display: none; }
+  .media-viewer__thumb { width: 60px; height: 60px; display: grid; place-items: center; padding: 0; border: 2px solid transparent; border-radius: 6px; background: var(--color-call-tile); color: var(--color-call-muted); overflow: hidden; cursor: pointer; font: inherit; font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); }
   .media-viewer__thumb[aria-current="true"] { border-color: var(--color-accent-500); }
-  .media-viewer__thumb:focus-visible { outline: 2px solid var(--color-call-focus-ring); outline-offset: 2px; }
+  .media-viewer__thumb:focus-visible { outline: 2px solid var(--color-call-focus-ring); outline-offset: -2px; }
   .media-viewer__thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .media-viewer__thumb span { display: grid; place-items: center; width: 100%; height: 100%; font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); color: var(--color-call-muted); }
   @media (prefers-reduced-motion: reduce) {
@@ -95,7 +97,7 @@
     thumbnails: ({ i18n }) => i18n.t('mediaviewerpanel.arialabel.thumbnails')
   }
 
-  export async function client({ state, refs, auth, storage, router, i18n, chat, signal }) {
+  export async function client({ state, refs, lists, auth, storage, router, i18n, chat, signal }) {
     const { blobCache } = await import('../../../lib/blob-cache.js')
     const { formatBytes, classifyAttachment } = await import('../../../lib/curation.js')
     const { formatDuration } = await import('../../../lib/media/attachment-display.js')
@@ -111,7 +113,14 @@
     let activeBlobUrl = null
     let renderSeq = 0
     let siblings = []
-    let stripAbort = null
+    const thumbUrls = new Map()
+    const thumbPending = new Set()
+    const stripThumbSize = 60
+    const stripGap = 6
+    const maxThumbUrls = 96
+    let stripHandle = null
+    let stripKey = ''
+    let stripScrollToken = 0
 
     const revokeBlob = () => {
       if (activeBlobUrl) {
@@ -134,7 +143,9 @@
     }
     signal.addEventListener('abort', () => {
       revokeBlob()
-      stripAbort?.abort()
+      for (const url of thumbUrls.values()) URL.revokeObjectURL(url)
+      thumbUrls.clear()
+      thumbPending.clear()
     }, { once: true })
 
     const closeViewer = () => {
@@ -173,70 +184,175 @@
       state.counterTotal = currentItem ? Math.max(siblings.length, at >= 0 ? at + 1 : 1) : 0
     }
 
-    const renderStrip = () => {
-      stripAbort?.abort()
-      const controller = new AbortController()
-      stripAbort = controller
-      stripEl.replaceChildren()
-      for (const item of siblings.slice(0, 40)) {
-        const thumb = document.createElement('button')
-        thumb.type = 'button'
-        thumb.className = 'media-viewer__thumb'
-        thumb.dataset.mediaId = item.id
-        thumb.setAttribute('aria-label', item.name || item.id)
-        thumb.setAttribute('aria-current', String(item.id === currentItem?.id))
+    const findStripTile = (id) => {
+      for (const child of stripEl.children) {
+        if (child.dataset?.mediaId === id) return child
+      }
+      return null
+    }
 
-        const fallback = () => {
-          thumb.replaceChildren()
-          const label = document.createElement('span')
-          label.textContent = (item.name || item.id).slice(0, 2).toUpperCase()
-          thumb.appendChild(label)
-        }
-        const mount = (url, { owned = false } = {}) => {
-          if (controller.signal.aborted) {
-            if (owned) URL.revokeObjectURL(url)
-            return
-          }
-          thumb.replaceChildren()
-          const img = document.createElement('img')
-          img.alt = ''
-          img.decoding = 'async'
-          img.src = url
-          if (owned) img.addEventListener('load', () => URL.revokeObjectURL(url), { once: true })
-          img.addEventListener('error', () => {
-            if (owned) URL.revokeObjectURL(url)
-            fallback()
-          }, { once: true, signal: controller.signal })
-          thumb.appendChild(img)
-        }
+    const showStripFallback = (tile) => {
+      const fallback = document.createElement('span')
+      fallback.textContent = tile.dataset.fallback || '?'
+      tile.replaceChildren(fallback)
+    }
 
-        fallback()
-        const mime = String(item.mimeType || '')
-        const cached = blobCache.get(item.id)
-        if (cached && mime.startsWith('image/')) {
-          const bytes = cached
-          const url = URL.createObjectURL(new Blob([bytes], { type: mime }))
-          mount(url, { owned: true })
-        } else if (item.thumbnailFileId && item.thumbnailKey && chat?.downloadAttachmentThumbnail) {
-          void (async () => {
-            try {
-              const thumbnail = await chat.downloadAttachmentThumbnail(item)
-              if (!thumbnail || controller.signal.aborted) return
-              const url = URL.createObjectURL(new Blob([thumbnail], { type: 'image/webp' }))
-              mount(url, { owned: true })
-            } catch {}
-          })()
-        }
-        thumb.addEventListener('click', () => goTo(item.id), { signal: controller.signal })
-        stripEl.appendChild(thumb)
-        if (item.id === currentItem?.id) {
-          requestAnimationFrame(() => {
-            if (controller.signal.aborted) return
-            thumb.scrollIntoView?.({ block: 'nearest', inline: 'center' })
-          })
-        }
+    const paintStripThumb = (tile, url) => {
+      if (!tile || tile.dataset.stripThumb === url) return
+      tile.dataset.stripThumb = url
+      const img = document.createElement('img')
+      img.alt = ''
+      img.decoding = 'async'
+      img.addEventListener('error', () => {
+        if (tile.dataset.stripThumb !== url) return
+        delete tile.dataset.stripThumb
+        showStripFallback(tile)
+      }, { once: true })
+      img.src = url
+      tile.replaceChildren(img)
+    }
+
+    const trimThumbUrls = () => {
+      if (thumbUrls.size <= maxThumbUrls) return
+      const active = new Set()
+      for (const child of stripEl.children) {
+        if (child.dataset?.mediaId) active.add(child.dataset.mediaId)
+      }
+      for (const [id, url] of thumbUrls) {
+        if (thumbUrls.size <= maxThumbUrls) break
+        if (active.has(id)) continue
+        URL.revokeObjectURL(url)
+        thumbUrls.delete(id)
       }
     }
+
+    const rememberThumbUrl = (id, url) => {
+      const previous = thumbUrls.get(id)
+      if (previous && previous !== url) URL.revokeObjectURL(previous)
+      thumbUrls.delete(id)
+      thumbUrls.set(id, url)
+      trimThumbUrls()
+    }
+
+    const loadStripThumb = (item, tile) => {
+      if (!item || !tile) return
+      const known = thumbUrls.get(item.id)
+      if (known) {
+        thumbUrls.delete(item.id)
+        thumbUrls.set(item.id, known)
+        paintStripThumb(tile, known)
+        return
+      }
+      const mime = String(item.mimeType || '')
+      const cached = blobCache.get(item.id)
+      if (cached && mime.startsWith('image/')) {
+        const url = URL.createObjectURL(new Blob([cached], { type: mime }))
+        rememberThumbUrl(item.id, url)
+        paintStripThumb(tile, url)
+        return
+      }
+      if (!item.thumbnailFileId || !item.thumbnailKey || !chat?.downloadAttachmentThumbnail) return
+      if (thumbPending.has(item.id)) return
+      thumbPending.add(item.id)
+      void (async () => {
+        try {
+          const thumbnail = await chat.downloadAttachmentThumbnail(item)
+          if (!thumbnail || signal.aborted) return
+          if (!siblings.some((entry) => entry.id === item.id)) return
+          const url = URL.createObjectURL(new Blob([thumbnail], { type: 'image/webp' }))
+          rememberThumbUrl(item.id, url)
+          const currentTile = findStripTile(item.id)
+          if (currentTile) paintStripThumb(currentTile, url)
+        } catch {} finally {
+          thumbPending.delete(item.id)
+        }
+      })()
+    }
+
+    const patchStripTile = (tile, item) => {
+      tile.setAttribute('aria-label', item.name)
+      tile.title = item.name
+      tile.setAttribute('aria-current', String(Boolean(item.isCurrent)))
+      tile.dataset.fallback = (item.name || item.id).slice(0, 2).toUpperCase()
+    }
+
+    const createStripTile = (item) => {
+      const tile = document.createElement('button')
+      tile.type = 'button'
+      tile.className = 'media-viewer__thumb'
+      tile.dataset.mediaId = item.id
+      patchStripTile(tile, item)
+      showStripFallback(tile)
+      tile.addEventListener('click', () => goTo(item.id), { signal })
+      loadStripThumb(item.raw, tile)
+      return tile
+    }
+
+    const syncStrip = () => {
+      const nextIds = new Set(siblings.map((item) => item.id))
+      for (const [id, url] of thumbUrls) {
+        if (nextIds.has(id)) continue
+        URL.revokeObjectURL(url)
+        thumbUrls.delete(id)
+      }
+      for (const id of [...thumbPending]) {
+        if (!nextIds.has(id)) thumbPending.delete(id)
+      }
+      const nextItems = siblings.map((item) => ({
+        id: item.id,
+        name: item.name || item.id,
+        isCurrent: item.id === currentItem?.id,
+        raw: item
+      }))
+      const nextKey = nextItems.map((item) => `${item.id}\u0000${item.name}`).join('\u0001')
+      if (nextKey !== stripKey) {
+        stripKey = nextKey
+        stripStore.set(nextItems)
+      } else {
+        for (const item of nextItems) {
+          const prev = stripStore.get(item.id)
+          if (prev && Boolean(prev.isCurrent) !== item.isCurrent) {
+            stripStore.update(item.id, { isCurrent: item.isCurrent })
+          }
+        }
+      }
+      const totalWidth = nextItems.length > 0
+        ? nextItems.length * stripThumbSize + (nextItems.length - 1) * stripGap
+        : 0
+      stripEl.style.width = `${totalWidth}px`
+      const currentId = currentItem?.id
+      if (!currentId) return
+      const token = ++stripScrollToken
+      const centerCurrent = () => {
+        if (token !== stripScrollToken || signal.aborted) return
+        if (!stripEl.clientWidth) {
+          requestAnimationFrame(centerCurrent)
+          return
+        }
+        stripHandle?.scrollToKey(currentId, { align: 'center' })
+      }
+      requestAnimationFrame(centerCurrent)
+    }
+
+    const stripStore = lists.createStore({ key: 'id' })
+    stripHandle = lists.bind({
+      container: stripEl,
+      store: stripStore,
+      key: (item) => item.id,
+      layout: 'horizontal',
+      virtual: 'window',
+      size: stripThumbSize,
+      gap: stripGap,
+      overscan: 4,
+      scrollEndThreshold: 80,
+      anchorTo: 'start',
+      create: createStripTile,
+      update: patchStripTile,
+      signal
+    })
+    signal.addEventListener('abort', () => {
+      stripEl.replaceChildren()
+    }, { once: true })
 
     const applyZoom = () => {
       const transform = state.zoom === 1 ? '' : `scale(${state.zoom})`
@@ -351,7 +467,6 @@
     const render = async () => {
       const seq = ++renderSeq
       revokeBlob()
-      stripAbort?.abort()
       state.zoom = 1
 
       const route = router.getRoute()
@@ -365,8 +480,8 @@
         state.scopeMismatch = false
         state.hasRoom = false
         siblings = []
-        stripEl.replaceChildren()
         updateNeighbours()
+        syncStrip()
         return
       }
 
@@ -382,9 +497,8 @@
         state.status = 'missing'
         state.scopeMismatch = outOfScope
         siblings = []
-        stripAbort?.abort()
-        stripEl.replaceChildren()
         updateNeighbours()
+        syncStrip()
         return
       }
       state.scopeMismatch = false
@@ -408,7 +522,7 @@
         .filter((entry) => (!roomId || entry.roomId === roomId) && classifyAttachment(entry) === 'media')
         .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0))
       updateNeighbours()
-      renderStrip()
+      syncStrip()
       await loadPreview(item, seq)
     }
 

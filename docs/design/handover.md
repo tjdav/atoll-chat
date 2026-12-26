@@ -1205,7 +1205,7 @@ Extension-provided rail entries and surfaces for browsing shared media, document
 
 **Top bar actions:** back, counter (N of M), download, share, overflow (View in chat, Delete if owner, Info).
 
-**Thumbnail strip:** bottom, scrollable, ~60px tall thumbnails, current highlighted with accent border, virtualized for long lists.
+**Thumbnail strip:** centered bottom glass strip of 60px square thumbnails with a 6px gutter (decrypted lazily via the thumbnail cache); few thumbnails center as a row, long strips scroll horizontally with the current item centered and are virtualized so only visible/overscan cells mount; current highlighted with an accent border.
 
 #### 4.6.5 Document detail
 

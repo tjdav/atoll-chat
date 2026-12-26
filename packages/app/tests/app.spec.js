@@ -2825,6 +2825,7 @@ test('media grid uses clean 3-column tiles and the dark full-screen viewer @cura
   const isMobile = testInfo.project.name === 'mobile'
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await openApp(page, '/app/?rail=core.media&list=media&detail=media-viewer')
+  await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
   await expect(page.locator('media-grid-view')).toBeVisible()
   await expect(page.locator('media-grid-view')).toContainText('0 media items')
   const viewer = page.locator('media-viewer-panel .media-viewer')
@@ -2904,6 +2905,47 @@ test('media grid uses clean 3-column tiles and the dark full-screen viewer @cura
   }
   expect(Math.abs(tilesInfo[0].width - tilesInfo[1].width)).toBeLessThanOrEqual(1)
 
+  // The viewer thumbnail strip is a centered horizontal row with a 6px gutter.
+  await tiles.nth(1).click()
+  await expect(viewer).toBeVisible()
+  const stripBar = page.locator('curation-media-viewer .media-viewer__strip')
+  const stripList = page.locator('.media-viewer__strip-list')
+  const stripThumbs = stripList.locator('button.media-viewer__thumb')
+  await expect(stripThumbs).toHaveCount(3)
+  const [barBox, listBox] = await Promise.all([stripBar.boundingBox(), stripList.boundingBox()])
+  expect(Math.abs(listBox.width - 192)).toBeLessThanOrEqual(1)
+  expect(Math.abs((listBox.x - barBox.x) - (barBox.x + barBox.width - (listBox.x + listBox.width)))).toBeLessThanOrEqual(1)
+  const stripInfo = await stripList.evaluate((el) => {
+    const buttons = [...el.querySelectorAll('button.media-viewer__thumb')]
+    const rects = buttons.map((button) => {
+      const rect = button.getBoundingClientRect()
+      return { left: rect.left, top: rect.top, width: rect.width, height: rect.height, current: button.getAttribute('aria-current') }
+    })
+    const style = getComputedStyle(el)
+    return {
+      display: style.display,
+      direction: style.flexDirection,
+      overflowX: style.overflowX,
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+      rects
+    }
+  })
+  expect(stripInfo.display).toBe('flex')
+  expect(stripInfo.direction).toBe('row')
+  expect(stripInfo.overflowX).toBe('auto')
+  for (const [index, rect] of stripInfo.rects.entries()) {
+    expect(Math.abs(rect.width - 60)).toBeLessThanOrEqual(1)
+    expect(Math.abs(rect.height - 60)).toBeLessThanOrEqual(1)
+    expect(Math.abs(rect.top - stripInfo.rects[0].top)).toBeLessThanOrEqual(1)
+    if (index > 0) {
+      expect(Math.abs((rect.left - stripInfo.rects[index - 1].left - stripInfo.rects[index - 1].width) - 6)).toBeLessThanOrEqual(1)
+    }
+  }
+  expect(stripInfo.rects.filter((rect) => rect.current === 'true')).toHaveLength(1)
+  await page.locator('curation-media-viewer [data-action="close-viewer"]').click()
+  await expect(viewer).toBeHidden()
+
   // Local video shows its play badge; desktop hover previews it inline.
   await chooseFile('tests/fixtures/sample.mp4')
   await expect(viewer).toBeVisible({ timeout: 15_000 })
@@ -2925,6 +2967,93 @@ test('media grid uses clean 3-column tiles and the dark full-screen viewer @cura
     await videoTile.blur()
     await expect(videoTile.locator('video.media-tile__preview-video')).toHaveCount(0)
   }
+})
+
+test('media viewer virtualizes and centers a long horizontal thumbnail strip @curation @responsive', async ({ page }) => {
+  await openApp(page, '/app/?rail=core.media&list=media&detail=media-viewer')
+  await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
+  await expect(page.locator('media-grid-view')).toContainText('0 media items')
+
+  // Seed 120 media rows so the strip must virtualize horizontally.
+  const seeded = await page.evaluate(async () => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    const db = await ctx.storage.openCuration(ctx.auth.session()?.user_id ?? '__anon__')
+    const now = Date.now()
+    for (let index = 0; index < 120; index++) {
+      await db.put('attachments', `bulk-${index}`, {
+        id: `bulk-${index}`,
+        name: `bulk-${String(index).padStart(3, '0')}.png`,
+        mimeType: 'image/png',
+        size: 1000 + index,
+        roomId: 'general',
+        sender: 'Tester',
+        createdAt: now - index * 1000
+      })
+    }
+    return (await db.getAll('attachments')).length
+  })
+  expect(seeded).toBe(120)
+  await page.locator('media-grid-view [data-filter="photo"]').click()
+  await page.locator('media-grid-view [data-filter="all"]').click()
+  await expect(page.locator('media-grid-view button.media-tile')).toHaveCount(120)
+
+  await page.evaluate(() => {
+    document.querySelector('surface-host')._resolvedClientContext.router.navigate({
+      rail: 'core.media',
+      list: 'media',
+      detail: 'media-viewer',
+      id: 'bulk-60',
+      params: {}
+    })
+  })
+  const viewer = page.locator('media-viewer-panel .media-viewer')
+  await expect(viewer).toBeVisible()
+  await expect(page.locator('curation-media-viewer [data-counter="true"]')).toHaveText('61 of 120')
+  const stripList = page.locator('.media-viewer__strip-list')
+  const thumbs = stripList.locator('button.media-viewer__thumb')
+  await expect.poll(() => thumbs.count()).toBeGreaterThan(10)
+  expect(await thumbs.count()).toBeLessThan(40)
+  await expect.poll(() => stripList.evaluate((el) => {
+    const current = el.querySelector('button.media-viewer__thumb[aria-current="true"]')
+    if (!current) return Infinity
+    const rect = el.getBoundingClientRect()
+    const currentRect = current.getBoundingClientRect()
+    return Math.abs((currentRect.x + currentRect.width / 2) - (rect.x + rect.width / 2))
+  })).toBeLessThanOrEqual(1)
+  const metrics = await stripList.evaluate((el) => {
+    const rect = el.getBoundingClientRect()
+    const current = el.querySelector('button.media-viewer__thumb[aria-current="true"]')
+    const currentRect = current?.getBoundingClientRect()
+    const buttons = [...el.querySelectorAll('button.media-viewer__thumb')]
+    const firstRect = buttons[0]?.getBoundingClientRect()
+    const secondRect = buttons[1]?.getBoundingClientRect()
+    return {
+      scrollLeft: el.scrollLeft,
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+      listCenter: rect.x + rect.width / 2,
+      currentCenter: currentRect ? currentRect.x + currentRect.width / 2 : null,
+      gap: firstRect && secondRect ? secondRect.left - (firstRect.left + firstRect.width) : null,
+      rowTopSpread: Math.max(...buttons.map((button) => button.getBoundingClientRect().top)) -
+        Math.min(...buttons.map((button) => button.getBoundingClientRect().top))
+    }
+  })
+  expect(metrics.scrollWidth).toBe(120 * 60 + 119 * 6)
+  expect(metrics.scrollLeft).toBeGreaterThan(0)
+  expect(metrics.clientWidth).toBeLessThan(metrics.scrollWidth)
+  expect(metrics.currentCenter).not.toBeNull()
+  expect(Math.abs(metrics.currentCenter - metrics.listCenter)).toBeLessThanOrEqual(1)
+  expect(Math.abs(metrics.gap - 6)).toBeLessThanOrEqual(1)
+  expect(metrics.rowTopSpread).toBeLessThanOrEqual(1)
+
+  // Scrolling to the end swaps the virtual window without rendering all 120.
+  await stripList.evaluate((el) => { el.scrollLeft = el.scrollWidth })
+  await expect.poll(async () => thumbs.last().getAttribute('aria-label')).toBe('bulk-119.png')
+  expect(await thumbs.count()).toBeLessThan(40)
+  await thumbs.last().click()
+  await expect(page.locator('curation-media-viewer [data-counter="true"]')).toHaveText('120 of 120')
+  await expect(stripList.locator('button.media-viewer__thumb[aria-current="true"]'))
+    .toHaveAttribute('aria-label', 'bulk-119.png')
 })
 
 test('a room created as a 1:1 shows the conversation block and toggles blocking the peer @chat @responsive', async ({ page }) => {

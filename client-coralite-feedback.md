@@ -84,6 +84,18 @@ Status: Active — tracks client-team friction with Coralite and its upstream di
 - **Description:** The Coralite LLM reference's `definePlugin` example (§7.1) shows `client.context` but omits `client.config`. The published Coralite documentation at coralite.dev documents `client.config` as the sanctioned mechanism for passing build-time data to the client. The omission in the LLM reference caused the client team to conclude that no such mechanism existed, leading to a misdiagnosis (C-V-H) and an unnecessary workaround proposal.
 - **Impact:** A verification task (C-V-H) concluded that plugin factory options cannot be delivered to the client at all. The correct mechanism (`client.config` → `pluginContext.config`) was discovered later. The misdiagnosis cost one verification cycle and one wrongly-scoped fix task.
 
+
+### CF-008 — Horizontal virtualized `lists.bind` `scrollToKey` uses 800px fallback before layout
+
+- **Task:** media viewer horizontal thumbnail strip (`feat/media-viewer-horizontal-thumb-strip`)
+- **Tier:** T2 — Bug / integration footgun
+- **Status:** found locally; client-mitigated-by-workaround; upstream-report-pending
+- **Client-side action taken:** Wait for the horizontal strip container to have a non-zero `clientWidth` before calling `scrollToKey(currentId, { align: 'center' })` (retry in `requestAnimationFrame`), because the viewer article is hidden until its state flips to ready.
+- **Issue URL:** https://codeberg.org/tjdavid/coralite/issues
+- **Component:** `coralite` local `feat/lists-horizontal` (`a7c037cd` / merge `b16550ef`, on top of v1.8.0)
+- **Description:** In `virtual: 'window'` horizontal mode, `getContainerWidth()` returns `container.clientWidth || 800`. Calling `scrollToKey(key, { align: 'center' })` while the list container is still hidden/not laid out makes the scroll offset use the 800px fallback; after the container becomes visible the strip stays off-center and does not self-correct. Reproduced in the media viewer on first paint of a 120-item strip: current thumbnail center was off by 217px on a 390px viewport, 100px at 1024px and 308px at 1440px (all matching the 800px fallback math). Waiting for `clientWidth > 0` before calling `scrollToKey` centers it exactly, and scroll metrics/gutters (`60px + 6px`, `scrollWidth = 7914` for 120 items) are otherwise correct.
+- **Impact:** Horizontal virtual lists inside lazily revealed overlays/modals can land off-center when callers reasonably call `scrollToKey` right after a store update. Consider deferring the scroll until layout width is available or recomputing/centering when the container width changes from zero.
+
 ---
 
 ## Coralite 1.5.0 findings from the living design spec (Phase 0)
