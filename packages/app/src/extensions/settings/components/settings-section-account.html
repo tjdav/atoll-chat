@@ -1,8 +1,17 @@
 <template id="settings-section-account">
   <div class="c-stack c-stack--xs">
-    <ui-profile name="{{ profileNameText }}" subtitle="{{ displayNameLabel }}" avatar="{{ profileInitials }}" avatar-src="{{ profileAvatarSrc }}" data-profile-name="true">
-      <button slot="trailing" type="button" class="c-btn c-btn--secondary" ref="editProfileBtn" data-action="edit-profile">{{ editProfileLabel }} <span class="settings-row__chevron" aria-hidden="true">›</span></button>
-    </ui-profile>
+    <section class="account-profile" data-testid="account-profile-hero" aria-label="{{ profileSectionLabel }}">
+      <div class="account-profile__content">
+        <button type="button" class="account-profile__avatar-btn" ref="editAvatarBtn" data-action="edit-avatar" data-testid="account-edit-avatar" aria-label="{{ editAvatarLabel }}">
+          <ui-avatar class="account-profile__avatar" size="xl" initials="{{ profileInitials }}" src="{{ profileAvatarSrc }}" aria-hidden="true"></ui-avatar>
+          <span class="account-profile__avatar-badge" aria-hidden="true"><ui-icon name="camera" size="sm"></ui-icon></span>
+        </button>
+        <button type="button" class="account-profile__name-btn" ref="editNameBtn" data-action="edit-display-name" data-testid="account-edit-display-name" aria-label="{{ editDisplayNameLabel }}">
+          <span class="account-profile__name" data-profile-name="true">{{ profileNameText }}</span>
+          <ui-icon class="account-profile__name-icon" name="pen" size="sm" aria-hidden="true"></ui-icon>
+        </button>
+      </div>
+    </section>
     <div class="c-setting-row">
       <span class="c-setting-row__label">{{ linkedDevicesLabel }}</span>
       <button type="button" class="c-btn c-btn--secondary" ref="devicesBtn" data-action="open-devices">{{ manageDevicesLabel }} <span class="settings-row__chevron" aria-hidden="true">›</span></button>
@@ -24,6 +33,101 @@
 
 <style>
   .settings-row__chevron { color: var(--color-text-muted); }
+  .account-profile {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    padding: var(--space-6) var(--space-4);
+    overflow: hidden;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-panel);
+    background-color: var(--color-surface-1);
+    background-image:
+      linear-gradient(
+        to bottom,
+        color-mix(in srgb, var(--color-surface-0) 10%, transparent),
+        color-mix(in srgb, var(--color-surface-0) 58%, transparent) 68%,
+        color-mix(in srgb, var(--color-surface-0) 82%, transparent)
+      ),
+      var(--chat-wallpaper-image);
+    background-repeat: no-repeat, var(--chat-wallpaper-repeat);
+    background-size: 100% 100%, var(--chat-wallpaper-size);
+    background-position: center, var(--chat-wallpaper-position);
+  }
+  .account-profile__content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+    max-width: 100%;
+  }
+  .account-profile__avatar-btn {
+    position: relative;
+    display: block;
+    width: 112px;
+    height: 112px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--color-text-primary);
+    cursor: pointer;
+  }
+  .account-profile__avatar {
+    display: block;
+    width: 112px;
+    height: 112px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 3px var(--color-surface-0), var(--shadow-float);
+  }
+  .account-profile__avatar-btn:hover .account-profile__avatar { box-shadow: 0 0 0 3px var(--color-accent-500), var(--shadow-float); }
+  .account-profile__avatar-badge {
+    position: absolute;
+    inset-inline-end: 0;
+    bottom: 0;
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border: 2px solid var(--color-surface-0);
+    border-radius: 50%;
+    background: var(--color-accent-contrast);
+    color: var(--color-text-inverse);
+    box-shadow: var(--shadow-panel);
+  }
+  .account-profile__name-btn {
+    max-width: 100%;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid color-mix(in srgb, var(--color-border) 70%, transparent);
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--color-surface-0) 84%, transparent);
+    color: var(--color-text-primary);
+    font: inherit;
+    cursor: pointer;
+    box-shadow: var(--shadow-panel);
+  }
+  .account-profile__name-btn:hover { background: color-mix(in srgb, var(--color-surface-0) 94%, transparent); }
+  .account-profile__name {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--font-size-xl);
+    font-weight: var(--font-weight-bold);
+    line-height: var(--line-height-heading);
+  }
+  .account-profile__name-icon { flex: none; color: var(--color-accent-text); }
+  .account-profile__avatar-btn:focus-visible,
+  .account-profile__name-btn:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 3px;
+  }
 </style>
 
 <script type="module">
@@ -32,7 +136,9 @@
   }
 
   export const getters = {
-    editProfileLabel: ({ i18n }) => i18n.t('settings.editProfile'),
+    profileSectionLabel: ({ i18n }) => i18n.t('profileeditview.text.accountOverview'),
+    editAvatarLabel: ({ i18n }) => i18n.t('profileeditview.text.changeProfilePhoto'),
+    editDisplayNameLabel: ({ i18n }) => i18n.t('profileeditview.text.editDisplayName'),
     linkedDevicesLabel: ({ i18n }) => i18n.t('settings.linkedDevices'),
     manageDevicesLabel: ({ i18n }) => i18n.t('settings.manageDevices'),
     passwordLabel: ({ i18n }) => i18n.t('settings.password'),
@@ -41,7 +147,7 @@
     regenerateCodesLabel: ({ i18n }) => i18n.t('settings.regenerateCodes'),
     dangerZoneLabel: ({ i18n }) => i18n.t('settings.dangerZone'),
     deleteAccountLabel: ({ i18n }) => i18n.t('settings.deleteAccount'),
-    profileNameText: ({ state }) => state.displayName || 'Not set',
+    profileNameText: ({ state, i18n }) => state.displayName || i18n.t('profileeditview.text.notSet'),
     profileInitials: ({ state }) => {
       const clean = String(state.displayName || '').trim().replace(/^@/, '')
       const words = clean.split(/[\s._-]+/).filter(Boolean)
@@ -49,13 +155,20 @@
       if (words.length === 1) return words[0].slice(0, 2).toUpperCase()
       return `${words[0][0]}${words[1][0]}`.toUpperCase()
     },
-    profileAvatarSrc: ({ state }) => state.avatarSrc,
-    displayNameLabel: ({ i18n }) => i18n.t('profileeditview.text.displayName')
+    profileAvatarSrc: ({ state }) => state.avatarSrc
   }
 
   export function client({ state, refs, router, storeActions, auth, signal }) {
+    const openProfile = (focus) => router.navigate({
+      rail: 'core.settings',
+      list: 'settings',
+      detail: 'settings-section',
+      id: 'profile',
+      params: { focus }
+    })
     // Profile and devices are nested views in the detail panel (DESIGN.md §6).
-    refs('editProfileBtn').addEventListener('click', () => router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'profile' }), { signal })
+    refs('editAvatarBtn').addEventListener('click', () => openProfile('avatar'), { signal })
+    refs('editNameBtn').addEventListener('click', () => openProfile('name'), { signal })
     refs('devicesBtn').addEventListener('click', () => router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'devices' }), { signal })
     refs('passwordBtn').addEventListener('click', () => router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'password' }), { signal })
     refs('recoveryBtn').addEventListener('click', () => router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'recovery' }), { signal })

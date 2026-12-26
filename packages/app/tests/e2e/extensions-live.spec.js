@@ -96,9 +96,10 @@ test('core.profile PATCH /api/v1/users/me persists across reload and V2-209 open
   await page.locator('[data-rail-id="core.settings"]').click()
   await expect(page.locator('settings-detail-view')).toBeVisible()
 
-  // Edit profile via core.profile overlay -> PATCH /api/v1/users/me
-  await page.locator('[data-action="edit-profile"]').click()
+  // Edit profile via the hero avatar -> PATCH /api/v1/users/me
+  await page.locator('[data-action="edit-avatar"]').click()
   await expect(page.getByRole('region', { name: 'Profile' })).toBeVisible()
+  await expect(page.locator('profile-edit-view [data-action="choose-avatar"]')).toBeFocused()
   await expect(page.locator('profile-edit-view ui-modal[role="dialog"]')).toHaveCount(0)
   await page.locator('profile-edit-view form input').fill('Owner Live')
 
@@ -123,23 +124,24 @@ test('core.profile PATCH /api/v1/users/me persists across reload and V2-209 open
   await page.locator('profile-edit-view [data-modal-confirm]').click()
   await expect(page.locator('profile-edit-view')).toHaveCount(0)
   await expect(page.locator('[data-profile-name="true"]')).toContainText('Owner Live')
-  await expect(page.locator('ui-profile .ui-profile__avatar-img')).toHaveAttribute('src', /^blob:/, { timeout: 20_000 })
+  await expect(page.locator('[data-testid="account-edit-avatar"] ui-avatar img')).toHaveAttribute('src', /^blob:/, { timeout: 20_000 })
   await expect(page.locator('[data-testid="rail-avatar"] img')).toHaveAttribute('src', /^blob:/, { timeout: 20_000 })
 
   // Reload page and confirm the encrypted display name, avatar_file_id, and
   // encrypted attachment manifest all persist and re-decrypt via /users/me.
   await page.reload()
   await expect(page.locator('[data-profile-name="true"]')).toContainText('Owner Live')
-  await expect(page.locator('ui-profile .ui-profile__avatar-img')).toHaveAttribute('src', /^blob:/, { timeout: 20_000 })
+  await expect(page.locator('[data-testid="account-edit-avatar"] ui-avatar img')).toHaveAttribute('src', /^blob:/, { timeout: 20_000 })
 
   // Removing the avatar clears the explicit server field and falls back to initials.
-  await page.locator('[data-action="edit-profile"]').click()
+  await page.locator('[data-action="edit-display-name"]').click()
+  await expect(page.locator('profile-edit-view form input')).toBeFocused()
   await page.locator('profile-edit-view [data-action="remove-avatar"]').click()
   await page.locator('profile-edit-view [data-modal-confirm]').click()
   await expect(page.locator('profile-edit-view')).toHaveCount(0)
-  await expect(page.locator('ui-profile .ui-profile__avatar-img')).toBeHidden()
+  await expect(page.locator('[data-testid="account-edit-avatar"] ui-avatar img')).toBeHidden()
   await page.reload()
-  await expect(page.locator('ui-profile .ui-profile__avatar-img')).toBeHidden()
+  await expect(page.locator('[data-testid="account-edit-avatar"] ui-avatar img')).toBeHidden()
   const me = await page.evaluate(async (headers) => {
     const res = await fetch('/api/v1/users/me', { headers })
     return res.json()

@@ -3780,8 +3780,34 @@ test('profile avatar uploads, crops, saves, and removes with initials fallback @
 
   await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
   await expect(page.locator('settings-detail-view')).toBeVisible()
-  await page.locator('[data-action="edit-profile"]').click()
+
+  // The profile hero uses the default chat wallpaper and centers the avatar
+  // above the display name, both as independent edit buttons.
+  const hero = page.locator('[data-testid="account-profile-hero"]')
+  await expect(hero).toBeVisible()
+  const backgroundImage = await hero.evaluate((el) => getComputedStyle(el).backgroundImage)
+  expect(backgroundImage).toMatch(/wallpaper\/default_(light|dark)\.webp/)
+  const [heroBox, avatarBox, nameBox] = await Promise.all([
+    hero.boundingBox(),
+    page.locator('[data-testid="account-edit-avatar"]').boundingBox(),
+    page.locator('[data-testid="account-edit-display-name"]').boundingBox()
+  ])
+  expect(heroBox).toBeTruthy()
+  expect(avatarBox).toBeTruthy()
+  expect(nameBox).toBeTruthy()
+  expect(Math.abs((avatarBox.x + avatarBox.width / 2) - (heroBox.x + heroBox.width / 2))).toBeLessThanOrEqual(2)
+  expect(nameBox.y).toBeGreaterThanOrEqual(avatarBox.y + avatarBox.height)
+
+  await page.locator('[data-testid="account-edit-avatar"]').click()
   await expect(page.getByRole('region', { name: 'Profile' })).toBeVisible()
+  await expect(page.locator('profile-edit-view [data-action="choose-avatar"]')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('profile-edit-view')).toHaveCount(0)
+  await expect(page).toHaveURL(/id=account/)
+
+  await page.locator('[data-testid="account-edit-display-name"]').click()
+  await expect(page.getByRole('region', { name: 'Profile' })).toBeVisible()
+  await expect(page.locator('profile-edit-view form input')).toBeFocused()
   await page.locator('profile-edit-view form input').fill('Alice Rivera')
 
   const avatarBytes = await page.evaluate(async () => {
@@ -3809,14 +3835,14 @@ test('profile avatar uploads, crops, saves, and removes with initials fallback @
   expect(patches.length).toBe(1)
   expect(patches[0].encrypted_display).toBeTruthy()
   expect(patches[0].profile).toBeTruthy()
-  await expect(page.locator('ui-profile .ui-profile__avatar-img')).toHaveAttribute('src', /^blob:/, { timeout: 15_000 })
+  await expect(page.locator('[data-testid="account-edit-avatar"] ui-avatar img')).toHaveAttribute('src', /^blob:/, { timeout: 15_000 })
   if (!isMobile) {
     await expect(page.locator('[data-testid="rail-avatar"] img')).toBeVisible()
     await expect(page.locator('[data-testid="rail-avatar"] img')).toHaveAttribute('src', /^blob:/)
   }
 
   // Removing clears the server reference and falls back to initials.
-  await page.locator('[data-action="edit-profile"]').click()
+  await page.locator('[data-testid="account-edit-display-name"]').click()
   await page.locator('profile-edit-view [data-action="remove-avatar"]').click()
   await expect(page.locator('profile-edit-view ui-avatar img')).toBeHidden()
   await page.locator('profile-edit-view [data-modal-confirm]').click()
@@ -3824,8 +3850,8 @@ test('profile avatar uploads, crops, saves, and removes with initials fallback @
   expect(deletes).toBe(1)
   expect(patches.length).toBe(2)
   expect(patches[1].profile).toBeNull()
-  await expect(page.locator('ui-profile .ui-profile__avatar-img')).toBeHidden()
-  await expect(page.locator('ui-profile .ui-profile__avatar')).toContainText('AR')
+  await expect(page.locator('[data-testid="account-edit-avatar"] ui-avatar img')).toBeHidden()
+  await expect(page.locator('[data-testid="account-edit-avatar"] ui-avatar')).toContainText('AR')
 })
 
 test('profile save errors stay in the open modal for retry @settings', async ({ page }) => {
@@ -3846,7 +3872,7 @@ test('profile save errors stay in the open modal for retry @settings', async ({ 
   })
   await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
   await expect(page.locator('settings-detail-view')).toBeVisible()
-  await page.locator('[data-action="edit-profile"]').click()
+  await page.locator('[data-action="edit-display-name"]').click()
   await expect(page.getByRole('region', { name: 'Profile' })).toBeVisible()
   await page.locator('profile-edit-view form input').fill('Retry Me')
   await page.locator('profile-edit-view [data-modal-confirm]').click()
@@ -3897,7 +3923,7 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
   await expect(page.locator('settings-detail-view')).toBeVisible()
 
   // Edit profile slides in as a settings subpage, not a dialog overlay.
-  await page.locator('[data-action="edit-profile"]').click()
+  await page.locator('[data-action="edit-display-name"]').click()
   const profileSubpage = page.getByRole('region', { name: 'Profile' })
   await expect(profileSubpage).toBeVisible()
   await expect(page.locator('profile-edit-view ui-modal[role="dialog"]')).toHaveCount(0)

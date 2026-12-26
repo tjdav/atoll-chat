@@ -108,7 +108,7 @@ test('chat thread and settings have no axe violations @a11y @responsive', async 
   await openApp(page, '/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
   await expect(page.locator('settings-detail-view')).toBeVisible()
 
-  await page.locator('[data-action="edit-profile"]').click()
+  await page.locator('[data-action="edit-display-name"]').click()
   const profileSubpage = page.getByRole('region', { name: 'Profile' })
   await expect(profileSubpage).toBeVisible()
   await expect(page.locator('profile-edit-view ui-modal[role="dialog"]')).toHaveCount(0)
@@ -251,7 +251,7 @@ test('settings overlay modals have no axe violations @a11y @responsive', async (
   await openApp(page, '/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
   await expect(page.locator('settings-detail-view')).toBeVisible()
 
-  await page.locator('[data-action="edit-profile"]').click()
+  await page.locator('[data-action="edit-display-name"]').click()
   const profileSubpage = page.getByRole('region', { name: 'Profile' })
   await expect(profileSubpage).toBeVisible()
   await expect(page.locator('profile-edit-view ui-modal[role="dialog"]')).toHaveCount(0)
