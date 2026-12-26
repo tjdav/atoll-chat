@@ -10,6 +10,18 @@
     <div class="chat-chrome chat-chrome--bottom" ref="bottomLayer" hidden>
       <chat-composer-bar></chat-composer-bar>
     </div>
+    <util-empty-state
+      class="chat-detail-view__empty"
+      ref="emptyState"
+      data-testid="chat-detail-empty"
+      variant="empty"
+      quiet="true"
+      icon="chat-round-line"
+      heading="{{ emptyHeading }}"
+      body="{{ emptyBody }}"
+      action-label="{{ emptyActionLabel }}"
+      hidden="{{ hideEmpty }}"
+    ></util-empty-state>
   </div>
 </template>
 
@@ -25,6 +37,7 @@
   }
   .chat-detail-view__thread { position: absolute; inset: 0; min-height: 0; }
   .chat-detail-view__thread chat-thread-view { display: block; width: 100%; height: 100%; }
+  .chat-detail-view__empty { position: absolute; inset: 0; z-index: 2; }
   .chat-chrome {
     position: absolute;
     z-index: 3;
@@ -75,16 +88,27 @@
 
 <script type="module">
   export function server() {
-    return {}
+    return { showEmpty: false }
   }
 
-  export async function client({ refs, chat, router, preferences, signal }) {
+  export const getters = {
+    hideEmpty: ({ state }) => !state.showEmpty,
+    emptyHeading: ({ i18n }) => i18n.t('chatroomlist.heading.noChatsYet'),
+    emptyBody: ({ i18n }) => i18n.t('chatroomlist.body.createARoomOrJoinWithAnInviteLink'),
+    emptyActionLabel: ({ i18n }) => i18n.t('chatroomlist.text.createRoom')
+  }
+
+  export async function client({ state, refs, chat, router, preferences, signal }) {
     const { normalizeRoomTheme, roomThemePreferenceKey } = await import('../../../lib/chat/themes.js')
     const layoutEl = refs('layoutEl')
     const threadHost = refs('threadHost')
     const topLayer = refs('topLayer')
     const bottomLayer = refs('bottomLayer')
     const headerEl = refs('headerEl')
+
+    refs('emptyState').addEventListener('action', () => {
+      router.present({ route: 'room-create' })
+    }, { signal })
 
     // A kick removes the room from the list (chat plugin keeps local history);
     // never leave the removed conversation mounted.
@@ -143,6 +167,7 @@
     syncKeyboard()
 
     const setVisible = (next) => {
+      state.showEmpty = !next
       if (visible === next) return
       visible = next
       threadHost.hidden = !next
