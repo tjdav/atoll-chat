@@ -37,6 +37,7 @@ import { DangerTriangleLineDuotoneIcon } from '@solar-icons/static/line-duotone/
 import { InfoCircleLineDuotoneIcon } from '@solar-icons/static/line-duotone/info-circle'
 import { MinimizeLineDuotoneIcon } from '@solar-icons/static/line-duotone/minimize'
 import { MaximizeLineDuotoneIcon } from '@solar-icons/static/line-duotone/maximize'
+import { ChatRoundAddLineDuotoneIcon } from '@solar-icons/static/line-duotone/chat-round-add'
 import { ChatRoundVideoLineDuotoneIcon } from '@solar-icons/static/line-duotone/chat-round-video'
 import { CameraLineDuotoneIcon } from '@solar-icons/static/line-duotone/camera'
 import { VideocameraLineDuotoneIcon } from '@solar-icons/static/line-duotone/videocamera'
@@ -47,8 +48,8 @@ import { ReplyLineDuotoneIcon } from '@solar-icons/static/line-duotone/reply'
 import { PenLineDuotoneIcon } from '@solar-icons/static/line-duotone/pen'
 import { HistoryLineDuotoneIcon } from '@solar-icons/static/line-duotone/history'
 import { SmileCircleLineDuotoneIcon } from '@solar-icons/static/line-duotone/smile-circle'
+import { EmojiFunnyCircleLineDuotoneIcon } from '@solar-icons/static/line-duotone/emoji-funny-circle'
 import { QuestionCircleLineDuotoneIcon } from '@solar-icons/static/line-duotone/question-circle'
-import { AddCircleLineDuotoneIcon } from '@solar-icons/static/line-duotone/add-circle'
 import { SunLineDuotoneIcon } from '@solar-icons/static/line-duotone/sun'
 import { GamepadLineDuotoneIcon } from '@solar-icons/static/line-duotone/gamepad'
 import { PaletteLineDuotoneIcon } from '@solar-icons/static/line-duotone/palette'
@@ -90,6 +91,7 @@ import { DangerTriangleBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/
 import { InfoCircleBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/info-circle'
 import { MinimizeBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/minimize'
 import { MaximizeBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/maximize'
+import { ChatRoundAddBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/chat-round-add'
 import { ChatRoundVideoBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/chat-round-video'
 import { CameraBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/camera'
 import { VideocameraBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/videocamera'
@@ -100,8 +102,8 @@ import { ReplyBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/reply'
 import { PenBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/pen'
 import { HistoryBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/history'
 import { SmileCircleBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/smile-circle'
+import { EmojiFunnyCircleBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/emoji-funny-circle'
 import { QuestionCircleBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/question-circle'
-import { AddCircleBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/add-circle'
 import { SunBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/sun'
 import { GamepadBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/gamepad'
 import { PaletteBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/palette'
@@ -117,6 +119,7 @@ import { PhoneCallingBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/ph
 
 export const SOLAR_ICONS = Object.freeze({
   'chat-round-line': ChatRoundLineLineDuotoneIcon,
+  'chat-round-add': ChatRoundAddLineDuotoneIcon,
   gallery: GalleryLineDuotoneIcon,
   'document-text': DocumentTextLineDuotoneIcon,
   link: LinkLineDuotoneIcon,
@@ -155,8 +158,8 @@ export const SOLAR_ICONS = Object.freeze({
   pen: PenLineDuotoneIcon,
   history: HistoryLineDuotoneIcon,
   'smile-circle': SmileCircleLineDuotoneIcon,
+  'emoji-funny-circle': EmojiFunnyCircleLineDuotoneIcon,
   'question-circle': QuestionCircleLineDuotoneIcon,
-  'add-circle': AddCircleLineDuotoneIcon,
   sun: SunLineDuotoneIcon,
   gamepad: GamepadLineDuotoneIcon,
   palette: PaletteLineDuotoneIcon,
@@ -174,6 +177,7 @@ export const SOLAR_ICONS = Object.freeze({
 /** Bold-duotone counterparts for active/filled states. */
 export const SOLAR_FILLED_ICONS = Object.freeze({
   'chat-round-line': ChatRoundLineBoldDuotoneIcon,
+  'chat-round-add': ChatRoundAddBoldDuotoneIcon,
   gallery: GalleryBoldDuotoneIcon,
   'document-text': DocumentTextBoldDuotoneIcon,
   link: LinkBoldDuotoneIcon,
@@ -212,8 +216,8 @@ export const SOLAR_FILLED_ICONS = Object.freeze({
   pen: PenBoldDuotoneIcon,
   history: HistoryBoldDuotoneIcon,
   'smile-circle': SmileCircleBoldDuotoneIcon,
+  'emoji-funny-circle': EmojiFunnyCircleBoldDuotoneIcon,
   'question-circle': QuestionCircleBoldDuotoneIcon,
-  'add-circle': AddCircleBoldDuotoneIcon,
   sun: SunBoldDuotoneIcon,
   gamepad: GamepadBoldDuotoneIcon,
   palette: PaletteBoldDuotoneIcon,
