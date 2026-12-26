@@ -100,21 +100,14 @@ Client extensions are Coralite plugins declared with `defineExtension` from `@at
 
 | Document | Purpose |
 | --- | --- |
-| [`docs/specs/client-spec-v3.md`](docs/specs/client-spec-v3.md) | Normative client specification |
-| [`docs/specs/server-spec-v3.md`](docs/specs/server-spec-v3.md) | Normative server specification |
-| [`docs/specs/atoll-design-spec.md`](docs/specs/atoll-design-spec.md) | Design system rules, tokens and component requirements |
-| [`docs/specs/atoll-design-gaps.md`](docs/specs/atoll-design-gaps.md) | Tracked implementation divergences from the design spec |
-| [`docs/design/handover.md`](docs/design/handover.md) | Design handover with the screen/state index and linked screenshots |
 | [`docs/openapi.json`](docs/openapi.json) | Server API contract |
 | [`server/README.md`](server/README.md) | Server setup, roles, registration flow and endpoints |
 | [`packages/app/docs/extensions.md`](packages/app/docs/extensions.md) | Extension authoring guide |
 | [`packages/bot/README.md`](packages/bot/README.md) | Bot SDK guide |
-| [`packages/design/README.md`](packages/design/README.md) | Design gallery and screenshot generation |
-| [`AGENTS.md`](AGENTS.md) | Binding architecture and contribution conventions |
 
 ## Contributing
 
-Read [`AGENTS.md`](AGENTS.md) before making changes: it defines the Coralite template, serialization, attribute, plugin and component-reuse rules for this repository. Use the checks in the table above to validate changes, and keep documentation and the design gallery in sync when UI changes.
+Use the checks in the table above to validate changes, and keep documentation and the design gallery in sync when UI changes.
 
 ## License and third-party notices
 

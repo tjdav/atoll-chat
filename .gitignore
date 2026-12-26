@@ -1,8 +1,8 @@
-# Local-only specification inputs (decisions live in docs/plan/ and docs/design/)
-# The Atoll Design spec and gap register are tracked exceptions.
-docs/specs/*
-!docs/specs/atoll-design-spec.md
-!docs/specs/atoll-design-gaps.md
+# Private local-only docs
+/AGENTS.md
+/docs/specs/*
+/docs/design/handover.md
+/packages/design/README.md
 
 # Logs
 logs
