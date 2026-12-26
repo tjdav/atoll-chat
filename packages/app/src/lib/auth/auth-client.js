@@ -80,6 +80,7 @@ export async function resolveUsernameKeys(username, fetchImpl = globalThis.fetch
     const classified = classifyAuthError(response.status, payload)
     const err = new Error(classified.message)
     err.kind = classified.kind
+    err.code = classified.code
     err.status = response.status
     err.retryAfterSec = classified.retryAfterSec
     throw err
@@ -132,19 +133,22 @@ export async function validateInviteCode(code, altcha = null, fetchImpl = global
 
 export function classifyAuthError(status, payload = {}, err = null) {
   if (err && (err.name === 'TypeError' || /failed to fetch|network/i.test(String(err.message ?? '')))) {
-    return { kind: 'network-error', message: 'Could not reach the server. Check your connection.', retryAfterSec: 0 }
+    return { kind: 'network-error', code: null, message: 'Could not reach the server. Check your connection.', retryAfterSec: 0 }
   }
   if (status === 429) {
     const retryAfterSec = Number(payload?.retry_after ?? payload?.retryAfter ?? 120)
     return {
       kind: 'rate-limited',
+      code: String(payload?.error ?? 'rate_limited'),
       message: `Too many attempts. Try again in ${Math.max(1, Math.ceil(retryAfterSec / 60))} minute(s).`,
       retryAfterSec
     }
   }
+  const code = payload?.error === undefined || payload?.error === null ? null : String(payload.error)
   return {
     kind: 'error',
-    message: payload?.error ?? payload?.message ?? err?.message ?? 'Authentication failed',
+    code,
+    message: code ?? payload?.message ?? err?.message ?? 'Authentication failed',
     retryAfterSec: 0
   }
 }
@@ -161,6 +165,7 @@ export async function postAuthJson(path, body, fetchImpl = globalThis.fetch) {
     const classified = classifyAuthError(0, {}, err)
     const wrapped = new Error(classified.message)
     wrapped.kind = classified.kind
+    wrapped.code = classified.code
     wrapped.status = 0
     throw wrapped
   }
@@ -169,6 +174,7 @@ export async function postAuthJson(path, body, fetchImpl = globalThis.fetch) {
     const classified = classifyAuthError(response.status, payload)
     const wrapped = new Error(classified.message)
     wrapped.kind = classified.kind
+    wrapped.code = classified.code
     wrapped.status = response.status
     wrapped.retryAfterSec = classified.retryAfterSec
     throw wrapped

@@ -247,6 +247,150 @@ test('register view omits the invite gate when capabilities say it is not requir
   await expect(page.getByRole('button', { name: 'Change invite code' })).toBeHidden()
 })
 
+test('register invite errors are concise, linked to the invite field, and do not shift the submit button @auth @responsive', async ({ page }) => {
+  await page.route('**/api/v1/capabilities', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ altcha: { enabled: false }, username_oprf_enabled: true, registration: { invite_required: true } })
+  }))
+  await page.route('**/api/v1/invites/validate', (route) => route.fulfill({
+    status: 400,
+    contentType: 'application/json',
+    body: JSON.stringify({ error: 'invalid json body: expected value at line 1 column 1' })
+  }))
+  await page.goto('/register/')
+  await waitForHydrated(page)
+  const invite = page.locator('input[name="invite"]')
+  await invite.fill('BADCODE')
+  const submitTop = () => page.locator('[data-testid="submit"]').evaluate((el) => el.getBoundingClientRect().top + window.scrollY)
+  const before = await submitTop()
+  await page.getByRole('button', { name: 'Continue' }).click()
+  const error = page.locator('#auth-register-message')
+  await expect(error).toBeVisible()
+  await expect(error).toHaveText('Could not check that invite code. Try again.')
+  await expect(error).not.toContainText('json')
+  expect(await invite.getAttribute('aria-describedby')).toContain('auth-register-message')
+  const geometry = await page.evaluate(() => {
+    const box = (selector) => {
+      const r = document.querySelector(selector).getBoundingClientRect()
+      return { x: r.x, top: r.top + window.scrollY, bottom: r.bottom + window.scrollY }
+    }
+    return {
+      invite: box('input[name="invite"]'),
+      error: box('#auth-register-message'),
+      submit: box('[data-testid="submit"]')
+    }
+  })
+  expect(Math.round(geometry.error.x)).toBe(Math.round(geometry.invite.x))
+  expect(geometry.error.top).toBeGreaterThanOrEqual(geometry.invite.bottom)
+  expect(geometry.error.bottom).toBeLessThanOrEqual(geometry.submit.top)
+  expect(await submitTop()).toBe(before)
+})
+
+test('open registration puts ALTCHA directly before submit and reports details errors under password @auth @responsive', async ({ page }) => {
+  const { blindEvaluate } = await import('../src/lib/oprf.js')
+  const { bytesToBase64Url, base64UrlToBytes } = await import('../src/lib/auth/auth-client.js')
+  const { ristretto255 } = await import('@noble/curves/ed25519.js')
+  const { createHash } = await import('node:crypto')
+  const SECRET = new Uint8Array(32).fill(7)
+  const evaluate = (blinded) =>
+    bytesToBase64Url(blindEvaluate(SECRET, ristretto255.Point.fromBytes(base64UrlToBytes(blinded))).toBytes())
+  const salt = 'test-salt-'
+  const targetChallenge = createHash('sha256').update(`${salt}1`).digest('hex')
+
+  await page.route('**/api/v1/capabilities', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ altcha: { enabled: true }, username_oprf_enabled: true, registration: { invite_required: false } })
+  }))
+  await page.route('**/api/v1/auth/register/challenge', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      parameters: { algorithm: 'SHA-256', salt, challenge: targetChallenge, maxnumber: 100 },
+      signature: 'sig-test'
+    })
+  }))
+  await page.route('**/api/v1/oprf/blind', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ evaluated: evaluate(route.request().postDataJSON().blinded) })
+  }))
+  await page.route('**/api/v1/auth/register/start', (route) => route.fulfill({
+    status: 409,
+    contentType: 'application/json',
+    body: JSON.stringify({ error: 'username_taken' })
+  }))
+
+  await page.goto('/register/')
+  await waitForHydrated(page)
+  await expect(page.locator('input[name="invite"]')).toBeHidden()
+  await expect(page.locator('input[name="username"]')).toBeVisible()
+  const geometry = () => page.evaluate(() => {
+    const box = (selector) => {
+      const el = document.querySelector(selector)
+      if (!el) return null
+      const r = el.getBoundingClientRect()
+      return { x: r.x, top: r.top + window.scrollY, bottom: r.bottom + window.scrollY }
+    }
+    return {
+      password: box('input[name="password"]'),
+      error: box('#auth-register-message'),
+      errorSlot: box('.auth-form__message-slot'),
+      altcha: box('[data-testid="altcha"]'),
+      submit: box('[data-testid="submit"]')
+    }
+  })
+  const idle = await geometry()
+  expect(idle.password.bottom).toBeLessThanOrEqual(idle.errorSlot.top)
+  expect(idle.errorSlot.bottom).toBeLessThanOrEqual(idle.altcha.top)
+  expect(idle.altcha.bottom).toBeLessThanOrEqual(idle.submit.top)
+  expect(await page.locator('input[name="password"]').getAttribute('aria-describedby')).toContain('auth-register-message')
+
+  await page.locator('input[name="username"]').fill('alice')
+  await page.locator('input[name="password"]').fill('password123')
+  await page.locator('[data-testid="altcha"]').click()
+  await expect(page.locator('[data-testid="altcha"]')).toHaveText('Verified')
+  await page.getByRole('button', { name: 'Create account' }).click()
+  const error = page.locator('#auth-register-message')
+  await expect(error).toBeVisible()
+  await expect(error).toHaveText('That username is already taken. Try another.')
+  await expect(error).not.toContainText('username_taken')
+  const active = await geometry()
+  expect(active.error.x).toBe(active.password.x)
+  expect(active.error.top).toBeGreaterThanOrEqual(active.password.bottom)
+  expect(active.error.bottom).toBeLessThanOrEqual(active.altcha.top)
+  expect(active.submit.top).toBe(idle.submit.top)
+})
+
+test('login shows localized copy instead of raw invalid_credentials @auth', async ({ page }) => {
+  const { blindEvaluate } = await import('../src/lib/oprf.js')
+  const { bytesToBase64Url, base64UrlToBytes } = await import('../src/lib/auth/auth-client.js')
+  const { ristretto255 } = await import('@noble/curves/ed25519.js')
+  const SECRET = new Uint8Array(32).fill(7)
+  const evaluate = (blinded) =>
+    bytesToBase64Url(blindEvaluate(SECRET, ristretto255.Point.fromBytes(base64UrlToBytes(blinded))).toBytes())
+  await page.route('**/api/v1/oprf/blind', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ evaluated: evaluate(route.request().postDataJSON().blinded) })
+  }))
+  await page.route('**/api/v1/auth/login/start', (route) => route.fulfill({
+    status: 401,
+    contentType: 'application/json',
+    body: JSON.stringify({ error: 'invalid_credentials' })
+  }))
+  await page.goto('/')
+  await waitForHydrated(page)
+  await page.locator('input[name="username"]').fill('alice')
+  await page.locator('input[name="password"]').fill('wrong-password')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  const error = page.locator('#auth-login-message')
+  await expect(error).toBeVisible()
+  await expect(error).toHaveText('Invalid username or password')
+  await expect(error).not.toContainText('invalid_credentials')
+})
+
 test('recover view validates password mismatch @auth', async ({ page }) => {
   await page.goto('/recover/')
   await waitForHydrated(page)

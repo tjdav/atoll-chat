@@ -17,16 +17,13 @@
     <a slot="footer-links" class="auth-footer-link" href="/licenses.html" data-testid="link-licenses">{{ licensesLink }}</a>
 
     <div slot="fields" class="invite-gate" hidden="{{ hideInviteStep }}">
-      <ui-input ref="inviteGate" name="invite" autocomplete="off" label="{{ inviteCodeLabel }}" placeholder="ABC12345" required="true" error="{{ inviteError }}" data-testid="invite"></ui-input>
+      <ui-input ref="inviteGate" name="invite" autocomplete="off" label="{{ inviteCodeLabel }}" placeholder="ABC12345" required="true" error="{{ inviteError }}" described-by-extra="auth-register-message" data-testid="invite"></ui-input>
       <p class="auth-helper">{{ inviteGateHelper }}</p>
     </div>
 
-    <div slot="fields" class="altcha" hidden="{{ hideAltcha }}" data-state="{{ altchaStatus }}">
-      <button class="altcha__box" type="button" ref="altchaBtn" data-testid="altcha">{{ altchaLabel }}</button>
-      <button class="altcha__retry" type="button" ref="altchaRetry" hidden="{{ hideAltchaRetry }}" data-testid="altcha-retry">{{ retryLabel }}</button>
-    </div>
-
     <div slot="fields" class="auth-details" hidden="{{ hideDetailsStep }}">
+      <button class="auth-change-invite" type="button" ref="inviteBack" hidden="{{ hideInviteBack }}">{{ changeInviteCodeLabel }}</button>
+
       <div class="auth-preference">
         <p class="auth-preference-label" id="username-preference-label">{{ usernamePreferenceLabel }}</p>
         <p class="auth-helper" id="username-preference-help">{{ usernamePreferenceHelp }}</p>
@@ -65,8 +62,11 @@
       <ui-input ref="displayName" name="displayName" placeholder="{{ displayNameLabel }}" label="{{ displayNameOptionalLabel }}" hint="{{ displayNameHint }}" data-testid="display-name"></ui-input>
 
       <ui-input ref="password" name="password" type="password" autocomplete="new-password" label="{{ passwordLabel }}" placeholder="{{ passwordLabel }}" required="true" error="{{ passwordError }}" show-password-label="{{ showPasswordLabel }}" hide-password-label="{{ hidePasswordLabel }}" described-by-extra="auth-register-message" data-testid="password"></ui-input>
+    </div>
 
-      <button class="auth-change-invite" type="button" ref="inviteBack" hidden="{{ hideInviteBack }}">{{ changeInviteCodeLabel }}</button>
+    <div slot="verification" class="altcha" hidden="{{ hideAltcha }}" data-state="{{ altchaStatus }}">
+      <button class="altcha__box" type="button" ref="altchaBtn" data-testid="altcha">{{ altchaLabel }}</button>
+      <button class="altcha__retry" type="button" ref="altchaRetry" hidden="{{ hideAltchaRetry }}" data-testid="altcha-retry">{{ retryLabel }}</button>
     </div>
   </auth-register>
 </template>
@@ -138,12 +138,12 @@
     hideInviteBack: ({ state }) => !state.registrationInviteRequired || state.claiming,
     hideAltcha: ({ state }) => !state.registrationReady || !state.altchaEnabled || (state.registrationInviteRequired && state.registrationStep !== 'invite'),
     hideAltchaRetry: ({ state }) => state.altchaStatus !== 'error',
-    altchaLabel: ({ state }) => ({
-      loading: 'Verifying…',
-      ready: "I'm not a robot",
-      solved: 'Verified',
-      error: 'Verification failed. Try again.'
-    })[state.altchaStatus] ?? "I'm not a robot",
+    altchaLabel: ({ state, i18n }) => ({
+      loading: i18n.t('auth.altchaLoading'),
+      ready: i18n.t('auth.altchaReady'),
+      solved: i18n.t('auth.altchaSolved'),
+      error: i18n.t('auth.altchaError')
+    })[state.altchaStatus] ?? i18n.t('auth.altchaReady'),
     createTitle: ({ i18n }) => i18n.t('auth.createAccountTitle'),
     createSubtitle: ({ i18n }) => i18n.t('auth.createAccountSubtitle'),
     inviteCodeLabel: ({ i18n }) => i18n.t('auth.inviteCode'),
@@ -230,6 +230,7 @@
     }
 
     const authClientPromise = import('../../lib/auth/auth-client.js')
+    const authErrorsPromise = import('../../lib/auth/errors.js')
     let altchaPayload = null
     let candidates = []
     let selectedCandidate = ''
@@ -298,7 +299,7 @@
       if (state.altchaEnabled && !altchaPayload) {
         await runAltcha()
         if (!altchaPayload) {
-          if (state.altchaStatus !== 'error') state.errorMessage = 'Please complete the human verification challenge.'
+          if (state.altchaStatus !== 'error') state.errorMessage = i18n.t('auth.altchaRequired')
           return
         }
       }
@@ -316,14 +317,13 @@
         state.inviteError = ''
         state.errorMessage = ''
       } catch (err) {
-        if (err?.status === 429 || err?.kind === 'rate-limited') {
-          state.errorMessage = err.message || 'Too many attempts. Try again later.'
-        } else if (err?.status === 400 && /altcha/i.test(err.message ?? '')) {
+        const { authErrorMessage } = await authErrorsPromise
+        if (/altcha/i.test(`${err?.code ?? ''} ${err?.message ?? ''}`)) {
           altchaPayload = null
           state.altchaStatus = 'ready'
-          state.errorMessage = 'Please complete the human verification challenge.'
+          state.errorMessage = i18n.t('auth.altchaRequired')
         } else {
-          state.errorMessage = err?.message || 'Could not validate that invite code. Try again.'
+          state.errorMessage = authErrorMessage(err, i18n, { fallbackKey: 'auth.inviteCheckFailed' })
         }
       } finally {
         state.inviteSubmitting = false
@@ -410,7 +410,7 @@
       if (!inviteTicket && state.altchaEnabled && !altchaPayload) {
         await runAltcha()
         if (!altchaPayload) {
-          state.errorMessage = 'Please complete the human verification challenge.'
+          state.errorMessage = i18n.t('auth.altchaRequired')
           return
         }
       }
@@ -485,7 +485,8 @@
           altchaPayload = null
           state.altchaStatus = 'ready'
         } else {
-          state.errorMessage = err?.message || 'Registration failed'
+          const { authErrorMessage } = await authErrorsPromise
+          state.errorMessage = authErrorMessage(err, i18n, { fallbackKey: 'auth.registrationFailed' })
         }
         state.submitting = false
       }

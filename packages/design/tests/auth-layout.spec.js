@@ -186,6 +186,27 @@ test('generated register and save screens fit a 320px viewport with four-word us
   expect(saveOverflow).toBeLessThanOrEqual(1)
 })
 
+test('register places ALTCHA directly before submit and links form errors to the active input', async ({ page }) => {
+  await page.goto('/4-1-2-register/#generate-one')
+  const password = await page.locator('ui-input[name="password"]').boundingBox()
+  const altcha = await page.locator('.altcha').boundingBox()
+  const submit = await page.locator('[data-testid="submit"]').boundingBox()
+  expect(altcha.y).toBeGreaterThan(password.y + password.height)
+  expect(submit.y).toBeGreaterThanOrEqual(altcha.y + altcha.height)
+  expect(await page.locator('ui-input[name="password"] input').getAttribute('aria-describedby')).toContain('auth-register-message')
+
+  await page.goto('/4-1-2-register/#invite-gate')
+  const invite = page.locator('ui-input[name="invite"]')
+  await expect(invite).toBeVisible()
+  await expect(page.locator('.altcha')).toBeVisible()
+  const inviteBox = await invite.boundingBox()
+  const gateAltcha = await page.locator('.altcha').boundingBox()
+  const gateSubmit = await page.locator('[data-testid="submit"]').boundingBox()
+  expect(gateAltcha.y).toBeGreaterThan(inviteBox.y + inviteBox.height)
+  expect(gateSubmit.y).toBeGreaterThanOrEqual(gateAltcha.y + gateAltcha.height)
+  expect(await invite.locator('input').getAttribute('aria-describedby')).toContain('auth-register-message')
+})
+
 test('auth screens have no axe violations', async ({ page }) => {
   for (const path of authPages) {
     await page.goto(`/${path}/`)
