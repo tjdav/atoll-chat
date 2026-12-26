@@ -13,6 +13,8 @@ export const toAttachmentMeta = (row) => ({
   thumbnailSize: row.thumbnail_size,
   thumbnailPaddedSize: row.thumbnail_padded_size,
   thumbnailKey: row.thumbnail_key ? new TextDecoder().decode(row.thumbnail_key) : null,
+  thumbnailMimeType: row.thumbnail_mime_type ?? null,
+  thumbnailData: row.thumbnail_data ?? null,
   name: row.file_name,
   mimeType: row.content_type,
   size: row.file_size,
@@ -43,6 +45,8 @@ export const toAttachmentRow = (meta) => ({
   thumbnail_size: meta.thumbnailSize ?? null,
   thumbnail_padded_size: meta.thumbnailPaddedSize ?? null,
   thumbnail_key: meta.thumbnailKey ? new TextEncoder().encode(meta.thumbnailKey) : null,
+  thumbnail_mime_type: meta.thumbnailMimeType ?? null,
+  thumbnail_data: meta.thumbnailData ?? null,
   created_at: meta.createdAt ?? meta.downloadedAt ?? null,
   downloaded_at: meta.downloadedAt ?? null
 })

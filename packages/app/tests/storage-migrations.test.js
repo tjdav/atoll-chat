@@ -126,6 +126,8 @@ test('amendment columns and tables are present', async () => {
     assert.ok(columns('messages').includes('voice'))
     assert.ok(columns('messages').includes('link_preview'))
     assert.ok(columns('mls_rooms').includes('welcome_processed'))
+    assert.ok(columns('attachments').includes('thumbnail_mime_type'))
+    assert.ok(columns('attachments').includes('thumbnail_data'))
     assert.ok(columns('local_messages').includes('speaker'))
     assert.ok(columns('local_messages').includes('content_type'))
     assert.ok(columns('local_messages').includes('card_data'))

@@ -85,10 +85,12 @@
     filterDocuments: ({ i18n }) => i18n.t('media.filterDocuments')
   }
 
-  export async function client({ state, refs, lists, auth, storage, router, i18n, chat, signal }) {
+  export async function client({ state, refs, lists, auth, storage, router, i18n, chat, media, signal }) {
     const { blobCache } = await import('../../../lib/blob-cache.js')
     const { indexRoomAttachments, formatBytes } = await import('../../../lib/curation.js')
-    const { formatDuration } = await import('../../../lib/media/attachment-display.js')
+    const { formatDuration, attachmentKind } = await import('../../../lib/media/attachment-display.js')
+    const { guessMimeType, fileNameForMime } = await import('../../../lib/media/presets.js')
+    const { blobToDataUrl } = await import('../../../lib/media/data-url.js')
     const { dayLabel, startOfDay } = await import('../../../lib/chat/thread-groups.js')
     const surface = refs('surface')
     const gridEl = refs('gridEl')
@@ -137,7 +139,7 @@
         if (tile) showThumb(tile, url)
         return
       }
-      if (!raw.thumbnailFileId || !raw.thumbnailKey) return
+      if (!raw.thumbnailFileId && !raw.thumbnailData) return
       const seq = (thumbSeq.get(raw.id) ?? 0) + 1
       thumbSeq.set(raw.id, seq)
       void (async () => {
@@ -145,7 +147,7 @@
           const thumb = await chat?.downloadAttachmentThumbnail?.(raw)
           if (!thumb || signal.aborted || thumbSeq.get(raw.id) !== seq) return
           if (thumbUrls.has(raw.id)) URL.revokeObjectURL(thumbUrls.get(raw.id))
-          const url = URL.createObjectURL(new Blob([thumb], { type: 'image/webp' }))
+          const url = URL.createObjectURL(thumb)
           thumbUrls.set(raw.id, url)
           const tile = tilesById.get(raw.id)
           if (tile) showThumb(tile, url)
@@ -497,13 +499,38 @@
       if (!file) return
       const db = await getDb()
       const id = `media-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
-      const bytes = new Uint8Array(await file.arrayBuffer())
-      blobCache.put(id, bytes, file.type || 'image/png')
+      const declaredMime = String(file.type ?? '').toLowerCase()
+      const inputMime = declaredMime && declaredMime !== 'application/octet-stream'
+        ? declaredMime
+        : (guessMimeType(file.name) || declaredMime)
+      const isVideo = attachmentKind(inputMime) === 'video'
+      let processed = null
+      if (isVideo) {
+        try {
+          processed = await media.processAttachment(file, { signal })
+        } catch (err) {
+          if (err?.name === 'AbortError') return
+        }
+      }
+      const blob = processed?.blob ?? file
+      const mimeType = processed?.mimeType ?? (inputMime || 'application/octet-stream')
+      const name = processed ? fileNameForMime(file.name, mimeType) : file.name
+      const bytes = new Uint8Array(await blob.arrayBuffer())
+      blobCache.put(id, bytes, mimeType)
+      let thumbnailData = null
+      if (processed?.thumbnail) {
+        try {
+          thumbnailData = await blobToDataUrl(processed.thumbnail)
+        } catch {}
+      }
       await db.put('attachments', id, {
         id,
-        name: file.name,
-        mimeType: file.type || 'image/png',
-        size: file.size,
+        name,
+        mimeType,
+        size: bytes.byteLength,
+        duration: processed?.duration ?? null,
+        thumbnailData,
+        thumbnailMimeType: processed?.thumbnail?.type ?? null,
         roomId: activeRoomId() ?? 'general',
         sender: 'You',
         createdAt: Date.now()

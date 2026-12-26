@@ -19,6 +19,8 @@ test('attachments are wrapped and unwrapped with their manifest fields', () => {
     paddedSize: 65536,
     inputKey: 'key',
     encrypted: true,
+    thumbnailFileId: 'thumb-1',
+    thumbnailMimeType: 'image/jpeg',
     secret: 'drop-me'
   }] })
 
@@ -34,7 +36,9 @@ test('attachments are wrapped and unwrapped with their manifest fields', () => {
     size: 10,
     paddedSize: 65536,
     inputKey: 'key',
-    encrypted: true
+    encrypted: true,
+    thumbnailFileId: 'thumb-1',
+    thumbnailMimeType: 'image/jpeg'
   }])
 })
 

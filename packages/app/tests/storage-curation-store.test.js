@@ -48,6 +48,8 @@ test('attachment metadata round-trips through the row mapping', () => {
     duration: 42.5,
     paddedSize: 65536,
     inputKey: 'a2V5',
+    thumbnailMimeType: 'image/webp',
+    thumbnailData: 'data:image/jpeg;base64,/9j/AA==',
     roomId: 'r1',
     createdAt: 12345
   }
@@ -62,6 +64,8 @@ test('attachment metadata round-trips through the row mapping', () => {
   // Local-only attachments (no owning message) are stored as NULL.
   assert.equal(row.message_id, null)
   assert.equal(row.created_at, 12345)
+  assert.equal(row.thumbnail_mime_type, 'image/webp')
+  assert.equal(row.thumbnail_data, 'data:image/jpeg;base64,/9j/AA==')
 
   const restored = toAttachmentMeta(row)
   assert.equal(restored.id, 'a1')
@@ -71,6 +75,8 @@ test('attachment metadata round-trips through the row mapping', () => {
   assert.equal(restored.duration, 42.5)
   assert.equal(restored.paddedSize, 65536)
   assert.equal(restored.inputKey, 'a2V5')
+  assert.equal(restored.thumbnailMimeType, 'image/webp')
+  assert.equal(restored.thumbnailData, 'data:image/jpeg;base64,/9j/AA==')
   assert.equal(restored.createdAt, 12345)
 })
 
