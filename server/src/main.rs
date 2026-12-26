@@ -4,8 +4,8 @@ use server::cli::{Cli, Command};
 use server::config::Config;
 use server::db;
 use server::login::LoginStore;
-use server::passkeys::PasskeyStore;
 use server::opaque::OpaqueServer;
+use server::passkeys::PasskeyStore;
 use server::recovery::RecoveryStore;
 use server::registration::RegistrationStore;
 use server::roles;
@@ -212,6 +212,7 @@ async fn main() -> anyhow::Result<()> {
 
     // 6. Initialize SQLite pool
     let pool = db::init_pool(&config).await?;
+    server::limits::ensure_call_max_default(&pool, config.call_max_participants as i64).await?;
 
     // Initialize OPAQUE server setup, stores, and ALTCHA config
     let opaque_server = Arc::new(OpaqueServer::load_or_generate(Path::new(
@@ -238,7 +239,7 @@ async fn main() -> anyhow::Result<()> {
         keypackages_per_device: 50,
         message_size_bytes: 65536,
         attachment_retention_days: 365,
-        call_max_participants: 50,
+        call_max_participants: 100,
         reactions_per_message: 50,
         room_metadata_bytes: config.server_max_room_metadata_bytes,
         edit_window_seconds: config.server_max_edit_window_seconds,
