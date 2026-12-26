@@ -5,8 +5,6 @@ const encoder = new TextEncoder()
 
 export const PENDING_RECOVERY_KEY = 'atoll_pending_recovery_codes'
 export const PENDING_USERNAME_KEY = 'atoll_pending_username'
-const SAVED_INSTANCES_KEY = 'atoll_saved_instances'
-
 const LOOKUP_TOKEN_RE = /^[A-Za-z0-9_-]{86}$/
 
 export function bytesToBase64Url(bytes) {
@@ -346,20 +344,4 @@ export function clearPendingUsername() {
   } catch {}
 }
 
-export function listSavedInstances() {
-  try {
-    const raw = globalThis.localStorage?.getItem?.(SAVED_INSTANCES_KEY)
-    const parsed = raw ? JSON.parse(raw) : []
-    return Array.isArray(parsed) ? parsed : []
-  } catch {
-    return []
-  }
-}
-
-export function rememberInstance(origin) {
-  try {
-    const list = listSavedInstances().filter((item) => item !== origin)
-    list.unshift(origin)
-    globalThis.localStorage?.setItem?.(SAVED_INSTANCES_KEY, JSON.stringify(list.slice(0, 6)))
-  } catch {}
-}
+export { listSavedInstances, rememberInstance, forgetInstance } from '../instance.js'

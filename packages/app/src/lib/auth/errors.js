@@ -32,6 +32,19 @@ export function authErrorMessage(err, i18n, options = {}) {
   return i18n.t(AUTH_CODE_KEYS[code] ?? fallbackKey)
 }
 
+const INSTANCE_ERROR_KEYS = Object.freeze({
+  invalid_instance: 'auth.instanceInvalid',
+  island_invalid: 'auth.islandInvalid',
+  island_reserved: 'auth.islandReserved',
+  island_custom_hint: 'auth.islandCustomHint',
+  custom_invalid: 'auth.customDomainInvalid',
+  loopback_disabled: 'auth.loopbackDisabled'
+})
+
 export function instanceErrorMessage(err, i18n) {
-  return i18n.t(err?.code === 'invalid_instance' ? 'auth.instanceInvalid' : 'auth.instanceUnreachable')
+  if (err?.code === 'island_reserved') {
+    const slug = String(err.message ?? '').match(/'([^']+)'/)?.[1]
+    if (slug) return i18n.t('auth.islandReserved', { island: slug })
+  }
+  return i18n.t(INSTANCE_ERROR_KEYS[err?.code] ?? 'auth.instanceUnreachable')
 }

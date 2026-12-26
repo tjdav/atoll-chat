@@ -48,8 +48,28 @@ test('authErrorMessage never echoes unknown or verbose server messages', () => {
   )
 })
 
-test('instanceErrorMessage maps invalid and unreachable instances', () => {
+test('instanceErrorMessage maps invalid, island, custom-domain, and unreachable instances', () => {
   assert.equal(instanceErrorMessage({ code: 'invalid_instance' }, i18n), 'Enter a valid server domain or HTTPS address.')
   assert.equal(instanceErrorMessage({ code: 'instance_unreachable' }, i18n), 'Could not connect to that server.')
   assert.equal(instanceErrorMessage(new Error('Instance returned HTTP 500'), i18n), 'Could not connect to that server.')
+  assert.equal(
+    instanceErrorMessage({ code: 'island_invalid' }, i18n),
+    'Enter an Atoll island name using 3–30 lowercase letters, numbers, or hyphens.'
+  )
+  assert.equal(
+    instanceErrorMessage({ code: 'island_reserved', message: "The Atoll name 'api' is reserved" }, i18n),
+    "The Atoll name 'api' is reserved. Choose another island name."
+  )
+  assert.equal(
+    instanceErrorMessage({ code: 'island_custom_hint' }, i18n),
+    'Use the Custom domain tab for domains outside atoll.chat.'
+  )
+  assert.equal(
+    instanceErrorMessage({ code: 'custom_invalid' }, i18n),
+    'Enter an HTTPS domain such as chat.example.com.'
+  )
+  assert.equal(
+    instanceErrorMessage({ code: 'loopback_disabled' }, i18n),
+    'Localhost servers are only available in development via ?instance=http://localhost:PORT.'
+  )
 })

@@ -1,70 +1,136 @@
 <template id="instance-select-modal">
-  <ui-modal ref="modal" presentation="{{ presentation }}" title="{{ titleLabel }}" variant="form" confirm-label="{{ switchInstance }}" cancel-label="{{ cancel }}">
-  <form ref="formEl" data-testid="instance-select-modal" class="c-stack c-stack--xs">
-      <p class="c-callout">{{ switchingInstancesSignsYouOutOfTheCurrentServerA }}</p>
+  <ui-modal
+    ref="modal"
+    presentation="{{ presentation }}"
+    title="{{ titleLabel }}"
+    variant="form"
+    confirm-label="{{ switchInstance }}"
+    cancel-label="{{ cancel }}"
+    close-label="{{ close }}"
+  >
+    <form class="instance-picker" data-testid="instance-select-modal" novalidate>
+      <div class="instance-current" data-instance-current data-testid="current-instance">
+        <div class="instance-current__text">
+          <span class="instance-current__label">{{ currentServerLabel }}</span>
+          <span class="instance-current__host" data-instance-current-host>{{ noServerSelected }}</span>
+        </div>
+        <span class="instance-current__badge" data-instance-current-type>{{ chooseServer }}</span>
+      </div>
 
-      <label class="c-field">
-        <span class="c-field__label">{{ serverDomainOrURL }}</span>
-        <input class="c-input" ref="urlInput" type="text" placeholder="{{ chatExampleCom }}" required>
-      </label>
+      <div class="instance-tabs" role="tablist" aria-label="{{ serverTypeLabel }}">
+        <button type="button" role="tab" class="instance-tab" data-instance-mode="island" aria-selected="true">{{ tabIsland }}</button>
+        <button type="button" role="tab" class="instance-tab" data-instance-mode="custom" aria-selected="false" tabindex="-1">{{ tabCustom }}</button>
+      </div>
 
-      <p class="c-field__error" hidden="{{ hideError }}">{{ errorText }}</p>
+      <div class="instance-panel" data-instance-panel="island">
+        <label class="c-field instance-field">
+          <span class="c-field__label">{{ islandLabel }}</span>
+          <div class="instance-island-field">
+            <input class="c-input" type="text" data-instance-input="island" placeholder="{{ islandPlaceholder }}" autocomplete="off" autocapitalize="none" spellcheck="false" data-testid="island-input">
+            <span class="instance-island-suffix">.atoll.chat</span>
+          </div>
+        </label>
+      </div>
 
-  </form>
+      <div class="instance-panel" data-instance-panel="custom" hidden>
+        <label class="c-field instance-field">
+          <span class="c-field__label">{{ customDomainLabel }}</span>
+          <input class="c-input" type="text" data-instance-input="custom" placeholder="{{ customPlaceholder }}" autocomplete="off" autocapitalize="none" spellcheck="false" data-testid="custom-domain-input">
+        </label>
+      </div>
+
+      <p class="c-field__error instance-error" role="alert" data-instance-error hidden></p>
+
+      <section class="instance-saved" data-instance-saved-section hidden>
+        <span class="instance-saved__label">{{ savedServersLabel }}</span>
+        <ul class="instance-list" data-instance-saved-list aria-label="{{ savedServersLabel }}"></ul>
+      </section>
+
+      <p class="instance-warning" role="alert" data-instance-warning hidden>{{ warning }}</p>
+
+      <button type="button" class="c-btn c-btn--secondary instance-reset" data-instance-reset hidden>{{ resetLabel }}</button>
+    </form>
   </ui-modal>
 </template>
 
 <style>
-  :host { display: block; }
+  :host { display: contents; }
+  .instance-picker { display: flex; flex-direction: column; gap: var(--space-4); text-align: start; }
+  .instance-current { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-accent-tint); }
+  .instance-current__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .instance-current__label { color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); text-transform: uppercase; letter-spacing: .04em; }
+  .instance-current__host { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }
+  .instance-current__badge { flex: none; padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--color-surface-0); color: var(--color-accent-text); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); }
+  .instance-current[data-type="unconfigured"] { background: var(--color-surface-1); }
+  .instance-current[data-type="unconfigured"] .instance-current__badge { color: var(--color-text-muted); }
+  .instance-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1); padding: 4px; border-radius: var(--radius-control); background: var(--color-surface-1); }
+  .instance-tab { min-height: 40px; padding: var(--space-2) var(--space-3); border: 0; border-radius: calc(var(--radius-control) - 2px); background: transparent; color: var(--color-text-muted); font: inherit; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); cursor: pointer; }
+  .instance-tab[aria-selected="true"] { background: var(--color-surface-0); color: var(--color-text-primary); box-shadow: var(--shadow-panel); }
+  .instance-field { margin: 0; }
+  .instance-island-field { display: flex; align-items: stretch; }
+  .instance-island-field .c-input { flex: 1; min-width: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  .instance-island-suffix { display: flex; align-items: center; padding: 0 var(--space-3); border: 1px solid var(--color-input-border); border-inline-start: 0; border-start-end-radius: var(--radius-control); border-end-end-radius: var(--radius-control); background: var(--color-surface-1); color: var(--color-text-muted); font-family: var(--font-mono); font-size: var(--font-size-sm); white-space: nowrap; }
+  .instance-error { margin: calc(var(--space-2) * -1) 0 0; }
+  .instance-saved { display: flex; flex-direction: column; gap: var(--space-2); }
+  .instance-saved__label { color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); text-transform: uppercase; letter-spacing: .04em; }
+  .instance-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+  .instance-list__row { display: flex; align-items: center; border: 1px solid var(--color-border); border-radius: var(--radius-control); font-size: var(--font-size-sm); overflow: hidden; }
+  .instance-list__row--active { border-color: var(--color-accent-500); background: var(--color-accent-tint); }
+  .instance-list__main { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 44px; padding: var(--space-2) var(--space-3); border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+  .instance-list__main span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .instance-list__main small { flex: none; color: var(--color-text-muted); font-size: var(--font-size-xs); }
+  .instance-list__remove { flex: none; min-width: 36px; min-height: 44px; border: 0; border-inline-start: 1px solid var(--color-border); background: transparent; color: var(--color-text-muted); font-size: 20px; line-height: 1; cursor: pointer; }
+  .instance-list__remove:hover { color: var(--color-danger-text); }
+  .instance-warning { margin: 0; padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-1); color: var(--color-warning); font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }
+  .instance-reset { align-self: flex-start; }
 </style>
 
 <script type="module">
+  import { setupInstancePicker } from '../../../lib/instance-picker.js'
+
   export const attributes = {
     presentation: { type: String, default: 'modal' }
   }
 
-  export function server() {
-    return { errMsg: '' }
-  }
-
   export const getters = {
     titleLabel: ({ i18n }) => i18n.t('instance.hostTitle'),
-    hideError: ({ state }) => !state.errMsg,
-    errorText: ({ state }) => state.errMsg,
-      switchingInstancesSignsYouOutOfTheCurrentServerA: ({ i18n }) => i18n.t('instanceselectmodal.text.switchingInstancesSignsYouOutOfTheCurrentServerA'),
-    serverDomainOrURL: ({ i18n }) => i18n.t('instanceselectmodal.text.serverDomainOrURL'),
-    cancel: ({ i18n }) => i18n.t('instanceselectmodal.text.cancel'),
-    switchInstance: ({ i18n }) => i18n.t('instanceselectmodal.text.switchInstance'),
-    chatExampleCom: ({ i18n }) => i18n.t('instanceselectmodal.placeholder.chatExampleCom'),
-}
+    switchInstance: ({ i18n }) => i18n.t('instance.switch'),
+    cancel: ({ i18n }) => i18n.t('instance.cancel'),
+    close: ({ i18n }) => i18n.t('instance.close'),
+    currentServerLabel: ({ i18n }) => i18n.t('instance.currentServer'),
+    noServerSelected: ({ i18n }) => i18n.t('instance.noServerSelected'),
+    chooseServer: ({ i18n }) => i18n.t('instance.chooseServer'),
+    serverTypeLabel: ({ i18n }) => i18n.t('instance.tabIsland'),
+    tabIsland: ({ i18n }) => i18n.t('instance.tabIsland'),
+    tabCustom: ({ i18n }) => i18n.t('instance.tabCustom'),
+    islandLabel: ({ i18n }) => i18n.t('instance.islandLabel'),
+    islandPlaceholder: ({ i18n }) => i18n.t('instance.islandPlaceholder'),
+    customDomainLabel: ({ i18n }) => i18n.t('instance.customDomainLabel'),
+    customPlaceholder: ({ i18n }) => i18n.t('instance.customPlaceholder'),
+    savedServersLabel: ({ i18n }) => i18n.t('instance.savedServers'),
+    warning: ({ i18n }) => i18n.t('instance.warning'),
+    resetLabel: ({ i18n }) => i18n.t('instance.reset')
+  }
 
-  export async function client({ state, refs, router, auth, secureStorage, capabilities, signal, i18n }) {
-    const [{ getActiveInstance, setActiveInstance, validateInstance }, { instanceErrorMessage }] = await Promise.all([
-      import('../../../lib/instance.js'),
-      import('../../../lib/auth/errors.js')
-    ])
-    const formEl = refs('formEl')
-    const urlInput = refs('urlInput')
-
-    urlInput.value = getActiveInstance()
-
-    const switchInstance = async () => {
-      state.errMsg = ''
-      try {
-        const { origin } = await validateInstance(urlInput.value)
-        setActiveInstance(origin)
-        auth.setSession(null)
-        await secureStorage.delete('session_token')
-        await capabilities.refresh(origin).catch(() => {})
-        router.dismiss()
-      } catch (err) {
-        state.errMsg = instanceErrorMessage(err, i18n)
-      }
+  export async function client({ root, refs, router, auth, secureStorage, capabilities, signal, i18n }) {
+    const clearSession = async () => {
+      auth.setSession(null)
+      await secureStorage.delete('session_token')
     }
-    formEl.addEventListener('submit', (e) => {
-      e.preventDefault()
-      void switchInstance()
-    }, { signal })
-    refs('modal').addEventListener('modal-confirm', () => { void switchInstance() }, { signal })
+    const picker = setupInstancePicker({
+      root,
+      signal,
+      i18n,
+      capabilities,
+      onSwitched: async ({ sameOrigin }) => {
+        if (!sameOrigin) await clearSession()
+        router.dismiss()
+      },
+      onReset: async () => {
+        await clearSession()
+        router.dismiss()
+      }
+    })
+    refs('modal').addEventListener('modal-confirm', () => { void picker.connect() }, { signal })
   }
 </script>

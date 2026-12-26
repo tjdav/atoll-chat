@@ -71,6 +71,46 @@ test('auth gate renders the full login view with navigation links and instance m
   await expect(dialog).toBeHidden()
 })
 
+test('instance picker validates island and custom server inputs and manages saved servers @auth', async ({ page }) => {
+  await page.goto('/')
+  await waitForHydrated(page)
+  await page.locator('.auth-instance-trigger').click()
+  const dialog = page.getByRole('dialog', { name: 'Change chat location' })
+  await expect(dialog).toBeVisible()
+
+  const islandInput = page.locator('[data-instance-input="island"]')
+  const customInput = page.locator('[data-instance-input="custom"]')
+  const error = page.locator('[data-instance-error]')
+  const confirm = page.locator('[data-modal-confirm]')
+
+  await islandInput.fill('api')
+  await confirm.click()
+  await expect(error).toContainText("The Atoll name 'api' is reserved")
+
+  await islandInput.fill('wake')
+  await page.locator('button[data-instance-mode="custom"]').click()
+  await customInput.fill('wake.atoll.chat')
+  await expect(page.locator('[data-instance-panel="custom"]')).toBeHidden()
+  await expect(islandInput).toHaveValue('wake')
+
+  await page.getByRole('button', { name: 'Close' }).click()
+  await page.evaluate(() => localStorage.setItem('atoll_saved_instances', JSON.stringify([
+    'https://chat.example.com',
+    'https://other.example.com'
+  ])))
+  await page.locator('.auth-instance-trigger').click()
+  await expect(page.locator('[data-testid="saved-instance"]')).toHaveCount(2)
+  await page.locator('[data-testid="remove-instance"]').first().click()
+  await expect(page.locator('[data-testid="saved-instance"]')).toHaveCount(1)
+  await expect(page.locator('[data-testid="saved-instance"]').first()).toContainText('other.example.com')
+
+  await page.goto('/?instance=http://localhost:8080')
+  await waitForHydrated(page)
+  await page.locator('.auth-instance-trigger').click()
+  await expect(page.locator('[data-instance-current-host]')).toHaveText('localhost:8080')
+  await expect(page.locator('[data-instance-current-type]')).toHaveText('Development')
+})
+
 test('auth login uses the flat surface, 48px inputs and password visibility toggle @auth @responsive', async ({ page }) => {
   await page.goto('/')
   await waitForHydrated(page)
