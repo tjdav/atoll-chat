@@ -45,15 +45,17 @@
     position: absolute;
     inset-inline: 6px;
     bottom: 6px;
+    height: 24px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-1);
-    padding: 2px 8px;
+    padding: 0 8px;
     border-radius: var(--radius-pill);
     background: var(--color-call-badge);
     color: var(--color-call-text);
     font-size: var(--font-size-xs);
+    box-sizing: border-box;
   }
   .participant__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .participant__mic[data-muted="true"] { color: var(--color-danger-text); }

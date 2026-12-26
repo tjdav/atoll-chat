@@ -3541,6 +3541,127 @@ test('persistent hangouts create, expand, minimize and leave from the room strip
 
 })
 
+test('expanded hangout is an immersive call-style stage and its creator can close it @sessions @responsive', async ({ page }) => {
+  test.slow()
+  await openApp(page, '/app/')
+  await createRoom(page, 'Stage Room')
+  await page.locator('[data-action="open-sessions"]').click()
+  await expect(page.locator('hangouts-list-view')).toBeVisible()
+  await page.locator('hangouts-list-view [data-action="create-hangout"]').click()
+  await expect(page.locator('hangouts-create-modal ui-modal [role="dialog"]')).toBeVisible()
+  await page.locator('hangouts-create-modal input[name="name"]').fill('Stage Session')
+  await page.locator('hangouts-create-modal [data-modal-confirm]').click()
+  await page.locator('hangouts-strip-banner [data-action="expand-session"]').click()
+
+  const full = page.locator('hangouts-full-view')
+  await expect(full).toBeVisible()
+  await expect(full.locator('[data-hangout-title="true"]')).toHaveText('Stage Session')
+  const dialog = full.locator('session-full')
+  await expect(dialog).toHaveAttribute('role', 'dialog')
+  await expect(dialog).toHaveAttribute('aria-modal', 'true')
+  await expect.poll(() => full.locator('.session-full').evaluate((el) => getComputedStyle(el).colorScheme)).toBe('dark')
+  await expect.poll(() => full.locator('.session-full').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(17, 17, 17)')
+
+  const geometry = await page.evaluate(() => {
+    const rect = (el) => {
+      const r = el.getBoundingClientRect()
+      return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }
+    }
+    const detail = document.querySelector('.surface-host__detail')
+    const card = document.querySelector('hangouts-full-view .session-full')
+    const stage = document.querySelector('hangouts-full-view .session-full__stage')
+    const tile = document.querySelector('hangouts-full-view .session-full__tile')
+    const overlay = tile?.querySelector('.participant__overlay')
+    const avatar = tile?.querySelector('.participant__avatar')
+    const compact = matchMedia('(max-width: 767px), (max-width: 1023px) and (orientation: portrait)').matches
+    return {
+      compact,
+      viewport: { width: innerWidth, height: innerHeight },
+      detail: rect(detail),
+      detailPosition: getComputedStyle(detail).position,
+      detailRadius: getComputedStyle(card).borderRadius,
+      card: rect(card),
+      tile: tile ? { ...rect(tile), radius: getComputedStyle(tile).borderRadius } : null,
+      stageWidth: Math.round(stage.getBoundingClientRect().width),
+      overlayHeight: overlay ? Math.round(overlay.getBoundingClientRect().height) : 0,
+      avatarVisible: Boolean(avatar && avatar.getBoundingClientRect().height > 0),
+      topElementInDetail: Boolean(document.elementFromPoint(8, 8)?.closest('.surface-host__detail'))
+    }
+  })
+  expect(geometry.detailPosition).toBe('fixed')
+  expect(geometry.detail).toEqual({ x: 0, y: 0, ...geometry.viewport })
+  expect(geometry.topElementInDetail).toBe(true)
+  if (geometry.compact) {
+    expect(geometry.card).toEqual({ x: 0, y: 0, ...geometry.viewport })
+    expect(geometry.detailRadius).toBe('0px')
+  } else {
+    expect(geometry.card.width).toBeLessThanOrEqual(1120)
+    expect(geometry.card.width).toBeLessThan(geometry.viewport.width)
+    expect(geometry.card.height).toBeLessThan(geometry.viewport.height)
+    expect(Math.abs((geometry.card.x + geometry.card.width / 2) - geometry.viewport.width / 2)).toBeLessThanOrEqual(1)
+    expect(Math.abs((geometry.card.y + geometry.card.height / 2) - geometry.viewport.height / 2)).toBeLessThanOrEqual(1)
+    expect(geometry.card.width).toBeGreaterThan(900)
+  }
+  expect(geometry.tile).toBeTruthy()
+  const stageNarrow = geometry.stageWidth < 600
+  expect(geometry.tile.width / geometry.tile.height).toBeCloseTo(stageNarrow ? 4 / 3 : 16 / 9, 1)
+  expect(geometry.tile.width).toBeLessThanOrEqual(geometry.stageWidth + 1)
+  expect(geometry.tile.radius).toBe('12px')
+  expect(geometry.overlayHeight).toBeGreaterThanOrEqual(20)
+  expect(geometry.overlayHeight).toBeLessThanOrEqual(28)
+  expect(geometry.avatarVisible).toBe(true)
+
+  // The creator/admin close action is available in the full view, confirms,
+  // and returns to the room after deleting the persistent session.
+  const closeBtn = full.locator('[data-action="delete-session"]')
+  await expect(closeBtn).toBeVisible()
+  await closeBtn.click()
+  const closeModal = page.locator('hangouts-close-modal')
+  await expect(closeModal.locator('ui-modal [role="dialog"]')).toBeVisible()
+  await expect(closeModal).toContainText('Close session?')
+  await expect(closeModal).toContainText('Stage Session')
+  await closeModal.getByRole('button', { name: 'Cancel' }).click()
+  await expect(closeModal).toHaveCount(0)
+  await expect(full).toBeVisible()
+
+  await closeBtn.click()
+  await expect(closeModal.locator('ui-modal [role="dialog"]')).toBeVisible()
+  await closeModal.locator('[data-modal-confirm]').click()
+  await expect(closeModal).toHaveCount(0)
+  await expect(page).toHaveURL(/detail=chat/)
+  await expect(full).toHaveCount(0)
+  await page.locator('[data-action="open-sessions"]').click()
+  await expect(page.locator('hangouts-list-view')).toContainText('No sessions yet')
+})
+
+test('session list lets an authorized admin close a hangout for everyone @sessions @responsive', async ({ page }) => {
+  test.slow()
+  await openApp(page, '/app/')
+  await createRoom(page, 'List Room')
+  await page.locator('[data-action="open-sessions"]').click()
+  await page.locator('hangouts-list-view [data-action="create-hangout"]').click()
+  await expect(page.locator('hangouts-create-modal ui-modal [role="dialog"]')).toBeVisible()
+  await page.locator('hangouts-create-modal input[name="name"]').fill('List Session')
+  await page.locator('hangouts-create-modal [data-modal-confirm]').click()
+  await expect(page.locator('hangouts-strip-banner .c-session-bar--active')).toBeVisible()
+  await page.locator('hangouts-strip-banner [data-action="leave-hangout"]').click()
+  await expect(page.locator('hangouts-strip-banner .session-strip')).toBeVisible()
+
+  await page.locator('[data-action="open-sessions"]').click()
+  await expect(page.locator('hangouts-list-view')).toContainText('List Session')
+  const closeBtn = page.locator('hangouts-list-view [data-action="delete-session"]').first()
+  await expect(closeBtn).toBeVisible()
+  await closeBtn.click()
+  const closeModal = page.locator('hangouts-close-modal')
+  await expect(closeModal.locator('ui-modal [role="dialog"]')).toBeVisible()
+  await expect(closeModal).toContainText('List Session')
+  await closeModal.locator('[data-modal-confirm]').click()
+  await expect(closeModal).toHaveCount(0)
+  await expect(page).toHaveURL(/overlay=hangouts-sheet/)
+  await expect(page.locator('hangouts-list-view')).toContainText('No sessions yet')
+  await expect(page.locator('hangouts-strip-banner .session-strip')).toHaveCount(0)
+})
+
 test('calls run from the room header through the in-call controls, a draggable PiP and the history @calls @responsive', async ({ page }, testInfo) => {
   test.slow()
   const isMobile = testInfo.project.name === 'mobile'

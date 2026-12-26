@@ -1,8 +1,8 @@
 <template id="surface-host">
-  <div class="surface-host" role="main" data-extension-id="{{ activeExtId }}" data-mobile-view="{{ mobileView }}" data-testid="surface-host" ref="rootEl">
+  <div class="surface-host" role="main" data-extension-id="{{ activeExtId }}" data-mobile-view="{{ mobileView }}" data-immersive="{{ immersiveAttr }}" data-testid="surface-host" ref="rootEl">
     <section class="surface-host__list" ref="listPane" hidden="{{ hideList }}" aria-label="{{ listPanel }}"></section>
     <div class="surface-host__resizer" ref="resizer" role="separator" aria-orientation="vertical" aria-label="{{ resizeList }}" aria-valuemin="320" aria-valuemax="400" aria-valuenow="360" tabindex="0" hidden="{{ hideList }}"></div>
-    <section class="surface-host__detail" aria-label="{{ detailPanel }}" data-back="{{ backAttr }}">
+    <section class="surface-host__detail" role="{{ detailRoleAttr }}" aria-modal="{{ detailModalAttr }}" aria-label="{{ detailPanel }}" data-back="{{ backAttr }}">
       <button type="button" class="c-btn--icon surface-host__back-btn" ref="mobileBackBtn" data-action="mobile-back" aria-label="{{ back2 }}" hidden="{{ hideMobileBack }}"><ui-icon name="alt-arrow-left" size="xl" aria-hidden="true"></ui-icon></button>
       <div class="surface-host__detail-body" ref="detailPane"></div>
     </section>
@@ -77,6 +77,29 @@
     box-shadow: var(--shadow-panel);
     background: var(--color-surface-0);
   }
+  /* Immersive detail routes (expanded hangouts) replace the shell with a
+     full-window stage on compact screens and a large centered overlay on
+     desktop, while keeping the route-mounted back chevron above the stage. */
+  .surface-host[data-immersive="true"] .surface-host__detail {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal);
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-4);
+    border-radius: 0;
+    background: var(--color-scrim);
+    box-shadow: none;
+  }
+  .surface-host[data-immersive="true"] .surface-host__detail-body {
+    width: min(1120px, 100%);
+    height: min(860px, 100%);
+    max-height: calc(100dvh - var(--space-8));
+    border-radius: var(--radius-modal);
+    background: var(--color-call-bg);
+    box-shadow: var(--shadow-modal);
+    overflow: hidden;
+  }
   /* The chevron overlays the detail header; the header reserves the inset. */
   .surface-host__detail .surface-host__back-btn {
     display: none;
@@ -108,6 +131,17 @@
     .surface-host__detail {
       width: 100%;
       flex: 1 1 100%;
+      border-radius: 0;
+      box-shadow: none;
+    }
+    .surface-host[data-immersive="true"] .surface-host__detail {
+      padding: 0;
+      background: var(--color-call-bg);
+    }
+    .surface-host[data-immersive="true"] .surface-host__detail-body {
+      width: 100%;
+      height: 100%;
+      max-height: none;
       border-radius: 0;
       box-shadow: none;
     }
@@ -270,6 +304,7 @@
       extId: 'core.chat',
       hasList: true,
       hasDetailId: false,
+      immersive: false,
       modalTitle: '',
       overlayKind: 'modal',
       selfChrome: false,
@@ -284,6 +319,9 @@
 
   export const getters = {
     activeExtId: ({ state }) => state.extId,
+    immersiveAttr: ({ state }) => String(Boolean(state.immersive)),
+    detailRoleAttr: ({ state }) => (state.immersive ? 'dialog' : null),
+    detailModalAttr: ({ state }) => (state.immersive ? 'true' : null),
     hideList: ({ state }) => !state.hasList,
     mobileView: ({ state }) => (!state.hasList || state.hasDetailId ? 'detail' : 'list'),
     hideMobileBack: ({ state }) => !state.compact || !state.hasList || !state.hasDetailId,
@@ -531,6 +569,7 @@
       if (!ext) return
       const scope = buildScope(route)
       state.hasDetailId = Boolean(route.id)
+      state.immersive = Boolean(ext.detail?.presentation === 'immersive' && route.detail === ext.detail.route)
 
       if (mountedExtId !== ext.id) {
         if (mountedExtId) {

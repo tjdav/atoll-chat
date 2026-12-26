@@ -1409,6 +1409,7 @@ Persistent voice rooms (or future extension-owned session types).
   - Session name
   - Participant count ("3 people")
   - Join button on the right (or "Joined" state if in)
+  - Close session icon button on the right for authorized admins (room owner, Discord-mode moderator, or session creator), opening a confirmation dialog
 - Empty state if no sessions
 
 **Copy (exact):**
@@ -1463,12 +1464,15 @@ Persistent voice rooms (or future extension-owned session types).
 
 #### 4.8.5 Session full view
 
-**Layout:** full-screen or large modal.
+**Layout:** full-screen sheet on compact/mobile layouts; large centered dark overlay with scrim on tablet/desktop. The stage covers the app shell and respects safe areas, with dialog semantics, focus containment/restoration, and Escape/minimize dismissal.
 
 **Anatomy:**
-- Session name at top
-- Participant grid (same as call grid)
-- Controls at bottom (mic, speaker, camera, screen share `[DEFERRED]`, leave)
+- Header: session icon, name, participant count; Edit, Focus/Grid view, Close session (authorized admins only), Minimize
+- Participant grid (same as call grid: container-width columns, equal tiles, 4:3 below 600px stage width / 16:9 at or above, 8px gaps, 12px radii, centered incomplete rows, avatar/name/mic fallback tiles)
+- Focus view: large main participant plus a horizontal 16:9 filmstrip; selecting a tile promotes it and active speaker updates are reflected
+- Disconnected banner with Rejoin when applicable
+- Controls at bottom (mic, speaker, camera, confidentiality `?`, leave) with bottom safe-area padding; screen share `[DEFERRED]`
+- Close session prompts for confirmation and removes the persistent session for everyone
 
 ---
 

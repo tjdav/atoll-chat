@@ -7,6 +7,7 @@ import p2pPlugin from '../src/plugins/p2p-plugin.js'
 import pushPlugin from '../src/plugins/push-plugin.js'
 import sessionPlugin from '../src/plugins/session-plugin.js'
 import speechPlugin from '../src/plugins/speech-plugin.js'
+import { setSessionToken } from '../src/lib/auth/token-store.js'
 
 const ok = (body = {}) => ({ ok: true, status: 200, json: async () => body })
 
@@ -135,6 +136,41 @@ test('session plugin creates, lists, joins, toggles media, and leaves persistent
   // Explicit remove deletes the persistent space
   await api.remove('room-5', created.id)
   assert.equal(api.active('room-5').length, 0)
+})
+
+test('session remove honours server authorization, treats 404 as settled, and keeps failed sessions', async () => {
+  const api = (await sessionPlugin.client.context({}))({})
+  setSessionToken('session-token')
+  const { calls, restore } = stubFetch([
+    ok({ id: 's-server', participant_count: 0 }),
+    { ok: false, status: 403, json: async () => ({}) },
+    ok(),
+    ok({ id: 's-gone', participant_count: 0 }),
+    { ok: false, status: 404, json: async () => ({}) }
+  ])
+  try {
+    const created = await api.create('room-7', { name: 'Close Me' })
+    assert.equal(created.id, 's-server')
+    assert.equal(api.active('room-7').length, 1)
+
+    const forbidden = await api.remove('room-7', 's-server')
+    assert.deepEqual(forbidden, { ok: false, status: 403 })
+    assert.equal(api.active('room-7').length, 1)
+
+    const deleted = await api.remove('room-7', 's-server')
+    assert.deepEqual(deleted, { ok: true, status: 200 })
+    assert.equal(api.active('room-7').length, 0)
+
+    await api.create('room-7', { name: 'Already Gone' })
+    const gone = await api.remove('room-7', 's-gone')
+    assert.deepEqual(gone, { ok: true, status: 404 })
+    assert.equal(api.active('room-7').length, 0)
+
+    assert.equal(calls.filter((call) => call.options?.method === 'DELETE').length, 3)
+  } finally {
+    setSessionToken(null)
+    restore()
+  }
 })
 
 test('native push registration posts the device token to the subscriptions endpoint', async () => {

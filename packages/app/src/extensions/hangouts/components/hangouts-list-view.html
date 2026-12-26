@@ -13,6 +13,11 @@
 <style>
   :host { display: block; height: 100%; }
   .session-sheet__items { display: flex; flex-direction: column; gap: var(--space-1); }
+  .session-card__actions { display: flex; align-items: center; gap: var(--space-2); }
+  .session-card__close { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--color-danger-text); display: grid; place-items: center; cursor: pointer; flex-shrink: 0; }
+  .session-card__close:hover { background: var(--color-danger-tint); }
+  .session-card__close:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+  .session-card__close[hidden] { display: none !important; }
 </style>
 
 <script type="module">
@@ -27,17 +32,40 @@
     emptyBody: ({ i18n }) => i18n.t('hangouts.emptyBody')
   }
 
-  export function client({ state, refs, lists, session, router, i18n, signal }) {
+  export function client({ state, refs, lists, session, router, i18n, chat, signal }) {
     const sheetEl = refs('sheetEl')
     const listEl = refs('listEl')
 
     state.inOverlay = Boolean(sheetEl.closest('.surface-host__overlay'))
+
+    let canDo = () => false
+    const moderationModes = new Map()
+    const requestedModes = new Set()
 
     const activeRoomId = () => {
       const route = router.getRoute()
       if (route.params?.roomId) return route.params.roomId
       if (route.rail === 'core.chat') return route.id || 'default'
       return null
+    }
+
+    const canDeleteSession = (item) => {
+      if (item?.createdByMe || item?.serverCanDelete) return true
+      const roomId = item?.roomId || activeRoomId()
+      const mode = moderationModes.get(roomId) || 'messenger'
+      return canDo(chat.roomRole?.(roomId) ?? null, 'deleteSession', mode)
+    }
+
+    const ensurePermissions = (roomId) => {
+      if (!roomId || requestedModes.has(roomId)) return
+      requestedModes.add(roomId)
+      void import('../../../lib/chat/permissions.js').then(async ({ canDo: check }) => {
+        canDo = check
+        const mode = await Promise.resolve(chat.effectiveModerationMode?.(roomId) ?? 'messenger')
+          .catch?.(() => 'messenger') ?? 'messenger'
+        moderationModes.set(roomId, mode)
+        if (!signal.aborted) sync()
+      }).catch(() => {})
     }
 
     sheetEl.addEventListener('session-create', () => {
@@ -54,15 +82,32 @@
       joinBtn.dataset.action = item.isJoined ? 'session-joined' : 'join-session'
       joinBtn.textContent = i18n.t(item.isJoined ? 'hangouts.joined' : 'hangouts.join')
       joinBtn.disabled = item.isJoined
+      const closeBtn = row.querySelector('.session-card__close')
+      closeBtn.hidden = !item.canDelete
+      closeBtn.setAttribute('aria-label', i18n.t('hangoutsclose.arialabel.closeSession', { name: item.name }))
+      closeBtn.title = closeBtn.getAttribute('aria-label')
     }
 
     const createCard = (item) => {
       const row = document.createElement('ui-list-item')
+      const actions = document.createElement('span')
+      actions.className = 'session-card__actions'
+      actions.setAttribute('slot', 'trailing')
+      const closeBtn = document.createElement('button')
+      closeBtn.type = 'button'
+      closeBtn.className = 'session-card__close'
+      closeBtn.dataset.action = 'delete-session'
+      closeBtn.hidden = true
+      const icon = document.createElement('ui-icon')
+      icon.setAttribute('name', 'trash-bin-minimalistic')
+      icon.setAttribute('size', 'sm')
+      icon.setAttribute('aria-hidden', 'true')
+      closeBtn.appendChild(icon)
       const joinBtn = document.createElement('button')
       joinBtn.type = 'button'
       joinBtn.className = 'session-card__join'
-      joinBtn.setAttribute('slot', 'trailing')
-      row.appendChild(joinBtn)
+      actions.append(closeBtn, joinBtn)
+      row.appendChild(actions)
       patchCard(row, item)
       return row
     }
@@ -77,6 +122,22 @@
     })
 
     listEl.addEventListener('click', async (e) => {
+      const deleteBtn = e.target.closest('button[data-action="delete-session"]')
+      if (deleteBtn) {
+        const row = deleteBtn.closest('ui-list-item')
+        const item = row ? store.get(row.dataset.sessionId) : null
+        if (!item) return
+        router.present({
+          route: 'hangout-delete',
+          params: {
+            roomId: item.roomId || activeRoomId(),
+            sessionId: item.id,
+            name: item.name,
+            from: 'list'
+          }
+        })
+        return
+      }
       const btn = e.target.closest('button[data-action="join-session"]')
       if (!btn) return
       const row = btn.closest('ui-list-item')
@@ -96,16 +157,21 @@
       const nextItems = sessions.map((s) => {
         const isJoined = joined?.sessionId === s.id
         const n = s.participantCount ?? 0
-        return {
+        const itemRoomId = s.roomId || roomId || 'default'
+        ensurePermissions(itemRoomId)
+        const item = {
           id: s.id,
-          roomId: s.roomId || roomId || 'default',
+          roomId: itemRoomId,
           icon: s.icon || 'headphones-round',
           name: s.name || s.title || i18n.t('hangouts.sessionFallback'),
           meta: isJoined
             ? i18n.t('hangouts.joined')
             : `${n} ${n === 1 ? 'person' : 'people'}${s.description ? ` · ${s.description}` : ''}`,
-          isJoined
+          isJoined,
+          createdByMe: s.createdByMe === true,
+          serverCanDelete: s.canDelete === true
         }
+        return { ...item, canDelete: canDeleteSession(item) }
       })
 
       state.isEmpty = nextItems.length === 0
@@ -126,7 +192,8 @@
             prev.name !== item.name ||
             prev.meta !== item.meta ||
             prev.isJoined !== item.isJoined ||
-            prev.roomId !== item.roomId
+            prev.roomId !== item.roomId ||
+            prev.canDelete !== item.canDelete
           ) {
             store.update(item.id, item)
           }

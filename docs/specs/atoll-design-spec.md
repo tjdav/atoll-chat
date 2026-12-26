@@ -961,8 +961,17 @@ the foundation, accessibility, platform, and interaction rules above.
 - **ADS-EXT-SET-001** Settings group related preferences by section, use switches/radios/selects
   per form rules, persist explicit choices, and place sign-out/destructive items last.
   *(Verify: manual)*
-- **ADS-EXT-SES-001** Session list/create/strip/full follow session-bar rules, active call state
-  sync, and safe-area handling. *(Verify: manual)*
+- **ADS-EXT-SES-001** Session list/create/strip/bar/full follow the handover and active call state
+  sync. The expanded full session view is an immersive stage above the shell: a full-screen sheet
+  on compact/mobile layouts and a large centered dark overlay with scrim on desktop/tablet, with
+  dialog semantics, focus containment/restoration, Escape/minimize handling, and safe-area-aware
+  header and footer. Its participant stage follows the call-grid rules (container-width columns,
+  equal 4:3 tiles below 600px / 16:9 tiles at or above 600px, 8px gaps, 12px radii, centered
+  incomplete rows, avatar/name/mic fallback tiles, never black video tiles) and the focus view uses
+  a large main participant plus a 16:9 filmstrip with pin/speaker updates. Authorized admins (room
+  owner, Discord-mode moderator, or session creator) can close a persistent hangout from the full
+  view and the Sessions list; a confirmation dialog explains that closing removes it for everyone
+  and disconnects participants, and the server publishes `session.deleted` teardown. *(Verify: auto:packages/app/tests/app.spec.js, packages/app/tests/axe.spec.js, packages/app/tests/permissions.test.js, packages/app/tests/comms.test.js)*
 - **ADS-EXT-NOTIF-001** In-app banners, permission prompts, and notification host surfaces use
   live regions, never cover controls, and respect reduced motion. *(Verify: manual)*
 - **ADS-EXT-READ-001** Read-aloud/transcription controls use the same icon/button semantics and

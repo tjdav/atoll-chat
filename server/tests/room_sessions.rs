@@ -622,6 +622,44 @@ async fn test_room_sessions_permissions() {
         .unwrap();
     let s_a_res: Value = serde_json::from_slice(&bytes).unwrap();
     let s_a_id = s_a_res["id"].as_str().unwrap().to_string();
+    assert_eq!(s_b_res["can_delete"], true);
+    assert_eq!(s_a_res["can_delete"], true);
+
+    // The list computes can_delete per viewer: User B owns S_B but not S_A;
+    // the owner can delete both.
+    let list_b_req = Request::builder()
+        .method("GET")
+        .uri(format!("/api/v1/rooms/{}/sessions", room_id))
+        .header(header::AUTHORIZATION, format!("Bearer {}", token_b))
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.clone().oneshot(list_b_req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let list_b: Value = serde_json::from_slice(&bytes).unwrap();
+    let list_b = list_b["sessions"].as_array().unwrap();
+    assert_eq!(list_b.iter().find(|s| s["id"] == s_b_id).unwrap()["can_delete"], true);
+    assert_eq!(list_b.iter().find(|s| s["id"] == s_a_id).unwrap()["can_delete"], false);
+
+    let list_a_req = Request::builder()
+        .method("GET")
+        .uri(format!("/api/v1/rooms/{}/sessions", room_id))
+        .header(header::AUTHORIZATION, format!("Bearer {}", token_a))
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.clone().oneshot(list_a_req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let list_a: Value = serde_json::from_slice(&bytes).unwrap();
+    assert!(list_a["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|s| s["can_delete"] == true));
 
     // User B attempts to patch User A's session -> 403 Forbidden
     let patch_req = Request::builder()

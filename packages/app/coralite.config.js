@@ -78,6 +78,7 @@ const extensionComponents = [
   resolve(__dirname, 'src/extensions/hangouts/components/hangouts-list-view.html'),
   resolve(__dirname, 'src/extensions/hangouts/components/hangouts-full-view.html'),
   resolve(__dirname, 'src/extensions/hangouts/components/hangouts-create-modal.html'),
+  resolve(__dirname, 'src/extensions/hangouts/components/hangouts-close-modal.html'),
   resolve(__dirname, 'src/extensions/hangouts/components/hangouts-header-action.html'),
   resolve(__dirname, 'src/extensions/hangouts/components/hangouts-strip-banner.html'),
   resolve(__dirname, 'src/extensions/join/components/join-room-view.html'),

@@ -23,6 +23,7 @@ test('owner inherits member actions and keeps administrative actions in every mo
     assert.equal(canDo('owner', 'editMetadata', mode), true)
     assert.equal(canDo('owner', 'changeDisappearingTimer', mode), true)
     assert.equal(canDo('owner', 'createSession', mode), true)
+    assert.equal(canDo('owner', 'deleteSession', mode), true)
   }
 })
 
@@ -30,8 +31,10 @@ test('moderator powers are Discord-mode only but member basics remain', () => {
   assert.equal(canDo('moderator', 'kick', 'discord'), true)
   assert.equal(canDo('moderator', 'deleteAnyMessage', 'discord'), true)
   assert.equal(canDo('moderator', 'grantBots', 'discord'), true)
+  assert.equal(canDo('moderator', 'deleteSession', 'discord'), true)
   assert.equal(canDo('moderator', 'kick', 'messenger'), false)
   assert.equal(canDo('moderator', 'deleteAnyMessage', 'messenger'), false)
+  assert.equal(canDo('moderator', 'deleteSession', 'messenger'), false)
 
   // Never granted to moderators.
   assert.equal(canDo('moderator', 'editMetadata', 'discord'), false)
@@ -57,6 +60,8 @@ test('member actions follow the moderation mode for sessions', () => {
 
   assert.equal(canDo('member', 'createSession', 'messenger'), true)
   assert.equal(canDo('member', 'createSession', 'discord'), false)
+  assert.equal(canDo('member', 'deleteSession', 'messenger'), false)
+  assert.equal(canDo('member', 'deleteSession', 'discord'), false)
 
   assert.equal(canDo('member', 'kick', 'discord'), false)
   assert.equal(canDo('member', 'editMetadata', 'messenger'), false)
