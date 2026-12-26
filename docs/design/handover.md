@@ -1112,16 +1112,17 @@ Same emoji picker component as the composer but without the sticker tab.
 
 ### 4.6 Curation views
 
-Extension-provided rail entries and surfaces for browsing shared media, documents, and links.
+Extension-provided rail entries and surfaces for browsing shared media and links.
 
 #### 4.6.1 Media grid
 
-**Purpose:** browse all photos and videos shared in rooms.
+**Purpose:** browse all photos, videos, audio and documents shared in rooms. Documents are not a separate rail destination; they live under Media and are reachable through the Documents filter.
 
 **Layout:**
 
 - Desktop, tablet and mobile: 3-column flush grid of square thumbnails (2px gap, no card padding) with sticky date grouping headers.
-- Tiles are clean images/posters only: filenames, sizes, types and durations are accessible metadata (`aria-label`/`title`), not visible cards. No separate hover preview bar.
+- Filters: **All** sits alone on the first row; **Photos / Videos / Audio / Documents** share one single row below it, fitting without wrapping or horizontal overflow down to 320px.
+- Tiles are clean images/posters only: filenames, sizes, types and durations are accessible metadata (`aria-label`/`title`), not visible cards. Document tiles use `File: …` labels and open document detail in the Media detail surface. No separate hover preview bar.
 
 **Tile anatomy:**
 - Square aspect ratio (1:1), `object-fit: cover`, flush 2px gutter
@@ -1139,23 +1140,9 @@ Extension-provided rail entries and surfaces for browsing shared media, document
 
 **No search filter** `[DEFERRED]` — v1.1.
 
-#### 4.6.2 Documents list
+#### 4.6.2 Documents filter and detail
 
-**Purpose:** browse shared documents.
-
-**Row anatomy:**
-- Left: file icon (colored by type — see §5.4 icon mapping)
-- Content: filename (truncated with ellipsis), size, sender name
-- Right: date
-
-**Row layout:** 64px height, `surface-0` background, hover to `surface-1`.
-
-**Date group headers:** same as media grid.
-
-**Empty state:**
-- Icon: document
-- Title: `No documents yet`
-- Body: `Files shared in your chats will appear here.`
+Documents are part of Media, not a separate rail list. Selecting the **Documents** filter shows document tiles in the same grid; opening one shows document detail (preview, download, open in chat, delete) inside the Media detail surface while retaining the Media grid on desktop and the Media back target on mobile. Local Media Add accepts document files too.
 
 #### 4.6.3 Links list
 
