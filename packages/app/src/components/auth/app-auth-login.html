@@ -83,6 +83,7 @@
       validateFields(fieldValue('username').trim(), fieldValue('password'))
     }, { signal })
     const { getClientId, getClientPlatform } = await import('../../lib/auth/client-id.js')
+    const authErrorsPromise = import('../../lib/auth/errors.js')
     let rateTimer = null
     signal.addEventListener('abort', () => {
       if (rateTimer) clearInterval(rateTimer)
@@ -92,7 +93,7 @@
       if (rateTimer) clearInterval(rateTimer)
       let remaining = Math.max(1, Number(seconds) || 120)
       state.status = 'rate-limited'
-      state.errorMessage = `Too many attempts. Try again in ${remaining}s.`
+      state.errorMessage = i18n.t('auth.rateLimitedSeconds', { seconds: remaining })
       rateTimer = setInterval(() => {
         remaining -= 1
         if (remaining <= 0) {
@@ -101,7 +102,7 @@
           state.status = 'idle'
           state.errorMessage = ''
         } else {
-          state.errorMessage = `Too many attempts. Try again in ${remaining}s.`
+          state.errorMessage = i18n.t('auth.rateLimitedSeconds', { seconds: remaining })
         }
       }, 1000)
     }
@@ -205,8 +206,9 @@
           startRateCountdown(err.retryAfterSec)
           return
         }
+        const { authErrorMessage } = await authErrorsPromise
         state.status = err?.kind === 'network-error' ? 'network-error' : 'error'
-        state.errorMessage = err?.message || 'Invalid username or password'
+        state.errorMessage = authErrorMessage(err, i18n, { fallbackKey: 'auth.loginFailed' })
       }
     }, { signal })
 

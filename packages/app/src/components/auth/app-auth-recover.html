@@ -67,6 +67,7 @@
 
   export async function client({ root, refs, state, signal, auth, secureStorage, i18n }) {
     const surface = refs('surface')
+    const authErrorsPromise = import('../../lib/auth/errors.js')
     const fieldValue = (name) => String(surface.querySelector(`input[name="${name}"]`)?.value ?? '')
     const mismatchMessage = () => i18n.t('auth.passwordMismatch')
     const validateFields = ({ username, code, password, confirm }, { required = true } = {}) => {
@@ -150,10 +151,14 @@
         await secureStorage.set('session_token', finished.session_token)
         location.assign('/app/')
       } catch (err) {
-        state.status = err?.kind === 'rate-limited' ? 'rate-limited' : 'error'
+        const { authErrorMessage } = await authErrorsPromise
+        state.status = err?.kind === 'rate-limited' ? 'rate-limited' : err?.kind === 'network-error' ? 'network-error' : 'error'
         state.errorMessage = err?.status === 404
-          ? 'Invalid username or recovery code'
-          : (err?.message || 'Account recovery failed')
+          ? i18n.t('auth.invalidRecovery')
+          : authErrorMessage(err, i18n, {
+            fallbackKey: 'auth.recoveryFailed',
+            invalidCredentialsKey: 'auth.invalidRecovery'
+          })
       }
     }, { signal })
     ;(root?.host ?? root).dataset.authReady = 'true'

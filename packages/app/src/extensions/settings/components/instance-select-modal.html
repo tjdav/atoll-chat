@@ -38,8 +38,11 @@
     chatExampleCom: ({ i18n }) => i18n.t('instanceselectmodal.placeholder.chatExampleCom'),
 }
 
-  export async function client({ state, refs, router, auth, secureStorage, capabilities, signal }) {
-    const { getActiveInstance, setActiveInstance, validateInstance } = await import('../../../lib/instance.js')
+  export async function client({ state, refs, router, auth, secureStorage, capabilities, signal, i18n }) {
+    const [{ getActiveInstance, setActiveInstance, validateInstance }, { instanceErrorMessage }] = await Promise.all([
+      import('../../../lib/instance.js'),
+      import('../../../lib/auth/errors.js')
+    ])
     const formEl = refs('formEl')
     const urlInput = refs('urlInput')
 
@@ -55,7 +58,7 @@
         await capabilities.refresh(origin).catch(() => {})
         router.dismiss()
       } catch (err) {
-        state.errMsg = err?.message ?? 'Could not connect to instance'
+        state.errMsg = instanceErrorMessage(err, i18n)
       }
     }
     formEl.addEventListener('submit', (e) => {

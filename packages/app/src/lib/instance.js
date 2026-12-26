@@ -1,5 +1,7 @@
 const INSTANCE_STORAGE_KEY = 'atoll_instance_origin'
 
+const instanceError = (message, code) => Object.assign(new Error(message), { code })
+
 /**
  * Validates and normalizes a user-entered Atoll server host/URL.
  * Allows https:// for any host, and http:// for localhost / 127.0.0.1 / [::1].
@@ -9,7 +11,7 @@ const INSTANCE_STORAGE_KEY = 'atoll_instance_origin'
  */
 export function normalizeInstanceOrigin(input) {
   if (typeof input !== 'string' || !input.trim()) {
-    throw new Error('Server address is required')
+    throw instanceError('Server address is required', 'invalid_instance')
   }
   const trimmed = input.trim()
   const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)
@@ -20,15 +22,15 @@ export function normalizeInstanceOrigin(input) {
   try {
     parsed = new URL(candidate)
   } catch {
-    throw new Error(`Invalid server URL: '${input}'`)
+    throw instanceError(`Invalid server URL: '${input}'`, 'invalid_instance')
   }
 
   const isLocal = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1' || parsed.hostname === '::1'
   if (parsed.protocol === 'http:' && !isLocal) {
-    throw new Error('Remote Atoll instances must use https://')
+    throw instanceError('Remote Atoll instances must use https://', 'invalid_instance')
   }
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-    throw new Error(`Unsupported protocol '${parsed.protocol}'`)
+    throw instanceError(`Unsupported protocol '${parsed.protocol}'`, 'invalid_instance')
   }
 
   return parsed.origin
@@ -42,11 +44,21 @@ export function normalizeInstanceOrigin(input) {
  */
 export async function validateInstance(originOrHost, fetchImpl = globalThis.fetch) {
   const origin = normalizeInstanceOrigin(originOrHost)
-  const res = await fetchImpl(`${origin}/api/v1/capabilities`)
-  if (!res.ok) {
-    throw new Error(`Instance returned HTTP ${res.status}`)
+  let res
+  try {
+    res = await fetchImpl(`${origin}/api/v1/capabilities`)
+  } catch (err) {
+    throw instanceError(err?.message ?? 'Could not reach server', 'instance_unreachable')
   }
-  const capabilities = await res.json()
+  if (!res.ok) {
+    throw instanceError(`Instance returned HTTP ${res.status}`, 'instance_unreachable')
+  }
+  let capabilities
+  try {
+    capabilities = await res.json()
+  } catch (err) {
+    throw instanceError(err?.message ?? 'Invalid capabilities response', 'instance_unreachable')
+  }
   return { ok: true, origin, capabilities }
 }
 

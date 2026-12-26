@@ -32,6 +32,19 @@ test('validateInstance probes /api/v1/capabilities and instanceDbKey namespaces 
   assert.equal(res.origin, 'https://chat.example.com')
   assert.equal(seen[0], 'https://chat.example.com/api/v1/capabilities')
 
+  await assert.rejects(
+    () => validateInstance('chat.example.com', async () => ({ ok: false, status: 503 })),
+    (err) => err.code === 'instance_unreachable'
+  )
+  await assert.rejects(
+    () => validateInstance('chat.example.com', async () => { throw new TypeError('Failed to fetch') }),
+    (err) => err.code === 'instance_unreachable'
+  )
+  await assert.rejects(
+    () => validateInstance('http://chat.example.com'),
+    (err) => err.code === 'invalid_instance'
+  )
+
   assert.equal(instanceDbKey('https://chat.example.com', 'u1'), 'chat.example.com_u1')
   assert.equal(instanceDbKey('http://127.0.0.1:8080', 'u1'), '127.0.0.1_8080_u1')
 })

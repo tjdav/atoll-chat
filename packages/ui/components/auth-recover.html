@@ -20,8 +20,10 @@
 
         <ui-input ref="confirmPassword" name="confirmPassword" type="password" autocomplete="new-password" label="{{ confirmPasswordLabel }}" placeholder="{{ confirmPasswordLabel }}" required="true" error="{{ confirmPasswordError }}" show-password-label="{{ showPasswordLabel }}" hide-password-label="{{ hidePasswordLabel }}" data-testid="confirm-password"></ui-input>
 
-        <p class="auth-form__message auth-form__message--error" id="auth-recover-mismatch" role="alert" hidden="{{ hideMismatchInline }}">{{ mismatchText }}</p>
-        <p class="auth-form__message auth-form__message--{{ messageTone }}" id="auth-recover-message" role="alert" hidden="{{ hideMessage }}" data-testid="{{ messageTestId }}">{{ messageText }}</p>
+        <div class="auth-form__message-slot">
+          <p class="auth-form__message auth-form__message--error" id="auth-recover-mismatch" role="alert" hidden="{{ hideMismatchInline }}">{{ mismatchText }}</p>
+          <p class="auth-form__message auth-form__message--{{ messageTone }}" id="auth-recover-message" role="alert" hidden="{{ hideMessage }}" data-testid="{{ messageTestId }}">{{ messageText }}</p>
+        </div>
 
         <button class="c-btn c-btn--primary auth-submit" type="submit" disabled="{{ submitDisabledState }}" data-testid="submit">{{ submitText }}</button>
       </form>

@@ -71,7 +71,13 @@ body {
 .auth-card__title { margin: 0; font-size: var(--font-size-2xl); font-weight: var(--font-weight-bold); line-height: var(--line-height-heading); text-align: center; }
 .auth-card__subtitle { margin: var(--space-2) 0 var(--space-6); text-align: center; color: var(--color-text-muted); font-size: var(--font-size-sm); line-height: var(--line-height-body); }
 .auth-form { display: flex; flex-direction: column; gap: var(--space-4); }
-.auth-form__message { margin: 0; font-size: var(--font-size-sm); line-height: var(--line-height-body); }
+.auth-form__message-slot {
+  display: flex;
+  align-items: flex-start;
+  min-height: calc(var(--font-size-sm) * var(--line-height-body));
+  margin-block: calc(var(--space-2) * -1);
+}
+.auth-form__message { flex: 1; margin: 0; font-size: var(--font-size-sm); line-height: var(--line-height-body); }
 .auth-form__message--error,
 .auth-form__message--network,
 .auth-form__message--rate { color: var(--color-danger-text); }

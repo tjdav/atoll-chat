@@ -52,11 +52,12 @@
     savedInstances: ({ i18n }) => i18n.t('appauthinstancemodal.arialabel.savedInstances'),
 }
 
-  export async function client({ refs, state, signal, root, capabilities }) {
+  export async function client({ refs, state, signal, root, capabilities, i18n }) {
     const surface = refs('surface')
-    const [instanceMod, authClient] = await Promise.all([
+    const [instanceMod, authClient, { instanceErrorMessage }] = await Promise.all([
       import('../../lib/instance.js'),
-      import('../../lib/auth/auth-client.js')
+      import('../../lib/auth/auth-client.js'),
+      import('../../lib/auth/errors.js')
     ])
 
     const activeOrigin = instanceMod.getActiveInstance()
@@ -124,7 +125,7 @@
         closeModal()
       } catch (err) {
         state.statusKind = 'offline'
-        state.errorMessage = err?.message || 'Enter a valid server domain or HTTPS address.'
+        state.errorMessage = instanceErrorMessage(err, i18n)
       } finally {
         state.connecting = false
       }

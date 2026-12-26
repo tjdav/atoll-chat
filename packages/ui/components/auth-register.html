@@ -14,13 +14,8 @@
       <form class="auth-form" ref="form" novalidate>
         <slot name="fields">
           <div class="auth-invite-gate" hidden="{{ hideInviteGate }}">
-            <ui-input label="Invite code" name="invite" placeholder="ABC12345" required="true"></ui-input>
+            <ui-input label="Invite code" name="invite" placeholder="ABC12345" required="true" described-by-extra="auth-register-message"></ui-input>
             <p class="auth-helper">Enter the invite code from your server admin to continue.</p>
-          </div>
-
-          <div class="altcha" data-state="{{ altchaState }}">
-            <span class="altcha__box" data-testid="altcha">{{ altchaLabel }}</span>
-            <button class="altcha__retry" hidden="{{ hideAltchaRetry }}">Retry</button>
           </div>
 
           <div class="auth-details" hidden="{{ hideDetailsFields }}">
@@ -70,7 +65,15 @@
           </div>
         </slot>
 
-        <p class="auth-form__message auth-form__message--error" id="auth-register-message" role="alert" hidden="{{ hideError }}" data-testid="error">{{ errorText }}</p>
+        <div class="auth-form__message-slot">
+          <p class="auth-form__message auth-form__message--error" id="auth-register-message" role="alert" hidden="{{ hideError }}" data-testid="error">{{ errorText }}</p>
+        </div>
+        <slot name="verification">
+          <div class="altcha" data-state="{{ altchaState }}">
+            <span class="altcha__box" data-testid="altcha">{{ altchaLabel }}</span>
+            <button class="altcha__retry" hidden="{{ hideAltchaRetry }}">Retry</button>
+          </div>
+        </slot>
         <button class="c-btn c-btn--primary auth-submit" type="submit" disabled="{{ submitDisabled }}" data-testid="submit">{{ submitText }}</button>
       </form>
 
