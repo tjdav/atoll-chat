@@ -55,7 +55,7 @@ CI=true pnpm --filter @atoll/app check
 cargo check --manifest-path packages/app/src-tauri/Cargo.toml
 ```
 
-E2E (needs the Rust server; see AGENTS.md for the E2E environment):
+E2E (needs the Rust server):
 
 ```bash
 pnpm --filter @atoll/app test:e2e
