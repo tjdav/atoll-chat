@@ -154,17 +154,14 @@
     flex-shrink: 0;
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 6px;
     min-height: 78px;
     padding: 9px var(--space-3);
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scroll-snap-type: x proximity;
     background: color-mix(in srgb, var(--color-call-raised) 76%, transparent);
     border-top: 1px solid var(--color-call-control-border);
     -webkit-backdrop-filter: blur(18px) saturate(1.25);
     backdrop-filter: blur(18px) saturate(1.25);
-    scrollbar-color: var(--color-call-control) transparent;
   }
   .media-viewer__thumb {
     flex: 0 0 60px;
