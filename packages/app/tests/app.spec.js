@@ -1897,6 +1897,138 @@ test('desktop read aloud shows the local Kokoro voice model and can download and
   await expect(row.locator('[data-action="download-speech-model"]')).toHaveText('Download')
 })
 
+test('desktop transcription settings lists and downloads every available model @settings', async ({ page }) => {
+  const manifest = {
+    schema_version: 1,
+    stt: {
+      default_model: 'whisper-small',
+      base_url: 'http://127.0.0.1:4174/models/stt/v1/',
+      models: [
+        {
+          id: 'whisper-small',
+          version: 1,
+          size_bytes: 17,
+          files: [
+            { name: 'config.json', size_bytes: 2, sha256: '0'.repeat(64) },
+            { name: 'encoder_model_q4f16.onnx', size_bytes: 5, sha256: '0'.repeat(64) },
+            { name: 'decoder_model_merged_q4f16.onnx', size_bytes: 10, sha256: '0'.repeat(64) }
+          ]
+        },
+        {
+          id: 'whisper-large-v3-turbo',
+          version: 1,
+          size_bytes: 19,
+          files: [
+            { name: 'config.json', size_bytes: 2, sha256: '0'.repeat(64) },
+            { name: 'encoder_model_q4f16.onnx', size_bytes: 7, sha256: '0'.repeat(64) },
+            { name: 'decoder_model_merged_q4f16.onnx', size_bytes: 10, sha256: '0'.repeat(64) }
+          ]
+        },
+        {
+          id: 'whisper-large-v3',
+          version: 1,
+          size_bytes: 21,
+          files: [
+            { name: 'config.json', size_bytes: 2, sha256: '0'.repeat(64) },
+            { name: 'encoder_model_q4f16.onnx', size_bytes: 9, sha256: '0'.repeat(64) },
+            { name: 'decoder_model_merged_q4f16.onnx', size_bytes: 10, sha256: '0'.repeat(64) }
+          ]
+        }
+      ]
+    }
+  }
+  const bodies = {
+    'whisper-small/1/config.json': '{}',
+    'whisper-small/1/encoder_model_q4f16.onnx': 'ENC01',
+    'whisper-small/1/decoder_model_merged_q4f16.onnx': 'DECODER001',
+    'whisper-large-v3-turbo/1/config.json': '{}',
+    'whisper-large-v3-turbo/1/encoder_model_q4f16.onnx': 'TURBOEN',
+    'whisper-large-v3-turbo/1/decoder_model_merged_q4f16.onnx': 'TURBODEC01',
+    'whisper-large-v3/1/config.json': '{}',
+    'whisper-large-v3/1/encoder_model_q4f16.onnx': 'LARGEEN01',
+    'whisper-large-v3/1/decoder_model_merged_q4f16.onnx': 'LARGEDEC01'
+  }
+  let failSmall = true
+  await page.addInitScript(() => localStorage.setItem('atoll_session_token', 'test-session-token'))
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
+  await page.route('**/api/v1/capabilities', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      version: '3.0.6',
+      stt_models_base_url: 'http://127.0.0.1:4174/models/stt/v1/',
+      stt_default_model: 'whisper-small'
+    })
+  }))
+  await page.route('**/models/manifest.json', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(manifest)
+  }))
+  await page.route('**/models/stt/v1/**', (route) => {
+    const pathname = new URL(route.request().url()).pathname
+    const key = decodeURIComponent(pathname.split('/models/stt/v1/')[1] ?? '')
+    if (failSmall && key.startsWith('whisper-small/')) {
+      return route.fulfill({ status: 500, body: 'failed' })
+    }
+    const body = bodies[key]
+    return body === undefined
+      ? route.fulfill({ status: 404, body: 'missing' })
+      : route.fulfill({ status: 200, contentType: 'application/octet-stream', body })
+  })
+
+  await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=transcription')
+  const section = page.locator('settings-section-transcription')
+  await expect(section).toBeVisible({ timeout: 15_000 })
+  const small = section.locator('[data-stt-model-id="whisper-small"]')
+  const turbo = section.locator('[data-stt-model-id="whisper-large-v3-turbo"]')
+  const large = section.locator('[data-stt-model-id="whisper-large-v3"]')
+  await expect(small).toContainText('Whisper Small (Fast)')
+  await expect(small).toContainText('17 B')
+  await expect(turbo).toContainText('Large v3 Turbo (recommended)')
+  await expect(turbo).toContainText('19 B')
+  await expect(large).toContainText('Large v3 (best quality)')
+  await expect(large).toContainText('21 B')
+  for (const row of [small, turbo, large]) {
+    await expect(row.locator('[data-action="download-stt-model"]')).toHaveText('Download')
+  }
+
+  await small.locator('[data-action="download-stt-model"]').click()
+  await expect(small.locator('[role="alert"]')).toHaveText('Download failed. Try again.')
+  await expect(small.locator('[data-action="download-stt-model"]')).toBeEnabled()
+  failSmall = false
+  await small.locator('[data-action="download-stt-model"]').click()
+  await expect(small.locator('[data-action="delete-stt-model"]')).toHaveText('Delete')
+
+  await turbo.locator('[data-action="download-stt-model"]').click()
+  await expect(turbo.locator('[data-action="delete-stt-model"]')).toHaveText('Delete')
+  await small.locator('[data-action="delete-stt-model"]').click()
+  await expect(small.locator('[data-action="download-stt-model"]')).toHaveText('Download')
+})
+
+test('transcription settings explain when the model manifest cannot be loaded @settings', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('atoll_session_token', 'test-session-token'))
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
+  await page.route('**/api/v1/capabilities', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ version: '3.0.6', stt_default_model: 'whisper-small' })
+  }))
+  await page.route('**/models/manifest.json', (route) => route.fulfill({ status: 503, body: 'unavailable' }))
+  await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=transcription')
+  const section = page.locator('settings-section-transcription')
+  await expect(section).toBeVisible({ timeout: 15_000 })
+  await expect(section.locator('[data-testid="transcription-models-status"]')).toHaveText('Could not load models. Try again.')
+})
+
 test('read aloud controls explain when no speech backend is available @chat @responsive', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('atoll_session_token', 'test-session-token')

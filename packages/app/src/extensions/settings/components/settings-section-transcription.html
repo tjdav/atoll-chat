@@ -30,13 +30,9 @@
         <option value="fr">Français</option>
       </select>
     </label>
-    <div class="c-setting-row" hidden="{{ hideOptionalModels }}">
-      <span class="c-setting-row__label">{{ optionalModelsLabel }}</span>
-    </div>
-    <div class="c-stack c-stack--xs" ref="optionalModelsList" hidden="{{ hideOptionalModels }}"></div>
     <div class="c-setting-row">
-      <span class="c-setting-row__label">{{ downloadedModesLabel }}</span>
-      <span class="c-meta" ref="modelsStatus">{{ noDownloadedModesLabel }}</span>
+      <span class="c-setting-row__label">{{ transcriptionModelsLabel }}</span>
+      <span class="c-meta" ref="modelsStatus" role="status" data-testid="transcription-models-status">{{ loadingModelsLabel }}</span>
     </div>
     <div class="c-stack c-stack--xs" ref="modelsList"></div>
   </div>
@@ -54,18 +50,15 @@
     transcriptionModelLarge: ({ i18n }) => i18n.t('settings.transcriptionModelLarge'),
     transcriptionLanguageLabel: ({ i18n }) => i18n.t('settings.transcriptionLanguage'),
     transcriptionLanguageAuto: ({ i18n }) => i18n.t('settings.transcriptionLanguageAuto'),
-    optionalModelsLabel: ({ i18n }) => i18n.t('settings.optionalModels'),
-    downloadedModesLabel: ({ i18n }) => i18n.t('settings.downloadedModes'),
-    noDownloadedModesLabel: ({ i18n }) => i18n.t('settings.noDownloadedModes'),
-    hideMultilingualModel: ({ state }) => state.transcriptionMode !== 'multilingual',
-    hideOptionalModels: ({ state }) => state.optionalModelsCount === 0
+    transcriptionModelsLabel: ({ i18n }) => i18n.t('settings.transcriptionModels'),
+    loadingModelsLabel: ({ i18n }) => i18n.t('settings.loadingModels'),
+    hideMultilingualModel: ({ state }) => state.transcriptionMode !== 'multilingual'
   }
 
   export function server() {
     return {
       transcriptionMode: 'fast',
-      transcriptionMultilingualModel: 'turbo',
-      optionalModelsCount: 0
+      transcriptionMultilingualModel: 'turbo'
     }
   }
 
@@ -125,12 +118,11 @@
 
     const modelsList = refs('modelsList')
     const modelsStatus = refs('modelsStatus')
-    const optionalModelsList = refs('optionalModelsList')
     const modelLabel = (model) => {
       if (model.mode === 'multilingual') {
         return i18n.t(model.variant === 'large-v3' ? 'settings.transcriptionModelLarge' : 'settings.transcriptionModelTurbo')
       }
-      if (model.mode === 'fast') return i18n.t('settings.transcriptionModeFast')
+      if (model.mode === 'fast') return i18n.t('settings.transcriptionModelFast')
       return model.id
     }
     const formatSize = (bytes) => {
@@ -142,74 +134,99 @@
     let refreshSeq = 0
     const refreshModels = async () => {
       const seq = ++refreshSeq
-      const models = await transcription?.getDownloadedModels?.().catch?.(() => []) ?? []
-      const catalog = await transcription?.getAvailableModels?.().catch?.(() => []) ?? []
-      if (seq !== refreshSeq || signal.aborted) return
-
-      modelsList.replaceChildren()
-      modelsStatus.hidden = models.length > 0
-      for (const model of models) {
-        const row = document.createElement('div')
-        row.className = 'c-setting-row'
-        row.dataset.sttModelId = model.id
-        const name = document.createElement('span')
-        name.className = 'c-setting-row__label'
-        name.textContent = `${modelLabel(model)} · ${formatSize(model.sizeBytes)}`
-        const remove = document.createElement('button')
-        remove.type = 'button'
-        remove.className = 'c-btn c-btn--secondary c-btn--sm'
-        remove.dataset.action = 'delete-stt-model'
-        remove.dataset.modelId = model.id
-        remove.textContent = i18n.t('settings.deleteModel')
-        remove.addEventListener('click', async () => {
-          remove.disabled = true
-          await transcription?.deleteModel?.(model.id, { mode: model.mode }).catch?.(() => false)
-          await refreshModels()
-        }, { signal })
-        row.append(name, remove)
-        modelsList.appendChild(row)
+      modelsStatus.hidden = false
+      modelsStatus.textContent = i18n.t('settings.loadingModels')
+      let catalog
+      try {
+        catalog = await transcription.getAvailableModels()
+      } catch {
+        if (seq !== refreshSeq || signal.aborted) return
+        modelsList.replaceChildren()
+        modelsStatus.textContent = i18n.t('settings.modelsLoadFailed')
+        return
       }
-
-      const optional = catalog.filter((model) => model.mode === 'multilingual' && model.variant === 'large-v3' && !model.downloaded)
-      optionalModelsList.replaceChildren()
-      state.optionalModelsCount = optional.length
-      for (const model of optional) {
+      if (seq !== refreshSeq || signal.aborted) return
+      const models = Array.isArray(catalog) ? catalog : []
+      modelsList.replaceChildren()
+      if (models.length === 0) {
+        modelsStatus.hidden = false
+        modelsStatus.textContent = i18n.t('settings.noModelsAvailable')
+        return
+      }
+      modelsStatus.hidden = true
+      modelsStatus.textContent = ''
+      for (const model of models) {
+        const item = document.createElement('div')
+        item.className = 'c-stack c-stack--xs'
+        item.dataset.sttModelId = model.id
         const row = document.createElement('div')
         row.className = 'c-setting-row'
-        row.dataset.sttOptionalModelId = model.id
         const name = document.createElement('span')
         name.className = 'c-setting-row__label'
         name.textContent = `${modelLabel(model)} · ${formatSize(model.sizeBytes)}`
+        const feedback = document.createElement('p')
+        feedback.className = 'c-meta'
+        feedback.setAttribute('role', 'alert')
+        feedback.hidden = true
+        const showError = (text) => {
+          feedback.textContent = text
+          feedback.hidden = false
+        }
         const button = document.createElement('button')
         button.type = 'button'
-        button.className = 'c-btn c-btn--primary c-btn--sm'
-        button.dataset.action = 'download-stt-model'
-        button.dataset.modelId = model.id
-        button.textContent = i18n.t('settings.downloadModel')
-        button.addEventListener('click', async () => {
-          button.disabled = true
-          button.textContent = i18n.t('settings.downloadingModel')
-          try {
-            await transcription?.downloadModel?.(model.id, {
-              onProgress: (event) => {
-                if (signal.aborted) return
-                const total = Number(event?.totalBytes) || 0
-                const loaded = Number(event?.loadedBytes) || 0
-                if (total > 0) {
-                  const percent = Math.min(100, Math.round((loaded / total) * 100))
-                  button.textContent = i18n.t('settings.downloadingModelPercent', { percent })
+        button.className = model.downloaded ? 'c-btn c-btn--secondary c-btn--sm' : 'c-btn c-btn--primary c-btn--sm'
+        if (model.downloaded) {
+          button.dataset.action = 'delete-stt-model'
+          button.dataset.modelId = model.id
+          button.textContent = i18n.t('settings.deleteModel')
+          button.addEventListener('click', async () => {
+            button.disabled = true
+            feedback.hidden = true
+            try {
+              const deleted = await transcription.deleteModel(model.id, {
+                mode: model.mode,
+                variant: model.variant
+              })
+              if (deleted === false) throw new Error('delete failed')
+            } catch {
+              button.disabled = false
+              showError(i18n.t('settings.modelDeleteFailed'))
+              return
+            }
+            await refreshModels()
+          }, { signal })
+        } else {
+          button.dataset.action = 'download-stt-model'
+          button.dataset.modelId = model.id
+          button.textContent = i18n.t('settings.downloadModel')
+          button.addEventListener('click', async () => {
+            button.disabled = true
+            button.textContent = i18n.t('settings.downloadingModel')
+            feedback.hidden = true
+            try {
+              await transcription.downloadModel(model.id, {
+                onProgress: (event) => {
+                  if (signal.aborted) return
+                  const total = Number(event?.totalBytes) || 0
+                  const loaded = Number(event?.loadedBytes) || 0
+                  if (total > 0) {
+                    const percent = Math.min(100, Math.round((loaded / total) * 100))
+                    button.textContent = i18n.t('settings.downloadingModelPercent', { percent })
+                  }
                 }
-              }
-            })
-          } catch {
-            button.disabled = false
-            button.textContent = i18n.t('settings.downloadModel')
-            return
-          }
-          await refreshModels()
-        }, { signal })
+              })
+            } catch {
+              button.disabled = false
+              button.textContent = i18n.t('settings.downloadModel')
+              showError(i18n.t('settings.modelDownloadFailed'))
+              return
+            }
+            await refreshModels()
+          }, { signal })
+        }
         row.append(name, button)
-        optionalModelsList.appendChild(row)
+        item.append(row, feedback)
+        modelsList.appendChild(item)
       }
     }
     globalThis.addEventListener?.('atoll:stt-models-changed', () => { void refreshModels() }, { signal })
