@@ -53,8 +53,9 @@ body {
   box-sizing: border-box;
 }
 .auth-brand { width: 100%; max-width: 480px; text-align: center; }
-.auth-logo { width: 48px; height: 48px; display: block; margin: 0 auto; border-radius: var(--radius-control); object-fit: contain; }
-.auth-brand__title { margin: var(--space-3) 0 0; font-size: var(--font-size-xl); font-weight: var(--font-weight-bold); line-height: var(--line-height-heading); }
+.auth-logo { width: 96px; height: 96px; display: block; margin: 0 auto; border-radius: var(--radius-control); object-fit: contain; }
+.auth-brand__title { margin: var(--space-3) 0 0; }
+.auth-wordmark { display: block; width: auto; height: 24px; max-width: 100%; margin: 0 auto; }
 .auth-card {
   width: 100%;
   max-width: 400px;

@@ -26,6 +26,7 @@
 - P2P member picker copy uses the **128 MiB room-clamped ceiling**, not the old 100 MB text.
 - Settings keys use the `app:` prefix; `_system:` is retired.
 - Accessibility: do not add presence dots or online rings to avatars; `[hidden]` must be honoured.
+- Brand application icon: `packages/app/public/atoll-logo.svg` is the self-contained circular logo (Lagoon gradient `#297370` → `#4dd0c4`, dark ink `#1a1a1a`, white `#f9f9f9` eyes, coral `#f04848` body, `#ff9085` belly) that works on light and dark surfaces without colour overrides; regenerate all web, Android, iOS and Tauri outputs with `pnpm --dir packages/app icons`.
 
 ---
 ## Section 0 — How to use this document
@@ -196,7 +197,7 @@ The auth gate is a **separate static page** (`index.html`). It's shown before th
 
 **Layout (all breakpoints):**
 - Flat auth page on `--surface-0` with no outer card border, radius, or shadow; 24px inline page padding and a centered content column max 400px (480px for register).
-- Phone: three-zone composition — brand header at top (48px logo + "Atoll Chat", safe-area padding + 32px), form/actions in the flexible middle, footer pinned bottom. Short/landscape/keyboard-open viewports use a top-aligned scrollable stack with safe-area padding and no clipped fields.
+- Phone: three-zone composition — brand header at top (96px logo + Atoll Chat wordmark `atoll-logo-text.svg`, safe-area padding + 32px), form/actions in the flexible middle, footer pinned bottom. Short/landscape/keyboard-open viewports use a top-aligned scrollable stack with safe-area padding and no clipped fields.
 - Tablet/desktop: the column is centered when it fits. Footer contains the instance trigger (`Server / instance: <host>` + change link) above the small `Self-hosted · End-to-end encrypted` line.
 - Inputs: 48px height, 8px radius, 1px `--color-input-border` (3:1+), label above (14px/500 primary), muted placeholder, 2px inset focus ring (no glow/layout shift). Required labels show `*`; errors sit directly below the field; server/network errors sit under the password field.
 - Password fields include a trailing 44×44 eye / eye-closed visibility toggle (localized `Show password` / `Hide password`, `aria-pressed`, value/caret preserved, never submits).
@@ -1981,6 +1982,20 @@ Designers should reference the Solar icon library for exact names; implementatio
 ### 8.4 Icon + label
 
 Rail items and bottom nav items have icon above label. Other buttons with icon only need `aria-label`.
+
+### 8.5 Brand and application icon
+
+The application mark lives at `packages/app/public/atoll-logo.svg` (square-ish transparent-corner SVG with its own gradient, dark outline and fixed colours, so it reads on both light and dark surfaces without theme overrides):
+
+- Background gradient: `#297370` (Lagoon Blue) → `#4dd0c4` (light Lagoon)
+- Outline, pupils, smile: `#1a1a1a`
+- Eye whites: `#f9f9f9`
+- Crab body: `#f04848`
+- Belly: `#ff9085`
+
+`packages/app/scripts/generate-icons.mjs` (`pnpm --dir packages/app icons`) reads this logo and derives transparent favicons, opaque `#FFFFFF` tiles for Apple/PWA/iOS, density-specific Android launcher/round/adaptive icons, a monochrome notification badge, and the Tauri desktop icon set. Auth screens use a 96px mark above the 24px-high themed Atoll Chat wordmark (`/atoll-logo-text.svg`); all pages declare the favicon, Apple touch icon, manifest and `theme-color`.
+
+Android launch screen: the theme uses a transparent-background splash drawable (`@drawable/atoll_splash_logo`, logo inset to 40% of the 288dp canvas so the full bubble including the protruding claw sits inside the 160dp system mask) instead of the adaptive launcher tile. The launch background is explicitly `@color/atoll_splash_background`: `#FFFFFF` in light mode and `#1A1A1A` in night mode (`values/` and `values-night/`), matching the auth surfaces so the transparent logo is seamless; no launcher background ring is shown. Launcher adaptive icons use `#FFFFFF` as `ic_launcher_background` (white tile with the dark logo border clearly defined) and inset the foreground logo to 50% of the 108dp canvas so the full bubble including the protruding claw stays inside the launcher mask. Maskable PWA icons use a 58% safe inset for the same reason.
 
 ---
 

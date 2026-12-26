@@ -9,7 +9,7 @@ platforms:
         merge: |
           <application>
             <activity android:name=".MainActivity">
-              <intent-filter>
+              <intent-filter android:autoVerify="false">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
@@ -40,39 +40,51 @@ platforms:
         target: resources/string[@name="custom_url_scheme"]
         replace: |
           <string name="custom_url_scheme">atoll</string>
+      - resFile: values/ic_launcher_background.xml
+        target: resources/color[@name="ic_launcher_background"]
+        replace: |
+          <color name="ic_launcher_background">#FFFFFF</color>
     copy:
       - src: ../native/android/styles.xml
         dest: app/src/main/res/values/styles.xml
-      - src: ../public/icon_1024.png
+      - src: ../assets/icon/android/mipmap-mdpi/ic_launcher.png
         dest: app/src/main/res/mipmap-mdpi/ic_launcher.png
-      - src: ../public/icon_1024.png
+      - src: ../assets/icon/android/mipmap-mdpi/ic_launcher_round.png
         dest: app/src/main/res/mipmap-mdpi/ic_launcher_round.png
-      - src: ../public/icon_1024.png
+      - src: ../assets/icon/android/mipmap-mdpi/ic_launcher_foreground.png
         dest: app/src/main/res/mipmap-mdpi/ic_launcher_foreground.png
-      - src: ../public/icon_1024.png
+      - src: ../assets/icon/android/mipmap-hdpi/ic_launcher.png
         dest: app/src/main/res/mipmap-hdpi/ic_launcher.png
-      - src: ../public/icon_1024.png
+      - src: ../assets/icon/android/mipmap-hdpi/ic_launcher_round.png
         dest: app/src/main/res/mipmap-hdpi/ic_launcher_round.png
-      - src: ../public/icon_1024.png
+      - src: ../assets/icon/android/mipmap-hdpi/ic_launcher_foreground.png
         dest: app/src/main/res/mipmap-hdpi/ic_launcher_foreground.png
-      - src: ../public/icon_1024.png
+      - src: ../assets/icon/android/mipmap-xhdpi/ic_launcher.png
         dest: app/src/main/res/mipmap-xhdpi/ic_launcher.png
-      - src: ../public/icon_1024.png
+      - src: ../assets/icon/android/mipmap-xhdpi/ic_launcher_round.png
         dest: app/src/main/res/mipmap-xhdpi/ic_launcher_round.png
-      - src: ../public/icon_1024.png
+      - src: ../assets/icon/android/mipmap-xhdpi/ic_launcher_foreground.png
         dest: app/src/main/res/mipmap-xhdpi/ic_launcher_foreground.png
-      - src: ../public/icon_1024.png
+      - src: ../assets/icon/android/mipmap-xxhdpi/ic_launcher.png
         dest: app/src/main/res/mipmap-xxhdpi/ic_launcher.png
-      - src: ../public/icon_1024.png
+      - src: ../assets/icon/android/mipmap-xxhdpi/ic_launcher_round.png
         dest: app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png
-      - src: ../public/icon_1024.png
+      - src: ../assets/icon/android/mipmap-xxhdpi/ic_launcher_foreground.png
         dest: app/src/main/res/mipmap-xxhdpi/ic_launcher_foreground.png
-      - src: ../public/icon_1024.png
+      - src: ../assets/icon/android/mipmap-xxxhdpi/ic_launcher.png
         dest: app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
-      - src: ../public/icon_1024.png
+      - src: ../assets/icon/android/mipmap-xxxhdpi/ic_launcher_round.png
         dest: app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png
-      - src: ../public/icon_1024.png
+      - src: ../assets/icon/android/mipmap-xxxhdpi/ic_launcher_foreground.png
         dest: app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png
+      - src: ../assets/icon/android/res/drawable-xxxhdpi/atoll_splash_logo.png
+        dest: app/src/main/res/drawable-xxxhdpi/atoll_splash_logo.png
+      - src: ../assets/icon/android/res/drawable/atoll_splash_legacy.xml
+        dest: app/src/main/res/drawable/atoll_splash_legacy.xml
+      - src: ../assets/icon/android/res/values/atoll_splash.xml
+        dest: app/src/main/res/values/atoll_splash.xml
+      - src: ../assets/icon/android/res/values-night/atoll_splash.xml
+        dest: app/src/main/res/values-night/atoll_splash.xml
   ios:
     targets:
       App:

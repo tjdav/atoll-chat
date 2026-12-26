@@ -48,7 +48,8 @@ test('no raw colors outside token definitions', () => {
   for (const file of codeFiles) {
     if (!file.endsWith('.html') && !file.endsWith('.css')) continue
     if (file.endsWith('packages/ui/styles/tokens.css')) continue
-    const text = stripComments(read(file))
+    // theme-color meta cannot read CSS custom properties; brand-icons.test.js checks it matches the manifest.
+    const text = stripComments(read(file)).replace(/<meta name="theme-color" content="#[0-9a-fA-F]{6}">/g, '')
     for (const m of text.matchAll(pattern)) offenders.push(`${relative(ROOT, file)}: ${m[0]}`)
   }
   assert.deepEqual(offenders, [], `raw colors found:\n${offenders.slice(0, 20).join('\n')}`)

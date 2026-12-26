@@ -121,3 +121,12 @@ test('Appearance Capacitor plugin exposes the native system theme', () => {
   assert.match(ios, /@objc func systemTheme\(_ call: CAPPluginCall\)/)
   assert.match(ios, /"authoritative": false/)
 })
+
+test('Trapeze keeps deep-link and launcher intent filters separate and cap add runs once', () => {
+  const trapeze = text('../trapeze.yml')
+  assert.match(trapeze, /<intent-filter android:autoVerify="false">/)
+  assert.match(trapeze, /android\.intent\.action\.VIEW/)
+  const pkg = read('../package.json')
+  assert.equal(pkg.scripts['cap:add:android'], 'cap add android')
+  assert.equal(pkg.scripts['cap:add:ios'], 'cap add ios')
+})

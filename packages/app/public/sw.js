@@ -40,7 +40,7 @@ self.addEventListener('push', (event) => {
   const options = {
     body: payload.body ?? '',
     icon: payload.icon ?? '/android-chrome-192x192.png',
-    badge: payload.badge ?? '/favicon-32x32.png',
+    badge: payload.badge ?? '/notification-badge.png',
     tag: payload.tag ?? payload.notification_id ?? undefined,
     renotify: Boolean(payload.tag),
     data: {
