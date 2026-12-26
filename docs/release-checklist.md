@@ -7,6 +7,7 @@ Release: vX.Y.Z        Manager: ______        Date: ______
 
 [ ] All PRs merged, main is green
 [ ] CHANGELOG.md is up to date
+[ ] Credits verified: Solar Icons / 480 Design CC BY 4.0 attribution, THIRD_PARTY_NOTICES.md, /licenses and Settings -> About present and current
 [ ] Version bumped everywhere (package.json, tauri.conf.json, Cargo.toml,
     Android versionName/versionCode, iOS CFBundleShortVersionString/CFBundleVersion)
 [ ] Local gate green: test:unit / test / check / cargo check
