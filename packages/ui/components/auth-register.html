@@ -81,7 +81,6 @@
     </section>
 
     <footer class="auth-footer-zone">
-      <p class="auth-footer">{{ footerText }}</p>
       <slot name="footer-links"></slot>
     </footer>
   </main>
@@ -122,7 +121,6 @@
     submitDisabled: { type: Boolean, default: false },
     loginHref: { type: String, default: '/' },
     loginLabel: { type: String, default: 'Already have an account? Sign in' },
-    footerText: { type: String, default: 'Self-hosted · End-to-end encrypted' },
     showPasswordLabel: { type: String, default: 'Show password' },
     hidePasswordLabel: { type: String, default: 'Hide password' }
   }

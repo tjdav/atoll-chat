@@ -161,11 +161,16 @@ export default defineConfig({
       'worker-src': ["'self'", 'blob:'],
       'media-src': ["'self'", 'blob:'],
       'img-src': ["'self'", 'data:', 'blob:', 'https:', process.env.S3_ORIGIN ?? 'https://storage.atoll.chat'],
-      // Production serves the realtime socket same-origin (wss://<app>/realtime),
-      // covered by 'self'. A development build may talk to a local server or
-      // Sockudo on another port, so only then allow local HTTP/WebSocket origins.
+      // Production web serves the realtime socket same-origin (wss://<app>/realtime),
+      // covered by 'self' (and the CDN `_headers` policy keeps that restriction).
+      // Native shells (Capacitor/Tauri) talk to any user-selected HTTPS instance
+      // and its WSS relay, so the built meta policy allows all HTTPS/WSS origins.
+      // A development build may also talk to a local server or Sockudo on another
+      // port, so only then allow local HTTP/WebSocket origins.
       'connect-src': [
         "'self'",
+        'https:',
+        'wss:',
         process.env.S3_ORIGIN ?? 'https://storage.atoll.chat',
         ...(process.env.APP_ENV === 'production'
           ? []

@@ -429,7 +429,6 @@ export default Object.freeze({
   'auth.showPassword': 'Afficher le mot de passe',
   'auth.hidePassword': 'Masquer le mot de passe',
   'auth.displayNameHint': 'Par défaut, votre nom d’utilisateur si laissé vide.',
-  'auth.footer': 'Auto-hébergé',
   'auth.licenses': 'Licences et crédits',
   'auth.networkError': 'Impossible de joindre le serveur.',
   'auth.rateLimited': 'Trop de tentatives. Réessayez plus tard.',

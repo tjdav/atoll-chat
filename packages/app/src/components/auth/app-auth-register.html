@@ -11,7 +11,6 @@
     hide-password-label="{{ hidePasswordLabel }}"
     login-href="/"
     login-label="{{ alreadyHaveAccount }}"
-    footer-text="{{ footerText }}"
   >
     <img slot="brand" class="auth-logo" src="/atoll-logo.svg" alt="" aria-hidden="true" width="96" height="96">
     <a slot="footer-links" class="auth-footer-link" href="/licenses.html" data-testid="link-licenses">{{ licensesLink }}</a>
@@ -184,7 +183,6 @@
     passwordLabel: ({ i18n }) => i18n.t('auth.password'),
     alreadyHaveAccount: ({ i18n }) => i18n.t('auth.alreadyHaveAccount'),
     licensesLink: ({ i18n }) => i18n.t('auth.licenses'),
-    footerText: ({ i18n }) => i18n.t('auth.footer'),
     submitLabel: ({ state, i18n }) => {
       if (!state.registrationReady || (state.registrationInviteRequired && state.registrationStep === 'invite')) {
         return state.inviteSubmitting ? i18n.t('auth.checkingInvite') : i18n.t('auth.continue')

@@ -20,7 +20,6 @@
     warning-text="{{ recoverWarning }}"
     login-href="/"
     login-link-label="{{ rememberedPassword }}"
-    footer-text="{{ footerText }}"
     show-password-label="{{ showPasswordLabel }}"
     hide-password-label="{{ hidePasswordLabel }}"
   >
@@ -59,7 +58,6 @@
     recoverWarning: ({ i18n }) => i18n.t('auth.recoverWarning'),
     rememberedPassword: ({ i18n }) => i18n.t('auth.rememberedPassword'),
     licensesLink: ({ i18n }) => i18n.t('auth.licenses'),
-    footerText: ({ i18n }) => i18n.t('auth.footer'),
     passwordMismatch: ({ i18n }) => i18n.t('settingspasswordmodal.text.passwordsDoNotMatch'),
     submitLabel: ({ i18n }) => i18n.t('auth.recoverAccount'),
     recoveringLabel: ({ i18n }) => i18n.t('auth.recovering')

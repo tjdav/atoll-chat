@@ -113,8 +113,8 @@
       signal,
       i18n,
       capabilities,
-      onSwitched: () => emit('instance-closed'),
-      onReset: () => {}
+      onSwitched: () => { emit('instance-closed') },
+      onReset: () => { emit('instance-closed') }
     })
 
     host?.addEventListener?.('instance-open', () => picker.refresh(), { signal })

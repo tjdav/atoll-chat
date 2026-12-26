@@ -35,7 +35,6 @@
     </section>
 
     <footer class="auth-footer-zone">
-      <p class="auth-footer">{{ footerText }}</p>
       <slot name="footer-links"></slot>
     </footer>
   </main>
@@ -64,7 +63,6 @@
     warningText: { type: String, default: 'Recovering your account will log you out of all other devices.' },
     loginHref: { type: String, default: '/' },
     loginLinkLabel: { type: String, default: 'Remembered your password? Sign in' },
-    footerText: { type: String, default: 'Self-hosted · End-to-end encrypted' },
     usernameError: { type: String, default: '' },
     codeError: { type: String, default: '' },
     passwordError: { type: String, default: '' },
