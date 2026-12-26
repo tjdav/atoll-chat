@@ -1116,11 +1116,9 @@
             bubble.appendChild(wrap)
 
             const modeLabel = (mode) => i18n.t(
-              mode === 'accurate'
-                ? 'settings.transcriptionModeAccurate'
-                : mode === 'multilingual'
-                  ? 'settings.transcriptionModeMultilingual'
-                  : 'settings.transcriptionModeFast'
+              mode === 'multilingual' || mode === 'accurate'
+                ? 'settings.transcriptionModeMultilingual'
+                : 'settings.transcriptionModeFast'
             )
             const transcriptHost = document.createElement('div')
             transcriptHost.className = 'chat-msg__transcript'
@@ -1139,6 +1137,7 @@
                 if (!url) throw new Error('voice_attachment_unavailable')
                 const result = await transcription.transcribe(url, {
                   mode: overrideMode ?? settings.get('transcriptionMode') ?? 'fast',
+                  variant: settings.get('transcriptionMultilingualModel') ?? 'turbo',
                   language: settings.get('transcriptionLanguage') ?? 'auto',
                   durationMs: msg.voice?.durationMs,
                   signal: renderSignal,

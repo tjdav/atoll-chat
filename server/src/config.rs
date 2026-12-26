@@ -1028,12 +1028,12 @@ impl Config {
         );
 
         let stt_default_model = env::var("STT_DEFAULT_MODEL")
-            .unwrap_or_else(|_| "moonshine-tiny".to_string())
+            .unwrap_or_else(|_| "whisper-small".to_string())
             .trim()
             .to_string();
 
         let tts_default_model = env::var("TTS_DEFAULT_MODEL")
-            .unwrap_or_else(|_| "supertonic-3".to_string())
+            .unwrap_or_else(|_| "kokoro-82m".to_string())
             .trim()
             .to_string();
 
@@ -1737,8 +1737,8 @@ impl Config {
             model_storage_path: PathBuf::from("/tmp/models"),
             stt_models_path: PathBuf::from("/tmp/models/stt"),
             tts_models_path: PathBuf::from("/tmp/models/tts"),
-            stt_default_model: "moonshine-tiny".to_string(),
-            tts_default_model: "supertonic-3".to_string(),
+            stt_default_model: "whisper-small".to_string(),
+            tts_default_model: "kokoro-82m".to_string(),
             backup_include_models: false,
             server_max_edit_window_seconds: 86400,
             edit_window_seconds: 900,

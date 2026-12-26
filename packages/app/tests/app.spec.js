@@ -1494,6 +1494,82 @@ test('auto-read new messages is a per-room setting in room settings @chat @respo
   await expect(switchOf(dialog.locator('[data-action="room-read-aloud"]'))).toHaveAttribute('aria-checked', 'false')
 })
 
+test('desktop read aloud shows the local Kokoro voice model and can download and delete it @settings', async ({ page }) => {
+  const manifest = {
+    schema_version: 1,
+    tts: {
+      default_model: 'kokoro-82m',
+      base_url: 'http://127.0.0.1:4174/models/tts/v1/',
+      models: [{
+        id: 'kokoro-82m',
+        version: 1,
+        size_bytes: 15,
+        files: [
+          { name: 'config.json', size_bytes: 2, sha256: '0'.repeat(64) },
+          { name: 'tokenizer.json', size_bytes: 2, sha256: '0'.repeat(64) },
+          { name: 'tokenizer_config.json', size_bytes: 2, sha256: '0'.repeat(64) },
+          { name: 'onnx__model_quantized.onnx', size_bytes: 5, sha256: '0'.repeat(64) },
+          { name: 'voices__af_heart.bin', size_bytes: 4, sha256: '0'.repeat(64) }
+        ]
+      }]
+    }
+  }
+  const bodies = {
+    'config.json': '{}',
+    'tokenizer.json': '{}',
+    'tokenizer_config.json': '{}',
+    'onnx__model_quantized.onnx': 'MODEL',
+    'voices__af_heart.bin': Buffer.from([0, 0, 0, 0])
+  }
+  await page.addInitScript(() => localStorage.setItem('atoll_session_token', 'test-session-token'))
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
+  await page.route('**/api/v1/capabilities', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      version: '3.0.6',
+      tts_models_base_url: 'http://127.0.0.1:4174/models/tts/v1/',
+      tts_default_model: 'kokoro-82m',
+      tts_models: [{
+        id: 'kokoro-82m',
+        version: 1,
+        size_bytes: 15,
+        languages: ['en-us'],
+        voices: [{ id: 'af_heart', language: 'en-us', gender: 'Female' }]
+      }]
+    })
+  }))
+  await page.route('**/models/manifest.json', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(manifest)
+  }))
+  await page.route('**/models/tts/v1/kokoro-82m/1/*', (route) => {
+    const name = decodeURIComponent(new URL(route.request().url()).pathname.split('/').pop())
+    const body = bodies[name]
+    return body === undefined
+      ? route.fulfill({ status: 404, body: 'missing' })
+      : route.fulfill({ status: 200, contentType: 'application/octet-stream', body })
+  })
+
+  await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=read-aloud')
+  const section = page.locator('settings-section-read-aloud')
+  await expect(section).toBeVisible({ timeout: 15_000 })
+  const row = section.locator('[data-testid="read-aloud-model"]')
+  await expect(row).toBeVisible({ timeout: 15_000 })
+  await expect(row).toContainText('Kokoro-82M local voice model')
+  const download = row.locator('[data-action="download-speech-model"]')
+  await expect(download).toHaveText('Download')
+  await download.click()
+  await expect(row.locator('[data-action="delete-speech-model"]')).toHaveText('Delete')
+  await row.locator('[data-action="delete-speech-model"]').click()
+  await expect(row.locator('[data-action="download-speech-model"]')).toHaveText('Download')
+})
+
 test('read aloud controls explain when no speech backend is available @chat @responsive', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('atoll_session_token', 'test-session-token')
@@ -3011,10 +3087,12 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
 
     await goSection('transcription')
     await page.locator('[data-setting-key="autoTranscribeVoice"]').click()
-    await page.locator('select[data-setting-key="transcriptionMode"]').selectOption('accurate')
+    await page.locator('select[data-setting-key="transcriptionMode"]').selectOption('multilingual')
+    await page.locator('select[data-setting-key="transcriptionMultilingualModel"]').selectOption('large-v3')
     await page.locator('select[data-setting-key="transcriptionLanguage"]').selectOption('fr')
     await expect(page.locator('[data-setting-key="autoTranscribeVoice"] [role="switch"]')).toHaveAttribute('aria-checked', 'true')
-    await expect(page.locator('select[data-setting-key="transcriptionMode"]')).toHaveValue('accurate')
+    await expect(page.locator('select[data-setting-key="transcriptionMode"]')).toHaveValue('multilingual')
+    await expect(page.locator('select[data-setting-key="transcriptionMultilingualModel"]')).toHaveValue('large-v3')
     await expect(page.locator('select[data-setting-key="transcriptionLanguage"]')).toHaveValue('fr')
 
     // Blocked users: the shared empty state, then add and remove a block.

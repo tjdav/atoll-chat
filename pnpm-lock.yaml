@@ -101,6 +101,9 @@ importers:
       emoji-picker-element:
         specifier: ^1.30.0
         version: 1.30.0
+      espeak-phonemizer:
+        specifier: 0.2.0
+        version: 0.2.0
       livekit-client:
         specifier: ^2.26.3
         version: 2.26.3(@types/dom-mediacapture-record@1.0.22)
@@ -1636,6 +1639,10 @@ packages:
     peerDependenciesMeta:
       jiti:
         optional: true
+
+  espeak-phonemizer@0.2.0:
+    resolution: {integrity: sha512-799DEY0UCwjF+Jyax+hWCeJDxdlkREnL51Xm02KPsIDA7ckoxYFYA9lypOng2AIQYrRq3himyi0vdqOKEGzqnQ==}
+    engines: {node: '>=18'}
 
   espree@10.4.0:
     resolution: {integrity: sha512-j6PAQ2uUr79PZhBjP5C5fhl8e39FmRnOjsD5lGnWrFU8i2G776tBK7+nP8KuQUTTyAZUwfQqXAgrVH5MbH9CYQ==}
@@ -4481,6 +4488,8 @@ snapshots:
       optionator: 0.9.4
     transitivePeerDependencies:
       - supports-color
+
+  espeak-phonemizer@0.2.0: {}
 
   espree@10.4.0:
     dependencies:

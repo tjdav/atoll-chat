@@ -20,6 +20,7 @@
       value="{{ selectedVoice }}"
       disabled="{{ readAloudDisabled }}"
     ></ui-search-select>
+    <div class="c-stack c-stack--xs" ref="ttsModelList" hidden="{{ hideTtsModel }}"></div>
   </div>
 </template>
 
@@ -33,16 +34,75 @@
     selectedVoice: ({ state }) => state.chosenVoice,
     unavailableLabel: ({ i18n }) => i18n.t('settings.readAloudUnavailable'),
     hideUnavailable: ({ state }) => !state.unavailable,
-    readAloudDisabled: ({ state }) => Boolean(state.unavailable)
+    readAloudDisabled: ({ state }) => Boolean(state.unavailable),
+    hideTtsModel: ({ state }) => !state.showTtsModel
   }
 
   export function server() {
-    return { voiceOptions: '[]', chosenVoice: '', unavailable: false }
+    return { voiceOptions: '[]', chosenVoice: '', unavailable: false, showTtsModel: false }
   }
 
   export function client({ state, refs, settings, speech, i18n, signal }) {
     const rateSelect = refs('speechRateSelect')
     const voiceSelect = refs('voiceSelect')
+    const ttsModelList = refs('ttsModelList')
+    const formatSize = (bytes) => {
+      const value = Number(bytes) || 0
+      if (value >= 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MB`
+      if (value >= 1024) return `${Math.round(value / 1024)} KB`
+      return `${value} B`
+    }
+    const refreshModel = async () => {
+      const info = await speech?.getModelInfo?.()?.catch?.(() => null) ?? null
+      if (signal.aborted) return
+      state.showTtsModel = Boolean(info)
+      ttsModelList.replaceChildren()
+      if (!info) return
+      const row = document.createElement('div')
+      row.className = 'c-setting-row'
+      row.dataset.testid = 'read-aloud-model'
+      row.dataset.speechModelId = info.modelId
+      const name = document.createElement('span')
+      name.className = 'c-setting-row__label'
+      name.textContent = `${i18n.t('settings.speechModelLabel')} · ${formatSize(info.sizeBytes)}`
+      const action = document.createElement('button')
+      action.type = 'button'
+      action.className = info.downloaded ? 'c-btn c-btn--secondary c-btn--sm' : 'c-btn c-btn--primary c-btn--sm'
+      action.dataset.action = info.downloaded ? 'delete-speech-model' : 'download-speech-model'
+      action.textContent = info.downloaded ? i18n.t('settings.deleteModel') : i18n.t('settings.downloadModel')
+      if (info.downloaded) {
+        action.addEventListener('click', async () => {
+          action.disabled = true
+          await speech?.deleteModel?.().catch?.(() => false)
+          await refreshModel()
+        }, { signal })
+      } else {
+        action.addEventListener('click', async () => {
+          action.disabled = true
+          action.textContent = i18n.t('settings.downloadingModel')
+          try {
+            await speech?.downloadModel?.({
+              onProgress: (event) => {
+                if (signal.aborted) return
+                const total = Number(event?.totalBytes) || 0
+                const loaded = Number(event?.loadedBytes) || 0
+                if (total > 0) {
+                  const percent = Math.min(100, Math.round((loaded / total) * 100))
+                  action.textContent = i18n.t('settings.downloadingModelPercent', { percent })
+                }
+              }
+            })
+          } catch {
+            action.disabled = false
+            action.textContent = i18n.t('settings.downloadModel')
+            return
+          }
+          await refreshModel()
+        }, { signal })
+      }
+      row.append(name, action)
+      ttsModelList.appendChild(row)
+    }
 
     // The platform can expose thousands of voices: the primitive virtualizes
     // them, and this section only keeps the serialized list in state.
@@ -63,7 +123,11 @@
 
     publishVoices()
     syncAvailability()
-    void speech.ready?.()?.then?.(syncAvailability)
+    void speech.ready?.()?.then?.(() => {
+      syncAvailability()
+      void refreshModel()
+    })
+    globalThis.addEventListener?.('atoll:speech-model-changed', () => { void refreshModel() }, { signal })
     const stopAvailability = speech.onAvailabilityChange?.(syncAvailability)
     if (typeof stopAvailability === 'function') {
       signal.addEventListener('abort', stopAvailability, { once: true })

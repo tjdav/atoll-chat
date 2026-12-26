@@ -1,10 +1,10 @@
 import { definePlugin } from 'coralite'
 
-/** Level 2, position 22 — local voice-message transcription (Moonshine / Whisper via ONNX). */
+/** Level 2, position 22 — local voice-message transcription (Whisper via ONNX). */
 export default definePlugin({
   name: 'transcription',
   server: {
-    context: (_pluginContext) => (_instanceContext) => ({ modes: () => ['fast', 'accurate', 'multilingual'] })
+    context: (_pluginContext) => (_instanceContext) => ({ modes: () => ['fast', 'multilingual'] })
   },
   client: {
     context: async (_pluginContext) => {
@@ -19,6 +19,12 @@ export default definePlugin({
           const capabilities = await instanceContext?.capabilities?.get?.().catch?.(() => null)
           return models.manifestUrlFor(capabilities)
         }
+        const loadCurrentManifest = async (options = {}) => options.manifest ?? await loader.loadManifest({
+          manifestUrl: options.manifestUrl ?? await manifestUrl(),
+          fetchFn: options.fetchFn ?? globalThis.fetch,
+          cacheStore: options.cacheStore ?? cacheStore,
+          signal: options.signal
+        })
         const notifyModelsChanged = () => {
           try {
             globalThis.dispatchEvent?.(new CustomEvent('atoll:stt-models-changed'))
@@ -27,6 +33,8 @@ export default definePlugin({
 
         return {
           modes: () => [...models.TRANSCRIPTION_MODE_ORDER],
+
+          multilingualModels: () => [...models.MULTILINGUAL_MODEL_ORDER],
 
           isBadTranscript: quality.isBadTranscript,
 
@@ -39,6 +47,7 @@ export default definePlugin({
             const result = await inference.transcribeWithEngine({
               audio,
               mode: options.mode ?? 'fast',
+              variant: options.variant ?? options.multilingualModel ?? models.DEFAULT_MULTILINGUAL_MODEL,
               language: options.language ?? 'auto',
               durationMs: options.durationMs ?? null,
               manifest: options.manifest ?? null,
@@ -49,7 +58,8 @@ export default definePlugin({
               onProgress: options.onProgress,
               loadTransformers: options.loadTransformers,
               decodeAudio: options.decodeAudio ?? inference.decodeAudioToMono,
-              wasmPaths: options.wasmPaths
+              wasmPaths: options.wasmPaths,
+              device: options.device
             })
             notifyModelsChanged()
             return result
@@ -57,27 +67,55 @@ export default definePlugin({
 
           /** Models currently cached on this device. */
           async getDownloadedModels(options = {}) {
-            const manifest = options.manifest ?? await loader.loadManifest({
-              manifestUrl: options.manifestUrl ?? await manifestUrl(),
-              fetchFn: options.fetchFn ?? globalThis.fetch,
-              cacheStore: options.cacheStore ?? cacheStore
-            })
+            const manifest = await loadCurrentManifest(options)
             return loader.getDownloadedModels({
               manifest,
               cacheStore: options.cacheStore ?? cacheStore
             })
           },
 
-          /** Deletes a cached model (by id or mode) and drops its pipeline. */
-          async deleteModel(modelIdOrMode, options = {}) {
-            const manifest = options.manifest ?? await loader.loadManifest({
-              manifestUrl: options.manifestUrl ?? await manifestUrl(),
-              fetchFn: options.fetchFn ?? globalThis.fetch,
+          /** Manifest model catalog with local cache status. */
+          async getAvailableModels(options = {}) {
+            const manifest = await loadCurrentManifest(options)
+            const entries = await loader.getModelCatalog({
+              manifest,
+              kind: 'stt',
               cacheStore: options.cacheStore ?? cacheStore
             })
+            return entries.map((entry) => ({
+              ...entry,
+              labelKey: loader.modelLabelKeyFor(entry.mode, entry.variant)
+            }))
+          },
+
+          /** Downloads a manifest model ahead of time (used for optional models). */
+          async downloadModel(modelId, options = {}) {
+            const manifest = await loadCurrentManifest(options)
+            const ensured = await loader.ensureModelById({
+              manifest,
+              kind: 'stt',
+              modelId,
+              baseUrl: manifest?.stt?.base_url,
+              cacheStore: options.cacheStore ?? cacheStore,
+              fetchFn: options.fetchFn ?? globalThis.fetch,
+              signal: options.signal,
+              onProgress: options.onProgress
+            })
+            notifyModelsChanged()
+            return {
+              id: ensured.model.id,
+              version: ensured.model.version,
+              sizeBytes: ensured.model.files.reduce((sum, file) => sum + (Number(file.size_bytes) || 0), 0)
+            }
+          },
+
+          /** Deletes a cached model (by id or mode) and drops its pipeline. */
+          async deleteModel(modelIdOrMode, options = {}) {
+            const manifest = await loadCurrentManifest(options)
             const deleted = await loader.deleteModel(modelIdOrMode, {
               manifest,
-              cacheStore: options.cacheStore ?? cacheStore
+              cacheStore: options.cacheStore ?? cacheStore,
+              variant: options.variant ?? models.DEFAULT_MULTILINGUAL_MODEL
             })
             if (deleted) {
               inference.disposePipelineCache()
