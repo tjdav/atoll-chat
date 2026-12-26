@@ -84,6 +84,44 @@ test('solveAltchaChallenge finds the matching SHA-256 number', async () => {
   assert.equal(decoded.signature, 'sig-123')
 })
 
+test('solveAltchaChallenge produces a valid PBKDF2/SHA-256 v2 payload', async () => {
+  const algorithm = 'PBKDF2/SHA-256'
+  const cost = 50
+  const keyLength = 32
+  const salt = '00112233445566778899aabbccddeeff'
+  const nonce = '000102030405060708090a0b0c0d0e0f'
+  const expectedCounter = 37
+  const password = new Uint8Array(20)
+  for (let i = 0; i < 16; i += 1) password[i] = Number.parseInt(nonce.slice(i * 2, i * 2 + 2), 16)
+  new DataView(password.buffer).setUint32(16, expectedCounter, false)
+  const saltBytes = new Uint8Array(16)
+  for (let i = 0; i < 16; i += 1) saltBytes[i] = Number.parseInt(salt.slice(i * 2, i * 2 + 2), 16)
+  const key = await crypto.subtle.importKey('raw', password, 'PBKDF2', false, ['deriveBits'])
+  const bits = new Uint8Array(await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt: saltBytes, iterations: cost },
+    key,
+    keyLength * 8
+  ))
+  const expectedKey = Array.from(bits, (b) => b.toString(16).padStart(2, '0')).join('')
+  const challenge = {
+    parameters: {
+      algorithm,
+      cost,
+      keyLength,
+      keyPrefix: expectedKey.slice(0, 12),
+      nonce,
+      salt
+    },
+    signature: 'sig-v2'
+  }
+
+  const payloadB64 = await solveAltchaChallenge(challenge)
+  const decoded = JSON.parse(Buffer.from(payloadB64, 'base64').toString('utf8'))
+  assert.deepEqual(decoded.challenge, challenge)
+  assert.equal(decoded.solution.counter, expectedCounter)
+  assert.equal(decoded.solution.derivedKey, expectedKey)
+})
+
 test('normalizeRecoveryCode, lastTwoWords, and classifyAuthError handle edge cases', () => {
   assert.equal(normalizeRecoveryCode(' a9ws-4dfg-7hjk-0pqr '), 'A9WS4DFG7HJK0PQR')
   assert.equal(lastTwoWords('coral-quiet-dolphin-lagoon-4729'), 'lagoon-4729')

@@ -180,9 +180,76 @@ export async function postAuthJson(path, body, fetchImpl = globalThis.fetch) {
  * Solves a server ALTCHA challenge (SHA-256 / standard challenge format) and
  * returns a base64-encoded JSON payload for registration.
  */
+function hexToBytes(hex) {
+  const clean = String(hex ?? '').replace(/^0x/i, '')
+  if (!clean || clean.length % 2 !== 0 || /[^0-9a-f]/i.test(clean)) {
+    throw new Error('Invalid ALTCHA hex parameter')
+  }
+  const bytes = new Uint8Array(clean.length / 2)
+  for (let i = 0; i < bytes.length; i += 1) {
+    bytes[i] = Number.parseInt(clean.slice(i * 2, i * 2 + 2), 16)
+  }
+  return bytes
+}
+
+function bytesToHex(bytes) {
+  let hex = ''
+  for (let i = 0; i < bytes.length; i += 1) hex += bytes[i].toString(16).padStart(2, '0')
+  return hex
+}
+
+function counterPassword(nonceBytes, counter) {
+  const password = new Uint8Array(nonceBytes.length + 4)
+  password.set(nonceBytes)
+  const view = new DataView(password.buffer)
+  view.setUint32(nonceBytes.length, counter >>> 0, false)
+  return password
+}
+
+async function solveAltchaV2(challenge, params) {
+  const algorithm = String(params.algorithm ?? 'PBKDF2/SHA-256').toUpperCase()
+  const hash = algorithm.endsWith('SHA-384')
+    ? 'SHA-384'
+    : algorithm.endsWith('SHA-512')
+      ? 'SHA-512'
+      : 'SHA-256'
+  if (!algorithm.startsWith('PBKDF2/')) throw new Error(`Unsupported ALTCHA algorithm: ${algorithm}`)
+  const cost = Number(params.cost)
+  const keyLength = Number(params.keyLength)
+  const keyPrefix = String(params.keyPrefix ?? '').toLowerCase()
+  if (!Number.isSafeInteger(cost) || cost < 1) throw new Error('Invalid ALTCHA cost')
+  if (!Number.isSafeInteger(keyLength) || keyLength < 1) throw new Error('Invalid ALTCHA keyLength')
+  const saltBytes = hexToBytes(params.salt)
+  const nonceBytes = hexToBytes(params.nonce)
+
+  for (let counter = 0; counter <= 0xffffffff; counter += 1) {
+    const key = await crypto.subtle.importKey(
+      'raw',
+      counterPassword(nonceBytes, counter),
+      'PBKDF2',
+      false,
+      ['deriveBits']
+    )
+    const bits = await crypto.subtle.deriveBits(
+      { name: 'PBKDF2', hash, salt: saltBytes, iterations: cost },
+      key,
+      keyLength * 8
+    )
+    const derivedKey = bytesToHex(new Uint8Array(bits))
+    if (!keyPrefix || derivedKey.startsWith(keyPrefix)) {
+      return btoa(JSON.stringify({ challenge, solution: { counter, derivedKey } }))
+    }
+  }
+  throw new Error('Could not solve verification challenge')
+}
+
 export async function solveAltchaChallenge(challenge) {
   const params = challenge?.parameters ?? challenge
   if (!params?.salt) throw new Error('Invalid ALTCHA challenge')
+  if (params.nonce && params.keyPrefix !== undefined && params.keyLength) {
+    return solveAltchaV2(challenge, params)
+  }
+
   const maxNumber = Number(params.maxnumber ?? params.cost ?? 100_000)
   const targetHex = String(params.challenge ?? params.keyPrefix ?? '').toLowerCase()
   const salt = String(params.salt)
@@ -190,8 +257,7 @@ export async function solveAltchaChallenge(challenge) {
 
   for (let number = 0; number <= maxNumber; number += 1) {
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(`${salt}${number}`)))
-    let hex = ''
-    for (let i = 0; i < digest.length; i += 1) hex += digest[i].toString(16).padStart(2, '0')
+    const hex = bytesToHex(digest)
     if (!targetHex || hex === targetHex || hex.startsWith(targetHex)) {
       const solution = {
         algorithm,
