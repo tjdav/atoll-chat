@@ -44,6 +44,7 @@ pub struct ListInvitesQuery {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct InviteListItem {
     pub id: String,
+    pub code: String,
     pub max_uses: i64,
     pub current_uses: i64,
     #[schema(value_type = Option<String>, example = "2026-10-12T00:00:00Z")]
@@ -384,6 +385,7 @@ pub async fn list_invites_handler(
         })
         .map(|inv| InviteListItem {
             id: inv.id,
+            code: inv.code,
             max_uses: inv.max_uses,
             current_uses: inv.current_uses,
             expires_at: inv.expires_at,

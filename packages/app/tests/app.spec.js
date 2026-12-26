@@ -4394,6 +4394,20 @@ test('admin console renders structured sections with standard components and ret
     room_metadata_bytes: 32768,
     edit_window_seconds: 3600
   }
+  const invitesState = [
+    { id: 'inv-123456789', code: 'ALPHA123', max_uses: 5, current_uses: 2, expires_at: '2030-01-02T12:00:00Z', revoked_at: null, created_at: '2026-01-01T00:00:00Z' }
+  ]
+  let revokeFails = false
+  const revokedIds = []
+  await page.addInitScript(() => {
+    window.__copiedInvite = null
+    try {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: async (text) => { window.__copiedInvite = text } }
+      })
+    } catch {}
+  })
   await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
@@ -4427,29 +4441,40 @@ test('admin console renders structured sections with standard components and ret
       server_hard_max: hardMax
     })
   }))
-  await page.route('**/api/v1/admin/invites', (route) => {
-    if (route.request().method() === 'POST') {
+  await page.route(/\/api\/v1\/admin\/invites(?:\/[^/]+)?$/, (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    if (request.method() === 'POST') {
+      const created = {
+        id: 'inv-new-1',
+        code: 'WELCOME-2026',
+        max_uses: 1,
+        current_uses: 0,
+        expires_at: null,
+        created_at: '2026-12-26T12:00:00Z'
+      }
+      invitesState.push(created)
       return route.fulfill({
         status: 201,
         contentType: 'application/json',
-        body: JSON.stringify({
-          id: 'inv-new-1',
-          code: 'WELCOME-2026',
-          max_uses: 1,
-          current_uses: 0,
-          expires_at: null,
-          created_at: '2026-12-26T12:00:00Z'
-        })
+        body: JSON.stringify(created)
       })
+    }
+    if (request.method() === 'DELETE') {
+      const id = decodeURIComponent(url.pathname.split('/').pop() || '')
+      if (revokeFails) {
+        return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'internal' }) })
+      }
+      revokedIds.push(id)
+      const invite = invitesState.find((item) => item.id === id)
+      if (invite) invite.revoked_at = '2026-12-26T12:30:00Z'
+      return route.fulfill({ status: 204 })
     }
     return route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        invites: [
-          { id: 'inv-123456789', max_uses: 5, current_uses: 2, expires_at: '2030-01-02T12:00:00Z', revoked_at: null, created_at: '2026-01-01T00:00:00Z' },
-          { id: 'inv-revoked-9', max_uses: 1, current_uses: 1, expires_at: null, revoked_at: '2026-02-01T00:00:00Z', created_at: '2026-01-01T00:00:00Z' }
-        ]
+        invites: invitesState.filter((invite) => !invite.revoked_at)
       })
     })
   })
@@ -4522,17 +4547,56 @@ test('admin console renders structured sections with standard components and ret
   await page.locator('admin-list [data-section="invites"]').click()
   await expect(page.locator('admin-detail .ui-panel__heading')).toHaveText('Invites')
   const invites = page.locator('[data-testid="admin-invites"]')
-  await expect(invites).toContainText('Invite inv-1234')
-  await expect(invites).toContainText('2 / 5 uses')
-  await expect(invites).toContainText('Active')
-  await expect(invites).toContainText('Invite inv-revo')
-  await expect(invites).toContainText('Revoked')
+  const existingInvite = invites.locator('[data-invite-id="inv-123456789"]')
+  await expect(existingInvite.locator('.invite-code input')).toHaveValue('ALPHA123')
+  await expect(existingInvite.locator('.invite-code input')).toHaveJSProperty('readOnly', true)
+  await expect(existingInvite).toContainText('2 / 5 uses')
+  await expect(existingInvite).toContainText('Active')
+  await expect(invites).not.toContainText('Invite inv-1234')
+  await existingInvite.getByRole('button', { name: 'Copy invite code' }).click()
+  await expect(existingInvite.getByRole('button', { name: 'Copy invite code' })).toContainText('Copied')
+  expect(await page.evaluate(() => window.__copiedInvite)).toBe('ALPHA123')
+
   await page.locator('[data-action="create-admin-invite"]').click()
   const created = page.locator('[data-testid="admin-created-invite"]')
   await expect(created).toBeVisible()
   await expect(created).toContainText('New invite')
-  await expect(created).toContainText('WELCOME-2026')
   await expect(created).toContainText('Active')
+  const createdInput = created.locator('.invite-code input')
+  await expect(createdInput).toHaveValue('WELCOME-2026')
+  await createdInput.click()
+  await expect.poll(() => createdInput.evaluate((input) => (
+    input.selectionStart === 0 && input.selectionEnd === input.value.length
+  ))).toBe(true)
+  await created.getByRole('button', { name: 'Copy invite code' }).click()
+  await expect(created.getByRole('button', { name: 'Copy invite code' })).toContainText('Copied')
+  expect(await page.evaluate(() => window.__copiedInvite)).toBe('WELCOME-2026')
+
+  // Navigating away and back keeps the redeemable code visible in the list.
+  await page.locator('admin-list [data-section="config"]').click()
+  await expect(page.locator('admin-detail .ui-panel__heading')).toHaveText('Instance configuration')
+  await page.locator('admin-list [data-section="invites"]').click()
+  await expect(page.locator('admin-detail .ui-panel__heading')).toHaveText('Invites')
+  const persisted = page.locator('[data-testid="admin-invites"] [data-invite-id="inv-new-1"]')
+  await expect(persisted.locator('.invite-code input')).toHaveValue('WELCOME-2026')
+
+  // Two-step revoke confirmation, failure recovery, and success.
+  await persisted.getByRole('button', { name: 'Revoke' }).click()
+  await expect(persisted.getByRole('alertdialog')).toContainText('Anyone with this code will no longer be able to register.')
+  await persisted.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click()
+  await expect(persisted.getByRole('alertdialog')).toHaveCount(0)
+  await expect(persisted.getByRole('button', { name: 'Revoke' })).toBeVisible()
+  revokeFails = true
+  await existingInvite.getByRole('button', { name: 'Revoke' }).click()
+  await existingInvite.getByRole('alertdialog').getByRole('button', { name: 'Revoke' }).click()
+  await expect(existingInvite.getByRole('alert')).toContainText('Could not revoke invite')
+  await expect(existingInvite.getByRole('button', { name: 'Revoke' })).toBeVisible()
+  revokeFails = false
+  await persisted.getByRole('button', { name: 'Revoke' }).click()
+  await persisted.getByRole('alertdialog').getByRole('button', { name: 'Revoke' }).click()
+  await expect(persisted).toHaveCount(0)
+  await expect(page.locator('[data-testid="admin-invites"]')).not.toContainText('WELCOME-2026')
+  expect(revokedIds).toContain('inv-new-1')
 
   await page.locator('admin-list [data-section="audit"]').click()
   await expect(page.locator('admin-detail .ui-panel__heading')).toHaveText('Audit log')

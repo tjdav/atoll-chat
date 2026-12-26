@@ -76,3 +76,19 @@ export async function createAdminInvite({ maxUses = 1, expiresInHours = 24 } = {
     remote: false
   }
 }
+
+/**
+ * Revoke an instance invite via DELETE /api/v1/admin/invites/{id}.
+ */
+export async function revokeAdminInvite(id, { fetchFn = globalThis.fetch, token = null } = {}) {
+  const headers = getAuthHeaders(token)
+  if (!headers.authorization || typeof fetchFn !== 'function') {
+    return { revoked: false, remote: false }
+  }
+  const res = await fetchFn(`/api/v1/admin/invites/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers
+  })
+  if (!res.ok) throw new Error(`Invite revocation failed with ${res.status}`)
+  return { revoked: true, remote: true }
+}
