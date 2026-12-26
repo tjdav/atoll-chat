@@ -71,6 +71,12 @@
   }
 
   export async function client({ root, refs, state, signal, auth, secureStorage, biometrics, i18n }) {
+    // Legacy owner claim links land on /?claim=...; the register page owns
+    // the claim token and must receive it before the gate logic runs.
+    if (new URLSearchParams(location.search).get('claim')) {
+      location.replace(`/register/${location.search}${location.hash}`)
+      return
+    }
     const surface = refs('surface')
     const fieldValue = (name) => String(surface.querySelector(`input[name="${name}"]`)?.value ?? '')
     const validateFields = (username, password) => {
