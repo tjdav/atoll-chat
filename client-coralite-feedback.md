@@ -2,7 +2,7 @@
 
 Status: Active — tracks client-team friction with Coralite and its upstream disposition.
 
-**Last re-verified:** 2026-12-26 against published `coralite@1.8.0` and local `feat/lists-horizontal` (`b16550ef`). Entries below keep their original report metadata and carry a `Re-check` note with the current status.
+**Last re-verified:** 2026-12-26 against published `coralite@1.8.0` and local `feat/lists-horizontal` (`b16550ef`). Entries below keep their original report metadata and carry a `Re-check` note with the current status. **`coralite-scripts` is retired and no longer supported**; entries originally filed against it are retained only as historical reports and are re-checked against the unified `coralite` CLI.
 
 **Coralite reference:** https://coralite.dev/llms.txt
 **Coralite issue tracker:** https://codeberg.org/tjdavid/coralite/issues
@@ -25,36 +25,36 @@ Status: Active — tracks client-team friction with Coralite and its upstream di
 
 - **Task:** C-INFRA-2
 - **Tier:** T1 — Bug
-- **Status:** resolved in 1.8.0 (verified)
+- **Status:** historical (retired `coralite-scripts`); resolved in unified `coralite` 1.8.0 (verified)
 - **Re-check 2026-12-26:** A production build with `public: './public'` and no `public/` directory now succeeds. `lib/cli/commands/build.js` guards the copy with `if (publicDir && existsSync(publicDir))`; `tests/unit/lib/pack-consumer.spec.js` explicitly covers the missing-public case. No mitigation needed.
 - **Client-side action taken:** Provided the missing input directory originally; no longer required in 1.8.0.
 - **Issue URL:** https://codeberg.org/tjdavid/coralite/issues
-- **Component:** `coralite-scripts` v1.0.0-rc.5; fixed in `coralite` (monorepo) v1.8.0
-- **Description:** `buildCommand()` in `coralite-scripts` attempts `copyDirectory(publicDir, config.output)` without checking `existsSync(publicDir)`. When `public: 'public'` is defined in `coralite.config.js` and `public/` does not exist, `copyDirectory` throws `Error: ENOENT: no such file or directory, lstat 'public'`.
+- **Component:** `coralite-scripts` v1.0.0-rc.5 (retired package, folded into the unified `coralite` CLI); fixed in `coralite` v1.8.0
+- **Description:** `buildCommand()` in the retired `coralite-scripts` attempts `copyDirectory(publicDir, config.output)` without checking `existsSync(publicDir)`. When `public: 'public'` is defined in `coralite.config.js` and `public/` does not exist, `copyDirectory` throws `Error: ENOENT: no such file or directory, lstat 'public'`.
 - **Impact:** Blocks build execution when `public` is declared in configuration before static public assets are created.
 
 ### CF-003 — `coralite-scripts test` HTTP dev server omits client component JS script bundles
 
 - **Task:** C-AUTH-1
 - **Tier:** T2 — Missing feature, has clean alternative
-- **Status:** resolved in 1.8.0 (verified)
-- **Re-check 2026-12-26:** The `coralite test` server now emits an import map, readiness/runtime script and `manifest.js` references, writes ESM/runtime assets into the configured output, and serves them; a fixture component hydrated and updated its rendered text on button click (`Hello from SSR` → `Clicked 1`). The `coralite-scripts` package was folded into the `coralite` CLI; the command is now `coralite test`.
+- **Status:** historical (retired `coralite-scripts`); resolved in unified `coralite` 1.8.0 (verified)
+- **Re-check 2026-12-26:** The `coralite test` server (replacing the retired `coralite-scripts test`) now emits an import map, readiness/runtime script and `manifest.js` references, writes ESM/runtime assets into the configured output, and serves them; a fixture component hydrated and updated its rendered text on button click (`Hello from SSR` → `Clicked 1`). The retired `coralite-scripts` package was folded into the `coralite` CLI; use `coralite test`.
 - **Client-side action taken:** Verified component shell HTML structure, SSR output, event contracts, and build pipeline historically; no workaround needed in 1.8.0.
 - **Issue URL:** https://codeberg.org/tjdavid/coralite/issues
-- **Component:** `coralite-scripts` v1.0.0-rc.5; fixed in `coralite` (monorepo) v1.8.0
-- **Description:** During `coralite-scripts test`, the testing HTTP server SSR-renders custom components into static HTML with `active` attribute markup but does not inject client script tag bundle references (`manifest.js` / component JS modules) into HTML responses served at `/index.html`. As a result, client-side event listeners defined in component `<script>` blocks do not hydrate during Playwright test execution against the dev server.
+- **Component:** `coralite-scripts` v1.0.0-rc.5 (retired package, folded into the unified `coralite` CLI); fixed in `coralite` v1.8.0
+- **Description:** During the retired `coralite-scripts test`, the testing HTTP server SSR-renders custom components into static HTML with `active` attribute markup but does not inject client script tag bundle references (`manifest.js` / component JS modules) into HTML responses served at `/index.html`. As a result, client-side event listeners defined in component `<script>` blocks do not hydrate during Playwright test execution against the dev server.
 - **Impact:** Playwright tests against `coralite-scripts test` verify static SSR component structure and markup, while interactive client behavior is wired via hydrated client scripts produced by `coralite-scripts build`.
 
 ### CF-004 — Dev/Prod CSS `@import` resolution divergence in default build pipeline
 
 - **Task:** C-INFRA-5b
 - **Tier:** T4 — Enhancement / optimization
-- **Status:** dev/build divergence resolved in 1.8.0 (verified); PostCSS bundling still opt-in
+- **Status:** historical (retired `coralite-scripts`); dev/build divergence resolved in unified `coralite` 1.8.0 (verified); PostCSS bundling still opt-in
 - **Re-check 2026-12-26:** In 1.8.0 both the dev server and `coralite build` call the same `buildStyles` path (`lib/cli/build-styles.js`); a fixture with `styles.input` and `@import './part.css'` produced the same `@import` text in both dev and build output, with no dev-only resolution. Note the build still does not bundle/follow `@import` unless a PostCSS plugin such as `postcss-import` is configured (and the imported file is not emitted automatically), so bundling guidance remains relevant even though the dev/prod divergence is fixed.
 - **Client-side action taken:** Configured `styles.processors.postcss.plugins: [postcssImport()]` historically; later moved to explicit `assets` entries. Added build-output unit test.
 - **Issue URL:** https://codeberg.org/tjdavid/coralite/issues
-- **Component:** `coralite-scripts` v1.0.0-rc.5; unified in `coralite` v1.8.0
-- **Description:** `coralite-scripts dev`/`test` server resolves native CSS `@import` statements when serving styles, whereas `coralite-scripts build` preserves `@import` statements verbatim in `dist/assets/css/main.css` unless `postcss-import` is explicitly configured. This dev/prod divergence allows unbundled `@import` statements to silently ship to production where relative CSS import paths fail to load.
+- **Component:** `coralite-scripts` v1.0.0-rc.5 (retired package, folded into the unified `coralite` CLI); unified in `coralite` v1.8.0
+- **Description:** The retired `coralite-scripts dev`/`test` server resolves native CSS `@import` statements when serving styles, whereas `coralite-scripts build` preserves `@import` statements verbatim in `dist/assets/css/main.css` unless `postcss-import` is explicitly configured. This dev/prod divergence allows unbundled `@import` statements to silently ship to production where relative CSS import paths fail to load.
 - **Impact:** Production build output contained unbundled `@import` statements resulting in unstyled pages until `postcss-import` was explicitly added as a PostCSS plugin.
 
 ### CF-005 — LLM Reference §6.4 vs Runtime Discrepancy: Getters Context Excludes Plugin Context
