@@ -39,7 +39,6 @@
 
     themeSelect.addEventListener('change', () => {
       settings.set('theme', themeSelect.value)
-      document.documentElement.dataset.theme = themeSelect.value
     }, { signal })
 
     localeSelect.addEventListener('change', () => {
@@ -55,7 +54,6 @@
     settings.subscribe('theme', (value) => {
       if (value == null) return
       themeSelect.value = value
-      document.documentElement.dataset.theme = value
     }, { signal })
     settings.subscribe('compactMode', (value) => {
       compactModeInput.checked = Boolean(value)

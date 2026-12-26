@@ -41,6 +41,8 @@ platforms:
         replace: |
           <string name="custom_url_scheme">atoll</string>
     copy:
+      - src: ../native/android/styles.xml
+        dest: app/src/main/res/values/styles.xml
       - src: ../public/icon_1024.png
         dest: app/src/main/res/mipmap-mdpi/ic_launcher.png
       - src: ../public/icon_1024.png

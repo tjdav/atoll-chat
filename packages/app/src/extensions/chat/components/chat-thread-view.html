@@ -59,7 +59,7 @@
   .chat-msg-row--own { justify-content: flex-end; }
   .chat-msg__avatar { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; background: var(--color-accent-tint); color: var(--color-accent-text); font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); }
   .chat-msg__avatar--spacer { background: transparent; }
-  .chat-msg { touch-action: pan-y; max-width: min(75%, 600px); padding: var(--space-3); border-radius: var(--radius-bubble); border-bottom-left-radius: var(--radius-bubble-inner); background: var(--color-surface-0); color: var(--color-text-primary); align-self: flex-start; box-shadow: var(--shadow-panel); }
+  .chat-msg { touch-action: pan-y; max-width: min(75%, 600px); padding: var(--space-3); border-radius: var(--radius-bubble); border-bottom-left-radius: var(--radius-bubble-inner); background: var(--chat-msg-in-bg, var(--color-surface-0)); color: var(--chat-msg-in-fg, var(--color-text-primary)); align-self: flex-start; box-shadow: var(--shadow-panel); }
   .chat-msg[data-group-first="false"] { border-top-left-radius: var(--radius-sm); }
   .chat-msg[data-group-last="false"] { border-bottom-left-radius: var(--radius-sm); }
   .chat-msg--own[data-group-first="false"] { border-top-right-radius: var(--radius-sm); }
@@ -73,7 +73,7 @@
     100% { box-shadow: var(--shadow-panel); }
   }
   @media (prefers-reduced-motion: reduce) { .chat-msg--highlight { animation: none; box-shadow: 0 0 0 3px var(--color-accent-500); } }
-  .chat-msg--own { align-self: flex-end; border-bottom-left-radius: var(--radius-bubble); border-bottom-right-radius: var(--radius-bubble-inner); background: var(--color-accent-contrast); color: var(--color-text-inverse); }
+  .chat-msg--own { align-self: flex-end; border-bottom-left-radius: var(--radius-bubble); border-bottom-right-radius: var(--radius-bubble-inner); background: var(--chat-msg-out-bg, var(--color-accent-contrast)); color: var(--chat-msg-out-fg, var(--color-text-inverse)); }
   .chat-msg__meta { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-xs); margin-bottom: 4px; }
   .chat-msg__reply { padding: var(--space-1) var(--space-2); margin-bottom: var(--space-2); border-inline-start: 2px solid currentColor; border-radius: var(--radius-sm); background: color-mix(in srgb, currentColor 8%, transparent); font-size: var(--font-size-xs); }
   .chat-msg__body { word-break: break-word; font-size: var(--font-size-base); }

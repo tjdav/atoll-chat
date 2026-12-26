@@ -89,7 +89,6 @@ export default definePlugin({
             const current = ctx?.settings?.get?.('theme') ?? 'system'
             const mode = args?.[0] ?? modes[(modes.indexOf(current) + 1) % modes.length]
             ctx?.settings?.set?.('theme', mode)
-            if (typeof document !== 'undefined') document.documentElement.dataset.theme = mode
             return { type: 'local_message', content: `Theme: ${mode}` }
           }
         }],

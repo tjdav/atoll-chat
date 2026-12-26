@@ -30,6 +30,10 @@ body {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+    /* `transition-property` defaults to `all`; without clearing it every
+       inherited property (including message text colour) starts a 0.01ms
+       transition on theme changes, leaving stale colours for a frame. */
+    transition-property: none !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
