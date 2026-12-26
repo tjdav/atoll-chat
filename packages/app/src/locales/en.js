@@ -430,7 +430,6 @@ export default Object.freeze({
   'auth.showPassword': 'Show password',
   'auth.hidePassword': 'Hide password',
   'auth.displayNameHint': 'Defaults to your username if left blank.',
-  'auth.footer': 'Self-hosted',
   'auth.licenses': 'Licenses & credits',
   'auth.networkError': 'Could not reach the server. Check your connection.',
   'auth.rateLimited': 'Too many attempts. Try again later.',

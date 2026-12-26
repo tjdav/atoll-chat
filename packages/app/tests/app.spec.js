@@ -59,6 +59,9 @@ test('auth gate renders the full login view with navigation links and instance m
   await page.goto('/')
   await waitForHydrated(page)
   await expect(page.locator('app-auth-login')).toBeVisible()
+  await expect(page.locator('app-auth-login')).not.toContainText('Self-hosted')
+  await expect(page.locator('app-auth-login .auth-footer')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Licenses & credits' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Create an account' })).toHaveAttribute('href', '/register/')
   await expect(page.getByRole('link', { name: 'Lost access? Use a recovery code' })).toHaveAttribute('href', '/recover/')
@@ -109,6 +112,114 @@ test('instance picker validates island and custom server inputs and manages save
   await page.locator('.auth-instance-trigger').click()
   await expect(page.locator('[data-instance-current-host]')).toHaveText('localhost:8080')
   await expect(page.locator('[data-instance-current-type]')).toHaveText('Development')
+})
+
+test('native instance picker connects to a selected HTTPS server and reloads on it @auth', async ({ page }) => {
+  await page.addInitScript(() => {
+    // Initialize the minimal mock before @capacitor/core loads; once it loads
+    // it preserves Plugins and derives native status from the custom platform.
+    window.CapacitorCustomPlatform = { name: 'android' }
+    window.Capacitor = {
+      isNativePlatform: () => true,
+      getPlatform: () => 'android',
+      Plugins: {
+        SecureStorage: {
+          get: async () => ({ value: null }),
+          set: async ({ value } = {}) => value ?? null,
+          delete: async () => true,
+          clear: async () => true
+        }
+      }
+    }
+  })
+  const capabilitiesRequests = []
+  await page.route('https://wake.atoll.chat/api/v1/capabilities', (route) => {
+    capabilitiesRequests.push(route.request().url())
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        version: '3.0.6',
+        websocket: {
+          protocol: 'pusher-v7',
+          url: 'wss://wake.atoll.chat/realtime',
+          app_key: 'wake-key',
+          auth_endpoint: '/ws/auth'
+        }
+      })
+    })
+  })
+
+  await page.goto('/')
+  await waitForHydrated(page)
+  await page.locator('.auth-instance-trigger').click()
+  const dialog = page.getByRole('dialog', { name: 'Change chat location' })
+  await dialog.locator('[data-instance-input="island"]').fill('wake')
+  await dialog.locator('[data-modal-confirm]').click()
+
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('atoll_instance_origin'))).toBe('https://wake.atoll.chat')
+  expect(capabilitiesRequests.length).toBeGreaterThan(0)
+  expect(await page.evaluate(() => localStorage.getItem('atoll_saved_instances'))).toContain('https://wake.atoll.chat')
+  await expect(page.locator('.auth-instance-trigger')).toContainText('wake.atoll.chat')
+})
+
+test('native settings server switch clears the session and reloads login on the new server @auth', async ({ page }) => {
+  const capabilitiesUrls = []
+  const okCapabilities = (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ version: '3.0.6' })
+  })
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('atoll_native_seeded')) return
+    sessionStorage.setItem('atoll_native_seeded', '1')
+    window.CapacitorCustomPlatform = { name: 'android' }
+    window.Capacitor = {
+      isNativePlatform: () => true,
+      getPlatform: () => 'android',
+      Plugins: {
+        SecureStorage: {
+          get: async () => ({ value: null }),
+          set: async ({ value } = {}) => value ?? null,
+          delete: async () => true,
+          clear: async () => true
+        }
+      }
+    }
+    localStorage.setItem('atoll_instance_origin', 'https://wake.atoll.chat')
+    localStorage.setItem('atoll_session_token', 'test-session-token')
+  })
+  await page.route(/^https:\/\/(?:wake|forest)\.atoll\.chat\//, (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname === '/api/v1/capabilities') {
+      capabilitiesUrls.push(route.request().url())
+      return okCapabilities(route)
+    }
+    if (url.origin === 'https://wake.atoll.chat' && url.pathname === '/api/v1/users/me') {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ id: 'user-test', roles: [] })
+      })
+    }
+    return route.fulfill({ status: 404, body: '' })
+  })
+
+  await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=instance')
+  await expect(page.locator('settings-section-instance')).toBeVisible({ timeout: 15_000 })
+  await expect(page.locator('settings-section-instance [data-action="switch-instance"]')).toBeVisible()
+  await page.locator('settings-section-instance [data-action="switch-instance"]').click()
+  const dialog = page.getByRole('dialog', { name: 'Server / Instance' })
+  await expect(dialog).toBeVisible()
+  await dialog.locator('[data-instance-input="island"]').fill('forest')
+  await dialog.locator('[data-modal-confirm]').click()
+
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('atoll_instance_origin'))).toBe('https://forest.atoll.chat')
+  await waitForHydrated(page)
+  await expect(page.locator('.auth-instance-trigger')).toContainText('forest.atoll.chat')
+  expect(await page.evaluate(() => localStorage.getItem('atoll_session_token'))).toBeNull()
+  expect(capabilitiesUrls.some((url) => url.startsWith('https://wake.atoll.chat/api/v1/capabilities'))).toBe(true)
+  expect(capabilitiesUrls.some((url) => url.startsWith('https://forest.atoll.chat/api/v1/capabilities'))).toBe(true)
 })
 
 test('auth login uses the flat surface, 48px inputs and password visibility toggle @auth @responsive', async ({ page }) => {

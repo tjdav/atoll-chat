@@ -24,7 +24,7 @@ test('build workflows are reusable and run from packages/app', () => {
   assert.match(ci, /build-native\.yml/)
 })
 
-test('CSP allows blobs, https images and the configured S3 origin', () => {
+test('CSP allows blobs, https images, selected servers and the configured S3 origin', () => {
   const config = read('../coralite.config.js')
   for (const directive of ['media-src', 'worker-src', 'img-src', 'connect-src']) {
     assert.match(config, new RegExp(`'${directive}'`), directive)
@@ -32,8 +32,12 @@ test('CSP allows blobs, https images and the configured S3 origin', () => {
   assert.match(config, /blob:/)
   assert.match(config, /https:/)
   assert.match(config, /S3_ORIGIN/)
+  const connectStart = config.indexOf("'connect-src'")
+  const connectSrc = config.slice(connectStart, config.indexOf('process.env.APP_ENV', connectStart))
+  assert.match(connectSrc, /'https:'/, 'native servers use arbitrary https origins')
+  assert.match(connectSrc, /'wss:'/, 'native realtime sockets use arbitrary wss origins')
   // A development build may talk to a local server or Sockudo on another port;
-  // in production the socket is same-origin (/realtime) and covered by 'self'.
+  // in production the web socket is same-origin (/realtime) and covered by 'self'.
   assert.match(config, /http:\/\/localhost:\*/)
   assert.match(config, /http:\/\/127\.0\.0\.1:\*/)
   assert.match(config, /ws:\/\/localhost:\*/)

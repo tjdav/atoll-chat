@@ -36,7 +36,6 @@
           <a href="{{ instanceHref }}" data-testid="change-instance" class="auth-instance-trigger">{{ instanceLabel }}</a>
         </slot>
       </div>
-      <p class="auth-footer">{{ footerText }}</p>
       <slot name="footer-links"></slot>
     </footer>
     <slot name="overlay"></slot>
@@ -64,7 +63,6 @@
     recoverHref: { type: String, default: '/recover/' },
     instanceLabel: { type: String, default: 'Server / instance: atoll.chat' },
     instanceHref: { type: String, default: '/instance/' },
-    footerText: { type: String, default: 'Self-hosted · End-to-end encrypted' },
     usernameError: { type: String, default: '' },
     passwordError: { type: String, default: '' }
   }

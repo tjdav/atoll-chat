@@ -53,6 +53,8 @@ for (const path of authPages) {
 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(overflow).toBeLessThanOrEqual(1)
+    await expect(page.locator('.auth-footer')).toHaveCount(0)
+    await expect(page.locator('body')).not.toContainText('Self-hosted')
     const ids = await page.locator('ui-input [id]').evaluateAll((els) => els.map((el) => el.id))
     expect(new Set(ids).size).toBe(ids.length)
   })

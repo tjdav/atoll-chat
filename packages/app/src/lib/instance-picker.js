@@ -244,7 +244,8 @@ export function setupInstancePicker ({ root, signal, i18n, capabilities, onSwitc
       rememberInstance(result.origin)
       await capabilities?.refresh?.(result.origin)
       refresh()
-      onSwitched?.({ origin: result.origin, type: classifyInstanceOrigin(result.origin), sameOrigin: false })
+      await onSwitched?.({ origin: result.origin, type: classifyInstanceOrigin(result.origin), sameOrigin: false })
+      globalThis.location?.replace?.('/')
       return true
     } catch (err) {
       showError(err)
@@ -254,11 +255,15 @@ export function setupInstancePicker ({ root, signal, i18n, capabilities, onSwitc
     }
   }
 
-  const reset = () => {
+  const reset = async () => {
     clearError()
     clearActiveInstance()
     capabilities?.clear?.()
-    onReset?.()
+    await onReset?.()
+    if (isNativeRuntime()) {
+      globalThis.location?.replace?.('/')
+      return
+    }
     refresh()
   }
 
@@ -291,7 +296,7 @@ export function setupInstancePicker ({ root, signal, i18n, capabilities, onSwitc
       void connect()
     }, { signal })
   }
-  resetBtn?.addEventListener('click', reset, { signal })
+  resetBtn?.addEventListener('click', () => { void reset() }, { signal })
 
   const initialActive = getActiveInstance()
   refresh()
