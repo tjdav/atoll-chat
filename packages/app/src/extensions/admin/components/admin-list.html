@@ -11,22 +11,20 @@
 
 <script type="module">
   export function server() {
-    return { titleText: 'Operator Console' }
+    return {}
   }
 
   export const getters = {
-    heading: ({ state }) => state.titleText,
-      adminSections: ({ i18n }) => i18n.t('adminlist.arialabel.adminSections'),
-}
+    heading: ({ i18n }) => i18n.t('admin.title'),
+    adminSections: ({ i18n }) => i18n.t('adminlist.arialabel.adminSections')
+  }
 
-  export function client({ refs, lists, router, signal }) {
-    const SECTIONS = [
-      { id: 'config', label: 'Instance Config' },
-      { id: 'limits', label: 'Limits' },
-      { id: 'invites', label: 'Invites' },
-      { id: 'audit', label: 'Audit Log' },
-      { id: 'key-transparency', label: 'Key Transparency' }
-    ]
+  export async function client({ refs, lists, router, i18n, signal }) {
+    const { ADMIN_SECTIONS } = await import('../../../lib/admin-api.js')
+    const SECTIONS = ADMIN_SECTIONS.map((section) => ({
+      id: section.id,
+      label: i18n.t(section.labelKey)
+    }))
 
     const navEl = refs('navEl')
 
