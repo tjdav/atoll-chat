@@ -20,6 +20,7 @@ export const SETTINGS_SECTIONS = Object.freeze([
   { id: 'appearance', label: 'settings.appearance', spec: true },
   { id: 'instance', label: 'settings.instance', spec: false },
   { id: 'extensions', label: 'settings.extensions', spec: true },
+  { id: 'about', label: 'settings.about', spec: false },
   { id: 'sign-out', label: 'settings.signOut', spec: true },
   // Nested views reachable from other sections, not the nav (DESIGN.md §6).
   { id: 'profile', label: 'settings.profile', spec: true, hidden: true },

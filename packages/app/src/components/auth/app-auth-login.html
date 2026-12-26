@@ -26,6 +26,7 @@
   >
     <img slot="brand" class="auth-logo" src="/logo.svg" alt="Atoll Chat" width="48" height="48">
     <button slot="instance" class="auth-instance-trigger" type="button" ref="instanceTrigger" data-testid="change-instance">{{ instanceLabel }}</button>
+    <a slot="footer-links" class="auth-footer-link" href="/licenses.html" data-testid="link-licenses">{{ licensesLink }}</a>
     <div slot="overlay" ref="modalHost" hidden="{{ hideInstanceModal }}">
       <app-auth-instance-modal></app-auth-instance-modal>
     </div>
@@ -62,6 +63,7 @@
     hidePasswordLabel: ({ i18n }) => i18n.t('auth.hidePassword'),
     createAccountLink: ({ i18n }) => i18n.t('auth.createAccount'),
     lostAccessLink: ({ i18n }) => i18n.t('auth.lostAccess'),
+    licensesLink: ({ i18n }) => i18n.t('auth.licenses'),
     footerText: ({ i18n }) => i18n.t('auth.footer'),
     submitLabel: ({ i18n }) => i18n.t('auth.signIn'),
     signingInLabel: ({ i18n }) => i18n.t('auth.signingIn'),

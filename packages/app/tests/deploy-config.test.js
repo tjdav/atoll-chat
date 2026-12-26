@@ -18,7 +18,8 @@ test('CDN headers harden the web deployment', () => {
   assert.match(headers, /\/sw\.js\n {2}Cache-Control: no-cache/)
 })
 
-test('CDN redirects keep the SPA fallback', () => {
+test('CDN redirects keep the SPA fallback and route /licenses', () => {
   const redirects = read('public/_redirects')
   assert.match(redirects, /^\/app\/\* {2}\/app\.html {2}200$/m)
+  assert.match(redirects, /^\/licenses {2}\/licenses\.html {2}200$/m)
 })
