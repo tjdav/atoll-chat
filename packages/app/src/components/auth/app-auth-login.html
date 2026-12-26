@@ -45,7 +45,7 @@
       usernameError: '',
       passwordError: '',
       submitted: false,
-      instanceHost: 'this server',
+      instanceHost: '',
       biometricReady: false,
       showInstanceModal: false
     }
@@ -67,7 +67,7 @@
     footerText: ({ i18n }) => i18n.t('auth.footer'),
     submitLabel: ({ i18n }) => i18n.t('auth.signIn'),
     signingInLabel: ({ i18n }) => i18n.t('auth.signingIn'),
-    instanceLabel: ({ state }) => `Server / instance: ${state.instanceHost}`
+    instanceLabel: ({ state, i18n }) => state.instanceHost ? `Server / instance: ${state.instanceHost}` : i18n.t('instance.chooseServer')
   }
 
   export async function client({ root, refs, state, signal, auth, secureStorage, biometrics, i18n }) {
@@ -120,20 +120,28 @@
 
     const refreshInstanceLabel = async () => {
       const [, instanceMod] = await loadAuthDeps()
+      const active = instanceMod.getActiveInstance()
+      if (!active) {
+        state.instanceHost = ''
+        return
+      }
       try {
-        state.instanceHost = new URL(instanceMod.getActiveInstance()).host
+        state.instanceHost = new URL(active).host
       } catch {
-        state.instanceHost = location.host || 'atoll.chat'
+        state.instanceHost = active
       }
     }
 
     const openInstanceModal = () => {
       state.showInstanceModal = true
+      refs('modalHost')?.querySelector('app-auth-instance-modal')?.dispatchEvent(
+        new CustomEvent('instance-open', { bubbles: true, composed: true })
+      )
     }
 
     refs('modalHost').addEventListener('instance-closed', () => {
       state.showInstanceModal = false
-      void refreshInstanceLabel()
+      void refreshInstanceLabel().then(() => { if (!state.instanceHost) state.showInstanceModal = true })
     }, { signal })
 
     // Attach all DOM listeners synchronously before any async work

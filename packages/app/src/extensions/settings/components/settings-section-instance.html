@@ -10,7 +10,7 @@
 <script type="module">
   export const getters = {
     changeServerLabel: ({ i18n }) => i18n.t('settings.changeServer'),
-    activeInstanceText: ({ state }) => state.activeInstance
+    activeInstanceText: ({ state, i18n }) => state.activeInstance || i18n.t('instance.noServerSelected')
   }
 
   export function server() {
@@ -19,7 +19,12 @@
 
   export async function client({ state, refs, router, signal }) {
     const { getActiveInstance } = await import('../../../lib/instance.js')
-    state.activeInstance = getActiveInstance()
+    const active = getActiveInstance()
+    try {
+      state.activeInstance = active ? new URL(active).host : ''
+    } catch {
+      state.activeInstance = active
+    }
     refs('switchInstanceBtn').addEventListener('click', () => {
       router.present({ route: 'settings-instance' })
     }, { signal })

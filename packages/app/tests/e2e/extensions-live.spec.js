@@ -82,7 +82,7 @@ test('a sent message persists to SQLite and its shared URL is indexed by core.li
   guard.assertClean()
 })
 
-test('core.profile PATCH /api/v1/users/me persists across reload and V2-209 probes live /api/v1/capabilities @settings @slow', async ({ page }) => {
+test('core.profile PATCH /api/v1/users/me persists across reload and V2-209 opens island/custom server tabs @settings @slow', async ({ page }) => {
   await ensureOwnerSession(page)
   const guard = attachStrictApiGuard(page)
 
@@ -102,12 +102,14 @@ test('core.profile PATCH /api/v1/users/me persists across reload and V2-209 prob
   await page.reload()
   await expect(page.locator('[data-profile-name="true"]')).toContainText('Owner Live')
 
-  // Open V2-209 Server / Instance modal and validate live server origin
+  // Open V2-209 Server / Instance modal and verify island/custom tabs
   await page.locator('[data-settings-section="instance"]').click()
   await page.locator('[data-action="switch-instance"]').click()
   await expect(page.locator('instance-select-modal ui-modal [role="dialog"]')).toBeVisible()
-  await page.locator('instance-select-modal form input').fill(BASE_URL)
-  await page.locator('instance-select-modal [data-modal-confirm]').click()
+  await expect(page.locator('instance-select-modal [data-instance-mode="island"]')).toHaveAttribute('aria-selected', 'true')
+  await page.locator('instance-select-modal [data-instance-mode="custom"]').click()
+  await expect(page.locator('instance-select-modal [data-instance-input="custom"]')).toBeVisible()
+  await page.locator('instance-select-modal .ui-modal__actions [data-modal-cancel]').click()
   await expect(page.locator('instance-select-modal')).toHaveCount(0)
 
   guard.assertClean()

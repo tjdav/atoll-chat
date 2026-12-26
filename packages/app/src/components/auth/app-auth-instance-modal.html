@@ -1,134 +1,124 @@
 <template id="app-auth-instance-modal">
-  <auth-instance-select
-    ref="surface"
-    dialog-label="{{ changeChatLocation2 }}"
-    title-text="{{ changeChatLocation }}"
-    subtitle-text="{{ chooseWhichAtollIslandInstanceToConnectTo }}"
-    current-host="{{ currentHost }}"
-    status-kind="{{ statusKind }}"
-    field-label="{{ serverAddressOrDomain }}"
-    placeholder="{{ atollChat }}"
-    error-text="{{ errorMessage }}"
-    saved-instances-label="{{ savedInstances }}"
-    warning-text="{{ changingInstanceSwitchesToADifferentLocalDatabas }}"
-    switch-warning="{{ switching }}"
-    connecting="{{ connecting }}"
-    reset-label="{{ resetToDefault }}"
-    close-label="{{ close }}"
+  <ui-modal
+    ref="modal"
+    title="{{ title }}"
+    variant="form"
+    confirm-label="{{ connect }}"
+    cancel-label="{{ close }}"
   >
-    <input slot="host" class="c-input" ref="hostInput" type="url" placeholder="{{ atollChat }}" data-testid="host-input">
-    <ul slot="saved" class="instance-list" ref="savedList" aria-label="{{ savedInstances }}"></ul>
-  </auth-instance-select>
+    <form class="instance-picker" data-testid="instance-select-modal" novalidate>
+      <div class="instance-current" data-instance-current data-testid="current-instance">
+        <div class="instance-current__text">
+          <span class="instance-current__label">{{ currentServerLabel }}</span>
+          <span class="instance-current__host" data-instance-current-host>{{ noServerSelected }}</span>
+        </div>
+        <span class="instance-current__badge" data-instance-current-type>{{ chooseServer }}</span>
+      </div>
+
+      <div class="instance-tabs" role="tablist" aria-label="{{ serverTypeLabel }}">
+        <button type="button" role="tab" class="instance-tab" data-instance-mode="island" aria-selected="true">{{ tabIsland }}</button>
+        <button type="button" role="tab" class="instance-tab" data-instance-mode="custom" aria-selected="false" tabindex="-1">{{ tabCustom }}</button>
+      </div>
+
+      <div class="instance-panel" data-instance-panel="island">
+        <label class="c-field instance-field">
+          <span class="c-field__label">{{ islandLabel }}</span>
+          <div class="instance-island-field">
+            <input class="c-input" type="text" data-instance-input="island" placeholder="{{ islandPlaceholder }}" autocomplete="off" autocapitalize="none" spellcheck="false" data-testid="island-input">
+            <span class="instance-island-suffix">.atoll.chat</span>
+          </div>
+        </label>
+      </div>
+
+      <div class="instance-panel" data-instance-panel="custom" hidden>
+        <label class="c-field instance-field">
+          <span class="c-field__label">{{ customDomainLabel }}</span>
+          <input class="c-input" type="text" data-instance-input="custom" placeholder="{{ customPlaceholder }}" autocomplete="off" autocapitalize="none" spellcheck="false" data-testid="custom-domain-input">
+        </label>
+      </div>
+
+      <p class="c-field__error instance-error" role="alert" data-instance-error hidden></p>
+
+      <section class="instance-saved" data-instance-saved-section hidden>
+        <span class="instance-saved__label">{{ savedServersLabel }}</span>
+        <ul class="instance-list" data-instance-saved-list aria-label="{{ savedServersLabel }}"></ul>
+      </section>
+
+      <p class="instance-warning" role="alert" data-instance-warning hidden>{{ warning }}</p>
+
+      <button type="button" class="c-btn c-btn--secondary instance-reset" data-instance-reset hidden>{{ resetLabel }}</button>
+    </form>
+  </ui-modal>
 </template>
 
 <style>
-  :host { display: block; }
-  .instance-list { list-style: none; margin: 0 0 var(--space-4); padding: 0; text-align: start; }
-  .instance-list__row { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); margin-bottom: var(--space-2); font-size: var(--font-size-sm); cursor: pointer; }
+  :host { display: contents; }
+  .instance-picker { display: flex; flex-direction: column; gap: var(--space-4); text-align: start; }
+  .instance-current { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-accent-tint); }
+  .instance-current__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .instance-current__label { color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); text-transform: uppercase; letter-spacing: .04em; }
+  .instance-current__host { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }
+  .instance-current__badge { flex: none; padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--color-surface-0); color: var(--color-accent-text); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); }
+  .instance-current[data-type="unconfigured"] { background: var(--color-surface-1); }
+  .instance-current[data-type="unconfigured"] .instance-current__badge { color: var(--color-text-muted); }
+  .instance-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1); padding: 4px; border-radius: var(--radius-control); background: var(--color-surface-1); }
+  .instance-tab { min-height: 40px; padding: var(--space-2) var(--space-3); border: 0; border-radius: calc(var(--radius-control) - 2px); background: transparent; color: var(--color-text-muted); font: inherit; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); cursor: pointer; }
+  .instance-tab[aria-selected="true"] { background: var(--color-surface-0); color: var(--color-text-primary); box-shadow: var(--shadow-panel); }
+  .instance-field { margin: 0; }
+  .instance-island-field { display: flex; align-items: stretch; }
+  .instance-island-field .c-input { flex: 1; min-width: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  .instance-island-suffix { display: flex; align-items: center; padding: 0 var(--space-3); border: 1px solid var(--color-input-border); border-inline-start: 0; border-start-end-radius: var(--radius-control); border-end-end-radius: var(--radius-control); background: var(--color-surface-1); color: var(--color-text-muted); font-family: var(--font-mono); font-size: var(--font-size-sm); white-space: nowrap; }
+  .instance-error { margin: calc(var(--space-2) * -1) 0 0; }
+  .instance-saved { display: flex; flex-direction: column; gap: var(--space-2); }
+  .instance-saved__label { color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); text-transform: uppercase; letter-spacing: .04em; }
+  .instance-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+  .instance-list__row { display: flex; align-items: center; border: 1px solid var(--color-border); border-radius: var(--radius-control); font-size: var(--font-size-sm); overflow: hidden; }
   .instance-list__row--active { border-color: var(--color-accent-500); background: var(--color-accent-tint); }
-  .instance-list__row small { color: var(--color-text-muted); }
+  .instance-list__main { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 44px; padding: var(--space-2) var(--space-3); border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+  .instance-list__main span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .instance-list__main small { flex: none; color: var(--color-text-muted); font-size: var(--font-size-xs); }
+  .instance-list__remove { flex: none; min-width: 36px; min-height: 44px; border: 0; border-inline-start: 1px solid var(--color-border); background: transparent; color: var(--color-text-muted); font-size: 20px; line-height: 1; cursor: pointer; }
+  .instance-list__remove:hover { color: var(--color-danger-text); }
+  .instance-warning { margin: 0; padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-1); color: var(--color-warning); font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }
+  .instance-reset { align-self: flex-start; }
 </style>
 
 <script type="module">
-  export function server() {
-    return {
-      currentHost: 'atoll.chat',
-      statusKind: 'online',
-      connecting: false,
-      switching: false,
-      errorMessage: ''
-    }
-  }
+  import { setupInstancePicker } from '../../lib/instance-picker.js'
 
   export const getters = {
-    changeChatLocation: ({ i18n }) => i18n.t('appauthinstancemodal.text.changeChatLocation'),
-    chooseWhichAtollIslandInstanceToConnectTo: ({ i18n }) => i18n.t('appauthinstancemodal.text.chooseWhichAtollIslandInstanceToConnectTo'),
-    serverAddressOrDomain: ({ i18n }) => i18n.t('appauthinstancemodal.text.serverAddressOrDomain'),
-    changingInstanceSwitchesToADifferentLocalDatabas: ({ i18n }) => i18n.t('appauthinstancemodal.text.changingInstanceSwitchesToADifferentLocalDatabas'),
-    resetToDefault: ({ i18n }) => i18n.t('appauthinstancemodal.text.resetToDefault'),
-    atollChat: ({ i18n }) => i18n.t('appauthinstancemodal.placeholder.atollChat'),
-    changeChatLocation2: ({ i18n }) => i18n.t('appauthinstancemodal.arialabel.changeChatLocation2'),
-    close: ({ i18n }) => i18n.t('appauthinstancemodal.arialabel.close'),
-    savedInstances: ({ i18n }) => i18n.t('appauthinstancemodal.arialabel.savedInstances'),
-}
+    title: ({ i18n }) => i18n.t('appauthinstancemodal.text.changeChatLocation'),
+    connect: ({ i18n }) => i18n.t('instance.connect'),
+    close: ({ i18n }) => i18n.t('instance.close'),
+    currentServerLabel: ({ i18n }) => i18n.t('instance.currentServer'),
+    noServerSelected: ({ i18n }) => i18n.t('instance.noServerSelected'),
+    chooseServer: ({ i18n }) => i18n.t('instance.chooseServer'),
+    serverTypeLabel: ({ i18n }) => i18n.t('instance.tabIsland'),
+    tabIsland: ({ i18n }) => i18n.t('instance.tabIsland'),
+    tabCustom: ({ i18n }) => i18n.t('instance.tabCustom'),
+    islandLabel: ({ i18n }) => i18n.t('instance.islandLabel'),
+    islandPlaceholder: ({ i18n }) => i18n.t('instance.islandPlaceholder'),
+    customDomainLabel: ({ i18n }) => i18n.t('instance.customDomainLabel'),
+    customPlaceholder: ({ i18n }) => i18n.t('instance.customPlaceholder'),
+    savedServersLabel: ({ i18n }) => i18n.t('instance.savedServers'),
+    warning: ({ i18n }) => i18n.t('instance.warning'),
+    resetLabel: ({ i18n }) => i18n.t('instance.reset')
+  }
 
-  export async function client({ refs, state, signal, root, capabilities, i18n }) {
-    const surface = refs('surface')
-    const [instanceMod, authClient, { instanceErrorMessage }] = await Promise.all([
-      import('../../lib/instance.js'),
-      import('../../lib/auth/auth-client.js'),
-      import('../../lib/auth/errors.js')
-    ])
+  export async function client({ root, refs, signal, i18n, capabilities }) {
+    const host = root?.host ?? root
+    const emit = (name) => host?.dispatchEvent?.(new CustomEvent(name, { bubbles: true, composed: true }))
+    const picker = setupInstancePicker({
+      root,
+      signal,
+      i18n,
+      capabilities,
+      onSwitched: () => emit('instance-closed'),
+      onReset: () => {}
+    })
 
-    const activeOrigin = instanceMod.getActiveInstance()
-    const hostInput = refs('hostInput')
-    hostInput.value = activeOrigin
-    try {
-      state.currentHost = new URL(activeOrigin).host
-    } catch {
-      state.currentHost = activeOrigin
-    }
-
-    const renderSaved = () => {
-      const list = refs('savedList')
-      list.replaceChildren()
-      const saved = Array.from(new Set([activeOrigin, location.origin, ...authClient.listSavedInstances()]))
-      for (const origin of saved) {
-        const li = document.createElement('li')
-        li.className = `instance-list__row${origin === activeOrigin ? ' instance-list__row--active' : ''}`
-        const span = document.createElement('span')
-        try {
-          span.textContent = new URL(origin).host
-        } catch {
-          span.textContent = origin
-        }
-        const badge = document.createElement('small')
-        badge.textContent = origin === location.origin ? 'Default' : 'Saved'
-        li.append(span, badge)
-        li.addEventListener('click', () => {
-          hostInput.value = origin
-          state.switching = origin !== activeOrigin
-          state.errorMessage = ''
-        }, { signal })
-        list.appendChild(li)
-      }
-    }
-    renderSaved()
-
-    const closeModal = () => {
-      root.dispatchEvent(new CustomEvent('instance-closed', { bubbles: true, composed: true }))
-    }
-
-    // The shared surface owns the modal chrome; the app owns the instance.
-    surface.addEventListener('instance-close', closeModal, { signal })
-
-    hostInput.addEventListener('input', () => {
-      state.errorMessage = ''
-      state.switching = hostInput.value.trim() !== activeOrigin
-    }, { signal })
-
-    surface.addEventListener('instance-reset', async () => {
-      instanceMod.setActiveInstance(location.origin)
-      capabilities.clear()
-      closeModal()
-    }, { signal })
-
-    surface.addEventListener('instance-connect', async () => {
-      state.errorMessage = ''
-      state.connecting = true
-      try {
-        const result = await instanceMod.validateInstance(hostInput.value)
-        instanceMod.setActiveInstance(result.origin)
-        authClient.rememberInstance(result.origin)
-        await capabilities.refresh(result.origin)
-        state.statusKind = 'online'
-        closeModal()
-      } catch (err) {
-        state.statusKind = 'offline'
-        state.errorMessage = instanceErrorMessage(err, i18n)
-      } finally {
-        state.connecting = false
-      }
-    }, { signal })
+    host?.addEventListener?.('instance-open', () => picker.refresh(), { signal })
+    refs('modal').addEventListener('modal-confirm', () => { void picker.connect() }, { signal })
+    refs('modal').addEventListener('modal-cancel', () => emit('instance-closed'), { signal })
   }
 </script>
