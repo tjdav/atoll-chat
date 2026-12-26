@@ -613,6 +613,27 @@ test('app shell renders rail-host and surface-host with core.chat active by defa
   await expect(page.locator('chat-thread-view')).toBeHidden()
   await expect(page.locator('chat-room-header')).toBeHidden()
   await expect(page.locator('chat-composer-bar')).toBeHidden()
+  const detailEmpty = page.locator('chat-detail-view [data-testid="chat-detail-empty"]')
+  await expect(detailEmpty).toHaveAttribute('heading', 'No chats yet')
+  await expect(detailEmpty).toHaveAttribute('body', 'Create a room or join with an invite link.')
+  if (!isMobile) await expect(detailEmpty).toBeVisible()
+})
+
+test('empty chat detail explains how to start and opens room creation @chat', async ({ page }) => {
+  await openApp(page, '/app/')
+  const detailEmpty = page.locator('chat-detail-view [data-testid="chat-detail-empty"]')
+  await expect(detailEmpty).toBeVisible()
+  await expect(detailEmpty).toContainText('No chats yet')
+  await expect(detailEmpty).toContainText('Create a room or join with an invite link.')
+  const create = detailEmpty.locator('button.util-empty__action')
+  await expect(create).toHaveText('Create room')
+  await create.click()
+  await expect(page.locator('chat-room-create ui-modal [role="dialog"]')).toBeVisible()
+  await page.locator('chat-room-create input[data-room-name]').fill('First Room')
+  await page.locator('chat-room-create [data-modal-confirm]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+  await expect(detailEmpty).toBeHidden()
+  await expect(page.locator('chat-room-header h2')).toHaveText('First Room')
 })
 
 test('portrait tablet uses the compact mobile shell with chevron back and hidden video call @shell @chat', async ({ page }) => {
