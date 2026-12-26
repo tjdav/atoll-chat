@@ -709,7 +709,7 @@ Mobile / portrait tablet: `[‹] [Room Avatar] [Room Name] [phone] [headphones] 
 | Empty | Mic icon on send button |
 | Has text | Send icon (arrow) on send button, accent-colored |
 | Reply preview visible | Reply bar above composer: quoted sender + snippet + ✕ |
-| Attachment preview visible | Compact card above composer: horizontal 64px square thumbnail strip (image preview or category icon/extension) with count, one batch quality select, per-tile progress/check/retry/× overlays, and caption input (`Add a caption…`) |
+| Attachment preview visible | Compact card above composer: horizontal 64px square thumbnail strip (video preview from embedded/generated thumbnail, image preview or category icon/extension) with count, one batch quality select, per-tile progress/check/retry/× overlays, and caption input (`Add a caption…`) |
 | Editing | Banner above composer: "Editing message" + original text preview + ✕ |
 | Sending message | Send button shows loading spinner |
 | Slash typed | Slash palette opens above composer |

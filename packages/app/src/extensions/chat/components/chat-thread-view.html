@@ -363,13 +363,13 @@
       if (cached) {
         if (kind === 'video') showVideo(cached)
         else showImage(cached)
-      } else if (meta.thumbnailFileId) {
+      } else if (meta.thumbnailFileId || meta.thumbnailData) {
         showPlaceholder()
         void (async () => {
           try {
             const thumb = await chat.downloadAttachmentThumbnail(meta)
             if (!thumb || domSignal.aborted || loadedFull) return
-            const url = URL.createObjectURL(new Blob([thumb], { type: 'image/webp' }))
+            const url = URL.createObjectURL(thumb)
             showImage(url, { owned: true, thumbnail: true })
           } catch {}
         })()

@@ -1906,6 +1906,38 @@ test('the mobile camera button attaches a captured photo @chat @responsive', asy
   await expect(page.locator('chat-composer-bar button[type="submit"]')).toHaveAttribute('aria-label', 'Send message')
 })
 
+test('composer video attachments show embedded thumbnails and send them as thumbnails @chat @attachments @responsive', async ({ page }) => {
+  await openApp(page, '/app/')
+  let uploadCount = 0
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/attachments$/, (route) => route.fulfill({
+    status: 201,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: `att-video-${++uploadCount}` })
+  }))
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input[data-room-name]').fill('Video Thumb Room')
+  await page.locator('chat-room-create [data-modal-confirm]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+
+  const fileInput = page.locator('chat-composer-bar input[type="file"]')
+  await fileInput.setInputFiles('tests/fixtures/sample-cover.mp4')
+  const pending = page.locator('chat-composer-bar .composer-attachment').first()
+  await expect(pending).toHaveAttribute('aria-label', /sample-cover\.mp4/)
+  await expect(pending).toHaveAttribute('data-status', 'ready', { timeout: 15_000 })
+  await expect(pending).toHaveAttribute('data-attachment-kind', 'video')
+  const composerThumb = pending.locator('img.composer-attachment__thumb')
+  await expect(composerThumb).toBeVisible()
+  await expect(composerThumb).toHaveAttribute('src', /^blob:/)
+  await expect.poll(() => composerThumb.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0)
+
+  await page.locator('chat-composer-bar button[type="submit"]').click()
+  const card = page.locator('chat-thread-view [data-attachment-id]').last()
+  await expect(card).toBeVisible({ timeout: 15_000 })
+  await expect(card).toHaveAttribute('data-attachment-kind', 'video')
+  await expect(card.locator('.chat-msg__attachment-preview')).toBeVisible()
+  expect(uploadCount).toBe(2)
+})
+
 test('composer image attachments show thumbnails while other files keep icons @chat @responsive', async ({ page }) => {
   await openApp(page, '/app/')
   await page.locator('[data-action="create-room"]').click()
@@ -3002,6 +3034,34 @@ test('media grid uses clean 3-column tiles and the dark full-screen viewer @cura
     await videoTile.blur()
     await expect(videoTile.locator('video.media-tile__preview-video')).toHaveCount(0)
   }
+})
+
+test('media grid local video thumbnails survive reload @curation @responsive', async ({ page }) => {
+  await openApp(page, '/app/?rail=core.media&list=media&detail=media-viewer')
+  await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
+  await expect(page.locator('media-grid-view')).toContainText('0 media items')
+  const viewer = page.locator('media-viewer-panel .media-viewer')
+  const chooserPromise = page.waitForEvent('filechooser')
+  await page.locator('media-grid-view [data-action="add-media"]').click()
+  const chooser = await chooserPromise
+  await chooser.setFiles('tests/fixtures/sample-cover.mp4')
+  await expect(viewer).toBeVisible({ timeout: 15_000 })
+  await page.locator('curation-media-viewer [data-action="close-viewer"]').click()
+  await expect(viewer).toBeHidden()
+  const tile = page.locator('media-grid-view button.media-tile[data-kind="video"]').first()
+  await expect(tile).toBeVisible()
+  const thumb = tile.locator('img.media-tile__thumb')
+  await expect(thumb).toBeVisible()
+  await expect(thumb).toHaveAttribute('src', /^blob:/)
+  await expect.poll(() => thumb.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0)
+
+  await page.goto('/app/?rail=core.media&list=media&detail=media-viewer')
+  await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
+  const reloadedTile = page.locator('media-grid-view button.media-tile[data-kind="video"]').first()
+  await expect(reloadedTile).toBeVisible({ timeout: 15_000 })
+  const reloadedThumb = reloadedTile.locator('img.media-tile__thumb')
+  await expect(reloadedThumb).toBeVisible()
+  await expect.poll(() => reloadedThumb.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0)
 })
 
 test('media viewer virtualizes and centers a long horizontal thumbnail strip @curation @responsive', async ({ page }) => {

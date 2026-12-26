@@ -40,7 +40,11 @@ export async function probe(file, options = {}) {
   } = options
   throwIfAborted(signal)
 
-  const mimeType = file?.type || guessMimeType(file?.name)
+  const declared = String(file?.type ?? '').trim().toLowerCase()
+  const guessed = guessMimeType(file?.name)
+  const mimeType = declared && declared !== 'application/octet-stream'
+    ? declared
+    : (guessed && guessed !== 'application/octet-stream' ? guessed : (declared || guessed))
   const category = mimeCategory(mimeType)
   const base = { category, mimeType, size: file?.size ?? 0 }
 

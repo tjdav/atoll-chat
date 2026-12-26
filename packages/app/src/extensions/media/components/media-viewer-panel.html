@@ -251,7 +251,7 @@
         paintStripThumb(tile, url)
         return
       }
-      if (!item.thumbnailFileId || !item.thumbnailKey || !chat?.downloadAttachmentThumbnail) return
+      if (!item.thumbnailData && (!item.thumbnailFileId || !item.thumbnailKey)) return
       if (thumbPending.has(item.id)) return
       thumbPending.add(item.id)
       void (async () => {
@@ -259,7 +259,7 @@
           const thumbnail = await chat.downloadAttachmentThumbnail(item)
           if (!thumbnail || signal.aborted) return
           if (!siblings.some((entry) => entry.id === item.id)) return
-          const url = URL.createObjectURL(new Blob([thumbnail], { type: 'image/webp' }))
+          const url = URL.createObjectURL(thumbnail)
           rememberThumbUrl(item.id, url)
           const currentTile = findStripTile(item.id)
           if (currentTile) paintStripThumb(currentTile, url)
