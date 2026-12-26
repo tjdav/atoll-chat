@@ -323,15 +323,10 @@
       const currentId = currentItem?.id
       if (!currentId) return
       const token = ++stripScrollToken
-      const centerCurrent = () => {
+      requestAnimationFrame(() => {
         if (token !== stripScrollToken || signal.aborted) return
-        if (!stripEl.clientWidth) {
-          requestAnimationFrame(centerCurrent)
-          return
-        }
         stripHandle?.scrollToKey(currentId, { align: 'center' })
-      }
-      requestAnimationFrame(centerCurrent)
+      })
     }
 
     const stripStore = lists.createStore({ key: 'id' })
