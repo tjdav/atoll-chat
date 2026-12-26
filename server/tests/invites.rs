@@ -343,7 +343,7 @@ async fn test_08_listing_filters_out_revoked_by_default() {
     let invites = list_body["invites"].as_array().unwrap();
     assert_eq!(invites.len(), 1);
     assert_eq!(invites[0]["id"], body1["id"]);
-    assert!(invites[0].get("code").is_none());
+    assert_eq!(invites[0]["code"], body1["code"]);
 }
 
 #[tokio::test]
@@ -416,6 +416,16 @@ async fn test_09_listing_with_include_revoked_returns_both() {
     let ids: Vec<&str> = invites.iter().map(|i| i["id"].as_str().unwrap()).collect();
     assert!(ids.contains(&body1["id"].as_str().unwrap()));
     assert!(ids.contains(&body2["id"].as_str().unwrap()));
+    let first = invites
+        .iter()
+        .find(|i| i["id"].as_str() == body1["id"].as_str())
+        .unwrap();
+    let second = invites
+        .iter()
+        .find(|i| i["id"].as_str() == body2["id"].as_str())
+        .unwrap();
+    assert_eq!(first["code"], body1["code"]);
+    assert_eq!(second["code"], body2["code"]);
 }
 
 #[tokio::test]

@@ -18,6 +18,45 @@
 <style>
   :host { display: block; height: 100%; }
   .admin-detail__error { height: auto; }
+  .invite-row { display: flex; flex-direction: column; gap: var(--space-2); }
+  .invite-row + .invite-row {
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--color-divider);
+  }
+  .invite-row__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    flex-wrap: wrap;
+  }
+  .invite-row__head--end { justify-content: flex-end; }
+  .invite-row__meta { margin: 0; }
+  .invite-code {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--space-2);
+  }
+  .invite-code__input {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--font-mono);
+    letter-spacing: 0.04em;
+  }
+  .invite-code__copy { flex-shrink: 0; gap: var(--space-1); }
+  .invite-row__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .invite-row__confirm {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2);
+    border-radius: var(--radius-control);
+    background: var(--color-surface-1);
+    font-size: var(--font-size-sm);
+  }
+  .invite-row__confirm span { flex: 1; min-width: 0; }
+  .invite-row__error { margin-top: 0; }
 </style>
 
 <script type="module">
@@ -42,7 +81,7 @@
   }
 
   export async function client({ state, refs, router, i18n, signal }) {
-    const { fetchAdminSection, createAdminInvite } = await import('../../../lib/admin-api.js')
+    const { fetchAdminSection, createAdminInvite, revokeAdminInvite } = await import('../../../lib/admin-api.js')
     const content = refs('content')
     const createInviteBtn = refs('createInviteBtn')
     const t = (key, params) => i18n.t(key, params)
@@ -50,6 +89,10 @@
     let current = { section: 'config', ok: false, remote: false, data: null }
     let createdInvite = null
     let createFailed = false
+    let pendingRevokeId = null
+    let revokeBusyId = null
+    let revokeFailedId = null
+    const copyResetTimers = new Map()
 
     const make = (tag, attrs = {}, text = null) => {
       const node = document.createElement(tag)
@@ -132,6 +175,7 @@
       }
     }
     const shortId = (value) => String(value ?? '').slice(0, 8)
+    const fieldName = (value) => `inviteCode-${String(value ?? '').replace(/[^a-zA-Z0-9_-]/g, '-')}`
     const humanizeKey = (key) => {
       const text = String(key ?? '').replace(/[._-]+/g, ' ').trim()
       return text ? text.charAt(0).toUpperCase() + text.slice(1) : ''
@@ -215,6 +259,123 @@
       return parts.join(' · ')
     }
 
+    const copyToClipboard = async (text) => {
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(text)
+          return true
+        }
+      } catch {}
+      try {
+        const textarea = make('textarea', { readonly: true, 'aria-hidden': 'true' })
+        textarea.value = text
+        textarea.style.position = 'fixed'
+        textarea.style.opacity = '0'
+        document.body.appendChild(textarea)
+        textarea.select()
+        const copied = typeof document.execCommand === 'function' ? document.execCommand('copy') : false
+        textarea.remove()
+        return copied
+      } catch {
+        return false
+      }
+    }
+
+    const markCopyResult = (button, copied) => {
+      const label = button.querySelector('.invite-copy__label')
+      const icon = button.querySelector('ui-icon')
+      button.dataset.copyState = copied ? 'copied' : 'failed'
+      if (label) label.textContent = t(copied ? 'admin.invites.copied' : 'admin.invites.copyFailed')
+      icon?.setAttribute('name', copied ? 'check-circle' : 'copy')
+      const previousTimer = copyResetTimers.get(button)
+      if (previousTimer) clearTimeout(previousTimer)
+      const timer = setTimeout(() => {
+        copyResetTimers.delete(button)
+        if (!button.isConnected) return
+        button.dataset.copyState = ''
+        if (label) label.textContent = t('admin.invites.copy')
+        icon?.setAttribute('name', 'copy')
+      }, 1600)
+      copyResetTimers.set(button, timer)
+    }
+
+    const makeCopyButton = (code) => {
+      const button = make('button', {
+        type: 'button',
+        class: 'c-btn c-btn--secondary c-btn--sm invite-code__copy',
+        'data-copy-invite': code,
+        'aria-label': t('admin.invites.copyCode')
+      })
+      button.appendChild(make('ui-icon', { name: 'copy', size: 'sm' }))
+      button.appendChild(make('span', { class: 'invite-copy__label' }, t('admin.invites.copy')))
+      return button
+    }
+
+    const makeInviteRow = (invite, { heading = '' } = {}) => {
+      const status = inviteStatus(invite)
+      const code = String(invite.code ?? invite.id ?? '')
+      const id = String(invite.id ?? '')
+      const row = make('div', { class: 'invite-row', 'data-invite-id': id, 'data-invite-code': code })
+      const head = make('div', {
+        class: heading ? 'invite-row__head' : 'invite-row__head invite-row__head--end'
+      })
+      if (heading) head.appendChild(make('ui-text', { variant: 'label' }, heading))
+      head.appendChild(makeBadge(status.label, status.variant))
+      row.appendChild(head)
+
+      const codeRow = make('div', { class: 'invite-code' })
+      codeRow.appendChild(make('ui-input', {
+        class: 'invite-code__input',
+        label: t('admin.invites.codeLabel'),
+        name: fieldName(id || code),
+        value: code,
+        readonly: true
+      }))
+      if (code) codeRow.appendChild(makeCopyButton(code))
+      row.appendChild(codeRow)
+      row.appendChild(make('p', { class: 'c-meta invite-row__meta' }, inviteSubtitle(invite)))
+
+      if (!invite.revoked_at && id && pendingRevokeId !== id) {
+        const actions = make('div', { class: 'invite-row__actions' })
+        actions.appendChild(make('button', {
+          type: 'button',
+          class: 'c-btn c-btn--secondary c-btn--sm',
+          'data-revoke-invite': id
+        }, t('admin.invites.revoke')))
+        row.appendChild(actions)
+      }
+
+      if (!invite.revoked_at && id && pendingRevokeId === id) {
+        const confirm = make('div', {
+          class: 'invite-row__confirm',
+          role: 'alertdialog',
+          'aria-label': t('admin.invites.revokeConfirm')
+        })
+        confirm.appendChild(make('span', {}, t('admin.invites.revokeConfirm')))
+        confirm.appendChild(make('button', {
+          type: 'button',
+          class: 'c-btn c-btn--secondary c-btn--sm',
+          'data-cancel-revoke': id,
+          disabled: revokeBusyId === id
+        }, t('admin.invites.cancel')))
+        confirm.appendChild(make('button', {
+          type: 'button',
+          class: 'c-btn c-btn--danger c-btn--sm',
+          'data-confirm-revoke': id,
+          disabled: revokeBusyId === id
+        }, revokeBusyId === id ? t('admin.invites.revoking') : t('admin.invites.revoke')))
+        row.appendChild(confirm)
+      }
+
+      if (revokeFailedId === id) {
+        row.appendChild(make('p', {
+          class: 'c-field__error invite-row__error',
+          role: 'alert'
+        }, t('admin.invites.revokeFailed')))
+      }
+      return row
+    }
+
     const renderInvites = (data = {}) => {
       const blocks = []
       if (createFailed) {
@@ -223,15 +384,8 @@
         ], { 'data-testid': 'admin-create-error' }))
       }
       if (createdInvite) {
-        const code = createdInvite.code ?? createdInvite.id ?? ''
-        const status = inviteStatus(createdInvite)
         blocks.push(makeCard([
-          make('ui-text', { variant: 'label' }, t('admin.invites.newTitle')),
-          makeRow({
-            label: code || t('admin.invites.newTitle'),
-            subtitle: inviteSubtitle(createdInvite),
-            trailing: makeBadge(status.label, status.variant)
-          })
+          makeInviteRow(createdInvite, { heading: t('admin.invites.newTitle') })
         ], { 'data-testid': 'admin-created-invite' }))
       }
       const invites = Array.isArray(data.invites)
@@ -246,14 +400,7 @@
         }
         return blocks
       }
-      blocks.push(makeCard(invites.map((invite) => {
-        const status = inviteStatus(invite)
-        return makeRow({
-          label: t('admin.invites.item', { id: shortId(invite.id) }),
-          subtitle: inviteSubtitle(invite),
-          trailing: makeBadge(status.label, status.variant)
-        })
-      }), { 'data-testid': 'admin-invites' }))
+      blocks.push(makeCard(invites.map((invite) => makeInviteRow(invite)), { 'data-testid': 'admin-invites' }))
       return blocks
     }
 
@@ -434,12 +581,83 @@
       }
     }, { signal })
 
+    content.addEventListener('focusin', (event) => {
+      const host = event.target instanceof Element ? event.target.closest('ui-input.invite-code__input') : null
+      if (!host) return
+      host.querySelector('input')?.select()
+    }, { signal })
+
+    content.addEventListener('click', (event) => {
+      const target = event.target instanceof Element ? event.target : null
+      if (!target) return
+      const codeHost = target.closest('ui-input.invite-code__input')
+      if (codeHost) {
+        codeHost.querySelector('input')?.select()
+        return
+      }
+      const copyBtn = target.closest('[data-copy-invite]')
+      if (copyBtn) {
+        const code = copyBtn.dataset.copyInvite ?? ''
+        if (!code) return
+        void copyToClipboard(code).then((copied) => {
+          if (signal.aborted || !copyBtn.isConnected) return
+          markCopyResult(copyBtn, copied)
+        })
+        return
+      }
+      const revokeBtn = target.closest('[data-revoke-invite]')
+      if (revokeBtn) {
+        pendingRevokeId = revokeBtn.dataset.revokeInvite || null
+        revokeFailedId = null
+        render()
+        return
+      }
+      const cancelBtn = target.closest('[data-cancel-revoke]')
+      if (cancelBtn) {
+        if (revokeBusyId) return
+        pendingRevokeId = null
+        render()
+        return
+      }
+      const confirmBtn = target.closest('[data-confirm-revoke]')
+      if (confirmBtn) {
+        const id = confirmBtn.dataset.confirmRevoke || ''
+        if (!id || revokeBusyId) return
+        pendingRevokeId = id
+        revokeBusyId = id
+        revokeFailedId = null
+        render()
+        void revokeAdminInvite(id).then(async () => {
+          if (signal.aborted) return
+          if (createdInvite?.id === id) createdInvite = null
+          pendingRevokeId = null
+          revokeBusyId = null
+          revokeFailedId = null
+          await sync(router.getRoute())
+        }).catch(() => {
+          if (signal.aborted) return
+          pendingRevokeId = null
+          revokeBusyId = null
+          revokeFailedId = id
+          render()
+        })
+      }
+    }, { signal })
+
+    signal.addEventListener('abort', () => {
+      for (const timer of copyResetTimers.values()) clearTimeout(timer)
+      copyResetTimers.clear()
+    }, { once: true })
+
     const sync = async (route) => {
       const seq = ++syncSeq
       const section = route.id || 'config'
       if (section !== state.sectionKey) {
         createdInvite = null
         createFailed = false
+        pendingRevokeId = null
+        revokeBusyId = null
+        revokeFailedId = null
       }
       state.sectionKey = section
       state.failed = false

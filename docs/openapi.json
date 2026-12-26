@@ -13834,11 +13834,15 @@
         "type": "object",
         "required": [
           "id",
+          "code",
           "max_uses",
           "current_uses",
           "created_at"
         ],
         "properties": {
+          "code": {
+            "type": "string"
+          },
           "created_at": {
             "type": "string",
             "example": "2026-10-12T00:00:00Z"

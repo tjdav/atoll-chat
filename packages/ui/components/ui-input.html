@@ -20,6 +20,7 @@
         aria-describedby="{{ describedBy }}"
         data-invalid="{{ invalidState }}"
         disabled="{{ isDisabled }}"
+        readonly="{{ readonlyAttr }}"
       >
       <button
         type="button"
@@ -93,6 +94,7 @@
     value: { type: String, default: '' },
     required: { type: Boolean, default: false },
     disabled: { type: Boolean, default: false },
+    readonly: { type: Boolean, default: false },
     hint: { type: String, default: '' },
     showPasswordLabel: { type: String, default: 'Show password' },
     hidePasswordLabel: { type: String, default: 'Hide password' },
@@ -121,6 +123,7 @@
     requiredAttr: ({ state }) => (state.required ? 'true' : null),
     ariaRequired: ({ state }) => String(Boolean(state.required)),
     isDisabled: ({ state }) => Boolean(state.disabled),
+    readonlyAttr: ({ state }) => (state.readonly ? 'true' : null),
     revealLabel: ({ state }) => (state.revealed ? (state.hidePasswordLabel || 'Hide password') : (state.showPasswordLabel || 'Show password')),
     revealIcon: ({ state }) => (state.revealed ? 'eye-closed' : 'eye'),
     revealedAttr: ({ state }) => String(Boolean(state.revealed)),

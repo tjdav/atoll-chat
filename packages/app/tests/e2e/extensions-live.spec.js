@@ -29,8 +29,26 @@ test('owner boot hydrates /api/v1/users/me, unlocks core.admin in rail, and load
   const createdInvite = page.locator('admin-detail [data-testid="admin-created-invite"]')
   await expect(createdInvite).toBeVisible()
   await expect(createdInvite).toContainText('New invite')
-  await expect(createdInvite).toContainText(/[A-Z0-9-]{6,}/)
+  const createdInput = createdInvite.locator('.invite-code input')
+  await expect(createdInput).toHaveJSProperty('readOnly', true)
+  const createdCode = await createdInput.inputValue()
+  expect(createdCode).toMatch(/^[0-9A-HJKMNP-TV-Z]{8}$/)
   await expect(page.locator('admin-detail util-empty-state')).toBeHidden()
+
+  // Navigating away and back keeps the redeemable code visible in the list.
+  await page.locator('admin-list [data-section="config"]').click()
+  await expect(page.locator('admin-detail .ui-panel__heading')).toHaveText('Instance configuration')
+  await page.locator('admin-list [data-section="invites"]').click()
+  await expect(page.locator('admin-detail .ui-panel__heading')).toHaveText('Invites')
+  const persistedInvite = page.locator(`admin-detail [data-testid="admin-invites"] [data-invite-code="${createdCode}"]`)
+  await expect(persistedInvite).toBeVisible()
+  await expect(persistedInvite.locator('.invite-code input')).toHaveValue(createdCode)
+
+  // Revoke from the admin menu and confirm the row disappears.
+  await persistedInvite.getByRole('button', { name: 'Revoke' }).click()
+  await expect(persistedInvite.getByRole('alertdialog')).toContainText('Anyone with this code will no longer be able to register.')
+  await persistedInvite.getByRole('alertdialog').getByRole('button', { name: 'Revoke' }).click()
+  await expect(persistedInvite).toHaveCount(0)
 
   // Check Audit Log and Key Transparency live endpoints
   await page.locator('admin-list [data-section="audit"]').click()
