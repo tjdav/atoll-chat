@@ -1,0 +1,27 @@
+{
+  "name": "@atoll/capacitor-appearance",
+  "license": "AGPL-3.0-only",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Atoll native Appearance plugin exposing the platform light/dark mode to the WebView.",
+  "main": "index.js",
+  "files": [
+    "android/src/main/",
+    "android/build.gradle",
+    "ios/Sources",
+    "AtollCapacitorAppearance.podspec",
+    "index.js"
+  ],
+  "capacitor": {
+    "android": {
+      "src": "android"
+    },
+    "ios": {
+      "src": "ios"
+    }
+  },
+  "peerDependencies": {
+    "@capacitor/core": ">=7.0.0"
+  }
+}

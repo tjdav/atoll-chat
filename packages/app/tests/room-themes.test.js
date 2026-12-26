@@ -52,6 +52,16 @@ const contrast = (a, b) => {
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05)
 }
 
+const resolveToken = (tokens, key, seen = new Set()) => {
+  const raw = tokens[key]
+  if (!raw) return null
+  const reference = raw.match(/^var\(--([\w-]+)\)$/)
+  if (!reference) return raw
+  if (seen.has(key)) return null
+  seen.add(key)
+  return resolveToken(tokens, reference[1], seen)
+}
+
 const themeNames = ROOM_THEMES.map((theme) => theme.id)
 
 const palettesFor = (name) => {
@@ -114,6 +124,19 @@ test('room theme palettes meet WCAG AA contrast in light and dark modes', () => 
       }
       const oldActionBg = tokens['color-accent-700']
       assert.ok(contrast('#FFFFFF', oldActionBg) >= 4.5, `${theme} ${mode} white on accent-700: ${contrast('#FFFFFF', oldActionBg).toFixed(2)}`)
+
+      // Message bubble tokens are declared per palette so message text cannot
+      // fall back to a mismatched root scheme.
+      for (const token of ['chat-msg-in-bg', 'chat-msg-in-fg', 'chat-msg-out-bg', 'chat-msg-out-fg']) {
+        const resolved = resolveToken(tokens, token)
+        assert.ok(resolveColor(resolved ?? '', '#FFFFFF'), `${theme} ${mode} missing ${token}`)
+      }
+      const inBg = resolveColor(resolveToken(tokens, 'chat-msg-in-bg'))
+      const inFg = resolveColor(resolveToken(tokens, 'chat-msg-in-fg'))
+      const outBg = resolveColor(resolveToken(tokens, 'chat-msg-out-bg'))
+      const outFg = resolveColor(resolveToken(tokens, 'chat-msg-out-fg'))
+      assert.ok(contrast(inFg, inBg) >= 4.5, `${theme} ${mode} incoming message text contrast`)
+      assert.ok(contrast(outFg, outBg) >= 4.5, `${theme} ${mode} outgoing message text contrast`)
     }
   }
 })
@@ -134,6 +157,15 @@ test('system-dark theme tokens mirror their explicit dark equivalents', () => {
     const explicit = declarations(blockFor(`[data-theme="dark"] [data-chat-theme="${name}"]`))
     const media = declarations(blockFor(`:root:not([data-theme="light"]) [data-chat-theme="${name}"]`))
     assert.deepEqual(media, explicit, `${name} media-dark tokens differ from explicit dark`)
+    for (const token of ['chat-msg-in-bg', 'chat-msg-in-fg', 'chat-msg-out-bg', 'chat-msg-out-fg']) {
+      assert.ok(explicit[token], `${name} dark missing ${token}`)
+    }
+  }
+  for (const name of ['ocean', 'forest', 'dusk', 'sunrise', 'midnight', 'blossom']) {
+    const light = declarations(blockFor(`[data-chat-theme="${name}"]`))
+    for (const token of ['chat-msg-in-bg', 'chat-msg-in-fg', 'chat-msg-out-bg', 'chat-msg-out-fg']) {
+      assert.ok(light[token], `${name} light missing ${token}`)
+    }
   }
 })
 

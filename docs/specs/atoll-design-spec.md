@@ -251,9 +251,14 @@ The canonical palette lives in `tokens.css`. Light mode:
 ### 4.5 Theme
 
 - **ADS-FND-THM-001** Three appearance modes: System (default), Light, Dark. System follows the OS
-  `prefers-color-scheme`; explicit Light/Dark selection overrides it. *(Verify: gap)*
-- **ADS-FND-THM-002** Root declares `color-scheme` to match the active theme and all tokens are
-  defined for both themes. *(Verify: manual)*
+  color scheme and resolves to an explicit root `data-theme` (`light` or `dark`) with the saved
+  mode kept in `data-theme-preference`; explicit Light/Dark selection overrides the OS for all
+  tokens and themed chat surfaces. Native Capacitor shells also read the platform appearance
+  (`Appearance` bridge, Android DayNight theme) and update on configuration changes, so theme
+  resolution never depends on a WebView honoring `prefers-color-scheme`. *(Verify: auto:packages/app/tests/appearance-scheme.test.js, packages/app/tests/app.spec.js)*
+- **ADS-FND-THM-002** Root declares `color-scheme` to match the resolved active scheme and all tokens
+  are defined for both themes; resolved theme changes apply without stale inherited text or
+  surface colours. *(Verify: auto:packages/app/tests/room-themes.test.js, packages/app/tests/app.spec.js)*
 - **ADS-FND-THM-003** Dark theme MUST be a first-class surface: every screen/state, contrast, focus
   ring, and shadow has a dark-theme definition. *(Verify: gap)*
 - **ADS-FND-THM-004** Dark accent text (`--color-accent-700`) MUST NOT be used where contrast against
@@ -595,7 +600,11 @@ to the handover's §4 numbering.
   composer chrome, with light and dark variants following the app Light/Dark/System setting. Every
   theme × light/dark palette MUST meet WCAG 2.1 AA contrast (4.5:1 normal text, 3:1 large text/UI/
   focus/input borders) for bubbles, header, composer, date pills, placeholders, links and action
-  buttons. Chat-owned floating surfaces opened from the room (composer emoji/sticker picker,
+  buttons. Incoming and outgoing message bubbles consume per-theme `--chat-msg-in-bg/fg` and
+  `--chat-msg-out-bg/fg` tokens declared in every preset's light and dark palettes (Plain inherits
+  the root message tokens), so message text stays readable when a custom theme is selected in either
+  scheme, including in WebViews whose media query disagrees with the OS. Chat-owned floating
+  surfaces opened from the room (composer emoji/sticker picker,
   reaction picker, message action menu/sheet and tooltips) inherit the room theme; app-wide
   dialogs (Room settings, edit history, media viewer) intentionally remain on the app theme.
   *(Verify: auto:packages/app/tests/room-themes.test.js, packages/app/tests/app.spec.js)*

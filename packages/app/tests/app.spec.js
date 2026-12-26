@@ -492,7 +492,13 @@ test('native status bar follows light, dark and dark-surface themes @shell @resp
   await page.goto('/app/')
   await expect(page.locator('rail-host .rail-host')).toBeVisible()
   await expect.poll(() => page.evaluate(() => window.__statusBarStyles.at(-1))).toBe('LIGHT')
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'system')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await expect(page.locator('html')).toHaveAttribute('data-theme-preference', 'system')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(page.locator('html')).toHaveAttribute('data-theme-preference', 'system')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
   const setTheme = (theme) => page.evaluate((value) => {
     document.querySelector('surface-host')._resolvedClientContext.settings.set('theme', value)
   }, theme)
@@ -528,7 +534,8 @@ test('room messages support send, react, edit with history, and reply @chat @res
   const isMobile = testInfo.project.name === 'mobile'
   await openApp(page, '/app/')
   // The saved appearance is applied at boot, not only from the settings view.
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'system')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await expect(page.locator('html')).toHaveAttribute('data-theme-preference', 'system')
 
   await createRoom(page, 'Engineering')
   // On mobile, creating a room drills straight into the detail thread and hides bottom nav
@@ -735,7 +742,8 @@ test('core slash commands report live state, cycle the theme and leave the room 
   await composer.fill('/theme')
   await composer.press('Enter')
   await expect(page.locator('.chat-local-msg').last()).toContainText('Theme: system')
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'system')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await expect(page.locator('html')).toHaveAttribute('data-theme-preference', 'system')
 
   // /leave hides the room and falls back to the remaining room.
   let leaveUrl = ''
@@ -1480,6 +1488,109 @@ test('room theme applies to chat-owned floating surfaces while app dialogs stay 
   })
   expect(dialogTokens).not.toEqual(detailTokens)
   await dialog.getByRole('button', { name: 'Done' }).click()
+})
+
+test('custom chat themes keep incoming and outgoing message text readable in light and dark modes @chat @responsive', async ({ page }) => {
+  await openApp(page, '/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create input[data-room-name]').fill('Theme Contrast Room')
+  await page.locator('chat-room-create [data-modal-confirm]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+  await expect(page.locator('chat-room-header h2')).toHaveText('Theme Contrast Room')
+  const composer = page.locator('chat-composer-bar textarea')
+  await composer.fill('Theme contrast message')
+  await composer.press('Enter')
+  const ownMessage = page.locator('.chat-msg--own', { hasText: 'Theme contrast message' }).last()
+  await expect(ownMessage).toBeVisible()
+  const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
+  expect(roomId).toBeTruthy()
+  const detail = page.locator('chat-detail-view .chat-detail-view')
+
+  const setAppearance = (mode) => page.evaluate((value) => {
+    document.querySelector('surface-host')._resolvedClientContext.settings.set('theme', value)
+  }, mode)
+  const setRoomTheme = (theme) => page.evaluate(({ value, id }) => {
+    document.querySelector('surface-host')._resolvedClientContext.preferences.set(`room:theme:${id}`, value)
+  }, { value: theme, id: roomId })
+  const readBubbles = () => page.evaluate(() => {
+    const thread = document.querySelector('.chat-thread__content')
+    const incoming = document.createElement('article')
+    incoming.className = 'chat-msg'
+    incoming.dataset.testIncoming = 'true'
+    const incomingBody = document.createElement('div')
+    incomingBody.className = 'chat-msg__body'
+    const incomingText = document.createElement('span')
+    incomingText.textContent = 'Incoming contrast sample'
+    incomingBody.appendChild(incomingText)
+    incoming.appendChild(incomingBody)
+    thread?.appendChild(incoming)
+    const own = [...document.querySelectorAll('.chat-msg--own')].find((el) => el.textContent.includes('Theme contrast message'))
+    const ownBody = own?.querySelector('.chat-msg__body')
+    const ownText = ownBody?.querySelector('span') ?? ownBody
+    const incomingStyle = getComputedStyle(incoming)
+    const out = {
+      root: document.documentElement.dataset.theme,
+      preference: document.documentElement.dataset.themePreference,
+      incoming: { fg: getComputedStyle(incomingText).color, bg: incomingStyle.backgroundColor },
+      outgoing: { fg: getComputedStyle(ownText).color, bg: getComputedStyle(own).backgroundColor },
+      incomingToken: incomingStyle.getPropertyValue('--chat-msg-in-bg').trim(),
+      outgoingToken: getComputedStyle(own).getPropertyValue('--chat-msg-out-bg').trim()
+    }
+    incoming.remove()
+    return out
+  })
+  const rgb = (value) => (value.match(/\d+(?:\.\d+)?/g) ?? []).slice(0, 3).map(Number)
+  const luminance = (value) => {
+    const [r, g, b] = rgb(value).map((channel) => {
+      const scaled = channel / 255
+      return scaled <= 0.03928 ? scaled / 12.92 : ((scaled + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const ratio = (fg, bg) => {
+    const [a, b] = [luminance(fg), luminance(bg)].sort((x, y) => y - x)
+    return (a + 0.05) / (b + 0.05)
+  }
+
+  const themes = ['default', 'ocean', 'forest', 'dusk', 'sunrise', 'midnight', 'blossom', 'plain']
+  const seen = {}
+  for (const scheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: scheme })
+    await setAppearance('system')
+    await expect(page.locator('html')).toHaveAttribute('data-theme', scheme)
+    await expect(page.locator('html')).toHaveAttribute('data-theme-preference', 'system')
+    for (const theme of themes) {
+      await setRoomTheme(theme)
+      await expect(detail).toHaveAttribute('data-chat-theme', theme)
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      const colors = await readBubbles()
+      expect(ratio(colors.incoming.fg, colors.incoming.bg), `${scheme} ${theme} incoming ${JSON.stringify(colors.incoming)}`).toBeGreaterThanOrEqual(4.5)
+      expect(ratio(colors.outgoing.fg, colors.outgoing.bg), `${scheme} ${theme} outgoing ${JSON.stringify(colors.outgoing)}`).toBeGreaterThanOrEqual(4.5)
+      seen[`${scheme}:${theme}`] = colors
+    }
+  }
+  // The two schemes actually select different message palettes.
+  expect(seen['light:ocean'].incoming.bg).not.toBe(seen['dark:ocean'].incoming.bg)
+  expect(seen['light:ocean'].outgoing.bg).not.toBe(seen['dark:ocean'].outgoing.bg)
+
+  // Explicit Light/Dark appearance overrides the OS scheme for both the app
+  // and the themed chat subtree.
+  await setRoomTheme('ocean')
+  await expect(detail).toHaveAttribute('data-chat-theme', 'ocean')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await setAppearance('light')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await expect(page.locator('html')).toHaveAttribute('data-theme-preference', 'light')
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  const lightOverride = await readBubbles()
+  expect(lightOverride.incoming.bg).toBe(seen['light:ocean'].incoming.bg)
+  await page.emulateMedia({ colorScheme: 'light' })
+  await setAppearance('dark')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(page.locator('html')).toHaveAttribute('data-theme-preference', 'dark')
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  const darkOverride = await readBubbles()
+  expect(darkOverride.incoming.bg).toBe(seen['dark:ocean'].incoming.bg)
 })
 
 test('auto-read new messages is a per-room setting in room settings @chat @responsive', async ({ page }, testInfo) => {
@@ -3893,11 +4004,6 @@ test('chat thread uses the theme-aware default wallpaper @chat @responsive', asy
   expect(style.position).toBe('50% 0%')
   expect(style.repeat).toBe('repeat')
 
-  await page.evaluate(() => { document.documentElement.dataset.theme = 'dark' })
-  await expect.poll(() => surface.evaluate((el) => getComputedStyle(el).backgroundImage))
-    .toContain('/assets/wallpaper/default_dark.webp')
-
-  await page.evaluate(() => { document.documentElement.dataset.theme = 'system' })
   await page.emulateMedia({ colorScheme: 'dark' })
   await expect.poll(() => surface.evaluate((el) => getComputedStyle(el).backgroundImage))
     .toContain('/assets/wallpaper/default_dark.webp')

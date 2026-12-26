@@ -34,6 +34,7 @@
     "test:reference": "playwright test --config playwright.reference.config.js"
   },
   "dependencies": {
+    "@atoll/capacitor-appearance": "workspace:*",
     "@atoll/capacitor-call-audio": "workspace:*",
     "@atoll/capacitor-secure-storage": "workspace:*",
     "@atoll/capacitor-speech": "workspace:*",
