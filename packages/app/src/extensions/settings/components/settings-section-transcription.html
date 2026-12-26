@@ -12,8 +12,14 @@
       <span class="c-setting-row__label">{{ transcriptionModeLabel }}</span>
       <select class="c-input" ref="transcriptionModeSelect" data-setting-key="transcriptionMode">
         <option value="fast">{{ transcriptionModeFast }}</option>
-        <option value="accurate">{{ transcriptionModeAccurate }}</option>
         <option value="multilingual">{{ transcriptionModeMultilingual }}</option>
+      </select>
+    </label>
+    <label class="c-setting-row" hidden="{{ hideMultilingualModel }}">
+      <span class="c-setting-row__label">{{ transcriptionMultilingualModelLabel }}</span>
+      <select class="c-input" ref="transcriptionMultilingualModelSelect" data-setting-key="transcriptionMultilingualModel">
+        <option value="turbo">{{ transcriptionModelTurbo }}</option>
+        <option value="large-v3">{{ transcriptionModelLarge }}</option>
       </select>
     </label>
     <label class="c-setting-row">
@@ -24,6 +30,10 @@
         <option value="fr">Français</option>
       </select>
     </label>
+    <div class="c-setting-row" hidden="{{ hideOptionalModels }}">
+      <span class="c-setting-row__label">{{ optionalModelsLabel }}</span>
+    </div>
+    <div class="c-stack c-stack--xs" ref="optionalModelsList" hidden="{{ hideOptionalModels }}"></div>
     <div class="c-setting-row">
       <span class="c-setting-row__label">{{ downloadedModesLabel }}</span>
       <span class="c-meta" ref="modelsStatus">{{ noDownloadedModesLabel }}</span>
@@ -38,23 +48,41 @@
     showTranscriptLabel: ({ i18n }) => i18n.t('settings.showTranscript'),
     transcriptionModeLabel: ({ i18n }) => i18n.t('settings.transcriptionMode'),
     transcriptionModeFast: ({ i18n }) => i18n.t('settings.transcriptionModeFast'),
-    transcriptionModeAccurate: ({ i18n }) => i18n.t('settings.transcriptionModeAccurate'),
     transcriptionModeMultilingual: ({ i18n }) => i18n.t('settings.transcriptionModeMultilingual'),
+    transcriptionMultilingualModelLabel: ({ i18n }) => i18n.t('settings.transcriptionMultilingualModel'),
+    transcriptionModelTurbo: ({ i18n }) => i18n.t('settings.transcriptionModelTurbo'),
+    transcriptionModelLarge: ({ i18n }) => i18n.t('settings.transcriptionModelLarge'),
     transcriptionLanguageLabel: ({ i18n }) => i18n.t('settings.transcriptionLanguage'),
     transcriptionLanguageAuto: ({ i18n }) => i18n.t('settings.transcriptionLanguageAuto'),
+    optionalModelsLabel: ({ i18n }) => i18n.t('settings.optionalModels'),
     downloadedModesLabel: ({ i18n }) => i18n.t('settings.downloadedModes'),
-    noDownloadedModesLabel: ({ i18n }) => i18n.t('settings.noDownloadedModes')
+    noDownloadedModesLabel: ({ i18n }) => i18n.t('settings.noDownloadedModes'),
+    hideMultilingualModel: ({ state }) => state.transcriptionMode !== 'multilingual',
+    hideOptionalModels: ({ state }) => state.optionalModelsCount === 0
   }
 
-  export function client({ refs, settings, transcription, i18n, signal }) {
+  export function server() {
+    return {
+      transcriptionMode: 'fast',
+      transcriptionMultilingualModel: 'turbo',
+      optionalModelsCount: 0
+    }
+  }
+
+  export function client({ state, refs, settings, transcription, i18n, signal }) {
+    const modeSelect = refs('transcriptionModeSelect')
+    const multilingualModelSelect = refs('transcriptionMultilingualModelSelect')
     refs('autoTranscribeInput').addEventListener('change', () => {
       settings.set('autoTranscribeVoice', refs('autoTranscribeInput').checked)
     }, { signal })
     refs('showTranscriptInput').addEventListener('change', () => {
       settings.set('showTranscript', refs('showTranscriptInput').checked)
     }, { signal })
-    refs('transcriptionModeSelect').addEventListener('change', () => {
-      settings.set('transcriptionMode', refs('transcriptionModeSelect').value)
+    modeSelect.addEventListener('change', () => {
+      settings.set('transcriptionMode', modeSelect.value)
+    }, { signal })
+    multilingualModelSelect.addEventListener('change', () => {
+      settings.set('transcriptionMultilingualModel', multilingualModelSelect.value)
     }, { signal })
     refs('transcriptionLanguageSelect').addEventListener('change', () => {
       settings.set('transcriptionLanguage', refs('transcriptionLanguageSelect').value)
@@ -68,7 +96,16 @@
       if (value != null) refs('showTranscriptInput').checked = Boolean(value)
     }, { signal })
     settings.subscribe('transcriptionMode', (value) => {
-      if (value != null) refs('transcriptionModeSelect').value = value
+      if (value == null) return
+      const normalized = value === 'accurate' ? 'multilingual' : value
+      state.transcriptionMode = normalized
+      modeSelect.value = normalized
+    }, { signal })
+    settings.subscribe('transcriptionMultilingualModel', (value) => {
+      if (value == null) return
+      const normalized = value === 'large-v3' ? 'large-v3' : 'turbo'
+      state.transcriptionMultilingualModel = normalized
+      multilingualModelSelect.value = normalized
     }, { signal })
     settings.subscribe('transcriptionLanguage', (value) => {
       if (value != null) refs('transcriptionLanguageSelect').value = value
@@ -76,18 +113,26 @@
 
     refs('autoTranscribeInput').checked = Boolean(settings.get('autoTranscribeVoice') ?? false)
     refs('showTranscriptInput').checked = Boolean(settings.get('showTranscript') ?? true)
-    refs('transcriptionModeSelect').value = settings.get('transcriptionMode') ?? 'fast'
+    const initialMode = settings.get('transcriptionMode') === 'accurate'
+      ? 'multilingual'
+      : (settings.get('transcriptionMode') ?? 'fast')
+    state.transcriptionMode = initialMode
+    modeSelect.value = initialMode
+    const initialMultilingualModel = settings.get('transcriptionMultilingualModel') === 'large-v3' ? 'large-v3' : 'turbo'
+    state.transcriptionMultilingualModel = initialMultilingualModel
+    multilingualModelSelect.value = initialMultilingualModel
     refs('transcriptionLanguageSelect').value = settings.get('transcriptionLanguage') ?? 'auto'
 
     const modelsList = refs('modelsList')
     const modelsStatus = refs('modelsStatus')
-    const modeLabel = (mode) => i18n.t(
-      mode === 'accurate'
-        ? 'settings.transcriptionModeAccurate'
-        : mode === 'multilingual'
-          ? 'settings.transcriptionModeMultilingual'
-          : 'settings.transcriptionModeFast'
-    )
+    const optionalModelsList = refs('optionalModelsList')
+    const modelLabel = (model) => {
+      if (model.mode === 'multilingual') {
+        return i18n.t(model.variant === 'large-v3' ? 'settings.transcriptionModelLarge' : 'settings.transcriptionModelTurbo')
+      }
+      if (model.mode === 'fast') return i18n.t('settings.transcriptionModeFast')
+      return model.id
+    }
     const formatSize = (bytes) => {
       const value = Number(bytes) || 0
       if (value >= 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MB`
@@ -98,7 +143,9 @@
     const refreshModels = async () => {
       const seq = ++refreshSeq
       const models = await transcription?.getDownloadedModels?.().catch?.(() => []) ?? []
+      const catalog = await transcription?.getAvailableModels?.().catch?.(() => []) ?? []
       if (seq !== refreshSeq || signal.aborted) return
+
       modelsList.replaceChildren()
       modelsStatus.hidden = models.length > 0
       for (const model of models) {
@@ -107,7 +154,7 @@
         row.dataset.sttModelId = model.id
         const name = document.createElement('span')
         name.className = 'c-setting-row__label'
-        name.textContent = `${model.mode ? modeLabel(model.mode) : model.id} · ${formatSize(model.sizeBytes)}`
+        name.textContent = `${modelLabel(model)} · ${formatSize(model.sizeBytes)}`
         const remove = document.createElement('button')
         remove.type = 'button'
         remove.className = 'c-btn c-btn--secondary c-btn--sm'
@@ -121,6 +168,48 @@
         }, { signal })
         row.append(name, remove)
         modelsList.appendChild(row)
+      }
+
+      const optional = catalog.filter((model) => model.mode === 'multilingual' && model.variant === 'large-v3' && !model.downloaded)
+      optionalModelsList.replaceChildren()
+      state.optionalModelsCount = optional.length
+      for (const model of optional) {
+        const row = document.createElement('div')
+        row.className = 'c-setting-row'
+        row.dataset.sttOptionalModelId = model.id
+        const name = document.createElement('span')
+        name.className = 'c-setting-row__label'
+        name.textContent = `${modelLabel(model)} · ${formatSize(model.sizeBytes)}`
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'c-btn c-btn--primary c-btn--sm'
+        button.dataset.action = 'download-stt-model'
+        button.dataset.modelId = model.id
+        button.textContent = i18n.t('settings.downloadModel')
+        button.addEventListener('click', async () => {
+          button.disabled = true
+          button.textContent = i18n.t('settings.downloadingModel')
+          try {
+            await transcription?.downloadModel?.(model.id, {
+              onProgress: (event) => {
+                if (signal.aborted) return
+                const total = Number(event?.totalBytes) || 0
+                const loaded = Number(event?.loadedBytes) || 0
+                if (total > 0) {
+                  const percent = Math.min(100, Math.round((loaded / total) * 100))
+                  button.textContent = i18n.t('settings.downloadingModelPercent', { percent })
+                }
+              }
+            })
+          } catch {
+            button.disabled = false
+            button.textContent = i18n.t('settings.downloadModel')
+            return
+          }
+          await refreshModels()
+        }, { signal })
+        row.append(name, button)
+        optionalModelsList.appendChild(row)
       }
     }
     globalThis.addEventListener?.('atoll:stt-models-changed', () => { void refreshModels() }, { signal })

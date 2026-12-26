@@ -1,6 +1,15 @@
-import { TRANSCRIPTION_MODE_ORDER, TRANSCRIPTION_MODES, modeForModelId, resolveModelForMode } from './models.js'
+import {
+  DEFAULT_MULTILINGUAL_MODEL,
+  MULTILINGUAL_MODEL_ORDER,
+  TRANSCRIPTION_MODE_ORDER,
+  TRANSCRIPTION_MODES,
+  modeForModelId,
+  resolveModelForMode,
+  variantForModelId
+} from './models.js'
 
 export const STT_CACHE_NAME = 'stt-models'
+export const TTS_CACHE_NAME = 'tts-models'
 export const MODEL_MANIFEST_URL = '/models/manifest.json'
 
 const absoluteUrl = (url) => {
@@ -15,6 +24,29 @@ const absoluteUrl = (url) => {
 export const modelFileUrl = (baseUrl, model, file) => {
   const base = String(baseUrl || '/models/stt/v1/').replace(/\/+$/, '')
   return `${base}/${encodeURIComponent(model.id)}/${encodeURIComponent(model.version)}/${encodeURIComponent(file.name)}`
+}
+
+export const manifestSection = (manifest, kind = 'stt') => {
+  if (manifest && typeof manifest === 'object' && manifest[kind] && typeof manifest[kind] === 'object') {
+    return manifest[kind]
+  }
+  return manifest ?? {}
+}
+
+export const defaultBaseUrlForKind = (kind = 'stt') => (
+  kind === 'tts' ? '/models/tts/v1/' : '/models/stt/v1/'
+)
+
+export const kindBaseUrl = (manifest, kind = 'stt', override = null) => {
+  const section = manifestSection(manifest, kind)
+  const base = override || section.base_url || defaultBaseUrlForKind(kind)
+  return String(base).replace(/\/+$/, '') + '/'
+}
+
+export const findModelEntry = (manifest, kind, modelId) => {
+  const section = manifestSection(manifest, kind)
+  const models = Array.isArray(section.models) ? section.models : []
+  return models.find((entry) => entry?.id === modelId) ?? null
 }
 
 /**
@@ -156,12 +188,14 @@ export async function downloadModelFile({
   onProgress,
   modelId,
   mode,
+  variant = null,
+  kind = 'stt',
   loadedBefore = 0,
   totalBytes = 0
 } = {}) {
   const key = absoluteUrl(url)
   if (await cacheStore.has(key)) {
-    onProgress?.({ stage: 'downloading', modelId, mode, file: file.name, loadedBytes: loadedBefore, totalBytes })
+    onProgress?.({ stage: 'downloading', kind, modelId, mode, variant, file: file.name, loadedBytes: loadedBefore, totalBytes })
     return { skipped: true, bytes: 0 }
   }
 
@@ -175,8 +209,10 @@ export async function downloadModelFile({
     received += chunkBytes
     onProgress?.({
       stage: 'downloading',
+      kind,
       modelId,
       mode,
+      variant,
       file: file.name,
       loadedBytes: loadedBefore + received,
       totalBytes
@@ -193,8 +229,10 @@ export async function downloadModelFile({
   await cacheStore.put(key, new Response(bytes, { status: 200, headers }))
   onProgress?.({
     stage: 'downloading',
+    kind,
     modelId,
     mode,
+    variant,
     file: file.name,
     loadedBytes: loadedBefore + bytes.byteLength,
     totalBytes
@@ -203,23 +241,28 @@ export async function downloadModelFile({
 }
 
 /**
- * Ensures every file of the selected mode's model is cached, reporting byte
- * progress while downloading missing files.
+ * Ensures every file of a resolved manifest model entry is cached, reporting
+ * byte progress while downloading missing files.
  */
-export async function ensureModelFiles({
+export async function ensureModelEntry({
   manifest,
-  mode = 'fast',
-  manifestBaseUrl = null,
+  kind = 'stt',
+  model,
+  baseUrl = null,
   cacheStore = createModelCache(),
   fetchFn = globalThis.fetch,
   signal,
-  onProgress
-} = {}) {
-  const resolved = resolveModelForMode(manifest, mode)
-  const baseUrl = (resolved.baseUrl || manifestBaseUrl || '/models/stt/v1/').replace(/\/+$/, '') + '/'
-  const files = resolved.model.files.map((file) => ({
+  onProgress,
+  mode = null,
+  variant = null
+}) {
+  if (!model || !Array.isArray(model.files) || model.files.length === 0) {
+    throw new Error(`transcription_model_empty:${model?.id ?? 'unknown'}`)
+  }
+  const root = kindBaseUrl(manifest, kind, baseUrl)
+  const files = model.files.map((file) => ({
     file,
-    url: modelFileUrl(baseUrl, resolved.model, file)
+    url: modelFileUrl(root, model, file)
   }))
   const keys = new Set((await cacheStore.keys()).map(absoluteUrl))
   const missing = files.filter(({ url }) => !keys.has(absoluteUrl(url)))
@@ -228,8 +271,10 @@ export async function ensureModelFiles({
 
   onProgress?.({
     stage: 'downloading',
-    modelId: resolved.model.id,
-    mode: resolved.mode,
+    kind,
+    modelId: model.id,
+    mode,
+    variant,
     loadedBytes: 0,
     totalBytes
   })
@@ -243,8 +288,10 @@ export async function ensureModelFiles({
       fetchFn,
       signal,
       onProgress,
-      modelId: resolved.model.id,
-      mode: resolved.mode,
+      modelId: model.id,
+      mode,
+      variant,
+      kind,
       loadedBefore: loaded,
       totalBytes
     })
@@ -253,62 +300,210 @@ export async function ensureModelFiles({
 
   onProgress?.({
     stage: 'downloading',
-    modelId: resolved.model.id,
-    mode: resolved.mode,
+    kind,
+    modelId: model.id,
+    mode,
+    variant,
     loadedBytes: loaded,
     totalBytes,
     done: true
   })
 
   return {
-    mode: resolved.mode,
-    model: resolved.model,
-    baseUrl,
+    mode,
+    variant,
+    model,
+    baseUrl: root,
     files
   }
+}
+
+/**
+ * Ensures every file of the selected mode's model is cached, reporting byte
+ * progress while downloading missing files.
+ */
+export async function ensureModelFiles({
+  manifest,
+  mode = 'fast',
+  variant = DEFAULT_MULTILINGUAL_MODEL,
+  manifestBaseUrl = null,
+  cacheStore = createModelCache(),
+  fetchFn = globalThis.fetch,
+  signal,
+  onProgress
+} = {}) {
+  const resolved = resolveModelForMode(manifest, mode, variant)
+  const baseUrl = resolved.baseUrl || manifestBaseUrl || '/models/stt/v1/'
+  return ensureModelEntry({
+    manifest,
+    kind: 'stt',
+    model: resolved.model,
+    baseUrl,
+    cacheStore,
+    fetchFn,
+    signal,
+    onProgress,
+    mode: resolved.mode,
+    variant: variantForModelId(resolved.model.id)
+  })
+}
+
+/** Ensures a specific model entry (by id) of any manifest kind is cached. */
+export async function ensureModelById({
+  manifest,
+  kind = 'stt',
+  modelId,
+  baseUrl = null,
+  cacheStore = createModelCache(),
+  fetchFn = globalThis.fetch,
+  signal,
+  onProgress
+} = {}) {
+  const model = findModelEntry(manifest, kind, modelId)
+  if (!model) {
+    const error = new Error(`model_unavailable:${kind}:${modelId}`)
+    error.code = 'model_unavailable'
+    throw error
+  }
+  return ensureModelEntry({
+    manifest,
+    kind,
+    model,
+    baseUrl: kindBaseUrl(manifest, kind, baseUrl),
+    cacheStore,
+    fetchFn,
+    signal,
+    onProgress,
+    mode: kind === 'stt' ? modeForModelId(modelId, manifest) : null,
+    variant: kind === 'stt' ? variantForModelId(modelId) : null
+  })
+}
+
+const missingFilesForModel = async (manifest, kind, model, baseUrl, cacheStore) => {
+  const root = kindBaseUrl(manifest, kind, baseUrl)
+  const keys = new Set((await cacheStore.keys()).map(absoluteUrl))
+  return (model.files ?? []).filter((file) => !keys.has(absoluteUrl(modelFileUrl(root, model, file))))
+}
+
+export async function getDownloadedKindModels({
+  manifest,
+  kind = 'stt',
+  baseUrl = null,
+  cacheStore = createModelCache()
+} = {}) {
+  const section = manifestSection(manifest, kind)
+  const models = Array.isArray(section.models) ? section.models : []
+  const downloaded = []
+  for (const model of models) {
+    const files = Array.isArray(model.files) ? model.files : []
+    if (files.length === 0) continue
+    const missing = await missingFilesForModel(manifest, kind, model, baseUrl, cacheStore)
+    if (missing.length > 0) continue
+    downloaded.push({
+      id: model.id,
+      version: model.version,
+      sizeBytes: Number(model.size_bytes) || files.reduce((sum, file) => sum + (Number(file.size_bytes) || 0), 0),
+      files
+    })
+  }
+  return downloaded
+}
+
+/** Available manifest models for a kind with local cache status. */
+export async function getModelCatalog({
+  manifest,
+  kind = 'stt',
+  baseUrl = null,
+  cacheStore = createModelCache()
+} = {}) {
+  const section = manifestSection(manifest, kind)
+  const models = Array.isArray(section.models) ? section.models : []
+  const entries = []
+  for (const model of models) {
+    const files = Array.isArray(model.files) ? model.files : []
+    if (files.length === 0) continue
+    const missing = await missingFilesForModel(manifest, kind, model, baseUrl, cacheStore)
+    entries.push({
+      id: model.id,
+      version: model.version,
+      sizeBytes: Number(model.size_bytes) || files.reduce((sum, file) => sum + (Number(file.size_bytes) || 0), 0),
+      downloaded: missing.length === 0,
+      mode: kind === 'stt' ? modeForModelId(model.id, manifest) : null,
+      variant: kind === 'stt' ? variantForModelId(model.id) : null
+    })
+  }
+  return entries
 }
 
 export async function getDownloadedModels({
   manifest,
   cacheStore = createModelCache()
 } = {}) {
-  const keys = new Set((await cacheStore.keys()).map(absoluteUrl))
-  const stt = manifest?.stt ?? manifest ?? {}
-  const baseUrl = (stt.base_url || '/models/stt/v1/').replace(/\/+$/, '') + '/'
-  const models = Array.isArray(stt.models) ? stt.models : []
-  const downloaded = []
-  for (const model of models) {
-    const files = Array.isArray(model.files) ? model.files : []
-    if (files.length === 0) continue
-    const complete = files.every((file) => keys.has(absoluteUrl(modelFileUrl(baseUrl, model, file))))
-    if (!complete) continue
+  const downloaded = await getDownloadedKindModels({ manifest, kind: 'stt', cacheStore })
+  return downloaded.map((model) => {
     const mode = modeForModelId(model.id, manifest)
-    downloaded.push({
+    return {
       id: model.id,
       version: model.version,
-      sizeBytes: Number(model.size_bytes) || files.reduce((sum, file) => sum + (Number(file.size_bytes) || 0), 0),
+      sizeBytes: model.sizeBytes,
       mode,
+      variant: variantForModelId(model.id),
       modes: mode ? [mode] : TRANSCRIPTION_MODE_ORDER.filter((key) => TRANSCRIPTION_MODES[key].id === model.id)
-    })
+    }
+  })
+}
+
+export async function deleteKindModel(modelId, {
+  manifest,
+  kind = 'tts',
+  baseUrl = null,
+  cacheStore = createModelCache()
+} = {}) {
+  const model = findModelEntry(manifest, kind, modelId)
+  if (!model) return false
+  const root = kindBaseUrl(manifest, kind, baseUrl)
+  for (const file of model.files ?? []) {
+    await cacheStore.delete(modelFileUrl(root, model, file))
   }
-  return downloaded
+  return true
 }
 
 export async function deleteModel(modelIdOrMode, {
   manifest,
-  cacheStore = createModelCache()
+  cacheStore = createModelCache(),
+  variant = DEFAULT_MULTILINGUAL_MODEL
 } = {}) {
-  const stt = manifest?.stt ?? manifest ?? {}
+  const stt = manifestSection(manifest, 'stt')
   const models = Array.isArray(stt.models) ? stt.models : []
-  const baseUrl = (stt.base_url || '/models/stt/v1/').replace(/\/+$/, '') + '/'
-  let model = models.find((entry) => entry.id === modelIdOrMode)
+  const baseUrl = kindBaseUrl(manifest, 'stt')
+  let model = models.find((entry) => entry?.id === modelIdOrMode)
   if (!model && Object.prototype.hasOwnProperty.call(TRANSCRIPTION_MODES, modelIdOrMode)) {
-    const modeId = TRANSCRIPTION_MODES[modelIdOrMode].id
-    model = models.find((entry) => entry.id === modeId)
+    const modeId = modelIdOrMode === 'multilingual'
+      ? TRANSCRIPTION_MODES.multilingual.variants[
+        Object.prototype.hasOwnProperty.call(TRANSCRIPTION_MODES.multilingual.variants, variant)
+          ? variant
+          : DEFAULT_MULTILINGUAL_MODEL
+      ].id
+      : TRANSCRIPTION_MODES[modelIdOrMode].id
+    model = models.find((entry) => entry?.id === modeId)
   }
   if (!model) return false
   for (const file of model.files ?? []) {
     await cacheStore.delete(modelFileUrl(baseUrl, model, file))
   }
   return true
+}
+
+export function modelLabelKeyFor(mode, variant = null) {
+  if (mode === 'multilingual') {
+    const resolvedVariant = variant && Object.prototype.hasOwnProperty.call(TRANSCRIPTION_MODES.multilingual.variants, variant)
+      ? variant
+      : DEFAULT_MULTILINGUAL_MODEL
+    return TRANSCRIPTION_MODES.multilingual.variants[resolvedVariant].labelKey
+  }
+  return TRANSCRIPTION_MODES[mode]?.labelKey ?? 'settings.transcriptionModeFast'
+}
+
+export function isKnownMultilingualVariant(variant) {
+  return MULTILINGUAL_MODEL_ORDER.includes(variant)
 }

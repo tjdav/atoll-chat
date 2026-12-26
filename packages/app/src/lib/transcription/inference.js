@@ -6,10 +6,12 @@ import {
   modelFileUrl
 } from './model-loader.js'
 import {
-  TRANSCRIPTION_MODES,
+  DEFAULT_MULTILINGUAL_MODEL,
   alternateMode,
   normalizeMode,
-  resolveModelForMode
+  normalizeMultilingualModel,
+  resolveModelForMode,
+  variantForModelId
 } from './models.js'
 import { isBadTranscript } from './quality-check.js'
 
@@ -27,7 +29,7 @@ const absoluteUrl = (url) => {
 
 const stripDtypeSuffix = (name) => String(name)
   .replace(/^onnx[/_]+/i, '')
-  .replace(/_(quantized|fp32|fp16|q4f16|q4|q2|q1f16|q1|int8|uint8)\.onnx$/i, '.onnx')
+  .replace(/_(quantized|fp32|fp16|q8f16|q4f16|q4|q2f16|q2|q1f16|q1|int8|uint8)\.onnx$/i, '.onnx')
   .toLowerCase()
 
 /**
@@ -52,6 +54,7 @@ export function matchModelFile(files, requestedPath) {
 
 export function detectDtype(files = []) {
   const names = files.map((file) => String(file?.name ?? '')).join(' ')
+  if (/_q8f16\.onnx/i.test(names)) return 'q8f16'
   if (/_q4f16\.onnx/i.test(names)) return 'q4f16'
   if (/_q2f16\.onnx/i.test(names)) return 'q2f16'
   if (/_q4\.onnx/i.test(names)) return 'q4'
@@ -221,6 +224,10 @@ function defaultWasmPaths() {
   }
 }
 
+function preferredDevice() {
+  return globalThis.navigator?.gpu ? 'webgpu' : 'wasm'
+}
+
 async function createTranscriber({
   env,
   pipeline,
@@ -232,7 +239,8 @@ async function createTranscriber({
   fetchFn,
   signal,
   onProgress,
-  wasmPaths
+  wasmPaths,
+  device = null
 }) {
   env.allowLocalModels = false
   env.allowRemoteModels = true
@@ -256,29 +264,43 @@ async function createTranscriber({
     wasm.proxy = false
   }
   const dtype = detectDtype(model.files)
-  const key = `${baseUrl}:${model.id}:${model.version}:${dtype}`
+  const resolvedDevice = device || preferredDevice()
+  const key = `${baseUrl}:${model.id}:${model.version}:${dtype}:${resolvedDevice}`
   if (pipelineCache.has(key)) return pipelineCache.get(key)
 
   onProgress?.({ stage: 'loading', modelId: model.id, mode })
-  const transcriber = await pipeline('automatic-speech-recognition', model.id, {
+  const progressCallback = (event) => {
+    if (event?.status === 'progress' && event.total) {
+      onProgress?.({
+        stage: 'downloading',
+        modelId: model.id,
+        mode,
+        file: event.file,
+        loadedBytes: Number(event.loaded) || 0,
+        totalBytes: Number(event.total) || 0,
+        done: Number(event.loaded) >= Number(event.total)
+      })
+    }
+  }
+  const create = (targetDevice) => pipeline('automatic-speech-recognition', model.id, {
     revision: String(model.version),
     dtype,
-    device: 'wasm',
-    progress_callback: (event) => {
-      if (event?.status === 'progress' && event.total) {
-        onProgress?.({
-          stage: 'downloading',
-          modelId: model.id,
-          mode,
-          file: event.file,
-          loadedBytes: Number(event.loaded) || 0,
-          totalBytes: Number(event.total) || 0,
-          done: Number(event.loaded) >= Number(event.total)
-        })
-      }
-    }
+    device: targetDevice,
+    progress_callback: progressCallback
   })
-  pipelineCache.set(key, transcriber)
+  let transcriber
+  let usedDevice = resolvedDevice
+  try {
+    transcriber = await create(resolvedDevice)
+  } catch (error) {
+    if (resolvedDevice === 'wasm') throw error
+    usedDevice = 'wasm'
+    transcriber = await create('wasm')
+  }
+  const cacheKey = `${baseUrl}:${model.id}:${model.version}:${dtype}:${usedDevice}`
+  const existing = pipelineCache.get(cacheKey)
+  if (existing) return existing
+  pipelineCache.set(cacheKey, transcriber)
   return transcriber
 }
 
@@ -295,6 +317,7 @@ export function disposePipelineCache(modelId = null) {
 export async function transcribeWithEngine({
   audio,
   mode = 'fast',
+  variant = DEFAULT_MULTILINGUAL_MODEL,
   language = 'auto',
   durationMs = null,
   manifest = null,
@@ -305,17 +328,20 @@ export async function transcribeWithEngine({
   onProgress,
   loadTransformers = defaultLoadTransformers,
   decodeAudio = decodeAudioToMono,
-  wasmPaths = null
+  wasmPaths = null,
+  device = null
 } = {}) {
   const resolvedMode = normalizeMode(mode)
+  const resolvedVariant = normalizeMultilingualModel(variant)
   const loadedManifest = manifest ?? await loadManifest({ manifestUrl, fetchFn, cacheStore, signal })
-  const resolved = resolveModelForMode(loadedManifest, resolvedMode)
+  const resolved = resolveModelForMode(loadedManifest, resolvedMode, resolvedVariant)
   const baseUrl = (resolved.baseUrl || '/models/stt/v1/').replace(/\/+$/, '') + '/'
 
   onProgress?.({
     stage: 'downloading',
     modelId: resolved.model.id,
     mode: resolvedMode,
+    variant: variantForModelId(resolved.model.id),
     loadedBytes: 0,
     totalBytes: resolved.model.files.reduce((sum, file) => sum + (Number(file.size_bytes) || 0), 0)
   })
@@ -327,6 +353,7 @@ export async function transcribeWithEngine({
   await ensureModelFiles({
     manifest: loadedManifest,
     mode: resolvedMode,
+    variant: resolvedVariant,
     baseUrl,
     cacheStore,
     fetchFn,
@@ -346,14 +373,13 @@ export async function transcribeWithEngine({
     fetchFn,
     signal,
     onProgress,
-    wasmPaths
+    wasmPaths,
+    device
   })
 
   onProgress?.({ stage: 'transcribing', modelId: resolved.model.id, mode: resolvedMode })
-  const options = { task: 'transcribe' }
-  if (resolvedMode === 'multilingual' && language && language !== 'auto') {
-    options.language = language
-  }
+  const options = { task: 'transcribe', chunk_length_s: 30, stride_length_s: 5 }
+  if (language && language !== 'auto') options.language = language
   const output = await transcriber(samples, options)
   const rawText = Array.isArray(output) ? output[0]?.text : output?.text
   const text = String(rawText ?? '').trim()
@@ -362,7 +388,8 @@ export async function transcribeWithEngine({
     text,
     mode: resolvedMode,
     modelId: resolved.model.id,
-    language: resolvedMode === 'multilingual' ? (language || 'auto') : TRANSCRIPTION_MODES[resolvedMode].language,
+    variant: resolvedMode === 'multilingual' ? variantForModelId(resolved.model.id) : null,
+    language: language || 'auto',
     durationMs: audioDurationMs,
     badQuality,
     suggestedMode: badQuality ? alternateMode(resolvedMode) : null,

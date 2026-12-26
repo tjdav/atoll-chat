@@ -47,4 +47,20 @@ for (const name of ['ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm']
   )
 }
 
+// Local eSpeak-NG assets for Kokoro phonemization (no CDN fetch allowed by CSP).
+const espeakDist = join(root, 'node_modules', 'espeak-phonemizer', 'dist')
+const espeakOutDir = join(outDir, 'tts', 'espeak')
+mkdirSync(join(espeakOutDir, 'wasm'), { recursive: true })
+mkdirSync(join(espeakOutDir, 'data'), { recursive: true })
+copyFileSync(
+  join(espeakDist, 'wasm', 'espeak-ng.wasm'),
+  join(espeakOutDir, 'wasm', 'espeak-ng.wasm')
+)
+for (const name of ['manifest.json', 'data.data']) {
+  copyFileSync(
+    join(espeakDist, 'data', name),
+    join(espeakOutDir, 'data', name)
+  )
+}
+
 console.log('WASM assets written to public/assets/')

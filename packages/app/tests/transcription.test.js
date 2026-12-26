@@ -19,32 +19,40 @@ import {
 import { isBadTranscript } from '../src/lib/transcription/quality-check.js'
 import { manifestUrlFor, resolveModelForMode } from '../src/lib/transcription/models.js'
 
-const encoder = new TextEncoder()
-
 const manifestFixture = (baseUrl = 'https://chat.test/models/stt/v1/') => ({
   schema_version: 1,
   stt: {
-    default_model: 'moonshine-tiny',
+    default_model: 'whisper-small',
     base_url: baseUrl,
     models: [
       {
-        id: 'moonshine-tiny',
+        id: 'whisper-small',
         version: 1,
         size_bytes: 17,
         files: [
           { name: 'config.json', size_bytes: 2, sha256: '0'.repeat(64) },
-          { name: 'encoder_model.onnx', size_bytes: 5, sha256: '0'.repeat(64) },
-          { name: 'decoder_model_merged.onnx', size_bytes: 10, sha256: '0'.repeat(64) }
+          { name: 'encoder_model_q4f16.onnx', size_bytes: 5, sha256: '0'.repeat(64) },
+          { name: 'decoder_model_merged_q4f16.onnx', size_bytes: 10, sha256: '0'.repeat(64) }
         ]
       },
       {
-        id: 'whisper-tiny',
-        version: 2,
-        size_bytes: 9,
+        id: 'whisper-large-v3-turbo',
+        version: 1,
+        size_bytes: 19,
         files: [
           { name: 'config.json', size_bytes: 2, sha256: '0'.repeat(64) },
-          { name: 'encoder_model_quantized.onnx', size_bytes: 3, sha256: '0'.repeat(64) },
-          { name: 'decoder_model_merged_quantized.onnx', size_bytes: 4, sha256: '0'.repeat(64) }
+          { name: 'encoder_model_q4f16.onnx', size_bytes: 7, sha256: '0'.repeat(64) },
+          { name: 'decoder_model_merged_q4f16.onnx', size_bytes: 10, sha256: '0'.repeat(64) }
+        ]
+      },
+      {
+        id: 'whisper-large-v3',
+        version: 1,
+        size_bytes: 21,
+        files: [
+          { name: 'config.json', size_bytes: 2, sha256: '0'.repeat(64) },
+          { name: 'encoder_model_q4f16.onnx', size_bytes: 9, sha256: '0'.repeat(64) },
+          { name: 'decoder_model_merged_q4f16.onnx', size_bytes: 10, sha256: '0'.repeat(64) }
         ]
       }
     ]
@@ -52,12 +60,15 @@ const manifestFixture = (baseUrl = 'https://chat.test/models/stt/v1/') => ({
 })
 
 const fileBodies = {
-  'moonshine-tiny/1/config.json': '{}',
-  'moonshine-tiny/1/encoder_model.onnx': 'ENC01',
-  'moonshine-tiny/1/decoder_model_merged.onnx': 'DECODER001',
-  'whisper-tiny/2/config.json': '{}',
-  'whisper-tiny/2/encoder_model_quantized.onnx': 'ENC',
-  'whisper-tiny/2/decoder_model_merged_quantized.onnx': 'DECD'
+  'whisper-small/1/config.json': '{}',
+  'whisper-small/1/encoder_model_q4f16.onnx': 'ENC01',
+  'whisper-small/1/decoder_model_merged_q4f16.onnx': 'DECODER001',
+  'whisper-large-v3-turbo/1/config.json': '{}',
+  'whisper-large-v3-turbo/1/encoder_model_q4f16.onnx': 'TURBOEN',
+  'whisper-large-v3-turbo/1/decoder_model_merged_q4f16.onnx': 'TURBODEC01',
+  'whisper-large-v3/1/config.json': '{}',
+  'whisper-large-v3/1/encoder_model_q4f16.onnx': 'LARGEEN01',
+  'whisper-large-v3/1/decoder_model_merged_q4f16.onnx': 'LARGEDEC01'
 }
 
 const fakeFetch = async (url) => {
@@ -80,9 +91,14 @@ test('transcription manifest URL resolves from capabilities and model modes map 
   )
   assert.equal(manifestUrlFor(null), '/models/manifest.json')
   const manifest = manifestFixture()
-  assert.equal(resolveModelForMode(manifest, 'fast').model.id, 'moonshine-tiny')
-  assert.equal(resolveModelForMode(manifest, 'multilingual').model.id, 'whisper-tiny')
-  assert.throws(() => resolveModelForMode(manifest, 'accurate'), /transcription_model_unavailable/)
+  assert.equal(resolveModelForMode(manifest, 'fast').model.id, 'whisper-small')
+  assert.equal(resolveModelForMode(manifest, 'multilingual').model.id, 'whisper-large-v3-turbo')
+  assert.equal(resolveModelForMode(manifest, 'multilingual', 'large-v3').model.id, 'whisper-large-v3')
+  assert.equal(resolveModelForMode(manifest, 'accurate').model.id, 'whisper-large-v3-turbo')
+  const turboOnly = manifestFixture()
+  turboOnly.stt.models = turboOnly.stt.models.filter((model) => model.id !== 'whisper-large-v3')
+  assert.equal(resolveModelForMode(turboOnly, 'multilingual', 'large-v3').model.id, 'whisper-large-v3-turbo')
+  assert.throws(() => resolveModelForMode({ stt: { models: [] } }, 'fast'), /transcription_model_unavailable/)
 })
 
 test('quality-check flags empty and implausibly short transcripts', () => {
@@ -100,7 +116,7 @@ test('model loader downloads files with progress, lists and deletes cached model
     fetchFn: fakeFetch,
     cacheStore
   })
-  assert.equal(manifest.stt.models.length, 2)
+  assert.equal(manifest.stt.models.length, 3)
 
   const ensured = await ensureModelFiles({
     manifest,
@@ -109,12 +125,12 @@ test('model loader downloads files with progress, lists and deletes cached model
     fetchFn: fakeFetch,
     onProgress: (event) => progress.push(event)
   })
-  assert.equal(ensured.model.id, 'moonshine-tiny')
+  assert.equal(ensured.model.id, 'whisper-small')
   assert.ok(progress.some((event) => event.stage === 'downloading' && event.done))
-  assert.ok(progress.some((event) => event.file === 'encoder_model.onnx' && event.loadedBytes > 0))
+  assert.ok(progress.some((event) => event.file === 'encoder_model_q4f16.onnx' && event.loadedBytes > 0))
 
   const downloaded = await getDownloadedModels({ manifest, cacheStore })
-  assert.deepEqual(downloaded.map((model) => [model.id, model.mode]), [['moonshine-tiny', 'fast']])
+  assert.deepEqual(downloaded.map((model) => [model.id, model.mode, model.variant]), [['whisper-small', 'fast', null]])
 
   // The cached manifest is used when the network is unavailable.
   const offline = await loadManifest({
@@ -122,7 +138,7 @@ test('model loader downloads files with progress, lists and deletes cached model
     fetchFn: async () => { throw new Error('offline') },
     cacheStore
   })
-  assert.equal(offline.stt.default_model, 'moonshine-tiny')
+  assert.equal(offline.stt.default_model, 'whisper-small')
 
   assert.equal(await deleteModel('fast', { manifest, cacheStore }), true)
   assert.deepEqual(await getDownloadedModels({ manifest, cacheStore }), [])
@@ -140,6 +156,7 @@ test('model file matching handles flat names, folder encoding and dtype suffixes
   assert.equal(matchModelFile(files, 'onnx/encoder_model.onnx').name, 'encoder_model.onnx')
   assert.equal(detectDtype(files), 'q8')
   assert.equal(detectDtype([{ name: 'encoder_model.onnx' }]), 'fp32')
+  assert.equal(detectDtype([{ name: 'encoder_model_q4f16.onnx' }]), 'q4f16')
 })
 
 test('virtual fetch serves cached model bytes for transformers.js', async () => {
@@ -158,10 +175,10 @@ test('virtual fetch serves cached model bytes for transformers.js', async () => 
     fetchFn: fakeFetch,
     baseUrl: manifest.stt.base_url
   })
-  const response = await virtualFetch('https://atoll-stt.invalid/moonshine-tiny/1/onnx/encoder_model.onnx')
+  const response = await virtualFetch('https://atoll-stt.invalid/whisper-small/1/onnx/encoder_model.onnx')
   assert.equal(response.status, 200)
   assert.equal(await response.text(), 'ENC01')
-  const missing = await virtualFetch('https://atoll-stt.invalid/moonshine-tiny/1/onnx/nope.onnx')
+  const missing = await virtualFetch('https://atoll-stt.invalid/whisper-small/1/onnx/nope.onnx')
   assert.equal(missing.status, 404)
 })
 
@@ -182,7 +199,6 @@ test('STT inference loads the pipeline through cached files and returns a transc
   let visited = null
   const fakePipeline = async (task, modelId, options) => {
     calls.push({ task, modelId, options })
-    // Verify the virtual fetch can hand transformers.js the cached model bytes.
     const res = await fakeEnv.fetch(`https://atoll-stt.invalid/${modelId}/${options.revision}/onnx/encoder_model.onnx`)
     visited = await res.text()
     return async (audio, runOptions) => {
@@ -204,15 +220,17 @@ test('STT inference loads the pipeline through cached files and returns a transc
 
   assert.equal(result.text, 'Hello from local STT')
   assert.equal(result.mode, 'fast')
-  assert.equal(result.modelId, 'moonshine-tiny')
+  assert.equal(result.modelId, 'whisper-small')
+  assert.equal(result.language, 'auto')
   assert.equal(result.badQuality, false)
   assert.equal(visited, 'ENC01')
   assert.equal(calls[0].task, 'automatic-speech-recognition')
-  assert.equal(calls[0].modelId, 'moonshine-tiny')
-  assert.equal(calls[0].options.dtype, 'fp32')
+  assert.equal(calls[0].modelId, 'whisper-small')
+  assert.equal(calls[0].options.dtype, 'q4f16')
   assert.equal(calls[0].options.device, 'wasm')
   assert.equal(calls[1].audioLength, 1600)
   assert.equal(calls[1].runOptions.language, undefined)
+  assert.equal(calls[1].runOptions.chunk_length_s, 30)
   assert.equal(fakeEnv.allowLocalModels, false)
   assert.equal(fakeEnv.remoteHost, 'https://atoll-stt.invalid/')
   assert.equal(fakeEnv.backends.onnx.wasm.numThreads, 1)
@@ -236,6 +254,7 @@ test('multilingual mode uses the quantized dtype and passes language options', a
   const result = await transcribeWithEngine({
     audio: new Float32Array(800),
     mode: 'multilingual',
+    variant: 'large-v3',
     language: 'fr',
     durationMs: 1000,
     manifest,
@@ -245,8 +264,10 @@ test('multilingual mode uses the quantized dtype and passes language options', a
     decodeAudio: async () => ({ samples: new Float32Array(800), durationMs: 1000 })
   })
   assert.equal(result.text, 'bonjour tout le monde')
-  assert.equal(captured.dtype, 'q8')
-  assert.deepEqual(captured.runOptions, { task: 'transcribe', language: 'fr' })
+  assert.equal(result.modelId, 'whisper-large-v3')
+  assert.equal(result.variant, 'large-v3')
+  assert.equal(captured.dtype, 'q4f16')
+  assert.deepEqual(captured.runOptions, { task: 'transcribe', chunk_length_s: 30, stride_length_s: 5, language: 'fr' })
 })
 
 test('transcription plugin exposes transcribe, model listing and deletion with injected deps', async () => {
@@ -259,7 +280,8 @@ test('transcription plugin exposes transcribe, model listing and deletion with i
     capabilities: { get: async () => ({ stt_models_base_url: 'https://chat.test/models/stt/v1/' }) }
   })
 
-  assert.deepEqual(api.modes(), ['fast', 'accurate', 'multilingual'])
+  assert.deepEqual(api.modes(), ['fast', 'multilingual'])
+  assert.deepEqual(api.multilingualModels(), ['turbo', 'large-v3'])
   const result = await api.transcribe(new Float32Array(1600), {
     mode: 'fast',
     manifest,
@@ -269,9 +291,15 @@ test('transcription plugin exposes transcribe, model listing and deletion with i
     decodeAudio: async () => ({ samples: new Float32Array(1600), durationMs: 1000 })
   })
   assert.equal(result.text, 'plugin transcript')
+
+  const catalog = await api.getAvailableModels({ manifest, cacheStore, fetchFn: fakeFetch })
+  assert.equal(catalog.find((model) => model.id === 'whisper-large-v3')?.downloaded, false)
+  const downloadedModel = await api.downloadModel('whisper-large-v3', { manifest, cacheStore, fetchFn: fakeFetch })
+  assert.equal(downloadedModel.id, 'whisper-large-v3')
+
   const downloaded = await api.getDownloadedModels({ manifest, cacheStore, fetchFn: fakeFetch })
-  assert.equal(downloaded.length, 1)
-  assert.equal(downloaded[0].id, 'moonshine-tiny')
+  assert.deepEqual(downloaded.map((model) => model.id).sort(), ['whisper-large-v3', 'whisper-small'])
   assert.equal(await api.deleteModel('fast', { manifest, cacheStore, fetchFn: fakeFetch }), true)
+  assert.equal(await api.deleteModel('whisper-large-v3', { manifest, cacheStore, fetchFn: fakeFetch }), true)
   assert.deepEqual(await api.getDownloadedModels({ manifest, cacheStore, fetchFn: fakeFetch }), [])
 })
