@@ -30,7 +30,7 @@
       <form ref="formEl" data-testid="profile-edit-view" class="c-stack c-stack--xs">
         <label class="c-field">
           <span class="c-field__label">{{ displayName }}</span>
-          <input class="c-input" ref="nameInput" type="text" placeholder="{{ yourDisplayName }}" required>
+          <input class="c-input" ref="nameInput" type="text" placeholder="{{ yourDisplayName }}" data-testid="profile-display-name-input" required>
         </label>
       </form>
       <p class="profile-edit__error" role="alert" data-testid="profile-edit-error" hidden="{{ hideError }}">{{ errorText }}</p>
@@ -270,6 +270,22 @@
     modal.addEventListener('modal-cancel', () => {
       if (Boolean(state.nested)) leave()
     }, { signal })
+
+    const focusIntent = router.getRoute()?.params?.focus
+    const applyFocusIntent = () => {
+      if (signal.aborted) return
+      if (focusIntent === 'avatar') {
+        const target = refs('changePhotoBtn')
+        target.scrollIntoView?.({ block: 'nearest' })
+        target.focus({ preventScroll: true })
+      } else if (focusIntent === 'name') {
+        nameInput.focus({ preventScroll: true })
+        nameInput.select?.()
+      }
+    }
+    if (focusIntent === 'avatar' || focusIntent === 'name') {
+      requestAnimationFrame(() => requestAnimationFrame(applyFocusIntent))
+    }
 
     auth.onSessionChange?.(() => { if (!avatarDirty) void loadStoredAvatar() }, signal)
     signal.addEventListener('abort', () => {
