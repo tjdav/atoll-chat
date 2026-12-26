@@ -44,7 +44,7 @@ impl Default for ServerHardMax {
             keypackages_per_device: 50,
             message_size_bytes: 65536,
             attachment_retention_days: 365,
-            call_max_participants: 50,
+            call_max_participants: 100,
             reactions_per_message: 50,
             room_metadata_bytes: 65536,
             edit_window_seconds: 86400,
@@ -188,6 +188,21 @@ pub async fn get_limits(
         room_metadata_bytes,
         edit_window_seconds,
     })
+}
+
+/// Seed the plan's call participant limit once when the instance has no
+/// explicit override. Existing admin-chosen values are preserved.
+pub async fn ensure_call_max_default(pool: &SqlitePool, default: i64) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        r#"
+        INSERT OR IGNORE INTO instance_limits (key, value, updated_at, updated_by)
+        VALUES ('call_max_participants', ?, CURRENT_TIMESTAMP, NULL)
+        "#,
+    )
+    .bind(default.to_string())
+    .execute(pool)
+    .await?;
+    Ok(())
 }
 
 pub async fn set_limits(
@@ -345,4 +360,38 @@ pub fn effective_file_size_limit(
         _ => instance_limit,
     };
     candidate.min(server_max)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sqlx::sqlite::SqlitePoolOptions;
+
+    #[tokio::test]
+    async fn ensure_call_max_default_seeds_once_and_preserves_overrides() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::query(
+            "CREATE TABLE instance_limits (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL,
+                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_by TEXT
+            )",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        ensure_call_max_default(&pool, 100).await.unwrap();
+        let limits = get_limits(&pool, &ServerHardMax::default()).await.unwrap();
+        assert_eq!(limits.call_max_participants, 100);
+
+        ensure_call_max_default(&pool, 12).await.unwrap();
+        let limits = get_limits(&pool, &ServerHardMax::default()).await.unwrap();
+        assert_eq!(limits.call_max_participants, 100);
+    }
 }

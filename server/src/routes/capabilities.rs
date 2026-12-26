@@ -213,11 +213,17 @@ pub async fn handler(State(state): State<AppState>) -> impl IntoResponse {
         Vec::new()
     };
 
-    let reactions_per_message =
-        match crate::limits::get_limits(&state.pool, &state.server_hard_max).await {
-            Ok(limits) => limits.reactions_per_message,
-            Err(_) => state.server_hard_max.reactions_per_message,
-        };
+    let limits = crate::limits::get_limits(&state.pool, &state.server_hard_max)
+        .await
+        .ok();
+    let call_max_participants = limits
+        .as_ref()
+        .map(|l| l.call_max_participants as u32)
+        .unwrap_or(state.config.call_max_participants);
+    let reactions_per_message = limits
+        .as_ref()
+        .map(|l| l.reactions_per_message)
+        .unwrap_or(state.server_hard_max.reactions_per_message);
 
     let altcha = AltchaCapView {
         enabled: state.altcha_config.enabled,
@@ -243,7 +249,7 @@ pub async fn handler(State(state): State<AppState>) -> impl IntoResponse {
     Json(CapabilitiesResponse {
         version: crate::API_VERSION.to_string(),
         calling: state.config.calling_enabled,
-        call_max_participants: state.config.call_max_participants,
+        call_max_participants,
         call_backend: state.config.call_backend.clone(),
         call_transport_privacy: if state.config.call_backend == "livekit" {
             "sfu".to_string()

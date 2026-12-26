@@ -946,9 +946,9 @@ impl Config {
 
         let call_max_participants: u32 = match env::var("CALL_MAX_PARTICIPANTS") {
             Ok(v) => match v.trim().parse() {
-                Ok(val) if (2..=50).contains(&val) => val,
+                Ok(val) if (2..=100).contains(&val) => val,
                 Ok(val) => anyhow::bail!(
-                    "CALL_MAX_PARTICIPANTS must be between 2 and 50, got {}",
+                    "CALL_MAX_PARTICIPANTS must be between 2 and 100, got {}",
                     val
                 ),
                 Err(_) => anyhow::bail!("Invalid CALL_MAX_PARTICIPANTS value: {}", v),
@@ -1775,7 +1775,7 @@ impl Config {
             s3_presign_ttl_seconds: 600,
             attachment_chunk_size: 16384,
             attachment_bucket_sizes: vec![
-                65536, 524288, 4194304, 16777216, 33554432, 67108864, 134217728
+                65536, 524288, 4194304, 16777216, 33554432, 67108864, 134217728,
             ],
             attachment_tolerance_bytes: 256,
             backup_enabled: true,
@@ -1801,7 +1801,6 @@ impl Config {
         }
     }
 }
-
 
 #[cfg(test)]
 mod attachment_limit_tests {
