@@ -144,6 +144,7 @@ pub struct UserProfileResponse {
     pub identity_pubkey: Option<String>,
     pub profile: Option<String>,
     pub profile_version: i64,
+    pub avatar_file_id: Option<String>,
     pub max_file_size_bytes: Option<i64>,
     pub roles: Vec<String>,
     pub limits: UserLimitsResponse,
@@ -171,7 +172,7 @@ pub async fn get_me(
     auth: AuthUser,
 ) -> Result<Json<UserProfileResponse>, ApiError> {
     let row = sqlx::query(
-        "SELECT username_token, encrypted_display, profile, profile_version, identity_pubkey, max_file_size_bytes, created_at FROM users WHERE id = ?",
+        "SELECT username_token, encrypted_display, profile, profile_version, avatar_file_id, identity_pubkey, max_file_size_bytes, created_at FROM users WHERE id = ?",
     )
     .bind(&auth.user_id)
     .fetch_one(&state.pool)
@@ -181,6 +182,7 @@ pub async fn get_me(
     let encrypted_display: Option<String> = row.get("encrypted_display");
     let profile: Option<String> = row.get("profile");
     let profile_version: i64 = row.get("profile_version");
+    let avatar_file_id: Option<String> = row.get("avatar_file_id");
     let raw_identity_pubkey: String = row.get("identity_pubkey");
     let identity_pubkey = if raw_identity_pubkey.trim().is_empty() {
         None
@@ -216,6 +218,7 @@ pub async fn get_me(
         identity_pubkey,
         profile,
         profile_version,
+        avatar_file_id,
         max_file_size_bytes: user_max_file_size,
         roles: role_names,
         limits: UserLimitsResponse {
@@ -279,6 +282,12 @@ pub async fn patch_me(
 
     if obj.contains_key("username") || obj.contains_key("username_token") {
         return Err(ApiError::BadRequest("username_immutable".to_string()));
+    }
+
+    if obj.contains_key("avatar_file_id") {
+        return Err(ApiError::BadRequest(
+            "avatar_file_id_managed_by_avatar_endpoint".to_string(),
+        ));
     }
 
     let current_row =

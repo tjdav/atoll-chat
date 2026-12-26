@@ -101,13 +101,50 @@ test('core.profile PATCH /api/v1/users/me persists across reload and V2-209 open
   await expect(page.getByRole('region', { name: 'Profile' })).toBeVisible()
   await expect(page.locator('profile-edit-view ui-modal[role="dialog"]')).toHaveCount(0)
   await page.locator('profile-edit-view form input').fill('Owner Live')
+
+  // Upload a real 256x256 avatar through the crop + C2SP attachment flow.
+  const avatarBytes = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 256
+    canvas.height = 256
+    const context = canvas.getContext('2d')
+    context.fillStyle = '#7c3aed'
+    context.fillRect(0, 0, 256, 256)
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
+    return Array.from(new Uint8Array(await blob.arrayBuffer()))
+  })
+  await page.locator('profile-edit-view input[type="file"]').setInputFiles({
+    name: 'avatar.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(avatarBytes)
+  })
+  await page.locator('profile-edit-view [data-action="apply-avatar-crop"]').click()
+  await expect(page.locator('profile-edit-view ui-avatar img')).toHaveAttribute('src', /^blob:/, { timeout: 20_000 })
   await page.locator('profile-edit-view [data-modal-confirm]').click()
   await expect(page.locator('profile-edit-view')).toHaveCount(0)
   await expect(page.locator('[data-profile-name="true"]')).toContainText('Owner Live')
+  await expect(page.locator('ui-profile .ui-profile__avatar-img')).toHaveAttribute('src', /^blob:/, { timeout: 20_000 })
+  await expect(page.locator('[data-testid="rail-avatar"] img')).toHaveAttribute('src', /^blob:/, { timeout: 20_000 })
 
-  // Reload page and confirm encrypted_display persisted in SQLite via /api/v1/users/me
+  // Reload page and confirm the encrypted display name, avatar_file_id, and
+  // encrypted attachment manifest all persist and re-decrypt via /users/me.
   await page.reload()
   await expect(page.locator('[data-profile-name="true"]')).toContainText('Owner Live')
+  await expect(page.locator('ui-profile .ui-profile__avatar-img')).toHaveAttribute('src', /^blob:/, { timeout: 20_000 })
+
+  // Removing the avatar clears the explicit server field and falls back to initials.
+  await page.locator('[data-action="edit-profile"]').click()
+  await page.locator('profile-edit-view [data-action="remove-avatar"]').click()
+  await page.locator('profile-edit-view [data-modal-confirm]').click()
+  await expect(page.locator('profile-edit-view')).toHaveCount(0)
+  await expect(page.locator('ui-profile .ui-profile__avatar-img')).toBeHidden()
+  await page.reload()
+  await expect(page.locator('ui-profile .ui-profile__avatar-img')).toBeHidden()
+  const me = await page.evaluate(async (headers) => {
+    const res = await fetch('/api/v1/users/me', { headers })
+    return res.json()
+  }, await pageAuth(page))
+  expect(me.avatar_file_id).toBeNull()
 
   // Open V2-209 Server / Instance modal and verify island/custom tabs
   await page.locator('[data-settings-section="instance"]').click()

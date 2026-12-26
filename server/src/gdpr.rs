@@ -181,6 +181,7 @@ pub async fn anonymise_user(
         UPDATE users
         SET username_token = ?,
             encrypted_display = NULL,
+            avatar_file_id = NULL,
             profile = NULL,
             opaque_registration = randomblob(32),
             identity_pubkey = '',
@@ -298,7 +299,7 @@ pub async fn build_export(pool: &SqlitePool, user_id: &str) -> Result<Vec<u8>, G
     // 1. Profile
     let user_row = sqlx::query(
         r#"
-        SELECT id, username_token, encrypted_display, identity_pubkey, profile, profile_version, created_at
+        SELECT id, username_token, encrypted_display, avatar_file_id, identity_pubkey, profile, profile_version, created_at
         FROM users
         WHERE id = ?
         "#,
@@ -323,6 +324,7 @@ pub async fn build_export(pool: &SqlitePool, user_id: &str) -> Result<Vec<u8>, G
     let u_id: String = user_row.get("id");
     let u_username_token: String = user_row.get("username_token");
     let u_encrypted_display: Option<String> = user_row.get("encrypted_display");
+    let u_avatar_file_id: Option<String> = user_row.get("avatar_file_id");
     let u_identity_pubkey: String = user_row.get("identity_pubkey");
     let u_profile: Option<String> = user_row.get("profile");
     let u_profile_version: i64 = user_row.get("profile_version");
@@ -332,6 +334,7 @@ pub async fn build_export(pool: &SqlitePool, user_id: &str) -> Result<Vec<u8>, G
         "user_id": u_id,
         "username_token": u_username_token,
         "encrypted_display": u_encrypted_display,
+        "avatar_file_id": u_avatar_file_id,
         "identity_pubkey": u_identity_pubkey,
         "profile": u_profile,
         "profile_version": u_profile_version,

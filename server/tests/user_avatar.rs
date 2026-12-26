@@ -153,6 +153,29 @@ async fn test_user_avatar_upload_happy_path() {
     assert!(view.room_id.is_none());
     assert_eq!(view.uploader_id, user_id);
 
+    // The explicit user field points at the uploaded avatar attachment.
+    let me_req = Request::builder()
+        .method("GET")
+        .uri("/api/v1/users/me")
+        .header(header::AUTHORIZATION, format!("Bearer {}", token))
+        .body(Body::empty())
+        .unwrap();
+    let me_res = app.clone().oneshot(me_req).await.unwrap();
+    assert_eq!(me_res.status(), StatusCode::OK);
+    let me_body = axum::body::to_bytes(me_res.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let me_json: serde_json::Value = serde_json::from_slice(&me_body).unwrap();
+    assert_eq!(me_json["avatar_file_id"], claimed_id);
+
+    let stored_avatar: Option<String> =
+        sqlx::query_scalar("SELECT avatar_file_id FROM users WHERE id = ?")
+            .bind(&user_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(stored_avatar.as_deref(), Some(claimed_id.as_str()));
+
     // Verify retrievable via GET /api/v1/attachments/{id}
     let get_req = Request::builder()
         .method("GET")
@@ -712,4 +735,143 @@ async fn test_user_avatar_upload_coexistence_with_room_attachment() {
             .await
             .unwrap();
     assert!(avatar_att_row.0.is_none());
+}
+
+async fn upload_test_avatar(
+    app: &Router,
+    token: &str,
+    fill_byte: u8,
+) -> (String, Option<String>) {
+    let blob_bytes = vec![fill_byte; 65536];
+    let mut hasher = Sha256::new();
+    hasher.update(&blob_bytes);
+    let claimed_id = hex::encode(hasher.finalize());
+    let boundary = "------------------------boundary123";
+    let body_bytes = create_multipart_body(boundary, &blob_bytes, &claimed_id, "image/png", false);
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/users/me/avatar")
+        .header(header::AUTHORIZATION, format!("Bearer {}", token))
+        .header(
+            header::CONTENT_TYPE,
+            format!("multipart/form-data; boundary={}", boundary),
+        )
+        .body(Body::from(body_bytes))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    let status = res.status();
+    let headers = res.headers().clone();
+    let body = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "avatar upload failed: {}",
+        String::from_utf8_lossy(&body)
+    );
+    let view: server::attachments::AttachmentView = serde_json::from_slice(&body).unwrap();
+    assert_eq!(view.id, claimed_id);
+    (claimed_id, headers.get(header::CACHE_CONTROL).map(|v| v.to_str().unwrap().to_string()))
+}
+
+#[tokio::test]
+async fn test_user_avatar_upload_replaces_reference() {
+    let (app, pool) = setup_test_app().await;
+    let user_id = register_user(&app, "user1", "Password123!", None).await;
+    let (_, login) = login_user(&app, "user1", "Password123!", "client_123456789", None).await;
+    let token = login["session_token"].as_str().unwrap();
+
+    let (first_id, _) = upload_test_avatar(&app, token, 0x11).await;
+    let (second_id, cache_control) = upload_test_avatar(&app, token, 0x22).await;
+    assert_ne!(first_id, second_id);
+    assert_eq!(cache_control.as_deref(), Some("no-store"));
+
+    let stored_avatar: Option<String> =
+        sqlx::query_scalar("SELECT avatar_file_id FROM users WHERE id = ?")
+            .bind(&user_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(stored_avatar.as_deref(), Some(second_id.as_str()));
+}
+
+#[tokio::test]
+async fn test_user_avatar_delete_clears_reference_idempotently() {
+    let (app, pool) = setup_test_app().await;
+    let user_id = register_user(&app, "user1", "Password123!", None).await;
+    let (_, login) = login_user(&app, "user1", "Password123!", "client_123456789", None).await;
+    let token = login["session_token"].as_str().unwrap();
+
+    upload_test_avatar(&app, token, 0x33).await;
+
+    for attempt in 0..2 {
+        let req = Request::builder()
+            .method("DELETE")
+            .uri("/api/v1/users/me/avatar")
+            .header(header::AUTHORIZATION, format!("Bearer {}", token))
+            .body(Body::empty())
+            .unwrap();
+        let res = app.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::NO_CONTENT, "attempt {attempt}");
+        assert_eq!(
+            res.headers().get(header::CACHE_CONTROL).unwrap(),
+            "no-store"
+        );
+        let stored_avatar: Option<String> =
+            sqlx::query_scalar("SELECT avatar_file_id FROM users WHERE id = ?")
+                .bind(&user_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(stored_avatar.is_none());
+    }
+
+    let me_req = Request::builder()
+        .method("GET")
+        .uri("/api/v1/users/me")
+        .header(header::AUTHORIZATION, format!("Bearer {}", token))
+        .body(Body::empty())
+        .unwrap();
+    let me_res = app.oneshot(me_req).await.unwrap();
+    let me_body = axum::body::to_bytes(me_res.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let me_json: serde_json::Value = serde_json::from_slice(&me_body).unwrap();
+    assert!(me_json["avatar_file_id"].is_null());
+}
+
+#[tokio::test]
+async fn test_user_avatar_delete_requires_auth() {
+    let (app, _pool) = setup_test_app().await;
+    let req = Request::builder()
+        .method("DELETE")
+        .uri("/api/v1/users/me/avatar")
+        .body(Body::empty())
+        .unwrap();
+    let res = app.oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn test_user_avatar_field_not_writable_via_patch_me() {
+    let (app, _pool) = setup_test_app().await;
+    register_user(&app, "user1", "Password123!", None).await;
+    let (_, login) = login_user(&app, "user1", "Password123!", "client_123456789", None).await;
+    let token = login["session_token"].as_str().unwrap();
+
+    let req = Request::builder()
+        .method("PATCH")
+        .uri("/api/v1/users/me")
+        .header(header::AUTHORIZATION, format!("Bearer {}", token))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(r#"{"avatar_file_id":"deadbeef"}"#))
+        .unwrap();
+    let res = app.oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::BAD_REQUEST);
+    let body = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["error"], "avatar_file_id_managed_by_avatar_endpoint");
 }

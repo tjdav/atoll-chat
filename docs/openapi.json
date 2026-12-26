@@ -9576,6 +9576,34 @@
             "bearer_auth": []
           }
         ]
+      },
+      "delete": {
+        "tags": [
+          "User"
+        ],
+        "summary": "Delete user avatar",
+        "description": "Removes the current user's avatar reference (Server Spec v3.0.4 §8.2.7). Idempotent.",
+        "operationId": "delete_avatar",
+        "responses": {
+          "204": {
+            "description": "Avatar removed successfully"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
       }
     },
     "/api/v1/users/me/bots/{bot_id}/settings": {
@@ -17788,6 +17816,12 @@
           "created_at"
         ],
         "properties": {
+          "avatar_file_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "created_at": {
             "type": "string",
             "example": "2026-10-12T00:00:00Z"

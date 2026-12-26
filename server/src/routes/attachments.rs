@@ -1,6 +1,6 @@
 use axum::{
     extract::{FromRequest, Multipart, Path, State},
-    http::{header, HeaderMap, HeaderName, StatusCode},
+    http::{header, HeaderMap, HeaderName, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     Json,
 };
@@ -479,7 +479,7 @@ async fn get_effective_file_size_limit(
     Ok(effective as u64)
 }
 
-use crate::error::ErrorResponse;
+use crate::error::{ApiError, ErrorResponse};
 
 #[derive(utoipa::ToSchema)]
 pub struct RoomAttachmentUploadForm {
@@ -569,8 +569,42 @@ pub async fn upload_avatar(
     }
 
     let view = attachments::upload_attachment(&pool, storage.as_ref(), &config, req).await?;
+    sqlx::query("UPDATE users SET avatar_file_id = ? WHERE id = ?")
+        .bind(&view.id)
+        .bind(&user_id)
+        .execute(&pool)
+        .await
+        .map_err(AttachmentError::from)?;
     let res_headers = [(header::CACHE_CONTROL, "no-store".to_string())];
     Ok((StatusCode::CREATED, res_headers, Json(view)))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/v1/users/me/avatar",
+    tag = "User",
+    summary = "Delete user avatar",
+    description = "Removes the current user's avatar reference (Server Spec v3.0.4 §8.2.7). Idempotent.",
+    security(
+        ("bearer_auth" = [])
+    ),
+    responses(
+        (status = 204, description = "Avatar removed successfully"),
+        (status = 401, description = "Unauthorized", body = ErrorResponse)
+    )
+)]
+pub async fn delete_avatar(
+    State(pool): State<SqlitePool>,
+    AuthUser { user_id, .. }: AuthUser,
+) -> Result<Response, ApiError> {
+    sqlx::query("UPDATE users SET avatar_file_id = NULL WHERE id = ?")
+        .bind(&user_id)
+        .execute(&pool)
+        .await?;
+    let mut res = StatusCode::NO_CONTENT.into_response();
+    res.headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(res)
 }
 
 pub(crate) async fn get_effective_user_file_size_limit(
