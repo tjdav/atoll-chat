@@ -95,3 +95,12 @@ test('Trapeze config registers the atoll scheme and mobile icons', () => {
   assert.match(trapeze, /AppIcon-512@2x\.png/)
   assert.match(trapeze, /ic_launcher\.png/)
 })
+
+test('Trapeze keeps deep-link and launcher intent filters separate and cap add runs once', () => {
+  const trapeze = text('../trapeze.yml')
+  assert.match(trapeze, /<intent-filter android:autoVerify="false">/)
+  assert.match(trapeze, /android\.intent\.action\.VIEW/)
+  const pkg = read('../package.json')
+  assert.equal(pkg.scripts['cap:add:android'], 'cap add android')
+  assert.equal(pkg.scripts['cap:add:ios'], 'cap add ios')
+})

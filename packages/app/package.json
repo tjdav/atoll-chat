@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "node scripts/build-sqlite-worker.mjs && node scripts/dev-proxy.mjs",
     "build": "node scripts/build-sqlite-worker.mjs && coralite build",
+    "icons": "node scripts/generate-icons.mjs",
     "check": "coralite check",
     "lint": "coralite check",
     "sqlite:assets": "node scripts/build-sqlite-worker.mjs",
@@ -26,8 +27,8 @@
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
     "cap:sync": "cap sync",
-    "cap:add:android": "cap add android && trapeze run trapeze.yml -y --android",
-    "cap:add:ios": "cap add ios && trapeze run trapeze.yml -y --ios",
+    "cap:add:android": "cap add android",
+    "cap:add:ios": "cap add ios",
     "cap:sync:android": "cap sync android",
     "cap:sync:ios": "cap sync ios",
     "capacitor:sync:after": "trapeze run trapeze.yml -y",
@@ -73,6 +74,7 @@
     "@tauri-apps/cli": "^2.13.0",
     "@trapezedev/configure": "^7.1.13",
     "coralite": "^1.9.0",
-    "esbuild": "^0.25.0"
+    "esbuild": "^0.25.0",
+    "sharp": "^0.35.6"
   }
 }

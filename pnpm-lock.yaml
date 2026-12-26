@@ -147,6 +147,9 @@ importers:
       esbuild:
         specifier: ^0.25.0
         version: 0.25.12
+      sharp:
+        specifier: ^0.35.6
+        version: 0.35.6(@types/node@22.20.5)
 
   packages/bot: {}
 
