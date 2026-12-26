@@ -1,3 +1,4 @@
 # SPA fallback: the app is a single page driven by query parameters.
 /app/*  /app.html  200
 /app     /app.html  200
+/licenses  /licenses.html  200

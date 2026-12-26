@@ -14,6 +14,7 @@
     footer-text="{{ footerText }}"
   >
     <img slot="brand" class="auth-logo" src="/logo.svg" alt="Atoll Chat" width="48" height="48">
+    <a slot="footer-links" class="auth-footer-link" href="/licenses.html" data-testid="link-licenses">{{ licensesLink }}</a>
 
     <div slot="fields" class="invite-gate" hidden="{{ hideInviteStep }}">
       <ui-input ref="inviteGate" name="invite" autocomplete="off" label="{{ inviteCodeLabel }}" placeholder="ABC12345" required="true" error="{{ inviteError }}" data-testid="invite"></ui-input>
@@ -182,6 +183,7 @@
     displayNameLabel: ({ i18n }) => i18n.t('auth.displayName'),
     passwordLabel: ({ i18n }) => i18n.t('auth.password'),
     alreadyHaveAccount: ({ i18n }) => i18n.t('auth.alreadyHaveAccount'),
+    licensesLink: ({ i18n }) => i18n.t('auth.licenses'),
     footerText: ({ i18n }) => i18n.t('auth.footer'),
     submitLabel: ({ state, i18n }) => {
       if (!state.registrationReady || (state.registrationInviteRequired && state.registrationStep === 'invite')) {

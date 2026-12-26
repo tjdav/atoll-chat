@@ -1,0 +1,79 @@
+<template id="settings-section-about">
+  <div class="c-stack c-stack--xs" data-testid="settings-about">
+    <p class="c-meta">{{ appLicenseLabel }}</p>
+    <p class="c-meta">
+      <a href="https://github.com/tjdav/atoll-chat" target="_blank" rel="noopener noreferrer" data-testid="about-repository-link">{{ sourceCodeLabel }}</a>
+    </p>
+
+    <section class="about-credits" aria-labelledby="about-solar-heading">
+      <h3 id="about-solar-heading">{{ solarIconsHeading }}</h3>
+      <p>{{ solarIconsCredit }}</p>
+      <p>
+        <a href="https://www.figma.com/community/file/1166831539721848736" target="_blank" rel="noopener noreferrer">{{ solarIconsSourceLabel }}</a>
+        ·
+        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">{{ solarIconsLicenseLabel }}</a>
+      </p>
+      <details class="about-license">
+        <summary>{{ mitNoticeLabel }}</summary>
+        <pre class="about-license__text">MIT License
+
+Copyright (c) 2024 Hakim Saoudi
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+The Software may include icons that are licensed under the Creative Commons Attribution 4.0 International License (CC BY 4.0). Commercial use is allowed, but attribution is required for the use of these icons. See LICENSE-THIRD-PARTY for more details.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre>
+      </details>
+    </section>
+
+    <div class="about-actions">
+      <a class="c-btn c-btn--secondary" href="/licenses.html" data-testid="about-licenses-link">{{ openLicensesPageLabel }}</a>
+      <a class="c-btn c-btn--secondary" href="https://github.com/tjdav/atoll-chat/blob/main/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener noreferrer">{{ thirdPartyNoticesLabel }}</a>
+      <a class="c-btn c-btn--secondary" href="https://github.com/tjdav/atoll-chat/blob/main/THIRD_PARTY_LICENSES.md" target="_blank" rel="noopener noreferrer">{{ dependencyLicensesLabel }}</a>
+    </div>
+  </div>
+</template>
+
+<style>
+  .about-credits { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-surface-0); }
+  .about-credits h3 { margin: 0; font-size: var(--font-size-sm); }
+  .about-credits p { margin: 0; color: var(--color-text-muted); font-size: var(--font-size-sm); line-height: var(--line-height-body); }
+  .about-license summary { display: flex; align-items: center; min-height: 44px; color: var(--color-accent-text); cursor: pointer; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
+  .about-license summary:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; border-radius: var(--radius-sm); }
+  .about-license__text { margin: var(--space-2) 0 0; white-space: pre-wrap; color: var(--color-text-muted); font-family: var(--font-mono); font-size: var(--font-size-xs); line-height: var(--line-height-body); }
+  .about-actions { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); margin-top: var(--space-2); }
+</style>
+
+<script type="module">
+  export function server() {
+    return {}
+  }
+
+  export const getters = {
+    appLicenseLabel: ({ i18n }) => i18n.t('settings.appLicenseText'),
+    sourceCodeLabel: ({ i18n }) => i18n.t('settings.sourceCode'),
+    solarIconsHeading: ({ i18n }) => i18n.t('settings.solarIconsHeading'),
+    solarIconsCredit: ({ i18n }) => i18n.t('settings.solarIconsCredit'),
+    solarIconsSourceLabel: ({ i18n }) => i18n.t('settings.solarIconsSource'),
+    solarIconsLicenseLabel: ({ i18n }) => i18n.t('settings.solarIconsLicense'),
+    mitNoticeLabel: ({ i18n }) => i18n.t('settings.mitNotice'),
+    openLicensesPageLabel: ({ i18n }) => i18n.t('settings.openLicensesPage'),
+    thirdPartyNoticesLabel: ({ i18n }) => i18n.t('settings.thirdPartyNotices'),
+    dependencyLicensesLabel: ({ i18n }) => i18n.t('settings.dependencyLicenses')
+  }
+</script>

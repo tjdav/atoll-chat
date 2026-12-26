@@ -25,6 +25,8 @@
 
       <settings-section-extensions hidden="{{ hideExtensions }}"></settings-section-extensions>
 
+      <settings-section-about hidden="{{ hideAbout }}"></settings-section-about>
+
       <settings-section-sign-out hidden="{{ hideSignOut }}"></settings-section-sign-out>
     </ui-panel>
 
@@ -69,6 +71,7 @@
       transcription: i18n.t('settings.transcription'),
       instance: i18n.t('settings.instance'),
       extensions: i18n.t('settings.extensions'),
+      about: i18n.t('settings.about'),
       'sign-out': i18n.t('settings.signOut'),
       profile: i18n.t('settings.profile'),
       devices: i18n.t('settings.linkedDevices'),
@@ -90,6 +93,7 @@
     hideTranscription: ({ state }) => state.sectionKey !== 'transcription',
     hideInstance: ({ state }) => state.sectionKey !== 'instance',
     hideExtensions: ({ state }) => state.sectionKey !== 'extensions',
+    hideAbout: ({ state }) => state.sectionKey !== 'about',
     hideSignOut: ({ state }) => state.sectionKey !== 'sign-out',
     hideExtSettings: ({ state }) => state.sectionKey !== 'ext-settings',
     backToExtensionsLabel: ({ i18n }) => i18n.t('settings.backToExtensions')

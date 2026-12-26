@@ -25,6 +25,7 @@
     hide-password-label="{{ hidePasswordLabel }}"
   >
     <img slot="brand" class="auth-logo" src="/logo.svg" alt="Atoll Chat" width="48" height="48">
+    <a slot="footer-links" class="auth-footer-link" href="/licenses.html" data-testid="link-licenses">{{ licensesLink }}</a>
   </auth-recover>
 </template>
 
@@ -57,6 +58,7 @@
     confirmPasswordLabel: ({ i18n }) => i18n.t('auth.confirmNewPassword'),
     recoverWarning: ({ i18n }) => i18n.t('auth.recoverWarning'),
     rememberedPassword: ({ i18n }) => i18n.t('auth.rememberedPassword'),
+    licensesLink: ({ i18n }) => i18n.t('auth.licenses'),
     footerText: ({ i18n }) => i18n.t('auth.footer'),
     passwordMismatch: ({ i18n }) => i18n.t('settingspasswordmodal.text.passwordsDoNotMatch'),
     submitLabel: ({ i18n }) => i18n.t('auth.recoverAccount'),

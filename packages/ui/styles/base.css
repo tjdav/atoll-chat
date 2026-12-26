@@ -80,6 +80,7 @@ body {
 .auth-footer-zone { width: 100%; max-width: 480px; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); text-align: center; }
 .auth-instance { color: var(--color-text-muted); font-size: var(--font-size-xs); }
 .auth-footer { margin: 0; font-size: var(--font-size-xs); color: var(--color-text-muted); }
+.auth-footer-link { color: var(--color-accent-text); font-size: var(--font-size-xs); text-decoration: underline; text-underline-offset: 2px; padding: var(--space-1) var(--space-2); }
 .auth-preference { display: flex; flex-direction: column; gap: var(--space-2); }
 .auth-preference-label { margin: 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); color: var(--color-text-primary); }
 .auth-helper { margin: 0; font-size: var(--font-size-xs); color: var(--color-text-muted); line-height: var(--line-height-body); }
