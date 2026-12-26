@@ -1,7 +1,7 @@
 <template id="ui-panel">
   <section class="ui-panel" data-surface="{{ surface }}">
     <header class="ui-panel__header" hidden="{{ hideHeader }}">
-      <h1 class="ui-panel__heading" hidden="{{ hideHeading }}">{{ heading }}</h1>
+      <slot name="heading"><h1 class="ui-panel__heading" hidden="{{ hideHeading }}">{{ heading }}</h1></slot>
       <span class="ui-panel__actions"><slot name="header-actions"></slot></span>
     </header>
     <div class="ui-panel__toolbar"><slot name="toolbar"></slot></div>
