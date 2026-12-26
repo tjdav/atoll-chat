@@ -123,6 +123,7 @@ impl Modify for SecurityAddon {
         crate::routes::attachments::delete_attachment,
         crate::routes::attachments::presign,
         crate::routes::attachments::upload_avatar,
+        crate::routes::attachments::delete_avatar,
         crate::routes::room_sessions::list,
         crate::routes::room_sessions::create,
         crate::routes::room_sessions::patch,

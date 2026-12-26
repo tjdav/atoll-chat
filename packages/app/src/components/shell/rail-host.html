@@ -1,7 +1,7 @@
 <template id="rail-host">
   <aside class="rail-host" data-mode="{{ railMode }}" hidden="{{ hideRailBar }}" data-testid="rail-host">
     <h1 class="rail__title">Atoll Chat</h1>
-    <button type="button" class="rail__avatar" ref="avatarBtn" data-testid="rail-avatar" aria-label="{{ profileAT }}">{{ at }}</button>
+    <button type="button" class="rail__avatar" ref="avatarBtn" data-testid="rail-avatar" aria-label="{{ profileAT }}"><img class="rail__avatar-img" src="{{ avatarSrcAttr }}" alt="" hidden="{{ hideAvatarImage }}"><span hidden="{{ hideAvatarText }}">{{ at }}</span></button>
     <nav class="rail__nav" aria-label="{{ primaryNavigation }}" ref="railList" data-testid="rail"></nav>
     <div class="rail__more-sheet" ref="moreSheet" hidden="{{ hideMoreMenu }}" role="menu" aria-label="{{ moreDestinations }}"></div>
   </aside>
@@ -39,8 +39,10 @@
     width: 40px;
     height: 40px;
     margin: 0 auto var(--space-4);
+    padding: 0;
     border: 0;
     border-radius: 50%;
+    overflow: hidden;
     display: grid;
     place-items: center;
     background: var(--color-accent-tint);
@@ -48,6 +50,7 @@
     font-weight: var(--font-weight-bold);
     cursor: pointer;
   }
+  .rail__avatar-img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
   .rail__nav { display: flex; flex-direction: column; gap: var(--space-1); flex: 1; }
   .rail-host[data-mode="bottom"] .rail__nav { flex-direction: row; align-items: stretch; }
   .rail__item {
@@ -137,14 +140,17 @@
   }
 
   export function server() {
-    return { navMode: 'rail', hideBar: false, moreOpen: false }
+    return { navMode: 'rail', hideBar: false, moreOpen: false, avatarSrc: '', initials: '' }
   }
 
   export const getters = {
     railMode: ({ state }) => state.navMode,
     hideRailBar: ({ state }) => state.hideBar,
     hideMoreMenu: ({ state }) => !state.moreOpen,
-      at: ({ i18n }) => i18n.t('railhost.text.at'),
+    at: ({ state, i18n }) => state.initials || i18n.t('railhost.text.at'),
+    avatarSrcAttr: ({ state }) => state.avatarSrc || null,
+    hideAvatarImage: ({ state }) => !state.avatarSrc,
+    hideAvatarText: ({ state }) => Boolean(state.avatarSrc),
     profileAT: ({ i18n }) => i18n.t('railhost.arialabel.profileAT'),
     primaryNavigation: ({ i18n }) => i18n.t('railhost.arialabel.primaryNavigation'),
     moreDestinations: ({ i18n }) => i18n.t('railhost.arialabel.moreDestinations'),
@@ -155,6 +161,29 @@
     const avatarBtn = refs('avatarBtn')
     const moreSheet = refs('moreSheet')
     const mobileQuery = window.matchMedia('(max-width: 767px), (max-width: 1023px) and (orientation: portrait)')
+    let avatarGeneration = 0
+
+    const initialsFor = (name) => {
+      const clean = String(name ?? '').trim().replace(/^@/, '')
+      if (!clean) return ''
+      const words = clean.split(/[\s._-]+/).filter(Boolean)
+      if (words.length === 0) return clean.slice(0, 2).toUpperCase()
+      if (words.length === 1) return words[0].slice(0, 2).toUpperCase()
+      return `${words[0][0]}${words[1][0]}`.toUpperCase()
+    }
+
+    const syncUserAvatar = async () => {
+      const user = storeActions.get('user') ?? {}
+      state.initials = initialsFor(user.displayName)
+      const generation = ++avatarGeneration
+      if (!user.avatarFileId || !user.avatarMeta) {
+        state.avatarSrc = ''
+        return
+      }
+      const src = await auth.loadAvatar().catch(() => '')
+      if (generation !== avatarGeneration) return
+      state.avatarSrc = src || ''
+    }
 
     avatarBtn.addEventListener('click', () => {
       router.present({ route: 'profile' })
@@ -269,6 +298,7 @@
       const route = router.getRoute()
       const activeId = router.getActiveRail()
       const activeExt = extensions.get(activeId) ?? extensions.get('core.chat')
+      void syncUserAvatar()
       const inMobileDetail = isMobile && (Boolean(route.id) || !activeExt?.list)
       state.hideBar = inMobileDetail
       if (inMobileDetail) state.moreOpen = false

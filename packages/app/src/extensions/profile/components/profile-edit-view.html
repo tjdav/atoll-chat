@@ -7,17 +7,47 @@
     confirm-label="{{ saveProfile }}"
     cancel-label="{{ cancel }}"
   >
-    <form ref="formEl" data-testid="profile-edit-view" class="c-stack c-stack--xs">
-      <label class="c-field">
-        <span class="c-field__label">{{ displayName }}</span>
-        <input class="c-input" ref="nameInput" type="text" placeholder="{{ yourDisplayName }}" required>
-      </label>
-    </form>
+    <div class="profile-edit">
+      <div class="profile-edit__avatar-row">
+        <ui-avatar class="profile-edit__avatar" size="lg" initials="{{ avatarInitials }}" src="{{ avatarSrc }}" aria-hidden="true"></ui-avatar>
+        <div class="profile-edit__avatar-actions">
+          <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="changePhotoBtn" data-action="choose-avatar">{{ changePhoto }}</button>
+          <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="removePhotoBtn" data-action="remove-avatar" data-testid="profile-avatar-remove" hidden="{{ hideRemovePhoto }}">{{ removePhoto }}</button>
+          <input class="profile-edit__file" ref="avatarInput" type="file" accept="image/*" aria-label="{{ changePhoto }}" data-testid="profile-avatar-input" tabindex="-1">
+        </div>
+      </div>
+      <div class="profile-edit__crop" ref="cropPanel" hidden>
+        <canvas class="profile-edit__crop-canvas" ref="cropCanvas" width="512" height="512" role="img" aria-label="{{ cropPreview }}"></canvas>
+        <label class="c-field">
+          <span class="c-field__label">{{ avatarZoom }}</span>
+          <input class="c-input" type="range" min="1" max="3" step="0.05" value="1" ref="cropZoom" aria-label="{{ avatarZoom }}">
+        </label>
+        <div class="profile-edit__crop-actions">
+          <button type="button" class="c-btn c-btn--primary c-btn--sm" ref="cropApply" data-action="apply-avatar-crop">{{ cropApply }}</button>
+          <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="cropCancel" data-action="cancel-avatar-crop">{{ cancel }}</button>
+        </div>
+      </div>
+      <form ref="formEl" data-testid="profile-edit-view" class="c-stack c-stack--xs">
+        <label class="c-field">
+          <span class="c-field__label">{{ displayName }}</span>
+          <input class="c-input" ref="nameInput" type="text" placeholder="{{ yourDisplayName }}" required>
+        </label>
+      </form>
+      <p class="profile-edit__error" role="alert" data-testid="profile-edit-error" hidden="{{ hideError }}">{{ errorText }}</p>
+    </div>
   </ui-modal>
 </template>
 
 <style>
   :host { display: block; }
+  .profile-edit { display: flex; flex-direction: column; gap: var(--space-4); }
+  .profile-edit__avatar-row { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
+  .profile-edit__avatar-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); }
+  .profile-edit__file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  .profile-edit__crop { display: flex; flex-direction: column; gap: var(--space-2); }
+  .profile-edit__crop-canvas { width: 100%; max-width: 256px; aspect-ratio: 1 / 1; align-self: center; border-radius: var(--radius-panel); background: var(--color-surface-2); }
+  .profile-edit__crop-actions { display: flex; justify-content: center; gap: var(--space-2); }
+  .profile-edit__error { margin: 0; font-size: var(--font-size-xs); color: var(--color-danger-text); }
 </style>
 
 <script type="module">
@@ -26,45 +56,8 @@
     nested: { type: Boolean, default: false }
   }
 
-  export function client({ state, refs, auth, storeActions, router, signal }) {
-    const inline = Boolean(state.nested) || state.presentation === 'subpage'
-    const formEl = refs('formEl')
-    const nameInput = refs('nameInput')
-
-    const current = storeActions.get('user') ?? {}
-    nameInput.value = current.displayName ?? ''
-
-    const save = async () => {
-      const displayName = nameInput.value.trim()
-      if (!displayName) return
-      const next = { ...(storeActions.get('user') ?? {}), displayName }
-      storeActions.set('user', next)
-
-      const token = auth.getToken?.()
-      if (token) {
-        const sealed = await auth.sealProfile(displayName)
-        if (sealed) {
-          await fetch('/api/v1/users/me', {
-            method: 'PATCH',
-            headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-            body: JSON.stringify({ encrypted_display: sealed })
-          }).catch(() => {})
-        }
-      }
-      if (inline) router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'account' })
-      else router.dismiss()
-    }
-
-    formEl.addEventListener('submit', (e) => {
-      e.preventDefault()
-      void save()
-    }, { signal })
-    refs('modal').addEventListener('modal-confirm', () => { void save() }, { signal })
-    const leave = () => router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'account' })
-    refs('modal').addEventListener('subpage-cancel', leave, { signal })
-    refs('modal').addEventListener('modal-cancel', () => {
-      if (Boolean(state.nested)) leave()
-    }, { signal })
+  export function server() {
+    return { avatarPreviewSrc: '', avatarInitialsText: '?', errorMessage: '' }
   }
 
   export const getters = {
@@ -73,6 +66,216 @@
     displayName: ({ i18n }) => i18n.t('profileeditview.text.displayName'),
     cancel: ({ i18n }) => i18n.t('profileeditview.text.cancel'),
     saveProfile: ({ i18n }) => i18n.t('profileeditview.text.saveProfile'),
-    yourDisplayName: ({ i18n }) => i18n.t('profileeditview.placeholder.yourDisplayName')
+    yourDisplayName: ({ i18n }) => i18n.t('profileeditview.placeholder.yourDisplayName'),
+    changePhoto: ({ i18n }) => i18n.t('profileeditview.text.changePhoto'),
+    removePhoto: ({ i18n }) => i18n.t('profileeditview.text.removePhoto'),
+    hideRemovePhoto: ({ state }) => !state.avatarPreviewSrc,
+    avatarSrc: ({ state }) => state.avatarPreviewSrc,
+    avatarInitials: ({ state }) => state.avatarInitialsText || '?',
+    cropPreview: ({ i18n }) => i18n.t('profileeditview.text.avatarCropPreview'),
+    avatarZoom: ({ i18n }) => i18n.t('profileeditview.text.avatarZoom'),
+    cropApply: ({ i18n }) => i18n.t('profileeditview.text.avatarApply'),
+    hideError: ({ state }) => !state.errorMessage,
+    errorText: ({ state }) => state.errorMessage
+  }
+
+  export async function client({ state, refs, auth, storeActions, router, i18n, signal }) {
+    const { initialsOf, validateAvatarSource } = await import('../../../lib/chat/room-avatar.js')
+    const inline = Boolean(state.nested) || state.presentation === 'subpage'
+    const formEl = refs('formEl')
+    const nameInput = refs('nameInput')
+    const modal = refs('modal')
+    const avatarInput = refs('avatarInput')
+    const cropPanel = refs('cropPanel')
+    const cropCanvas = refs('cropCanvas')
+    const cropZoom = refs('cropZoom')
+
+    const current = storeActions.get('user') ?? {}
+    nameInput.value = current.displayName ?? ''
+    state.avatarInitialsText = initialsOf(current.displayName ?? '')
+
+    let cropSource = null
+    let previewUrl = null
+    let pendingAvatarBlob = null
+    let pendingRemoval = false
+    let uploadedAvatarMeta = null
+    let uploadedForBlob = null
+    let avatarDirty = false
+    let busy = false
+    let avatarGeneration = 0
+
+    const setError = (key) => {
+      state.errorMessage = key ? i18n.t(key) : ''
+    }
+
+    const revokePreview = () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl)
+      previewUrl = null
+    }
+
+    const closeCrop = () => {
+      cropSource?.close?.()
+      cropSource = null
+      cropZoom.value = '1'
+      cropPanel.hidden = true
+    }
+
+    const drawCrop = () => {
+      if (!cropSource) return
+      const context = cropCanvas.getContext('2d')
+      if (!context) return
+      const zoom = Number(cropZoom.value) || 1
+      const side = Math.min(cropSource.width, cropSource.height) / zoom
+      const sx = (cropSource.width - side) / 2
+      const sy = (cropSource.height - side) / 2
+      context.clearRect(0, 0, cropCanvas.width, cropCanvas.height)
+      context.drawImage(cropSource, sx, sy, side, side, 0, 0, cropCanvas.width, cropCanvas.height)
+    }
+
+    const loadStoredAvatar = async () => {
+      if (avatarDirty) return
+      const user = storeActions.get('user') ?? {}
+      const generation = ++avatarGeneration
+      if (!user.avatarFileId || !user.avatarMeta) {
+        state.avatarPreviewSrc = ''
+        return
+      }
+      const src = await auth.loadAvatar().catch(() => '')
+      if (avatarDirty || generation !== avatarGeneration) return
+      state.avatarPreviewSrc = src || ''
+    }
+
+    const save = async () => {
+      if (busy) return
+      const displayName = nameInput.value.trim()
+      if (!displayName) {
+        setError('profileeditview.text.displayNameRequired')
+        return
+      }
+      setError('')
+      busy = true
+      try {
+        const user = storeActions.get('user') ?? {}
+        let avatarMeta = user.avatarMeta ?? null
+        let profileChanged = false
+        if (pendingAvatarBlob) {
+          if (!uploadedAvatarMeta || uploadedForBlob !== pendingAvatarBlob) {
+            uploadedAvatarMeta = await auth.uploadAvatar(pendingAvatarBlob, { signal })
+            uploadedForBlob = pendingAvatarBlob
+          }
+          avatarMeta = uploadedAvatarMeta
+          profileChanged = true
+        } else if (pendingRemoval) {
+          await auth.deleteAvatar({ signal })
+          avatarMeta = null
+          profileChanged = true
+        }
+        await auth.saveProfile({
+          displayName,
+          avatarMeta,
+          profileChanged,
+          signal
+        })
+        pendingRemoval = false
+        pendingAvatarBlob = null
+        uploadedAvatarMeta = null
+        uploadedForBlob = null
+        revokePreview()
+        if (inline) router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'account' })
+        else router.dismiss()
+      } catch (error) {
+        if (error?.name === 'AbortError') return
+        setError('profileeditview.text.saveFailed')
+      } finally {
+        busy = false
+      }
+    }
+
+    refs('changePhotoBtn').addEventListener('click', () => {
+      avatarInput.click()
+    }, { signal })
+
+    refs('removePhotoBtn').addEventListener('click', () => {
+      closeCrop()
+      pendingAvatarBlob = null
+      pendingRemoval = true
+      uploadedAvatarMeta = null
+      uploadedForBlob = null
+      avatarDirty = true
+      setError('')
+      revokePreview()
+      state.avatarPreviewSrc = ''
+    }, { signal })
+
+    avatarInput.addEventListener('change', async () => {
+      const file = avatarInput.files?.[0]
+      avatarInput.value = ''
+      if (!file) return
+      setError('')
+      try {
+        const bitmap = await createImageBitmap(file)
+        const check = validateAvatarSource({
+          type: file.type,
+          size: file.size,
+          width: bitmap.width,
+          height: bitmap.height
+        })
+        if (!check.ok) {
+          bitmap.close?.()
+          setError('profileeditview.text.avatarInvalid')
+          return
+        }
+        closeCrop()
+        cropSource = bitmap
+        cropZoom.value = '1'
+        cropPanel.hidden = false
+        drawCrop()
+      } catch {
+        setError('profileeditview.text.avatarInvalid')
+      }
+    }, { signal })
+
+    cropZoom.addEventListener('input', drawCrop, { signal })
+
+    refs('cropCancel').addEventListener('click', closeCrop, { signal })
+
+    refs('cropApply').addEventListener('click', async () => {
+      if (!cropSource) return
+      const square = await new Promise((resolve) => cropCanvas.toBlob(resolve, 'image/png'))
+      closeCrop()
+      if (!square) return
+      pendingAvatarBlob = square
+      pendingRemoval = false
+      uploadedAvatarMeta = null
+      uploadedForBlob = null
+      avatarDirty = true
+      setError('')
+      revokePreview()
+      previewUrl = URL.createObjectURL(square)
+      state.avatarPreviewSrc = previewUrl
+    }, { signal })
+
+    nameInput.addEventListener('input', () => {
+      state.avatarInitialsText = initialsOf(nameInput.value)
+      setError('')
+    }, { signal })
+
+    formEl.addEventListener('submit', (e) => {
+      e.preventDefault()
+      void save()
+    }, { signal })
+    modal.addEventListener('modal-confirm', () => { void save() }, { signal })
+    const leave = () => router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'account' })
+    modal.addEventListener('subpage-cancel', leave, { signal })
+    modal.addEventListener('modal-cancel', () => {
+      if (Boolean(state.nested)) leave()
+    }, { signal })
+
+    auth.onSessionChange?.(() => { if (!avatarDirty) void loadStoredAvatar() }, signal)
+    signal.addEventListener('abort', () => {
+      closeCrop()
+      revokePreview()
+    }, { once: true })
+    void loadStoredAvatar()
   }
 </script>

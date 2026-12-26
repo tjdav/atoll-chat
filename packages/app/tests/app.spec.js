@@ -3716,6 +3716,144 @@ test('a room created as a 1:1 shows the conversation block and toggles blocking 
   await expect(blockBtn).toHaveText('Block')
 })
 
+test('profile avatar uploads, crops, saves, and removes with initials fallback @settings @responsive', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile'
+  await page.addInitScript(() => {
+    localStorage.setItem('atoll_session_token', 'test-session-token')
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+  })
+  const patches = []
+  let uploads = 0
+  let deletes = 0
+  let currentAvatarId = null
+  await page.route(/\/api\/v1\/users\/me$/, async (route) => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          id: 'user-test',
+          encrypted_display: null,
+          profile: null,
+          avatar_file_id: currentAvatarId
+        })
+      })
+      return
+    }
+    if (route.request().method() === 'PATCH') {
+      const body = route.request().postDataJSON()
+      patches.push(body)
+      if (Object.prototype.hasOwnProperty.call(body, 'profile')) {
+        currentAvatarId = body.profile ? 'att-user-1' : null
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          id: 'user-test',
+          profile: body.profile ?? null,
+          avatar_file_id: currentAvatarId
+        })
+      })
+      return
+    }
+    await route.continue()
+  })
+  await page.route(/\/api\/v1\/users\/me\/avatar$/, async (route) => {
+    if (route.request().method() === 'POST') {
+      uploads += 1
+      currentAvatarId = 'att-user-1'
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({ id: 'att-user-1' })
+      })
+      return
+    }
+    if (route.request().method() === 'DELETE') {
+      deletes += 1
+      await route.fulfill({ status: 204, body: '' })
+      return
+    }
+    await route.continue()
+  })
+
+  await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
+  await expect(page.locator('settings-detail-view')).toBeVisible()
+  await page.locator('[data-action="edit-profile"]').click()
+  await expect(page.getByRole('region', { name: 'Profile' })).toBeVisible()
+  await page.locator('profile-edit-view form input').fill('Alice Rivera')
+
+  const avatarBytes = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 256
+    canvas.height = 256
+    const context = canvas.getContext('2d')
+    context.fillStyle = '#2563eb'
+    context.fillRect(0, 0, 256, 256)
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
+    return Array.from(new Uint8Array(await blob.arrayBuffer()))
+  })
+  await page.locator('profile-edit-view input[type="file"]').setInputFiles({
+    name: 'avatar.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(avatarBytes)
+  })
+  const apply = page.locator('profile-edit-view [data-action="apply-avatar-crop"]')
+  await expect(apply).toBeVisible({ timeout: 15_000 })
+  await apply.click()
+  await expect(page.locator('profile-edit-view ui-avatar img')).toHaveAttribute('src', /^blob:/)
+  await page.locator('profile-edit-view [data-modal-confirm]').click()
+  await expect(page.locator('profile-edit-view')).toHaveCount(0)
+  expect(uploads).toBe(1)
+  expect(patches.length).toBe(1)
+  expect(patches[0].encrypted_display).toBeTruthy()
+  expect(patches[0].profile).toBeTruthy()
+  await expect(page.locator('ui-profile .ui-profile__avatar-img')).toHaveAttribute('src', /^blob:/, { timeout: 15_000 })
+  if (!isMobile) {
+    await expect(page.locator('[data-testid="rail-avatar"] img')).toBeVisible()
+    await expect(page.locator('[data-testid="rail-avatar"] img')).toHaveAttribute('src', /^blob:/)
+  }
+
+  // Removing clears the server reference and falls back to initials.
+  await page.locator('[data-action="edit-profile"]').click()
+  await page.locator('profile-edit-view [data-action="remove-avatar"]').click()
+  await expect(page.locator('profile-edit-view ui-avatar img')).toBeHidden()
+  await page.locator('profile-edit-view [data-modal-confirm]').click()
+  await expect(page.locator('profile-edit-view')).toHaveCount(0)
+  expect(deletes).toBe(1)
+  expect(patches.length).toBe(2)
+  expect(patches[1].profile).toBeNull()
+  await expect(page.locator('ui-profile .ui-profile__avatar-img')).toBeHidden()
+  await expect(page.locator('ui-profile .ui-profile__avatar')).toContainText('AR')
+})
+
+test('profile save errors stay in the open modal for retry @settings', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('atoll_session_token', 'test-session-token')
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+  })
+  await page.route(/\/api\/v1\/users\/me$/, async (route) => {
+    if (route.request().method() === 'PATCH') {
+      await route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'server_error', message: 'Boom' })
+      })
+      return
+    }
+    await route.continue()
+  })
+  await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
+  await expect(page.locator('settings-detail-view')).toBeVisible()
+  await page.locator('[data-action="edit-profile"]').click()
+  await expect(page.getByRole('region', { name: 'Profile' })).toBeVisible()
+  await page.locator('profile-edit-view form input').fill('Retry Me')
+  await page.locator('profile-edit-view [data-modal-confirm]').click()
+  await expect(page.locator('profile-edit-view')).toHaveCount(1)
+  await expect(page.locator('[data-testid="profile-edit-error"]')).toContainText('Could not save your profile')
+})
+
 test('settings dispatch uses canonical query-param routes, live settings, profile edit, and declarative extension settings @settings @responsive', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
   const goSection = async (section) => {
@@ -3733,6 +3871,27 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
     await item.click()
   }
 
+  await page.addInitScript(() => {
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+  })
+  await page.route(/\/api\/v1\/users\/me$/, async (route) => {
+    if (route.request().method() === 'PATCH') {
+      const body = route.request().postDataJSON()
+      expect(body.encrypted_display).toBeTruthy()
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          id: 'user-test',
+          encrypted_display: body.encrypted_display,
+          profile: body.profile ?? null,
+          avatar_file_id: null
+        })
+      })
+      return
+    }
+    await route.continue()
+  })
   await openApp(page, '/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
   if (!isMobile) await expect(page.locator('settings-nav-list')).toBeVisible()
   await expect(page.locator('settings-detail-view')).toBeVisible()

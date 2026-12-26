@@ -645,6 +645,9 @@
     }, { signal })
 
     const render = async () => {
+      // A detail surface can receive one more route notification after the
+      // active rail switches away from chat: never fetch a settings id as a room.
+      if (router.getRoute()?.rail !== 'core.chat') return
       renderAbort.abort()
       renderAbort = new AbortController()
       listRendering = true
@@ -2055,6 +2058,7 @@
     // renames); the guard keeps the room notification from looping.
     let lastRefreshedRoomId = null
     router.subscribe((route) => {
+      if (route?.rail !== 'core.chat') return
       const roomId = route?.id || 'default'
       if (roomId === lastRefreshedRoomId) return
       lastRefreshedRoomId = roomId

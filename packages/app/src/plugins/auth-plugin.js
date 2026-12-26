@@ -66,6 +66,13 @@ export default definePlugin({
         sealProfileField,
         openProfileField
       } = await import('../lib/crypto/profile-crypto.js')
+      const {
+        decodeUserProfile,
+        deleteUserAvatar,
+        encodeUserProfile,
+        loadUserAvatar,
+        uploadUserAvatar
+      } = await import('../lib/profile/user-avatar.js')
 
       const listeners = new Set()
       let session = null
@@ -147,6 +154,90 @@ export default definePlugin({
             return ''
           }
         },
+        /** Loads the current user's avatar preview URL from the encrypted manifest. */
+        async loadAvatar(opts = {}) {
+          const current = session
+          if (!current?.avatarFileId || !current?.avatarMeta) return ''
+          const token = getSessionToken()
+          if (!token) return ''
+          try {
+            return await loadUserAvatar(current.avatarMeta, { token, signal: opts.signal })
+          } catch {
+            return ''
+          }
+        },
+        /** Encrypts and uploads a square avatar; returns its attachment manifest. */
+        async uploadAvatar(squareBlob, opts = {}) {
+          const token = getSessionToken()
+          return uploadUserAvatar(squareBlob, {
+            token,
+            processAttachment: instanceContext?.media?.processAttachment,
+            signal: opts.signal
+          })
+        },
+        /** Removes the user's avatar reference server-side. */
+        async deleteAvatar(opts = {}) {
+          const token = getSessionToken()
+          return deleteUserAvatar({ token, signal: opts.signal })
+        },
+        /**
+         * PATCHes the encrypted display name and, when changed, the encrypted
+         * profile payload holding the avatar attachment manifest.
+         */
+        async saveProfile({ displayName, avatarMeta = null, profileChanged = false, signal } = {}) {
+          const token = getSessionToken()
+          if (!token) {
+            const error = new Error('Not authenticated')
+            error.status = 401
+            throw error
+          }
+          const key = await resolveProfileKey(instanceContext)
+          const payload = {}
+          if (typeof displayName === 'string') {
+            if (!key) throw new Error('Missing profile key')
+            payload.encrypted_display = await sealProfileField(displayName, key)
+          }
+          if (profileChanged) {
+            if (avatarMeta) {
+              if (!key) throw new Error('Missing profile key')
+              payload.profile = await sealProfileField(encodeUserProfile({ avatarMeta }), key)
+            } else {
+              payload.profile = null
+            }
+          }
+          const response = await fetch('/api/v1/users/me', {
+            method: 'PATCH',
+            headers: {
+              'content-type': 'application/json',
+              authorization: `Bearer ${token}`
+            },
+            body: JSON.stringify(payload),
+            signal
+          })
+          const body = await response.json().catch(() => ({}))
+          if (!response.ok) {
+            const error = new Error(body.message || body.error || `Profile update failed (${response.status})`)
+            error.status = response.status
+            error.code = body.error
+            throw error
+          }
+          const resolvedAvatarId = Object.prototype.hasOwnProperty.call(body, 'avatar_file_id')
+            ? (body.avatar_file_id ?? null)
+            : (session?.avatarFileId ?? null)
+          const resolvedAvatarMeta = profileChanged
+            ? (avatarMeta ?? null)
+            : (session?.avatarMeta ?? null)
+          const next = {
+            ...(session ?? {}),
+            displayName: typeof displayName === 'string' ? displayName : (session?.displayName ?? ''),
+            avatarFileId: resolvedAvatarId,
+            avatarMeta: resolvedAvatarMeta
+          }
+          session = next
+          instanceContext?.storeActions?.set?.('user', next)
+          notify(next)
+          return next
+        },
         async boot() {
           if (session) return session
           let token = getSessionToken()
@@ -180,10 +271,24 @@ export default definePlugin({
                     displayName = await openProfileField(me.encrypted_display, key)
                   } catch {}
                 }
+                let profileRaw = ''
+                if (me.profile && key) {
+                  try {
+                    profileRaw = await openProfileField(me.profile, key)
+                  } catch {}
+                }
+                const avatarFileId = me.avatar_file_id ?? null
+                const { avatarMeta: storedAvatarMeta } = decodeUserProfile(profileRaw)
+                const storedMetaId = storedAvatarMeta?.serverAttachmentId ?? storedAvatarMeta?.id
+                const avatarMeta = avatarFileId && storedMetaId === avatarFileId
+                  ? storedAvatarMeta
+                  : null
                 const next = {
                   user_id: me.id,
                   id: me.id,
                   displayName,
+                  avatarFileId,
+                  avatarMeta,
                   isAdmin: Boolean(me.is_owner || me.is_admin || (Array.isArray(me.roles) && me.roles.includes('owner'))),
                   is_owner: Boolean(me.is_owner),
                   roles: Array.isArray(me.roles) ? me.roles : []

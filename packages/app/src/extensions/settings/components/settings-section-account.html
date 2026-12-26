@@ -1,6 +1,6 @@
 <template id="settings-section-account">
   <div class="c-stack c-stack--xs">
-    <ui-profile name="{{ profileNameText }}" subtitle="{{ displayNameLabel }}" avatar="{{ profileInitials }}" data-profile-name="true">
+    <ui-profile name="{{ profileNameText }}" subtitle="{{ displayNameLabel }}" avatar="{{ profileInitials }}" avatar-src="{{ profileAvatarSrc }}" data-profile-name="true">
       <button slot="trailing" type="button" class="c-btn c-btn--secondary" ref="editProfileBtn" data-action="edit-profile">{{ editProfileLabel }} <span class="settings-row__chevron" aria-hidden="true">›</span></button>
     </ui-profile>
     <div class="c-setting-row">
@@ -28,7 +28,7 @@
 
 <script type="module">
   export function server() {
-    return { displayName: '' }
+    return { displayName: '', avatarSrc: '' }
   }
 
   export const getters = {
@@ -42,11 +42,18 @@
     dangerZoneLabel: ({ i18n }) => i18n.t('settings.dangerZone'),
     deleteAccountLabel: ({ i18n }) => i18n.t('settings.deleteAccount'),
     profileNameText: ({ state }) => state.displayName || 'Not set',
-    profileInitials: ({ state }) => String(state.displayName || '?').slice(0, 2).toUpperCase(),
+    profileInitials: ({ state }) => {
+      const clean = String(state.displayName || '').trim().replace(/^@/, '')
+      const words = clean.split(/[\s._-]+/).filter(Boolean)
+      if (words.length === 0) return '?'
+      if (words.length === 1) return words[0].slice(0, 2).toUpperCase()
+      return `${words[0][0]}${words[1][0]}`.toUpperCase()
+    },
+    profileAvatarSrc: ({ state }) => state.avatarSrc,
     displayNameLabel: ({ i18n }) => i18n.t('profileeditview.text.displayName')
   }
 
-  export function client({ state, refs, router, storeActions, signal }) {
+  export function client({ state, refs, router, storeActions, auth, signal }) {
     // Profile and devices are nested views in the detail panel (DESIGN.md §6).
     refs('editProfileBtn').addEventListener('click', () => router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'profile' }), { signal })
     refs('devicesBtn').addEventListener('click', () => router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'devices' }), { signal })
@@ -54,9 +61,19 @@
     refs('recoveryBtn').addEventListener('click', () => router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'recovery' }), { signal })
     refs('deleteAccountBtn').addEventListener('click', () => router.present({ route: 'settings-delete-account' }), { signal })
 
+    let loadGeneration = 0
     const sync = () => {
       const user = storeActions.get('user') ?? {}
       state.displayName = user.displayName || ''
+      const generation = ++loadGeneration
+      if (!user.avatarFileId || !user.avatarMeta) {
+        state.avatarSrc = ''
+        return
+      }
+      void auth.loadAvatar().catch(() => '').then((src) => {
+        if (generation !== loadGeneration) return
+        state.avatarSrc = src || ''
+      })
     }
     storeActions.subscribe('user', sync, { signal })
     sync()

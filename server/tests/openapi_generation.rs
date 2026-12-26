@@ -70,6 +70,7 @@ fn test_openapi_doc_validity() {
         ("/api/v1/users/me", "patch"),
         ("/api/v1/users/me", "delete"),
         ("/api/v1/users/me/avatar", "post"),
+        ("/api/v1/users/me/avatar", "delete"),
         ("/api/v1/users/me/devices", "get"),
         ("/api/v1/users/me/devices/{id}", "patch"),
         ("/api/v1/users/me/devices/{id}", "delete"),
