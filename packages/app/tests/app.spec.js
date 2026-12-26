@@ -389,6 +389,41 @@ test('app shell renders rail-host and surface-host with core.chat active by defa
 
   // Default core.chat surfaces mount dynamically with slot-host
   await expect(page.locator('chat-room-list')).toBeAttached()
+  const chatBrand = page.locator('chat-room-list h1.chat-conversation-list__brand')
+  const chatLogo = page.locator('chat-room-list svg.chat-conversation-list__logo')
+  await expect(chatBrand).toHaveAttribute('aria-label', 'Chats')
+  await expect(chatLogo).toBeVisible()
+  await expect(chatLogo.locator('path.chat-conversation-list__logo-base')).toHaveCount(1)
+  await expect(chatLogo.locator('path.chat-conversation-list__logo-accent')).toHaveCount(1)
+  const brandMetrics = await chatLogo.evaluate((el) => {
+    const rect = el.getBoundingClientRect()
+    const probe = document.createElement('span')
+    probe.style.color = 'var(--color-text-primary)'
+    const accent = document.createElement('span')
+    accent.style.color = 'var(--color-accent-text)'
+    document.body.append(probe, accent)
+    const styles = {
+      base: getComputedStyle(el.querySelector('.chat-conversation-list__logo-base')).fill,
+      accent: getComputedStyle(el.querySelector('.chat-conversation-list__logo-accent')).fill,
+      expectedBase: getComputedStyle(probe).color,
+      expectedAccent: getComputedStyle(accent).color
+    }
+    probe.remove()
+    accent.remove()
+    return {
+      width: rect.width,
+      height: rect.height,
+      styles,
+      overflow: document.documentElement.scrollWidth - innerWidth,
+      right: rect.right
+    }
+  })
+  expect(Math.abs(brandMetrics.height - 24)).toBeLessThanOrEqual(1)
+  expect(brandMetrics.width).toBeGreaterThan(100)
+  expect(brandMetrics.styles.base).toBe(brandMetrics.styles.expectedBase)
+  expect(brandMetrics.styles.accent).toBe(brandMetrics.styles.expectedAccent)
+  expect(brandMetrics.right).toBeLessThanOrEqual(page.viewportSize().width + 1)
+  expect(brandMetrics.overflow).toBeLessThanOrEqual(1)
   await expect(page.locator('chat-detail-view')).toBeAttached()
   await expect(page.locator('chat-thread-view')).toBeAttached()
   await expect(page.locator('chat-composer-bar')).toBeAttached()

@@ -463,7 +463,7 @@ The app after login. All screens in this section live inside the shell (rail + p
 - Header: back chevron (or ✕ for modals), page title, contextual actions (decline, search, phone, more). Header height 56px + safe-area-top.
 
 **Mobile header states:**
-- **List view:** no back chevron. Title is the rail's name ("Chats"). Right side: "+ new chat" icon.
+- **List view:** no back chevron. Title is the duotone Atoll Chat text logo (accessible heading `Chats`) themed with primary text + accent theme tokens. Right side: "+ new chat" icon.
 - **Detail view:** back chevron on left. The chat room header places the room avatar before the room title; the video-call action is hidden on compact layouts while voice call, sessions and settings remain. Right side: contextual actions.
 
 #### 4.2.2 Conversation list
@@ -474,7 +474,9 @@ The app after login. All screens in this section live inside the shell (rail + p
 
 ```
 ┌──────────────────────────────┐
-│ [Search rooms…]      [+]     │ ← Header (56px)
+│ [Atoll Chat logo]    [+]     │ ← Header (56px)
+├──────────────────────────────┤
+│ [Search rooms…]              │
 ├──────────────────────────────┤
 │ ┌────────────────────────┐   │
 │ │ 👤 Room Name     14:32 │   │ ← Row (72px)
@@ -488,7 +490,7 @@ The app after login. All screens in this section live inside the shell (rail + p
 └──────────────────────────────┘
 ```
 
-**Layout (mobile):** full-width list. Header has title "Chats" and `+` button. No search field (v1).
+**Layout (mobile):** full-width list. Header shows the duotone Atoll Chat text logo (accessible heading `Chats`) and `+` button. No search field (v1).
 
 **Row anatomy:**
 
@@ -534,7 +536,7 @@ The app after login. All screens in this section live inside the shell (rail + p
 | System message | Falls back to previous message |
 
 **Copy (exact):**
-- Header title: `Chats`
+- Header: Atoll Chat wordmark (`atoll-logo-text.svg`, duotone primary + accent theme tokens), accessible name `Chats`
 - Empty icon: chat circle
 - Empty title: `No chats yet`
 - Empty body: `Create a room or join with an invite link.`
