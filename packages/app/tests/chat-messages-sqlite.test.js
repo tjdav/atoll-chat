@@ -87,7 +87,8 @@ test('sent messages are mirrored into SQLite while legacy stays authoritative', 
   assert.equal(row.room_id, 'r1')
   assert.equal(row.plaintext, 'hello world')
   assert.equal(row.send_state, 'sending')
-  assert.equal(new TextDecoder().decode(row.ciphertext), 'hello world')
+  assert.equal(row.content_type, 'application')
+  assert.equal(row.ciphertext.length, 0)
   assert.ok(row.created_at > 0)
 })
 

@@ -12,7 +12,11 @@ export function createReadStateFlusher(options) {
   const send = options.send
   const delayMs = options.delayMs ?? 30_000
   const timers = options.timers ?? {
-    setTimeout: (fn, ms) => setTimeout(fn, ms),
+    setTimeout: (fn, ms) => {
+      const timer = setTimeout(fn, ms)
+      timer?.unref?.()
+      return timer
+    },
     clearTimeout: (handle) => clearTimeout(handle)
   }
   const pending = new Map()

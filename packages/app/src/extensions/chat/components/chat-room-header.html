@@ -3,8 +3,7 @@
     <div class="chat-room-header__heading">
       <ui-avatar class="chat-room-header__avatar" ref="avatarEl" size="sm" initials="{{ avatarInitials }}" src="{{ avatarSrc }}" aria-hidden="true"></ui-avatar>
       <h2 class="chat-room-header__title" aria-level="1">
-        <ui-spinner class="chat-room-header__spinner" size="sm" label="{{ syncingLabel }}" show-label hidden="{{ hideSyncing }}"></ui-spinner>
-        <span class="chat-room-header__title-text" hidden="{{ hideTitleText }}">{{ roomTitleText }}</span>
+        <span class="chat-room-header__title-text">{{ roomTitleText }}</span>
       </h2>
     </div>
     <div class="chat-room-header__actions">
@@ -22,7 +21,6 @@
   .chat-room-header__avatar { flex: 0 0 auto; }
   .chat-room-header__title { margin: 0; display: flex; align-items: center; min-width: 0; font-size: var(--font-size-base); font-weight: var(--font-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chat-room-header__title-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .chat-room-header__spinner { font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
   .chat-room-header__actions { display: flex; align-items: center; gap: var(--space-2); flex-shrink: 0; }
   .chat-room-header__actions slot-host { display: inline-flex; align-items: center; gap: var(--space-1); }
   .chat-room-header__btn { padding: var(--space-1) var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-0); color: var(--color-text-primary); font: inherit; font-size: var(--font-size-xs); cursor: pointer; }
@@ -32,19 +30,15 @@
 <script type="module">
   export const attributes = {
     roomId: { type: String, default: '' },
-    roomTitle: { type: String, default: '' },
-    syncing: { type: Boolean, default: false }
+    roomTitle: { type: String, default: '' }
   }
 
   export function server() {
-    return { hasLocal: false, syncing: false, avatarSrc: '' }
+    return { hasLocal: false, avatarSrc: '' }
   }
 
   export const getters = {
-    roomTitleText: ({ state }) => (state.syncing ? '' : state.roomTitle),
-    syncingLabel: ({ state, i18n }) => (state.syncing ? i18n.t('chat.syncingEncryption') : ''),
-    hideSyncing: ({ state }) => !state.syncing,
-    hideTitleText: ({ state }) => Boolean(state.syncing),
+    roomTitleText: ({ state }) => state.roomTitle,
     avatarInitials: ({ state }) => String(state.roomTitle || state.roomId || '').trim().slice(0, 2).toUpperCase(),
     hideClearLocal: ({ state }) => !state.hasLocal,
     clearLocalLabel: ({ i18n }) => i18n.t('chat.clearLocal'),

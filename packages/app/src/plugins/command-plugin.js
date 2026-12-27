@@ -30,7 +30,7 @@ export default definePlugin({
         ['status', {
           name: 'status',
           source: 'core',
-          description: 'Show connection, encryption, and sync state',
+          description: 'Show connection and chat status',
           args: [],
           handler: async (_args, invocation, ctx) => {
             const capabilities = await Promise.resolve()
@@ -67,13 +67,13 @@ export default definePlugin({
                 kind: 'status',
                 rows: [
                   { label: 'Connection', value: ctx?.socket?.connected?.() ? 'Connected' : 'Disconnected' },
-                  { label: 'Sync', value: String(ctx?.sync?.status?.() ?? 'idle') },
-                  { label: 'Outbox', value: `${ctx?.outbox?.pending?.() ?? 0} pending` },
+                  { label: 'Updates', value: String(ctx?.sync?.status?.() ?? 'idle') },
+                  { label: 'Waiting to send', value: `${ctx?.outbox?.pending?.() ?? 0} pending` },
                   { label: 'Server', value: String(capabilities?.version ?? 'unknown') },
-                  { label: 'Room', value: roomId ?? '—' },
-                  { label: 'MLS epoch', value: roomValue(epoch) },
-                  { label: 'Pending adds', value: roomValue(pendingAdds) },
-                  { label: 'Pending removes', value: roomValue(pendingRemoves) }
+                  { label: 'Chat', value: roomId ?? '—' },
+                  { label: 'Chat version', value: roomValue(epoch) },
+                  { label: 'Pending invites', value: roomValue(pendingAdds) },
+                  { label: 'Pending removals', value: roomValue(pendingRemoves) }
                 ]
               }
             }

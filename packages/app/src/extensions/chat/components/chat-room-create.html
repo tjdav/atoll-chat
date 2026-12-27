@@ -1,5 +1,5 @@
 <template id="chat-room-create">
-  <ui-modal ref="modal" variant="form">
+  <ui-modal ref="modal" variant="form" confirm-disabled="{{ confirmDisabledAttr }}">
     <form ref="form" class="room-create" novalidate>
       <div class="room-create__people">
         <ui-input
@@ -9,6 +9,7 @@
           placeholder="{{ usernamePlaceholder }}"
           hint="{{ peopleHint }}"
           autocomplete="off"
+          disabled="{{ inputDisabledAttr }}"
           data-testid="member-search"
         ></ui-input>
         <button
@@ -37,6 +38,7 @@
             hint="{{ nameHint }}"
             maxlength="100"
             autocomplete="off"
+            disabled="{{ inputDisabledAttr }}"
             data-room-name="true"
           ></ui-input>
           <button type="button" class="room-create__link room-create__reset-name" ref="resetNameBtn" data-action="reset-room-name" hidden="{{ hideResetName }}">{{ useDefaultName }}</button>
@@ -90,6 +92,7 @@
 <script type="module">
   export function server() {
     return {
+      ready: false,
       fullscreen: false,
       memberCount: 0,
       memberQuery: '',
@@ -137,7 +140,9 @@
     cropCancelLabel: ({ i18n }) => i18n.t('chatroomavatarpicker.text.cancel'),
     avatarInvalidLabel: ({ i18n }) => i18n.t('chatroomavatarpicker.text.invalid'),
     inviteOptionLabel: ({ i18n }) => i18n.t('chatroomcreate.text.showInviteLink'),
-    hideInviteOption: ({ state }) => state.memberCount === 1
+    hideInviteOption: ({ state }) => state.memberCount === 1,
+    confirmDisabledAttr: ({ state }) => Boolean(!state.ready || state.addBusy || state.avatarCropOpen),
+    inputDisabledAttr: ({ state }) => !state.ready
   }
 
   export async function client({ root, state, refs, chat, router, extensions, crypto, auth, notificationRouter, i18n, signal }) {
@@ -184,7 +189,7 @@
         closeLabel: i18n.t('common.close'),
         error: state.errorMessage,
         busy: Boolean(state.creating),
-        confirmDisabled: Boolean(state.addBusy || state.avatarCropOpen),
+        confirmDisabled: Boolean(!state.ready || state.addBusy || state.avatarCropOpen),
         hideCancel: Boolean(state.fullscreen)
       })
       modal.setModalDismissHandler?.(handleDismiss)
@@ -508,6 +513,7 @@
           })
         }
 
+        chat.expectReadyConfirmation?.(room.id)
         router.navigate({
           rail: 'core.chat',
           list: 'chats',
@@ -538,6 +544,7 @@
       void createRoomFlow()
     }, { signal })
 
+    state.ready = true
     updateDefaultName()
     updateAvatarFallback()
     syncModal()

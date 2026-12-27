@@ -200,6 +200,7 @@
       if (!code) return
       try {
         const joined = await joinRoomByInvite(code, { chat })
+        chat.expectReadyConfirmation?.(joined.roomId)
         router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: joined.roomId })
       } catch (err) {
         state.statusKind = 'error'

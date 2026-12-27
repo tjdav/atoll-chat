@@ -68,7 +68,8 @@ test('single-key repos round-trip rows', async () => {
       updated_at: 1,
       left_at: null,
       requires_rejoin: 0,
-      server_room: 0
+      server_room: 0,
+      joined_at: null
     })
     assert.equal(await repos.rooms.has('r1'), true)
     assert.equal(await repos.rooms.has('missing'), false)

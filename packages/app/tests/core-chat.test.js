@@ -8,6 +8,25 @@ import outboxPlugin from '../src/plugins/outbox-plugin.js'
 import { setSessionToken } from '../src/lib/auth/token-store.js'
 import { createNodeDriver } from './helpers/sqlite.js'
 
+const plaintextCrypto = () => ({
+  mls: () => ({
+    hasGroup: () => true,
+    decryptMessage: async (_roomId, wire) => {
+      let base64 = String(wire).replace(/-/g, '+').replace(/_/g, '/')
+      while (base64.length % 4 !== 0) base64 += '='
+      const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
+      return { plaintext: new TextDecoder().decode(bytes) }
+    },
+    encryptMessage: async (_roomId, text) => ({ ciphertext: text, epoch: 1 })
+  }),
+  mlsSync: {
+    ensureKeyPackages: async () => {},
+    pollWelcomes: async () => [],
+    restoreRoomGroup: async () => false,
+    createRoomGroup: async () => false
+  }
+})
+
 test('chat plugin persists rooms, messages, and local message dismiss / bulk clear in per-user storage', async () => {
   const storage = (await storagePlugin.client.context({}))({})
   await storage.openSqlite('u-chat', { driver: createNodeDriver() })
@@ -236,7 +255,7 @@ test('chat plugin persists rooms, messages, and local message dismiss / bulk cle
   stopRealtime()
 })
 
-const createHarness = async ({ notifications = [], routed = [], i18n = null, settings = {} } = {}) => {
+const createHarness = async ({ notifications = [], routed = [], i18n = null, settings = {}, crypto = null } = {}) => {
   const storage = (await storagePlugin.client.context({}))({})
   const db = await storage.openSqlite('u-chat', { driver: createNodeDriver() })
   const cryptoApi = (await cryptoPlugin.client.context({}))({})
@@ -265,7 +284,7 @@ const createHarness = async ({ notifications = [], routed = [], i18n = null, set
   const chat = (await chatPlugin.client.context({}))({
     auth: { session: () => ({ user_id: 'u-chat' }) },
     storage,
-    crypto: cryptoApi,
+    crypto: crypto ?? cryptoApi,
     outbox,
     socket,
     settings: { get: (key) => settings[key] },
@@ -770,7 +789,7 @@ test('room moderation override wins over the instance mode', async () => {
 })
 
 test('sender names learned from encrypted messages are cached per peer', async () => {
-  const harness = await createHarness()
+  const harness = await createHarness({ crypto: plaintextCrypto() })
   try {
     const room = await harness.chat.createRoom('Names')
     const stop = harness.chat.startRealtime(new AbortController().signal)
@@ -803,7 +822,7 @@ test('sender names learned from encrypted messages are cached per peer', async (
   }
 })
 
-test('server-room messages without an MLS group render undecryptable, not raw ciphertext', async () => {
+test('server-room messages without an MLS group stay pending and never expose raw ciphertext', async () => {
   const harness = await createHarness()
   try {
     const roomId = 'server-room-undecryptable'
@@ -812,6 +831,7 @@ test('server-room messages without an MLS group render undecryptable, not raw ci
       name: null,
       created_at: 1,
       updated_at: 1,
+      joined_at: 1,
       server_room: 1
     })
     const stop = harness.chat.startRealtime(new AbortController().signal)
@@ -823,9 +843,13 @@ test('server-room messages without an MLS group render undecryptable, not raw ci
       ciphertext: Buffer.from(binary).toString('base64')
     })
 
+    const row = await harness.db.repos.messages.get('m-garbled')
+    assert.equal(row.plaintext, null)
+    assert.deepEqual([...row.ciphertext], [...binary])
     const messages = await harness.chat.listMessages(roomId)
     assert.equal(messages.length, 1)
-    assert.equal(messages[0].plaintext, 'chat.unableToDecrypt')
+    assert.equal(messages[0].plaintext, '')
+    assert.equal(messages[0].state, 'pending')
     stop()
   } finally {
     await harness.close()
@@ -872,7 +896,7 @@ test('room order is pushed to the server and applied from sync events', async ()
 })
 
 test('decrypted messages route notifications with a mention override', async () => {
-  const harness = await createHarness()
+  const harness = await createHarness({ crypto: plaintextCrypto() })
   try {
     const room = await harness.chat.createRoom('Notify Room')
     harness.chat.setRoomMuted(room.id, true)

@@ -9,6 +9,7 @@
     emoji-label="{{ emojiLabel }}"
     send-icon="{{ sendIcon }}"
     send-button-label="{{ sendButtonLabel }}"
+    send-disabled="{{ sendDisabled }}"
   >
     <slot-host slot="above" name="chat.composer.above"></slot-host>
 
@@ -115,7 +116,8 @@
       pickerStatus: '',
       hasText: false,
       multiline: false,
-      showCamera: false
+      showCamera: false,
+      roomNotReady: false
     }
   }
 
@@ -141,6 +143,7 @@
     sendLabel: ({ i18n }) => i18n.t('composer.send'),
     // Attachments also turn the mic into send, not just text.
     canSend: ({ state }) => state.hasText || state.attachmentCount > 0,
+    sendDisabled: ({ state }) => state.roomNotReady,
     sendIcon: ({ state }) => (state.hasText || state.attachmentCount > 0 ? 'plane-2' : 'microphone'),
     sendButtonLabel: ({ state, i18n }) => (state.hasText || state.attachmentCount > 0 ? i18n.t('composer.send') : i18n.t('composer.record')),
     emojiLabel: ({ i18n }) => i18n.t('composer.emoji'),
@@ -1176,6 +1179,20 @@
       inputEl.focus()
     }, { signal })
 
+    let readySeq = 0
+    const refreshRoomReady = async () => {
+      const roomId = activeRoomId()
+      const seq = ++readySeq
+      let ready = true
+      try {
+        const status = await chat.roomStatus?.(roomId)
+        ready = status == null || status === 'ready'
+      } catch {}
+      if (seq !== readySeq || signal.aborted) return
+      state.roomNotReady = !ready
+    }
+    chat.onRoomsChange?.(() => { void refreshRoomReady() }, signal)
+
     let lastRoomId = activeRoomId()
     router.subscribe((route) => {
       const roomId = route?.id || 'default'
@@ -1193,6 +1210,7 @@
       inputEl.value = ''
       state.paletteOpen = false
       updateSendState()
+      void refreshRoomReady()
       void restoreDraft(roomId)
     }, signal)
 
@@ -1207,11 +1225,19 @@
     }, { signal })
 
     const sendComposer = async () => {
+      const roomId = activeRoomId()
+      const status = state.roomNotReady
+        ? 'pending'
+        : (chat.roomStatusNow?.(roomId) ?? 'ready')
+      if (status !== 'ready') {
+        state.roomNotReady = true
+        void refreshRoomReady()
+        return
+      }
       stopTyping()
       closeMentions()
       const { normalizeMentions } = await loadMentionsLib()
       const text = inputEl.value.trim()
-      const roomId = activeRoomId()
 
       if (pendingAttachments.length > 0) {
         // Wait for every upload to settle; failed ones can be retried.
@@ -1287,6 +1313,7 @@
       pendingAttachments = []
     }, { once: true })
     updateSendState()
+    void refreshRoomReady()
     void restoreDraft(activeRoomId())
   }
 </script>

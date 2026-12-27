@@ -178,7 +178,9 @@ test('native onboarding connects to an Atoll Chat island and remembers it for lo
   releaseCapabilities()
   await expect.poll(() => page.evaluate(() => localStorage.getItem('atoll_instance_origin'))).toBe('https://wake.atoll.chat')
   expect(capabilitiesRequests.length).toBeGreaterThan(0)
-  expect(await page.evaluate(() => localStorage.getItem('atoll_saved_instances'))).toContain('https://wake.atoll.chat')
+  await expect.poll(() => page.evaluate(
+    () => localStorage.getItem('atoll_saved_instances') ?? ''
+  ).catch(() => '')).toContain('https://wake.atoll.chat')
 
   await expect(page.locator('[data-testid="server-onboarding"]')).toBeHidden({ timeout: 15_000 })
   await expect(page.locator('.auth-instance-trigger')).toContainText('wake.atoll.chat')
@@ -1219,7 +1221,7 @@ test('core slash commands report live state, cycle the theme and leave the room 
   const status = page.locator('.chat-local-msg').last()
   await expect(status).toContainText('Status')
   await expect(status).toContainText('Connection')
-  await expect(status).toContainText('Outbox')
+  await expect(status).toContainText('Waiting to send')
 
   // /theme applies an explicit mode, then cycles from it.
   await composer.fill('/theme dark')
@@ -3984,7 +3986,9 @@ test('empty calls history uses the shared 48px empty state @calls @responsive', 
 
 test('media grid includes documents under the Documents filter and opens document detail @curation @responsive', async ({ page }) => {
   await openApp(page, '/app/?rail=core.media&list=media&detail=media-viewer')
+  await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
   await expect(page.locator('media-grid-view')).toBeVisible()
+  await expect(page.locator('media-grid-view [data-ready="true"]')).toBeVisible()
   if ((page.viewportSize()?.width ?? 0) >= 768) await expect(page.locator('media-viewer-panel')).toBeVisible()
   await page.locator('media-grid-view input[type="file"]').setInputFiles({
     name: 'notes.txt',
@@ -4232,6 +4236,10 @@ test('media viewer virtualizes and centers a long horizontal thumbnail strip @cu
     return (await db.getAll('attachments')).length
   })
   expect(seeded).toBe(120)
+  // Rows were seeded out-of-band; reload so the view re-reads storage.
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
+  await expect(page.locator('media-grid-view')).toContainText('120 media items')
   await page.locator('media-grid-view [data-filter="photo"]').click()
   await page.locator('media-grid-view [data-filter="all"]').click()
   await expect(page.locator('media-grid-view button.media-tile')).toHaveCount(120)
@@ -4728,7 +4736,7 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
 
   // Switch to Extensions and open core.links declarative settings section
   await goSection('extensions')
-  await expect(page.locator('[data-ext-stat="installed"]')).toHaveText('10')
+  await expect(page.locator('[data-ext-stat="installed"]')).toHaveText('9')
   await expect(page.locator('[data-ext-stat="sessions"]')).toHaveText('1')
   await expect(page.locator('[data-ext-stat="commands"]')).toHaveText('2')
 

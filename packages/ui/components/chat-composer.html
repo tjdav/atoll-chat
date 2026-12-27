@@ -21,7 +21,7 @@
       <div class="slash-palette" hidden="{{ hidePaletteMock }}">
         <div class="slash-palette__group">CORE</div>
         <div class="slash-palette__row"><code>/help</code><span>List every available command</span><em>core</em></div>
-        <div class="slash-palette__row"><code>/status</code><span>Connection, encryption, sync state</span><em>core</em></div>
+        <div class="slash-palette__row"><code>/status</code><span>Show connection and chat status</span><em>core</em></div>
         <div class="slash-palette__group">THIS ROOM'S EXTENSIONS</div>
         <div class="slash-palette__row"><code>/roll</code><span>Roll dice</span><em>ext</em></div>
       </div>
@@ -41,7 +41,7 @@
         <slot name="actions"></slot>
         <button type="button" class="composer-bar__emoji" ref="emojiBtn" data-action="emoji" aria-label="{{ emojiLabel }}"><ui-icon name="smile-circle" size="sm" aria-hidden="true"></ui-icon></button>
       </div>
-      <button type="submit" class="composer-bar__send" data-testid="send" aria-label="{{ sendButtonLabel }}"><ui-icon name="{{ sendIcon }}" size="sm" aria-hidden="true"></ui-icon></button>
+      <button type="submit" class="composer-bar__send" data-testid="send" aria-label="{{ sendButtonLabel }}" disabled="{{ sendDisabled }}"><ui-icon name="{{ sendIcon }}" size="sm" aria-hidden="true"></ui-icon></button>
     </form>
   </section>
 </template>
@@ -68,6 +68,7 @@
   .composer__input { flex: 1; min-width: 0; height: 44px; border: 0; background: transparent; color: var(--color-text-primary); }
   .composer__input:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; border-radius: var(--radius-sm); }
   .composer-bar__send { width: 44px; height: 44px; margin-block: var(--space-1); border: 0; border-radius: 50%; background: var(--color-accent-contrast); color: var(--color-text-inverse); cursor: pointer; flex-shrink: 0; }
+  .composer-bar__send:disabled { opacity: 0.45; cursor: not-allowed; }
   .composer-bar__emoji { width: 44px; height: 44px; border: 0; border-radius: 50%; display: grid; place-items: center; background: transparent; color: var(--color-text-muted); cursor: pointer; flex-shrink: 0; }
   .composer-bar__emoji:hover { background: var(--color-surface-1); color: var(--color-text-primary); }
   .composer-bar__emoji:disabled { opacity: 0.45; cursor: not-allowed; }
@@ -86,7 +87,8 @@
     multiline: { type: Boolean, default: false },
     emojiLabel: { type: String, default: 'Emoji and stickers' },
     sendIcon: { type: String, default: 'send-square' },
-    sendButtonLabel: { type: String, default: 'Send message' }
+    sendButtonLabel: { type: String, default: 'Send message' },
+    sendDisabled: { type: Boolean, default: false }
   }
 
   export function server() {
@@ -99,6 +101,7 @@
       emojiLabel: 'Emoji and stickers',
       sendIcon: 'send-square',
       sendButtonLabel: 'Send message',
+      sendDisabled: false,
       variantKind: ''
     }
   }
