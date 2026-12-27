@@ -46,7 +46,7 @@ platforms:
       - resFile: values/ic_launcher_background.xml
         target: resources/color[@name="ic_launcher_background"]
         replace: |
-          <color name="ic_launcher_background">#FFFFFF</color>
+          <color name="ic_launcher_background">#1A1A1A</color>
     copy:
       - src: ../native/android/styles.xml
         dest: app/src/main/res/values/styles.xml

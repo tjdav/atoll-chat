@@ -16,7 +16,7 @@ const TILE_MARK_RATIO = 0.74
 const MASKABLE_MARK_RATIO = 0.58
 const ADAPTIVE_SAFE_RATIO = 0.50
 const SPLASH_MARK_RATIO = 0.40
-const OPAQUE_BACKGROUND = '#FFFFFF'
+const OPAQUE_BACKGROUND = '#1A1A1A'
 
 async function renderPng(svg, size) {
   return sharp(Buffer.from(svg))

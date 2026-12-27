@@ -184,8 +184,16 @@ test('Android density assets and adaptive foregrounds are generated', async () =
   assert.ok(trapeze.includes('assets/icon/android/mipmap-xxxhdpi/ic_launcher.png'))
   assert.ok(trapeze.includes('assets/icon/android/mipmap-mdpi/ic_launcher_foreground.png'))
   assert.ok(trapeze.includes('ic_launcher_background'))
-  assert.ok(trapeze.includes('#FFFFFF'))
+  assert.ok(trapeze.includes('<color name="ic_launcher_background">#1A1A1A</color>'))
   assert.ok(trapeze.includes('../native/android/styles.xml'))
+  for (const relativePath of [
+    'assets/icon/android/mipmap-xxxhdpi/ic_launcher.png',
+    'public/icon_1024.png'
+  ]) {
+    const { data, info } = await sharp(path(relativePath)).raw().toBuffer({ resolveWithObject: true })
+    assert.deepEqual([...data.slice(0, 3)], [26, 26, 26], `${relativePath} should have a #1A1A1A background`)
+    assert.equal(info.channels >= 3, true)
+  }
   const styles = text('native/android/styles.xml')
   assert.ok(styles.includes('windowSplashScreenBackground">@color/atoll_splash_background'))
   assert.ok(styles.includes('windowSplashScreenAnimatedIcon">@drawable/atoll_splash_logo'))
