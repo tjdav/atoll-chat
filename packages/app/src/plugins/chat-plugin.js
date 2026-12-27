@@ -191,17 +191,548 @@ export default definePlugin({
         return updated
       }
 
+      // ---- Room readiness and message-open retry state ----
+      // A message that arrives before its room is ready is kept as raw wire
+      // data and retried automatically. Timers count active foreground time;
+      // after the grace window the UI offers a friendly retry state.
+      const ROOM_READY_GRACE_MS = 30_000
+      const STATUS_TICK_MS = 1000
+      const STATUS_RETRY_EVERY_MS = 2000
+      const BACKGROUND_RETRY_LIMIT = 3
+      const pendingRooms = new Map()
+      const pendingMessages = new Map()
+      const roomStatusKnown = new Set()
+      const readyConfirmations = new Set()
+      const statusAbort = new AbortController()
+      let statusTimer = null
+      let statusCtx = null
+      let statusBoundCtx = null
+      let statusRetrying = false
+
+      const isForeground = (ctx) => ctx?.lifecycle?.isForeground?.() !== false
+
+      const parseServerTime = (value) => {
+        if (typeof value === 'number' && Number.isFinite(value)) {
+          return value < 1e12 ? value * 1000 : value
+        }
+        const parsed = Date.parse(String(value ?? ''))
+        return Number.isFinite(parsed) ? parsed : 0
+      }
+
+      // Explicit decrypt_state wins: a realtime message is always pending,
+      // while history rows fetched by syncRoomHistory have no state and fall
+      // back to the join boundary.
+      const isHistoryRow = (row, joinedAt) => {
+        if (row.decrypt_state === 'history') return true
+        if (row.decrypt_state === 'pending') return false
+        return joinedAt > 0 && Number(row.created_at) < joinedAt
+      }
+
+      // MLS protocol traffic (commits, proposals, welcomes, room-key delivery)
+      // shares the message table but is never a chat bubble or unread item.
+      const PROTOCOL_CONTENT_TYPES = new Set(['room-key', 'commit', 'proposal', 'welcome'])
+      const isProtocolContentType = (type) => PROTOCOL_CONTENT_TYPES.has(type)
+      const normalizeContentType = (type) => (isProtocolContentType(type) ? type : 'application')
+
+      const roomStatusValue = (roomId) => {
+        const entry = pendingRooms.get(roomId)
+        if (!entry) return 'ready'
+        return entry.failed ? 'failed' : 'pending'
+      }
+
+      const messageStatusValue = (messageId) => {
+        const entry = pendingMessages.get(messageId)
+        if (!entry) return 'ready'
+        return entry.failed ? 'failed' : 'pending'
+      }
+
+      const resetStatusEntry = (entry, now = Date.now()) => {
+        entry.elapsedMs = 0
+        entry.failed = false
+        entry.activeSince = isForeground(statusCtx) ? now : null
+        entry.nextRetryAt = 0
+        entry.retrying = false
+        entry.backgroundAttempts = 0
+        entry.nextBackgroundAt = 0
+        entry.backgroundDue = false
+      }
+
+      const ensureStatusTimer = (ctx) => {
+        statusCtx = ctx
+        if (statusTimer) return
+        statusTimer = setInterval(() => tickStatus(ctx), STATUS_TICK_MS)
+        statusTimer?.unref?.()
+      }
+
+      const addRoomPending = (ctx, roomId) => {
+        statusCtx = ctx
+        bindStatusLifecycle(ctx)
+        if (pendingRooms.has(roomId)) return pendingRooms.get(roomId)
+        roomStatusKnown.delete(roomId)
+        const now = Date.now()
+        const entry = {
+          roomId,
+          elapsedMs: 0,
+          activeSince: isForeground(ctx) ? now : null,
+          failed: false,
+          retrying: false,
+          nextRetryAt: 0,
+          backgroundAttempts: 0,
+          nextBackgroundAt: 0,
+          backgroundDue: false
+        }
+        pendingRooms.set(roomId, entry)
+        ensureStatusTimer(ctx)
+        notifyRooms()
+        return entry
+      }
+
+      const addMessagePending = (ctx, roomId, messageId, { notify = true } = {}) => {
+        statusCtx = ctx
+        bindStatusLifecycle(ctx)
+        if (pendingMessages.has(messageId)) return pendingMessages.get(messageId)
+        const now = Date.now()
+        const entry = {
+          roomId,
+          elapsedMs: 0,
+          activeSince: isForeground(ctx) ? now : null,
+          failed: false,
+          retrying: false,
+          nextRetryAt: 0,
+          backgroundAttempts: 0,
+          nextBackgroundAt: 0,
+          backgroundDue: false
+        }
+        pendingMessages.set(messageId, entry)
+        ensureStatusTimer(ctx)
+        if (notify) notifyRooms()
+        return entry
+      }
+
+      const removeMessagePending = (messageId) => {
+        return pendingMessages.delete(messageId)
+      }
+
+      const markRoomReady = (ctx, roomId) => {
+        const had = pendingRooms.delete(roomId)
+        const known = roomStatusKnown.has(roomId)
+        roomStatusKnown.add(roomId)
+        if (had || !known) notifyRooms()
+      }
+
+      const bindStatusLifecycle = (ctx) => {
+        if (statusBoundCtx === ctx) return
+        statusBoundCtx = ctx
+        statusCtx = ctx
+        const onForeground = () => {
+          const now = Date.now()
+          let changed = false
+          for (const entry of [...pendingRooms.values(), ...pendingMessages.values()]) {
+            entry.backgroundAttempts = 0
+            entry.nextBackgroundAt = 0
+            entry.backgroundDue = false
+            if (entry.failed) {
+              resetStatusEntry(entry, now)
+              changed = true
+            } else if (entry.activeSince == null) {
+              entry.activeSince = now
+            }
+          }
+          if (changed) notifyRooms()
+          if (pendingRooms.size > 0 || pendingMessages.size > 0) ensureStatusTimer(ctx)
+          void retryPendingEntries(ctx, { force: true })
+        }
+        const onBackground = () => {
+          const now = Date.now()
+          for (const entry of [...pendingRooms.values(), ...pendingMessages.values()]) {
+            if (entry.activeSince != null) {
+              entry.elapsedMs += Math.max(0, now - entry.activeSince)
+              entry.activeSince = null
+            }
+            entry.backgroundAttempts = 0
+            entry.nextBackgroundAt = 0
+            entry.backgroundDue = false
+          }
+        }
+        ctx?.lifecycle?.onForeground?.(onForeground, statusAbort.signal)
+        ctx?.lifecycle?.onBackground?.(onBackground, statusAbort.signal)
+        globalThis.addEventListener?.('online', () => {
+          const now = Date.now()
+          let changed = false
+          for (const entry of [...pendingRooms.values(), ...pendingMessages.values()]) {
+            if (entry.failed) {
+              resetStatusEntry(entry, now)
+              changed = true
+            }
+          }
+          if (changed) notifyRooms()
+          void retryPendingEntries(ctx, { force: true })
+        }, { signal: statusAbort.signal })
+      }
+
+      const tickStatus = (ctx) => {
+        const now = Date.now()
+        const foreground = isForeground(ctx)
+        let changed = false
+        let backgroundDue = false
+        for (const entry of [...pendingRooms.values(), ...pendingMessages.values()]) {
+          if (!foreground) {
+            if (entry.activeSince != null) {
+              entry.elapsedMs += Math.max(0, now - entry.activeSince)
+              entry.activeSince = null
+            }
+            if (!entry.failed && !entry.retrying &&
+                entry.backgroundAttempts < BACKGROUND_RETRY_LIMIT &&
+                now >= (entry.nextBackgroundAt || 0)) {
+              entry.backgroundAttempts += 1
+              entry.nextBackgroundAt = now + STATUS_RETRY_EVERY_MS
+              entry.backgroundDue = true
+              backgroundDue = true
+            }
+            continue
+          }
+          entry.backgroundDue = false
+          if (entry.activeSince == null) entry.activeSince = now
+          if (!entry.failed && entry.elapsedMs + (now - entry.activeSince) >= ROOM_READY_GRACE_MS) {
+            entry.elapsedMs = ROOM_READY_GRACE_MS
+            entry.failed = true
+            entry.activeSince = null
+            changed = true
+          }
+        }
+        if (changed) notifyRooms()
+        if (foreground) void retryPendingEntries(ctx)
+        else if (backgroundDue) void retryPendingEntries(ctx, { allowBackground: true })
+        if (statusTimer) {
+          let needsTimer = false
+          for (const entry of [...pendingRooms.values(), ...pendingMessages.values()]) {
+            if (entry.retrying) { needsTimer = true; break }
+            if (entry.failed) continue
+            if (foreground || entry.backgroundAttempts < BACKGROUND_RETRY_LIMIT) {
+              needsTimer = true
+              break
+            }
+          }
+          if (!needsTimer) {
+            clearInterval(statusTimer)
+            statusTimer = null
+          }
+        }
+      }
+
+      const retryPendingEntries = async (ctx, { force = false, allowBackground = false } = {}) => {
+        if ((!isForeground(ctx) && !allowBackground) || statusRetrying) return
+        const now = Date.now()
+        const rooms = []
+        const messages = []
+        const retryingRooms = new Set()
+        for (const [roomId, entry] of pendingRooms) {
+          if (entry.failed || entry.retrying) continue
+          if (!isForeground(ctx) && (!allowBackground || !entry.backgroundDue)) continue
+          if (!force && now < entry.nextRetryAt) continue
+          entry.retrying = true
+          entry.backgroundDue = false
+          entry.nextRetryAt = now + STATUS_RETRY_EVERY_MS
+          retryingRooms.add(roomId)
+          rooms.push([roomId, entry])
+        }
+        for (const [messageId, entry] of pendingMessages) {
+          if (entry.failed || entry.retrying) continue
+          if (retryingRooms.has(entry.roomId)) continue
+          if (!isForeground(ctx) && (!allowBackground || !entry.backgroundDue)) continue
+          if (!force && now < entry.nextRetryAt) continue
+          entry.retrying = true
+          entry.backgroundDue = false
+          entry.nextRetryAt = now + STATUS_RETRY_EVERY_MS
+          messages.push([messageId, entry])
+        }
+        if (rooms.length === 0 && messages.length === 0) return
+        statusRetrying = true
+        try {
+          await Promise.all([
+            ...rooms.map(async ([roomId, entry]) => {
+              try { await retryRoomInternal(ctx, roomId) } catch {}
+              finally { entry.retrying = false }
+            }),
+            ...messages.map(async ([messageId, entry]) => {
+              try { await retryMessageInternal(ctx, entry.roomId, messageId) } catch {}
+              finally { entry.retrying = false }
+            })
+          ])
+        } finally {
+          statusRetrying = false
+        }
+      }
+
+      const resetFailedEntries = (ctx, roomId = null) => {
+        const now = Date.now()
+        let changed = false
+        for (const entry of [...pendingRooms.values(), ...pendingMessages.values()]) {
+          if (roomId && entry.roomId !== roomId) continue
+          if (!entry.failed) continue
+          resetStatusEntry(entry, now)
+          changed = true
+        }
+        if (changed) {
+          ensureStatusTimer(ctx)
+          notifyRooms()
+        }
+        return changed
+      }
+
+      const fetchMessageCiphertext = async (ctx, roomId, messageId) => {
+        const token = getToken()
+        if (!token || typeof globalThis.fetch !== 'function') return ''
+        try {
+          const res = await fetch(
+            `/api/v1/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(messageId)}/ciphertext`,
+            { headers: { authorization: `Bearer ${token}` } }
+          )
+          if (!res.ok) return ''
+          const body = await res.json().catch(() => ({}))
+          return typeof body?.ciphertext === 'string' ? body.ciphertext : ''
+        } catch {
+          return ''
+        }
+      }
+
+      const decodeWireCiphertext = (wire) => {
+        if (!wire) return null
+        try {
+          const bytes = typeof wire === 'string' ? decodeBase64Url(wire) : new Uint8Array(wire)
+          return bytes.length > 0 ? bytes : null
+        } catch {
+          return null
+        }
+      }
+
+      // Fetches and persists the authoritative wire for a row whose ciphertext
+      // is missing. Recovery-only; rendering and decryption never call this.
+      const storeFetchedCiphertext = async (ctx, sqlite, row) => {
+        if (row.ciphertext && row.ciphertext.length > 0) return row
+        if (isProtocolContentType(row.content_type) && row.content_type !== 'room-key') return row
+        const wire = await fetchMessageCiphertext(ctx, row.room_id, row.message_id)
+        const bytes = decodeWireCiphertext(wire)
+        if (!bytes) return null
+        const contentType = normalizeContentType(row.content_type)
+        const decryptState = row.decrypt_state ?? (row.plaintext == null ? 'pending' : null)
+        await sqlite.driver.run(
+          'UPDATE messages SET ciphertext = ?, content_type = ?, decrypt_state = ? WHERE message_id = ?',
+          [bytes, contentType, decryptState, row.message_id]
+        )
+        return { ...row, ciphertext: bytes, content_type: contentType, decrypt_state: decryptState }
+      }
+
+      const fetchMissingCiphertextsForRoom = async (ctx, sqlite, roomId) => {
+        const rows = (await sqlite.repos.messages.all().catch(() => []))
+          .filter((row) => row.room_id === roomId)
+        for (const row of rows) {
+          if (row.deleted_at != null || row.plaintext != null) continue
+          if (isProtocolContentType(row.content_type)) continue
+          if (row.ciphertext && row.ciphertext.length > 0) continue
+          const isPending = row.decrypt_state === 'pending' || pendingMessages.has(row.message_id)
+          if (!isPending) continue
+          await storeFetchedCiphertext(ctx, sqlite, row).catch(() => null)
+        }
+      }
+
+      const classifyRoomMessages = async (ctx, sqlite, roomId) => {
+        const room = await sqlite.repos.rooms.get(roomId).catch(() => null)
+        const joinedAt = Number(room?.joined_at ?? 0) || 0
+        const rows = (await sqlite.repos.messages.all().catch(() => []))
+          .filter((row) => row.room_id === roomId)
+        let changed = false
+        for (const row of rows) {
+          if (row.deleted_at != null || isProtocolContentType(row.content_type)) {
+            if (removeMessagePending(row.message_id)) changed = true
+            if (row.decrypt_state != null) {
+              await sqlite.driver.run(
+                'UPDATE messages SET decrypt_state = NULL WHERE message_id = ?',
+                [row.message_id]
+              )
+              changed = true
+            }
+            continue
+          }
+          if (row.plaintext == null) {
+            const history = isHistoryRow(row, joinedAt)
+            const nextState = history ? 'history' : 'pending'
+            if (row.decrypt_state !== nextState) {
+              await sqlite.driver.run(
+                'UPDATE messages SET decrypt_state = ? WHERE message_id = ?',
+                [nextState, row.message_id]
+              )
+              changed = true
+            }
+            if (history) {
+              if (removeMessagePending(row.message_id)) changed = true
+            } else {
+              addMessagePending(ctx, roomId, row.message_id, { notify: false })
+            }
+          } else {
+            if (removeMessagePending(row.message_id)) changed = true
+            if (row.decrypt_state != null) {
+              await sqlite.driver.run(
+                'UPDATE messages SET decrypt_state = NULL WHERE message_id = ?',
+                [row.message_id]
+              )
+              changed = true
+            }
+          }
+        }
+        return changed
+      }
+
+      async function retryRoomInternal (ctx, roomId) {
+        const sqlite = await getSqlite(ctx)
+        if (!sqlite) {
+          markRoomReady(ctx, roomId)
+          return
+        }
+        const mls = ctx?.crypto?.mls?.()
+        let ready = Boolean(mls?.hasGroup?.(roomId))
+        if (!ready) {
+          try { ready = Boolean(await ensureMlsGroup(ctx, roomId)) } catch {}
+        }
+        if (!ready) {
+          try { await ctx?.crypto?.mlsSync?.pollWelcomes?.() } catch {}
+          try {
+            ready = Boolean(ctx?.crypto?.mls?.()?.hasGroup?.(roomId)) ||
+              Boolean(await ensureMlsGroup(ctx, roomId))
+          } catch {}
+        }
+        if (ready) {
+          markRoomReady(ctx, roomId)
+          try { await syncRoomHistory(ctx, roomId, sqlite) } catch {}
+          try { await fetchMissingCiphertextsForRoom(ctx, sqlite, roomId) } catch {}
+          try { await decryptRoomHistory(ctx, roomId, sqlite) } catch {}
+          await classifyRoomMessages(ctx, sqlite, roomId)
+        } else {
+          addRoomPending(ctx, roomId)
+        }
+      }
+
+      async function retryMessageInternal (ctx, roomId, messageId) {
+        const sqlite = await getSqlite(ctx)
+        if (!sqlite) {
+          removeMessagePending(messageId)
+          return
+        }
+        // A failed message may belong to a chat whose setup also stalled.
+        // Try to restore/poll the group once so this message can open.
+        try {
+          const mls = ctx?.crypto?.mls?.()
+          if (!mls?.hasGroup?.(roomId)) {
+            try { await ctx?.crypto?.mlsSync?.pollWelcomes?.() } catch {}
+            await ensureMlsGroup(ctx, roomId)
+          }
+        } catch {}
+
+        let row = await sqlite.repos.messages.get(messageId).catch(() => null)
+        if (!row || row.deleted_at != null || isProtocolContentType(row.content_type)) {
+          removeMessagePending(messageId)
+          notifyRooms()
+          return
+        }
+        if (row.plaintext != null) {
+          removeMessagePending(messageId)
+          notifyRooms()
+          return
+        }
+        if (!row.ciphertext || row.ciphertext.length === 0) {
+          const fetched = await storeFetchedCiphertext(ctx, sqlite, row).catch(() => null)
+          if (fetched) row = fetched
+        }
+        try { await decryptRoomHistory(ctx, roomId, sqlite) } catch {}
+        await classifyRoomMessages(ctx, sqlite, roomId).catch(() => {})
+        const after = await sqlite.repos.messages.get(messageId).catch(() => null)
+        if (!after || after.deleted_at != null || isProtocolContentType(after.content_type) || after.plaintext != null) {
+          removeMessagePending(messageId)
+        } else {
+          addMessagePending(ctx, roomId, messageId, { notify: false })
+        }
+        notifyRooms()
+      }
+
+      const reconcileRoomStatus = async (ctx, roomId) => {
+        bindStatusLifecycle(ctx)
+        const sqlite = await getSqlite(ctx)
+        if (!sqlite) {
+          roomStatusKnown.add(roomId)
+          return 'ready'
+        }
+        const room = await sqlite.repos.rooms.get(roomId).catch(() => null)
+        if (!room || !room.server_room) {
+          pendingRooms.delete(roomId)
+          roomStatusKnown.add(roomId)
+          return 'ready'
+        }
+        if (roomStatusKnown.has(roomId) && !pendingRooms.has(roomId)) return 'ready'
+        const mls = ctx?.crypto?.mls?.()
+        let ready = Boolean(mls?.hasGroup?.(roomId))
+        if (!ready) {
+          try { ready = Boolean(await ensureMlsGroup(ctx, roomId)) } catch {}
+        }
+        const wasNotReady = pendingRooms.has(roomId)
+        if (!ready) {
+          addRoomPending(ctx, roomId)
+        } else {
+          // The chat just became ready: any failed message waits reset to a
+          // fresh window and existing pending messages are decrypted now.
+          if (wasNotReady) {
+            const now = Date.now()
+            for (const entry of pendingMessages.values()) {
+              if (entry.roomId === roomId) resetStatusEntry(entry, now)
+            }
+          }
+          markRoomReady(ctx, roomId)
+          if (wasNotReady) {
+            try { await fetchMissingCiphertextsForRoom(ctx, sqlite, roomId) } catch {}
+            try { await decryptRoomHistory(ctx, roomId, sqlite) } catch {}
+          }
+        }
+        try { await classifyRoomMessages(ctx, sqlite, roomId) } catch {}
+        if (ready && pendingMessages.size > 0) ensureStatusTimer(ctx)
+        return roomStatusValue(roomId)
+      }
+
       /** Decrypts fetched history rows in place, consuming room-key payloads. */
       const decryptRoomHistory = async (instanceContext, roomId, sqlite) => {
         watchRoomKeyPreference(instanceContext, roomId)
         const rows = (await sqlite.repos.messages.all())
           .filter((row) => row.room_id === roomId)
           .sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0))
+        const room = await sqlite.repos.rooms.get(roomId).catch(() => null)
+        const joinedAt = Number(room?.joined_at ?? 0) || 0
         const mls = instanceContext?.crypto?.mls?.()
         await ensureMlsGroup(instanceContext, roomId)
-        const rmk = await roomRmk(instanceContext, sqlite, roomId)
+        let rmk = await roomRmk(instanceContext, sqlite, roomId)
+        let changed = false
         for (const row of rows) {
-          if (row.plaintext != null || !row.ciphertext) continue
+          if (row.deleted_at != null ||
+              (isProtocolContentType(row.content_type) && row.content_type !== 'room-key')) {
+            if (removeMessagePending(row.message_id)) changed = true
+            if (row.decrypt_state != null) {
+              await sqlite.driver.run(
+                'UPDATE messages SET decrypt_state = NULL WHERE message_id = ?',
+                [row.message_id]
+              )
+              changed = true
+            }
+            continue
+          }
+          if (row.plaintext != null) {
+            if (removeMessagePending(row.message_id)) changed = true
+            if (row.decrypt_state != null) {
+              await sqlite.driver.run(
+                'UPDATE messages SET decrypt_state = NULL WHERE message_id = ?',
+                [row.message_id]
+              )
+              changed = true
+            }
+            continue
+          }
+          if (!row.ciphertext || !row.ciphertext.length) continue
           try {
             const envelope = decodeRoomEnvelope(row.ciphertext)
             let rawPlaintext = null
@@ -216,7 +747,27 @@ export default definePlugin({
                 rawPlaintext = await decryptRoomHistoryCopy(rmk, envelope.history, roomId)
               } catch {}
             }
-            if (rawPlaintext == null) continue
+            if (rawPlaintext == null) {
+              if (row.content_type === 'room-key') {
+                if (removeMessagePending(row.message_id)) changed = true
+                continue
+              }
+              const history = isHistoryRow(row, joinedAt)
+              const nextState = history ? 'history' : 'pending'
+              if (row.decrypt_state !== nextState) {
+                await sqlite.driver.run(
+                  'UPDATE messages SET decrypt_state = ? WHERE message_id = ?',
+                  [nextState, row.message_id]
+                )
+                changed = true
+              }
+              if (history) {
+                if (removeMessagePending(row.message_id)) changed = true
+              } else {
+                addMessagePending(instanceContext, roomId, row.message_id, { notify: false })
+              }
+              continue
+            }
             if (row.edit_of) {
               const decoded = decodeMessage(rawPlaintext)
               if (decoded.attachments.length > 0) {
@@ -225,14 +776,15 @@ export default definePlugin({
               await cachePeerName(sqlite, row.sender_id, decoded.senderName)
               row.plaintext = decoded.text
               await sqlite.driver.run(
-                'UPDATE messages SET plaintext = ? WHERE message_id = ?',
+                'UPDATE messages SET plaintext = ?, decrypt_state = NULL WHERE message_id = ?',
                 [row.plaintext, row.message_id]
               )
               await applyEditToOriginal(sqlite, row.edit_of, row, decoded)
+              if (removeMessagePending(row.message_id)) changed = true
+              changed = true
               continue
             }
             const isRoomKey = await handleRoomKey(instanceContext, roomId, rawPlaintext)
-            // Room-key messages are protocol payloads, not chat bubbles.
             const decoded = isRoomKey
               ? { text: '', attachments: [], mentions: [] }
               : decodeMessage(rawPlaintext)
@@ -248,7 +800,7 @@ export default definePlugin({
             if (decoded.expiresAt) row.expires_at = decoded.expiresAt
             if (isRoomKey) row.content_type = 'room-key'
             await sqlite.driver.run(
-              'UPDATE messages SET plaintext = ?, mentions = ?, voice = ?, link_preview = ?, sticker = ?, expires_at = ?, content_type = ? WHERE message_id = ?',
+              'UPDATE messages SET plaintext = ?, mentions = ?, voice = ?, link_preview = ?, sticker = ?, expires_at = ?, content_type = ?, decrypt_state = NULL WHERE message_id = ?',
               [
                 row.plaintext,
                 row.mentions,
@@ -256,13 +808,16 @@ export default definePlugin({
                 row.link_preview,
                 row.sticker,
                 row.expires_at ?? null,
-                isRoomKey ? 'room-key' : (row.content_type ?? 'application'),
+                isRoomKey ? 'room-key' : 'application',
                 row.message_id
               ]
             )
+            if (removeMessagePending(row.message_id)) changed = true
             if (isRoomKey) await refreshRoomMetadata(instanceContext, sqlite, roomId)
+            changed = true
           } catch {}
         }
+        if (changed) notifyRooms()
       }
 
       const syncRoomHistory = async (instanceContext, roomId, sqlite) => {
@@ -300,10 +855,52 @@ export default definePlugin({
               const messages = Array.isArray(body) ? body : (body.messages ?? [])
               for (const entry of messages) {
                 if (!entry?.id || entry.ciphertext == null) continue
-                if (await sqlite.repos.messages.get(entry.id)) continue
                 const bytes = typeof entry.ciphertext === 'string'
                   ? decodeBase64Url(entry.ciphertext)
                   : new Uint8Array(entry.ciphertext)
+                const existing = await sqlite.repos.messages.get(entry.id)
+                if (existing) {
+                  // Fill a missing wire from the authoritative server row; the
+                  // legacy placeholder migration clears corrupted wire to ''.
+                  const missingWire = !existing.ciphertext || existing.ciphertext.length === 0
+                  if (missingWire) {
+                    const room = await sqlite.repos.rooms.get(roomId).catch(() => null)
+                    const joinedAt = Number(room?.joined_at ?? 0) || 0
+                    const serverType = normalizeContentType(entry.content_type ?? existing.content_type)
+                    const contentType = isProtocolContentType(existing.content_type)
+                      ? existing.content_type
+                      : serverType
+                    const createdAt = Date.parse(entry.created_at ?? '') || existing.created_at
+                    const keepPlaintext = existing.plaintext != null
+                    const decryptState = keepPlaintext
+                      ? existing.decrypt_state ?? null
+                      : existing.decrypt_state ?? 'pending'
+                    await sqlite.driver.run(
+                      'UPDATE messages SET ciphertext = ?, epoch = ?, seq = ?, content_type = ?, sender_id = ?, decrypt_state = ?, created_at = ? WHERE message_id = ?',
+                      [
+                        bytes,
+                        Number(entry.epoch ?? existing.epoch ?? 0),
+                        Number(entry.seq ?? existing.seq ?? 0),
+                        contentType,
+                        entry.sender_id ?? existing.sender_id,
+                        decryptState,
+                        createdAt,
+                        existing.message_id
+                      ]
+                    )
+                    if (!keepPlaintext && !isProtocolContentType(contentType)) {
+                      const nextRow = {
+                        ...existing,
+                        created_at: createdAt,
+                        content_type: contentType,
+                        decrypt_state: decryptState
+                      }
+                      if (isHistoryRow(nextRow, joinedAt)) removeMessagePending(existing.message_id)
+                      else addMessagePending(instanceContext, roomId, existing.message_id)
+                    }
+                  }
+                  continue
+                }
                 await sqlite.repos.messages.upsert({
                   message_id: entry.id,
                   room_id: entry.room_id ?? roomId,
@@ -311,7 +908,7 @@ export default definePlugin({
                   sender_type: entry.sender_type ?? 'user',
                   epoch: Number(entry.epoch ?? 0),
                   seq: Number(entry.seq ?? 0),
-                  content_type: entry.content_type ?? 'application',
+                  content_type: normalizeContentType(entry.content_type),
                   ciphertext: bytes,
                   edit_of: entry.edit_of ?? null,
                   edit_sequence: Number(entry.edit_sequence ?? 0),
@@ -642,7 +1239,8 @@ export default definePlugin({
         room_id: room.id,
         name: room.name ?? null,
         created_at: room.createdAt ?? Date.now(),
-        updated_at: room.updatedAt ?? room.createdAt ?? Date.now()
+        updated_at: room.updatedAt ?? room.createdAt ?? Date.now(),
+        joined_at: room.joinedAt ?? Date.now()
       })
 
       // The server stores room metadata as a base64url string; locally it is
@@ -663,8 +1261,8 @@ export default definePlugin({
       const ensureRoomRow = async (sqlite, roomId) => {
         const now = Date.now()
         await sqlite.driver.run(
-          'INSERT INTO rooms (room_id, created_at, updated_at) VALUES (?, ?, ?) ON CONFLICT (room_id) DO NOTHING',
-          [roomId, now, now]
+          'INSERT INTO rooms (room_id, created_at, updated_at, joined_at) VALUES (?, ?, ?, ?) ON CONFLICT (room_id) DO NOTHING',
+          [roomId, now, now, now]
         )
         return now
       }
@@ -714,8 +1312,8 @@ export default definePlugin({
         sender_type: 'user',
         epoch: msg.epoch ?? 0,
         seq: msg.seq ?? 0,
-        content_type: 'text',
-        ciphertext: textBytes(msg.plaintext),
+        content_type: 'application',
+        ciphertext: new Uint8Array(),
         plaintext: msg.plaintext ?? null,
         reply_to: typeof msg.replyTo === 'object' ? (msg.replyTo?.id ?? null) : (msg.replyTo ?? null),
         edit_of: msg.editOf ?? null,
@@ -850,11 +1448,23 @@ export default definePlugin({
           .map(toAttachmentMeta)
         const attachment = attachments[0] ?? null
         const original = row.reply_to ? allRows.find((item) => item.message_id === row.reply_to) : null
+        const pendingEntry = pendingMessages.get(row.message_id)
+        const pending = Boolean(pendingEntry && !pendingEntry.failed)
+        const failed = Boolean(pendingEntry?.failed)
+        const state = row.deleted_at != null
+          ? 'ready'
+          : pending
+            ? 'pending'
+            : failed
+              ? 'failed'
+              : row.plaintext == null
+                ? (row.decrypt_state === 'history' ? 'history' : 'pending')
+                : 'ready'
         return {
           id: row.message_id,
           roomId: row.room_id,
           plaintext: row.plaintext ?? '',
-          unavailable: row.plaintext == null && Boolean(row.ciphertext) && row.content_type !== 'room-key',
+          state,
           sendState: row.send_state,
           sender: me && row.sender_id === me ? 'You' : row.sender_id,
           replyTo: row.reply_to
@@ -900,8 +1510,8 @@ export default definePlugin({
         try {
           if (msg.roomId) {
             await sqlite.driver.run(
-              'INSERT INTO rooms (room_id, created_at, updated_at) VALUES (?, ?, ?) ON CONFLICT (room_id) DO NOTHING',
-              [msg.roomId, msg.createdAt ?? Date.now(), msg.createdAt ?? Date.now()]
+              'INSERT INTO rooms (room_id, created_at, updated_at, joined_at) VALUES (?, ?, ?, ?) ON CONFLICT (room_id) DO NOTHING',
+              [msg.roomId, msg.createdAt ?? Date.now(), msg.createdAt ?? Date.now(), msg.createdAt ?? Date.now()]
             )
           }
           await sqlite.repos.messages.upsert(toMessageRow(msg))
@@ -1062,6 +1672,7 @@ export default definePlugin({
       }
 
       return (instanceContext) => {
+        bindStatusLifecycle(instanceContext)
         let lastRoomId = instanceContext?.router?.getRoute?.()?.id ?? null
         instanceContext?.router?.subscribe?.((route) => {
           const roomId = route?.id ?? null
@@ -1254,16 +1865,19 @@ export default definePlugin({
                       ? metadataFromWire(r.metadata)
                       : null
                     const metadataVersion = Number(r.metadata_version ?? 1)
+                    const localRoom = await sqlite.repos.rooms.get(r.id).catch(() => null)
+                    if (!localRoom) roomStatusKnown.delete(r.id)
                     await sqlite.driver.run(
-                      `INSERT INTO rooms (room_id, name, created_at, updated_at, server_room, metadata_blob, metadata_version)
-                       VALUES (?, ?, ?, ?, 1, ?, ?)
+                      `INSERT INTO rooms (room_id, name, created_at, updated_at, joined_at, server_room, metadata_blob, metadata_version)
+                       VALUES (?, ?, ?, ?, ?, 1, ?, ?)
                        ON CONFLICT (room_id) DO UPDATE SET
                          name = COALESCE(excluded.name, rooms.name),
                          server_room = 1,
+                         joined_at = COALESCE(rooms.joined_at, excluded.joined_at),
                          metadata_blob = COALESCE(excluded.metadata_blob, rooms.metadata_blob),
                          metadata_version = CASE WHEN excluded.metadata_blob IS NOT NULL THEN excluded.metadata_version ELSE rooms.metadata_version END,
                          updated_at = MAX(rooms.updated_at, excluded.updated_at)`,
-                      [r.id, r.name ?? null, r.created_at ? Date.parse(r.created_at) || now : now, now, metadataBytes, metadataVersion]
+                      [r.id, r.name ?? null, r.created_at ? Date.parse(r.created_at) || now : now, now, now, metadataBytes, metadataVersion]
                     )
                     watchRoomKeyPreference(instanceContext, r.id)
                     await refreshRoomMetadata(instanceContext, sqlite, r.id, { notify: false }).catch(() => false)
@@ -1280,6 +1894,11 @@ export default definePlugin({
                     if (!row.server_room || row.left_at || remoteIds.has(row.room_id)) continue
                     if (await markRoomLeft(sqlite, row.room_id)) {
                       roomRoles.delete(row.room_id)
+                      roomStatusKnown.delete(row.room_id)
+                      pendingRooms.delete(row.room_id)
+                      for (const [messageId, entry] of pendingMessages) {
+                        if (entry.roomId === row.room_id) pendingMessages.delete(messageId)
+                      }
                       await announceRemoval(instanceContext, row.room_id)
                       removedAny = true
                     }
@@ -1388,6 +2007,7 @@ export default definePlugin({
               server_room: serverBacked ? 1 : 0
             })
           }
+          roomStatusKnown.delete(room.id)
           roomRoles.set(room.id, 'owner')
           notifyRooms()
           return room
@@ -1480,6 +2100,58 @@ export default definePlugin({
 
         /** True while a room's welcome/history sync and decryption is running. */
         isRoomSyncing: (roomId) => (syncingRooms.get(roomId) ?? 0) > 0,
+
+        /** Pending/ready/failed setup state for a chat. */
+        async roomStatus(roomId) {
+          return reconcileRoomStatus(instanceContext, roomId)
+        },
+        roomStatusNow: (roomId) => roomStatusValue(roomId),
+        messageStatus: (messageId) => messageStatusValue(messageId),
+
+        /** Retry preparing a chat and all its pending messages. */
+        async retryRoom(roomId) {
+          const now = Date.now()
+          const roomEntry = pendingRooms.get(roomId)
+          if (roomEntry) resetStatusEntry(roomEntry, now)
+          for (const entry of pendingMessages.values()) {
+            if (entry.roomId === roomId) resetStatusEntry(entry, now)
+          }
+          if (!roomEntry) addRoomPending(instanceContext, roomId)
+          ensureStatusTimer(instanceContext)
+          notifyRooms()
+          await retryRoomInternal(instanceContext, roomId).catch(() => {})
+          return roomStatusValue(roomId)
+        },
+
+        /** Retry opening one message. */
+        async retryMessage(roomId, messageId) {
+          const entry = pendingMessages.get(messageId)
+          if (entry) resetStatusEntry(entry)
+          else addMessagePending(instanceContext, roomId, messageId)
+          ensureStatusTimer(instanceContext)
+          notifyRooms()
+          await retryMessageInternal(instanceContext, roomId, messageId).catch(() => {})
+          return messageStatusValue(messageId)
+        },
+
+        /** Opening a chat resets any failed state with a fresh retry window. */
+        async markRoomOpened(roomId) {
+          const changed = resetFailedEntries(instanceContext, roomId)
+          const status = await reconcileRoomStatus(instanceContext, roomId)
+          if (changed) void retryPendingEntries(instanceContext, { force: true })
+          return status
+        },
+
+        /** Show a brief "Chat ready" confirmation once this room is ready. */
+        expectReadyConfirmation(roomId) {
+          if (roomId) readyConfirmations.add(roomId)
+        },
+        consumeReadyConfirmation(roomId) {
+          if (!roomId || !readyConfirmations.has(roomId)) return false
+          if (roomStatusValue(roomId) !== 'ready') return false
+          readyConfirmations.delete(roomId)
+          return true
+        },
 
         /** True when this server room has not fetched its history this session. */
         async needsRoomHistorySync(roomId) {
@@ -1774,6 +2446,7 @@ export default definePlugin({
           if (sqlite) {
             await syncRoomHistory(instanceContext, roomId, sqlite)
             await decryptRoomHistory(instanceContext, roomId, sqlite)
+            await classifyRoomMessages(instanceContext, sqlite, roomId).catch(() => {})
             const me = instanceContext?.auth?.session?.()?.user_id ?? null
             const [rows, attachmentRows, reactionRows] = await Promise.all([
               sqlite.repos.messages.all(),
@@ -1785,7 +2458,7 @@ export default definePlugin({
               .sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0))
 
             return roomRows
-              .filter((row) => row.content_type !== 'room-key' && !row.edit_of)
+              .filter((row) => !isProtocolContentType(row.content_type) && !row.edit_of)
               .filter((row) => !excluded.has(row.sender_id))
               .map((row) => toMessage(row, rows, attachmentRows, reactionRows, me, excluded))
           }
@@ -2245,41 +2918,6 @@ export default definePlugin({
           const sock = instanceContext?.socket
           if (!sock || typeof sock.on !== 'function') return () => {}
 
-          const decodePayloadText = async (roomId, ciphertext, messageId = null) => {
-            let wire = typeof ciphertext === 'string' && ciphertext ? ciphertext : ''
-            if (!wire && messageId) {
-              // Realtime events carry metadata only; fetch the ciphertext.
-              const token = getToken()
-              if (token && typeof globalThis.fetch === 'function') {
-                try {
-                  const res = await fetch(
-                    `/api/v1/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(messageId)}/ciphertext`,
-                    { headers: { authorization: `Bearer ${token}` } }
-                  )
-                  if (res.ok) {
-                    const body = await res.json().catch(() => ({}))
-                    if (typeof body?.ciphertext === 'string') wire = body.ciphertext
-                  }
-                } catch {}
-              }
-            }
-            if (!wire) return ''
-            const decrypted = await decryptWireText(instanceContext, roomId, wire)
-            if (typeof decrypted === 'string') return decrypted
-            // Server-backed rooms are MLS-encrypted and never render the raw
-            // payload; only legacy local rows still use the plaintext wire encoding.
-            const sqlite = await getSqlite(instanceContext)
-            const room = sqlite ? await sqlite.repos.rooms.get(roomId).catch(() => null) : null
-            if (room?.server_room) return null
-            try {
-              let b64 = ciphertext.replace(/-/g, '+').replace(/_/g, '/')
-              while (b64.length % 4 !== 0) b64 += '='
-              return new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)))
-            } catch {
-              return null
-            }
-          }
-
           const unsubs = []
           let welcomeTimer = null
           let keyPackageTimer = null
@@ -2338,14 +2976,115 @@ export default definePlugin({
             if (!roomId || !msgId) return
             // The local send path owns our own messages: the echo can arrive
             // before it persists, and it carries no plaintext.
-            const senderId = payload?.sender ?? payload?.sender_id
-            if (selfUserId && senderId === selfUserId) return
+            const senderId = payload?.sender_id ?? payload?.sender
+            if (selfUserId && (payload?.sender_id === selfUserId || payload?.sender === selfUserId)) return
             const sqlite = await getSqlite(instanceContext)
             if (!sqlite) return
             const existing = await sqlite.repos.messages.get(msgId)
             if (existing) return
-            const decodedPayload = payload.plaintext ?? await decodePayloadText(roomId, payload.ciphertext, msgId)
-            const rawPlaintext = decodedPayload ?? instanceContext?.i18n?.t?.('chat.unableToDecrypt') ?? '[Unable to decrypt]'
+
+            // New incoming activity gives a failed chat a fresh attempt.
+            if (resetFailedEntries(instanceContext, roomId)) {
+              void retryPendingEntries(instanceContext, { force: true })
+            }
+
+            const createdAt = payload.created_at ? Date.parse(payload.created_at) || Date.now() : Date.now()
+            const wire = typeof payload.ciphertext === 'string' && payload.ciphertext
+              ? payload.ciphertext
+              : await fetchMessageCiphertext(instanceContext, roomId, msgId)
+            let decodedPayload = wire ? await decryptWireText(instanceContext, roomId, wire) : null
+            if (decodedPayload == null && wire) {
+              // The message may have raced ahead of the room's secure setup.
+              // Catch up pending welcomes and retry once before storing it as
+              // pending; the retry engine will keep trying without losing data.
+              try { await instanceContext?.crypto?.mlsSync?.pollWelcomes?.() } catch {}
+              try { await ensureMlsGroup(instanceContext, roomId) } catch {}
+              decodedPayload = await decryptWireText(instanceContext, roomId, wire)
+            }
+            const sender = payload.sender ?? payload.sender_id ?? 'Member'
+            const routeNotification = (notification) => {
+              instanceContext?.notificationRouter?.route?.(notification, {
+                appState: instanceContext?.lifecycle?.isForeground?.() === false ? 'background' : 'foreground',
+                backgroundedForMs: instanceContext?.lifecycle?.backgroundedFor?.() ?? 0,
+                activeRoomId: instanceContext?.router?.getRoute?.()?.id ?? null,
+                mutedRooms: mutedRoomIds(instanceContext),
+                blockedSenders: instanceContext?.blocked?.list?.() ?? [],
+                ownUserId: selfUserId
+              })
+            }
+
+            if (decodedPayload == null) {
+              // A realtime message is always a current message, never
+              // pre-join history. Persist the raw wire bytes untouched and
+              // resolve it once the room is ready.
+              await ensureRoomRow(sqlite, roomId)
+              const bytes = decodeWireCiphertext(wire) ?? new Uint8Array()
+              const contentType = normalizeContentType(payload.content_type)
+              const protocol = isProtocolContentType(contentType)
+              if (protocol) {
+                // Protocol traffic is stored for history/replay, never shown
+                // as a bubble or announced as a chat message.
+                await sqlite.repos.messages.upsert({
+                  message_id: msgId,
+                  room_id: roomId,
+                  sender_id: senderId ?? 'member',
+                  sender_type: payload.sender_type ?? 'user',
+                  epoch: Number(payload.epoch ?? 0),
+                  seq: Number(payload.seq ?? 0),
+                  content_type: contentType,
+                  ciphertext: bytes,
+                  plaintext: null,
+                  reply_to: payload.reply_to ?? null,
+                  decrypt_state: null,
+                  send_state: 'sent',
+                  created_at: createdAt
+                }).catch(() => {})
+                notifyRooms()
+                return
+              }
+              const decryptState = 'pending'
+              await sqlite.repos.messages.upsert({
+                message_id: msgId,
+                room_id: roomId,
+                sender_id: senderId ?? 'member',
+                sender_type: payload.sender_type ?? 'user',
+                epoch: Number(payload.epoch ?? 0),
+                seq: Number(payload.seq ?? 0),
+                content_type: contentType,
+                ciphertext: bytes,
+                plaintext: null,
+                reply_to: payload.reply_to ?? null,
+                decrypt_state: decryptState,
+                send_state: 'sent',
+                created_at: createdAt
+              }).catch(() => {})
+              addMessagePending(instanceContext, roomId, msgId, { notify: false })
+              notifyRooms()
+              const pendingMsg = {
+                id: msgId,
+                serverMessageId: msgId,
+                roomId,
+                plaintext: '',
+                state: 'pending',
+                sendState: 'sent',
+                sender,
+                edited: false,
+                reactions: Array.isArray(payload.reactions) ? payload.reactions : [],
+                createdAt
+              }
+              for (const cb of messageListeners) cb(pendingMsg)
+              routeNotification({
+                id: `msg-${msgId}`,
+                roomId,
+                senderUserId: senderId ?? null,
+                category: 'message',
+                title: instanceContext?.i18n?.t?.('app.name') ?? 'Atoll Chat',
+                body: instanceContext?.i18n?.t?.('notification.newMessage') ?? 'New message'
+              })
+              return
+            }
+
+            const rawPlaintext = decodedPayload
 
             // Room Metadata Key delivery: store it, never render it as a message.
             if (await handleRoomKey(instanceContext, roomId, rawPlaintext)) {
@@ -2366,16 +3105,17 @@ export default definePlugin({
               serverMessageId: msgId,
               roomId,
               plaintext,
+              state: 'ready',
               mentions: decoded.mentions,
               voice: decoded.voice,
               linkPreview: decoded.linkPreview,
               sticker: decoded.sticker,
               expiresAt: decoded.expiresAt ?? undefined,
               sendState: 'sent',
-              sender: payload.sender ?? payload.sender_id ?? 'Member',
+              sender,
               edited: false,
               reactions: Array.isArray(payload.reactions) ? payload.reactions : [],
-              createdAt: payload.created_at ? Date.parse(payload.created_at) : Date.now()
+              createdAt
             }
             await mirrorMessage(instanceContext, msg)
             for (const cb of messageListeners) cb(msg)
@@ -2391,20 +3131,13 @@ export default definePlugin({
             const previewsEnabled = roomPreview != null
               ? Boolean(roomPreview)
               : instanceContext?.preferences?.get?.('app:messagePreviews') !== false
-            instanceContext?.notificationRouter?.route?.({
+            routeNotification({
               id: `msg-${msgId}`,
               roomId,
               senderUserId: senderId ?? null,
               category: isMention ? 'mention' : 'message',
               title: decoded.senderName || payload.sender || senderId || 'New message',
               body: previewsEnabled ? plaintext : ''
-            }, {
-              appState: instanceContext?.lifecycle?.isForeground?.() === false ? 'background' : 'foreground',
-              backgroundedForMs: instanceContext?.lifecycle?.backgroundedFor?.() ?? 0,
-              activeRoomId: instanceContext?.router?.getRoute?.()?.id ?? null,
-              mutedRooms: mutedRoomIds(instanceContext),
-              blockedSenders: instanceContext?.blocked?.list?.() ?? [],
-              ownUserId: selfUserId
             })
           }, signal))
 
@@ -2419,7 +3152,10 @@ export default definePlugin({
             if (!sqlite) return
             const existing = await sqlite.repos.messages.get(originalId)
             if (!existing) return
-            const rawPlaintext = payload.plaintext ?? await decodePayloadText(roomId, payload.ciphertext, editId)
+            const wire = typeof payload.ciphertext === 'string' && payload.ciphertext
+              ? payload.ciphertext
+              : await fetchMessageCiphertext(instanceContext, roomId, editId)
+            const rawPlaintext = wire ? await decryptWireText(instanceContext, roomId, wire) : null
             // Keep the local plaintext when an edit cannot be decrypted on this
             // device (e.g. the sender's own edit event arriving after the local
             // edit already advanced the group state).
@@ -2529,11 +3265,29 @@ export default definePlugin({
             notifyRooms()
           }, signal))
 
-          unsubs.push(sock.on(SOCKET_EVENTS.roomMemberAdded, (payload) => {
+          unsubs.push(sock.on(SOCKET_EVENTS.roomMemberAdded, async (payload) => {
             const roomId = payload?.room_id ?? payload?.roomId
             if (!roomId) return
-            if (payload?.user_id && payload.user_id === selfUserId && payload.role) {
+            const isSelf = Boolean(payload?.user_id && payload.user_id === selfUserId)
+            if (isSelf && payload.role) {
               roomRoles.set(roomId, String(payload.role))
+            }
+            if (isSelf) {
+              const joinedAt = parseServerTime(payload?.joined_at)
+              if (joinedAt > 0) {
+                const sqlite = await getSqlite(instanceContext)
+                if (sqlite) {
+                  const now = Date.now()
+                  await sqlite.driver.run(
+                    `INSERT INTO rooms (room_id, created_at, updated_at, joined_at, server_room)
+                     VALUES (?, ?, ?, ?, 1)
+                     ON CONFLICT (room_id) DO UPDATE SET joined_at = excluded.joined_at`,
+                    [roomId, now, now, joinedAt]
+                  ).catch(() => {})
+                  const changed = await classifyRoomMessages(instanceContext, sqlite, roomId).catch(() => false)
+                  if (changed) notifyRooms()
+                }
+              }
             }
             notifyMembership({ roomId, type: 'added', userId: payload?.user_id ?? null })
           }, signal))
@@ -2621,12 +3375,15 @@ export default definePlugin({
                       name: null,
                       created_at: now,
                       updated_at: now,
+                      joined_at: now,
                       left_at: null,
                       requires_rejoin: 0,
                       server_room: 1
                     }).catch(() => {})
+                    roomStatusKnown.delete(roomId)
                   } else if (!existing.server_room) {
                     await sqlite.repos.rooms.upsert({ ...existing, server_room: 1 }).catch(() => {})
+                    roomStatusKnown.delete(roomId)
                   }
                   await syncRoomHistory(instanceContext, roomId, sqlite)
                   await fetchAndRefreshRoomMetadata(instanceContext, roomId).catch(() => null)
@@ -2656,6 +3413,11 @@ export default definePlugin({
             instanceContext?.lifecycle?.onForeground?.(() => {
               replenishKeyPackages()
               processPendingRemoves()
+            }, signal)
+            sock.onReconnect?.(() => {
+              const changed = resetFailedEntries(instanceContext)
+              if (changed) notifyRooms()
+              void retryPendingEntries(instanceContext, { force: true })
             }, signal)
             keyPackageTimer = setInterval(replenishKeyPackages, 5 * 60_000)
             keyPackageTimer?.unref?.()
@@ -2961,14 +3723,27 @@ export default definePlugin({
             attachmentsByMessage.set(attachment.message_id, list)
           }
           const { summarizeRoom } = await import('../lib/chat/room-summary.js')
-          return summarizeRoom(
-            rows.filter((row) => row.room_id === roomId),
+          const roomRows = rows.filter((row) => row.room_id === roomId)
+          const contentRows = roomRows.filter((row) => !isProtocolContentType(row.content_type))
+          const summary = summarizeRoom(
+            contentRows,
             {
               lastReadMessageId: readRow?.last_read_message_id ?? null,
               selfId: me,
               attachmentsByMessage
             }
           )
+          const lastLive = [...contentRows]
+            .filter((row) => row.deleted_at == null && !row.edit_of)
+            .sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0))
+            .at(-1)
+          if (lastLive && lastLive.plaintext == null) {
+            const entry = pendingMessages.get(lastLive.message_id)
+            if (entry?.failed) summary.preview = instanceContext?.i18n?.t?.('chat.chatNotReady') ?? summary.preview
+            else if (entry) summary.preview = instanceContext?.i18n?.t?.('chat.gettingChatReadyPreview') ?? summary.preview
+            else if (lastLive.decrypt_state === 'history') summary.preview = instanceContext?.i18n?.t?.('chat.earlierMessagesUnavailable') ?? summary.preview
+          }
+          return summary
         },
 
         /** Last message the user read in a room, or null when unknown. */

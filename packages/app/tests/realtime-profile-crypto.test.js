@@ -29,6 +29,24 @@ test('chat.startRealtime dispatches Sockudo message.new, message.edited, reactio
   const storage = (await storagePlugin.client.context({}))({})
   await storage.openSqlite('u-rt', { driver: createNodeDriver() })
   const cryptoApi = (await cryptoPlugin.client.context({}))({})
+  const plaintextCrypto = {
+    mls: () => ({
+      hasGroup: () => true,
+      decryptMessage: async (_roomId, wire) => {
+        let base64 = String(wire).replace(/-/g, '+').replace(/_/g, '/')
+        while (base64.length % 4 !== 0) base64 += '='
+        const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
+        return { plaintext: new TextDecoder().decode(bytes) }
+      },
+      encryptMessage: async (_roomId, text) => ({ ciphertext: text, epoch: 1 })
+    }),
+    mlsSync: {
+      ensureKeyPackages: async () => {},
+      pollWelcomes: async () => [],
+      restoreRoomGroup: async () => false,
+      createRoomGroup: async () => false
+    }
+  }
   const handlers = new Map()
   const subscribed = []
   const fakeSocket = {
@@ -44,7 +62,7 @@ test('chat.startRealtime dispatches Sockudo message.new, message.edited, reactio
   const chat = (await chatPlugin.client.context({}))({
     auth: { session: () => ({ user_id: 'u-rt' }) },
     storage,
-    crypto: cryptoApi,
+    crypto: plaintextCrypto,
     socket: fakeSocket
   })
 

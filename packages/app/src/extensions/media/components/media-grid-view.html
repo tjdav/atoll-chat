@@ -17,6 +17,7 @@
     empty-body="{{ emptyBody }}"
     empty-action="{{ emptyAction }}"
     hide-toolbar="{{ hideToolbar }}"
+    data-ready="{{ readyAttr }}"
   >
     <div slot="grid" class="media-grid-view__grid-items" ref="gridEl"></div>
   </curation-media-grid>
@@ -80,6 +81,7 @@
     emptyVariantAttr: ({ state }) => (state.totalCount > 0 && state.itemCount === 0 ? 'no-results' : 'empty'),
     emptyAction: ({ state }) => state.emptyActionText,
     hideToolbar: ({ state }) => state.totalCount === 0,
+    readyAttr: ({ state }) => (state.loaded ? 'true' : 'false'),
     filterLabel: ({ i18n }) => i18n.t('media.filterLabel'),
     filterAll: ({ i18n }) => i18n.t('media.filterAll'),
     filterPhotos: ({ i18n }) => i18n.t('media.filterPhotos'),

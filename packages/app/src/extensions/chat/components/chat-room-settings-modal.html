@@ -546,6 +546,12 @@
       let attempts = 0
       const attempt = () => {
         if (!element?.isConnected) return
+        // Never steal focus if the user already moved somewhere else (e.g.
+        // closing a subpage and immediately typing in the composer).
+        const active = document.activeElement
+        const canFocus = !active || active === document.body ||
+          active === document.documentElement || active === element
+        if (!canFocus) return
         const hidden = element.closest?.('[inert], [hidden], [aria-hidden="true"]')
         const style = globalThis.getComputedStyle?.(element)
         if (hidden || style?.visibility === 'hidden' || style?.display === 'none') {
@@ -554,7 +560,7 @@
         }
         try { element.focus?.({ preventScroll: true }) } catch {}
       }
-      requestAnimationFrame(attempt)
+      attempt()
     }
     const setOuterSubpageOpen = (open) => {
       const modal = findOuterModal()

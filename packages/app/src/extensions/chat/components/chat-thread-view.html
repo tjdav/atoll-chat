@@ -77,7 +77,11 @@
   .chat-msg__meta { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-xs); margin-bottom: 4px; }
   .chat-msg__reply { padding: var(--space-1) var(--space-2); margin-bottom: var(--space-2); border-inline-start: 2px solid currentColor; border-radius: var(--radius-sm); background: color-mix(in srgb, currentColor 8%, transparent); font-size: var(--font-size-xs); }
   .chat-msg__body { word-break: break-word; font-size: var(--font-size-base); }
-  .chat-msg__body--unavailable { color: var(--color-text-muted); font-style: italic; }
+  .chat-msg__body--unavailable,
+  .chat-msg__body--pending { color: var(--color-text-muted); font-style: italic; }
+  .chat-msg__retry { margin-top: var(--space-2); border: 0; border-radius: var(--radius-pill); padding: 2px var(--space-2); background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; font: inherit; font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); cursor: pointer; }
+  .chat-msg__retry:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+  .chat-thread__history-notice { align-self: center; margin: var(--space-2) 0; padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill); background: var(--color-surface-2); color: var(--color-text-muted); font-size: var(--font-size-xs); text-align: center; }
   /* Local messages are plain text; the rich body component owns its pre-wrap. */
   .chat-local-msg .chat-msg__body { white-space: pre-wrap; }
   .chat-msg__sticker img { display: block; width: 128px; height: 128px; animation: sticker-pop 220ms ease-out; }
@@ -713,6 +717,8 @@
       const { isExpired, formatRemaining } = await import('../../../lib/chat/disappearing.js')
       const now = Date.now()
       const visibleMessages = messages.filter((m) => !isBlocked(m) && !isExpired(m, now))
+      const historyNotice = visibleMessages.some((m) => m.state === 'history' && !m.deleted)
+      const bubbleMessages = visibleMessages.filter((m) => m.state !== 'history' || m.deleted)
 
       // Unseen count for the jump-to-latest FAB: messages that arrived after
       // the last render while the user was scrolled up.
@@ -754,7 +760,7 @@
       }
 
       // Only the newest page renders; older pages load through the control.
-      const { visible: pagedMessages, hasOlder } = windowMessages(visibleMessages, pageSize)
+      const { visible: pagedMessages, hasOlder } = windowMessages(bubbleMessages, pageSize)
       state.hasOlder = hasOlder
 
       // Read receipt (V2-113): the aggregate marker covers every message at or
@@ -785,16 +791,25 @@
       if (timerSeconds > 0 && !sessionStorage.getItem(bannerKey)) {
         renderRoot.appendChild(createBanner())
       }
+      if (historyNotice) {
+        const notice = document.createElement('div')
+        notice.className = 'chat-thread__history-notice'
+        notice.dataset.historyNotice = 'true'
+        notice.textContent = i18n.t('chat.earlierMessagesUnavailable')
+        renderRoot.appendChild(notice)
+      }
 
       if (timeline.length === 0) {
-        const empty = document.createElement('util-empty-state')
-        empty.className = 'chat-thread__empty'
-        empty.setAttribute('variant', 'empty')
-        empty.setAttribute('quiet', 'true')
-        empty.setAttribute('icon', 'chat-round-line')
-        empty.setAttribute('heading', i18n.t('chat.roomStart'))
-        empty.setAttribute('body', i18n.t('chat.roomStartBody'))
-        renderRoot.appendChild(empty)
+        if (!historyNotice) {
+          const empty = document.createElement('util-empty-state')
+          empty.className = 'chat-thread__empty'
+          empty.setAttribute('variant', 'empty')
+          empty.setAttribute('quiet', 'true')
+          empty.setAttribute('icon', 'chat-round-line')
+          empty.setAttribute('heading', i18n.t('chat.roomStart'))
+          empty.setAttribute('body', i18n.t('chat.roomStartBody'))
+          renderRoot.appendChild(empty)
+        }
         mount(renderRoot.childNodes)
         scrollState = null
         listRendering = false
@@ -807,10 +822,10 @@
       const { dividerIndexFor, dividerWindowPosition } = await import('../../../lib/chat/divider.js')
       let lastReadId = null
       try { lastReadId = await chat.lastReadMessageId?.(roomId) ?? null } catch {}
-      const dividerIndex = dividerIndexFor(visibleMessages, lastReadId)
-      const firstUnreadId = dividerIndex >= 0 ? visibleMessages[dividerIndex]?.id : null
+      const dividerIndex = dividerIndexFor(bubbleMessages, lastReadId)
+      const firstUnreadId = dividerIndex >= 0 ? bubbleMessages[dividerIndex]?.id : null
       // The first unread message can be older than the rendered page.
-      let dividerAtTop = dividerWindowPosition(dividerIndex, visibleMessages.length, pagedMessages.length).atTop
+      let dividerAtTop = dividerWindowPosition(dividerIndex, bubbleMessages.length, pagedMessages.length).atTop
       let dividerEl = null
       let dayRoot = renderRoot
       const appendDivider = () => {
@@ -1004,16 +1019,38 @@
               stickerEl.appendChild(unknown)
             }
             bubble.appendChild(stickerEl)
-          } else if (msg.unavailable || displayText) {
+          } else if (msg.state !== 'ready' || displayText) {
             const body = document.createElement('chat-message-body')
             body.className = 'chat-msg__body'
-            if (msg.unavailable) body.classList.add('chat-msg__body--unavailable')
+            if (msg.state === 'pending') body.classList.add('chat-msg__body--pending')
+            else if (msg.state === 'failed' || msg.state === 'history') body.classList.add('chat-msg__body--unavailable')
+            const bodyText = msg.state === 'pending'
+              ? i18n.t('chat.openingMessage')
+              : msg.state === 'failed'
+                ? i18n.t('chat.messageCouldNotOpen')
+                : msg.state === 'history'
+                  ? i18n.t('chat.earlierMessagesUnavailable')
+                  : displayText
             // pre-wrap would render leading/trailing blank lines as a gap.
-            body.setAttribute('text', msg.unavailable
-              ? i18n.t('chat.historyUnavailable')
-              : displayText)
+            body.setAttribute('text', bodyText)
+            if (msg.state === 'pending' || msg.state === 'failed') {
+              body.setAttribute('aria-live', 'polite')
+              body.dataset.messageState = msg.state
+            }
             if (msg.mentions?.length) body.setAttribute('mentions', JSON.stringify(msg.mentions))
             bubble.appendChild(body)
+            if (msg.state === 'failed') {
+              const retry = document.createElement('button')
+              retry.type = 'button'
+              retry.className = 'chat-msg__retry'
+              retry.dataset.action = 'retry-message'
+              retry.textContent = i18n.t('chat.tryAgain')
+              retry.addEventListener('click', async () => {
+                retry.disabled = true
+                await chat.retryMessage?.(roomId, msg.id).catch?.(() => null)
+              }, { signal: domSignal })
+              bubble.appendChild(retry)
+            }
           }
 
           if (msg.linkPreview?.url) {
@@ -1369,7 +1406,7 @@
                           loadBtn.textContent = i18n.t('chat.unavailable')
                         }
                       } catch {
-                        loadBtn.textContent = i18n.t('chat.unableToDecrypt')
+                        loadBtn.textContent = i18n.t('chat.unavailable')
                       }
                     }, { signal: domSignal })
                     att.prepend(loadBtn)
@@ -1522,88 +1559,90 @@
             }
           }
 
-          const actions = document.createElement('div')
-          actions.className = 'chat-msg__actions'
+          if (msg.state === 'ready') {
+            const actions = document.createElement('div')
+            actions.className = 'chat-msg__actions'
 
-          const reactAction = createActionButton({
-            action: 'react-msg',
-            icon: 'smile-circle',
-            label: i18n.t('chat.reactThumbsUp'),
-            onClick: () => { chat.toggleReaction(roomId, msg.id, '👍') }
-          })
+            const reactAction = createActionButton({
+              action: 'react-msg',
+              icon: 'smile-circle',
+              label: i18n.t('chat.reactThumbsUp'),
+              onClick: () => { chat.toggleReaction(roomId, msg.id, '👍') }
+            })
 
-          const reactMoreAction = createActionButton({
-            action: 'react-more',
-            icon: 'emoji-funny-circle',
-            label: i18n.t('chat.reactWithEmoji'),
-            onClick: async (reference) => {
-              const content = document.createElement('chat-emoji-picker')
-              content.setAttribute('context', 'reaction')
-              content.setAttribute('message-id', msg.id)
-              content.dataset.chatTheme = chat.roomTheme?.(roomId) ?? 'default'
-              reactionSurface = await floating.openSurface('picker', {
-                reference,
-                content,
-                onClose: () => { reactionSurface = null }
-              })
-              if (reactionSurface?.element) reactionSurface.element.dataset.chatTheme = content.dataset.chatTheme
-            }
-          })
-
-          const replyAction = createActionButton({
-            action: 'reply-msg',
-            icon: 'reply',
-            label: i18n.t('chat.replyToMessage'),
-            onClick: () => {
-              storeActions.set('composerEdit', null)
-              storeActions.set('composerReply', { id: msg.id, sender: msg.sender ?? 'You', plaintext: msg.plaintext ?? '' })
-            }
-          })
-
-          const speakAction = createActionButton({
-            action: 'read-aloud',
-            icon: 'volume-loud',
-            label: i18n.t('chat.readAloud'),
-            onClick: () => {
-              void speech.speak(msg.plaintext ?? '', {
-                rate: Number(settings.get('speechRate')) || 1,
-                voice: selectedSpeechVoice()
-              })
-            }
-          })
-          speakAction.hidden = state.readAloudUnavailable
-
-          const moreAction = createActionButton({
-            action: 'message-menu',
-            icon: 'menu-dots',
-            label: i18n.t('chatMenu.label'),
-            onClick: () => { void openMessageMenu(msg, bubble) }
-          })
-
-          actions.append(reactAction, reactMoreAction, moreAction, replyAction, speakAction)
-
-          if (isOwn) {
-            actions.appendChild(createActionButton({
-              action: 'edit-msg',
-              icon: 'pen',
-              label: i18n.t('chat.editMessage'),
-              onClick: () => {
-                storeActions.set('composerReply', null)
-                storeActions.set('composerEdit', { id: msg.id, plaintext: msg.plaintext ?? '' })
+            const reactMoreAction = createActionButton({
+              action: 'react-more',
+              icon: 'emoji-funny-circle',
+              label: i18n.t('chat.reactWithEmoji'),
+              onClick: async (reference) => {
+                const content = document.createElement('chat-emoji-picker')
+                content.setAttribute('context', 'reaction')
+                content.setAttribute('message-id', msg.id)
+                content.dataset.chatTheme = chat.roomTheme?.(roomId) ?? 'default'
+                reactionSurface = await floating.openSurface('picker', {
+                  reference,
+                  content,
+                  onClose: () => { reactionSurface = null }
+                })
+                if (reactionSurface?.element) reactionSurface.element.dataset.chatTheme = content.dataset.chatTheme
               }
-            }))
-          }
+            })
 
-          if (msg.edited) {
-            actions.appendChild(createActionButton({
-              action: 'edit-history',
-              icon: 'history',
-              label: i18n.t('chat.editHistory'),
-              onClick: () => { router.present({ route: 'edit-history', params: { roomId, messageId: msg.id } }) }
-            }))
-          }
+            const replyAction = createActionButton({
+              action: 'reply-msg',
+              icon: 'reply',
+              label: i18n.t('chat.replyToMessage'),
+              onClick: () => {
+                storeActions.set('composerEdit', null)
+                storeActions.set('composerReply', { id: msg.id, sender: msg.sender ?? 'You', plaintext: msg.plaintext ?? '' })
+              }
+            })
 
-          footer.appendChild(actions)
+            const speakAction = createActionButton({
+              action: 'read-aloud',
+              icon: 'volume-loud',
+              label: i18n.t('chat.readAloud'),
+              onClick: () => {
+                void speech.speak(msg.plaintext ?? '', {
+                  rate: Number(settings.get('speechRate')) || 1,
+                  voice: selectedSpeechVoice()
+                })
+              }
+            })
+            speakAction.hidden = state.readAloudUnavailable
+
+            const moreAction = createActionButton({
+              action: 'message-menu',
+              icon: 'menu-dots',
+              label: i18n.t('chatMenu.label'),
+              onClick: () => { void openMessageMenu(msg, bubble) }
+            })
+
+            actions.append(reactAction, reactMoreAction, moreAction, replyAction, speakAction)
+
+            if (isOwn) {
+              actions.appendChild(createActionButton({
+                action: 'edit-msg',
+                icon: 'pen',
+                label: i18n.t('chat.editMessage'),
+                onClick: () => {
+                  storeActions.set('composerReply', null)
+                  storeActions.set('composerEdit', { id: msg.id, plaintext: msg.plaintext ?? '' })
+                }
+              }))
+            }
+
+            if (msg.edited) {
+              actions.appendChild(createActionButton({
+                action: 'edit-history',
+                icon: 'history',
+                label: i18n.t('chat.editHistory'),
+                onClick: () => { router.present({ route: 'edit-history', params: { roomId, messageId: msg.id } }) }
+              }))
+            }
+
+            footer.appendChild(actions)
+          }
           bubble.appendChild(footer)
 
           if (Array.isArray(msg.reactions) && msg.reactions.length > 0) {

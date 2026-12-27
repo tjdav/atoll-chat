@@ -102,7 +102,7 @@
       const syncing = row.querySelector('.chat-rooms__syncing')
       if (syncing) {
         syncing.hidden = !item.syncing
-        if (item.syncing) syncing.setAttribute('label', i18n.t('chat.syncingEncryption'))
+        if (item.syncing) syncing.setAttribute('label', i18n.t('chat.gettingChatReadyPreview'))
       }
     }
 
@@ -117,7 +117,7 @@
       spinner.className = 'chat-rooms__syncing'
       spinner.slot = 'trailing'
       spinner.setAttribute('size', 'sm')
-      spinner.setAttribute('label', i18n.t('chat.syncingEncryption'))
+      spinner.setAttribute('label', i18n.t('chat.gettingChatReadyPreview'))
       spinner.hidden = true
       const mute = document.createElement('span')
       mute.className = 'chat-rooms__mute'
@@ -165,6 +165,7 @@
 
     const sync = async ({ reset = false } = {}) => {
       const seq = ++renderSeq
+      const activeQuery = query
       const rooms = await chat.listRooms()
       if (seq !== renderSeq || signal.aborted) return
 
@@ -181,22 +182,32 @@
         }
       }
 
-      if (rooms.length === 0 && query) {
+      let effectiveQuery = activeQuery
+      if (rooms.length === 0 && effectiveQuery) {
+        effectiveQuery = ''
         query = ''
         const input = searchInput()
         if (input) input.value = ''
       }
-      const filtered = query
-        ? rooms.filter((r) => (r.name || r.id).toLowerCase().includes(query))
+      const filtered = effectiveQuery
+        ? rooms.filter((r) => (r.name || r.id).toLowerCase().includes(effectiveQuery))
         : rooms
-      state.hasQuery = Boolean(query)
+      const hasQuery = Boolean(effectiveQuery)
 
       const activeId = router.getRoute().id
       const nextItems = []
-      const syncingLabel = i18n.t('chat.syncingEncryption')
+      const syncingLabel = i18n.t('chat.gettingChatReadyPreview')
+      const notReadyLabel = i18n.t('chat.chatNotReady')
       const unnamedRoomLabel = i18n.t('chat.unnamedRoom')
+      const statuses = new Map(await Promise.all(filtered.map(async (room) => [
+        room.id,
+        await chat.roomStatus?.(room.id).catch?.(() => 'ready') ?? 'ready'
+      ])))
+      if (seq !== renderSeq || signal.aborted) return
       for (const room of filtered) {
-        const syncing = Boolean(chat.isRoomSyncing?.(room.id))
+        if (seq !== renderSeq || signal.aborted) return
+        const status = statuses.get(room.id) ?? 'ready'
+        const syncing = status === 'pending'
         const typing = chat.typingUsers?.(room.id) ?? []
         const summary = (await chat.roomSummary?.(room.id)) ?? { unread: 0, mention: false, preview: '' }
         const metadata = await chat.roomMetadata?.(room.id).catch?.(() => null)
@@ -214,18 +225,20 @@
           compact: settings.get('compactMode') === true,
           avatar: (room.name || unnamedRoomLabel).slice(0, 2).toUpperCase(),
           avatarSrc,
-          label: room.name || (syncing ? syncingLabel : unnamedRoomLabel),
-          subtitle: syncing
-            ? (room.name ? syncingLabel : '')
-            : summary.mention
-              ? i18n.t('chat.mentionedYou')
-              : summary.unread > 0
-                ? i18n.t('chat.unreadMessages', { count: summary.unread })
-                : typing.length > 0
-                  ? typingText(typing)
-                  : draft?.text
-                    ? i18n.t('chat.draft', { text: draft.text })
-                    : summary.preview || '',
+          label: room.name || unnamedRoomLabel,
+          subtitle: status === 'pending'
+            ? syncingLabel
+            : status === 'failed'
+              ? notReadyLabel
+              : summary.mention
+                ? i18n.t('chat.mentionedYou')
+                : summary.unread > 0
+                  ? i18n.t('chat.unreadMessages', { count: summary.unread })
+                  : typing.length > 0
+                    ? typingText(typing)
+                    : draft?.text
+                      ? i18n.t('chat.draft', { text: draft.text })
+                      : summary.preview || '',
           isActive: room.id === activeId,
           muted: Boolean(chat.isRoomMuted?.(room.id)),
           syncing,
@@ -234,6 +247,8 @@
         })
       }
 
+      if (seq !== renderSeq || signal.aborted) return
+      state.hasQuery = hasQuery
       state.isEmpty = nextItems.length === 0
       state.loaded = true
       const nextIds = new Set(nextItems.map((item) => item.id))

@@ -121,7 +121,9 @@ test('amendment columns and tables are present', async () => {
     assert.ok(columns('rooms').includes('left_at'))
     assert.ok(columns('rooms').includes('requires_rejoin'))
     assert.ok(columns('rooms').includes('server_room'))
+    assert.ok(columns('rooms').includes('joined_at'))
     assert.ok(columns('messages').includes('send_state'))
+    assert.ok(columns('messages').includes('decrypt_state'))
     assert.ok(columns('messages').includes('mentions'))
     assert.ok(columns('messages').includes('voice'))
     assert.ok(columns('messages').includes('link_preview'))
@@ -132,6 +134,66 @@ test('amendment columns and tables are present', async () => {
     assert.ok(columns('local_messages').includes('content_type'))
     assert.ok(columns('local_messages').includes('card_data'))
     assert.ok(tableNames(db).includes('room_secrets'))
+  } finally {
+    await driver.close()
+  }
+})
+
+test('0026 normalizes legacy chat rows without resurrecting tombstones', async () => {
+  const { db, driver } = createNodeDriver()
+  try {
+    const before = MIGRATIONS.filter((migration) => migration.name !== '0026_chat_legacy_cleanup.sql')
+    await applyMigrations(driver, { migrations: before })
+    db.exec(`
+      INSERT INTO rooms (room_id, created_at, updated_at, joined_at, server_room)
+        VALUES ('r1', 1, 1, 1, 1);
+    `)
+    const insert = db.prepare(`
+      INSERT INTO messages
+        (message_id, room_id, sender_id, sender_type, epoch, seq, content_type, ciphertext, plaintext, decrypt_state, created_at, deleted_at)
+      VALUES (?, 'r1', 'u1', 'user', 1, 1, ?, ?, ?, ?, 10, ?)
+    `)
+    const fallbackEn = new TextEncoder().encode('Unable to decrypt')
+    const fallbackFr = new TextEncoder().encode('Déchiffrement impossible')
+    const validText = new TextEncoder().encode('hello')
+    insert.run('live-en', 'text', fallbackEn, 'Unable to decrypt', null, null)
+    insert.run('live-fr', 'text', fallbackFr, 'Déchiffrement impossible', null, null)
+    insert.run('valid-text', 'text', validText, 'hello', null, null)
+    insert.run('deleted-fallback', 'text', fallbackEn, 'Unable to decrypt', 'pending', 99)
+    insert.run('protocol-commit', 'commit', new Uint8Array([1, 2, 3]), null, 'pending', null)
+
+    const applied = await applyMigrations(driver)
+    assert.deepEqual(applied.applied, ['0026_chat_legacy_cleanup.sql'])
+
+    const get = (id) => db.prepare('SELECT message_id, content_type, plaintext, length(ciphertext) AS clen, decrypt_state FROM messages WHERE message_id = ?').get(id)
+    for (const id of ['live-en', 'live-fr']) {
+      assert.deepEqual({ ...get(id) }, {
+        message_id: id,
+        content_type: 'application',
+        plaintext: null,
+        clen: 0,
+        decrypt_state: 'pending'
+      })
+    }
+    assert.deepEqual({ ...get('valid-text') }, {
+      message_id: 'valid-text',
+      content_type: 'application',
+      plaintext: 'hello',
+      clen: 5,
+      decrypt_state: null
+    })
+    const deleted = get('deleted-fallback')
+    assert.equal(deleted.content_type, 'application')
+    assert.equal(deleted.plaintext, 'Unable to decrypt')
+    assert.equal(deleted.clen, 17)
+    assert.equal(deleted.decrypt_state, null)
+    assert.deepEqual({ ...get('protocol-commit') }, {
+      message_id: 'protocol-commit',
+      content_type: 'commit',
+      plaintext: null,
+      clen: 3,
+      decrypt_state: null
+    })
   } finally {
     await driver.close()
   }

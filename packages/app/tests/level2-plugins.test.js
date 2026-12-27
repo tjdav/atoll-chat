@@ -67,15 +67,15 @@ test('status shows room-scoped MLS fields and dashes without a room', async () =
   try {
     const noRoom = await api.execute('status', [], {})
     const noRoomRows = noRoom.cardData.rows
-    assert.equal(noRoomRows.find((row) => row.label === 'MLS epoch').value, '—')
-    assert.equal(noRoomRows.find((row) => row.label === 'Pending removes').value, '—')
+    assert.equal(noRoomRows.find((row) => row.label === 'Chat version').value, '—')
+    assert.equal(noRoomRows.find((row) => row.label === 'Pending removals').value, '—')
 
     const withRoom = await api.execute('status', [], { roomId: 'r1' })
     const rows = withRoom.cardData.rows
-    assert.equal(rows.find((row) => row.label === 'Room').value, 'r1')
-    assert.equal(rows.find((row) => row.label === 'MLS epoch').value, '7')
-    assert.equal(rows.find((row) => row.label === 'Pending adds').value, '2')
-    assert.equal(rows.find((row) => row.label === 'Pending removes').value, '1')
+    assert.equal(rows.find((row) => row.label === 'Chat').value, 'r1')
+    assert.equal(rows.find((row) => row.label === 'Chat version').value, '7')
+    assert.equal(rows.find((row) => row.label === 'Pending invites').value, '2')
+    assert.equal(rows.find((row) => row.label === 'Pending removals').value, '1')
   } finally {
     globalThis.fetch = originalFetch
   }
