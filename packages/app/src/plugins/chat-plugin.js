@@ -697,12 +697,76 @@ export default definePlugin({
         return roomStatusValue(roomId)
       }
 
+      const MLS_CONTROL_TYPES = new Set(['commit', 'proposal'])
+      const isMlsControlType = (type) => MLS_CONTROL_TYPES.has(String(type ?? ''))
+      const mlsControlEventKey = (ctx, roomId, messageId) =>
+        `mls-control:${ctx?.auth?.session?.()?.user_id ?? ''}:${roomId}:${messageId}`
+
+      const markMlsControlProcessed = async (sqlite, key) => {
+        if (!sqlite?.repos?.processedEvents?.upsert) return
+        await sqlite.repos.processedEvents.upsert({
+          event_id: key,
+          processed_at: Date.now()
+        }).catch(() => {})
+      }
+
+      /**
+       * Applies one MLS control row to the local group when it is the next
+       * expected epoch. Older rows are marked processed; newer rows stay for
+       * catch-up; failures remain retryable protocol state.
+       */
+      const applyMlsControlRow = async (ctx, sqlite, roomId, row) => {
+        if (!sqlite || !row?.message_id) return { status: 'ignored' }
+        const contentType = normalizeContentType(row.content_type)
+        if (!isMlsControlType(contentType)) return { status: 'ignored' }
+        const ciphertext = row.ciphertext instanceof Uint8Array
+          ? row.ciphertext
+          : decodeWireCiphertext(row.ciphertext)
+        if (!ciphertext || ciphertext.length === 0) return { status: 'empty' }
+
+        const key = mlsControlEventKey(ctx, roomId, row.message_id)
+        const already = sqlite.repos.processedEvents?.get
+          ? await sqlite.repos.processedEvents.get(key).catch(() => null)
+          : null
+        if (already) return { status: 'already' }
+
+        const mls = ctx?.crypto?.mls?.()
+        if (!mls) return { status: 'no-engine' }
+        if (!mls.hasGroup?.(roomId)) {
+          try { await ensureMlsGroup(ctx, roomId) } catch {}
+        }
+        if (!mls.hasGroup?.(roomId)) return { status: 'no-group' }
+        if (typeof mls.getEpoch !== 'function') return { status: 'no-epoch' }
+        const localEpoch = Number(await mls.getEpoch(roomId))
+        if (!Number.isFinite(localEpoch)) return { status: 'no-epoch' }
+        const messageEpoch = Number(row.epoch ?? 0)
+
+        if (localEpoch > messageEpoch) {
+          await markMlsControlProcessed(sqlite, key)
+          return { status: 'past', epoch: localEpoch }
+        }
+        if (localEpoch < messageEpoch) {
+          return { status: 'behind', epoch: localEpoch }
+        }
+
+        try {
+          await mls.decryptMessage(roomId, ciphertext)
+          await ctx?.crypto?.mlsSync?.persistRoomGroup?.(roomId)
+          await markMlsControlProcessed(sqlite, key)
+          const nextEpoch = Number(await mls.getEpoch(roomId))
+          return { status: 'applied', epoch: nextEpoch }
+        } catch (error) {
+          return { status: 'failed', epoch: localEpoch, error }
+        }
+      }
+
       /** Decrypts fetched history rows in place, consuming room-key payloads. */
       const decryptRoomHistory = async (instanceContext, roomId, sqlite) => {
         watchRoomKeyPreference(instanceContext, roomId)
         const rows = (await sqlite.repos.messages.all())
           .filter((row) => row.room_id === roomId)
-          .sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0))
+          .sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0) ||
+            String(a.message_id ?? '').localeCompare(String(b.message_id ?? '')))
         const room = await sqlite.repos.rooms.get(roomId).catch(() => null)
         const joinedAt = Number(room?.joined_at ?? 0) || 0
         const mls = instanceContext?.crypto?.mls?.()
@@ -710,6 +774,20 @@ export default definePlugin({
         let rmk = await roomRmk(instanceContext, sqlite, roomId)
         let changed = false
         for (const row of rows) {
+          if (row.deleted_at == null && isMlsControlType(row.content_type)) {
+            if (row.ciphertext && row.ciphertext.length) {
+              await applyMlsControlRow(instanceContext, sqlite, roomId, row)
+            }
+            if (removeMessagePending(row.message_id)) changed = true
+            if (row.decrypt_state != null) {
+              await sqlite.driver.run(
+                'UPDATE messages SET decrypt_state = NULL WHERE message_id = ?',
+                [row.message_id]
+              )
+              changed = true
+            }
+            continue
+          }
           if (row.deleted_at != null ||
               (isProtocolContentType(row.content_type) && row.content_type !== 'room-key')) {
             if (removeMessagePending(row.message_id)) changed = true
@@ -821,25 +899,27 @@ export default definePlugin({
         if (changed) notifyRooms()
       }
 
-      const syncRoomHistory = async (instanceContext, roomId, sqlite) => {
+      const syncRoomHistory = async (instanceContext, roomId, sqlite, options = {}) => {
         if (!sqlite) return
         const key = historyKey(instanceContext, roomId)
-        if (historySynced.has(key)) return
         if (historyInFlight.has(key)) return historyInFlight.get(key)
-        if ((historyRetryAfter.get(key) ?? 0) > Date.now()) return
+        if (!options.force && historySynced.has(key)) return
+        if (!options.force && (historyRetryAfter.get(key) ?? 0) > Date.now()) return
         const token = getToken()
         if (!token || typeof globalThis.fetch !== 'function') return
         // Local-only rooms do not exist on the server: never fetch history for
         // them (the 404 would otherwise trigger a room notification loop).
         const roomRow = await sqlite.repos.rooms.get(roomId).catch(() => null)
         if (roomRow && !roomRow.server_room) {
-          historySynced.add(key)
+          if (!options.since) historySynced.add(key)
           return
         }
         const task = (async () => {
           beginRoomSync(roomId)
           try {
-            let cursor = null
+            let cursor = options.since
+              ? { epoch: options.since.epoch, seq: options.since.seq }
+              : null
             for (let page = 0; page < 20; page += 1) {
               const query = cursor
                 ? `?since_epoch=${encodeURIComponent(cursor.epoch)}&since_seq=${encodeURIComponent(cursor.seq)}&limit=100`
@@ -848,8 +928,11 @@ export default definePlugin({
                 headers: { authorization: `Bearer ${token}` }
               })
               if (!res.ok) {
-                if (res.status === 403 || res.status === 404) historySynced.add(key)
-                else historyRetryAfter.set(key, Date.now() + HISTORY_RETRY_MS)
+                if (res.status === 403 || res.status === 404) {
+                  if (!options.since) historySynced.add(key)
+                } else {
+                  historyRetryAfter.set(key, Date.now() + HISTORY_RETRY_MS)
+                }
                 return
               }
               const body = await res.json().catch(() => ({}))
@@ -920,7 +1003,7 @@ export default definePlugin({
               if (!body.has_more || !body.next_cursor) break
               cursor = body.next_cursor
             }
-            historySynced.add(key)
+            if (!options.since) historySynced.add(key)
             try {
               await decryptRoomHistory(instanceContext, roomId, sqlite)
             } catch {}
@@ -933,6 +1016,48 @@ export default definePlugin({
         historyInFlight.set(key, task)
         try { await task } finally { historyInFlight.delete(key) }
       }
+
+      /**
+       * Fetches a narrow window that re-includes the current local epoch from
+       * seq 0 so commits stored at `(epoch, 0)` are not skipped by a naive
+       * `(last_epoch, last_seq)` cursor.
+       */
+      const catchUpRoomMls = async (ctx, roomId, sqlite = null) => {
+        const token = getToken()
+        if (!token || typeof globalThis.fetch !== 'function') return false
+        const db = sqlite ?? await getSqlite(ctx)
+        if (!db) return false
+        const room = await db.repos.rooms.get(roomId).catch(() => null)
+        if (!room || !room.server_room || room.left_at) return false
+        const mls = ctx?.crypto?.mls?.()
+        if (!mls || typeof mls.getEpoch !== 'function') return false
+        if (!mls.hasGroup?.(roomId)) {
+          try {
+            if (!(await ensureMlsGroup(ctx, roomId))) return false
+          } catch {
+            return false
+          }
+        }
+        const epoch = Number(await mls.getEpoch(roomId))
+        if (!Number.isFinite(epoch)) return false
+        const since = epoch > 0 ? { epoch: epoch - 1, seq: 0 } : null
+        await syncRoomHistory(ctx, roomId, db, { force: true, since })
+        return true
+      }
+
+      const catchUpMlsRooms = (ctx, onlyRoomId = null) => Promise.resolve((async () => {
+        const token = getToken()
+        if (!token || typeof globalThis.fetch !== 'function') return
+        const sqlite = await getSqlite(ctx)
+        if (!sqlite) return
+        const rooms = onlyRoomId
+          ? [await sqlite.repos.rooms.get(onlyRoomId)].filter(Boolean)
+          : (await sqlite.repos.rooms.all()).filter((room) => !room.left_at && room.server_room)
+        for (const room of rooms) {
+          if (!room || room.left_at || !room.server_room) continue
+          try { await catchUpRoomMls(ctx, room.room_id, sqlite) } catch {}
+        }
+      })()).catch(() => {})
 
       /**
        * Persists an authoritative server join boundary without disturbing
@@ -969,6 +1094,28 @@ export default definePlugin({
           return 0
         }
       }
+
+      // Removed members/clients stay in the MLS group until a remaining
+      // member commits the remove: the server queues them, any member applies
+      // them in the background.
+      const processPendingRemovesForRooms = (ctx, onlyRoomId = null) => Promise.resolve((async () => {
+        const sqlite = await getSqlite(ctx)
+        if (!sqlite) return
+        let clientId = null
+        try {
+          const { getClientId } = await import('../lib/auth/client-id.js')
+          clientId = getClientId()
+        } catch {}
+        const rooms = onlyRoomId
+          ? [await sqlite.repos.rooms.get(onlyRoomId)].filter(Boolean)
+          : await sqlite.repos.rooms.all()
+        for (const room of rooms) {
+          if (!room || room.left_at || !room.server_room) continue
+          await ctx?.crypto?.mlsSync
+            ?.processPendingRemoves?.({ roomId: room.room_id, clientId })
+            .catch(() => {})
+        }
+      })()).catch(() => {})
 
       // Pending user-target MLS adds are completed by any existing member.
       const processPendingAddsForRooms = (ctx, onlyRoomId = null) => Promise.resolve((async () => {
@@ -2183,21 +2330,9 @@ export default definePlugin({
           const roomKeyPlaintext = JSON.stringify({ type: 'room-key', version: 1, rmk: bytesToBase64Url(rmk) })
           const sealed = await mls.encryptMessage(roomId, roomKeyPlaintext)
           const ciphertext = await sealOutboundCiphertext(instanceContext, roomId, sealed.ciphertext, roomKeyPlaintext)
-          const token = getToken()
-          let clientId = null
-          if (token && typeof globalThis.fetch === 'function') {
-            try {
-              const devRes = await fetch('/api/v1/users/me/devices', {
-                headers: { authorization: `Bearer ${token}` }
-              })
-              if (devRes.ok) {
-                const devBody = await devRes.json().catch(() => ({}))
-                clientId = devBody.devices?.[0]?.client_id ?? null
-              }
-            } catch {}
-          }
+          const { getClientId } = await import('../lib/auth/client-id.js')
           await post(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages`, {
-            sender_client_id: clientId ?? 'client-web',
+            sender_client_id: getClientId(),
             epoch: sealed.epoch ?? 0,
             content_type: 'application',
             ciphertext
@@ -2266,6 +2401,7 @@ export default definePlugin({
           if (!roomEntry) addRoomPending(instanceContext, roomId)
           ensureStatusTimer(instanceContext)
           notifyRooms()
+          await processPendingRemovesForRooms(instanceContext, roomId).catch(() => {})
           await processPendingAddsForRooms(instanceContext, roomId).catch(() => {})
           await reconcileOwnerRooms(instanceContext, roomId).catch(() => {})
           await retryRoomInternal(instanceContext, roomId).catch(() => {})
@@ -2288,7 +2424,9 @@ export default definePlugin({
           const changed = resetFailedEntries(instanceContext, roomId)
           const status = await reconcileRoomStatus(instanceContext, roomId)
           if (changed) void retryPendingEntries(instanceContext, { force: true })
-          void processPendingAddsForRooms(instanceContext, roomId).then(() => reconcileOwnerRooms(instanceContext, roomId))
+          void processPendingRemovesForRooms(instanceContext, roomId)
+            .then(() => processPendingAddsForRooms(instanceContext, roomId))
+            .then(() => reconcileOwnerRooms(instanceContext, roomId))
           return status
         },
 
@@ -2742,14 +2880,10 @@ export default definePlugin({
           const token = getToken()
           if (token && serverBacked && opts.dispatch !== false && typeof globalThis.fetch === 'function') {
             try {
-              const authHeaders = { authorization: `Bearer ${token}` }
               let clientId = opts.clientId ?? null
               if (!clientId) {
-                const devRes = await fetch('/api/v1/users/me/devices', { headers: authHeaders })
-                if (devRes.ok) {
-                  const devBody = await devRes.json().catch(() => ({}))
-                  clientId = devBody.devices?.[0]?.client_id ?? null
-                }
+                const { getClientId } = await import('../lib/auth/client-id.js')
+                clientId = getClientId()
               }
 
               const mls = instanceContext?.crypto?.mls?.()
@@ -3091,25 +3225,6 @@ export default definePlugin({
           let expiryTimer = null
           const selfUserId = instanceContext?.auth?.session?.()?.user_id
 
-          // Removed members stay in the MLS group until a remaining member
-          // commits the remove: the server queues them, any member applies
-          // them in the background.
-          const processPendingRemoves = (onlyRoomId = null) => Promise.resolve((async () => {
-            const sqlite = await getSqlite(instanceContext)
-            if (!sqlite) return
-            const { getClientId } = await import('../lib/auth/client-id.js')
-            const clientId = getClientId()
-            const rooms = onlyRoomId
-              ? [await sqlite.repos.rooms.get(onlyRoomId)].filter(Boolean)
-              : await sqlite.repos.rooms.all()
-            for (const room of rooms) {
-              if (room.left_at || !room.server_room) continue
-              await instanceContext?.crypto?.mlsSync
-                ?.processPendingRemoves?.({ roomId: room.room_id, clientId })
-                .catch(() => {})
-            }
-          })()).catch(() => {})
-
           // Disappearing messages are discarded locally every minute (V2-116).
           const purge = () => Promise.resolve(purgeExpiredRows(instanceContext)).catch(() => {})
           purge()
@@ -3158,13 +3273,46 @@ export default definePlugin({
             const wire = typeof payload.ciphertext === 'string' && payload.ciphertext
               ? payload.ciphertext
               : await fetchMessageCiphertext(instanceContext, roomId, msgId)
+            const incomingContentType = normalizeContentType(payload.content_type)
+            if (isMlsControlType(incomingContentType)) {
+              await ensureRoomRow(sqlite, roomId)
+              const bytes = decodeWireCiphertext(wire) ?? new Uint8Array()
+              await sqlite.repos.messages.upsert({
+                message_id: msgId,
+                room_id: roomId,
+                sender_id: senderId ?? 'member',
+                sender_type: payload.sender_type ?? 'user',
+                epoch: Number(payload.epoch ?? 0),
+                seq: Number(payload.seq ?? 0),
+                content_type: incomingContentType,
+                ciphertext: bytes,
+                plaintext: null,
+                reply_to: payload.reply_to ?? null,
+                decrypt_state: null,
+                send_state: 'sent',
+                created_at: createdAt
+              }).catch(() => {})
+              const outcome = await applyMlsControlRow(instanceContext, sqlite, roomId, {
+                message_id: msgId,
+                content_type: incomingContentType,
+                ciphertext: bytes,
+                epoch: Number(payload.epoch ?? 0)
+              })
+              if (outcome.status === 'applied') {
+                try { await decryptRoomHistory(instanceContext, roomId, sqlite) } catch {}
+              }
+              notifyRooms()
+              return
+            }
             let decodedPayload = wire ? await decryptWireText(instanceContext, roomId, wire) : null
             if (decodedPayload == null && wire) {
               // The message may have raced ahead of the room's secure setup.
-              // Catch up pending welcomes and retry once before storing it as
-              // pending; the retry engine will keep trying without losing data.
+              // Catch up pending welcomes, missed MLS control messages, and
+              // retry once before storing it as pending; the retry engine will
+              // keep trying without losing data.
               try { await instanceContext?.crypto?.mlsSync?.pollWelcomes?.() } catch {}
               try { await ensureMlsGroup(instanceContext, roomId) } catch {}
+              try { await catchUpRoomMls(instanceContext, roomId, sqlite) } catch {}
               decodedPayload = await decryptWireText(instanceContext, roomId, wire)
             }
             const sender = payload.sender ?? payload.sender_id ?? 'Member'
@@ -3465,7 +3613,7 @@ export default definePlugin({
             // the remaining members commit the queued MLS remove.
             if (!userId || userId !== selfUserId) {
               notifyMembership({ roomId, type: 'removed', userId })
-              void processPendingRemoves(roomId)
+              void processPendingRemovesForRooms(instanceContext, roomId)
               return
             }
 
@@ -3583,20 +3731,29 @@ export default definePlugin({
             Promise.resolve((async () => {
               await replenishKeyPackages()
               await pollWelcomes()
-              await processPendingRemoves()
+              await catchUpMlsRooms(instanceContext)
+              await processPendingRemovesForRooms(instanceContext)
               await processPendingAddsForRooms(instanceContext)
               await reconcileOwnerRooms(instanceContext)
             })()).catch(() => {})
 
             instanceContext?.lifecycle?.onForeground?.(() => {
               replenishKeyPackages()
-              processPendingRemoves()
-              void processPendingAddsForRooms(instanceContext).then(() => reconcileOwnerRooms(instanceContext))
+              void (async () => {
+                await catchUpMlsRooms(instanceContext)
+                await processPendingRemovesForRooms(instanceContext)
+                await processPendingAddsForRooms(instanceContext)
+                await reconcileOwnerRooms(instanceContext)
+              })().catch(() => {})
             }, signal)
             sock.onReconnect?.(() => {
               const changed = resetFailedEntries(instanceContext)
               if (changed) notifyRooms()
-              void retryPendingEntries(instanceContext, { force: true })
+              void (async () => {
+                await catchUpMlsRooms(instanceContext)
+                await processPendingRemovesForRooms(instanceContext)
+                await retryPendingEntries(instanceContext, { force: true })
+              })().catch(() => {})
             }, signal)
             keyPackageTimer = setInterval(replenishKeyPackages, 5 * 60_000)
             keyPackageTimer?.unref?.()
@@ -3609,6 +3766,9 @@ export default definePlugin({
             unsubs.push(sock.on(SOCKET_EVENTS.mlsAddPending, (payload) => {
               const roomId = payload?.room_id ?? payload?.roomId ?? null
               void processPendingAddsForRooms(instanceContext, roomId)
+            }, signal))
+            unsubs.push(sock.on(SOCKET_EVENTS.deviceRevoked, () => {
+              void processPendingRemovesForRooms(instanceContext)
             }, signal))
           }
 

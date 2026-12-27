@@ -1373,3 +1373,157 @@ async fn test_direct_add_publishes_welcome_ready_on_user_channel() {
     assert_eq!(welcome_event["data"]["room_id"], room_id);
     assert_eq!(welcome_event["data"]["welcome_id"], welcome_id);
 }
+
+
+#[tokio::test]
+async fn test_direct_add_requires_key_package_and_repair_is_idempotent() {
+    let (app, pool) = common::setup_test_app().await;
+    let (_owner_id, token_a) =
+        register_user_with_device(&app, &pool, "queue_owner", None, "owner_qclient_123456").await;
+    sqlx::query(
+        "INSERT INTO server_invites (id, code, max_uses, current_uses) VALUES ('inv_queue_b', 'INVQUEUE1234', 1, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (user_b, token_b) = register_user_with_device(
+        &app,
+        &pool,
+        "queue_target",
+        Some("INVQUEUE1234"),
+        "target_qclient_123456",
+    )
+    .await;
+    let room_id = create_room_for(&app, &token_a).await;
+
+    let add_req = |token: String| {
+        let room = room_id.clone();
+        let target = user_b.clone();
+        let app = app.clone();
+        async move {
+            let req = Request::builder()
+                .method("POST")
+                .uri(format!("/api/v1/rooms/{room}/members"))
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "user_id": target }).to_string()))
+                .unwrap();
+            let resp = app.oneshot(req).await.unwrap();
+            let status = resp.status();
+            let body: Value = serde_json::from_slice(
+                &axum::body::to_bytes(resp.into_body(), usize::MAX)
+                    .await
+                    .unwrap(),
+            )
+            .unwrap();
+            (status, body)
+        }
+    };
+
+    // New member with no available KeyPackages fails atomically.
+    let (status, body) = add_req(token_a.clone()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"], "target_has_no_key_package");
+    let members: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM room_members WHERE room_id = ? AND user_id = ?")
+            .bind(&room_id)
+            .bind(&user_b)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(members, 0);
+
+    // Once a package exists, the direct add queues per-device pending adds.
+    upload_key_package(&app, &token_b, "target_qclient_123456", "dGFyZ2V0X2tleQ==").await;
+    let (status, body) = add_req(token_a.clone()).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(body["user_id"], user_b);
+    let pending_count = |pool: SqlitePool, room: String, user: String| async move {
+        let count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM pending_mls_adds WHERE room_id = ? AND target_user_id = ? AND consumed_at IS NULL",
+        )
+        .bind(room)
+        .bind(user)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        count
+    };
+    assert_eq!(pending_count(pool.clone(), room_id.clone(), user_b.clone()).await, 1);
+
+    // Owner re-add is an idempotent repair and does not duplicate the row.
+    let (status, _) = add_req(token_a).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(pending_count(pool.clone(), room_id.clone(), user_b).await, 1);
+}
+
+
+#[tokio::test]
+async fn test_kick_member_cleans_pending_adds_and_unconsumed_welcomes() {
+    let (app, pool) = common::setup_test_app().await;
+    let (_owner_id, token_a) =
+        register_user_with_device(&app, &pool, "kick_owner", None, "kick_owner_12345678").await;
+    sqlx::query(
+        "INSERT INTO server_invites (id, code, max_uses, current_uses) VALUES ('inv_kick_b', 'INVKICKB1234', 1, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (user_b, token_b) = register_user_with_device(
+        &app,
+        &pool,
+        "kick_member",
+        Some("INVKICKB1234"),
+        "kick_member_12345678",
+    )
+    .await;
+    upload_key_package(&app, &token_b, "kick_member_12345678", "a2lja19rZXk=").await;
+    let room_id = create_room_for(&app, &token_a).await;
+
+    let add_req = Request::builder()
+        .method("POST")
+        .uri(format!("/api/v1/rooms/{room_id}/members"))
+        .header(header::AUTHORIZATION, format!("Bearer {token_a}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(json!({ "user_id": user_b }).to_string()))
+        .unwrap();
+    let add_resp = app.clone().oneshot(add_req).await.unwrap();
+    assert_eq!(add_resp.status(), StatusCode::CREATED);
+
+    sqlx::query(
+        "INSERT INTO welcomes (id, room_id, recipient_user_id, recipient_client_id, welcome_data, consumed) VALUES ('w_kick', ?, ?, 'kick_member_12345678', X'0102', 0)",
+    )
+    .bind(&room_id)
+    .bind(&user_b)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let kick_req = Request::builder()
+        .method("DELETE")
+        .uri(format!("/api/v1/rooms/{room_id}/members/{user_b}"))
+        .header(header::AUTHORIZATION, format!("Bearer {token_a}"))
+        .body(Body::empty())
+        .unwrap();
+    let kick_resp = app.clone().oneshot(kick_req).await.unwrap();
+    assert_eq!(kick_resp.status(), StatusCode::NO_CONTENT);
+
+    let adds: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pending_mls_adds WHERE room_id = ? AND target_user_id = ? AND consumed_at IS NULL",
+    )
+    .bind(&room_id)
+    .bind(&user_b)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let welcomes: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM welcomes WHERE room_id = ? AND recipient_user_id = ? AND consumed = 0",
+    )
+    .bind(&room_id)
+    .bind(&user_b)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(adds, 0);
+    assert_eq!(welcomes, 0);
+}

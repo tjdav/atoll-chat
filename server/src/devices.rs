@@ -204,7 +204,22 @@ pub async fn revoke_device(
             .fetch_one(&mut *tx)
             .await?;
 
-    // 2. Delete unconsumed KeyPackages:
+    // 2. Delete this client's active pending adds, unconsumed Welcomes, and
+    // unconsumed KeyPackages before deleting the device row.
+    sqlx::query(
+        "DELETE FROM pending_mls_adds WHERE target_user_id = ? AND target_client_id = ? AND consumed_at IS NULL",
+    )
+    .bind(user_id)
+    .bind(&client_id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "DELETE FROM welcomes WHERE recipient_user_id = ? AND recipient_client_id = ? AND consumed = 0",
+    )
+    .bind(user_id)
+    .bind(&client_id)
+    .execute(&mut *tx)
+    .await?;
     let kp_res = sqlx::query(
         "DELETE FROM key_packages WHERE user_id = ? AND client_id = ? AND consumed = 0",
     )
@@ -214,7 +229,8 @@ pub async fn revoke_device(
     .await?;
     let key_packages_removed = kp_res.rows_affected();
 
-    // 3. Queue MLS Removes for every room the user is a member of:
+    // 3. Queue a client-scoped MLS Remove for every room the user belongs to.
+    // Revoking one device must not remove the user's remaining devices.
     let rooms: Vec<(String,)> =
         sqlx::query_as("SELECT room_id FROM room_members WHERE user_id = ?")
             .bind(user_id)
@@ -223,10 +239,11 @@ pub async fn revoke_device(
 
     let mut mls_removes_queued: u64 = 0;
     for (room_id,) in rooms {
-        crate::rooms::queue_pending_mls_remove_batch(
+        crate::rooms::queue_pending_mls_remove_for_client(
             &mut tx,
             &room_id,
             crate::rooms::MlsTarget::User(user_id),
+            Some(&client_id),
         )
         .await
         .map_err(|e| match e {

@@ -313,6 +313,7 @@ async fn test_06_download_and_headers() {
     let user_b = register_user(&app, "bob", "password123", Some("INVITE123")).await;
     let (_, login_b) = login_user(&app, "bob", "password123", "client_b_123456789", None).await;
     let token_b = login_b["session_token"].as_str().unwrap();
+    common::seed_last_resort_key_package(&pool, &user_b).await;
 
     // Create room & add Bob
     let req_create = Request::builder()
@@ -439,6 +440,7 @@ async fn test_07_delete_attachment_permissions() {
     let user_b = register_user(&app, "bob", "password123", Some("INVITE123")).await;
     let (_, login_b) = login_user(&app, "bob", "password123", "client_b_123456789", None).await;
     let token_b = login_b["session_token"].as_str().unwrap();
+    common::seed_last_resort_key_package(&pool, &user_b).await;
 
     // Create room & add Bob
     let req_create = Request::builder()

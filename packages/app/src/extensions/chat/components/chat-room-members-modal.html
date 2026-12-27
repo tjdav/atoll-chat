@@ -526,9 +526,11 @@
       } catch (error) {
         setStatus(error?.code === 'not_found'
           ? i18n.t('chatroommembersmodal.text.notFound')
-          : error?.status
-            ? i18n.t('chatroommembersmodal.text.lookupFailed', { status: error.status })
-            : i18n.t('chatroommembersmodal.text.addFailed'))
+          : error?.code === 'target_has_no_key_package'
+            ? i18n.t('chatroommembersmodal.text.noKeyPackage')
+            : error?.status
+              ? i18n.t('chatroommembersmodal.text.lookupFailed', { status: error.status })
+              : i18n.t('chatroommembersmodal.text.addFailed'))
       }
     }, { signal })
 

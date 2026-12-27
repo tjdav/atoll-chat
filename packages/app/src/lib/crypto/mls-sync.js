@@ -377,7 +377,9 @@ export async function addMemberByKeyPackage({
 }
 
 /**
- * Claim a target user's KeyPackage and add them to the room's MLS group.
+ * Directly add or repair a member for every device with a KeyPackage: the
+ * server queues pending adds without a Welcome, then the actor immediately
+ * commits each queued add from its own MLS group.
  */
 export async function addMemberByUserId({
   mls,
@@ -393,29 +395,30 @@ export async function addMemberByUserId({
     throw new Error(`No MLS group state for room '${roomId}'`)
   }
 
-  const claimRes = await fetchFn('/api/v1/keypackages/claim', {
+  const memberRes = await fetchFn(`/api/v1/rooms/${encodeURIComponent(roomId)}/members`, {
     method: 'POST',
     headers: authHeaders(token, { 'content-type': 'application/json' }),
     body: JSON.stringify({ user_id: targetUserId })
   })
-  if (!claimRes.ok) {
-    throw await responseError(claimRes, 'KeyPackage claim failed')
+  if (!memberRes.ok) {
+    throw await responseError(memberRes, 'Add room member failed')
   }
-  const claimed = await claimRes.json()
 
-  return addMemberByKeyPackage({
+  const processed = await processPendingAdds({
     mls,
     db,
     roomId,
-    targetUserId,
-    targetClientId: claimed.client_id ?? null,
-    keyPackageData: claimed.key_package_data,
-    keyPackageId: claimed.id ?? null,
-    pendingAddId: null,
     clientId,
     token,
     fetchFn
   })
+  const epoch = typeof mls.getEpoch === 'function' ? await mls.getEpoch(roomId) : undefined
+  return {
+    roomId,
+    epoch,
+    targetUserId,
+    ...processed
+  }
 }
 
 async function consumePendingAdd({ roomId, addId, token, fetchFn }) {
@@ -562,20 +565,34 @@ export async function processPendingRemoves({
   const removes = (body.removes ?? []).filter((row) =>
     row?.id &&
     row.target_user_id &&
-    row.target_user_id !== selfUserId &&
-    !row.remove_confirmed_at
+    !row.remove_confirmed_at &&
+    (row.target_user_id !== selfUserId ||
+      (row.target_client_id && row.target_client_id !== clientId))
   )
   if (removes.length === 0) return skipped
 
   await restoreRoomGroup({ mls, db, roomId })
-  const targetUserIds = [...new Set(removes.map((row) => row.target_user_id))]
+  const core = isCoreEngine(mls)
+  const legacyRows = removes.filter((row) => !row.target_client_id)
+  const clientRows = removes.filter((row) => Boolean(row.target_client_id))
+  const legacyUsers = [...new Set(legacyRows.map((row) => row.target_user_id))]
+  const targets = new Set()
+  let processed = 0
 
-  if (isCoreEngine(mls)) {
-    const bundle = await mls.removeMembers(roomId, targetUserIds)
-    if (!bundle) return skipped
-  } else {
-    const removed = await mls.removeMembers(roomId, targetUserIds)
-    if (!removed) return skipped
+  const consumeRow = async (row) => {
+    const consumeRes = await fetchFn(
+      `/api/v1/rooms/${encodeURIComponent(roomId)}/pending-removes/${encodeURIComponent(row.id)}/consume`,
+      { method: 'POST', headers }
+    )
+    if (consumeRes.ok || consumeRes.status === 404) {
+      processed += 1
+      targets.add(row.target_user_id)
+      return true
+    }
+    return false
+  }
+
+  const submitTsCommit = async (removed) => {
     const commitRes = await fetchFn(
       `/api/v1/rooms/${encodeURIComponent(roomId)}/messages`,
       {
@@ -592,20 +609,40 @@ export async function processPendingRemoves({
     )
     if (!commitRes.ok) {
       await rollbackRoomGroup({ mls, db, roomId })
-      throw new Error(`MLS remove commit failed with ${commitRes.status}`)
+      throw await responseError(commitRes, 'MLS remove commit failed')
     }
     await persistRoomGroup({ mls, db, roomId })
   }
 
-  let processed = 0
-  for (const row of removes) {
-    const consumeRes = await fetchFn(
-      `/api/v1/rooms/${encodeURIComponent(roomId)}/pending-removes/${encodeURIComponent(row.id)}/consume`,
-      { method: 'POST', headers }
-    )
-    if (consumeRes.ok || consumeRes.status === 404) processed += 1
+  if (legacyUsers.length > 0) {
+    const removed = core
+      ? await mls.removeMembers(roomId, legacyUsers)
+      : await mls.removeMembers(roomId, legacyUsers)
+    if (removed) {
+      if (!core) await submitTsCommit(removed)
+      for (const row of legacyRows) await consumeRow(row)
+    }
   }
-  return { processed, targets: targetUserIds }
+
+  for (const row of clientRows) {
+    let present = true
+    if (typeof mls.hasClient === 'function') {
+      try {
+        present = Boolean(await mls.hasClient(roomId, row.target_user_id, row.target_client_id))
+      } catch {
+        present = true
+      }
+    }
+    if (present) {
+      const removed = typeof mls.removeClient === 'function'
+        ? await mls.removeClient(roomId, row.target_user_id, row.target_client_id)
+        : await mls.removeMembers(roomId, [row.target_user_id])
+      if (removed && !core) await submitTsCommit(removed)
+    }
+    await consumeRow(row)
+  }
+
+  return { processed, targets: [...targets] }
 }
 
 /**

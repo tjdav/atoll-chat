@@ -492,12 +492,12 @@ pub async fn consume_pending_add(
     ),
     request_body = AddMemberRequest,
     responses(
-        (status = 201, description = "Member added successfully", body = RoomMember),
-        (status = 400, description = "Invalid welcome data", body = ErrorResponse),
+        (status = 201, description = "Member added or queued successfully", body = RoomMember),
+        (status = 400, description = "Invalid welcome data or target has no key package", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
         (status = 403, description = "Forbidden or room member limit reached", body = ErrorResponse),
         (status = 404, description = "Room not found", body = ErrorResponse),
-        (status = 409, description = "Already a room member", body = ErrorResponse),
+        (status = 409, description = "Already a room member or pending add consumed", body = ErrorResponse),
     ),
     security(("bearer_auth" = []))
 )]

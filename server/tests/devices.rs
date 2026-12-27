@@ -981,3 +981,148 @@ async fn test_21_rolled_back_device_revocation_does_not_consume_seq() {
 
     assert_eq!(seq_before, seq_after);
 }
+
+
+#[tokio::test]
+async fn test_device_revocation_cleans_client_artifacts_and_targets_single_client() {
+    let (app, pool) = setup_test_app().await;
+    let _owner = register_user(&app, "revoke_owner", "password123", None).await;
+    let (_, owner_login) =
+        login_user(&app, "revoke_owner", "password123", "client_owner_123456789", None).await;
+    let owner_token = owner_login["session_token"].as_str().unwrap();
+
+    sqlx::query(
+        "INSERT INTO server_invites (id, code, max_uses, current_uses) VALUES ('inv_revoke_b', 'INVREVOKEB12', 5, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let user_b = register_user(
+        &app,
+        "revoke_member",
+        "password123",
+        Some("INVREVOKEB12"),
+    )
+    .await;
+    let (_, login_b1) = login_user(
+        &app,
+        "revoke_member",
+        "password123",
+        "client_b_one_123456789",
+        None,
+    )
+    .await;
+    let (_, login_b2) = login_user(
+        &app,
+        "revoke_member",
+        "password123",
+        "client_b_two_123456789",
+        None,
+    )
+    .await;
+    let dev_b1 = login_b1["device_id"].as_str().unwrap().to_string();
+    let token_b2 = login_b2["session_token"].as_str().unwrap().to_string();
+    common::seed_last_resort_key_package(&pool, &user_b).await;
+
+    // Create room as owner and add B (queues pending adds for both devices).
+    let req_create = Request::builder()
+        .method("POST")
+        .uri("/api/v1/rooms")
+        .header(header::AUTHORIZATION, format!("Bearer {owner_token}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from("{}"))
+        .unwrap();
+    let resp_create = app.clone().oneshot(req_create).await.unwrap();
+    assert_eq!(resp_create.status(), StatusCode::CREATED);
+    let room_id = serde_json::from_slice::<Value>(
+        &axum::body::to_bytes(resp_create.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let req_add = Request::builder()
+        .method("POST")
+        .uri(format!("/api/v1/rooms/{room_id}/members"))
+        .header(header::AUTHORIZATION, format!("Bearer {owner_token}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(serde_json::json!({ "user_id": user_b }).to_string()))
+        .unwrap();
+    let resp_add = app.clone().oneshot(req_add).await.unwrap();
+    assert_eq!(resp_add.status(), StatusCode::CREATED);
+
+    // Seed unconsumed welcomes for both devices.
+    for client in ["client_b_one_123456789", "client_b_two_123456789"] {
+        sqlx::query(
+            "INSERT INTO welcomes (id, room_id, recipient_user_id, recipient_client_id, welcome_data, consumed) VALUES (?, ?, ?, ?, X'0102', 0)",
+        )
+        .bind(format!("w_{client}"))
+        .bind(&room_id)
+        .bind(&user_b)
+        .bind(client)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    // Revoke B1 from B2's session.
+    let req_revoke = Request::builder()
+        .method("DELETE")
+        .uri(format!("/api/v1/users/me/devices/{dev_b1}"))
+        .header(header::AUTHORIZATION, format!("Bearer {token_b2}"))
+        .body(Body::empty())
+        .unwrap();
+    let resp_revoke = app.clone().oneshot(req_revoke).await.unwrap();
+    assert_eq!(resp_revoke.status(), StatusCode::NO_CONTENT);
+
+    let b1_pending_adds: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pending_mls_adds WHERE room_id = ? AND target_client_id = 'client_b_one_123456789' AND consumed_at IS NULL",
+    )
+    .bind(&room_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(b1_pending_adds, 0);
+    let b2_pending_adds: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pending_mls_adds WHERE room_id = ? AND target_client_id = 'client_b_two_123456789' AND consumed_at IS NULL",
+    )
+    .bind(&room_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(b2_pending_adds, 1);
+
+    let b1_welcomes: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM welcomes WHERE room_id = ? AND recipient_client_id = 'client_b_one_123456789'",
+    )
+    .bind(&room_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(b1_welcomes, 0);
+    let b2_welcomes: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM welcomes WHERE room_id = ? AND recipient_client_id = 'client_b_two_123456789'",
+    )
+    .bind(&room_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(b2_welcomes, 1);
+
+    let removes: Vec<(Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT target_user_id, target_client_id FROM pending_mls_removes WHERE room_id = ? AND consumed_at IS NULL",
+    )
+    .bind(&room_id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        removes,
+        vec![(
+            Some(user_b.clone()),
+            Some("client_b_one_123456789".to_string())
+        )]
+    );
+}

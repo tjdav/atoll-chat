@@ -163,6 +163,7 @@ async fn create_test_user(
         );
     }
     let token = login_res["session_token"].as_str().unwrap().to_string();
+    common::seed_last_resort_key_package(pool, &user_id).await;
 
     (user_id, token)
 }

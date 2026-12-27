@@ -4,6 +4,7 @@ use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use serde_json::{json, Value};
 use server::cleanup::CleanupJob;
+use tower::ServiceExt;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -42,6 +43,7 @@ async fn test_pending_removes_workflow() {
     let (status_b2, _login_b2) =
         common::login_user(&app, "userb", "Password123!", "client_b_987654321", None).await;
     assert_eq!(status_b2, StatusCode::OK);
+    common::seed_last_resort_key_package(&pool, &user_b_id).await;
 
     let _user_c_id =
         common::register_user(&app, "userc", "Password123!", Some("INVITEC1234")).await;
@@ -174,6 +176,7 @@ async fn test_pending_removes_workflow() {
     let remove_1_id = removes[0]["id"].as_str().unwrap().to_string();
     assert_eq!(removes[0]["target_user_id"], user_b_id);
     assert_eq!(removes[0]["target_bot_id"], Value::Null);
+    assert_eq!(removes[0]["target_client_id"], Value::Null);
 
     // 6. Consuming marks the row
     let consume_1_req = Request::builder()
@@ -843,6 +846,7 @@ async fn test_pending_removes_confirmed_events() {
     )
     .await;
     assert_eq!(status_b, StatusCode::OK, "login_b failed: {:?}", login_b);
+    common::seed_last_resort_key_package(&pool, &user_b).await;
 
     // Create room
     let create_req = Request::builder()
@@ -959,4 +963,93 @@ async fn test_pending_removes_confirmed_events() {
     assert_eq!(u_payload["target_user_id"], user_b);
     assert_eq!(u_payload["target_bot_id"], Value::Null);
     assert!(u_payload.get("confirmed_at").is_some());
+}
+
+
+#[tokio::test]
+async fn test_pending_remove_target_client_id_round_trips() {
+    let (app, pool) = common::setup_test_app().await;
+    let _user_a =
+        common::register_user(&app, "client_rem_owner", "Password123!", None).await;
+    let (status_a, login_a) = common::login_user(
+        &app,
+        "client_rem_owner",
+        "Password123!",
+        "client_rem_owner_123456",
+        None,
+    )
+    .await;
+    assert_eq!(status_a, StatusCode::OK);
+    let token_a = login_a["session_token"].as_str().unwrap().to_string();
+    sqlx::query(
+        "INSERT INTO server_invites (id, code, max_uses, current_uses) VALUES ('inv_rem_b', 'INVREMB1234', 1, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let user_b =
+        common::register_user(&app, "client_rem_b", "Password123!", Some("INVREMB1234")).await;
+    let (status_b, _) = common::login_user(
+        &app,
+        "client_rem_b",
+        "Password123!",
+        "client_rem_b_123456",
+        None,
+    )
+    .await;
+    assert_eq!(status_b, StatusCode::OK);
+
+    // Create room and insert B directly to focus on the pending-remove shape.
+    let req_create = Request::builder()
+        .method("POST")
+        .uri("/api/v1/rooms")
+        .header(header::AUTHORIZATION, format!("Bearer {}", token_a))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from("{}"))
+        .unwrap();
+    let resp_create = app.clone().oneshot(req_create).await.unwrap();
+    let room_id = serde_json::from_slice::<Value>(
+        &axum::body::to_bytes(resp_create.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    sqlx::query(
+        "INSERT INTO room_members (room_id, user_id, role, joined_via) VALUES (?, ?, 'member', 'add')",
+    )
+    .bind(&room_id)
+    .bind(&user_b)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    server::rooms::queue_pending_mls_remove_for_client(
+        &mut tx,
+        &room_id,
+        server::rooms::MlsTarget::User(&user_b),
+        Some("client_rem_b_123456"),
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let list_req = Request::builder()
+        .method("GET")
+        .uri(format!("/api/v1/rooms/{room_id}/pending-removes"))
+        .header(header::AUTHORIZATION, format!("Bearer {token_a}"))
+        .body(Body::empty())
+        .unwrap();
+    let list_resp = app.clone().oneshot(list_req).await.unwrap();
+    assert_eq!(list_resp.status(), StatusCode::OK);
+    let list_json: Value = serde_json::from_slice(
+        &axum::body::to_bytes(list_resp.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(list_json["removes"][0]["target_user_id"], user_b);
+    assert_eq!(list_json["removes"][0]["target_client_id"], "client_rem_b_123456");
 }
