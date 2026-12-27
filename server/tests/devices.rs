@@ -1053,6 +1053,21 @@ async fn test_device_revocation_cleans_client_artifacts_and_targets_single_clien
     let resp_add = app.clone().oneshot(req_add).await.unwrap();
     assert_eq!(resp_add.status(), StatusCode::CREATED);
 
+    // Complete B1's pending add (leaving a consumed row that references its
+    // last-resort KeyPackage), then verify revocation still cleans it up.
+    let b1_add_id: String = sqlx::query_scalar(
+        "SELECT id FROM pending_mls_adds WHERE room_id = ? AND target_client_id = 'client_b_one_123456789'",
+    )
+    .bind(&room_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE pending_mls_adds SET consumed_at = CURRENT_TIMESTAMP WHERE id = ?")
+        .bind(&b1_add_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
     // Seed unconsumed welcomes for both devices.
     for client in ["client_b_one_123456789", "client_b_two_123456789"] {
         sqlx::query(
@@ -1093,6 +1108,15 @@ async fn test_device_revocation_cleans_client_artifacts_and_targets_single_clien
     .await
     .unwrap();
     assert_eq!(b2_pending_adds, 1);
+
+    let b1_key_packages: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM key_packages WHERE user_id = ? AND client_id = 'client_b_one_123456789'",
+    )
+    .bind(&user_b)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(b1_key_packages, 0);
 
     let b1_welcomes: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM welcomes WHERE room_id = ? AND recipient_client_id = 'client_b_one_123456789'",
