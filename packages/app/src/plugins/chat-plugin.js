@@ -12,6 +12,8 @@ export default definePlugin({
       const { SOCKET_EVENTS } = await import('../lib/realtime/events.js')
       const { getSessionToken } = await import('../lib/auth/token-store.js')
       const { seal } = await import('../lib/x25519-envelope.js')
+      const { encryptNotificationPreview } = await import('../lib/notifications/preview.js')
+      const { buildMessagePreviewPayload } = await import('../lib/notifications/message-preview.js')
       const { blobCache } = await import('../lib/blob-cache.js')
       const {
         cacheAttachmentThumbnail,
@@ -1168,6 +1170,66 @@ export default definePlugin({
           })
         }
 
+        // Encrypted native notification previews for messages. Keys are cached
+        // briefly per room; senders encrypt sender/room/message preview for
+        // each recipient push subscription without exposing plaintext to the
+        // server.
+        const previewKeysCache = new Map()
+        const fetchNotificationPreviewKeys = async (roomId) => {
+          const cached = previewKeysCache.get(roomId)
+          if (cached && cached.expiresAt > Date.now()) return cached.keys
+          const token = getToken()
+          if (!token || typeof globalThis.fetch !== 'function') return []
+          try {
+            const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/notification-preview-keys`, {
+              headers: { authorization: `Bearer ${token}` }
+            })
+            if (!res.ok) return []
+            const body = await res.json().catch(() => ({}))
+            const keys = Array.isArray(body?.keys) ? body.keys : []
+            previewKeysCache.set(roomId, { keys, expiresAt: Date.now() + 60_000 })
+            return keys
+          } catch {
+            return []
+          }
+        }
+        const buildMessageNotificationPreviews = async (roomId, message) => {
+          // Recipient device preference controls delivery: the keys endpoint
+          // only returns enabled subscriptions. Never consult the sender's
+          // own preference here — it must not affect other recipients.
+          const keys = await fetchNotificationPreviewKeys(roomId)
+          if (!keys.length) return { previewId: null, previews: {} }
+          let metadata = null
+          try {
+            metadata = await readRoomMetadata(instanceContext, roomId)
+          } catch {}
+          const previewId = crypto.randomUUID()
+          const { payload } = buildMessagePreviewPayload({
+            previewId,
+            roomId,
+            senderName: message?.senderName ?? '',
+            roomName: metadata?.name && metadata.name !== 'Untitled room' ? metadata.name : '',
+            direct: Boolean(metadata?.direct),
+            plaintext: message?.plaintext ?? '',
+            attachments: message?.attachments ?? [],
+            voice: message?.voice ?? null,
+            sticker: message?.sticker ?? null,
+            disappearing: Boolean(message?.disappearing) || Number(metadata?.disappearing_timer) > 0
+          })
+          const previews = {}
+          await Promise.all(keys.map(async (entry) => {
+            if (!entry?.subscription_id || !entry?.public_key) return
+            try {
+              previews[entry.subscription_id] = await encryptNotificationPreview(
+                entry.public_key,
+                payload,
+                { kind: 'message', subscriptionId: entry.subscription_id, targetId: previewId, roomId, mode: '' }
+              )
+            } catch {}
+          }))
+          return { previewId: Object.keys(previews).length ? previewId : null, previews }
+        }
+
         return {
         async listRooms() {
           const sqlite = await getSqlite(instanceContext)
@@ -1873,11 +1935,31 @@ export default definePlugin({
               const sealed = await mls.encryptMessage(roomId, wirePlaintext)
               const ciphertext = await sealOutboundCiphertext(instanceContext, roomId, sealed.ciphertext, wirePlaintext)
               const epoch = sealed.epoch
+              let notificationPreviewId = null
+              let notificationPreviews = {}
+              try {
+                const preview = await buildMessageNotificationPreviews(roomId, {
+                  plaintext,
+                  senderName,
+                  attachments,
+                  voice,
+                  sticker,
+                  disappearing: Number(expiresAt) > 0
+                })
+                notificationPreviewId = preview.previewId
+                notificationPreviews = preview.previews
+              } catch {}
               const res = await post(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages`, {
                 sender_client_id: clientId ?? 'client-web',
                 epoch,
                 content_type: 'application',
-                ciphertext
+                ciphertext,
+                ...(notificationPreviewId
+                  ? {
+                      notification_preview_id: notificationPreviewId,
+                      notification_previews: notificationPreviews
+                    }
+                  : {})
               })
               if (res?.message_id) {
                 const localId = msg.id

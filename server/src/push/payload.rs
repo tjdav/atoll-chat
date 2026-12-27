@@ -10,7 +10,7 @@ pub struct NotificationPayload {
     pub body: String,
     pub room_id: String,
     pub sender_ref: String,
-    pub encrypted_payload: String, // empty in V1
+    pub encrypted_payload: String, // notification-preview-v1 ciphertext for one subscription, or empty
     pub notification_id: String,   // ULID
     pub priority: String,          // "high" | "normal"
     pub collapse_key: String,      // room_id
@@ -25,14 +25,16 @@ pub struct NotificationPayload {
     pub expires_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subscription_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preview_id: Option<String>,
 }
 
 /// Builds the E2EE-safe generic notification payload.
 ///
 /// Message content is end-to-end encrypted and the server never has the
-/// plaintext, so every transport shows the same generic title/body instead of
-/// fabricating a preview. The metadata fields still let the client route,
-/// collapse and open the notification.
+/// plaintext, so transports keep generic title/body fallbacks. Senders may
+/// attach an opaque per-subscription encrypted preview that native receivers
+/// decrypt locally.
 pub fn build_message_payload(room_id: &str, sender_ref: &str) -> NotificationPayload {
     NotificationPayload {
         notification_type: "message".to_string(),
@@ -50,6 +52,7 @@ pub fn build_message_payload(room_id: &str, sender_ref: &str) -> NotificationPay
         action_token: None,
         expires_at: None,
         subscription_id: None,
+        preview_id: None,
     }
 }
 
@@ -82,6 +85,7 @@ pub fn build_call_payload(
         action_token: Some(action_token.to_string()),
         expires_at: Some(expires_at.to_string()),
         subscription_id: None,
+        preview_id: None,
     }
 }
 
@@ -107,5 +111,6 @@ pub fn build_call_dismiss_payload(
         action_token: None,
         expires_at: None,
         subscription_id: None,
+        preview_id: None,
     }
 }

@@ -23,7 +23,7 @@ export default definePlugin({
       const { createCallKeyExchange, isKeyHolder } = await import('../lib/crypto/call-key-exchange.js')
       const { placeholderName } = await import('../lib/chat/room-members.js')
       const { setNativeSpeaker, resetNativeCallAudio } = await import('../lib/calls/audio-output.js')
-      const { encryptCallPreview } = await import('../lib/calls/call-preview.js')
+      const { encryptNotificationPreview } = await import('../lib/notifications/preview.js')
       const { getActiveInstance } = await import('../lib/instance.js')
       const {
         configureNativeCallUI,
@@ -317,7 +317,7 @@ export default definePlugin({
 
             if (opts.direction !== 'incoming' && token && typeof globalThis.fetch === 'function') {
               try {
-                const keysRes = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/call-preview-keys`, {
+                const keysRes = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/notification-preview-keys`, {
                   headers: { authorization: `Bearer ${token}` }
                 })
                 if (keysRes.ok) {
@@ -329,10 +329,10 @@ export default definePlugin({
                   await Promise.all(entries.map(async (entry) => {
                     if (!entry?.subscription_id || !entry?.public_key) return
                     try {
-                      callPreviews[entry.subscription_id] = await encryptCallPreview(
+                      callPreviews[entry.subscription_id] = await encryptNotificationPreview(
                         entry.public_key,
-                        { v: 1, callId, mode, callerName, roomName, expiresAt },
-                        { subscriptionId: entry.subscription_id, callId, roomId, mode }
+                        { v: 2, kind: 'call', callId, mode, callerName, roomName, expiresAt },
+                        { kind: 'call', subscriptionId: entry.subscription_id, targetId: callId, roomId, mode }
                       )
                     } catch {}
                   }))
@@ -874,13 +874,17 @@ export default definePlugin({
           void setNativeCallPreferences({
             ringtone: instanceContext?.preferences?.get?.('app:ringtoneEnabled') !== false,
             sound: instanceContext?.preferences?.get?.('app:notificationSound') !== false,
-            vibration: instanceContext?.preferences?.get?.('app:notificationVibration') !== false
+            vibration: instanceContext?.preferences?.get?.('app:notificationVibration') !== false,
+            previews: instanceContext?.preferences?.get?.('app:notificationPreviews') !== false,
+            language: instanceContext?.i18n?.getLocale?.() ?? 'en'
           })
         }
         syncNativeAlertPrefs()
         instanceContext?.preferences?.subscribe?.('app:ringtoneEnabled', syncNativeAlertPrefs)
         instanceContext?.preferences?.subscribe?.('app:notificationSound', syncNativeAlertPrefs)
         instanceContext?.preferences?.subscribe?.('app:notificationVibration', syncNativeAlertPrefs)
+        instanceContext?.preferences?.subscribe?.('app:notificationPreviews', syncNativeAlertPrefs)
+        instanceContext?.i18n?.subscribe?.(() => syncNativeAlertPrefs())
 
         const acceptNativeCall = async (action = {}) => {
           const nativeCallId = String(action.callId ?? action.call_id ?? '')

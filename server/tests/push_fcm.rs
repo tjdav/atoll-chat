@@ -35,7 +35,8 @@ fn test_android_subscription(token: &str) -> PushSubscription {
         p256dh: None,
         auth: None,
         push_token: Some(token.to_string()),
-        call_preview_key: None,
+        notification_preview_key: None,
+        notification_previews_enabled: true,
         voip_token: None,
         user_agent: None,
         created_at: chrono::Utc::now(),
@@ -94,15 +95,18 @@ async fn test_fcm_send_success() {
         .and(header("Content-Type", "application/json"))
         .and(body_partial_json(json!({
             "message": {
-                "notification": {
+                "data": {
+                    "type": "message",
                     "title": "Atoll Chat",
-                    "body": "New message"
+                    "body": "New message",
+                    "room_id": "room-fcm-1",
+                    "encrypted_payload": "ciphertext",
+                    "preview_id": "preview-1",
+                    "subscription_id": "sub-fcm-1"
                 },
                 "android": {
-                    "notification": {
-                        "channel_id": "messages",
-                        "click_action": "FCM_PLUGIN_ACTIVITY"
-                    }
+                    "priority": "high",
+                    "ttl": "86400s"
                 }
             }
         })))
@@ -127,10 +131,26 @@ async fn test_fcm_send_success() {
     assert_eq!(sender.platform(), "android");
 
     let sub = test_android_subscription("fcm-device-token-12345");
-    let payload = build_message_payload("room-fcm-1", "user-sender-1");
+    let mut payload = build_message_payload("room-fcm-1", "user-sender-1");
+    payload.encrypted_payload = "ciphertext".to_string();
+    payload.preview_id = Some("preview-1".to_string());
+    payload.subscription_id = Some(sub.id.clone());
 
     let res = sender.send(&sub, &payload).await;
     assert!(res.is_ok());
+
+    let requests = mock_server.received_requests().await.unwrap();
+    let send_request = requests
+        .iter()
+        .find(|r| r.url.path().contains("messages:send"))
+        .expect("FCM send request");
+    let body: serde_json::Value = serde_json::from_slice(&send_request.body).unwrap();
+    // Message pushes are data-only so the native service can decrypt them.
+    assert!(body["message"].get("notification").is_none());
+    assert_eq!(body["message"]["data"]["type"], "message");
+    assert_eq!(body["message"]["data"]["preview_id"], "preview-1");
+    assert_eq!(body["message"]["data"]["subscription_id"], "sub-fcm-1");
+    assert_eq!(body["message"]["data"]["encrypted_payload"], "ciphertext");
 }
 
 #[tokio::test]

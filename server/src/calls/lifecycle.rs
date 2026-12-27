@@ -20,7 +20,7 @@ pub struct JoinCallRequest {
     /// Call mode advertised to callees: "voice" (default) or "video".
     #[serde(default)]
     pub mode: Option<String>,
-    /// Opaque per-subscription encrypted call previews (see call-preview-v1).
+    /// Opaque per-subscription encrypted call previews (see notification-preview-v1).
     #[serde(default)]
     pub call_previews: HashMap<String, String>,
 }

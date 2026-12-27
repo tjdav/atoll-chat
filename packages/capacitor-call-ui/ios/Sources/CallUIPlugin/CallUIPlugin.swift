@@ -2,7 +2,6 @@ import Foundation
 import Capacitor
 import PushKit
 import CallKit
-import CryptoKit
 import UserNotifications
 
 @objc(CallUIPlugin)
@@ -27,8 +26,6 @@ public class CallUIPlugin: CAPPlugin, CAPBridgedPlugin, PKPushRegistryDelegate, 
     private var pendingAction: [String: Any]?
     private var activeCalls: [String: UUID] = [:]
     private let defaults = UserDefaults.standard
-    private let keyAccount = "atoll_call_preview_key"
-    private let service = "chat.atoll.app"
 
     public override func load() {
         super.load()
@@ -65,6 +62,18 @@ public class CallUIPlugin: CAPPlugin, CAPBridgedPlugin, PKPushRegistryDelegate, 
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
         let info = response.notification.request.content.userInfo
+        let type = info["type"] as? String ?? ""
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier && type == "message" {
+            if let roomId = info["room_id"] as? String, !roomId.isEmpty {
+                notifyListeners(
+                    "notificationAction",
+                    data: ["type": "message", "room_id": roomId],
+                    retainUntilConsumed: true
+                )
+            }
+            completionHandler()
+            return
+        }
         var callData: [String: Any] = [:]
         for key in ["call_id", "room_id", "mode", "caller_name", "room_name", "action_token", "expires_at"] {
             if let value = info[key] { callData[key] = value }
@@ -73,7 +82,7 @@ public class CallUIPlugin: CAPPlugin, CAPBridgedPlugin, PKPushRegistryDelegate, 
             callData["action"] = "answer"
             pendingAction = callData
             notifyListeners("callAction", data: callData, retainUntilConsumed: true)
-        } else if response.actionIdentifier == "ATOLL_CALL_DECLINE" || response.actionIdentifier == UNNotificationDismissActionIdentifier {
+        } else if type == "call" && (response.actionIdentifier == "ATOLL_CALL_DECLINE" || response.actionIdentifier == UNNotificationDismissActionIdentifier) {
             if let token = callData["action_token"] as? String { declineInBackground(token: token) }
             let actionData = callData.merging(["action": "decline"]) { _, new in new }
             pendingAction = actionData
@@ -103,105 +112,17 @@ public class CallUIPlugin: CAPPlugin, CAPBridgedPlugin, PKPushRegistryDelegate, 
         self.provider = provider
     }
 
-    // MARK: - Keychain call-preview key
-
-    private func base64Url(_ data: Data) -> String {
-        return data.base64EncodedString()
-            .replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: "=", with: "")
-    }
-
-    private func fromBase64Url(_ value: String) -> Data? {
-        var base64 = value.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
-        while base64.count % 4 != 0 { base64 += "=" }
-        return Data(base64Encoded: base64)
-    }
-
-    private func readKeychain() -> Data? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: keyAccount,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne
-        ]
-        var item: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &item)
-        guard status == errSecSuccess else { return nil }
-        return item as? Data
-    }
-
-    private func writeKeychain(_ data: Data) {
-        let delete: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: keyAccount
-        ]
-        SecItemDelete(delete as CFDictionary)
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: keyAccount,
-            kSecValueData as String: data,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        ]
-        SecItemAdd(query as CFDictionary, nil)
-    }
-
-    private func loadOrCreatePrivateKey() -> P256.KeyAgreement.PrivateKey? {
-        if let raw = readKeychain(), let key = try? P256.KeyAgreement.PrivateKey(rawRepresentation: raw) {
-            return key
-        }
-        let key = P256.KeyAgreement.PrivateKey()
-        writeKeychain(key.rawRepresentation)
-        return key
-    }
-
-    private func spki(_ publicKey: P256.KeyAgreement.PublicKey) -> Data {
-        let prefix: [UInt8] = [
-            0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01,
-            0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00
-        ]
-        return Data(prefix) + publicKey.x963Representation
-    }
-
-    private func parseSpki(_ data: Data) -> P256.KeyAgreement.PublicKey? {
-        guard data.count == 91 || data.count == 65 else { return nil }
-        let x963 = data.count == 91 ? data.suffix(65) : data
-        return try? P256.KeyAgreement.PublicKey(x963Representation: x963)
-    }
+    // MARK: - Notification preview key
 
     private func decryptPreview(_ encrypted: String, subscriptionId: String, callId: String, roomId: String, mode: String) -> [String: Any]? {
-        guard let privateKey = loadOrCreatePrivateKey(),
-              let envelopeData = encrypted.data(using: .utf8),
-              let envelope = try? JSONSerialization.jsonObject(with: envelopeData) as? [String: Any],
-              let epkString = envelope["epk"] as? String,
-              let epkData = fromBase64Url(epkString),
-              let ephemeral = parseSpki(epkData),
-              let ivString = envelope["iv"] as? String,
-              let ivData = fromBase64Url(ivString),
-              let ctString = envelope["ct"] as? String,
-              let ctData = fromBase64Url(ctString),
-              ctData.count >= 16 else { return nil }
-        let shared = try? privateKey.sharedSecretFromKeyAgreement(with: ephemeral)
-        guard let sharedSecret = shared else { return nil }
-        let symmetric = sharedSecret.hkdfDerivedSymmetricKey(
-            using: SHA256.self,
-            salt: Data(),
-            sharedInfo: Data("atoll-call-preview-v1".utf8),
-            outputByteCount: 32
+        return NotificationPreviewCrypto.decrypt(
+            envelopeJson: encrypted,
+            kind: "call",
+            subscriptionId: subscriptionId,
+            targetId: callId,
+            roomId: roomId,
+            mode: mode
         )
-        let aad = Data("atoll-call-preview-v1|\(subscriptionId)|\(callId)|\(roomId)|\(mode)".utf8)
-        let ciphertext = ctData.prefix(ctData.count - 16)
-        let tag = ctData.suffix(16)
-        guard let nonce = try? AES.GCM.Nonce(data: ivData),
-              let box = try? AES.GCM.SealedBox(nonce: nonce, ciphertext: ciphertext, tag: tag),
-              let plaintext = try? AES.GCM.open(box, using: symmetric, authenticating: aad),
-              let text = String(data: plaintext, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
-              let json = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any]
-        else { return nil }
-        return json
     }
 
     // MARK: - Capacitor methods
@@ -218,11 +139,11 @@ public class CallUIPlugin: CAPPlugin, CAPBridgedPlugin, PKPushRegistryDelegate, 
     }
 
     @objc func getPreviewKey(_ call: CAPPluginCall) {
-        guard let privateKey = loadOrCreatePrivateKey() else {
-            call.reject("Unable to create call preview key")
+        guard let publicKey = NotificationPreviewCrypto.publicKeyBase64Url() else {
+            call.reject("Unable to create notification preview key")
             return
         }
-        call.resolve(["publicKey": base64Url(spki(privateKey.publicKey))])
+        call.resolve(["publicKey": publicKey])
     }
 
     @objc func getVoipToken(_ call: CAPPluginCall) {
@@ -231,19 +152,22 @@ public class CallUIPlugin: CAPPlugin, CAPBridgedPlugin, PKPushRegistryDelegate, 
     }
 
     @objc func resetPreviewKey(_ call: CAPPluginCall) {
-        let delete: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: keyAccount
-        ]
-        SecItemDelete(delete as CFDictionary)
+        NotificationPreviewCrypto.resetKey()
         call.resolve()
     }
 
     @objc func setAlertPreferences(_ call: CAPPluginCall) {
-        defaults.set(call.getBool("ringtone", true), forKey: "atoll_call_ringtone")
-        defaults.set(call.getBool("sound", true), forKey: "atoll_call_sound")
-        defaults.set(call.getBool("vibration", true), forKey: "atoll_call_vibration")
+        let ringtone = call.getBool("ringtone", true)
+        let sound = call.getBool("sound", true)
+        let vibration = call.getBool("vibration", true)
+        let previews = call.getBool("previews", true)
+        let language = call.getString("language") ?? "en"
+        defaults.set(ringtone, forKey: "atoll_call_ringtone")
+        defaults.set(sound, forKey: "atoll_call_sound")
+        defaults.set(vibration, forKey: "atoll_call_vibration")
+        defaults.set(previews, forKey: "atoll_notification_previews")
+        defaults.set(language, forKey: "atoll_notification_language")
+        NotificationPreviewCrypto.saveSharedPreferences(previews: previews, language: language)
         call.resolve()
     }
 

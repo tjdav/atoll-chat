@@ -104,6 +104,7 @@ platforms:
               - UIBackgroundModes:
                   - voip
                   - remote-notification
+              - AtollKeychainAccessGroup: $(AppIdentifierPrefix)chat.atoll.shared
         copy:
           - src: ../../public/icon_1024.png
             dest: App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png

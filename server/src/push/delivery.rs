@@ -80,6 +80,19 @@ impl DeliveryCoordinator {
     /// Dispatches notifications to all eligible subscribers in a room.
     /// Returns when all dispatch attempts have completed or timed out.
     pub async fn dispatch_message_notification(&self, room_id: &str, sender_user_id: &str) {
+        self.dispatch_message_notification_with_previews(room_id, sender_user_id, None, &HashMap::new())
+            .await;
+    }
+
+    /// Dispatches message notifications with an optional encrypted preview per
+    /// recipient subscription.
+    pub async fn dispatch_message_notification_with_previews(
+        &self,
+        room_id: &str,
+        sender_user_id: &str,
+        preview_id: Option<&str>,
+        previews: &HashMap<String, String>,
+    ) {
         let members: Vec<String> = match sqlx::query_scalar(
             "SELECT user_id FROM room_members WHERE room_id = ? AND user_id != ?",
         )
@@ -115,8 +128,9 @@ impl DeliveryCoordinator {
             let mut query_builder = sqlx::QueryBuilder::new(
                 r#"
                 SELECT ps.id, ps.user_id, ps.device_id, ps.platform, ps.browser_id,
-                       ps.endpoint, ps.p256dh, ps.auth, ps.push_token, ps.call_preview_key,
-                       ps.voip_token, ps.user_agent, ps.created_at, ps.last_used_at, ps.revoked_at
+                       ps.endpoint, ps.p256dh, ps.auth, ps.push_token, ps.notification_preview_key,
+                       ps.notification_previews_enabled, ps.voip_token, ps.user_agent,
+                       ps.created_at, ps.last_used_at, ps.revoked_at
                 FROM push_subscriptions ps
                 WHERE ps.revoked_at IS NULL AND ps.user_id IN (
                 "#,
@@ -195,11 +209,18 @@ impl DeliveryCoordinator {
         let timeout_duration = Duration::from_secs(self.timeout_secs);
 
         let stream = stream::iter(eligible_subscriptions).map(|sub| {
-            let payload_ref = payload.clone();
+            let mut payload_for_sub = payload.clone();
+            payload_for_sub.subscription_id = Some(sub.id.clone());
+            if sub.notification_previews_enabled {
+                if let Some(ciphertext) = previews.get(&sub.id).filter(|value| !value.is_empty()) {
+                    payload_for_sub.preview_id = preview_id.map(str::to_string);
+                    payload_for_sub.encrypted_payload = ciphertext.clone();
+                }
+            }
             async move {
                 let sender = self.senders.get(sub.platform.as_str()).cloned();
                 let res = if let Some(sender) = sender {
-                    tokio::time::timeout(timeout_duration, sender.send(&sub, &payload_ref)).await
+                    tokio::time::timeout(timeout_duration, sender.send(&sub, &payload_for_sub)).await
                 } else {
                     Ok(Err(SendError::Permanent("sender not found".to_string())))
                 };
@@ -344,8 +365,9 @@ impl DeliveryCoordinator {
             let mut qb = sqlx::QueryBuilder::new(
                 r#"
                 SELECT ps.id, ps.user_id, ps.device_id, ps.platform, ps.browser_id,
-                       ps.endpoint, ps.p256dh, ps.auth, ps.push_token, ps.call_preview_key,
-                       ps.voip_token, ps.user_agent, ps.created_at, ps.last_used_at, ps.revoked_at
+                       ps.endpoint, ps.p256dh, ps.auth, ps.push_token, ps.notification_preview_key,
+                       ps.notification_previews_enabled, ps.voip_token, ps.user_agent,
+                       ps.created_at, ps.last_used_at, ps.revoked_at
                 FROM push_subscriptions ps
                 WHERE ps.revoked_at IS NULL AND ps.user_id IN (
                 "#,
@@ -395,7 +417,11 @@ impl DeliveryCoordinator {
             .bind(&expires_at_str)
             .execute(&self.pool)
             .await;
-            let preview = previews.get(&sub.id).map(String::as_str).unwrap_or("");
+            let preview = if sub.notification_previews_enabled {
+                previews.get(&sub.id).map(String::as_str).unwrap_or("")
+            } else {
+                ""
+            };
             let mut payload = build_call_payload(
                 call_id,
                 room_id,

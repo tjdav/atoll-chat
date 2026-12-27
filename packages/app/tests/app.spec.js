@@ -1257,6 +1257,10 @@ test('screen lock covers the app after the configured timeout @security @respons
   // Enable the lock with the shortest timeout through the real settings UI.
   await clickRail(page, 'core.settings', testInfo.project.name === 'mobile')
   await page.locator('[data-settings-section="privacy"]').click()
+  // Notification previews are enabled by default and can be disabled here.
+  await expect(page.locator('[data-setting-key="notificationPreviews"] [role="switch"]')).toHaveAttribute('aria-checked', 'true')
+  await page.locator('[data-setting-key="notificationPreviews"]').click()
+  await expect(page.locator('[data-setting-key="notificationPreviews"] [role="switch"]')).toHaveAttribute('aria-checked', 'false')
   await page.locator('[data-setting-key="screenLock"]').click()
   await page.locator('[data-setting-key="screenLockTimeout"]').selectOption('1')
 

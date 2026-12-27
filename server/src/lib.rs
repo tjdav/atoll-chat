@@ -637,8 +637,8 @@ pub fn build_app(state: AppState) -> Router {
             post(routes::calls::decline_handler),
         )
         .route(
-            "/rooms/{id}/call-preview-keys",
-            get(routes::calls::preview_keys_handler),
+            "/rooms/{id}/notification-preview-keys",
+            get(routes::calls::notification_preview_keys_handler),
         )
         .route("/rooms/{id}/calls", get(routes::calls::list_handler))
         .route(

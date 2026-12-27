@@ -19,11 +19,11 @@ export default definePlugin({
       const { getActiveInstance } = await import('../lib/instance.js')
       const {
         configureNativeCallUI,
-        ensureCallPreviewKey,
+        ensureNotificationPreviewKey,
         nativePushAvailable,
         onNativeVoipToken,
         getVoipToken,
-        resetNativeCallKey
+        resetNotificationPreviewKey
       } = await import('../lib/calls/call-ui.js')
       const BROWSER_ID_KEY = 'atoll_browser_id'
       const decodeBase64Url = (value) => {
@@ -57,6 +57,14 @@ export default definePlugin({
         const bindNativeEvents = (target) => {
           if (nativeEventsBound) return
           nativeEventsBound = true
+          const callUI = globalThis.window?.Capacitor?.Plugins?.CallUI ?? globalThis.Capacitor?.Plugins?.CallUI
+          if (callUI?.addListener) {
+            Promise.resolve(callUI.addListener('notificationAction', (event) => {
+              const roomId = event?.room_id ?? event?.roomId
+              if (!roomId) return
+              instanceContext?.router?.navigate?.({ rail: 'core.chat', list: 'chats', detail: 'chat', id: String(roomId) })
+            })).catch(() => {})
+          }
           onNativePushEvent(target.plugin, 'pushNotificationActionPerformed', (action) => {
             const data = action?.notification?.data ?? {}
             if (!data.room_id) return
@@ -152,7 +160,7 @@ export default definePlugin({
               const deviceToken = await requestNativeToken(target.plugin)
               if (!deviceToken) return null
               await configureNativeCallUI(getActiveInstance() || globalThis.location?.origin || '')
-              const callPreviewKey = await ensureCallPreviewKey()
+              const notificationPreviewKey = await ensureNotificationPreviewKey()
               const voipToken = target.platform === 'ios' ? await getVoipToken() : null
               const response = await fetch('/api/v1/users/me/push-subscriptions', {
                 method: 'POST',
@@ -160,8 +168,9 @@ export default definePlugin({
                 body: JSON.stringify(nativeSubscriptionBody({
                   platform: target.platform,
                   token: deviceToken,
-                  callPreviewKey,
+                  notificationPreviewKey,
                   voipToken,
+                  notificationPreviewsEnabled: instanceContext?.preferences?.get?.('app:notificationPreviews') !== false,
                   deviceId: globalThis.localStorage?.getItem?.('atoll_device_id') ?? null,
                   userAgent: globalThis.navigator?.userAgent ?? null
                 }))
@@ -217,7 +226,7 @@ export default definePlugin({
                 }).catch(() => {})
               }
               clearNativePushState(nativeStorage())
-              await resetNativeCallKey()
+              await resetNotificationPreviewKey()
               return true
             }
             const ready = await registration()
@@ -298,25 +307,44 @@ export default definePlugin({
             if (session) void autoSubscribe()
           })
           void autoSubscribe()
-          if (nativeTarget()?.platform === 'ios') {
-            onNativeVoipToken(async (voipToken) => {
-              const current = readNativePushState(nativeStorage())
-              if (!current?.token || !instanceContext?.auth?.getToken?.()) return
-              try {
-                await configureNativeCallUI(getActiveInstance() || globalThis.location?.origin || '')
-                await fetch('/api/v1/users/me/push-subscriptions', {
-                  method: 'POST',
-                  headers: { 'content-type': 'application/json', ...authHeaders() },
-                  body: JSON.stringify(nativeSubscriptionBody({
-                    platform: 'ios',
-                    token: current.token,
-                    callPreviewKey: await ensureCallPreviewKey(),
-                    voipToken,
-                    deviceId: globalThis.localStorage?.getItem?.('atoll_device_id') ?? null,
-                    userAgent: globalThis.navigator?.userAgent ?? null
-                  }))
+          const syncNativeSubscription = async (voipTokenOverride = null) => {
+            const target = nativeTarget()
+            const current = readNativePushState(nativeStorage())
+            if (!target || !current?.token || !instanceContext?.auth?.getToken?.()) return
+            try {
+              await configureNativeCallUI(getActiveInstance() || globalThis.location?.origin || '')
+              const voipToken = target.platform === 'ios'
+                ? (voipTokenOverride ?? await getVoipToken())
+                : null
+              const response = await fetch('/api/v1/users/me/push-subscriptions', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json', ...authHeaders() },
+                body: JSON.stringify(nativeSubscriptionBody({
+                  platform: target.platform,
+                  token: current.token,
+                  notificationPreviewKey: await ensureNotificationPreviewKey(),
+                  voipToken,
+                  notificationPreviewsEnabled: instanceContext?.preferences?.get?.('app:notificationPreviews') !== false,
+                  deviceId: globalThis.localStorage?.getItem?.('atoll_device_id') ?? null,
+                  userAgent: globalThis.navigator?.userAgent ?? null
+                }))
+              })
+              if (response.ok) {
+                const row = await response.json().catch(() => ({}))
+                writeNativePushState(nativeStorage(), {
+                  token: current.token,
+                  platform: target.platform,
+                  subscriptionId: row?.id ?? current.subscriptionId ?? null
                 })
-              } catch {}
+              }
+            } catch {}
+          }
+          instanceContext?.preferences?.subscribe?.('app:notificationPreviews', () => {
+            void syncNativeSubscription()
+          })
+          if (nativeTarget()?.platform === 'ios') {
+            onNativeVoipToken((voipToken) => {
+              void syncNativeSubscription(voipToken)
             })
           }
         }

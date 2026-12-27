@@ -83,7 +83,8 @@ test('the subscription body keeps the push token and device fields', () => {
     {
       platform: 'ios',
       push_token: 't',
-      call_preview_key: null,
+      notification_preview_key: null,
+      notification_previews_enabled: true,
       voip_token: null,
       device_id: 'd',
       user_agent: 'ua',
@@ -94,13 +95,15 @@ test('the subscription body keeps the push token and device fields', () => {
     nativeSubscriptionBody({
       platform: 'ios',
       token: 't',
-      callPreviewKey: 'pk',
-      voipToken: 'vk'
+      notificationPreviewKey: 'pk',
+      voipToken: 'vk',
+      notificationPreviewsEnabled: false
     }),
     {
       platform: 'ios',
       push_token: 't',
-      call_preview_key: 'pk',
+      notification_preview_key: 'pk',
+      notification_previews_enabled: false,
       voip_token: 'vk',
       device_id: null,
       user_agent: null,

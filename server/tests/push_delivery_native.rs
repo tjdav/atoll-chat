@@ -132,7 +132,8 @@ async fn test_android_subscription_dispatches_to_fcm() {
             p256dh: None,
             auth: None,
             push_token: Some("android-device-push-token-123".to_string()),
-            call_preview_key: None,
+            notification_preview_key: None,
+            notification_previews_enabled: None,
             voip_token: None,
             browser_id: None,
             user_agent: None,
@@ -203,7 +204,8 @@ async fn test_fcm_unregistered_deletes_subscription() {
             p256dh: None,
             auth: None,
             push_token: Some("android-device-push-token-expired".to_string()),
-            call_preview_key: None,
+            notification_preview_key: None,
+            notification_previews_enabled: None,
             voip_token: None,
             browser_id: None,
             user_agent: None,
@@ -296,7 +298,8 @@ async fn test_recent_session_suppresses_fcm_until_window_elapses() {
             p256dh: None,
             auth: None,
             push_token: Some("android-device-push-token-suppressed".to_string()),
-            call_preview_key: None,
+            notification_preview_key: None,
+            notification_previews_enabled: None,
             voip_token: None,
             browser_id: None,
             user_agent: None,
@@ -375,7 +378,8 @@ async fn test_call_notification_dispatches_encrypted_preview_and_action_token() 
             p256dh: None,
             auth: None,
             push_token: Some("android-device-call-token".to_string()),
-            call_preview_key: Some("MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEtest".to_string()),
+            notification_preview_key: Some("MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEtest".to_string()),
+            notification_previews_enabled: None,
             voip_token: None,
             browser_id: None,
             user_agent: None,
@@ -412,4 +416,141 @@ async fn test_call_notification_dispatches_encrypted_preview_and_action_token() 
         .await
         .unwrap();
     assert_eq!(token_count, 1);
+}
+
+
+async fn setup_fcm_delivery() -> (sqlx::SqlitePool, wiremock::MockServer, DeliveryCoordinator, String) {
+    let pool = common::setup_test_db().await;
+    let mock_server = MockServer::start().await;
+
+    Mock::given(method("POST"))
+        .and(path("/oauth2/token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "access_token": "native-oauth-token",
+            "token_type": "Bearer",
+            "expires_in": 3600
+        })))
+        .mount(&mock_server)
+        .await;
+
+    Mock::given(method("POST"))
+        .and(path("/v1/projects/native-push-project/messages:send"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"name": "msg"})))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    let sa_json = synthetic_fcm_sa(&format!("{}/oauth2/token", mock_server.uri()));
+    let mut config = Config::test_default();
+    config.push_enabled = true;
+    config.push_delivery_enabled = true;
+    config.push_fcm_service_account_json = Some(sa_json);
+    config.push_gateway_url = Some(mock_server.uri());
+    let vapid_keys = VapidKeys::load_or_generate(&pool, &config)
+        .await
+        .unwrap()
+        .map(Arc::new)
+        .unwrap();
+    let coordinator = DeliveryCoordinator::new(pool.clone(), &config, vapid_keys)
+        .await
+        .unwrap();
+
+    setup_user(&pool, "user-a", "alice").await;
+    setup_user(&pool, "user-b", "bob").await;
+    setup_room(&pool, "room-message", "user-a").await;
+    add_member(&pool, "room-message", "user-b").await;
+    (pool, mock_server, coordinator, "room-message".to_string())
+}
+
+#[tokio::test]
+async fn test_message_notification_dispatches_encrypted_preview_to_enabled_subscription() {
+    let (pool, mock_server, coordinator, room_id) = setup_fcm_delivery().await;
+    let sub = register_subscription(
+        &pool,
+        RegisterRequest {
+            user_id: "user-b".to_string(),
+            platform: "android".to_string(),
+            device_id: None,
+            endpoint: None,
+            p256dh: None,
+            auth: None,
+            push_token: Some("android-message-token".to_string()),
+            notification_preview_key: Some("message-public-key".to_string()),
+            notification_previews_enabled: Some(true),
+            voip_token: None,
+            browser_id: None,
+            user_agent: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    let mut previews = HashMap::new();
+    previews.insert(sub.id.clone(), "message-ciphertext".to_string());
+    coordinator
+        .dispatch_message_notification_with_previews(&room_id, "user-a", Some("preview-1"), &previews)
+        .await;
+
+    let requests = mock_server.received_requests().await.unwrap();
+    let fcm = requests
+        .iter()
+        .find(|r| r.url.path().contains("messages:send"))
+        .expect("FCM send request");
+    let body: serde_json::Value = serde_json::from_slice(&fcm.body).unwrap();
+    assert!(body["message"].get("notification").is_none());
+    assert_eq!(body["message"]["data"]["type"], "message");
+    assert_eq!(body["message"]["data"]["title"], "Atoll Chat");
+    assert_eq!(body["message"]["data"]["body"], "New message");
+    assert_eq!(body["message"]["data"]["encrypted_payload"], "message-ciphertext");
+    assert_eq!(body["message"]["data"]["preview_id"], "preview-1");
+    assert_eq!(body["message"]["data"]["subscription_id"], sub.id);
+    assert_eq!(body["message"]["android"]["ttl"], "86400s");
+}
+
+#[tokio::test]
+async fn test_message_notification_omits_preview_for_disabled_subscription() {
+    let (pool, mock_server, coordinator, room_id) = setup_fcm_delivery().await;
+    register_subscription(
+        &pool,
+        RegisterRequest {
+            user_id: "user-b".to_string(),
+            platform: "android".to_string(),
+            device_id: None,
+            endpoint: None,
+            p256dh: None,
+            auth: None,
+            push_token: Some("android-message-token-disabled".to_string()),
+            notification_preview_key: Some("message-public-key".to_string()),
+            notification_previews_enabled: Some(false),
+            voip_token: None,
+            browser_id: None,
+            user_agent: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    // Even if the sender includes ciphertext for the subscription id, the
+    // server drops it when the recipient disabled previews.
+    let sub_id: String = sqlx::query_scalar(
+        "SELECT id FROM push_subscriptions WHERE user_id = 'user-b' AND platform = 'android'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let mut previews = HashMap::new();
+    previews.insert(sub_id, "should-not-leave-server".to_string());
+    coordinator
+        .dispatch_message_notification_with_previews(&room_id, "user-a", Some("preview-2"), &previews)
+        .await;
+
+    let requests = mock_server.received_requests().await.unwrap();
+    let fcm = requests
+        .iter()
+        .find(|r| r.url.path().contains("messages:send"))
+        .expect("FCM send request");
+    let body: serde_json::Value = serde_json::from_slice(&fcm.body).unwrap();
+    assert_eq!(body["message"]["data"]["type"], "message");
+    assert_eq!(body["message"]["data"]["encrypted_payload"], "");
+    assert!(body["message"]["data"].get("preview_id").is_none());
 }

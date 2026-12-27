@@ -18,7 +18,8 @@ pub struct PushSubscription {
     pub p256dh: Option<String>,
     pub auth: Option<String>,
     pub push_token: Option<String>,
-    pub call_preview_key: Option<String>,
+    pub notification_preview_key: Option<String>,
+    pub notification_previews_enabled: bool,
     pub voip_token: Option<String>,
     pub user_agent: Option<String>,
     pub created_at: DateTime<Utc>,
@@ -49,7 +50,8 @@ pub struct RegisterRequest {
     pub p256dh: Option<String>,
     pub auth: Option<String>,
     pub push_token: Option<String>,
-    pub call_preview_key: Option<String>,
+    pub notification_preview_key: Option<String>,
+    pub notification_previews_enabled: Option<bool>,
     pub voip_token: Option<String>,
     pub browser_id: Option<String>,
     pub user_agent: Option<String>,
@@ -105,7 +107,8 @@ pub async fn register_subscription(
                 let updated: PushSubscriptionView = sqlx::query_as(
                     r#"
                     UPDATE push_subscriptions
-                    SET call_preview_key = COALESCE(?, call_preview_key),
+                    SET notification_preview_key = COALESCE(?, notification_preview_key),
+                        notification_previews_enabled = COALESCE(?, notification_previews_enabled),
                         voip_token = COALESCE(?, voip_token),
                         device_id = COALESCE(?, device_id),
                         user_agent = COALESCE(?, user_agent),
@@ -114,7 +117,8 @@ pub async fn register_subscription(
                     RETURNING id, platform, browser_id, device_id, created_at, last_used_at
                     "#,
                 )
-                .bind(&req.call_preview_key)
+                .bind(&req.notification_preview_key)
+                .bind(req.notification_previews_enabled)
                 .bind(&req.voip_token)
                 .bind(&req.device_id)
                 .bind(&req.user_agent)
@@ -175,9 +179,9 @@ pub async fn register_subscription(
     let inserted: PushSubscriptionView = sqlx::query_as(
         r#"
         INSERT INTO push_subscriptions (
-            id, user_id, device_id, platform, endpoint, p256dh, auth, push_token, call_preview_key, voip_token, browser_id, user_agent
+            id, user_id, device_id, platform, endpoint, p256dh, auth, push_token, notification_preview_key, notification_previews_enabled, voip_token, browser_id, user_agent
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         RETURNING id, platform, browser_id, device_id, created_at, last_used_at
         "#,
     )
@@ -189,7 +193,8 @@ pub async fn register_subscription(
     .bind(&req.p256dh)
     .bind(&req.auth)
     .bind(&req.push_token)
-    .bind(&req.call_preview_key)
+    .bind(&req.notification_preview_key)
+    .bind(req.notification_previews_enabled.unwrap_or(true))
     .bind(&req.voip_token)
     .bind(&req.browser_id)
     .bind(&req.user_agent)

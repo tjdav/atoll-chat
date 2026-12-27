@@ -54,7 +54,8 @@ export function clearNativePushState(storage) {
 /**
  * The subscription payload for POST /users/me/push-subscriptions.
  *
- * @param {{ platform: string, token: string, deviceId?: string | null, userAgent?: string | null, browserId?: string | null }} options
+ * @param {{ platform: string, token: string, deviceId?: string | null, userAgent?: string | null, browserId?: string | null,
+ *   notificationPreviewKey?: string | null, voipToken?: string | null, notificationPreviewsEnabled?: boolean }} options
  */
 export function nativeSubscriptionBody({
   platform,
@@ -62,13 +63,15 @@ export function nativeSubscriptionBody({
   deviceId = null,
   userAgent = null,
   browserId = null,
-  callPreviewKey = null,
-  voipToken = null
+  notificationPreviewKey = null,
+  voipToken = null,
+  notificationPreviewsEnabled = true
 }) {
   return {
     platform,
     push_token: token,
-    call_preview_key: callPreviewKey || null,
+    notification_preview_key: notificationPreviewKey || null,
+    notification_previews_enabled: notificationPreviewsEnabled !== false,
     voip_token: voipToken || null,
     device_id: deviceId,
     user_agent: userAgent,
@@ -85,7 +88,7 @@ export const NATIVE_NOTIFICATION_CHANNEL = Object.freeze({
   id: 'messages',
   name: 'Messages',
   description: 'Chat message notifications',
-  importance: 4,
+  importance: 3,
   visibility: 1,
   vibration: true,
   lights: true,

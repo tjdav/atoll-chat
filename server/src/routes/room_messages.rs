@@ -38,6 +38,12 @@ pub struct SubmitMessageRequest {
     pub transcript_hash: Option<String>,
     pub reply_to: Option<String>,
     pub target_user_ids: Option<Vec<String>>,
+    /// Random client id binding the encrypted preview to this send.
+    #[serde(default)]
+    pub notification_preview_id: Option<String>,
+    /// Per-subscription encrypted message notification previews.
+    #[serde(default)]
+    pub notification_previews: std::collections::HashMap<String, String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -186,6 +192,25 @@ pub async fn submit(
         _ => None,
     };
 
+    if let Some(ref preview_id) = payload.notification_preview_id {
+        if preview_id.is_empty() || preview_id.len() > 128 {
+            return Err(ApiError::BadRequest("invalid_notification_preview_id".to_string()));
+        }
+    }
+    if payload.notification_previews.len() > 500
+        || payload
+            .notification_previews
+            .values()
+            .any(|v| v.is_empty() || v.len() > 8192)
+    {
+        return Err(ApiError::BadRequest("invalid_notification_previews".to_string()));
+    }
+    if !payload.notification_previews.is_empty() && payload.notification_preview_id.is_none() {
+        return Err(ApiError::BadRequest("missing_notification_preview_id".to_string()));
+    }
+    let notification_preview_id = payload.notification_preview_id.clone();
+    let notification_previews = payload.notification_previews.clone();
+
     let req = SubmitRequest {
         room_id: id.clone(),
         sender_user_id: auth.user_id.clone(),
@@ -278,7 +303,12 @@ pub async fn submit(
                     let sender_id = auth.user_id.clone();
                     tokio::spawn(async move {
                         delivery
-                            .dispatch_message_notification(&room_id, &sender_id)
+                            .dispatch_message_notification_with_previews(
+                                &room_id,
+                                &sender_id,
+                                notification_preview_id.as_deref(),
+                                &notification_previews,
+                            )
                             .await;
                     });
                 }
