@@ -6,12 +6,12 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
 | Component | File | Attributes | Getters | Test IDs | CSS classes |
 |---|---|---|---|---|---|
  | `<app-auth>` | `packages/ui/components/app-auth.html` | `mode` | `title`, `subtitle`, `actionLabel`, `hidePassword`, `hideRecovery`, `hideError` | `username`, `password`, `recovery-code`, `error`, `submit` | `auth-screen`, `auth-card`, `auth-card__title`, `auth-card__subtitle`, `c-field`, `c-field__label`, `c-input`, `auth-form__message`, `c-btn`, `c-btn--primary`, `auth-submit` | 
- | `<auth-account-state>` | `packages/ui/components/auth-account-state.html` | — | — | `start-over` | `auth-screen`, `auth-brand`, `auth-brand__title`, `auth-card`, `auth-card__title`, `auth-card__subtitle`, `c-btn`, `c-btn--primary`, `auth-submit` | 
+ | `<auth-account-state>` | `packages/ui/components/auth-account-state.html` | — | — | `start-over` | `auth-screen`, `auth-brand`, `auth-logo`, `auth-brand__title`, `auth-wordmark`, `auth-card`, `auth-card--center`, `auth-card__title`, `auth-card__subtitle`, `c-btn`, `c-btn--primary`, `auth-submit` | 
  | `<auth-instance-select>` | `packages/ui/components/auth-instance-select.html` | — | — | `close-instance`, `current-instance`, `host-input`, `instance-error`, `connect`, `reset` | `c-field`, `c-field__label`, `c-input`, `c-field__error`, `c-btn`, `c-btn--primary`, `c-btn--secondary` | 
- | `<auth-login>` | `packages/ui/components/auth-login.html` | — | — | `username`, `password`, `submit`, `biometric-unlock`, `link-register`, `link-recover`, `change-instance` | `auth-screen`, `auth-brand`, `auth-brand__title`, `auth-card`, `auth-card__title`, `auth-card__subtitle`, `auth-form`, `c-btn`, `c-btn--primary`, `auth-submit`, `c-btn--secondary`, `auth-biometric`, `auth-card__links`, `auth-card__instance`, `auth-instance-trigger`, `auth-footer` | 
- | `<auth-recover>` | `packages/ui/components/auth-recover.html` | — | — | `username`, `recovery-code`, `password`, `confirm-password`, `submit`, `link-login` | `auth-screen`, `auth-brand`, `auth-brand__title`, `auth-card`, `auth-card__title`, `auth-card__subtitle`, `auth-form`, `c-btn`, `c-btn--primary`, `auth-submit`, `auth-card__links`, `auth-footer` | 
+ | `<auth-login>` | `packages/ui/components/auth-login.html` | — | — | `username`, `password`, `submit`, `biometric-unlock`, `link-register`, `link-recover`, `change-instance` | `auth-screen`, `auth-brand`, `auth-logo`, `auth-brand__title`, `auth-wordmark`, `auth-card`, `auth-card__title`, `auth-card__subtitle`, `auth-form`, `auth-form__message-slot`, `c-btn`, `c-btn--primary`, `auth-submit`, `c-btn--secondary`, `auth-biometric`, `auth-actions`, `auth-secondary`, `auth-link`, `auth-footer-zone`, `auth-instance`, `auth-instance-trigger` | 
+ | `<auth-recover>` | `packages/ui/components/auth-recover.html` | — | — | `username`, `recovery-code`, `password`, `confirm-password`, `submit`, `link-login` | `auth-screen`, `auth-brand`, `auth-logo`, `auth-brand__title`, `auth-wordmark`, `auth-card`, `auth-card__title`, `auth-card__subtitle`, `auth-form`, `auth-form__message-slot`, `auth-form__message`, `auth-form__message--error`, `c-btn`, `c-btn--primary`, `auth-submit`, `auth-actions`, `auth-link`, `auth-footer-zone` | 
  | `<auth-recovery-codes>` | `packages/ui/components/auth-recovery-codes.html` | — | — | `codes`, `download`, `copy-all`, `confirm`, `confirm-error`, `continue` | `c-btn`, `c-btn--primary`, `c-btn--secondary`, `c-field`, `c-field__label`, `c-input`, `c-field__error` | 
- | `<auth-register>` | `packages/ui/components/auth-register.html` | — | — | `altcha`, `mode-own`, `mode-generate`, `theme-ocean`, `theme-forest`, `reroll`, `error`, `submit`, `link-login` | `auth-screen`, `auth-brand`, `auth-brand__title`, `auth-card`, `auth-card--wide`, `auth-card__title`, `auth-card__subtitle`, `auth-form`, `auth-section-label`, `c-btn`, `c-btn--secondary`, `auth-form__message`, `auth-form__message--error`, `c-btn--primary`, `auth-submit`, `auth-card__links`, `auth-footer` | 
+ | `<auth-register>` | `packages/ui/components/auth-register.html` | — | — | `mode-own`, `mode-generate`, `theme-ocean`, `theme-forest`, `reroll`, `error`, `altcha`, `submit`, `link-login` | `auth-screen`, `auth-brand`, `auth-logo`, `auth-brand__title`, `auth-wordmark`, `auth-card`, `auth-card--wide`, `auth-card__title`, `auth-card__subtitle`, `auth-form`, `auth-invite-gate`, `auth-helper`, `auth-details`, `auth-preference`, `auth-preference-label`, `auth-own-help`, `c-btn`, `c-btn--secondary`, `auth-form__message-slot`, `auth-form__message`, `auth-form__message--error`, `c-btn--primary`, `auth-submit`, `auth-card__links`, `auth-link`, `auth-footer-zone` | 
  | `<auth-username-save>` | `packages/ui/components/auth-username-save.html` | — | — | `username`, `copy`, `download`, `confirm`, `confirm-error`, `continue` | `c-btn`, `c-btn--secondary`, `c-field`, `c-field__label`, `c-input`, `c-field__error`, `c-btn--primary` | 
  | `<calls-history>` | `packages/ui/components/calls-history.html` | — | — | — | — | 
  | `<calls-in-call>` | `packages/ui/components/calls-in-call.html` | — | — | `remote`, `call-avatar`, `waveform` | — | 
@@ -35,13 +35,13 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
  | `<curation-link-detail>` | `packages/ui/components/curation-link-detail.html` | — | — | `open` | `c-btn`, `c-btn--primary`, `c-btn--sm`, `c-meta`, `c-card`, `c-stack`, `c-stack--sm`, `c-actions`, `c-btn--secondary` | 
  | `<curation-links>` | `packages/ui/components/curation-links.html` | — | — | — | `c-badge` | 
  | `<curation-media-grid>` | `packages/ui/components/curation-media-grid.html` | — | — | — | `c-btn`, `c-btn--primary`, `c-btn--sm` | 
- | `<curation-media-viewer>` | `packages/ui/components/curation-media-viewer.html` | — | — | `media` | `c-card`, `c-stack`, `c-meta`, `c-btn`, `c-btn--secondary`, `c-btn--sm`, `c-actions` | 
+ | `<curation-media-viewer>` | `packages/ui/components/curation-media-viewer.html` | — | — | `media` | — | 
  | `<modal-blocked-users>` | `packages/ui/components/modal-blocked-users.html` | — | — | `back`, `add-blocked` | `c-btn`, `c-btn--primary` | 
  | `<modal-delete-account-confirm>` | `packages/ui/components/modal-delete-account-confirm.html` | — | — | `confirm-username`, `delete`, `cancel` | `c-field`, `c-field__label`, `c-input`, `c-btn`, `c-btn--danger`, `c-btn--secondary` | 
  | `<modal-devices-list>` | `packages/ui/components/modal-devices-list.html` | — | — | `back`, `revoke-1`, `revoke-2`, `link-device` | `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
  | `<modal-downloaded-modes>` | `packages/ui/components/modal-downloaded-modes.html` | — | — | `remove-fast`, `remove-accurate`, `done` | `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
  | `<modal-downloaded-voices>` | `packages/ui/components/modal-downloaded-voices.html` | — | — | `remove-default`, `remove-assistant`, `done` | `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
- | `<modal-emergency-wipe>` | `packages/ui/components/modal-emergency-wipe.html` | — | — | `back`, `confirm`, `error`, `save` | `c-field`, `c-field__label`, `c-input`, `c-btn`, `c-btn--danger` | 
+ | `<modal-emergency-wipe>` | `packages/ui/components/modal-emergency-wipe.html` | — | — | `confirm`, `error`, `save` | `c-field`, `c-field__label`, `c-input`, `c-btn`, `c-btn--danger` | 
  | `<modal-logout-clear-confirm>` | `packages/ui/components/modal-logout-clear-confirm.html` | — | — | `clear`, `cancel` | `c-btn`, `c-btn--danger`, `c-btn--secondary` | 
  | `<modal-logout-confirm>` | `packages/ui/components/modal-logout-confirm.html` | — | — | `logout`, `cancel` | `c-btn`, `c-btn--primary`, `c-btn--secondary` | 
  | `<modal-password-change>` | `packages/ui/components/modal-password-change.html` | — | — | `current-password`, `new-password`, `confirm-password`, `submit`, `cancel` | `c-field`, `c-field__label`, `c-input`, `c-btn`, `c-btn--primary`, `c-btn--secondary` | 
@@ -51,7 +51,6 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
  | `<notice-banner>` | `packages/ui/components/notice-banner.html` | — | `category`, `bannerTitle`, `bannerMessage`, `duration` | `banner`, `dismiss` | — | 
  | `<notification-banner>` | `packages/ui/components/notification-banner.html` | — | — | `notification-banner` | — | 
  | `<notification-host>` | `packages/ui/components/notification-host.html` | — | — | `notification-host` | — | 
- | `<room-create>` | `packages/ui/components/room-create.html` | — | — | `room-name`, `member-search` | `c-stack`, `c-stack--xs`, `c-field`, `c-field__label`, `c-input`, `c-btn`, `c-btn--secondary`, `c-btn--sm`, `c-meta` | 
  | `<room-delete>` | `packages/ui/components/room-delete.html` | — | — | `delete` | `c-callout`, `c-callout--danger`, `c-meta`, `c-btn`, `c-btn--secondary`, `c-btn--sm`, `c-btn--danger`, `c-input` | 
  | `<room-invite>` | `packages/ui/components/room-invite.html` | — | — | `qr`, `link`, `copy`, `share`, `regenerate` | `c-meta`, `c-actions`, `c-btn`, `c-btn--primary`, `c-btn--secondary` | 
  | `<room-member-list>` | `packages/ui/components/room-member-list.html` | — | — | `status`, `add-member-input`, `add-member`, `member-list` | `c-meta`, `c-input`, `c-btn`, `c-btn--primary`, `c-btn--sm`, `c-badge`, `c-btn--secondary` | 
@@ -87,10 +86,10 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
  | `<ui-divider>` | `packages/ui/components/ui-divider.html` | — | — | — | — | 
  | `<ui-icon>` | `packages/ui/components/ui-icon.html` | — | — | — | — | 
  | `<ui-image>` | `packages/ui/components/ui-image.html` | — | — | `image` | — | 
- | `<ui-input>` | `packages/ui/components/ui-input.html` | — | — | — | `c-field__label`, `c-input`, `c-field__error` | 
+ | `<ui-input>` | `packages/ui/components/ui-input.html` | — | — | `password-reveal` | `c-input`, `c-field__error` | 
  | `<ui-list-item>` | `packages/ui/components/ui-list-item.html` | — | — | — | `c-avatar`, `c-avatar--md` | 
  | `<ui-menu>` | `packages/ui/components/ui-menu.html` | — | — | — | — | 
- | `<ui-modal>` | `packages/ui/components/ui-modal.html` | — | — | — | `c-btn--icon`, `c-field`, `c-field__label`, `c-input`, `c-btn`, `c-btn--secondary` | 
+ | `<ui-modal>` | `packages/ui/components/ui-modal.html` | — | — | — | `c-btn`, `c-btn--icon`, `c-field`, `c-field__label`, `c-input`, `c-btn--secondary` | 
  | `<ui-panel>` | `packages/ui/components/ui-panel.html` | — | — | — | — | 
  | `<ui-profile-group>` | `packages/ui/components/ui-profile-group.html` | — | — | — | — | 
  | `<ui-profile>` | `packages/ui/components/ui-profile.html` | — | — | — | — | 

@@ -2,14 +2,12 @@
  * Room-creation naming and mode helpers (V2-47a).
  *
  * The server stores no room name: it lives in the encrypted metadata. These
- * helpers only compute the default name shown when the user does not
- * customize it, and decide between the 1:1 and group presentation.
+ * helpers compute the default name from the people being added and decide
+ * between the direct (1:1) and group presentation.
  */
 
 export const MAX_ROOM_NAME_LENGTH = 100
-/** Groups stop being "small" here: the customize disclosure expands itself. */
-export const NUDGE_MEMBER_COUNT = 5
-/** Exactly two participants is a direct (1:1) conversation. */
+/** Exactly two participants (self + one peer) is a direct conversation. */
 export const DIRECT_MEMBER_COUNT = 2
 
 /**
@@ -29,9 +27,18 @@ export function isDirectRoom(memberCount) {
   return Number(memberCount) === DIRECT_MEMBER_COUNT
 }
 
-/** True once a room is big enough to nudge the user toward a custom name. */
-export function shouldNudge(memberCount) {
-  return Number(memberCount) >= NUDGE_MEMBER_COUNT
+/**
+ * The label shown for a selected person. A display name learned locally wins;
+ * a brand-new peer is labelled with the username the user entered because the
+ * server cannot reveal their encrypted display name before they message.
+ *
+ * @param {string} knownName
+ * @param {string} username
+ */
+export function memberLabel(knownName, username) {
+  const known = String(knownName ?? '').trim()
+  if (known) return known
+  return String(username ?? '').trim()
 }
 
 /**
@@ -57,4 +64,19 @@ export function defaultRoomName(otherNames = [], { maxNamed = 2 } = {}) {
   // The remainder counts unnamed peers plus the local user.
   const remaining = names.length - maxNamed + 1
   return `${names.slice(0, maxNamed).join(' + ')} + ${remaining}`
+}
+
+/**
+ * The room name used at creation. Direct rooms always use the peer's label
+ * (custom-room controls are hidden for them); groups use a trimmed custom
+ * name when the user edited it, otherwise the generated default.
+ *
+ * @param {{ customName?: unknown, memberNames?: string[], direct?: boolean, fallback?: string }} [options]
+ */
+export function resolveRoomName({ customName = '', memberNames = [], direct = false, fallback = '' } = {}) {
+  const custom = direct ? '' : sanitizeRoomName(customName)
+  if (custom) return custom
+  const derived = defaultRoomName(memberNames)
+  if (derived) return derived
+  return sanitizeRoomName(fallback)
 }

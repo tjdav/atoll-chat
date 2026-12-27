@@ -417,14 +417,6 @@
     }, { signal })
     const overlayBackdrop = refs('overlayBackdrop')
 
-    // Preserve the room-name field's typed value even if the overlay
-    // hydration swaps the projected slot node before its client attaches.
-    document.addEventListener('input', (event) => {
-      const target = event.target
-      if (!target?.matches?.('input[data-room-name], chat-room-create input[data-testid="room-name"]')) return
-      try { sessionStorage.setItem('atoll_room_name_draft', target.value) } catch {}
-    }, { signal, capture: true })
-
     // Privacy screen: cover content while backgrounded so app-switcher
     // snapshots never show messages (client spec §7.10).
     document.documentElement.dataset.privacy = 'visible'

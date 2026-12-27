@@ -52,7 +52,11 @@
     contentId: ({ state }) => (state.name ? `disclosure-${state.name}` : '')
   }
 
-  export function client({ state, refs, signal }) {
+  export function client({ root, state, refs, signal }) {
+    const host = root?.host ?? root
+    host.setLabel = (label) => {
+      state.label = String(label ?? '')
+    }
     refs('trigger').addEventListener('click', () => {
       state.open = !state.open
     }, { signal })

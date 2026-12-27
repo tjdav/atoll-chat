@@ -83,3 +83,6 @@ dist/
 *.log
 npm-debug.log*
 pnpm-debug.log*
+
+# Generated design-gallery copies of real app components
+packages/design/.generated/
