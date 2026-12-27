@@ -7,6 +7,21 @@
 <style>
   :host { display: block; height: 100%; }
   .settings-nav__items { display: flex; flex-direction: column; gap: var(--space-1); }
+  .settings-nav__group {
+    margin: var(--space-4) 0 var(--space-1);
+    padding: 0 var(--space-2);
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .settings-nav__group:first-child { margin-top: 0; }
+  .settings-nav__divider {
+    height: 1px;
+    margin: var(--space-3) 0 var(--space-1);
+    background: var(--color-divider);
+  }
 </style>
 
 <script type="module">
@@ -15,13 +30,20 @@
   }
 
   export async function client({ refs, lists, router, i18n, signal }) {
-    const { SETTINGS_SECTIONS } = await import('../../../lib/settings/sections.js')
-    const SECTIONS = () => SETTINGS_SECTIONS
-      .filter((section) => !section.hidden)
-      .map((section) => ({
-        id: section.id,
-        label: i18n.t(section.label)
-      }))
+    const { SETTINGS_GROUPS, SETTINGS_SECTIONS } = await import('../../../lib/settings/sections.js')
+    const STANDALONE = '__standalone__'
+    const SECTIONS = () => {
+      const groupLabels = Object.fromEntries(
+        SETTINGS_GROUPS.map((group) => [group.id, i18n.t(group.label)])
+      )
+      return SETTINGS_SECTIONS
+        .filter((section) => !section.hidden)
+        .map((section) => ({
+          id: section.id,
+          label: i18n.t(section.label),
+          group: section.group ? groupLabels[section.group] : STANDALONE
+        }))
+    }
 
     const navEl = refs('navEl')
 
@@ -44,12 +66,29 @@
       return btn
     }
 
+    const createHeader = (group) => {
+      if (group === STANDALONE) {
+        const divider = document.createElement('div')
+        divider.className = 'settings-nav__divider'
+        divider.setAttribute('role', 'separator')
+        return divider
+      }
+      const header = document.createElement('div')
+      header.className = 'settings-nav__group'
+      header.setAttribute('role', 'heading')
+      header.setAttribute('aria-level', '2')
+      header.textContent = group
+      return header
+    }
+
     const store = lists.createStore({ key: 'id' })
     lists.bind({
       container: navEl,
       store,
       create: createRow,
       update: patchRow,
+      groupBy: (item) => item.group,
+      createHeader,
       signal
     })
 
@@ -66,11 +105,20 @@
       const normalizedActive = activeId.startsWith('ext:') ? 'extensions' : activeId
       store.batch(() => {
         for (const sec of SECTIONS()) {
-          const next = { id: sec.id, label: sec.label, isActive: sec.id === normalizedActive }
+          const next = {
+            id: sec.id,
+            label: sec.label,
+            group: sec.group,
+            isActive: sec.id === normalizedActive
+          }
           const prev = store.get(sec.id)
           if (!prev) {
             store.append(next)
-          } else if (prev.isActive !== next.isActive || prev.label !== next.label) {
+          } else if (
+            prev.isActive !== next.isActive ||
+            prev.label !== next.label ||
+            prev.group !== next.group
+          ) {
             store.update(sec.id, next)
           }
         }

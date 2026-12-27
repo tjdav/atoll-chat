@@ -4574,7 +4574,15 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
     await route.continue()
   })
   await openApp(page, '/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
-  if (!isMobile) await expect(page.locator('settings-nav-list')).toBeVisible()
+  if (!isMobile) {
+    await expect(page.locator('settings-nav-list')).toBeVisible()
+    await expect(page.locator('settings-nav-list .settings-nav__group')).toHaveText([
+      'Account',
+      'Preferences',
+      'System'
+    ])
+    await expect(page.locator('settings-nav-list .settings-nav__divider')).toHaveCount(1)
+  }
   await expect(page.locator('settings-detail-view')).toBeVisible()
 
   // Edit profile slides in as a settings subpage, not a dialog overlay.
@@ -4675,6 +4683,11 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
     await goSection('appearance')
     await page.locator('select[data-setting-key="locale"]').selectOption('fr')
     await expect(page.locator('settings-nav-list')).toContainText('Compte')
+    await expect(page.locator('settings-nav-list .settings-nav__group')).toHaveText([
+      'Compte',
+      'Préférences',
+      'Système'
+    ])
     // Surfaces opened after the switch use the French catalog too.
     await goSection('account')
     await page.locator('[data-action="open-devices"]').click()
@@ -4688,6 +4701,11 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
     await goSection('appearance')
     await page.locator('select[data-setting-key="locale"]').selectOption('en')
     await expect(page.locator('settings-nav-list')).toContainText('Account')
+    await expect(page.locator('settings-nav-list .settings-nav__group')).toHaveText([
+      'Account',
+      'Preferences',
+      'System'
+    ])
 
     // Compact mode tightens the chat list rows (SPA navigation keeps the
     // in-memory preference; a reload would drop it without a session).
