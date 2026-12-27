@@ -23,7 +23,7 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
  | `<chat-attachment-preview>` | `packages/ui/components/chat-attachment-preview.html` | — | `thumbState`, `hideStatus`, `statusLabel`, `sendDisabled` | `close`, `thumbnails`, `caption`, `cancel`, `send` | `c-input`, `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
  | `<chat-composer>` | `packages/ui/components/chat-composer.html` | — | — | `chat-composer-bar`, `caption`, `message`, `send` | `c-input` | 
  | `<chat-context-menu>` | `packages/ui/components/chat-context-menu.html` | — | `menuLabel`, `hideEdit`, `hideOriginal`, `hideRemove` | `copy`, `reply`, `react`, `edit`, `unsend`, `original`, `delete-me`, `remove`, `read-aloud` | — | 
- | `<chat-conversation-list>` | `packages/ui/components/chat-conversation-list.html` | — | — | `primary-row` | `c-btn--icon`, `c-avatar`, `c-avatar--md`, `c-list__body`, `c-list__name`, `c-list__preview`, `c-list__meta`, `c-list__badge`, `c-list__mention`, `c-list__mute`, `c-list__item`, `c-btn`, `c-btn--secondary`, `c-btn--primary` | 
+ | `<chat-conversation-list>` | `packages/ui/components/chat-conversation-list.html` | — | — | `primary-row` | `c-btn--icon`, `c-avatar`, `c-avatar--md`, `c-list__body`, `c-list__name`, `c-list__preview`, `c-list__meta`, `c-list__badge`, `c-list__mention`, `c-list__mute`, `c-list__item`, `c-btn`, `c-btn--primary` | 
  | `<chat-edit-history>` | `packages/ui/components/chat-edit-history.html` | — | — | — | `c-meta` | 
  | `<chat-hover-bar>` | `packages/ui/components/chat-hover-bar.html` | — | `barLabel` | `react`, `reply`, `edit`, `more` | — | 
  | `<chat-message-thread>` | `packages/ui/components/chat-message-thread.html` | — | — | `own-bubble`, `retry`, `jump-latest` | `c-avatar`, `c-avatar--sm`, `c-btn`, `c-btn--secondary` | 
@@ -89,7 +89,7 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
  | `<ui-input>` | `packages/ui/components/ui-input.html` | — | — | `password-reveal` | `c-input`, `c-field__error` | 
  | `<ui-list-item>` | `packages/ui/components/ui-list-item.html` | — | — | — | `c-avatar`, `c-avatar--md` | 
  | `<ui-menu>` | `packages/ui/components/ui-menu.html` | — | — | — | — | 
- | `<ui-modal>` | `packages/ui/components/ui-modal.html` | — | — | — | `c-btn`, `c-btn--icon`, `c-field`, `c-field__label`, `c-input`, `c-btn--secondary` | 
+ | `<ui-modal>` | `packages/ui/components/ui-modal.html` | — | — | — | `c-btn--icon`, `c-field`, `c-field__label`, `c-input`, `c-btn`, `c-btn--secondary` | 
  | `<ui-panel>` | `packages/ui/components/ui-panel.html` | — | — | — | — | 
  | `<ui-profile-group>` | `packages/ui/components/ui-profile-group.html` | — | — | — | — | 
  | `<ui-profile>` | `packages/ui/components/ui-profile.html` | — | — | — | — | 
@@ -111,7 +111,7 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
  | `<ui-toast>` | `packages/ui/components/ui-toast.html` | — | — | — | — | 
  | `<ui-tooltip>` | `packages/ui/components/ui-tooltip.html` | — | — | `tooltip-trigger` | — | 
  | `<util-empty-state>` | `packages/ui/components/util-empty-state.html` | `modes`, `voices`, `error` | — | — | — | 
- | `<util-error-state>` | `packages/ui/components/util-error-state.html` | — | — | `retry` | `c-btn`, `c-btn--secondary` | 
+ | `<util-error-state>` | `packages/ui/components/util-error-state.html` | — | — | — | — | 
  | `<util-progress-ring>` | `packages/ui/components/util-progress-ring.html` | — | — | `progress-ring` | — | 
  | `<util-skeleton>` | `packages/ui/components/util-skeleton.html` | — | — | — | — | 
  | `<util-spinner>` | `packages/ui/components/util-spinner.html` | — | — | — | — | 

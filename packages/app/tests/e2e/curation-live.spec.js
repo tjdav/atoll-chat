@@ -10,7 +10,7 @@ test('live curation documents and media list, detail, filter and delete from rea
 
   await page.locator('[data-action="create-room"]').first().click()
   await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
-  await page.locator('chat-room-create input[data-room-name]').fill('Curation Room')
+  await page.locator('chat-room-create ui-input[data-room-name] input').fill('Curation Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-thread-view')).toBeVisible({ timeout: 15_000 })

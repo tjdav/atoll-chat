@@ -168,30 +168,34 @@ test('drawer headers expose the back chevron on compact layouts only', async ({ 
   }
 })
 
-test('fullscreen presentation fills the viewport with top cancel and fixed actions', async ({ page }) => {
+test('fullscreen presentation fills the viewport with top close X and fixed actions', async ({ page }) => {
   await page.goto('/4-11-5-modal-form/')
   await page.locator('ui-modal').evaluate((el) => {
     el.setModalProps({
       presentation: 'fullscreen',
-      fullscreenCancel: true,
       variant: 'form',
       confirmLabel: 'Create room',
       cancelLabel: 'Cancel',
+      hideCancel: true,
       title: 'Create room'
     })
   })
   const scrim = page.locator('ui-modal .ui-modal__scrim')
   const surface = dialog(page)
   await expect(scrim).toHaveAttribute('data-presentation', 'fullscreen')
-  const [surfaceBox, viewport] = await Promise.all([
+  const [surfaceBox, viewport, closeBox] = await Promise.all([
     surface.boundingBox(),
-    page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }))
+    page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight })),
+    page.locator('ui-modal .ui-modal__close').boundingBox()
   ])
   expect(Math.abs(surfaceBox.width - viewport.width)).toBeLessThan(1)
   expect(Math.abs(surfaceBox.height - viewport.height)).toBeLessThan(1)
   await expect(surface).toHaveCSS('border-radius', '0px')
-  await expect(page.locator('ui-modal .ui-modal__header-cancel')).toBeVisible()
-  await expect(page.locator('ui-modal .ui-modal__header-cancel')).toHaveText('Cancel')
+  await expect(page.locator('ui-modal .ui-modal__header-cancel')).toHaveCount(0)
+  await expect(page.locator('ui-modal .ui-modal__close')).toBeVisible()
+  await expect(page.locator('ui-modal .ui-modal__close')).toHaveAttribute('aria-label', 'Close')
+  expect(closeBox.x).toBeGreaterThan(surfaceBox.x + surfaceBox.width / 2)
+  expect(closeBox.y).toBeLessThan(surfaceBox.y + 80)
   await expect(page.locator('ui-modal .ui-modal__actions .c-btn--secondary')).toBeHidden()
   await expect(actions(page)).toHaveCount(1)
   await expect(actions(page).nth(0)).toHaveText('Create room')

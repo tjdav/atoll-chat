@@ -1,33 +1,25 @@
 <template id="chat-room-create">
   <ui-modal ref="modal" variant="form">
     <form ref="form" class="room-create" novalidate>
-      <section class="room-create__people" aria-labelledby="room-create-people-label">
-        <label class="c-field__label room-create__label" id="room-create-people-label" for="room-create-username">{{ addPeopleLabel }}</label>
-        <div class="room-create__lookup">
-          <input
-            class="c-input"
-            id="room-create-username"
-            ref="memberInput"
-            type="text"
-            autocomplete="off"
-            placeholder="{{ usernamePlaceholder }}"
-            aria-describedby="room-create-people-hint room-create-member-error"
-            aria-invalid="{{ memberInvalidAttr }}"
-            disabled="{{ inputDisabledAttr }}"
-            data-testid="member-search"
-          >
-          <button
-            type="button"
-            class="c-btn c-btn--secondary room-create__add"
-            ref="addMemberBtn"
-            data-action="add-member"
-            disabled="{{ addDisabledAttr }}"
-          >{{ addLabel }}</button>
-        </div>
-        <p class="c-meta room-create__hint" id="room-create-people-hint">{{ peopleHint }}</p>
-        <p class="c-meta room-create__error" id="room-create-member-error" role="alert" hidden="{{ hideMemberError }}">{{ memberErrorText }}</p>
+      <div class="room-create__people">
+        <ui-input
+          ref="memberInput"
+          name="room-create-username"
+          label="{{ addPeopleLabel }}"
+          placeholder="{{ usernamePlaceholder }}"
+          hint="{{ peopleHint }}"
+          autocomplete="off"
+          data-testid="member-search"
+        ></ui-input>
+        <button
+          type="button"
+          class="c-btn c-btn--secondary room-create__add"
+          ref="addMemberBtn"
+          data-action="add-member"
+          disabled="{{ addDisabledAttr }}"
+        >{{ addLabel }}</button>
         <ul class="room-create__selected" ref="selectedEl" aria-label="{{ selectedLabel }}" hidden="{{ hideSelected }}"></ul>
-      </section>
+      </div>
 
       <ui-disclosure
         ref="customize"
@@ -37,23 +29,17 @@
         hidden="{{ hideCustomize }}"
       >
         <div class="room-create__customize-body">
-          <div class="c-field room-create__name-field">
-            <label class="c-field__label" for="room-create-name">{{ roomNameLabel }}</label>
-            <input
-              class="c-input"
-              id="room-create-name"
-              ref="nameInput"
-              type="text"
-              maxlength="100"
-              autocomplete="off"
-              placeholder="{{ namePlaceholder }}"
-              data-room-name="true"
-            >
-            <div class="room-create__name-meta">
-              <p class="c-meta">{{ nameHint }}</p>
-              <button type="button" class="room-create__link" ref="resetNameBtn" data-action="reset-room-name" hidden="{{ hideResetName }}">{{ useDefaultName }}</button>
-            </div>
-          </div>
+          <ui-input
+            ref="nameInput"
+            name="room-name"
+            label="{{ roomNameLabel }}"
+            placeholder="{{ namePlaceholder }}"
+            hint="{{ nameHint }}"
+            maxlength="100"
+            autocomplete="off"
+            data-room-name="true"
+          ></ui-input>
+          <button type="button" class="room-create__link room-create__reset-name" ref="resetNameBtn" data-action="reset-room-name" hidden="{{ hideResetName }}">{{ useDefaultName }}</button>
 
           <div class="c-field room-create__photo-field">
             <span class="c-field__label">{{ roomPhotoLabel }}</span>
@@ -86,33 +72,18 @@
   :host { display: block; }
   .room-create { display: flex; flex-direction: column; gap: var(--space-4); text-align: start; }
   .room-create__people { display: flex; flex-direction: column; gap: var(--space-2); }
-  .room-create__label { margin: 0; }
-  .room-create__lookup { display: flex; align-items: stretch; gap: var(--space-2); }
-  .room-create__lookup .c-input { flex: 1; min-width: 0; }
-  .room-create__add { flex-shrink: 0; min-width: 96px; }
-  .room-create__hint,
-  .room-create__error { margin: 0; }
-  .room-create__error { color: var(--color-danger-text); }
-  .room-create__selected { list-style: none; margin: var(--space-1) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .room-create__add { width: 100%; }
+  .room-create__selected { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
   .room-create__chip-item { display: inline-flex; max-width: 100%; }
   .room-create__member { max-width: 100%; }
   .room-create__customize { border-top: 1px solid var(--color-divider); padding-top: var(--space-2); }
   .room-create__customize-body { display: flex; flex-direction: column; gap: var(--space-4); padding-top: var(--space-2); }
-  .room-create__name-field,
   .room-create__photo-field { margin: 0; }
-  .room-create__name-meta { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-2); }
-  .room-create__name-meta .c-meta { margin: 0; }
-  .room-create__link { border: 0; background: transparent; padding: var(--space-1) 0; min-height: 44px; color: var(--color-accent-text); font: inherit; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); cursor: pointer; text-align: end; text-decoration: underline; text-underline-offset: 2px; }
+  .room-create__link { border: 0; background: transparent; padding: var(--space-1) 0; min-height: 44px; color: var(--color-accent-text); font: inherit; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); cursor: pointer; text-align: start; text-decoration: underline; text-underline-offset: 2px; align-self: flex-start; }
   .room-create__link:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; border-radius: var(--radius-control); }
   .room-create__invite { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; cursor: pointer; font-size: var(--font-size-sm); color: var(--color-text-primary); }
   .room-create__invite-control { width: 20px; height: 20px; margin: 0; accent-color: var(--color-accent-500); flex-shrink: 0; }
   .room-create__invite-control:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
-  @media (max-width: 420px) {
-    .room-create__lookup { flex-direction: column; }
-    .room-create__add { width: 100%; }
-    .room-create__name-meta { flex-direction: column; }
-    .room-create__link { text-align: start; }
-  }
   [hidden] { display: none !important; }
 </style>
 
@@ -139,14 +110,10 @@
     addPeopleLabel: ({ i18n }) => i18n.t('chatroomcreate.text.addPeople'),
     usernamePlaceholder: ({ i18n }) => i18n.t('chatroomcreate.placeholder.addPeople'),
     peopleHint: ({ i18n }) => i18n.t('chatroomcreate.text.peopleHint'),
+    addDisabledAttr: ({ state }) => Boolean(state.addBusy || state.creating || !state.memberQuery.trim()),
     addLabel: ({ state, i18n }) => state.addBusy
       ? i18n.t('chatroomcreate.text.adding')
       : i18n.t('chatroomcreate.text.add'),
-    addDisabledAttr: ({ state }) => Boolean(state.addBusy || state.creating || !state.memberQuery.trim()),
-    inputDisabledAttr: ({ state }) => Boolean(state.addBusy || state.creating),
-    memberInvalidAttr: ({ state }) => String(Boolean(state.memberError)),
-    hideMemberError: ({ state }) => !state.memberError,
-    memberErrorText: ({ state }) => state.memberError,
     selectedLabel: ({ i18n }) => i18n.t('chatroomcreate.label.selectedMembers'),
     hideSelected: ({ state }) => state.memberCount === 0,
     customizeLabel: ({ state, i18n }) => i18n.t('chatroomcreate.text.customizeSummary', {
@@ -188,6 +155,12 @@
     const { defaultRoomName, memberLabel, resolveRoomName } = await import('../../../lib/chat/room-create.js')
     const { compositeAvatarDataUrl } = await import('../../../lib/chat/room-avatar.js')
 
+    const selected = new Map()
+    let peerNames = {}
+    let stagedAvatarBlob = null
+    let nameTouched = false
+    let creatingRoom = false
+
     const compactQuery = globalThis.matchMedia?.('(max-width: 767px)')
     const handleDismiss = (source = 'button') => {
       if (state.creating) return false
@@ -208,10 +181,11 @@
             ? i18n.t('chatroomcreate.text.createEmptyRoom')
             : i18n.t('chatroomcreate.text.createRoom'),
         cancelLabel: i18n.t('chatroomcreate.text.cancel'),
+        closeLabel: i18n.t('common.close'),
         error: state.errorMessage,
         busy: Boolean(state.creating),
         confirmDisabled: Boolean(state.addBusy || state.avatarCropOpen),
-        fullscreenCancel: true
+        hideCancel: Boolean(state.fullscreen)
       })
       modal.setModalDismissHandler?.(handleDismiss)
       refs('customize').setLabel?.(
@@ -219,14 +193,49 @@
           name: state.defaultName || i18n.t('chatroomcreate.text.newRoom')
         })
       )
+      memberInput.setFieldState?.({
+        label: i18n.t('chatroomcreate.text.addPeople'),
+        placeholder: i18n.t('chatroomcreate.placeholder.addPeople'),
+        hint: i18n.t('chatroomcreate.text.peopleHint'),
+        error: state.memberError,
+        disabled: Boolean(state.addBusy || state.creating)
+      })
+      nameInput.setFieldState?.({
+        label: i18n.t('chatroomcreate.text.roomName'),
+        placeholder: i18n.t('chatroomcreate.placeholder.eGDesignTeam'),
+        hint: i18n.t('chatroomcreate.text.roomNameHint'),
+        maxlength: 100,
+        disabled: Boolean(state.creating)
+      })
+      addMemberBtn.disabled = Boolean(state.addBusy || state.creating || !state.memberQuery.trim())
+      addMemberBtn.textContent = state.addBusy
+        ? i18n.t('chatroomcreate.text.adding')
+        : i18n.t('chatroomcreate.text.add')
     }
     let modalSyncAttempts = 0
+    let initialFocusApplied = false
     const ensureModalSynced = () => {
       syncModal()
       const ready = typeof modal.setModalProps === 'function' &&
         typeof modal.setModalDismissHandler === 'function' &&
-        typeof refs('customize').setLabel === 'function'
-      if (!ready && modalSyncAttempts++ < 60) requestAnimationFrame(ensureModalSynced)
+        typeof refs('customize').setLabel === 'function' &&
+        typeof memberInput.setFieldState === 'function' &&
+        typeof nameInput.setFieldState === 'function' &&
+        typeof memberInput.getInput === 'function' &&
+        typeof nameInput.getInput === 'function'
+      if (ready) {
+        if (!nameTouched) nameInput.value = state.defaultName
+        if (!initialFocusApplied) {
+          initialFocusApplied = true
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              if (!state.creating && memberInput.isConnected) memberInput.focus({ preventScroll: true })
+            })
+          })
+        }
+        return
+      }
+      if (modalSyncAttempts++ < 60) requestAnimationFrame(ensureModalSynced)
     }
     const syncPresentation = () => {
       state.fullscreen = Boolean(compactQuery?.matches)
@@ -235,12 +244,6 @@
     state.fullscreen = Boolean(compactQuery?.matches)
     ensureModalSynced()
     compactQuery?.addEventListener?.('change', syncPresentation, { signal })
-
-    const selected = new Map()
-    let peerNames = {}
-    let stagedAvatarBlob = null
-    let nameTouched = false
-    let creatingRoom = false
 
     void Promise.resolve(chat.listPeerNames?.())
       .then((names) => { peerNames = names ?? {} })
@@ -261,7 +264,7 @@
       const names = [...selected.values()].map((member) => member.name)
       const next = defaultRoomName(names) || i18n.t('chatroomcreate.text.newRoom')
       state.defaultName = next
-      if (!nameTouched) nameInput.value = next
+      if (!nameTouched && typeof nameInput.setFieldState === 'function') nameInput.value = next
       if (nameTouched && nameInput.value.trim() === next) {
         nameTouched = false
         state.nameTouched = false
@@ -374,9 +377,10 @@
       nameInput.focus({ preventScroll: true })
     }
 
-    memberInput.addEventListener('input', () => {
-      state.memberQuery = memberInput.value
-      if (state.memberError) setMemberError('')
+    memberInput.addEventListener('ui-input', (event) => {
+      state.memberQuery = event.detail?.value ?? memberInput.value
+      if (state.memberError) state.memberError = ''
+      syncModal()
     }, { signal })
 
     memberInput.addEventListener('keydown', (event) => {
@@ -385,18 +389,18 @@
       if (!state.addBusy) void addMember(memberInput.value)
     }, { signal })
 
-    addMemberBtn.addEventListener('click', () => {
-      if (state.addBusy) return
-      void addMember(memberInput.value)
-    }, { signal })
-
-    nameInput.addEventListener('input', () => {
-      const value = nameInput.value
+    nameInput.addEventListener('ui-input', (event) => {
+      const value = event.detail?.value ?? nameInput.value
       const isDefault = value.trim() === state.defaultName.trim()
       nameTouched = Boolean(value.trim()) && !isDefault
       state.nameTouched = nameTouched
       state.errorMessage = ''
       syncModal()
+    }, { signal })
+
+    addMemberBtn.addEventListener('click', () => {
+      if (state.addBusy) return
+      void addMember(memberInput.value)
     }, { signal })
 
     resetNameBtn.addEventListener('click', resetNameToDefault, { signal })

@@ -123,7 +123,7 @@ test('a sent message syncs and advances read-state against SQLite @chat @slow @c
   await page.locator('[data-action="create-room"]').click()
   await expect(page.locator('chat-room-create ui-modal [role="dialog"]')).toBeVisible()
   await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
-  await page.locator('chat-room-create input[data-room-name]').fill('Sync Verification')
+  await page.locator('chat-room-create ui-input[data-room-name] input').fill('Sync Verification')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-room-header h2')).toHaveText('Sync Verification')
@@ -175,7 +175,7 @@ test('a same-account second device syncs room metadata and encrypted history @ch
   await page.locator('[data-action="create-room"]').click()
   await expect(page.locator('chat-room-create ui-modal [role="dialog"]')).toBeVisible()
   await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
-  await page.locator('chat-room-create input[data-room-name]').fill(roomName)
+  await page.locator('chat-room-create ui-input[data-room-name] input').fill(roomName)
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-room-header h2')).toHaveText(roomName)
@@ -206,7 +206,7 @@ test('a room avatar uploads as an encrypted attachment and resolves after a relo
   await page.locator('[data-action="create-room"]').click()
   await expect(page.locator('chat-room-create ui-modal [role="dialog"]')).toBeVisible()
   await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
-  await page.locator('chat-room-create input[data-room-name]').fill('Avatar Verification')
+  await page.locator('chat-room-create ui-input[data-room-name] input').fill('Avatar Verification')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
@@ -259,7 +259,7 @@ test('an mp4 uploads through the composer as a video attachment @attachments @sl
 
   await page.locator('[data-action="create-room"]').first().click()
   await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
-  const roomNameInput = page.locator('chat-room-create input[data-room-name]')
+  const roomNameInput = page.locator('chat-room-create ui-input[data-room-name] input')
   await expect(roomNameInput).toBeVisible()
   await roomNameInput.fill('Video Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
@@ -301,7 +301,7 @@ test('C2SP encrypted attachment upload and 206 ranged download work end to end @
   // Create a room through the styled UI
   await page.locator('[data-action="create-room"]').first().click()
   await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
-  const roomNameInput = page.locator('chat-room-create input[data-room-name]')
+  const roomNameInput = page.locator('chat-room-create ui-input[data-room-name] input')
   await expect(roomNameInput).toBeVisible()
   await roomNameInput.fill('Attachments Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
@@ -360,7 +360,7 @@ test('the composer runs images through the media pipeline before upload @attachm
 
   await page.locator('[data-action="create-room"]').first().click()
   await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
-  const roomNameInput = page.locator('chat-room-create input[data-room-name]')
+  const roomNameInput = page.locator('chat-room-create ui-input[data-room-name] input')
   await expect(roomNameInput).toBeVisible()
   await roomNameInput.fill('Media Pipeline Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
@@ -462,7 +462,7 @@ test('the composer sends multiple attachments in one message @attachments @slow'
 
   await page.locator('[data-action="create-room"]').first().click()
   await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
-  const roomNameInput = page.locator('chat-room-create input[data-room-name]')
+  const roomNameInput = page.locator('chat-room-create ui-input[data-room-name] input')
   await expect(roomNameInput).toBeVisible()
   await roomNameInput.fill('Multi Attachment Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
@@ -531,7 +531,7 @@ test('an oversized upload opens the P2P member picker @attachments @slow', async
   await ensureOwnerSession(page)
   await page.locator('[data-action="create-room"]').first().click()
   await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
-  await page.locator('chat-room-create input[data-room-name]').fill('P2P Picker Room')
+  await page.locator('chat-room-create ui-input[data-room-name] input').fill('P2P Picker Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
 
@@ -577,7 +577,7 @@ test('the new-messages divider marks unread messages and clears when read @chat 
   // One message sent through the UI marks the room read.
   await page.locator('[data-action="create-room"]').first().click()
   await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
-  await page.locator('chat-room-create input[data-room-name]').fill('Divider Room')
+  await page.locator('chat-room-create ui-input[data-room-name] input').fill('Divider Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-header h2')).toHaveText('Divider Room')
   const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
@@ -633,7 +633,7 @@ test('unread messages in a short thread are marked read on open @chat @slow', as
 
   await page.locator('[data-action="create-room"]').first().click()
   await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
-  await page.locator('chat-room-create input[data-room-name]').fill('Short Read Room')
+  await page.locator('chat-room-create ui-input[data-room-name] input').fill('Short Read Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-header h2')).toHaveText('Short Read Room')
   const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
@@ -703,7 +703,7 @@ test('a new device links from an approval on an existing device @security @slow'
     // A linked device is a real client: it can create a room and send a message.
     await newPage.locator('[data-action="create-room"]').first().click()
     await newPage.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
-    await newPage.locator('chat-room-create input[data-room-name]').fill('Linked Device Room')
+    await newPage.locator('chat-room-create ui-input[data-room-name] input').fill('Linked Device Room')
     await newPage.locator('chat-room-create [data-modal-confirm]').click()
     await expect(newPage.locator('chat-room-header h2')).toHaveText('Linked Device Room')
 

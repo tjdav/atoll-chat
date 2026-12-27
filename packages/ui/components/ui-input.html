@@ -14,6 +14,7 @@
         placeholder="{{ placeholder }}"
         autocomplete="{{ autocompleteName }}"
         value="{{ value }}"
+        maxlength="{{ maxlengthAttr }}"
         required="{{ requiredAttr }}"
         aria-required="{{ ariaRequired }}"
         aria-invalid="{{ invalidState }}"
@@ -31,7 +32,7 @@
         aria-pressed="{{ revealedAttr }}"
         data-testid="password-reveal"
       >
-        <ui-icon name="{{ revealIcon }}" size="md" aria-hidden="true"></ui-icon>
+        <ui-icon name="eye" ref="revealIcon" size="md" aria-hidden="true"></ui-icon>
       </button>
     </div>
     <span class="ui-input__hint" id="{{ hintId }}" hidden="{{ hideHint }}">{{ hint }}</span>
@@ -89,6 +90,7 @@
     type: { type: String, default: 'text' },
     placeholder: { type: String, default: '' },
     autocomplete: { type: String, default: 'off' },
+    maxlength: { type: Number, default: 0 },
     error: { type: String, default: '' },
     invalid: { type: Boolean, default: false },
     value: { type: String, default: '' },
@@ -125,9 +127,9 @@
     isDisabled: ({ state }) => Boolean(state.disabled),
     readonlyAttr: ({ state }) => (state.readonly ? 'true' : null),
     revealLabel: ({ state }) => (state.revealed ? (state.hidePasswordLabel || 'Hide password') : (state.showPasswordLabel || 'Show password')),
-    revealIcon: ({ state }) => (state.revealed ? 'eye-closed' : 'eye'),
     revealedAttr: ({ state }) => String(Boolean(state.revealed)),
     autocompleteName: ({ state }) => state.autocomplete || 'off',
+    maxlengthAttr: ({ state }) => (Number(state.maxlength) > 0 ? String(state.maxlength) : null),
     describedBy: ({ state }) => {
       const key = state.uid || String(state.name || 'field').replace(/[^a-zA-Z0-9_-]/g, '-')
       const ids = []
@@ -151,12 +153,36 @@
     Object.defineProperty(host, 'value', {
       configurable: true,
       get: () => control.value,
-      set: (next) => { control.value = String(next ?? '') }
+      set: (next) => {
+        const value = String(next ?? '')
+        control.value = value
+        if (state.value !== value) state.value = value
+      }
     })
     host.focus = () => control.focus()
+    host.getInput = () => control
+    /** Generic runtime field-state API for forms whose validation is async. */
+    host.setFieldState = (patch = {}) => {
+      const values = /** @type {any} */ (patch)
+      const keys = [
+        'label', 'name', 'type', 'placeholder', 'autocomplete', 'error', 'invalid',
+        'value', 'required', 'disabled', 'readonly', 'hint', 'maxlength',
+        'showPasswordLabel', 'hidePasswordLabel', 'describedByExtra'
+      ]
+      for (const key of keys) {
+        if (Object.hasOwn(values, key) && Object.hasOwn(state, key)) state[key] = values[key]
+      }
+      if (Object.hasOwn(patch, 'value')) Reflect.set(host, 'value', Reflect.get(patch, 'value'))
+      if (Object.hasOwn(patch, 'disabled')) Reflect.set(control, 'disabled', Boolean(Reflect.get(patch, 'disabled')))
+    }
 
     const onInput = () => {
       if (state.value !== control.value) state.value = control.value
+      host.dispatchEvent(new CustomEvent('ui-input', {
+        bubbles: true,
+        composed: true,
+        detail: { value: control.value }
+      }))
     }
     control.addEventListener('input', onInput, { signal })
 
@@ -166,6 +192,7 @@
       state.revealed = !state.revealed
       const nextType = state.revealed ? 'text' : 'password'
       if (control.type !== nextType) control.type = nextType
+      refs('revealIcon').setAttribute('name', state.revealed ? 'eye-closed' : 'eye')
       control.focus({ preventScroll: true })
       if (start !== null && end !== null) {
         try { control.setSelectionRange(start, end) } catch {}
