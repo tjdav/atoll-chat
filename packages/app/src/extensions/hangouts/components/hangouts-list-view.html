@@ -3,6 +3,7 @@
     ref="sheetEl"
     surface="{{ surfaceAttr }}"
     variant="{{ variantAttr }}"
+    create-label="{{ createLabel }}"
     empty-heading="{{ emptyHeading }}"
     empty-body="{{ emptyBody }}"
   >
@@ -28,6 +29,7 @@
   export const getters = {
     surfaceAttr: ({ state }) => (state.inOverlay ? 'overlay' : 'list'),
     variantAttr: ({ state }) => (state.loaded && state.isEmpty ? 'empty' : 'populated'),
+    createLabel: ({ i18n }) => i18n.t('hangoutscreatemodal.text.title'),
     emptyHeading: ({ i18n }) => i18n.t('hangouts.emptyHeading'),
     emptyBody: ({ i18n }) => i18n.t('hangouts.emptyBody')
   }

@@ -10,7 +10,9 @@
  */
 import { ChatRoundLineLineDuotoneIcon } from '@solar-icons/static/line-duotone/chat-round-line'
 import { GalleryLineDuotoneIcon } from '@solar-icons/static/line-duotone/gallery'
+import { GalleryAddLineDuotoneIcon } from '@solar-icons/static/line-duotone/gallery-add'
 import { DocumentTextLineDuotoneIcon } from '@solar-icons/static/line-duotone/document-text'
+import { DocumentAddLineDuotoneIcon } from '@solar-icons/static/line-duotone/document-add'
 import { LinkLineDuotoneIcon } from '@solar-icons/static/line-duotone/link'
 import { PhoneLineDuotoneIcon } from '@solar-icons/static/line-duotone/phone'
 import { SettingsLineDuotoneIcon } from '@solar-icons/static/line-duotone/settings'
@@ -64,7 +66,9 @@ import { UserSpeakRoundedLineDuotoneIcon } from '@solar-icons/static/line-duoton
 import { PhoneCallingLineDuotoneIcon } from '@solar-icons/static/line-duotone/phone-calling'
 import { ChatRoundLineBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/chat-round-line'
 import { GalleryBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/gallery'
+import { GalleryAddBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/gallery-add'
 import { DocumentTextBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/document-text'
+import { DocumentAddBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/document-add'
 import { LinkBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/link'
 import { PhoneBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/phone'
 import { SettingsBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/settings'
@@ -121,7 +125,9 @@ export const SOLAR_ICONS = Object.freeze({
   'chat-round-line': ChatRoundLineLineDuotoneIcon,
   'chat-round-add': ChatRoundAddLineDuotoneIcon,
   gallery: GalleryLineDuotoneIcon,
+  'gallery-add': GalleryAddLineDuotoneIcon,
   'document-text': DocumentTextLineDuotoneIcon,
+  'document-add': DocumentAddLineDuotoneIcon,
   link: LinkLineDuotoneIcon,
   phone: PhoneLineDuotoneIcon,
   settings: SettingsLineDuotoneIcon,
@@ -179,7 +185,9 @@ export const SOLAR_FILLED_ICONS = Object.freeze({
   'chat-round-line': ChatRoundLineBoldDuotoneIcon,
   'chat-round-add': ChatRoundAddBoldDuotoneIcon,
   gallery: GalleryBoldDuotoneIcon,
+  'gallery-add': GalleryAddBoldDuotoneIcon,
   'document-text': DocumentTextBoldDuotoneIcon,
+  'document-add': DocumentAddBoldDuotoneIcon,
   link: LinkBoldDuotoneIcon,
   phone: PhoneBoldDuotoneIcon,
   settings: SettingsBoldDuotoneIcon,
