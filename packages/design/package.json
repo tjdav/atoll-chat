@@ -8,12 +8,13 @@
     "node": ">=22.22.2"
   },
   "scripts": {
-    "build": "coralite build",
-    "dev": "coralite dev",
-    "check": "coralite check",
-    "lint": "coralite check",
-    "screenshots": "CORALITE_PRESERVE_TESTID=true coralite build --clean --no-incremental && playwright test",
-    "inventory": "node scripts/inventory.js",
+    "sync:components": "node scripts/sync-components.mjs",
+    "build": "node scripts/sync-components.mjs && coralite build --clean --no-incremental",
+    "dev": "node scripts/sync-components.mjs && coralite dev",
+    "check": "node scripts/sync-components.mjs && coralite check",
+    "lint": "node scripts/sync-components.mjs && coralite check",
+    "screenshots": "node scripts/sync-components.mjs && CORALITE_PRESERVE_TESTID=true coralite build --clean --no-incremental && playwright test",
+    "inventory": "node scripts/sync-components.mjs && node scripts/inventory.js",
     "test:reference": "playwright test --config playwright.reference.config.js"
   },
   "dependencies": {

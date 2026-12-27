@@ -30,6 +30,7 @@ const extensionComponents = [
   resolve(__dirname, 'src/extensions/chat/components/chat-voice-recorder.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-composer-bar.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-room-create.html'),
+  resolve(__dirname, 'src/extensions/chat/components/chat-room-avatar-picker.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-room-settings-modal.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-room-members-modal.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-room-invite-modal.html'),

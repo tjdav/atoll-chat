@@ -20,6 +20,7 @@ test('incoming call rings over the realtime relay and can be declined or accepte
   const aliceHeaders = { ...(await pageAuth(page)), 'content-type': 'application/json' }
 
   await page.locator('[data-action="create-room"]').first().click()
+  await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
   await page.locator('chat-room-create input[data-room-name]').fill('Incoming Call Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
