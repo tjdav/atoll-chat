@@ -66,8 +66,8 @@ test('an account recovers with a recovery code and revokes its other devices @au
   await page.locator('html[data-coralite-ready="true"]').waitFor()
   const codeItems = page.locator('.code-grid li')
   await expect(codeItems).toHaveCount(8)
-  const firstCode = await codeItems.nth(0).locator('input.code-input').inputValue()
-  const thirdCode = await codeItems.nth(2).locator('input.code-input').inputValue()
+  const firstCode = await codeItems.nth(0).locator('ui-copy-field input').inputValue()
+  const thirdCode = await codeItems.nth(2).locator('ui-copy-field input').inputValue()
   expect(firstCode).toMatch(/^[0-9A-Z]{4}(?:-[0-9A-Z]{4}){4}$/)
   expect(thirdCode).not.toBe('A9WS-4DFG-7HJK-0PQR-5MNT')
 

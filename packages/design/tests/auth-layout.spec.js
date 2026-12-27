@@ -211,7 +211,7 @@ test('register places ALTCHA directly before submit and links form errors to the
 
 test('recovery codes screen has no axe violations', async ({ page }) => {
   await page.goto('/4-1-4-recovery-codes/')
-  await expect(page.locator('.code-grid input.code-input').first()).toBeVisible()
+  await expect(page.locator('.code-grid ui-copy-field input').first()).toBeVisible()
   const results = await new AxeBuilder({ page }).analyze()
   const violations = results.violations.map((v) => `${v.id}: ${v.nodes.length}`)
   expect(violations, `4-1-4-recovery-codes: ${violations.join(', ')}`).toEqual([])

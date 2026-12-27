@@ -17,13 +17,6 @@
   .code-grid { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); margin: 0; padding: 0; text-align: start; }
   .code-grid li { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); align-items: center; column-gap: var(--space-2); min-width: 0; margin: 0; padding: 0; border: 0; background: transparent; font-family: var(--font-mono); font-size: var(--font-size-xs); }
   .code-index { color: var(--color-text-muted); font-variant-numeric: tabular-nums; text-align: end; }
-  .code-field { position: relative; display: flex; align-items: center; min-width: 0; }
-  .code-input { width: 100%; min-width: 0; height: 44px; padding: 0 44px 0 0; border: 0; border-radius: 0; background: transparent; color: var(--color-text-primary); font: inherit; font-family: var(--font-mono); font-size: var(--font-size-sm); letter-spacing: 0.02em; white-space: nowrap; overflow-x: auto; text-overflow: clip; }
-  .code-input:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 1px; border-radius: var(--radius-sm); }
-  .code-copy { position: absolute; inset-inline-end: 0; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--color-text-muted); cursor: pointer; }
-  .code-copy:hover { background: var(--color-surface-1); color: var(--color-text-primary); }
-  .code-copy:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: -2px; }
-  .code-copy[data-copied="true"] { color: var(--color-success); }
 </style>
 
 <script type="module">
@@ -50,7 +43,6 @@
     const codeGrid = refs('codeGrid')
     const downloadBtn = refs('downloadBtn')
     const copyBtn = refs('copyBtn')
-    const copyTimers = new Map()
     const copyText = async (text) => {
       try {
         if (navigator.clipboard?.writeText) {
@@ -86,19 +78,14 @@
       const index = item.index + 1
       const code = String(item.code ?? '')
       const number = li.querySelector('.code-index')
-      const input = li.querySelector('.code-input')
-      const copy = li.querySelector('.code-copy')
-      const icon = copy.querySelector('ui-icon')
+      const field = li.querySelector('ui-copy-field')
       number.textContent = `${index}.`
-      input.value = formatRecoveryCode(code)
-      input.setAttribute('aria-label', i18n.t('settingsrecoverymodal.text.recoveryCodeNumber', { index }))
-      const copyLabel = i18n.t('settingsrecoverymodal.text.copyCode', { index })
-      copy.dataset.copyCode = code
-      copy.dataset.copyLabel = copyLabel
-      copy.dataset.copiedLabel = i18n.t('settingsrecoverymodal.text.codeCopied', { index })
-      delete copy.dataset.copied
-      copy.setAttribute('aria-label', copyLabel)
-      icon?.setAttribute('name', 'copy')
+      field.setAttribute('label', i18n.t('settingsrecoverymodal.text.recoveryCodeNumber', { index }))
+      field.setAttribute('value', formatRecoveryCode(code))
+      field.setAttribute('copy-value', code)
+      field.setAttribute('copy-label', i18n.t('settingsrecoverymodal.text.copyCode', { index }))
+      field.setAttribute('copied-label', i18n.t('settingsrecoverymodal.text.codeCopied', { index }))
+      field.setAttribute('copy-failed-label', i18n.t('settingsrecoverymodal.text.copyFailed'))
     }
 
     const createRow = (item) => {
@@ -106,23 +93,10 @@
       const number = document.createElement('span')
       number.className = 'code-index'
       number.setAttribute('aria-hidden', 'true')
-      const field = document.createElement('div')
-      field.className = 'code-field'
-      const input = document.createElement('input')
-      input.className = 'code-input'
-      input.type = 'text'
-      input.readOnly = true
-      input.autocomplete = 'off'
-      input.spellcheck = false
-      const copy = document.createElement('button')
-      copy.type = 'button'
-      copy.className = 'code-copy'
-      const icon = document.createElement('ui-icon')
-      icon.setAttribute('name', 'copy')
-      icon.setAttribute('size', 'sm')
-      icon.setAttribute('aria-hidden', 'true')
-      copy.appendChild(icon)
-      field.append(input, copy)
+      const field = document.createElement('ui-copy-field')
+      field.setAttribute('variant', 'plain')
+      field.setAttribute('monospace', '')
+      field.setAttribute('hide-label', '')
       li.append(number, field)
       patchRow(li, item)
       return li
@@ -136,46 +110,6 @@
       update: patchRow,
       signal
     })
-
-    codeGrid.addEventListener('focusin', (event) => {
-      const input = event.target instanceof Element ? event.target.closest('input.code-input') : null
-      input?.select?.()
-    }, { signal })
-    codeGrid.addEventListener('click', async (event) => {
-      const target = event.target instanceof Element ? event.target : null
-      if (!target) return
-      const input = target.closest('input.code-input')
-      if (input) {
-        input.select?.()
-        return
-      }
-      const button = target.closest('[data-copy-code]')
-      if (!button) return
-      const code = String(button.dataset.copyCode ?? '')
-      if (!code) return
-      const copied = await copyText(code)
-      if (!copied || signal.aborted || !button.isConnected) return
-      const icon = button.querySelector('ui-icon')
-      const originalLabel = button.dataset.copyLabel || button.getAttribute('aria-label') || ''
-      const copiedLabel = button.dataset.copiedLabel || i18n.t('settingsrecoverymodal.text.copied')
-      button.dataset.copied = 'true'
-      button.setAttribute('aria-label', copiedLabel)
-      icon?.setAttribute('name', 'check-circle')
-      const previous = copyTimers.get(button)
-      if (previous) clearTimeout(previous)
-      const timer = setTimeout(() => {
-        copyTimers.delete(button)
-        if (!button.isConnected) return
-        delete button.dataset.copied
-        button.setAttribute('aria-label', originalLabel)
-        icon?.setAttribute('name', 'copy')
-      }, 1600)
-      copyTimers.set(button, timer)
-    }, { signal })
-    signal.addEventListener('abort', () => {
-      for (const timer of copyTimers.values()) clearTimeout(timer)
-      copyTimers.clear()
-    }, { once: true })
 
     let codes = []
     const syncCodes = () => {
