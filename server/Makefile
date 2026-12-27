@@ -38,7 +38,7 @@ test-messaging:
 
 .PHONY: test-storage
 test-storage:
-	$(CARGO) test --test admin_backups --test attachment_retention --test attachments --test attachments_presign --test attachments_range --test backup --test backup_restore --test cli_storage_migrate --test storage --test storage_migrate
+	$(CARGO) test --test admin_backups --test attachment_retention --test attachments --test attachments_presign --test attachments_range --test backup --test backup_restore --test cli_storage_migrate --test stickers --test storage --test storage_migrate
 
 .PHONY: test-oprf
 test-oprf:

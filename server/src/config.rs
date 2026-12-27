@@ -129,6 +129,13 @@ pub struct Config {
     pub tts_default_model: String,
     pub backup_include_models: bool,
 
+    pub sticker_catalog_enabled: bool,
+    pub sticker_asset_dir: PathBuf,
+    pub sticker_default_preset: String,
+    pub sticker_max_page_size: usize,
+    pub sticker_verify_checksums: bool,
+    pub sticker_on_demand_enabled: bool,
+
     pub altcha_enabled: bool,
     pub altcha_hmac_secret: String,
     pub altcha_algorithm: String,
@@ -1041,6 +1048,37 @@ impl Config {
             .map(|v| v.trim().eq_ignore_ascii_case("true") || v.trim() == "1")
             .unwrap_or(false);
 
+        let sticker_catalog_enabled = env::var("STICKER_CATALOG_ENABLED")
+            .map(|v| v.trim().eq_ignore_ascii_case("true") || v.trim() == "1")
+            .unwrap_or(false);
+
+        let sticker_asset_dir = PathBuf::from(
+            env::var("STICKER_ASSET_DIR").unwrap_or_else(|_| "./data/stickers".to_string()),
+        );
+
+        let sticker_default_preset = env::var("STICKER_DEFAULT_PRESET")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "telegram".to_string());
+
+        let sticker_max_page_size = env::var("STICKER_MAX_PAGE_SIZE")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(100);
+
+        if sticker_max_page_size == 0 {
+            anyhow::bail!("STICKER_MAX_PAGE_SIZE must be greater than 0");
+        }
+
+        let sticker_verify_checksums = env::var("STICKER_VERIFY_CHECKSUMS")
+            .map(|v| v.trim().eq_ignore_ascii_case("true") || v.trim() == "1")
+            .unwrap_or(true);
+
+        let sticker_on_demand_enabled = env::var("STICKER_ON_DEMAND_ENABLED")
+            .map(|v| v.trim().eq_ignore_ascii_case("true") || v.trim() == "1")
+            .unwrap_or(false);
+
         if model_hosting_enabled {
             if model_hosting_mode != "local"
                 && model_hosting_mode != "external"
@@ -1533,6 +1571,12 @@ impl Config {
             stt_default_model,
             tts_default_model,
             backup_include_models,
+            sticker_catalog_enabled,
+            sticker_asset_dir,
+            sticker_default_preset,
+            sticker_max_page_size,
+            sticker_verify_checksums,
+            sticker_on_demand_enabled,
             altcha_enabled,
             altcha_hmac_secret,
             altcha_algorithm,
@@ -1740,6 +1784,12 @@ impl Config {
             stt_default_model: "whisper-small".to_string(),
             tts_default_model: "kokoro-82m".to_string(),
             backup_include_models: false,
+            sticker_catalog_enabled: false,
+            sticker_asset_dir: PathBuf::from("/tmp/test-stickers"),
+            sticker_default_preset: "telegram".to_string(),
+            sticker_max_page_size: 100,
+            sticker_verify_checksums: true,
+            sticker_on_demand_enabled: false,
             server_max_edit_window_seconds: 86400,
             edit_window_seconds: 900,
             max_starred_items_per_user: 10000,

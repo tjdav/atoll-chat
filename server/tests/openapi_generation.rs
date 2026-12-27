@@ -150,6 +150,11 @@ fn test_openapi_doc_validity() {
         ("/api/v1/admin/invites", "get"),
         ("/api/v1/admin/invites", "post"),
         ("/api/v1/admin/invites/{id}", "delete"),
+        ("/api/v1/stickers", "get"),
+        ("/api/v1/stickers/categories", "get"),
+        ("/api/v1/stickers/{id}", "get"),
+        ("/api/v1/stickers/{id}/file", "get"),
+        ("/api/v1/stickers/on-demand", "post"),
         ("/api/v1/calls/turn-credentials", "post"),
         ("/api/v1/rooms/{id}/calls/{call_id}/join", "post"),
         ("/api/v1/rooms/{id}/calls/{call_id}/leave", "post"),
@@ -375,6 +380,12 @@ fn test_openapi_doc_validity() {
         "WelcomeDetailResponse",
         "ConsumeWelcomeResponse",
         "WelcomeView",
+        "CategoryList",
+        "CategorySummary",
+        "StickerDetail",
+        "StickerPage",
+        "StickerSummary",
+        "PublicFile",
     ];
 
     for schema in &expected_schemas {
@@ -835,6 +846,20 @@ fn test_router_and_openapi_paths_match_one_to_one() {
 
     parse_routes_from_text(api_routes_text, "/api/v1", &mut router_paths);
     parse_routes_from_text(app_text, "", &mut router_paths);
+
+    // The sticker catalog owns its relative routes inside the atoll-stickers
+    // crate and is mounted as a nested service under /api/v1/stickers.
+    if lib_str.contains("nest_service(\"/stickers\", sticker_router)") {
+        for suffix in [
+            "",
+            "/categories",
+            "/{id}",
+            "/{id}/file",
+            "/on-demand",
+        ] {
+            router_paths.insert(format!("/api/v1/stickers{suffix}"));
+        }
+    }
 
     let router_only: BTreeSet<String> = router_paths.difference(&openapi_paths).cloned().collect();
     let openapi_only: BTreeSet<String> = openapi_paths.difference(&router_paths).cloned().collect();

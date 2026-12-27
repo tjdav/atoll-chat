@@ -1219,6 +1219,56 @@ retention policy governs both.
 - **Presigned URL Scope**: Presigned URLs grant access to the entire encrypted object for the duration of the TTL. Clients attach a `Range` header directly when fetching from S3.
 - **Orphaned Blobs on Room Deletion**: Room deletion cascades database attachment rows (`ON DELETE CASCADE`), but underlying storage blobs remain in filesystem/S3 storage until a background orphan-scan job is implemented.
 
+## Stickers
+
+The server can serve an authenticated, read-only platform sticker catalog from
+a published sticker bundle. Generation is entirely offline in the separate
+`atoll-stickers` repository (`sticker-forge/`); the server performs no runtime
+inference and has no sticker job queue, prompt cache, or database migration.
+
+### Environment Variables
+
+| Variable | Description | Default |
+| --- | --- | --- |
+| `STICKER_CATALOG_ENABLED` | Enable the sticker catalog routes (`true`/`false`). When false, all sticker routes return `503 stickers_disabled`. | `false` |
+| `STICKER_ASSET_DIR` | Read-only directory containing the published `manifest.json` and `files/` tree. | `./data/stickers` |
+| `STICKER_DEFAULT_PRESET` | Default platform preset for previews and file downloads. | `telegram` |
+| `STICKER_MAX_PAGE_SIZE` | Maximum catalog page size; larger `limit` values are clamped. | `100` |
+| `STICKER_VERIFY_CHECKSUMS` | Verify every file SHA-256 against the manifest at startup (`true`/`false`). File existence and byte size are always checked. | `true` |
+| `STICKER_ON_DEMAND_ENABLED` | Reserved for future runtime generation; the on-demand route remains an authenticated `501` stub. | `false` |
+
+### Bundle Contract
+
+Mount a bundle exported by the sticker forge at `STICKER_ASSET_DIR`:
+
+```text
+manifest.json
+files/<sticker_id>/<preset>.<ext>
+```
+
+The manifest schema is maintained in `atoll-stickers/contracts/manifest.schema.json`
+(`schema_version: 1`). Only entries with `review_status: "approved"` and
+`alpha_verified: true` are loaded. Startup validates file paths against the
+canonical asset directory, byte sizes, and (when enabled) SHA-256 checksums;
+invalid entries are skipped with warnings. Missing or invalid manifests log an
+error and leave the catalog empty rather than failing startup.
+
+### Authenticated Endpoints
+
+All routes are mounted under `/api/v1/stickers` and require a valid session
+bearer token via the existing `AuthUser` middleware:
+
+- `GET /api/v1/stickers` — Catalog list with `category`, `q`, `limit`, and `cursor` query parameters.
+- `GET /api/v1/stickers/categories` — Approved sticker counts per category.
+- `GET /api/v1/stickers/{id}` — Sticker detail, including compiled prompt when recorded.
+- `GET /api/v1/stickers/{id}/file[?preset=...]` — Streams the immutable sticker file with `ETag`, `Cache-Control: private, max-age=31536000, immutable`, and `304` support via `If-None-Match`.
+- `POST /api/v1/stickers/on-demand` — Reserved authenticated `501 on_demand_not_implemented` stub; no runtime generation is implemented.
+
+Catalog summaries omit prompts and filesystem paths; prompts appear only in
+sticker detail responses and are never logged. To publish a new bundle, export
+it to a staging directory, atomically replace the asset directory/symlink, and
+restart the server so startup validation reloads the manifest.
+
 ## Backups
 
 The server includes an automated backup mechanism that snapshots the SQLite database and OPRF key file on a configurable interval.

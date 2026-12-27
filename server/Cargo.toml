@@ -13,6 +13,7 @@ jsonschema = "0.29"
 
 [dependencies]
 toml = "0.8"
+atoll-stickers = { git = "ssh://git@github.com/tjdav/atoll-stickers.git", rev = "3e16ef3e20b36c26de3187abba00720d0c9eaaec", features = ["utoipa"] }
 axum = { version = "0.8", features = ["multipart"] }
 utoipa = { version = "5.3", features = ["chrono"] }
 tokio = { version = "1", features = ["full"] }

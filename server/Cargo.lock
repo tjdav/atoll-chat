@@ -359,6 +359,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "atoll-stickers"
+version = "0.1.0"
+source = "git+ssh://git@github.com/tjdav/atoll-stickers.git?rev=3e16ef3e20b36c26de3187abba00720d0c9eaaec#3e16ef3e20b36c26de3187abba00720d0c9eaaec"
+dependencies = [
+ "axum",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "utoipa",
+]
+
+[[package]]
 name = "atomic-waker"
 version = "1.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4446,6 +4463,7 @@ dependencies = [
  "argon2 0.5.3",
  "async-stream",
  "async-trait",
+ "atoll-stickers",
  "axum",
  "base64 0.22.1",
  "chrono",

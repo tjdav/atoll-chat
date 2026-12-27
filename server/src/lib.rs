@@ -262,6 +262,8 @@ impl axum::extract::FromRef<AppState> for events::ObserverCursorStore {
 }
 
 pub fn build_app(state: AppState) -> Router {
+    let sticker_router = routes::stickers::router(state.clone());
+
     let api_routes = Router::new()
         .route(
             "/admin/config",
@@ -791,7 +793,10 @@ pub fn build_app(state: AppState) -> Router {
             );
     }
 
-    app = app.nest("/api/v1", api_routes);
+    app = app.nest(
+        "/api/v1",
+        api_routes.nest_service("/stickers", sticker_router),
+    );
 
     if let Some(dir) = &state.config.client_static_dir {
         app = app.fallback_service(routes::r#static::build_spa_service(dir));

@@ -40,6 +40,7 @@ pub mod rooms;
 pub mod sessions;
 pub mod sockudo;
 pub mod starred;
+pub mod stickers;
 pub mod r#static;
 pub mod sync;
 pub mod users;
