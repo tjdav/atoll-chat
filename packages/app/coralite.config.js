@@ -15,6 +15,7 @@ const extensionComponents = [
   resolve(__dirname, 'src/components/auth/app-auth-recovery-codes.html'),
   resolve(__dirname, 'src/components/auth/app-auth-account-state.html'),
   resolve(__dirname, 'src/components/auth/app-auth-instance-modal.html'),
+  resolve(__dirname, 'src/components/auth/app-auth-onboarding.html'),
   resolve(__dirname, 'src/components/shell/rail-host.html'),
   resolve(__dirname, 'src/components/shell/surface-host.html'),
   resolve(__dirname, 'src/components/shell/slot-host.html'),

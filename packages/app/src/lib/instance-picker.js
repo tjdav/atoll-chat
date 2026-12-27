@@ -21,7 +21,7 @@ const TYPE_LABEL_KEYS = {
   development: 'instance.typeDevelopment'
 }
 
-export function setupInstancePicker ({ root, signal, i18n, capabilities, onSwitched, onReset } = {}) {
+export function setupInstancePicker ({ root, signal, i18n, capabilities, onSwitched, onReset, onConnectStart, onConnectResult, afterConnect = '/' } = {}) {
   const q = (selector) => root.querySelector(selector)
   const modeButtons = [...root.querySelectorAll('[data-instance-mode]')]
   const panels = [...root.querySelectorAll('[data-instance-panel]')]
@@ -213,12 +213,14 @@ export function setupInstancePicker ({ root, signal, i18n, capabilities, onSwitc
 
   const connect = async () => {
     if (busy) return false
+    onConnectStart?.()
     clearError()
     let target
     try {
       target = readTarget()
     } catch (err) {
       showError(err)
+      onConnectResult?.(false, err)
       return false
     }
     if (target.mode === 'island' && mode === 'custom') {
@@ -230,10 +232,12 @@ export function setupInstancePicker ({ root, signal, i18n, capabilities, onSwitc
     if (!isNativeRuntime()) {
       if (target.origin === location.origin) {
         onSwitched?.({ origin: target.origin, type: classifyInstanceOrigin(target.origin), sameOrigin: true })
+        onConnectResult?.(true)
         return true
       }
       rememberInstance(target.origin)
       location.assign(`${target.origin}/`)
+      onConnectResult?.(true)
       return true
     }
 
@@ -245,10 +249,15 @@ export function setupInstancePicker ({ root, signal, i18n, capabilities, onSwitc
       await capabilities?.refresh?.(result.origin)
       refresh()
       await onSwitched?.({ origin: result.origin, type: classifyInstanceOrigin(result.origin), sameOrigin: false })
-      globalThis.location?.replace?.('/')
+      onConnectResult?.(true)
+      const destination = typeof afterConnect === 'function'
+        ? afterConnect(result.origin)
+        : afterConnect
+      globalThis.location?.replace?.(destination || '/')
       return true
     } catch (err) {
       showError(err)
+      onConnectResult?.(false, err)
       return false
     } finally {
       setBusy(false)

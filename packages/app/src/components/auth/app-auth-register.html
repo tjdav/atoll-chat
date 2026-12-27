@@ -193,6 +193,8 @@
   }
 
   export async function client({ root, refs, state, signal, auth, i18n, secureStorage }) {
+    const { redirectToNativeOnboardingIfNeeded } = await import('../../lib/native-onboarding.js')
+    if (redirectToNativeOnboardingIfNeeded()) return
     const surface = refs('surface')
     const validateFields = ({ username, password }) => {
       state.usernameError = username ? '' : i18n.t('auth.usernameRequired')
