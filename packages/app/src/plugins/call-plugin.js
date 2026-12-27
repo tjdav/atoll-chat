@@ -23,6 +23,15 @@ export default definePlugin({
       const { createCallKeyExchange, isKeyHolder } = await import('../lib/crypto/call-key-exchange.js')
       const { placeholderName } = await import('../lib/chat/room-members.js')
       const { setNativeSpeaker, resetNativeCallAudio } = await import('../lib/calls/audio-output.js')
+      const { encryptCallPreview } = await import('../lib/calls/call-preview.js')
+      const { getActiveInstance } = await import('../lib/instance.js')
+      const {
+        configureNativeCallUI,
+        consumeNativeCallAction,
+        dismissNativeIncomingCall,
+        onNativeCallAction,
+        setNativeCallPreferences
+      } = await import('../lib/calls/call-ui.js')
       const { bytesToBase64Url, fromBase64Url } = await import('../lib/c2sp.js')
       const encoder = new TextEncoder()
       const decoder = new TextDecoder()
@@ -261,6 +270,7 @@ export default definePlugin({
             const pending = incomingCall
             incomingCall = null
             stopRingtone()
+            void dismissNativeIncomingCall(pending.callId)
             return api.start(pending.roomId, pending.mode, {
               callId: pending.callId,
               roomName: pending.roomName,
@@ -273,6 +283,7 @@ export default definePlugin({
             const declined = incomingCall
             incomingCall = null
             stopRingtone()
+            void dismissNativeIncomingCall(declined.callId)
             callHistory.unshift({
               callId: declined.callId,
               roomId: declined.roomId,
@@ -302,6 +313,32 @@ export default definePlugin({
             const callId = opts.callId || `call-${crypto.randomUUID()}`
             let serverData = {}
             let clientId = null
+            let callPreviews = {}
+
+            if (opts.direction !== 'incoming' && token && typeof globalThis.fetch === 'function') {
+              try {
+                const keysRes = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/call-preview-keys`, {
+                  headers: { authorization: `Bearer ${token}` }
+                })
+                if (keysRes.ok) {
+                  const keyBody = await keysRes.json().catch(() => ({}))
+                  const entries = Array.isArray(keyBody.keys) ? keyBody.keys : []
+                  const expiresAt = new Date(Date.now() + 45_000).toISOString()
+                  const callerName = opts.callerName || instanceContext?.auth?.session?.()?.displayName || placeholderName(myUserId)
+                  const roomName = opts.roomName || await resolveRoomName(roomId)
+                  await Promise.all(entries.map(async (entry) => {
+                    if (!entry?.subscription_id || !entry?.public_key) return
+                    try {
+                      callPreviews[entry.subscription_id] = await encryptCallPreview(
+                        entry.public_key,
+                        { v: 1, callId, mode, callerName, roomName, expiresAt },
+                        { subscriptionId: entry.subscription_id, callId, roomId, mode }
+                      )
+                    } catch {}
+                  }))
+                }
+              } catch {}
+            }
 
             if (typeof globalThis.fetch === 'function') {
               try {
@@ -318,7 +355,7 @@ export default definePlugin({
                 const response = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/calls/${encodeURIComponent(callId)}/join`, {
                   method: 'POST',
                   headers: token ? { 'content-type': 'application/json', authorization: `Bearer ${token}` } : { 'content-type': 'application/json' },
-                  body: JSON.stringify({ client_id: clientId, mode, ice_servers: iceServers })
+                  body: JSON.stringify({ client_id: clientId, mode, ice_servers: iceServers, call_previews: callPreviews })
                 })
                 if (response.ok) {
                   serverData = await response.json().catch(() => ({}))
@@ -814,6 +851,7 @@ export default definePlugin({
               }
             }
             if (incomingCall?.callId === event.call_id) incomingCall = null
+            void dismissNativeIncomingCall(event.call_id)
             if (active && (active.callId === event.call_id || active.call_id === event.call_id)) {
               stopRingtone()
               void resetNativeCallAudio()
@@ -830,6 +868,58 @@ export default definePlugin({
             notify()
           })
         }
+
+        void configureNativeCallUI(getActiveInstance() || globalThis.location?.origin || '')
+        const syncNativeAlertPrefs = () => {
+          void setNativeCallPreferences({
+            ringtone: instanceContext?.preferences?.get?.('app:ringtoneEnabled') !== false,
+            sound: instanceContext?.preferences?.get?.('app:notificationSound') !== false,
+            vibration: instanceContext?.preferences?.get?.('app:notificationVibration') !== false
+          })
+        }
+        syncNativeAlertPrefs()
+        instanceContext?.preferences?.subscribe?.('app:ringtoneEnabled', syncNativeAlertPrefs)
+        instanceContext?.preferences?.subscribe?.('app:notificationSound', syncNativeAlertPrefs)
+        instanceContext?.preferences?.subscribe?.('app:notificationVibration', syncNativeAlertPrefs)
+
+        const acceptNativeCall = async (action = {}) => {
+          const nativeCallId = String(action.callId ?? action.call_id ?? '')
+          const nativeRoomId = String(action.roomId ?? action.room_id ?? '')
+          if (!nativeCallId || !nativeRoomId) return null
+          if (active) return null
+          incomingCall = {
+            callId: nativeCallId,
+            roomId: nativeRoomId,
+            roomName: action.roomName ?? action.room_name ?? defaultRoomName(),
+            callerName: action.callerName ?? action.caller_name ?? (action.caller_name ? String(action.caller_name) : 'Caller'),
+            mode: action.mode === 'video' ? 'video' : 'voice',
+            receivedAt: Date.now()
+          }
+          const started = await api.acceptIncoming()
+          if (started) {
+            instanceContext?.router?.navigate?.({ rail: 'core.calls', list: 'calls', detail: 'call', id: started.callId })
+          }
+          return started
+        }
+
+        onNativeCallAction((action) => {
+          const kind = action?.action || action?.kind
+          if (kind === 'answer') {
+            void acceptNativeCall(action)
+          } else if (kind === 'decline' || kind === 'dismiss') {
+            const callId = action?.callId ?? action?.call_id
+            if (callId && incomingCall?.callId === callId) {
+              incomingCall = null
+              stopRingtone()
+              notify()
+            }
+          }
+        })
+        void consumeNativeCallAction().then((action) => {
+          if (!action) return
+          if (action.action === 'answer') return acceptNativeCall(action)
+          return null
+        })
 
         return api
       }

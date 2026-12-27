@@ -34,6 +34,9 @@ platforms:
             <uses-permission android:name="android.permission.RECORD_AUDIO" />
             <uses-permission android:name="android.permission.CAMERA" />
             <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+            <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+            <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+            <uses-permission android:name="android.permission.VIBRATE" />
           </manifest>
     xml:
       - resFile: values/strings.xml
@@ -98,6 +101,9 @@ platforms:
               - NSFaceIDUsageDescription: Atoll Chat uses Face ID to unlock your encrypted session.
               - NSMicrophoneUsageDescription: Atoll Chat uses the microphone for voice and video calls.
               - NSCameraUsageDescription: Atoll Chat uses the camera for video calls, photos and QR scanning.
+              - UIBackgroundModes:
+                  - voip
+                  - remote-notification
         copy:
           - src: ../../public/icon_1024.png
             dest: App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png

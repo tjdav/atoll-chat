@@ -61,11 +61,15 @@ export function nativeSubscriptionBody({
   token,
   deviceId = null,
   userAgent = null,
-  browserId = null
+  browserId = null,
+  callPreviewKey = null,
+  voipToken = null
 }) {
   return {
     platform,
     push_token: token,
+    call_preview_key: callPreviewKey || null,
+    voip_token: voipToken || null,
     device_id: deviceId,
     user_agent: userAgent,
     browser_id: browserId

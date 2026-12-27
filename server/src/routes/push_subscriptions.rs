@@ -26,6 +26,8 @@ pub struct RegisterSubscriptionBody {
     pub p256dh: Option<String>,
     pub auth: Option<String>,
     pub push_token: Option<String>,
+    pub call_preview_key: Option<String>,
+    pub voip_token: Option<String>,
     pub browser_id: Option<String>,
     pub user_agent: Option<String>,
     pub device_id: Option<String>,
@@ -73,6 +75,8 @@ pub async fn register(
         p256dh: body.p256dh,
         auth: body.auth,
         push_token: body.push_token,
+        call_preview_key: body.call_preview_key,
+        voip_token: body.voip_token,
         browser_id: body.browser_id,
         user_agent: body.user_agent,
     };

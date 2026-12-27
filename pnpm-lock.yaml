@@ -38,6 +38,9 @@ importers:
       '@atoll/capacitor-call-audio':
         specifier: workspace:*
         version: link:../capacitor-call-audio
+      '@atoll/capacitor-call-ui':
+        specifier: workspace:*
+        version: link:../capacitor-call-ui
       '@atoll/capacitor-secure-storage':
         specifier: workspace:*
         version: link:../capacitor-secure-storage
@@ -166,6 +169,12 @@ importers:
         version: 7.6.11
 
   packages/capacitor-call-audio:
+    dependencies:
+      '@capacitor/core':
+        specifier: '>=7.0.0'
+        version: 7.6.11
+
+  packages/capacitor-call-ui:
     dependencies:
       '@capacitor/core':
         specifier: '>=7.0.0'

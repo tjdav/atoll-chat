@@ -35,6 +35,8 @@ fn test_android_subscription(token: &str) -> PushSubscription {
         p256dh: None,
         auth: None,
         push_token: Some(token.to_string()),
+        call_preview_key: None,
+        voip_token: None,
         user_agent: None,
         created_at: chrono::Utc::now(),
         last_used_at: None,

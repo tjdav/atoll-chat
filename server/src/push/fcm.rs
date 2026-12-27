@@ -117,33 +117,64 @@ impl PushSender for FcmSender {
             self.base_url, self.project_id
         );
 
-        let body = json!({
-            "message": {
-                "token": push_token,
-                "notification": {
-                    "title": payload.title,
-                    "body": payload.body
-                },
-                "data": {
-                    "type": payload.notification_type,
-                    "room_id": payload.room_id,
-                    "sender_ref": payload.sender_ref,
-                    "encrypted_payload": payload.encrypted_payload,
-                    "notification_id": payload.notification_id,
-                    "priority": payload.priority,
-                    "collapse_key": payload.collapse_key,
-                    "timestamp": payload.timestamp
-                },
-                "android": {
-                    "priority": "high",
-                    "collapse_key": payload.collapse_key,
-                    "notification": {
-                        "channel_id": "messages",
-                        "click_action": "FCM_PLUGIN_ACTIVITY"
+        let mut data = serde_json::Map::new();
+        data.insert("type".to_string(), json!(payload.notification_type));
+        data.insert("room_id".to_string(), json!(payload.room_id));
+        data.insert("sender_ref".to_string(), json!(payload.sender_ref));
+        data.insert("encrypted_payload".to_string(), json!(payload.encrypted_payload));
+        data.insert("notification_id".to_string(), json!(payload.notification_id));
+        data.insert("priority".to_string(), json!(payload.priority));
+        data.insert("collapse_key".to_string(), json!(payload.collapse_key));
+        data.insert("timestamp".to_string(), json!(payload.timestamp));
+        if let Some(ref call_id) = payload.call_id {
+            data.insert("call_id".to_string(), json!(call_id));
+        }
+        if let Some(ref mode) = payload.mode {
+            data.insert("mode".to_string(), json!(mode));
+        }
+        if let Some(ref token) = payload.action_token {
+            data.insert("action_token".to_string(), json!(token));
+        }
+        if let Some(ref expires_at) = payload.expires_at {
+            data.insert("expires_at".to_string(), json!(expires_at));
+        }
+        if let Some(ref subscription_id) = payload.subscription_id {
+            data.insert("subscription_id".to_string(), json!(subscription_id));
+        }
+        let is_call = payload.notification_type == "call"
+            || payload.notification_type.starts_with("call.");
+        let body = if is_call {
+            json!({
+                "message": {
+                    "token": push_token,
+                    "data": data,
+                    "android": {
+                        "priority": "high",
+                        "ttl": "45s",
+                        "collapse_key": payload.collapse_key
                     }
                 }
-            }
-        });
+            })
+        } else {
+            json!({
+                "message": {
+                    "token": push_token,
+                    "notification": {
+                        "title": payload.title,
+                        "body": payload.body
+                    },
+                    "data": data,
+                    "android": {
+                        "priority": "high",
+                        "collapse_key": payload.collapse_key,
+                        "notification": {
+                            "channel_id": "messages",
+                            "click_action": "FCM_PLUGIN_ACTIVITY"
+                        }
+                    }
+                }
+            })
+        };
 
         let response = self
             .client

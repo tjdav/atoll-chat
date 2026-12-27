@@ -1,4 +1,5 @@
 use serde_json::json;
+use std::collections::HashMap;
 use server::config::Config;
 use server::push::delivery::DeliveryCoordinator;
 use server::push::subscriptions::{register_subscription, RegisterRequest};
@@ -131,6 +132,8 @@ async fn test_android_subscription_dispatches_to_fcm() {
             p256dh: None,
             auth: None,
             push_token: Some("android-device-push-token-123".to_string()),
+            call_preview_key: None,
+            voip_token: None,
             browser_id: None,
             user_agent: None,
         },
@@ -200,6 +203,8 @@ async fn test_fcm_unregistered_deletes_subscription() {
             p256dh: None,
             auth: None,
             push_token: Some("android-device-push-token-expired".to_string()),
+            call_preview_key: None,
+            voip_token: None,
             browser_id: None,
             user_agent: None,
         },
@@ -291,6 +296,8 @@ async fn test_recent_session_suppresses_fcm_until_window_elapses() {
             p256dh: None,
             auth: None,
             push_token: Some("android-device-push-token-suppressed".to_string()),
+            call_preview_key: None,
+            voip_token: None,
             browser_id: None,
             user_agent: None,
         },
@@ -313,4 +320,96 @@ async fn test_recent_session_suppresses_fcm_until_window_elapses() {
     coordinator
         .dispatch_message_notification("room-suppressed", "user-a")
         .await;
+}
+
+
+#[tokio::test]
+async fn test_call_notification_dispatches_encrypted_preview_and_action_token() {
+    let pool = common::setup_test_db().await;
+    let mock_server = MockServer::start().await;
+
+    Mock::given(method("POST"))
+        .and(path("/oauth2/token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "access_token": "native-oauth-token",
+            "token_type": "Bearer",
+            "expires_in": 3600
+        })))
+        .mount(&mock_server)
+        .await;
+
+    Mock::given(method("POST"))
+        .and(path("/v1/projects/native-push-project/messages:send"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"name": "call-msg"})))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    let sa_json = synthetic_fcm_sa(&format!("{}/oauth2/token", mock_server.uri()));
+    let mut config = Config::test_default();
+    config.push_enabled = true;
+    config.push_delivery_enabled = true;
+    config.push_fcm_service_account_json = Some(sa_json);
+    config.push_gateway_url = Some(mock_server.uri());
+    let vapid_keys = VapidKeys::load_or_generate(&pool, &config)
+        .await
+        .unwrap()
+        .map(Arc::new)
+        .unwrap();
+    let coordinator = DeliveryCoordinator::new(pool.clone(), &config, vapid_keys)
+        .await
+        .unwrap();
+
+    setup_user(&pool, "user-a", "alice").await;
+    setup_user(&pool, "user-b", "bob").await;
+    setup_room(&pool, "room-call", "user-a").await;
+    add_member(&pool, "room-call", "user-b").await;
+
+    let sub = register_subscription(
+        &pool,
+        RegisterRequest {
+            user_id: "user-b".to_string(),
+            platform: "android".to_string(),
+            device_id: None,
+            endpoint: None,
+            p256dh: None,
+            auth: None,
+            push_token: Some("android-device-call-token".to_string()),
+            call_preview_key: Some("MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEtest".to_string()),
+            voip_token: None,
+            browser_id: None,
+            user_agent: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    let mut previews = HashMap::new();
+    previews.insert(sub.id.clone(), "encrypted-preview".to_string());
+    coordinator
+        .dispatch_call_notification("call-1", "room-call", "video", "user-a", &previews)
+        .await;
+
+    let requests = mock_server.received_requests().await.unwrap();
+    let fcm = requests
+        .iter()
+        .find(|r| r.url.path().contains("messages:send"))
+        .expect("FCM send request");
+    let body = String::from_utf8(fcm.body.clone()).unwrap();
+    let value: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(value["message"]["data"]["type"], "call");
+    assert_eq!(value["message"]["data"]["call_id"], "call-1");
+    assert_eq!(value["message"]["data"]["room_id"], "room-call");
+    assert_eq!(value["message"]["data"]["mode"], "video");
+    assert_eq!(value["message"]["data"]["encrypted_payload"], "encrypted-preview");
+    assert_eq!(value["message"]["data"]["subscription_id"], sub.id);
+    assert!(value["message"]["data"]["action_token"].as_str().unwrap().len() >= 32);
+    assert!(value["message"].get("notification").is_none());
+
+    let token_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM call_action_tokens WHERE call_id = ?")
+        .bind("call-1")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(token_count, 1);
 }
