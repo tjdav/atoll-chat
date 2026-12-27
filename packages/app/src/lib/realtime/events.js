@@ -31,6 +31,7 @@ export const SOCKET_EVENTS = Object.freeze({
 
   // MLS
   mlsWelcomeReady: 'mls.welcome_ready',
+  mlsAddPending: 'mls.add_pending',
 
   // Sessions
   sessionCreated: 'session.created',

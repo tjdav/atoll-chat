@@ -784,6 +784,8 @@ export default Object.freeze({
   "joinroomview.text.readyToJoin": "Prêt à rejoindre {room} ({code})",
   "joinroomview.text.inspectFailed": "Impossible de vérifier l’invitation.",
   "joinroomview.text.joinFailed": "Impossible de rejoindre la salle.",
+  "joinroomview.text.secureSetupFailed": "Impossible de préparer cet appareil pour le salon. Vérifiez votre connexion et réessayez.",
+  "joinroomview.text.roomFull": "Ce salon est complet.",
   "joinroomview.arialabel.scanPreview": "Aperçu de la caméra",
   "joinroomview.text.scanUnsupported": "Le scan n’est pas pris en charge sur cet appareil. Collez le code à la place.",
   "joinroomview.text.scanStarting": "Ouverture de la caméra…",

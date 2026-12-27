@@ -42,6 +42,18 @@ const authHeaders = (token, extra = {}) => (
   token ? { ...extra, authorization: `Bearer ${token}` } : extra
 )
 
+async function responseError(response, fallback) {
+  const error = new Error(`${fallback} with ${response?.status ?? 0}`)
+  error.status = Number(response?.status ?? 0)
+  try {
+    const body = await response?.json?.()
+    error.code = body?.error ?? body?.code ?? null
+  } catch {
+    error.code = null
+  }
+  return error
+}
+
 const toBase64 = (bytes) => btoa(String.fromCharCode(...bytes))
 
 const fromBase64 = (value) => {
@@ -272,11 +284,100 @@ export async function createEncryptedRoomGroup({ mls, db, roomId, userId }) {
 }
 
 /**
- * Claim a target user's KeyPackage and add them to the room's MLS group.
+ * Adds one target client to the room's MLS group using a KeyPackage that was
+ * already claimed (either from a pending add or from the claim endpoint).
  *
  * With CoreCrypto the commit bundle (welcome + commit) is delivered by the
  * engine's transport; with ts-mls the welcome is posted to the members endpoint
- * and the commit to the messages endpoint here.
+ * and the commit to the messages endpoint here. On any delivery failure the
+ * local group is rolled back so a retry starts from the last committed state.
+ */
+export async function addMemberByKeyPackage({
+  mls,
+  db,
+  roomId,
+  targetUserId,
+  targetClientId = null,
+  keyPackageData,
+  keyPackageId = null,
+  pendingAddId = null,
+  clientId,
+  token,
+  fetchFn = globalThis.fetch
+}) {
+  await restoreRoomGroup({ mls, db, roomId })
+  if (!mls?.hasGroup?.(roomId)) {
+    throw new Error(`No MLS group state for room '${roomId}'`)
+  }
+
+  if (isCoreEngine(mls)) {
+    if (typeof mls.ready === 'function') await mls.ready()
+    const cc = mls.module
+    const keyPackageBytes = fromBase64(keyPackageData)
+    const bundle = await mls.addMember(roomId, new cc.KeyPackage(keyPackageBytes), {
+      targetUserId,
+      targetClientId,
+      pendingAddId
+    })
+    return {
+      roomId,
+      targetUserId,
+      targetClientId,
+      pendingAddId,
+      claimedKeyPackageId: keyPackageId,
+      welcome: Boolean(bundle?.welcome)
+    }
+  }
+
+  const added = await mls.addMember(roomId, keyPackageData)
+  try {
+    const memberBody = {
+      user_id: targetUserId,
+      welcome_data: added.encodedWelcome
+    }
+    if (targetClientId) memberBody.client_id = targetClientId
+    if (pendingAddId) memberBody.pending_add_id = pendingAddId
+    const memberRes = await fetchFn(`/api/v1/rooms/${encodeURIComponent(roomId)}/members`, {
+      method: 'POST',
+      headers: authHeaders(token, { 'content-type': 'application/json' }),
+      body: JSON.stringify(memberBody)
+    })
+    if (!memberRes.ok) {
+      throw await responseError(memberRes, 'Add room member failed')
+    }
+
+    const commitRes = await fetchFn(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages`, {
+      method: 'POST',
+      headers: authHeaders(token, { 'content-type': 'application/json' }),
+      body: JSON.stringify({
+        sender_client_id: clientId,
+        epoch: added.previousEpoch,
+        content_type: 'commit',
+        ciphertext: added.encodedCommit,
+        transcript_hash: added.transcriptHash
+      })
+    })
+    if (!commitRes.ok) {
+      throw await responseError(commitRes, 'MLS commit submit failed')
+    }
+  } catch (error) {
+    await rollbackRoomGroup({ mls, db, roomId }).catch(() => false)
+    throw error
+  }
+
+  await persistRoomGroup({ mls, db, roomId })
+  return {
+    roomId,
+    epoch: added.epoch,
+    targetUserId,
+    targetClientId,
+    pendingAddId,
+    claimedKeyPackageId: keyPackageId
+  }
+}
+
+/**
+ * Claim a target user's KeyPackage and add them to the room's MLS group.
  */
 export async function addMemberByUserId({
   mls,
@@ -288,6 +389,9 @@ export async function addMemberByUserId({
   fetchFn = globalThis.fetch
 }) {
   await restoreRoomGroup({ mls, db, roomId })
+  if (!mls?.hasGroup?.(roomId)) {
+    throw new Error(`No MLS group state for room '${roomId}'`)
+  }
 
   const claimRes = await fetchFn('/api/v1/keypackages/claim', {
     method: 'POST',
@@ -295,59 +399,125 @@ export async function addMemberByUserId({
     body: JSON.stringify({ user_id: targetUserId })
   })
   if (!claimRes.ok) {
-    throw new Error(`KeyPackage claim failed with ${claimRes.status}`)
+    throw await responseError(claimRes, 'KeyPackage claim failed')
   }
   const claimed = await claimRes.json()
 
-  if (isCoreEngine(mls)) {
-    if (typeof mls.ready === 'function') await mls.ready()
-    const cc = mls.module
-    const keyPackageBytes = fromBase64(claimed.key_package_data)
-    const bundle = await mls.addMember(roomId, new cc.KeyPackage(keyPackageBytes), { targetUserId })
-    return {
-      roomId,
-      targetUserId,
-      claimedKeyPackageId: claimed.id,
-      welcome: Boolean(bundle?.welcome)
-    }
-  }
-
-  const added = await mls.addMember(roomId, claimed.key_package_data)
-
-  const memberRes = await fetchFn(`/api/v1/rooms/${encodeURIComponent(roomId)}/members`, {
-    method: 'POST',
-    headers: authHeaders(token, { 'content-type': 'application/json' }),
-    body: JSON.stringify({
-      user_id: targetUserId,
-      welcome_data: added.encodedWelcome
-    })
-  })
-  if (!memberRes.ok) {
-    throw new Error(`Add room member failed with ${memberRes.status}`)
-  }
-
-  const commitRes = await fetchFn(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages`, {
-    method: 'POST',
-    headers: authHeaders(token, { 'content-type': 'application/json' }),
-    body: JSON.stringify({
-      sender_client_id: clientId,
-      epoch: added.previousEpoch,
-      content_type: 'commit',
-      ciphertext: added.encodedCommit,
-      transcript_hash: added.transcriptHash
-    })
-  })
-  if (!commitRes.ok) {
-    throw new Error(`MLS commit submit failed with ${commitRes.status}`)
-  }
-
-  await persistRoomGroup({ mls, db, roomId })
-  return {
+  return addMemberByKeyPackage({
+    mls,
+    db,
     roomId,
-    epoch: added.epoch,
     targetUserId,
-    claimedKeyPackageId: claimed.id
+    targetClientId: claimed.client_id ?? null,
+    keyPackageData: claimed.key_package_data,
+    keyPackageId: claimed.id ?? null,
+    pendingAddId: null,
+    clientId,
+    token,
+    fetchFn
+  })
+}
+
+async function consumePendingAdd({ roomId, addId, token, fetchFn }) {
+  const res = await fetchFn(
+    `/api/v1/rooms/${encodeURIComponent(roomId)}/pending-adds/${encodeURIComponent(addId)}/consume`,
+    { method: 'POST', headers: authHeaders(token) }
+  )
+  return res.ok || res.status === 404 || res.status === 409
+}
+
+/**
+ * Applies the room's queued user MLS adds: lists pending user-target rows,
+ * skips clients already in the local MLS group (consuming those rows), and
+ * commits each remaining add from its queued KeyPackage. A concurrent commit
+ * (`409 epoch_mismatch`) rolls the local group back and re-lists for retry;
+ * the pending row is consumed only after the commit succeeds.
+ */
+export async function processPendingAdds({
+  mls,
+  db,
+  roomId,
+  selfUserId = null,
+  clientId = null,
+  token,
+  fetchFn = globalThis.fetch,
+  maxRounds = 3
+} = {}) {
+  const result = { processed: 0, added: 0, targets: [] }
+  if (!roomId || !token || typeof fetchFn !== 'function') return result
+
+  await restoreRoomGroup({ mls, db, roomId })
+  if (!mls?.hasGroup?.(roomId)) return result
+
+  for (let round = 0; round < maxRounds; round += 1) {
+    const listRes = await fetchFn(
+      `/api/v1/rooms/${encodeURIComponent(roomId)}/pending-adds`,
+      { headers: authHeaders(token) }
+    )
+    if (!listRes.ok) return result
+    const body = await listRes.json().catch(() => ({}))
+    const rows = (Array.isArray(body.pending_adds) ? body.pending_adds : []).filter((row) =>
+      row?.id &&
+      row.target_user_id &&
+      !row.target_bot_id &&
+      row.target_client_id &&
+      row.key_package_data
+    )
+    if (rows.length === 0) break
+
+    let conflicted = false
+    for (const row of rows) {
+      let alreadyPresent = false
+      if (typeof mls.hasClient === 'function') {
+        try {
+          alreadyPresent = Boolean(await mls.hasClient(roomId, row.target_user_id, row.target_client_id))
+        } catch {
+          alreadyPresent = false
+        }
+      }
+      if (alreadyPresent) {
+        if (await consumePendingAdd({ roomId, addId: row.id, token, fetchFn })) {
+          result.processed += 1
+          result.targets.push(row.target_client_id)
+        }
+        continue
+      }
+
+      try {
+        await addMemberByKeyPackage({
+          mls,
+          db,
+          roomId,
+          targetUserId: row.target_user_id,
+          targetClientId: row.target_client_id,
+          keyPackageData: row.key_package_data,
+          keyPackageId: row.key_package_id ?? null,
+          pendingAddId: row.id,
+          clientId,
+          token,
+          fetchFn
+        })
+      } catch (error) {
+        if (error?.status === 409 && error?.code === 'epoch_mismatch') {
+          await rollbackRoomGroup({ mls, db, roomId }).catch(() => false)
+          conflicted = true
+          break
+        }
+        if (error?.status === 409 && error?.code === 'already_consumed') continue
+        throw error
+      }
+
+      result.added += 1
+      if (await consumePendingAdd({ roomId, addId: row.id, token, fetchFn })) {
+        result.processed += 1
+        result.targets.push(row.target_client_id)
+      }
+    }
+    if (!conflicted) break
+    await restoreRoomGroup({ mls, db, roomId })
   }
+
+  return result
 }
 
 /**
@@ -445,6 +615,7 @@ export async function pollAndJoinWelcomes({
   mls,
   db,
   token,
+  clientId = null,
   fetchFn = globalThis.fetch
 }) {
   if (!token || typeof fetchFn !== 'function') return []
@@ -452,7 +623,8 @@ export async function pollAndJoinWelcomes({
   const listRes = await fetchFn('/api/v1/welcomes', { headers: authHeaders(token) })
   if (!listRes.ok) return []
   const listBody = await listRes.json().catch(() => ({}))
-  const pending = Array.isArray(listBody.welcomes) ? listBody.welcomes : []
+  const pending = (Array.isArray(listBody.welcomes) ? listBody.welcomes : [])
+    .filter((item) => !clientId || !item?.recipient_client_id || item.recipient_client_id === clientId)
   if (pending.length === 0) return []
 
   const core = isCoreEngine(mls)
@@ -466,6 +638,7 @@ export async function pollAndJoinWelcomes({
     if (!detailRes.ok) continue
     const detail = await detailRes.json().catch(() => null)
     if (!detail?.welcome_data || !detail?.room_id) continue
+    if (clientId && detail.recipient_client_id && detail.recipient_client_id !== clientId) continue
 
     let joined = null
     if (core) {

@@ -1,0 +1,420 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import chatPlugin from '../src/plugins/chat-plugin.js'
+import authPlugin from '../src/plugins/auth-plugin.js'
+import storagePlugin from '../src/plugins/storage-plugin.js'
+import { setSessionToken } from '../src/lib/auth/token-store.js'
+import en from '../src/locales/en.js'
+import { createNodeDriver } from './helpers/sqlite.js'
+
+const flush = async (rounds = 12) => {
+  for (let i = 0; i < rounds; i += 1) {
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+}
+
+const waitFor = async (condition, { timeout = 4000, interval = 20 } = {}) => {
+  const started = Date.now()
+  while (Date.now() - started < timeout) {
+    if (await condition()) return true
+    await new Promise((resolve) => setTimeout(resolve, interval))
+  }
+  return false
+}
+
+const exportKey = crypto.getRandomValues(new Uint8Array(64))
+
+const createHarness = async ({ mls, mlsSync = {}, lifecycle = null } = {}) => {
+  const storage = (await storagePlugin.client.context({}))({})
+  const db = await storage.openSqlite('u-me', { driver: createNodeDriver() })
+  const prefs = new Map()
+  const prefSubs = new Map()
+  const preferences = {
+    get: (key) => prefs.get(key) ?? null,
+    set: async (key, value) => {
+      prefs.set(key, value)
+      for (const cb of prefSubs.get(key) ?? []) cb(value)
+      return value
+    },
+    delete: async (key) => { prefs.delete(key) },
+    keys: () => [...prefs.keys()],
+    subscribe: (key, cb) => {
+      if (!prefSubs.has(key)) prefSubs.set(key, new Set())
+      prefSubs.get(key).add(cb)
+      return () => prefSubs.get(key)?.delete(cb)
+    }
+  }
+  const secureStorage = {
+    get: async (key) => (
+      key === 'derived:identity_private_key'
+        ? Buffer.from(exportKey).toString('base64url')
+        : null
+    )
+  }
+  const auth = (await authPlugin.client.context({}))({ secureStorage })
+  const socketHandlers = new Map()
+  const socket = {
+    on: (event, callback) => {
+      socketHandlers.set(event, callback)
+      return () => socketHandlers.delete(event)
+    },
+    trigger: () => {},
+    subscribeUser: () => {},
+    connect: () => {},
+    onReconnect: () => () => {}
+  }
+  const cryptoApi = {
+    mls: () => mls,
+    mlsSync: {
+      ensureKeyPackages: async () => {},
+      pollWelcomes: async () => [],
+      processPendingRemoves: async () => {},
+      restoreRoomGroup: async () => true,
+      ...mlsSync
+    }
+  }
+  const chat = (await chatPlugin.client.context({}))({
+    auth: { ...auth, session: () => ({ user_id: 'u-me' }) },
+    secureStorage,
+    storage,
+    preferences,
+    socket,
+    lifecycle,
+    crypto: cryptoApi,
+    settings: { get: () => undefined },
+    router: { getRoute: () => ({}), subscribe: () => () => {} },
+    i18n: { t: (key) => en[key] ?? key },
+    notificationRouter: { show: () => {}, route: () => ({}) }
+  })
+  return {
+    chat,
+    db,
+    db2: db,
+    preferences,
+    getPref: (key) => prefs.get(key) ?? null,
+    socketHandlers,
+    close: () => storage.close('u-me')
+  }
+}
+
+const addServerRoom = async (db, roomId, { joinedAt = 1000 } = {}) => {
+  await db.repos.rooms.upsert({
+    room_id: roomId,
+    name: 'Room',
+    created_at: 1000,
+    updated_at: 1000,
+    joined_at: joinedAt,
+    server_room: 1
+  })
+}
+
+test('pending adds are processed on boot, mls.add_pending, foreground, room open, and room retry', async () => {
+  const pendingCalls = []
+  const foreground = []
+  const lifecycle = {
+    isForeground: () => true,
+    onForeground: (cb) => { foreground.push(cb); return () => {} },
+    onBackground: () => () => {}
+  }
+  const harness = await createHarness({
+    lifecycle,
+    mls: {
+      hasGroup: () => true,
+      hasUser: async () => true,
+      decryptMessage: async () => ({ plaintext: '' }),
+      encryptMessage: async () => ({ ciphertext: new Uint8Array(), epoch: 1 })
+    },
+    mlsSync: {
+      processPendingAdds: async (opts) => {
+        pendingCalls.push(opts)
+        return { processed: 0, added: 0, targets: [] }
+      }
+    }
+  })
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) })
+  setSessionToken('token')
+  const controller = new AbortController()
+  try {
+    const roomId = 'room-pending-trigger'
+    await addServerRoom(harness.db, roomId)
+    const stop = harness.chat.startRealtime(controller.signal)
+    assert.equal(await waitFor(() => pendingCalls.some((call) => call.roomId === roomId)), true,
+      'boot processes pending adds')
+
+    assert.ok(harness.socketHandlers.get('mls.add_pending'), 'mls.add_pending listener is registered')
+    const afterBoot = pendingCalls.length
+    harness.socketHandlers.get('mls.add_pending')({ room_id: roomId })
+    assert.equal(await waitFor(() => pendingCalls.length > afterBoot), true,
+      'event triggers pending add processing')
+
+    const afterEvent = pendingCalls.length
+    for (const cb of foreground) cb()
+    assert.equal(await waitFor(() => pendingCalls.length > afterEvent), true,
+      'foreground triggers pending add processing')
+
+    const afterForeground = pendingCalls.length
+    await harness.chat.markRoomOpened(roomId)
+    assert.equal(await waitFor(() => pendingCalls.length > afterForeground), true,
+      'opening the room triggers pending add processing')
+
+    const afterOpen = pendingCalls.length
+    await harness.chat.retryRoom(roomId)
+    assert.equal(pendingCalls.length > afterOpen, true, 'retrying the room triggers pending add processing')
+
+    stop()
+    assert.equal(harness.socketHandlers.get('mls.add_pending'), undefined, 'unsubscribed')
+  } finally {
+    controller.abort()
+    globalThis.fetch = originalFetch
+    setSessionToken(null)
+    await harness.close()
+  }
+})
+
+test('recordRoomJoinedAt persists the authoritative boundary and preserves explicit message states', async () => {
+  const harness = await createHarness({
+    mls: {
+      hasGroup: () => true,
+      hasUser: async () => true,
+      decryptMessage: async () => ({ plaintext: '' }),
+      encryptMessage: async () => ({ ciphertext: new Uint8Array(), epoch: 1 })
+    }
+  })
+  try {
+    const roomId = 'room-record-joined'
+    await addServerRoom(harness.db, roomId, { joinedAt: 1000 })
+    await harness.db.repos.messages.upsert({
+      message_id: 'm-unclassified',
+      room_id: roomId,
+      sender_id: 'u-bob',
+      sender_type: 'user',
+      epoch: 1,
+      seq: 1,
+      content_type: 'application',
+      ciphertext: Uint8Array.from([1, 2, 3]),
+      plaintext: null,
+      created_at: 2000,
+      send_state: 'sent'
+    })
+    await harness.db.repos.messages.upsert({
+      message_id: 'm-explicit-pending',
+      room_id: roomId,
+      sender_id: 'u-bob',
+      sender_type: 'user',
+      epoch: 1,
+      seq: 2,
+      content_type: 'application',
+      ciphertext: Uint8Array.from([4, 5, 6]),
+      plaintext: null,
+      decrypt_state: 'pending',
+      created_at: 2000,
+      send_state: 'sent'
+    })
+
+    const joinedAt = '2026-01-01T00:00:00.000Z'
+    assert.equal(await harness.chat.recordRoomJoinedAt(roomId, joinedAt), true)
+    const room = await harness.db.repos.rooms.get(roomId)
+    assert.equal(room.joined_at, Date.parse(joinedAt))
+    assert.equal((await harness.db.repos.messages.get('m-unclassified')).decrypt_state, 'history')
+    assert.equal((await harness.db.repos.messages.get('m-explicit-pending')).decrypt_state, 'pending')
+  } finally {
+    await harness.close()
+  }
+})
+
+test('welcome sync reads fallback joined_at from members and refetches cached history', async () => {
+  const welcomeRooms = []
+  const rmkHolder = { value: null }
+  const harness = await createHarness({
+    mls: {
+      hasGroup: () => true,
+      hasUser: async () => true,
+      decryptMessage: async () => ({
+        plaintext: JSON.stringify({ type: 'room-key', version: 1, rmk: rmkHolder.value })
+      }),
+      encryptMessage: async () => ({ ciphertext: new Uint8Array(), epoch: 1 })
+    },
+    mlsSync: {
+      pollWelcomes: async () => [...welcomeRooms]
+    }
+  })
+  const originalFetch = globalThis.fetch
+  try {
+    const room = await harness.chat.createRoom('Welcome Cache Room')
+    const roomId = room.id
+    const metadataBlob = (await harness.db.repos.rooms.get(roomId)).metadata_blob
+    rmkHolder.value = harness.getPref(`room:key:${roomId}`)
+
+    await harness.db.repos.rooms.upsert({
+      ...(await harness.db.repos.rooms.get(roomId)),
+      server_room: 1
+    })
+
+    // Mark history as cached before the Welcome exists.
+    setSessionToken('token')
+    globalThis.fetch = async (url) => {
+      if (String(url).includes('/messages')) {
+        return { ok: true, status: 200, json: async () => ({ messages: [], has_more: false }) }
+      }
+      return { ok: false, status: 404, json: async () => ({}) }
+    }
+    assert.deepEqual(await harness.chat.listMessages(roomId), [])
+    await harness.db.repos.rooms.upsert({
+      ...(await harness.db.repos.rooms.get(roomId)),
+      name: null,
+      metadata_blob: metadataBlob
+    })
+
+    const requests = []
+    const joinedAtIso = '2026-02-01T00:00:00.000Z'
+    let messageFetches = 0
+    globalThis.fetch = async (url) => {
+      const path = String(url)
+      requests.push(path)
+      if (path.includes('/members')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            members: [{
+              type: 'user',
+              user_id: 'u-me',
+              role: 'member',
+              joined_at: joinedAtIso
+            }],
+            next_cursor: null
+          })
+        }
+      }
+      if (path.includes('/messages')) {
+        messageFetches += 1
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            messages: [{
+              id: 'rk-welcome',
+              room_id: roomId,
+              sender_id: 'u-owner',
+              ciphertext: Buffer.from([1, 2, 3]).toString('base64url'),
+              created_at: '2025-12-01T00:00:00.000Z'
+            }],
+            has_more: false
+          })
+        }
+      }
+      if (path === `/api/v1/rooms/${roomId}`) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ id: roomId, metadata: null, metadata_version: 0 })
+        }
+      }
+      return { ok: false, status: 404, json: async () => ({}) }
+    }
+
+    welcomeRooms.push({ roomId })
+    const controller = new AbortController()
+    const stop = harness.chat.startRealtime(controller.signal)
+    try {
+      const restored = await waitFor(async () => {
+        const row = await harness.db.repos.rooms.get(roomId)
+        return row?.joined_at === Date.parse(joinedAtIso) && row?.name === 'Welcome Cache Room'
+      })
+      assert.equal(restored, true, 'welcome sync refetched history and restored the room name')
+      assert.ok(messageFetches >= 1, 'history was refetched even though it had been cached')
+      assert.ok(requests.some((url) => url.includes('/members')))
+    } finally {
+      stop()
+      controller.abort()
+    }
+  } finally {
+    globalThis.fetch = originalFetch
+    setSessionToken(null)
+    await harness.close()
+  }
+})
+
+test('owner reconciliation repairs a server member missing from the local MLS roster', async () => {
+  const roster = new Set(['u-owner'])
+  const addCalls = []
+  const harness = await createHarness({
+    mls: {
+      hasGroup: () => true,
+      hasUser: async (_roomId, userId) => roster.has(userId),
+      decryptMessage: async () => ({ plaintext: '' }),
+      encryptMessage: async () => ({ ciphertext: new Uint8Array(), epoch: 1 })
+    },
+    mlsSync: {
+      addMember: async ({ roomId, targetUserId }) => {
+        addCalls.push({ roomId, targetUserId })
+        roster.add(targetUserId)
+        return { roomId, targetUserId }
+      },
+      processPendingAdds: async () => ({ processed: 0, added: 0, targets: [] })
+    }
+  })
+  const originalFetch = globalThis.fetch
+  setSessionToken('token')
+  globalThis.fetch = async (url) => {
+    const path = String(url)
+    if (path === '/api/v1/rooms/room-repair') {
+      return { ok: true, status: 200, json: async () => ({ id: 'room-repair', current_user_role: 'owner' }) }
+    }
+    if (path.includes('/members')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          members: [
+            { type: 'user', user_id: 'u-owner', role: 'owner', joined_at: '2026-01-01T00:00:00Z' },
+            { type: 'user', user_id: 'u-redmi', role: 'member', joined_at: '2026-01-02T00:00:00Z' },
+            { type: 'user', user_id: 'u-pending', role: 'member', joined_at: '2026-01-03T00:00:00Z' },
+            { type: 'bot', bot_id: 'bot-1', mode: 'shared', display_name: 'Bot', joined_at: '2026-01-04T00:00:00Z' }
+          ],
+          next_cursor: null
+        })
+      }
+    }
+    if (path.endsWith('/pending-adds')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          pending_adds: [{
+            id: 'pa-1',
+            target_user_id: 'u-pending',
+            target_bot_id: null,
+            target_client_id: 'client-pending',
+            key_package_id: 'kp-1',
+            cipher_suite: 1,
+            key_package_data: 'AA=='
+          }]
+        })
+      }
+    }
+    return { ok: false, status: 404, json: async () => ({}) }
+  }
+  try {
+    const roomId = 'room-repair'
+    await addServerRoom(harness.db, roomId)
+    await harness.chat.markRoomOpened(roomId)
+    assert.equal(await waitFor(() => addCalls.some((call) => call.targetUserId === 'u-redmi')), true,
+      'missing member is repaired')
+    assert.deepEqual(addCalls, [{ roomId, targetUserId: 'u-redmi' }])
+    assert.equal(addCalls.some((call) => call.targetUserId === 'u-pending'), false,
+      'a member with an active pending add is not claimed twice')
+    assert.equal(addCalls.some((call) => call.targetUserId === 'bot-1'), false,
+      'bots are not owner-reconciled as users')
+
+    await harness.chat.markRoomOpened(roomId)
+    await flush()
+    assert.equal(addCalls.length, 1, 'an already-present member is not added again')
+  } finally {
+    globalThis.fetch = originalFetch
+    setSessionToken(null)
+    await harness.close()
+  }
+})

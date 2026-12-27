@@ -3,10 +3,13 @@ mod common;
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use axum::Router;
+use base64::engine::general_purpose::STANDARD as BASE64;
+use base64::Engine;
 use serde_json::{json, Value};
 use sqlx::SqlitePool;
 use std::path::Path;
 use std::sync::Arc;
+use tower::ServiceExt;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -271,6 +274,8 @@ async fn test_pending_adds_workflow() {
     assert_eq!(adds.len(), 1);
     assert_eq!(adds[0]["target_user_id"], user_b_id);
     assert_eq!(adds[0]["target_client_id"], "client_b_1_123456789");
+    assert_eq!(adds[0]["cipher_suite"], 1);
+    assert_eq!(adds[0]["key_package_data"], "dGVzdF9rZXlfcGFja2FnZQ==");
     let add_id = adds[0]["id"].as_str().unwrap().to_string();
 
     // 5. Consume pending add as User B (now a member)
@@ -693,6 +698,8 @@ async fn test_bot_target_pending_adds_and_consume_workflow() {
     assert!(adds[0]["target_user_id"].is_null());
     assert_eq!(adds[0]["target_client_id"], bot_client_id);
     assert_eq!(adds[0]["key_package_id"], kp_id);
+    assert_eq!(adds[0]["cipher_suite"], 1);
+    assert_eq!(adds[0]["key_package_data"], "EjRW");
 
     let add_id = adds[0]["id"].as_str().unwrap().to_string();
 
@@ -1006,4 +1013,363 @@ async fn test_select_bot_key_packages_helper() {
         .unwrap();
     tx2.commit().await.unwrap();
     assert!(selected_empty.is_empty());
+}
+
+
+async fn register_user_with_device(
+    app: &Router,
+    _pool: &SqlitePool,
+    username: &str,
+    invite_code: Option<&str>,
+    client_id: &str,
+) -> (String, String) {
+    let user_id = common::register_user(app, username, "Password123!", invite_code).await;
+    let (status, login) =
+        common::login_user(app, username, "Password123!", client_id, None).await;
+    assert_eq!(status, StatusCode::OK);
+    (user_id, login["session_token"].as_str().unwrap().to_string())
+}
+
+async fn upload_key_package(app: &Router, token: &str, client_id: &str, data_b64: &str) {
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/keypackages")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({
+                "packages": [{
+                    "client_id": client_id,
+                    "cipher_suite": 1,
+                    "key_package_data": data_b64,
+                    "is_last_resort": false
+                }]
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+}
+
+async fn create_room_for(app: &Router, token: &str) -> String {
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/rooms")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(json!({}).to_string()))
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let body: Value = serde_json::from_slice(
+        &axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    body["id"].as_str().unwrap().to_string()
+}
+
+#[tokio::test]
+async fn test_direct_add_uses_claimed_client_skips_pending_queue_and_supports_repair() {
+    let (app, pool) = common::setup_test_app().await;
+    let (_owner_id, token_a) =
+        register_user_with_device(&app, &pool, "repair_owner", None, "owner_client_12345678").await;
+
+    sqlx::query(
+        "INSERT INTO server_invites (id, code, max_uses, current_uses) VALUES ('inv_repair', 'INVREPAIR123', 5, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (user_b, token_b) = register_user_with_device(
+        &app,
+        &pool,
+        "repair_bob",
+        Some("INVREPAIR123"),
+        "bob_client_one_1234",
+    )
+    .await;
+    let (status_b2, _) =
+        common::login_user(&app, "repair_bob", "Password123!", "bob_client_two_1234", None).await;
+    assert_eq!(status_b2, StatusCode::OK);
+    upload_key_package(&app, &token_b, "bob_client_one_1234", "a2V5X29uZQ==").await;
+    upload_key_package(&app, &token_b, "bob_client_two_1234", "a2V5X3R3bw==").await;
+
+    let room_id = create_room_for(&app, &token_a).await;
+
+    // Direct add with welcome_data: welcome is stored for the claimed client
+    // and no pending-add row is queued.
+    let req = Request::builder()
+        .method("POST")
+        .uri(format!("/api/v1/rooms/{room_id}/members"))
+        .header(header::AUTHORIZATION, format!("Bearer {token_a}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({
+                "user_id": user_b,
+                "welcome_data": BASE64.encode(b"welcome one"),
+                "client_id": "bob_client_one_1234"
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+
+    let pending_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pending_mls_adds WHERE room_id = ? AND target_user_id = ?",
+    )
+    .bind(&room_id)
+    .bind(&user_b)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(pending_count, 0);
+
+    let list_req = Request::builder()
+        .method("GET")
+        .uri("/api/v1/welcomes")
+        .header(header::AUTHORIZATION, format!("Bearer {token_b}"))
+        .body(Body::empty())
+        .unwrap();
+    let list_resp = app.clone().oneshot(list_req).await.unwrap();
+    assert_eq!(list_resp.status(), StatusCode::OK);
+    let list_body: Value = serde_json::from_slice(
+        &axum::body::to_bytes(list_resp.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    let welcomes = list_body["welcomes"].as_array().unwrap();
+    assert_eq!(welcomes.len(), 1);
+    assert_eq!(welcomes[0]["recipient_client_id"], "bob_client_one_1234");
+
+    // Owner repair path: existing member + welcome_data without pending_add_id.
+    let repair = |client_id: &'static str, data: &'static [u8]| {
+        let token = token_a.clone();
+        let room = room_id.clone();
+        let user = user_b.clone();
+        let app = app.clone();
+        async move {
+            let req = Request::builder()
+                .method("POST")
+                .uri(format!("/api/v1/rooms/{room}/members"))
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({
+                        "user_id": user,
+                        "welcome_data": BASE64.encode(data),
+                        "client_id": client_id
+                    })
+                    .to_string(),
+                ))
+                .unwrap();
+            let resp = app.oneshot(req).await.unwrap();
+            assert_eq!(resp.status(), StatusCode::CREATED);
+        }
+    };
+    repair("bob_client_two_1234", b"welcome two").await;
+    repair("bob_client_one_1234", b"welcome one v2").await;
+
+    // Two active welcomes (one per client), and repeating for one client
+    // replaces instead of accumulating.
+    let active_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM welcomes WHERE room_id = ? AND recipient_user_id = ? AND consumed = 0",
+    )
+    .bind(&room_id)
+    .bind(&user_b)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(active_count, 2);
+    let one_welcome: Vec<u8> = sqlx::query_scalar(
+        "SELECT welcome_data FROM welcomes WHERE room_id = ? AND recipient_user_id = ? AND recipient_client_id = 'bob_client_one_1234'",
+    )
+    .bind(&room_id)
+    .bind(&user_b)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(one_welcome, b"welcome one v2");
+    let two_client_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM welcomes WHERE room_id = ? AND recipient_client_id = 'bob_client_two_1234'",
+    )
+    .bind(&room_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(two_client_count, 1);
+
+    // A non-owner cannot take the repair path without a pending add id.
+    let forbidden_req = Request::builder()
+        .method("POST")
+        .uri(format!("/api/v1/rooms/{room_id}/members"))
+        .header(header::AUTHORIZATION, format!("Bearer {token_b}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({
+                "user_id": user_b,
+                "welcome_data": BASE64.encode(b"forbidden"),
+                "client_id": "bob_client_one_1234"
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let forbidden_resp = app.clone().oneshot(forbidden_req).await.unwrap();
+    assert_eq!(forbidden_resp.status(), StatusCode::FORBIDDEN);
+
+    // Any member may complete a queued pending add.
+    let room2 = create_room_for(&app, &token_a).await;
+    let queue_req = Request::builder()
+        .method("POST")
+        .uri(format!("/api/v1/rooms/{room2}/members"))
+        .header(header::AUTHORIZATION, format!("Bearer {token_a}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(json!({ "user_id": user_b }).to_string()))
+        .unwrap();
+    let queue_resp = app.clone().oneshot(queue_req).await.unwrap();
+    assert_eq!(queue_resp.status(), StatusCode::CREATED);
+
+    let list_req = Request::builder()
+        .method("GET")
+        .uri(format!("/api/v1/rooms/{room2}/pending-adds"))
+        .header(header::AUTHORIZATION, format!("Bearer {token_b}"))
+        .body(Body::empty())
+        .unwrap();
+    let list_resp = app.clone().oneshot(list_req).await.unwrap();
+    assert_eq!(list_resp.status(), StatusCode::OK);
+    let list_body: Value = serde_json::from_slice(
+        &axum::body::to_bytes(list_resp.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    let adds = list_body["pending_adds"].as_array().unwrap();
+    assert_eq!(adds.len(), 2);
+    let add = adds
+        .iter()
+        .find(|row| row["target_client_id"] == "bob_client_one_1234")
+        .expect("pending add for bob client one");
+    let add_id = add["id"].as_str().unwrap().to_string();
+
+    let complete_req = Request::builder()
+        .method("POST")
+        .uri(format!("/api/v1/rooms/{room2}/members"))
+        .header(header::AUTHORIZATION, format!("Bearer {token_b}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({
+                "user_id": user_b,
+                "welcome_data": BASE64.encode(b"welcome room2"),
+                "client_id": "bob_client_one_1234",
+                "pending_add_id": add_id
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let complete_resp = app.clone().oneshot(complete_req).await.unwrap();
+    assert_eq!(complete_resp.status(), StatusCode::CREATED);
+    let room2_members: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM room_members WHERE room_id = ?")
+        .bind(&room2)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(room2_members, 2, "existing-member completion does not duplicate membership");
+    let room2_welcome: Vec<u8> = sqlx::query_scalar(
+        "SELECT welcome_data FROM welcomes WHERE room_id = ? AND recipient_client_id = 'bob_client_one_1234' AND consumed = 0",
+    )
+    .bind(&room2)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(room2_welcome, b"welcome room2");
+}
+
+#[tokio::test]
+async fn test_direct_add_publishes_welcome_ready_on_user_channel() {
+    let (app, pool, mock_server) = setup_test_app_with_sockudo_mock().await;
+
+    let (_owner_id, token_a) =
+        register_user_with_device(&app, &pool, "evt_welcome_a", None, "welcome_evt_a_1234").await;
+    sqlx::query(
+        "INSERT INTO server_invites (id, code, max_uses, current_uses) VALUES ('inv_evt_welcome_b', 'INVWELB1234', 1, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (user_b, _token_b) = register_user_with_device(
+        &app,
+        &pool,
+        "evt_welcome_b",
+        Some("INVWELB1234"),
+        "welcome_evt_b_1234",
+    )
+    .await;
+
+    let room_id = create_room_for(&app, &token_a).await;
+    let req = Request::builder()
+        .method("POST")
+        .uri(format!("/api/v1/rooms/{room_id}/members"))
+        .header(header::AUTHORIZATION, format!("Bearer {token_a}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({
+                "user_id": user_b,
+                "welcome_data": BASE64.encode(b"welcome event blob"),
+                "client_id": "welcome_evt_b_1234"
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+
+    let welcome_id: String = sqlx::query_scalar(
+        "SELECT id FROM welcomes WHERE room_id = ? AND recipient_user_id = ? AND consumed = 0",
+    )
+    .bind(&room_id)
+    .bind(&user_b)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let requests = mock_server.received_requests().await.unwrap();
+    let events: Vec<(Value, Value)> = requests
+        .iter()
+        .filter_map(|request| {
+            let body: Value = serde_json::from_slice(&request.body).ok()?;
+            let name = body["name"].as_str()?.to_string();
+            if name == "device.added" {
+                return None;
+            }
+            let data: Value = serde_json::from_str(body["data"].as_str()?).ok()?;
+            Some((Value::String(name), json!({
+                "channels": body["channels"],
+                "data": data
+            })))
+        })
+        .collect();
+
+    let names: Vec<String> = events
+        .iter()
+        .map(|(name, _)| name.as_str().unwrap().to_string())
+        .collect();
+    assert!(names.contains(&"room.member_added".to_string()));
+    assert!(names.contains(&"mls.welcome_ready".to_string()));
+    assert!(!names.contains(&"mls.add_pending".to_string()));
+
+    let welcome_event = events
+        .iter()
+        .find(|(name, _)| name == "mls.welcome_ready")
+        .map(|(_, payload)| payload)
+        .unwrap();
+    assert_eq!(
+        welcome_event["channels"],
+        json!([format!("private-user-{}", user_b)])
+    );
+    assert_eq!(welcome_event["data"]["room_id"], room_id);
+    assert_eq!(welcome_event["data"]["welcome_id"], welcome_id);
 }

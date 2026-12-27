@@ -51,6 +51,10 @@ export function serializeMlsValue(value) {
     if (val === undefined) return { __undef: 1 }
     if (val instanceof Uint8Array) return { __u8: toBase64(val) }
     if (typeof val === 'bigint') return { __bi: val.toString() }
+    if (val instanceof Map) {
+      return { __map: [...val.entries()].map(([key, entry]) => [wrap(key), wrap(entry)]) }
+    }
+    if (val instanceof Set) return { __set: [...val].map(wrap) }
     if (Array.isArray(val)) return val.map(wrap)
     if (val && typeof val === 'object') {
       const out = {}
@@ -76,6 +80,10 @@ export function deserializeMlsValue(serialized) {
         if (val.__undef === 1) return undefined
         if (typeof val.__u8 === 'string') return fromBase64(val.__u8)
         if (typeof val.__bi === 'string') return BigInt(val.__bi)
+        if (Array.isArray(val.__map)) {
+          return new Map(val.__map.map(([key, entry]) => [unwrap(key), unwrap(entry)]))
+        }
+        if (Array.isArray(val.__set)) return new Set(val.__set.map(unwrap))
       }
       const out = {}
       for (const [k, v] of Object.entries(val)) {
@@ -282,6 +290,34 @@ export function createMlsEngine() {
       const restored = typeof snapshot === 'string' ? deserializeMlsValue(snapshot) : snapshot
       groups.set(roomId, restored)
       return true
+    },
+
+    async hasUser(roomId, userId) {
+      const state = groups.get(roomId)
+      if (!state) return false
+      const target = String(userId)
+      for (const node of state.ratchetTree ?? []) {
+        if (!node || node.nodeType !== nodeTypes.leaf) continue
+        const identity = node.leaf?.credential?.identity
+        if (!identity) continue
+        const text = typeof identity === 'string' ? identity : decoder.decode(identity)
+        if (text.split(':')[0] === target) return true
+      }
+      return false
+    },
+
+    async hasClient(roomId, userId, clientId) {
+      const state = groups.get(roomId)
+      if (!state || !clientId) return false
+      const target = `${userId}:${clientId}`
+      for (const node of state.ratchetTree ?? []) {
+        if (!node || node.nodeType !== nodeTypes.leaf) continue
+        const identity = node.leaf?.credential?.identity
+        if (!identity) continue
+        const text = typeof identity === 'string' ? identity : decoder.decode(identity)
+        if (text === target) return true
+      }
+      return false
     },
 
     hasGroup: (roomId) => groups.has(roomId),

@@ -61,6 +61,8 @@ pub struct MemberListResponse {
 pub struct AddMemberRequest {
     pub user_id: String,
     pub welcome_data: Option<String>,
+    pub client_id: Option<String>,
+    pub pending_add_id: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -523,27 +525,32 @@ pub async fn add_member(
         &auth.user_id,
         &payload.user_id,
         welcome_bytes,
+        payload.client_id.as_deref(),
+        payload.pending_add_id.as_deref(),
         &effective_limits,
         &state.server_hard_max,
     )
     .await?;
 
-    let channel = format!("private-room-{}", id);
-    let event_payload = json!({
-        "room_id": id,
-        "user_id": outcome.member.user_id,
-        "role": outcome.member.role,
-        "joined_at": outcome.member.joined_at.to_rfc3339(),
-    });
-    if let Err(e) = state
-        .publisher
-        .publish(&channel, "room.member_added", event_payload)
-        .await
-    {
-        tracing::warn!(error = %e, channel = %channel, "sockudo publish failed");
+    if outcome.member_added {
+        let channel = format!("private-room-{}", id);
+        let event_payload = json!({
+            "room_id": id,
+            "user_id": outcome.member.user_id,
+            "role": outcome.member.role,
+            "joined_at": outcome.member.joined_at.to_rfc3339(),
+        });
+        if let Err(e) = state
+            .publisher
+            .publish(&channel, "room.member_added", event_payload)
+            .await
+        {
+            tracing::warn!(error = %e, channel = %channel, "sockudo publish failed");
+        }
     }
 
     if !outcome.added_client_ids.is_empty() {
+        let channel = format!("private-room-{}", id);
         let mls_add_payload = json!({
             "room_id": id,
             "target_user_id": payload.user_id,
@@ -556,6 +563,23 @@ pub async fn add_member(
             .await
         {
             tracing::warn!(error = %e, channel = %channel, "sockudo publish failed for mls.add_pending");
+        }
+    }
+
+    if outcome.welcome_created {
+        if let Some(welcome_id) = outcome.welcome_id.as_deref() {
+            let user_channel = format!("private-user-{}", payload.user_id);
+            let welcome_payload = json!({
+                "room_id": id,
+                "welcome_id": welcome_id,
+            });
+            if let Err(e) = state
+                .publisher
+                .publish(&user_channel, "mls.welcome_ready", welcome_payload)
+                .await
+            {
+                tracing::warn!(error = %e, channel = %user_channel, "sockudo publish failed for mls.welcome_ready");
+            }
         }
     }
 

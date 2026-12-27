@@ -5035,6 +5035,11 @@ test('core.join deep-link pre-fills invite code and joins room into core.chat @c
     contentType: 'application/json',
     body: JSON.stringify({ room_name: 'Joined: ATOLL-42', member_count: 2 })
   }))
+  await page.route('**/api/v1/keypackages/count', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ unconsumed_count: 20 })
+  }))
   await page.route('**/api/v1/rooms/join', (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',

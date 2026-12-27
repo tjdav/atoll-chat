@@ -12033,6 +12033,18 @@
           "user_id"
         ],
         "properties": {
+          "client_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pending_add_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "user_id": {
             "type": "string"
           },
@@ -14117,11 +14129,16 @@
         "required": [
           "room_id",
           "member_role",
-          "already_member"
+          "already_member",
+          "joined_at"
         ],
         "properties": {
           "already_member": {
             "type": "boolean"
+          },
+          "joined_at": {
+            "type": "string",
+            "example": "2026-10-12T00:00:00Z"
           },
           "member_role": {
             "type": "string"
@@ -15218,11 +15235,21 @@
           "id",
           "target_client_id",
           "key_package_id",
+          "cipher_suite",
+          "key_package_data",
           "queued_at"
         ],
         "properties": {
+          "cipher_suite": {
+            "type": "integer",
+            "format": "int64"
+          },
           "id": {
             "type": "string"
+          },
+          "key_package_data": {
+            "type": "string",
+            "format": "binary"
           },
           "key_package_id": {
             "type": "string"

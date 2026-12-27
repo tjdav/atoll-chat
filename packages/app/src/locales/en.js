@@ -785,6 +785,8 @@ export default Object.freeze({
   'joinroomview.text.readyToJoin': 'Ready to join {room} ({code})',
   'joinroomview.text.inspectFailed': 'Unable to inspect invite.',
   'joinroomview.text.joinFailed': 'Unable to join room.',
+  'joinroomview.text.secureSetupFailed': "Couldn't prepare this device for the chat. Check your connection and try again.",
+  'joinroomview.text.roomFull': 'This room is full.',
   'joinroomview.arialabel.scanPreview': 'Camera preview',
   'joinroomview.text.scanUnsupported': 'Scanning is not supported on this device. Paste the code instead.',
   'joinroomview.text.scanStarting': 'Starting the camera…',
