@@ -281,6 +281,11 @@ export function normalizeRecoveryCode(code) {
   return String(code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
 }
 
+export function formatRecoveryCode(code) {
+  const normalized = normalizeRecoveryCode(code)
+  return normalized.replace(/(.{4})(?=.)/g, '$1-')
+}
+
 export function lastTwoWords(username) {
   const parts = String(username ?? '').trim().split('-').filter(Boolean)
   if (parts.length <= 2) return parts.join('-')

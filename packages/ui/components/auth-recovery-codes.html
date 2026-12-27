@@ -6,10 +6,14 @@
     <section class="save-card">
       <slot name="codes">
         <ol class="code-grid" data-testid="codes">
-          <li data-code-index="1"><span class="code-pill">7KDQ-2M4P-9RTX-6VBN</span></li><li data-code-index="2"><span class="code-pill">Z3YH-8LMC-1QWE-5UIO</span></li>
-          <li data-code-index="3"><span class="code-pill">A9WS-4DFG-7HJK-0PQR</span></li><li data-code-index="4"><span class="code-pill">N2CV-6BXM-3ZLA-8KJH</span></li>
-          <li data-code-index="5"><span class="code-pill">M5RT-0YUP-1IOP-9ASD</span></li><li data-code-index="6"><span class="code-pill">Q8FG-3HJK-6LZX-4CVB</span></li>
-          <li data-code-index="7"><span class="code-pill">W1NM-7QWE-2RTY-5UIO</span></li><li data-code-index="8"><span class="code-pill">E4AS-9DFG-0HJK-3LMN</span></li>
+          <li><span class="code-index" aria-hidden="true">1.</span><div class="code-field"><input class="code-input" type="text" readonly value="7KDQ-2M4P-9RTX-6VBN-Z3YH" aria-label="Recovery code 1" autocomplete="off" spellcheck="false"><button type="button" class="code-copy" data-copy-code="7KDQ2M4P9RTX6VBNZ3YH" data-copy-label="Copy code 1" data-copied-label="Code 1 copied" aria-label="Copy code 1"><ui-icon name="copy" size="sm" aria-hidden="true"></ui-icon></button></div></li>
+          <li><span class="code-index" aria-hidden="true">2.</span><div class="code-field"><input class="code-input" type="text" readonly value="8FGJ-1KMN-2PQT-5RSV-3WXY" aria-label="Recovery code 2" autocomplete="off" spellcheck="false"><button type="button" class="code-copy" data-copy-code="8FGJ1KMN2PQT5RSV3WXY" data-copy-label="Copy code 2" data-copied-label="Code 2 copied" aria-label="Copy code 2"><ui-icon name="copy" size="sm" aria-hidden="true"></ui-icon></button></div></li>
+          <li><span class="code-index" aria-hidden="true">3.</span><div class="code-field"><input class="code-input" type="text" readonly value="A9WS-4DFG-7HK2-0PQR-5MNT" aria-label="Recovery code 3" autocomplete="off" spellcheck="false"><button type="button" class="code-copy" data-copy-code="A9WS4DFG7HK20PQR5MNT" data-copy-label="Copy code 3" data-copied-label="Code 3 copied" aria-label="Copy code 3"><ui-icon name="copy" size="sm" aria-hidden="true"></ui-icon></button></div></li>
+          <li><span class="code-index" aria-hidden="true">4.</span><div class="code-field"><input class="code-input" type="text" readonly value="N2CV-6BXM-3ZKA-8KJH-5QRS" aria-label="Recovery code 4" autocomplete="off" spellcheck="false"><button type="button" class="code-copy" data-copy-code="N2CV6BXM3ZKA8KJH5QRS" data-copy-label="Copy code 4" data-copied-label="Code 4 copied" aria-label="Copy code 4"><ui-icon name="copy" size="sm" aria-hidden="true"></ui-icon></button></div></li>
+          <li><span class="code-index" aria-hidden="true">5.</span><div class="code-field"><input class="code-input" type="text" readonly value="M5RT-0YVP-1XKP-9ASD-3WXZ" aria-label="Recovery code 5" autocomplete="off" spellcheck="false"><button type="button" class="code-copy" data-copy-code="M5RT0YVP1XKP9ASD3WXZ" data-copy-label="Copy code 5" data-copied-label="Code 5 copied" aria-label="Copy code 5"><ui-icon name="copy" size="sm" aria-hidden="true"></ui-icon></button></div></li>
+          <li><span class="code-index" aria-hidden="true">6.</span><div class="code-field"><input class="code-input" type="text" readonly value="Q8FG-3HJK-6ZXM-4CVB-2NRT" aria-label="Recovery code 6" autocomplete="off" spellcheck="false"><button type="button" class="code-copy" data-copy-code="Q8FG3HJK6ZXM4CVB2NRT" data-copy-label="Copy code 6" data-copied-label="Code 6 copied" aria-label="Copy code 6"><ui-icon name="copy" size="sm" aria-hidden="true"></ui-icon></button></div></li>
+          <li><span class="code-index" aria-hidden="true">7.</span><div class="code-field"><input class="code-input" type="text" readonly value="W1NM-7QWE-2RTY-5XKP-4BDF" aria-label="Recovery code 7" autocomplete="off" spellcheck="false"><button type="button" class="code-copy" data-copy-code="W1NM7QWE2RTY5XKP4BDF" data-copy-label="Copy code 7" data-copied-label="Code 7 copied" aria-label="Copy code 7"><ui-icon name="copy" size="sm" aria-hidden="true"></ui-icon></button></div></li>
+          <li><span class="code-index" aria-hidden="true">8.</span><div class="code-field"><input class="code-input" type="text" readonly value="E4AS-9DFG-0HJK-3MNP-5VWX" aria-label="Recovery code 8" autocomplete="off" spellcheck="false"><button type="button" class="code-copy" data-copy-code="E4AS9DFG0HJK3MNP5VWX" data-copy-label="Copy code 8" data-copied-label="Code 8 copied" aria-label="Copy code 8"><ui-icon name="copy" size="sm" aria-hidden="true"></ui-icon></button></div></li>
         </ol>
       </slot>
       <div class="save-actions">
@@ -35,11 +39,20 @@
   .save-screen { min-height: 100dvh; padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-6); max-width: 640px; margin: 0 auto; justify-content: center; }
   .recovery-title { margin: 0; font-size: 24px; font-weight: var(--font-weight-bold); text-align: center; }
   .save-warning { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: var(--color-warning-tint); border: 1px solid var(--color-warning); }
-  .save-card { padding: var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-panel); }
-  .code-grid { list-style: none; display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--space-2); margin: 0 0 var(--space-6); padding: 0; }
-  .code-grid li { display: flex; align-items: center; gap: 6px; min-width: 0; font-family: var(--font-mono); font-size: clamp(10px, 2.7vw, 13px); }
-  .code-grid li::before { content: attr(data-code-index) "."; flex: none; opacity: 0.6; font-variant-numeric: tabular-nums; }
-  .code-pill { flex: 1; min-width: 0; padding: var(--space-2) var(--space-1); border-radius: var(--radius-control); background: var(--color-surface-1); text-align: center; white-space: nowrap; }
+  .save-card { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+  .code-grid { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); margin: 0 0 var(--space-4); padding: 0; }
+  @media (min-width: 560px) {
+    .code-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-4); }
+  }
+  .code-grid li { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); align-items: center; column-gap: var(--space-2); min-width: 0; margin: 0; padding: 0; border: 0; background: transparent; font-family: var(--font-mono); font-size: var(--font-size-xs); }
+  .code-index { color: var(--color-text-muted); font-variant-numeric: tabular-nums; text-align: end; }
+  .code-field { position: relative; display: flex; align-items: center; min-width: 0; }
+  .code-input { width: 100%; min-width: 0; height: 44px; padding: 0 44px 0 0; border: 0; border-radius: 0; background: transparent; color: var(--color-text-primary); font: inherit; font-family: var(--font-mono); font-size: var(--font-size-sm); letter-spacing: 0.02em; white-space: nowrap; overflow-x: auto; text-overflow: clip; }
+  .code-input:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 1px; border-radius: var(--radius-sm); }
+  .code-copy { position: absolute; inset-inline-end: 0; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--color-text-muted); cursor: pointer; }
+  .code-copy:hover { background: var(--color-surface-1); color: var(--color-text-primary); }
+  .code-copy:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: -2px; }
+  .code-copy[data-copied="true"] { color: var(--color-success); }
   .save-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
   .save-actions .c-btn { flex: 1; white-space: nowrap; }
   .recovery-confirm-input { font-family: var(--font-mono); }
@@ -58,8 +71,8 @@
     downloaded: { type: Boolean, default: false },
     copied: { type: Boolean, default: false },
     confirmLabel: { type: String, default: "Type the 3rd code to confirm you've saved them" },
-    confirmPlaceholder: { type: String, default: 'XXXX-XXXX-XXXX-XXXX' },
-    mismatchError: { type: String, default: "Code doesn't match. Check your download." },
+    confirmPlaceholder: { type: String, default: 'XXXX-XXXX-XXXX-XXXX-XXXX' },
+    mismatchError: { type: String, default: "Code doesn't match. Check your saved codes." },
     confirmError: { type: Boolean, default: false },
     continueLabel: { type: String, default: 'Continue to app' },
     canContinue: { type: Boolean, default: false }
@@ -77,6 +90,69 @@
     const emit = (name, detail = {}) => host?.dispatchEvent?.(
       new CustomEvent(name, { bubbles: true, composed: true, detail })
     )
+    const copyTimers = new Map()
+    const copyText = async (text) => {
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(text)
+          return true
+        }
+      } catch {}
+      try {
+        const textarea = document.createElement('textarea')
+        textarea.value = text
+        textarea.setAttribute('readonly', '')
+        textarea.setAttribute('aria-hidden', 'true')
+        textarea.style.position = 'fixed'
+        textarea.style.opacity = '0'
+        document.body.appendChild(textarea)
+        textarea.select()
+        const copied = typeof document.execCommand === 'function' ? document.execCommand('copy') : false
+        textarea.remove()
+        return copied
+      } catch {
+        return false
+      }
+    }
+    host?.addEventListener?.('focusin', (event) => {
+      const input = event.target instanceof Element ? event.target.closest('input.code-input') : null
+      input?.select?.()
+    }, { signal })
+    host?.addEventListener?.('click', async (event) => {
+      const target = event.target instanceof Element ? event.target : null
+      if (!target) return
+      const input = target.closest('input.code-input')
+      if (input) {
+        input.select?.()
+        return
+      }
+      const button = target.closest('[data-copy-code]')
+      if (!button || !host.contains(button)) return
+      const code = String(button.dataset.copyCode ?? '')
+      if (!code) return
+      const copied = await copyText(code)
+      if (!copied || signal.aborted || !button.isConnected) return
+      const icon = button.querySelector('ui-icon')
+      const originalLabel = button.dataset.copyLabel || button.getAttribute('aria-label') || ''
+      const copiedLabel = button.dataset.copiedLabel || state.copiedLabel || 'Copied'
+      button.dataset.copied = 'true'
+      button.setAttribute('aria-label', copiedLabel)
+      icon?.setAttribute('name', 'check-circle')
+      const previous = copyTimers.get(button)
+      if (previous) clearTimeout(previous)
+      const timer = setTimeout(() => {
+        copyTimers.delete(button)
+        if (!button.isConnected) return
+        delete button.dataset.copied
+        button.setAttribute('aria-label', originalLabel)
+        icon?.setAttribute('name', 'copy')
+      }, 1600)
+      copyTimers.set(button, timer)
+    }, { signal })
+    signal.addEventListener('abort', () => {
+      for (const timer of copyTimers.values()) clearTimeout(timer)
+      copyTimers.clear()
+    }, { once: true })
 
     refs('downloadBtn').addEventListener('click', () => emit('codes-download'), { signal })
     refs('copyBtn').addEventListener('click', () => emit('codes-copy'), { signal })

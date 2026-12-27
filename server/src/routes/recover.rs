@@ -59,7 +59,7 @@ fn decode_base64(s: &str) -> Result<Vec<u8>, ApiError> {
 
 fn normalize_recovery_code(code: &str) -> String {
     code.chars()
-        .filter(|c| !c.is_whitespace())
+        .filter(|c| c.is_ascii_alphanumeric())
         .collect::<String>()
         .to_uppercase()
 }

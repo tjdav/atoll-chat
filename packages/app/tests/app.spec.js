@@ -563,14 +563,43 @@ test('recover view validates password mismatch @auth', async ({ page }) => {
 })
 
 test('recovery codes confirm the 3rd code before continuing @auth', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto('/recovery-codes/')
   await waitForHydrated(page)
   await expect(page.locator('app-auth-recovery-codes')).toBeVisible()
   const continueBtn = page.getByRole('button', { name: 'Continue to app' })
   await expect(continueBtn).toBeDisabled()
-  const thirdCode = await page.locator('.code-grid li').nth(2).textContent()
-  await page.locator('#recovery-confirm').fill(thirdCode.trim())
+  const codeInputs = page.locator('.code-grid li input.code-input')
+  await expect(codeInputs).toHaveCount(8)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
+  const geometry = await page.locator('.code-grid li').evaluateAll((items) => items.map((li) => {
+    const index = li.querySelector('.code-index').getBoundingClientRect()
+    const input = li.querySelector('.code-input').getBoundingClientRect()
+    const copy = li.querySelector('.code-copy').getBoundingClientRect()
+    return { indexRight: index.right, inputLeft: input.left, copyLeft: copy.left, inputRight: input.right, rowBottom: li.getBoundingClientRect().bottom }
+  }))
+  for (const row of geometry) {
+    expect(row.indexRight).toBeLessThanOrEqual(row.inputLeft + 1)
+    expect(row.copyLeft).toBeGreaterThanOrEqual(row.inputLeft)
+    expect(row.inputRight).toBeLessThanOrEqual(360)
+  }
+  for (let i = 1; i < geometry.length; i += 1) expect(geometry[i].rowBottom).toBeGreaterThan(geometry[i - 1].rowBottom)
+  const thirdCode = await codeInputs.nth(2).inputValue()
+  expect(thirdCode).toMatch(/^[0-9A-Z]{4}(?:-[0-9A-Z]{4}){4}$/)
+  const thirdCopy = page.locator('.code-grid li .code-copy').nth(2)
+  await expect(thirdCopy).toHaveAttribute('aria-label', 'Copy code 3')
+  await thirdCopy.click()
+  await expect(thirdCopy).toHaveAttribute('aria-label', 'Code 3 copied')
+  await expect(thirdCopy.locator('ui-icon')).toHaveAttribute('name', 'check-circle')
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(thirdCode.replace(/-/g, ''))
+  await codeInputs.nth(2).click()
+  expect(await codeInputs.nth(2).evaluate((input) => input.selectionStart === 0 && input.selectionEnd === input.value.length)).toBe(true)
+  await page.locator('#recovery-confirm').fill(thirdCode.replace(/-/g, ' ').toLowerCase())
   await expect(continueBtn).toBeEnabled()
+  await page.locator('#recovery-confirm').fill('0000-0000-0000-0000-0000')
+  await expect(continueBtn).toBeDisabled()
+  await expect(page.locator('[data-testid="confirm-error"]')).toHaveText("Code doesn't match. Check your saved codes.")
 })
 
 test('username save explains the warning, requires the matching tail, copies/downloads and clears the pending gate @auth', async ({ page }) => {
@@ -4782,7 +4811,7 @@ test('settings account/security modals operate live @settings @responsive', asyn
     return route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ recovery_codes: Array.from({ length: 8 }, (_, index) => `CODE${index}-0000`) })
+      body: JSON.stringify({ recovery_codes: Array.from({ length: 8 }, (_, index) => `CODE${index}0000ABCDEFGHJKM`) })
     })
   })
   await page.route('**/api/v1/users/me/passkeys/assert/start', (route) => route.fulfill({
@@ -4809,12 +4838,19 @@ test('settings account/security modals operate live @settings @responsive', asyn
       getClientExtensionResults: () => ({})
     })
   })
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.locator('[data-action="open-recovery"]').click()
   const recoverySubpage = page.getByRole('region', { name: 'Regenerate recovery codes' })
   await expect(recoverySubpage).toBeVisible()
   await expect(page.getByRole('dialog', { name: 'Regenerate recovery codes' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Generate new codes' }).click()
-  await expect(page.locator('settings-recovery-modal .code-grid li')).toHaveCount(8)
+  const generatedCodes = recoverySubpage.locator('.code-grid li')
+  await expect(generatedCodes).toHaveCount(8)
+  await expect(generatedCodes.nth(0).locator('input.code-input')).toHaveValue('CODE-0000-0ABC-DEFG-HJKM')
+  await expect(recoverySubpage.locator('.code-copy').first()).toHaveAttribute('aria-label', 'Copy code 1')
+  await recoverySubpage.locator('.code-copy').first().click()
+  await expect(recoverySubpage.locator('.code-copy').first()).toHaveAttribute('aria-label', 'Code 1 copied')
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('CODE00000ABCDEFGHJKM')
   await recoverySubpage.getByRole('button', { name: 'Done' }).click()
   await expect(recoverySubpage).toHaveCount(0)
   await expect(page).toHaveURL(/id=account/)

@@ -14,8 +14,16 @@
 
 <style>
   :host { display: block; }
-  .code-grid { list-style: none; display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--space-2); margin: 0; padding: 0; }
-  .code-grid li { padding: var(--space-2); border-radius: var(--radius-control); background: var(--color-surface-1); font-family: var(--font-mono); font-size: var(--font-size-xs); text-align: center; }
+  .code-grid { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); margin: 0; padding: 0; text-align: start; }
+  .code-grid li { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); align-items: center; column-gap: var(--space-2); min-width: 0; margin: 0; padding: 0; border: 0; background: transparent; font-family: var(--font-mono); font-size: var(--font-size-xs); }
+  .code-index { color: var(--color-text-muted); font-variant-numeric: tabular-nums; text-align: end; }
+  .code-field { position: relative; display: flex; align-items: center; min-width: 0; }
+  .code-input { width: 100%; min-width: 0; height: 44px; padding: 0 44px 0 0; border: 0; border-radius: 0; background: transparent; color: var(--color-text-primary); font: inherit; font-family: var(--font-mono); font-size: var(--font-size-sm); letter-spacing: 0.02em; white-space: nowrap; overflow-x: auto; text-overflow: clip; }
+  .code-input:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 1px; border-radius: var(--radius-sm); }
+  .code-copy { position: absolute; inset-inline-end: 0; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--color-text-muted); cursor: pointer; }
+  .code-copy:hover { background: var(--color-surface-1); color: var(--color-text-primary); }
+  .code-copy:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: -2px; }
+  .code-copy[data-copied="true"] { color: var(--color-success); }
 </style>
 
 <script type="module">
@@ -37,11 +45,35 @@
     done: ({ i18n }) => i18n.t('settingsrecoverymodal.text.done')
   }
 
-  export async function client({ state, refs, lists, router, auth, signal }) {
-    const { downloadTextFile } = await import('../../../lib/auth/auth-client.js')
+  export async function client({ state, refs, lists, router, auth, signal, i18n }) {
+    const { downloadTextFile, formatRecoveryCode } = await import('../../../lib/auth/auth-client.js')
     const codeGrid = refs('codeGrid')
     const downloadBtn = refs('downloadBtn')
     const copyBtn = refs('copyBtn')
+    const copyTimers = new Map()
+    const copyText = async (text) => {
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(text)
+          return true
+        }
+      } catch {}
+      try {
+        const textarea = document.createElement('textarea')
+        textarea.value = text
+        textarea.setAttribute('readonly', '')
+        textarea.setAttribute('aria-hidden', 'true')
+        textarea.style.position = 'fixed'
+        textarea.style.opacity = '0'
+        document.body.appendChild(textarea)
+        textarea.select()
+        const copied = typeof document.execCommand === 'function' ? document.execCommand('copy') : false
+        textarea.remove()
+        return copied
+      } catch {
+        return false
+      }
+    }
 
     const leave = () => router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'account' })
     refs('modal').addEventListener('modal-confirm', () => {
@@ -51,16 +83,52 @@
     refs('modal').addEventListener('subpage-cancel', leave, { signal })
 
     const patchRow = (li, item) => {
-      li.textContent = item.code
+      const index = item.index + 1
+      const code = String(item.code ?? '')
+      const number = li.querySelector('.code-index')
+      const input = li.querySelector('.code-input')
+      const copy = li.querySelector('.code-copy')
+      const icon = copy.querySelector('ui-icon')
+      number.textContent = `${index}.`
+      input.value = formatRecoveryCode(code)
+      input.setAttribute('aria-label', i18n.t('settingsrecoverymodal.text.recoveryCodeNumber', { index }))
+      const copyLabel = i18n.t('settingsrecoverymodal.text.copyCode', { index })
+      copy.dataset.copyCode = code
+      copy.dataset.copyLabel = copyLabel
+      copy.dataset.copiedLabel = i18n.t('settingsrecoverymodal.text.codeCopied', { index })
+      delete copy.dataset.copied
+      copy.setAttribute('aria-label', copyLabel)
+      icon?.setAttribute('name', 'copy')
     }
 
     const createRow = (item) => {
       const li = document.createElement('li')
+      const number = document.createElement('span')
+      number.className = 'code-index'
+      number.setAttribute('aria-hidden', 'true')
+      const field = document.createElement('div')
+      field.className = 'code-field'
+      const input = document.createElement('input')
+      input.className = 'code-input'
+      input.type = 'text'
+      input.readOnly = true
+      input.autocomplete = 'off'
+      input.spellcheck = false
+      const copy = document.createElement('button')
+      copy.type = 'button'
+      copy.className = 'code-copy'
+      const icon = document.createElement('ui-icon')
+      icon.setAttribute('name', 'copy')
+      icon.setAttribute('size', 'sm')
+      icon.setAttribute('aria-hidden', 'true')
+      copy.appendChild(icon)
+      field.append(input, copy)
+      li.append(number, field)
       patchRow(li, item)
       return li
     }
 
-    const store = lists.createStore({ key: 'code' })
+    const store = lists.createStore({ key: 'id' })
     lists.bind({
       container: codeGrid,
       store,
@@ -69,9 +137,49 @@
       signal
     })
 
+    codeGrid.addEventListener('focusin', (event) => {
+      const input = event.target instanceof Element ? event.target.closest('input.code-input') : null
+      input?.select?.()
+    }, { signal })
+    codeGrid.addEventListener('click', async (event) => {
+      const target = event.target instanceof Element ? event.target : null
+      if (!target) return
+      const input = target.closest('input.code-input')
+      if (input) {
+        input.select?.()
+        return
+      }
+      const button = target.closest('[data-copy-code]')
+      if (!button) return
+      const code = String(button.dataset.copyCode ?? '')
+      if (!code) return
+      const copied = await copyText(code)
+      if (!copied || signal.aborted || !button.isConnected) return
+      const icon = button.querySelector('ui-icon')
+      const originalLabel = button.dataset.copyLabel || button.getAttribute('aria-label') || ''
+      const copiedLabel = button.dataset.copiedLabel || i18n.t('settingsrecoverymodal.text.copied')
+      button.dataset.copied = 'true'
+      button.setAttribute('aria-label', copiedLabel)
+      icon?.setAttribute('name', 'check-circle')
+      const previous = copyTimers.get(button)
+      if (previous) clearTimeout(previous)
+      const timer = setTimeout(() => {
+        copyTimers.delete(button)
+        if (!button.isConnected) return
+        delete button.dataset.copied
+        button.setAttribute('aria-label', originalLabel)
+        icon?.setAttribute('name', 'copy')
+      }, 1600)
+      copyTimers.set(button, timer)
+    }, { signal })
+    signal.addEventListener('abort', () => {
+      for (const timer of copyTimers.values()) clearTimeout(timer)
+      copyTimers.clear()
+    }, { once: true })
+
     let codes = []
     const syncCodes = () => {
-      store.set(codes.map((code) => ({ code })))
+      store.set(codes.map((code, index) => ({ id: index, index, code })))
       downloadBtn.disabled = codes.length === 0
       copyBtn.disabled = codes.length === 0
       state.copied = false
@@ -102,7 +210,7 @@
 
     copyBtn.addEventListener('click', async () => {
       if (codes.length === 0) return
-      try { await navigator.clipboard?.writeText?.(codes.join('\n')) } catch {}
+      await copyText(codes.join('\n'))
       state.copied = true
     }, { signal })
   }
