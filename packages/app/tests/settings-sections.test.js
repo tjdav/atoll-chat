@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { findSettingsSection, SETTINGS_SECTION_IDS, SETTINGS_SECTIONS } from '../src/lib/settings/sections.js'
+import { findSettingsSection, SETTINGS_GROUPS, SETTINGS_SECTION_IDS, SETTINGS_SECTIONS } from '../src/lib/settings/sections.js'
 import en from '../src/locales/en.js'
 import fr from '../src/locales/fr.js'
 
@@ -20,6 +20,33 @@ test('settings sections are unique, ordered and translated', () => {
   for (const section of SETTINGS_SECTIONS) {
     assert.equal(typeof en[section.label], 'string', `en ${section.label}`)
     assert.equal(typeof fr[section.label], 'string', `fr ${section.label}`)
+  }
+  for (const group of SETTINGS_GROUPS) {
+    assert.equal(typeof en[group.label], 'string', `en ${group.label}`)
+    assert.equal(typeof fr[group.label], 'string', `fr ${group.label}`)
+  }
+})
+
+test('visible settings sections are grouped in nav order with sign-out standalone', () => {
+  const visible = SETTINGS_SECTIONS.filter((section) => !section.hidden)
+  const grouped = (groupId) => visible.filter((section) => section.group === groupId).map((section) => section.id)
+  assert.deepEqual(SETTINGS_GROUPS.map((group) => group.id), ['account', 'preferences', 'system'])
+  assert.deepEqual(grouped('account'), ['account', 'instance'])
+  assert.deepEqual(grouped('preferences'), [
+    'appearance',
+    'chats',
+    'calls',
+    'notifications',
+    'privacy',
+    'media',
+    'read-aloud',
+    'transcription'
+  ])
+  assert.deepEqual(grouped('system'), ['extensions', 'about'])
+  assert.equal(visible.at(-1).id, 'sign-out')
+  assert.equal(visible.at(-1).group, null)
+  for (const section of SETTINGS_SECTIONS.filter((entry) => entry.hidden)) {
+    assert.equal(section.group, undefined)
   }
 })
 
