@@ -11,6 +11,7 @@ use crate::sockudo::Publisher;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
+use std::collections::HashMap;
 use utoipa::ToSchema;
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -19,6 +20,9 @@ pub struct JoinCallRequest {
     /// Call mode advertised to callees: "voice" (default) or "video".
     #[serde(default)]
     pub mode: Option<String>,
+    /// Opaque per-subscription encrypted call previews (see call-preview-v1).
+    #[serde(default)]
+    pub call_previews: HashMap<String, String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -184,7 +188,7 @@ pub async fn join_call(
     call_id: &str,
     caller_id: &str,
     req: JoinCallRequest,
-) -> Result<JoinCallResponse, CallError> {
+) -> Result<(JoinCallResponse, bool), CallError> {
     if !config.calling_enabled {
         return Err(CallError::CallingDisabled);
     }
@@ -338,13 +342,16 @@ pub async fn join_call(
         None
     };
 
-    Ok(JoinCallResponse {
-        backend,
-        ice_servers,
-        participants,
-        participant_clients,
-        livekit,
-    })
+    Ok((
+        JoinCallResponse {
+            backend,
+            ice_servers,
+            participants,
+            participant_clients,
+            livekit,
+        },
+        first_join,
+    ))
 }
 
 pub async fn leave_call(
@@ -505,4 +512,50 @@ pub async fn end_call(
         started_at,
         ended_at,
     })
+}
+
+
+/// Ends a call without a user session (used by the ring timeout and the
+/// scoped native decline endpoint). Publishes call.ended and clears occupancy.
+pub async fn expire_call(
+    pool: &SqlitePool,
+    publisher: &Publisher,
+    call_occupancy: &CallOccupancyStore,
+    room_id: &str,
+    call_id: &str,
+) -> Result<Option<EndCallResponse>, CallError> {
+    let session_opt: Option<(String, DateTime<Utc>, Option<DateTime<Utc>>)> = sqlx::query_as(
+        "SELECT initiator_id, started_at, ended_at FROM call_sessions WHERE id = ? AND room_id = ?",
+    )
+    .bind(call_id)
+    .bind(room_id)
+    .fetch_optional(pool)
+    .await?;
+    let (initiator_id, started_at, ended_at) = match session_opt {
+        Some(s) => s,
+        None => return Ok(None),
+    };
+    if let Some(ended_at) = ended_at {
+        return Ok(Some(EndCallResponse { call_id: call_id.to_string(), room_id: room_id.to_string(), initiator_id, started_at, ended_at }));
+    }
+    let (ended_at,): (DateTime<Utc>,) = sqlx::query_as(
+        "UPDATE call_sessions SET ended_at = CURRENT_TIMESTAMP WHERE id = ? AND room_id = ? RETURNING ended_at",
+    )
+    .bind(call_id)
+    .bind(room_id)
+    .fetch_one(pool)
+    .await?;
+    call_occupancy.clear_call(call_id).await;
+    let duration_seconds = (ended_at - started_at).num_seconds();
+    let channel = format!("private-room-{}", room_id);
+    let payload = serde_json::json!({
+        "call_id": call_id,
+        "room_id": room_id,
+        "ended_at": ended_at,
+        "duration_seconds": duration_seconds,
+    });
+    if let Err(e) = publisher.publish(&channel, "call.ended", payload).await {
+        tracing::warn!(error = %e, call_id = %call_id, room_id = %room_id, "Failed to publish call.ended event");
+    }
+    Ok(Some(EndCallResponse { call_id: call_id.to_string(), room_id: room_id.to_string(), initiator_id, started_at, ended_at }))
 }

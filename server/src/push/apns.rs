@@ -23,6 +23,10 @@ pub struct CustomAps<'a> {
     pub mutable_content: u8,
     #[serde(rename = "thread-id", skip_serializing_if = "Option::is_none")]
     pub thread_id: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<&'a str>,
+    #[serde(rename = "interruption-level", skip_serializing_if = "Option::is_none")]
+    pub interruption_level: Option<&'a str>,
 }
 
 #[derive(Serialize, Debug)]
@@ -122,10 +126,17 @@ impl PushSender for ApnsSender {
         subscription: &PushSubscription,
         payload: &NotificationPayload,
     ) -> Result<(), SendError> {
-        let device_token = subscription
-            .push_token
-            .as_deref()
-            .ok_or_else(|| SendError::Permanent("missing push token for iOS".to_string()))?;
+        let is_call = payload.notification_type == "call"
+            || payload.notification_type.starts_with("call.");
+        let is_voip = is_call && subscription.voip_token.as_deref().is_some_and(|t| !t.trim().is_empty());
+        let device_token = if is_voip {
+            subscription.voip_token.as_deref().unwrap_or("")
+        } else {
+            subscription
+                .push_token
+                .as_deref()
+                .ok_or_else(|| SendError::Permanent("missing push token for iOS".to_string()))?
+        };
 
         // Validate APNs device token: must be 64 hex characters
         if device_token.len() != 64 || !device_token.chars().all(|c| c.is_ascii_hexdigit()) {
@@ -135,9 +146,10 @@ impl PushSender for ApnsSender {
             )));
         }
 
+        let voip_topic = format!("{}.voip", self.topic);
         let options = NotificationOptions {
-            apns_topic: Some(&self.topic),
-            apns_push_type: Some(PushType::Alert),
+            apns_topic: Some(if is_voip { &voip_topic } else { &self.topic }),
+            apns_push_type: Some(if is_voip { PushType::Voip } else { PushType::Alert }),
             ..Default::default()
         };
 
@@ -168,21 +180,52 @@ impl PushSender for ApnsSender {
             "timestamp",
             serde_json::to_value(&payload.timestamp).unwrap(),
         );
+        if let Some(ref call_id) = payload.call_id {
+            data.insert("call_id", serde_json::to_value(call_id).unwrap());
+        }
+        if let Some(ref mode) = payload.mode {
+            data.insert("mode", serde_json::to_value(mode).unwrap());
+        }
+        if let Some(ref token) = payload.action_token {
+            data.insert("action_token", serde_json::to_value(token).unwrap());
+        }
+        if let Some(ref expires_at) = payload.expires_at {
+            data.insert("expires_at", serde_json::to_value(expires_at).unwrap());
+        }
+        if let Some(ref subscription_id) = payload.subscription_id {
+            data.insert("subscription_id", serde_json::to_value(subscription_id).unwrap());
+        }
 
-        let envelope = ApnsPayloadEnvelope {
-            aps: CustomAps {
-                alert: Some(CustomAlert {
-                    title: &payload.title,
-                    body: &payload.body,
-                }),
-                badge: Some(1),
-                sound: Some(APSSound::Sound("default")),
-                mutable_content: 0,
-                thread_id: Some(&payload.room_id),
-            },
-            data,
-            options,
-            device_token,
+        let envelope = if is_voip {
+            ApnsPayloadEnvelope {
+                aps: CustomAps {
+                    alert: None,
+                    badge: None,
+                    sound: None,
+                    mutable_content: 0,
+                    thread_id: Some(&payload.room_id),
+                    category: Some("ATOLL_CALL"),
+                    interruption_level: Some("time-sensitive"),
+                },
+                data,
+                options,
+                device_token,
+            }
+        } else {
+            ApnsPayloadEnvelope {
+                aps: CustomAps {
+                    alert: if payload.body.is_empty() { None } else { Some(CustomAlert { title: &payload.title, body: &payload.body }) },
+                    badge: Some(1),
+                    sound: Some(APSSound::Sound("default")),
+                    mutable_content: 0,
+                    thread_id: Some(&payload.room_id),
+                    category: if is_call { Some("ATOLL_CALL") } else { None },
+                    interruption_level: if is_call { Some("time-sensitive") } else { None },
+                },
+                data,
+                options,
+                device_token,
+            }
         };
 
         match self.client.send(envelope).await {

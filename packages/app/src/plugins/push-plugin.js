@@ -16,6 +16,15 @@ export default definePlugin({
         requestNativeToken,
         writeNativePushState
       } = await import('../lib/push/native-push.js')
+      const { getActiveInstance } = await import('../lib/instance.js')
+      const {
+        configureNativeCallUI,
+        ensureCallPreviewKey,
+        nativePushAvailable,
+        onNativeVoipToken,
+        getVoipToken,
+        resetNativeCallKey
+      } = await import('../lib/calls/call-ui.js')
       const BROWSER_ID_KEY = 'atoll_browser_id'
       const decodeBase64Url = (value) => {
         let base64 = String(value).replace(/-/g, '+').replace(/_/g, '/')
@@ -139,14 +148,20 @@ export default definePlugin({
           async subscribe() {
             const target = nativeTarget()
             if (target) {
+              if (!(await nativePushAvailable())) return null
               const deviceToken = await requestNativeToken(target.plugin)
               if (!deviceToken) return null
+              await configureNativeCallUI(getActiveInstance() || globalThis.location?.origin || '')
+              const callPreviewKey = await ensureCallPreviewKey()
+              const voipToken = target.platform === 'ios' ? await getVoipToken() : null
               const response = await fetch('/api/v1/users/me/push-subscriptions', {
                 method: 'POST',
                 headers: { 'content-type': 'application/json', ...authHeaders() },
                 body: JSON.stringify(nativeSubscriptionBody({
                   platform: target.platform,
                   token: deviceToken,
+                  callPreviewKey,
+                  voipToken,
                   deviceId: globalThis.localStorage?.getItem?.('atoll_device_id') ?? null,
                   userAgent: globalThis.navigator?.userAgent ?? null
                 }))
@@ -202,6 +217,7 @@ export default definePlugin({
                 }).catch(() => {})
               }
               clearNativePushState(nativeStorage())
+              await resetNativeCallKey()
               return true
             }
             const ready = await registration()
@@ -260,6 +276,48 @@ export default definePlugin({
             const unsub = () => container.removeEventListener?.('message', handler)
             signal?.addEventListener?.('abort', unsub, { once: true })
             return unsub
+          }
+        }
+
+        // Native mobile: automatically request permission and register the
+        // push subscription once a session exists, unless the user disabled
+        // notifications in Settings.
+        const autoSubscribe = async () => {
+          const target = nativeTarget()
+          if (!target) return null
+          if (readNativePushState(nativeStorage())) return null
+          if (!instanceContext?.auth?.getToken?.()) return null
+          try {
+            return await api.subscribe()
+          } catch {
+            return null
+          }
+        }
+        if (nativeTarget()) {
+          instanceContext?.auth?.onSessionChange?.((session) => {
+            if (session) void autoSubscribe()
+          })
+          void autoSubscribe()
+          if (nativeTarget()?.platform === 'ios') {
+            onNativeVoipToken(async (voipToken) => {
+              const current = readNativePushState(nativeStorage())
+              if (!current?.token || !instanceContext?.auth?.getToken?.()) return
+              try {
+                await configureNativeCallUI(getActiveInstance() || globalThis.location?.origin || '')
+                await fetch('/api/v1/users/me/push-subscriptions', {
+                  method: 'POST',
+                  headers: { 'content-type': 'application/json', ...authHeaders() },
+                  body: JSON.stringify(nativeSubscriptionBody({
+                    platform: 'ios',
+                    token: current.token,
+                    callPreviewKey: await ensureCallPreviewKey(),
+                    voipToken,
+                    deviceId: globalThis.localStorage?.getItem?.('atoll_device_id') ?? null,
+                    userAgent: globalThis.navigator?.userAgent ?? null
+                  }))
+                })
+              } catch {}
+            })
           }
         }
         return api

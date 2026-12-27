@@ -3433,6 +3433,41 @@
         ]
       }
     },
+    "/api/v1/calls/decline": {
+      "post": {
+        "tags": [
+          "Calls"
+        ],
+        "summary": "Decline an incoming call from a native notification",
+        "description": "Declines an incoming call using a short-lived scoped call-action token from a push notification.",
+        "operationId": "decline_handler",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeclineCallRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Call declined"
+          },
+          "404": {
+            "description": "Invalid or expired call action token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/calls/turn-credentials": {
       "post": {
         "tags": [
@@ -5661,6 +5696,64 @@
           },
           "404": {
             "description": "Bot grant not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/rooms/{id}/call-preview-keys": {
+      "get": {
+        "tags": [
+          "Calls"
+        ],
+        "summary": "List call preview public keys for room members",
+        "description": "Returns active mobile push subscriptions and their P-256 call-preview public keys for members of a room, excluding the caller.",
+        "operationId": "preview_keys_handler",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Room ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Call preview keys",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallPreviewKeysResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Room not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -12739,6 +12832,39 @@
           }
         }
       },
+      "CallPreviewKeyView": {
+        "type": "object",
+        "required": [
+          "subscription_id",
+          "user_id",
+          "public_key"
+        ],
+        "properties": {
+          "public_key": {
+            "type": "string"
+          },
+          "subscription_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        }
+      },
+      "CallPreviewKeysResponse": {
+        "type": "object",
+        "required": [
+          "keys"
+        ],
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CallPreviewKeyView"
+            }
+          }
+        }
+      },
       "CallSignalRequest": {
         "type": "object",
         "required": [
@@ -13362,6 +13488,17 @@
           }
         }
       },
+      "DeclineCallRequest": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        }
+      },
       "DeleteAccountRequest": {
         "type": "object",
         "required": [
@@ -13886,6 +14023,16 @@
           "client_id"
         ],
         "properties": {
+          "call_previews": {
+            "type": "object",
+            "description": "Opaque per-subscription encrypted call previews (see call-preview-v1).",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "client_id": {
             "type": "string"
           },
@@ -15924,6 +16071,12 @@
               "null"
             ]
           },
+          "call_preview_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "device_id": {
             "type": [
               "string",
@@ -15953,6 +16106,12 @@
             ]
           },
           "user_agent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "voip_token": {
             "type": [
               "string",
               "null"

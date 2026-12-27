@@ -632,6 +632,14 @@ pub fn build_app(state: AppState) -> Router {
             "/calls/turn-credentials",
             post(routes::calls::turn_credentials_handler),
         )
+        .route(
+            "/calls/decline",
+            post(routes::calls::decline_handler),
+        )
+        .route(
+            "/rooms/{id}/call-preview-keys",
+            get(routes::calls::preview_keys_handler),
+        )
         .route("/rooms/{id}/calls", get(routes::calls::list_handler))
         .route(
             "/rooms/{id}/calls/{call_id}/join",

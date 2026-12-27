@@ -1,5 +1,5 @@
 use chrono::DateTime;
-use server::push::payload::build_message_payload;
+use server::push::payload::{build_call_dismiss_payload, build_call_payload, build_message_payload};
 
 #[test]
 fn test_payload_fields() {
@@ -53,4 +53,38 @@ fn test_payload_json_serialization() {
     assert_eq!(json_val["collapse_key"], "room-789");
     assert_eq!(json_val["notification_id"], payload.notification_id);
     assert_eq!(json_val["timestamp"], payload.timestamp);
+}
+
+
+#[test]
+fn test_call_payload_carries_encrypted_preview_and_action_token() {
+    let payload = build_call_payload(
+        "call-1",
+        "room-2",
+        "video",
+        "sender-ref",
+        "encrypted-preview",
+        "action-token",
+        "2026-12-27T14:00:45Z",
+    );
+    assert_eq!(payload.notification_type, "call");
+    assert_eq!(payload.body, "Incoming video call");
+    assert_eq!(payload.call_id.as_deref(), Some("call-1"));
+    assert_eq!(payload.mode.as_deref(), Some("video"));
+    assert_eq!(payload.encrypted_payload, "encrypted-preview");
+    assert_eq!(payload.action_token.as_deref(), Some("action-token"));
+    assert_eq!(payload.collapse_key, "call-1");
+    let json_val = serde_json::to_value(&payload).unwrap();
+    assert_eq!(json_val["type"], "call");
+    assert_eq!(json_val["call_id"], "call-1");
+    assert_eq!(json_val["action_token"], "action-token");
+}
+
+#[test]
+fn test_call_dismiss_payload_is_metadata_only() {
+    let payload = build_call_dismiss_payload("call.answered", "call-1", "room-2");
+    assert_eq!(payload.notification_type, "call.answered");
+    assert_eq!(payload.call_id.as_deref(), Some("call-1"));
+    assert_eq!(payload.encrypted_payload, "");
+    assert!(payload.action_token.is_none());
 }
