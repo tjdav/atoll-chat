@@ -32,12 +32,7 @@
       </div>
     </div>
 
-    <div slot="empty" class="history-empty">
-      <slot name="empty">
-        <strong>{{ emptyHeading }}</strong>
-        <p>{{ emptyBody }}</p>
-      </slot>
-    </div>
+    <util-empty-state slot="empty" icon="phone" heading="{{ emptyHeading }}" body="{{ emptyBody }}"></util-empty-state>
   </ui-panel>
 </template>
 
@@ -47,8 +42,6 @@
   .history-group-title { margin: var(--space-2) var(--space-2) var(--space-1); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
   .history-group__items { display: flex; flex-direction: column; gap: var(--space-1); }
   .history-time { font-size: var(--font-size-xs); color: var(--color-text-muted); white-space: nowrap; }
-  .history-empty { height: 100%; display: grid; place-content: center; justify-items: center; gap: var(--space-2); text-align: center; color: var(--color-text-muted); }
-  .history-empty p { margin: 0; font-size: 13px; }
 </style>
 
 <script type="module">
@@ -60,18 +53,19 @@
     earlierLabel: { type: String, default: 'Earlier' },
     emptyHeading: { type: String, default: 'No calls yet' },
     emptyBody: { type: String, default: 'Calls you make or receive will appear here.' },
+    loaded: { type: Boolean, default: true },
     hideToday: { type: Boolean, default: false },
     hideYesterday: { type: Boolean, default: false },
     hideEarlier: { type: Boolean, default: true }
   }
 
   export function server() {
-    return { variant: 'populated' }
+    return { variant: 'populated', loaded: true }
   }
 
   export const getters = {
     panelVariant: ({ state }) => (
-      state.variant === 'empty' || (state.hideToday && state.hideYesterday && state.hideEarlier)
+      state.variant === 'empty' || (state.loaded !== false && state.hideToday && state.hideYesterday && state.hideEarlier)
         ? 'empty'
         : 'populated'
     ),

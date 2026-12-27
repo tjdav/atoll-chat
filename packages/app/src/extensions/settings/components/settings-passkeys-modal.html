@@ -15,6 +15,7 @@
         class="passkeys-empty"
         icon="shield-keyhole"
         heading="{{ noPasskeys }}"
+        body="{{ noPasskeysBody }}"
         hidden="{{ hideEmpty }}"
       ></util-empty-state>
     </div>
@@ -47,6 +48,7 @@
     namePlaceholder: ({ i18n }) => i18n.t('settingspasskeysmodal.placeholder.name'),
     addPasskey: ({ i18n }) => i18n.t('settingspasskeysmodal.text.addPasskey'),
     noPasskeys: ({ i18n }) => i18n.t('settingspasskeysmodal.text.noPasskeys'),
+    noPasskeysBody: ({ i18n }) => i18n.t('settingspasskeysmodal.text.noPasskeysBody'),
     done: ({ i18n }) => i18n.t('settingspasskeysmodal.text.done'),
     statusText: ({ state }) => state.statusMsg,
     hideList: ({ state }) => !state.hasPasskeys,

@@ -44,7 +44,7 @@
 
   export const getters = {
     sizeClass: ({ state }) => {
-      const sizes = { xs: 'ui-icon--xs', sm: 'ui-icon--sm', md: 'ui-icon--md', lg: 'ui-icon--lg', xl: 'ui-icon--xl' }
+      const sizes = { xs: 'ui-icon--xs', sm: 'ui-icon--sm', md: 'ui-icon--md', lg: 'ui-icon--lg', xl: 'ui-icon--xl', '2xl': 'ui-icon--2xl' }
       return sizes[state.size] ?? ''
     },
     hideLabel: ({ state }) => !state.label

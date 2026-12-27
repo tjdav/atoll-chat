@@ -51,12 +51,6 @@
 </style>
 
 <script type="module">
-  const DEFAULT_ICONS = {
-    empty: 'chat-round-line',
-    'no-results': 'question-circle',
-    error: 'danger-triangle'
-  }
-
   export const attributes = {
     icon: { type: String, default: '' },
     heading: { type: String, default: '' },
@@ -72,8 +66,18 @@
   }
 
   export const getters = {
-    variantName: ({ state }) => (['empty', 'no-results', 'error'].includes(state.variant) ? state.variant : 'empty'),
-    emptyIcon: ({ state }) => state.icon || DEFAULT_ICONS[state.variant] || DEFAULT_ICONS.empty,
+    variantName: ({ state }) => (['empty', 'selection', 'no-results', 'error'].includes(state.variant) ? state.variant : 'empty'),
+    emptyIcon: ({ state }) => {
+      const icons = {
+        empty: 'chat-round-line',
+        selection: 'chat-round-line',
+        'no-results': 'question-circle',
+        error: 'danger-triangle'
+      }
+      if (state.variant === 'no-results') return icons['no-results']
+      if (state.variant === 'error') return icons.error
+      return state.icon || icons[state.variant] || icons.empty
+    },
     iconTone: ({ state }) => (state.variant === 'error' ? 'danger' : ''),
     quietAttr: ({ state }) => String(state.quiet === true),
     emptyTitle: ({ state }) => state.heading,

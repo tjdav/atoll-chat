@@ -1,14 +1,14 @@
 <template id="curation-links">
   <ui-panel heading="{{ heading }}" variant="{{ variant }}">
     <span class="c-badge" slot="header-actions" data-preview-pref="{{ previewStatus }}">{{ previewLabel }}</span>
-    <ui-search-bar slot="toolbar" ref="searchBar" placeholder="{{ filterPlaceholder }}" label="{{ filterLabel }}"></ui-search-bar>
+    <ui-search-bar slot="toolbar" ref="searchBar" placeholder="{{ filterPlaceholder }}" label="{{ filterLabel }}" hidden="{{ hideSearch }}"></ui-search-bar>
     <nav class="links-list" aria-label="{{ listLabel }}">
       <slot name="list">
         <div class="links-row"><span class="links-favicon">C</span><span class="links-body"><strong>Coralite — Isomorphic Web Components</strong><small>coralite.dev · Alice Morgan</small></span><time>14:32</time></div>
         <div class="links-row"><span class="links-favicon">M</span><span class="links-body"><strong>MLS protocol overview</strong><small>messaginglayer.com · Bob Chen</small></span><time>10:11</time></div>
       </slot>
     </nav>
-    <util-empty-state slot="empty" icon="link" heading="{{ emptyHeading }}" body="{{ emptyMessage }}"></util-empty-state>
+    <util-empty-state slot="empty" ref="emptyState" icon="link" variant="{{ emptyVariant }}" heading="{{ emptyHeading }}" body="{{ emptyMessage }}" action-label="{{ emptyAction }}"></util-empty-state>
   </ui-panel>
 </template>
 
@@ -32,6 +32,9 @@
     listLabel: { type: String, default: 'Links' },
     emptyHeading: { type: String, default: 'No links yet' },
     emptyMessage: { type: String, default: 'Links shared in your chats will appear here.' },
+    emptyVariant: { type: String, default: 'empty' },
+    emptyAction: { type: String, default: '' },
+    hideSearch: { type: Boolean, default: false },
     variant: { type: String, default: 'populated' }
   }
 
@@ -45,6 +48,9 @@
       listLabel: 'Links',
       emptyHeading: 'No links yet',
       emptyMessage: 'Links shared in your chats will appear here.',
+      emptyVariant: 'empty',
+      emptyAction: '',
+      hideSearch: false,
       variant: 'populated'
     }
   }
@@ -58,6 +64,7 @@
     refs('searchBar').addEventListener('search', (event) => {
       emit('links-search', { value: event.detail?.value ?? '' })
     }, { signal })
+    refs('emptyState').addEventListener('action', () => emit('links-clear-search'), { signal })
 
     // The design gallery drives the variant through the URL hash; the app
     // passes it as an attribute instead and never sets a hash.

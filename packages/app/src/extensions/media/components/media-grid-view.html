@@ -16,6 +16,7 @@
     empty-heading="{{ emptyHeading }}"
     empty-body="{{ emptyBody }}"
     empty-action="{{ emptyAction }}"
+    hide-toolbar="{{ hideToolbar }}"
   >
     <div slot="grid" class="media-grid-view__grid-items" ref="gridEl"></div>
   </curation-media-grid>
@@ -56,6 +57,7 @@
     return {
       itemCount: 0,
       totalCount: 0,
+      loaded: false,
       filter: 'all',
       panelHeadingText: '',
       addLabelText: '',
@@ -73,10 +75,11 @@
     countLabel: ({ state, i18n }) => (state.itemCount === 1
       ? i18n.t('media.countOne', { count: state.itemCount })
       : i18n.t('media.countMany', { count: state.itemCount })),
-    variantAttr: ({ state }) => (state.itemCount === 0 ? 'empty' : 'populated'),
+    variantAttr: ({ state }) => (state.loaded && state.itemCount === 0 ? 'empty' : 'populated'),
     filterAttr: ({ state }) => state.filter,
     emptyVariantAttr: ({ state }) => (state.totalCount > 0 && state.itemCount === 0 ? 'no-results' : 'empty'),
     emptyAction: ({ state }) => state.emptyActionText,
+    hideToolbar: ({ state }) => state.totalCount === 0,
     filterLabel: ({ i18n }) => i18n.t('media.filterLabel'),
     filterAll: ({ i18n }) => i18n.t('media.filterAll'),
     filterPhotos: ({ i18n }) => i18n.t('media.filterPhotos'),
@@ -401,10 +404,12 @@
 
       const attachments = [...media, ...documents]
         .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0))
+      if (attachments.length === 0 && state.filter !== 'all') state.filter = 'all'
       const route = router.getRoute()
       const visible = state.filter === 'all' ? attachments : attachments.filter((item) => kindOf(item.mimeType) === state.filter)
       state.totalCount = attachments.length
       state.itemCount = visible.length
+      state.loaded = true
       updateEmptyText()
 
       const allIds = new Set(attachments.map((item) => item.id))
@@ -494,6 +499,7 @@
       state.filter = 'all'
       stopTilePreview()
       void sync()
+      surface.querySelector('button[data-filter="all"]')?.focus?.()
     }, { signal })
 
     fileInput.addEventListener('change', async () => {

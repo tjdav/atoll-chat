@@ -1,12 +1,16 @@
 <template id="util-error-state">
-  <div class="util-error">
-    <span>⚠</span>
-    <strong>Couldn't load messages</strong>
-    <button class="c-btn c-btn--secondary" data-testid="retry">Try again</button>
-  </div>
+  <util-empty-state
+    ref="emptyState"
+    variant="error"
+    icon="danger-triangle"
+    heading="Couldn't load messages"
+    body="Check your connection and try again."
+    action-label="Try again"
+  ></util-empty-state>
 </template>
 
-<style>
-  .util-error { height: 100%; display: grid; place-content: center; justify-items: center; gap: var(--space-3); text-align: center; background: var(--color-surface-0); color: var(--color-danger-text); }
-  .util-error span { font-size: 48px; }
-</style>
+<script type="module">
+  export function client({ refs, emit, signal }) {
+    refs('emptyState').addEventListener('action', () => emit('retry'), { signal })
+  }
+</script>
