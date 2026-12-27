@@ -14,6 +14,10 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import androidx.core.app.NotificationCompat;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.TimeZone;
 import java.io.OutputStream;
 import java.lang.ref.WeakReference;
 import java.net.HttpURLConnection;
@@ -28,6 +32,12 @@ public final class CallNotificationManager {
     public static final String ACTION_DECLINE = "chat.atoll.callui.DECLINE";
     public static final String ACTION_DISMISS = "chat.atoll.callui.DISMISS";
     public static final String EXTRA_ACTION = "atoll_call_action";
+    public static final String EXTRA_OPEN_ROOM = "atoll_open_room_id";
+    private static final String CHANNEL_MESSAGES = "messages";
+    private static final String CHANNEL_MESSAGES_SOUND = "messages_sound_v1";
+    private static final String CHANNEL_MESSAGES_VIBRATE = "messages_vibrate_v1";
+    private static final String CHANNEL_MESSAGES_SILENT = "messages_silent_v1";
+    private static final int MESSAGE_NOTIFICATION_ID = 5200;
     private static final String CHANNEL_RING_VIBRATE = "calls_ring_vibrate_v1";
     private static final String CHANNEL_RING = "calls_ring_v1";
     private static final String CHANNEL_VIBRATE = "calls_vibrate_v1";
@@ -49,6 +59,28 @@ public final class CallNotificationManager {
 
     public static SharedPreferences prefs(Context context) {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    private static String translate(Context context, String key) {
+        String language = prefs(context).getString("pref_language", "");
+        if (language == null || language.isEmpty()) language = Locale.getDefault().getLanguage();
+        boolean fr = language != null && language.toLowerCase(Locale.ROOT).startsWith("fr");
+        switch (key) {
+            case "app_name": return "Atoll Chat";
+            case "new_message": return fr ? "Nouveau message" : "New message";
+            case "sent_photo": return fr ? "Photo envoyée" : "Sent a photo";
+            case "sent_video": return fr ? "Vidéo envoyée" : "Sent a video";
+            case "sent_voice": return fr ? "Message vocal envoyé" : "Sent a voice message";
+            case "sent_attachment": return fr ? "Pièce jointe envoyée" : "Sent an attachment";
+            case "incoming_voice": return fr ? "Appel vocal entrant" : "Incoming voice call";
+            case "incoming_video": return fr ? "Appel vidéo entrant" : "Incoming video call";
+            case "channel_messages": return fr ? "Messages" : "Messages";
+            case "channel_messages_desc": return fr ? "Notifications de messages" : "Message notifications";
+            case "channel_messages_sound": return fr ? "Messages (sans vibration)" : "Messages (no vibration)";
+            case "channel_messages_vibrate": return fr ? "Messages (vibration uniquement)" : "Messages (vibrate only)";
+            case "channel_messages_silent": return fr ? "Messages (silencieux)" : "Messages (silent)";
+            default: return key;
+        }
     }
 
     private static void ensureChannels(Context context) {
@@ -92,6 +124,59 @@ public final class CallNotificationManager {
         silent.enableVibration(false);
         silent.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(silent);
+
+        Uri notificationSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+        AudioAttributes notificationAttrs = new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build();
+        NotificationChannel messages = new NotificationChannel(
+                CHANNEL_MESSAGES,
+                translate(context, "channel_messages"),
+                NotificationManager.IMPORTANCE_DEFAULT);
+        messages.setDescription(translate(context, "channel_messages_desc"));
+        messages.setSound(notificationSound, notificationAttrs);
+        messages.enableVibration(true);
+        messages.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        nm.createNotificationChannel(messages);
+
+        NotificationChannel messagesSound = new NotificationChannel(
+                CHANNEL_MESSAGES_SOUND,
+                translate(context, "channel_messages_sound"),
+                NotificationManager.IMPORTANCE_DEFAULT);
+        messagesSound.setSound(notificationSound, notificationAttrs);
+        messagesSound.enableVibration(false);
+        messagesSound.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        nm.createNotificationChannel(messagesSound);
+
+        NotificationChannel messagesVibrate = new NotificationChannel(
+                CHANNEL_MESSAGES_VIBRATE,
+                translate(context, "channel_messages_vibrate"),
+                NotificationManager.IMPORTANCE_DEFAULT);
+        messagesVibrate.setSound(null, null);
+        messagesVibrate.enableVibration(true);
+        messagesVibrate.setVibrationPattern(new long[] { 0, 250 });
+        messagesVibrate.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        nm.createNotificationChannel(messagesVibrate);
+
+        NotificationChannel messagesSilent = new NotificationChannel(
+                CHANNEL_MESSAGES_SILENT,
+                translate(context, "channel_messages_silent"),
+                NotificationManager.IMPORTANCE_DEFAULT);
+        messagesSilent.setSound(null, null);
+        messagesSilent.enableVibration(false);
+        messagesSilent.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        nm.createNotificationChannel(messagesSilent);
+    }
+
+    private static String messageChannelFor(Context context) {
+        SharedPreferences p = prefs(context);
+        boolean sound = p.getBoolean("pref_sound", true);
+        boolean vibrate = p.getBoolean("pref_vibration", true);
+        if (sound && vibrate) return CHANNEL_MESSAGES;
+        if (sound) return CHANNEL_MESSAGES_SOUND;
+        if (vibrate) return CHANNEL_MESSAGES_VIBRATE;
+        return CHANNEL_MESSAGES_SILENT;
     }
 
     private static String channelFor(Context context) {
@@ -180,7 +265,9 @@ public final class CallNotificationManager {
         String mode = data.optString("mode", "voice");
         String subscriptionId = data.optString("subscription_id", "");
         String encrypted = data.optString("encrypted_payload", "");
-        JSONObject preview = CallPreviewCrypto.decrypt(context, encrypted, subscriptionId, callId, roomId, mode);
+        if (!prefs(context).getBoolean("pref_previews", true)) encrypted = "";
+        JSONObject preview = NotificationPreviewCrypto.decrypt(
+                context, encrypted, "call", subscriptionId, callId, roomId, mode);
         JSONObject call = new JSONObject();
         try {
             call.put("call_id", callId);
@@ -191,8 +278,8 @@ public final class CallNotificationManager {
             call.put("expires_at", data.optString("expires_at", ""));
             String caller = preview != null ? preview.optString("callerName", "") : "";
             String room = preview != null ? preview.optString("roomName", "") : "";
-            if (caller.isEmpty()) caller = "Atoll Chat";
-            if (room.isEmpty()) room = mode.equals("video") ? "Incoming video call" : "Incoming voice call";
+            if (caller.isEmpty()) caller = translate(context, "app_name");
+            if (room.isEmpty()) room = translate(context, mode.equals("video") ? "incoming_video" : "incoming_voice");
             call.put("caller_name", caller);
             call.put("room_name", room);
         } catch (Exception ignored) {}
@@ -203,10 +290,10 @@ public final class CallNotificationManager {
         ensureChannels(context);
         currentCall = call;
         String callId = call.optString("call_id", "");
-        String caller = call.optString("caller_name", "Atoll Chat");
+        String caller = call.optString("caller_name", translate(context, "app_name"));
         String room = call.optString("room_name", "");
         String mode = call.optString("mode", "voice");
-        String typeLabel = mode.equals("video") ? "Incoming video call" : "Incoming voice call";
+        String typeLabel = translate(context, mode.equals("video") ? "incoming_video" : "incoming_voice");
         String text = room.isEmpty() || room.equals(typeLabel) ? typeLabel : room + " · " + typeLabel;
 
         Intent incomingIntent = new Intent(context, CallIncomingActivity.class);
@@ -253,6 +340,114 @@ public final class CallNotificationManager {
         CallIncomingActivity activity = currentActivity.get();
         if (activity != null) activity.finish();
         currentCall = null;
+    }
+
+    private static boolean previewIsFresh(JSONObject preview) {
+        if (preview == null) return false;
+        String expiresAt = preview.optString("expiresAt", "");
+        if (expiresAt.isEmpty()) return false;
+        for (String pattern : new String[] {
+                "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+                "yyyy-MM-dd'T'HH:mm:ss'Z'"
+        }) {
+            try {
+                SimpleDateFormat format = new SimpleDateFormat(pattern, Locale.ROOT);
+                format.setTimeZone(TimeZone.getTimeZone("UTC"));
+                format.setLenient(false);
+                Date expires = format.parse(expiresAt);
+                return expires != null && expires.getTime() > System.currentTimeMillis();
+            } catch (Exception ignored) {}
+        }
+        return false;
+    }
+
+    private static String messageSnippet(Context context, JSONObject preview) {
+        String kind = preview.optString("previewKind", "generic");
+        switch (kind) {
+            case "text": {
+                String text = preview.optString("text", "").trim();
+                return text.isEmpty() ? translate(context, "new_message") : text;
+            }
+            case "photo": return translate(context, "sent_photo");
+            case "video": return translate(context, "sent_video");
+            case "voice": return translate(context, "sent_voice");
+            case "attachment": return translate(context, "sent_attachment");
+            default: return translate(context, "new_message");
+        }
+    }
+
+    /** Shows or replaces the active message notification for a room. */
+    public static void handleMessagePush(Context context, JSONObject data) {
+        ensureChannels(context);
+        String roomId = data.optString("room_id", "");
+        String subscriptionId = data.optString("subscription_id", "");
+        String previewId = data.optString("preview_id", "");
+        String encrypted = data.optString("encrypted_payload", "");
+        JSONObject preview = null;
+        if (prefs(context).getBoolean("pref_previews", true)
+                && !encrypted.isEmpty()
+                && !subscriptionId.isEmpty()
+                && !previewId.isEmpty()) {
+            preview = NotificationPreviewCrypto.decrypt(
+                    context, encrypted, "message", subscriptionId, previewId, roomId, "");
+            if (!previewIsFresh(preview)) preview = null;
+        }
+
+        String genericTitle = translate(context, "app_name");
+        String genericBody = translate(context, "new_message");
+        String title = genericTitle;
+        String body = genericBody;
+        if (preview != null) {
+            String sender = preview.optString("senderName", "").trim();
+            String room = preview.optString("roomName", "").trim();
+            boolean direct = preview.optBoolean("direct", false);
+            if (!sender.isEmpty()) {
+                title = sender;
+                String snippet = messageSnippet(context, preview);
+                body = !room.isEmpty() && !direct ? room + ": " + snippet : snippet;
+            } else if (!room.isEmpty()) {
+                title = room;
+                body = genericBody;
+            }
+        }
+
+        Intent launch = new Intent();
+        launch.setClassName(context.getPackageName(), "chat.atoll.app.MainActivity");
+        launch.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        launch.putExtra(EXTRA_OPEN_ROOM, roomId);
+        int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) piFlags |= PendingIntent.FLAG_IMMUTABLE;
+        PendingIntent contentIntent = PendingIntent.getActivity(
+                context, ("room:" + roomId).hashCode(), launch, piFlags);
+
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(
+                context, messageChannelFor(context))
+                .setSmallIcon(android.R.drawable.ic_dialog_email)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setWhen(System.currentTimeMillis())
+                .setShowWhen(true)
+                .setAutoCancel(true)
+                .setContentIntent(contentIntent);
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            SharedPreferences p = prefs(context);
+            if (p.getBoolean("pref_sound", true)) {
+                builder.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION));
+            }
+            if (p.getBoolean("pref_vibration", true)) builder.setVibrate(new long[] { 0, 250 });
+        }
+
+        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) {
+            String tag = "message:" + (roomId.isEmpty() ? data.optString("notification_id", "unknown") : roomId);
+            nm.notify(tag, MESSAGE_NOTIFICATION_ID, builder.build());
+        }
     }
 
     public static void declineInBackground(Context context, JSONObject call) {

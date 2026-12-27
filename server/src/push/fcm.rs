@@ -126,6 +126,8 @@ impl PushSender for FcmSender {
         data.insert("priority".to_string(), json!(payload.priority));
         data.insert("collapse_key".to_string(), json!(payload.collapse_key));
         data.insert("timestamp".to_string(), json!(payload.timestamp));
+        data.insert("title".to_string(), json!(payload.title));
+        data.insert("body".to_string(), json!(payload.body));
         if let Some(ref call_id) = payload.call_id {
             data.insert("call_id".to_string(), json!(call_id));
         }
@@ -141,16 +143,20 @@ impl PushSender for FcmSender {
         if let Some(ref subscription_id) = payload.subscription_id {
             data.insert("subscription_id".to_string(), json!(subscription_id));
         }
+        if let Some(ref preview_id) = payload.preview_id {
+            data.insert("preview_id".to_string(), json!(preview_id));
+        }
         let is_call = payload.notification_type == "call"
             || payload.notification_type.starts_with("call.");
-        let body = if is_call {
+        let data_only = is_call || payload.notification_type == "message";
+        let body = if data_only {
             json!({
                 "message": {
                     "token": push_token,
                     "data": data,
                     "android": {
                         "priority": "high",
-                        "ttl": "45s",
+                        "ttl": if payload.notification_type == "message" { "86400s" } else { "45s" },
                         "collapse_key": payload.collapse_key
                     }
                 }

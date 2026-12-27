@@ -225,6 +225,7 @@ export default Object.freeze({
   'settings.pushUnsupported': 'Not supported on this device',
   'settings.pushEnable': 'Enable push',
   'settings.pushDisable': 'Disable push',
+  'settings.notificationPreviews': 'Show notification previews',
   'settings.messagePreviews': 'Show message previews',
   'settings.mutedRooms': 'Muted rooms',
   'settings.noMutedRooms': 'None',

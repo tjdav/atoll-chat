@@ -34,7 +34,7 @@ export async function configureNativeCallUI(serverUrl) {
   }
 }
 
-export async function ensureCallPreviewKey() {
+export async function ensureNotificationPreviewKey() {
   const plugin = nativeCallUI()
   if (!plugin?.getPreviewKey) return null
   try {
@@ -84,7 +84,9 @@ export async function setNativeCallPreferences(preferences = {}) {
     await plugin.setAlertPreferences({
       ringtone: preferences.ringtone !== false,
       sound: preferences.sound !== false,
-      vibration: preferences.vibration !== false
+      vibration: preferences.vibration !== false,
+      previews: preferences.previews !== false,
+      language: preferences.language ?? null
     })
     return true
   } catch {
@@ -125,7 +127,7 @@ export function onNativeVoipToken(callback, signal) {
   return abort
 }
 
-export async function resetNativeCallKey() {
+export async function resetNotificationPreviewKey() {
   const plugin = nativeCallUI()
   if (!plugin?.resetPreviewKey) return false
   try {

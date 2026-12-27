@@ -5712,64 +5712,6 @@
         ]
       }
     },
-    "/api/v1/rooms/{id}/call-preview-keys": {
-      "get": {
-        "tags": [
-          "Calls"
-        ],
-        "summary": "List call preview public keys for room members",
-        "description": "Returns active mobile push subscriptions and their P-256 call-preview public keys for members of a room, excluding the caller.",
-        "operationId": "preview_keys_handler",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Room ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Call preview keys",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CallPreviewKeysResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Room not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer_auth": []
-          }
-        ]
-      }
-    },
     "/api/v1/rooms/{id}/calls": {
       "get": {
         "tags": [
@@ -7654,6 +7596,64 @@
           },
           "404": {
             "description": "Room or reaction not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/rooms/{id}/notification-preview-keys": {
+      "get": {
+        "tags": [
+          "Calls"
+        ],
+        "summary": "List notification preview public keys for room members",
+        "description": "Returns active mobile push subscriptions with previews enabled and their P-256 notification-preview public keys for room members, excluding the current user.",
+        "operationId": "notification_preview_keys_handler",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Room ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Notification preview keys",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreviewKeysResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Room not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -12832,39 +12832,6 @@
           }
         }
       },
-      "CallPreviewKeyView": {
-        "type": "object",
-        "required": [
-          "subscription_id",
-          "user_id",
-          "public_key"
-        ],
-        "properties": {
-          "public_key": {
-            "type": "string"
-          },
-          "subscription_id": {
-            "type": "string"
-          },
-          "user_id": {
-            "type": "string"
-          }
-        }
-      },
-      "CallPreviewKeysResponse": {
-        "type": "object",
-        "required": [
-          "keys"
-        ],
-        "properties": {
-          "keys": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CallPreviewKeyView"
-            }
-          }
-        }
-      },
       "CallSignalRequest": {
         "type": "object",
         "required": [
@@ -14025,7 +13992,7 @@
         "properties": {
           "call_previews": {
             "type": "object",
-            "description": "Opaque per-subscription encrypted call previews (see call-preview-v1).",
+            "description": "Opaque per-subscription encrypted call previews (see notification-preview-v1).",
             "additionalProperties": {
               "type": "string"
             },
@@ -14924,6 +14891,39 @@
             "type": "integer",
             "description": "Count of active Text-to-Speech models.",
             "minimum": 0
+          }
+        }
+      },
+      "NotificationPreviewKeyView": {
+        "type": "object",
+        "required": [
+          "subscription_id",
+          "user_id",
+          "public_key"
+        ],
+        "properties": {
+          "public_key": {
+            "type": "string"
+          },
+          "subscription_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        }
+      },
+      "NotificationPreviewKeysResponse": {
+        "type": "object",
+        "required": [
+          "keys"
+        ],
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationPreviewKeyView"
+            }
           }
         }
       },
@@ -16071,12 +16071,6 @@
               "null"
             ]
           },
-          "call_preview_key": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "device_id": {
             "type": [
               "string",
@@ -16086,6 +16080,18 @@
           "endpoint": {
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "notification_preview_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notification_previews_enabled": {
+            "type": [
+              "boolean",
               "null"
             ]
           },
@@ -17503,6 +17509,23 @@
           "epoch": {
             "type": "integer",
             "format": "int64"
+          },
+          "notification_preview_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Random client id binding the encrypted preview to this send."
+          },
+          "notification_previews": {
+            "type": "object",
+            "description": "Per-subscription encrypted message notification previews.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           },
           "reply_to": {
             "type": [

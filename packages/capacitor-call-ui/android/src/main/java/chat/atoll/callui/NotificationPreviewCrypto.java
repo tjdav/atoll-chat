@@ -27,8 +27,8 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import org.json.JSONObject;
 
-/** Device-bound P-256 call-preview key and call-preview-v1 decryption. */
-public final class CallPreviewCrypto {
+/** Device-bound P-256 key and notification-preview-v1 decryption. */
+public final class NotificationPreviewCrypto {
     private static final String PREFS = "atoll_call_ui";
     private static final String PREF_PRIVATE = "call_preview_private";
     private static final String PREF_PUBLIC = "call_preview_public";
@@ -36,7 +36,7 @@ public final class CallPreviewCrypto {
     private static final String ALIAS_STORE = "atoll_call_preview_store";
     private static final int GCM_TAG_BITS = 128;
 
-    private CallPreviewCrypto() {}
+    private NotificationPreviewCrypto() {}
 
     private static byte[] b64Decode(String value) {
         return Base64.decode(value, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
@@ -131,22 +131,24 @@ public final class CallPreviewCrypto {
         return out;
     }
 
-    public static String aad(String subscriptionId, String callId, String roomId, String mode) {
-        return "atoll-call-preview-v1|" + subscriptionId + "|" + callId + "|" + roomId + "|" + mode;
+    public static String aad(String kind, String subscriptionId, String targetId, String roomId, String mode) {
+        return "atoll-notification-preview-v1|" + kind + "|" + subscriptionId + "|" + targetId + "|" + roomId + "|" + (mode == null ? "" : mode);
     }
 
-    /** Decrypts a call-preview-v1 envelope. Returns null on any failure. */
+    /** Decrypts a notification-preview-v1 envelope. Returns null on any failure. */
     public static JSONObject decrypt(
             Context context,
             String envelopeJson,
+            String kind,
             String subscriptionId,
-            String callId,
+            String targetId,
             String roomId,
             String mode) {
         if (envelopeJson == null || envelopeJson.isEmpty()) return null;
         try {
             JSONObject envelope = new JSONObject(envelopeJson);
-            if (envelope.optInt("v", 0) != 1) return null;
+            if (envelope.optInt("v", 0) != 2) return null;
+            if (!kind.equals(envelope.optString("kind", kind))) return null;
             PrivateKey privateKey = loadPrivateKey(context);
             if (privateKey == null) return null;
             PublicKey ephemeral = KeyFactory.getInstance("EC").generatePublic(
@@ -155,11 +157,11 @@ public final class CallPreviewCrypto {
             agreement.init(privateKey);
             agreement.doPhase(ephemeral, true);
             byte[] shared = agreement.generateSecret();
-            byte[] key = hkdfSha256(shared, "atoll-call-preview-v1".getBytes(StandardCharsets.UTF_8));
+            byte[] key = hkdfSha256(shared, "atoll-notification-preview-v1".getBytes(StandardCharsets.UTF_8));
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"),
                     new GCMParameterSpec(GCM_TAG_BITS, b64Decode(envelope.getString("iv"))));
-            cipher.updateAAD(aad(subscriptionId, callId, roomId, mode).getBytes(StandardCharsets.UTF_8));
+            cipher.updateAAD(aad(kind, subscriptionId, targetId, roomId, mode).getBytes(StandardCharsets.UTF_8));
             byte[] plaintext = cipher.doFinal(b64Decode(envelope.getString("ct")));
             return new JSONObject(new String(plaintext, StandardCharsets.UTF_8).trim());
         } catch (Exception error) {

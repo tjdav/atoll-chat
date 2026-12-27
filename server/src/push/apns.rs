@@ -195,6 +195,9 @@ impl PushSender for ApnsSender {
         if let Some(ref subscription_id) = payload.subscription_id {
             data.insert("subscription_id", serde_json::to_value(subscription_id).unwrap());
         }
+        if let Some(ref preview_id) = payload.preview_id {
+            data.insert("preview_id", serde_json::to_value(preview_id).unwrap());
+        }
 
         let envelope = if is_voip {
             ApnsPayloadEnvelope {
@@ -217,7 +220,7 @@ impl PushSender for ApnsSender {
                     alert: if payload.body.is_empty() { None } else { Some(CustomAlert { title: &payload.title, body: &payload.body }) },
                     badge: Some(1),
                     sound: Some(APSSound::Sound("default")),
-                    mutable_content: 0,
+                    mutable_content: if payload.notification_type == "message" || !payload.encrypted_payload.is_empty() { 1 } else { 0 },
                     thread_id: Some(&payload.room_id),
                     category: if is_call { Some("ATOLL_CALL") } else { None },
                     interruption_level: if is_call { Some("time-sensitive") } else { None },

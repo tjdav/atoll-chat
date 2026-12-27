@@ -347,36 +347,36 @@ pub async fn list_handler(
 
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
-pub struct CallPreviewKeyView {
+pub struct NotificationPreviewKeyView {
     pub subscription_id: String,
     pub user_id: String,
     pub public_key: String,
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
-pub struct CallPreviewKeysResponse {
-    pub keys: Vec<CallPreviewKeyView>,
+pub struct NotificationPreviewKeysResponse {
+    pub keys: Vec<NotificationPreviewKeyView>,
 }
 
 #[utoipa::path(
     get,
-    path = "/api/v1/rooms/{id}/call-preview-keys",
+    path = "/api/v1/rooms/{id}/notification-preview-keys",
     tag = "Calls",
-    summary = "List call preview public keys for room members",
-    description = "Returns active mobile push subscriptions and their P-256 call-preview public keys for members of a room, excluding the caller.",
+    summary = "List notification preview public keys for room members",
+    description = "Returns active mobile push subscriptions with previews enabled and their P-256 notification-preview public keys for room members, excluding the current user.",
     security(("bearer_auth" = [])),
     params(("id" = String, Path, description = "Room ID")),
     responses(
-        (status = 200, description = "Call preview keys", body = CallPreviewKeysResponse),
+        (status = 200, description = "Notification preview keys", body = NotificationPreviewKeysResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
         (status = 404, description = "Room not found", body = ErrorResponse)
     )
 )]
-pub async fn preview_keys_handler(
+pub async fn notification_preview_keys_handler(
     State(state): State<AppState>,
     auth: AuthUser,
     Path(room_id): Path<String>,
-) -> Result<Json<CallPreviewKeysResponse>, ApiError> {
+) -> Result<Json<NotificationPreviewKeysResponse>, ApiError> {
     let member = rooms::get_room_for_user(&state.pool, &room_id, &auth.user_id)
         .await
         .map_err(|e| ApiError::Internal(e.into()))?;
@@ -384,24 +384,25 @@ pub async fn preview_keys_handler(
         return Err(ApiError::NotFound("room_not_found".to_string()));
     }
     let rows: Vec<(String, String, String)> = sqlx::query_as(
-        r#"SELECT ps.id, ps.user_id, ps.call_preview_key
+        r#"SELECT ps.id, ps.user_id, ps.notification_preview_key
            FROM push_subscriptions ps
            JOIN room_members rm ON rm.user_id = ps.user_id AND rm.room_id = ?
            WHERE ps.revoked_at IS NULL
              AND ps.user_id != ?
              AND ps.platform IN ('android', 'ios')
-             AND ps.call_preview_key IS NOT NULL
-             AND ps.call_preview_key != ''"#,
+             AND ps.notification_previews_enabled = 1
+             AND ps.notification_preview_key IS NOT NULL
+             AND ps.notification_preview_key != ''"#,
     )
     .bind(&room_id)
     .bind(&auth.user_id)
     .fetch_all(&state.pool)
     .await
     .map_err(|e| ApiError::Internal(e.into()))?;
-    Ok(Json(CallPreviewKeysResponse {
+    Ok(Json(NotificationPreviewKeysResponse {
         keys: rows
             .into_iter()
-            .map(|(subscription_id, user_id, public_key)| CallPreviewKeyView {
+            .map(|(subscription_id, user_id, public_key)| NotificationPreviewKeyView {
                 subscription_id,
                 user_id,
                 public_key,

@@ -31,7 +31,7 @@
     "cap:add:ios": "cap add ios",
     "cap:sync:android": "cap sync android",
     "cap:sync:ios": "cap sync ios",
-    "capacitor:sync:after": "trapeze run trapeze.yml -y",
+    "capacitor:sync:after": "trapeze run trapeze.yml -y && node scripts/configure-ios-notification-extension.mjs",
     "test:reference": "playwright test --config playwright.reference.config.js"
   },
   "dependencies": {
@@ -78,6 +78,7 @@
     "@trapezedev/configure": "^7.1.13",
     "coralite": "^1.9.0",
     "esbuild": "^0.25.0",
-    "sharp": "^0.35.6"
+    "sharp": "^0.35.6",
+    "xcode": "4.0.0"
   }
 }

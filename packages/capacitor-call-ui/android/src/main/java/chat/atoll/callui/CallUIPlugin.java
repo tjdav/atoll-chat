@@ -36,8 +36,22 @@ public class CallUIPlugin extends Plugin {
         } catch (Exception ignored) {}
     }
 
+    private void parseNotificationIntent(Intent intent) {
+        if (intent == null) return;
+        String roomId = intent.getStringExtra(CallNotificationManager.EXTRA_OPEN_ROOM);
+        if (roomId == null || roomId.isEmpty()) return;
+        intent.removeExtra(CallNotificationManager.EXTRA_OPEN_ROOM);
+        try {
+            JSObject event = new JSObject();
+            event.put("type", "message");
+            event.put("room_id", roomId);
+            notifyListeners("notificationAction", event, true);
+        } catch (Exception ignored) {}
+    }
+
     private void parseIntentAction(Intent intent) {
         if (intent == null) return;
+        parseNotificationIntent(intent);
         String action = intent.getStringExtra(CallNotificationManager.EXTRA_ACTION);
         if (action == null || action.isEmpty()) return;
         JSONObject call = CallNotificationManager.callFromIntent(intent);
@@ -108,7 +122,7 @@ public class CallUIPlugin extends Plugin {
     @PluginMethod
     public void getPreviewKey(PluginCall call) {
         JSObject result = new JSObject();
-        result.put("publicKey", CallPreviewCrypto.getOrCreatePublicKey(getContext()));
+        result.put("publicKey", NotificationPreviewCrypto.getOrCreatePublicKey(getContext()));
         call.resolve(result);
     }
 
@@ -119,7 +133,7 @@ public class CallUIPlugin extends Plugin {
 
     @PluginMethod
     public void resetPreviewKey(PluginCall call) {
-        CallPreviewCrypto.reset(getContext());
+        NotificationPreviewCrypto.reset(getContext());
         call.resolve();
     }
 
@@ -128,10 +142,14 @@ public class CallUIPlugin extends Plugin {
         Boolean ringtone = call.getBoolean("ringtone", true);
         Boolean sound = call.getBoolean("sound", true);
         Boolean vibration = call.getBoolean("vibration", true);
+        Boolean previews = call.getBoolean("previews", true);
+        String language = call.getString("language", "en");
         CallNotificationManager.prefs(getContext()).edit()
                 .putBoolean("pref_ringtone", ringtone == null || ringtone)
                 .putBoolean("pref_sound", sound == null || sound)
                 .putBoolean("pref_vibration", vibration == null || vibration)
+                .putBoolean("pref_previews", previews == null || previews)
+                .putString("pref_language", language == null ? "en" : language)
                 .apply();
         call.resolve();
     }

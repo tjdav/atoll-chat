@@ -7,9 +7,8 @@ import java.util.Map;
 import org.json.JSONObject;
 
 /**
- * Replaces Capacitor's FCM service so call pushes are handled natively even
- * when the WebView is backgrounded or killed; message pushes keep the
- * existing Capacitor behavior.
+ * Replaces Capacitor's FCM service so call and message pushes are handled
+ * natively even when the WebView is backgrounded or killed.
  */
 public class CallMessagingService extends MessagingService {
     @Override
@@ -23,6 +22,13 @@ public class CallMessagingService extends MessagingService {
                 return;
             }
             CallNotificationManager.handlePush(getApplicationContext(), payload);
+            return;
+        }
+        if ("message".equals(type)) {
+            // Foreground delivery is handled by the in-app WebSocket banner.
+            if (CallUIPlugin.isAppForeground()) return;
+            JSONObject payload = new JSONObject(data);
+            CallNotificationManager.handleMessagePush(getApplicationContext(), payload);
             return;
         }
         super.onMessageReceived(remoteMessage);

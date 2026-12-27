@@ -572,3 +572,80 @@ async fn test_capabilities_push_fields() {
 
     assert!(body["push_vapid_public_key"].is_string());
 }
+
+#[tokio::test]
+async fn test_notification_preview_keys_excludes_disabled_subscriptions() {
+    let (app, pool) = setup_test_app().await;
+    let user_a = register_user(&app, "preview_owner", "password123", None).await;
+    sqlx::query("INSERT INTO server_invites (id, code, max_uses, current_uses) VALUES ('inv_preview_b', 'PREVIEWB', 1, 0)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let user_b = register_user(&app, "preview_member", "password123", Some("PREVIEWB")).await;
+
+    let (_, login_a) = login_user(&app, "preview_owner", "password123", CLIENT_A, None).await;
+    let token_a = login_a["session_token"].as_str().unwrap();
+    let (_, login_b) = login_user(&app, "preview_member", "password123", CLIENT_B, None).await;
+    let token_b = login_b["session_token"].as_str().unwrap();
+
+    sqlx::query("INSERT INTO rooms (id, owner_id) VALUES ('room-preview', ?)")
+        .bind(&user_a)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO room_members (room_id, user_id, role) VALUES ('room-preview', ?, 'owner')")
+        .bind(&user_a)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO room_members (room_id, user_id, role) VALUES ('room-preview', ?, 'member')")
+        .bind(&user_b)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let register = |token: String, push_token: &'static str, key: &'static str, enabled: bool| {
+        let app = app.clone();
+        async move {
+        let req = Request::builder()
+            .method("POST")
+            .uri("/api/v1/users/me/push-subscriptions")
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                json!({
+                    "platform": "android",
+                    "push_token": push_token,
+                    "notification_preview_key": key,
+                    "notification_previews_enabled": enabled
+                })
+                .to_string(),
+            ))
+            .unwrap();
+        let resp = app.clone().oneshot(req).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::CREATED);
+        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        body["id"].as_str().unwrap().to_string()
+        }
+    };
+
+    let enabled_id = register(token_b.to_string(), "preview-token-enabled", "enabled-key", true).await;
+    let disabled_id = register(token_b.to_string(), "preview-token-disabled", "disabled-key", false).await;
+
+    let req = Request::builder()
+        .method("GET")
+        .uri("/api/v1/rooms/room-preview/notification-preview-keys")
+        .header(header::AUTHORIZATION, format!("Bearer {token_a}"))
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
+    let keys = body["keys"].as_array().unwrap();
+    assert_eq!(keys.len(), 1);
+    assert_eq!(keys[0]["subscription_id"], enabled_id);
+    assert_eq!(keys[0]["public_key"], "enabled-key");
+    assert_ne!(keys[0]["subscription_id"], disabled_id);
+}
