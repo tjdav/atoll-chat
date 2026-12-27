@@ -54,6 +54,7 @@ const createHarness = async ({ mls, mlsSync = {}, lifecycle = null } = {}) => {
   }
   const auth = (await authPlugin.client.context({}))({ secureStorage })
   const socketHandlers = new Map()
+  const reconnectHandlers = []
   const socket = {
     on: (event, callback) => {
       socketHandlers.set(event, callback)
@@ -62,7 +63,10 @@ const createHarness = async ({ mls, mlsSync = {}, lifecycle = null } = {}) => {
     trigger: () => {},
     subscribeUser: () => {},
     connect: () => {},
-    onReconnect: () => () => {}
+    onReconnect: (callback) => {
+      reconnectHandlers.push(callback)
+      return () => {}
+    }
   }
   const cryptoApi = {
     mls: () => mls,
@@ -94,6 +98,7 @@ const createHarness = async ({ mls, mlsSync = {}, lifecycle = null } = {}) => {
     preferences,
     getPref: (key) => prefs.get(key) ?? null,
     socketHandlers,
+    reconnectHandlers,
     close: () => storage.close('u-me')
   }
 }
@@ -167,6 +172,44 @@ test('pending adds are processed on boot, mls.add_pending, foreground, room open
     assert.equal(harness.socketHandlers.get('mls.add_pending'), undefined, 'unsubscribed')
   } finally {
     controller.abort()
+    globalThis.fetch = originalFetch
+    setSessionToken(null)
+    await harness.close()
+  }
+})
+
+test('device revocation triggers pending remove processing', async () => {
+  const removeCalls = []
+  const harness = await createHarness({
+    mls: {
+      hasGroup: () => true,
+      hasUser: async () => true,
+      getEpoch: async () => 1,
+      decryptMessage: async () => ({ plaintext: '' }),
+      encryptMessage: async () => ({ ciphertext: new Uint8Array(), epoch: 1 })
+    },
+    mlsSync: {
+      processPendingRemoves: async (opts) => {
+        removeCalls.push(opts)
+        return { processed: 0, targets: [] }
+      }
+    }
+  })
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) })
+  setSessionToken('token')
+  try {
+    const roomId = 'room-device-revoke'
+    await addServerRoom(harness.db, roomId)
+    const controller = new AbortController()
+    harness.chat.startRealtime(controller.signal)
+    assert.equal(await waitFor(() => removeCalls.some((call) => call.roomId === roomId)), true)
+
+    const before = removeCalls.length
+    harness.socketHandlers.get('device.revoked')()
+    assert.equal(await waitFor(() => removeCalls.length > before), true)
+    controller.abort()
+  } finally {
     globalThis.fetch = originalFetch
     setSessionToken(null)
     await harness.close()
@@ -412,6 +455,231 @@ test('owner reconciliation repairs a server member missing from the local MLS ro
     await harness.chat.markRoomOpened(roomId)
     await flush()
     assert.equal(addCalls.length, 1, 'an already-present member is not added again')
+  } finally {
+    globalThis.fetch = originalFetch
+    setSessionToken(null)
+    await harness.close()
+  }
+})
+
+
+const b64url = (text) => Buffer.from(text).toString('base64url')
+
+const createControlEngine = (initialEpoch = 0) => {
+  const state = {
+    epoch: initialEpoch,
+    commits: 0,
+    decryptCalls: []
+  }
+  const mls = {
+    hasGroup: () => true,
+    hasUser: async () => true,
+    getEpoch: async () => state.epoch,
+    decryptMessage: async (_roomId, wire) => {
+      const text = new TextDecoder().decode(wire)
+      state.decryptCalls.push(text)
+      if (text === `COMMIT:${state.epoch}`) {
+        state.epoch += 1
+        state.commits += 1
+        return { kind: 'newState', plaintext: null, epoch: state.epoch }
+      }
+      if (text.startsWith('APP:')) {
+        const epoch = Number(text.slice(4))
+        if (epoch !== state.epoch) throw new Error(`epoch mismatch ${epoch} != ${state.epoch}`)
+        return { kind: 'applicationMessage', plaintext: `decoded ${text}`, epoch: state.epoch }
+      }
+      throw new Error(`unexpected wire ${text}`)
+    },
+    encryptMessage: async () => ({ ciphertext: new Uint8Array(), epoch: state.epoch })
+  }
+  return { state, mls }
+}
+
+test('history applies MLS commits chronologically and records processed control events', async () => {
+  const { state, mls } = createControlEngine(0)
+  const harness = await createHarness({
+    mls,
+    mlsSync: { persistRoomGroup: async () => {} }
+  })
+  const originalFetch = globalThis.fetch
+  const requests = []
+  setSessionToken('token')
+  const roomId = 'room-control-history'
+  try {
+    await addServerRoom(harness.db, roomId, { joinedAt: 1000 })
+    globalThis.fetch = async (url) => {
+      requests.push(String(url))
+      if (String(url).includes('/messages')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            messages: [
+              {
+                id: 'm-app-after',
+                room_id: roomId,
+                sender_id: 'u-other',
+                content_type: 'application',
+                epoch: 1,
+                seq: 1,
+                ciphertext: b64url('APP:1'),
+                created_at: new Date(3000).toISOString()
+              },
+              {
+                id: 'm-commit-0',
+                room_id: roomId,
+                sender_id: 'u-other',
+                content_type: 'commit',
+                epoch: 0,
+                seq: 0,
+                ciphertext: b64url('COMMIT:0'),
+                created_at: new Date(2000).toISOString()
+              }
+            ],
+            has_more: false
+          })
+        }
+      }
+      return { ok: false, status: 404, json: async () => ({}) }
+    }
+
+    const list = await harness.chat.listMessages(roomId)
+    assert.equal(state.commits, 1)
+    assert.equal(state.epoch, 1)
+    assert.deepEqual(state.decryptCalls, ['COMMIT:0', 'APP:1'])
+    assert.equal(list.length, 1)
+    assert.equal(list[0].plaintext, 'decoded APP:1')
+    const processed = await harness.db.repos.processedEvents.get(`mls-control:u-me:${roomId}:m-commit-0`)
+    assert.ok(processed, 'control event marked processed')
+
+    // A second pass does not re-apply the same commit.
+    const listAgain = await harness.chat.listMessages(roomId)
+    assert.equal(state.commits, 1)
+    assert.equal(listAgain.length, 1)
+  } finally {
+    globalThis.fetch = originalFetch
+    setSessionToken(null)
+    await harness.close()
+  }
+})
+
+test('realtime commits advance the group and opens buffered application messages', async () => {
+  const { state, mls } = createControlEngine(0)
+  const harness = await createHarness({
+    mls,
+    mlsSync: { persistRoomGroup: async () => {} }
+  })
+  try {
+    const roomId = 'room-control-realtime'
+    await addServerRoom(harness.db, roomId, { joinedAt: 1000 })
+    const controller = new AbortController()
+    harness.chat.startRealtime(controller.signal)
+    const onMessage = harness.socketHandlers.get('message.new')
+
+    await onMessage({
+      room_id: roomId,
+      message_id: 'm-rt-app',
+      sender_id: 'u-other',
+      content_type: 'application',
+      epoch: 1,
+      seq: 1,
+      ciphertext: b64url('APP:1'),
+      created_at: new Date(2000).toISOString()
+    })
+    assert.equal(state.epoch, 0, 'application waits for the commit')
+    const pending = await harness.db.repos.messages.get('m-rt-app')
+    assert.equal(pending.decrypt_state, 'pending')
+
+    await onMessage({
+      room_id: roomId,
+      message_id: 'm-rt-commit',
+      sender_id: 'u-other',
+      content_type: 'commit',
+      epoch: 0,
+      seq: 0,
+      ciphertext: b64url('COMMIT:0'),
+      created_at: new Date(1500).toISOString()
+    })
+    assert.equal(state.epoch, 1)
+    const processed = await harness.db.repos.processedEvents.get(`mls-control:u-me:${roomId}:m-rt-commit`)
+    assert.ok(processed)
+    const opened = await harness.db.repos.messages.get('m-rt-app')
+    assert.equal(opened.plaintext, 'decoded APP:1')
+    assert.equal(opened.decrypt_state, null)
+    controller.abort()
+  } finally {
+    await harness.close()
+  }
+})
+
+test('MLS catch-up re-includes the current epoch from seq 0 on boot, foreground, and reconnect', async () => {
+  const { state, mls } = createControlEngine(1)
+  const lifecycleHandlers = { foreground: [] }
+  const lifecycle = {
+    isForeground: () => true,
+    onForeground: (cb) => { lifecycleHandlers.foreground.push(cb); return () => {} },
+    onBackground: () => () => {}
+  }
+  // Make the catch-up fetch return a commit at (current_epoch=1, seq=0).
+  let served = false
+  const harness = await createHarness({
+    mls,
+    lifecycle,
+    mlsSync: {
+      persistRoomGroup: async () => {},
+      pollWelcomes: async () => []
+    }
+  })
+  const originalFetch = globalThis.fetch
+  const messageRequests = []
+  setSessionToken('token')
+  const roomId = 'room-catch-up'
+  try {
+    await addServerRoom(harness.db, roomId, { joinedAt: 1000 })
+    globalThis.fetch = async (url) => {
+      const path = String(url)
+      if (path.includes('/messages')) {
+        messageRequests.push(path)
+        if (!served) {
+          served = true
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              messages: [{
+                id: 'm-catch-commit',
+                room_id: roomId,
+                sender_id: 'u-other',
+                content_type: 'commit',
+                epoch: 1,
+                seq: 0,
+                ciphertext: b64url('COMMIT:1'),
+                created_at: new Date(2000).toISOString()
+              }],
+              has_more: false
+            })
+          }
+        }
+        return { ok: true, status: 200, json: async () => ({ messages: [], has_more: false }) }
+      }
+      return { ok: false, status: 404, json: async () => ({}) }
+    }
+
+    const controller = new AbortController()
+    const stop = harness.chat.startRealtime(controller.signal)
+    assert.equal(await waitFor(() => state.epoch === 2), true)
+    assert.ok(messageRequests.some((url) => url.includes('since_epoch=0') && url.includes('since_seq=0')))
+
+    const beforeForeground = messageRequests.length
+    for (const cb of lifecycleHandlers.foreground) cb()
+    assert.equal(await waitFor(() => messageRequests.length > beforeForeground), true)
+
+    const beforeReconnect = messageRequests.length
+    for (const cb of harness.reconnectHandlers) cb()
+    assert.equal(await waitFor(() => messageRequests.length > beforeReconnect), true)
+
+    stop()
+    controller.abort()
   } finally {
     globalThis.fetch = originalFetch
     setSessionToken(null)

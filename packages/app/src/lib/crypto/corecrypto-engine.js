@@ -157,18 +157,15 @@ export async function createCoreCryptoEngine(options) {
     return lastBundle
   }
 
-  const removeMembersInternal = async (roomId, targetUserIds = []) => {
+  const removeMatchingIdsInternal = async (roomId, matches) => {
+    if (!(await ensureGroup(roomId))) return null
     lastBundle = null
     pendingMeta = { roomId }
     try {
       epoch = Number(await core.transaction((ctx) => ctx.conversationEpoch(conversationId(roomId))))
       pendingMeta.epoch = epoch
-      const targets = []
-      for (const target of targetUserIds ?? []) {
-        const uuid = await asUuid(target)
-        const ids = await core.transaction((ctx) => ctx.getClientIds(conversationId(roomId)))
-        targets.push(...ids.filter((id) => id.deserialize().userId.toString() === uuid))
-      }
+      const ids = await core.transaction((ctx) => ctx.getClientIds(conversationId(roomId)))
+      const targets = ids.filter((id) => matches(id.deserialize()))
       if (targets.length === 0) return null
       await core.transaction(async (ctx) => {
         await ctx.removeClientsFromConversation(conversationId(roomId), targets)
@@ -179,6 +176,23 @@ export async function createCoreCryptoEngine(options) {
       pendingMeta = {}
     }
     return lastBundle
+  }
+
+  const removeMembersInternal = async (roomId, targetUserIds = []) => {
+    const uuids = new Set()
+    for (const target of targetUserIds ?? []) uuids.add(await asUuid(target))
+    return removeMatchingIdsInternal(roomId, (parsed) =>
+      uuids.has(parsed.userId.toString())
+    )
+  }
+
+  const removeClientInternal = async (roomId, userId, clientId) => {
+    if (!clientId) return removeMembersInternal(roomId, [userId])
+    const uuid = await asUuid(userId)
+    const deviceId = deviceIdForClientId(clientId)
+    return removeMatchingIdsInternal(roomId, (parsed) =>
+      parsed.userId.toString() === uuid && parsed.deviceId.toU64() === deviceId
+    )
   }
 
   const encryptInternal = async (roomId, plaintext) => {
@@ -200,7 +214,11 @@ export async function createCoreCryptoEngine(options) {
       : (wireOrMessage?.ciphertext ? fromBase64Url(wireOrMessage.ciphertext) : wireOrMessage)
     const decrypted = await core.transaction((ctx) => ctx.decryptMessage(conversationId(roomId), bytes))
     const text = decrypted.inner?.plaintext ?? decrypted.plaintext
-    return { plaintext: text ? decoder.decode(text) : '' }
+    const tag = decrypted.tag ?? decrypted.kind ?? null
+    return {
+      kind: tag === 'Text' ? 'applicationMessage' : (tag ?? null),
+      plaintext: text ? decoder.decode(text) : null
+    }
   }
 
   return {
@@ -261,6 +279,10 @@ export async function createCoreCryptoEngine(options) {
 
     /** Removes every client of the target users. The transport delivers the commit. */
     removeMembers: (roomId, targetUserIds) => serialize(() => removeMembersInternal(roomId, targetUserIds)),
+
+    /** Removes one exact client leaf. The transport delivers the commit. */
+    removeClient: (roomId, userId, clientId) =>
+      serialize(() => removeClientInternal(roomId, userId, clientId)),
 
     joinFromWelcome(roomId, welcome) {
       return serialize(async () => {

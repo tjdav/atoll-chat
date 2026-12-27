@@ -573,6 +573,7 @@ async fn test_room_sessions_permissions() {
     )
     .await;
     let token_b = login_b["session_token"].as_str().unwrap().to_string();
+    common::seed_last_resort_key_package(&_pool, &u2_id).await;
 
     let room_id = create_room(&app, &token_a).await;
 

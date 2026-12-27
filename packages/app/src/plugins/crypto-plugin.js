@@ -169,6 +169,8 @@ export default definePlugin({
             (await ensureCoreEngine()).addMember(roomId, keyPackage, meta),
           removeMembers: async (roomId, targetUserIds) =>
             (await ensureCoreEngine()).removeMembers(roomId, targetUserIds),
+          removeClient: async (roomId, userId, clientId) =>
+            (await ensureCoreEngine()).removeClient(roomId, userId, clientId),
           joinFromWelcome: async (roomId, welcome) =>
             (await ensureCoreEngine()).joinFromWelcome(roomId, welcome),
           encryptMessage: async (roomId, plaintext) =>
@@ -239,12 +241,12 @@ export default definePlugin({
               const result = await addMemberByUserId({
                 mls: mlsEngine,
                 db: instanceContext?.storage?.open?.(getUserId() ?? '__anon__') ?? null,
-                clientId: opts.clientId,
+                clientId: opts.clientId ?? (await getClientId()),
                 token: opts.token ?? getToken(),
                 ...opts
               })
               // Hand the Room Metadata Key to the new member over MLS.
-              await shareRoomKeyAfterAdd(opts.roomId)
+              if (result.added > 0) await shareRoomKeyAfterAdd(opts.roomId)
               return result
             },
             processPendingAdds: async (opts = {}) => {

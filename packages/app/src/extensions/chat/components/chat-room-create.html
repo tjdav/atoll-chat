@@ -488,11 +488,13 @@
         }
 
         const failed = []
+        let noKeyPackage = 0
         for (const userId of selected.keys()) {
           try {
             await crypto?.mlsSync?.addMember?.({ roomId: room.id, targetUserId: userId })
-          } catch {
+          } catch (error) {
             failed.push(userId)
+            if (error?.code === 'target_has_no_key_package') noKeyPackage += 1
           }
         }
         if (failed.length > 0) {
@@ -500,7 +502,9 @@
             id: `room-invite-failed:${room.id}`,
             roomId: room.id,
             title: i18n.t('chatroomcreate.text.someMembersFailedTitle'),
-            body: i18n.t('chatroomcreate.text.someMembersFailed', { count: failed.length }),
+            body: i18n.t(noKeyPackage === failed.length
+              ? 'chatroomcreate.text.someMembersNoKeyPackage'
+              : 'chatroomcreate.text.someMembersFailed', { count: failed.length }),
             category: 'member-change'
           })
         }

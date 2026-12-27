@@ -42,6 +42,7 @@ async fn create_test_user(
         );
     }
     let token = login_res["session_token"].as_str().unwrap().to_string();
+    common::seed_last_resort_key_package(pool, &user_id).await;
 
     (user_id, token)
 }
@@ -379,6 +380,7 @@ async fn test_10_kick_queues_mls_removes() {
     )
     .await;
     assert_eq!(status2, StatusCode::OK);
+    common::seed_last_resort_key_package(&pool, &user_b).await;
 
     let room_id = create_room_and_add_members(&app, &token_a, &[&user_b]).await;
 

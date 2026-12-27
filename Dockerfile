@@ -56,6 +56,6 @@ EXPOSE 8080
 VOLUME ["/data"]
 
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
-  CMD curl -fsS http://127.0.0.1:8080/health || exit 1
+  CMD sh -c 'port="${SERVER_BIND##*:}"; curl -fsS "http://127.0.0.1:${port:-8080}/health" || exit 1'
 
 ENTRYPOINT ["/usr/local/bin/atoll-server"]

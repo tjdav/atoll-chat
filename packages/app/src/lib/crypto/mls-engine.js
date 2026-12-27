@@ -193,23 +193,17 @@ export function createMlsEngine() {
       }
     },
 
-    /**
-     * Removes every leaf whose credential identity is one of `targetUserIds`.
-     * Returns null when none of the targets are in the group.
-     */
-    async removeMembers(roomId, targetUserIds = []) {
+    async removeLeavesByMatch(roomId, matchIdentity) {
       const state = groups.get(roomId)
       if (!state) throw new Error(`No MLS group state for room '${roomId}'`)
-      const targets = new Set((targetUserIds ?? []).map(String))
       const proposals = []
       state.ratchetTree.forEach((node, index) => {
         // Leaves sit at even node indexes; the leaf index is index / 2.
         if (index % 2 !== 0 || !node || node.nodeType !== nodeTypes.leaf) return
         const identity = node.leaf?.credential?.identity
         if (!identity) return
-        // Key package identities are "<user id>:<client id>".
-        const userId = decoder.decode(identity).split(':')[0]
-        if (!targets.has(userId)) return
+        const text = typeof identity === 'string' ? identity : decoder.decode(identity)
+        if (!matchIdentity(text)) return
         proposals.push({ proposalType: defaultProposalTypes.remove, remove: { removed: index / 2 } })
       })
       if (proposals.length === 0) return null
@@ -226,6 +220,22 @@ export function createMlsEngine() {
         removed: proposals.length,
         encodedCommit: toBase64(encode(mlsMessageEncoder, result.commit))
       }
+    },
+
+    /**
+     * Removes every leaf whose credential identity is one of `targetUserIds`.
+     * Returns null when none of the targets are in the group.
+     */
+    async removeMembers(roomId, targetUserIds = []) {
+      const targets = new Set((targetUserIds ?? []).map(String))
+      return this.removeLeavesByMatch(roomId, (identity) => targets.has(identity.split(':')[0]))
+    },
+
+    /** Removes one exact `<user id>:<client id>` leaf; null when absent. */
+    async removeClient(roomId, userId, clientId) {
+      if (!clientId) return this.removeMembers(roomId, [userId])
+      const target = `${userId}:${clientId}`
+      return this.removeLeavesByMatch(roomId, (identity) => identity === target)
     },
 
     async joinFromWelcome(roomId, { welcome, keyPackage, privateKeyPackage, ratchetTree }) {

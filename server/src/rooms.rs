@@ -76,6 +76,7 @@ pub struct PendingRemove {
     pub room_id: String,
     pub target_user_id: Option<String>,
     pub target_bot_id: Option<String>,
+    pub target_client_id: Option<String>,
     pub queued_at: DateTime<Utc>,
     pub stale_at: Option<DateTime<Utc>>,
     pub remove_confirmed_at: Option<DateTime<Utc>>,
@@ -236,6 +237,8 @@ pub enum RoomError {
     NoPendingTransfer,
     #[error("target user has no registered devices")]
     TargetHasNoDevice,
+    #[error("target user has no available key packages")]
+    TargetHasNoKeyPackage,
     #[error("pending remove not found")]
     RemoveNotFound,
     #[error("pending add not found")]
@@ -913,7 +916,7 @@ pub async fn list_pending_removes(
 
     let rows = sqlx::query(
         r#"
-        SELECT id, room_id, target_user_id, target_bot_id, queued_at, stale_at, remove_confirmed_at
+        SELECT id, room_id, target_user_id, target_bot_id, target_client_id, queued_at, stale_at, remove_confirmed_at
         FROM pending_mls_removes
         WHERE room_id = ? AND consumed_at IS NULL AND cancelled_at IS NULL
         ORDER BY queued_at ASC, id ASC
@@ -930,6 +933,7 @@ pub async fn list_pending_removes(
             room_id: row.get("room_id"),
             target_user_id: row.get("target_user_id"),
             target_bot_id: row.get("target_bot_id"),
+            target_client_id: row.get("target_client_id"),
             queued_at: row.get("queued_at"),
             stale_at: row.get("stale_at"),
             remove_confirmed_at: row.get("remove_confirmed_at"),
@@ -964,17 +968,18 @@ pub async fn consume_pending_remove(
         consumed_at: Option<DateTime<Utc>>,
         target_user_id: Option<String>,
         target_bot_id: Option<String>,
+        target_client_id: Option<String>,
     }
 
     let row: Option<RemoveDetails> =
-        sqlx::query_as("SELECT consumed_at, target_user_id, target_bot_id FROM pending_mls_removes WHERE id = ? AND room_id = ?")
+        sqlx::query_as("SELECT consumed_at, target_user_id, target_bot_id, target_client_id FROM pending_mls_removes WHERE id = ? AND room_id = ?")
             .bind(remove_id)
             .bind(room_id)
             .fetch_optional(&mut *tx)
             .await?;
 
-    let (consumed_at_opt, target_user_id, target_bot_id) = match row {
-        Some(r) => (r.consumed_at, r.target_user_id, r.target_bot_id),
+    let (consumed_at_opt, target_user_id, target_bot_id, target_client_id) = match row {
+        Some(r) => (r.consumed_at, r.target_user_id, r.target_bot_id, r.target_client_id),
         None => return Err(RoomError::RemoveNotFound),
     };
 
@@ -1033,6 +1038,7 @@ pub async fn consume_pending_remove(
         "room_id": room_id,
         "target_user_id": target_user_id,
         "target_bot_id": target_bot_id,
+        "target_client_id": target_client_id,
         "confirmed_at": now.to_rfc3339(),
     });
     let room_channel = format!("private-room-{}", room_id);
@@ -1048,6 +1054,7 @@ pub async fn consume_pending_remove(
             "room_id": room_id,
             "target_user_id": target_user_id,
             "target_bot_id": target_bot_id,
+            "target_client_id": target_client_id,
             "confirmed_at": now.to_rfc3339(),
             "user_seq": user_seq,
         });
@@ -1121,6 +1128,7 @@ pub async fn leave_room(
             .bind(user_id)
             .execute(&mut *tx)
             .await?;
+        cleanup_member_mls_artifacts(&mut tx, room_id, user_id).await?;
 
         tx.commit().await?;
         return Ok(LeaveOutcome::Left);
@@ -1180,6 +1188,7 @@ pub async fn leave_room(
         .bind(user_id)
         .execute(&mut *tx)
         .await?;
+    cleanup_member_mls_artifacts(&mut tx, room_id, user_id).await?;
 
     tx.commit().await?;
 
@@ -1357,6 +1366,17 @@ pub async fn queue_pending_mls_remove_batch(
     room_id: &str,
     target: MlsTarget<'_>,
 ) -> Result<String, RoomError> {
+    queue_pending_mls_remove_for_client(tx, room_id, target, None).await
+}
+
+/// Queues a pending MLS remove for one target client, or for all clients of
+/// the target when `target_client_id` is `None`.
+pub async fn queue_pending_mls_remove_for_client(
+    tx: &mut sqlx::SqliteConnection,
+    room_id: &str,
+    target: MlsTarget<'_>,
+    target_client_id: Option<&str>,
+) -> Result<String, RoomError> {
     let (target_user_id, target_bot_id) = match target {
         MlsTarget::User(uid) => (Some(uid), None),
         MlsTarget::Bot(bid) => (None, Some(bid)),
@@ -1365,14 +1385,15 @@ pub async fn queue_pending_mls_remove_batch(
     let remove_id = Ulid::new().to_string();
     sqlx::query(
         r#"
-        INSERT INTO pending_mls_removes (id, room_id, target_user_id, target_bot_id)
-        VALUES (?, ?, ?, ?)
+        INSERT INTO pending_mls_removes (id, room_id, target_user_id, target_bot_id, target_client_id)
+        VALUES (?, ?, ?, ?, ?)
         "#,
     )
     .bind(&remove_id)
     .bind(room_id)
     .bind(target_user_id)
     .bind(target_bot_id)
+    .bind(target_client_id)
     .execute(&mut *tx)
     .await?;
 
@@ -1834,7 +1855,25 @@ pub async fn add_member(
 
     if already.is_some() {
         let Some(blob) = welcome_data else {
-            return Err(RoomError::AlreadyMember);
+            if pending_add_client_id.is_some() {
+                return Err(RoomError::AlreadyMember);
+            }
+            // Owner repair queues pending adds for all of the existing
+            // member's devices without inserting a second membership row.
+            let added_client_ids = queue_pending_user_adds(&mut tx, room_id, target_user_id)
+                .await?
+                .into_iter()
+                .map(|q| q.target_client_id)
+                .collect();
+            let member = fetch_room_member(&mut tx, room_id, target_user_id).await?;
+            tx.commit().await?;
+            return Ok(AddMemberOutcome {
+                member,
+                added_client_ids,
+                member_added: false,
+                welcome_created: false,
+                welcome_id: None,
+            });
         };
         if pending_add_client_id.is_none() && !is_owner {
             return Err(RoomError::Forbidden);
@@ -1898,12 +1937,16 @@ pub async fn add_member(
     .await?;
 
     // 9. Queue pending MLS adds only when no direct welcome was supplied.
-    let added_client_ids = if welcome_id.is_none() {
-        queue_pending_user_adds(&mut tx, room_id, target_user_id)
+    let added_client_ids: Vec<String> = if welcome_id.is_none() {
+        let queued: Vec<String> = queue_pending_user_adds(&mut tx, room_id, target_user_id)
             .await?
             .into_iter()
             .map(|q| q.target_client_id)
-            .collect()
+            .collect();
+        if queued.is_empty() {
+            return Err(RoomError::TargetHasNoKeyPackage);
+        }
+        queued
     } else {
         Vec::new()
     };
@@ -1921,6 +1964,28 @@ pub async fn add_member(
         welcome_created,
         welcome_id,
     })
+}
+
+async fn cleanup_member_mls_artifacts(
+    tx: &mut sqlx::SqliteConnection,
+    room_id: &str,
+    user_id: &str,
+) -> Result<(), RoomError> {
+    sqlx::query(
+        "DELETE FROM pending_mls_adds WHERE room_id = ? AND target_user_id = ? AND consumed_at IS NULL",
+    )
+    .bind(room_id)
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "DELETE FROM welcomes WHERE room_id = ? AND recipient_user_id = ? AND consumed = 0",
+    )
+    .bind(room_id)
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
 }
 
 pub async fn kick_member(
@@ -1971,12 +2036,13 @@ pub async fn kick_member(
         return Err(RoomError::CannotKickOwner);
     }
 
-    // 5. Delete target's room_members row
+    // 5. Delete target's room_members row and pending MLS add/welcome artifacts
     sqlx::query("DELETE FROM room_members WHERE room_id = ? AND user_id = ?")
         .bind(room_id)
         .bind(target_user_id)
         .execute(&mut *tx)
         .await?;
+    cleanup_member_mls_artifacts(&mut tx, room_id, target_user_id).await?;
 
     // 6. Queue MLS Remove for target user
     queue_pending_mls_remove_batch(&mut tx, room_id, MlsTarget::User(target_user_id)).await?;

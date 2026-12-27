@@ -762,3 +762,27 @@ pub async fn create_test_user_and_session(_app: &Router, pool: &SqlitePool) -> (
 
     (token.raw, user_id)
 }
+
+
+/// Seeds one reusable last-resort KeyPackage per device so tests that only care
+/// about room behavior can add members under the owner direct-add flow.
+#[allow(dead_code)]
+pub async fn seed_last_resort_key_package(pool: &SqlitePool, user_id: &str) {
+    let devices: Vec<(String,)> =
+        sqlx::query_as("SELECT client_id FROM devices WHERE user_id = ?")
+            .bind(user_id)
+            .fetch_all(pool)
+            .await
+            .unwrap_or_default();
+    for (client_id,) in devices {
+        sqlx::query(
+            "INSERT INTO key_packages (id, user_id, client_id, cipher_suite, key_package, is_last_resort, consumed) VALUES (?, ?, ?, 1, X'0102', 1, 0)",
+        )
+        .bind(format!("test_lr_{}", ulid::Ulid::new()))
+        .bind(user_id)
+        .bind(&client_id)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+}

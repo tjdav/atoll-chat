@@ -42,6 +42,7 @@ async fn create_test_user(
         );
     }
     let token = login_res["session_token"].as_str().unwrap().to_string();
+    common::seed_last_resort_key_package(pool, &user_id).await;
 
     (user_id, token)
 }
@@ -1121,7 +1122,7 @@ async fn test_22_add_member_as_non_member_returns_404() {
 }
 
 #[tokio::test]
-async fn test_23_add_existing_member_returns_409() {
+async fn test_23_add_existing_member_owner_repair_succeeds() {
     let (app, pool) = setup_test_app().await;
     let (_user_a_id, token_a) =
         create_test_user(&app, &pool, "alice", "device_client_id_a_12345").await;
@@ -1152,7 +1153,7 @@ async fn test_23_add_existing_member_returns_409() {
         .unwrap();
     app.clone().oneshot(req_add1).await.unwrap();
 
-    // Alice attempts to add Bob again -> 409
+    // Alice re-adds Bob as an owner repair -> idempotent success
     let req_add2 = Request::builder()
         .method("POST")
         .uri(format!("/api/v1/rooms/{}/members", room_id))
@@ -1161,13 +1162,13 @@ async fn test_23_add_existing_member_returns_409() {
         .body(Body::from(json!({ "user_id": user_b_id }).to_string()))
         .unwrap();
     let resp_add2 = app.oneshot(req_add2).await.unwrap();
-    assert_eq!(resp_add2.status(), StatusCode::CONFLICT);
+    assert_eq!(resp_add2.status(), StatusCode::CREATED);
 
     let body_bytes = axum::body::to_bytes(resp_add2.into_body(), usize::MAX)
         .await
         .unwrap();
     let json: Value = serde_json::from_slice(&body_bytes).unwrap();
-    assert_eq!(json["error"], "already_member");
+    assert_eq!(json["user_id"], user_b_id);
 }
 
 #[tokio::test]
