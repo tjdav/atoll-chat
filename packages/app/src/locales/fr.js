@@ -1,5 +1,6 @@
 /** French catalog - incomplete on purpose; missing keys fall back to English. */
 export default Object.freeze({
+  'common.close': 'Fermer',
   'common.back': 'Retour',
   'chat.openImage': 'Ouvrir {name} dans la visionneuse',
   'chat.openVideo': 'Ouvrir {name} dans la visionneuse',

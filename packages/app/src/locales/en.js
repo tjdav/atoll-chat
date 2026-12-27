@@ -1,6 +1,7 @@
 /** English catalog - the fallback locale. Keys are dotted namespaces. */
 export default Object.freeze({
   'app.name': 'Atoll Chat',
+  'common.close': 'Close',
   'common.back': 'Back',
   'chat.openImage': 'Open {name} in the image viewer',
   'chat.openVideo': 'Open {name} in the media viewer',

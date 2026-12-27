@@ -2,7 +2,6 @@
   <div class="ui-modal__scrim" ref="scrim" data-presentation="{{ presentationName }}" data-variant="{{ variantName }}">
     <section class="ui-modal" role="{{ surfaceRole }}" aria-modal="{{ ariaModalAttr }}" aria-label="{{ titleText }}" aria-busy="{{ busyLabel }}" tabindex="-1" ref="surface" data-nudge="{{ nudgeAttr }}" data-presentation="{{ presentationName }}" data-subpage-open="{{ subpageOpenAttr }}" data-closing="{{ closingAttr }}">
       <header class="ui-modal__header">
-        <button type="button" class="c-btn ui-modal__header-cancel" ref="headerCancelBtn" hidden="{{ hideHeaderCancel }}" disabled="{{ busyState }}" data-modal-cancel>{{ cancelText }}</button>
         <button type="button" class="c-btn--icon ui-modal__back" ref="backBtn" hidden="{{ hideBack }}" disabled="{{ busyState }}" aria-label="{{ backLabel }}" data-modal-cancel>
           <ui-icon name="alt-arrow-left" size="md" aria-hidden="true"></ui-icon>
         </button>
@@ -189,13 +188,11 @@
     flex: 0 0 auto;
   }
   .ui-modal__header .ui-modal__title { flex: 1; }
-  .ui-modal__header-cancel { flex-shrink: 0; padding-inline: var(--space-2); color: var(--color-accent-text); background: transparent; border-color: transparent; }
   .ui-modal__title {
     margin: 0;
     font-size: 24px;
     font-weight: var(--font-weight-bold);
   }
-  .ui-modal__scrim[data-presentation="fullscreen"] .ui-modal__title { text-align: center; }
   .ui-modal__scrim[data-presentation="nested"] .ui-modal__title,
   .ui-modal__scrim[data-presentation="drawer"] .ui-modal__title,
   .ui-modal__scrim[data-presentation="subpage"] .ui-modal__title { text-align: start; }
@@ -253,7 +250,6 @@
     backLabel: { type: String, default: 'Back' },
     subpageOpen: { type: Boolean, default: false },
     closing: { type: Boolean, default: false },
-    fullscreenCancel: { type: Boolean, default: false },
     busy: { type: Boolean, default: false }
   }
 
@@ -278,10 +274,9 @@
     // close is only the fallback for a modal without any.
     hideClose: ({ state }) => {
       if (state.variant === 'interrupt' || state.presentation === 'nested' || state.presentation === 'subpage') return true
-      if (state.presentation === 'fullscreen') return Boolean(state.fullscreenCancel)
+      if (state.presentation === 'fullscreen') return false
       return !(state.hideConfirm && (state.hideCancel || ['list', 'info', 'picker'].includes(state.variant)))
     },
-    hideHeaderCancel: ({ state }) => !(state.presentation === 'fullscreen' && state.fullscreenCancel),
     nudgeAttr: ({ state }) => String(Boolean(state.nudge)),
     busyState: ({ state }) => Boolean(state.busy),
     busyLabel: ({ state }) => String(Boolean(state.busy)),
@@ -307,11 +302,10 @@
     hideConfirmAction: ({ state }) => state.hideConfirm,
     hideCancelAction: ({ state }) =>
       Boolean(state.hideCancel) ||
-      ['list', 'info', 'picker'].includes(state.variant) ||
-      (state.presentation === 'fullscreen' && Boolean(state.fullscreenCancel)),
+      ['list', 'info', 'picker'].includes(state.variant),
     hideActions: ({ state }) =>
       Boolean(state.hideConfirm) &&
-      (Boolean(state.hideCancel) || ['list', 'info', 'picker'].includes(state.variant) || (state.presentation === 'fullscreen' && Boolean(state.fullscreenCancel))),
+      (Boolean(state.hideCancel) || ['list', 'info', 'picker'].includes(state.variant)),
     hideConfirmInput: ({ state }) => !(state.variant === 'confirm' && state.confirmWord),
     confirmInputLabelText: ({ state }) => state.confirmInputLabel || `Type ${state.confirmWord} to confirm`,
     confirmDisabledState: ({ state }) =>
@@ -335,7 +329,6 @@
     const cancelBtn = refs('cancelBtn')
     const closeBtn = refs('closeBtn')
     const backBtn = refs('backBtn')
-    const headerCancelBtn = refs('headerCancelBtn')
     const confirmInput = refs('confirmInput')
 
     const compactQuery = globalThis.matchMedia?.('(max-width: 767px), (max-width: 1023px) and (orientation: portrait)')
@@ -363,7 +356,6 @@
 
     confirmBtn.addEventListener('click', confirm, { signal })
     cancelBtn.addEventListener('click', () => cancel('cancel-button'), { signal })
-    headerCancelBtn.addEventListener('click', () => cancel('header-cancel'), { signal })
     closeBtn.addEventListener('click', () => cancel('close-button'), { signal })
     backBtn.addEventListener('click', () => cancel('back-button'), { signal })
 
