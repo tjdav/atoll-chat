@@ -1221,7 +1221,7 @@ retention policy governs both.
 
 ## Stickers
 
-The server can serve an authenticated, read-only platform sticker catalog from
+The server can serve an authenticated, read-only sticker catalog from
 a published sticker bundle. Generation is entirely offline in the separate
 `atoll-stickers` repository (`sticker-forge/`); the server performs no runtime
 inference and has no sticker job queue, prompt cache, or database migration.
@@ -1232,7 +1232,7 @@ inference and has no sticker job queue, prompt cache, or database migration.
 | --- | --- | --- |
 | `STICKER_CATALOG_ENABLED` | Enable the sticker catalog routes (`true`/`false`). When false, all sticker routes return `503 stickers_disabled`. | `false` |
 | `STICKER_ASSET_DIR` | Read-only directory containing the published `manifest.json` and `files/` tree. | `./data/stickers` |
-| `STICKER_DEFAULT_PRESET` | Default platform preset for previews and file downloads. | `telegram` |
+| `STICKER_DEFAULT_PRESET` | Default sticker preset for previews and file downloads. | `atoll` |
 | `STICKER_MAX_PAGE_SIZE` | Maximum catalog page size; larger `limit` values are clamped. | `100` |
 | `STICKER_VERIFY_CHECKSUMS` | Verify every file SHA-256 against the manifest at startup (`true`/`false`). File existence and byte size are always checked. | `true` |
 | `STICKER_ON_DEMAND_ENABLED` | Reserved for future runtime generation; the on-demand route remains an authenticated `501` stub. | `false` |

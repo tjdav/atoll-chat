@@ -1060,7 +1060,7 @@ impl Config {
             .ok()
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "telegram".to_string());
+            .unwrap_or_else(|| "atoll".to_string());
 
         let sticker_max_page_size = env::var("STICKER_MAX_PAGE_SIZE")
             .ok()
@@ -1786,7 +1786,7 @@ impl Config {
             backup_include_models: false,
             sticker_catalog_enabled: false,
             sticker_asset_dir: PathBuf::from("/tmp/test-stickers"),
-            sticker_default_preset: "telegram".to_string(),
+            sticker_default_preset: "atoll".to_string(),
             sticker_max_page_size: 100,
             sticker_verify_checksums: true,
             sticker_on_demand_enabled: false,

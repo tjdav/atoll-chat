@@ -13,8 +13,7 @@ use tower::ServiceExt;
 
 const STICKER_ONE: &str = "stk_0000000000000001";
 const STICKER_TWO: &str = "stk_0000000000000002";
-const TELEGRAM_BYTES: &[u8] = b"telegram-sticker-bytes";
-const WHATSAPP_BYTES: &[u8] = b"whatsapp-sticker-bytes";
+const ATOLL_BYTES: &[u8] = b"atoll-sticker-bytes";
 
 struct BundleFixture {
     _dir: TempDir,
@@ -74,17 +73,14 @@ fn write_bundle() -> BundleFixture {
         STICKER_ONE,
         "reaction",
         "compiled reaction prompt",
-        &[
-            ("telegram", "png", "image/png", TELEGRAM_BYTES),
-            ("whatsapp", "webp", "image/webp", WHATSAPP_BYTES),
-        ],
+        &[("atoll", "png", "image/png", ATOLL_BYTES)],
     );
     let sticker_two = add_sticker(
         &root,
         STICKER_TWO,
         "character",
         "compiled character prompt",
-        &[("telegram", "png", "image/png", b"character-bytes")],
+        &[("atoll", "png", "image/png", b"character-bytes")],
     );
     let manifest = json!({
         "schema_version": 1,
@@ -109,7 +105,7 @@ async fn setup_enabled_app(
     let (app, pool, _) = common::setup_test_app_with_custom_config(move |config| {
         config.sticker_catalog_enabled = true;
         config.sticker_asset_dir = asset_dir;
-        config.sticker_default_preset = "telegram".to_string();
+        config.sticker_default_preset = "atoll".to_string();
         config.sticker_max_page_size = max_page_size;
         config.sticker_on_demand_enabled = true;
     })
@@ -186,7 +182,7 @@ async fn test_sticker_catalog_categories_listing_detail_and_file_delivery() {
     assert_eq!(page["total"], 2);
     assert_eq!(page["items"].as_array().unwrap().len(), 1);
     assert_eq!(page["items"][0]["id"], STICKER_ONE);
-    assert_eq!(page["items"][0]["preview_preset"], "telegram");
+    assert_eq!(page["items"][0]["preview_preset"], "atoll");
     assert!(page["items"][0].get("prompt").is_none());
     let cursor = page["next_cursor"].as_str().unwrap().to_string();
 
@@ -221,19 +217,19 @@ async fn test_sticker_catalog_categories_listing_detail_and_file_delivery() {
     assert_eq!(status, StatusCode::OK);
     let detail = json_body(&body);
     assert_eq!(detail["prompt"], "compiled reaction prompt");
-    assert_eq!(detail["preview_preset"], "telegram");
-    assert!(detail["files"]["telegram"].get("path").is_none());
+    assert_eq!(detail["preview_preset"], "atoll");
+    assert!(detail["files"]["atoll"].get("path").is_none());
 
     let file_uri = format!("/api/v1/stickers/{STICKER_ONE}/file");
     let (status, headers, body) = send(&app, authed("GET", &file_uri, &token)).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(body, TELEGRAM_BYTES);
+    assert_eq!(body, ATOLL_BYTES);
     assert_eq!(headers.get(header::CONTENT_TYPE).unwrap(), "image/png");
     assert_eq!(
         headers.get(header::CACHE_CONTROL).unwrap(),
         "private, max-age=31536000, immutable"
     );
-    let etag = format!("\"{}\"", sha256_hex(TELEGRAM_BYTES));
+    let etag = format!("\"{}\"", sha256_hex(ATOLL_BYTES));
     assert_eq!(headers.get(header::ETAG).unwrap(), etag.as_str());
 
     let conditional = Request::builder()
@@ -248,11 +244,11 @@ async fn test_sticker_catalog_categories_listing_detail_and_file_delivery() {
     assert!(body.is_empty());
     assert_eq!(headers.get(header::ETAG).unwrap(), etag.as_str());
 
-    let whatsapp_uri = format!("/api/v1/stickers/{STICKER_ONE}/file?preset=whatsapp");
-    let (status, headers, body) = send(&app, authed("GET", &whatsapp_uri, &token)).await;
+    let atoll_uri = format!("/api/v1/stickers/{STICKER_ONE}/file?preset=atoll");
+    let (status, headers, body) = send(&app, authed("GET", &atoll_uri, &token)).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(body, WHATSAPP_BYTES);
-    assert_eq!(headers.get(header::CONTENT_TYPE).unwrap(), "image/webp");
+    assert_eq!(body, ATOLL_BYTES);
+    assert_eq!(headers.get(header::CONTENT_TYPE).unwrap(), "image/png");
 
     let unknown_preset_uri = format!("/api/v1/stickers/{STICKER_ONE}/file?preset=unknown");
     let (status, _, body) = send(&app, authed("GET", &unknown_preset_uri, &token)).await;
