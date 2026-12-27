@@ -859,23 +859,33 @@ test('app shell renders rail-host and surface-host with core.chat active by defa
   await expect(page.locator('chat-thread-view')).toBeAttached()
   await expect(page.locator('chat-composer-bar')).toBeAttached()
   await expect(page.locator('slot-host[name="chat.roomBanner"]')).toBeAttached()
-  // With no room, only the empty detail pane remains.
+  // With no rooms, the list pane owns the empty state and the detail pane
+  // stays a neutral blank surface without duplicate copy or actions.
   await expect(page.locator('chat-thread-view')).toBeHidden()
   await expect(page.locator('chat-room-header')).toBeHidden()
   await expect(page.locator('chat-composer-bar')).toBeHidden()
-  const detailEmpty = page.locator('chat-detail-view [data-testid="chat-detail-empty"]')
-  await expect(detailEmpty).toHaveAttribute('heading', 'No chats yet')
-  await expect(detailEmpty).toHaveAttribute('body', 'Create a room or join with an invite link.')
-  if (!isMobile) await expect(detailEmpty).toBeVisible()
+  const listEmpty = page.locator('chat-room-list util-empty-state[slot="empty"]')
+  await expect(listEmpty).toBeVisible()
+  await expect(listEmpty).toHaveAttribute('variant', 'empty')
+  await expect(listEmpty).toContainText('No chats yet')
+  await expect(listEmpty).toContainText('Create a room or join with an invite link.')
+  await expect(listEmpty.locator('[slot="action"]')).toHaveText('Create room')
+  await expect(page.locator('chat-room-list ui-search-bar')).toBeHidden()
+  await expect(page.locator('chat-detail-view [data-testid="chat-detail-empty"]')).toHaveCount(0)
+  await expect(page.locator('chat-detail-view [data-testid="chat-detail-missing"]')).toBeHidden()
+  const emptyIcon = await listEmpty.locator('ui-icon .ui-icon').boundingBox()
+  expect(Math.round(emptyIcon?.width ?? 0)).toBe(48)
+  expect(Math.round(emptyIcon?.height ?? 0)).toBe(48)
+  if (!isMobile) await expect(page.locator('.surface-host__detail')).toBeVisible()
 })
 
-test('empty chat detail explains how to start and opens room creation @chat', async ({ page }) => {
+test('empty chat list explains how to start and opens room creation @chat @responsive', async ({ page }) => {
   await openApp(page, '/app/')
-  const detailEmpty = page.locator('chat-detail-view [data-testid="chat-detail-empty"]')
-  await expect(detailEmpty).toBeVisible()
-  await expect(detailEmpty).toContainText('No chats yet')
-  await expect(detailEmpty).toContainText('Create a room or join with an invite link.')
-  const create = detailEmpty.locator('button.util-empty__action')
+  const listEmpty = page.locator('chat-room-list util-empty-state[slot="empty"]')
+  await expect(listEmpty).toBeVisible()
+  await expect(listEmpty).toContainText('No chats yet')
+  await expect(listEmpty).toContainText('Create a room or join with an invite link.')
+  const create = listEmpty.locator('[slot="action"]')
   await expect(create).toHaveText('Create room')
   await create.click()
   await expect(page.locator('chat-room-create ui-modal [role="dialog"]')).toBeVisible()
@@ -883,8 +893,26 @@ test('empty chat detail explains how to start and opens room creation @chat', as
   await page.locator('chat-room-create input[data-room-name]').fill('First Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
-  await expect(detailEmpty).toBeHidden()
+  await expect(listEmpty).toBeHidden()
+  await expect(page.locator('chat-detail-view [data-testid="chat-detail-missing"]')).toBeHidden()
+  await expect(page.locator('chat-thread-view util-empty-state')).toContainText('This is the beginning of the room.')
   await expect(page.locator('chat-room-header h2')).toHaveText('First Room')
+})
+
+test('missing chat deep link shows the detail error with a back action @chat @responsive', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile'
+  await openApp(page, '/app/?rail=core.chat&list=chats&detail=chat&id=missing-room')
+  const missing = page.locator('chat-detail-view [data-testid="chat-detail-missing"]')
+  await expect(missing).toBeVisible()
+  await expect(missing).toHaveAttribute('variant', 'error')
+  await expect(missing).toHaveAttribute('heading', 'Conversation not found')
+  await expect(missing.locator('ui-icon')).toHaveAttribute('name', 'danger-triangle')
+  const action = missing.locator('button.util-empty__action')
+  await expect(action).toHaveText('Back to chats')
+  await action.click()
+  await expect(page.locator('chat-room-list util-empty-state[slot="empty"]')).toBeVisible()
+  await expect(missing).toBeHidden()
+  if (isMobile) await expect(page.locator('.surface-host__list')).toBeVisible()
 })
 
 test('portrait tablet uses the compact mobile shell with chevron back and hidden video call @shell @chat', async ({ page }) => {
@@ -2473,19 +2501,28 @@ test('read aloud controls explain when no speech backend is available @chat @res
 test('the room list search explains when nothing matches @chat @responsive', async ({ page }) => {
   await openApp(page, '/app/')
   const list = page.locator('chat-room-list')
-  const empty = list.locator('util-empty-state')
+  const empty = list.locator('util-empty-state[slot="empty"]')
   await expect(empty).toHaveAttribute('variant', 'empty')
   await expect(empty).toHaveAttribute('heading', 'No chats yet')
+  await expect(list.locator('ui-search-bar')).toBeHidden()
 
+  await createRoom(page, 'Searchable Room')
+  const back = page.locator('[data-action="mobile-back"]')
+  if (await back.isVisible().catch(() => false)) await back.click()
+  await expect(list).toBeVisible()
   const search = list.locator('ui-search-bar input')
+  await expect(search).toBeVisible()
   await search.fill('zzz')
   await expect(empty).toHaveAttribute('variant', 'no-results')
   await expect(empty).toHaveAttribute('heading', 'No rooms match your search')
-  await expect(empty.locator('[slot="action"]')).toBeHidden()
-
-  await search.fill('')
-  await expect(empty).toHaveAttribute('variant', 'empty')
-  await expect(empty.locator('[slot="action"]')).toBeVisible()
+  await expect(empty.locator('ui-icon')).toHaveAttribute('name', 'question-circle')
+  const clear = empty.locator('[slot="action"]')
+  await expect(clear).toBeVisible()
+  await expect(clear).toHaveText('Clear search')
+  await clear.click()
+  await expect(search).toHaveValue('')
+  await expect(empty).toBeHidden()
+  await expect.poll(() => search.evaluate((el) => document.activeElement === el)).toBe(true)
 })
 
 test('the emoji picker inserts into the composer and reacts to a message @chat @responsive', async ({ page }, testInfo) => {
@@ -3772,17 +3809,14 @@ test('rail navigation switches curation extensions (core.media, core.links) and 
     expect(narrowRows.fits).toBe(true)
     await page.setViewportSize(viewport)
   }
-  if (!isMobile) {
-    await expect(page.locator('media-viewer-panel')).toBeVisible()
-    await expect(page.locator('media-viewer-panel')).toContainText('No media selected')
-  }
+  const mediaEmpty = page.locator('media-grid-view util-empty-state')
+  await expect(mediaEmpty).toBeVisible()
+  await expect(mediaEmpty).toHaveAttribute('variant', 'empty')
+  await expect(mediaEmpty).toHaveAttribute('heading', 'No media yet')
+  await expect(page.locator('media-grid-view .media-grid-view__toolbar')).toBeHidden()
+  await expect(page.locator('media-viewer-panel util-empty-state:visible')).toHaveCount(0)
+  if (!isMobile) await expect(page.locator('media-viewer-panel')).toBeVisible()
   expect(page.url()).toContain('rail=core.media')
-
-  await page.locator('curation-media-grid [data-filter="document"]').click()
-  await expect(page.locator('media-grid-view util-empty-state')).toBeVisible()
-  await expect(page.locator('curation-media-grid [data-filter="document"]')).toHaveAttribute('data-active', 'true')
-  await page.locator('curation-media-grid [data-filter="all"]').click()
-  await expect(page.locator('curation-media-grid [data-filter="all"]')).toHaveAttribute('data-active', 'true')
 
   await clickRail(page, 'core.links', isMobile)
   await expect(page.locator('surface-host .surface-host')).toHaveAttribute('data-extension-id', 'core.links')
@@ -3804,6 +3838,127 @@ test('rail navigation switches curation extensions (core.media, core.links) and 
   await copyToast.locator('.ui-toast__dismiss').click()
   await expect(copyToast).toBeHidden()
   await expect(detail.locator('[data-action="view-in-chat"]')).toBeVisible()
+})
+
+test('missing curation deep links show detail errors with back actions even when collections are empty @curation @responsive', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile'
+  await openApp(page, '/app/?rail=core.media&list=media&detail=media-viewer&id=missing-media')
+  const mediaDetail = page.locator('media-viewer-panel')
+  const mediaError = mediaDetail.locator('curation-media-viewer util-empty-state')
+  await expect(mediaError).toBeVisible()
+  await expect(mediaError).toHaveAttribute('variant', 'error')
+  await expect(mediaError).toHaveAttribute('heading', 'Media item not found')
+  await expect(mediaError.locator('ui-icon')).toHaveAttribute('name', 'danger-triangle')
+  const mediaBack = mediaError.locator('button.util-empty__action')
+  await expect(mediaBack).toHaveText('Back to media')
+  await mediaBack.click()
+  await expect(page.locator('media-grid-view util-empty-state')).toBeVisible()
+  await expect(page.locator('media-grid-view util-empty-state')).toHaveAttribute('heading', 'No media yet')
+  await expect(mediaError).toBeHidden()
+
+  await page.evaluate(() => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    ctx.router.navigate({
+      rail: 'core.links',
+      list: 'links',
+      detail: 'link',
+      id: encodeURIComponent('https://atoll.chat/missing'),
+      params: {}
+    })
+  })
+  const linkDetail = page.locator('link-detail-view')
+  const linkError = linkDetail.locator('util-empty-state')
+  await expect(linkError).toBeVisible()
+  await expect(linkError).toHaveAttribute('variant', 'error')
+  await expect(linkError).toHaveAttribute('heading', 'Link not found')
+  await expect(linkError.locator('ui-icon')).toHaveAttribute('name', 'danger-triangle')
+  const linkBack = linkError.locator('button.util-empty__action')
+  await expect(linkBack).toHaveText('Back to links')
+  await linkBack.click()
+  const linksEmpty = page.locator('links-list-view util-empty-state')
+  await expect(linksEmpty).toBeVisible()
+  await expect(linksEmpty).toHaveAttribute('heading', 'No links yet')
+  await expect(page.locator('links-list-view ui-search-bar')).toBeHidden()
+  await expect(linkError).toBeHidden()
+  if (isMobile) await expect(page.locator('.surface-host__list')).toBeVisible()
+})
+
+test('links list owns no-results, detail owns selection, and clearing restores focus @curation @responsive', async ({ page }, testInfo) => {
+  test.slow()
+  const isMobile = testInfo.project.name === 'mobile'
+  await openApp(page, '/app/')
+  await createRoom(page, 'Link Rules')
+  const composerInput = page.locator('chat-composer-bar textarea')
+  await composerInput.fill('Rules at https://atoll.chat/guide')
+  await composerInput.press('Enter')
+  await expect(page.locator('.chat-msg', { hasText: 'https://atoll.chat/guide' })).toBeVisible({ timeout: 15_000 })
+
+  await clickRail(page, 'core.links', isMobile)
+  await expect(page.locator('links-list-view')).toBeVisible()
+  const row = page.locator('[data-link-url="https://atoll.chat/guide"]')
+  await expect(row).toBeVisible()
+  const detail = page.locator('link-detail-view')
+  const detailEmpty = detail.locator('util-empty-state')
+  if (!isMobile) {
+    await expect(detailEmpty).toBeVisible()
+    await expect(detailEmpty).toHaveAttribute('variant', 'selection')
+    await expect(detailEmpty).toContainText('No link selected')
+    await expect(detailEmpty.locator('button.util-empty__action')).toBeHidden()
+  }
+
+  const search = page.locator('links-list-view ui-search-bar input')
+  await expect(search).toBeVisible()
+  await search.fill('zzz')
+  const listEmpty = page.locator('links-list-view util-empty-state')
+  await expect(listEmpty).toBeVisible()
+  await expect(listEmpty).toHaveAttribute('variant', 'no-results')
+  await expect(listEmpty).toHaveAttribute('heading', 'No links match your search')
+  await expect(listEmpty.locator('ui-icon')).toHaveAttribute('name', 'question-circle')
+  const clear = listEmpty.locator('button.util-empty__action')
+  await expect(clear).toHaveText('Clear search')
+  await clear.click()
+  await expect(search).toHaveValue('')
+  await expect(listEmpty).toBeHidden()
+  await expect(row).toBeVisible()
+  await expect.poll(() => search.evaluate((el) => document.activeElement === el)).toBe(true)
+
+  await page.evaluate(() => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    ctx.router.navigate({
+      rail: 'core.links',
+      list: 'links',
+      detail: 'link',
+      id: encodeURIComponent('https://atoll.chat/missing'),
+      params: {}
+    })
+  })
+  await expect(detailEmpty).toBeVisible()
+  await expect(detailEmpty).toHaveAttribute('variant', 'error')
+  await expect(detailEmpty).toHaveAttribute('heading', 'Link not found')
+  const back = detailEmpty.locator('button.util-empty__action')
+  await expect(back).toHaveText('Back to links')
+  await back.click()
+  if (!isMobile) {
+    await expect(detailEmpty).toHaveAttribute('variant', 'selection')
+    await expect(detailEmpty).toContainText('No link selected')
+  } else {
+    await expect(page.locator('.surface-host__list')).toBeVisible()
+  }
+})
+
+test('empty calls history uses the shared 48px empty state @calls @responsive', async ({ page }) => {
+  await openApp(page, '/app/?rail=core.calls&list=calls')
+  const history = page.locator('calls-history-view')
+  await expect(history).toBeVisible()
+  const empty = history.locator('util-empty-state')
+  await expect(empty).toBeVisible()
+  await expect(empty.locator('.util-empty')).toHaveAttribute('data-variant', 'empty')
+  await expect(empty).toHaveAttribute('heading', 'No calls yet')
+  await expect(empty.locator('ui-icon')).toHaveAttribute('name', 'phone')
+  await expect(empty.locator('button.util-empty__action')).toBeHidden()
+  const icon = await empty.locator('ui-icon .ui-icon').boundingBox()
+  expect(Math.round(icon?.width ?? 0)).toBe(48)
+  expect(Math.round(icon?.height ?? 0)).toBe(48)
 })
 
 test('media grid includes documents under the Documents filter and opens document detail @curation @responsive', async ({ page }) => {
@@ -3957,6 +4112,29 @@ test('media grid uses clean 3-column tiles and the dark full-screen viewer @cura
   expect(stripInfo.rects.filter((rect) => rect.current === 'true')).toHaveLength(1)
   await page.locator('curation-media-viewer [data-action="close-viewer"]').click()
   await expect(viewer).toBeHidden()
+  if (!isMobile) {
+    const selectionPrompt = page.locator('media-viewer-panel curation-media-viewer util-empty-state')
+    await expect(selectionPrompt).toBeVisible()
+    await expect(selectionPrompt).toHaveAttribute('variant', 'selection')
+    await expect(selectionPrompt).toContainText('No media selected')
+    await expect(selectionPrompt.locator('button.util-empty__action')).toBeHidden()
+  }
+
+  // Filtering a populated collection to zero shows the no-results state and
+  // the clear action restores the filter and focus.
+  await page.locator('curation-media-grid [data-filter="document"]').click()
+  const noResults = page.locator('media-grid-view util-empty-state')
+  await expect(noResults).toBeVisible()
+  await expect(noResults).toHaveAttribute('variant', 'no-results')
+  await expect(noResults).toHaveAttribute('heading', 'No media matches this filter')
+  await expect(noResults.locator('ui-icon')).toHaveAttribute('name', 'question-circle')
+  const clearFilter = noResults.locator('button.util-empty__action')
+  await expect(clearFilter).toHaveText('Show all media')
+  await expect(page.locator('.media-grid-view__toolbar')).toBeVisible()
+  await clearFilter.click()
+  const allFilter = page.locator('curation-media-grid [data-filter="all"]')
+  await expect(allFilter).toHaveAttribute('data-active', 'true')
+  await expect.poll(() => allFilter.evaluate((el) => document.activeElement === el)).toBe(true)
 
   // Local video shows its play badge; desktop hover previews it inline.
   await chooseFile('tests/fixtures/sample.mp4')
@@ -4651,7 +4829,11 @@ test('expanded hangout is an immersive call-style stage and its creator can clos
   await expect(page).toHaveURL(/detail=chat/)
   await expect(full).toHaveCount(0)
   await page.locator('[data-action="open-sessions"]').click()
-  await expect(page.locator('hangouts-list-view')).toContainText('No sessions yet')
+  const sessionsEmpty = page.locator('hangouts-list-view util-empty-state')
+  await expect(sessionsEmpty).toContainText('No sessions yet')
+  await expect(sessionsEmpty.locator('ui-icon')).toHaveAttribute('name', 'headphones-round')
+  const sessionsIcon = await sessionsEmpty.locator('ui-icon .ui-icon').boundingBox()
+  expect(Math.round(sessionsIcon?.width ?? 0)).toBe(48)
 })
 
 test('session list lets an authorized admin close a hangout for everyone @sessions @responsive', async ({ page }) => {
@@ -5228,7 +5410,7 @@ test('settings account/security modals operate live @settings @responsive', asyn
   await expect(page.getByRole('dialog', { name: 'Passkeys' })).toHaveCount(0)
   await expect(page.locator('settings-passkeys-modal [data-passkey-id="pk-1"]')).toContainText('Laptop')
   await page.locator('settings-passkeys-modal [data-remove-passkey="pk-1"]').click()
-  await expect(page.locator('settings-passkeys-modal')).toContainText('No passkeys yet.')
+  await expect(page.locator('settings-passkeys-modal')).toContainText('No passkeys yet')
   await page.locator('settings-passkeys-modal [data-testid="passkey-name"]').fill('Phone')
   await page.locator('settings-passkeys-modal [data-testid="add-passkey"]').click()
   await expect(page.locator('settings-passkeys-modal [data-passkey-id="pk-2"]')).toContainText('Phone')
@@ -5244,7 +5426,7 @@ test('settings account/security modals operate live @settings @responsive', asyn
   await page.getByRole('button', { name: 'Block', exact: true }).click()
   await expect(page.locator('settings-blocked-modal .modal-list')).toContainText('spammer-42')
   await page.getByRole('button', { name: 'Unblock' }).click()
-  await expect(page.locator('settings-blocked-modal .modal-list')).toContainText('No blocked users.')
+  await expect(page.locator('settings-blocked-modal .modal-list')).toContainText('No blocked users yet')
   await blockedSubpage.getByRole('button', { name: 'Done' }).click()
   await expect(blockedSubpage).toHaveCount(0)
   await expect(page).toHaveURL(/id=privacy/)

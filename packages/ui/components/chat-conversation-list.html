@@ -9,7 +9,7 @@
     <button type="button" class="c-btn--icon" slot="header-actions" ref="newRoomBtn" data-action="create-room" aria-label="{{ newRoomLabel }}">
       <ui-icon name="chat-round-add" size="sm" aria-hidden="true"></ui-icon>
     </button>
-    <ui-search-bar slot="toolbar" ref="searchBar" placeholder="{{ searchPlaceholder }}" label="{{ searchLabel }}"></ui-search-bar>
+    <ui-search-bar slot="toolbar" ref="searchBar" placeholder="{{ searchPlaceholder }}" label="{{ searchLabel }}" hidden="{{ hideSearchBar }}"></ui-search-bar>
     <slot name="list">
       <ul class="chat-rooms__list" hidden="{{ hideRows }}">
         <li class="c-list__item {{ rowClass }}" data-testid="primary-row">
@@ -32,11 +32,17 @@
         </li>
       </ul>
     </slot>
-    <div class="conv-error" hidden="{{ hideError }}">
-      <span class="conv-error__icon">⚠</span>
-      <strong>Couldn't load your chats</strong>
-      <button class="c-btn c-btn--secondary" type="button">Try again</button>
-    </div>
+    <util-empty-state
+      class="conv-error"
+      ref="errorState"
+      variant="error"
+      icon="danger-triangle"
+      quiet="true"
+      heading="Couldn't load your chats"
+      body="Check your connection and try again."
+      action-label="Try again"
+      hidden="{{ hideError }}"
+    ></util-empty-state>
     <util-empty-state slot="empty" icon="chat-round-line" variant="{{ emptyVariant }}" heading="{{ emptyHeading }}" body="{{ emptyBody }}">
       <button type="button" class="c-btn c-btn--primary" slot="action" ref="emptyCreateBtn" hidden="{{ hideEmptyCreate }}">{{ createRoomLabel }}</button>
     </util-empty-state>
@@ -61,8 +67,7 @@
   .chat-conversation-list__logo { display: block; width: auto; height: 24px; max-width: 100%; }
   .chat-conversation-list__logo-base { fill: var(--color-text-primary); }
   .chat-conversation-list__logo-accent { fill: var(--color-accent-text); }
-  .conv-error { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); text-align: center; padding: var(--space-6); }
-  .conv-error__icon { font-size: 48px; color: var(--color-danger-text); }
+  .conv-error { flex: 1; min-height: 240px; }
 </style>
 
 <script type="module">
@@ -74,6 +79,7 @@
     newRoomLabel: { type: String, default: 'Create room' },
     createRoomLabel: { type: String, default: 'Create room' },
     hideEmptyCreate: { type: Boolean, default: false },
+    hideSearch: { type: Boolean, default: false },
     emptyVariant: { type: String, default: 'empty' },
     emptyHeading: { type: String, default: 'No chats yet' },
     emptyBody: { type: String, default: 'Create a room or join with an invite link.' }
@@ -88,6 +94,7 @@
       newRoomLabel: 'Create room',
       createRoomLabel: 'Create room',
       hideEmptyCreate: false,
+      hideSearch: false,
       emptyVariant: 'empty',
       emptyHeading: 'No chats yet',
       emptyBody: 'Create a room or join with an invite link.',
@@ -96,6 +103,7 @@
   }
 
   export const getters = {
+    hideSearchBar: ({ state }) => Boolean(state.hideSearch),
     hideError: ({ state }) => state.variantKind !== 'error',
     hideRows: ({ state }) => state.variantKind === 'error',
     rowClass: ({ state }) => (state.variantKind === 'default' || state.variantKind === 'mobile' ? '' : `row--${state.variantKind}`),
@@ -116,6 +124,7 @@
 
     refs('newRoomBtn').addEventListener('click', () => emit('chat-new-room'), { signal })
     refs('emptyCreateBtn').addEventListener('click', () => emit('chat-create-room'), { signal })
+    refs('errorState').addEventListener('action', () => emit('chat-retry'), { signal })
     refs('searchBar').addEventListener('search', (event) => {
       emit('chat-search', { value: event.detail?.value ?? '' })
     }, { signal })

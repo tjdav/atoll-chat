@@ -1,7 +1,7 @@
 <template id="curation-media-grid">
   <ui-panel heading="{{ heading }}" variant="{{ variant }}">
     <button type="button" class="c-btn c-btn--primary c-btn--sm" slot="header-actions" ref="addBtn" data-action="add-media">{{ addLabel }}</button>
-    <div class="media-grid-view__toolbar" slot="toolbar">
+    <div class="media-grid-view__toolbar" slot="toolbar" hidden="{{ hideToolbar }}">
       <p class="media-grid-view__meta">{{ countLabel }}</p>
       <div class="media-grid-view__filters" ref="filtersEl" role="group" aria-label="{{ filterLabel }}">
         <div class="media-grid-view__filter-all">
@@ -91,7 +91,8 @@
     emptyVariant: { type: String, default: 'empty' },
     emptyHeading: { type: String, default: 'No media yet' },
     emptyBody: { type: String, default: 'Photos and videos shared in your chats will appear here.' },
-    emptyAction: { type: String, default: '' }
+    emptyAction: { type: String, default: '' },
+    hideToolbar: { type: Boolean, default: false }
   }
 
   export function server() {
@@ -111,6 +112,7 @@
       emptyHeading: 'No media yet',
       emptyBody: 'Photos and videos shared in your chats will appear here.',
       emptyAction: '',
+      hideToolbar: false,
       variantKind: 'populated'
     }
   }

@@ -8,6 +8,7 @@
     earlier-label="{{ earlierLabel }}"
     empty-heading="{{ emptyHeading }}"
     empty-body="{{ emptyBody }}"
+    loaded="{{ loadedAttr }}"
     hide-today="{{ hideToday }}"
     hide-yesterday="{{ hideYesterday }}"
     hide-earlier="{{ hideEarlier }}"
@@ -16,7 +17,6 @@
     <div slot="today" class="history-group__items" ref="todayList"></div>
     <div slot="yesterday" class="history-group__items" ref="yesterdayList"></div>
     <div slot="earlier" class="history-group__items" ref="earlierList"></div>
-    <util-empty-state slot="empty" icon="phone" heading="{{ emptyHeading }}" body="{{ emptyBody }}"></util-empty-state>
   </calls-history>
 </template>
 
@@ -36,7 +36,8 @@
     return {
       hasToday: false,
       hasYesterday: false,
-      hasEarlier: false
+      hasEarlier: false,
+      loaded: false
     }
   }
 
@@ -49,6 +50,7 @@
     earlierLabel: ({ i18n }) => i18n.t('calls.earlier'),
     emptyHeading: ({ i18n }) => i18n.t('calls.emptyHeading'),
     emptyBody: ({ i18n }) => i18n.t('calls.emptyBody'),
+    loadedAttr: ({ state }) => String(state.loaded),
     hideToday: ({ state }) => !state.hasToday,
     hideYesterday: ({ state }) => !state.hasYesterday,
     hideEarlier: ({ state }) => !state.hasEarlier
@@ -189,6 +191,8 @@
       })
     }
 
+    let activeServerLoads = 0
+
     const sync = () => {
       const history = call.history()
       const activeId = router.getRoute().id
@@ -220,6 +224,7 @@
       state.hasToday = buckets.today.length > 0
       state.hasYesterday = buckets.yesterday.length > 0
       state.hasEarlier = buckets.earlier.length > 0
+      state.loaded = activeServerLoads === 0
 
       diffStore(todayStore, buckets.today)
       diffStore(yesterdayStore, buckets.yesterday)
@@ -228,10 +233,21 @@
 
     call.onChange(sync, signal)
     router.subscribe(sync, signal)
-    sync()
 
-    // A room-scoped route can show the server's history for that room.
+    // A room-scoped route can show the server's history for that room; keep
+    // the loading state until it settles so an empty history is not flashed.
     const routeId = router.getRoute().id
-    if (routeId) void call.loadServerHistory?.(routeId)
+    const serverHistory = Boolean(routeId && typeof call.loadServerHistory === 'function')
+    if (serverHistory) activeServerLoads += 1
+    sync()
+    if (serverHistory) {
+      Promise.resolve(call.loadServerHistory(routeId))
+        .catch(() => {})
+        .finally(() => {
+          activeServerLoads = Math.max(0, activeServerLoads - 1)
+          if (signal.aborted) return
+          sync()
+        })
+    }
   }
 </script>

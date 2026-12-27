@@ -8,8 +8,9 @@
     search-placeholder="{{ searchRooms }}"
     search-label="{{ searchRooms2 }}"
     new-room-label="{{ createRoom2 }}"
-    create-room-label="{{ createRoom }}"
+    create-room-label="{{ emptyActionLabel }}"
     hide-empty-create="{{ hideEmptyCreate }}"
+    hide-search="{{ hideSearch }}"
     empty-variant="{{ emptyVariant }}"
     empty-heading="{{ emptyHeading }}"
     empty-body="{{ emptyBody }}"
@@ -29,11 +30,11 @@
 
 <script type="module">
   export function server() {
-    return { isEmpty: false, hasQuery: false }
+    return { isEmpty: false, loaded: false, hasQuery: false }
   }
 
   export const getters = {
-    variantAttr: ({ state }) => (state.isEmpty ? 'empty' : 'populated'),
+    variantAttr: ({ state }) => (state.loaded && state.isEmpty ? 'empty' : 'populated'),
       createRoom: ({ i18n }) => i18n.t('chatroomlist.text.createRoom'),
     searchRooms: ({ i18n }) => i18n.t('chatroomlist.placeholder.searchRooms'),
     createRoom2: ({ i18n }) => i18n.t('chatroomlist.arialabel.createRoom2'),
@@ -45,7 +46,9 @@
     emptyBody: ({ state, i18n }) => i18n.t(state.hasQuery
       ? 'chatroomlist.body.noResults'
       : 'chatroomlist.body.createARoomOrJoinWithAnInviteLink'),
-    hideEmptyCreate: ({ state }) => state.hasQuery,
+    hideEmptyCreate: () => false,
+    hideSearch: ({ state }) => !state.loaded || (state.isEmpty && !state.hasQuery),
+    emptyActionLabel: ({ state, i18n }) => i18n.t(state.hasQuery ? 'chatroomlist.text.clearSearch' : 'chatroomlist.text.createRoom'),
     searchRooms2: ({ i18n }) => i18n.t('chatroomlist.label.searchRooms2'),
 }
 
@@ -54,10 +57,27 @@
     const roomList = refs('roomList')
 
     const openCreate = () => router.present({ route: 'room-create' })
+    const searchInput = () => surface.querySelector('ui-search-bar input')
+    const clearSearch = ({ focus = true } = {}) => {
+      query = ''
+      const input = searchInput()
+      if (input) {
+        input.value = ''
+        if (focus) input.focus()
+      }
+      void sync()
+    }
     // The shared surface renders the header, the search bar and the empty
     // state; the app keeps the rows, the data and the routing.
     surface.addEventListener('chat-new-room', openCreate, { signal })
-    surface.addEventListener('chat-create-room', openCreate, { signal })
+    surface.addEventListener('chat-retry', () => { void sync() }, { signal })
+    surface.addEventListener('chat-create-room', () => {
+      if (state.hasQuery) {
+        clearSearch()
+        return
+      }
+      openCreate()
+    }, { signal })
 
     const patchRow = (li, item) => {
       li.dataset.roomId = item.id
@@ -161,6 +181,11 @@
         }
       }
 
+      if (rooms.length === 0 && query) {
+        query = ''
+        const input = searchInput()
+        if (input) input.value = ''
+      }
       const filtered = query
         ? rooms.filter((r) => (r.name || r.id).toLowerCase().includes(query))
         : rooms
@@ -210,6 +235,7 @@
       }
 
       state.isEmpty = nextItems.length === 0
+      state.loaded = true
       const nextIds = new Set(nextItems.map((item) => item.id))
 
       store.batch(() => {

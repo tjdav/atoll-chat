@@ -22,12 +22,12 @@
 
 <script type="module">
   export function server() {
-    return { inOverlay: false, isEmpty: true }
+    return { inOverlay: false, isEmpty: true, loaded: false }
   }
 
   export const getters = {
     surfaceAttr: ({ state }) => (state.inOverlay ? 'overlay' : 'list'),
-    variantAttr: ({ state }) => (state.isEmpty ? 'empty' : 'populated'),
+    variantAttr: ({ state }) => (state.loaded && state.isEmpty ? 'empty' : 'populated'),
     emptyHeading: ({ i18n }) => i18n.t('hangouts.emptyHeading'),
     emptyBody: ({ i18n }) => i18n.t('hangouts.emptyBody')
   }
@@ -175,6 +175,7 @@
       })
 
       state.isEmpty = nextItems.length === 0
+      state.loaded = true
       const nextIds = new Set(nextItems.map((item) => item.id))
 
       store.batch(() => {

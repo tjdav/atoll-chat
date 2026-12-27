@@ -188,3 +188,92 @@ test('[hidden] is always removed from layout and accessibility tree', () => {
   const base = read(join(ROOT, 'packages/ui/styles/base.css'))
   assert.match(base, /\[hidden\]\s*\{\s*display:\s*none\s*!important;/)
 })
+
+test('empty states render 48px icons through the 2xl icon size', () => {
+  const icon = read(join(ROOT, 'packages/ui/components/ui-icon.html'))
+  assert.match(icon, /'2xl':\s*'ui-icon--2xl'/, 'ui-icon must map 2xl to its size class')
+  assert.match(icon, /\.ui-icon--2xl\s*\{[^}]*width:\s*48px;[^}]*height:\s*48px;/)
+  const empty = read(join(ROOT, 'packages/ui/components/util-empty-state.html'))
+  assert.match(empty, /<ui-icon[\s\S]*?size="2xl"/)
+})
+
+test('empty-state variants use the shared icon contract and primitive', () => {
+  const empty = read(join(ROOT, 'packages/ui/components/util-empty-state.html'))
+  for (const fragment of [
+    "selection: 'chat-round-line'",
+    "'no-results': 'question-circle'",
+    "error: 'danger-triangle'",
+    "['empty', 'selection', 'no-results', 'error']"
+  ]) {
+    assert.ok(empty.includes(fragment), `util-empty-state is missing ${fragment}`)
+  }
+  const callsHistory = read(join(ROOT, 'packages/ui/components/calls-history.html'))
+  assert.match(callsHistory, /<util-empty-state slot="empty" icon="phone"/)
+  assert.ok(!callsHistory.includes('history-empty'), 'call history must use util-empty-state')
+  const conversationList = read(join(ROOT, 'packages/ui/components/chat-conversation-list.html'))
+  assert.ok(!conversationList.includes('conv-error__icon'), 'chat list error must use util-empty-state')
+  assert.match(conversationList, /<util-empty-state[\s\S]*?variant="error"/)
+  assert.match(conversationList, /icon="danger-triangle"/)
+})
+
+test('empty-state copy follows the collection, selection, and no-results contracts', async () => {
+  const en = (await import('../src/locales/en.js')).default
+  const collectionEmptyKeys = [
+    'chatroomlist.heading.noChatsYet',
+    'media.emptyHeading',
+    'documents.emptyHeading',
+    'links.emptyHeading',
+    'calls.emptyHeading',
+    'hangouts.emptyHeading',
+    'admin.invites.emptyTitle',
+    'admin.audit.emptyTitle'
+  ]
+  for (const key of collectionEmptyKeys) {
+    assert.match(en[key], /^No .+ yet$/, `${key} should follow "No <items> yet"`)
+  }
+  for (const key of [
+    'chatroomlist.heading.noResults',
+    'media.noResultsHeading',
+    'links.noResultsHeading'
+  ]) {
+    assert.match(en[key], /^No .+ match/, `${key} should follow "No <items> match ..."`)
+  }
+  for (const key of [
+    'media.noSelectionBody',
+    'document.noSelectionBody',
+    'linkdetailview.body.selectASharedLinkToInspectItsPreview'
+  ]) {
+    assert.match(en[key], /^Select a /, `${key} should follow "Select a <item> to ..."`)
+  }
+  assert.ok(!en['documents.emptyBody'].startsWith('No '), 'documents empty body must not repeat the heading')
+  assert.ok(!en['links.emptyBody'].startsWith('No '), 'links empty body must not repeat the heading')
+})
+
+test('list panes own collection states while detail panes stay blank or own selection and missing errors', () => {
+  const panel = read(join(ROOT, 'packages/ui/components/ui-panel.html'))
+  assert.match(panel, /state\.variant === 'blank'/)
+  assert.match(panel, /state\.surface === 'detail' && \['selection', 'error'\]\.includes\(state\.variant\)/)
+  assert.match(panel, /\['empty', 'selection', 'error', 'blank'\]\.includes\(state\.variant\)/)
+
+  const chatDetail = read(join(ROOT, 'packages/app/src/extensions/chat/components/chat-detail-view.html'))
+  assert.ok(!chatDetail.includes('noChatsYet'), 'chat detail must not duplicate the collection empty copy')
+  assert.match(chatDetail, /missingConversationHeading/)
+
+  const chatList = read(join(ROOT, 'packages/app/src/extensions/chat/components/chat-room-list.html'))
+  assert.match(chatList, /state\.loaded && state\.isEmpty \? 'empty'/)
+  assert.match(chatList, /hideSearch:.*!state\.loaded \|\| \(state\.isEmpty && !state\.hasQuery\)/)
+
+  const mediaGrid = read(join(ROOT, 'packages/app/src/extensions/media/components/media-grid-view.html'))
+  assert.match(mediaGrid, /state\.loaded && state\.itemCount === 0 \? 'empty'/)
+  assert.match(mediaGrid, /hideToolbar:.*state\.totalCount === 0/)
+
+  const mediaViewer = read(join(ROOT, 'packages/app/src/extensions/media/components/media-viewer-panel.html'))
+  assert.match(mediaViewer, /collection-empty/)
+  assert.match(mediaViewer, /notFoundHeading/)
+  assert.match(mediaViewer, /backToMedia/)
+
+  const linksDetail = read(join(ROOT, 'packages/app/src/extensions/links/components/link-detail-view.html'))
+  assert.match(linksDetail, /links\.length > 0 \? 'selection' : 'blank'/)
+  assert.match(linksDetail, /linkNotFound/)
+  assert.match(linksDetail, /backToLinks/)
+})
