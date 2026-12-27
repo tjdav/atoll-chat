@@ -204,10 +204,11 @@ pub async fn revoke_device(
             .fetch_one(&mut *tx)
             .await?;
 
-    // 2. Delete this client's active pending adds, unconsumed Welcomes, and
+    // 2. Delete this client's pending adds (including consumed history, which
+    // may still reference a last-resort KeyPackage), unconsumed Welcomes, and
     // unconsumed KeyPackages before deleting the device row.
     sqlx::query(
-        "DELETE FROM pending_mls_adds WHERE target_user_id = ? AND target_client_id = ? AND consumed_at IS NULL",
+        "DELETE FROM pending_mls_adds WHERE target_user_id = ? AND target_client_id = ?",
     )
     .bind(user_id)
     .bind(&client_id)
