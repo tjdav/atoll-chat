@@ -47,6 +47,7 @@ export default definePlugin({
         encryptRoomHistoryCopy,
         decryptRoomHistoryCopy
       } = await import('../lib/crypto/room-history.js')
+      const { fetchRoomMembers } = await import('../lib/chat/room-members.js')
       const messageListeners = new Set()
       // Last room the user was in, so returning to the rail reopens it.
       let lastVisitedRoomId = null
@@ -932,6 +933,152 @@ export default definePlugin({
         historyInFlight.set(key, task)
         try { await task } finally { historyInFlight.delete(key) }
       }
+
+      /**
+       * Persists an authoritative server join boundary without disturbing
+       * explicit per-message decrypt states.
+       */
+      const applyAuthoritativeJoinedAt = async (ctx, sqlite, roomId, joinedAt) => {
+        if (!sqlite || !roomId || !(Number(joinedAt) > 0)) return false
+        const existing = await sqlite.repos.rooms.get(roomId).catch(() => null)
+        const now = Date.now()
+        await sqlite.repos.rooms.upsert(existing
+          ? { ...existing, joined_at: Number(joinedAt), server_room: 1 }
+          : {
+              room_id: roomId,
+              name: null,
+              created_at: now,
+              updated_at: now,
+              joined_at: Number(joinedAt),
+              server_room: 1
+            })
+        return classifyRoomMessages(ctx, sqlite, roomId).catch(() => false)
+      }
+
+      /** Authoritative join time for the local user from GET /rooms/:id/members. */
+      const resolveSelfJoinedAt = async (ctx, roomId) => {
+        const token = getToken()
+        const selfId = ctx?.auth?.session?.()?.user_id ?? null
+        if (!token || !selfId || typeof globalThis.fetch !== 'function') return 0
+        try {
+          const { members, truncated } = await fetchRoomMembers(roomId, { token })
+          if (truncated) return 0
+          const self = members.find((member) => !member.isBot && member.userId === selfId)
+          return parseServerTime(self?.joinedAt)
+        } catch {
+          return 0
+        }
+      }
+
+      // Pending user-target MLS adds are completed by any existing member.
+      const processPendingAddsForRooms = (ctx, onlyRoomId = null) => Promise.resolve((async () => {
+        const token = getToken()
+        if (!token || typeof globalThis.fetch !== 'function') return
+        const sqlite = await getSqlite(ctx)
+        if (!sqlite) return
+        let clientId = 'client-web'
+        try {
+          const { getClientId } = await import('../lib/auth/client-id.js')
+          clientId = getClientId()
+        } catch {}
+        const rooms = onlyRoomId
+          ? [await sqlite.repos.rooms.get(onlyRoomId)].filter(Boolean)
+          : (await sqlite.repos.rooms.all()).filter((room) => !room.left_at && room.server_room)
+        for (const room of rooms) {
+          if (!room || room.left_at || !room.server_room) continue
+          try {
+            await ctx?.crypto?.mlsSync?.processPendingAdds?.({
+              roomId: room.room_id,
+              clientId
+            })
+          } catch {}
+        }
+      })()).catch(() => {})
+
+      // Owner-side membership reconciliation: server members missing from the
+      // local MLS roster are repaired with an owner-only welcome.
+      const ownerReconcileAttempts = new Map()
+      const OWNER_RECONCILE_RETRY_MS = 5 * 60_000
+      const reconcileOwnerRooms = (ctx, onlyRoomId = null) => Promise.resolve((async () => {
+        const token = getToken()
+        if (!token || typeof globalThis.fetch !== 'function') return
+        const sqlite = await getSqlite(ctx)
+        if (!sqlite) return
+        const mls = ctx?.crypto?.mls?.()
+        if (!mls || typeof mls.hasUser !== 'function') return
+        const selfUserId = ctx?.auth?.session?.()?.user_id ?? null
+        const rooms = onlyRoomId
+          ? [await sqlite.repos.rooms.get(onlyRoomId)].filter(Boolean)
+          : (await sqlite.repos.rooms.all()).filter((room) => !room.left_at && room.server_room)
+        for (const room of rooms) {
+          const roomId = room?.room_id
+          if (!roomId || room.left_at || !room.server_room) continue
+          let role = roomRoles.get(roomId) ?? null
+          if (!role) {
+            try {
+              const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}`, {
+                headers: { authorization: `Bearer ${token}` }
+              })
+              if (res.ok) {
+                const body = await res.json().catch(() => ({}))
+                const info = body.room ?? body
+                if (info?.current_user_role) {
+                  roomRoles.set(roomId, String(info.current_user_role))
+                  role = roomRoles.get(roomId)
+                }
+              }
+            } catch {}
+          }
+          if (role !== 'owner') continue
+
+          let hasGroup = Boolean(mls.hasGroup?.(roomId))
+          if (!hasGroup) {
+            try { hasGroup = Boolean(await ensureMlsGroup(ctx, roomId)) } catch {}
+          }
+          if (!hasGroup) continue
+
+          let members = []
+          try {
+            const result = await fetchRoomMembers(roomId, { token })
+            if (result.truncated) continue
+            members = result.members
+          } catch {
+            continue
+          }
+
+          let pendingUsers = null
+          try {
+            const res = await fetch(
+              `/api/v1/rooms/${encodeURIComponent(roomId)}/pending-adds`,
+              { headers: { authorization: `Bearer ${token}` } }
+            )
+            if (res.ok) {
+              const body = await res.json().catch(() => ({}))
+              pendingUsers = new Set((body.pending_adds ?? [])
+                .map((row) => row?.target_user_id)
+                .filter(Boolean))
+            }
+          } catch {}
+
+          for (const member of members) {
+            if (!member || member.isBot || !member.userId || member.userId === selfUserId) continue
+            if (pendingUsers?.has(member.userId)) continue
+            let present = false
+            try { present = Boolean(await mls.hasUser(roomId, member.userId)) } catch { present = false }
+            if (present) continue
+            const attemptKey = `${roomId}:${member.userId}`
+            const now = Date.now()
+            if ((ownerReconcileAttempts.get(attemptKey) ?? 0) > now) continue
+            ownerReconcileAttempts.set(attemptKey, now + OWNER_RECONCILE_RETRY_MS)
+            try {
+              await ctx?.crypto?.mlsSync?.addMember?.({
+                roomId,
+                targetUserId: member.userId
+              })
+            } catch {}
+          }
+        }
+      })()).catch(() => {})
 
       const parseCardData = (value) => {
         if (!value) return null
@@ -2119,6 +2266,8 @@ export default definePlugin({
           if (!roomEntry) addRoomPending(instanceContext, roomId)
           ensureStatusTimer(instanceContext)
           notifyRooms()
+          await processPendingAddsForRooms(instanceContext, roomId).catch(() => {})
+          await reconcileOwnerRooms(instanceContext, roomId).catch(() => {})
           await retryRoomInternal(instanceContext, roomId).catch(() => {})
           return roomStatusValue(roomId)
         },
@@ -2139,6 +2288,7 @@ export default definePlugin({
           const changed = resetFailedEntries(instanceContext, roomId)
           const status = await reconcileRoomStatus(instanceContext, roomId)
           if (changed) void retryPendingEntries(instanceContext, { force: true })
+          void processPendingAddsForRooms(instanceContext, roomId).then(() => reconcileOwnerRooms(instanceContext, roomId))
           return status
         },
 
@@ -2150,6 +2300,22 @@ export default definePlugin({
           if (!roomId || !readyConfirmations.has(roomId)) return false
           if (roomStatusValue(roomId) !== 'ready') return false
           readyConfirmations.delete(roomId)
+          return true
+        },
+
+        /** Persists the authoritative server join time for a newly joined room. */
+        async recordRoomJoinedAt(roomId, joinedAt) {
+          const ms = parseServerTime(joinedAt)
+          if (!roomId || !(ms > 0)) return false
+          const sqlite = await getSqlite(instanceContext)
+          if (!sqlite) return false
+          const changed = await applyAuthoritativeJoinedAt(
+            instanceContext,
+            sqlite,
+            roomId,
+            ms
+          ).catch(() => false)
+          if (changed) notifyRooms()
           return true
         },
 
@@ -3277,14 +3443,12 @@ export default definePlugin({
               if (joinedAt > 0) {
                 const sqlite = await getSqlite(instanceContext)
                 if (sqlite) {
-                  const now = Date.now()
-                  await sqlite.driver.run(
-                    `INSERT INTO rooms (room_id, created_at, updated_at, joined_at, server_room)
-                     VALUES (?, ?, ?, ?, 1)
-                     ON CONFLICT (room_id) DO UPDATE SET joined_at = excluded.joined_at`,
-                    [roomId, now, now, joinedAt]
-                  ).catch(() => {})
-                  const changed = await classifyRoomMessages(instanceContext, sqlite, roomId).catch(() => false)
+                  const changed = await applyAuthoritativeJoinedAt(
+                    instanceContext,
+                    sqlite,
+                    roomId,
+                    joinedAt
+                  ).catch(() => false)
                   if (changed) notifyRooms()
                 }
               }
@@ -3368,23 +3532,35 @@ export default definePlugin({
                 beginRoomSync(roomId)
                 try {
                   const existing = await sqlite.repos.rooms.get(roomId).catch(() => null)
+                  const authoritative = await resolveSelfJoinedAt(instanceContext, roomId)
+                  const now = Date.now()
                   if (!existing) {
-                    const now = Date.now()
                     await sqlite.repos.rooms.upsert({
                       room_id: roomId,
                       name: null,
                       created_at: now,
                       updated_at: now,
-                      joined_at: now,
+                      joined_at: authoritative || now,
                       left_at: null,
                       requires_rejoin: 0,
                       server_room: 1
                     }).catch(() => {})
                     roomStatusKnown.delete(roomId)
-                  } else if (!existing.server_room) {
-                    await sqlite.repos.rooms.upsert({ ...existing, server_room: 1 }).catch(() => {})
+                  } else if (!existing.server_room ||
+                      (authoritative > 0 && Number(existing.joined_at) !== authoritative)) {
+                    await applyAuthoritativeJoinedAt(
+                      instanceContext,
+                      sqlite,
+                      roomId,
+                      authoritative || Number(existing.joined_at) || now
+                    ).catch(() => false)
                     roomStatusKnown.delete(roomId)
                   }
+                  // A Welcome means the room-key message/history may have been
+                  // fetched before the group existed: force a fresh sync.
+                  const key = historyKey(instanceContext, roomId)
+                  historySynced.delete(key)
+                  historyRetryAfter.delete(key)
                   await syncRoomHistory(instanceContext, roomId, sqlite)
                   await fetchAndRefreshRoomMetadata(instanceContext, roomId).catch(() => null)
                 } finally {
@@ -3408,11 +3584,14 @@ export default definePlugin({
               await replenishKeyPackages()
               await pollWelcomes()
               await processPendingRemoves()
+              await processPendingAddsForRooms(instanceContext)
+              await reconcileOwnerRooms(instanceContext)
             })()).catch(() => {})
 
             instanceContext?.lifecycle?.onForeground?.(() => {
               replenishKeyPackages()
               processPendingRemoves()
+              void processPendingAddsForRooms(instanceContext).then(() => reconcileOwnerRooms(instanceContext))
             }, signal)
             sock.onReconnect?.(() => {
               const changed = resetFailedEntries(instanceContext)
@@ -3427,6 +3606,10 @@ export default definePlugin({
             welcomeTimer = setInterval(() => { pollWelcomes() }, 60_000)
             welcomeTimer?.unref?.()
             unsubs.push(sock.on(SOCKET_EVENTS.mlsWelcomeReady, () => { pollWelcomes() }, signal))
+            unsubs.push(sock.on(SOCKET_EVENTS.mlsAddPending, (payload) => {
+              const roomId = payload?.room_id ?? payload?.roomId ?? null
+              void processPendingAddsForRooms(instanceContext, roomId)
+            }, signal))
           }
 
           return () => {

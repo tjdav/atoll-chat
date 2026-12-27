@@ -33,6 +33,78 @@ test('inspectInvite and joinRoomByInvite call /api/v1/invites/{code} and /api/v1
   assert.deepEqual(JSON.parse(calls[1].opts.body), { code: 'ATOLL-42' })
 })
 
+test('joinRoomByInvite prepares key packages before joining and returns authoritative joined_at', async () => {
+  const order = []
+  let prepared = null
+  const fetchFn = async (url) => {
+    order.push(url)
+    if (url === '/api/v1/rooms/join') {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          room_id: 'room-joined',
+          name: 'Joined',
+          joined_at: '2026-01-02T03:04:05.000Z',
+          already_member: false
+        })
+      }
+    }
+    return { ok: false, status: 404, json: async () => ({}) }
+  }
+
+  const joined = await joinRoomByInvite('CODE-1', {
+    fetchFn,
+    token: 'tok-1',
+    clientId: 'client-1',
+    userId: 'user-1',
+    ensureKeyPackages: async (args) => {
+      prepared = args
+      order.push('/keypackages')
+      return { uploaded: 1 }
+    }
+  })
+
+  assert.deepEqual(order, ['/keypackages', '/api/v1/rooms/join'])
+  assert.equal(prepared.clientId, 'client-1')
+  assert.equal(prepared.userId, 'user-1')
+  assert.equal(prepared.token, 'tok-1')
+  assert.equal(joined.joinedAt, Date.parse('2026-01-02T03:04:05.000Z'))
+  assert.equal(joined.alreadyMember, false)
+})
+
+test('joinRoomByInvite blocks joining when key package preparation fails', async () => {
+  let joinCalled = false
+  const fetchFn = async () => {
+    joinCalled = true
+    return { ok: true, status: 200, json: async () => ({}) }
+  }
+
+  await assert.rejects(
+    () => joinRoomByInvite('CODE-1', {
+      fetchFn,
+      token: 'tok-1',
+      clientId: 'client-1',
+      userId: 'user-1',
+      ensureKeyPackages: async () => { throw new Error('upload failed') }
+    }),
+    (error) => error.code === 'key_package_upload_failed'
+  )
+  assert.equal(joinCalled, false)
+
+  await assert.rejects(
+    () => joinRoomByInvite('CODE-1', {
+      fetchFn,
+      token: 'tok-1',
+      clientId: 'client-1',
+      userId: 'user-1',
+      ensureKeyPackages: async () => ({ uploaded: 0, reason: 'count_failed' })
+    }),
+    (error) => error.code === 'key_package_upload_failed'
+  )
+  assert.equal(joinCalled, false)
+})
+
 test('admin API helpers query /api/v1/admin/* endpoints and support config updates and invite creation', async () => {
   assert.equal(ADMIN_SECTIONS.length, 5)
   const calls = []

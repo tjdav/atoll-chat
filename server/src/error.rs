@@ -271,6 +271,7 @@ impl From<RoomInviteError> for ApiError {
             RoomInviteError::CodeGenerationFailed => {
                 ApiError::Internal(anyhow::anyhow!("failed to generate room invite code"))
             }
+            RoomInviteError::Room(e) => e.into(),
         }
     }
 }

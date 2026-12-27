@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { createMlsEngine } from '../src/lib/crypto/mls-engine.js'
+import { createMlsEngine, serializeMlsValue } from '../src/lib/crypto/mls-engine.js'
 import {
   ensureKeyPackages,
   createEncryptedRoomGroup,
   restoreRoomGroup,
+  persistRoomGroup,
   addMemberByUserId,
+  processPendingAdds,
   pollAndJoinWelcomes,
   processPendingRemoves
 } from '../src/lib/crypto/mls-sync.js'
@@ -57,6 +59,7 @@ test('2-client mls-sync orchestrates KeyPackage upload/claim, Welcome/Commit, an
   // Minimal in-memory relay mirroring Rust server endpoints
   const keyPackages = []
   const welcomes = []
+  const memberBodies = []
   const commits = []
 
   const fetchFn = async (url, opts = {}) => {
@@ -77,6 +80,7 @@ test('2-client mls-sync orchestrates KeyPackage upload/claim, Welcome/Commit, an
       return { ok: true, status: 200, json: async () => kp }
     }
     if (url.endsWith('/members') && method === 'POST') {
+      memberBodies.push(body)
       welcomes.push({ id: `w-${welcomes.length + 1}`, room_id: 'room-42', welcome_data: body.welcome_data, consumed: false })
       return { ok: true, status: 201, json: async () => ({ ok: true }) }
     }
@@ -127,6 +131,8 @@ test('2-client mls-sync orchestrates KeyPackage upload/claim, Welcome/Commit, an
   assert.equal(added.epoch, 1)
   assert.equal(commits.length, 1)
   assert.equal(commits[0].content_type, 'commit')
+  assert.equal(memberBodies[0].client_id, 'bob-device-12345678')
+  assert.equal(memberBodies[0].user_id, 'bob')
 
   // 3. Bob polls Welcomes, joins MLS group, and consumes Welcome
   const joined = await pollAndJoinWelcomes({ mls: bobMls, db: bobDb, token: 'bob-tok', fetchFn })
@@ -219,6 +225,271 @@ test('mls-sync applies a queued remove so the removed member leaves the group', 
   assert.notEqual(applied.kind, 'applicationMessage')
   const sealed = await aliceMls.encryptMessage('room-42', 'after the remove')
   await assert.rejects(() => bobMls.decryptMessage('room-42', sealed.ciphertext))
+
+  await aliceDb.destroy()
+  await bobDb.destroy()
+})
+
+
+test('processPendingAdds adds a queued user client with metadata and consumes after commit', async () => {
+  const aliceDb = createMemoryKv()
+  const bobDb = createMemoryKv()
+  const aliceMls = createMlsEngine()
+  const bobMls = createMlsEngine()
+  const roomId = 'room-pending'
+  const bobClientId = 'bob-pending-client'
+
+  const bobKp = await bobMls.generateKeyPackage(`bob:${bobClientId}`)
+  await bobDb.put('meta', 'mls_keypackages', serializeMlsValue([{
+    keyPackage: bobKp.keyPackage,
+    privateKeyPackage: bobKp.privateKeyPackage,
+    encodedKeyPackage: bobKp.encodedKeyPackage
+  }]))
+  const pendingRow = {
+    id: 'pa-1',
+    target_user_id: 'bob',
+    target_bot_id: null,
+    target_client_id: bobClientId,
+    key_package_id: 'kp-bob',
+    cipher_suite: 1,
+    key_package_data: bobKp.encodedKeyPackage,
+    queued_at: '2026-01-01T00:00:00Z'
+  }
+  const botRow = {
+    id: 'pa-bot',
+    target_user_id: null,
+    target_bot_id: 'bot-1',
+    target_client_id: 'bot-client',
+    key_package_id: 'kp-bot',
+    cipher_suite: 1,
+    key_package_data: bobKp.encodedKeyPackage,
+    queued_at: '2026-01-01T00:00:00Z'
+  }
+  const order = []
+  const memberBodies = []
+  const consumed = []
+  let welcome = null
+
+  const fetchFn = async (url, opts = {}) => {
+    const method = opts.method ?? 'GET'
+    const body = opts.body ? JSON.parse(opts.body) : {}
+    const json = (value, status = 200) => ({ ok: status < 400, status, json: async () => value })
+
+    if (url === `/api/v1/rooms/${roomId}/pending-adds` && method === 'GET') {
+      const rows = [botRow]
+      if (!consumed.includes(pendingRow.id)) rows.unshift(pendingRow)
+      return json({ pending_adds: rows })
+    }
+    if (url.endsWith('/members') && method === 'POST') {
+      order.push('member')
+      memberBodies.push(body)
+      welcome = {
+        id: 'w-pending',
+        room_id: roomId,
+        recipient_client_id: body.client_id,
+        welcome_data: body.welcome_data,
+        consumed: false
+      }
+      return json({ ok: true }, 201)
+    }
+    if (url.endsWith('/messages') && method === 'POST') {
+      order.push('commit')
+      return json({ message_id: 'm-commit' }, 201)
+    }
+    if (url === `/api/v1/rooms/${roomId}/pending-adds/${pendingRow.id}/consume` && method === 'POST') {
+      order.push('consume')
+      consumed.push(pendingRow.id)
+      return json({ id: pendingRow.id, consumed_at: '2026-01-01T00:00:01Z' })
+    }
+    if (url === '/api/v1/welcomes' && method === 'GET') {
+      return json({ welcomes: welcome && !welcome.consumed ? [welcome] : [] })
+    }
+    if (url === `/api/v1/welcomes/${welcome?.id}` && method === 'GET') {
+      return json(welcome)
+    }
+    if (url === `/api/v1/welcomes/${welcome?.id}/consume` && method === 'POST') {
+      if (welcome) welcome.consumed = true
+      return json({ consumed: true })
+    }
+    return json({}, 404)
+  }
+
+  await createEncryptedRoomGroup({ mls: aliceMls, db: aliceDb, roomId, userId: 'alice' })
+  const result = await processPendingAdds({
+    mls: aliceMls,
+    db: aliceDb,
+    roomId,
+    selfUserId: 'alice',
+    clientId: 'alice-client',
+    token: 'alice-tok',
+    fetchFn
+  })
+
+  assert.deepEqual(result, { processed: 1, added: 1, targets: [bobClientId] })
+  assert.deepEqual(order, ['member', 'commit', 'consume'])
+  assert.equal(memberBodies.length, 1)
+  assert.equal(memberBodies[0].user_id, 'bob')
+  assert.equal(memberBodies[0].client_id, bobClientId)
+  assert.equal(memberBodies[0].pending_add_id, 'pa-1')
+  assert.deepEqual(consumed, ['pa-1'], 'bot-target pending add is untouched')
+
+  const joined = await pollAndJoinWelcomes({ mls: bobMls, db: bobDb, token: 'bob-tok', fetchFn })
+  assert.equal(joined.length, 1)
+  assert.equal(joined[0].roomId, roomId)
+  const sealed = await aliceMls.encryptMessage(roomId, 'pending add secret')
+  const opened = await bobMls.decryptMessage(roomId, sealed.ciphertext)
+  assert.equal(opened.plaintext, 'pending add secret')
+
+  await aliceDb.destroy()
+  await bobDb.destroy()
+})
+
+test('processPendingAdds skips and consumes a client already present in the local MLS group', async () => {
+  const aliceDb = createMemoryKv()
+  const aliceMls = createMlsEngine()
+  const roomId = 'room-skip-present'
+  const bobClientId = 'bob-present-client'
+  const bobMls = createMlsEngine()
+  const bobKp = await bobMls.generateKeyPackage(`bob:${bobClientId}`)
+
+  await createEncryptedRoomGroup({ mls: aliceMls, db: aliceDb, roomId, userId: 'alice' })
+  await aliceMls.addMember(roomId, bobKp.encodedKeyPackage)
+  await persistRoomGroup({ mls: aliceMls, db: aliceDb, roomId })
+
+  const consumed = []
+  let posts = 0
+  const fetchFn = async (url, opts = {}) => {
+    const method = opts.method ?? 'GET'
+    const json = (value, status = 200) => ({ ok: status < 400, status, json: async () => value })
+    if (url === `/api/v1/rooms/${roomId}/pending-adds` && method === 'GET') {
+      return json({
+        pending_adds: [{
+          id: 'pa-present',
+          target_user_id: 'bob',
+          target_bot_id: null,
+          target_client_id: bobClientId,
+          key_package_id: 'kp-bob',
+          cipher_suite: 1,
+          key_package_data: bobKp.encodedKeyPackage
+        }]
+      })
+    }
+    if (url === `/api/v1/rooms/${roomId}/pending-adds/pa-present/consume` && method === 'POST') {
+      consumed.push('pa-present')
+      return json({ id: 'pa-present', consumed_at: '2026-01-01T00:00:01Z' })
+    }
+    if (method === 'POST' && (url.endsWith('/members') || url.endsWith('/messages'))) {
+      posts += 1
+      return json({}, 500)
+    }
+    return json({}, 404)
+  }
+
+  const result = await processPendingAdds({
+    mls: aliceMls,
+    db: aliceDb,
+    roomId,
+    selfUserId: 'alice',
+    clientId: 'alice-client',
+    token: 'alice-tok',
+    fetchFn
+  })
+
+  assert.deepEqual(result, { processed: 1, added: 0, targets: [bobClientId] })
+  assert.equal(posts, 0, 'no new welcome or commit for an already-present client')
+  assert.deepEqual(consumed, ['pa-present'])
+
+  await aliceDb.destroy()
+})
+
+test('processPendingAdds rolls back and retries after an epoch mismatch', async () => {
+  const aliceDb = createMemoryKv()
+  const bobDb = createMemoryKv()
+  const aliceMls = createMlsEngine()
+  const bobMls = createMlsEngine()
+  const roomId = 'room-epoch-race'
+  const bobClientId = 'bob-race-client'
+  const bobKp = await bobMls.generateKeyPackage(`bob:${bobClientId}`)
+  await bobDb.put('meta', 'mls_keypackages', serializeMlsValue([{
+    keyPackage: bobKp.keyPackage,
+    privateKeyPackage: bobKp.privateKeyPackage,
+    encodedKeyPackage: bobKp.encodedKeyPackage
+  }]))
+
+  const consumed = []
+  let welcome = null
+  let commitAttempts = 0
+  const fetchFn = async (url, opts = {}) => {
+    const method = opts.method ?? 'GET'
+    const body = opts.body ? JSON.parse(opts.body) : {}
+    const json = (value, status = 200) => ({ ok: status < 400, status, json: async () => value })
+
+    if (url === `/api/v1/rooms/${roomId}/pending-adds` && method === 'GET') {
+      return json({
+        pending_adds: consumed.includes('pa-race') ? [] : [{
+          id: 'pa-race',
+          target_user_id: 'bob',
+          target_bot_id: null,
+          target_client_id: bobClientId,
+          key_package_id: 'kp-race',
+          cipher_suite: 1,
+          key_package_data: bobKp.encodedKeyPackage
+        }]
+      })
+    }
+    if (url.endsWith('/members') && method === 'POST') {
+      welcome = {
+        id: `w-race-${commitAttempts}`,
+        room_id: roomId,
+        recipient_client_id: body.client_id,
+        welcome_data: body.welcome_data,
+        consumed: false
+      }
+      return json({ ok: true }, 201)
+    }
+    if (url.endsWith('/messages') && method === 'POST') {
+      commitAttempts += 1
+      if (commitAttempts === 1) return json({ error: 'epoch_mismatch' }, 409)
+      return json({ message_id: 'm-ok' }, 201)
+    }
+    if (url === `/api/v1/rooms/${roomId}/pending-adds/pa-race/consume` && method === 'POST') {
+      consumed.push('pa-race')
+      return json({ id: 'pa-race', consumed_at: '2026-01-01T00:00:01Z' })
+    }
+    if (url === '/api/v1/welcomes' && method === 'GET') {
+      return json({ welcomes: welcome && !welcome.consumed ? [welcome] : [] })
+    }
+    if (url === `/api/v1/welcomes/${welcome?.id}` && method === 'GET') {
+      return json(welcome)
+    }
+    if (url === `/api/v1/welcomes/${welcome?.id}/consume` && method === 'POST') {
+      if (welcome) welcome.consumed = true
+      return json({ consumed: true })
+    }
+    return json({}, 404)
+  }
+
+  await createEncryptedRoomGroup({ mls: aliceMls, db: aliceDb, roomId, userId: 'alice' })
+  const result = await processPendingAdds({
+    mls: aliceMls,
+    db: aliceDb,
+    roomId,
+    selfUserId: 'alice',
+    clientId: 'alice-client',
+    token: 'alice-tok',
+    fetchFn
+  })
+
+  assert.deepEqual(result, { processed: 1, added: 1, targets: [bobClientId] })
+  assert.equal(commitAttempts, 2)
+  assert.deepEqual(consumed, ['pa-race'])
+  assert.equal(await aliceMls.getEpoch(roomId), 1, 'rolled back before retrying the commit')
+
+  const joined = await pollAndJoinWelcomes({ mls: bobMls, db: bobDb, token: 'bob-tok', fetchFn })
+  assert.equal(joined.length, 1)
+  const sealed = await aliceMls.encryptMessage(roomId, 'retry after race')
+  const opened = await bobMls.decryptMessage(roomId, sealed.ciphertext)
+  assert.equal(opened.plaintext, 'retry after race')
 
   await aliceDb.destroy()
   await bobDb.destroy()

@@ -3,6 +3,8 @@ mod common;
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use common::{login_user, register_user, setup_test_app};
+use base64::engine::general_purpose::STANDARD as BASE64;
+use base64::Engine;
 use serde_json::{json, Value};
 use sqlx::SqlitePool;
 use tower::ServiceExt;
@@ -1327,4 +1329,111 @@ async fn test_28_invite_from_deleted_room_is_unusable() {
         .unwrap();
     let json: Value = serde_json::from_slice(&body_bytes).unwrap();
     assert_eq!(json["error"], "invite_not_found");
+}
+
+
+#[tokio::test]
+async fn test_29_join_queues_pending_adds_and_returns_joined_at() {
+    let (app, pool) = setup_test_app().await;
+    let (_user_a, token_a) =
+        create_test_user(&app, &pool, "invite_alice", "device_client_id_a_12345").await;
+    let (user_b, token_b) =
+        create_test_user(&app, &pool, "invite_bob", "device_client_id_b_12345").await;
+
+    let upload_req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/keypackages")
+        .header(header::AUTHORIZATION, format!("Bearer {token_b}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({
+                "packages": [{
+                    "client_id": "device_client_id_b_12345",
+                    "cipher_suite": 1,
+                    "key_package_data": BASE64.encode(b"bob key package"),
+                    "is_last_resort": false
+                }]
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let upload_resp = app.clone().oneshot(upload_req).await.unwrap();
+    assert_eq!(upload_resp.status(), StatusCode::CREATED);
+
+    let room_id = create_room(&app, &token_a).await;
+    let req_inv = Request::builder()
+        .method("POST")
+        .uri(format!("/api/v1/rooms/{room_id}/invites"))
+        .header(header::AUTHORIZATION, format!("Bearer {token_a}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(json!({ "max_uses": 5 }).to_string()))
+        .unwrap();
+    let resp_inv = app.clone().oneshot(req_inv).await.unwrap();
+    let json_i: Value = serde_json::from_slice(
+        &axum::body::to_bytes(resp_inv.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    let code = json_i["code"].as_str().unwrap();
+
+    let join_req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/rooms/join")
+        .header(header::AUTHORIZATION, format!("Bearer {token_b}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(json!({ "code": code }).to_string()))
+        .unwrap();
+    let resp_join = app.clone().oneshot(join_req).await.unwrap();
+    assert_eq!(resp_join.status(), StatusCode::OK);
+    let json_j: Value = serde_json::from_slice(
+        &axum::body::to_bytes(resp_join.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(json_j["room_id"], room_id);
+    assert_eq!(json_j["already_member"], false);
+    let joined_at = json_j["joined_at"].as_str().unwrap().to_string();
+    assert!(!joined_at.is_empty());
+
+    let pending_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pending_mls_adds WHERE room_id = ? AND target_user_id = ? AND target_client_id = ? AND consumed_at IS NULL",
+    )
+    .bind(&room_id)
+    .bind(&user_b)
+    .bind("device_client_id_b_12345")
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(pending_count, 1);
+
+    // Joining again reports already_member with the same authoritative timestamp
+    // and does not queue another pending add.
+    let join_again_req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/rooms/join")
+        .header(header::AUTHORIZATION, format!("Bearer {token_b}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(json!({ "code": code }).to_string()))
+        .unwrap();
+    let resp_again = app.clone().oneshot(join_again_req).await.unwrap();
+    assert_eq!(resp_again.status(), StatusCode::OK);
+    let json_again: Value = serde_json::from_slice(
+        &axum::body::to_bytes(resp_again.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(json_again["already_member"], true);
+    assert_eq!(json_again["joined_at"], joined_at);
+    let pending_after: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pending_mls_adds WHERE room_id = ? AND target_user_id = ?",
+    )
+    .bind(&room_id)
+    .bind(&user_b)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(pending_after, 1);
 }

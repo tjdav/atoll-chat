@@ -5,6 +5,7 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use utoipa::{IntoParams, ToSchema};
 
 use crate::{
@@ -53,6 +54,8 @@ pub struct JoinRoomResponse {
     pub room_id: String,
     pub member_role: String,
     pub already_member: bool,
+    #[schema(value_type = String, example = "2026-10-12T00:00:00Z")]
+    pub joined_at: DateTime<Utc>,
 }
 
 #[utoipa::path(
@@ -211,18 +214,73 @@ pub async fn join(
         RedeemOutcome::Joined {
             room_id,
             member_role,
-        } => Ok(Json(JoinRoomResponse {
-            room_id,
-            member_role,
-            already_member: false,
-        })),
+            joined_at,
+            added_client_ids,
+        } => {
+            let channel = format!("private-room-{}", room_id);
+            let member_payload = json!({
+                "room_id": room_id,
+                "user_id": auth.user_id,
+                "role": member_role,
+                "joined_at": joined_at.to_rfc3339(),
+            });
+            if let Err(e) = state
+                .publisher
+                .publish(&channel, "room.member_added", member_payload)
+                .await
+            {
+                tracing::warn!(error = %e, channel = %channel, "sockudo publish failed");
+            }
+            if !added_client_ids.is_empty() {
+                let add_payload = json!({
+                    "room_id": room_id,
+                    "target_user_id": auth.user_id,
+                    "target_bot_id": serde_json::Value::Null,
+                    "client_ids": added_client_ids,
+                });
+                if let Err(e) = state
+                    .publisher
+                    .publish(&channel, "mls.add_pending", add_payload)
+                    .await
+                {
+                    tracing::warn!(error = %e, channel = %channel, "sockudo publish failed for mls.add_pending");
+                }
+            }
+            Ok(Json(JoinRoomResponse {
+                room_id,
+                member_role,
+                already_member: false,
+                joined_at,
+            }))
+        }
         RedeemOutcome::AlreadyMember {
             room_id,
             member_role,
-        } => Ok(Json(JoinRoomResponse {
-            room_id,
-            member_role,
-            already_member: true,
-        })),
+            joined_at,
+            added_client_ids,
+        } => {
+            if !added_client_ids.is_empty() {
+                let channel = format!("private-room-{}", room_id);
+                let add_payload = json!({
+                    "room_id": room_id,
+                    "target_user_id": auth.user_id,
+                    "target_bot_id": serde_json::Value::Null,
+                    "client_ids": added_client_ids,
+                });
+                if let Err(e) = state
+                    .publisher
+                    .publish(&channel, "mls.add_pending", add_payload)
+                    .await
+                {
+                    tracing::warn!(error = %e, channel = %channel, "sockudo publish failed for mls.add_pending");
+                }
+            }
+            Ok(Json(JoinRoomResponse {
+                room_id,
+                member_role,
+                already_member: true,
+                joined_at,
+            }))
+        }
     }
 }

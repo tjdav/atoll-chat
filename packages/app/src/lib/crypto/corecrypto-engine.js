@@ -39,6 +39,15 @@ export const asUuid = async (value) => {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`
 }
 
+/** Deterministic CoreCrypto device id derived from a server client id. */
+export const deviceIdForClientId = (clientId) => {
+  let deviceId = 0n
+  for (const char of String(clientId ?? '')) {
+    deviceId = BigInt.asUintN(64, deviceId * 0x100000001b3n ^ BigInt(char.charCodeAt(0)))
+  }
+  return deviceId
+}
+
 const loadModule = async ({ wasmUrl, moduleImport }) => {
   if (!loadedModule) {
     const cc = await (moduleImport ? moduleImport() : import('@wireapp/core-crypto/browser'))
@@ -128,7 +137,12 @@ export async function createCoreCryptoEngine(options) {
 
   const addMemberInternal = async (roomId, keyPackage, meta = {}) => {
     lastBundle = null
-    pendingMeta = { roomId, targetUserId: meta.targetUserId ?? null }
+    pendingMeta = {
+      roomId,
+      targetUserId: meta.targetUserId ?? null,
+      targetClientId: meta.targetClientId ?? null,
+      pendingAddId: meta.pendingAddId ?? null
+    }
     try {
       epoch = Number(await core.transaction((ctx) => ctx.conversationEpoch(conversationId(roomId))))
       pendingMeta.epoch = epoch
@@ -198,6 +212,33 @@ export async function createCoreCryptoEngine(options) {
     userId,
 
     hasGroup: (roomId) => conversations.has(roomId),
+
+    hasUser: (roomId, userId) => serialize(async () => {
+      try {
+        if (!(await ensureGroup(roomId))) return false
+        const uuid = await asUuid(userId)
+        const ids = await core.transaction((ctx) => ctx.getClientIds(conversationId(roomId)))
+        return ids.some((id) => id.deserialize().userId.toString() === uuid)
+      } catch {
+        return false
+      }
+    }),
+
+    hasClient: (roomId, userId, clientId) => serialize(async () => {
+      if (!clientId) return false
+      try {
+        if (!(await ensureGroup(roomId))) return false
+        const uuid = await asUuid(userId)
+        const expected = deviceIdForClientId(clientId)
+        const ids = await core.transaction((ctx) => ctx.getClientIds(conversationId(roomId)))
+        return ids.some((id) => {
+          const parsed = id.deserialize()
+          return parsed.userId.toString() === uuid && parsed.deviceId.toU64() === expected
+        })
+      } catch {
+        return false
+      }
+    }),
 
     ensureGroup: (roomId) => serialize(() => ensureGroup(roomId)),
 
