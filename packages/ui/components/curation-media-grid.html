@@ -1,6 +1,9 @@
 <template id="curation-media-grid">
   <ui-panel heading="{{ heading }}" variant="{{ variant }}">
-    <button type="button" class="c-btn c-btn--primary c-btn--sm" slot="header-actions" ref="addBtn" data-action="add-media">{{ addLabel }}</button>
+    <button type="button" class="c-btn c-btn--primary c-btn--sm" slot="header-actions" ref="addBtn" data-action="add-media">
+      <ui-icon name="gallery-add" size="sm" aria-hidden="true"></ui-icon>
+      <span>{{ addLabel }}</span>
+    </button>
     <div class="media-grid-view__toolbar" slot="toolbar" hidden="{{ hideToolbar }}">
       <p class="media-grid-view__meta">{{ countLabel }}</p>
       <div class="media-grid-view__filters" ref="filtersEl" role="group" aria-label="{{ filterLabel }}">
@@ -79,7 +82,7 @@
   export const attributes = {
     heading: { type: String, default: 'Media' },
     variant: { type: String, default: 'populated' },
-    addLabel: { type: String, default: 'Add' },
+    addLabel: { type: String, default: 'Add media' },
     countLabel: { type: String, default: '0 media items' },
     filter: { type: String, default: 'all' },
     filterLabel: { type: String, default: 'Filter media' },
@@ -99,7 +102,7 @@
     return {
       heading: 'Media',
       variant: 'populated',
-      addLabel: 'Add',
+      addLabel: 'Add media',
       countLabel: '0 media items',
       filter: 'all',
       filterLabel: 'Filter media',

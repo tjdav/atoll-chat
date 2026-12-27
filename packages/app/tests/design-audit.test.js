@@ -277,3 +277,32 @@ test('list panes own collection states while detail panes stay blank or own sele
   assert.match(linksDetail, /linkNotFound/)
   assert.match(linksDetail, /backToLinks/)
 })
+
+test('list pane header actions share a primary button with a contextual Solar icon', async () => {
+  const expected = [
+    ['packages/ui/components/chat-conversation-list.html', 'chat-round-add', 'newRoomLabel'],
+    ['packages/ui/components/curation-media-grid.html', 'gallery-add', 'addLabel'],
+    ['packages/ui/components/curation-documents.html', 'document-add', 'addLabel'],
+    ['packages/app/src/extensions/calls/components/calls-history-view.html', 'phone-calling', 'newCallLabel'],
+    ['packages/ui/components/session-list.html', 'headphones-round', 'createLabel']
+  ]
+  for (const [file, icon, label] of expected) {
+    const source = read(join(ROOT, file))
+    const button = source.match(/<button[^>]*class="[^"]*c-btn--primary[^"]*"[^>]*>[\s\S]*?<\/button>/)
+    assert.ok(button, `${file} should render a primary header-action button`)
+    assert.match(button[0], /class="[^"]*c-btn[^"]*c-btn--primary[^"]*c-btn--sm[^"]*"/, `${file} header action should use the shared primary small button`)
+    assert.match(button[0], new RegExp(`<ui-icon[^>]*name="${icon}"[^>]*size="sm"`), `${file} should lead with the ${icon} icon at sm size`)
+    assert.match(button[0], new RegExp(`\\{\\{ ${label} \\}\\}`), `${file} should keep a visible localized label`)
+  }
+  const en = (await import('../src/locales/en.js')).default
+  assert.equal(en['chatroomlist.text.createRoom'], 'Create chat')
+  assert.equal(en['chatroomcreate.text.title'], 'Create chat')
+  assert.equal(en['chatroomcreate.text.createRoom'], 'Create chat')
+  assert.equal(en['chatroomcreate.text.newRoom'], 'New chat')
+  assert.equal(en['media.add'], 'Add media')
+  assert.equal(en['documents.add'], 'Add document')
+  assert.equal(en['calls.newCall'], 'New call')
+  for (const key of ['media.add', 'documents.add', 'calls.newCall']) {
+    assert.ok(!en[key].startsWith('+'), `${key} should rely on the icon instead of a text plus`)
+  }
+})

@@ -41,7 +41,7 @@ export default defineExtension({
     scope: { roomId: 'string' }
   },
   overlays: [
-    { route: 'room-create', title: 'Create room', component: 'chat-room-create', chrome: 'self' },
+    { route: 'room-create', title: 'Create chat', component: 'chat-room-create', chrome: 'self' },
     { route: 'room-settings', title: 'Room settings', component: 'chat-room-settings-modal', scope: { roomId: 'string' }, presentation: 'drawer', chrome: 'self' },
     { route: 'room-members', title: 'Room members', component: 'chat-room-members-modal', scope: { roomId: 'string' }, chrome: 'self' },
     { route: 'room-invite', title: 'Room invites', component: 'chat-room-invite-modal', scope: { roomId: 'string' }, chrome: 'self' },

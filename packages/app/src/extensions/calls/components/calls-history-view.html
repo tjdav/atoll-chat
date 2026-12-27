@@ -13,7 +13,10 @@
     hide-yesterday="{{ hideYesterday }}"
     hide-earlier="{{ hideEarlier }}"
   >
-    <button slot="header-actions" type="button" class="c-btn c-btn--primary c-btn--sm" ref="newCallBtn" data-action="start-call">{{ newCallLabel }}</button>
+    <button slot="header-actions" type="button" class="c-btn c-btn--primary c-btn--sm" ref="newCallBtn" data-action="start-call">
+      <ui-icon name="phone-calling" size="sm" aria-hidden="true"></ui-icon>
+      <span>{{ newCallLabel }}</span>
+    </button>
     <div slot="today" class="history-group__items" ref="todayList"></div>
     <div slot="yesterday" class="history-group__items" ref="yesterdayList"></div>
     <div slot="earlier" class="history-group__items" ref="earlierList"></div>
