@@ -55,6 +55,8 @@
   }
 
   export async function client({ root, refs, state, signal }) {
+    const { redirectToNativeOnboardingIfNeeded } = await import('../../lib/native-onboarding.js')
+    if (redirectToNativeOnboardingIfNeeded()) return
     const surface = refs('surface')
     const authClientPromise = import('../../lib/auth/auth-client.js')
 

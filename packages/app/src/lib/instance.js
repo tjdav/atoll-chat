@@ -99,7 +99,7 @@ function islandError (code, message) {
 export function parseAtollIslandInput(input) {
   const trimmed = String(input ?? '').trim().toLowerCase()
   if (!trimmed) {
-    throw islandError('island_invalid', 'Enter an Atoll island name')
+    throw islandError('island_invalid', 'Enter an Atoll Chat island name')
   }
 
   let slug
@@ -113,10 +113,10 @@ export function parseAtollIslandInput(input) {
     try {
       parsed = new URL(candidate)
     } catch {
-      throw islandError('island_invalid', 'Invalid Atoll island name')
+      throw islandError('island_invalid', 'Invalid Atoll Chat island name')
     }
     if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.port) {
-      throw islandError('island_invalid', 'Invalid Atoll island address')
+      throw islandError('island_invalid', 'Invalid Atoll Chat island address')
     }
     const host = parsed.hostname.toLowerCase()
     if (!host.endsWith(`.${ATOLL_DOMAIN}`)) {
@@ -124,7 +124,7 @@ export function parseAtollIslandInput(input) {
     }
     const label = host.slice(0, -(ATOLL_DOMAIN.length + 1))
     if (!label || label.includes('.')) {
-      throw islandError('island_invalid', 'Enter a single Atoll island name')
+      throw islandError('island_invalid', 'Enter a single Atoll Chat island name')
     }
     slug = label
   }
@@ -132,11 +132,11 @@ export function parseAtollIslandInput(input) {
   if (!ISLAND_SLUG_RE.test(slug)) {
     throw islandError(
       'island_invalid',
-      'Atoll island names must be 3–30 lowercase letters, numbers, or hyphens, with no leading or trailing hyphen'
+      'Atoll Chat island names must be 3–30 lowercase letters, numbers, or hyphens, with no leading or trailing hyphen'
     )
   }
   if (RESERVED_ISLAND_SLUGS.includes(slug)) {
-    throw islandError('island_reserved', `The Atoll name '${slug}' is reserved`)
+    throw islandError('island_reserved', `The Atoll Chat island name '${slug}' is reserved`)
   }
 
   const host = `${slug}.${ATOLL_DOMAIN}`
@@ -175,7 +175,7 @@ export function parseCustomDomainInput(input) {
     throw islandError('loopback_disabled', 'Localhost servers are only available in development')
   }
   if (host === ATOLL_DOMAIN) {
-    throw islandError('island_custom_hint', 'Use the Atoll island tab for atoll.chat islands')
+    throw islandError('island_custom_hint', 'Use the Atoll Chat island tab for atoll.chat islands')
   }
   if (host.endsWith(`.${ATOLL_DOMAIN}`)) {
     return parseAtollIslandInput(host)

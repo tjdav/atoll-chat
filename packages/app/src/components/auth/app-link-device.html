@@ -58,6 +58,8 @@
   }
 
   export async function client({ state, auth, secureStorage, i18n, signal }) {
+    const { redirectToNativeOnboardingIfNeeded } = await import('../../lib/native-onboarding.js')
+    if (redirectToNativeOnboardingIfNeeded()) return
     const [{ getClientId, getClientPlatform }, crypto] = await Promise.all([
       import('../../lib/auth/client-id.js'),
       import('../../lib/device-link/crypto.js')

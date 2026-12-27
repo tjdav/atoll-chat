@@ -64,6 +64,8 @@
   }
 
   export async function client({ root, refs, state, signal, auth, secureStorage, i18n }) {
+    const { redirectToNativeOnboardingIfNeeded } = await import('../../lib/native-onboarding.js')
+    if (redirectToNativeOnboardingIfNeeded()) return
     const surface = refs('surface')
     const authErrorsPromise = import('../../lib/auth/errors.js')
     const fieldValue = (name) => String(surface.querySelector(`input[name="${name}"]`)?.value ?? '')
