@@ -116,6 +116,8 @@ pub struct Config {
     pub livekit_api_secret: String,
     pub livekit_token_endpoint: String,
     pub livekit_instance_token: String,
+    /// Tenant id sent to the platform LiveKit token broker.
+    pub tenant_id: String,
     /// Prefix for LiveKit room names when sharing a cluster.
     pub call_room_namespace: String,
 
@@ -977,6 +979,17 @@ impl Config {
         let livekit_instance_token = env::var("LIVEKIT_INSTANCE_TOKEN")
             .map(|s| s.trim().to_string())
             .unwrap_or_default();
+        let tenant_id = env::var("TENANT_ID")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .or_else(|| {
+                env::var("PUSHER_APP_ID")
+                    .ok()
+                    .and_then(|id| id.trim().strip_prefix("atoll-").map(str::to_string))
+                    .filter(|id| !id.is_empty())
+            })
+            .unwrap_or_default();
         let call_room_namespace = env::var("CALL_ROOM_NAMESPACE")
             .map(|s| s.trim().to_string())
             .unwrap_or_default();
@@ -997,6 +1010,11 @@ impl Config {
                     "CALL_BACKEND=livekit requires exactly one of \
                      (LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET) or \
                      (LIVEKIT_TOKEN_ENDPOINT, LIVEKIT_INSTANCE_TOKEN)"
+                );
+            }
+            if broker && tenant_id.is_empty() {
+                anyhow::bail!(
+                    "LIVEKIT_TOKEN_ENDPOINT requires TENANT_ID (or PUSHER_APP_ID=atoll-<tenant>)"
                 );
             }
         }
@@ -1523,6 +1541,7 @@ impl Config {
             livekit_api_secret,
             livekit_token_endpoint,
             livekit_instance_token,
+            tenant_id,
             call_room_namespace,
             model_hosting_enabled,
             model_hosting_mode,
@@ -1730,6 +1749,7 @@ impl Config {
             livekit_api_secret: String::new(),
             livekit_token_endpoint: String::new(),
             livekit_instance_token: String::new(),
+            tenant_id: String::new(),
             call_room_namespace: String::new(),
             model_hosting_enabled: false,
             model_hosting_mode: "local".to_string(),

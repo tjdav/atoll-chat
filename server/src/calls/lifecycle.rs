@@ -71,6 +71,7 @@ async fn mint_livekit_join(
             &config.livekit_token_endpoint,
             &config.livekit_instance_token,
             &BrokerRequest {
+                tenant_id: &config.tenant_id,
                 call_id,
                 room_id,
                 user_id,
@@ -215,7 +216,32 @@ pub async fn join_call(
         _ => "voice",
     };
 
-    // 3. Transactional session lookup or creation
+    let backend = config.call_backend.clone();
+
+    // 3. Validate any existing session and mint LiveKit join details before
+    // creating session state or publishing call.started. A broker failure must
+    // not leave a ringing, dangling call behind.
+    let existing_session: Option<CallSessionRow> = sqlx::query_as(
+        "SELECT room_id, started_at, ended_at, initiator_id FROM call_sessions WHERE id = ?",
+    )
+    .bind(call_id)
+    .fetch_optional(pool)
+    .await?;
+    if let Some((existing_room_id, _, ended_at, _)) = &existing_session {
+        if existing_room_id != room_id {
+            return Err(CallError::CallIdConflict);
+        }
+        if ended_at.is_some() {
+            return Err(CallError::CallEnded);
+        }
+    }
+    let livekit = if backend == "livekit" {
+        Some(mint_livekit_join(config, call_id, room_id, caller_id, &req.client_id).await?)
+    } else {
+        None
+    };
+
+    // 4. Transactional session lookup or creation
     let mut tx = pool.begin().await?;
 
     let existing_session: Option<CallSessionRow> = sqlx::query_as(
@@ -305,7 +331,6 @@ pub async fn join_call(
         .await;
     }
 
-    let backend = config.call_backend.clone();
     let ice_servers = if backend == "mesh"
         && config.calling_enabled
         && !config.turn_url.trim().is_empty()
@@ -335,12 +360,6 @@ pub async fn join_call(
             client_ids,
         })
         .collect();
-
-    let livekit = if backend == "livekit" {
-        Some(mint_livekit_join(config, call_id, room_id, caller_id, &req.client_id).await?)
-    } else {
-        None
-    };
 
     Ok((
         JoinCallResponse {

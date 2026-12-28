@@ -16,6 +16,13 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 async fn setup_test_app(
     calling_enabled: bool,
 ) -> (Router, SqlitePool, MockServer, CallOccupancyStore) {
+    setup_test_app_with(calling_enabled, |_config, _mock_uri| {}).await
+}
+
+async fn setup_test_app_with(
+    calling_enabled: bool,
+    configure: impl FnOnce(&mut server::Config, &str),
+) -> (Router, SqlitePool, MockServer, CallOccupancyStore) {
     let mock_server = MockServer::start().await;
 
     Mock::given(method("POST"))
@@ -28,7 +35,7 @@ async fn setup_test_app(
 
     let pool = common::setup_test_db().await;
 
-    let config = server::Config {
+    let mut config = server::Config {
         opaque_oprf_key_path: "./data/oprf.key".to_string(),
         altcha_enabled: true,
         altcha_hmac_secret: "auto".to_string(),
@@ -40,6 +47,7 @@ async fn setup_test_app(
         pusher_app_secret: "test-app-secret".to_string(),
         ..server::Config::test_default()
     };
+    configure(&mut config, &mock_server.uri());
 
     let opaque_server = Arc::new(
         server::OpaqueServer::load_or_generate(Path::new("./data/test_oprf_call_lc.key")).unwrap(),
@@ -995,4 +1003,56 @@ async fn test_list_room_calls_returns_history_to_members_only() {
         .unwrap();
     let resp = app.oneshot(req).await.unwrap();
     assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+}
+
+
+#[tokio::test]
+async fn test_livekit_broker_failure_has_no_call_side_effects() {
+    let (app, pool, mock_server, call_occupancy) =
+        setup_test_app_with(true, |config, uri| {
+            config.call_backend = "livekit".to_string();
+            config.livekit_token_endpoint = format!("{uri}/internal/livekit/token");
+            config.livekit_instance_token = "inst-token".to_string();
+            config.tenant_id = "ten_1".to_string();
+        })
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/internal/livekit/token"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({"error": "missing_fields"})))
+        .mount(&mock_server)
+        .await;
+
+    let (alice_id, alice_token) =
+        create_test_user(&app, &pool, "alice_livekit_fail", "client_alice_livekit_101").await;
+    let room_id = create_room(&app, &alice_token).await;
+    let call_id = "call_livekit_failure";
+
+    let req_join = Request::builder()
+        .method("POST")
+        .uri(format!("/api/v1/rooms/{}/calls/{}/join", room_id, call_id))
+        .header(header::AUTHORIZATION, format!("Bearer {}", alice_token))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({ "client_id": "client_alice_livekit_101", "mode": "voice" }).to_string(),
+        ))
+        .unwrap();
+    let resp_join = app.clone().oneshot(req_join).await.unwrap();
+    assert_eq!(resp_join.status(), StatusCode::INTERNAL_SERVER_ERROR);
+
+    let sessions: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM call_sessions WHERE id = ?")
+        .bind(call_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(sessions, 0);
+    assert!(!call_occupancy.is_participant(call_id, &alice_id).await);
+
+    let requests = mock_server.received_requests().await.unwrap();
+    assert!(
+        !requests.iter().any(|r| {
+            let body_json: Value = serde_json::from_slice(&r.body).unwrap_or_default();
+            body_json["name"] == "call.started"
+        }),
+        "broker failure must not publish call.started"
+    );
 }

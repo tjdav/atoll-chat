@@ -73,6 +73,7 @@ pub fn mint_local_token(
 /// Request sent to the token broker.
 #[derive(Debug, Serialize)]
 pub struct BrokerRequest<'a> {
+    pub tenant_id: &'a str,
     pub call_id: &'a str,
     pub room_id: &'a str,
     pub user_id: &'a str,
@@ -166,6 +167,7 @@ mod tests {
             .await;
 
         let out = mint_from_broker(&(mock.uri() + "/livekit/token"), "inst-token", &BrokerRequest {
+            tenant_id: "ten_1",
             call_id: "c1",
             room_id: "r1",
             user_id: "u1",
@@ -191,6 +193,7 @@ mod tests {
             .await;
 
         let err = mint_from_broker(&(mock.uri() + "/livekit/token"), "bad", &BrokerRequest {
+            tenant_id: "ten_1",
             call_id: "c1",
             room_id: "r1",
             user_id: "u1",
@@ -200,5 +203,20 @@ mod tests {
         })
         .await;
         assert!(err.is_err());
+    }
+
+    #[test]
+    fn broker_request_serializes_tenant_id() {
+        let value = serde_json::to_value(BrokerRequest {
+            tenant_id: "ten_1",
+            call_id: "c1",
+            room_id: "r1",
+            user_id: "u1",
+            client_id: "d1",
+            role: "publisher",
+            requested_ttl_seconds: 900,
+        })
+        .unwrap();
+        assert_eq!(value["tenant_id"], "ten_1");
     }
 }
