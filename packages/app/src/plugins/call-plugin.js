@@ -283,6 +283,7 @@ export default definePlugin({
               roomId: payload.roomId || 'general',
               roomName: payload.roomName || payload.roomId || 'General',
               callerName: payload.callerName || 'Caller',
+              callerUserId: payload.callerUserId || payload.callerId || null,
               mode: payload.mode === 'video' ? 'video' : 'voice',
               receivedAt: Date.now()
             }
@@ -303,6 +304,7 @@ export default definePlugin({
               callId: pending.callId,
               roomName: pending.roomName,
               callerName: pending.callerName,
+              callerUserId: pending.callerUserId,
               direction: 'incoming'
             })
           },
@@ -559,6 +561,7 @@ export default definePlugin({
               roomId,
               roomName: opts.roomName || roomId,
               callerName: opts.callerName || opts.roomName || roomId,
+              callerUserId: opts.callerUserId || null,
               direction: opts.direction || 'outgoing',
               clientId,
               userId: myUserId,
@@ -865,6 +868,7 @@ export default definePlugin({
               roomId: event.room_id,
               roomName: eventRoomName ?? defaultRoomName(),
               callerName: event.initiator_name ?? (event.initiator_id ? placeholderName(event.initiator_id) : 'Caller'),
+              callerUserId: event.initiator_id ?? null,
               mode: event.mode ?? 'voice'
             })
             void resolveIncomingNames(event.call_id, event.room_id, event.initiator_id ?? null, {

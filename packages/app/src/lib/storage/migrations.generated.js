@@ -472,5 +472,11 @@ SET decrypt_state = NULL
 WHERE deleted_at IS NOT NULL
    OR content_type IN ('room-key', 'commit', 'proposal', 'welcome');
 `
+  },
+  {
+    name: "0027_user_avatars.sql",
+    sql: `-- Peer avatar manifests learned from encrypted messages.
+ALTER TABLE users ADD COLUMN avatar_meta TEXT;
+`
   }
 ])

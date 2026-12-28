@@ -9,6 +9,7 @@
     accept-label="{{ acceptLabel }}"
     message-label="{{ messageLabel }}"
     timeout-label="{{ timeoutLabel }}"
+    avatar-src="{{ callerAvatarSrc }}"
   ></calls-incoming>
 </template>
 
@@ -19,7 +20,8 @@
       roomName: 'General',
       mode: 'voice',
       timedOut: false,
-      secondsLeft: 30
+      secondsLeft: 30,
+      callerAvatarSrc: ''
     }
   }
 
@@ -33,8 +35,21 @@
     timeoutLabel: ({ state, i18n }) => state.timedOut ? i18n.t('calls.autoDeclined') : i18n.t('calls.ringing', { seconds: state.secondsLeft })
   }
 
-  export function client({ refs, state, call, router, i18n, signal }) {
+  export function client({ refs, state, call, chat, router, i18n, signal }) {
     const incoming = refs('incoming')
+    let avatarGeneration = 0
+    const syncCallerAvatar = async () => {
+      const inc = call.incoming()
+      const userId = inc?.callerUserId ?? null
+      const generation = ++avatarGeneration
+      if (!userId) {
+        state.callerAvatarSrc = ''
+        return
+      }
+      const src = await Promise.resolve(chat?.userAvatar?.(userId)).catch?.(() => '') ?? ''
+      if (generation !== avatarGeneration) return
+      state.callerAvatarSrc = src || ''
+    }
 
     const syncFromIncoming = () => {
       const inc = call.incoming()
@@ -42,8 +57,13 @@
       state.callerName = inc.callerName || 'Caller'
       state.roomName = inc.roomName || i18n.t('calls.room')
       state.mode = inc.mode === 'video' ? 'video' : 'voice'
+      void syncCallerAvatar()
     }
     syncFromIncoming()
+    chat?.onUserAvatarChange?.((userId) => {
+      const callerId = call.incoming()?.callerUserId ?? null
+      if (!userId || userId === callerId) void syncCallerAvatar()
+    }, signal)
     let closing = false
     const dismissOnRemoteEnd = () => {
       clearInterval(timer)

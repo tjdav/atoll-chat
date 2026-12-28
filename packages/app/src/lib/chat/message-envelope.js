@@ -1,4 +1,5 @@
 import { normalizeMentions } from './mentions.js'
+import { normalizeUserAvatarMeta } from '../profile/avatar-meta.js'
 
 /**
  * Versioned message envelope (client spec §6.16, V2-81/V2-115).
@@ -106,7 +107,9 @@ export function encodeMessage (text, options = {}) {
     linkPreview = null,
     expiresAt = null,
     sticker = null,
-    senderName = null
+    senderName = null,
+    senderAvatar,
+    profileUpdate = false
   } = options ?? {}
   const manifests = (attachments ?? []).map(pick).filter((manifest) => manifest.id)
   const spans = normalizeMentions(text ?? '', mentions)
@@ -115,7 +118,19 @@ export function encodeMessage (text, options = {}) {
   const expiry = Number(expiresAt) > 0 ? Math.round(Number(expiresAt)) : null
   const stickerRef = normalizeSticker(sticker)
   const sender = normalizeSenderName(senderName)
-  if (manifests.length === 0 && spans.length === 0 && !voiceMeta && !preview && !expiry && !stickerRef && !sender) return text
+  const hasSenderAvatar = senderAvatar !== undefined
+  const avatar = hasSenderAvatar ? normalizeUserAvatarMeta(senderAvatar) : undefined
+  if (
+    manifests.length === 0 &&
+    spans.length === 0 &&
+    !voiceMeta &&
+    !preview &&
+    !expiry &&
+    !stickerRef &&
+    !sender &&
+    !hasSenderAvatar &&
+    !profileUpdate
+  ) return text
   return `${ENVELOPE_PREFIX}${JSON.stringify({
     text: text ?? '',
     attachments: manifests,
@@ -124,7 +139,9 @@ export function encodeMessage (text, options = {}) {
     ...(preview ? { link_preview: preview } : {}),
     ...(expiry ? { expires_at: expiry } : {}),
     ...(stickerRef ? { sticker: stickerRef } : {}),
-    ...(sender ? { sender_name: sender } : {})
+    ...(sender ? { sender_name: sender } : {}),
+    ...(hasSenderAvatar ? { sender_avatar: avatar } : {}),
+    ...(profileUpdate ? { profile_update: true } : {})
   })}`
 }
 
@@ -138,11 +155,24 @@ export function encodeMessage (text, options = {}) {
  */
 export function decodeMessage(plaintext) {
   if (typeof plaintext !== 'string' || !plaintext.startsWith(ENVELOPE_PREFIX)) {
-    return { text: plaintext ?? '', attachments: [], mentions: [], voice: null, linkPreview: null, expiresAt: null, sticker: null, senderName: null, wrapped: false }
+    return {
+      text: plaintext ?? '',
+      attachments: [],
+      mentions: [],
+      voice: null,
+      linkPreview: null,
+      expiresAt: null,
+      sticker: null,
+      senderName: null,
+      senderAvatar: undefined,
+      profileUpdate: false,
+      wrapped: false
+    }
   }
   try {
     const parsed = JSON.parse(plaintext.slice(ENVELOPE_PREFIX.length))
     const text = typeof parsed.text === 'string' ? parsed.text : ''
+    const hasSenderAvatar = Object.prototype.hasOwnProperty.call(parsed, 'sender_avatar')
     return {
       text,
       attachments: Array.isArray(parsed.attachments) ? parsed.attachments : [],
@@ -152,10 +182,24 @@ export function decodeMessage(plaintext) {
       expiresAt: Number(parsed.expires_at) > 0 ? Number(parsed.expires_at) : null,
       sticker: normalizeSticker(parsed.sticker),
       senderName: normalizeSenderName(parsed.sender_name),
+      senderAvatar: hasSenderAvatar ? normalizeUserAvatarMeta(parsed.sender_avatar) : undefined,
+      profileUpdate: parsed.profile_update === true,
       wrapped: true
     }
   } catch {
-    return { text: plaintext, attachments: [], mentions: [], voice: null, linkPreview: null, expiresAt: null, sticker: null, senderName: null, wrapped: false }
+    return {
+      text: plaintext,
+      attachments: [],
+      mentions: [],
+      voice: null,
+      linkPreview: null,
+      expiresAt: null,
+      sticker: null,
+      senderName: null,
+      senderAvatar: undefined,
+      profileUpdate: false,
+      wrapped: false
+    }
   }
 }
 

@@ -47,5 +47,8 @@ export const SOCKET_EVENTS = Object.freeze({
   p2pSignal: 'p2p.signal',
 
   // Preferences
-  preferenceUpdated: 'preference.updated'
+  preferenceUpdated: 'preference.updated',
+
+  // User profile
+  userUpdated: 'user.updated'
 })

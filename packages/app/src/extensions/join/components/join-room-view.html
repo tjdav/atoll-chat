@@ -212,6 +212,7 @@
         if (joined.joinedAt) {
           await chat.recordRoomJoinedAt?.(joined.roomId, joined.joinedAt)
         }
+        void Promise.resolve(chat.shareProfile?.(joined.roomId)).catch(() => {})
         chat.expectReadyConfirmation?.(joined.roomId)
         router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: joined.roomId })
       } catch (err) {

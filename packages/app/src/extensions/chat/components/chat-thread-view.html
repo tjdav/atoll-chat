@@ -57,8 +57,10 @@
   }
   .chat-msg-row[data-swipe="true"]::before { opacity: 1; }
   .chat-msg-row--own { justify-content: flex-end; }
-  .chat-msg__avatar { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; background: var(--color-accent-tint); color: var(--color-accent-text); font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); }
+  .chat-msg__avatar { position: relative; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; overflow: hidden; background: var(--color-accent-tint); color: var(--color-accent-text); font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); }
   .chat-msg__avatar--spacer { background: transparent; }
+  .chat-msg__avatar-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .chat-msg__avatar [hidden] { display: none !important; }
   .chat-msg { touch-action: pan-y; max-width: min(75%, 600px); padding: var(--space-3); border-radius: var(--radius-bubble); border-bottom-left-radius: var(--radius-bubble-inner); background: var(--chat-msg-in-bg, var(--color-surface-0)); color: var(--chat-msg-in-fg, var(--color-text-primary)); align-self: flex-start; box-shadow: var(--shadow-panel); }
   .chat-msg[data-group-first="false"] { border-top-left-radius: var(--radius-sm); }
   .chat-msg[data-group-last="false"] { border-bottom-left-radius: var(--radius-sm); }
@@ -263,6 +265,7 @@
     const stickerManifest = await loadStickerPack()
     const { windowMessages } = await import('../../../lib/chat/pagination.js')
     const { dayKey, dayLabel, sameSenderRun, unseenAfter } = await import('../../../lib/chat/thread-groups.js')
+    const { bindUserAvatar } = await import('../../../lib/profile/avatar-display.js')
 
     const activeRoomId = () => router.getRoute().id || 'default'
 
@@ -868,8 +871,23 @@
           avatar.className = groupFirst ? 'chat-msg__avatar' : 'chat-msg__avatar chat-msg__avatar--spacer'
           avatar.setAttribute('aria-hidden', 'true')
           if (groupFirst) {
-            avatar.textContent = senderInitials(msg)
             avatar.title = senderName(msg)
+            const initials = document.createElement('span')
+            initials.textContent = senderInitials(msg)
+            const image = document.createElement('img')
+            image.className = 'chat-msg__avatar-img'
+            image.alt = ''
+            image.hidden = true
+            avatar.append(initials, image)
+            bindUserAvatar({
+              chat,
+              userId: msg.sender,
+              name: senderName(msg),
+              img: image,
+              initialsEl: initials,
+              rootEl: avatar,
+              signal: renderSignal
+            })
           }
           row.appendChild(avatar)
         }

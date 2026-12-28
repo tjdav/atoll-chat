@@ -30,6 +30,8 @@ export default definePlugin({
         bytesToBase64Url
       } = await import('../lib/c2sp.js')
       const { decodeMessage, encodeMessage, isEnvelope, normalizeLinkPreview, normalizeSticker, normalizeVoice } = await import('../lib/chat/message-envelope.js')
+      const { normalizeUserAvatarMeta } = await import('../lib/profile/avatar-meta.js')
+      const { loadUserAvatar } = await import('../lib/profile/user-avatar.js')
       const { normalizeMentions } = await import('../lib/chat/mentions.js')
       const { currentRoomTheme, normalizeRoomTheme, roomThemePreferenceKey } = await import('../lib/chat/themes.js')
       const { expiresAtFor, partitionExpired } = await import('../lib/chat/disappearing.js')
@@ -47,7 +49,7 @@ export default definePlugin({
         encryptRoomHistoryCopy,
         decryptRoomHistoryCopy
       } = await import('../lib/crypto/room-history.js')
-      const { fetchRoomMembers } = await import('../lib/chat/room-members.js')
+      const { fetchRoomMembers, displayNameFor } = await import('../lib/chat/room-members.js')
       const messageListeners = new Set()
       // Last room the user was in, so returning to the rail reopens it.
       let lastVisitedRoomId = null
@@ -58,6 +60,9 @@ export default definePlugin({
       const roomListeners = new Set()
       const readStateListeners = new Set()
       const membershipListeners = new Set()
+      const userAvatarListeners = new Set()
+      const directPeerCache = new Map()
+      const roomDefaultAvatarCache = new Map()
       // Last known role for the current user, per room (from /rooms payloads).
       const roomRoles = new Map()
       // Effective limits per room, from `/rooms` and single-room GETs.
@@ -95,6 +100,23 @@ export default definePlugin({
           last_read_message_id: messageId
         })
       })
+
+      const userAvatarLoads = new Map()
+      /** Downloads/decrypts one user avatar manifest, coalescing concurrent loads. */
+      const loadUserAvatarUrl = (meta) => {
+        const normalized = normalizeUserAvatarMeta(meta)
+        const id = normalized?.serverAttachmentId ?? normalized?.id
+        if (!id) return Promise.resolve('')
+        const cached = blobCache.url(id)
+        if (cached) return Promise.resolve(cached)
+        if (userAvatarLoads.has(id)) return userAvatarLoads.get(id)
+        const pending = loadUserAvatar(normalized, { token: getToken() })
+          .then((url) => url || '')
+          .catch(() => '')
+          .finally(() => userAvatarLoads.delete(id))
+        userAvatarLoads.set(id, pending)
+        return pending
+      }
 
       /**
        * Per-room privacy flags: an explicit room override wins over the global
@@ -231,7 +253,7 @@ export default definePlugin({
 
       // MLS protocol traffic (commits, proposals, welcomes, room-key delivery)
       // shares the message table but is never a chat bubble or unread item.
-      const PROTOCOL_CONTENT_TYPES = new Set(['room-key', 'commit', 'proposal', 'welcome'])
+      const PROTOCOL_CONTENT_TYPES = new Set(['room-key', 'profile', 'commit', 'proposal', 'welcome'])
       const isProtocolContentType = (type) => PROTOCOL_CONTENT_TYPES.has(type)
       const normalizeContentType = (type) => (isProtocolContentType(type) ? type : 'application')
 
@@ -852,7 +874,7 @@ export default definePlugin({
               if (decoded.attachments.length > 0) {
                 await persistAttachmentManifest(sqlite, row.edit_of, roomId, decoded.attachments)
               }
-              await cachePeerName(sqlite, row.sender_id, decoded.senderName)
+              await cachePeerProfile(sqlite, row.sender_id, decoded.senderName, decoded.senderAvatar)
               row.plaintext = decoded.text
               await sqlite.driver.run(
                 'UPDATE messages SET plaintext = ?, decrypt_state = NULL WHERE message_id = ?',
@@ -865,12 +887,22 @@ export default definePlugin({
             }
             const isRoomKey = await handleRoomKey(instanceContext, roomId, rawPlaintext)
             const decoded = isRoomKey
-              ? { text: '', attachments: [], mentions: [] }
+              ? { text: '', attachments: [], mentions: [], senderName: null, senderAvatar: undefined, profileUpdate: false }
               : decodeMessage(rawPlaintext)
+            if (decoded.profileUpdate) {
+              await cachePeerProfile(sqlite, row.sender_id, decoded.senderName, decoded.senderAvatar)
+              await sqlite.driver.run(
+                'UPDATE messages SET content_type = ?, plaintext = NULL, decrypt_state = NULL WHERE message_id = ?',
+                ['profile', row.message_id]
+              )
+              if (removeMessagePending(row.message_id)) changed = true
+              changed = true
+              continue
+            }
             if (decoded.attachments.length > 0) {
               await persistAttachmentManifest(sqlite, row.message_id, roomId, decoded.attachments)
             }
-            await cachePeerName(sqlite, row.sender_id, decoded.senderName)
+            await cachePeerProfile(sqlite, row.sender_id, decoded.senderName, decoded.senderAvatar)
             row.plaintext = decoded.text
             row.mentions = decoded.mentions.length > 0 ? JSON.stringify(decoded.mentions) : null
             row.voice = decoded.voice ? JSON.stringify(decoded.voice) : null
@@ -1891,20 +1923,53 @@ export default definePlugin({
         return true
       }
 
-      /** Caches a peer name learned from an encrypted envelope (never from the server). */
-      const cachePeerName = async (sqlite, userId, name) => {
-        if (!sqlite || !userId || !name || userId === 'You') return
+      /**
+       * Caches a peer profile learned from an encrypted envelope (never from
+       * the server). `avatar === undefined` leaves the cached avatar alone;
+       * `null` clears it; a manifest replaces it and notifies avatar views.
+       */
+      const cachePeerProfile = async (sqlite, userId, name, avatar) => {
+        if (!sqlite || !userId || userId === 'You') return false
         try {
           const existing = await sqlite.repos.users.get(userId)
-          if (existing?.display_name === name) return
+          const nextName = name && String(name).trim()
+            ? String(name).trim()
+            : (existing?.display_name ?? null)
+          let nextAvatarId = existing?.avatar_file_id ?? null
+          let nextAvatarMeta = existing?.avatar_meta ?? null
+          let avatarChanged = false
+          if (avatar !== undefined) {
+            const normalized = normalizeUserAvatarMeta(avatar)
+            nextAvatarId = normalized?.serverAttachmentId ?? normalized?.id ?? null
+            nextAvatarMeta = normalized ? JSON.stringify(normalized) : null
+            avatarChanged = (existing?.avatar_file_id ?? null) !== nextAvatarId ||
+              (existing?.avatar_meta ?? null) !== nextAvatarMeta
+          }
+          if (
+            existing &&
+            existing.display_name === nextName &&
+            (existing.avatar_file_id ?? null) === nextAvatarId &&
+            (existing.avatar_meta ?? null) === nextAvatarMeta
+          ) return false
           await sqlite.repos.users.upsert({
             user_id: userId,
-            display_name: name,
-            avatar_file_id: existing?.avatar_file_id ?? null,
+            display_name: nextName,
+            avatar_file_id: nextAvatarId,
+            avatar_meta: nextAvatarMeta,
             updated_at: Date.now()
           })
-        } catch {}
+          if (avatarChanged) {
+            roomDefaultAvatarCache.clear()
+            for (const cb of userAvatarListeners) {
+              try { cb(userId) } catch {}
+            }
+          }
+          return avatarChanged
+        } catch {
+          return false
+        }
       }
+      const cachePeerName = async (sqlite, userId, name) => cachePeerProfile(sqlite, userId, name, undefined)
 
       /** Rooms the user muted (mentions still override in the router). */
       const mutedRoomIds = (ctx) => (ctx?.preferences?.keys?.() ?? [])
@@ -1980,6 +2045,174 @@ export default definePlugin({
 
         const readReceiptsFor = (roomId) => roomFlag(instanceContext, roomId, 'readReceipts', 'readReceipts')
         const typingIndicatorsFor = (roomId) => roomFlag(instanceContext, roomId, 'typingIndicators', 'typingIndicators')
+
+        const localAvatarForEnvelope = () => {
+          const session = instanceContext?.auth?.session?.()
+          if (!session) return undefined
+          return normalizeUserAvatarMeta(session.avatarMeta)
+        }
+
+        const userAvatar = async (userId) => {
+          if (!userId) return ''
+          const selfId = instanceContext?.auth?.session?.()?.user_id
+          if (selfId && userId === selfId) {
+            const session = instanceContext?.auth?.session?.()
+            if (!session?.avatarFileId || !session?.avatarMeta) return ''
+            try { return await instanceContext?.auth?.loadAvatar?.() ?? '' } catch { return '' }
+          }
+          const sqlite = await getSqlite(instanceContext)
+          const row = await sqlite?.repos.users.get(userId).catch?.(() => null)
+          if (!row?.avatar_meta) return ''
+          let parsed = null
+          try { parsed = JSON.parse(row.avatar_meta) } catch { return '' }
+          const meta = normalizeUserAvatarMeta(parsed)
+          if (!meta) return ''
+          return loadUserAvatarUrl(meta)
+        }
+
+        const directPeerIdForRoom = async (roomId) => {
+          if (!roomId) return null
+          if (directPeerCache.has(roomId)) return directPeerCache.get(roomId)
+          const metadata = await readRoomMetadata(instanceContext, roomId).catch(() => null)
+          if (!metadata?.direct) {
+            directPeerCache.set(roomId, null)
+            return null
+          }
+          const token = getToken()
+          const selfId = instanceContext?.auth?.session?.()?.user_id ?? null
+          if (!token || !selfId) return null
+          try {
+            const { members, truncated } = await fetchRoomMembers(roomId, { token })
+            if (truncated) return null
+            const peer = members.find((member) => !member.isBot && member.userId && member.userId !== selfId)
+            if (peer?.userId) {
+              directPeerCache.set(roomId, peer.userId)
+              return peer.userId
+            }
+          } catch {}
+          return null
+        }
+
+        const roomDefaultAvatar = async (roomId, metadata = undefined) => {
+          if (!roomId) return ''
+          const meta = metadata === undefined
+            ? await readRoomMetadata(instanceContext, roomId).catch(() => null)
+            : metadata
+          if (meta?.avatar || meta?.avatar_meta) return ''
+          if (roomDefaultAvatarCache.has(roomId)) return roomDefaultAvatarCache.get(roomId)
+          const pending = (async () => {
+            if (meta?.direct) {
+              const peerId = await directPeerIdForRoom(roomId)
+              if (!peerId) return ''
+              return userAvatar(peerId)
+            }
+            const token = getToken()
+            if (!token) return ''
+            let members = []
+            try {
+              const result = await fetchRoomMembers(roomId, { token })
+              if (result.truncated) return ''
+              members = result.members
+            } catch {
+              return ''
+            }
+            if (members.length === 0) return ''
+            const sqlite = await getSqlite(instanceContext)
+            const nicknameRows = await sqlite?.repos.nicknames.all().catch?.(() => []) ?? []
+            const userRows = await sqlite?.repos.users.all().catch?.(() => []) ?? []
+            const aliases = new Map(nicknameRows
+              .filter((row) => row.room_id === roomId)
+              .map((row) => [row.user_id, row.nickname]))
+            const peerNames = Object.fromEntries(userRows
+              .filter((row) => row.user_id && row.display_name)
+              .map((row) => [row.user_id, row.display_name]))
+            const selfId = instanceContext?.auth?.session?.()?.user_id ?? null
+            const entries = []
+            for (const member of members.slice(0, 4)) {
+              const name = member.isBot
+                ? (member.displayName || 'Bot')
+                : displayNameFor(member, {
+                    nickname: aliases.get(member.userId),
+                    peerName: peerNames[member.userId],
+                    selfId
+                  })
+              const avatarSrc = !member.isBot && member.userId
+                ? await userAvatar(member.userId)
+                : ''
+              entries.push({ id: member.userId ?? member.key, name, avatarSrc })
+            }
+            const { compositeAvatarMembersDataUrl } = await import('../lib/chat/room-avatar.js')
+            return compositeAvatarMembersDataUrl(entries)
+          })()
+          roomDefaultAvatarCache.set(roomId, pending)
+          const result = await pending
+          if (!result) roomDefaultAvatarCache.delete(roomId)
+          return result
+        }
+
+        const directPeerAvatar = async (roomId, metadata = undefined) => {
+          if (!roomId) return ''
+          const meta = metadata === undefined
+            ? await readRoomMetadata(instanceContext, roomId).catch(() => null)
+            : metadata
+          if (!meta?.direct || meta.avatar || meta.avatar_meta) return ''
+          const peerId = await directPeerIdForRoom(roomId)
+          if (!peerId) return ''
+          return userAvatar(peerId)
+        }
+
+        const shareProfile = async (roomId = null) => {
+          const sqlite = await getSqlite(instanceContext)
+          if (!sqlite || !getToken()) return 0
+          roomDefaultAvatarCache.clear()
+          const rows = roomId
+            ? [await sqlite.repos.rooms.get(roomId).catch(() => null)]
+            : await sqlite.repos.rooms.all().catch(() => [])
+          const targets = (rows ?? []).filter((row) => row?.server_room && !row.left_at)
+          const senderName = localSenderName(instanceContext)
+          const senderAvatar = localAvatarForEnvelope()
+          const signature = JSON.stringify({
+            name: senderName || '',
+            avatar: senderAvatar
+              ? `${senderAvatar.serverAttachmentId}:${senderAvatar.inputKey}`
+              : null
+          })
+          let sent = 0
+          for (const row of targets) {
+            try {
+              const metaKey = `profile_shared:${row.room_id}`
+              if (!roomId) {
+                const previous = await sqlite.meta?.get?.(metaKey).catch?.(() => null)
+                if (previous === signature) continue
+              }
+              const mls = instanceContext?.crypto?.mls?.()
+              await ensureMlsGroup(instanceContext, row.room_id)
+              if (!mls?.hasGroup?.(row.room_id)) continue
+              const wirePlaintext = encodeMessage('', {
+                senderName,
+                senderAvatar,
+                profileUpdate: true
+              })
+              const sealed = await mls.encryptMessage(row.room_id, wirePlaintext)
+              const ciphertext = await sealOutboundCiphertext(instanceContext, row.room_id, sealed.ciphertext, wirePlaintext)
+              let clientId = null
+              try {
+                const { getClientId } = await import('../lib/auth/client-id.js')
+                clientId = getClientId()
+              } catch {}
+              await post(`/api/v1/rooms/${encodeURIComponent(row.room_id)}/messages`, {
+                sender_client_id: clientId ?? 'client-web',
+                epoch: sealed.epoch,
+                content_type: 'application',
+                ciphertext,
+                silent: true
+              })
+              await sqlite.meta?.set?.(metaKey, signature).catch?.(() => {})
+              sent += 1
+            } catch {}
+          }
+          return sent
+        }
 
         /** Encrypts and uploads one blob; returns the server id (null when offline). */
         const uploadBlob = async (roomId, bytes, { name, type }, signal) => {
@@ -2604,6 +2837,29 @@ export default definePlugin({
           return Boolean(muted)
         },
 
+        /** Resolves a user's avatar to a local blob URL, or '' when unavailable. */
+        userAvatar,
+
+        /** Resolves the peer's avatar for a 1:1 room with no custom room avatar. */
+        directPeerAvatar,
+
+        /** Resolves the default avatar for a room without a custom avatar. */
+        roomDefaultAvatar,
+
+        /** Subscribes to peer/self avatar cache updates; called with the user id. */
+        onUserAvatarChange(callback, signal) {
+          userAvatarListeners.add(callback)
+          const unsub = () => userAvatarListeners.delete(callback)
+          signal?.addEventListener?.('abort', unsub, { once: true })
+          return unsub
+        },
+
+        /**
+         * Sends a hidden encrypted profile update to one room or every joined
+         * server-backed room so peers learn the current name/avatar.
+         */
+        shareProfile,
+
         /** Names peers shared inside their encrypted messages, `{ userId: name }`. */
         async listPeerNames() {
           const sqlite = await getSqlite(instanceContext)
@@ -2814,6 +3070,9 @@ export default definePlugin({
           // Display names travel inside the encrypted envelope: the server
           // never sees them, and this is how peers learn who is who.
           const senderName = opts.senderName ?? replayed?.senderName ?? localSenderName(instanceContext)
+          const senderAvatar = replayed?.senderAvatar !== undefined
+            ? replayed.senderAvatar
+            : localAvatarForEnvelope()
           const attachments = opts.attachments ??
             (opts.attachment ? [opts.attachment] : (replayed?.attachments ?? []))
           const mentions = normalizeMentions(plaintext, opts.mentions ?? replayed?.mentions ?? [])
@@ -2913,7 +3172,7 @@ export default definePlugin({
               // Attachment manifests, mention spans, voice metadata and the link
               // preview travel inside the MLS plaintext.
               const wirePlaintext = encodeMessage(plaintext, {
-                attachments, mentions, voice, linkPreview, expiresAt, sticker, senderName
+                attachments, mentions, voice, linkPreview, expiresAt, sticker, senderName, senderAvatar
               })
               const sealed = await mls.encryptMessage(roomId, wirePlaintext)
               const ciphertext = await sealOutboundCiphertext(instanceContext, roomId, sealed.ciphertext, wirePlaintext)
@@ -2961,7 +3220,7 @@ export default definePlugin({
                   id: msg.id,
                   roomId,
                   plaintext: encodeMessage(plaintext, {
-                    attachments, mentions, voice, linkPreview, expiresAt, sticker, senderName
+                    attachments, mentions, voice, linkPreview, expiresAt, sticker, senderName, senderAvatar
                   })
                 })
               }
@@ -3229,6 +3488,24 @@ export default definePlugin({
           if (!sock || typeof sock.on !== 'function') return () => {}
 
           const unsubs = []
+          let lastSelfProfileKey = null
+          const selfProfileKey = (session) => [
+            session?.avatarFileId ?? '',
+            session?.avatarMeta?.inputKey ?? '',
+            session?.displayName ?? ''
+          ].join(':')
+          lastSelfProfileKey = selfProfileKey(instanceContext?.auth?.session?.())
+          const unsubSelfProfile = instanceContext?.auth?.onSessionChange?.((session) => {
+            const nextKey = selfProfileKey(session)
+            if (nextKey === lastSelfProfileKey) return
+            lastSelfProfileKey = nextKey
+            if (!selfUserId) return
+            roomDefaultAvatarCache.clear()
+            for (const cb of userAvatarListeners) {
+              try { cb(selfUserId) } catch {}
+            }
+          }, signal)
+          if (typeof unsubSelfProfile === 'function') unsubs.push(unsubSelfProfile)
           let welcomeTimer = null
           let keyPackageTimer = null
           let typingTimer = null
@@ -3418,10 +3695,30 @@ export default definePlugin({
             }
 
             const decoded = decodeMessage(rawPlaintext)
+            if (decoded.profileUpdate) {
+              await cachePeerProfile(sqlite, senderId, decoded.senderName, decoded.senderAvatar)
+              await ensureRoomRow(sqlite, roomId)
+              await sqlite.repos.messages.upsert({
+                message_id: msgId,
+                room_id: roomId,
+                sender_id: senderId ?? 'member',
+                sender_type: payload.sender_type ?? 'user',
+                epoch: Number(payload.epoch ?? 0),
+                seq: Number(payload.seq ?? 0),
+                content_type: 'profile',
+                ciphertext: decodeWireCiphertext(wire) ?? new Uint8Array(),
+                plaintext: null,
+                reply_to: payload.reply_to ?? null,
+                decrypt_state: null,
+                send_state: 'sent',
+                created_at: createdAt
+              }).catch(() => {})
+              return
+            }
             if (decoded.attachments.length > 0) {
               await persistAttachmentManifest(sqlite, msgId, roomId, decoded.attachments)
             }
-            await cachePeerName(sqlite, senderId, decoded.senderName)
+            await cachePeerProfile(sqlite, senderId, decoded.senderName, decoded.senderAvatar)
             const plaintext = decoded.text
 
             const msg = {
@@ -3488,6 +3785,7 @@ export default definePlugin({
             if (decoded.attachments.length > 0) {
               await persistAttachmentManifest(sqlite, originalId, roomId, decoded.attachments)
             }
+            await cachePeerProfile(sqlite, existing.sender_id, decoded.senderName, decoded.senderAvatar)
             const updated = {
               ...toMessage(existing, [existing], [], [], null),
               plaintext: decoded.text,
@@ -3611,7 +3909,9 @@ export default definePlugin({
                 }
               }
             }
+            roomDefaultAvatarCache.delete(roomId)
             notifyMembership({ roomId, type: 'added', userId: payload?.user_id ?? null })
+            if (payload?.user_id) void shareProfile(roomId)
           }, signal))
 
           unsubs.push(sock.on(SOCKET_EVENTS.roomMemberRemoved, async (payload) => {
@@ -3622,6 +3922,7 @@ export default definePlugin({
             // Someone else left or was kicked: open member lists refresh and
             // the remaining members commit the queued MLS remove.
             if (!userId || userId !== selfUserId) {
+              roomDefaultAvatarCache.delete(roomId)
               notifyMembership({ roomId, type: 'removed', userId })
               void processPendingRemovesForRooms(instanceContext, roomId)
               return
@@ -3669,7 +3970,7 @@ export default definePlugin({
           if (selfUserId) {
             sock.subscribeUser?.(selfUserId)
             Promise.resolve(sock.connect?.()).catch(() => {})
-            Promise.resolve(instanceContext?.sync?.sync?.()).catch(() => {})
+            Promise.resolve(instanceContext?.sync?.sync?.()).then(() => shareProfile()).catch(() => {})
             // The outbox retries with exponential backoff on its own now:
             // on boot, after each enqueue, on reconnect/online and every 30s.
             instanceContext?.outbox?.startAutoFlush?.({
@@ -3721,6 +4022,7 @@ export default definePlugin({
                   historyRetryAfter.delete(key)
                   await syncRoomHistory(instanceContext, roomId, sqlite)
                   await fetchAndRefreshRoomMetadata(instanceContext, roomId).catch(() => null)
+                  void shareProfile(roomId)
                 } finally {
                   endRoomSync(roomId)
                 }
@@ -3777,7 +4079,15 @@ export default definePlugin({
               const roomId = payload?.room_id ?? payload?.roomId ?? null
               void processPendingAddsForRooms(instanceContext, roomId)
             }, signal))
-            unsubs.push(sock.on(SOCKET_EVENTS.deviceRevoked, () => {
+            unsubs.push(sock.on(SOCKET_EVENTS.userUpdated, async (payload) => {
+            if (!selfUserId) return
+            const target = payload?.user_id ?? payload?.user?.id
+            if (target && target !== selfUserId) return
+            try { await instanceContext?.auth?.refreshProfile?.() } catch {}
+            void shareProfile()
+          }, signal))
+
+          unsubs.push(sock.on(SOCKET_EVENTS.deviceRevoked, () => {
               void processPendingRemovesForRooms(instanceContext)
             }, signal))
           }

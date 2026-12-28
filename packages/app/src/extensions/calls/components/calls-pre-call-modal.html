@@ -287,6 +287,9 @@
             try { avatarSrc = await chat.loadAttachmentPreview?.(metadata.avatar_meta) ?? '' } catch {}
           }
         }
+        if (!avatarSrc) {
+          avatarSrc = await Promise.resolve(chat.roomDefaultAvatar?.(room.id, metadata)).catch?.(() => '') ?? ''
+        }
         const name = String(room.name || metadata?.name || '').trim() || i18n.t('calls.untitled')
         return { id: room.id, name, avatarSrc }
       }))
@@ -484,6 +487,7 @@
         state.errorText = i18n.t('calls.addFailedAll')
         return { ok: false }
       }
+      void Promise.resolve(chat.shareProfile?.(pendingRoom.room.id)).catch(() => {})
       if (failed.length > 0) {
         notificationRouter?.show?.({
           id: `call-member-failed:${pendingRoom.room.id}`,

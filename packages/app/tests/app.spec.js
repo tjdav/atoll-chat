@@ -4379,6 +4379,336 @@ test('a room created as a 1:1 shows the conversation block and toggles blocking 
   await expect(blockBtn).toHaveText('Block')
 })
 
+test('peer user avatars render in chat, members, and incoming calls @chat @calls', async ({ page }) => {
+  const { encryptAttachment, bytesToBase64Url } = await import('../src/lib/c2sp.js')
+  const png = Uint8Array.from(Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z0YcAAAAASUVORK5CYII=',
+    'base64'
+  ))
+  const encrypted = await encryptAttachment(png, { purpose: 'user-avatar', roomId: '' })
+  const avatarMeta = {
+    id: 'att-peer-avatar',
+    serverAttachmentId: 'att-peer-avatar',
+    inputKey: bytesToBase64Url(encrypted.inputKey),
+    originalPlaintextSize: encrypted.originalPlaintextSize,
+    mimeType: 'image/png',
+    purpose: 'user-avatar',
+    roomId: ''
+  }
+  await page.addInitScript(() => {
+    localStorage.setItem('atoll_session_token', 'test-session-token')
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+  })
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
+  await page.route(/\/api\/v1\/attachments\/att-peer-avatar$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/octet-stream',
+    body: Buffer.from(encrypted.ciphertext)
+  }))
+  await page.goto('/app/')
+  await page.locator('[data-action="create-room"]').waitFor()
+  const roomId = await page.evaluate(async ({ meta }) => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    const room = await ctx.chat.createRoom('Alice Morgan')
+    const db = await ctx.storage.openSqlite('user-test')
+    await db.repos.users.upsert({
+      user_id: 'u-peer',
+      display_name: 'Alice Morgan',
+      avatar_file_id: 'att-peer-avatar',
+      avatar_meta: JSON.stringify(meta),
+      updated_at: Date.now()
+    })
+    await db.repos.messages.upsert({
+      message_id: 'm-peer-1',
+      room_id: room.id,
+      sender_id: 'u-peer',
+      sender_type: 'user',
+      epoch: 1,
+      seq: 1,
+      content_type: 'application',
+      ciphertext: new Uint8Array(),
+      plaintext: 'Hello from Alice',
+      reply_to: null,
+      edit_of: null,
+      edit_sequence: 0,
+      send_state: 'sent',
+      created_at: Date.now()
+    })
+    return room.id
+  }, { meta: avatarMeta })
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/members(\?.*)?$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      members: [
+        { type: 'user', user_id: 'user-test', role: 'owner' },
+        { type: 'user', user_id: 'u-peer', display_name: 'Alice Morgan', role: 'member' }
+      ],
+      next_cursor: null
+    })
+  }))
+
+  await page.evaluate((id) => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    ctx.router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id })
+  }, roomId)
+  const threadAvatar = page.locator('.chat-msg__avatar img')
+  await expect(threadAvatar).toBeVisible()
+  await expect(threadAvatar).toHaveAttribute('src', /^blob:/)
+  await expect.poll(() => threadAvatar.evaluate((el) => el.naturalWidth)).toBeGreaterThan(0)
+
+  // Mention suggestion rows resolve the same peer avatar.
+  const composer = page.locator('chat-composer-bar textarea')
+  await composer.fill('@Ali')
+  const mentionAvatar = page.locator('.composer-mentions__row[data-user-id="u-peer"] .composer-mentions__avatar-img')
+  await expect(mentionAvatar).toBeVisible()
+  await expect(mentionAvatar).toHaveAttribute('src', /^blob:/)
+  await expect.poll(() => mentionAvatar.evaluate((el) => el.naturalWidth)).toBeGreaterThan(0)
+
+  await page.goto(`/app/?rail=core.chat&list=chats&detail=chat&id=${encodeURIComponent(roomId)}&overlay=room-members`)
+  const membersDialog = page.getByRole('dialog', { name: 'Room members' })
+  await expect(membersDialog).toBeVisible()
+  const peerProfile = membersDialog.locator('ui-profile[data-user-id="u-peer"]')
+  await expect(peerProfile).toHaveAttribute('avatar-src', /^blob:/)
+  const memberAvatar = peerProfile.locator('img')
+  await expect(memberAvatar).toBeVisible()
+  await expect.poll(() => memberAvatar.evaluate((el) => el.naturalWidth)).toBeGreaterThan(0)
+
+  await page.reload()
+  await page.locator('[data-action="create-room"]').waitFor()
+  await page.evaluate(() => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    ctx.call.receiveIncoming({
+      callId: 'call-avatar',
+      roomId: 'room-avatar',
+      roomName: 'Lounge',
+      callerName: 'Alice Morgan',
+      callerUserId: 'u-peer',
+      mode: 'voice'
+    })
+  })
+  const incomingAvatar = page.locator('calls-incoming .incoming-avatar__img')
+  await expect(incomingAvatar).toBeVisible()
+  await expect(incomingAvatar).toHaveAttribute('src', /^blob:/)
+  await expect.poll(() => incomingAvatar.evaluate((el) => el.naturalWidth)).toBeGreaterThan(0)
+
+  // Removing the cached peer avatar returns every surface to initials.
+  await page.evaluate(async () => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    const db = await ctx.storage.openSqlite('user-test')
+    await db.repos.users.upsert({
+      user_id: 'u-peer',
+      display_name: 'Alice Morgan',
+      avatar_file_id: null,
+      avatar_meta: null,
+      updated_at: Date.now()
+    })
+  })
+  await page.goto(`/app/?rail=core.chat&list=chats&detail=chat&id=${encodeURIComponent(roomId)}`)
+  await expect(page.locator('.chat-msg__avatar')).toContainText('AM')
+  await expect(page.locator('.chat-msg__avatar img')).toBeHidden()
+})
+
+test('user.updated refreshes the signed-in profile and avatar live @settings @realtime', async ({ page }) => {
+  const { encryptAttachment, bytesToBase64Url } = await import('../src/lib/c2sp.js')
+  const png = Uint8Array.from(Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z0YcAAAAASUVORK5CYII=',
+    'base64'
+  ))
+  const encrypted = await encryptAttachment(png, { purpose: 'user-avatar', roomId: '' })
+  const avatarMeta = {
+    id: 'att-self-avatar',
+    serverAttachmentId: 'att-self-avatar',
+    inputKey: bytesToBase64Url(encrypted.inputKey),
+    originalPlaintextSize: encrypted.originalPlaintextSize,
+    mimeType: 'image/png',
+    purpose: 'user-avatar',
+    roomId: ''
+  }
+  await page.addInitScript(() => {
+    localStorage.setItem('atoll_session_token', 'test-session-token')
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+    window.__ws = []
+    window.WebSocket = class {
+      constructor(url) {
+        this.url = String(url)
+        this.readyState = 0
+        this.listeners = new Map()
+        window.__ws.push(this)
+      }
+      addEventListener(type, callback) {
+        if (!this.listeners.has(type)) this.listeners.set(type, [])
+        this.listeners.get(type).push(callback)
+      }
+      send() {}
+      close() { this.readyState = 3 }
+      emit(type, payload = {}) {
+        for (const callback of this.listeners.get(type) ?? []) callback(payload)
+      }
+      emitFrame(frame) {
+        this.emit('message', { data: JSON.stringify(frame) })
+      }
+    }
+  })
+  let me = { id: 'user-test' }
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(me)
+  }))
+  await page.route('**/api/v1/capabilities', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      version: '3.0.6',
+      websocket: { url: 'wss://ws.atoll.test', protocol: 'pusher-v7', app_key: 'app1' }
+    })
+  }))
+  await page.route('**/ws/auth', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ auth: 'test:signature' })
+  }))
+  await page.route(/\/api\/v1\/attachments\/att-self-avatar$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/octet-stream',
+    body: Buffer.from(encrypted.ciphertext)
+  }))
+
+  await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
+  await expect(page.locator('settings-detail-view')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => window.__ws.length)).toBeGreaterThan(0)
+  const sealed = await page.evaluate(async (meta) => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    return {
+      encryptedDisplay: await ctx.auth.sealProfile('Alice Rivera'),
+      profile: await ctx.auth.sealProfile(JSON.stringify({ schema_version: 1, avatar_meta: meta }))
+    }
+  }, avatarMeta)
+  me = {
+    id: 'user-test',
+    encrypted_display: sealed.encryptedDisplay,
+    profile: sealed.profile,
+    avatar_file_id: 'att-self-avatar'
+  }
+  await page.evaluate(() => {
+    const ws = window.__ws.at(-1)
+    ws.readyState = 1
+    ws.emit('open')
+    ws.emitFrame({ event: 'pusher:connection_established', data: { socket_id: '1.1' } })
+    ws.emitFrame({
+      event: 'user.updated',
+      channel: 'private-user-user-test',
+      data: { user_id: 'user-test', profile_version: 2 }
+    })
+  })
+  await expect(page.locator('[data-profile-name="true"]')).toContainText('Alice Rivera')
+  const profileAvatar = page.locator('[data-testid="account-edit-avatar"] ui-avatar img')
+  await expect(profileAvatar).toHaveAttribute('src', /^blob:/)
+  await expect.poll(() => profileAvatar.evaluate((el) => el.naturalWidth)).toBeGreaterThan(0)
+  const railAvatar = page.locator('[data-testid="rail-avatar"] img')
+  await expect(railAvatar).toBeVisible()
+  await expect(railAvatar).toHaveAttribute('src', /^blob:/)
+})
+
+test('1:1 room surfaces use the peer avatar and group defaults compose member avatars @chat @calls', async ({ page }) => {
+  const { encryptAttachment, bytesToBase64Url } = await import('../src/lib/c2sp.js')
+  const png = Uint8Array.from(Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z0YcAAAAASUVORK5CYII=',
+    'base64'
+  ))
+  const encrypted = await encryptAttachment(png, { purpose: 'user-avatar', roomId: '' })
+  const avatarMeta = {
+    id: 'att-peer-avatar',
+    serverAttachmentId: 'att-peer-avatar',
+    inputKey: bytesToBase64Url(encrypted.inputKey),
+    originalPlaintextSize: encrypted.originalPlaintextSize,
+    mimeType: 'image/png',
+    purpose: 'user-avatar',
+    roomId: ''
+  }
+  await page.addInitScript(() => {
+    localStorage.setItem('atoll_session_token', 'test-session-token')
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+  })
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
+  await page.route(/\/api\/v1\/attachments\/att-peer-avatar$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/octet-stream',
+    body: Buffer.from(encrypted.ciphertext)
+  }))
+  await page.goto('/app/')
+  await page.locator('[data-action="create-room"]').waitFor()
+  const ids = await page.evaluate(async ({ meta }) => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    const direct = await ctx.chat.createRoom('Alice Morgan')
+    await ctx.chat.updateRoomMetadata(direct.id, { name: 'Alice Morgan', direct: true })
+    const group = await ctx.chat.createRoom('Team')
+    const db = await ctx.storage.openSqlite('user-test')
+    for (const userId of ['u-peer', 'u-a']) {
+      await db.repos.users.upsert({
+        user_id: userId,
+        display_name: userId === 'u-peer' ? 'Alice Morgan' : 'Alex',
+        avatar_file_id: 'att-peer-avatar',
+        avatar_meta: JSON.stringify(meta),
+        updated_at: Date.now()
+      })
+    }
+    return { directId: direct.id, groupId: group.id }
+  }, { meta: avatarMeta })
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/members(\?.*)?$/, (route) => {
+    const group = route.request().url().includes(ids.groupId)
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        members: group
+          ? [
+              { type: 'user', user_id: 'user-test', role: 'owner' },
+              { type: 'user', user_id: 'u-a', role: 'member' }
+            ]
+          : [
+              { type: 'user', user_id: 'user-test', role: 'owner' },
+              { type: 'user', user_id: 'u-peer', role: 'member' }
+            ],
+        next_cursor: null
+      })
+    })
+  })
+
+  await page.goto('/app/?rail=core.chat&list=chats')
+  const directRow = page.locator('chat-room-list ui-list-item', { hasText: 'Alice Morgan' })
+  await expect(directRow).toHaveAttribute('avatar-src', /^blob:/)
+  const groupRow = page.locator('chat-room-list ui-list-item', { hasText: 'Team' })
+  await expect(groupRow).toHaveAttribute('avatar-src', /^data:image\/png/)
+
+  await page.evaluate((id) => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    ctx.router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id })
+  }, ids.directId)
+  const headerImg = page.locator('chat-room-header ui-avatar img')
+  await expect(headerImg).toHaveAttribute('src', /^blob:/)
+  await expect.poll(() => headerImg.evaluate((el) => el.naturalWidth)).toBeGreaterThan(0)
+
+  await page.evaluate(() => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    ctx.router.navigate({ rail: 'core.calls', list: 'calls', detail: 'call' })
+  })
+  await page.locator('[data-action="start-call"]').click()
+  const dialog = page.getByRole('dialog', { name: 'Start a call' })
+  await expect(dialog).toBeVisible()
+  const targetRow = dialog.locator('.precall-target-row', { hasText: 'Alice Morgan' })
+  await expect(targetRow.locator('.precall-target-row__avatar img')).toHaveAttribute('src', /^blob:/)
+})
+
 test('profile avatar uploads, crops, saves, and removes with initials fallback @settings @responsive', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
   await page.addInitScript(() => {

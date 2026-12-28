@@ -68,6 +68,7 @@
       try {
         const metadata = await chat.roomMetadata?.(roomId)
         src = await resolveStoredRoomAvatar(chat, metadata)
+        if (!src) src = await Promise.resolve(chat.roomDefaultAvatar?.(roomId, metadata)).catch?.(() => '') ?? ''
       } catch {}
       if (seq !== avatarSeq || signal.aborted) return
       if (state.avatarSrc !== src) state.avatarSrc = src
@@ -83,6 +84,7 @@
 
     chat.onLocalChange(syncLocal, signal)
     chat.onRoomsChange?.(() => { void syncAvatar() }, signal)
+    chat.onUserAvatarChange?.(() => { void syncAvatar() }, signal)
     router.subscribe(() => {
       void syncLocal()
       void syncAvatar()

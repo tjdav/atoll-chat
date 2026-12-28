@@ -101,6 +101,38 @@ export default definePlugin({
         return deriveProfileKey(exportKey)
       }
 
+      const sessionFromMe = async (me, instanceContext) => {
+        const key = await resolveProfileKey(instanceContext)
+        let displayName = ''
+        if (me.encrypted_display && key) {
+          try {
+            displayName = await openProfileField(me.encrypted_display, key)
+          } catch {}
+        }
+        let profileRaw = ''
+        if (me.profile && key) {
+          try {
+            profileRaw = await openProfileField(me.profile, key)
+          } catch {}
+        }
+        const avatarFileId = me.avatar_file_id ?? null
+        const { avatarMeta: storedAvatarMeta } = decodeUserProfile(profileRaw)
+        const storedMetaId = storedAvatarMeta?.serverAttachmentId ?? storedAvatarMeta?.id
+        const avatarMeta = avatarFileId && storedMetaId === avatarFileId
+          ? storedAvatarMeta
+          : null
+        return {
+          user_id: me.id,
+          id: me.id,
+          displayName,
+          avatarFileId,
+          avatarMeta,
+          isAdmin: Boolean(me.is_owner || me.is_admin || (Array.isArray(me.roles) && me.roles.includes('owner'))),
+          is_owner: Boolean(me.is_owner),
+          roles: Array.isArray(me.roles) ? me.roles : []
+        }
+      }
+
       return (instanceContext) => ({
         deriveIdentityKey,
         identityPublicKey: (exportKey) => deriveIdentityPublicKey(exportKey),
@@ -264,35 +296,7 @@ export default definePlugin({
                 }
                 const me = await res.json().catch(() => null)
                 if (!me?.id) return null
-                const key = await resolveProfileKey(instanceContext)
-                let displayName = ''
-                if (me.encrypted_display && key) {
-                  try {
-                    displayName = await openProfileField(me.encrypted_display, key)
-                  } catch {}
-                }
-                let profileRaw = ''
-                if (me.profile && key) {
-                  try {
-                    profileRaw = await openProfileField(me.profile, key)
-                  } catch {}
-                }
-                const avatarFileId = me.avatar_file_id ?? null
-                const { avatarMeta: storedAvatarMeta } = decodeUserProfile(profileRaw)
-                const storedMetaId = storedAvatarMeta?.serverAttachmentId ?? storedAvatarMeta?.id
-                const avatarMeta = avatarFileId && storedMetaId === avatarFileId
-                  ? storedAvatarMeta
-                  : null
-                const next = {
-                  user_id: me.id,
-                  id: me.id,
-                  displayName,
-                  avatarFileId,
-                  avatarMeta,
-                  isAdmin: Boolean(me.is_owner || me.is_admin || (Array.isArray(me.roles) && me.roles.includes('owner'))),
-                  is_owner: Boolean(me.is_owner),
-                  roles: Array.isArray(me.roles) ? me.roles : []
-                }
+                const next = await sessionFromMe(me, instanceContext)
                 session = next
                 bootStatus = null
                 instanceContext?.storeActions?.set?.('user', next)
@@ -306,6 +310,27 @@ export default definePlugin({
             })()
           }
           return bootPromise
+        },
+        /** Refetches and decrypts /users/me, updating the session and avatar live. */
+        async refreshProfile() {
+          const token = getSessionToken()
+          if (!token || typeof globalThis.fetch !== 'function') return session
+          try {
+            const res = await fetch('/api/v1/users/me', {
+              headers: { authorization: `Bearer ${token}` }
+            })
+            if (!res.ok) return session
+            const me = await res.json().catch(() => null)
+            if (!me?.id) return session
+            const next = await sessionFromMe(me, instanceContext)
+            session = next
+            bootStatus = null
+            instanceContext?.storeActions?.set?.('user', next)
+            notify(next)
+            return next
+          } catch {
+            return session
+          }
         },
         isAuthenticated: () => Boolean(session),
         /** HTTP status of the last failed boot check, or null. */
