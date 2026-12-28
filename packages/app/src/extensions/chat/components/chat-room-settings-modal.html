@@ -839,13 +839,19 @@
     const resolveAvatar = async () => {
       if (avatarDirty || initialAvatar) return
       const current = await chat.roomMetadata?.(roomId).catch?.(() => null)
-      const src = await storedAvatar(current)
+      let src = await storedAvatar(current)
+      if (!src) src = await Promise.resolve(chat.roomDefaultAvatar?.(roomId, current)).catch?.(() => '') ?? ''
       if (!src) return
       initialAvatar = src
       state.avatarPreview = src
       setProfileAvatar(src)
     }
     auth?.onSessionChange?.(() => { void resolveAvatar() }, signal)
+    chat.onUserAvatarChange?.(() => {
+      if (avatarDirty) return
+      initialAvatar = ''
+      void resolveAvatar()
+    }, signal)
 
     avatarPicker.addEventListener('avatar-selected', async (event) => {
       const blob = event.detail?.blob
@@ -926,7 +932,7 @@
       // Members drive both the 1:1 presentation and the default avatar
       // (V2-47a: a local composite of member initials).
       const { fetchRoomMembers, displayNameFor } = await import('../../../lib/chat/room-members.js')
-      const { compositeAvatarDataUrl } = await import('../../../lib/chat/room-avatar.js')
+      const { compositeAvatarMembersDataUrl } = await import('../../../lib/chat/room-avatar.js')
       const [memberResult, nicknameRows, peerNames] = await Promise.all([
         fetchRoomMembers(roomId, { token: auth?.getToken?.() }).catch(() => ({ members: [] })),
         chat.listNicknames?.(roomId).catch?.(() => []) ?? [],
@@ -954,11 +960,15 @@
         state.peerName = nameFor(peers[0])
         state.peerBlocked = blocked.isBlocked(state.peerId)
       }
-      state.avatarFallback = compositeAvatarDataUrl(memberResult.members.map((member) => ({
+      const fallbackMembers = await Promise.all(memberResult.members.map(async (member) => ({
         id: member.userId ?? member.key,
-        name: nameFor(member)
+        name: nameFor(member),
+        avatarSrc: member.userId && !member.isBot
+          ? await Promise.resolve(chat.userAvatar?.(member.userId)).catch?.(() => '') ?? ''
+          : ''
       })))
-      if (!initialAvatar && !avatarDirty) setProfileAvatar(state.avatarFallback)
+      state.avatarFallback = await compositeAvatarMembersDataUrl(fallbackMembers)
+      if (!initialAvatar && !avatarDirty && state.avatarFallback) setProfileAvatar(state.avatarFallback)
     }
     refs('renameInput').value = metadata?.name && metadata.name !== 'Untitled room' ? metadata.name : ''
     if (!avatarDirty) state.avatarPreview = initialAvatar || '' 

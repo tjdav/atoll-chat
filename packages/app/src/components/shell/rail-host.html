@@ -185,6 +185,10 @@
       state.avatarSrc = src || ''
     }
 
+    avatarBtn.querySelector('img')?.addEventListener('error', () => {
+      state.avatarSrc = ''
+    }, { signal })
+
     avatarBtn.addEventListener('click', () => {
       router.present({ route: 'profile' })
     }, { signal })

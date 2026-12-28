@@ -50,7 +50,9 @@
   .composer-mentions { margin-bottom: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-float); max-height: 200px; overflow-y: auto; }
   .composer-mentions__row { width: 100%; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 0; background: transparent; color: var(--color-text-primary); font: inherit; font-size: 13px; text-align: start; cursor: pointer; }
   .composer-mentions__row[aria-selected="true"], .composer-mentions__row:hover { background: var(--color-surface-1); }
-  .composer-mentions__avatar { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--color-accent-tint); color: var(--color-accent-text); font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); flex-shrink: 0; }
+  .composer-mentions__avatar { width: 24px; height: 24px; overflow: hidden; border-radius: 50%; display: grid; place-items: center; background: var(--color-accent-tint); color: var(--color-accent-text); font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); flex-shrink: 0; }
+  .composer-mentions__avatar-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .composer-mentions__avatar [hidden] { display: none !important; }
   .composer-mentions__empty { margin: 0; padding: var(--space-2) var(--space-3); color: var(--color-text-muted); font-size: var(--font-size-xs); }
   .composer-bar__input {
     flex: 1;
@@ -684,7 +686,24 @@
         const avatar = document.createElement('span')
         avatar.className = 'composer-mentions__avatar'
         avatar.setAttribute('aria-hidden', 'true')
-        avatar.textContent = user.name.slice(0, 2).toUpperCase()
+        const initials = document.createElement('span')
+        initials.textContent = user.name.slice(0, 2).toUpperCase()
+        const image = document.createElement('img')
+        image.className = 'composer-mentions__avatar-img'
+        image.alt = ''
+        image.hidden = true
+        avatar.append(initials, image)
+        void import('../../../lib/profile/avatar-display.js')
+          .then(({ bindUserAvatar }) => bindUserAvatar({
+            chat,
+            userId: user.id,
+            name: user.name,
+            img: image,
+            initialsEl: initials,
+            rootEl: avatar,
+            signal
+          }))
+          .catch(() => {})
         const name = document.createElement('span')
         name.textContent = user.name
         row.append(avatar, name)
