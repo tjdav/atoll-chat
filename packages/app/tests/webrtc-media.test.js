@@ -869,21 +869,24 @@ test('call plugin reads current session/client id after startup and skips TURN f
   }
 })
 
-test('call plugin resolves decrypted room and locally learned caller names for incoming calls', async () => {
+test('call plugin resolves cached room and locally learned caller names for incoming calls without unlocking the vault', async () => {
   const handlers = new Map()
-  let metadata = null
+  let cachedName = null
+  let metadataReads = 0
   let refreshes = 0
-  let refreshReturns = { name: 'Phone Renamed' }
   let nicknames = [{ user_id: 'u2', nickname: 'Bobby' }]
   let peerNames = { u2: 'Bob' }
   const api = (await callPlugin.client.context({}))({
     auth: { session: () => ({ user_id: 'u1' }) },
     chat: {
-      roomMetadata: async () => metadata,
+      cachedRoomName: async () => cachedName,
+      roomMetadata: async () => {
+        metadataReads += 1
+        return { name: 'Decrypted' }
+      },
       refreshRoomMetadata: async () => {
         refreshes += 1
-        metadata = refreshReturns
-        return metadata
+        return { name: 'Refreshed' }
       },
       listNicknames: async () => nicknames,
       listPeerNames: async () => peerNames
@@ -901,33 +904,36 @@ test('call plugin resolves decrypted room and locally learned caller names for i
   assert.equal(api.incoming()?.roomName, 'Room')
   assert.notEqual(api.incoming()?.roomName, 'r1')
   await new Promise((resolve) => setTimeout(resolve, 0))
-  assert.equal(refreshes, 1)
-  assert.equal(api.incoming()?.roomName, 'Phone Renamed')
+  assert.equal(api.incoming()?.roomName, 'Room')
   assert.equal(api.incoming()?.callerName, 'Bobby')
+  assert.equal(metadataReads, 0)
+  assert.equal(refreshes, 0)
   api.declineIncoming()
 
-  metadata = { name: 'Phone Renamed' }
+  cachedName = 'Phone Renamed'
   nicknames = []
   peerNames = {}
   handlers.get('call.started')({ call_id: 'c2', room_id: 'r1', initiator_id: 'u_abcdef123456' })
   await new Promise((resolve) => setTimeout(resolve, 0))
   assert.equal(api.incoming()?.roomName, 'Phone Renamed')
   assert.equal(api.incoming()?.callerName, '@123456')
+  assert.equal(metadataReads, 0)
+  assert.equal(refreshes, 0)
   api.declineIncoming()
 
-  // An unsynced room without decryptable metadata uses a generic label,
-  // never the raw room id.
-  metadata = null
-  refreshReturns = null
+  // An unsynced room without a cached name uses a generic label, never the
+  // raw room id, and still does not unlock the vault or fetch metadata.
+  cachedName = null
   handlers.get('call.started')({ call_id: 'c3', room_id: 'r1', initiator_id: 'u_abcdef123456' })
   await new Promise((resolve) => setTimeout(resolve, 0))
   assert.equal(api.incoming()?.roomName, 'Room')
   assert.notEqual(api.incoming()?.roomName, 'r1')
+  assert.equal(metadataReads, 0)
+  assert.equal(refreshes, 0)
   api.declineIncoming()
 
-  // Declining before async metadata finishes still backfills the history row.
-  metadata = { name: 'Phone Renamed' }
-  refreshReturns = { name: 'Phone Renamed' }
+  // Declining before async name lookup finishes still backfills the history row.
+  cachedName = 'Phone Renamed'
   nicknames = []
   peerNames = { u2: 'Bob' }
   handlers.get('call.started')({ call_id: 'c4', room_id: 'r1', initiator_id: 'u2' })
@@ -976,6 +982,7 @@ test('call-plugin resolves decrypted room names for server call history', async 
         })
       },
       chat: {
+        cachedRoomName: async () => null,
         roomMetadata: async () => null,
         refreshRoomMetadata: async () => {
           refreshes += 1

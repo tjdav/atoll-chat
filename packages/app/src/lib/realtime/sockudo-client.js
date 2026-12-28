@@ -35,33 +35,36 @@ export function createSockudoClient(options = {}) {
     }
   }
 
-  const sendFrame = (frame) => {
-    if (ws && ws.readyState === 1) {
-      ws.send(JSON.stringify(frame))
+  const sendFrame = (frame, target = ws) => {
+    if (target && target.readyState === 1) {
+      target.send(JSON.stringify(frame))
       return true
     }
     return false
   }
 
-  const authorizeAndSubscribe = async (channel) => {
-    if (!socketId || !ws || ws.readyState !== 1) return
+  const authorizeAndSubscribe = async (channel, socket = ws) => {
+    if (!socketId || !socket || socket !== ws || socket.readyState !== 1) return
     let authPayload = {}
     if (channel.startsWith('private-') && lastConfig?.authEndpoint) {
       const headers = { 'content-type': 'application/json' }
       const token = typeof lastConfig.getToken === 'function' ? await lastConfig.getToken() : null
+      if (socket !== ws) return
       if (token) headers.authorization = `Bearer ${token}`
       const res = await fetchImpl(lastConfig.authEndpoint, {
         method: 'POST',
         headers,
         body: JSON.stringify({ socket_id: socketId, channel_name: channel })
       })
+      if (socket !== ws) return
       if (!res.ok) throw new Error(`Channel auth failed (${res.status}) for ${channel}`)
       authPayload = await res.json().catch(() => ({}))
+      if (socket !== ws) return
     }
     sendFrame({
       event: 'pusher:subscribe',
       data: { channel, ...authPayload }
-    })
+    }, socket)
   }
 
   const scheduleReconnect = () => {
@@ -91,16 +94,23 @@ export function createSockudoClient(options = {}) {
     }
 
     const fullUrl = buildSocketUrl(config.url, config.appKey)
+    const previous = ws
+    if (previous) {
+      ws = null
+      try { previous.close?.() } catch {}
+    }
+    const socket = new WebSocketImpl(fullUrl)
+    ws = socket
 
-    ws = new WebSocketImpl(fullUrl)
-
-    ws.addEventListener?.('open', () => {
+    socket.addEventListener?.('open', () => {
+      if (socket !== ws) return
       connected = true
       reconnectAttempt = 0
       emitLocal('socket:open', {})
     })
 
-    ws.addEventListener?.('message', async (ev) => {
+    socket.addEventListener?.('message', async (ev) => {
+      if (socket !== ws) return
       let frame
       try {
         frame = JSON.parse(typeof ev.data === 'string' ? ev.data : String(ev.data))
@@ -114,16 +124,18 @@ export function createSockudoClient(options = {}) {
       if (frame.event === 'pusher:connection_established') {
         socketId = data?.socket_id ?? null
         connected = true
-        for (const ch of channels) {
-          await authorizeAndSubscribe(ch).catch(() => {})
-        }
         tracker.markConnected(!everConnected)
         everConnected = true
         emitLocal('socket:connected', { socketId })
+        // Authorize channels independently: one slow or failing auth must not
+        // keep the socket in a reconnecting state or block other channels.
+        for (const ch of [...channels]) {
+          void authorizeAndSubscribe(ch, socket).catch(() => {})
+        }
         return
       }
       if (frame.event === 'pusher:ping') {
-        sendFrame({ event: 'pusher:pong', data: {} })
+        sendFrame({ event: 'pusher:pong', data: {} }, socket)
         return
       }
       if (frame.event) {
@@ -131,7 +143,9 @@ export function createSockudoClient(options = {}) {
       }
     })
 
-    ws.addEventListener?.('close', () => {
+    socket.addEventListener?.('close', () => {
+      if (socket !== ws) return
+      ws = null
       connected = false
       socketId = null
       tracker.markDisconnected()
@@ -147,8 +161,13 @@ export function createSockudoClient(options = {}) {
     }
     connected = false
     socketId = null
-    ws?.close?.()
+    const socket = ws
     ws = null
+    try { socket?.close?.() } catch {}
+    if (socket) {
+      tracker.markDisconnected()
+      emitLocal('socket:close', {})
+    }
   }
 
   return {
