@@ -2911,7 +2911,7 @@ test('the composer autogrows, keeps a per-room draft and toggles the mic @chat @
   await expect(page.locator('chat-room-list button', { hasText: 'Draft Room' })).not.toContainText('Draft:')
 })
 
-test('draft updates patch the room list without rebuilding the thread', async ({ page }) => {
+test('draft updates patch the room list without rebuilding the thread @chat', async ({ page }) => {
   await openApp(page, '/app/')
   await createRoom(page, 'Draft Perf Room')
   await expect(page.locator('chat-room-header h2')).toHaveText('Draft Perf Room')
