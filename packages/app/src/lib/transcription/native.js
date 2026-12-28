@@ -358,7 +358,7 @@ export async function transcribeNative({
       modelPath: ensured.path,
       language: languageSetting,
       threads: options.threads,
-      beamSize: options.beamSize ?? 5
+      beamSize: options.beamSize ?? 1
     })
     if (transcribeSignal?.aborted || cancelled) throw new Error('transcription_aborted')
     const text = String(result?.text ?? '').trim()

@@ -113,7 +113,11 @@ Java_chat_atoll_whisper_WhisperLib_nativeTranscribe(
     params.print_special = false;
     params.language = auto_language ? nullptr : language_chars;
     params.detect_language = false;
-    params.beam_search.beam_size = beam_size > 0 ? beam_size : 5;
+    params.beam_search.beam_size = beam_size > 0 ? beam_size : 1;
+    const int duration_ms = static_cast<int>((static_cast<int64_t>(sample_count) * 1000) / 16000);
+    if (duration_ms <= 10000) params.audio_ctx = 576;
+    else if (duration_ms <= 15000) params.audio_ctx = 768;
+    else if (duration_ms <= 20000) params.audio_ctx = 1024;
     params.abort_callback = abort_callback;
     params.abort_callback_user_data = handle;
 

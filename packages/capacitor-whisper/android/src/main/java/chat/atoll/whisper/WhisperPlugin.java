@@ -299,7 +299,7 @@ public class WhisperPlugin extends Plugin {
         String modelPath = call.getString("modelPath");
         String language = call.getString("language", "auto");
         int threads = call.getInt("threads", defaultThreads());
-        int beamSize = call.getInt("beamSize", 5);
+        int beamSize = call.getInt("beamSize", 1);
         if (audioPath == null || modelPath == null) {
             call.reject("transcription_audio_decode_failed");
             return;

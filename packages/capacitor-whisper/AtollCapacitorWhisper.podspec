@@ -10,7 +10,7 @@ Pod::Spec.new do |s|
   s.homepage = 'https://atoll.chat'
   s.author = 'Atoll'
   s.source = { :path => '.' }
-  s.source_files = 'ios/Sources/**/*.{swift,h,m,mm,cpp}', 'third_party/whisper.cpp/include/**/*.{h,hpp}'
+  s.source_files = 'ios/Sources/**/*.{swift,h,m,mm,cpp}'
   s.ios.deployment_target = '16.4'
   s.dependency 'Capacitor'
   s.swift_version = '5.1'

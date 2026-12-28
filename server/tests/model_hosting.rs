@@ -535,3 +535,79 @@ async fn test_disabled_model_hosting_capabilities_values() {
     );
     assert_eq!(cap["tts_models"], json!([]));
 }
+
+#[tokio::test]
+async fn test_native_manifest_and_file_serving() {
+    let (stt_dir, tts_dir) = create_temp_model_dirs();
+    let native_dir = TempDir::new().unwrap();
+
+    let native_content = b"GGML-NATIVE-MODEL";
+    // Compute a real SHA-256 with sha2 so the manifest passes validation.
+    use sha2::{Digest, Sha256};
+    let digest = format!("{:x}", Sha256::digest(native_content));
+    let native_manifest = serde_json::json!({
+        "schema_version": 1,
+        "models": [{
+            "id": "whisper-small",
+            "version": 1,
+            "size_bytes": native_content.len(),
+            "files": [{
+                "name": "ggml-small-q5_1.bin",
+                "size_bytes": native_content.len(),
+                "sha256": digest
+            }]
+        }]
+    });
+    fs::write(
+        native_dir.path().join("manifest.json"),
+        serde_json::to_string(&native_manifest).unwrap(),
+    )
+    .unwrap();
+    let model_dir = native_dir.path().join("whisper-small/1");
+    fs::create_dir_all(&model_dir).unwrap();
+    fs::write(model_dir.join("ggml-small-q5_1.bin"), native_content).unwrap();
+
+    let (app, _, _) = setup_test_app_with_custom_config(|cfg| {
+        cfg.model_hosting_enabled = true;
+        cfg.model_hosting_mode = "local".to_string();
+        cfg.stt_models_path = stt_dir.path().to_path_buf();
+        cfg.tts_models_path = tts_dir.path().to_path_buf();
+        cfg.native_stt_models_path = native_dir.path().to_path_buf();
+    })
+    .await;
+
+    // Register both local manifests so the app initializes with valid STT/TTS state.
+    write_stt_manifest(stt_dir.path(), r#"{"schema_version":1,"models":[]}"#);
+    write_tts_manifest(tts_dir.path(), r#"{"schema_version":1,"models":[]}"#);
+
+    let req = Request::builder()
+        .method("GET")
+        .uri("/models/native/manifest.json")
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["schema_version"], 1);
+    assert_eq!(json["models"][0]["id"], "whisper-small");
+    assert_eq!(json["models"][0]["files"][0]["name"], "ggml-small-q5_1.bin");
+
+    let req = Request::builder()
+        .method("GET")
+        .uri("/models/native/v1/whisper-small/1/ggml-small-q5_1.bin")
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_eq!(
+        resp.headers().get(header::CONTENT_TYPE).unwrap(),
+        "application/octet-stream"
+    );
+    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    assert_eq!(&bytes[..], native_content);
+}

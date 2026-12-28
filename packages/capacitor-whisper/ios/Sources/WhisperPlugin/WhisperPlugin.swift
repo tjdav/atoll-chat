@@ -134,9 +134,12 @@ public class WhisperPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func modelInfo(_ call: CAPPluginCall) {
         guard let modelId = call.getString("modelId"),
-              let fileName = call.getString("fileName"),
-              let version = call.getInt("version", 1),
-              let file = try? modelFile(modelId: modelId, version: version, fileName: fileName) else {
+              let fileName = call.getString("fileName") else {
+            call.reject("invalid_model_path")
+            return
+        }
+        let version = call.getInt("version", 1)
+        guard let file = try? modelFile(modelId: modelId, version: version, fileName: fileName) else {
             call.reject("invalid_model_path")
             return
         }
@@ -150,10 +153,11 @@ public class WhisperPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func deleteModel(_ call: CAPPluginCall) {
-        guard let modelId = call.getString("modelId"), let version = call.getInt("version", 1) else {
+        guard let modelId = call.getString("modelId") else {
             call.reject("invalid_model_path")
             return
         }
+        let version = call.getInt("version", 1)
         worker.async { [weak self] in
             guard let self = self else { return }
             if let loaded = self.loadedModelPath, loaded.hasPrefix(self.nativeRoot().appendingPathComponent("models/\(modelId)").path) {
@@ -171,11 +175,11 @@ public class WhisperPlugin: CAPPlugin, CAPBridgedPlugin {
               let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
               let modelId = call.getString("modelId"),
               let fileName = call.getString("fileName"),
-              let version = call.getInt("version", 1),
               validFilename(fileName) else {
             call.reject("invalid_download_request")
             return
         }
+        let version = call.getInt("version", 1)
         let requestId = call.getString("requestId") ?? UUID().uuidString
         let expectedSize = Int64(call.getInt("sizeBytes") ?? 0)
         let expectedSha = call.getString("sha256") ?? ""
@@ -289,7 +293,7 @@ public class WhisperPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         let language = call.getString("language") ?? "auto"
         let threads = max(1, min(8, call.getInt("threads") ?? defaultThreads()))
-        let beamSize = max(1, call.getInt("beamSize") ?? 5)
+        let beamSize = max(1, call.getInt("beamSize") ?? 1)
         cancelFlag.reset()
         worker.async { [weak self] in
             guard let self = self else { return }
@@ -390,6 +394,14 @@ public class WhisperPlugin: CAPPlugin, CAPBridgedPlugin {
         params.print_special = false
         params.beam_search.beam_size = Int32(beamSize)
         params.detect_language = false
+        let durationMs = Int64(samples.count) * 1000 / 16000
+        if durationMs <= 10000 {
+            params.audio_ctx = 576
+        } else if durationMs <= 15000 {
+            params.audio_ctx = 768
+        } else if durationMs <= 20000 {
+            params.audio_ctx = 1024
+        }
         params.abort_callback = whisperAbortCallback
         params.abort_callback_user_data = Unmanaged.passUnretained(cancelFlag).toOpaque()
 
