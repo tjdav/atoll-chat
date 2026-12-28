@@ -164,7 +164,12 @@ export async function decodeAudioToMono(audio, {
 
   let buffer
   if (typeof audio === 'string' || audio instanceof URL) {
-    const response = await fetchFn(audio)
+    let response
+    try {
+      response = await fetchFn(audio)
+    } catch (error) {
+      throw new Error(`transcription_audio_load_failed:${error?.message ?? 'network'}`)
+    }
     if (!response.ok) throw new Error(`transcription_audio_load_failed:${response.status}`)
     buffer = await response.arrayBuffer()
   } else if (audio instanceof ArrayBuffer) {

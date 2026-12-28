@@ -16,6 +16,11 @@ const PATTERNS = [
     match: /transcription_manifest_unavailable|manifest_http/i
   },
   {
+    code: 'audio',
+    messageKey: 'voice.transcribeAudioFailed',
+    match: /transcription_audio_|voice_attachment_unavailable/i
+  },
+  {
     code: 'download',
     messageKey: 'voice.transcribeDownloadFailed',
     match: /transcription_model_download_failed|transcription_model_size_mismatch|model_download|network|failed to fetch|load failed/i
@@ -23,7 +28,7 @@ const PATTERNS = [
   {
     code: 'audio',
     messageKey: 'voice.transcribeAudioFailed',
-    match: /transcription_audio_|voice_attachment_unavailable|decode|audiocontext|notsupported|unsupported audio/i
+    match: /decode|audiocontext|notsupported|unsupported audio/i
   }
 ]
 

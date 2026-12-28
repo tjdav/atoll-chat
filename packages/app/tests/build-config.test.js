@@ -34,6 +34,7 @@ test('CSP allows blobs, https images, selected servers and the configured S3 ori
   assert.match(config, /S3_ORIGIN/)
   const connectStart = config.indexOf("'connect-src'")
   const connectSrc = config.slice(connectStart, config.indexOf('process.env.APP_ENV', connectStart))
+  assert.match(connectSrc, /'blob:'/, 'audio transcription reads attachment blob URLs')
   assert.match(connectSrc, /'https:'/, 'native servers use arbitrary https origins')
   assert.match(connectSrc, /'wss:'/, 'native realtime sockets use arbitrary wss origins')
   // A development build may talk to a local server or Sockudo on another port;

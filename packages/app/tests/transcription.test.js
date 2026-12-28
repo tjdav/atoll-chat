@@ -205,6 +205,12 @@ test('audio decoding falls back to callback and offline WebKit-style contexts', 
     globalThis.OfflineAudioContext = undefined
     const stereo = await decodeAudioToMono(new ArrayBuffer(8))
     assert.ok(Math.abs(stereo.samples[0] - Math.SQRT2) < 1e-6)
+    await assert.rejects(
+      decodeAudioToMono('blob:https://localhost/voice', {
+        fetchFn: async () => { throw new TypeError('Failed to fetch') }
+      }),
+      /transcription_audio_load_failed:Failed to fetch/
+    )
   } finally {
     globalThis.AudioContext = saved.AudioContext
     globalThis.webkitAudioContext = saved.webkitAudioContext

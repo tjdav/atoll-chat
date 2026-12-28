@@ -171,6 +171,7 @@ export default defineConfig({
       // port, so only then allow local HTTP/WebSocket origins.
       'connect-src': [
         "'self'",
+        'blob:',
         'https:',
         'wss:',
         process.env.S3_ORIGIN ?? 'https://storage.atoll.chat',

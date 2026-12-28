@@ -29,6 +29,10 @@ test('transcription failures map to distinct user-facing error classes', () => {
     { code: 'audio', messageKey: 'voice.transcribeAudioFailed' }
   )
   assert.deepEqual(
+    classifyTranscriptionError(new Error('transcription_audio_load_failed:Failed to fetch')),
+    { code: 'audio', messageKey: 'voice.transcribeAudioFailed' }
+  )
+  assert.deepEqual(
     classifyTranscriptionError(new Error('voice_attachment_unavailable')),
     { code: 'audio', messageKey: 'voice.transcribeAudioFailed' }
   )
