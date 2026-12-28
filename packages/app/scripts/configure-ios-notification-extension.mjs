@@ -65,6 +65,14 @@ function ensureBuildSetting(targetUuidValue, key, value) {
 
 // The app and extension share a Keychain access group for the preview key.
 ensureBuildSetting(targetUuid, 'CODE_SIGN_ENTITLEMENTS', 'App/App.entitlements')
+ensureBuildSetting(targetUuid, 'IPHONEOS_DEPLOYMENT_TARGET', '16.4')
+
+const podfilePath = path.join(iosDir, 'App', 'Podfile')
+if (fs.existsSync(podfilePath)) {
+  const podfile = fs.readFileSync(podfilePath, 'utf8')
+  const updatedPodfile = podfile.replace(/platform :ios, '[^']+'/, "platform :ios, '16.4'")
+  if (updatedPodfile !== podfile) fs.writeFileSync(podfilePath, updatedPodfile)
+}
 
 // Register the entitlements file in the App group for visibility in Xcode.
 const groups = objects.PBXGroup ?? {}

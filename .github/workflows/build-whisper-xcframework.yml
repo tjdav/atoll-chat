@@ -1,0 +1,21 @@
+name: Build whisper XCFramework
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  xcframework:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build pinned whisper.cpp XCFramework
+        run: ./packages/capacitor-whisper/scripts/build-ios-xcframework.sh
+      - name: Upload XCFramework artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: Whisper.xcframework
+          path: packages/capacitor-whisper/ios/Whisper.xcframework
+          if-no-files-found: error

@@ -41,6 +41,7 @@
     "@atoll/capacitor-call-audio": "workspace:*",
     "@atoll/capacitor-secure-storage": "workspace:*",
     "@atoll/capacitor-speech": "workspace:*",
+    "@atoll/capacitor-whisper": "workspace:*",
     "@atoll/extend": "workspace:*",
     "@atoll/ui": "workspace:*",
     "@capacitor-community/sqlite": "^7.0.3",

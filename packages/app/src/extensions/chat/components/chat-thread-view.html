@@ -1443,7 +1443,7 @@
                 text.className = 'chat-msg__transcript-text'
                 text.textContent = String(transcript.text ?? '').trim() || i18n.t('voice.noSpeechDetected')
                 card.append(head, text)
-                if (transcript.badQuality && transcript.suggestedMode) {
+                if (transcript.badQuality && transcript.suggestedMode && transcription.supportsMode?.(transcript.suggestedMode) !== false) {
                   const hint = document.createElement('button')
                   hint.type = 'button'
                   hint.className = 'chat-msg__transcript-suggest'

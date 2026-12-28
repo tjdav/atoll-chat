@@ -19,7 +19,7 @@ pub struct ModelEntry {
     pub files: Vec<ModelFile>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct ModelManifest {
     pub schema_version: u32,
     pub models: Vec<ModelEntry>,

@@ -65,6 +65,14 @@
   export function client({ state, refs, settings, transcription, i18n, signal }) {
     const modeSelect = refs('transcriptionModeSelect')
     const multilingualModelSelect = refs('transcriptionMultilingualModelSelect')
+    const supportedModes = transcription.modes?.() ?? ['fast', 'multilingual']
+    for (const option of [...modeSelect.options]) {
+      if (!supportedModes.includes(option.value)) option.remove()
+    }
+    if (supportedModes.length <= 1) {
+      const modeRow = modeSelect.closest('.c-setting-row')
+      if (modeRow) modeRow.hidden = true
+    }
     refs('autoTranscribeInput').addEventListener('change', () => {
       settings.set('autoTranscribeVoice', refs('autoTranscribeInput').checked)
     }, { signal })
@@ -91,8 +99,9 @@
     settings.subscribe('transcriptionMode', (value) => {
       if (value == null) return
       const normalized = value === 'accurate' ? 'multilingual' : value
-      state.transcriptionMode = normalized
-      modeSelect.value = normalized
+      const next = supportedModes.includes(normalized) ? normalized : 'fast'
+      state.transcriptionMode = next
+      modeSelect.value = next
     }, { signal })
     settings.subscribe('transcriptionMultilingualModel', (value) => {
       if (value == null) return
@@ -106,9 +115,10 @@
 
     refs('autoTranscribeInput').checked = Boolean(settings.get('autoTranscribeVoice') ?? false)
     refs('showTranscriptInput').checked = Boolean(settings.get('showTranscript') ?? true)
-    const initialMode = settings.get('transcriptionMode') === 'accurate'
+    const requestedMode = settings.get('transcriptionMode') === 'accurate'
       ? 'multilingual'
       : (settings.get('transcriptionMode') ?? 'fast')
+    const initialMode = supportedModes.includes(requestedMode) ? requestedMode : 'fast'
     state.transcriptionMode = initialMode
     modeSelect.value = initialMode
     const initialMultilingualModel = settings.get('transcriptionMultilingualModel') === 'large-v3' ? 'large-v3' : 'turbo'

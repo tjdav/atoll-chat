@@ -556,6 +556,8 @@ pub struct ModelReloadResponse {
     pub stt_models: usize,
     /// Count of active Text-to-Speech models.
     pub tts_models: usize,
+    /// Count of active native Speech-to-Text models.
+    pub native_models: usize,
 }
 
 /// POST /api/v1/admin/models/reload
@@ -588,7 +590,7 @@ pub async fn post_reload_models_handler(
         ));
     }
 
-    let (stt_count, tts_count) = match state.models.reload().await {
+    let (stt_count, tts_count, native_count) = match state.models.reload().await {
         Ok(counts) => counts,
         Err(crate::models::ModelReloadError::LocalValidation { kind, path, reason }) => {
             let mut details = serde_json::Map::new();
@@ -648,6 +650,7 @@ pub async fn post_reload_models_handler(
             "mode": state.models.mode().as_str(),
             "stt_models": stt_count,
             "tts_models": tts_count,
+            "native_models": native_count,
         })),
     )
     .await
@@ -657,6 +660,7 @@ pub async fn post_reload_models_handler(
         reloaded: true,
         stt_models: stt_count,
         tts_models: tts_count,
+        native_models: native_count,
     }))
 }
 
