@@ -517,15 +517,13 @@ export async function deleteModel(modelIdOrMode, {
   return true
 }
 
-export function modelLabelKeyFor(mode, variant = null, modelId = null) {
+export function modelLabelKeyFor(mode, variant = null) {
   if (mode === 'multilingual') {
     const resolvedVariant = variant && Object.prototype.hasOwnProperty.call(TRANSCRIPTION_MODES.multilingual.variants, variant)
       ? variant
       : DEFAULT_MULTILINGUAL_MODEL
     return TRANSCRIPTION_MODES.multilingual.variants[resolvedVariant].labelKey
   }
-  if (modelId === 'whisper-base') return 'settings.transcriptionModelFastCompact'
-  if (modelId === 'whisper-tiny') return 'settings.transcriptionModelFastMinimal'
   return TRANSCRIPTION_MODES[mode]?.labelKey ?? 'settings.transcriptionModeFast'
 }
 
