@@ -909,11 +909,16 @@ export default definePlugin({
           notifyRooms()
           return
         }
+        const wasPending = pendingMessages.has(messageId)
+        const beforePlaintext = row.plaintext ?? null
         if (!row.ciphertext || row.ciphertext.length === 0) {
           const fetched = await storeFetchedCiphertext(ctx, sqlite, row).catch(() => null)
           if (fetched) row = fetched
         }
-        try { await decryptRoomHistory(ctx, roomId, sqlite) } catch {}
+        let changed = false
+        try {
+          changed = await decryptRoomHistory(ctx, roomId, sqlite, { notify: false })
+        } catch {}
         await classifyRoomMessages(ctx, sqlite, roomId).catch(() => {})
         const after = await sqlite.repos.messages.get(messageId).catch(() => null)
         if (!after || after.deleted_at != null || isProtocolContentType(after.content_type) || after.plaintext != null) {
@@ -921,7 +926,9 @@ export default definePlugin({
         } else {
           addMessagePending(ctx, roomId, messageId, { notify: false })
         }
-        notifyRooms()
+        const nowPending = pendingMessages.has(messageId)
+        const afterPlaintext = after?.plaintext ?? null
+        if (changed || wasPending !== nowPending || beforePlaintext !== afterPlaintext) notifyRooms()
       }
 
       const reconcileRoomStatus = async (ctx, roomId) => {
@@ -1180,6 +1187,7 @@ export default definePlugin({
           } catch {}
         }
         if (changed && notify) notifyRooms()
+        return changed
       }
 
       const historyFirstPage = new Set()
