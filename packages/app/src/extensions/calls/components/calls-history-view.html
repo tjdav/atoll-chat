@@ -67,7 +67,7 @@
     const earlierList = refs('earlierList')
 
     newCallBtn.addEventListener('click', () => {
-      call.setPreCallDraft({ roomId: 'general', roomName: 'General', mode: 'voice' })
+      call.setPreCallDraft({ mode: 'voice' })
       router.present('call-pre')
     }, { signal })
 

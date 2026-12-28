@@ -3,7 +3,6 @@
     ref="surface"
     presentation="{{ presentation }}"
     modal-title="{{ modalTitle }}"
-    room-title="{{ roomTitle }}"
     call-type-label="{{ callTypeLabel }}"
     mic-on="{{ micOn }}"
     camera-on="{{ cameraOn }}"
@@ -14,33 +13,88 @@
     toggle-camera-label="{{ toggleCameraLabel }}"
     toggle-speaker-label="{{ toggleSpeakerLabel }}"
     flip-label="{{ flipLabel }}"
+    mic-text="{{ micText }}"
+    camera-text="{{ cameraText }}"
+    speaker-text="{{ speakerText }}"
+    flip-text="{{ flipText }}"
     can-flip="{{ canFlipValue }}"
     cancel-label="{{ cancelLabel }}"
     call-label="{{ callLabel }}"
+    confirm-disabled="{{ confirmDisabledValue }}"
     error="{{ callError }}"
     busy="{{ startingValue }}"
   >
     <video slot="self-view" class="precall-self__video" ref="previewVideo" autoplay muted playsinline hidden="{{ hidePreviewVideo }}"></video>
     <span slot="self-view" class="precall-self__placeholder" hidden="{{ hidePreviewPlaceholder }}">{{ previewLabel }}</span>
 
-    <label slot="room-field" class="precall-room-field">
-      <span class="c-field__label">{{ roomLabel }}</span>
-      <input type="text" class="c-input" ref="roomInput" name="room" placeholder="general" list="precall-rooms-list" required>
-      <datalist id="precall-rooms-list" ref="roomsList"></datalist>
-    </label>
+    <div slot="target" class="precall-target-panel">
+      <div class="precall-target__list" hidden="{{ hideTargetList }}">
+        <span class="c-field__label">{{ targetLabel }}</span>
+        <button type="button" class="precall-newcall" ref="newCallBtn" data-action="precall-new-call">
+          <ui-icon name="phone-calling" size="md" aria-hidden="true"></ui-icon>
+          <span>{{ newCallLabel }}</span>
+        </button>
+        <div class="precall-targets" ref="targetList" role="radiogroup" aria-label="{{ targetGroupLabel }}"></div>
+      </div>
+
+      <div class="precall-newcall-form" hidden="{{ hideNewCallStep }}">
+        <div class="precall-newcall__header">
+          <button type="button" class="precall-back" ref="backBtn" data-action="precall-new-call-back" aria-label="{{ backLabel }}" hidden="{{ hideBack }}">
+            <ui-icon name="alt-arrow-left" size="md" aria-hidden="true"></ui-icon>
+          </button>
+          <span class="c-field__label">{{ addPeopleLabel }}</span>
+        </div>
+        <div class="precall-add">
+          <input class="c-input" type="text" ref="memberInput" name="call-person" placeholder="{{ addPeoplePlaceholder }}" aria-label="{{ addPeopleLabel }}" autocomplete="off" disabled="{{ inputDisabledValue }}">
+          <button type="button" class="c-btn c-btn--secondary" ref="addMemberBtn" data-action="precall-add-person" disabled="{{ addButtonDisabledValue }}">{{ addLabel }}</button>
+        </div>
+        <p class="precall-member-error" role="alert" hidden="{{ hideMemberError }}">{{ memberError }}</p>
+        <ul class="precall-selected" ref="selectedEl" aria-label="{{ selectedPeopleLabel }}" hidden="{{ hideSelectedPeople }}"></ul>
+        <p class="precall-add-hint">{{ addPeopleHint }}</p>
+      </div>
+    </div>
   </calls-pre-call>
 </template>
 
 <style>
-  :host { display: block; }
+  :host { display: contents; }
+  [hidden] { display: none !important; }
   .precall-self__video { width: 100%; height: 100%; object-fit: cover; display: block; }
   .precall-self__placeholder { padding: var(--space-2); }
+  .precall-target-panel { display: flex; flex-direction: column; gap: var(--space-2); width: 100%; min-width: 0; }
+  .precall-target__list { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+  .precall-newcall { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 48px; padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-0); color: var(--color-accent-text); font: inherit; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); cursor: pointer; text-align: start; }
+  .precall-newcall:hover { background: var(--color-surface-1); }
+  .precall-newcall:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+  .precall-targets { display: flex; flex-direction: column; gap: var(--space-1); max-height: min(42dvh, 280px); overflow-y: auto; padding-inline-end: 2px; }
+  .precall-target-row { width: 100%; min-height: 56px; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid transparent; border-radius: var(--radius-control); background: transparent; color: var(--color-text-primary); font: inherit; cursor: pointer; text-align: start; }
+  .precall-target-row:hover { background: var(--color-surface-1); }
+  .precall-target-row[data-selected="true"] { background: var(--color-accent-tint); border-color: var(--color-accent-500); color: var(--color-accent-text); font-weight: var(--font-weight-semibold); }
+  .precall-target-row:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+  .precall-target-row__avatar { width: 40px; height: 40px; flex-shrink: 0; overflow: hidden; display: grid; place-items: center; border-radius: 50%; background: var(--color-accent-tint); color: var(--color-accent-text); font-size: var(--font-size-sm); font-weight: var(--font-weight-bold); }
+  .precall-target-row__avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .precall-target-row__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .precall-target-row__check { flex-shrink: 0; color: var(--color-accent-text); }
+  .precall-target-row[data-selected="false"] .precall-target-row__check { visibility: hidden; }
+  .precall-newcall-form { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; text-align: start; }
+  .precall-newcall__header { display: flex; align-items: center; gap: var(--space-2); min-height: 32px; }
+  .precall-back { width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid var(--color-border); border-radius: 50%; background: var(--color-surface-0); color: var(--color-text-primary); cursor: pointer; flex-shrink: 0; }
+  .precall-back:hover { background: var(--color-surface-1); }
+  .precall-back:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+  .precall-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); align-items: center; }
+  .precall-add .c-input { width: 100%; min-width: 0; }
+  .precall-add .c-btn { white-space: nowrap; }
+  .precall-member-error { margin: 0; color: var(--color-danger-text); font-size: var(--font-size-sm); }
+  .precall-selected { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); max-height: 100px; overflow-y: auto; }
+  .precall-selected__item { display: inline-flex; max-width: 100%; }
+  .precall-selected__chip { max-width: 100%; }
+  .precall-add-hint { margin: 0; color: var(--color-text-muted); font-size: var(--font-size-xs); }
 </style>
 
 <script type="module">
   export function server() {
     return {
-      roomName: 'General',
+      roomName: '',
       presentation: 'modal',
       micOn: true,
       cameraOn: false,
@@ -49,40 +103,91 @@
       canFlip: false,
       previewStatus: 'You',
       errorText: '',
-      starting: false
+      memberError: '',
+      starting: false,
+      mode: 'list',
+      canGoBack: false,
+      selectedTargetId: '',
+      selectedCount: 0,
+      memberQuery: '',
+      addBusy: false
     }
   }
 
   export const getters = {
     modalTitle: ({ i18n }) => i18n.t('calls.startCall'),
-    roomLabel: ({ i18n }) => i18n.t('calls.room'),
+    targetLabel: ({ i18n }) => i18n.t('calls.callAction'),
+    targetGroupLabel: ({ i18n }) => i18n.t('calls.callAction'),
+    newCallLabel: ({ i18n }) => i18n.t('calls.callSomeoneNew'),
+    addPeopleLabel: ({ i18n }) => i18n.t('calls.addPeople'),
+    addPeoplePlaceholder: ({ i18n }) => i18n.t('calls.addPeoplePlaceholder'),
+    addPeopleHint: ({ i18n }) => i18n.t('calls.addPeopleHint'),
+    selectedPeopleLabel: ({ i18n }) => i18n.t('calls.selectedPeople'),
+    addLabel: ({ state, i18n }) => state.addBusy ? i18n.t('calls.adding') : i18n.t('calls.add'),
+    backLabel: ({ i18n }) => i18n.t('calls.back'),
     mediaControlsLabel: ({ i18n }) => i18n.t('calls.mediaControls'),
     toggleMicLabel: ({ i18n }) => i18n.t('calls.toggleMic'),
     toggleCameraLabel: ({ i18n }) => i18n.t('calls.toggleCamera'),
     toggleSpeakerLabel: ({ i18n }) => i18n.t('calls.toggleSpeaker'),
     flipLabel: ({ i18n }) => i18n.t('calls.switchCamera'),
+    micText: ({ i18n }) => i18n.t('calls.mic'),
+    cameraText: ({ i18n }) => i18n.t('calls.camera'),
+    speakerText: ({ i18n }) => i18n.t('calls.speaker'),
+    flipText: ({ i18n }) => i18n.t('calls.flip'),
     canFlipValue: ({ state }) => String(Boolean(state.cameraOn && state.canFlip)),
     cancelLabel: ({ i18n }) => i18n.t('calls.cancel'),
     callLabel: ({ i18n }) => i18n.t('calls.callAction'),
     callTypeLabel: ({ state, i18n }) => state.cameraOn ? i18n.t('calls.videoCall') : i18n.t('calls.voiceCall'),
-    roomTitle: ({ state }) => state.roomName || 'General',
     hideSelfView: ({ state }) => !state.cameraOn,
     hidePreviewVideo: ({ state }) => !state.hasPreviewStream,
     hidePreviewPlaceholder: ({ state }) => state.hasPreviewStream,
     previewLabel: ({ state }) => state.previewStatus,
     callError: ({ state }) => state.errorText,
+    hideMemberError: ({ state }) => !state.memberError,
+    hideTargetList: ({ state }) => state.mode !== 'list',
+    hideNewCallStep: ({ state }) => state.mode !== 'new',
+    hideBack: ({ state }) => !state.canGoBack,
+    hideSelectedPeople: ({ state }) => state.selectedCount === 0,
+    inputDisabledValue: ({ state }) => Boolean(state.addBusy || state.starting),
+    addButtonDisabledValue: ({ state }) => Boolean(state.addBusy || state.starting || !state.memberQuery.trim()),
+    confirmDisabledValue: ({ state }) => Boolean(
+      state.starting ||
+      (state.mode === 'list'
+        ? !state.selectedTargetId
+        : state.selectedCount === 0 && !state.memberQuery.trim())
+    ),
     startingValue: ({ state }) => Boolean(state.starting)
   }
 
-  export async function client({ refs, state, call, chat, extensions, platform, router, i18n, signal }) {
+  export async function client({ refs, state, call, chat, extensions, platform, router, i18n, crypto, auth, notificationRouter, signal }) {
     const { acquireLocalMedia, acquireNextVideoTrack } = await import('../../../lib/realtime/webrtc-media.js')
+    const { memberLabel, resolveRoomName } = await import('../../../lib/chat/room-create.js')
+    const { callTargetInitials, pickCallTargetId } = await import('../../../lib/calls/call-targets.js')
+    const { fetchRoomMembers } = await import('../../../lib/chat/room-members.js')
+    const { resolveUsernameToken } = await import('../../../lib/auth/auth-client.js')
     const ctx = extensions.createCtxFor('core.calls', { surface: 'overlay', signal })
     const surface = refs('surface')
+    const newCallBtn = refs('newCallBtn')
+    const targetList = refs('targetList')
+    const backBtn = refs('backBtn')
+    const memberInput = refs('memberInput')
+    const addMemberBtn = refs('addMemberBtn')
+    const selectedEl = refs('selectedEl')
+    const previewVideo = refs('previewVideo')
     state.presentation = platform?.category?.() === 'mobile' ? 'fullscreen' : 'modal'
     state.canFlip = (platform?.category?.() ?? 'desktop') !== 'desktop'
-    const roomInput = refs('roomInput')
-    const roomsList = refs('roomsList')
-    const previewVideo = refs('previewVideo')
+
+    const draft = call.preCallDraft()
+    const routeRoomId = router.getRoute().id || draft.roomId || ''
+    state.cameraOn = draft.mode === 'video'
+    state.roomName = draft.roomName || ''
+
+    let conversations = []
+    const metadataById = new Map()
+    let selectedTargetId = ''
+    let pendingRoom = null
+    const selectedPeople = new Map()
+    let peerNames = {}
 
     let previewStream = null
     const stopPreview = () => {
@@ -111,30 +216,363 @@
       }
     }
 
-    const draft = call.preCallDraft()
-    const routeRoomId = router.getRoute().id || draft.roomId || 'general'
-    roomInput.value = routeRoomId
-    state.roomName = draft.roomName || routeRoomId
-    state.cameraOn = draft.mode === 'video'
-
-    const rooms = await chat.listRooms().catch(() => [])
-    roomsList.replaceChildren()
-    for (const r of rooms) {
-      const opt = document.createElement('option')
-      opt.value = r.id
-      opt.label = r.name || r.id
-      roomsList.appendChild(opt)
-      if (r.id === routeRoomId && r.name) {
-        state.roomName = r.name
+    const renderTargets = () => {
+      targetList.replaceChildren()
+      for (const room of conversations) {
+        const row = document.createElement('button')
+        row.type = 'button'
+        row.className = 'precall-target-row'
+        row.dataset.roomId = room.id
+        row.setAttribute('role', 'radio')
+        row.setAttribute('aria-checked', String(room.id === selectedTargetId))
+        row.setAttribute('data-selected', String(room.id === selectedTargetId))
+        const avatar = document.createElement('span')
+        avatar.className = 'precall-target-row__avatar'
+        avatar.setAttribute('aria-hidden', 'true')
+        if (room.avatarSrc) {
+          const image = document.createElement('img')
+          image.src = room.avatarSrc
+          image.alt = ''
+          avatar.appendChild(image)
+        } else {
+          avatar.textContent = callTargetInitials(room.name)
+        }
+        const name = document.createElement('span')
+        name.className = 'precall-target-row__name'
+        name.textContent = room.name
+        const check = document.createElement('ui-icon')
+        check.className = 'precall-target-row__check'
+        check.setAttribute('name', 'check-circle')
+        check.setAttribute('size', 'md')
+        check.setAttribute('aria-hidden', 'true')
+        row.append(avatar, name, check)
+        targetList.appendChild(row)
       }
     }
 
-    if (state.cameraOn) void syncPreview()
+    const selectTarget = (roomId) => {
+      if (!conversations.some((room) => room.id === roomId)) return
+      selectedTargetId = roomId
+      state.selectedTargetId = roomId
+      const room = conversations.find((entry) => entry.id === roomId)
+      state.roomName = room?.name || i18n.t('calls.untitled')
+      syncTargetRows()
+    }
 
-    roomInput.addEventListener('input', () => {
-      const val = roomInput.value.trim()
-      const matched = rooms.find((r) => r.id === val || r.name === val)
-      state.roomName = matched?.name || val || 'General'
+    const syncTargetRows = () => {
+      for (const row of targetList.querySelectorAll('[data-room-id]')) {
+        const selected = row.dataset.roomId === selectedTargetId
+        row.setAttribute('aria-checked', String(selected))
+        row.setAttribute('data-selected', String(selected))
+      }
+    }
+
+    const focusSelectedTarget = () => {
+      if (!selectedTargetId) return
+      const row = [...targetList.children].find((entry) => entry.dataset?.roomId === selectedTargetId)
+      row?.scrollIntoView?.({ block: 'nearest' })
+    }
+
+    const loadConversations = async () => {
+      const rooms = (await Promise.resolve(chat.listRooms?.()).catch?.(() => [])) ?? []
+      const items = await Promise.all((Array.isArray(rooms) ? rooms : []).map(async (room) => {
+        let metadata = null
+        try { metadata = await chat.roomMetadata?.(room.id) } catch {}
+        metadataById.set(room.id, metadata)
+        let avatarSrc = metadata?.avatar || ''
+        if (!avatarSrc && metadata?.avatar_meta) {
+          const preview = chat.attachmentPreviewUrl?.(metadata.avatar_meta) ?? ''
+          if (preview) avatarSrc = preview
+          else {
+            try { avatarSrc = await chat.loadAttachmentPreview?.(metadata.avatar_meta) ?? '' } catch {}
+          }
+        }
+        const name = String(room.name || metadata?.name || '').trim() || i18n.t('calls.untitled')
+        return { id: room.id, name, avatarSrc }
+      }))
+      if (signal.aborted) return
+      conversations = items
+      if (items.length === 0) {
+        if (state.mode !== 'new') enterNewCallMode({ canGoBack: false })
+        else state.canGoBack = false
+        return
+      }
+      renderTargets()
+      const chosen = pickCallTargetId(items, routeRoomId || draft.roomId || '')
+      if (chosen) selectTarget(chosen)
+      if (state.mode === 'new') {
+        state.canGoBack = true
+        return
+      }
+      focusSelectedTarget()
+    }
+
+    const clearSelectedPeople = () => {
+      selectedPeople.clear()
+      state.selectedCount = 0
+      state.memberQuery = ''
+      state.memberError = ''
+      if (memberInput) memberInput.value = ''
+      selectedEl.replaceChildren()
+    }
+
+    const enterNewCallMode = ({ canGoBack = conversations.length > 0 } = {}) => {
+      state.mode = 'new'
+      state.canGoBack = canGoBack
+      state.errorText = ''
+      pendingRoom = null
+      clearSelectedPeople()
+      requestAnimationFrame(() => {
+        if (!state.starting && memberInput?.isConnected) memberInput.focus({ preventScroll: true })
+      })
+    }
+
+    const returnToList = () => {
+      state.mode = 'list'
+      state.canGoBack = false
+      state.errorText = ''
+      pendingRoom = null
+      clearSelectedPeople()
+      if (selectedTargetId) selectTarget(selectedTargetId)
+    }
+
+    const renderSelectedPeople = () => {
+      selectedEl.replaceChildren()
+      for (const [userId, person] of selectedPeople) {
+        const item = document.createElement('li')
+        item.className = 'precall-selected__item'
+        const chip = document.createElement('ui-chip')
+        chip.className = 'precall-selected__chip'
+        chip.dataset.userId = userId
+        chip.setAttribute('label', person.name)
+        chip.setAttribute('variant', 'accent')
+        chip.setAttribute('removable', '')
+        chip.setAttribute('remove-label', i18n.t('calls.removePerson', { name: person.name }))
+        chip.addEventListener('remove', () => {
+          selectedPeople.delete(userId)
+          state.selectedCount = selectedPeople.size
+          state.memberError = ''
+          renderSelectedPeople()
+          queueMicrotask(() => memberInput.focus?.({ preventScroll: true }))
+        })
+        item.appendChild(chip)
+        selectedEl.appendChild(item)
+      }
+    }
+
+    const addPerson = async (rawUsername) => {
+      const username = String(rawUsername ?? '').trim()
+      if (!username) {
+        state.memberError = i18n.t('calls.usernameRequired')
+        memberInput.focus?.({ preventScroll: true })
+        return false
+      }
+      if (state.addBusy || state.starting) return false
+      state.memberError = ''
+      state.errorText = ''
+      state.addBusy = true
+      try {
+        const token = auth.getToken?.()
+        const usernameToken = await resolveUsernameToken(username)
+        const res = await fetch('/api/v1/users/lookup', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            ...(token ? { authorization: `Bearer ${token}` } : {})
+          },
+          body: JSON.stringify({ username_token: usernameToken })
+        })
+        if (!res.ok) {
+          state.memberError = i18n.t(
+            res.status === 404
+              ? 'calls.notFound'
+              : res.status === 429
+                ? 'calls.lookupRateLimited'
+                : 'calls.lookupFailed'
+          )
+          return false
+        }
+        const target = await res.json().catch(() => ({}))
+        const userId = target.user_id ?? target.id
+        if (!userId) {
+          state.memberError = i18n.t('calls.notFound')
+          return false
+        }
+        if (selectedPeople.has(userId)) {
+          state.memberError = i18n.t('calls.alreadyAdded')
+          return false
+        }
+        selectedPeople.set(userId, {
+          name: memberLabel(peerNames[userId], username),
+          username
+        })
+        memberInput.value = ''
+        state.memberQuery = ''
+        state.memberError = ''
+        state.selectedCount = selectedPeople.size
+        renderSelectedPeople()
+        return true
+      } catch {
+        state.memberError = i18n.t('calls.lookupFailed')
+        return false
+      } finally {
+        state.addBusy = false
+        if (!state.starting) queueMicrotask(() => memberInput.focus?.({ preventScroll: true }))
+      }
+    }
+
+    const findExistingDirectRoom = async (targetUserId) => {
+      const selfId = auth.session?.()?.user_id
+      const token = auth.getToken?.()
+      if (!selfId || !token) return null
+      for (const room of conversations) {
+        const metadata = metadataById.get(room.id)
+        if (!metadata?.direct) continue
+        try {
+          const { members, truncated } = await fetchRoomMembers(room.id, { token })
+          if (truncated) continue
+          const people = members.filter((member) => !member.isBot)
+          if (people.length !== 2) continue
+          const ids = new Set(people.map((member) => member.userId))
+          if (ids.has(selfId) && ids.has(targetUserId)) return room
+        } catch {}
+      }
+      return null
+    }
+
+    const prepareNewCallRoom = async () => {
+      const choices = [...selectedPeople.entries()].map(([userId, person]) => ({ userId, ...person }))
+      const direct = choices.length === 1
+      if (direct && !pendingRoom) {
+        const existing = await findExistingDirectRoom(choices[0].userId)
+        if (existing) {
+          return { ok: true, roomId: existing.id, roomName: existing.name }
+        }
+      }
+      const memberNames = choices.map((person) => person.name)
+      const name = resolveRoomName({
+        memberNames,
+        direct,
+        fallback: i18n.t('calls.untitled')
+      })
+      if (!pendingRoom) {
+        const room = await chat.createRoom(name)
+        try { await chat.updateRoomMetadata?.(room.id, direct ? { name, direct: true } : { name }) } catch {}
+        try { await crypto?.mlsSync?.createRoomGroup?.(room.id, auth?.session?.()?.user_id ?? 'anon') } catch {}
+        pendingRoom = { room: { ...room, name }, name, added: new Set() }
+        conversations = [{ id: room.id, name, avatarSrc: '' }, ...conversations.filter((entry) => entry.id !== room.id)]
+      } else if (pendingRoom.name !== name) {
+        pendingRoom.name = name
+        try {
+          await chat.updateRoomMetadata?.(pendingRoom.room.id, direct ? { name, direct: true } : { name })
+        } catch {}
+        conversations = conversations.map((entry) => entry.id === pendingRoom.room.id ? { ...entry, name } : entry)
+      }
+      const failed = []
+      let noKeyPackage = 0
+      for (const person of choices) {
+        if (pendingRoom.added.has(person.userId)) continue
+        try {
+          await crypto?.mlsSync?.addMember?.({ roomId: pendingRoom.room.id, targetUserId: person.userId })
+          pendingRoom.added.add(person.userId)
+        } catch (error) {
+          failed.push(person.userId)
+          if (error?.code === 'target_has_no_key_package') noKeyPackage += 1
+        }
+      }
+      if (pendingRoom.added.size === 0) {
+        state.errorText = i18n.t('calls.addFailedAll')
+        return { ok: false }
+      }
+      if (failed.length > 0) {
+        notificationRouter?.show?.({
+          id: `call-member-failed:${pendingRoom.room.id}`,
+          roomId: pendingRoom.room.id,
+          title: i18n.t('chatroomcreate.text.someMembersFailedTitle'),
+          body: i18n.t(noKeyPackage === failed.length
+            ? 'chatroomcreate.text.someMembersNoKeyPackage'
+            : 'chatroomcreate.text.someMembersFailed', { count: failed.length }),
+          category: 'member-change'
+        })
+      }
+      return { ok: true, roomId: pendingRoom.room.id, roomName: pendingRoom.name }
+    }
+
+    const startCall = async ({ micOn, cameraOn, speakerOn }) => {
+      if (state.starting) return
+      if (state.mode === 'new') {
+        const typed = memberInput.value.trim()
+        if (typed) {
+          const added = await addPerson(typed)
+          if (!added) return
+        }
+        if (selectedPeople.size === 0) {
+          state.memberError = i18n.t('calls.usernameRequired')
+          memberInput.focus?.({ preventScroll: true })
+          return
+        }
+      }
+      const selectedRoom = state.mode === 'list'
+        ? conversations.find((room) => room.id === selectedTargetId)
+        : null
+      if (state.mode === 'list' && !selectedRoom) return
+      stopPreview()
+      state.errorText = ''
+      state.starting = true
+      const mode = cameraOn ? 'video' : 'voice'
+      try {
+        let roomId = selectedRoom?.id ?? ''
+        let roomName = selectedRoom?.name || ''
+        if (state.mode === 'new') {
+          const prepared = await prepareNewCallRoom()
+          if (!prepared.ok) {
+            if (cameraOn) void syncPreview()
+            return
+          }
+          roomId = prepared.roomId
+          roomName = prepared.roomName
+        }
+        const started = await call.start(roomId, mode, {
+          muted: !micOn,
+          videoEnabled: Boolean(cameraOn),
+          speakerOn: Boolean(speakerOn),
+          roomName: roomName || roomId
+        })
+        ctx.emit('calls:started', { roomId, callId: started.callId, mode })
+        router.dismiss()
+        router.navigate({ rail: 'core.calls', list: 'calls', detail: 'call', id: started.callId })
+      } catch {
+        state.errorText = i18n.t('calls.startFailed')
+        if (cameraOn) void syncPreview()
+      } finally {
+        state.starting = false
+      }
+    }
+
+    newCallBtn.addEventListener('click', () => enterNewCallMode(), { signal })
+    backBtn.addEventListener('click', returnToList, { signal })
+
+    targetList.addEventListener('click', (event) => {
+      const row = event.target.closest?.('[data-room-id]')
+      if (!row) return
+      state.errorText = ''
+      selectTarget(row.dataset.roomId)
+    }, { signal })
+
+    memberInput.addEventListener('input', () => {
+      state.memberQuery = memberInput.value
+      if (state.memberError) state.memberError = ''
+    }, { signal })
+
+    memberInput.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return
+      event.preventDefault()
+      if (!state.addBusy && !state.starting) void addPerson(memberInput.value)
+    }, { signal })
+
+    addMemberBtn.addEventListener('click', () => {
+      if (state.addBusy || state.starting) return
+      void addPerson(memberInput.value)
     }, { signal })
 
     // The shared surface owns the toggle visuals; the app mirrors the values
@@ -161,34 +599,16 @@
       try { oldTrack?.stop?.() } catch {}
     }, { signal })
     surface.addEventListener('precall-cancel', () => {
-      // surface-host already dismisses the overlay on modal-cancel.
       stopPreview()
+    }, { signal })
+    surface.addEventListener('precall-start', (event) => {
+      void startCall(event.detail ?? {})
     }, { signal })
 
-    surface.addEventListener('precall-start', async (event) => {
-      if (state.starting) return
-      const { micOn, cameraOn, speakerOn } = event.detail ?? {}
-      stopPreview()
-      state.errorText = ''
-      state.starting = true
-      const roomId = roomInput.value.trim() || 'general'
-      const mode = cameraOn ? 'video' : 'voice'
-      try {
-        const started = await call.start(roomId, mode, {
-          muted: !micOn,
-          videoEnabled: Boolean(cameraOn),
-          speakerOn: Boolean(speakerOn),
-          roomName: state.roomName || roomId
-        })
-        ctx.emit('calls:started', { roomId, callId: started.callId, mode })
-        router.dismiss()
-        router.navigate({ rail: 'core.calls', list: 'calls', detail: 'call', id: started.callId })
-      } catch {
-        state.errorText = i18n.t('calls.startFailed')
-        if (cameraOn) void syncPreview()
-      } finally {
-        state.starting = false
-      }
-    }, { signal })
+    void Promise.resolve(chat.listPeerNames?.())
+      .then((names) => { peerNames = names ?? {} })
+      .catch(() => {})
+
+    void loadConversations()
   }
 </script>

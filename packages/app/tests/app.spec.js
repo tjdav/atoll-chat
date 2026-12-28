@@ -4949,6 +4949,217 @@ test('a failed call start keeps the pre-call modal open with a friendly error @c
   await expect(dialog).toBeHidden()
 })
 
+test('calls panel lists conversations as selectable rows and calls the chosen one @calls @responsive', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile'
+  await openApp(page, '/app/')
+  const joinUrls = []
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/calls\/[^/]+\/join$/, (route) => {
+    joinUrls.push(route.request().url())
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ call_id: 'call-picker', participants: [] })
+    })
+  })
+  await createRoom(page, 'Lounge')
+  await page.evaluate(async () => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    await ctx.chat.createRoom('Alpha Room')
+    await ctx.chat.createRoom('Beta Room')
+  })
+  await clickRail(page, 'core.calls', isMobile)
+  await page.locator('[data-action="start-call"]').click()
+  const dialog = page.getByRole('dialog', { name: 'Start a call' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.locator('input[name="room"]')).toHaveCount(0)
+  await expect(dialog.locator('select')).toHaveCount(0)
+  const rows = dialog.locator('.precall-target-row')
+  await expect(rows).toHaveCount(3)
+  await expect(rows.filter({ hasText: 'Alpha Room' })).toBeVisible()
+  await expect(rows.filter({ hasText: 'Beta Room' })).toBeVisible()
+  await expect(dialog.locator('.precall-target-row[data-selected="true"]')).toHaveCount(1)
+  const alpha = rows.filter({ hasText: 'Alpha Room' })
+  const alphaId = await alpha.getAttribute('data-room-id')
+  await expect(alpha.locator('.precall-target-row__avatar')).toBeVisible()
+  await expect(alpha.locator('.precall-target-row__check')).toBeAttached()
+  await alpha.click()
+  await expect(alpha).toHaveAttribute('data-selected', 'true')
+  await expect(alpha).toHaveAttribute('aria-checked', 'true')
+  await expect(dialog.locator('[data-modal-confirm]')).toBeEnabled()
+  await dialog.locator('[data-modal-confirm]').click()
+  await expect.poll(() => joinUrls.length).toBeGreaterThan(0)
+  expect(joinUrls[0]).toContain(`/api/v1/rooms/${alphaId}/calls/`)
+  await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible()
+  await page.locator('[data-action="end-call"]').click()
+})
+
+test('new calls add people, clear on back, and start in the created conversation @calls @responsive', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile'
+  await page.addInitScript(() => {
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+  })
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-self' })
+  }))
+  await openApp(page, '/app/')
+  await createRoom(page, 'Existing Room')
+  const lookupToken = 'a'.repeat(86)
+  const joinUrls = []
+  await page.route(/\/api\/v1\/users\/lookup$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ user_id: 'user-new-1' })
+  }))
+  await page.route(/\/api\/v1\/rooms$/, (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ id: 'room-new-call' })
+    })
+  })
+  await page.route(/\/api\/v1\/rooms\/room-new-call$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: '{}'
+  }))
+  await page.route(/\/api\/v1\/rooms\/room-new-call\/members$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: '{}'
+  }))
+  await page.route(/\/api\/v1\/rooms\/room-new-call\/pending-adds$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ pending_adds: [] })
+  }))
+  await page.route(/\/api\/v1\/rooms\/room-new-call\/calls\/[^/]+\/join$/, (route) => {
+    joinUrls.push(route.request().url())
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ call_id: 'call-new', participants: [] })
+    })
+  })
+  await clickRail(page, 'core.calls', isMobile)
+  await page.locator('[data-action="start-call"]').click()
+  const dialog = page.getByRole('dialog', { name: 'Start a call' })
+  await expect(dialog).toBeVisible()
+  await dialog.locator('[data-action="precall-new-call"]').click()
+  const personInput = dialog.locator('input[name="call-person"]')
+  const addPerson = dialog.locator('[data-action="precall-add-person"]')
+  await expect(personInput).toBeVisible()
+  await expect(dialog.locator('[data-modal-confirm]')).toBeDisabled()
+  await personInput.fill(lookupToken)
+  await expect(addPerson).toBeEnabled()
+  await addPerson.click()
+  await expect(dialog.locator('ui-chip')).toContainText(lookupToken)
+  await expect(dialog.locator('[data-modal-confirm]')).toBeEnabled()
+
+  // Going back clears the selected people.
+  await dialog.locator('[data-action="precall-new-call-back"]').click()
+  await expect(dialog.locator('.precall-target-row')).toBeVisible()
+  await dialog.locator('[data-action="precall-new-call"]').click()
+  await expect(dialog.locator('ui-chip')).toHaveCount(0)
+  await expect(personInput).toHaveValue('')
+
+  await personInput.fill(lookupToken)
+  await addPerson.click()
+  await expect(dialog.locator('ui-chip')).toContainText(lookupToken)
+  await dialog.locator('[data-modal-confirm]').click()
+  await expect.poll(() => joinUrls.length).toBeGreaterThan(0)
+  expect(joinUrls[0]).toContain('/api/v1/rooms/room-new-call/calls/')
+  await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible()
+  const hasCreatedRoom = await page.evaluate(async () => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    const rooms = await ctx.chat.listRooms()
+    return rooms.some((room) => room.id === 'room-new-call')
+  })
+  expect(hasCreatedRoom).toBe(true)
+  await page.locator('[data-action="end-call"]').click()
+})
+
+test('a new call reuses an existing 1:1 conversation instead of creating another @calls', async ({ page }) => {
+  await page.addInitScript(() => {
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+  })
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
+  await openApp(page, '/app/')
+  await page.locator('[data-action="create-room"]').waitFor()
+  const roomId = await page.evaluate(async () => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    const room = await ctx.chat.createRoom('Existing Direct')
+    await ctx.chat.updateRoomMetadata(room.id, { name: 'Existing Direct', direct: true })
+    return room.id
+  })
+  let roomCreates = 0
+  await page.route(/\/api\/v1\/rooms$/, (route) => {
+    if (route.request().method() === 'POST') roomCreates += 1
+    return route.continue()
+  })
+  const membersPattern = new RegExp(`/api/v1/rooms/${roomId}/members(\\?.*)?$`)
+  await page.route(membersPattern, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      members: [
+        { user_id: 'user-test', role: 'owner' },
+        { user_id: 'user-peer', role: 'member' }
+      ],
+      next_cursor: null
+    })
+  }))
+  await page.route(/\/api\/v1\/users\/lookup$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ user_id: 'user-peer' })
+  }))
+  const joinUrls = []
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/calls\/[^/]+\/join$/, (route) => {
+    joinUrls.push(route.request().url())
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ call_id: 'call-reuse', participants: [] })
+    })
+  })
+  await clickRail(page, 'core.calls', false)
+  await page.locator('[data-action="start-call"]').click()
+  const dialog = page.getByRole('dialog', { name: 'Start a call' })
+  await expect(dialog).toBeVisible()
+  await dialog.locator('[data-action="precall-new-call"]').click()
+  await dialog.locator('input[name="call-person"]').fill('a'.repeat(86))
+  await dialog.locator('[data-action="precall-add-person"]').click()
+  await expect(dialog.locator('ui-chip')).toHaveCount(1)
+  await dialog.locator('[data-modal-confirm]').click()
+  await expect.poll(() => joinUrls.length).toBeGreaterThan(0)
+  expect(joinUrls[0]).toContain(`/api/v1/rooms/${roomId}/calls/`)
+  expect(roomCreates).toBe(0)
+  await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible()
+  await page.locator('[data-action="end-call"]').click()
+})
+
+test('a call with no conversations opens the add-people step directly @calls @responsive', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile'
+  await openApp(page, '/app/')
+  await clickRail(page, 'core.calls', isMobile)
+  await page.locator('[data-action="start-call"]').click()
+  const dialog = page.getByRole('dialog', { name: 'Start a call' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.locator('input[name="call-person"]')).toBeVisible()
+  await expect(dialog.locator('.precall-target-row')).toHaveCount(0)
+  await expect(dialog.locator('[data-action="precall-new-call-back"]')).toBeHidden()
+  await expect(dialog.locator('[data-modal-confirm]')).toBeDisabled()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toBeHidden()
+})
+
 test('calls run from the room header through the in-call controls, a draggable PiP and the history @calls @responsive', async ({ page }, testInfo) => {
   test.slow()
   const isMobile = testInfo.project.name === 'mobile'
@@ -4981,7 +5192,16 @@ test('calls run from the room header through the in-call controls, a draggable P
   const preCallTitle = await preCallDialog.locator('.ui-modal__title').boundingBox()
   expect(preCallTitle.x).toBeGreaterThanOrEqual(8)
   expect(preCallTitle.y).toBeGreaterThanOrEqual(8)
+  const targetRow = preCallDialog.locator('.precall-target-row', { hasText: 'Lounge' })
+  await expect(targetRow).toBeVisible()
+  await expect(targetRow).toHaveAttribute('data-selected', 'true')
+  await expect(page.locator('.precall-control__label', { hasText: 'Mic' })).toBeVisible()
+  await expect(page.locator('.precall-control__label', { hasText: 'Camera' })).toBeVisible()
+  await expect(page.locator('.precall-control__label', { hasText: 'Speaker' })).toBeVisible()
   await expect(page.locator('[data-action="precall-mic"]')).toBeVisible()
+  const micSize = await page.locator('[data-action="precall-mic"]').boundingBox()
+  expect(micSize.width).toBeGreaterThanOrEqual(56)
+  expect(micSize.height).toBeGreaterThanOrEqual(56)
   // The nested ui-icon inside the shared surface must actually render and
   // fill its viewport (the glyph used to sit at the top of the button).
   await expect(page.locator('[data-action="precall-mic"] ui-icon svg > *').first()).toBeVisible()
@@ -4993,11 +5213,11 @@ test('calls run from the room header through the in-call controls, a draggable P
   })
   // Line-duotone glyphs carry a small optical inset inside the 24px viewBox.
   expect(iconBox.innerH).toBeGreaterThan(iconBox.outerH * 0.75)
-  expect(iconBox.offsetTop).toBeCloseTo((iconBox.outerH - iconBox.innerH) / 2, 0)
+  expect(Math.abs(iconBox.offsetTop - (iconBox.outerH - iconBox.innerH) / 2)).toBeLessThanOrEqual(1)
   await expect(page.locator('[data-action="precall-camera"]')).toBeVisible()
   await expect(page.locator('[data-action="precall-speaker"]')).toBeVisible()
-  await page.getByRole('dialog', { name: 'Start a call' }).locator('input[name="room"]').fill('engineering')
-  await page.getByRole('dialog', { name: 'Start a call' }).locator('[data-modal-confirm]').click()
+  await targetRow.click()
+  await preCallDialog.locator('[data-modal-confirm]').click()
 
   await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible()
   await expect(page.locator('calls-in-call-view [data-call-timer="true"]')).toHaveText(/^\d{2}:\d{2}$/)

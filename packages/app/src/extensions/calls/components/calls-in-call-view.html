@@ -94,7 +94,7 @@
     const ctx = extensions.createCtxFor('core.calls', { surface: 'detail', signal })
 
     idleState.addEventListener('action', () => {
-      call.setPreCallDraft({ roomId: 'general', roomName: 'General', mode: 'voice' })
+      call.setPreCallDraft({ mode: 'voice' })
       router.present('call-pre')
     }, { signal })
 
