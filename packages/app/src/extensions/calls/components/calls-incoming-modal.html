@@ -44,31 +44,44 @@
       state.mode = inc.mode === 'video' ? 'video' : 'voice'
     }
     syncFromIncoming()
-    // The decrypted room/caller names resolve asynchronously after ring.
-    call.onChange(syncFromIncoming, signal)
+    let closing = false
+    const dismissOnRemoteEnd = () => {
+      clearInterval(timer)
+      if (!closing && router.getRoute().overlay === 'call-incoming') router.dismiss()
+    }
 
     const timer = setInterval(() => {
       if (!call.incoming()) {
-        clearInterval(timer)
+        dismissOnRemoteEnd()
         return
       }
       state.secondsLeft -= 1
       if (state.secondsLeft <= 0) {
         clearInterval(timer)
+        closing = true
         state.timedOut = true
         call.declineIncoming({ reason: 'missed' })
         setTimeout(() => router.dismiss(), 1500)
       }
     }, 1000)
+    // The decrypted room/caller names resolve asynchronously after ring, and
+    // a caller-side cancel clears the incoming call without a local action.
+    call.onChange(() => {
+      const inc = call.incoming()
+      if (inc) syncFromIncoming()
+      else dismissOnRemoteEnd()
+    }, signal)
     signal.addEventListener('abort', () => clearInterval(timer), { once: true })
 
     incoming.addEventListener('call-decline', () => {
+      closing = true
       clearInterval(timer)
       call.declineIncoming({ reason: 'declined' })
       router.dismiss()
     }, { signal })
 
     incoming.addEventListener('call-accept', async () => {
+      closing = true
       clearInterval(timer)
       const started = await call.acceptIncoming()
       router.dismiss()
@@ -78,6 +91,7 @@
     }, { signal })
 
     incoming.addEventListener('call-message', () => {
+      closing = true
       clearInterval(timer)
       const roomId = call.incoming()?.roomId || 'general'
       call.declineIncoming({ reason: 'declined' })
