@@ -91,6 +91,57 @@ function resampleLinear(samples, fromRate, toRate) {
   return out
 }
 
+function createDecodeContext(targetRate) {
+  const candidates = [
+    globalThis.AudioContext,
+    globalThis.webkitAudioContext,
+    globalThis.OfflineAudioContext
+  ].filter((Ctor) => typeof Ctor === 'function')
+  if (candidates.length === 0) {
+    throw new Error('transcription_audio_decode_unavailable')
+  }
+  for (const Ctor of candidates) {
+    try {
+      return new Ctor({ sampleRate: targetRate })
+    } catch {}
+    try {
+      return new Ctor(1, 1, targetRate)
+    } catch {}
+    try {
+      return new Ctor()
+    } catch {}
+  }
+  throw new Error('transcription_audio_decode_unavailable')
+}
+
+function decodeAudioBuffer(context, buffer) {
+  return new Promise((resolve, reject) => {
+    let settled = false
+    const finish = (value) => {
+      if (settled) return
+      settled = true
+      resolve(value)
+    }
+    const fail = (error) => {
+      if (settled) return
+      settled = true
+      reject(error instanceof Error ? error : new Error(`transcription_audio_decode_failed:${String(error ?? 'unknown')}`))
+    }
+    let result
+    try {
+      result = context.decodeAudioData(buffer, finish, fail)
+    } catch (error) {
+      fail(error)
+      return
+    }
+    if (result && typeof result.then === 'function') {
+      result.then(finish, fail)
+    } else if (result !== undefined) {
+      finish(result)
+    }
+  })
+}
+
 /**
  * Decodes an audio URL/blob/ArrayBuffer into 16 kHz mono Float32 samples.
  * Tests can inject `decodeAudio` or pass an already decoded Float32Array.
@@ -126,18 +177,9 @@ export async function decodeAudioToMono(audio, {
     throw new Error('transcription_audio_unsupported')
   }
 
-  const AudioCtx = globalThis.AudioContext ?? globalThis.webkitAudioContext
-  if (typeof AudioCtx !== 'function') {
-    throw new Error('transcription_audio_decode_unavailable')
-  }
-  let context
+  const context = createDecodeContext(targetRate)
   try {
-    context = new AudioCtx({ sampleRate: targetRate })
-  } catch {
-    context = new AudioCtx()
-  }
-  try {
-    const decoded = await context.decodeAudioData(buffer.slice(0))
+    const decoded = await decodeAudioBuffer(context, buffer.slice(0))
     let samples
     if (decoded.numberOfChannels > 1) {
       const left = decoded.getChannelData(0)

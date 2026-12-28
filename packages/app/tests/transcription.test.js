@@ -11,6 +11,7 @@ import {
 } from '../src/lib/transcription/model-loader.js'
 import {
   createVirtualFetch,
+  decodeAudioToMono,
   detectDtype,
   disposePipelineCache,
   matchModelFile,
@@ -157,6 +158,58 @@ test('model file matching handles flat names, folder encoding and dtype suffixes
   assert.equal(detectDtype(files), 'q8')
   assert.equal(detectDtype([{ name: 'encoder_model.onnx' }]), 'fp32')
   assert.equal(detectDtype([{ name: 'encoder_model_q4f16.onnx' }]), 'q4f16')
+})
+
+test('audio decoding falls back to callback and offline WebKit-style contexts', async () => {
+  const saved = {
+    AudioContext: globalThis.AudioContext,
+    webkitAudioContext: globalThis.webkitAudioContext,
+    OfflineAudioContext: globalThis.OfflineAudioContext
+  }
+  try {
+    const decodedBuffer = {
+      numberOfChannels: 1,
+      length: 4,
+      sampleRate: 16000,
+      getChannelData: () => new Float32Array([0.1, -0.1, 0.2, -0.2])
+    }
+    let closed = false
+    class CallbackContext {
+      constructor() {}
+      decodeAudioData(_buffer, success) {
+        setTimeout(() => success(decodedBuffer), 0)
+      }
+      async close() { closed = true }
+    }
+    globalThis.AudioContext = undefined
+    globalThis.webkitAudioContext = undefined
+    globalThis.OfflineAudioContext = CallbackContext
+    const result = await decodeAudioToMono(new ArrayBuffer(8))
+    assert.equal(result.samples.length, 4)
+    assert.ok(Math.abs(result.samples[2] - 0.2) < 1e-6)
+    assert.equal(result.durationMs, 0.25)
+    assert.equal(closed, true)
+
+    class PromiseContext {
+      constructor() {}
+      decodeAudioData() {
+        return Promise.resolve({
+          numberOfChannels: 2,
+          length: 2,
+          sampleRate: 16000,
+          getChannelData: (channel) => channel === 0 ? new Float32Array([1, 1]) : new Float32Array([1, 1])
+        })
+      }
+    }
+    globalThis.AudioContext = PromiseContext
+    globalThis.OfflineAudioContext = undefined
+    const stereo = await decodeAudioToMono(new ArrayBuffer(8))
+    assert.ok(Math.abs(stereo.samples[0] - Math.SQRT2) < 1e-6)
+  } finally {
+    globalThis.AudioContext = saved.AudioContext
+    globalThis.webkitAudioContext = saved.webkitAudioContext
+    globalThis.OfflineAudioContext = saved.OfflineAudioContext
+  }
 })
 
 test('virtual fetch serves cached model bytes for transformers.js', async () => {

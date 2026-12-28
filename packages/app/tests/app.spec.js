@@ -2141,11 +2141,37 @@ test('custom chat themes keep incoming and outgoing message text readable in lig
     const ownBody = own?.querySelector('.chat-msg__body')
     const ownText = ownBody?.querySelector('span') ?? ownBody
     const incomingStyle = getComputedStyle(incoming)
+    const probeTranscript = (bubble) => {
+      const warning = document.createElement('div')
+      warning.className = 'chat-msg__transcript-warning'
+      const warningText = document.createElement('span')
+      warningText.className = 'chat-msg__transcript-warning-text'
+      warningText.textContent = 'Warning contrast sample'
+      warning.appendChild(warningText)
+      const card = document.createElement('div')
+      card.className = 'chat-msg__transcript-card'
+      const cardText = document.createElement('p')
+      cardText.className = 'chat-msg__transcript-text'
+      cardText.textContent = 'Transcript contrast sample'
+      card.appendChild(cardText)
+      bubble.append(warning, card)
+      const result = {
+        warningFg: getComputedStyle(warningText).color,
+        warningBg: getComputedStyle(warning).backgroundColor,
+        transcriptFg: getComputedStyle(cardText).color,
+        transcriptBg: getComputedStyle(card).backgroundColor
+      }
+      warning.remove()
+      card.remove()
+      return result
+    }
+    const incomingProbe = probeTranscript(incoming)
+    const outgoingProbe = probeTranscript(own)
     const out = {
       root: document.documentElement.dataset.theme,
       preference: document.documentElement.dataset.themePreference,
-      incoming: { fg: getComputedStyle(incomingText).color, bg: incomingStyle.backgroundColor },
-      outgoing: { fg: getComputedStyle(ownText).color, bg: getComputedStyle(own).backgroundColor },
+      incoming: { fg: getComputedStyle(incomingText).color, bg: incomingStyle.backgroundColor, ...incomingProbe },
+      outgoing: { fg: getComputedStyle(ownText).color, bg: getComputedStyle(own).backgroundColor, ...outgoingProbe },
       incomingToken: incomingStyle.getPropertyValue('--chat-msg-in-bg').trim(),
       outgoingToken: getComputedStyle(own).getPropertyValue('--chat-msg-out-bg').trim()
     }
@@ -2179,6 +2205,13 @@ test('custom chat themes keep incoming and outgoing message text readable in lig
       const colors = await readBubbles()
       expect(ratio(colors.incoming.fg, colors.incoming.bg), `${scheme} ${theme} incoming ${JSON.stringify(colors.incoming)}`).toBeGreaterThanOrEqual(4.5)
       expect(ratio(colors.outgoing.fg, colors.outgoing.bg), `${scheme} ${theme} outgoing ${JSON.stringify(colors.outgoing)}`).toBeGreaterThanOrEqual(4.5)
+      for (const side of ['incoming', 'outgoing']) {
+        const probe = colors[side]
+        expect(probe.warningFg, `${scheme} ${theme} ${side} warning color`).toBe(probe.fg)
+        expect(probe.transcriptFg, `${scheme} ${theme} ${side} transcript color`).toBe(probe.fg)
+        expect(probe.warningBg, `${scheme} ${theme} ${side} warning background`).toBe('rgba(0, 0, 0, 0)')
+        expect(probe.transcriptBg, `${scheme} ${theme} ${side} transcript background`).toBe('rgba(0, 0, 0, 0)')
+      }
       seen[`${scheme}:${theme}`] = colors
     }
   }
@@ -2625,6 +2658,105 @@ test('a recorded voice message previews and sends with a waveform @attachments',
   await expect(bars).toHaveAttribute('aria-valuenow', '5')
   await bars.press('ArrowLeft')
   await expect(bars).toHaveAttribute('aria-valuenow', '0')
+})
+
+test('voice transcription shows progress, transcript actions, and readable retryable errors @attachments @chat', async ({ page }) => {
+  await page.addInitScript(() => {
+    try {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: async (text) => { window.__copiedTranscript = text } }
+      })
+    } catch {}
+  })
+  await openApp(page, '/app/')
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/attachments$/, (route) => route.fulfill({
+    status: 201,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'att-voice-transcript-1' })
+  }))
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
+  await page.locator('chat-room-create ui-input[data-room-name] input').fill('Transcript Room')
+  await page.locator('chat-room-create [data-modal-confirm]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+  await expect(page.locator('chat-room-header h2')).toHaveText('Transcript Room')
+
+  await page.locator('chat-composer-bar button[type="submit"]').click()
+  await expect(page.locator('[data-action="stop-voice"]')).toBeVisible()
+  await page.waitForTimeout(900)
+  await page.locator('[data-action="stop-voice"]').click()
+  await page.locator('[data-action="send-voice"]').click()
+  const voice = page.locator('chat-thread-view .chat-msg__voice').last()
+  await expect(voice).toBeVisible({ timeout: 15_000 })
+
+  await page.evaluate(() => {
+    const view = document.querySelector('chat-thread-view')
+    const transcription = view._resolvedClientContext.transcription
+    window.__transcriptCalls = []
+    window.__transcriptMode = 'progress'
+    transcription.transcribe = async (url, options) => {
+      window.__transcriptCalls.push({ mode: options.mode })
+      if (window.__transcriptMode === 'unavailable') {
+        throw new Error('transcription_model_unavailable:whisper-small')
+      }
+      if (window.__transcriptMode === 'retry') {
+        return { text: 'Recovered transcript', mode: options.mode, badQuality: false, transcribedAt: Date.now() }
+      }
+      options.onProgress?.({ stage: 'downloading', loadedBytes: 50, totalBytes: 100 })
+      await new Promise((resolve) => { window.__releaseTranscript = resolve })
+      return { text: 'Hello from the voice note', mode: options.mode, badQuality: false, transcribedAt: Date.now() }
+    }
+  })
+
+  const transcript = page.locator('chat-thread-view .chat-msg__transcript').last()
+  const transcribeBtn = transcript.locator('[data-action="transcribe-voice"]')
+  await expect(transcribeBtn).toBeVisible()
+  await transcribeBtn.click()
+
+  // Progress card: readable status and determinate progress bar.
+  const progress = transcript.locator('.chat-msg__transcript-progress')
+  await expect(progress).toBeVisible()
+  await expect(progress).toHaveAttribute('role', 'status')
+  await expect(progress).toContainText('Downloading model (100 B)')
+  await expect(progress.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', '50')
+  await expect(progress.locator('.chat-msg__transcript-progress-fill')).not.toHaveAttribute('data-indeterminate', '')
+
+  await page.evaluate(() => { window.__releaseTranscript?.() })
+  const card = transcript.locator('.chat-msg__transcript-card')
+  await expect(card).toBeVisible()
+  await expect(card.locator('.chat-msg__transcript-label')).toHaveText('Fast · Transcribed')
+  await expect(card.locator('.chat-msg__transcript-text')).toHaveText('Hello from the voice note')
+  const copy = card.locator('[data-action="copy-transcript"]')
+  await expect(copy).toContainText('Copy')
+  await copy.click()
+  await expect(copy).toContainText('Copied')
+  await expect.poll(() => page.evaluate(() => window.__copiedTranscript)).toBe('Hello from the voice note')
+
+  // Failure: readable warning card with icon, message, and Retry action.
+  await page.evaluate(() => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    window.__transcriptMode = 'unavailable'
+  })
+  await transcript.locator('[data-action="transcribe-voice"]').click()
+  const warning = transcript.locator('.chat-msg__transcript-warning')
+  await expect(warning).toBeVisible()
+  await expect(warning).toHaveAttribute('role', 'alert')
+  await expect(warning.locator('ui-icon[name="danger-triangle"]')).toBeVisible()
+  await expect(warning).toContainText("Transcription isn't available on this server yet.")
+  await expect.poll(() => transcript.evaluate((root) => {
+    const bubble = root.closest('.chat-msg')
+    const text = root.querySelector('.chat-msg__transcript-warning-text')
+    return getComputedStyle(text).color === getComputedStyle(bubble).color
+  })).toBe(true)
+
+  await page.evaluate(() => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    window.__transcriptMode = 'retry'
+  })
+  await warning.locator('[data-action="transcribe-voice-retry"]').click()
+  await expect(transcript.locator('.chat-msg__transcript-warning')).toHaveCount(0)
+  await expect(transcript.locator('.chat-msg__transcript-text')).toHaveText('Recovered transcript')
 })
 
 test('the read-aloud voice picker virtualizes and filters a large list @chat @responsive', async ({ page }) => {
