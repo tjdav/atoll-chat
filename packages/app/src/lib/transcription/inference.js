@@ -332,24 +332,14 @@ async function createTranscriber({
   if (pipelineCache.has(key)) return pipelineCache.get(key)
 
   onProgress?.({ stage: 'loading', modelId: model.id, mode })
-  const progressCallback = (event) => {
-    if (event?.status === 'progress' && event.total) {
-      onProgress?.({
-        stage: 'downloading',
-        modelId: model.id,
-        mode,
-        file: event.file,
-        loadedBytes: Number(event.loaded) || 0,
-        totalBytes: Number(event.total) || 0,
-        done: Number(event.loaded) >= Number(event.total)
-      })
-    }
-  }
+  // Model bytes are fetched into Cache Storage by ensureModelFiles, which
+  // reports real network download progress. transformers.js also fires
+  // progress events while reading those cached files into memory, so its
+  // progress callback must not be surfaced as downloading.
   const create = (targetDevice) => pipeline('automatic-speech-recognition', model.id, {
     revision: String(model.version),
     dtype,
-    device: targetDevice,
-    progress_callback: progressCallback
+    device: targetDevice
   })
   let transcriber
   let usedDevice = resolvedDevice
@@ -399,15 +389,6 @@ export async function transcribeWithEngine({
   const loadedManifest = manifest ?? await loadManifest({ manifestUrl, fetchFn, cacheStore, signal })
   const resolved = resolveModelForMode(loadedManifest, resolvedMode, resolvedVariant)
   const baseUrl = (resolved.baseUrl || '/models/stt/v1/').replace(/\/+$/, '') + '/'
-
-  onProgress?.({
-    stage: 'downloading',
-    modelId: resolved.model.id,
-    mode: resolvedMode,
-    variant: variantForModelId(resolved.model.id),
-    loadedBytes: 0,
-    totalBytes: resolved.model.files.reduce((sum, file) => sum + (Number(file.size_bytes) || 0), 0)
-  })
 
   const audioInfo = await decodeAudio(audio, { fetchFn })
   const samples = audioInfo?.samples instanceof Float32Array ? audioInfo.samples : new Float32Array(audioInfo?.samples ?? [])
