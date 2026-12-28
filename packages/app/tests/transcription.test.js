@@ -11,13 +11,14 @@ import {
 } from '../src/lib/transcription/model-loader.js'
 import {
   createVirtualFetch,
+  decodeAudioToMono,
   detectDtype,
   disposePipelineCache,
   matchModelFile,
   transcribeWithEngine
 } from '../src/lib/transcription/inference.js'
 import { isBadTranscript } from '../src/lib/transcription/quality-check.js'
-import { manifestUrlFor, resolveModelForMode } from '../src/lib/transcription/models.js'
+import { fastModelIdForDevice, manifestUrlFor, modeForModelId, resolveModelForMode } from '../src/lib/transcription/models.js'
 
 const manifestFixture = (baseUrl = 'https://chat.test/models/stt/v1/') => ({
   schema_version: 1,
@@ -101,6 +102,37 @@ test('transcription manifest URL resolves from capabilities and model modes map 
   assert.throws(() => resolveModelForMode({ stt: { models: [] } }, 'fast'), /transcription_model_unavailable/)
 })
 
+test('low-memory devices prefer compact Fast models and fall back to Whisper Small', () => {
+  assert.equal(fastModelIdForDevice({ deviceMemory: 2 }), 'whisper-tiny')
+  assert.equal(fastModelIdForDevice({ deviceMemory: 4 }), 'whisper-base')
+  assert.equal(fastModelIdForDevice({ deviceMemory: 4, userAgent: 'Mozilla/5.0 (Linux; Android 17; wv)' }), 'whisper-tiny')
+  assert.equal(fastModelIdForDevice({ deviceMemory: 8, userAgent: 'Mozilla/5.0 (Linux; Android 17; wv)' }), 'whisper-small')
+  assert.equal(fastModelIdForDevice({ deviceMemory: 8 }), 'whisper-small')
+  assert.equal(fastModelIdForDevice(undefined), 'whisper-small')
+  const manifest = manifestFixture()
+  manifest.stt.models.push(
+    {
+      id: 'whisper-base',
+      version: 1,
+      size_bytes: 7,
+      files: [{ name: 'config.json', size_bytes: 2, sha256: '0'.repeat(64) }]
+    },
+    {
+      id: 'whisper-tiny',
+      version: 1,
+      size_bytes: 5,
+      files: [{ name: 'config.json', size_bytes: 2, sha256: '0'.repeat(64) }]
+    }
+  )
+  assert.equal(resolveModelForMode(manifest, 'fast', undefined, { preferredFastId: 'whisper-base' }).model.id, 'whisper-base')
+  assert.equal(resolveModelForMode(manifest, 'fast', undefined, { preferredFastId: 'whisper-tiny' }).model.id, 'whisper-tiny')
+  assert.equal(resolveModelForMode(manifest, 'fast').model.id, 'whisper-small')
+  assert.equal(modeForModelId('whisper-base'), 'fast')
+  assert.equal(modeForModelId('whisper-tiny'), 'fast')
+  const onlySmall = manifestFixture()
+  assert.equal(resolveModelForMode(onlySmall, 'fast', undefined, { preferredFastId: 'whisper-tiny' }).model.id, 'whisper-small')
+})
+
 test('quality-check flags empty and implausibly short transcripts', () => {
   assert.equal(isBadTranscript('', 1000), true)
   assert.equal(isBadTranscript('   ', 1000), true)
@@ -157,6 +189,64 @@ test('model file matching handles flat names, folder encoding and dtype suffixes
   assert.equal(detectDtype(files), 'q8')
   assert.equal(detectDtype([{ name: 'encoder_model.onnx' }]), 'fp32')
   assert.equal(detectDtype([{ name: 'encoder_model_q4f16.onnx' }]), 'q4f16')
+})
+
+test('audio decoding falls back to callback and offline WebKit-style contexts', async () => {
+  const saved = {
+    AudioContext: globalThis.AudioContext,
+    webkitAudioContext: globalThis.webkitAudioContext,
+    OfflineAudioContext: globalThis.OfflineAudioContext
+  }
+  try {
+    const decodedBuffer = {
+      numberOfChannels: 1,
+      length: 4,
+      sampleRate: 16000,
+      getChannelData: () => new Float32Array([0.1, -0.1, 0.2, -0.2])
+    }
+    let closed = false
+    class CallbackContext {
+      constructor() {}
+      decodeAudioData(_buffer, success) {
+        setTimeout(() => success(decodedBuffer), 0)
+      }
+      async close() { closed = true }
+    }
+    globalThis.AudioContext = undefined
+    globalThis.webkitAudioContext = undefined
+    globalThis.OfflineAudioContext = CallbackContext
+    const result = await decodeAudioToMono(new ArrayBuffer(8))
+    assert.equal(result.samples.length, 4)
+    assert.ok(Math.abs(result.samples[2] - 0.2) < 1e-6)
+    assert.equal(result.durationMs, 0.25)
+    assert.equal(closed, true)
+
+    class PromiseContext {
+      constructor() {}
+      decodeAudioData() {
+        return Promise.resolve({
+          numberOfChannels: 2,
+          length: 2,
+          sampleRate: 16000,
+          getChannelData: (channel) => channel === 0 ? new Float32Array([1, 1]) : new Float32Array([1, 1])
+        })
+      }
+    }
+    globalThis.AudioContext = PromiseContext
+    globalThis.OfflineAudioContext = undefined
+    const stereo = await decodeAudioToMono(new ArrayBuffer(8))
+    assert.ok(Math.abs(stereo.samples[0] - Math.SQRT2) < 1e-6)
+    await assert.rejects(
+      decodeAudioToMono('blob:https://localhost/voice', {
+        fetchFn: async () => { throw new TypeError('Failed to fetch') }
+      }),
+      /transcription_audio_load_failed:Failed to fetch/
+    )
+  } finally {
+    globalThis.AudioContext = saved.AudioContext
+    globalThis.webkitAudioContext = saved.webkitAudioContext
+    globalThis.OfflineAudioContext = saved.OfflineAudioContext
+  }
 })
 
 test('virtual fetch serves cached model bytes for transformers.js', async () => {
@@ -234,7 +324,7 @@ test('STT inference loads the pipeline through cached files and returns a transc
   assert.equal(fakeEnv.allowLocalModels, false)
   assert.equal(fakeEnv.remoteHost, 'https://atoll-stt.invalid/')
   assert.equal(fakeEnv.backends.onnx.wasm.numThreads, 1)
-  assert.match(fakeEnv.backends.onnx.wasm.wasmPaths.wasm, /ort-wasm-simd-threaded\.wasm$/)
+  assert.match(fakeEnv.backends.onnx.wasm.wasmPaths.wasm, /ort-wasm-simd-threaded\.asyncify\.wasm$/)
   assert.ok(progress.some((event) => event.stage === 'transcribing'))
 })
 
