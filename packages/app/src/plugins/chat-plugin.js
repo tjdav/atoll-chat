@@ -2534,7 +2534,9 @@ export default definePlugin({
             try {
               const result = await fetchRoomMembers(roomId, { token })
               if (result.truncated) return ''
-              members = result.members
+              const selfId = instanceContext?.auth?.session?.()?.user_id ?? null
+              const { excludeRoomAvatarSelf } = await import('../lib/chat/room-avatar.js')
+              members = excludeRoomAvatarSelf(result.members, selfId)
             } catch {
               return ''
             }

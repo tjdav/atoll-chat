@@ -254,15 +254,9 @@
       .then((names) => { peerNames = names ?? {} })
       .catch(() => {})
 
-    const selfLabel = () => auth.session?.()?.displayName || i18n.t('chat.you')
-    const selfId = () => auth.session?.()?.user_id ?? 'self'
-
     let avatarFallbackSeq = 0
     const updateAvatarFallback = () => {
-      const people = [
-        { id: selfId(), name: selfLabel() },
-        ...[...selected.entries()].map(([id, member]) => ({ id, name: member.name }))
-      ]
+      const people = [...selected.entries()].map(([id, member]) => ({ id, name: member.name }))
       const seq = ++avatarFallbackSeq
       void Promise.all(people.map(async (person) => ({
         ...person,
