@@ -1,9 +1,11 @@
 <template id="chat-room-header">
   <header class="chat-room-header">
     <div class="chat-room-header__heading">
-      <ui-avatar class="chat-room-header__avatar" ref="avatarEl" size="sm" initials="{{ avatarInitials }}" src="{{ avatarSrc }}" aria-hidden="true"></ui-avatar>
+      <ui-avatar class="chat-room-header__avatar" ref="avatarEl" size="sm" initials="{{ avatarInitials }}" src="{{ avatarSrc }}" aria-hidden="true" hidden="{{ hideAvatarLoading }}"></ui-avatar>
+      <ui-skeleton class="chat-room-header__avatar-skeleton" variant="avatar" hidden="{{ hideLoading }}" aria-hidden="true"></ui-skeleton>
       <h2 class="chat-room-header__title" aria-level="1">
-        <span class="chat-room-header__title-text">{{ roomTitleText }}</span>
+        <span class="chat-room-header__title-text" hidden="{{ hideTitleLoading }}">{{ roomTitleText }}</span>
+        <ui-skeleton class="chat-room-header__title-skeleton" variant="text" width="short" hidden="{{ hideLoading }}" aria-hidden="true"></ui-skeleton>
       </h2>
     </div>
     <div class="chat-room-header__actions">
@@ -18,8 +20,10 @@
   :host { display: block; }
   .chat-room-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: calc(var(--header-height) + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) var(--space-4) 0 var(--mobile-back-inset, var(--space-4)); background: transparent; }
   .chat-room-header__heading { display: flex; align-items: center; gap: var(--space-2); min-width: 0; flex: 1; }
-  .chat-room-header__avatar { flex: 0 0 auto; }
+  .chat-room-header__avatar, .chat-room-header__avatar-skeleton { flex: 0 0 auto; }
+  .chat-room-header__avatar-skeleton { width: 40px; height: 40px; }
   .chat-room-header__title { margin: 0; display: flex; align-items: center; min-width: 0; font-size: var(--font-size-base); font-weight: var(--font-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chat-room-header__title-skeleton { display: block; width: min(180px, 45vw); height: 12px; }
   .chat-room-header__title-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chat-room-header__actions { display: flex; align-items: center; gap: var(--space-2); flex-shrink: 0; }
   .chat-room-header__actions slot-host { display: inline-flex; align-items: center; gap: var(--space-1); }
@@ -30,14 +34,18 @@
 <script type="module">
   export const attributes = {
     roomId: { type: String, default: '' },
-    roomTitle: { type: String, default: '' }
+    roomTitle: { type: String, default: '' },
+    loading: { type: Boolean, default: false }
   }
 
   export function server() {
-    return { hasLocal: false, avatarSrc: '' }
+    return { hasLocal: false, avatarSrc: '', loading: false }
   }
 
   export const getters = {
+    hideLoading: ({ state }) => !state.loading,
+    hideAvatarLoading: ({ state }) => Boolean(state.loading),
+    hideTitleLoading: ({ state }) => Boolean(state.loading),
     roomTitleText: ({ state }) => state.roomTitle,
     avatarInitials: ({ state }) => String(state.roomTitle || state.roomId || '').trim().slice(0, 2).toUpperCase(),
     hideClearLocal: ({ state }) => !state.hasLocal,

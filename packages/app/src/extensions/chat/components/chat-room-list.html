@@ -15,13 +15,70 @@
     empty-heading="{{ emptyHeading }}"
     empty-body="{{ emptyBody }}"
   >
-    <ul slot="list" class="chat-rooms__list" ref="roomList"></ul>
+    <div slot="list" class="chat-rooms__slot">
+      <div class="chat-rooms__loading" ref="loadingEl" role="status" aria-live="polite" aria-busy="true" hidden="{{ hidePlaceholder }}">
+        <span class="chat-rooms__loading-label">{{ loadingLabel }}</span>
+        <div class="chat-rooms__skeleton-row" aria-hidden="true">
+          <ui-skeleton variant="avatar"></ui-skeleton>
+          <div class="chat-rooms__skeleton-lines">
+            <ui-skeleton width="medium"></ui-skeleton>
+            <ui-skeleton width="short"></ui-skeleton>
+          </div>
+        </div>
+        <div class="chat-rooms__skeleton-row" aria-hidden="true">
+          <ui-skeleton variant="avatar"></ui-skeleton>
+          <div class="chat-rooms__skeleton-lines">
+            <ui-skeleton width="medium"></ui-skeleton>
+            <ui-skeleton width="short"></ui-skeleton>
+          </div>
+        </div>
+        <div class="chat-rooms__skeleton-row" aria-hidden="true">
+          <ui-skeleton variant="avatar"></ui-skeleton>
+          <div class="chat-rooms__skeleton-lines">
+            <ui-skeleton width="medium"></ui-skeleton>
+            <ui-skeleton width="short"></ui-skeleton>
+          </div>
+        </div>
+        <div class="chat-rooms__skeleton-row" aria-hidden="true">
+          <ui-skeleton variant="avatar"></ui-skeleton>
+          <div class="chat-rooms__skeleton-lines">
+            <ui-skeleton width="medium"></ui-skeleton>
+            <ui-skeleton width="short"></ui-skeleton>
+          </div>
+        </div>
+        <div class="chat-rooms__skeleton-row" aria-hidden="true">
+          <ui-skeleton variant="avatar"></ui-skeleton>
+          <div class="chat-rooms__skeleton-lines">
+            <ui-skeleton width="medium"></ui-skeleton>
+            <ui-skeleton width="short"></ui-skeleton>
+          </div>
+        </div>
+        <div class="chat-rooms__skeleton-row" aria-hidden="true">
+          <ui-skeleton variant="avatar"></ui-skeleton>
+          <div class="chat-rooms__skeleton-lines">
+            <ui-skeleton width="medium"></ui-skeleton>
+            <ui-skeleton width="short"></ui-skeleton>
+          </div>
+        </div>
+      </div>
+      <ul class="chat-rooms__list" ref="roomList"></ul>
+    </div>
   </chat-conversation-list>
 </template>
 
 <style>
   :host { display: block; height: 100%; }
+  .chat-rooms__slot { display: flex; flex-direction: column; min-height: 0; }
   .chat-rooms__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+  .chat-rooms__loading { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) var(--space-2) 0; }
+  .chat-rooms__loading-label { padding: 0 var(--space-2) var(--space-1); color: var(--color-text-muted); font-size: var(--font-size-xs); }
+  .chat-rooms__skeleton-row { display: flex; align-items: center; gap: var(--space-3); height: 72px; padding: 0 var(--space-2); }
+  .chat-rooms__skeleton-row > ui-skeleton { flex-shrink: 0; }
+  .chat-rooms__skeleton-lines { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+  .chat-rooms__skeleton-lines ui-skeleton { display: block; width: 100%; }
+  .chat-rooms__item .c-list-btn { position: relative; }
+  .chat-rooms__preview-placeholder { position: absolute; top: 42px; inset-inline-start: calc(var(--space-2) + 40px + var(--space-3)); inset-inline-end: calc(var(--space-2) + 48px); width: auto; height: 12px; pointer-events: none; }
+  .chat-rooms__item[data-density="compact"] .chat-rooms__preview-placeholder { top: 24px; }
   .chat-rooms__badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-pill); display: grid; place-items: center; flex-shrink: 0; background: var(--color-accent-500); color: var(--color-text-inverse); font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); }
   .chat-rooms__badge[data-kind="mention"] { background: var(--color-danger); }
   .chat-rooms__mute { font-size: 12px; opacity: 0.7; }
@@ -34,6 +91,8 @@
   }
 
   export const getters = {
+    hidePlaceholder: ({ state }) => Boolean(state.loaded),
+    loadingLabel: ({ i18n }) => i18n.t('chat.loadingChats'),
     variantAttr: ({ state }) => (state.loaded && state.isEmpty ? 'empty' : 'populated'),
       createRoom: ({ i18n }) => i18n.t('chatroomlist.text.createRoom'),
     searchRooms: ({ i18n }) => i18n.t('chatroomlist.placeholder.searchRooms'),
@@ -104,10 +163,17 @@
         syncing.hidden = !item.syncing
         if (item.syncing) syncing.setAttribute('label', i18n.t('chat.gettingChatReadyPreview'))
       }
+      li.dataset.density = item.compact ? 'compact' : 'default'
+      const placeholder = li.querySelector('.chat-rooms__preview-placeholder')
+      if (placeholder) {
+        placeholder.hidden = !item.previewPending
+        placeholder.setAttribute('aria-label', item.previewPending ? i18n.t('chat.decryptingPreview') : '')
+      }
     }
 
     const createRow = (item) => {
       const li = document.createElement('li')
+      li.className = 'chat-rooms__item'
       li.draggable = true
       const btn = document.createElement('button')
       btn.type = 'button'
@@ -130,8 +196,14 @@
       badge.slot = 'trailing'
       badge.hidden = true
       row.append(spinner, mute, badge)
-      btn.appendChild(row)
+      const previewPlaceholder = document.createElement('ui-skeleton')
+      previewPlaceholder.className = 'chat-rooms__preview-placeholder'
+      previewPlaceholder.setAttribute('width', 'short')
+      previewPlaceholder.setAttribute('aria-hidden', 'true')
+      previewPlaceholder.hidden = true
+      btn.append(row, previewPlaceholder)
       li.appendChild(btn)
+      previewObserver?.observe(li)
       patchRow(li, item)
       return li
     }
@@ -156,6 +228,58 @@
 
     let query = ''
     let renderSeq = 0
+    const previewPendingRooms = new Set()
+    const previewQueue = []
+    const previewActive = new Set()
+    const previewNextAttempt = new Map()
+    const PREVIEW_PREVIEW_RETRY_MS = 30_000
+    const previewObserver = typeof IntersectionObserver === 'function'
+      ? new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting && entry.target?.dataset?.roomId) {
+            enqueuePreview(entry.target.dataset.roomId)
+          }
+        }
+      }, { rootMargin: '100px' })
+      : null
+    signal.addEventListener('abort', () => previewObserver?.disconnect(), { once: true })
+
+    const queueVisiblePreviews = () => {
+      for (const li of roomList.querySelectorAll('li[data-room-id]')) {
+        const roomId = li.dataset.roomId
+        if (!previewPendingRooms.has(roomId)) continue
+        const rect = li.getBoundingClientRect()
+        if (rect.bottom < -80 || rect.top > (globalThis.innerHeight ?? 800) + 80) continue
+        enqueuePreview(roomId)
+      }
+    }
+
+    const drainPreviewQueue = () => {
+      while (previewActive.size < 2 && previewQueue.length > 0) {
+        const roomId = previewQueue.shift()
+        if (!roomId || !previewPendingRooms.has(roomId)) continue
+        if (previewActive.has(roomId)) continue
+        const now = Date.now()
+        if (now < (previewNextAttempt.get(roomId) ?? 0)) continue
+        previewNextAttempt.set(roomId, now + PREVIEW_PREVIEW_RETRY_MS)
+        previewActive.add(roomId)
+        Promise.resolve(chat.decryptRoomPreview?.(roomId))
+          .then(() => scheduleSync())
+          .catch(() => {})
+          .finally(() => {
+            previewActive.delete(roomId)
+            drainPreviewQueue()
+          })
+      }
+    }
+
+    const enqueuePreview = (roomId) => {
+      if (!roomId || !previewPendingRooms.has(roomId)) return
+      if (previewActive.has(roomId) || previewQueue.includes(roomId)) return
+      if (Date.now() < (previewNextAttempt.get(roomId) ?? 0)) return
+      previewQueue.push(roomId)
+      drainPreviewQueue()
+    }
 
     const typingText = (users) => {
       if (users.length === 1) return i18n.t('typing.one', { name: users[0] })
@@ -263,9 +387,11 @@
         if (!avatarSrc) {
           avatarSrc = await Promise.resolve(chat.roomDefaultAvatar?.(room.id, metadata)).catch?.(() => '') ?? ''
         }
+        const previewPending = Boolean(overview.previewPending)
         return {
           id: room.id,
           compact: settings.get('compactMode') === true,
+          previewPending,
           avatar: (room.name || unnamedRoomLabel).slice(0, 2).toUpperCase(),
           avatarSrc,
           label: room.name || unnamedRoomLabel,
@@ -294,6 +420,10 @@
       state.hasQuery = hasQuery
       state.isEmpty = nextItems.length === 0
       state.loaded = nextItems.length > 0 || localLoaded || remoteSettled || !chat.listCachedRooms
+      previewPendingRooms.clear()
+      for (const item of nextItems) {
+        if (item.previewPending) previewPendingRooms.add(item.id)
+      }
       const nextIds = new Set(nextItems.map((item) => item.id))
       store.batch(() => {
         if (reset) {
@@ -317,12 +447,17 @@
             prev.muted !== item.muted ||
             prev.syncing !== item.syncing ||
             prev.badgeText !== item.badgeText ||
-            prev.badgeKind !== item.badgeKind
+            prev.badgeKind !== item.badgeKind ||
+            prev.previewPending !== item.previewPending
           ) {
             store.update(item.id, item)
           }
         }
       })
+      if (previewObserver) {
+        for (const li of roomList.querySelectorAll('li[data-room-id]')) previewObserver.observe(li)
+      }
+      queueVisiblePreviews()
     }
 
     surface.addEventListener('chat-search', (event) => {
@@ -391,7 +526,12 @@
       clearTimeout(readStateTimer)
       readStateTimer = setTimeout(scheduleSync, 100)
     }, signal)
-    signal.addEventListener('abort', () => clearTimeout(readStateTimer), { once: true })
+    signal.addEventListener('abort', () => {
+      clearTimeout(readStateTimer)
+      previewQueue.length = 0
+      previewPendingRooms.clear()
+      previewActive.clear()
+    }, { once: true })
     const refreshOnVisible = () => {
       if (document.visibilityState !== 'hidden') void refreshRemoteRooms()
     }
