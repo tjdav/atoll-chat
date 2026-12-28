@@ -18,7 +18,7 @@ import {
   transcribeWithEngine
 } from '../src/lib/transcription/inference.js'
 import { isBadTranscript } from '../src/lib/transcription/quality-check.js'
-import { fastModelIdForDevice, manifestUrlFor, modeForModelId, resolveModelForMode } from '../src/lib/transcription/models.js'
+import { manifestUrlFor, resolveModelForMode } from '../src/lib/transcription/models.js'
 
 const manifestFixture = (baseUrl = 'https://chat.test/models/stt/v1/') => ({
   schema_version: 1,
@@ -100,37 +100,6 @@ test('transcription manifest URL resolves from capabilities and model modes map 
   turboOnly.stt.models = turboOnly.stt.models.filter((model) => model.id !== 'whisper-large-v3')
   assert.equal(resolveModelForMode(turboOnly, 'multilingual', 'large-v3').model.id, 'whisper-large-v3-turbo')
   assert.throws(() => resolveModelForMode({ stt: { models: [] } }, 'fast'), /transcription_model_unavailable/)
-})
-
-test('low-memory devices prefer compact Fast models and fall back to Whisper Small', () => {
-  assert.equal(fastModelIdForDevice({ deviceMemory: 2 }), 'whisper-tiny')
-  assert.equal(fastModelIdForDevice({ deviceMemory: 4 }), 'whisper-base')
-  assert.equal(fastModelIdForDevice({ deviceMemory: 4, userAgent: 'Mozilla/5.0 (Linux; Android 17; wv)' }), 'whisper-tiny')
-  assert.equal(fastModelIdForDevice({ deviceMemory: 8, userAgent: 'Mozilla/5.0 (Linux; Android 17; wv)' }), 'whisper-small')
-  assert.equal(fastModelIdForDevice({ deviceMemory: 8 }), 'whisper-small')
-  assert.equal(fastModelIdForDevice(undefined), 'whisper-small')
-  const manifest = manifestFixture()
-  manifest.stt.models.push(
-    {
-      id: 'whisper-base',
-      version: 1,
-      size_bytes: 7,
-      files: [{ name: 'config.json', size_bytes: 2, sha256: '0'.repeat(64) }]
-    },
-    {
-      id: 'whisper-tiny',
-      version: 1,
-      size_bytes: 5,
-      files: [{ name: 'config.json', size_bytes: 2, sha256: '0'.repeat(64) }]
-    }
-  )
-  assert.equal(resolveModelForMode(manifest, 'fast', undefined, { preferredFastId: 'whisper-base' }).model.id, 'whisper-base')
-  assert.equal(resolveModelForMode(manifest, 'fast', undefined, { preferredFastId: 'whisper-tiny' }).model.id, 'whisper-tiny')
-  assert.equal(resolveModelForMode(manifest, 'fast').model.id, 'whisper-small')
-  assert.equal(modeForModelId('whisper-base'), 'fast')
-  assert.equal(modeForModelId('whisper-tiny'), 'fast')
-  const onlySmall = manifestFixture()
-  assert.equal(resolveModelForMode(onlySmall, 'fast', undefined, { preferredFastId: 'whisper-tiny' }).model.id, 'whisper-small')
 })
 
 test('quality-check flags empty and implausibly short transcripts', () => {

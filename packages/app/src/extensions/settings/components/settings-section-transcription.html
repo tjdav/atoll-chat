@@ -122,11 +122,7 @@
       if (model.mode === 'multilingual') {
         return i18n.t(model.variant === 'large-v3' ? 'settings.transcriptionModelLarge' : 'settings.transcriptionModelTurbo')
       }
-      if (model.mode === 'fast') {
-        if (model.id === 'whisper-base') return i18n.t('settings.transcriptionModelFastCompact')
-        if (model.id === 'whisper-tiny') return i18n.t('settings.transcriptionModelFastMinimal')
-        return i18n.t('settings.transcriptionModelFast')
-      }
+      if (model.mode === 'fast') return i18n.t('settings.transcriptionModelFast')
       return model.id
     }
     const formatSize = (bytes) => {
