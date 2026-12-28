@@ -7,12 +7,18 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.AssetFileDescriptor;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
 import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
 import androidx.core.app.NotificationCompat;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -43,7 +49,11 @@ public final class CallNotificationManager {
     private static final String CHANNEL_VIBRATE = "calls_vibrate_v1";
     private static final String CHANNEL_SILENT = "calls_silent_v1";
     private static final int NOTIFICATION_ID = 4201;
+    private static final long[] CALL_VIBRATION_PATTERN = new long[] { 0, 800, 700 };
+    private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
     private static MediaPlayer ringtone;
+    private static Vibrator callVibrator;
+    private static Runnable previewTimeout;
     private static JSONObject currentCall;
     private static WeakReference<CallIncomingActivity> currentActivity = new WeakReference<>(null);
 
@@ -189,11 +199,135 @@ public final class CallNotificationManager {
         return CHANNEL_SILENT;
     }
 
+    private static void releaseRingtonePlayer(MediaPlayer player) {
+        if (player == null) return;
+        try { player.stop(); } catch (Exception ignored) {}
+        try { player.release(); } catch (Exception ignored) {}
+    }
+
+    private static Vibrator defaultVibrator(Context context) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                VibratorManager manager = (VibratorManager) context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+                return manager != null ? manager.getDefaultVibrator() : null;
+            }
+            return (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private static void stopCallVibration() {
+        if (callVibrator != null) {
+            try { callVibrator.cancel(); } catch (Exception ignored) {}
+            callVibrator = null;
+        }
+    }
+
+    private static void startCallVibration(Context context) {
+        stopCallVibration();
+        try {
+            Vibrator vibrator = defaultVibrator(context);
+            if (vibrator == null || !vibrator.hasVibrator()) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                AudioAttributes attrs = new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build();
+                vibrator.vibrate(VibrationEffect.createWaveform(CALL_VIBRATION_PATTERN, 0), attrs);
+            } else {
+                vibrator.vibrate(CALL_VIBRATION_PATTERN, 0);
+            }
+            callVibrator = vibrator;
+        } catch (Exception ignored) {}
+    }
+
     public static synchronized void stopRingtone() {
+        if (previewTimeout != null) {
+            MAIN_HANDLER.removeCallbacks(previewTimeout);
+            previewTimeout = null;
+        }
         if (ringtone != null) {
-            try { ringtone.stop(); } catch (Exception ignored) {}
-            try { ringtone.release(); } catch (Exception ignored) {}
+            MediaPlayer player = ringtone;
             ringtone = null;
+            releaseRingtonePlayer(player);
+        }
+        stopCallVibration();
+    }
+
+    private static String normalizeRingtoneSound(String sound) {
+        if ("system".equals(sound) || "atoll-chime".equals(sound) || "soft-pulse".equals(sound) || "classic-bell".equals(sound)) {
+            return sound;
+        }
+        return "atoll-chime";
+    }
+
+    private static int rawResourceFor(Context context, String sound) {
+        String name;
+        if ("soft-pulse".equals(sound)) name = "atoll_ringtone_soft_pulse";
+        else if ("classic-bell".equals(sound)) name = "atoll_ringtone_classic_bell";
+        else name = "atoll_ringtone_chime";
+        return context.getResources().getIdentifier(name, "raw", context.getPackageName());
+    }
+
+    /**
+     * Plays/stops the foreground incoming-call alert (and one-shot previews).
+     * Preview ignores the app's ringtone on/off switch and never vibrates.
+     */
+    public static synchronized boolean startIncomingRingtone(Context context, String requestedSound, boolean preview) {
+        stopRingtone();
+        SharedPreferences p = prefs(context);
+        boolean playSound = preview || (p.getBoolean("pref_ringtone", true) && p.getBoolean("pref_sound", true));
+        boolean vibrate = !preview && p.getBoolean("pref_vibration", true);
+        String sound = normalizeRingtoneSound(requestedSound);
+        if (vibrate) startCallVibration(context);
+        if (!playSound) return true;
+        try {
+            MediaPlayer player = new MediaPlayer();
+            boolean fromRaw = !"system".equals(sound);
+            if (fromRaw) {
+                int rawId = rawResourceFor(context, sound);
+                if (rawId == 0) throw new Exception("missing ringtone resource");
+                AssetFileDescriptor afd = context.getResources().openRawResourceFd(rawId);
+                try {
+                    player.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
+                } finally {
+                    try { afd.close(); } catch (Exception ignored) {}
+                }
+            } else {
+                Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+                if (uri == null) throw new Exception("no system ringtone");
+                player.setDataSource(context, uri);
+            }
+            player.setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build());
+            player.setLooping(!preview);
+            player.prepare();
+            if (preview) {
+                player.setOnCompletionListener(mp -> {
+                    synchronized (CallNotificationManager.class) {
+                        if (ringtone == mp) {
+                            ringtone = null;
+                            releaseRingtonePlayer(mp);
+                        }
+                    }
+                });
+                final MediaPlayer timeoutPlayer = player;
+                previewTimeout = () -> {
+                    synchronized (CallNotificationManager.class) {
+                        if (ringtone == timeoutPlayer) stopRingtone();
+                    }
+                };
+                MAIN_HANDLER.postDelayed(previewTimeout, 8000);
+            }
+            player.start();
+            ringtone = player;
+            return true;
+        } catch (Exception ignored) {
+            stopCallVibration();
+            return false;
         }
     }
 

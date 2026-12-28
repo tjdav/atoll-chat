@@ -59,6 +59,76 @@
       return `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`
     }
 
+    let mediaStream = null
+    let mediaMode = ''
+    let videoEl = null
+    let audioEl = null
+    let initialsEl = null
+
+    const clearMedia = () => {
+      if (videoEl) {
+        try { videoEl.pause?.() } catch {}
+        try { videoEl.srcObject = null } catch {}
+        try { videoEl.remove?.() } catch {}
+        videoEl = null
+      }
+      if (audioEl) {
+        try { audioEl.pause?.() } catch {}
+        try { audioEl.srcObject = null } catch {}
+        try { audioEl.remove?.() } catch {}
+        audioEl = null
+      }
+      initialsEl = null
+      mediaStream = null
+      mediaMode = ''
+      try { mediaEl.replaceChildren() } catch {}
+    }
+
+    /** Rebuilds media only when the stream/mode changes; timer ticks are text-only. */
+    const syncMedia = (active, label) => {
+      if (!active || !active.minimized) {
+        if (mediaMode || mediaEl.childElementCount) clearMedia()
+        return
+      }
+      const remotes = call.remoteStreams()
+      const remote = remotes[0]?.stream ?? null
+      const stream = remote ?? (active.videoEnabled ? call.localStream() : null)
+      const hasVideo = Boolean(stream && typeof stream.getVideoTracks === 'function' && stream.getVideoTracks().length > 0)
+      const hasRemoteAudio = Boolean(remote?.getAudioTracks?.().length)
+      const nextMode = hasVideo ? (remote ? 'remote-video' : 'local-video') : (hasRemoteAudio ? 'remote-audio' : 'initials')
+      if (nextMode === mediaMode && stream === mediaStream) {
+        if (initialsEl) initialsEl.textContent = String(label).slice(0, 2).toUpperCase()
+        return
+      }
+      clearMedia()
+      mediaMode = nextMode
+      mediaStream = stream
+      if (hasVideo) {
+        videoEl = document.createElement('video')
+        videoEl.className = 'pip-window__video'
+        videoEl.autoplay = true
+        videoEl.muted = !remote
+        videoEl.playsInline = true
+        videoEl.srcObject = stream
+        mediaEl.appendChild(videoEl)
+        void videoEl.play?.().catch(() => {})
+        return
+      }
+      initialsEl = document.createElement('span')
+      initialsEl.textContent = String(label).slice(0, 2).toUpperCase()
+      mediaEl.appendChild(initialsEl)
+      if (hasRemoteAudio) {
+        audioEl = document.createElement('audio')
+        audioEl.className = 'pip-window__audio'
+        audioEl.dataset.remoteAudio = 'true'
+        audioEl.autoplay = true
+        audioEl.playsInline = true
+        audioEl.srcObject = remote
+        mediaEl.appendChild(audioEl)
+        void audioEl.play?.().catch(() => {})
+      }
+    }
+
     const sync = () => {
       const active = call.active()
       // The floating window is the minimized-call state, not a second view of
@@ -66,41 +136,20 @@
       state.isActive = Boolean(active?.minimized)
       if (!active) {
         state.summaryText = i18n.t('callspipbanner.text.callEnded')
+        syncMedia(null, '')
         return
       }
       const label = active.roomName || active.roomId || 'Call'
       state.summaryText = `${label} · ${formatClock(active.startedAt)}`
       state.isMuted = Boolean(active.muted)
-
-      mediaEl.replaceChildren()
-      const remotes = call.remoteStreams()
-      const remote = remotes[0]?.stream ?? null
-      const stream = remote ?? (active.videoEnabled ? call.localStream() : null)
-      if (stream && typeof stream.getVideoTracks === 'function' && stream.getVideoTracks().length > 0) {
-        const video = document.createElement('video')
-        video.className = 'pip-window__video'
-        video.autoplay = true
-        video.muted = !remotes[0]
-        video.playsInline = true
-        video.srcObject = stream
-        mediaEl.appendChild(video)
-      } else {
-        mediaEl.textContent = String(label).slice(0, 2).toUpperCase()
-        if (remote?.getAudioTracks?.().length) {
-          const audio = document.createElement('audio')
-          audio.className = 'pip-window__audio'
-          audio.dataset.remoteAudio = 'true'
-          audio.autoplay = true
-          audio.playsInline = true
-          audio.srcObject = remote
-          mediaEl.appendChild(audio)
-          void audio.play?.().catch(() => {})
-        }
-      }
+      syncMedia(active, label)
     }
 
     const timer = setInterval(sync, 1000)
-    signal.addEventListener('abort', () => clearInterval(timer), { once: true })
+    signal.addEventListener('abort', () => {
+      clearInterval(timer)
+      clearMedia()
+    }, { once: true })
 
     call.onChange(sync, signal)
     sync()

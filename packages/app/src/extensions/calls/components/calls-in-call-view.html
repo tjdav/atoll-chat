@@ -105,8 +105,18 @@
     let durationTimer = null
     let pinnedPeer = null
     const connectedPeers = new Set()
+    const releaseMedia = (root) => {
+      if (!root?.querySelectorAll) return
+      for (const media of root.querySelectorAll('audio, video')) {
+        try { media.pause?.() } catch {}
+        try { media.srcObject = null } catch {}
+        try { media.removeAttribute?.('src') } catch {}
+        try { media.load?.() } catch {}
+      }
+    }
     signal.addEventListener('abort', () => {
       renderAbort.abort()
+      releaseMedia(bodyEl)
       if (durationTimer) clearInterval(durationTimer)
     }, { once: true })
 
@@ -147,6 +157,7 @@
 
     const render = () => {
       renderAbort.abort()
+      releaseMedia(bodyEl)
       renderAbort = new AbortController()
       if (durationTimer) {
         clearInterval(durationTimer)

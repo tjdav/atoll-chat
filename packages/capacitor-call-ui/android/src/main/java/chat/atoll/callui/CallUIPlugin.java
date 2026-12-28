@@ -144,13 +144,33 @@ public class CallUIPlugin extends Plugin {
         Boolean vibration = call.getBoolean("vibration", true);
         Boolean previews = call.getBoolean("previews", true);
         String language = call.getString("language", "en");
-        CallNotificationManager.prefs(getContext()).edit()
+        String ringtoneSound = call.getString("ringtoneSound", null);
+        android.content.SharedPreferences.Editor editor = CallNotificationManager.prefs(getContext()).edit()
                 .putBoolean("pref_ringtone", ringtone == null || ringtone)
                 .putBoolean("pref_sound", sound == null || sound)
                 .putBoolean("pref_vibration", vibration == null || vibration)
                 .putBoolean("pref_previews", previews == null || previews)
-                .putString("pref_language", language == null ? "en" : language)
-                .apply();
+                .putString("pref_language", language == null ? "en" : language);
+        if (ringtoneSound != null && !ringtoneSound.isEmpty()) {
+            editor.putString("pref_ringtone_sound", ringtoneSound);
+        }
+        editor.apply();
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void startIncomingRingtone(PluginCall call) {
+        String sound = call.getString("sound", "atoll-chime");
+        Boolean preview = call.getBoolean("preview", false);
+        boolean handled = CallNotificationManager.startIncomingRingtone(getContext(), sound, preview != null && preview);
+        JSObject result = new JSObject();
+        result.put("handled", handled);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void stopIncomingRingtone(PluginCall call) {
+        CallNotificationManager.stopRingtone();
         call.resolve();
     }
 
