@@ -57,6 +57,7 @@ export default definePlugin({
       const messageListeners = new Set()
       // Last room the user was in, so returning to the rail reopens it.
       let lastVisitedRoomId = null
+      let routerBound = false
       // Latest aggregate read receipt per room: { messageId, epoch, seq, count }.
       const readCounts = new Map()
       const readCountListeners = new Set()
@@ -1387,8 +1388,9 @@ export default definePlugin({
         }
         const maxPages = Math.max(1, Math.min(20, Number(options.maxPages) || 20))
         const decryptMode = options.decrypt ?? 'all'
+        const notifySyncing = !options.background && options.notifySyncing !== false
         const task = (async () => {
-          if (!options.background) beginRoomSync(roomId)
+          if (notifySyncing) beginRoomSync(roomId)
           let pagesFetched = 0
           let inserted = 0
           let rowsChanged = false
@@ -1527,7 +1529,7 @@ export default definePlugin({
             historyRetryAfter.set(key, Date.now() + HISTORY_RETRY_MS)
             return { inserted, changed: rowsChanged || decryptedChanged }
           } finally {
-            if (!options.background) endRoomSync(roomId)
+            if (notifySyncing) endRoomSync(roomId)
           }
         })()
         historyInFlight.set(key, task)
@@ -1549,7 +1551,8 @@ export default definePlugin({
         const result = await syncRoomHistory(ctx, roomId, db, {
           force: true,
           since,
-          decrypt: 'all'
+          decrypt: 'all',
+          notifySyncing: false
         })
         if (result?.inserted > 0 || result?.changed) {
           notifyRooms()
@@ -1590,7 +1593,8 @@ export default definePlugin({
         const result = await syncRoomHistory(ctx, roomId, db, {
           force: true,
           since,
-          decrypt: 'all'
+          decrypt: 'all',
+          notifySyncing: false
         })
         if (result?.inserted > 0 || result?.changed) notifyRooms()
         return Boolean(result?.inserted > 0 || result?.changed)
@@ -2647,19 +2651,22 @@ export default definePlugin({
 
       return (instanceContext) => {
         bindStatusLifecycle(instanceContext)
-        let lastRoomId = instanceContext?.router?.getRoute?.()?.id ?? null
-        instanceContext?.router?.subscribe?.((route) => {
-          const roomId = route?.id ?? null
-          if (roomId) lastVisitedRoomId = roomId
-          if (lastRoomId && lastRoomId !== roomId) readStateFlusher.flush(lastRoomId)
-          lastRoomId = roomId
-          // Expired messages are cleaned on a timer and on room open.
-          if (roomId) {
-            Promise.resolve(purgeExpiredRows(instanceContext)).catch(() => {})
-            void catchUpRoomNow(instanceContext, roomId, null, { throttleMs: 2000 }).catch(() => false)
-          }
-        })
-        instanceContext?.lifecycle?.onBackground?.(() => { readStateFlusher.flushAll() })
+        if (!routerBound) {
+          routerBound = true
+          let lastRoomId = instanceContext?.router?.getRoute?.()?.id ?? null
+          instanceContext?.router?.subscribe?.((route) => {
+            const roomId = route?.id ?? null
+            if (roomId) lastVisitedRoomId = roomId
+            if (lastRoomId && lastRoomId !== roomId) readStateFlusher.flush(lastRoomId)
+            lastRoomId = roomId
+            // Expired messages are cleaned on a timer and on room open.
+            if (roomId) {
+              Promise.resolve(purgeExpiredRows(instanceContext)).catch(() => {})
+              void catchUpRoomNow(instanceContext, roomId, null, { throttleMs: 2000 }).catch(() => false)
+            }
+          })
+          instanceContext?.lifecycle?.onBackground?.(() => { readStateFlusher.flushAll() })
+        }
 
         const readReceiptsFor = (roomId) => roomFlag(instanceContext, roomId, 'readReceipts', 'readReceipts')
         const typingIndicatorsFor = (roomId) => roomFlag(instanceContext, roomId, 'typingIndicators', 'typingIndicators')
