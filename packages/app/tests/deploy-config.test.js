@@ -23,3 +23,11 @@ test('CDN redirects keep the SPA fallback and route /licenses', () => {
   assert.match(redirects, /^\/app\/\* {2}\/app\.html {2}200$/m)
   assert.match(redirects, /^\/licenses {2}\/licenses\.html {2}200$/m)
 })
+
+test('CDN headers do not mark manifest.js or unhashed entry CSS immutable', () => {
+  const headers = read('public/_headers')
+  for (const path of ['/assets/js/manifest.js', '/assets/css/tokens.css', '/assets/css/base.css', '/assets/css/floating.css']) {
+    const escaped = path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    assert.match(headers, new RegExp(`${escaped}\\n {2}Cache-Control: no-cache`))
+  }
+})

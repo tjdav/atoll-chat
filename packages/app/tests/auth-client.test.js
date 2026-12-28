@@ -124,6 +124,7 @@ test('solveAltchaChallenge produces a valid PBKDF2/SHA-256 v2 payload', async ()
 
 test('normalizeRecoveryCode, lastTwoWords, and classifyAuthError handle edge cases', () => {
   assert.equal(normalizeRecoveryCode(' a9ws-4dfg-7hjk-0pqr '), 'A9WS4DFG7HJK0PQR')
+  assert.equal(normalizeRecoveryCode(' o0-i1-l2 '), '001112')
   assert.equal(lastTwoWords('coral-quiet-dolphin-lagoon-4729'), 'lagoon-4729')
   assert.equal(classifyAuthError(429, { retry_after: 90 }).kind, 'rate-limited')
   assert.equal(classifyAuthError(0, {}, new TypeError('Failed to fetch')).kind, 'network-error')

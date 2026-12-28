@@ -108,14 +108,22 @@ async fn test_recovery_full_happy_path() {
         .await
         .unwrap();
 
-    // 3. Call POST /api/v1/auth/recover/start
+    // 3. Call POST /api/v1/auth/recover/start using a hyphenated, lowercase
+    // pasted form to verify normalization.
+    let formatted_code = format!("{}", code.to_ascii_lowercase());
+    let formatted_code = formatted_code
+        .as_bytes()
+        .chunks(4)
+        .map(|chunk| std::str::from_utf8(chunk).unwrap())
+        .collect::<Vec<_>>()
+        .join("-");
     let req_start = Request::builder()
         .method("POST")
         .uri("/api/v1/auth/recover/start")
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(
             json!({
-                "recovery_code": code,
+                "recovery_code": formatted_code,
                 "username_token": username_token
             })
             .to_string(),
