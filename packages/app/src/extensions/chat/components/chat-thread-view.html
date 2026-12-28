@@ -739,6 +739,12 @@
       renderAbort.abort()
       renderAbort = new AbortController()
       listRendering = true
+      // Transcript paint callbacks close over the old transcriptHost DOM node.
+      // Drop them before building the replacement tree so detached threads can
+      // be collected (each render reassigns paint for messages it draws).
+      for (const transcriptState of transcriptStates.values()) {
+        transcriptState.paint = null
+      }
       // Snapshot the signal: a later render reassigns renderAbort, and this
       // render must still see itself as aborted.
       const renderSignal = renderAbort.signal
@@ -748,6 +754,7 @@
       const mount = (nodes) => {
         messagesEl.removeAttribute('aria-busy')
         messagesEl.replaceChildren(...nodes)
+        anchorEl = null
         paintMessageDecorations()
         if (domMounted) return
         domMounted = true
@@ -771,6 +778,12 @@
         pinned = true
         userDetached = false
         pinning = false
+        const keepPrefix = `${roomId}:`
+        for (const [key, transcriptState] of transcriptStates) {
+          if (key.startsWith(keepPrefix)) continue
+          if (transcriptState.copyResetTimer) clearTimeout(transcriptState.copyResetTimer)
+          transcriptStates.delete(key)
+        }
         paintScrollChrome()
       }
       await blocked?.ready?.()
@@ -1193,13 +1206,13 @@
                 imageGate.type = 'button'
                 imageGate.className = 'chat-msg__preview-image-gate'
                 imageGate.textContent = i18n.t('linkPreview.showImage')
-                // The component signal, not this render's: a newer render can
-                // abort the old one before it replaces the DOM.
+                // domSignal is aborted only after the replacement mounts, so
+                // the old tree stays interactive until it is swapped out.
                 imageGate.addEventListener('click', () => {
                   revealedPreviewImages.add(revealKey)
                   card.prepend(createImage())
                   imageGate.remove()
-                }, { signal })
+                }, { signal: domSignal })
                 bubble.appendChild(imageGate)
               }
             }
@@ -2307,17 +2320,21 @@
         content = sheet
       }
 
+      const menuAbort = new AbortController()
       const surface = await floating.openSurface(isNarrow ? 'sheet' : 'contextmenu', {
         reference: isNarrow ? null : reference,
         content,
-        onClose: () => virtual?.remove()
+        onClose: () => {
+          menuAbort.abort()
+          virtual?.remove()
+        }
       })
       if (surface?.element) surface.element.dataset.chatTheme = theme
       menu.addEventListener('select', (event) => {
         const action = event.detail?.id
         surface.close()
         void handleMessageAction(msg, bubble, action)
-      }, { signal })
+      }, { signal: menuAbort.signal })
     }
 
     storeActions.subscribe('emojiSelected', (payload) => {
