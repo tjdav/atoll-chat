@@ -685,14 +685,14 @@
         lastRenderRoomId = roomId
         lastRenderedId = null
         unseen = 0
+        pageSize = 50
         pinned = true
         userDetached = false
         pinning = false
         paintScrollChrome()
       }
-      await chat.listRooms()
-      if (renderSignal.aborted) return
       await blocked?.ready?.()
+      if (renderSignal.aborted) return
       const blockedIds = blocked?.list?.() ?? []
       const isBlocked = (message) => Boolean(blocked?.isBlocked?.(message?.sender))
 
@@ -708,13 +708,19 @@
         mount([skeleton])
       }
 
-      const [messages, localMessages, nicknameRows, peerNames] = await Promise.all([
-        chat.listMessages(roomId, { excludeSenders: blockedIds }),
+      const windowResultPromise = chat.listMessageWindow
+        ? chat.listMessageWindow(roomId, { limit: pageSize, excludeSenders: blockedIds })
+        : chat.listMessages(roomId, { excludeSenders: blockedIds })
+            .then((messages) => ({ messages, hasMore: null, full: true }))
+      const [windowResult, localMessages, nicknameRows, peerNames] = await Promise.all([
+        windowResultPromise,
         chat.listLocal(roomId),
         chat.listNicknames?.(roomId) ?? [],
         chat.listPeerNames?.() ?? {}
       ])
       if (renderSignal.aborted) return
+      const messages = Array.isArray(windowResult) ? windowResult : (windowResult?.messages ?? [])
+      const windowHasMore = Array.isArray(windowResult) ? null : windowResult?.hasMore ?? null
       const memberNicknames = new Map(nicknameRows.map((row) => [row.user_id, row.nickname]))
 
       const { isExpired, formatRemaining } = await import('../../../lib/chat/disappearing.js')
@@ -763,7 +769,9 @@
       }
 
       // Only the newest page renders; older pages load through the control.
-      const { visible: pagedMessages, hasOlder } = windowMessages(bubbleMessages, pageSize)
+      const windowed = windowMessages(bubbleMessages, windowHasMore == null ? pageSize : bubbleMessages.length)
+      const pagedMessages = windowed.visible
+      const hasOlder = windowHasMore == null ? windowed.hasOlder : Boolean(windowHasMore)
       state.hasOlder = hasOlder
 
       // Read receipt (V2-113): the aggregate marker covers every message at or
