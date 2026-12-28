@@ -378,6 +378,7 @@ impl From<RoomError> for ApiError {
             RoomError::TargetHasNoKeyPackage => {
                 ApiError::BadRequest("target_has_no_key_package".to_string())
             }
+            RoomError::InvalidClientId => ApiError::BadRequest("invalid_client_id".to_string()),
             RoomError::RemoveNotFound => ApiError::NotFound("remove_not_found".to_string()),
             RoomError::PendingAddNotFound => {
                 ApiError::NotFound("pending_add_not_found".to_string())

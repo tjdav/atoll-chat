@@ -221,11 +221,13 @@ export default definePlugin({
       const ROOM_READY_GRACE_MS = 30_000
       const STATUS_TICK_MS = 1000
       const STATUS_RETRY_EVERY_MS = 2000
+      const SELF_REPAIR_COOLDOWN_MS = 30_000
       const BACKGROUND_RETRY_LIMIT = 3
       const pendingRooms = new Map()
       const pendingMessages = new Map()
       const roomStatusKnown = new Set()
       const readyConfirmations = new Set()
+      const selfRepairAttempts = new Map()
       const statusAbort = new AbortController()
       let statusTimer = null
       let statusCtx = null
@@ -503,6 +505,44 @@ export default definePlugin({
         return changed
       }
 
+      // Requests a pending add for this exact device when its local MLS group is
+      // missing. Existing group members complete the add and deliver a Welcome.
+      const requestRoomSelfRepair = async (ctx, roomId, { force = false } = {}) => {
+        const token = getToken()
+        if (!token || typeof globalThis.fetch !== 'function') return false
+        const sqlite = await getSqlite(ctx)
+        if (!sqlite) return false
+        const room = await sqlite.repos.rooms.get(roomId).catch(() => null)
+        if (!room?.server_room) return false
+        if (ctx?.crypto?.mls?.()?.hasGroup?.(roomId)) return false
+        let clientId = null
+        try {
+          const { getClientId } = await import('../lib/auth/client-id.js')
+          clientId = getClientId()
+        } catch {}
+        if (!clientId) return false
+        const key = `${ctx?.auth?.session?.()?.user_id ?? ''}:${roomId}`
+        const now = Date.now()
+        if (!force && now < (selfRepairAttempts.get(key) ?? 0)) return false
+        selfRepairAttempts.set(key, now + SELF_REPAIR_COOLDOWN_MS)
+        try {
+          await ctx?.crypto?.mlsSync?.ensureKeyPackages?.({ clientId })
+        } catch {}
+        try {
+          const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/mls/self-repair`, {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              authorization: `Bearer ${token}`
+            },
+            body: JSON.stringify({ client_id: clientId })
+          })
+          return res.ok
+        } catch {
+          return false
+        }
+      }
+
       const fetchMessageCiphertext = async (ctx, roomId, messageId) => {
         const token = getToken()
         if (!token || typeof globalThis.fetch !== 'function') return ''
@@ -606,7 +646,7 @@ export default definePlugin({
         return changed
       }
 
-      async function retryRoomInternal (ctx, roomId) {
+      async function retryRoomInternal (ctx, roomId, { forceSelfRepair = false } = {}) {
         const sqlite = await getSqlite(ctx)
         if (!sqlite) {
           markRoomReady(ctx, roomId)
@@ -623,6 +663,9 @@ export default definePlugin({
             ready = Boolean(ctx?.crypto?.mls?.()?.hasGroup?.(roomId)) ||
               Boolean(await ensureMlsGroup(ctx, roomId))
           } catch {}
+        }
+        if (!ready) {
+          await requestRoomSelfRepair(ctx, roomId, { force: forceSelfRepair }).catch(() => {})
         }
         if (ready) {
           markRoomReady(ctx, roomId)
@@ -699,6 +742,7 @@ export default definePlugin({
         const wasNotReady = pendingRooms.has(roomId)
         if (!ready) {
           addRoomPending(ctx, roomId)
+          await requestRoomSelfRepair(ctx, roomId).catch(() => {})
         } else {
           // The chat just became ready: any failed message waits reset to a
           // fresh window and existing pending messages are decrypted now.
@@ -1184,8 +1228,7 @@ export default definePlugin({
         const sqlite = await getSqlite(ctx)
         if (!sqlite) return
         const mls = ctx?.crypto?.mls?.()
-        if (!mls || typeof mls.hasUser !== 'function') return
-        const selfUserId = ctx?.auth?.session?.()?.user_id ?? null
+        if (!mls || (typeof mls.hasClient !== 'function' && typeof mls.hasUser !== 'function')) return
         const rooms = onlyRoomId
           ? [await sqlite.repos.rooms.get(onlyRoomId)].filter(Boolean)
           : (await sqlite.repos.rooms.all()).filter((room) => !room.left_at && room.server_room)
@@ -1216,16 +1259,20 @@ export default definePlugin({
           }
           if (!hasGroup) continue
 
-          let members = []
+          let clients = []
           try {
-            const result = await fetchRoomMembers(roomId, { token })
-            if (result.truncated) continue
-            members = result.members
+            const res = await fetch(
+              `/api/v1/rooms/${encodeURIComponent(roomId)}/mls/clients`,
+              { headers: { authorization: `Bearer ${token}` } }
+            )
+            if (!res.ok) continue
+            const body = await res.json().catch(() => ({}))
+            clients = Array.isArray(body.clients) ? body.clients : []
           } catch {
             continue
           }
 
-          let pendingUsers = null
+          const pendingKeys = new Set()
           try {
             const res = await fetch(
               `/api/v1/rooms/${encodeURIComponent(roomId)}/pending-adds`,
@@ -1233,26 +1280,42 @@ export default definePlugin({
             )
             if (res.ok) {
               const body = await res.json().catch(() => ({}))
-              pendingUsers = new Set((body.pending_adds ?? [])
-                .map((row) => row?.target_user_id)
-                .filter(Boolean))
+              for (const row of body.pending_adds ?? []) {
+                if (row?.target_user_id && row?.target_client_id) {
+                  pendingKeys.add(`${row.target_user_id}:${row.target_client_id}`)
+                }
+              }
             }
           } catch {}
 
-          for (const member of members) {
-            if (!member || member.isBot || !member.userId || member.userId === selfUserId) continue
-            if (pendingUsers?.has(member.userId)) continue
+          const missingUsers = new Set()
+          for (const client of clients) {
+            const userId = client?.user_id
+            const clientId = client?.client_id
+            if (!userId || !clientId) continue
+            if (pendingKeys.has(`${userId}:${clientId}`)) continue
             let present = false
-            try { present = Boolean(await mls.hasUser(roomId, member.userId)) } catch { present = false }
-            if (present) continue
-            const attemptKey = `${roomId}:${member.userId}`
+            try {
+              if (typeof mls.hasClient === 'function') {
+                present = Boolean(await mls.hasClient(roomId, userId, clientId))
+              } else if (typeof mls.hasUser === 'function') {
+                present = Boolean(await mls.hasUser(roomId, userId))
+              }
+            } catch {
+              present = false
+            }
+            if (!present) missingUsers.add(userId)
+          }
+
+          for (const userId of missingUsers) {
+            const attemptKey = `${roomId}:${userId}`
             const now = Date.now()
             if ((ownerReconcileAttempts.get(attemptKey) ?? 0) > now) continue
             ownerReconcileAttempts.set(attemptKey, now + OWNER_RECONCILE_RETRY_MS)
             try {
               await ctx?.crypto?.mlsSync?.addMember?.({
                 roomId,
-                targetUserId: member.userId
+                targetUserId: userId
               })
             } catch {}
           }
@@ -2504,7 +2567,15 @@ export default definePlugin({
 
           if (token && typeof globalThis.fetch === 'function') {
             try {
-              const res = await post('/api/v1/rooms', { name: trimmed })
+              let clientId = null
+              try {
+                const { getClientId } = await import('../lib/auth/client-id.js')
+                clientId = getClientId()
+              } catch {}
+              const res = await post('/api/v1/rooms', {
+                name: trimmed,
+                ...(clientId ? { client_id: clientId } : {})
+              })
               room = {
                 ...res,
                 id: res.id ?? `room-${Date.now()}`,
@@ -2647,7 +2718,7 @@ export default definePlugin({
           await processPendingRemovesForRooms(instanceContext, roomId).catch(() => {})
           await processPendingAddsForRooms(instanceContext, roomId).catch(() => {})
           await reconcileOwnerRooms(instanceContext, roomId).catch(() => {})
-          await retryRoomInternal(instanceContext, roomId).catch(() => {})
+          await retryRoomInternal(instanceContext, roomId, { forceSelfRepair: true }).catch(() => {})
           return roomStatusValue(roomId)
         },
 

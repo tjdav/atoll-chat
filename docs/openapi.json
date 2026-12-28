@@ -7612,6 +7612,158 @@
         ]
       }
     },
+    "/api/v1/rooms/{id}/mls/clients": {
+      "get": {
+        "tags": [
+          "Rooms"
+        ],
+        "operationId": "list_mls_clients",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Room ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Registered MLS client devices for room members",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MlsClientsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-owner)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Room not found or not a member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/rooms/{id}/mls/self-repair": {
+      "post": {
+        "tags": [
+          "Rooms"
+        ],
+        "operationId": "self_repair",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Room ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelfRepairRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Pending MLS add for the caller's device",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelfRepairResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid client ID or no available key package",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Room not found or not a member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/rooms/{id}/notification-preview-keys": {
       "get": {
         "tags": [
@@ -13400,6 +13552,13 @@
       "CreateRoomRequest": {
         "type": "object",
         "properties": {
+          "client_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Calling device; its other same-account devices get queued MLS adds."
+          },
           "max_file_size_bytes": {
             "type": [
               "integer",
@@ -14833,6 +14992,20 @@
           "seq": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "MlsClientsResponse": {
+        "type": "object",
+        "required": [
+          "clients"
+        ],
+        "properties": {
+          "clients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoomMlsClient"
+            }
           }
         }
       },
@@ -16878,6 +17051,21 @@
           }
         }
       },
+      "RoomMlsClient": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "client_id"
+        ],
+        "properties": {
+          "client_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        }
+      },
       "RoomOrderSyncState": {
         "type": "object",
         "required": [
@@ -17103,6 +17291,32 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "SelfRepairRequest": {
+        "type": "object",
+        "required": [
+          "client_id"
+        ],
+        "properties": {
+          "client_id": {
+            "type": "string"
+          }
+        }
+      },
+      "SelfRepairResponse": {
+        "type": "object",
+        "required": [
+          "pending_add",
+          "created"
+        ],
+        "properties": {
+          "created": {
+            "type": "boolean"
+          },
+          "pending_add": {
+            "$ref": "#/components/schemas/PendingAddView"
           }
         }
       },
@@ -17568,6 +17782,13 @@
           },
           "sender_client_id": {
             "type": "string"
+          },
+          "silent": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Control messages (e.g. encrypted profile updates) suppress push delivery."
           },
           "target_user_ids": {
             "type": [
