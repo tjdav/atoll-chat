@@ -389,7 +389,7 @@ public class WhisperPlugin: CAPPlugin, CAPBridgedPlugin {
         params.print_timestamps = false
         params.print_special = false
         params.beam_search.beam_size = Int32(beamSize)
-        params.detect_language = language == "auto" || language.isEmpty
+        params.detect_language = false
         params.abort_callback = whisperAbortCallback
         params.abort_callback_user_data = Unmanaged.passUnretained(cancelFlag).toOpaque()
 
@@ -402,7 +402,7 @@ public class WhisperPlugin: CAPPlugin, CAPBridgedPlugin {
         transcribing = true
         defer { transcribing = false }
         let rc: Int32
-        if params.detect_language {
+        if language == "auto" || language.isEmpty {
             params.language = nil
             rc = run()
         } else {

@@ -112,7 +112,7 @@ Java_chat_atoll_whisper_WhisperLib_nativeTranscribe(
     params.print_timestamps = false;
     params.print_special = false;
     params.language = auto_language ? nullptr : language_chars;
-    params.detect_language = auto_language;
+    params.detect_language = false;
     params.beam_search.beam_size = beam_size > 0 ? beam_size : 5;
     params.abort_callback = abort_callback;
     params.abort_callback_user_data = handle;
