@@ -432,6 +432,15 @@
       return tile
     }
     const autoTranscribeAttempted = new Set()
+    // Local transcription progress/errors survive thread re-renders (read
+    // receipts or sync updates can repaint the message list mid-download).
+    const transcriptStates = new Map()
+    signal.addEventListener('abort', () => {
+      for (const transcriptState of transcriptStates.values()) {
+        if (transcriptState.copyResetTimer) clearTimeout(transcriptState.copyResetTimer)
+      }
+      transcriptStates.clear()
+    }, { once: true })
 
     let pinned = true
     let userDetached = false
@@ -1263,13 +1272,23 @@
             )
             const transcriptHost = document.createElement('div')
             transcriptHost.className = 'chat-msg__transcript'
-            let transcript = msg.transcript ?? null
-            let transcriptBusy = false
-            let transcriptStatus = ''
-            let transcriptProgress = null
-            let transcriptError = null
-            let transcriptCopied = false
-            let copyResetTimer = null
+            const transcriptKey = `${roomId}:${msg.id}`
+            let transcriptState = transcriptStates.get(transcriptKey)
+            if (!transcriptState) {
+              transcriptState = {
+                transcript: msg.transcript ?? null,
+                busy: false,
+                status: '',
+                progress: null,
+                error: null,
+                copied: false,
+                copyResetTimer: null,
+                paint: null
+              }
+              transcriptStates.set(transcriptKey, transcriptState)
+            } else if (!transcriptState.busy && !transcriptState.transcript && msg.transcript) {
+              transcriptState.transcript = msg.transcript
+            }
             const transcriptIcon = (name) => {
               const icon = document.createElement('ui-icon')
               icon.setAttribute('name', name)
@@ -1292,16 +1311,13 @@
               }, { signal: domSignal })
               return button
             }
-            domSignal.addEventListener('abort', () => {
-              if (copyResetTimer) clearTimeout(copyResetTimer)
-            }, { once: true })
             const runTranscribe = async (overrideMode = null) => {
-              if (transcriptBusy) return
-              transcriptBusy = true
-              transcriptError = null
-              transcriptProgress = null
-              transcriptStatus = i18n.t('voice.transcribing')
-              paintTranscript()
+              if (transcriptState.busy) return
+              transcriptState.busy = true
+              transcriptState.error = null
+              transcriptState.progress = null
+              transcriptState.status = i18n.t('voice.transcribing')
+              transcriptState.paint?.()
               try {
                 const url = chat.attachmentPreviewUrl?.(voiceMeta) ?? await chat.loadAttachmentPreview(voiceMeta)
                 if (!url) throw new Error('voice_attachment_unavailable')
@@ -1310,44 +1326,45 @@
                   variant: settings.get('transcriptionMultilingualModel') ?? 'turbo',
                   language: settings.get('transcriptionLanguage') ?? 'auto',
                   durationMs: msg.voice?.durationMs,
-                  signal: renderSignal,
+                  signal,
                   onProgress: (event) => {
-                    if (renderSignal.aborted) return
+                    if (signal.aborted) return
                     if (event.stage === 'downloading') {
                       const total = Number(event.totalBytes) || 0
                       const loaded = Number(event.loadedBytes) || 0
-                      transcriptProgress = total > 0 ? Math.max(0, Math.min(1, loaded / total)) : null
-                      transcriptStatus = total > 0
+                      transcriptState.progress = total > 0 ? Math.max(0, Math.min(1, loaded / total)) : null
+                      transcriptState.status = total > 0
                         ? i18n.t('voice.transcribeDownloading', { size: formatBytes(total) })
                         : i18n.t('voice.transcribing')
                     } else if (event.stage === 'loading' || event.stage === 'transcribing') {
-                      transcriptProgress = null
-                      transcriptStatus = i18n.t('voice.transcribing')
+                      transcriptState.progress = null
+                      transcriptState.status = i18n.t('voice.transcribing')
                     }
-                    paintTranscript()
+                    transcriptState.paint?.()
                   }
                 })
-                if (renderSignal.aborted) return
-                transcript = result
+                if (signal.aborted) return
+                transcriptState.transcript = result
                 msg.transcript = result
                 await chat.saveTranscript?.(roomId, msg.id, result)
               } catch (error) {
-                if (!renderSignal.aborted) {
+                if (!signal.aborted) {
                   const classified = classifyTranscriptionError(error)
-                  transcriptError = {
+                  transcriptState.error = {
                     code: classified.code,
                     message: i18n.t(classified.messageKey)
                   }
                 }
               } finally {
-                transcriptBusy = false
-                transcriptProgress = null
-                if (!renderSignal.aborted) paintTranscript()
+                transcriptState.busy = false
+                transcriptState.progress = null
+                if (!signal.aborted) transcriptState.paint?.()
               }
             }
             const paintTranscript = () => {
+              transcriptState.paint = paintTranscript
               transcriptHost.replaceChildren()
-              if (transcriptBusy) {
+              if (transcriptState.busy) {
                 const card = document.createElement('div')
                 card.className = 'chat-msg__transcript-progress'
                 card.setAttribute('role', 'status')
@@ -1356,7 +1373,7 @@
                 status.className = 'chat-msg__transcript-status'
                 const text = document.createElement('span')
                 text.className = 'chat-msg__transcript-status-text'
-                text.textContent = transcriptStatus || i18n.t('voice.transcribing')
+                text.textContent = transcriptState.status || i18n.t('voice.transcribing')
                 const track = document.createElement('div')
                 track.className = 'chat-msg__transcript-progress-track'
                 track.setAttribute('role', 'progressbar')
@@ -1365,11 +1382,11 @@
                 track.setAttribute('aria-valuemax', '100')
                 const fill = document.createElement('span')
                 fill.className = 'chat-msg__transcript-progress-fill'
-                if (transcriptProgress == null) {
+                if (transcriptState.progress == null) {
                   fill.dataset.indeterminate = 'true'
                   track.removeAttribute('aria-valuenow')
                 } else {
-                  const percent = Math.round(transcriptProgress * 100)
+                  const percent = Math.round(transcriptState.progress * 100)
                   fill.style.width = `${percent}%`
                   track.setAttribute('aria-valuenow', String(percent))
                 }
@@ -1379,6 +1396,7 @@
                 transcriptHost.appendChild(card)
                 return
               }
+              const transcript = transcriptState.transcript
               const showTranscript = Boolean(transcript) && settings.get('showTranscript') !== false
               if (showTranscript) {
                 const card = document.createElement('div')
@@ -1390,23 +1408,23 @@
                 label.textContent = i18n.t('voice.transcribed', { mode: modeLabel(transcript.mode) })
                 const copyBtn = transcriptButton(
                   'chat-msg__transcript-copy',
-                  transcriptCopied ? 'voice.copied' : 'voice.copy',
-                  transcriptCopied ? 'check-circle' : 'copy',
+                  transcriptState.copied ? 'voice.copied' : 'voice.copy',
+                  transcriptState.copied ? 'check-circle' : 'copy',
                   'copy-transcript',
                   async () => {
                     try {
                       await globalThis.navigator?.clipboard?.writeText(transcript?.text ?? '')
-                      transcriptCopied = true
-                      if (copyResetTimer) clearTimeout(copyResetTimer)
-                      copyResetTimer = setTimeout(() => {
-                        transcriptCopied = false
-                        if (!domSignal.aborted) paintTranscript()
+                      transcriptState.copied = true
+                      if (transcriptState.copyResetTimer) clearTimeout(transcriptState.copyResetTimer)
+                      transcriptState.copyResetTimer = setTimeout(() => {
+                        transcriptState.copied = false
+                        if (!signal.aborted) transcriptState.paint?.()
                       }, 2000)
-                      paintTranscript()
+                      transcriptState.paint?.()
                     } catch {}
                   }
                 )
-                copyBtn.setAttribute('aria-label', i18n.t(transcriptCopied ? 'voice.copied' : 'voice.copyTranscript'))
+                copyBtn.setAttribute('aria-label', i18n.t(transcriptState.copied ? 'voice.copied' : 'voice.copyTranscript'))
                 head.append(label, copyBtn)
                 const text = document.createElement('p')
                 text.className = 'chat-msg__transcript-text'
@@ -1423,7 +1441,7 @@
                 }
                 transcriptHost.appendChild(card)
               }
-              if (transcriptError) {
+              if (transcriptState.error) {
                 const warning = document.createElement('div')
                 warning.className = 'chat-msg__transcript-warning'
                 warning.setAttribute('role', 'alert')
@@ -1433,7 +1451,7 @@
                   transcriptIcon('danger-triangle'),
                   Object.assign(document.createElement('span'), {
                     className: 'chat-msg__transcript-warning-text',
-                    textContent: transcriptError.message
+                    textContent: transcriptState.error.message
                   }),
                   transcriptButton(
                     'chat-msg__transcript-retry',
@@ -1446,7 +1464,7 @@
                 warning.appendChild(row)
                 transcriptHost.appendChild(warning)
               }
-              if (!transcriptError || showTranscript) {
+              if (!transcriptState.error || showTranscript) {
                 const button = document.createElement('button')
                 button.type = 'button'
                 button.className = 'chat-msg__transcript-action'
@@ -1464,11 +1482,11 @@
             }
             paintTranscript()
             bubble.appendChild(transcriptHost)
-            if (!msg.transcript && settings.get('autoTranscribeVoice') === true && settings.get('showTranscript') !== false) {
+            if (!transcriptState.transcript && settings.get('autoTranscribeVoice') === true && settings.get('showTranscript') !== false) {
               const attemptedKey = `${roomId}:${msg.id}`
               if (!autoTranscribeAttempted.has(attemptedKey)) {
                 autoTranscribeAttempted.add(attemptedKey)
-                queueMicrotask(() => { if (!renderSignal.aborted) void runTranscribe() })
+                queueMicrotask(() => { if (!signal.aborted) void runTranscribe() })
               }
             }
 

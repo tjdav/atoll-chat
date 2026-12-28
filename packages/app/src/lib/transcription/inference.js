@@ -252,11 +252,12 @@ export function createVirtualFetch({
       }
     }
     if (!cached) return new Response('Not found', { status: 404 })
-    const bytes = new Uint8Array(await cached.arrayBuffer())
     const headers = new Headers(cached.headers)
-    headers.set('content-length', String(bytes.byteLength))
+    headers.set('content-length', String(file.size_bytes ?? headers.get('content-length') ?? 0))
     if (!headers.get('content-type')) headers.set('content-type', 'application/octet-stream')
-    return new Response(bytes, { status: 200, headers })
+    // Stream directly from the cache response instead of copying the whole
+    // ONNX file again in JS memory before handing it to the WebAssembly runtime.
+    return new Response(cached.body, { status: 200, headers })
   }
 }
 
@@ -266,13 +267,28 @@ async function defaultLoadTransformers() {
 
 function defaultWasmPaths() {
   return {
-    mjs: '/assets/ort/ort-wasm-simd-threaded.mjs',
-    wasm: '/assets/ort/ort-wasm-simd-threaded.wasm'
+    mjs: '/assets/ort/ort-wasm-simd-threaded.asyncify.mjs',
+    wasm: '/assets/ort/ort-wasm-simd-threaded.asyncify.wasm'
   }
 }
 
-function preferredDevice() {
-  return globalThis.navigator?.gpu ? 'webgpu' : 'wasm'
+async function preferredDevice(dtype = null) {
+  // Quantized Whisper models are only reliable on the WASM backend in mobile
+  // WebViews; WebGPU is reserved for fp16/q4f16 models on adapters that expose
+  // shader-f16.
+  if (dtype !== 'fp16' && dtype !== 'q4f16') return 'wasm'
+  const gpu = globalThis.navigator?.gpu
+  if (!gpu || typeof gpu.requestAdapter !== 'function') return 'wasm'
+  try {
+    const adapter = await gpu.requestAdapter()
+    if (!adapter) return 'wasm'
+    if (typeof adapter.features?.has === 'function' && !adapter.features.has('shader-f16')) {
+      return 'wasm'
+    }
+    return 'webgpu'
+  } catch {
+    return 'wasm'
+  }
 }
 
 async function createTranscriber({
@@ -311,7 +327,7 @@ async function createTranscriber({
     wasm.proxy = false
   }
   const dtype = detectDtype(model.files)
-  const resolvedDevice = device || preferredDevice()
+  const resolvedDevice = device || await preferredDevice(dtype)
   const key = `${baseUrl}:${model.id}:${model.version}:${dtype}:${resolvedDevice}`
   if (pipelineCache.has(key)) return pipelineCache.get(key)
 

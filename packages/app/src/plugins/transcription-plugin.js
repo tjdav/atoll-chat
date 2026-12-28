@@ -84,7 +84,7 @@ export default definePlugin({
             })
             return entries.map((entry) => ({
               ...entry,
-              labelKey: loader.modelLabelKeyFor(entry.mode, entry.variant)
+              labelKey: loader.modelLabelKeyFor(entry.mode, entry.variant, entry.id)
             }))
           },
 

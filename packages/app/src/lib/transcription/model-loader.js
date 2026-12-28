@@ -153,9 +153,32 @@ export async function loadManifest({
   }
 }
 
-async function readResponseBytes(response, onChunk) {
+async function readResponseBytes(response, onChunk, expectedBytes = 0) {
+  const expected = Number(expectedBytes) || 0
   if (response?.body?.getReader) {
     const reader = response.body.getReader()
+    if (expected > 0) {
+      // Large ONNX files: write directly into one preallocated buffer so the
+      // phone/webview does not need a second full-size copy while downloading.
+      let bytes = new Uint8Array(expected)
+      let received = 0
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        const chunk = value instanceof Uint8Array ? value : new Uint8Array(value)
+        if (received + chunk.byteLength > bytes.byteLength) {
+          let nextLength = bytes.byteLength
+          while (nextLength < received + chunk.byteLength) nextLength *= 2
+          const grown = new Uint8Array(nextLength)
+          grown.set(bytes.subarray(0, received))
+          bytes = grown
+        }
+        bytes.set(chunk, received)
+        received += chunk.byteLength
+        onChunk?.(chunk.byteLength)
+      }
+      return received === bytes.byteLength ? bytes : bytes.subarray(0, received)
+    }
     const chunks = []
     let received = 0
     for (;;) {
@@ -217,7 +240,7 @@ export async function downloadModelFile({
       loadedBytes: loadedBefore + received,
       totalBytes
     })
-  })
+  }, Number(file.size_bytes) || 0)
 
   if (file.size_bytes != null && bytes.byteLength !== Number(file.size_bytes)) {
     throw new Error(`transcription_model_size_mismatch:${file.name}`)
@@ -494,13 +517,15 @@ export async function deleteModel(modelIdOrMode, {
   return true
 }
 
-export function modelLabelKeyFor(mode, variant = null) {
+export function modelLabelKeyFor(mode, variant = null, modelId = null) {
   if (mode === 'multilingual') {
     const resolvedVariant = variant && Object.prototype.hasOwnProperty.call(TRANSCRIPTION_MODES.multilingual.variants, variant)
       ? variant
       : DEFAULT_MULTILINGUAL_MODEL
     return TRANSCRIPTION_MODES.multilingual.variants[resolvedVariant].labelKey
   }
+  if (modelId === 'whisper-base') return 'settings.transcriptionModelFastCompact'
+  if (modelId === 'whisper-tiny') return 'settings.transcriptionModelFastMinimal'
   return TRANSCRIPTION_MODES[mode]?.labelKey ?? 'settings.transcriptionModeFast'
 }
 

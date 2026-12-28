@@ -86,8 +86,8 @@ export async function phonemizeForKokoro(text, voiceId, phonemizeFn) {
 
 function defaultWasmPaths() {
   return {
-    mjs: '/assets/ort/ort-wasm-simd-threaded.mjs',
-    wasm: '/assets/ort/ort-wasm-simd-threaded.wasm'
+    mjs: '/assets/ort/ort-wasm-simd-threaded.asyncify.mjs',
+    wasm: '/assets/ort/ort-wasm-simd-threaded.asyncify.wasm'
   }
 }
 

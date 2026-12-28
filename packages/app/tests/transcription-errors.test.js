@@ -25,6 +25,10 @@ test('transcription failures map to distinct user-facing error classes', () => {
     { code: 'download', messageKey: 'voice.transcribeDownloadFailed' }
   )
   assert.deepEqual(
+    classifyTranscriptionError(new Error('std::bad_alloc')),
+    { code: 'memory', messageKey: 'voice.transcribeMemory' }
+  )
+  assert.deepEqual(
     classifyTranscriptionError(new Error('transcription_audio_decode_unavailable')),
     { code: 'audio', messageKey: 'voice.transcribeAudioFailed' }
   )

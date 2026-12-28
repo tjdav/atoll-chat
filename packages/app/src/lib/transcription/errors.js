@@ -21,6 +21,11 @@ const PATTERNS = [
     match: /transcription_audio_|voice_attachment_unavailable/i
   },
   {
+    code: 'memory',
+    messageKey: 'voice.transcribeMemory',
+    match: /bad_alloc|array buffer allocation failed|out of memory|allocation failed|not enough memory/i
+  },
+  {
     code: 'download',
     messageKey: 'voice.transcribeDownloadFailed',
     match: /transcription_model_download_failed|transcription_model_size_mismatch|model_download|network|failed to fetch|load failed/i

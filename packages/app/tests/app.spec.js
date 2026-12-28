@@ -2722,6 +2722,17 @@ test('voice transcription shows progress, transcript actions, and readable retry
   await expect(progress.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', '50')
   await expect(progress.locator('.chat-msg__transcript-progress-fill')).not.toHaveAttribute('data-indeterminate', '')
 
+  // A sync/local update re-renders the thread; an in-flight transcription and
+  // its progress must survive the repaint instead of being aborted.
+  await page.evaluate(async () => {
+    const view = document.querySelector('chat-thread-view')
+    const roomId = new URLSearchParams(location.search).get('id')
+    await view._resolvedClientContext.chat.addLocal(roomId, 'Thread update')
+  })
+  await expect(page.locator('chat-thread-view .chat-local-msg', { hasText: 'Thread update' })).toBeVisible()
+  await expect(transcript.locator('.chat-msg__transcript-progress')).toBeVisible()
+  await expect(transcript.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', '50')
+
   await page.evaluate(() => { window.__releaseTranscript?.() })
   const card = transcript.locator('.chat-msg__transcript-card')
   await expect(card).toBeVisible()
