@@ -932,7 +932,7 @@
       // Members drive both the 1:1 presentation and the default avatar
       // (V2-47a: a local composite of member initials).
       const { fetchRoomMembers, displayNameFor } = await import('../../../lib/chat/room-members.js')
-      const { compositeAvatarMembersDataUrl } = await import('../../../lib/chat/room-avatar.js')
+      const { compositeAvatarMembersDataUrl, excludeRoomAvatarSelf } = await import('../../../lib/chat/room-avatar.js')
       const [memberResult, nicknameRows, peerNames] = await Promise.all([
         fetchRoomMembers(roomId, { token: auth?.getToken?.() }).catch(() => ({ members: [] })),
         chat.listNicknames?.(roomId).catch?.(() => []) ?? [],
@@ -960,7 +960,7 @@
         state.peerName = nameFor(peers[0])
         state.peerBlocked = blocked.isBlocked(state.peerId)
       }
-      const fallbackMembers = await Promise.all(memberResult.members.map(async (member) => ({
+      const fallbackMembers = await Promise.all(excludeRoomAvatarSelf(memberResult.members, selfId).map(async (member) => ({
         id: member.userId ?? member.key,
         name: nameFor(member),
         avatarSrc: member.userId && !member.isBot

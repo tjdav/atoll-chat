@@ -209,6 +209,44 @@ test('shareProfile posts a silent encrypted profile update once per signature', 
   }
 })
 
+test('room default avatars exclude the current user from the member composite', async () => {
+  setSessionToken('token')
+  const originalFetch = globalThis.fetch
+  let members = []
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('/members')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ members, next_cursor: null })
+      }
+    }
+    return { ok: false, status: 404, json: async () => ({}) }
+  }
+  const session = { user_id: 'u-me', display_name: 'Me', avatarFileId: null, avatarMeta: null }
+  const { chat, storage } = await createHarness({ session })
+  try {
+    // Only the current user: no composite, so room-name initials are used.
+    members = [{ type: 'user', user_id: 'u-me', display_name: 'Me' }]
+    assert.equal(await chat.roomDefaultAvatar('room-self-only', { schema_version: 1 }), '')
+
+    // Self + peer: only the peer tile is drawn.
+    members = [
+      { type: 'user', user_id: 'u-me', display_name: 'Me' },
+      { type: 'user', user_id: 'u-peer', display_name: 'Peer Person' }
+    ]
+    const src = await chat.roomDefaultAvatar('room-group', { schema_version: 1 })
+    assert.match(src, /^data:image\/svg\+xml;base64,/)
+    const svg = Buffer.from(src.split(',')[1], 'base64').toString('utf8')
+    assert.match(svg, />PP</)
+    assert.doesNotMatch(svg, />ME</)
+  } finally {
+    globalThis.fetch = originalFetch
+    setSessionToken(null)
+    await storage.close('u-me')
+  }
+})
+
 test('user.updated refreshes the current profile for other signed-in devices', async () => {
   setSessionToken('token')
   const session = { user_id: 'u-me', display_name: 'Me', avatarFileId: null, avatarMeta: null }

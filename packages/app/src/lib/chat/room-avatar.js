@@ -33,6 +33,20 @@ export function colorFor(seed) {
   return PALETTE[hash % PALETTE.length]
 }
 
+/**
+ * Removes the current user from the members used to compose a default room
+ * avatar. The caller's own avatar/initials are redundant there; one-to-one
+ * rooms already resolve to the peer only.
+ *
+ * @param {Array<{ userId?: string, id?: string, key?: string }>} members
+ * @param {string | null | undefined} selfId
+ */
+export function excludeRoomAvatarSelf(members = [], selfId = null) {
+  const list = (members ?? []).filter(Boolean)
+  if (!selfId) return list
+  return list.filter((member) => (member.userId ?? member.id ?? member.key) !== selfId)
+}
+
 const escapeXml = (value) => String(value ?? '')
   .replace(/&/g, '&amp;')
   .replace(/</g, '&lt;')
