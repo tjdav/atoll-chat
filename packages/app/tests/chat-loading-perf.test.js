@@ -231,6 +231,76 @@ test('decryptRoomPreview decrypts only the latest message and clears previewPend
   }
 })
 
+test('catchUpRoom fetches missed messages after the local cursor and throttles repeats', async () => {
+  const harness = await createHarness({
+    mls: {
+      hasGroup: () => true,
+      decryptMessage: async (_roomId, bytes) => ({ plaintext: new TextDecoder().decode(bytes) }),
+      encryptMessage: async () => ({ ciphertext: new Uint8Array(), epoch: 4 })
+    }
+  })
+  const originalFetch = globalThis.fetch
+  setSessionToken('token')
+  const roomId = 'r-catch-up'
+  const requests = []
+  try {
+    await addRoom(harness.db, roomId, { server_room: 1 })
+    await harness.db.repos.messages.upsert({
+      message_id: 'm-old',
+      room_id: roomId,
+      sender_id: 'u-other',
+      sender_type: 'user',
+      epoch: 4,
+      seq: 16,
+      content_type: 'application',
+      ciphertext: new TextEncoder().encode('old'),
+      plaintext: 'old',
+      decrypt_state: null,
+      created_at: 1000,
+      send_state: 'sent'
+    })
+    globalThis.fetch = async (url) => {
+      requests.push(String(url))
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          messages: [{
+            id: 'm-missed',
+            room_id: roomId,
+            sender_id: 'u-load',
+            sender_type: 'user',
+            epoch: 4,
+            seq: 17,
+            content_type: 'application',
+            ciphertext: Buffer.from('missed from web').toString('base64url'),
+            created_at: new Date(2000).toISOString()
+          }],
+          has_more: false,
+          next_cursor: null
+        })
+      }
+    }
+    const roomEvents = []
+    harness.chat.onRoomsChange(() => roomEvents.push('changed'))
+    assert.equal(await harness.chat.catchUpRoom(roomId, { force: true }), true)
+    assert.equal(requests.length, 1)
+    assert.match(requests[0], /since_epoch=4&since_seq=16/)
+    const missed = await harness.db.repos.messages.get('m-missed')
+    assert.equal(missed.plaintext, 'missed from web')
+    assert.equal(missed.epoch, 4)
+    assert.equal(missed.seq, 17)
+    assert.ok(roomEvents.length > 0)
+
+    assert.equal(await harness.chat.catchUpRoom(roomId), false)
+    assert.equal(requests.length, 1, 'room-open refreshes inside the throttle do not refetch')
+  } finally {
+    globalThis.fetch = originalFetch
+    setSessionToken(null)
+    await harness.close()
+  }
+})
+
 test('loading and decrypting placeholders have English and French copy', () => {
   for (const key of ['chat.loadingChats', 'chat.decryptingMessages', 'chat.decryptingPreview']) {
     assert.equal(typeof en[key], 'string')

@@ -93,6 +93,7 @@
     chat.onLocalChange(syncLocal, signal)
     chat.onRoomsChange?.(() => { void syncAvatar() }, signal)
     chat.onUserAvatarChange?.(() => { void syncAvatar() }, signal)
+    chat.onPeerProfileChange?.(() => { void syncAvatar() }, signal)
     router.subscribe(() => {
       void syncLocal()
       void syncAvatar()

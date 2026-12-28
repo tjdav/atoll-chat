@@ -409,6 +409,7 @@
           name: memberLabel(peerNames[userId], username),
           username
         })
+        await Promise.resolve(chat.rememberPeerName?.(userId, username)).catch(() => false)
         memberInput.value = ''
         state.memberQuery = ''
         state.memberError = ''

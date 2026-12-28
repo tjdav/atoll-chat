@@ -67,6 +67,36 @@ export function createChatRepoExtras() {
           )
         },
 
+        countNeedsClassification (roomId) {
+          return driver.all(
+            `SELECT COUNT(*) AS n FROM messages
+             WHERE room_id = ? AND deleted_at IS NULL AND plaintext IS NULL AND decrypt_state IS NULL
+               AND content_type NOT IN ('commit', 'proposal', 'room-key', 'profile', 'welcome')`,
+            [roomId]
+          ).then((rows) => Number(rows[0]?.n ?? 0))
+        },
+
+        latestServerCursor (roomId) {
+          return driver.all(
+            `SELECT epoch, seq FROM messages
+             WHERE room_id = ? AND send_state = 'sent'
+               AND NOT (epoch = 0 AND seq = 0 AND message_id LIKE 'msg-%')
+             ORDER BY epoch DESC, seq DESC LIMIT 1`,
+            [roomId]
+          ).then((rows) => rows[0] ?? null)
+        },
+
+        listRecentUndecryptedByRoom (roomId, limit = 50) {
+          const capped = Math.max(1, Math.min(500, Number(limit) || 50))
+          return driver.all(
+            `SELECT * FROM messages
+             WHERE room_id = ? AND deleted_at IS NULL AND plaintext IS NULL
+             ORDER BY created_at DESC, message_id DESC
+             LIMIT ?`,
+            [roomId, capped]
+          )
+        },
+
         listRecentDisplayByRoom (roomId, limit = 100) {
           const capped = Math.max(1, Math.min(500, Number(limit) || 100))
           return driver.all(
