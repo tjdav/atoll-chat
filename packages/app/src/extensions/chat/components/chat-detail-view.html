@@ -249,20 +249,25 @@
       setVisible(rooms.length > 0 && !missingRoom)
       const roomId = routeId || 'default'
       if (missingRoom) return
+      if (headerEl.getAttribute('room-id') !== roomId) headerEl.setAttribute('room-id', roomId)
+      if (roomId !== 'default' && !room?.name) {
+        const fallback = i18n.t('chat.unnamedRoom')
+        if (headerEl.getAttribute('room-title') !== fallback) headerEl.setAttribute('room-title', fallback)
+        headerEl.setAttribute('loading', '')
+      }
       if (openedRoomId !== roomId) {
         openedRoomId = roomId
         await chat.markRoomOpened?.(roomId).catch?.(() => null)
         if (seq !== refreshSeq || signal.aborted) return
       }
       const status = await chat.roomStatus?.(roomId).catch?.(() => 'ready') ?? 'ready'
+      const metadata = room?.name ? null : await chat.roomMetadata?.(roomId).catch?.(() => null)
       if (seq !== refreshSeq || signal.aborted) return
       state.roomStatus = status
-      const titlePending = roomId !== 'default' && !room?.name
-      const title = room?.name || (roomId === 'default' ? 'General' : i18n.t('chat.unnamedRoom'))
-      if (headerEl.getAttribute('room-id') !== roomId) headerEl.setAttribute('room-id', roomId)
+      const resolvedName = room?.name || metadata?.name || null
+      const title = resolvedName || (roomId === 'default' ? 'General' : i18n.t('chat.unnamedRoom'))
       if (headerEl.getAttribute('room-title') !== title) headerEl.setAttribute('room-title', title)
-      if (titlePending) headerEl.setAttribute('loading', '')
-      else headerEl.removeAttribute('loading')
+      headerEl.removeAttribute('loading')
       if (status === 'ready' && chat.consumeReadyConfirmation?.(roomId)) showReadyToast()
     }
 

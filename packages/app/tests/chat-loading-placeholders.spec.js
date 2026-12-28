@@ -34,7 +34,7 @@ test('chat list shows loading placeholders before cached or remote rooms arrive 
   await expect(empty).toBeHidden()
 })
 
-test('room header and thread show decrypting placeholders until history resolves @chat', async ({ page }) => {
+test('thread shows decrypting placeholders until history resolves @chat', async ({ page }) => {
   let releaseMessages
   const messagesGate = new Promise((resolve) => { releaseMessages = resolve })
   await page.route(/\/api\/v1\/rooms$/, (route) => {
@@ -57,9 +57,6 @@ test('room header and thread show decrypting placeholders until history resolves
   })
 
   await openApp(page, '/app/?rail=core.chat&list=chats&detail=chat&id=room-waiting-placeholder')
-  const header = page.locator('chat-room-header')
-  await expect(header).toHaveAttribute('loading', '')
-  await expect(header.locator('.chat-room-header__title-skeleton')).toBeVisible()
   const threadLoading = page.locator('chat-thread-view .chat-thread__loading')
   await expect(threadLoading).toBeVisible()
   await expect(threadLoading).toContainText('Decrypting messages…')

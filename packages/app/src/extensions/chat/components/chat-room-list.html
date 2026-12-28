@@ -355,10 +355,10 @@
         ? await chat.roomOverviews(roomIds).catch(() => ({}))
         : {}
       if (seq !== renderSeq || signal.aborted) return
+      // Status changes notify through onRoomsChange; do not reschedule on
+      // every successful reconcile or the list would refetch in a loop.
       if (chat.reconcileRoomStatuses) {
-        void chat.reconcileRoomStatuses(roomIds)
-          .then(() => { if (seq === renderSeq) scheduleSync() })
-          .catch(() => {})
+        void chat.reconcileRoomStatuses(roomIds).catch(() => {})
       }
       const statuses = new Map(filtered.map((room) => [
         room.id,
