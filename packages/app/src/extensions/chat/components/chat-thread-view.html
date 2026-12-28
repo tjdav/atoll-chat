@@ -1324,6 +1324,16 @@
               }, { signal: domSignal })
               return button
             }
+            let progressPaintFrame = null
+            const scheduleProgressPaint = () => {
+              if (signal.aborted || progressPaintFrame != null) return
+              const schedule = globalThis.requestAnimationFrame?.bind(globalThis) ??
+                ((callback) => setTimeout(callback, 16))
+              progressPaintFrame = schedule(() => {
+                progressPaintFrame = null
+                if (!signal.aborted) transcriptState.paint?.()
+              })
+            }
             const runTranscribe = async (overrideMode = null) => {
               if (transcriptState.busy) return
               transcriptState.busy = true
@@ -1353,7 +1363,7 @@
                       transcriptState.progress = null
                       transcriptState.status = i18n.t('voice.transcribing')
                     }
-                    transcriptState.paint?.()
+                    scheduleProgressPaint()
                   }
                 })
                 if (signal.aborted) return
@@ -1376,39 +1386,52 @@
             }
             const paintTranscript = () => {
               transcriptState.paint = paintTranscript
-              transcriptHost.replaceChildren()
               if (transcriptState.busy) {
-                const card = document.createElement('div')
-                card.className = 'chat-msg__transcript-progress'
-                card.setAttribute('role', 'status')
-                card.setAttribute('aria-live', 'polite')
-                const status = document.createElement('div')
-                status.className = 'chat-msg__transcript-status'
-                const text = document.createElement('span')
-                text.className = 'chat-msg__transcript-status-text'
-                text.textContent = transcriptState.status || i18n.t('voice.transcribing')
-                const track = document.createElement('div')
-                track.className = 'chat-msg__transcript-progress-track'
-                track.setAttribute('role', 'progressbar')
-                track.setAttribute('aria-label', i18n.t('voice.transcribing'))
-                track.setAttribute('aria-valuemin', '0')
-                track.setAttribute('aria-valuemax', '100')
-                const fill = document.createElement('span')
-                fill.className = 'chat-msg__transcript-progress-fill'
-                if (transcriptState.progress == null) {
-                  fill.dataset.indeterminate = 'true'
-                  track.removeAttribute('aria-valuenow')
-                } else {
-                  const percent = Math.round(transcriptState.progress * 100)
-                  fill.style.width = `${percent}%`
-                  track.setAttribute('aria-valuenow', String(percent))
+                let card = transcriptHost.childElementCount === 1
+                  ? transcriptHost.firstElementChild
+                  : null
+                if (!card || !card.classList?.contains('chat-msg__transcript-progress')) {
+                  transcriptHost.replaceChildren()
+                  card = document.createElement('div')
+                  card.className = 'chat-msg__transcript-progress'
+                  card.setAttribute('role', 'status')
+                  card.setAttribute('aria-live', 'polite')
+                  const status = document.createElement('div')
+                  status.className = 'chat-msg__transcript-status'
+                  const text = document.createElement('span')
+                  text.className = 'chat-msg__transcript-status-text'
+                  const track = document.createElement('div')
+                  track.className = 'chat-msg__transcript-progress-track'
+                  track.setAttribute('role', 'progressbar')
+                  track.setAttribute('aria-label', i18n.t('voice.transcribing'))
+                  track.setAttribute('aria-valuemin', '0')
+                  track.setAttribute('aria-valuemax', '100')
+                  const fill = document.createElement('span')
+                  fill.className = 'chat-msg__transcript-progress-fill'
+                  track.appendChild(fill)
+                  status.append(text, track)
+                  card.appendChild(status)
+                  transcriptHost.appendChild(card)
                 }
-                track.appendChild(fill)
-                status.append(text, track)
-                card.appendChild(status)
-                transcriptHost.appendChild(card)
+                const text = card.querySelector('.chat-msg__transcript-status-text')
+                const track = card.querySelector('[role="progressbar"]')
+                const fill = track?.querySelector('.chat-msg__transcript-progress-fill')
+                if (text) text.textContent = transcriptState.status || i18n.t('voice.transcribing')
+                if (fill && track) {
+                  if (transcriptState.progress == null) {
+                    fill.dataset.indeterminate = 'true'
+                    fill.style.removeProperty('width')
+                    track.removeAttribute('aria-valuenow')
+                  } else {
+                    delete fill.dataset.indeterminate
+                    const percent = Math.round(transcriptState.progress * 100)
+                    fill.style.width = `${percent}%`
+                    track.setAttribute('aria-valuenow', String(percent))
+                  }
+                }
                 return
               }
+              transcriptHost.replaceChildren()
               const transcript = transcriptState.transcript
               const showTranscript = Boolean(transcript) && settings.get('showTranscript') !== false
               if (showTranscript) {

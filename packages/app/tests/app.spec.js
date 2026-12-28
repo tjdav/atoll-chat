@@ -2703,6 +2703,7 @@ test('voice transcription shows progress, transcript actions, and readable retry
       if (window.__transcriptMode === 'retry') {
         return { text: 'Recovered transcript', mode: options.mode, badQuality: false, transcribedAt: Date.now() }
       }
+      window.__transcriptProgress = options.onProgress
       options.onProgress?.({ stage: 'downloading', loadedBytes: 50, totalBytes: 100 })
       await new Promise((resolve) => { window.__releaseTranscript = resolve })
       return { text: 'Hello from the voice note', mode: options.mode, badQuality: false, transcribedAt: Date.now() }
@@ -2732,6 +2733,20 @@ test('voice transcription shows progress, transcript actions, and readable retry
   await expect(page.locator('chat-thread-view .chat-local-msg', { hasText: 'Thread update' })).toBeVisible()
   await expect(transcript.locator('.chat-msg__transcript-progress')).toBeVisible()
   await expect(transcript.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', '50')
+
+  // Progress updates move the bar forward, and loading switches the card to
+  // an indeterminate bar while clearing the stale determinate width instead
+  // of leaving it stuck at the previous percentage.
+  await page.evaluate(() => {
+    window.__transcriptProgress?.({ stage: 'downloading', loadedBytes: 75, totalBytes: 100 })
+  })
+  await expect(progress.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', '75')
+  await expect(progress.locator('.chat-msg__transcript-progress-fill')).toHaveAttribute('style', /width:\s*75%/)
+
+  await page.evaluate(() => { window.__transcriptProgress?.({ stage: 'loading' }) })
+  await expect(progress.locator('.chat-msg__transcript-progress-fill')).toHaveAttribute('data-indeterminate', 'true')
+  await expect(progress.locator('.chat-msg__transcript-progress-fill')).not.toHaveAttribute('style', /width/)
+  await expect(progress.locator('[role="progressbar"]')).not.toHaveAttribute('aria-valuenow', /.+/)
 
   await page.evaluate(() => { window.__releaseTranscript?.() })
   const card = transcript.locator('.chat-msg__transcript-card')
