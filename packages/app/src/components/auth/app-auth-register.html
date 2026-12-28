@@ -192,7 +192,8 @@
     submitDisabled: ({ state }) => !state.registrationReady || state.inviteSubmitting || state.submitting
   }
 
-  export async function client({ root, refs, state, signal, auth, i18n, secureStorage }) {
+  export async function client({ root, refs, state, signal, auth, i18n, secureStorage, platform }) {
+    const staleBuild = platform.staleBuild
     const { redirectToNativeOnboardingIfNeeded } = await import('../../lib/native-onboarding.js')
     if (redirectToNativeOnboardingIfNeeded()) return
     const surface = refs('surface')
@@ -274,7 +275,12 @@
         altchaPayload = await authClient.solveAltchaChallenge(challenge)
         state.altchaStatus = 'solved'
         state.errorMessage = ''
-      } catch {
+      } catch (err) {
+        if (staleBuild.handleStaleChunkError(err) !== 'not-stale') {
+          if (state.errorMessage === i18n.t('auth.pageUpdated')) return
+          state.errorMessage = i18n.t('auth.pageUpdated')
+          return
+        }
         state.altchaStatus = 'error'
       }
     }
@@ -317,6 +323,12 @@
         state.inviteError = ''
         state.errorMessage = ''
       } catch (err) {
+        const stale = staleBuild.handleStaleChunkError(err)
+        if (stale === 'reloading') return
+        if (stale === 'reload-required') {
+          state.errorMessage = i18n.t('auth.pageUpdated')
+          return
+        }
         const { authErrorMessage } = await authErrorsPromise
         if (/altcha/i.test(`${err?.code ?? ''} ${err?.message ?? ''}`)) {
           altchaPayload = null
@@ -477,6 +489,13 @@
           location.assign('/recovery-codes/')
         }
       } catch (err) {
+        const stale = staleBuild.handleStaleChunkError(err)
+        if (stale === 'reloading') return
+        if (stale === 'reload-required') {
+          state.errorMessage = i18n.t('auth.pageUpdated')
+          state.submitting = false
+          return
+        }
         if (state.registrationInviteRequired && (err?.status === 403 || /invite_ticket|invalid or expired invite/i.test(err?.message ?? ''))) {
           state.registrationStep = 'invite'
           state.inviteTicket = ''

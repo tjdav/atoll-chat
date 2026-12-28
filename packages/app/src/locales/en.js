@@ -468,6 +468,7 @@ export default Object.freeze({
   'auth.registrationFailed': 'Could not create your account. Try again.',
   'auth.inviteCheckFailed': 'Could not check that invite code. Try again.',
   'auth.recoveryFailed': 'Could not recover your account. Try again.',
+  'auth.pageUpdated': 'This page was updated. Reload to continue.',
   'auth.invalidRecovery': 'Invalid username or recovery code',
   'auth.accountDisabledError': 'This account has been disabled.',
   'auth.usernameTaken': 'That username is already taken. Try another.',

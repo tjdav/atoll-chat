@@ -84,7 +84,8 @@
     instanceLabel: ({ state, i18n }) => state.instanceHost ? `Server / instance: ${state.instanceHost}` : i18n.t('instance.chooseServer')
   }
 
-  export async function client({ root, refs, state, signal, auth, secureStorage, biometrics, i18n }) {
+  export async function client({ root, refs, state, signal, auth, secureStorage, biometrics, platform, i18n }) {
+    const staleBuild = platform.staleBuild
     // Legacy owner claim links land on /?claim=...; the register page owns
     // the claim token and must receive it before the gate logic runs.
     if (new URLSearchParams(location.search).get('claim')) {
@@ -241,6 +242,13 @@
         if (finished.device_id) localStorage.setItem('atoll_device_id', finished.device_id)
         location.assign('/app/')
       } catch (err) {
+        const stale = staleBuild.handleStaleChunkError(err)
+        if (stale === 'reloading') return
+        if (stale === 'reload-required') {
+          state.status = 'error'
+          state.errorMessage = i18n.t('auth.pageUpdated')
+          return
+        }
         if (err?.kind === 'rate-limited') {
           startRateCountdown(err.retryAfterSec)
           return

@@ -467,6 +467,7 @@ export default Object.freeze({
   'auth.registrationFailed': 'Impossible de créer le compte. Réessayez.',
   'auth.inviteCheckFailed': 'Impossible de vérifier ce code. Réessayez.',
   'auth.recoveryFailed': 'Impossible de récupérer le compte. Réessayez.',
+  'auth.pageUpdated': 'Cette page a été mise à jour. Rechargez-la pour continuer.',
   'auth.invalidRecovery': 'Nom d’utilisateur ou code de récupération incorrect',
   'auth.accountDisabledError': 'Ce compte a été désactivé.',
   'auth.usernameTaken': 'Ce nom d’utilisateur est déjà pris.',
