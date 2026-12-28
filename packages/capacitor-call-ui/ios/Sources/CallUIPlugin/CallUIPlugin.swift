@@ -195,12 +195,8 @@ public class CallUIPlugin: CAPPlugin, CAPBridgedPlugin, PKPushRegistryDelegate, 
         let preview = call.getBool("preview", false)
         let sound = normalizeRingtoneSound(call.getString("sound"))
         stopIncomingRingtonePlayer()
-        let ringEnabled = defaults.object(forKey: "atoll_call_ringtone") == nil
-            ? true
-            : defaults.bool(forKey: "atoll_call_ringtone")
-        let soundEnabled = defaults.object(forKey: "atoll_call_sound") == nil
-            ? true
-            : defaults.bool(forKey: "atoll_call_sound")
+        let ringEnabled = defaults.object(forKey: "atoll_call_ringtone") == nil ? true : defaults.bool(forKey: "atoll_call_ringtone")
+        let soundEnabled = defaults.object(forKey: "atoll_call_sound") == nil ? true : defaults.bool(forKey: "atoll_call_sound")
         if !preview && !(ringEnabled && soundEnabled) {
             call.resolve(["handled": true])
             return
@@ -227,7 +223,6 @@ public class CallUIPlugin: CAPPlugin, CAPBridgedPlugin, PKPushRegistryDelegate, 
 
     @objc func stopIncomingRingtone(_ call: CAPPluginCall) {
         stopIncomingRingtonePlayer()
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         call.resolve()
     }
 
