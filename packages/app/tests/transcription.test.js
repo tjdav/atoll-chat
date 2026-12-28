@@ -130,6 +130,16 @@ test('model loader downloads files with progress, lists and deletes cached model
   assert.ok(progress.some((event) => event.stage === 'downloading' && event.done))
   assert.ok(progress.some((event) => event.file === 'encoder_model_q4f16.onnx' && event.loadedBytes > 0))
 
+  const cachedProgress = []
+  await ensureModelFiles({
+    manifest,
+    mode: 'fast',
+    cacheStore,
+    fetchFn: fakeFetch,
+    onProgress: (event) => cachedProgress.push(event)
+  })
+  assert.deepEqual(cachedProgress, [])
+
   const downloaded = await getDownloadedModels({ manifest, cacheStore })
   assert.deepEqual(downloaded.map((model) => [model.id, model.mode, model.variant]), [['whisper-small', 'fast', null]])
 
@@ -294,6 +304,41 @@ test('STT inference loads the pipeline through cached files and returns a transc
   assert.equal(fakeEnv.remoteHost, 'https://atoll-stt.invalid/')
   assert.equal(fakeEnv.backends.onnx.wasm.numThreads, 1)
   assert.match(fakeEnv.backends.onnx.wasm.wasmPaths.wasm, /ort-wasm-simd-threaded\.asyncify\.wasm$/)
+  assert.ok(progress.some((event) => event.stage === 'transcribing'))
+})
+
+test('cached STT inference reports loading instead of downloading', async () => {
+  disposePipelineCache()
+  const cacheStore = createModelCache({ caches: null })
+  const manifest = manifestFixture('https://chat.test/models/stt/v1/')
+  const progress = []
+  const fakeEnv = { backends: { onnx: { wasm: {} } } }
+  let pipelineOptions = null
+  const fakePipeline = async (_task, _modelId, options) => {
+    pipelineOptions = options
+    await fakeEnv.fetch(`https://atoll-stt.invalid/whisper-small/${options.revision}/onnx/encoder_model.onnx`)
+    return async () => ({ text: 'cached transcript' })
+  }
+  const run = () => transcribeWithEngine({
+    audio: new Float32Array(1600),
+    mode: 'fast',
+    manifest,
+    cacheStore,
+    fetchFn: fakeFetch,
+    loadTransformers: async () => ({ env: fakeEnv, pipeline: fakePipeline }),
+    onProgress: (event) => progress.push(event),
+    decodeAudio: async () => ({ samples: new Float32Array(1600), durationMs: 1200 })
+  })
+
+  await run()
+  disposePipelineCache()
+  progress.length = 0
+  const result = await run()
+
+  assert.equal(result.text, 'cached transcript')
+  assert.equal(pipelineOptions.progress_callback, undefined)
+  assert.equal(progress.some((event) => event.stage === 'downloading'), false)
+  assert.ok(progress.some((event) => event.stage === 'loading'))
   assert.ok(progress.some((event) => event.stage === 'transcribing'))
 })
 

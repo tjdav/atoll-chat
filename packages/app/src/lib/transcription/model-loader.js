@@ -218,7 +218,6 @@ export async function downloadModelFile({
 } = {}) {
   const key = absoluteUrl(url)
   if (await cacheStore.has(key)) {
-    onProgress?.({ stage: 'downloading', kind, modelId, mode, variant, file: file.name, loadedBytes: loadedBefore, totalBytes })
     return { skipped: true, bytes: 0 }
   }
 
@@ -292,15 +291,17 @@ export async function ensureModelEntry({
   const totalBytes = missing.reduce((sum, { file }) => sum + (Number(file.size_bytes) || 0), 0)
   let loaded = 0
 
-  onProgress?.({
-    stage: 'downloading',
-    kind,
-    modelId: model.id,
-    mode,
-    variant,
-    loadedBytes: 0,
-    totalBytes
-  })
+  if (missing.length > 0) {
+    onProgress?.({
+      stage: 'downloading',
+      kind,
+      modelId: model.id,
+      mode,
+      variant,
+      loadedBytes: 0,
+      totalBytes
+    })
+  }
 
   for (const { file, url } of missing) {
     if (signal?.aborted) throw new Error('transcription_aborted')
@@ -321,16 +322,18 @@ export async function ensureModelEntry({
     loaded += result.bytes
   }
 
-  onProgress?.({
-    stage: 'downloading',
-    kind,
-    modelId: model.id,
-    mode,
-    variant,
-    loadedBytes: loaded,
-    totalBytes,
-    done: true
-  })
+  if (missing.length > 0) {
+    onProgress?.({
+      stage: 'downloading',
+      kind,
+      modelId: model.id,
+      mode,
+      variant,
+      loadedBytes: loaded,
+      totalBytes,
+      done: true
+    })
+  }
 
   return {
     mode,
