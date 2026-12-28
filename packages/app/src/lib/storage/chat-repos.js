@@ -43,7 +43,7 @@ export function createChatRepoExtras() {
 
         listByRoomForDisplay (roomId) {
           return driver.all(
-            `SELECT ${displayColumns} FROM messages WHERE room_id = ? ORDER BY created_at ASC, message_id ASC`,
+            `SELECT ${displayColumns} FROM messages WHERE room_id = ?`,
             [roomId]
           )
         },
@@ -84,7 +84,7 @@ export function createChatRepoExtras() {
           const ids = [...new Set(roomIds.filter(Boolean))]
           if (ids.length === 0) return Promise.resolve([])
           return driver.all(
-            `SELECT ${summaryColumns} FROM messages
+            `SELECT ${summaryColumns}, length(ciphertext) AS ciphertext_length FROM messages
              WHERE room_id IN (${placeholders(ids)})
              ORDER BY created_at ASC, message_id ASC`,
             ids
@@ -112,7 +112,7 @@ export function createChatRepoExtras() {
     attachments: (driver) => ({
       listByRoom (roomId) {
         return driver.all(
-          'SELECT * FROM attachments WHERE room_id = ? ORDER BY created_at ASC, attachment_id ASC',
+          'SELECT * FROM attachments WHERE room_id = ?',
           [roomId]
         )
       },
@@ -120,7 +120,7 @@ export function createChatRepoExtras() {
       listPreviewsByRoom (roomId) {
         return driver.all(
           `SELECT attachment_id, message_id, room_id, file_name, content_type
-           FROM attachments WHERE room_id = ? ORDER BY created_at ASC, attachment_id ASC`,
+           FROM attachments WHERE room_id = ?`,
           [roomId]
         )
       },
@@ -130,8 +130,7 @@ export function createChatRepoExtras() {
         if (ids.length === 0) return Promise.resolve([])
         return driver.all(
           `SELECT attachment_id, message_id, room_id, file_name, content_type
-           FROM attachments WHERE room_id IN (${placeholders(ids)})
-           ORDER BY created_at ASC, attachment_id ASC`,
+           FROM attachments WHERE room_id IN (${placeholders(ids)})`,
           ids
         )
       }
@@ -140,7 +139,7 @@ export function createChatRepoExtras() {
     reactions: (driver) => ({
       listByRoom (roomId) {
         return driver.all(
-          'SELECT * FROM reactions WHERE room_id = ? ORDER BY created_at ASC, reaction_id ASC',
+          'SELECT * FROM reactions WHERE room_id = ?',
           [roomId]
         )
       }
