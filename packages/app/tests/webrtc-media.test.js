@@ -13,6 +13,13 @@ import { clearSessionToken, setSessionToken } from '../src/lib/auth/token-store.
 import callPlugin from '../src/plugins/call-plugin.js'
 import sessionPlugin from '../src/plugins/session-plugin.js'
 
+const defaultLocalStorage = {
+  getItem: (key) => (key === 'atoll_client_id' ? 'client_self_123456' : null),
+  setItem: () => {}
+}
+const originalLocalStorage = globalThis.localStorage
+globalThis.localStorage = defaultLocalStorage
+
 class MockRTCPeerConnection {
   constructor(config) {
     this.config = config
@@ -816,6 +823,50 @@ test('call plugin surfaces incoming calls from call.started events', async () =>
   assert.equal(declined.callId, 'c1')
   assert.equal(api.incoming(), null)
   assert.equal(api.history()[0].status, 'declined')
+})
+
+test('call plugin reads current session/client id after startup and skips TURN for LiveKit', async () => {
+  const originalFetch = globalThis.fetch
+  const originalStorage = globalThis.localStorage
+  const calls = []
+  const handlers = new Map()
+  let session = null
+  globalThis.localStorage = {
+    getItem: (key) => (key === 'atoll_client_id' ? 'current-client-id' : null),
+    setItem: () => {}
+  }
+  globalThis.fetch = async (url, options = {}) => {
+    calls.push({ url, options })
+    return { ok: true, status: 200, json: async () => ({ call_id: 'c1' }) }
+  }
+  try {
+    const api = (await callPlugin.client.context({}))({
+      auth: { session: () => session },
+      socket: {
+        on: (event, handler) => {
+          handlers.set(event, handler)
+          return () => {}
+        }
+      },
+      capabilities: { get: async () => ({ call_backend: 'livekit' }) },
+      turn: { credentials: async () => { throw new Error('TURN should be skipped for LiveKit') } }
+    })
+    session = { user_id: 'u1', displayName: 'Alice' }
+
+    handlers.get('call.started')({ call_id: 'own-call', room_id: 'r1', initiator_id: 'u1' })
+    assert.equal(api.incoming(), null)
+
+    await api.start('r1', 'voice', { callId: 'call-livekit' })
+    const join = calls.find((c) => c.url.includes('/calls/call-livekit/join'))
+    assert.ok(join, 'join request sent')
+    const body = JSON.parse(join.options.body)
+    assert.equal(body.client_id, 'current-client-id')
+    assert.deepEqual(body.ice_servers, [])
+    await api.end()
+  } finally {
+    globalThis.fetch = originalFetch
+    globalThis.localStorage = originalStorage ?? defaultLocalStorage
+  }
 })
 
 test('call plugin resolves decrypted room and locally learned caller names for incoming calls', async () => {

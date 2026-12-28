@@ -19,6 +19,7 @@ export default definePlugin({
       // Serialized context: event names are imported at runtime (no outer scope).
       const { SOCKET_EVENTS } = await import('../lib/realtime/events.js')
       const { getSessionToken } = await import('../lib/auth/token-store.js')
+      const { getClientId } = await import('../lib/auth/client-id.js')
       const { acquireLocalMedia, createPeerManager } = await import('../lib/realtime/webrtc-media.js')
       const { createCallKeyExchange, isKeyHolder } = await import('../lib/crypto/call-key-exchange.js')
       const { placeholderName } = await import('../lib/chat/room-members.js')
@@ -90,7 +91,7 @@ export default definePlugin({
       }
 
       return (instanceContext) => {
-        const myUserId = instanceContext?.auth?.session?.()?.user_id ?? 'local'
+        const getMyUserId = () => instanceContext?.auth?.session?.()?.user_id ?? 'local'
         let ringtone = null
 
         // User preferences (settings UI) drive the initial draft and ringtone.
@@ -120,7 +121,7 @@ export default definePlugin({
         const resolveIncomingNames = async (callId, roomId, initiatorId, fallback = {}) => {
           let roomName = await resolveRoomName(roomId, fallback.roomName || null)
           let callerName = fallback.callerName || (initiatorId ? placeholderName(initiatorId) : 'Caller')
-          if (initiatorId && initiatorId !== myUserId) {
+          if (initiatorId && initiatorId !== getMyUserId()) {
             try {
               const nicknames = await instanceContext?.chat?.listNicknames?.(roomId) ?? []
               const nickname = nicknames.find?.((row) => row?.user_id === initiatorId)?.nickname
@@ -213,7 +214,7 @@ export default definePlugin({
                   roomId: row.room_id,
                   roomName,
                   mode: row.mode === 'video' ? 'video' : 'voice',
-                  direction: row.initiator_id === myUserId ? 'outgoing' : 'incoming',
+                  direction: row.initiator_id === getMyUserId() ? 'outgoing' : 'incoming',
                   status: row.active ? 'active' : 'ended',
                   durationSec: startedAt && endedAt ? Math.max(0, Math.round((endedAt - startedAt) / 1000)) : 0,
                   startedAt,
@@ -302,7 +303,10 @@ export default definePlugin({
           async start(roomId, mode = 'voice', opts = {}) {
             let turn = null
             try {
-              turn = await instanceContext.turn?.credentials?.()
+              const capabilities = await instanceContext?.capabilities?.get?.()
+              if (capabilities?.call_backend !== 'livekit') {
+                turn = await instanceContext.turn?.credentials?.()
+              }
             } catch {}
             const iceServers = turn ? [{
               urls: turn.urls,
@@ -312,7 +316,7 @@ export default definePlugin({
             const token = getSessionToken()
             const callId = opts.callId || `call-${crypto.randomUUID()}`
             let serverData = {}
-            let clientId = null
+            const clientId = getClientId()
             let callPreviews = {}
 
             if (opts.direction !== 'incoming' && token && typeof globalThis.fetch === 'function') {
@@ -324,7 +328,7 @@ export default definePlugin({
                   const keyBody = await keysRes.json().catch(() => ({}))
                   const entries = Array.isArray(keyBody.keys) ? keyBody.keys : []
                   const expiresAt = new Date(Date.now() + 45_000).toISOString()
-                  const callerName = opts.callerName || instanceContext?.auth?.session?.()?.displayName || placeholderName(myUserId)
+                  const callerName = opts.callerName || instanceContext?.auth?.session?.()?.displayName || placeholderName(getMyUserId())
                   const roomName = opts.roomName || await resolveRoomName(roomId)
                   await Promise.all(entries.map(async (entry) => {
                     if (!entry?.subscription_id || !entry?.public_key) return
@@ -342,16 +346,6 @@ export default definePlugin({
 
             if (typeof globalThis.fetch === 'function') {
               try {
-                if (token) {
-                  const devRes = await fetch('/api/v1/users/me/devices', {
-                    headers: { authorization: `Bearer ${token}` }
-                  })
-                  if (devRes.ok) {
-                    const devBody = await devRes.json().catch(() => ({}))
-                    clientId = devBody.devices?.[0]?.client_id ?? null
-                  }
-                }
-                clientId = clientId ?? crypto.randomUUID()
                 const response = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/calls/${encodeURIComponent(callId)}/join`, {
                   method: 'POST',
                   headers: token ? { 'content-type': 'application/json', authorization: `Bearer ${token}` } : { 'content-type': 'application/json' },
@@ -366,8 +360,6 @@ export default definePlugin({
                 if (token) throw err
               }
             }
-            clientId = clientId ?? crypto.randomUUID()
-
             // Tear down any previous call media cleanly
             signalUnsub?.()
             signalUnsub = null
@@ -386,7 +378,7 @@ export default definePlugin({
             const media = await acquireLocalMedia({ audio: true, video: initialVideo })
             const activeCallId = serverData.call_id ?? callId
 
-            const myUserId = instanceContext?.auth?.session?.()?.user_id ?? 'local'
+            const myUserId = getMyUserId()
             const participantIds = new Set(Array.isArray(serverData.participants) ? serverData.participants : [])
             participantIds.add(myUserId)
             const clientIdsByUser = new Map()
@@ -819,7 +811,7 @@ export default definePlugin({
           instanceContext.socket.on(SOCKET_EVENTS.callStarted, (event) => {
             if (!event?.call_id || !event?.room_id) return
             if (active && (active.callId === event.call_id || active.call_id === event.call_id)) return
-            if (event.initiator_id && event.initiator_id === myUserId) return
+            if (event.initiator_id && event.initiator_id === getMyUserId()) return
             if (incomingCall?.callId === event.call_id) return
             const eventRoomName = event.room_name && event.room_name !== event.room_id ? event.room_name : null
             api.receiveIncoming({
