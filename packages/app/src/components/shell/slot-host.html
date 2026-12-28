@@ -32,6 +32,9 @@
     const slotName = () => state.name || host?.getAttribute?.('name') || ''
     const scopeRoomId = () => state.roomId || host?.getAttribute?.('roomId') || host?.getAttribute?.('room-id') || ''
 
+    let mountedSignature = null
+    let mountedFillers = []
+
     const renderFillers = () => {
       const name = slotName()
       if (!name) return
@@ -41,8 +44,25 @@
         roomId: scopeRoomId() || route.id || null
       }
       const fillers = extensions.getSlotFillers(name, { scope })
-      container.replaceChildren()
+      const signature = fillers
+        .map((filler) => `${filler.extensionId}:${filler.component}`)
+        .join('|')
 
+      // Route changes update the scope; reuse the same mounted components
+      // instead of tearing down and recreating every header/banner filler on
+      // each navigation.
+      if (signature === mountedSignature && mountedFillers.length === fillers.length) {
+        for (let index = 0; index < mountedFillers.length; index += 1) {
+          const el = mountedFillers[index]
+          if (el?.parentNode !== container) continue
+          extensions.updateScope(el, scope)
+        }
+        return
+      }
+
+      mountedSignature = signature
+      mountedFillers = []
+      container.replaceChildren()
       for (const filler of fillers) {
         const el = document.createElement(filler.component)
         extensions.registerMount(el, {
@@ -52,6 +72,7 @@
           scope
         })
         container.appendChild(el)
+        mountedFillers.push(el)
       }
     }
 

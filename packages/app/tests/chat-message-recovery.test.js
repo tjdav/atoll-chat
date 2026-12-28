@@ -45,7 +45,10 @@ const createRecoveryHarness = async ({ mlsState, lifecycle = null, i18n = null }
         if (state.welcomeReady) state.hasGroup = true
         return []
       },
-      restoreRoomGroup: async () => false,
+      restoreRoomGroup: async () => {
+        state.restoreCount = (state.restoreCount ?? 0) + 1
+        return false
+      },
       createRoomGroup: async () => false
     }
   }
@@ -178,6 +181,66 @@ test('a message arriving before the chat is ready is stored raw, pending, and op
     assert.equal(harness.chat.messageStatus('m-recovery-race'), 'ready')
     await harness.chat.roomStatus(roomId)
     assert.equal(harness.chat.roomStatusNow(roomId), 'ready')
+  } finally {
+    stopRealtime?.()
+    globalThis.fetch = originalFetch
+    setSessionToken(null)
+    await harness.close()
+  }
+})
+
+test('pending message retries batch per room, back off, and skip decrypt work without a group', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: 1_000_000 })
+  const harness = await createRecoveryHarness()
+  const originalFetch = globalThis.fetch
+  let stopRealtime = null
+  try {
+    const roomId = 'room-retry-batch'
+    await addServerRoom(harness.db, roomId, { joinedAt: 1000 })
+    globalThis.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) })
+    stopRealtime = harness.chat.startRealtime(new AbortController().signal)
+
+    const ids = ['m-retry-1', 'm-retry-2', 'm-retry-3']
+    for (const messageId of ids) {
+      await harness.socketHandlers.get('message.new')({
+        room_id: roomId,
+        message_id: messageId,
+        sender_id: 'u-bob',
+        ciphertext: Buffer.from([4, 5, 6]).toString('base64url'),
+        created_at: new Date(1_000_000).toISOString()
+      })
+      assert.equal(harness.chat.messageStatus(messageId), 'pending')
+    }
+    harness.state.restoreCount = 0
+    harness.state.decrypts = 0
+
+    // All three pending messages share one room-level restore/retry pass.
+    t.mock.timers.tick(1_000)
+    await flush()
+    assert.equal(harness.state.restoreCount, 1, 'one shared restore for the room')
+    assert.equal(harness.state.decrypts, 0, 'no decrypt attempts while the group is missing')
+    for (const messageId of ids) assert.equal(harness.chat.messageStatus(messageId), 'pending')
+
+    // Backoff prevents the next tick from retrying immediately.
+    t.mock.timers.tick(1_000)
+    await flush()
+    assert.equal(harness.state.restoreCount, 1, 'retry is deferred by backoff')
+    t.mock.timers.tick(1_000)
+    await flush()
+    assert.equal(harness.state.restoreCount, 2, 'second retry runs after the backoff')
+
+    // Once the group appears, one batch pass opens every pending message.
+    harness.state.hasGroup = true
+    harness.state.plaintext = encodeMessage('Opened together')
+    t.mock.timers.tick(4_000)
+    await flush()
+    const list = await harness.chat.listMessages(roomId)
+    assert.equal(list.length, 3)
+    for (const message of list) {
+      assert.equal(message.plaintext, 'Opened together')
+      assert.equal(message.state, 'ready')
+    }
+    for (const messageId of ids) assert.equal(harness.chat.messageStatus(messageId), 'ready')
   } finally {
     stopRealtime?.()
     globalThis.fetch = originalFetch

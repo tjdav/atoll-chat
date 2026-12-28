@@ -68,3 +68,19 @@ test('thread shows decrypting placeholders until history resolves @chat', async 
   await expect(page.locator('chat-thread-view util-empty-state')).toContainText('This is the beginning of the room.')
   await expect(page.locator('chat-thread-view .chat-thread__content')).not.toHaveAttribute('aria-busy', 'true')
 })
+
+test('slot-host reuses mounted filler elements across route changes @chat', async ({ page }) => {
+  await openApp(page, '/app/')
+  const bannerFiller = page.locator('slot-host[name="chat.roomBanner"] > *').first()
+  await expect(bannerFiller).toHaveCount(1)
+  await bannerFiller.evaluate((el) => { el.dataset.reused = 'yes' })
+
+  await page.locator('[data-action="create-room"]').click()
+  await expect(page.locator('chat-room-create ui-modal [role="dialog"]')).toBeVisible()
+  await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
+  await page.locator('chat-room-create ui-input[data-room-name] input').fill('Stable Slot Room')
+  await page.locator('chat-room-create [data-modal-confirm]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0)
+  await expect(page.locator('chat-room-header h2')).toHaveText('Stable Slot Room')
+  await expect(page.locator('slot-host[name="chat.roomBanner"] > [data-reused="yes"]')).toHaveCount(1)
+})

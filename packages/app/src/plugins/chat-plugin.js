@@ -427,6 +427,7 @@ export default definePlugin({
       const ROOM_READY_GRACE_MS = 30_000
       const STATUS_TICK_MS = 1000
       const STATUS_RETRY_EVERY_MS = 2000
+      const STATUS_RETRY_MAX_MS = 8000
       const SELF_REPAIR_COOLDOWN_MS = 30_000
       const BACKGROUND_RETRY_LIMIT = 3
       const pendingRooms = new Map()
@@ -437,7 +438,7 @@ export default definePlugin({
       const statusAbort = new AbortController()
       let statusTimer = null
       let statusCtx = null
-      let statusBoundCtx = null
+      let statusLifecycleBound = false
       let statusRetrying = false
 
       const isForeground = (ctx) => ctx?.lifecycle?.isForeground?.() !== false
@@ -482,6 +483,7 @@ export default definePlugin({
         entry.failed = false
         entry.activeSince = isForeground(statusCtx) ? now : null
         entry.nextRetryAt = 0
+        entry.retryAttempt = 0
         entry.retrying = false
         entry.backgroundAttempts = 0
         entry.nextBackgroundAt = 0
@@ -508,6 +510,7 @@ export default definePlugin({
           failed: false,
           retrying: false,
           nextRetryAt: 0,
+          retryAttempt: 0,
           backgroundAttempts: 0,
           nextBackgroundAt: 0,
           backgroundDue: false
@@ -530,6 +533,7 @@ export default definePlugin({
           failed: false,
           retrying: false,
           nextRetryAt: 0,
+          retryAttempt: 0,
           backgroundAttempts: 0,
           nextBackgroundAt: 0,
           backgroundDue: false
@@ -552,9 +556,12 @@ export default definePlugin({
       }
 
       const bindStatusLifecycle = (ctx) => {
-        if (statusBoundCtx === ctx) return
-        statusBoundCtx = ctx
+        // Every component has its own plugin context proxy, but these global
+        // lifecycle hooks are shared by the plugin instance. Always track the
+        // latest context and only register the hooks once.
         statusCtx = ctx
+        if (statusLifecycleBound) return
+        statusLifecycleBound = true
         const onForeground = () => {
           const now = Date.now()
           let changed = false
@@ -570,8 +577,8 @@ export default definePlugin({
             }
           }
           if (changed) notifyRooms()
-          if (pendingRooms.size > 0 || pendingMessages.size > 0) ensureStatusTimer(ctx)
-          void retryPendingEntries(ctx, { force: true })
+          if (pendingRooms.size > 0 || pendingMessages.size > 0) ensureStatusTimer(statusCtx)
+          void retryPendingEntries(statusCtx, { force: true })
         }
         const onBackground = () => {
           const now = Date.now()
@@ -597,7 +604,7 @@ export default definePlugin({
             }
           }
           if (changed) notifyRooms()
-          void retryPendingEntries(ctx, { force: true })
+          void retryPendingEntries(statusCtx, { force: true })
         }, { signal: statusAbort.signal })
       }
 
@@ -651,11 +658,20 @@ export default definePlugin({
         }
       }
 
+      const retryDelayFor = (entry, now) => {
+        entry.retryAttempt = (entry.retryAttempt ?? 0) + 1
+        const delay = Math.min(
+          STATUS_RETRY_MAX_MS,
+          STATUS_RETRY_EVERY_MS * (2 ** (entry.retryAttempt - 1))
+        )
+        entry.nextRetryAt = now + delay
+      }
+
       const retryPendingEntries = async (ctx, { force = false, allowBackground = false } = {}) => {
         if ((!isForeground(ctx) && !allowBackground) || statusRetrying) return
         const now = Date.now()
         const rooms = []
-        const messages = []
+        const messageGroups = new Map()
         const retryingRooms = new Set()
         for (const [roomId, entry] of pendingRooms) {
           if (entry.failed || entry.retrying) continue
@@ -663,7 +679,7 @@ export default definePlugin({
           if (!force && now < entry.nextRetryAt) continue
           entry.retrying = true
           entry.backgroundDue = false
-          entry.nextRetryAt = now + STATUS_RETRY_EVERY_MS
+          retryDelayFor(entry, now)
           retryingRooms.add(roomId)
           rooms.push([roomId, entry])
         }
@@ -674,10 +690,11 @@ export default definePlugin({
           if (!force && now < entry.nextRetryAt) continue
           entry.retrying = true
           entry.backgroundDue = false
-          entry.nextRetryAt = now + STATUS_RETRY_EVERY_MS
-          messages.push([messageId, entry])
+          retryDelayFor(entry, now)
+          if (!messageGroups.has(entry.roomId)) messageGroups.set(entry.roomId, [])
+          messageGroups.get(entry.roomId).push([messageId, entry])
         }
-        if (rooms.length === 0 && messages.length === 0) return
+        if (rooms.length === 0 && messageGroups.size === 0) return
         statusRetrying = true
         try {
           await Promise.all([
@@ -685,9 +702,11 @@ export default definePlugin({
               try { await retryRoomInternal(ctx, roomId) } catch {}
               finally { entry.retrying = false }
             }),
-            ...messages.map(async ([messageId, entry]) => {
-              try { await retryMessageInternal(ctx, entry.roomId, messageId) } catch {}
-              finally { entry.retrying = false }
+            ...[...messageGroups.entries()].map(async ([roomId, entries]) => {
+              try { await retryMessagesInternal(ctx, roomId, entries) } catch {}
+              finally {
+                for (const [, entry] of entries) entry.retrying = false
+              }
             })
           ])
         } finally {
@@ -882,53 +901,86 @@ export default definePlugin({
         }
       }
 
-      async function retryMessageInternal (ctx, roomId, messageId) {
+      // Retries all pending messages for one room together: restoring the
+      // group and decrypting/classifying history are room-scoped work, not
+      // per-message work. Without a group there is nothing to decrypt yet, so
+      // leave the messages pending rather than rescanning the room each tick.
+      async function retryMessagesInternal (ctx, roomId, entries = []) {
         const sqlite = await getSqlite(ctx)
         if (!sqlite) {
-          removeMessagePending(messageId)
+          let removed = false
+          for (const [messageId] of entries) removed = removeMessagePending(messageId) || removed
+          if (removed) notifyRooms()
           return
         }
-        // A failed message may belong to a chat whose setup also stalled.
-        // Try to restore/poll the group once so this message can open.
-        try {
-          const mls = ctx?.crypto?.mls?.()
-          if (!mls?.hasGroup?.(roomId)) {
-            try { await ctx?.crypto?.mlsSync?.pollWelcomes?.() } catch {}
-            await ensureMlsGroup(ctx, roomId)
-          }
-        } catch {}
+        let groupReady = Boolean(ctx?.crypto?.mls?.()?.hasGroup?.(roomId))
+        if (!groupReady) {
+          try {
+            await ctx?.crypto?.mlsSync?.pollWelcomes?.()
+            groupReady = Boolean(ctx?.crypto?.mls?.()?.hasGroup?.(roomId)) ||
+              Boolean(await ensureMlsGroup(ctx, roomId))
+          } catch {}
+        }
 
-        let row = await sqlite.repos.messages.get(messageId).catch(() => null)
-        if (!row || row.deleted_at != null || isProtocolContentType(row.content_type)) {
-          removeMessagePending(messageId)
-          notifyRooms()
+        const before = new Map()
+        const active = []
+        let removed = false
+        for (const [messageId] of entries) {
+          let row = await sqlite.repos.messages.get(messageId).catch(() => null)
+          if (!row || row.deleted_at != null || isProtocolContentType(row.content_type)) {
+            if (removeMessagePending(messageId)) removed = true
+            continue
+          }
+          if (row.plaintext != null) {
+            if (removeMessagePending(messageId)) removed = true
+            continue
+          }
+          if (!row.ciphertext || row.ciphertext.length === 0) {
+            const fetched = await storeFetchedCiphertext(ctx, sqlite, row).catch(() => null)
+            if (fetched) row = fetched
+          }
+          before.set(messageId, {
+            wasPending: pendingMessages.has(messageId),
+            plaintext: row.plaintext ?? null
+          })
+          active.push(messageId)
+        }
+        if (active.length === 0) {
+          if (removed) notifyRooms()
           return
         }
-        if (row.plaintext != null) {
-          removeMessagePending(messageId)
-          notifyRooms()
+        if (!groupReady) {
+          for (const messageId of active) {
+            if (!pendingMessages.has(messageId)) addMessagePending(ctx, roomId, messageId, { notify: false })
+          }
+          if (removed) notifyRooms()
           return
         }
-        const wasPending = pendingMessages.has(messageId)
-        const beforePlaintext = row.plaintext ?? null
-        if (!row.ciphertext || row.ciphertext.length === 0) {
-          const fetched = await storeFetchedCiphertext(ctx, sqlite, row).catch(() => null)
-          if (fetched) row = fetched
-        }
+
         let changed = false
         try {
           changed = await decryptRoomHistory(ctx, roomId, sqlite, { notify: false })
         } catch {}
         await classifyRoomMessages(ctx, sqlite, roomId).catch(() => {})
-        const after = await sqlite.repos.messages.get(messageId).catch(() => null)
-        if (!after || after.deleted_at != null || isProtocolContentType(after.content_type) || after.plaintext != null) {
-          removeMessagePending(messageId)
-        } else {
-          addMessagePending(ctx, roomId, messageId, { notify: false })
+        let stateChanged = removed
+        for (const messageId of active) {
+          const previous = before.get(messageId)
+          const after = await sqlite.repos.messages.get(messageId).catch(() => null)
+          if (!after || after.deleted_at != null || isProtocolContentType(after.content_type) || after.plaintext != null) {
+            if (removeMessagePending(messageId)) stateChanged = true
+          } else if (!pendingMessages.has(messageId)) {
+            addMessagePending(ctx, roomId, messageId, { notify: false })
+          }
+          const nowPending = pendingMessages.has(messageId)
+          if (previous.wasPending !== nowPending || previous.plaintext !== (after?.plaintext ?? null)) {
+            stateChanged = true
+          }
         }
-        const nowPending = pendingMessages.has(messageId)
-        const afterPlaintext = after?.plaintext ?? null
-        if (changed || wasPending !== nowPending || beforePlaintext !== afterPlaintext) notifyRooms()
+        if (changed || stateChanged) notifyRooms()
+      }
+
+      async function retryMessageInternal (ctx, roomId, messageId) {
+        await retryMessagesInternal(ctx, roomId, [[messageId, pendingMessages.get(messageId) ?? null]])
       }
 
       const reconcileRoomStatus = async (ctx, roomId) => {
