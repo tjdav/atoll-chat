@@ -1359,7 +1359,13 @@
                       transcriptState.status = total > 0
                         ? i18n.t('voice.transcribeDownloading', { size: formatBytes(total) })
                         : i18n.t('voice.transcribing')
-                    } else if (event.stage === 'loading' || event.stage === 'transcribing') {
+                    } else if (event.stage === 'transcribing') {
+                      const fraction = Number(event.progress)
+                      transcriptState.progress = Number.isFinite(fraction)
+                        ? Math.max(0, Math.min(1, fraction))
+                        : null
+                      transcriptState.status = i18n.t('voice.transcribing')
+                    } else if (event.stage === 'loading') {
                       transcriptState.progress = null
                       transcriptState.status = i18n.t('voice.transcribing')
                     }

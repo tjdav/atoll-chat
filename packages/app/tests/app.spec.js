@@ -2748,6 +2748,15 @@ test('voice transcription shows progress, transcript actions, and readable retry
   await expect(progress.locator('.chat-msg__transcript-progress-fill')).not.toHaveAttribute('style', /width/)
   await expect(progress.locator('[role="progressbar"]')).not.toHaveAttribute('aria-valuenow', /.+/)
 
+  // Transcribing progress becomes determinate again and moves the same bar.
+  await page.evaluate(() => {
+    window.__transcriptProgress?.({ stage: 'transcribing', progress: 0.4 })
+  })
+  await expect(progress.locator('.chat-msg__transcript-progress-fill')).not.toHaveAttribute('data-indeterminate', 'true')
+  await expect(progress.locator('.chat-msg__transcript-progress-fill')).toHaveAttribute('style', /width:\s*40%/)
+  await expect(progress.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', '40')
+  await expect(progress).toContainText('Transcribing…')
+
   await page.evaluate(() => { window.__releaseTranscript?.() })
   const card = transcript.locator('.chat-msg__transcript-card')
   await expect(card).toBeVisible()

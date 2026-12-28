@@ -13,6 +13,7 @@ import {
   resolveModelForMode,
   variantForModelId
 } from './models.js'
+import { startTranscribeProgress } from './progress.js'
 import { isBadTranscript } from './quality-check.js'
 
 const VIRTUAL_ORIGIN = 'https://atoll-stt.invalid/'
@@ -421,10 +422,25 @@ export async function transcribeWithEngine({
     device
   })
 
-  onProgress?.({ stage: 'transcribing', modelId: resolved.model.id, mode: resolvedMode })
-  const options = { task: 'transcribe', chunk_length_s: 30, stride_length_s: 5 }
-  if (language && language !== 'auto') options.language = language
-  const output = await transcriber(samples, options)
+  const progressEvent = {
+    kind: 'stt',
+    modelId: resolved.model.id,
+    mode: resolvedMode,
+    variant: variantForModelId(resolved.model.id)
+  }
+  const progressTracker = startTranscribeProgress({
+    durationMs: audioDurationMs,
+    baseEvent: progressEvent,
+    onProgress
+  })
+  let output
+  try {
+    const options = { task: 'transcribe', chunk_length_s: 30, stride_length_s: 5 }
+    if (language && language !== 'auto') options.language = language
+    output = await transcriber(samples, options)
+  } finally {
+    progressTracker.stop()
+  }
   const rawText = Array.isArray(output) ? output[0]?.text : output?.text
   const text = String(rawText ?? '').trim()
   const badQuality = isBadTranscript(text, audioDurationMs)
