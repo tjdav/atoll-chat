@@ -17,6 +17,8 @@
     can-flip="{{ canFlipValue }}"
     cancel-label="{{ cancelLabel }}"
     call-label="{{ callLabel }}"
+    error="{{ callError }}"
+    busy="{{ startingValue }}"
   >
     <video slot="self-view" class="precall-self__video" ref="previewVideo" autoplay muted playsinline hidden="{{ hidePreviewVideo }}"></video>
     <span slot="self-view" class="precall-self__placeholder" hidden="{{ hidePreviewPlaceholder }}">{{ previewLabel }}</span>
@@ -45,7 +47,9 @@
       speakerOn: false,
       hasPreviewStream: false,
       canFlip: false,
-      previewStatus: 'You'
+      previewStatus: 'You',
+      errorText: '',
+      starting: false
     }
   }
 
@@ -65,10 +69,12 @@
     hideSelfView: ({ state }) => !state.cameraOn,
     hidePreviewVideo: ({ state }) => !state.hasPreviewStream,
     hidePreviewPlaceholder: ({ state }) => state.hasPreviewStream,
-    previewLabel: ({ state }) => state.previewStatus
+    previewLabel: ({ state }) => state.previewStatus,
+    callError: ({ state }) => state.errorText,
+    startingValue: ({ state }) => Boolean(state.starting)
   }
 
-  export async function client({ refs, state, call, chat, extensions, platform, router, signal }) {
+  export async function client({ refs, state, call, chat, extensions, platform, router, i18n, signal }) {
     const { acquireLocalMedia, acquireNextVideoTrack } = await import('../../../lib/realtime/webrtc-media.js')
     const ctx = extensions.createCtxFor('core.calls', { surface: 'overlay', signal })
     const surface = refs('surface')
@@ -160,19 +166,29 @@
     }, { signal })
 
     surface.addEventListener('precall-start', async (event) => {
+      if (state.starting) return
       const { micOn, cameraOn, speakerOn } = event.detail ?? {}
       stopPreview()
+      state.errorText = ''
+      state.starting = true
       const roomId = roomInput.value.trim() || 'general'
       const mode = cameraOn ? 'video' : 'voice'
-      const started = await call.start(roomId, mode, {
-        muted: !micOn,
-        videoEnabled: Boolean(cameraOn),
-        speakerOn: Boolean(speakerOn),
-        roomName: state.roomName || roomId
-      })
-      ctx.emit('calls:started', { roomId, callId: started.callId, mode })
-      router.dismiss()
-      router.navigate({ rail: 'core.calls', list: 'calls', detail: 'call', id: started.callId })
+      try {
+        const started = await call.start(roomId, mode, {
+          muted: !micOn,
+          videoEnabled: Boolean(cameraOn),
+          speakerOn: Boolean(speakerOn),
+          roomName: state.roomName || roomId
+        })
+        ctx.emit('calls:started', { roomId, callId: started.callId, mode })
+        router.dismiss()
+        router.navigate({ rail: 'core.calls', list: 'calls', detail: 'call', id: started.callId })
+      } catch {
+        state.errorText = i18n.t('calls.startFailed')
+        if (cameraOn) void syncPreview()
+      } finally {
+        state.starting = false
+      }
     }, { signal })
   }
 </script>

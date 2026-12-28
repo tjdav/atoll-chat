@@ -71,6 +71,26 @@ export default definePlugin({
         for (const cb of listeners) cb(active)
       }
 
+      const leaveFailedCall = async ({ roomId, callId, clientId, incoming = false }) => {
+        const token = getSessionToken()
+        if (!token || !roomId || !callId || typeof globalThis.fetch !== 'function') return
+        const base = `/api/v1/rooms/${encodeURIComponent(roomId)}/calls/${encodeURIComponent(callId)}`
+        const headers = { authorization: `Bearer ${token}` }
+        if (!incoming) {
+          try {
+            const ended = await fetch(`${base}/end`, { method: 'POST', headers })
+            if (ended.ok) return
+          } catch {}
+        }
+        try {
+          await fetch(`${base}/leave`, {
+            method: 'POST',
+            headers: { ...headers, 'content-type': 'application/json' },
+            body: JSON.stringify({ client_id: clientId })
+          })
+        } catch {}
+      }
+
       const postSignal = async (roomId, callId, senderClientId, targetUserId, targetClientId, signalPayload) => {
         if (typeof globalThis.fetch !== 'function') return
         const token = getSessionToken()
@@ -344,6 +364,7 @@ export default definePlugin({
               } catch {}
             }
 
+            let serverJoined = false
             if (typeof globalThis.fetch === 'function') {
               try {
                 const response = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/calls/${encodeURIComponent(callId)}/join`, {
@@ -353,6 +374,7 @@ export default definePlugin({
                 })
                 if (response.ok) {
                   serverData = await response.json().catch(() => ({}))
+                  serverJoined = true
                 } else if (token) {
                   throw new Error(`Call start failed with ${response.status}`)
                 }
@@ -416,7 +438,24 @@ export default definePlugin({
                 onRemoteStream: () => notify(),
                 onPeerState: () => notify()
               })
-              await peerManager.connect(livekitJoin.url, livekitJoin.token)
+              try {
+                await peerManager.connect(livekitJoin.url, livekitJoin.token)
+              } catch (error) {
+                try { peerManager?.closeAll?.() } catch {}
+                peerManager = null
+                for (const track of media.stream?.getTracks?.() ?? []) {
+                  try { track.stop?.() } catch {}
+                }
+                if (serverJoined) {
+                  await leaveFailedCall({
+                    roomId,
+                    callId: activeCallId,
+                    clientId,
+                    incoming: opts.direction === 'incoming'
+                  })
+                }
+                throw error
+              }
             } else {
               exchange = createCallKeyExchange({ userId: myUserId, callId: activeCallId })
               if (isKeyHolder([...participantIds]) === myUserId) exchange.generateCallKey()

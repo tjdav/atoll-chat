@@ -4916,6 +4916,39 @@ test('session list lets an authorized admin close a hangout for everyone @sessio
   await expect(page.locator('hangouts-strip-banner .session-strip')).toHaveCount(0)
 })
 
+test('a failed call start keeps the pre-call modal open with a friendly error @calls @responsive', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile'
+  await openApp(page, '/app/')
+  let joinAttempts = 0
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/calls\/[^/]+\/join$/, (route) => {
+    joinAttempts += 1
+    return route.fulfill({
+      status: 500,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'internal server error' })
+    })
+  })
+  await createRoom(page, 'Failed Call Room')
+
+  if (!isMobile) {
+    await page.locator('[data-action="room-voice-call"]').click()
+  } else {
+    await clickRail(page, 'core.calls', isMobile)
+    await expect(page.locator('calls-history-view')).toBeVisible()
+    await page.locator('[data-action="start-call"]').click()
+  }
+  const dialog = page.getByRole('dialog', { name: 'Start a call' })
+  await expect(dialog).toBeVisible()
+  await dialog.locator('[data-modal-confirm]').click()
+  await expect.poll(() => joinAttempts).toBeGreaterThan(0)
+  const error = dialog.locator('.ui-modal__error')
+  await expect(error).toBeVisible()
+  await expect(error).toContainText("Couldn't start the call")
+  await expect(dialog.locator('[data-modal-confirm]')).toBeEnabled()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toBeHidden()
+})
+
 test('calls run from the room header through the in-call controls, a draggable PiP and the history @calls @responsive', async ({ page }, testInfo) => {
   test.slow()
   const isMobile = testInfo.project.name === 'mobile'

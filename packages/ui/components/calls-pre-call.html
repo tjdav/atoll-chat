@@ -6,6 +6,8 @@
     variant="custom"
     confirm-label="{{ callLabel }}"
     cancel-label="{{ cancelLabel }}"
+    error="{{ error }}"
+    busy="{{ busy }}"
   >
     <div class="precall-body" data-mode="{{ callMode }}">
       <div class="precall-self" hidden="{{ hideSelfView }}">
@@ -68,7 +70,9 @@
     flipLabel: { type: String, default: 'Switch camera' },
     canFlip: { type: Boolean, default: false },
     cancelLabel: { type: String, default: 'Cancel' },
-    callLabel: { type: String, default: 'Call' }
+    callLabel: { type: String, default: 'Call' },
+    error: { type: String, default: '' },
+    busy: { type: Boolean, default: false }
   }
 
   export function server() {
@@ -88,7 +92,9 @@
       flipLabel: 'Switch camera',
       canFlip: false,
       cancelLabel: 'Cancel',
-      callLabel: 'Call'
+      callLabel: 'Call',
+      error: '',
+      busy: false
     }
   }
 
