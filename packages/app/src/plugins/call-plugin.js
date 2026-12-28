@@ -31,8 +31,17 @@ export default definePlugin({
         consumeNativeCallAction,
         dismissNativeIncomingCall,
         onNativeCallAction,
-        setNativeCallPreferences
+        setNativeCallPreferences,
+        startNativeIncomingRingtone,
+        stopNativeIncomingRingtone
       } = await import('../lib/calls/call-ui.js')
+      const {
+        detectCallPlatform,
+        fallbackRingtoneSound,
+        normalizeRingtoneSound,
+        playWebRingtone,
+        stopWebRingtone
+      } = await import('../lib/calls/ringtone.js')
       const { bytesToBase64Url, fromBase64Url } = await import('../lib/c2sp.js')
       const encoder = new TextEncoder()
       const decoder = new TextDecoder()
@@ -113,6 +122,9 @@ export default definePlugin({
       return (instanceContext) => {
         const getMyUserId = () => instanceContext?.auth?.session?.()?.user_id ?? 'local'
         let ringtone = null
+        let ringtoneGeneration = 0
+        let preview = null
+        let previewGeneration = 0
 
         // User preferences (settings UI) drive the initial draft and ringtone.
         const defaultMode = instanceContext?.preferences?.get?.('app:defaultCallMode')
@@ -179,37 +191,89 @@ export default definePlugin({
           if (changed) notify()
         }
 
+        const currentPlatform = () => detectCallPlatform()
+        const selectedRingtoneSound = () => normalizeRingtoneSound(
+          instanceContext?.preferences?.get?.('app:ringtoneSound'),
+          currentPlatform()
+        )
+
+        const stopPreview = () => {
+          previewGeneration += 1
+          const current = preview
+          preview = null
+          if (current?.audio) stopWebRingtone(current.audio)
+          if (current?.native) void stopNativeIncomingRingtone()
+        }
+
         const stopRingtone = () => {
-          if (!ringtone) return
-          clearInterval(ringtone.timer)
-          try { void ringtone.context.close?.() } catch {}
+          ringtoneGeneration += 1
+          const current = ringtone
           ringtone = null
+          if (current?.audio) stopWebRingtone(current.audio)
+          void stopNativeIncomingRingtone()
         }
 
         const startRingtone = () => {
-          if (ringtone || typeof globalThis.AudioContext !== 'function') return
-          if (instanceContext?.preferences?.get?.('app:ringtoneEnabled') === false) return
-          try {
-            const context = new globalThis.AudioContext()
-            const gain = context.createGain()
-            gain.gain.value = 0.05
-            gain.connect(context.destination)
-            const beep = () => {
-              const oscillator = context.createOscillator()
-              oscillator.frequency.value = 440
-              oscillator.connect(gain)
-              oscillator.start()
-              oscillator.stop(context.currentTime + 0.4)
+          stopRingtone()
+          stopPreview()
+          const generation = ++ringtoneGeneration
+          const sound = selectedRingtoneSound()
+          const ringtoneEnabled = instanceContext?.preferences?.get?.('app:ringtoneEnabled') !== false
+          void (async () => {
+            const native = await startNativeIncomingRingtone({ sound, preview: false })
+            if (generation !== ringtoneGeneration) {
+              if (native && ringtoneGeneration === generation + 1 && !ringtone) void stopNativeIncomingRingtone()
+              return
             }
-            beep()
-            ringtone = { context, timer: setInterval(beep, 1500) }
-          } catch {}
+            if (native) {
+              ringtone = { generation, native: true }
+              return
+            }
+            if (!ringtoneEnabled) return
+            const audio = playWebRingtone(fallbackRingtoneSound(sound), { loop: true })
+            if (generation !== ringtoneGeneration) {
+              stopWebRingtone(audio)
+              return
+            }
+            if (audio) ringtone = { generation, audio, native: false }
+          })()
+        }
+
+        const previewRingtone = (soundValue = selectedRingtoneSound()) => {
+          stopPreview()
+          const generation = ++previewGeneration
+          const platform = currentPlatform()
+          const sound = normalizeRingtoneSound(soundValue, platform)
+          return (async () => {
+            const native = await startNativeIncomingRingtone({ sound, preview: true })
+            if (generation !== previewGeneration) {
+              if (native && previewGeneration === generation + 1 && !preview) void stopNativeIncomingRingtone()
+              return false
+            }
+            if (native) {
+              preview = { generation, native: true }
+              return true
+            }
+            const audio = playWebRingtone(fallbackRingtoneSound(sound), { loop: false })
+            if (generation !== previewGeneration) {
+              stopWebRingtone(audio)
+              return false
+            }
+            if (!audio) return false
+            preview = { generation, audio, native: false }
+            audio.addEventListener?.('ended', () => {
+              if (preview?.audio === audio) preview = null
+            }, { once: true })
+            return true
+          })()
         }
 
         const api = {
           active: () => active,
           incoming: () => incomingCall,
           history: () => [...callHistory],
+          previewRingtone,
+          stopRingtonePreview: stopPreview,
 
           /**
            * Merges the room's server-side call history into the local list
@@ -278,6 +342,7 @@ export default definePlugin({
             return unsub
           },
           receiveIncoming(payload = {}) {
+            if (active) return null
             incomingCall = {
               callId: payload.callId || `call-${crypto.randomUUID()}`,
               roomId: payload.roomId || 'general',
@@ -330,6 +395,9 @@ export default definePlugin({
             return declined
           },
           async start(roomId, mode = 'voice', opts = {}) {
+            incomingCall = null
+            stopRingtone()
+            stopPreview()
             let turn = null
             try {
               const capabilities = await instanceContext?.capabilities?.get?.()
@@ -811,6 +879,7 @@ export default definePlugin({
             const ended = active
             const leaveNotifier = sendLeaveSignal
             stopRingtone()
+            stopPreview()
             void resetNativeCallAudio()
             signalUnsub?.()
             signalUnsub = null
@@ -859,7 +928,7 @@ export default definePlugin({
         if (typeof instanceContext.socket?.on === 'function') {
           instanceContext.socket.on(SOCKET_EVENTS.callStarted, (event) => {
             if (!event?.call_id || !event?.room_id) return
-            if (active && (active.callId === event.call_id || active.call_id === event.call_id)) return
+            if (active) return
             if (event.initiator_id && event.initiator_id === getMyUserId()) return
             if (incomingCall?.callId === event.call_id) return
             const eventRoomName = event.room_name && event.room_name !== event.room_id ? event.room_name : null
@@ -892,10 +961,15 @@ export default definePlugin({
                 durationSec: Number(event.duration_seconds) || entry.durationSec || 0
               }
             }
-            if (incomingCall?.callId === event.call_id) incomingCall = null
-            void dismissNativeIncomingCall(event.call_id)
-            if (active && (active.callId === event.call_id || active.call_id === event.call_id)) {
+            const endedIncoming = incomingCall?.callId === event.call_id
+            const endedActive = Boolean(active && (active.callId === event.call_id || active.call_id === event.call_id))
+            if (endedIncoming) incomingCall = null
+            if (endedIncoming || endedActive) {
               stopRingtone()
+              stopPreview()
+            }
+            void dismissNativeIncomingCall(event.call_id)
+            if (endedActive) {
               void resetNativeCallAudio()
               signalUnsub?.()
               signalUnsub = null
@@ -918,15 +992,21 @@ export default definePlugin({
             sound: instanceContext?.preferences?.get?.('app:notificationSound') !== false,
             vibration: instanceContext?.preferences?.get?.('app:notificationVibration') !== false,
             previews: instanceContext?.preferences?.get?.('app:notificationPreviews') !== false,
-            language: instanceContext?.i18n?.getLocale?.() ?? 'en'
+            language: instanceContext?.i18n?.getLocale?.() ?? 'en',
+            ringtoneSound: selectedRingtoneSound()
           })
         }
         syncNativeAlertPrefs()
         instanceContext?.preferences?.subscribe?.('app:ringtoneEnabled', syncNativeAlertPrefs)
+        instanceContext?.preferences?.subscribe?.('app:ringtoneSound', () => {
+          stopPreview()
+          syncNativeAlertPrefs()
+        })
         instanceContext?.preferences?.subscribe?.('app:notificationSound', syncNativeAlertPrefs)
         instanceContext?.preferences?.subscribe?.('app:notificationVibration', syncNativeAlertPrefs)
         instanceContext?.preferences?.subscribe?.('app:notificationPreviews', syncNativeAlertPrefs)
         instanceContext?.i18n?.subscribe?.(() => syncNativeAlertPrefs())
+        instanceContext?.lifecycle?.onPause?.(() => { stopPreview() })
 
         const acceptNativeCall = async (action = {}) => {
           const nativeCallId = String(action.callId ?? action.call_id ?? '')

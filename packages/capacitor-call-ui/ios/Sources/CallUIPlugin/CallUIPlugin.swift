@@ -3,6 +3,7 @@ import Capacitor
 import PushKit
 import CallKit
 import UserNotifications
+import AVFoundation
 
 @objc(CallUIPlugin)
 public class CallUIPlugin: CAPPlugin, CAPBridgedPlugin, PKPushRegistryDelegate, CXProviderDelegate, UNUserNotificationCenterDelegate {
@@ -15,6 +16,8 @@ public class CallUIPlugin: CAPPlugin, CAPBridgedPlugin, PKPushRegistryDelegate, 
         CAPPluginMethod(name: "getVoipToken", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "resetPreviewKey", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setAlertPreferences", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "startIncomingRingtone", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stopIncomingRingtone", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "showIncomingCall", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "dismissIncomingCall", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "consumePendingAction", returnType: CAPPluginReturnPromise)
@@ -25,6 +28,7 @@ public class CallUIPlugin: CAPPlugin, CAPBridgedPlugin, PKPushRegistryDelegate, 
     private var voipToken: String?
     private var pendingAction: [String: Any]?
     private var activeCalls: [String: UUID] = [:]
+    private var ringtonePlayer: AVAudioPlayer?
     private let defaults = UserDefaults.standard
 
     public override func load() {
@@ -167,7 +171,58 @@ public class CallUIPlugin: CAPPlugin, CAPBridgedPlugin, PKPushRegistryDelegate, 
         defaults.set(vibration, forKey: "atoll_call_vibration")
         defaults.set(previews, forKey: "atoll_notification_previews")
         defaults.set(language, forKey: "atoll_notification_language")
+        if let ringtoneSound = call.getString("ringtoneSound"), !ringtoneSound.isEmpty {
+            defaults.set(ringtoneSound, forKey: "atoll_call_ringtone_sound")
+        }
         NotificationPreviewCrypto.saveSharedPreferences(previews: previews, language: language)
+        call.resolve()
+    }
+
+    private func normalizeRingtoneSound(_ sound: String?) -> String {
+        let clean = (sound ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if clean == "atoll-chime" || clean == "soft-pulse" || clean == "classic-bell" {
+            return clean
+        }
+        return "atoll-chime"
+    }
+
+    private func stopIncomingRingtonePlayer() {
+        ringtonePlayer?.stop()
+        ringtonePlayer = nil
+    }
+
+    @objc func startIncomingRingtone(_ call: CAPPluginCall) {
+        let preview = call.getBool("preview", false)
+        let sound = normalizeRingtoneSound(call.getString("sound"))
+        stopIncomingRingtonePlayer()
+        let ringEnabled = defaults.object(forKey: "atoll_call_ringtone") == nil ? true : defaults.bool(forKey: "atoll_call_ringtone")
+        let soundEnabled = defaults.object(forKey: "atoll_call_sound") == nil ? true : defaults.bool(forKey: "atoll_call_sound")
+        if !preview && !(ringEnabled && soundEnabled) {
+            call.resolve(["handled": true])
+            return
+        }
+        guard let url = Bundle.main.url(forResource: "ringtone-\(sound)", withExtension: "m4a") else {
+            call.reject("Ringtone asset not found")
+            return
+        }
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try? session.setCategory(.ambient, mode: .default, options: [])
+            try? session.setActive(true)
+            let player = try AVAudioPlayer(contentsOf: url)
+            player.numberOfLoops = preview ? 0 : -1
+            player.prepareToPlay()
+            player.play()
+            ringtonePlayer = player
+            call.resolve(["handled": true])
+        } catch {
+            stopIncomingRingtonePlayer()
+            call.reject("Unable to play ringtone", error)
+        }
+    }
+
+    @objc func stopIncomingRingtone(_ call: CAPPluginCall) {
+        stopIncomingRingtonePlayer()
         call.resolve()
     }
 
@@ -186,6 +241,7 @@ public class CallUIPlugin: CAPPlugin, CAPBridgedPlugin, PKPushRegistryDelegate, 
 
     @objc func dismissIncomingCall(_ call: CAPPluginCall) {
         let callId = call.getString("callId") ?? call.getString("call_id") ?? ""
+        stopIncomingRingtonePlayer()
         dismissCall(callId)
         call.resolve()
     }

@@ -4873,6 +4873,73 @@ test('profile save errors stay in the open modal for retry @settings', async ({ 
   await expect(page.locator('[data-testid="profile-edit-error"]')).toContainText('Could not save your profile')
 })
 
+test('settings Calls offers built-in ringtone options and a one-shot preview @settings @calls @responsive', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('atoll_session_token', 'test-session-token')
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+    window.__audio = []
+    window.Audio = class {
+      constructor(src) {
+        this.src = src
+        this.loop = false
+        this.paused = true
+        this.preload = ''
+        window.__audio.push(this)
+      }
+      play() { this.paused = false; return Promise.resolve() }
+      pause() { this.paused = true }
+      removeAttribute() {}
+      load() {}
+      addEventListener() {}
+    }
+  })
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
+  await openApp(page, '/app/?rail=core.settings&list=settings&detail=settings-section&id=calls')
+  await expect(page.locator('settings-section-calls')).toBeVisible()
+  const select = page.locator('select[data-setting-key="ringtoneSound"]')
+  await expect(select).toBeVisible()
+  await expect(select.locator('option')).toHaveText(['Atoll Chime', 'Soft Pulse', 'Classic Bell'])
+  await expect(select).toHaveValue('atoll-chime')
+  const preview = page.locator('[data-action="preview-ringtone"]')
+  await expect(preview).toHaveText('Preview')
+
+  // Preview plays the chosen bundled tone once, never looping.
+  await preview.click()
+  await expect.poll(() => page.evaluate(() => window.__audio.map((audio) => ({
+    src: audio.src, loop: audio.loop, paused: audio.paused
+  })))).toEqual([
+    { src: '/sounds/ringtone-atoll-chime.m4a', loop: false, paused: false }
+  ])
+
+  // Changing the selection stops the previous preview and saves the new tone.
+  await select.selectOption('soft-pulse')
+  await expect(select).toHaveValue('soft-pulse')
+  await expect.poll(() => page.evaluate(() => window.__audio.map((audio) => audio.paused))).toEqual([true])
+
+  // Preview still works while actual incoming ringtones are switched off.
+  await page.locator('[data-setting-key="ringtoneEnabled"]').click()
+  await expect(page.locator('[data-setting-key="ringtoneEnabled"] [role="switch"]')).toHaveAttribute('aria-checked', 'false')
+  await preview.click()
+  await expect.poll(() => page.evaluate(() => window.__audio.map((audio) => ({
+    src: audio.src, loop: audio.loop, paused: audio.paused
+  })))).toEqual([
+    { src: '/sounds/ringtone-atoll-chime.m4a', loop: false, paused: true },
+    { src: '/sounds/ringtone-soft-pulse.m4a', loop: false, paused: false }
+  ])
+
+  // Leaving the Calls section stops any playing preview.
+  await page.evaluate(() => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    ctx.router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'account' })
+  })
+  await expect(page.locator('settings-section-account')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => window.__audio.at(-1)?.paused)).toBe(true)
+})
+
 test('settings dispatch uses canonical query-param routes, live settings, profile edit, and declarative extension settings @settings @responsive', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
   const goSection = async (section) => {

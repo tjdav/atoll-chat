@@ -77,6 +77,28 @@ export async function dismissNativeIncomingCall(callId) {
   }
 }
 
+export async function startNativeIncomingRingtone({ sound = '', preview = false } = {}) {
+  const plugin = nativeCallUI()
+  if (!plugin?.startIncomingRingtone) return false
+  try {
+    const result = await plugin.startIncomingRingtone({ sound: String(sound ?? ''), preview: Boolean(preview) })
+    return result?.handled !== false
+  } catch {
+    return false
+  }
+}
+
+export async function stopNativeIncomingRingtone() {
+  const plugin = nativeCallUI()
+  if (!plugin?.stopIncomingRingtone) return false
+  try {
+    await plugin.stopIncomingRingtone()
+    return true
+  } catch {
+    return false
+  }
+}
+
 export async function setNativeCallPreferences(preferences = {}) {
   const plugin = nativeCallUI()
   if (!plugin?.setAlertPreferences) return false
@@ -86,7 +108,8 @@ export async function setNativeCallPreferences(preferences = {}) {
       sound: preferences.sound !== false,
       vibration: preferences.vibration !== false,
       previews: preferences.previews !== false,
-      language: preferences.language ?? null
+      language: preferences.language ?? null,
+      ringtoneSound: preferences.ringtoneSound ?? null
     })
     return true
   } catch {
