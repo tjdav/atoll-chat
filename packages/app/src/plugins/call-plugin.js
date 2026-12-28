@@ -57,7 +57,7 @@ export default definePlugin({
 
       let active = null
       let incomingCall = null
-      let preCallDraftState = { roomId: 'general', roomName: 'General', mode: 'voice' }
+      let preCallDraftState = { roomId: null, roomName: null, mode: 'voice' }
       let peerManager = null
       let signalUnsub = null
       let sendLeaveSignal = null
@@ -266,8 +266,8 @@ export default definePlugin({
           preCallDraft: () => ({ ...preCallDraftState }),
           setPreCallDraft(draft = {}) {
             preCallDraftState = {
-              roomId: draft.roomId || 'general',
-              roomName: draft.roomName || draft.roomId || 'General',
+              roomId: draft.roomId || null,
+              roomName: draft.roomName || draft.roomId || null,
               mode: draft.mode === 'video' ? 'video' : 'voice'
             }
           },

@@ -6,6 +6,7 @@
     variant="custom"
     confirm-label="{{ callLabel }}"
     cancel-label="{{ cancelLabel }}"
+    confirm-disabled="{{ confirmDisabledValue }}"
     error="{{ error }}"
     busy="{{ busy }}"
   >
@@ -13,25 +14,35 @@
       <div class="precall-self" hidden="{{ hideSelfView }}">
         <slot name="self-view">You</slot>
       </div>
-      <div class="precall-avatar">{{ roomInitials }}</div>
-      <strong class="precall-title">{{ roomTitle }}</strong>
       <p class="precall-subtitle">{{ callTypeText }}</p>
 
-      <div class="precall-room-field"><slot name="room-field"></slot></div>
+      <div class="precall-target"><slot name="target"></slot></div>
 
       <div class="precall-toggles" role="group" aria-label="{{ mediaControlsLabel }}">
-        <button type="button" class="precall-toggle" ref="micBtn" data-active="{{ micOn }}" data-action="precall-mic" aria-label="{{ toggleMicLabel }}" aria-pressed="{{ micOn }}">
-          <ui-icon name="{{ micIcon }}" tone="{{ micTone }}" size="sm" aria-hidden="true"></ui-icon>
-        </button>
-        <button type="button" class="precall-toggle" ref="cameraBtn" data-active="{{ cameraOn }}" data-action="precall-camera" aria-label="{{ toggleCameraLabel }}" aria-pressed="{{ cameraOn }}">
-          <ui-icon name="{{ cameraIcon }}" tone="{{ cameraTone }}" size="sm" aria-hidden="true"></ui-icon>
-        </button>
-        <button type="button" class="precall-toggle" ref="speakerBtn" data-active="{{ speakerOn }}" data-action="precall-speaker" aria-label="{{ toggleSpeakerLabel }}" aria-pressed="{{ speakerOn }}">
-          <ui-icon name="{{ speakerIcon }}" tone="{{ speakerTone }}" size="sm" aria-hidden="true"></ui-icon>
-        </button>
-        <button type="button" class="precall-toggle" ref="flipBtn" data-action="precall-flip-camera" aria-label="{{ flipLabel }}" hidden="{{ hideFlip }}">
-          <ui-icon name="camera-rotate" size="sm" aria-hidden="true"></ui-icon>
-        </button>
+        <div class="precall-control">
+          <button type="button" class="precall-toggle" ref="micBtn" data-active="{{ micOn }}" data-action="precall-mic" aria-label="{{ toggleMicLabel }}" aria-pressed="{{ micOn }}">
+            <ui-icon name="{{ micIcon }}" tone="{{ micTone }}" size="lg" aria-hidden="true"></ui-icon>
+          </button>
+          <span class="precall-control__label" aria-hidden="true">{{ micText }}</span>
+        </div>
+        <div class="precall-control">
+          <button type="button" class="precall-toggle" ref="cameraBtn" data-active="{{ cameraOn }}" data-action="precall-camera" aria-label="{{ toggleCameraLabel }}" aria-pressed="{{ cameraOn }}">
+            <ui-icon name="{{ cameraIcon }}" tone="{{ cameraTone }}" size="lg" aria-hidden="true"></ui-icon>
+          </button>
+          <span class="precall-control__label" aria-hidden="true">{{ cameraText }}</span>
+        </div>
+        <div class="precall-control">
+          <button type="button" class="precall-toggle" ref="speakerBtn" data-active="{{ speakerOn }}" data-action="precall-speaker" aria-label="{{ toggleSpeakerLabel }}" aria-pressed="{{ speakerOn }}">
+            <ui-icon name="{{ speakerIcon }}" tone="{{ speakerTone }}" size="lg" aria-hidden="true"></ui-icon>
+          </button>
+          <span class="precall-control__label" aria-hidden="true">{{ speakerText }}</span>
+        </div>
+        <div class="precall-control" hidden="{{ hideFlip }}">
+          <button type="button" class="precall-toggle" ref="flipBtn" data-action="precall-flip-camera" aria-label="{{ flipLabel }}">
+            <ui-icon name="camera-rotate" size="lg" aria-hidden="true"></ui-icon>
+          </button>
+          <span class="precall-control__label" aria-hidden="true">{{ flipText }}</span>
+        </div>
       </div>
     </div>
   </ui-modal>
@@ -39,25 +50,26 @@
 
 <style>
   :host { display: contents; }
-  .precall-body { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); text-align: center; }
-  .precall-avatar { width: 96px; height: 96px; display: grid; place-items: center; border-radius: 50%; background: var(--color-accent-tint); color: var(--color-accent-text); font-size: 28px; font-weight: var(--font-weight-bold); }
-  .precall-title { font-size: 18px; font-weight: var(--font-weight-semibold); }
+  .precall-body { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); text-align: center; min-width: 0; }
   .precall-subtitle { margin: 0; color: var(--color-text-muted); font-size: 14px; }
   .precall-self { width: 100px; height: 150px; position: relative; overflow: hidden; display: grid; place-items: center; border-radius: var(--radius-control); background: var(--color-surface-2); color: var(--color-text-muted); font-size: 12px; }
-  .precall-room-field { width: 100%; max-width: 320px; text-align: start; display: flex; flex-direction: column; gap: var(--space-1); }
-  .precall-toggles { display: flex; gap: var(--space-3); }
-  .precall-toggle { width: 48px; height: 48px; border: 1px solid var(--color-border); border-radius: 50%; background: var(--color-surface-0); color: var(--color-text-primary); cursor: pointer; font-size: 18px; display: grid; place-items: center; }
+  .precall-target { width: 100%; max-width: 360px; min-width: 0; text-align: start; display: flex; flex-direction: column; gap: var(--space-1); }
+  .precall-toggles { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-4); }
+  .precall-control { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); min-width: 64px; }
+  .precall-control[hidden] { display: none; }
+  .precall-toggle { width: 56px; height: 56px; border: 1px solid var(--color-border); border-radius: 50%; background: var(--color-surface-0); color: var(--color-text-primary); cursor: pointer; font-size: 18px; display: grid; place-items: center; }
   .precall-toggle[data-active="true"] { background: var(--color-accent-tint); border-color: var(--color-accent-500); }
   .precall-toggle[data-active="false"] { background: var(--color-surface-2); color: var(--color-text-primary); }
   .precall-toggle:hover { background: var(--color-surface-1); }
   .precall-toggle:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+  .precall-control__label { font-size: var(--font-size-xs); color: var(--color-text-muted); line-height: 1.2; }
+  .precall-control:has(.precall-toggle[data-active="true"]) .precall-control__label { color: var(--color-accent-text); }
 </style>
 
 <script type="module">
   export const attributes = {
     presentation: { type: String, default: 'modal' },
     modalTitle: { type: String, default: 'Start a call' },
-    roomTitle: { type: String, default: '' },
     callTypeLabel: { type: String, default: '' },
     hideSelfView: { type: Boolean, default: true },
     micOn: { type: Boolean, default: true },
@@ -68,9 +80,14 @@
     toggleCameraLabel: { type: String, default: 'Toggle camera' },
     toggleSpeakerLabel: { type: String, default: 'Toggle speaker' },
     flipLabel: { type: String, default: 'Switch camera' },
+    micText: { type: String, default: 'Mic' },
+    cameraText: { type: String, default: 'Camera' },
+    speakerText: { type: String, default: 'Speaker' },
+    flipText: { type: String, default: 'Flip' },
     canFlip: { type: Boolean, default: false },
     cancelLabel: { type: String, default: 'Cancel' },
     callLabel: { type: String, default: 'Call' },
+    confirmDisabled: { type: Boolean, default: false },
     error: { type: String, default: '' },
     busy: { type: Boolean, default: false }
   }
@@ -79,7 +96,6 @@
     return {
       presentation: 'modal',
       modalTitle: 'Start a call',
-      roomTitle: 'Design Team',
       callTypeLabel: '',
       hideSelfView: true,
       micOn: true,
@@ -90,20 +106,20 @@
       toggleCameraLabel: 'Toggle camera',
       toggleSpeakerLabel: 'Toggle speaker',
       flipLabel: 'Switch camera',
+      micText: 'Mic',
+      cameraText: 'Camera',
+      speakerText: 'Speaker',
+      flipText: 'Flip',
       canFlip: false,
       cancelLabel: 'Cancel',
       callLabel: 'Call',
+      confirmDisabled: false,
       error: '',
       busy: false
     }
   }
 
   export const getters = {
-    roomInitials: ({ state }) => {
-      const parts = String(state.roomTitle || 'DT').trim().split(/\s+/).filter(Boolean)
-      if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase()
-      return String(state.roomTitle || 'DT').slice(0, 2).toUpperCase()
-    },
     callMode: ({ state }) => (state.cameraOn ? 'video' : 'voice'),
     callTypeText: ({ state }) => state.callTypeLabel ||
       (state.cameraOn ? 'Video call' : 'Voice call'),
@@ -113,7 +129,8 @@
     cameraTone: ({ state }) => '',
     speakerIcon: ({ state }) => (state.speakerOn ? 'volume-loud' : 'volume-cross'),
     speakerTone: ({ state }) => '',
-    hideFlip: ({ state }) => !state.canFlip
+    hideFlip: ({ state }) => !state.canFlip,
+    confirmDisabledValue: ({ state }) => Boolean(state.confirmDisabled)
   }
 
   export function client({ root, refs, state, signal }) {

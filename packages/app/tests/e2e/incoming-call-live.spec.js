@@ -69,7 +69,7 @@ test('incoming call rings over the realtime relay and can be declined or accepte
       await page.locator('[data-action="room-voice-call"]').click()
       const dialog = page.getByRole('dialog', { name: 'Start a call' })
       await expect(dialog).toBeVisible()
-      await dialog.locator('input[name="room"]').fill(roomId)
+      await dialog.locator(`[data-room-id="${roomId}"]`).click()
       await dialog.locator('[data-modal-confirm]').click()
       await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible({ timeout: 20_000 })
     }
