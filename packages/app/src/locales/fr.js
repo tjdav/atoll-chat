@@ -139,6 +139,7 @@ export default Object.freeze({
   'calls.noActiveHeading': 'Aucun appel en cours',
   'calls.noActiveBody': 'Démarrez un appel vocal ou vidéo depuis un salon de discussion ou le panneau Appels.',
   'calls.startCall': 'Démarrer un appel',
+  'calls.startFailed': "Impossible de démarrer l’appel. Vérifiez votre connexion et réessayez.",
   'calls.mediaLive': 'Média DTLS-SRTP actif',
   'calls.mediaDenied': 'Permission refusée — écoute seule',
   'calls.mediaNoDevice': 'Pas de micro/caméra — écoute seule',

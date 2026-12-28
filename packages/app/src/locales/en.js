@@ -140,6 +140,7 @@ export default Object.freeze({
   'calls.noActiveHeading': 'No active call',
   'calls.noActiveBody': 'Start a voice or video call from a chat room or the Calls panel.',
   'calls.startCall': 'Start a call',
+  'calls.startFailed': "Couldn't start the call. Check your connection and try again.",
   'calls.mediaLive': 'Live DTLS-SRTP media',
   'calls.mediaDenied': 'Permission denied — listen-only',
   'calls.mediaNoDevice': 'No mic/camera — listen-only',
