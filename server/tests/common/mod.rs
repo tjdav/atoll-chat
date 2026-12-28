@@ -194,10 +194,11 @@ where
         .parse()
         .unwrap_or(server::models::ModelHostingMode::Local);
 
-    let models = Arc::new(server::models::ModelStore::new_with_mode(
+    let models = Arc::new(server::models::ModelStore::new_with_mode_paths(
         hosting_mode_1,
         config_arc.stt_models_path.clone(),
         config_arc.tts_models_path.clone(),
+        config_arc.native_stt_models_path.clone(),
         config_arc.model_external_base_url.clone(),
     ));
     if config_arc.model_hosting_enabled {
@@ -392,10 +393,11 @@ pub async fn setup_test_app_with_config(
         .parse()
         .unwrap_or(server::models::ModelHostingMode::Local);
 
-    let models = Arc::new(server::models::ModelStore::new_with_mode(
+    let models = Arc::new(server::models::ModelStore::new_with_mode_paths(
         hosting_mode_2,
         config_arc.stt_models_path.clone(),
         config_arc.tts_models_path.clone(),
+        config_arc.native_stt_models_path.clone(),
         config_arc.model_external_base_url.clone(),
     ));
     if config_arc.model_hosting_enabled {

@@ -13,7 +13,7 @@ const PATTERNS = [
   {
     code: 'manifest',
     messageKey: 'voice.transcribeManifestError',
-    match: /transcription_manifest_unavailable|manifest_http/i
+    match: /transcription_manifest_unavailable|manifest_http|transcription_model_load_failed/i
   },
   {
     code: 'audio',

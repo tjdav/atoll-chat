@@ -19,6 +19,7 @@ const EXPECTED_CAPABILITIES_KEYS: &[&str] = &[
     "model_hosting_enabled",
     "model_hosting_mode",
     "stt_models_base_url",
+    "native_stt_models_base_url",
     "stt_default_model",
     "tts_models_base_url",
     "tts_default_model",
@@ -91,7 +92,7 @@ async fn test_capabilities_exact_key_set_enabled() {
         "Capabilities response contains extra keys not in §8.1: {:?}",
         extra_keys
     );
-    assert_eq!(actual_keys.len(), 45);
+    assert_eq!(actual_keys.len(), 46);
     assert_eq!(obj["client_events_enabled"], true);
     assert_eq!(obj["registration"]["invite_required"], false);
 
@@ -157,7 +158,7 @@ async fn test_capabilities_exact_key_set_disabled() {
         "Disabled capabilities response contains extra keys not in §8.1: {:?}",
         extra_keys
     );
-    assert_eq!(actual_keys.len(), 45);
+    assert_eq!(actual_keys.len(), 46);
 
     // Verify disabled shapes
     assert_eq!(obj["calling"], false);

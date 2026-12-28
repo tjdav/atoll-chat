@@ -54,6 +54,7 @@ pub struct CapabilitiesResponse {
     pub model_hosting_enabled: bool,
     pub model_hosting_mode: String,
     pub stt_models_base_url: String,
+    pub native_stt_models_base_url: String,
     pub stt_default_model: String,
     pub tts_models_base_url: String,
     pub tts_default_model: String,
@@ -206,6 +207,18 @@ pub async fn handler(State(state): State<AppState>) -> impl IntoResponse {
             )
         };
 
+    let native_stt_models_base_url = if state.config.model_hosting_mode == "external" {
+        let ext_base = state
+            .config
+            .model_external_base_url
+            .as_deref()
+            .unwrap_or("https://localhost")
+            .trim_end_matches('/');
+        format!("{}/native/v1/", ext_base)
+    } else {
+        construct_base_url(state.config.app_url.as_deref(), "/models/native/v1/")
+    };
+
     let sessions_enabled = state.session_types.is_effective_enabled();
     let session_types = if sessions_enabled {
         state.session_types.capabilities_types()
@@ -263,6 +276,7 @@ pub async fn handler(State(state): State<AppState>) -> impl IntoResponse {
         model_hosting_enabled: state.config.model_hosting_enabled,
         model_hosting_mode: state.config.model_hosting_mode.clone(),
         stt_models_base_url,
+        native_stt_models_base_url,
         stt_default_model: state.config.stt_default_model.clone(),
         tts_models_base_url,
         tts_default_model: state.config.tts_default_model.clone(),

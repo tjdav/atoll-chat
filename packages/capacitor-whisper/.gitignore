@@ -1,0 +1,4 @@
+android/build/
+android/.gradle/
+android/.cxx/
+ios/Whisper.xcframework/

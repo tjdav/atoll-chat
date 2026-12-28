@@ -790,12 +790,20 @@ pub fn build_app(state: AppState) -> Router {
                 get(routes::models::get_manifest_handler),
             )
             .route(
+                "/models/native/manifest.json",
+                get(routes::models::get_native_manifest_handler),
+            )
+            .route(
                 "/models/stt/v1/{model_id}/{version}/{filename}",
                 get(routes::models::serve_stt_file_handler),
             )
             .route(
                 "/models/tts/v1/{model_id}/{version}/{filename}",
                 get(routes::models::serve_tts_file_handler),
+            )
+            .route(
+                "/models/native/v1/{model_id}/{version}/{filename}",
+                get(routes::models::serve_native_file_handler),
             );
     }
 

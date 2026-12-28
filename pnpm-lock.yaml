@@ -47,6 +47,9 @@ importers:
       '@atoll/capacitor-speech':
         specifier: workspace:*
         version: link:../capacitor-speech
+      '@atoll/capacitor-whisper':
+        specifier: workspace:*
+        version: link:../capacitor-whisper
       '@atoll/extend':
         specifier: workspace:*
         version: link:../extend
@@ -190,6 +193,12 @@ importers:
         version: 7.6.11
 
   packages/capacitor-speech:
+    dependencies:
+      '@capacitor/core':
+        specifier: '>=7.0.0'
+        version: 7.6.11
+
+  packages/capacitor-whisper:
     dependencies:
       '@capacitor/core':
         specifier: '>=7.0.0'

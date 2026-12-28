@@ -1,5 +1,5 @@
 use std::env;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone)]
 pub struct RateLimitConfig {
@@ -128,6 +128,7 @@ pub struct Config {
     pub model_storage_path: PathBuf,
     pub stt_models_path: PathBuf,
     pub tts_models_path: PathBuf,
+    pub native_stt_models_path: PathBuf,
     pub stt_default_model: String,
     pub tts_default_model: String,
     pub backup_include_models: bool,
@@ -1052,6 +1053,15 @@ impl Config {
             env::var("TTS_MODELS_PATH").unwrap_or_else(|_| "/data/models/tts".to_string()),
         );
 
+        let native_stt_models_path = match env::var("NATIVE_STT_MODELS_PATH") {
+            Ok(path) if !path.trim().is_empty() => PathBuf::from(path.trim()),
+            _ => stt_models_path
+                .parent()
+                .unwrap_or_else(|| Path::new("/data/models"))
+                .join("native")
+                .join("stt"),
+        };
+
         let stt_default_model = env::var("STT_DEFAULT_MODEL")
             .unwrap_or_else(|_| "whisper-small".to_string())
             .trim()
@@ -1556,6 +1566,7 @@ impl Config {
             model_storage_path,
             stt_models_path,
             tts_models_path,
+            native_stt_models_path,
             stt_default_model,
             tts_default_model,
             backup_include_models,
@@ -1765,6 +1776,7 @@ impl Config {
             model_storage_path: PathBuf::from("/tmp/models"),
             stt_models_path: PathBuf::from("/tmp/models/stt"),
             tts_models_path: PathBuf::from("/tmp/models/tts"),
+            native_stt_models_path: PathBuf::from("/tmp/models/native/stt"),
             stt_default_model: "whisper-small".to_string(),
             tts_default_model: "kokoro-82m".to_string(),
             backup_include_models: false,
