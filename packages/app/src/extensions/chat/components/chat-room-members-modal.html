@@ -538,6 +538,7 @@
           throw error
         }
 
+        await Promise.resolve(chat.rememberPeerName?.(targetUserId, username)).catch(() => false)
         await crypto?.mlsSync?.addMember?.({ roomId, targetUserId })
         surface.dispatchEvent(new CustomEvent('member-added'))
         await load()

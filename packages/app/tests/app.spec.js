@@ -2911,6 +2911,25 @@ test('the composer autogrows, keeps a per-room draft and toggles the mic @chat @
   await expect(page.locator('chat-room-list button', { hasText: 'Draft Room' })).not.toContainText('Draft:')
 })
 
+test('draft updates patch the room list without rebuilding the thread @chat', async ({ page }) => {
+  await openApp(page, '/app/')
+  await createRoom(page, 'Draft Perf Room')
+  await expect(page.locator('chat-room-header h2')).toHaveText('Draft Perf Room')
+  const composer = page.locator('chat-composer-bar textarea')
+  await composer.fill('hello from the thread')
+  await composer.press('Enter')
+  await expect(page.locator('chat-thread-view .chat-msg')).toHaveCount(1)
+
+  await page.evaluate(() => {
+    window.__threadNodeBeforeDraft = document.querySelector('chat-thread-view .chat-msg')
+  })
+  await composer.fill('still typing a draft')
+  const draftRow = page.locator('chat-room-list button', { hasText: 'Draft Perf Room' })
+  await expect(draftRow).toContainText('Draft: still typing a draft')
+  await page.waitForTimeout(650)
+  expect(await page.evaluate(() => document.querySelector('chat-thread-view .chat-msg') === window.__threadNodeBeforeDraft)).toBe(true)
+})
+
 test('the mobile camera button attaches a captured photo @chat @responsive', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'mobile', 'camera shortcut is mobile-only')
   await openApp(page, '/app/')

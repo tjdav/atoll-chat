@@ -111,9 +111,10 @@
     searchRooms2: ({ i18n }) => i18n.t('chatroomlist.label.searchRooms2'),
 }
 
-  export function client({ state, refs, lists, chat, router, extensions, i18n, settings, platform, signal }) {
+  export async function client({ state, refs, lists, chat, router, extensions, i18n, settings, platform, signal }) {
     const surface = refs('surface')
     const roomList = refs('roomList')
+    const { resolveSenderLabel } = await import('../../../lib/chat/sender-label.js')
 
     const openCreate = () => router.present({ route: 'room-create' })
     const searchInput = () => surface.querySelector('ui-search-bar input')
@@ -287,17 +288,39 @@
       return i18n.t('typing.many')
     }
 
+    const subtitleFor = ({ status, summary, typing, draft }) => {
+      if (status === 'pending') return i18n.t('chat.gettingChatReadyPreview')
+      if (status === 'failed') return i18n.t('chat.chatNotReady')
+      if (summary?.mention) return i18n.t('chat.mentionedYou')
+      if (summary?.unread > 0) return i18n.t('chat.unreadMessages', { count: summary.unread })
+      if (typing?.length > 0) return typingText(typing)
+      if (draft?.text) return i18n.t('chat.draft', { text: draft.text })
+      return summary?.preview || ''
+    }
+
+    const roomRowState = new Map()
+    const patchRoomRow = (roomId) => {
+      const state = roomRowState.get(roomId)
+      if (!state) return
+      const subtitle = subtitleFor(state)
+      if (state.item.subtitle === subtitle) return
+      state.item = { ...state.item, subtitle }
+      store.update(roomId, state.item)
+    }
+
     let syncScheduled = false
+    let syncTimer = null
     let refreshInFlight = null
     let localLoaded = false
     let remoteSettled = false
     const scheduleSync = () => {
       if (syncScheduled) return
       syncScheduled = true
-      queueMicrotask(() => {
+      syncTimer = setTimeout(() => {
+        syncTimer = null
         syncScheduled = false
         void sync()
-      })
+      }, 16)
     }
     const refreshRemoteRooms = () => {
       if (refreshInFlight) return refreshInFlight
@@ -347,13 +370,16 @@
       const hasQuery = Boolean(effectiveQuery)
 
       const activeId = router.getRoute().id
-      const syncingLabel = i18n.t('chat.gettingChatReadyPreview')
-      const notReadyLabel = i18n.t('chat.chatNotReady')
       const unnamedRoomLabel = i18n.t('chat.unnamedRoom')
       const roomIds = filtered.map((room) => room.id)
-      const overviews = roomIds.length > 0 && chat.roomOverviews
-        ? await chat.roomOverviews(roomIds).catch(() => ({}))
-        : {}
+      const [overviews, peerNames] = await Promise.all([
+        roomIds.length > 0 && chat.roomOverviews
+          ? chat.roomOverviews(roomIds).catch(() => ({}))
+          : Promise.resolve({}),
+        roomIds.length > 0
+          ? Promise.resolve(chat.listPeerNames?.()).catch(() => ({}))
+          : Promise.resolve({})
+      ])
       if (seq !== renderSeq || signal.aborted) return
       // Status changes notify through onRoomsChange; do not reschedule on
       // every successful reconcile or the list would refetch in a loop.
@@ -364,15 +390,20 @@
         room.id,
         overviews[room.id]?.status ?? chat.roomStatusNow?.(room.id) ?? 'ready'
       ]))
-      const nextItems = await Promise.all(filtered.map(async (room) => {
+      const rowStates = await Promise.all(filtered.map(async (room) => {
         const overview = overviews[room.id] ?? {}
         const status = statuses.get(room.id) ?? 'ready'
         const syncing = status === 'pending'
-        const typing = chat.typingUsers?.(room.id) ?? []
         const summary = overview.summary ?? (await chat.roomSummary?.(room.id)) ?? { unread: 0, mention: false, preview: '' }
         const metadata = overview.metadata !== undefined
           ? overview.metadata
           : await chat.roomMetadata?.(room.id).catch?.(() => null)
+        const directTitle = metadata?.direct ? String(metadata.name ?? '').trim() : ''
+        const typingIds = chat.typingUsers?.(room.id) ?? []
+        const typing = typingIds.map((id) => resolveSenderLabel(id, {
+          peerName: peerNames[id] ?? null,
+          directRoomTitle: directTitle
+        }))
         const draft = overview.draft !== undefined
           ? overview.draft
           : await chat.getDraft?.(room.id).catch?.(() => null)
@@ -388,34 +419,28 @@
           avatarSrc = await Promise.resolve(chat.roomDefaultAvatar?.(room.id, metadata)).catch?.(() => '') ?? ''
         }
         const previewPending = Boolean(overview.previewPending)
-        return {
+        const rowState = { status, summary, typing, typingIds, peerNames, directTitle, draft, item: null }
+        const item = {
           id: room.id,
           compact: settings.get('compactMode') === true,
           previewPending,
           avatar: (room.name || unnamedRoomLabel).slice(0, 2).toUpperCase(),
           avatarSrc,
           label: room.name || unnamedRoomLabel,
-          subtitle: status === 'pending'
-            ? syncingLabel
-            : status === 'failed'
-              ? notReadyLabel
-              : summary.mention
-                ? i18n.t('chat.mentionedYou')
-                : summary.unread > 0
-                  ? i18n.t('chat.unreadMessages', { count: summary.unread })
-                  : typing.length > 0
-                    ? typingText(typing)
-                    : draft?.text
-                      ? i18n.t('chat.draft', { text: draft.text })
-                      : summary.preview || '',
+          subtitle: subtitleFor(rowState),
           isActive: room.id === activeId,
           muted: Boolean(chat.isRoomMuted?.(room.id)),
           syncing,
           badgeKind: summary.mention ? 'mention' : summary.unread > 0 ? 'unread' : '',
           badgeText: summary.mention ? '@' : summary.unread > 9 ? '9+' : summary.unread > 0 ? String(summary.unread) : ''
         }
+        rowState.item = item
+        return rowState
       }))
       if (seq !== renderSeq || signal.aborted) return
+      const nextItems = rowStates.map((rowState) => rowState.item)
+      roomRowState.clear()
+      for (const rowState of rowStates) roomRowState.set(rowState.item.id, rowState)
 
       state.hasQuery = hasQuery
       state.isEmpty = nextItems.length === 0
@@ -517,7 +542,23 @@
     chat.onRoomsChange(scheduleSync, signal)
     chat.onMembershipChange?.(() => { void refreshRemoteRooms() }, signal)
     chat.onUserAvatarChange?.(scheduleSync, signal)
-    chat.onTyping?.(scheduleSync, signal)
+    chat.onPeerProfileChange?.(scheduleSync, signal)
+    chat.onTyping?.(({ roomId }) => {
+      const state = roomRowState.get(roomId)
+      if (!state) return
+      state.typingIds = chat.typingUsers?.(roomId) ?? []
+      state.typing = state.typingIds.map((id) => resolveSenderLabel(id, {
+        peerName: state.peerNames[id] ?? null,
+        directRoomTitle: state.directTitle
+      }))
+      patchRoomRow(roomId)
+    }, signal)
+    chat.onDraftChange?.(({ roomId, draft }) => {
+      const state = roomRowState.get(roomId)
+      if (!state) return
+      state.draft = draft
+      patchRoomRow(roomId)
+    }, signal)
     // Unread counts and previews change with every message; render from SQLite
     // immediately instead of refetching the room list from the server.
     chat.onMessage?.(scheduleSync, signal)
@@ -528,6 +569,7 @@
     }, signal)
     signal.addEventListener('abort', () => {
       clearTimeout(readStateTimer)
+      if (syncTimer) clearTimeout(syncTimer)
       previewQueue.length = 0
       previewPendingRooms.clear()
       previewActive.clear()

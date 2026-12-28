@@ -291,6 +291,7 @@
     const { windowMessages } = await import('../../../lib/chat/pagination.js')
     const { dayKey, dayLabel, sameSenderRun, unseenAfter } = await import('../../../lib/chat/thread-groups.js')
     const { bindUserAvatar } = await import('../../../lib/profile/avatar-display.js')
+    const { resolveSenderLabel } = await import('../../../lib/chat/sender-label.js')
 
     const activeRoomId = () => router.getRoute().id || 'default'
 
@@ -636,6 +637,13 @@
     signal.addEventListener('abort', () => clearTimeout(highlightTimer), { once: true })
     let reactionSurface = null
     let pageSize = 50
+    let typingContext = { memberNicknames: new Map(), peerNames: {}, directRoomTitle: '' }
+    const senderLabelFor = (id) => resolveSenderLabel(id, {
+      nickname: typingContext.memberNicknames.get(id) ?? null,
+      peerName: typingContext.peerNames[id] ?? null,
+      directRoomTitle: typingContext.directRoomTitle,
+      selfLabel: i18n.t('chat.you')
+    })
     let loadingOlder = false
     let lastRenderedId = null
     let lastRenderRoomId = null
@@ -682,7 +690,7 @@
       loadingOlder = true
       pageSize += 50
       try {
-        await render()
+        await runRender()
       } finally {
         loadingOlder = false
       }
@@ -809,16 +817,20 @@
         ? chat.listMessageWindow(roomId, { limit: pageSize, excludeSenders: blockedIds })
         : chat.listMessages(roomId, { excludeSenders: blockedIds })
             .then((messages) => ({ messages, hasMore: null, full: true }))
-      const [windowResult, localMessages, nicknameRows, peerNames] = await Promise.all([
+      const [windowResult, localMessages, nicknameRows, peerNames, roomMetadata] = await Promise.all([
         windowResultPromise,
         chat.listLocal(roomId),
         chat.listNicknames?.(roomId) ?? [],
-        chat.listPeerNames?.() ?? {}
+        chat.listPeerNames?.() ?? {},
+        Promise.resolve(chat.roomMetadata?.(roomId)).catch(() => null)
       ])
       if (renderSignal.aborted) return
       const messages = Array.isArray(windowResult) ? windowResult : (windowResult?.messages ?? [])
       const windowHasMore = Array.isArray(windowResult) ? null : windowResult?.hasMore ?? null
       const memberNicknames = new Map(nicknameRows.map((row) => [row.user_id, row.nickname]))
+      const directRoomTitle = roomMetadata?.direct ? String(roomMetadata.name ?? '').trim() : ''
+      typingContext = { memberNicknames, peerNames, directRoomTitle }
+      refreshTyping()
 
       const { isExpired, formatRemaining } = await import('../../../lib/chat/disappearing.js')
       const now = Date.now()
@@ -956,8 +968,8 @@
         first ? { kind: first.kind, sender: first.data.sender, createdAt: first.data.createdAt } : null,
         second ? { kind: second.kind, sender: second.data.sender, createdAt: second.data.createdAt } : null
       )
-      const senderName = (msg) =>
-        memberNicknames.get(msg.sender) ?? peerNames[msg.sender] ?? msg.sender ?? i18n.t('chat.you')
+      const senderLabel = senderLabelFor
+      const senderName = (msg) => senderLabel(msg.sender)
       const senderInitials = (msg) => {
         const name = String(senderName(msg)).trim()
         const parts = name.split(/\s+/).filter(Boolean)
@@ -1094,7 +1106,7 @@
               ? i18n.t('disappearing.expired')
               : msg.replyTo.deleted
                 ? i18n.t('chat.replyOriginalDeleted')
-                : i18n.t('chat.replyingTo', { sender: msg.replyTo.sender, text: msg.replyTo.plaintext })
+                : i18n.t('chat.replyingTo', { sender: senderLabel(msg.replyTo.sender), text: msg.replyTo.plaintext })
 
             // Tapping the quote jumps to the original when it is on screen.
             const jumpToOriginal = () => {
@@ -1869,7 +1881,7 @@
               label: i18n.t('chat.replyToMessage'),
               onClick: () => {
                 storeActions.set('composerEdit', null)
-                storeActions.set('composerReply', { id: msg.id, sender: msg.sender ?? 'You', plaintext: msg.plaintext ?? '' })
+                storeActions.set('composerReply', { id: msg.id, sender: senderLabel(msg.sender), plaintext: msg.plaintext ?? '' })
               }
             })
 
@@ -1929,9 +1941,7 @@
               pill.className = 'chat-msg__reaction'
               pill.dataset.reactionEmoji = rx.emoji
               pill.dataset.byMe = String(Boolean(rx.byMe))
-              const reactors = (rx.by ?? []).map((id) =>
-                memberNicknames.get(id) ?? peerNames[id] ?? (String(id).toLowerCase() === 'you' ? i18n.t('chat.you') : id)
-              )
+              const reactors = (rx.by ?? []).map((id) => senderLabel(id))
               if (reactors.length) pill.title = reactors.join(', ')
               pill.textContent = `${rx.emoji} ${rx.count}`
               pill.addEventListener('click', () => {
@@ -1976,7 +1986,7 @@
           }
           const startReply = () => {
             storeActions.set('composerEdit', null)
-            storeActions.set('composerReply', { id: msg.id, sender: msg.sender ?? 'You', plaintext: msg.plaintext ?? '' })
+            storeActions.set('composerReply', { id: msg.id, sender: senderLabel(msg.sender), plaintext: msg.plaintext ?? '' })
           }
           bubble.addEventListener('pointerdown', (event) => {
             if (event.pointerType === 'mouse') return
@@ -2210,8 +2220,40 @@
       }
     }
 
+    let renderInFlight = null
+    let renderAgain = false
+    let renderScheduled = false
+    const runRender = async () => {
+      if (renderInFlight) {
+        renderAgain = true
+        return renderInFlight
+      }
+      renderInFlight = (async () => {
+        try {
+          await render()
+        } finally {
+          renderInFlight = null
+          if (renderAgain && !signal.aborted) {
+            renderAgain = false
+            await runRender()
+          }
+        }
+      })()
+      return renderInFlight
+    }
+    const scheduleRender = () => {
+      if (signal.aborted || renderScheduled) return
+      renderScheduled = true
+      queueMicrotask(() => {
+        renderScheduled = false
+        if (!signal.aborted) void runRender()
+      })
+    }
+
     const refreshTyping = () => {
-      state.typingUsers = chat.typingUsers?.(activeRoomId()) ?? []
+      const roomId = activeRoomId()
+      const ids = chat.typingUsers?.(roomId) ?? []
+      state.typingUsers = ids.map((id) => senderLabelFor(id))
     }
     chat.onTyping?.(({ roomId }) => {
       if (roomId === activeRoomId()) refreshTyping()
@@ -2250,7 +2292,7 @@
           break
         case 'reply':
           storeActions.set('composerEdit', null)
-          storeActions.set('composerReply', { id: msg.id, sender: msg.sender ?? 'You', plaintext: msg.plaintext ?? '' })
+          storeActions.set('composerReply', { id: msg.id, sender: senderLabelFor(msg.sender), plaintext: msg.plaintext ?? '' })
           break
         case 'edit':
           storeActions.set('composerReply', null)
@@ -2412,13 +2454,14 @@
           })
         }
       }
-      render()
+      scheduleRender()
     }, signal)
-    chat.onReadCount(render, signal)
-    chat.onLocalChange(render, signal)
-    chat.onRoomsChange(render, signal)
-    router.subscribe(render, signal)
+    chat.onReadCount(scheduleRender, signal)
+    chat.onLocalChange(scheduleRender, signal)
+    chat.onRoomsChange(scheduleRender, signal)
+    chat.onPeerProfileChange?.(scheduleRender, signal)
+    router.subscribe(scheduleRender, signal)
     refreshTyping()
-    render()
+    scheduleRender()
   }
 </script>
