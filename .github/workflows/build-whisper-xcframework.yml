@@ -2,6 +2,8 @@ name: Build whisper XCFramework
 
 on:
   workflow_dispatch:
+  push:
+    branches: [feat/native-whisper-stt]
 
 permissions:
   contents: read
