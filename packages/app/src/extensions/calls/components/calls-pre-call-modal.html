@@ -462,6 +462,7 @@
         const room = await chat.createRoom(name)
         try { await chat.updateRoomMetadata?.(room.id, direct ? { name, direct: true } : { name }) } catch {}
         try { await crypto?.mlsSync?.createRoomGroup?.(room.id, auth?.session?.()?.user_id ?? 'anon') } catch {}
+        try { await crypto?.mlsSync?.processPendingAdds?.({ roomId: room.id }) } catch {}
         pendingRoom = { room: { ...room, name }, name, added: new Set() }
         conversations = [{ id: room.id, name, avatarSrc: '' }, ...conversations.filter((entry) => entry.id !== room.id)]
       } else if (pendingRoom.name !== name) {

@@ -629,6 +629,14 @@ pub fn build_app(state: AppState) -> Router {
             post(routes::rooms::consume_pending_add),
         )
         .route(
+            "/rooms/{id}/mls/self-repair",
+            post(routes::rooms::self_repair),
+        )
+        .route(
+            "/rooms/{id}/mls/clients",
+            get(routes::rooms::list_mls_clients),
+        )
+        .route(
             "/calls/turn-credentials",
             post(routes::calls::turn_credentials_handler),
         )

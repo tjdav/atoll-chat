@@ -47,6 +47,7 @@ pub struct RateLimitConfig {
     pub rate_operator_queue_enqueue_per_min: u32,
     pub rate_websocket_auth_per_min: u32,
     pub rate_p2p_signal_per_min: u32,
+    pub rate_mls_self_repair_per_min: u32,
 }
 
 #[derive(Debug, Clone)]
@@ -446,6 +447,11 @@ impl Config {
             .and_then(|s| s.parse().ok())
             .unwrap_or(120);
 
+        let rate_mls_self_repair_per_min = env::var("RATE_MLS_SELF_REPAIR_PER_MIN")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(5);
+
         let rate_read_state_per_min = env::var("RATE_READ_STATE_PER_MIN")
             .ok()
             .and_then(|s| s.parse().ok())
@@ -726,6 +732,7 @@ impl Config {
             rate_operator_queue_enqueue_per_min,
             rate_websocket_auth_per_min,
             rate_p2p_signal_per_min,
+            rate_mls_self_repair_per_min,
         };
 
         let link_preview_proxy_enabled = env::var("LINK_PREVIEW_PROXY_ENABLED")
@@ -1709,6 +1716,7 @@ impl Config {
                 rate_operator_queue_enqueue_per_min: 60,
                 rate_websocket_auth_per_min: 300,
                 rate_p2p_signal_per_min: 120,
+                rate_mls_self_repair_per_min: 5,
             },
             bot_command_ttl_hours: 24,
             link_preview_proxy_enabled: false,

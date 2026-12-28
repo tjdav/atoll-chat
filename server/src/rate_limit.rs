@@ -50,6 +50,7 @@ pub enum RateLimitKey {
     OperatorQueueEnqueue { bot_id: String },
     WebSocketAuth { identity: String },
     P2pSignal { user_id: String, room_id: String },
+    RoomMlsSelfRepair { user_id: String, room_id: String },
     PasswordChange { user_id: String },
     DeviceLink { ip: String },
 }
@@ -575,6 +576,16 @@ pub async fn check(
                 start,
                 reset,
                 config.rate_p2p_signal_per_min,
+            )
+        }
+        RateLimitKey::RoomMlsSelfRepair { user_id, room_id } => {
+            let (start, reset) = compute_window(now, Window::Minute);
+            let boundary = start.format("%Y-%m-%d-%H-%M").to_string();
+            (
+                format!("mls_self_repair:{user_id}:{room_id}:min:{boundary}"),
+                start,
+                reset,
+                config.rate_mls_self_repair_per_min,
             )
         }
     };

@@ -380,20 +380,27 @@ test('welcome sync reads fallback joined_at from members and refetches cached hi
   }
 })
 
-test('owner reconciliation repairs a server member missing from the local MLS roster', async () => {
-  const roster = new Set(['u-owner'])
+test('owner reconciliation repairs missing devices including the owner at client granularity', async () => {
+  const presentClients = new Set(['u-owner:owner-web', 'u-pending:pending-device'])
   const addCalls = []
+  const requests = []
   const harness = await createHarness({
     mls: {
       hasGroup: () => true,
-      hasUser: async (_roomId, userId) => roster.has(userId),
+      hasClient: async (_roomId, userId, clientId) => presentClients.has(`${userId}:${clientId}`),
+      hasUser: async (_roomId, userId) =>
+        [...presentClients].some((key) => key.startsWith(`${userId}:`)),
       decryptMessage: async () => ({ plaintext: '' }),
       encryptMessage: async () => ({ ciphertext: new Uint8Array(), epoch: 1 })
     },
     mlsSync: {
       addMember: async ({ roomId, targetUserId }) => {
         addCalls.push({ roomId, targetUserId })
-        roster.add(targetUserId)
+        if (targetUserId === 'u-owner') presentClients.add('u-owner:owner-phone')
+        if (targetUserId === 'u-redmi') {
+          presentClients.add('u-redmi:redmi-web')
+          presentClients.add('u-redmi:redmi-phone')
+        }
         return { roomId, targetUserId }
       },
       processPendingAdds: async () => ({ processed: 0, added: 0, targets: [] })
@@ -403,21 +410,23 @@ test('owner reconciliation repairs a server member missing from the local MLS ro
   setSessionToken('token')
   globalThis.fetch = async (url) => {
     const path = String(url)
+    requests.push(path)
     if (path === '/api/v1/rooms/room-repair') {
       return { ok: true, status: 200, json: async () => ({ id: 'room-repair', current_user_role: 'owner' }) }
     }
-    if (path.includes('/members')) {
+    if (path === '/api/v1/rooms/room-repair/mls/clients') {
       return {
         ok: true,
         status: 200,
         json: async () => ({
-          members: [
-            { type: 'user', user_id: 'u-owner', role: 'owner', joined_at: '2026-01-01T00:00:00Z' },
-            { type: 'user', user_id: 'u-redmi', role: 'member', joined_at: '2026-01-02T00:00:00Z' },
-            { type: 'user', user_id: 'u-pending', role: 'member', joined_at: '2026-01-03T00:00:00Z' },
-            { type: 'bot', bot_id: 'bot-1', mode: 'shared', display_name: 'Bot', joined_at: '2026-01-04T00:00:00Z' }
-          ],
-          next_cursor: null
+          clients: [
+            { user_id: 'u-owner', client_id: 'owner-web' },
+            { user_id: 'u-owner', client_id: 'owner-phone' },
+            { user_id: 'u-redmi', client_id: 'redmi-web' },
+            { user_id: 'u-redmi', client_id: 'redmi-phone' },
+            { user_id: 'u-pending', client_id: 'pending-device' },
+            { user_id: 'u-pending', client_id: 'pending-missing' }
+          ]
         })
       }
     }
@@ -430,7 +439,7 @@ test('owner reconciliation repairs a server member missing from the local MLS ro
             id: 'pa-1',
             target_user_id: 'u-pending',
             target_bot_id: null,
-            target_client_id: 'client-pending',
+            target_client_id: 'pending-missing',
             key_package_id: 'kp-1',
             cipher_suite: 1,
             key_package_data: 'AA=='
@@ -444,17 +453,21 @@ test('owner reconciliation repairs a server member missing from the local MLS ro
     const roomId = 'room-repair'
     await addServerRoom(harness.db, roomId)
     await harness.chat.markRoomOpened(roomId)
-    assert.equal(await waitFor(() => addCalls.some((call) => call.targetUserId === 'u-redmi')), true,
-      'missing member is repaired')
-    assert.deepEqual(addCalls, [{ roomId, targetUserId: 'u-redmi' }])
+    assert.equal(await waitFor(() => addCalls.length === 2), true,
+      'missing devices are repaired')
+    assert.deepEqual(addCalls, [
+      { roomId, targetUserId: 'u-owner' },
+      { roomId, targetUserId: 'u-redmi' }
+    ])
     assert.equal(addCalls.some((call) => call.targetUserId === 'u-pending'), false,
-      'a member with an active pending add is not claimed twice')
-    assert.equal(addCalls.some((call) => call.targetUserId === 'bot-1'), false,
-      'bots are not owner-reconciled as users')
+      'a device with an active pending add is not claimed twice')
+    assert.ok(requests.includes('/api/v1/rooms/room-repair/mls/clients'))
+    assert.equal(requests.some((path) => path.includes('/members')), false,
+      'owner reconciliation compares /mls/clients instead of the member list')
 
     await harness.chat.markRoomOpened(roomId)
     await flush()
-    assert.equal(addCalls.length, 1, 'an already-present member is not added again')
+    assert.equal(addCalls.length, 2, 'already-present devices are not added again')
   } finally {
     globalThis.fetch = originalFetch
     setSessionToken(null)
@@ -462,6 +475,104 @@ test('owner reconciliation repairs a server member missing from the local MLS ro
   }
 })
 
+
+test('a missing local MLS group requests device self-repair with a cooldown and Retry forces it', async () => {
+  const state = { hasGroup: false }
+  const selfRepairCalls = []
+  const keyPackageCalls = []
+  let welcomePolled = false
+  const harness = await createHarness({
+    mls: {
+      hasGroup: () => state.hasGroup,
+      decryptMessage: async () => ({ plaintext: '' }),
+      encryptMessage: async () => ({ ciphertext: new Uint8Array(), epoch: 1 })
+    },
+    mlsSync: {
+      ensureKeyPackages: async (opts) => { keyPackageCalls.push(opts) },
+      pollWelcomes: async () => {
+        welcomePolled = true
+        return []
+      },
+      restoreRoomGroup: async () => state.hasGroup,
+      processPendingAdds: async () => ({ processed: 0, added: 0, targets: [] }),
+      processPendingRemoves: async () => ({ processed: 0, targets: [] })
+    }
+  })
+  const originalFetch = globalThis.fetch
+  const originalLocalStorage = globalThis.localStorage
+  globalThis.localStorage = {
+    getItem: (key) => (key === 'atoll_client_id' ? 'client-self-repair-123456' : null),
+    setItem: () => {}
+  }
+  globalThis.fetch = async (url, init = {}) => {
+    if (String(url) === '/api/v1/rooms/room-self-repair/mls/self-repair' && init.method === 'POST') {
+      selfRepairCalls.push(JSON.parse(init.body))
+      return { ok: true, status: 200, json: async () => ({ created: true }) }
+    }
+    return { ok: false, status: 404, json: async () => ({}) }
+  }
+  setSessionToken('token')
+  try {
+    const roomId = 'room-self-repair'
+    await addServerRoom(harness.db, roomId)
+    assert.equal(await harness.chat.roomStatus(roomId), 'pending')
+    assert.equal(selfRepairCalls.length, 1)
+    assert.deepEqual(selfRepairCalls[0], { client_id: 'client-self-repair-123456' })
+    assert.ok(keyPackageCalls.some((call) => call.clientId === 'client-self-repair-123456'))
+
+    await harness.chat.roomStatus(roomId)
+    assert.equal(selfRepairCalls.length, 1, 'repeated checks within the cooldown do not re-request')
+
+    assert.equal(await harness.chat.retryRoom(roomId), 'pending')
+    assert.equal(selfRepairCalls.length, 2, 'Retry forces an immediate repair request')
+    assert.equal(welcomePolled, true)
+    assert.equal(harness.chat.roomStatusNow(roomId), 'pending')
+
+    state.hasGroup = true
+    assert.equal(await harness.chat.roomStatus(roomId), 'ready')
+    assert.equal(harness.chat.roomStatusNow(roomId), 'ready')
+  } finally {
+    globalThis.fetch = originalFetch
+    globalThis.localStorage = originalLocalStorage
+    setSessionToken(null)
+    await harness.close()
+  }
+})
+
+test('createRoom sends the current device client id so other devices are queued', async () => {
+  const harness = await createHarness({
+    mls: {
+      hasGroup: () => false,
+      decryptMessage: async () => ({ plaintext: '' }),
+      encryptMessage: async () => ({ ciphertext: new Uint8Array(), epoch: 1 })
+    }
+  })
+  const originalFetch = globalThis.fetch
+  const originalLocalStorage = globalThis.localStorage
+  const bodies = []
+  globalThis.localStorage = {
+    getItem: (key) => (key === 'atoll_client_id' ? 'client-create-room-1234' : null),
+    setItem: () => {}
+  }
+  globalThis.fetch = async (url, init = {}) => {
+    if (String(url) === '/api/v1/rooms' && init.method === 'POST') {
+      bodies.push(JSON.parse(init.body))
+      return { ok: true, status: 201, json: async () => ({ id: 'room-created' }) }
+    }
+    return { ok: false, status: 404, json: async () => ({}) }
+  }
+  setSessionToken('token')
+  try {
+    const room = await harness.chat.createRoom('Own Devices')
+    assert.equal(room.id, 'room-created')
+    assert.deepEqual(bodies, [{ name: 'Own Devices', client_id: 'client-create-room-1234' }])
+  } finally {
+    globalThis.fetch = originalFetch
+    globalThis.localStorage = originalLocalStorage
+    setSessionToken(null)
+    await harness.close()
+  }
+})
 
 const b64url = (text) => Buffer.from(text).toString('base64url')
 

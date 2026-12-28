@@ -476,6 +476,9 @@
           room.id,
           auth?.session?.()?.user_id ?? 'anon'
         ).catch(() => {})
+        // Commit pending adds queued by room creation for this account's
+        // other devices (and any existing pending adds for the new room).
+        await crypto?.mlsSync?.processPendingAdds?.({ roomId: room.id }).catch(() => {})
 
         let avatarFailed = false
         if (avatarBlob) {

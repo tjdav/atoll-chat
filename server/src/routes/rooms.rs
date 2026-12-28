@@ -28,6 +28,8 @@ use crate::{
 pub struct CreateRoomRequest {
     pub retention_days: Option<i64>,
     pub max_file_size_bytes: Option<i64>,
+    /// Calling device; its other same-account devices get queued MLS adds.
+    pub client_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -106,6 +108,7 @@ pub async fn create(
     let options = CreateRoomOptions {
         retention_days: payload.retention_days,
         max_file_size_bytes: payload.max_file_size_bytes,
+        creator_client_id: payload.client_id,
     };
 
     let room = rooms::create_room(
@@ -410,6 +413,22 @@ pub struct ConsumePendingAddResponse {
     pub consumed_at: String,
 }
 
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct SelfRepairRequest {
+    pub client_id: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SelfRepairResponse {
+    pub pending_add: rooms::PendingAddView,
+    pub created: bool,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct MlsClientsResponse {
+    pub clients: Vec<rooms::RoomMlsClient>,
+}
+
 #[utoipa::path(
     get,
     path = "/api/v1/rooms/{id}/pending-adds",
@@ -481,6 +500,111 @@ pub async fn consume_pending_add(
             consumed_at: consumed_at.to_rfc3339(),
         }),
     ))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/rooms/{id}/mls/self-repair",
+    tag = "Rooms",
+    params(
+        ("id" = String, Path, description = "Room ID")
+    ),
+    request_body = SelfRepairRequest,
+    responses(
+        (status = 200, description = "Pending MLS add for the caller's device", body = SelfRepairResponse),
+        (status = 400, description = "Invalid client ID or no available key package", body = ErrorResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Room not found or not a member", body = ErrorResponse),
+        (status = 429, description = "Rate limit exceeded", body = ErrorResponse),
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn self_repair(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(id): Path<String>,
+    Json(payload): Json<SelfRepairRequest>,
+) -> Result<Json<SelfRepairResponse>, ApiError> {
+    let decision = rate_limit::check(
+        &state.pool,
+        &state.config.rate_limits,
+        RateLimitKey::RoomMlsSelfRepair {
+            user_id: auth.user_id.clone(),
+            room_id: id.clone(),
+        },
+    )
+    .await?;
+
+    if !decision.allowed {
+        return Err(ApiError::TooManyRequests {
+            message: "rate limit exceeded for MLS self-repair".to_string(),
+            reset_at: decision.reset_at,
+        });
+    }
+
+    let outcome = rooms::self_repair_client(&state.pool, &id, &auth.user_id, &payload.client_id)
+        .await
+        .map_err(|e| match e {
+            RoomError::NotAMember | RoomError::RoomNotFound => {
+                ApiError::NotFound("room_not_found".to_string())
+            }
+            other => other.into(),
+        })?;
+
+    let channel = format!("private-room-{}", id);
+    let event_payload = json!({
+        "room_id": id,
+        "target_user_id": auth.user_id,
+        "target_bot_id": serde_json::Value::Null,
+        "client_ids": [outcome.pending_add.target_client_id],
+    });
+    if let Err(e) = state
+        .publisher
+        .publish(&channel, "mls.add_pending", event_payload)
+        .await
+    {
+        tracing::warn!(error = %e, channel = %channel, "sockudo publish failed for mls.add_pending");
+    }
+
+    Ok(Json(SelfRepairResponse {
+        pending_add: outcome.pending_add,
+        created: outcome.created,
+    }))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/rooms/{id}/mls/clients",
+    tag = "Rooms",
+    params(
+        ("id" = String, Path, description = "Room ID")
+    ),
+    responses(
+        (status = 200, description = "Registered MLS client devices for room members", body = MlsClientsResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 403, description = "Forbidden (non-owner)", body = ErrorResponse),
+        (status = 404, description = "Room not found or not a member", body = ErrorResponse),
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn list_mls_clients(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(id): Path<String>,
+) -> Result<impl IntoResponse, ApiError> {
+    let clients = rooms::list_mls_clients(&state.pool, &id, &auth.user_id)
+        .await
+        .map_err(|e| match e {
+            RoomError::NotAMember | RoomError::RoomNotFound => {
+                ApiError::NotFound("room_not_found".to_string())
+            }
+            other => other.into(),
+        })?;
+
+    let mut headers = HeaderMap::new();
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+
+    Ok((headers, Json(MlsClientsResponse { clients })))
 }
 
 #[utoipa::path(
