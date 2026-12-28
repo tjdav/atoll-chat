@@ -236,11 +236,13 @@ test('blocked senders are excluded from messages and reaction counts', async () 
 test('synced ciphertext history is decrypted once and cached in the row', async () => {
   const { messages, instanceContext } = createChatContext()
   const updates = []
-  const sqlite = await instanceContext.storage.openSqlite('u1')
-  sqlite.driver.run = async (sql, params) => {
-    updates.push([sql, params])
-    return { changes: 1 }
+  const upsert = messages.repo.upsert
+  messages.repo.upsert = async (row) => {
+    updates.push(row)
+    return upsert(row)
   }
+  const sqlite = await instanceContext.storage.openSqlite('u1')
+  sqlite.driver.run = async () => ({ changes: 1 })
 
   let decryptCalls = 0
   instanceContext.crypto = {
@@ -267,7 +269,8 @@ test('synced ciphertext history is decrypted once and cached in the row', async 
   assert.equal(first[0].plaintext, 'secret text')
   assert.equal(decryptCalls, 1)
   assert.equal(updates.length, 1)
-  assert.match(updates[0][0], /UPDATE messages SET plaintext = \?, mentions = \?/)
+  assert.equal(updates[0].plaintext, 'secret text')
+  assert.equal(updates[0].decrypt_state, null)
 
   const second = await chat.listMessages('r1')
   assert.equal(second[0].plaintext, 'secret text')

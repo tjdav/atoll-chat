@@ -238,7 +238,9 @@
 
     const refreshRoom = async () => {
       const seq = ++refreshSeq
-      const rooms = await chat.listRooms()
+      const rooms = chat.listCachedRooms
+        ? await chat.listCachedRooms().catch(() => [])
+        : await chat.listRooms()
       if (seq !== refreshSeq || signal.aborted) return
       const routeId = router.getRoute()?.id || null
       const room = routeId ? rooms.find((item) => item.id === routeId) : null

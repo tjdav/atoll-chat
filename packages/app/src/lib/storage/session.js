@@ -1,5 +1,6 @@
 import { applyMigrations } from './migrations.js'
 import { createMetaRepo, createRepos } from './repos.js'
+import { createChatRepoExtras } from './chat-repos.js'
 
 /**
  * Opens a per-user SQLite database, applies migrations and builds the
@@ -14,7 +15,7 @@ export async function createSqliteStorage({ userId, createDriver }) {
     return {
       userId,
       driver,
-      repos: await createRepos(driver),
+      repos: await createRepos(driver, { extras: createChatRepoExtras() }),
       meta: createMetaRepo(driver),
       close: () => driver.close()
     }
