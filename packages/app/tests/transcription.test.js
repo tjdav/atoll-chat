@@ -348,7 +348,10 @@ test('cached STT inference reports loading instead of downloading', async () => 
   assert.equal(pipelineOptions.progress_callback, undefined)
   assert.equal(progress.some((event) => event.stage === 'downloading'), false)
   assert.ok(progress.some((event) => event.stage === 'loading'))
-  assert.ok(progress.some((event) => event.stage === 'transcribing'))
+  const transcribing = progress.filter((event) => event.stage === 'transcribing')
+  assert.ok(transcribing.length > 0)
+  assert.equal(typeof transcribing[0].progress, 'number')
+  assert.ok(transcribing.every((event) => event.progress >= 0 && event.progress <= 0.95))
 })
 
 test('multilingual mode uses the quantized dtype and passes language options', async () => {

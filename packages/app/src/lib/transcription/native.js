@@ -6,6 +6,7 @@ import {
   modelFileUrl
 } from './model-loader.js'
 import { decodeAudioToMono } from './inference.js'
+import { startTranscribeProgress } from './progress.js'
 import { isBadTranscript } from './quality-check.js'
 
 export const NATIVE_MODEL_ID = 'whisper-small'
@@ -337,21 +338,20 @@ export async function transcribeNative({
     plugin.cancelTranscribe?.({}).catch?.(() => {})
   }
   transcribeSignal?.addEventListener('abort', abortHandler, { once: true })
+  let progressTracker = null
   try {
     if (transcribeSignal?.aborted) throw new Error('transcription_aborted')
-    onProgress?.({
-      stage: 'loading',
+    const progressEvent = {
       kind: 'stt',
       modelId: ensured.model.id,
       mode: NATIVE_MODE,
       variant: null
-    })
-    onProgress?.({
-      stage: 'transcribing',
-      kind: 'stt',
-      modelId: ensured.model.id,
-      mode: NATIVE_MODE,
-      variant: null
+    }
+    onProgress?.({ stage: 'loading', ...progressEvent })
+    progressTracker = startTranscribeProgress({
+      durationMs: audioDurationMs,
+      baseEvent: progressEvent,
+      onProgress
     })
     const result = await plugin.transcribe({
       path: tempPath,
@@ -360,6 +360,8 @@ export async function transcribeNative({
       threads: options.threads,
       beamSize: options.beamSize ?? 1
     })
+    progressTracker.stop()
+    progressTracker = null
     if (transcribeSignal?.aborted || cancelled) throw new Error('transcription_aborted')
     const text = String(result?.text ?? '').trim()
     const badQuality = isBadTranscript(text, audioDurationMs)
@@ -387,6 +389,7 @@ export async function transcribeNative({
     }
     throw error
   } finally {
+    progressTracker?.stop()
     if (abortHandler) transcribeSignal?.removeEventListener('abort', abortHandler)
     await plugin.deleteTempAudio?.({ path: tempPath }).catch?.(() => {})
   }
