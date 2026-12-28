@@ -122,9 +122,14 @@ export default definePlugin({
 
         const defaultRoomName = () => instanceContext?.i18n?.t?.('calls.room') || 'Room'
 
-        /** Resolves a room's decrypted name, refreshing metadata if needed. */
-        const resolveRoomName = async (roomId, fallback = null) => {
+        /** Resolves a room's decrypted name, preferring the cached display name. */
+        const resolveRoomName = async (roomId, fallback = null, { refresh = true } = {}) => {
           let roomName = fallback && fallback !== roomId ? fallback : defaultRoomName()
+          try {
+            const cached = await instanceContext?.chat?.cachedRoomName?.(roomId)
+            if (cached) return cached
+          } catch {}
+          if (!refresh) return roomName
           try {
             let metadata = await instanceContext?.chat?.roomMetadata?.(roomId)
             if (!metadata?.name) metadata = await instanceContext?.chat?.refreshRoomMetadata?.(roomId)
@@ -136,10 +141,12 @@ export default definePlugin({
         /**
          * Resolves the decrypted room name and the caller's locally learned
          * name for an incoming call. The server never knows either, so it can
-         * only send the raw ids.
+         * only send the raw ids. Incoming rings never unlock the encrypted
+         * vault just to refresh a room name, so they cannot pop a biometric
+         * prompt over the ringing screen.
          */
         const resolveIncomingNames = async (callId, roomId, initiatorId, fallback = {}) => {
-          let roomName = await resolveRoomName(roomId, fallback.roomName || null)
+          let roomName = await resolveRoomName(roomId, fallback.roomName || null, { refresh: false })
           let callerName = fallback.callerName || (initiatorId ? placeholderName(initiatorId) : 'Caller')
           if (initiatorId && initiatorId !== getMyUserId()) {
             try {

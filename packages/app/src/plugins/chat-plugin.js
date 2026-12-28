@@ -2344,6 +2344,16 @@ export default definePlugin({
         roomMetadata: (roomId) => readRoomMetadata(instanceContext, roomId),
 
         /**
+         * Cached room display name from local storage. Reads the already
+         * decrypted row field and never unlocks the vault or decrypts metadata.
+         */
+        async cachedRoomName(roomId) {
+          const sqlite = await getSqlite(instanceContext)
+          const row = await sqlite?.repos?.rooms?.get?.(roomId).catch?.(() => null)
+          return row?.name || null
+        },
+
+        /**
          * Merges a metadata patch, stores it encrypted and PATCHes it to the
          * server (the only path by which a room name leaves the device).
          */
