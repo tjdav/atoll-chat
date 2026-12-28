@@ -5160,6 +5160,29 @@ test('a call with no conversations opens the add-people step directly @calls @re
   await expect(dialog).toBeHidden()
 })
 
+test('an incoming call modal closes when the caller cancels @calls', async ({ page }) => {
+  await openApp(page, '/app/')
+  await page.locator('[data-action="create-room"]').waitFor()
+  const incoming = page.evaluate(async () => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    const call = ctx.call.receiveIncoming({
+      callId: 'call-cancelled',
+      roomId: 'room-1',
+      roomName: 'Lounge',
+      callerName: 'Alice',
+      mode: 'voice'
+    })
+    return call
+  })
+  await incoming
+  await expect(page.locator('calls-incoming')).toBeVisible()
+  await page.evaluate(() => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    ctx.call.declineIncoming()
+  })
+  await expect(page.locator('calls-incoming')).toHaveCount(0)
+})
+
 test('calls run from the room header through the in-call controls, a draggable PiP and the history @calls @responsive', async ({ page }, testInfo) => {
   test.slow()
   const isMobile = testInfo.project.name === 'mobile'
