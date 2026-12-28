@@ -42,6 +42,16 @@
   .chat-thread__new-divider::before, .chat-thread__new-divider::after { content: ""; flex: 1; height: 1px; background: currentColor; opacity: 0.5; }
   .chat-thread__empty { flex: 1; min-height: 160px; }
   .chat-thread__skeleton { display: block; flex: 1; min-height: 200px; }
+  .chat-thread__loading { flex: 1; display: flex; flex-direction: column; gap: var(--space-3); padding-block: var(--space-2); }
+  .chat-thread__loading-status { align-self: center; color: var(--color-text-muted); font-size: var(--font-size-xs); }
+  .chat-thread__skeleton-bubbles { display: flex; flex-direction: column; gap: var(--space-3); }
+  .chat-thread__skeleton-row { display: flex; align-items: flex-end; gap: var(--space-2); }
+  .chat-thread__skeleton-row--own { justify-content: flex-end; }
+  .chat-thread__skeleton-avatar { width: 28px; height: 28px; flex-shrink: 0; }
+  .chat-thread__skeleton-bubble { display: flex; flex-direction: column; gap: var(--space-2); width: min(60%, 300px); padding: var(--space-3); border-radius: var(--radius-bubble); background: var(--color-surface-0); box-shadow: var(--shadow-panel); }
+  .chat-thread__skeleton-row--own .chat-thread__skeleton-bubble { background: var(--color-accent-tint); }
+  .chat-thread__skeleton-bubble ui-skeleton { display: block; width: 100%; }
+  .chat-thread__older-skeleton { display: flex; flex-direction: column; gap: var(--space-3); padding-block: var(--space-2); }
   .chat-msg-row { position: relative; display: flex; align-items: flex-end; gap: var(--space-2); width: 100%; }
   .chat-msg-row::before {
     content: '↩';
@@ -602,6 +612,7 @@
     signal.addEventListener('abort', () => clearTimeout(highlightTimer), { once: true })
     let reactionSurface = null
     let pageSize = 50
+    let loadingOlder = false
     let lastRenderedId = null
     let lastRenderRoomId = null
     let lastJumpedMessageId = null
@@ -644,12 +655,58 @@
 
     refs('loadOlder').addEventListener('load-more', async () => {
       const anchor = messagesEl.querySelector('[data-message-id]')?.dataset.messageId
+      loadingOlder = true
       pageSize += 50
-      await render()
+      try {
+        await render()
+      } finally {
+        loadingOlder = false
+      }
       if (anchor) {
         messagesEl.querySelector(`[data-message-id="${CSS.escape(anchor)}"]`)?.scrollIntoView({ block: 'start' })
       }
     }, { signal })
+
+    const createThreadSkeleton = ({ older = false } = {}) => {
+      const wrap = document.createElement('div')
+      wrap.className = older ? 'chat-thread__older-skeleton' : 'chat-thread__loading'
+      if (!older) {
+        wrap.setAttribute('role', 'status')
+        wrap.setAttribute('aria-live', 'polite')
+        wrap.setAttribute('aria-busy', 'true')
+      }
+      const status = document.createElement('span')
+      status.className = 'chat-thread__loading-status'
+      status.textContent = i18n.t('chat.decryptingMessages')
+      if (older) status.setAttribute('role', 'status')
+      wrap.appendChild(status)
+      const bubbles = document.createElement('div')
+      bubbles.className = 'chat-thread__skeleton-bubbles'
+      bubbles.setAttribute('aria-hidden', 'true')
+      const count = older ? 2 : 4
+      for (let index = 0; index < count; index += 1) {
+        const own = index % 2 === 1
+        const row = document.createElement('div')
+        row.className = `chat-thread__skeleton-row${own ? ' chat-thread__skeleton-row--own' : ''}`
+        if (!own) {
+          const avatar = document.createElement('ui-skeleton')
+          avatar.className = 'chat-thread__skeleton-avatar'
+          avatar.setAttribute('variant', 'avatar')
+          row.appendChild(avatar)
+        }
+        const bubble = document.createElement('div')
+        bubble.className = 'chat-thread__skeleton-bubble'
+        const lineOne = document.createElement('ui-skeleton')
+        lineOne.setAttribute('width', index % 2 === 0 ? 'medium' : 'full')
+        const lineTwo = document.createElement('ui-skeleton')
+        lineTwo.setAttribute('width', 'short')
+        bubble.append(lineOne, lineTwo)
+        row.appendChild(bubble)
+        bubbles.appendChild(row)
+      }
+      wrap.appendChild(bubbles)
+      return wrap
+    }
 
     const render = async () => {
       // A detail surface can receive one more route notification after the
@@ -665,6 +722,7 @@
       const domSignal = renderDom.signal
       let domMounted = false
       const mount = (nodes) => {
+        messagesEl.removeAttribute('aria-busy')
         messagesEl.replaceChildren(...nodes)
         paintMessageDecorations()
         if (domMounted) return
@@ -703,9 +761,11 @@
         Boolean(await chat.needsRoomHistorySync?.(roomId).catch?.(() => false))
       if (renderSignal.aborted) return
       if (pendingSync && (roomChanged || messagesEl.childElementCount === 0)) {
-        const skeleton = document.createElement('util-skeleton')
-        skeleton.className = 'chat-thread__skeleton'
-        mount([skeleton])
+        mount([createThreadSkeleton()])
+        messagesEl.setAttribute('aria-busy', 'true')
+      } else if (loadingOlder && !roomChanged && messagesEl.childElementCount > 0) {
+        messagesEl.prepend(createThreadSkeleton({ older: true }))
+        messagesEl.setAttribute('aria-busy', 'true')
       }
 
       const windowResultPromise = chat.listMessageWindow

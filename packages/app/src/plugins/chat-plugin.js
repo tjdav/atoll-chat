@@ -4874,15 +4874,30 @@ export default definePlugin({
           const metadataById = new Map(metadataEntries)
           const overviews = {}
           for (const id of ids) {
+            const roomRows = rowsByRoom.get(id) ?? []
+            const summary = buildRoomSummary(
+              id,
+              roomRows,
+              attachmentRows,
+              readByRoom.get(id) ?? null,
+              me,
+              instanceContext
+            )
+            const lastLive = roomRows
+              .filter((row) => !isProtocolContentType(row.content_type) && row.deleted_at == null && !row.edit_of)
+              .sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0))
+              .at(-1)
+            const previewPending = Boolean(
+              lastLive &&
+              lastLive.plaintext == null &&
+              Number(lastLive.ciphertext_length ?? lastLive.ciphertext?.length ?? 0) > 0 &&
+              !pendingMessages.get(lastLive.message_id) &&
+              lastLive.decrypt_state !== 'history' &&
+              !summary.preview
+            )
             overviews[id] = {
-              summary: buildRoomSummary(
-                id,
-                rowsByRoom.get(id) ?? [],
-                attachmentRows,
-                readByRoom.get(id) ?? null,
-                me,
-                instanceContext
-              ),
+              summary,
+              previewPending,
               metadata: metadataById.get(id) ?? null,
               draft: (() => {
                 const row = draftByRoom.get(id)
@@ -4894,6 +4909,25 @@ export default definePlugin({
             }
           }
           return overviews
+        },
+
+        /** Decrypts only the newest visible message so the list preview can fill in. */
+        async decryptRoomPreview(roomId) {
+          const sqlite = await getSqlite(instanceContext)
+          if (!sqlite || !roomId) return false
+          const recent = await loadRecentRoomRows(sqlite, roomId, 1)
+          const row = recent[0]
+          if (!row) return false
+          if (row.plaintext != null) return false
+          if (!row.ciphertext || !row.ciphertext.length) return false
+          await decryptRoomHistory(instanceContext, roomId, sqlite, {
+            rows: [row],
+            notify: false
+          })
+          const updated = await sqlite.repos.messages.get(row.message_id).catch(() => null)
+          const decrypted = Boolean(updated && updated.plaintext != null)
+          if (decrypted) notifyRooms()
+          return decrypted
         },
 
         /** Reconciles server room status without blocking list rendering. */

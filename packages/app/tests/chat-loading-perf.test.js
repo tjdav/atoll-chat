@@ -5,6 +5,8 @@ import chatPlugin from '../src/plugins/chat-plugin.js'
 import authPlugin from '../src/plugins/auth-plugin.js'
 import storagePlugin from '../src/plugins/storage-plugin.js'
 import { setSessionToken } from '../src/lib/auth/token-store.js'
+import en from '../src/locales/en.js'
+import fr from '../src/locales/fr.js'
 import { createNodeDriver } from './helpers/sqlite.js'
 
 const exportKey = crypto.getRandomValues(new Uint8Array(64))
@@ -182,4 +184,59 @@ test('room metadata and RMK are reused from the session cache', async () => {
   } finally {
     await harness.close()
   }
+})
+
+
+test('decryptRoomPreview decrypts only the latest message and clears previewPending', async () => {
+  let decryptCalls = 0
+  const harness = await createHarness({
+    mls: {
+      hasGroup: () => true,
+      decryptMessage: async (_roomId, bytes) => {
+        decryptCalls += 1
+        return { plaintext: new TextDecoder().decode(bytes) }
+      },
+      encryptMessage: async () => ({ ciphertext: new Uint8Array(), epoch: 1 })
+    }
+  })
+  try {
+    await addRoom(harness.db, 'r1')
+    for (let i = 1; i <= 3; i += 1) {
+      await harness.db.repos.messages.upsert({
+        message_id: `m${i}`,
+        room_id: 'r1',
+        sender_id: 'u2',
+        sender_type: 'user',
+        epoch: 1,
+        seq: i,
+        content_type: 'application',
+        ciphertext: new TextEncoder().encode(`preview ${i}`),
+        plaintext: null,
+        decrypt_state: null,
+        created_at: i,
+        send_state: 'sent'
+      })
+    }
+    const before = await harness.chat.roomOverviews(['r1'])
+    assert.equal(before.r1.previewPending, true)
+    assert.equal(await harness.chat.decryptRoomPreview('r1'), true)
+    assert.equal(decryptCalls, 1)
+    assert.equal((await harness.db.repos.messages.get('m3')).plaintext, 'preview 3')
+    assert.equal((await harness.db.repos.messages.get('m2')).plaintext, null)
+    const after = await harness.chat.roomOverviews(['r1'])
+    assert.equal(after.r1.previewPending, false)
+    assert.equal(after.r1.summary.preview, 'preview 3')
+  } finally {
+    await harness.close()
+  }
+})
+
+test('loading and decrypting placeholders have English and French copy', () => {
+  for (const key of ['chat.loadingChats', 'chat.decryptingMessages', 'chat.decryptingPreview']) {
+    assert.equal(typeof en[key], 'string')
+    assert.equal(typeof fr[key], 'string')
+  }
+  assert.match(en['chat.loadingChats'], /Loading chats/)
+  assert.match(en['chat.decryptingMessages'], /Decrypting messages/)
+  assert.match(fr['chat.decryptingMessages'], /Déchiffrement/)
 })
