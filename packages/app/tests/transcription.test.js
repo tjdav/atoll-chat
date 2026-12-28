@@ -127,8 +127,17 @@ test('model loader downloads files with progress, lists and deletes cached model
     onProgress: (event) => progress.push(event)
   })
   assert.equal(ensured.model.id, 'whisper-small')
-  assert.ok(progress.some((event) => event.stage === 'downloading' && event.done))
-  assert.ok(progress.some((event) => event.file === 'encoder_model_q4f16.onnx' && event.loadedBytes > 0))
+  const downloading = progress.filter((event) => event.stage === 'downloading')
+  assert.ok(downloading.some((event) => event.done))
+  assert.ok(downloading.some((event) => event.file === 'encoder_model_q4f16.onnx' && event.loadedBytes > 0))
+  let previousBytes = 0
+  for (const event of downloading) {
+    assert.ok(event.loadedBytes >= previousBytes)
+    assert.ok(event.loadedBytes <= event.totalBytes)
+    previousBytes = event.loadedBytes
+  }
+  assert.equal(downloading.at(-1).done, true)
+  assert.equal(downloading.at(-1).loadedBytes, downloading.at(-1).totalBytes)
 
   const cachedProgress = []
   await ensureModelFiles({
