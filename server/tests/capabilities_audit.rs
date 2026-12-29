@@ -24,6 +24,7 @@ const EXPECTED_CAPABILITIES_KEYS: &[&str] = &[
     "tts_models_base_url",
     "tts_default_model",
     "tts_models",
+    "push_enabled",
     "push_vapid_public_key",
     "websocket",
     "client_events_enabled",
@@ -92,8 +93,9 @@ async fn test_capabilities_exact_key_set_enabled() {
         "Capabilities response contains extra keys not in §8.1: {:?}",
         extra_keys
     );
-    assert_eq!(actual_keys.len(), 46);
+    assert_eq!(actual_keys.len(), 47);
     assert_eq!(obj["client_events_enabled"], true);
+    assert_eq!(obj["push_enabled"], true);
     assert_eq!(obj["registration"]["invite_required"], false);
 
     // Verify websocket capability nested object
@@ -158,7 +160,7 @@ async fn test_capabilities_exact_key_set_disabled() {
         "Disabled capabilities response contains extra keys not in §8.1: {:?}",
         extra_keys
     );
-    assert_eq!(actual_keys.len(), 46);
+    assert_eq!(actual_keys.len(), 47);
 
     // Verify disabled shapes
     assert_eq!(obj["calling"], false);
@@ -166,6 +168,7 @@ async fn test_capabilities_exact_key_set_disabled() {
     assert_eq!(obj["session_types"], serde_json::json!([]));
     assert_eq!(obj["model_hosting_enabled"], false);
     assert_eq!(obj["tts_models"], serde_json::json!([]));
+    assert_eq!(obj["push_enabled"], false);
     assert_eq!(obj["push_vapid_public_key"], Value::Null);
     assert_eq!(obj["altcha"]["enabled"], false);
     assert_eq!(obj["key_transparency_enabled"], false);

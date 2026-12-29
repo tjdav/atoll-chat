@@ -59,6 +59,7 @@ pub struct CapabilitiesResponse {
     pub tts_models_base_url: String,
     pub tts_default_model: String,
     pub tts_models: Vec<TtsCapabilityModelView>,
+    pub push_enabled: bool,
     pub push_vapid_public_key: Option<String>,
     pub websocket: WebSocketCapability,
     /// Reflects the server's configured client events capability (Server Spec v3.0.4 §5.19). Note: The Sockudo container's enableClientMessages setting must match for typing events to work.
@@ -155,7 +156,12 @@ pub async fn handler(State(state): State<AppState>) -> impl IntoResponse {
         0
     };
 
-    let push_vapid_public_key = if state.config.push_enabled {
+    let push_enabled = state.config.push_enabled
+        && instance_config
+            .as_ref()
+            .map(|config| config.push_enabled)
+            .unwrap_or(false);
+    let push_vapid_public_key = if push_enabled {
         state.vapid_keys.as_ref().map(|k| k.public_key.clone())
     } else {
         None
@@ -281,6 +287,7 @@ pub async fn handler(State(state): State<AppState>) -> impl IntoResponse {
         tts_models_base_url,
         tts_default_model: state.config.tts_default_model.clone(),
         tts_models,
+        push_enabled,
         push_vapid_public_key,
         websocket,
         client_events_enabled: state.config.websocket_enable_client_events,

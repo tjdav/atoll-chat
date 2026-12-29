@@ -431,7 +431,7 @@ Instance runtime configuration is stored as key-value pairs in the `server_confi
   - `moderation_mode`: `"messenger"` | `"discord"`
   - `altcha_enabled`: `true` | `false`
   - `safety_number_mode`: `"warn"` | `"block"` | `"off"`
-  - `push_enabled`: `true` | `false`
+  - `push_enabled`: `true` | `false` (defaults to the `PUSH_ENABLED` env value, which defaults to `true`, when no DB row exists)
 - **Secret Keys** (stored in DB but strictly omitted from admin API):
   - `altcha_hmac_secret`, `vapid_public_key`, `vapid_private_key`, `sockudo_app_key`, `sockudo_app_secret`
 
@@ -1288,7 +1288,7 @@ The server supports Web Push (VAPID) and native push notification subscription m
 
 VAPID (Voluntary Application Server Identification) key pairs allow web browsers to verify the application server sending push notifications.
 
-- **`PUSH_ENABLED`**: Default `true`. Controls whether push subscription functionality is active.
+- **`PUSH_ENABLED`**: Default `true`. Deployment-level push kill switch; runtime push is enabled only when this env flag and the instance `push_enabled` admin setting are both true.
 - **`PUSH_VAPID_PUBLIC_KEY`** and **`PUSH_VAPID_PRIVATE_KEY`**: Default `"auto"`.
   - In `"auto"` mode, the server generates a P-256 key pair on first startup and persists both keys in `instance_config`. Subsequent restarts load the persisted key pair.
   - In explicit mode, both env vars must provide base64url-encoded keys (public key 65 bytes starting with `0x04`, private key 32 bytes). Mixed auto/explicit configurations fail startup validation.
