@@ -570,7 +570,124 @@ async fn test_capabilities_push_fields() {
         .unwrap();
     let body: Value = serde_json::from_slice(&body_bytes).unwrap();
 
+    assert_eq!(body["push_enabled"], true);
     assert!(body["push_vapid_public_key"].is_string());
+}
+
+#[tokio::test]
+async fn test_instance_push_disabled_preserves_subscriptions_and_blocks_endpoints() {
+    let (app, pool) = setup_test_app().await;
+    register_user(&app, "push_toggle_user", "password123", None).await;
+    let (_, login_body) = login_user(&app, "push_toggle_user", "password123", CLIENT_A, None).await;
+    let token = login_body["session_token"].as_str().unwrap().to_string();
+
+    let register_req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/users/me/push-subscriptions")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({
+                "platform": "web",
+                "endpoint": "https://fcm.googleapis.com/fcm/send/toggle",
+                "p256dh": "dGVzdA",
+                "auth": "dGVzdA",
+                "browser_id": "browser-toggle"
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let register_resp = app.clone().oneshot(register_req).await.unwrap();
+    assert_eq!(register_resp.status(), StatusCode::CREATED);
+    let register_bytes = axum::body::to_bytes(register_resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let register_body: Value = serde_json::from_slice(&register_bytes).unwrap();
+    let sub_id = register_body["id"].as_str().unwrap().to_string();
+
+    sqlx::query(
+        "INSERT INTO server_config (key, value, is_secret) VALUES ('push_enabled', 'false', 0)
+         ON CONFLICT(key) DO UPDATE SET value = 'false'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let caps_req = Request::builder()
+        .method("GET")
+        .uri("/api/v1/capabilities")
+        .body(Body::empty())
+        .unwrap();
+    let caps_resp = app.clone().oneshot(caps_req).await.unwrap();
+    let caps_bytes = axum::body::to_bytes(caps_resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let caps_body: Value = serde_json::from_slice(&caps_bytes).unwrap();
+    assert_eq!(caps_body["push_enabled"], false);
+    assert_eq!(caps_body["push_vapid_public_key"], Value::Null);
+
+    let list_req = Request::builder()
+        .method("GET")
+        .uri("/api/v1/users/me/push-subscriptions")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .body(Body::empty())
+        .unwrap();
+    let list_resp = app.clone().oneshot(list_req).await.unwrap();
+    assert_eq!(list_resp.status(), StatusCode::NOT_IMPLEMENTED);
+    let list_bytes = axum::body::to_bytes(list_resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let list_body: Value = serde_json::from_slice(&list_bytes).unwrap();
+    assert_eq!(list_body["error"], "push_disabled");
+
+    let blocked_register = Request::builder()
+        .method("POST")
+        .uri("/api/v1/users/me/push-subscriptions")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({
+                "platform": "web",
+                "endpoint": "https://fcm.googleapis.com/fcm/send/toggle2",
+                "p256dh": "dGVzdA",
+                "auth": "dGVzdA",
+                "browser_id": "browser-toggle-2"
+            })
+            .to_string(),
+        ))
+        .unwrap();
+    let blocked_register_resp = app.clone().oneshot(blocked_register).await.unwrap();
+    assert_eq!(blocked_register_resp.status(), StatusCode::NOT_IMPLEMENTED);
+
+    let revoke_req = Request::builder()
+        .method("DELETE")
+        .uri(format!("/api/v1/users/me/push-subscriptions/{sub_id}"))
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .body(Body::empty())
+        .unwrap();
+    let revoke_resp = app.clone().oneshot(revoke_req).await.unwrap();
+    assert_eq!(revoke_resp.status(), StatusCode::NOT_IMPLEMENTED);
+
+    sqlx::query("UPDATE server_config SET value = 'true' WHERE key = 'push_enabled'")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let list_after_req = Request::builder()
+        .method("GET")
+        .uri("/api/v1/users/me/push-subscriptions")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .body(Body::empty())
+        .unwrap();
+    let list_after_resp = app.oneshot(list_after_req).await.unwrap();
+    assert_eq!(list_after_resp.status(), StatusCode::OK);
+    let list_after_bytes = axum::body::to_bytes(list_after_resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let list_after_body: Value = serde_json::from_slice(&list_after_bytes).unwrap();
+    let subs = list_after_body["subscriptions"].as_array().unwrap();
+    assert_eq!(subs.len(), 1);
+    assert_eq!(subs[0]["id"], sub_id);
 }
 
 #[tokio::test]

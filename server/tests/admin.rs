@@ -76,7 +76,41 @@ async fn test_01_owner_can_read_config() {
     assert!(json.get("moderation_mode").is_some());
     assert!(json.get("altcha_enabled").is_some());
     assert!(json.get("safety_number_mode").is_some());
-    assert!(json.get("push_enabled").is_some());
+    assert_eq!(json["push_enabled"], true);
+}
+
+#[tokio::test]
+async fn test_01b_owner_can_disable_push_and_persist() {
+    let (app, _pool, owner_token, _member_token) = setup_owner_and_member().await;
+
+    let req = Request::builder()
+        .method("PATCH")
+        .uri("/api/v1/admin/config")
+        .header(header::AUTHORIZATION, format!("Bearer {}", owner_token))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(json!({ "push_enabled": false }).to_string()))
+        .unwrap();
+
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body_bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: Value = serde_json::from_slice(&body_bytes).unwrap();
+    assert_eq!(json["push_enabled"], false);
+
+    let read_req = Request::builder()
+        .method("GET")
+        .uri("/api/v1/admin/config")
+        .header(header::AUTHORIZATION, format!("Bearer {}", owner_token))
+        .body(Body::empty())
+        .unwrap();
+    let read_resp = app.oneshot(read_req).await.unwrap();
+    let read_bytes = axum::body::to_bytes(read_resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let read_json: Value = serde_json::from_slice(&read_bytes).unwrap();
+    assert_eq!(read_json["push_enabled"], false);
 }
 
 #[tokio::test]

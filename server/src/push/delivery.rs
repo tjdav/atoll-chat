@@ -28,6 +28,7 @@ pub struct DeliveryCoordinator {
     suppression_window_secs: u64,
     timeout_secs: u64,
     max_concurrent: usize,
+    env_push_enabled: bool,
 }
 
 impl DeliveryCoordinator {
@@ -70,6 +71,7 @@ impl DeliveryCoordinator {
             suppression_window_secs: config.push_suppression_window_secs,
             timeout_secs: config.push_delivery_timeout_secs,
             max_concurrent: config.push_max_concurrent_deliveries,
+            env_push_enabled: config.push_enabled,
         })
     }
 
@@ -93,6 +95,9 @@ impl DeliveryCoordinator {
         preview_id: Option<&str>,
         previews: &HashMap<String, String>,
     ) {
+        if !crate::config_ops::effective_push_enabled(&self.pool, self.env_push_enabled).await {
+            return;
+        }
         let members: Vec<String> = match sqlx::query_scalar(
             "SELECT user_id FROM room_members WHERE room_id = ? AND user_id != ?",
         )
@@ -394,6 +399,9 @@ impl DeliveryCoordinator {
         initiator_id: &str,
         previews: &HashMap<String, String>,
     ) {
+        if !crate::config_ops::effective_push_enabled(&self.pool, self.env_push_enabled).await {
+            return;
+        }
         let sender_ref = self.sender_ref_for_user(initiator_id).await;
         let mut subs = self.call_target_subscriptions(room_id, Some(initiator_id)).await;
         subs.retain(|sub| self.senders.contains_key(sub.platform.as_str()));

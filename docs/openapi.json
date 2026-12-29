@@ -11873,6 +11873,114 @@
         }
       }
     },
+    "/models/native/manifest.json": {
+      "get": {
+        "tags": [
+          "Public"
+        ],
+        "summary": "Native mobile STT model manifest",
+        "description": "Standalone GGML/whisper.cpp model manifest for native mobile clients. Uses the same ModelManifest schema as the local manifests.",
+        "operationId": "get_native_manifest_handler",
+        "responses": {
+          "200": {
+            "description": "Native model manifest retrieved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelManifest"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/models/native/v1/{model_id}/{version}/{filename}": {
+      "get": {
+        "tags": [
+          "Public"
+        ],
+        "summary": "Serve native STT model file",
+        "description": "Serves GGML/whisper.cpp model files for native mobile clients. Supports single-range HTTP requests.",
+        "operationId": "serve_native_file_handler",
+        "parameters": [
+          {
+            "name": "model_id",
+            "in": "path",
+            "description": "Model identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "Model version number",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "filename",
+            "in": "path",
+            "description": "Model filename",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Full model file binary stream",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "Partial content binary stream (single-range byte request)",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Model file not found or hosting disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "416": {
+            "description": "Range not satisfiable (multi-range byte requests rejected)"
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/models/stt/v1/{model_id}/{version}/{filename}": {
       "get": {
         "tags": [
@@ -13048,10 +13156,12 @@
           "model_hosting_enabled",
           "model_hosting_mode",
           "stt_models_base_url",
+          "native_stt_models_base_url",
           "stt_default_model",
           "tts_models_base_url",
           "tts_default_model",
           "tts_models",
+          "push_enabled",
           "websocket",
           "client_events_enabled",
           "altcha",
@@ -13174,12 +13284,18 @@
           "moderation_mode": {
             "type": "string"
           },
+          "native_stt_models_base_url": {
+            "type": "string"
+          },
           "oprf_suite": {
             "type": "string"
           },
           "preferences_max_encrypted_bytes": {
             "type": "integer",
             "minimum": 0
+          },
+          "push_enabled": {
+            "type": "boolean"
           },
           "push_vapid_public_key": {
             "type": [
@@ -15060,14 +15176,40 @@
           }
         }
       },
+      "ModelManifest": {
+        "type": "object",
+        "required": [
+          "schema_version",
+          "models"
+        ],
+        "properties": {
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelEntry"
+            }
+          },
+          "schema_version": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "ModelReloadResponse": {
         "type": "object",
         "required": [
           "reloaded",
           "stt_models",
-          "tts_models"
+          "tts_models",
+          "native_models"
         ],
         "properties": {
+          "native_models": {
+            "type": "integer",
+            "description": "Count of active native Speech-to-Text models.",
+            "minimum": 0
+          },
           "reloaded": {
             "type": "boolean",
             "description": "True if reload succeeded."

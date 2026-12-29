@@ -61,7 +61,7 @@ pub async fn register(
     auth_user: AuthUser,
     Json(body): Json<RegisterSubscriptionBody>,
 ) -> Result<(StatusCode, Json<PushSubscriptionView>), (StatusCode, Json<serde_json::Value>)> {
-    if !state.config.push_enabled {
+    if !crate::config_ops::effective_push_enabled(&state.pool, state.config.push_enabled).await {
         return Err((
             StatusCode::NOT_IMPLEMENTED,
             Json(json!({ "error": "push_disabled" })),
@@ -130,7 +130,7 @@ pub async fn list(
     State(state): State<AppState>,
     auth_user: AuthUser,
 ) -> Result<Json<serde_json::Value>, (StatusCode, Json<serde_json::Value>)> {
-    if !state.config.push_enabled {
+    if !crate::config_ops::effective_push_enabled(&state.pool, state.config.push_enabled).await {
         return Err((
             StatusCode::NOT_IMPLEMENTED,
             Json(json!({ "error": "push_disabled" })),
@@ -170,7 +170,7 @@ pub async fn revoke(
     auth_user: AuthUser,
     Path(id): Path<String>,
 ) -> Result<StatusCode, (StatusCode, Json<serde_json::Value>)> {
-    if !state.config.push_enabled {
+    if !crate::config_ops::effective_push_enabled(&state.pool, state.config.push_enabled).await {
         return Err((
             StatusCode::NOT_IMPLEMENTED,
             Json(json!({ "error": "push_disabled" })),
