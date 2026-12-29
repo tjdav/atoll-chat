@@ -76,7 +76,7 @@
     atoll42OrHttps: ({ i18n }) => i18n.t('joinroomview.placeholder.atoll42OrHttps'),
 }
 
-  export async function client({ state, refs, chat, router, i18n, signal }) {
+  export async function client({ state, refs, chat, router, crypto, auth, i18n, signal }) {
     const { parseInviteCode, inspectInvite, joinRoomByInvite } = await import('../../../lib/invite-join.js')
     const form = refs('form')
     const codeInput = refs('codeInput')
@@ -199,11 +199,33 @@
       const code = parseInviteCode(codeInput.value)
       if (!code) return
       try {
-        const joined = await joinRoomByInvite(code, { chat })
+        const { getClientId } = await import('../../../lib/auth/client-id.js')
+        const ensureKeyPackages = crypto?.mlsSync?.ensureKeyPackages
+          ? (opts) => crypto.mlsSync.ensureKeyPackages(opts)
+          : null
+        const joined = await joinRoomByInvite(code, {
+          chat,
+          clientId: getClientId(),
+          userId: auth?.session?.()?.user_id ?? null,
+          ensureKeyPackages
+        })
+        if (joined.joinedAt) {
+          await chat.recordRoomJoinedAt?.(joined.roomId, joined.joinedAt)
+        }
+        void Promise.resolve(chat.shareProfile?.(joined.roomId)).catch(() => {})
+        chat.expectReadyConfirmation?.(joined.roomId)
         router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: joined.roomId })
       } catch (err) {
+        const code = String(err?.code ?? '')
+        const messageKey = code === 'key_package_upload_failed'
+          ? 'joinroomview.text.secureSetupFailed'
+          : ['invite_expired', 'invite_revoked', 'invite_exhausted', 'invite_not_found'].includes(code)
+            ? 'joinroomview.text.invalidInvite'
+            : code === 'room_full'
+              ? 'joinroomview.text.roomFull'
+              : 'joinroomview.text.joinFailed'
         state.statusKind = 'error'
-        state.statusMsg = err?.message || i18n.t('joinroomview.text.joinFailed')
+        state.statusMsg = i18n.t(messageKey)
       }
     }, { signal })
 

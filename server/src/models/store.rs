@@ -36,6 +36,7 @@ pub struct TtsCapabilityModelView {
 pub struct LoadedManifests {
     pub stt: Option<ModelManifest>,
     pub tts: Option<ModelManifest>,
+    pub native_stt: Option<ModelManifest>,
     pub tts_voices: HashMap<(String, u32), TtsVoiceConfig>,
 }
 
@@ -44,6 +45,7 @@ impl LoadedManifests {
         Self {
             stt: None,
             tts: None,
+            native_stt: None,
             tts_voices: HashMap::new(),
         }
     }
@@ -129,6 +131,7 @@ pub struct ModelStore {
     mode: ModelHostingMode,
     stt_models_path: PathBuf,
     tts_models_path: PathBuf,
+    native_stt_models_path: PathBuf,
     external_base_url: Option<String>,
     external_cache: Option<Arc<ExternalManifestCache>>,
     http_client: reqwest::Client,
@@ -137,10 +140,16 @@ pub struct ModelStore {
 
 impl ModelStore {
     pub fn new(stt_models_path: PathBuf, tts_models_path: PathBuf) -> Self {
-        Self::new_with_mode(
+        let native_stt_models_path = stt_models_path
+            .parent()
+            .unwrap_or(Path::new("/data/models"))
+            .join("native")
+            .join("stt");
+        Self::new_with_mode_paths(
             ModelHostingMode::Local,
             stt_models_path,
             tts_models_path,
+            native_stt_models_path,
             None,
         )
     }
@@ -149,6 +158,27 @@ impl ModelStore {
         mode: ModelHostingMode,
         stt_models_path: PathBuf,
         tts_models_path: PathBuf,
+        external_base_url: Option<String>,
+    ) -> Self {
+        let native_stt_models_path = stt_models_path
+            .parent()
+            .unwrap_or(Path::new("/data/models"))
+            .join("native")
+            .join("stt");
+        Self::new_with_mode_paths(
+            mode,
+            stt_models_path,
+            tts_models_path,
+            native_stt_models_path,
+            external_base_url,
+        )
+    }
+
+    pub fn new_with_mode_paths(
+        mode: ModelHostingMode,
+        stt_models_path: PathBuf,
+        tts_models_path: PathBuf,
+        native_stt_models_path: PathBuf,
         external_base_url: Option<String>,
     ) -> Self {
         let external_cache = external_base_url
@@ -166,6 +196,7 @@ impl ModelStore {
             mode,
             stt_models_path,
             tts_models_path,
+            native_stt_models_path,
             external_base_url,
             external_cache,
             http_client,
@@ -192,6 +223,7 @@ impl ModelStore {
 
         let stt_manifest_path = self.stt_models_path.join("manifest.json");
         let tts_manifest_path = self.tts_models_path.join("manifest.json");
+        let native_manifest_path = self.native_stt_models_path.join("manifest.json");
 
         let stt = match load_manifest(&stt_manifest_path) {
             Ok(m) => {
@@ -226,16 +258,35 @@ impl ModelStore {
             }
         };
 
+        let native_stt = if native_manifest_path.exists() {
+            match load_manifest(&native_manifest_path) {
+                Ok(m) => {
+                    info!("Loaded native STT model manifest from {:?}", native_manifest_path);
+                    Some(m)
+                }
+                Err(e) => {
+                    warn!(
+                        "Failed to load native STT model manifest from {:?}: {}",
+                        native_manifest_path, e
+                    );
+                    None
+                }
+            }
+        } else {
+            None
+        };
+
         if let Ok(mut guard) = self.inner.write() {
             *guard = LoadedManifests {
                 stt,
                 tts,
+                native_stt,
                 tts_voices,
             };
         }
     }
 
-    pub async fn reload(&self) -> Result<(usize, usize), ModelReloadError> {
+    pub async fn reload(&self) -> Result<(usize, usize, usize), ModelReloadError> {
         if self.mode == ModelHostingMode::External {
             let cache =
                 self.external_cache
@@ -257,10 +308,15 @@ impl ModelStore {
                 },
             })?;
 
-            Ok((cached.stt.models.len(), cached.tts.models.len()))
+            Ok((
+                cached.stt.models.len(),
+                cached.tts.models.len(),
+                self.native_stt_models().len(),
+            ))
         } else {
             let stt_manifest_path = self.stt_models_path.join("manifest.json");
             let tts_manifest_path = self.tts_models_path.join("manifest.json");
+            let native_manifest_path = self.native_stt_models_path.join("manifest.json");
 
             let stt = match load_manifest(&stt_manifest_path) {
                 Ok(m) => Some(m),
@@ -292,18 +348,35 @@ impl ModelStore {
                 }
             };
 
+            let native_stt = if native_manifest_path.exists() {
+                match load_manifest(&native_manifest_path) {
+                    Ok(m) => Some(m),
+                    Err(e) => {
+                        return Err(ModelReloadError::LocalValidation {
+                            kind: "native_stt".to_string(),
+                            path: native_manifest_path,
+                            reason: e.to_string(),
+                        });
+                    }
+                }
+            } else {
+                None
+            };
+
             let stt_count = stt.as_ref().map(|m| m.models.len()).unwrap_or(0);
             let tts_count = tts.as_ref().map(|m| m.models.len()).unwrap_or(0);
+            let native_count = native_stt.as_ref().map(|m| m.models.len()).unwrap_or(0);
 
             if let Ok(mut guard) = self.inner.write() {
                 *guard = LoadedManifests {
                     stt,
                     tts,
+                    native_stt,
                     tts_voices,
                 };
             }
 
-            Ok((stt_count, tts_count))
+            Ok((stt_count, tts_count, native_count))
         }
     }
 
@@ -339,6 +412,14 @@ impl ModelStore {
                 .and_then(|g| g.tts.as_ref().map(|m| m.models.clone()))
                 .unwrap_or_default()
         }
+    }
+
+    pub fn native_stt_models(&self) -> Vec<ModelEntry> {
+        self.inner
+            .read()
+            .ok()
+            .and_then(|g| g.native_stt.as_ref().map(|m| m.models.clone()))
+            .unwrap_or_default()
     }
 
     pub fn tts_capability_models(&self) -> Vec<TtsCapabilityModelView> {
@@ -425,6 +506,16 @@ impl ModelStore {
         }
     }
 
+    pub fn find_native_file(&self, model_id: &str, version: u32, filename: &str) -> Option<ModelFile> {
+        let guard = self.inner.read().ok()?;
+        let manifest = guard.native_stt.as_ref()?;
+        let model = manifest
+            .models
+            .iter()
+            .find(|m| m.id == model_id && m.version == version)?;
+        model.files.iter().find(|f| f.name == filename).cloned()
+    }
+
     pub fn find_tts_file(&self, model_id: &str, version: u32, filename: &str) -> Option<ModelFile> {
         if self.mode == ModelHostingMode::External {
             if let Some(cache) = &self.external_cache {
@@ -457,6 +548,10 @@ impl ModelStore {
         &self.tts_models_path
     }
 
+    pub fn native_stt_models_path(&self) -> &Path {
+        &self.native_stt_models_path
+    }
+
     pub async fn ensure_model_file(
         &self,
         kind: &str,
@@ -464,10 +559,10 @@ impl ModelStore {
         version: u32,
         filename: &str,
     ) -> Result<PathBuf, ProxyFetchError> {
-        let base_dir = if kind == "stt" {
-            &self.stt_models_path
-        } else {
-            &self.tts_models_path
+        let base_dir = match kind {
+            "stt" => &self.stt_models_path,
+            "native" => &self.native_stt_models_path,
+            _ => &self.tts_models_path,
         };
 
         let dir_path = base_dir.join(model_id).join(version.to_string());
@@ -477,7 +572,7 @@ impl ModelStore {
             return Ok(file_path);
         }
 
-        if self.mode != ModelHostingMode::Proxy {
+        if self.mode != ModelHostingMode::Proxy || kind == "native" {
             return Err(ProxyFetchError::NotFound);
         }
 

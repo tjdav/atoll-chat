@@ -5,7 +5,7 @@
       type="button"
       class="ui-chip__remove"
       ref="removeBtn"
-      aria-label="Remove {{ label }}"
+      aria-label="{{ removeLabelText }}"
       hidden="{{ hideRemove }}"
       data-testid="chip-remove"
     >×</button>
@@ -18,7 +18,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
-    min-height: 28px;
+    min-height: 32px;
     padding: 0 var(--space-2);
     border-radius: 9999px;
     background: var(--color-surface-2);
@@ -27,13 +27,23 @@
   }
   .ui-chip[data-variant="accent"] { background: var(--color-accent-tint); color: var(--color-accent-text); }
   .ui-chip__remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    min-height: 28px;
     border: 0;
+    border-radius: var(--radius-pill);
     background: transparent;
     color: inherit;
     font-size: 16px;
     line-height: 1;
     cursor: pointer;
-    padding: 0 2px;
+    padding: 0;
+  }
+  @media (pointer: coarse) {
+    .ui-chip__remove { min-width: 44px; min-height: 44px; }
+    .ui-chip:has(.ui-chip__remove:not([hidden])) { min-height: 44px; padding-inline-end: 0; }
   }
   .ui-chip__remove:focus-visible { outline: 2px solid var(--color-focus-ring); border-radius: 50%; }
 </style>
@@ -42,12 +52,14 @@
   export const attributes = {
     label: { type: String, default: '' },
     variant: { type: String, default: 'default' },
-    removable: { type: Boolean, default: false }
+    removable: { type: Boolean, default: false },
+    removeLabel: { type: String, default: '' }
   }
 
   export const getters = {
     variantName: ({ state }) => state.variant || 'default',
-    hideRemove: ({ state }) => !state.removable
+    hideRemove: ({ state }) => !state.removable,
+    removeLabelText: ({ state }) => state.removeLabel || `Remove ${state.label}`
   }
 
   export function client({ refs, emit, signal }) {

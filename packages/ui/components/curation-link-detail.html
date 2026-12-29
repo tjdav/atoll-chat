@@ -29,7 +29,7 @@
       </div>
       <ui-toast ref="copyToast" hidden="{{ hideCopyToast }}" message="{{ copyToastMessage }}" variant="{{ copyToastVariant }}" dismiss-label="{{ dismissLabel }}"></ui-toast>
     </article>
-    <util-empty-state slot="empty" icon="link" heading="{{ emptyHeading }}" body="{{ emptyBody }}"></util-empty-state>
+    <util-empty-state slot="empty" ref="emptyState" icon="{{ emptyIcon }}" variant="{{ emptyVariant }}" quiet="true" heading="{{ emptyHeading }}" body="{{ emptyBody }}" action-label="{{ emptyAction }}"></util-empty-state>
   </ui-panel>
 </template>
 
@@ -72,6 +72,9 @@
     unableToParseLabel: { type: String, default: 'Unable to parse link preview' },
     emptyHeading: { type: String, default: 'No link selected' },
     emptyBody: { type: String, default: 'Select a shared link to inspect its preview.' },
+    emptyVariant: { type: String, default: 'selection' },
+    emptyIcon: { type: String, default: 'link' },
+    emptyAction: { type: String, default: '' },
     hostLabel: { type: String, default: 'Host' },
     pathLabel: { type: String, default: 'Path' },
     copyLinkLabel: { type: String, default: 'Copy link' },
@@ -102,6 +105,9 @@
       unableToParseLabel: 'Unable to parse link preview',
       emptyHeading: 'No link selected',
       emptyBody: 'Select a shared link to inspect its preview.',
+      emptyVariant: 'selection',
+      emptyIcon: 'link',
+      emptyAction: '',
       hostLabel: 'Host',
       pathLabel: 'Path',
       copyLinkLabel: 'Copy link',
@@ -153,6 +159,7 @@
     }, { signal })
     refs('copyBtn').addEventListener('click', () => emit('link-copy'), { signal })
     refs('viewInChatBtn').addEventListener('click', () => emit('link-view-in-chat'), { signal })
+    refs('emptyState').addEventListener('action', () => emit('link-empty-action'), { signal })
     refs('copyToast').addEventListener('dismiss', () => emit('link-toast-dismiss'), { signal })
 
     // The design gallery drives the preview kind through the URL hash; the

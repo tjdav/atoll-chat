@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { colorFor, compositeAvatarDataUrl, initialsOf, resolveStoredRoomAvatar, validateAvatarSource } from '../src/lib/chat/room-avatar.js'
+import { colorFor, compositeAvatarDataUrl, excludeRoomAvatarSelf, initialsOf, resolveStoredRoomAvatar, validateAvatarSource } from '../src/lib/chat/room-avatar.js'
 
 const decode = (dataUrl) => Buffer.from(dataUrl.split(',')[1], 'base64').toString('utf8')
 
@@ -16,6 +16,18 @@ test('initials come from words, single names and placeholders', () => {
 test('colors are stable per identity and drawn from the palette', () => {
   assert.equal(colorFor('u-alice'), colorFor('u-alice'))
   assert.match(colorFor('u-alice'), /^#[0-9a-f]{6}$/)
+})
+
+test('default room avatar members exclude the current user', () => {
+  const members = [
+    { userId: 'u-me', name: 'Me' },
+    { userId: 'u-a', name: 'Alice' },
+    { key: 'bot:b1', isBot: true }
+  ]
+  assert.deepEqual(excludeRoomAvatarSelf(members, 'u-me').map((m) => m.userId ?? m.key), ['u-a', 'bot:b1'])
+  assert.deepEqual(excludeRoomAvatarSelf([{ id: 'u-me' }], 'u-me'), [])
+  assert.deepEqual(excludeRoomAvatarSelf(members, null), members)
+  assert.deepEqual(excludeRoomAvatarSelf(null, 'u-me'), [])
 })
 
 test('the composite renders at most four rounded tiles', () => {

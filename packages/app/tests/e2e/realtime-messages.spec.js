@@ -20,7 +20,8 @@ test('message new/edit/delete and reactions travel over the realtime relay @real
   const aliceHeaders = { ...(await pageAuth(page)), 'content-type': 'application/json' }
 
   await page.locator('[data-action="create-room"]').first().click()
-  await page.locator('chat-room-create input[data-room-name]').fill('Realtime Actions Room')
+  await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
+  await page.locator('chat-room-create ui-input[data-room-name] input').fill('Realtime Actions Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
@@ -78,12 +79,18 @@ test('message new/edit/delete and reactions travel over the realtime relay @real
     await expect(bobBubble.locator('[data-reaction-emoji="👍"]')).toBeVisible({ timeout: 15_000 })
     await expect(bobBubble.locator('[data-reaction-emoji="👍"]')).toContainText('1')
 
-    await aliceBubble.locator('[data-reaction-emoji="👍"]').click()
+    await aliceBubble.locator('[data-reaction-badge]').click()
+    const reactionDetails = page.locator('chat-reaction-details')
+    await expect(reactionDetails).toBeVisible()
+    const thumbsToggle = reactionDetails.locator('.reaction-details__toggle[data-reaction-emoji="👍"]')
+    await expect(thumbsToggle).toHaveAttribute('aria-pressed', 'true')
+    await thumbsToggle.click()
     await expect(aliceBubble.locator('[data-reaction-emoji="👍"]')).toHaveCount(0)
     await expect(bobBubble.locator('[data-reaction-emoji="👍"]')).toHaveCount(0, { timeout: 15_000 })
 
     // Edit propagates live with the edited marker.
-    await aliceBubble.locator('[data-action="edit-msg"]').click()
+    await aliceBubble.locator('[data-action="message-menu"]').click()
+    await page.locator('ui-menu[role="menu"]').last().getByRole('menuitem', { name: 'Edit' }).click()
     await expect(page.locator('[data-composer-mode="edit"]')).toBeVisible()
     await aliceComposer.fill('RT edited')
     await aliceComposer.press('Enter')

@@ -8,6 +8,25 @@ import outboxPlugin from '../src/plugins/outbox-plugin.js'
 import { setSessionToken } from '../src/lib/auth/token-store.js'
 import { createNodeDriver } from './helpers/sqlite.js'
 
+const plaintextCrypto = () => ({
+  mls: () => ({
+    hasGroup: () => true,
+    decryptMessage: async (_roomId, wire) => {
+      let base64 = String(wire).replace(/-/g, '+').replace(/_/g, '/')
+      while (base64.length % 4 !== 0) base64 += '='
+      const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
+      return { plaintext: new TextDecoder().decode(bytes) }
+    },
+    encryptMessage: async (_roomId, text) => ({ ciphertext: text, epoch: 1 })
+  }),
+  mlsSync: {
+    ensureKeyPackages: async () => {},
+    pollWelcomes: async () => [],
+    restoreRoomGroup: async () => false,
+    createRoomGroup: async () => false
+  }
+})
+
 test('chat plugin persists rooms, messages, and local message dismiss / bulk clear in per-user storage', async () => {
   const storage = (await storagePlugin.client.context({}))({})
   await storage.openSqlite('u-chat', { driver: createNodeDriver() })
@@ -111,7 +130,7 @@ test('chat plugin persists rooms, messages, and local message dismiss / bulk cle
   }
 
   const reacted = await chat.toggleReaction(room.id, sent.id, '👍')
-  assert.deepEqual(reacted.reactions, [{ emoji: '👍', count: 1, byMe: true }])
+  assert.deepEqual(reacted.reactions, [{ emoji: '👍', count: 1, byMe: true, by: ['u-chat'] }])
   // The stored aggregation names who reacted.
   const stored = (await chat.listMessages(room.id)).find((message) => message.id === sent.id)
   assert.deepEqual(stored.reactions, [{ emoji: '👍', count: 1, byMe: true, by: ['u-chat'] }])
@@ -236,7 +255,7 @@ test('chat plugin persists rooms, messages, and local message dismiss / bulk cle
   stopRealtime()
 })
 
-const createHarness = async ({ notifications = [], routed = [], i18n = null, settings = {} } = {}) => {
+const createHarness = async ({ notifications = [], routed = [], i18n = null, settings = {}, crypto = null } = {}) => {
   const storage = (await storagePlugin.client.context({}))({})
   const db = await storage.openSqlite('u-chat', { driver: createNodeDriver() })
   const cryptoApi = (await cryptoPlugin.client.context({}))({})
@@ -265,7 +284,7 @@ const createHarness = async ({ notifications = [], routed = [], i18n = null, set
   const chat = (await chatPlugin.client.context({}))({
     auth: { session: () => ({ user_id: 'u-chat' }) },
     storage,
-    crypto: cryptoApi,
+    crypto: crypto ?? cryptoApi,
     outbox,
     socket,
     settings: { get: (key) => settings[key] },
@@ -559,6 +578,12 @@ test('composer drafts are stored per room and cleared when empty', async () => {
   const harness = await createHarness()
   try {
     assert.equal(await harness.chat.getDraft('room-a'), null)
+    const roomEvents = []
+    const draftEvents = []
+    harness.chat.onRoomsChange(() => roomEvents.push('rooms'))
+    harness.chat.onDraftChange((event) => draftEvents.push(event))
+
+    await harness.chat.saveDraft('room-a', 'hello draft')
     await harness.chat.saveDraft('room-a', 'hello draft')
     await harness.chat.saveDraft('room-b', 'other draft', 'message-1')
 
@@ -568,13 +593,25 @@ test('composer drafts are stored per room and cleared when empty', async () => {
     const b = await harness.chat.getDraft('room-b')
     assert.equal(b.text, 'other draft')
     assert.equal(b.replyTo, 'message-1')
+    assert.deepEqual(roomEvents, [], 'draft saves never broadcast full room changes')
+    assert.deepEqual(draftEvents.map((event) => [event.roomId, event.draft?.text ?? null]), [
+      ['room-a', 'hello draft'],
+      ['room-b', 'other draft']
+    ])
 
     await harness.chat.clearDraft('room-a')
+    await harness.chat.clearDraft('room-a')
     assert.equal(await harness.chat.getDraft('room-a'), null)
+    assert.equal(draftEvents.filter((event) => event.roomId === 'room-a').length, 2)
 
     // Saving blank text without a reply removes the row instead of storing "".
     await harness.chat.saveDraft('room-b', '   ', null)
     assert.equal(await harness.chat.getDraft('room-b'), null)
+    assert.equal(draftEvents.at(-1).draft, null)
+    const beforeEmpty = draftEvents.length
+    await harness.chat.saveDraft('room-empty', '   ', null)
+    assert.equal(draftEvents.length, beforeEmpty, 'empty drafts on rooms without a row are no-ops')
+    assert.deepEqual(roomEvents, [])
   } finally {
     await harness.close()
   }
@@ -770,7 +807,7 @@ test('room moderation override wins over the instance mode', async () => {
 })
 
 test('sender names learned from encrypted messages are cached per peer', async () => {
-  const harness = await createHarness()
+  const harness = await createHarness({ crypto: plaintextCrypto() })
   try {
     const room = await harness.chat.createRoom('Names')
     const stop = harness.chat.startRealtime(new AbortController().signal)
@@ -803,7 +840,106 @@ test('sender names learned from encrypted messages are cached per peer', async (
   }
 })
 
-test('server-room messages without an MLS group render undecryptable, not raw ciphertext', async () => {
+test('messages from another own device display as You while same-client echoes are skipped', async () => {
+  const hadLocalStorage = Object.prototype.hasOwnProperty.call(globalThis, 'localStorage')
+  const previousLocalStorage = globalThis.localStorage
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key) => (key === 'atoll_client_id' ? 'phone-device' : null),
+      setItem: () => {},
+      removeItem: () => {}
+    }
+  })
+  const harness = await createHarness({ crypto: plaintextCrypto() })
+  try {
+    const room = await harness.chat.createRoom('Multi Device')
+    const stop = harness.chat.startRealtime(new AbortController().signal)
+    const seen = []
+    harness.chat.onMessage((message) => seen.push(message))
+    const onMessage = harness.socketHandlers.get('message.new')
+    const { encodeMessage } = await import('../src/lib/chat/message-envelope.js')
+    const wire = encodeMessage('from another device', { senderName: 'Thomas' })
+
+    await onMessage({
+      room_id: room.id,
+      message_id: 'm-own-web',
+      sender_id: 'u-chat',
+      sender_client_id: 'web-device',
+      epoch: 4,
+      seq: 17,
+      content_type: 'application',
+      ciphertext: Buffer.from(wire).toString('base64'),
+      created_at: new Date().toISOString()
+    })
+
+    const rows = await harness.chat.listMessages(room.id)
+    assert.equal(rows.length, 1)
+    assert.equal(rows[0].plaintext, 'from another device')
+    assert.equal(rows[0].sender, 'You')
+    assert.equal(seen.find((message) => message.id === 'm-own-web')?.sender, 'You')
+    assert.equal(harness.routed.length, 0, 'own messages never trigger peer notifications')
+
+    // Same-client echo arrives before the local send response owns the row.
+    await onMessage({
+      room_id: room.id,
+      message_id: 'm-own-phone',
+      sender_id: 'u-chat',
+      sender_client_id: 'phone-device',
+      epoch: 4,
+      seq: 18,
+      content_type: 'application',
+      ciphertext: Buffer.from(encodeMessage('from this phone')).toString('base64'),
+      created_at: new Date().toISOString()
+    })
+    assert.equal((await harness.chat.listMessages(room.id)).length, 1)
+    assert.equal(harness.routed.length, 0)
+    stop()
+  } finally {
+    await harness.close()
+    if (hadLocalStorage) {
+      Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: previousLocalStorage })
+    } else {
+      delete globalThis.localStorage
+    }
+  }
+})
+
+test('provisional peer usernames fill blank profiles and real shared names take precedence', async () => {
+  const harness = await createHarness({ crypto: plaintextCrypto() })
+  try {
+    const profileEvents = []
+    harness.chat.onPeerProfileChange((userId) => profileEvents.push(userId))
+    assert.equal(await harness.chat.rememberPeerName('u-peer', 'Grandalf'), true)
+    assert.deepEqual(await harness.chat.listPeerNames(), { 'u-peer': 'Grandalf' })
+    assert.equal(await harness.chat.rememberPeerName('u-peer', 'Another Name'), false)
+    assert.deepEqual(await harness.chat.listPeerNames(), { 'u-peer': 'Grandalf' })
+    assert.deepEqual(profileEvents, ['u-peer'])
+
+    const room = await harness.chat.createRoom('Peer Names')
+    const stop = harness.chat.startRealtime(new AbortController().signal)
+    const { encodeMessage } = await import('../src/lib/chat/message-envelope.js')
+    const onMessage = harness.socketHandlers.get('message.new')
+    await onMessage({
+      room_id: room.id,
+      message_id: 'm-peer-profile',
+      sender_id: 'u-peer',
+      content_type: 'application',
+      ciphertext: Buffer.from(encodeMessage('', {
+        senderName: 'Real Name',
+        profileUpdate: true
+      })).toString('base64'),
+      created_at: new Date().toISOString()
+    })
+    assert.deepEqual(await harness.chat.listPeerNames(), { 'u-peer': 'Real Name' })
+    assert.deepEqual(profileEvents, ['u-peer', 'u-peer'])
+    stop()
+  } finally {
+    await harness.close()
+  }
+})
+
+test('server-room messages without an MLS group stay pending and never expose raw ciphertext', async () => {
   const harness = await createHarness()
   try {
     const roomId = 'server-room-undecryptable'
@@ -812,6 +948,7 @@ test('server-room messages without an MLS group render undecryptable, not raw ci
       name: null,
       created_at: 1,
       updated_at: 1,
+      joined_at: 1,
       server_room: 1
     })
     const stop = harness.chat.startRealtime(new AbortController().signal)
@@ -823,9 +960,13 @@ test('server-room messages without an MLS group render undecryptable, not raw ci
       ciphertext: Buffer.from(binary).toString('base64')
     })
 
+    const row = await harness.db.repos.messages.get('m-garbled')
+    assert.equal(row.plaintext, null)
+    assert.deepEqual([...row.ciphertext], [...binary])
     const messages = await harness.chat.listMessages(roomId)
     assert.equal(messages.length, 1)
-    assert.equal(messages[0].plaintext, 'chat.unableToDecrypt')
+    assert.equal(messages[0].plaintext, '')
+    assert.equal(messages[0].state, 'pending')
     stop()
   } finally {
     await harness.close()
@@ -872,7 +1013,7 @@ test('room order is pushed to the server and applied from sync events', async ()
 })
 
 test('decrypted messages route notifications with a mention override', async () => {
-  const harness = await createHarness()
+  const harness = await createHarness({ crypto: plaintextCrypto() })
   try {
     const room = await harness.chat.createRoom('Notify Room')
     harness.chat.setRoomMuted(room.id, true)

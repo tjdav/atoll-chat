@@ -57,13 +57,6 @@ fn decode_base64(s: &str) -> Result<Vec<u8>, ApiError> {
         .map_err(|_| ApiError::BadRequest("invalid base64 payload".to_string()))
 }
 
-fn normalize_recovery_code(code: &str) -> String {
-    code.chars()
-        .filter(|c| c.is_ascii_alphanumeric())
-        .collect::<String>()
-        .to_uppercase()
-}
-
 #[utoipa::path(
     post,
     path = "/api/v1/auth/recover/start",
@@ -131,7 +124,7 @@ pub async fn recover_start(
         Err(_) => return Err(ApiError::NotFound("recovery_failed".to_string())),
     };
 
-    let normalized_code = normalize_recovery_code(&body.recovery_code);
+    let normalized_code = recovery_code::normalize(&body.recovery_code);
 
     // 3. Look up user by username_token
     let user_row: Option<(String,)> =

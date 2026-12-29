@@ -28,9 +28,11 @@ export default definePlugin({
             url: wsCaps.url,
             appKey: wsCaps.app_key,
             authEndpoint: resolveInstanceEndpoint(wsCaps.auth_endpoint ?? '/ws/auth'),
+            // Use the in-memory session token first: secure storage unlocks the
+            // native vault, which would prompt for biometrics on every socket
+            // resume/reconnect after backgrounding.
             getToken: async () =>
-              (await instanceContext?.secureStorage?.get?.('session_token')) ??
-              getSessionToken()
+              getSessionToken() ?? (await instanceContext?.secureStorage?.get?.('session_token'))
           })
         },
         disconnect: () => client.disconnect(),

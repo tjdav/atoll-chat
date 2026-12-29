@@ -80,7 +80,35 @@ test('the native push state round-trips through storage', () => {
 test('the subscription body keeps the push token and device fields', () => {
   assert.deepEqual(
     nativeSubscriptionBody({ platform: 'ios', token: 't', deviceId: 'd', userAgent: 'ua' }),
-    { platform: 'ios', push_token: 't', device_id: 'd', user_agent: 'ua', browser_id: null }
+    {
+      platform: 'ios',
+      push_token: 't',
+      notification_preview_key: null,
+      notification_previews_enabled: true,
+      voip_token: null,
+      device_id: 'd',
+      user_agent: 'ua',
+      browser_id: null
+    }
+  )
+  assert.deepEqual(
+    nativeSubscriptionBody({
+      platform: 'ios',
+      token: 't',
+      notificationPreviewKey: 'pk',
+      voipToken: 'vk',
+      notificationPreviewsEnabled: false
+    }),
+    {
+      platform: 'ios',
+      push_token: 't',
+      notification_preview_key: 'pk',
+      notification_previews_enabled: false,
+      voip_token: 'vk',
+      device_id: null,
+      user_agent: null,
+      browser_id: null
+    }
   )
 })
 

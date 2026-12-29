@@ -16,7 +16,7 @@ const TILE_MARK_RATIO = 0.74
 const MASKABLE_MARK_RATIO = 0.58
 const ADAPTIVE_SAFE_RATIO = 0.50
 const SPLASH_MARK_RATIO = 0.40
-const OPAQUE_BACKGROUND = '#FFFFFF'
+const OPAQUE_BACKGROUND = '#1A1A1A'
 
 async function renderPng(svg, size) {
   return sharp(Buffer.from(svg))
@@ -133,10 +133,10 @@ async function writePublicAssets() {
   }
   await writeFile(join(publicDir, 'favicon.ico'), buildIco(icoFrames))
   await writeFile(join(publicDir, 'apple-touch-icon.png'), await renderTile(180))
-  await writeFile(join(publicDir, 'android-chrome-192x192.png'), await renderTile(192))
-  await writeFile(join(publicDir, 'android-chrome-512x512.png'), await renderTile(512))
-  await writeFile(join(publicDir, 'maskable-192x192.png'), await renderTile(192, MASKABLE_MARK_RATIO))
-  await writeFile(join(publicDir, 'maskable-512x512.png'), await renderTile(512, MASKABLE_MARK_RATIO))
+  await writeFile(join(publicDir, 'android-chrome-192x192.png'), await renderCenteredMark(192, TILE_MARK_RATIO))
+  await writeFile(join(publicDir, 'android-chrome-512x512.png'), await renderCenteredMark(512, TILE_MARK_RATIO))
+  await writeFile(join(publicDir, 'maskable-192x192.png'), await renderCenteredMark(192, MASKABLE_MARK_RATIO))
+  await writeFile(join(publicDir, 'maskable-512x512.png'), await renderCenteredMark(512, MASKABLE_MARK_RATIO))
   await writeFile(join(publicDir, 'icon_512.png'), await renderTile(512))
   await writeFile(join(publicDir, 'icon_1024.png'), await renderTile(1024))
   await writeFile(join(publicDir, 'notification-badge.png'), await renderNotificationBadge(96))

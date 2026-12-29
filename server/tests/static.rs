@@ -277,3 +277,97 @@ async fn test_08_path_traversal_is_rejected() {
             || (status == StatusCode::OK && body_str.contains("<title>Test SPA</title>"))
     );
 }
+
+// 9. Missing assets return 404 instead of the SPA HTML shell.
+#[tokio::test]
+async fn test_09_missing_asset_returns_404() {
+    let app = setup_app_with_static_dir(Some("testdata/spa")).await;
+
+    let req = Request::builder()
+        .method("GET")
+        .uri("/assets/js/missing-ZPN6RX0S.js")
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+    assert_eq!(
+        resp.headers().get("cache-control").unwrap(),
+        "no-store"
+    );
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default()
+        .to_string();
+    assert!(!content_type.contains("text/html"));
+
+    let body_bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let body_str = String::from_utf8_lossy(&body_bytes);
+    assert!(!body_str.contains("<title>Test SPA</title>"));
+}
+
+// 10. Missing root static files also return 404.
+#[tokio::test]
+async fn test_10_missing_root_static_file_returns_404() {
+    let app = setup_app_with_static_dir(Some("testdata/spa")).await;
+
+    let req = Request::builder()
+        .method("GET")
+        .uri("/sw.js")
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+}
+
+// 11. Cache headers distinguish hashed assets from mutable files and HTML.
+#[tokio::test]
+async fn test_11_static_cache_headers() {
+    let app = setup_app_with_static_dir(Some("testdata/spa")).await;
+
+    let hashed = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/assets/hashed-ABCDEFGH.js")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(hashed.status(), StatusCode::OK);
+    assert_eq!(
+        hashed.headers().get("cache-control").unwrap(),
+        "public, max-age=31536000, immutable"
+    );
+
+    let unhashed = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/assets/app.js")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(unhashed.status(), StatusCode::OK);
+    assert_eq!(unhashed.headers().get("cache-control").unwrap(), "no-cache");
+
+    let html = app
+        .oneshot(
+            Request::builder()
+                .uri("/rooms/abc123")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(html.status(), StatusCode::OK);
+    assert_eq!(html.headers().get("cache-control").unwrap(), "no-cache");
+}

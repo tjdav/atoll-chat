@@ -1,7 +1,10 @@
 <template id="curation-media-grid">
   <ui-panel heading="{{ heading }}" variant="{{ variant }}">
-    <button type="button" class="c-btn c-btn--primary c-btn--sm" slot="header-actions" ref="addBtn" data-action="add-media">{{ addLabel }}</button>
-    <div class="media-grid-view__toolbar" slot="toolbar">
+    <button type="button" class="c-btn c-btn--primary c-btn--sm" slot="header-actions" ref="addBtn" data-action="add-media">
+      <ui-icon name="gallery-add" size="sm" aria-hidden="true"></ui-icon>
+      <span>{{ addLabel }}</span>
+    </button>
+    <div class="media-grid-view__toolbar" slot="toolbar" hidden="{{ hideToolbar }}">
       <p class="media-grid-view__meta">{{ countLabel }}</p>
       <div class="media-grid-view__filters" ref="filtersEl" role="group" aria-label="{{ filterLabel }}">
         <div class="media-grid-view__filter-all">
@@ -79,7 +82,7 @@
   export const attributes = {
     heading: { type: String, default: 'Media' },
     variant: { type: String, default: 'populated' },
-    addLabel: { type: String, default: 'Add' },
+    addLabel: { type: String, default: 'Add media' },
     countLabel: { type: String, default: '0 media items' },
     filter: { type: String, default: 'all' },
     filterLabel: { type: String, default: 'Filter media' },
@@ -91,14 +94,15 @@
     emptyVariant: { type: String, default: 'empty' },
     emptyHeading: { type: String, default: 'No media yet' },
     emptyBody: { type: String, default: 'Photos and videos shared in your chats will appear here.' },
-    emptyAction: { type: String, default: '' }
+    emptyAction: { type: String, default: '' },
+    hideToolbar: { type: Boolean, default: false }
   }
 
   export function server() {
     return {
       heading: 'Media',
       variant: 'populated',
-      addLabel: 'Add',
+      addLabel: 'Add media',
       countLabel: '0 media items',
       filter: 'all',
       filterLabel: 'Filter media',
@@ -111,6 +115,7 @@
       emptyHeading: 'No media yet',
       emptyBody: 'Photos and videos shared in your chats will appear here.',
       emptyAction: '',
+      hideToolbar: false,
       variantKind: 'populated'
     }
   }

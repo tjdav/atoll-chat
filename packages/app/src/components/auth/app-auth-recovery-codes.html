@@ -52,14 +52,29 @@
     copiedLabel: ({ i18n }) => i18n.t('auth.copied')
   }
 
-  export async function client({ root, refs, state, signal, i18n }) {
+  export async function client({ root, refs, state, signal, i18n, platform }) {
+    const staleBuild = platform.staleBuild
     const surface = refs('surface')
-    const authClient = await import('../../lib/auth/auth-client.js')
+    let authClient
+    try {
+      const [{ redirectToNativeOnboardingIfNeeded }, authClientModule] = await Promise.all([
+        import('../../lib/native-onboarding.js'),
+        import('../../lib/auth/auth-client.js')
+      ])
+      if (redirectToNativeOnboardingIfNeeded()) return
+      authClient = authClientModule
+    } catch (err) {
+      if (staleBuild.handleStaleChunkError(err) === 'reload-required') {
+        staleBuild.showStaleBuildNotice()
+        ;(root?.host ?? root).dataset.authReady = 'true'
+      }
+      return
+    }
     const fallbackCodes = [
-      '7KDQ2M4P9RTX6VBNZ3YH', '8FGJ1KMN2PQT5RSV3WXY',
-      'A9WS4DFG7HK20PQR5MNT', 'N2CV6BXM3ZKA8KJH5QRS',
-      'M5RT0YVP1XKP9ASD3WXZ', 'Q8FG3HJK6ZXM4CVB2NRT',
-      'W1NM7QWE2RTY5XKP4BDF', 'E4AS9DFG0HJK3MNP5VWX'
+      'CM592QMCBR2F222CYAKB', 'M3W6Q9EN4W5EKH85VZJ8',
+      'B5Z6A3EJYAAZHFFDXZH8', 'QGFMKB9V6KKNC4899Z7Y',
+      '9ERS306KFD5Z8330RM1P', 'VT0FYYE0KC247Q58FGPX',
+      'DWVP8DKKBGF881DFNZXB', 'M0QQZMKFV2NZDB33YDQB'
     ]
     const pending = authClient.readPendingRecoveryCodes()
     const codes = pending.length > 0 ? pending : fallbackCodes

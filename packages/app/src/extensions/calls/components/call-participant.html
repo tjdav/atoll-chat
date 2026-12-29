@@ -2,6 +2,7 @@
   <div class="participant" data-video="{{ hasVideoValue }}" data-speaking="{{ speakingValue }}">
     <slot name="video"></slot>
     <div class="participant__avatar" hidden="{{ hideAvatar }}" aria-hidden="true">{{ initialsText }}</div>
+    <img class="participant__avatar-img" ref="avatarImg" src="{{ imageSrc }}" alt="" hidden="{{ hideAvatarImage }}">
     <div class="participant__overlay">
       <span class="participant__name">{{ labelText }}</span>
       <span class="participant__mic" role="img" data-muted="{{ mutedValue }}" aria-label="{{ micLabelText }}">
@@ -41,6 +42,8 @@
     font-weight: var(--font-weight-bold);
     font-size: 18px;
   }
+  .participant__avatar-img { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; display: block; }
+  .participant [hidden] { display: none !important; }
   .participant__overlay {
     position: absolute;
     inset-inline: 6px;
@@ -66,11 +69,12 @@
     label: { type: String, default: '' },
     hasVideo: { type: Boolean, default: false },
     muted: { type: Boolean, default: false },
-    speaking: { type: Boolean, default: false }
+    speaking: { type: Boolean, default: false },
+    avatarSrc: { type: String, default: '' }
   }
 
   export function server() {
-    return {}
+    return { loadedSrc: '', failedSrc: '' }
   }
 
   export const getters = {
@@ -78,7 +82,19 @@
     hasVideoValue: ({ state }) => String(state.hasVideo),
     mutedValue: ({ state }) => String(state.muted),
     speakingValue: ({ state }) => String(state.speaking),
-    hideAvatar: ({ state }) => Boolean(state.hasVideo),
+    imageSrc: ({ state }) => state.avatarSrc || null,
+    hasImage: ({ state }) =>
+      !state.hasVideo &&
+      Boolean(state.avatarSrc) &&
+      state.loadedSrc === state.avatarSrc &&
+      state.failedSrc !== state.avatarSrc,
+    hideAvatar: ({ state }) =>
+      Boolean(state.hasVideo) ||
+      (Boolean(state.avatarSrc) && state.loadedSrc === state.avatarSrc && state.failedSrc !== state.avatarSrc),
+    hideAvatarImage: ({ state }) =>
+      !(Boolean(!state.hasVideo && state.avatarSrc) &&
+        state.loadedSrc === state.avatarSrc &&
+        state.failedSrc !== state.avatarSrc),
     initialsText: ({ state }) => String(state.label || '?')
       .trim()
       .split(/\s+/)
@@ -89,5 +105,34 @@
       .toUpperCase(),
     micIcon: ({ state }) => (state.muted ? 'muted' : 'microphone'),
     micLabelText: ({ state, i18n }) => i18n.t(state.muted ? 'calls.micMuted' : 'calls.micActive')
+  }
+
+  export function client({ root, refs, state, signal }) {
+    const img = refs('avatarImg')
+    const host = root?.host ?? root
+    let lastSrc = ''
+    const currentSrc = () => host?.getAttribute?.('avatar-src') ?? state.avatarSrc ?? ''
+    const sync = () => {
+      const src = currentSrc()
+      if (src === lastSrc) return
+      lastSrc = src
+      state.loadedSrc = ''
+      state.failedSrc = ''
+      if (src && img.complete && img.naturalWidth > 0) state.loadedSrc = src
+    }
+    img.addEventListener('load', () => {
+      const src = currentSrc()
+      if (src) state.loadedSrc = src
+    }, { signal })
+    img.addEventListener('error', () => {
+      const src = currentSrc()
+      if (src) state.failedSrc = src
+    }, { signal })
+    const observer = new MutationObserver(sync)
+    if (host?.getAttribute) {
+      observer.observe(host, { attributes: true, attributeFilter: ['avatar-src'] })
+      signal.addEventListener('abort', () => observer.disconnect(), { once: true })
+    }
+    sync()
   }
 </script>

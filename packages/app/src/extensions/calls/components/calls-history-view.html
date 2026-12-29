@@ -8,15 +8,18 @@
     earlier-label="{{ earlierLabel }}"
     empty-heading="{{ emptyHeading }}"
     empty-body="{{ emptyBody }}"
+    loaded="{{ loadedAttr }}"
     hide-today="{{ hideToday }}"
     hide-yesterday="{{ hideYesterday }}"
     hide-earlier="{{ hideEarlier }}"
   >
-    <button slot="header-actions" type="button" class="c-btn c-btn--primary c-btn--sm" ref="newCallBtn" data-action="start-call">{{ newCallLabel }}</button>
+    <button slot="header-actions" type="button" class="c-btn c-btn--primary c-btn--sm" ref="newCallBtn" data-action="start-call">
+      <ui-icon name="phone-calling" size="sm" aria-hidden="true"></ui-icon>
+      <span>{{ newCallLabel }}</span>
+    </button>
     <div slot="today" class="history-group__items" ref="todayList"></div>
     <div slot="yesterday" class="history-group__items" ref="yesterdayList"></div>
     <div slot="earlier" class="history-group__items" ref="earlierList"></div>
-    <util-empty-state slot="empty" icon="phone" heading="{{ emptyHeading }}" body="{{ emptyBody }}"></util-empty-state>
   </calls-history>
 </template>
 
@@ -36,7 +39,8 @@
     return {
       hasToday: false,
       hasYesterday: false,
-      hasEarlier: false
+      hasEarlier: false,
+      loaded: false
     }
   }
 
@@ -49,12 +53,13 @@
     earlierLabel: ({ i18n }) => i18n.t('calls.earlier'),
     emptyHeading: ({ i18n }) => i18n.t('calls.emptyHeading'),
     emptyBody: ({ i18n }) => i18n.t('calls.emptyBody'),
+    loadedAttr: ({ state }) => String(state.loaded),
     hideToday: ({ state }) => !state.hasToday,
     hideYesterday: ({ state }) => !state.hasYesterday,
     hideEarlier: ({ state }) => !state.hasEarlier
   }
 
-  export function client({ state, refs, lists, call, router, i18n, signal }) {
+  export function client({ state, refs, lists, call, chat, router, i18n, signal }) {
     const historyEl = refs('historyEl')
     const newCallBtn = refs('newCallBtn')
     const todayList = refs('todayList')
@@ -62,7 +67,7 @@
     const earlierList = refs('earlierList')
 
     newCallBtn.addEventListener('click', () => {
-      call.setPreCallDraft({ roomId: 'general', roomName: 'General', mode: 'voice' })
+      call.setPreCallDraft({ mode: 'voice' })
       router.present('call-pre')
     }, { signal })
 
@@ -95,9 +100,24 @@
       return 'earlier'
     }
 
+    const updateRowAvatar = (row, item) => {
+      const ticket = String(Number(row.dataset.avatarTicket || 0) + 1)
+      row.dataset.avatarTicket = ticket
+      if (!item?.roomId || !chat?.roomDefaultAvatar) {
+        row.removeAttribute('avatar-src')
+        return
+      }
+      Promise.resolve(chat.roomDefaultAvatar(item.roomId)).then((src) => {
+        if (!row.isConnected || row.dataset.avatarTicket !== ticket) return
+        if (src) row.setAttribute('avatar-src', src)
+        else row.removeAttribute('avatar-src')
+      }).catch(() => {})
+    }
+
     const patchRow = (row, item) => {
       row.dataset.callId = item.id
       row.setAttribute('avatar', item.avatar)
+      updateRowAvatar(row, item)
       row.setAttribute('label', item.displayName)
       row.setAttribute('subtitle', item.meta)
       row.setAttribute('active', String(item.isActive))
@@ -148,6 +168,15 @@
       return null
     }
 
+    chat?.onUserAvatarChange?.(() => {
+      for (const container of [todayList, yesterdayList, earlierList]) {
+        for (const row of container.querySelectorAll('.history-row')) {
+          const item = findItem(row.dataset.callId)
+          if (item) updateRowAvatar(row, item)
+        }
+      }
+    }, signal)
+
     historyEl.addEventListener('click', (e) => {
       const row = e.target.closest('ui-list-item.history-row')
       if (!row) return
@@ -189,6 +218,8 @@
       })
     }
 
+    let activeServerLoads = 0
+
     const sync = () => {
       const history = call.history()
       const activeId = router.getRoute().id
@@ -220,6 +251,7 @@
       state.hasToday = buckets.today.length > 0
       state.hasYesterday = buckets.yesterday.length > 0
       state.hasEarlier = buckets.earlier.length > 0
+      state.loaded = activeServerLoads === 0
 
       diffStore(todayStore, buckets.today)
       diffStore(yesterdayStore, buckets.yesterday)
@@ -228,10 +260,21 @@
 
     call.onChange(sync, signal)
     router.subscribe(sync, signal)
-    sync()
 
-    // A room-scoped route can show the server's history for that room.
+    // A room-scoped route can show the server's history for that room; keep
+    // the loading state until it settles so an empty history is not flashed.
     const routeId = router.getRoute().id
-    if (routeId) void call.loadServerHistory?.(routeId)
+    const serverHistory = Boolean(routeId && typeof call.loadServerHistory === 'function')
+    if (serverHistory) activeServerLoads += 1
+    sync()
+    if (serverHistory) {
+      Promise.resolve(call.loadServerHistory(routeId))
+        .catch(() => {})
+        .finally(() => {
+          activeServerLoads = Math.max(0, activeServerLoads - 1)
+          if (signal.aborted) return
+          sync()
+        })
+    }
   }
 </script>

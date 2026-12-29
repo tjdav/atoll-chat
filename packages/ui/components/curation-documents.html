@@ -1,6 +1,9 @@
 <template id="curation-documents">
   <ui-panel heading="{{ heading }}" variant="{{ variant }}">
-    <button type="button" class="c-btn c-btn--primary c-btn--sm" slot="header-actions" ref="addBtn" data-action="add-document">{{ addLabel }}</button>
+    <button type="button" class="c-btn c-btn--primary c-btn--sm" slot="header-actions" ref="addBtn" data-action="add-document">
+      <ui-icon name="document-add" size="sm" aria-hidden="true"></ui-icon>
+      <span>{{ addLabel }}</span>
+    </button>
     <ui-search-bar slot="toolbar" ref="searchBar" placeholder="{{ filterPlaceholder }}" label="{{ filterLabel }}"></ui-search-bar>
     <nav class="docs-list" aria-label="{{ listLabel }}">
       <slot name="list">
@@ -28,24 +31,24 @@
 <script type="module">
   export const attributes = {
     heading: { type: String, default: 'Documents' },
-    addLabel: { type: String, default: 'Add' },
+    addLabel: { type: String, default: 'Add document' },
     filterPlaceholder: { type: String, default: 'Filter documents…' },
     filterLabel: { type: String, default: 'Filter documents' },
     listLabel: { type: String, default: 'Documents' },
     emptyHeading: { type: String, default: 'No documents yet' },
-    emptyMessage: { type: String, default: 'Files shared in your chats will appear here.' },
+    emptyMessage: { type: String, default: 'Documents shared in your chats will appear here.' },
     variant: { type: String, default: 'populated' }
   }
 
   export function server() {
     return {
       heading: 'Documents',
-      addLabel: 'Add',
+      addLabel: 'Add document',
       filterPlaceholder: 'Filter documents…',
       filterLabel: 'Filter documents',
       listLabel: 'Documents',
       emptyHeading: 'No documents yet',
-      emptyMessage: 'Files shared in your chats will appear here.',
+      emptyMessage: 'Documents shared in your chats will appear here.',
       variant: 'populated'
     }
   }

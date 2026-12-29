@@ -51,7 +51,8 @@ test('chat thread and settings have no axe violations @a11y @responsive', async 
   await openApp(page, '/app/')
   await page.locator('rail-host .rail-host').waitFor()
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[data-room-name]').fill('Axe Room')
+  await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
+  await page.locator('chat-room-create ui-input[data-room-name] input').fill('Axe Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0)
   await expect(page.locator('chat-room-header h2')).toHaveText('Axe Room')
@@ -70,10 +71,12 @@ test('chat thread and settings have no axe violations @a11y @responsive', async 
   await expect(page.locator('chat-composer-bar textarea')).toHaveAttribute('placeholder', 'Message…')
 
   // Edit history is another overlay batch.
-  await page.locator('.chat-msg').last().locator('[data-action="edit-msg"]').click()
+  await page.locator('.chat-msg').last().locator('[data-action="message-menu"]').click()
+  await page.locator('ui-menu[role="menu"]').last().getByRole('menuitem', { name: 'Edit' }).click()
   await composer.fill('Accessible edited')
   await composer.press('Enter')
-  await page.locator('.chat-msg', { hasText: 'Accessible edited' }).last().locator('[data-action="edit-history"]').click()
+  await page.locator('.chat-msg', { hasText: 'Accessible edited' }).last().locator('[data-action="message-menu"]').click()
+  await page.locator('ui-menu[role="menu"]').last().getByRole('menuitem', { name: 'Show original' }).click()
   await expect(page.getByRole('dialog', { name: 'Edit history' })).toBeVisible()
   await audit(page, 'edit history')
   await page.locator('chat-edit-history-modal [data-modal-confirm]').click()
@@ -101,6 +104,16 @@ test('chat thread and settings have no axe violations @a11y @responsive', async 
   await audit(page, 'reactions picker')
   await page.keyboard.press('Escape')
   await expect(page.locator('chat-emoji-picker')).toHaveCount(0)
+
+  // The who-reacted surface opened from a floating reaction badge.
+  await page.locator('.chat-msg').last().locator('[data-action="react-msg"]').click()
+  const reactionBadge = page.locator('.chat-msg').last().locator('[data-reaction-badge]')
+  await expect(reactionBadge).toBeVisible()
+  await reactionBadge.click()
+  await expect(page.locator('chat-reaction-details')).toBeVisible()
+  await audit(page, 'reaction details', { disableRules: ['region'] })
+  await page.keyboard.press('Escape')
+  await expect(page.locator('chat-reaction-details')).toHaveCount(0)
   await audit(page, 'chat thread')
 
   // A session token makes the devices modal hit its (gated) endpoint.
@@ -188,7 +201,8 @@ test('room overlay modals have no axe violations @a11y @responsive', async ({ pa
   await openApp(page, '/app/')
   await page.locator('rail-host .rail-host').waitFor()
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[data-room-name]').fill('Axe Overlay Room')
+  await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
+  await page.locator('chat-room-create ui-input[data-room-name] input').fill('Axe Overlay Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0)
 
@@ -293,7 +307,8 @@ test('settings overlay modals have no axe violations @a11y @responsive', async (
 test('session surfaces have no axe violations @a11y @responsive', async ({ page }) => {
   await openApp(page, '/app/')
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[data-room-name]').fill('Session Room')
+  await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
+  await page.locator('chat-room-create ui-input[data-room-name] input').fill('Session Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-thread-view')).toBeVisible()

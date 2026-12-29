@@ -20,8 +20,11 @@
     disabled-note-label="{{ linkPreviewsAreDisabledInLinksSettings }}"
     show-image-label="{{ showImage }}"
     unable-to-parse-label="{{ unableToParseLinkPreview }}"
-    empty-heading="{{ noLinkSelected }}"
-    empty-body="{{ selectASharedLinkToInspectItsPreview }}"
+    empty-heading="{{ emptyHeading }}"
+    empty-body="{{ emptyBody }}"
+    empty-variant="{{ emptyVariant }}"
+    empty-icon="{{ emptyIcon }}"
+    empty-action="{{ emptyAction }}"
     host-label="{{ hostLabel }}"
     path-label="{{ pathLabel }}"
     copy-link-label="{{ copyLink }}"
@@ -37,6 +40,7 @@
 <script type="module">
   export function server() {
     return {
+      status: 'loading',
       hasLink: false,
       url: '',
       previewsEnabled: true,
@@ -55,7 +59,12 @@
 
   export const getters = {
     panelHeading: ({ state }) => (state.hasLink ? 'Shared Link' : 'Links'),
-    panelVariant: ({ state }) => (state.hasLink ? 'populated' : 'empty'),
+    panelVariant: ({ state }) => {
+      if (state.status === 'ready') return 'populated'
+      if (state.status === 'error') return 'error'
+      if (state.status === 'selection') return 'selection'
+      return 'blank'
+    },
     hasLinkAttr: ({ state }) => String(state.hasLink),
     linkUrl: ({ state }) => state.url,
     previewsEnabledAttr: ({ state }) => String(state.previewsEnabled),
@@ -72,8 +81,15 @@
     openExternalLink: ({ i18n }) => i18n.t('linkdetailview.text.openExternalLink'),
     linkPreviewsAreDisabledInLinksSettings: ({ i18n }) => i18n.t('linkdetailview.text.linkPreviewsAreDisabledInLinksSettings'),
     unableToParseLinkPreview: ({ i18n }) => i18n.t('linkdetailview.text.unableToParseLinkPreview'),
-    noLinkSelected: ({ i18n }) => i18n.t('linkdetailview.heading.noLinkSelected'),
-    selectASharedLinkToInspectItsPreview: ({ i18n }) => i18n.t('linkdetailview.body.selectASharedLinkToInspectItsPreview'),
+    emptyHeading: ({ state, i18n }) => i18n.t(state.status === 'error'
+      ? 'linkdetailview.heading.linkNotFound'
+      : 'linkdetailview.heading.noLinkSelected'),
+    emptyBody: ({ state, i18n }) => i18n.t(state.status === 'error'
+      ? 'linkdetailview.body.linkNotFound'
+      : 'linkdetailview.body.selectASharedLinkToInspectItsPreview'),
+    emptyVariant: ({ state }) => (state.status === 'error' ? 'error' : 'selection'),
+    emptyIcon: ({ state }) => (state.status === 'error' ? 'danger-triangle' : 'link'),
+    emptyAction: ({ state, i18n }) => (state.status === 'error' ? i18n.t('linkdetailview.text.backToLinks') : ''),
     hostLabel: ({ i18n }) => i18n.t('linkdetailview.label.host'),
     pathLabel: ({ i18n }) => i18n.t('linkdetailview.label.path'),
     copyLink: ({ i18n }) => i18n.t('linkdetailview.text.copyLink'),
@@ -83,12 +99,13 @@
   }
 
   export async function client({ state, refs, preferences, capabilities, chat, router, auth, storage, i18n, signal }) {
-    const { fetchLinkPreview } = await import('../../../lib/curation.js')
+    const { indexRoomLinks, fetchLinkPreview } = await import('../../../lib/curation.js')
     const surface = refs('surface')
     const linksPrefs = preferences.forExtension('core.links')
     let renderSeq = 0
     let currentRoomId = null
     let copyToastTimer = null
+    const getDb = async () => storage.openCuration(auth.session()?.user_id ?? '__anon__')
 
     const findSourceMessage = async (url) => {
       try {
@@ -126,24 +143,60 @@
       router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: currentRoomId })
     }, { signal })
 
+    surface.addEventListener('link-empty-action', () => {
+      const route = router.getRoute()
+      router.navigate({
+        rail: 'core.links',
+        list: 'links',
+        detail: 'link',
+        id: null,
+        params: route.params ?? {}
+      })
+    }, { signal })
+
     const render = async () => {
       const seq = ++renderSeq
-      const rawId = router.getRoute().id
+      const route = router.getRoute()
+      const rawId = route.id
+      const roomId = route.params?.roomId ?? null
+      state.status = 'loading'
+      state.hasLink = false
+      state.copyToastOpen = false
+      currentRoomId = null
+      state.hasSourceRoom = false
+
+      const links = await indexRoomLinks(await getDb(), roomId)
+      if (seq !== renderSeq || signal.aborted) return
+
       if (!rawId) {
-        state.hasLink = false
+        state.status = links.length > 0 ? 'selection' : 'blank'
         state.url = ''
         state.previewState = 'idle'
         state.previewImage = ''
+        state.title = ''
+        state.description = ''
+        state.siteName = ''
         return
       }
 
       const url = decodeURIComponent(rawId)
+      if (!links.some((item) => item.url === url)) {
+        state.status = 'error'
+        state.url = ''
+        state.previewState = 'idle'
+        state.previewImage = ''
+        state.title = ''
+        state.description = ''
+        state.siteName = ''
+        return
+      }
+
+      state.status = 'ready'
       state.hasLink = true
       state.url = url
       state.previewState = 'idle'
       state.previewImage = ''
       state.siteName = ''
-      state.copyToastOpen = false
 
       const source = await findSourceMessage(url)
       if (seq !== renderSeq) return

@@ -29,6 +29,21 @@ pub enum RecoveryCodeError {
     InvalidCode,
 }
 
+/// Normalize a presented recovery code for hashing/verification.
+///
+/// Accepts separators and common Crockford lookalikes so users can paste codes
+/// with spaces/hyphens or mistype O/I/L without burning an attempt.
+pub fn normalize(code: &str) -> String {
+    code.chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .map(|c| match c.to_ascii_uppercase() {
+            'O' => '0',
+            'I' | 'L' => '1',
+            other => other,
+        })
+        .collect()
+}
+
 /// Generate a fresh 20-character Crockford Base32 recovery code.
 pub fn generate() -> String {
     let mut rng = rand::rngs::OsRng;
@@ -184,6 +199,15 @@ mod tests {
             let code = generate();
             assert!(set.insert(code), "Duplicate code generated!");
         }
+    }
+
+    #[test]
+    fn test_normalize_accepts_separators_case_and_crockford_lookalikes() {
+        assert_eq!(
+            normalize(" xdn-g9q4 vm14-my0q 7azbd "),
+            "XDNG9Q4VM14MY0Q7AZBD"
+        );
+        assert_eq!(normalize("o0-i1-l2-u3"), "001112U3");
     }
 
     #[test]

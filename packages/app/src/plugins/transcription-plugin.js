@@ -4,7 +4,12 @@ import { definePlugin } from 'coralite'
 export default definePlugin({
   name: 'transcription',
   server: {
-    context: (_pluginContext) => (_instanceContext) => ({ modes: () => ['fast', 'multilingual'] })
+    context: (_pluginContext) => (_instanceContext) => ({
+      modes: () => ['fast', 'multilingual'],
+      multilingualModels: () => ['turbo', 'large-v3'],
+      supportsMode: () => true,
+      isBadTranscript: () => false
+    })
   },
   client: {
     context: async (_pluginContext) => {
@@ -12,11 +17,14 @@ export default definePlugin({
       const loader = await import('../lib/transcription/model-loader.js')
       const inference = await import('../lib/transcription/inference.js')
       const quality = await import('../lib/transcription/quality-check.js')
+      const native = await import('../lib/transcription/native.js')
       const cacheStore = loader.createModelCache()
 
       return (instanceContext) => {
+        const nativePlugin = () => native.getNativeWhisper()
+        const capabilitiesSnapshot = async () => await instanceContext?.capabilities?.get?.().catch?.(() => null)
         const manifestUrl = async () => {
-          const capabilities = await instanceContext?.capabilities?.get?.().catch?.(() => null)
+          const capabilities = await capabilitiesSnapshot()
           return models.manifestUrlFor(capabilities)
         }
         const loadCurrentManifest = async (options = {}) => options.manifest ?? await loader.loadManifest({
@@ -25,6 +33,18 @@ export default definePlugin({
           cacheStore: options.cacheStore ?? cacheStore,
           signal: options.signal
         })
+        const loadNativeManifestFor = async (options = {}) => {
+          const capabilities = options.capabilities ?? await capabilitiesSnapshot()
+          const resolvedManifestUrl = options.manifestUrl ?? native.nativeManifestUrlFor(capabilities)
+          if (options.manifest?.models) return { manifest: options.manifest, capabilities, resolvedManifestUrl }
+          const manifest = await native.loadNativeManifest({
+            manifestUrl: resolvedManifestUrl,
+            fetchFn: options.fetchFn ?? globalThis.fetch,
+            cacheStore: options.cacheStore,
+            signal: options.signal
+          })
+          return { manifest, capabilities, resolvedManifestUrl }
+        }
         const notifyModelsChanged = () => {
           try {
             globalThis.dispatchEvent?.(new CustomEvent('atoll:stt-models-changed'))
@@ -32,9 +52,13 @@ export default definePlugin({
         }
 
         return {
-          modes: () => [...models.TRANSCRIPTION_MODE_ORDER],
+          modes: () => nativePlugin() ? [native.NATIVE_MODE] : [...models.TRANSCRIPTION_MODE_ORDER],
 
-          multilingualModels: () => [...models.MULTILINGUAL_MODEL_ORDER],
+          multilingualModels: () => nativePlugin() ? [] : [...models.MULTILINGUAL_MODEL_ORDER],
+
+          supportsMode: (mode) => nativePlugin()
+            ? models.normalizeMode(mode) === native.NATIVE_MODE
+            : true,
 
           isBadTranscript: quality.isBadTranscript,
 
@@ -44,6 +68,20 @@ export default definePlugin({
            * only the model files are fetched from the configured instance.
            */
           async transcribe(audio, options = {}) {
+            const plugin = nativePlugin()
+            if (plugin) {
+              const capabilities = await capabilitiesSnapshot()
+              const result = await native.transcribeNative({
+                audio,
+                options,
+                plugin,
+                capabilities,
+                fetchFn: options.fetchFn ?? globalThis.fetch,
+                manifestUrl: options.manifestUrl ?? native.nativeManifestUrlFor(capabilities)
+              })
+              notifyModelsChanged()
+              return result
+            }
             const result = await inference.transcribeWithEngine({
               audio,
               mode: options.mode ?? 'fast',
@@ -67,6 +105,21 @@ export default definePlugin({
 
           /** Models currently cached on this device. */
           async getDownloadedModels(options = {}) {
+            const plugin = nativePlugin()
+            if (plugin) {
+              const { manifest } = await loadNativeManifestFor(options)
+              const catalog = await native.getNativeModelCatalog({ manifest, plugin })
+              return catalog
+                .filter((model) => model.downloaded)
+                .map((model) => ({
+                  id: model.id,
+                  version: model.version,
+                  sizeBytes: model.sizeBytes,
+                  mode: model.mode,
+                  variant: model.variant,
+                  modes: [model.mode]
+                }))
+            }
             const manifest = await loadCurrentManifest(options)
             return loader.getDownloadedModels({
               manifest,
@@ -76,6 +129,15 @@ export default definePlugin({
 
           /** Manifest model catalog with local cache status. */
           async getAvailableModels(options = {}) {
+            const plugin = nativePlugin()
+            if (plugin) {
+              const { manifest } = await loadNativeManifestFor(options)
+              const entries = await native.getNativeModelCatalog({ manifest, plugin })
+              return entries.map((entry) => ({
+                ...entry,
+                labelKey: loader.modelLabelKeyFor(entry.mode, entry.variant)
+              }))
+            }
             const manifest = await loadCurrentManifest(options)
             const entries = await loader.getModelCatalog({
               manifest,
@@ -90,6 +152,26 @@ export default definePlugin({
 
           /** Downloads a manifest model ahead of time (used for optional models). */
           async downloadModel(modelId, options = {}) {
+            const plugin = nativePlugin()
+            if (plugin) {
+              const { manifest, capabilities, resolvedManifestUrl } = await loadNativeManifestFor(options)
+              const model = native.findNativeModel(manifest, modelId)
+              const baseUrl = native.nativeBaseUrlFor(capabilities, resolvedManifestUrl)
+              await native.downloadNativeModel({
+                manifest,
+                model,
+                baseUrl,
+                plugin,
+                signal: options.signal,
+                onProgress: options.onProgress
+              })
+              notifyModelsChanged()
+              return {
+                id: model.id,
+                version: model.version,
+                sizeBytes: model.files.reduce((sum, file) => sum + (Number(file.size_bytes) || 0), 0)
+              }
+            }
             const manifest = await loadCurrentManifest(options)
             const ensured = await loader.ensureModelById({
               manifest,
@@ -111,6 +193,22 @@ export default definePlugin({
 
           /** Deletes a cached model (by id or mode) and drops its pipeline. */
           async deleteModel(modelIdOrMode, options = {}) {
+            const plugin = nativePlugin()
+            if (plugin) {
+              const { manifest } = await loadNativeManifestFor(options)
+              const modelsList = Array.isArray(manifest?.models) ? manifest.models : []
+              let model = modelsList.find((entry) => entry?.id === modelIdOrMode)
+              if (!model && modelIdOrMode === native.NATIVE_MODE) {
+                model = modelsList.find((entry) => entry?.id === native.NATIVE_MODEL_ID)
+              }
+              if (!model) return false
+              await plugin.deleteModel({
+                modelId: model.id,
+                version: model.version
+              })
+              notifyModelsChanged()
+              return true
+            }
             const manifest = await loadCurrentManifest(options)
             const deleted = await loader.deleteModel(modelIdOrMode, {
               manifest,

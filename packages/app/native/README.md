@@ -22,3 +22,13 @@ native QA is not yet a release gate.
 
 These are configuration baselines only. Native platforms, signing, and driver setup are not built
 or verified in this environment.
+
+## Tracked native inputs
+
+- `native/android/styles.xml` — copied into the generated Android project by Trapeze.
+- `native/ios/NotificationServiceExtension/` — sources, `Info.plist` and entitlements for
+  the message notification preview Notification Service Extension. The extension target is
+  injected into the regenerated Xcode project by `scripts/configure-ios-notification-extension.mjs`
+  (run from `capacitor:sync:after` after Trapeze).
+- `native/ios/App.entitlements` — copied onto the App target so the app and extension share the
+  preview key through a Keychain access group (`$(AppIdentifierPrefix)chat.atoll.shared`).

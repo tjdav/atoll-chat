@@ -62,7 +62,6 @@
     gap: 2px;
     padding: var(--space-2) 2px;
     border: 0;
-    border-inline-start: 3px solid transparent;
     background: transparent;
     font: inherit;
     font-size: var(--font-size-xs);
@@ -78,11 +77,34 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .rail-host[data-mode="rail"] .rail__item { min-height: 48px; padding: var(--space-2); }
+  .rail__icon {
+    box-sizing: content-box;
+    background: transparent;
+    transition: background var(--motion-duration-fast) var(--motion-ease-out);
+  }
+  .rail-host[data-mode="rail"] .rail__icon {
+    padding: var(--space-2);
+    border-radius: var(--radius-panel);
+  }
+  .rail-host[data-mode="rail"] .rail__item:hover .rail__icon,
+  .rail-host[data-mode="rail"] .rail__item:focus-visible .rail__icon { background: var(--color-surface-1); }
+  .rail-host[data-mode="rail"] .rail__item { min-height: 48px; padding: var(--space-1) var(--space-2); }
   /* The sidebar moves the label into a floating tooltip; the bottom bar keeps it. */
   .rail-host[data-mode="rail"] .rail__item span:not(.rail__badge) { display: none; }
-  .rail-host[data-mode="bottom"] .rail__item { flex: 1; border-inline-start: 0; padding: var(--space-1) 0; }
-  .rail__item--active { border-inline-start-color: var(--color-accent-500); color: var(--color-accent-text); font-weight: var(--font-weight-semibold); }
+  .rail-host[data-mode="bottom"] .rail__item { flex: 1; padding: var(--space-1) 0; }
+  .rail__item--active { color: var(--color-accent-text); font-weight: var(--font-weight-semibold); }
+  .rail-host[data-mode="rail"] .rail__item--active .rail__icon { background: var(--color-accent-tint); }
+  .rail-host[data-mode="rail"] .rail__item--active::before {
+    content: '';
+    position: absolute;
+    inset-inline-start: 0;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--color-accent-500);
+    transform: translateY(-50%);
+  }
   .rail__badge {
     position: absolute;
     top: 4px;
@@ -185,6 +207,10 @@
       state.avatarSrc = src || ''
     }
 
+    avatarBtn.querySelector('img')?.addEventListener('error', () => {
+      state.avatarSrc = ''
+    }, { signal })
+
     avatarBtn.addEventListener('click', () => {
       router.present({ route: 'profile' })
     }, { signal })
@@ -246,6 +272,7 @@
       if (ext.id === activeId) btn.setAttribute('aria-current', 'page')
 
       const iconEl = document.createElement('ui-icon')
+      iconEl.className = 'rail__icon'
       iconEl.setAttribute('aria-hidden', 'true')
       iconEl.setAttribute('name', ext.rail?.icon?.name ?? '')
       iconEl.setAttribute('size', 'lg')
@@ -340,6 +367,7 @@
         moreBtn.setAttribute('aria-expanded', String(state.moreOpen))
 
         const iconSpan = document.createElement('ui-icon')
+        iconSpan.className = 'rail__icon'
         iconSpan.setAttribute('aria-hidden', 'true')
         iconSpan.setAttribute('name', 'menu-dots')
         iconSpan.setAttribute('size', 'lg')

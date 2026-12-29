@@ -1,5 +1,5 @@
 use std::env;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone)]
 pub struct RateLimitConfig {
@@ -47,6 +47,7 @@ pub struct RateLimitConfig {
     pub rate_operator_queue_enqueue_per_min: u32,
     pub rate_websocket_auth_per_min: u32,
     pub rate_p2p_signal_per_min: u32,
+    pub rate_mls_self_repair_per_min: u32,
 }
 
 #[derive(Debug, Clone)]
@@ -116,6 +117,8 @@ pub struct Config {
     pub livekit_api_secret: String,
     pub livekit_token_endpoint: String,
     pub livekit_instance_token: String,
+    /// Tenant id sent to the platform LiveKit token broker.
+    pub tenant_id: String,
     /// Prefix for LiveKit room names when sharing a cluster.
     pub call_room_namespace: String,
 
@@ -125,6 +128,7 @@ pub struct Config {
     pub model_storage_path: PathBuf,
     pub stt_models_path: PathBuf,
     pub tts_models_path: PathBuf,
+    pub native_stt_models_path: PathBuf,
     pub stt_default_model: String,
     pub tts_default_model: String,
     pub backup_include_models: bool,
@@ -444,6 +448,11 @@ impl Config {
             .and_then(|s| s.parse().ok())
             .unwrap_or(120);
 
+        let rate_mls_self_repair_per_min = env::var("RATE_MLS_SELF_REPAIR_PER_MIN")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(5);
+
         let rate_read_state_per_min = env::var("RATE_READ_STATE_PER_MIN")
             .ok()
             .and_then(|s| s.parse().ok())
@@ -724,6 +733,7 @@ impl Config {
             rate_operator_queue_enqueue_per_min,
             rate_websocket_auth_per_min,
             rate_p2p_signal_per_min,
+            rate_mls_self_repair_per_min,
         };
 
         let link_preview_proxy_enabled = env::var("LINK_PREVIEW_PROXY_ENABLED")
@@ -977,6 +987,17 @@ impl Config {
         let livekit_instance_token = env::var("LIVEKIT_INSTANCE_TOKEN")
             .map(|s| s.trim().to_string())
             .unwrap_or_default();
+        let tenant_id = env::var("TENANT_ID")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .or_else(|| {
+                env::var("PUSHER_APP_ID")
+                    .ok()
+                    .and_then(|id| id.trim().strip_prefix("atoll-").map(str::to_string))
+                    .filter(|id| !id.is_empty())
+            })
+            .unwrap_or_default();
         let call_room_namespace = env::var("CALL_ROOM_NAMESPACE")
             .map(|s| s.trim().to_string())
             .unwrap_or_default();
@@ -997,6 +1018,11 @@ impl Config {
                     "CALL_BACKEND=livekit requires exactly one of \
                      (LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET) or \
                      (LIVEKIT_TOKEN_ENDPOINT, LIVEKIT_INSTANCE_TOKEN)"
+                );
+            }
+            if broker && tenant_id.is_empty() {
+                anyhow::bail!(
+                    "LIVEKIT_TOKEN_ENDPOINT requires TENANT_ID (or PUSHER_APP_ID=atoll-<tenant>)"
                 );
             }
         }
@@ -1026,6 +1052,15 @@ impl Config {
         let tts_models_path = PathBuf::from(
             env::var("TTS_MODELS_PATH").unwrap_or_else(|_| "/data/models/tts".to_string()),
         );
+
+        let native_stt_models_path = match env::var("NATIVE_STT_MODELS_PATH") {
+            Ok(path) if !path.trim().is_empty() => PathBuf::from(path.trim()),
+            _ => stt_models_path
+                .parent()
+                .unwrap_or_else(|| Path::new("/data/models"))
+                .join("native")
+                .join("stt"),
+        };
 
         let stt_default_model = env::var("STT_DEFAULT_MODEL")
             .unwrap_or_else(|_| "whisper-small".to_string())
@@ -1523,6 +1558,7 @@ impl Config {
             livekit_api_secret,
             livekit_token_endpoint,
             livekit_instance_token,
+            tenant_id,
             call_room_namespace,
             model_hosting_enabled,
             model_hosting_mode,
@@ -1530,6 +1566,7 @@ impl Config {
             model_storage_path,
             stt_models_path,
             tts_models_path,
+            native_stt_models_path,
             stt_default_model,
             tts_default_model,
             backup_include_models,
@@ -1690,6 +1727,7 @@ impl Config {
                 rate_operator_queue_enqueue_per_min: 60,
                 rate_websocket_auth_per_min: 300,
                 rate_p2p_signal_per_min: 120,
+                rate_mls_self_repair_per_min: 5,
             },
             bot_command_ttl_hours: 24,
             link_preview_proxy_enabled: false,
@@ -1730,6 +1768,7 @@ impl Config {
             livekit_api_secret: String::new(),
             livekit_token_endpoint: String::new(),
             livekit_instance_token: String::new(),
+            tenant_id: String::new(),
             call_room_namespace: String::new(),
             model_hosting_enabled: false,
             model_hosting_mode: "local".to_string(),
@@ -1737,6 +1776,7 @@ impl Config {
             model_storage_path: PathBuf::from("/tmp/models"),
             stt_models_path: PathBuf::from("/tmp/models/stt"),
             tts_models_path: PathBuf::from("/tmp/models/tts"),
+            native_stt_models_path: PathBuf::from("/tmp/models/native/stt"),
             stt_default_model: "whisper-small".to_string(),
             tts_default_model: "kokoro-82m".to_string(),
             backup_include_models: false,

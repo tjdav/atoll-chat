@@ -1,4 +1,6 @@
 <template id="app-auth-login">
+  <div class="auth-onboarding-host" ref="onboardingHost"></div>
+  <div class="auth-login-view" hidden="{{ hideLoginView }}">
   <auth-login
     ref="surface"
     brand-title="Atoll Chat"
@@ -23,17 +25,26 @@
     instance-label="{{ instanceLabel }}"
     instance-href="/instance/"
   >
-    <img slot="brand" class="auth-logo" src="/atoll-logo.svg" alt="" aria-hidden="true" width="96" height="96">
+    <img slot="brand" class="auth-logo" src="/atoll-logo.svg" alt="" aria-hidden="true" width="96" height="96" hidden="{{ hideLogo }}">
+    <picture slot="brand" class="auth-mascot" hidden="{{ hideRememberedMascot }}">
+      <source srcset="/assets/onboarding/remembered-server.avif" type="image/avif">
+      <img src="/assets/onboarding/remembered-server.png" alt="" aria-hidden="true" width="1024" height="1024" draggable="false">
+    </picture>
     <button slot="instance" class="auth-instance-trigger" type="button" ref="instanceTrigger" data-testid="change-instance">{{ instanceLabel }}</button>
     <a slot="footer-links" class="auth-footer-link" href="/licenses.html" data-testid="link-licenses">{{ licensesLink }}</a>
     <div slot="overlay" ref="modalHost" hidden="{{ hideInstanceModal }}">
       <app-auth-instance-modal></app-auth-instance-modal>
     </div>
   </auth-login>
+  </div>
 </template>
 
 <style>
   :host { display: block; }
+  .auth-login-view[hidden] { display: none; }
+  .auth-mascot { display: block; width: 116px; height: 116px; margin: 0 auto; }
+  .auth-mascot[hidden] { display: none; }
+  .auth-mascot img { display: block; width: 100%; height: 100%; object-fit: contain; }
 </style>
 
 <script type="module">
@@ -46,13 +57,19 @@
       submitted: false,
       instanceHost: '',
       biometricReady: false,
-      showInstanceModal: false
+      showInstanceModal: false,
+      nativeOnboarding: false,
+      booting: true,
+      showRememberedMascot: false
     }
   }
 
   export const getters = {
     hideBiometric: ({ state }) => !state.biometricReady,
     hideInstanceModal: ({ state }) => !state.showInstanceModal,
+    hideLoginView: ({ state }) => state.nativeOnboarding || state.booting,
+    hideRememberedMascot: ({ state }) => !state.showRememberedMascot,
+    hideLogo: ({ state }) => state.showRememberedMascot,
     signInTitle: ({ i18n }) => i18n.t('auth.signIn'),
     welcomeBack: ({ i18n }) => i18n.t('auth.welcomeBack'),
     usernameLabel: ({ i18n }) => i18n.t('auth.username'),
@@ -68,13 +85,32 @@
     instanceLabel: ({ state, i18n }) => state.instanceHost ? `Server / instance: ${state.instanceHost}` : i18n.t('instance.chooseServer')
   }
 
-  export async function client({ root, refs, state, signal, auth, secureStorage, biometrics, i18n }) {
+  export async function client({ root, refs, state, signal, auth, secureStorage, biometrics, platform, i18n }) {
+    const staleBuild = platform.staleBuild
     // Legacy owner claim links land on /?claim=...; the register page owns
     // the claim token and must receive it before the gate logic runs.
     if (new URLSearchParams(location.search).get('claim')) {
       location.replace(`/register/${location.search}${location.hash}`)
       return
     }
+    const { initBootScreen } = await import('../../lib/boot-screen.js')
+    const bootScreen = initBootScreen({ i18n, signal })
+    const { getActiveInstance, isNativeRuntime } = await import('../../lib/instance.js')
+    const { requiresNativeServerOnboarding } = await import('../../lib/native-onboarding.js')
+    const onboardingRequired = requiresNativeServerOnboarding()
+    state.nativeOnboarding = onboardingRequired
+    if (onboardingRequired) {
+      refs('onboardingHost').appendChild(document.createElement('app-auth-onboarding'))
+      state.booting = false
+      bootScreen.hide()
+      ;(root?.host ?? root).dataset.authReady = 'true'
+      return
+    }
+    if (await auth.restoreToken()) {
+      location.replace('/app/')
+      return
+    }
+    state.showRememberedMascot = Boolean(isNativeRuntime() && getActiveInstance())
     const surface = refs('surface')
     const fieldValue = (name) => String(surface.querySelector(`input[name="${name}"]`)?.value ?? '')
     const validateFields = (username, password) => {
@@ -119,6 +155,7 @@
     const refreshInstanceLabel = async () => {
       const [, instanceMod] = await loadAuthDeps()
       const active = instanceMod.getActiveInstance()
+      state.showRememberedMascot = Boolean(instanceMod.isNativeRuntime() && active)
       if (!active) {
         state.instanceHost = ''
         return
@@ -144,7 +181,6 @@
 
     // Attach all DOM listeners synchronously before any async work
     refs('instanceTrigger').addEventListener('click', openInstanceModal, { signal })
-    ;(root?.host ?? root).dataset.authReady = 'true'
 
     surface.addEventListener('auth-biometric', async () => {
       const ok = await biometrics.verify()
@@ -214,6 +250,13 @@
         if (finished.device_id) localStorage.setItem('atoll_device_id', finished.device_id)
         location.assign('/app/')
       } catch (err) {
+        const stale = staleBuild.handleStaleChunkError(err)
+        if (stale === 'reloading') return
+        if (stale === 'reload-required') {
+          state.status = 'error'
+          state.errorMessage = i18n.t('auth.pageUpdated')
+          return
+        }
         if (err?.kind === 'rate-limited') {
           startRateCountdown(err.retryAfterSec)
           return
@@ -224,21 +267,20 @@
       }
     }, { signal })
 
+    state.booting = false
+    bootScreen.hide()
+    ;(root?.host ?? root).dataset.authReady = 'true'
     void refreshInstanceLabel()
 
-    const existing = await auth.boot()
-    if (existing?.id) {
-      location.assign('/app/')
-      return
-    }
-
-    try {
-      const avail = Boolean(await biometrics.available())
-      const enrolled = Boolean(biometrics.enrolled())
-      const isNative = biometrics.platform() !== 'web'
-      state.biometricReady = avail && (enrolled || isNative)
-    } catch {
-      state.biometricReady = false
-    }
+    void (async () => {
+      try {
+        const avail = Boolean(await biometrics.available())
+        const enrolled = Boolean(biometrics.enrolled())
+        const isNative = biometrics.platform() !== 'web'
+        if (!signal.aborted) state.biometricReady = avail && (enrolled || isNative)
+      } catch {
+        if (!signal.aborted) state.biometricReady = false
+      }
+    })()
   }
 </script>

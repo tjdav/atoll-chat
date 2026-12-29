@@ -31,7 +31,7 @@ pub async fn create_welcome(
     recipient_user_id: &str,
     recipient_client_id: &str,
     welcome_data: &[u8],
-) -> Result<(), WelcomeError> {
+) -> Result<String, WelcomeError> {
     let id = Ulid::new().to_string();
 
     sqlx::query(
@@ -40,7 +40,7 @@ pub async fn create_welcome(
         VALUES (?, ?, ?, ?, ?, 0)
         "#,
     )
-    .bind(id)
+    .bind(&id)
     .bind(room_id)
     .bind(recipient_user_id)
     .bind(recipient_client_id)
@@ -48,7 +48,7 @@ pub async fn create_welcome(
     .execute(conn)
     .await?;
 
-    Ok(())
+    Ok(id)
 }
 
 pub async fn list_pending(

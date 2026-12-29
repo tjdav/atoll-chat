@@ -62,12 +62,45 @@ export async function inspectInvite(code, { fetchFn = globalThis.fetch, token = 
 /**
  * Join a room using an invite code via POST /api/v1/rooms/join.
  */
-export async function joinRoomByInvite(code, { fetchFn = globalThis.fetch, token = null, chat = null } = {}) {
+const parseServerTime = (value) => {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value < 1e12 ? value * 1000 : value
+  }
+  const parsed = Date.parse(String(value ?? ''))
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+export async function joinRoomByInvite(code, {
+  fetchFn = globalThis.fetch,
+  token = null,
+  chat = null,
+  clientId = null,
+  userId = null,
+  ensureKeyPackages = null
+} = {}) {
   const clean = parseInviteCode(code)
   if (!clean) throw new Error('Invite code is required')
 
   const authToken = token ?? getSessionToken()
   if (authToken && typeof fetchFn === 'function') {
+    if (typeof ensureKeyPackages === 'function') {
+      try {
+        const prepared = await ensureKeyPackages({
+          clientId,
+          userId,
+          token: authToken,
+          fetchFn
+        })
+        if (!prepared || prepared.reason === 'count_failed' || prepared.reason === 'unavailable') {
+          throw new Error('key package preparation failed')
+        }
+      } catch (cause) {
+        const error = new Error('key_package_upload_failed', { cause })
+        error.code = 'key_package_upload_failed'
+        throw error
+      }
+    }
+
     const res = await fetchFn('/api/v1/rooms/join', {
       method: 'POST',
       headers: {
@@ -77,14 +110,24 @@ export async function joinRoomByInvite(code, { fetchFn = globalThis.fetch, token
       body: JSON.stringify({ code: clean })
     })
     if (!res.ok) {
-      throw new Error(`Join failed with status ${res.status}`)
+      let code = ''
+      try {
+        const body = await res.json()
+        code = String(body?.error ?? '')
+      } catch {}
+      const error = new Error(`Join failed with status ${res.status}`)
+      error.status = res.status
+      error.code = code
+      throw error
     }
     const data = await res.json().catch(() => ({}))
     return {
       roomId: data.room_id ?? data.id ?? `room-${clean}`,
       roomName: data.name ?? `Room ${clean}`,
       code: clean,
-      remote: true
+      remote: true,
+      alreadyMember: Boolean(data.already_member),
+      joinedAt: parseServerTime(data.joined_at)
     }
   }
 

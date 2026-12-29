@@ -28,6 +28,8 @@ use crate::{
 pub struct CreateRoomRequest {
     pub retention_days: Option<i64>,
     pub max_file_size_bytes: Option<i64>,
+    /// Calling device; its other same-account devices get queued MLS adds.
+    pub client_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -61,6 +63,8 @@ pub struct MemberListResponse {
 pub struct AddMemberRequest {
     pub user_id: String,
     pub welcome_data: Option<String>,
+    pub client_id: Option<String>,
+    pub pending_add_id: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -104,6 +108,7 @@ pub async fn create(
     let options = CreateRoomOptions {
         retention_days: payload.retention_days,
         max_file_size_bytes: payload.max_file_size_bytes,
+        creator_client_id: payload.client_id,
     };
 
     let room = rooms::create_room(
@@ -408,6 +413,22 @@ pub struct ConsumePendingAddResponse {
     pub consumed_at: String,
 }
 
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct SelfRepairRequest {
+    pub client_id: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SelfRepairResponse {
+    pub pending_add: rooms::PendingAddView,
+    pub created: bool,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct MlsClientsResponse {
+    pub clients: Vec<rooms::RoomMlsClient>,
+}
+
 #[utoipa::path(
     get,
     path = "/api/v1/rooms/{id}/pending-adds",
@@ -483,6 +504,111 @@ pub async fn consume_pending_add(
 
 #[utoipa::path(
     post,
+    path = "/api/v1/rooms/{id}/mls/self-repair",
+    tag = "Rooms",
+    params(
+        ("id" = String, Path, description = "Room ID")
+    ),
+    request_body = SelfRepairRequest,
+    responses(
+        (status = 200, description = "Pending MLS add for the caller's device", body = SelfRepairResponse),
+        (status = 400, description = "Invalid client ID or no available key package", body = ErrorResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 404, description = "Room not found or not a member", body = ErrorResponse),
+        (status = 429, description = "Rate limit exceeded", body = ErrorResponse),
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn self_repair(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(id): Path<String>,
+    Json(payload): Json<SelfRepairRequest>,
+) -> Result<Json<SelfRepairResponse>, ApiError> {
+    let decision = rate_limit::check(
+        &state.pool,
+        &state.config.rate_limits,
+        RateLimitKey::RoomMlsSelfRepair {
+            user_id: auth.user_id.clone(),
+            room_id: id.clone(),
+        },
+    )
+    .await?;
+
+    if !decision.allowed {
+        return Err(ApiError::TooManyRequests {
+            message: "rate limit exceeded for MLS self-repair".to_string(),
+            reset_at: decision.reset_at,
+        });
+    }
+
+    let outcome = rooms::self_repair_client(&state.pool, &id, &auth.user_id, &payload.client_id)
+        .await
+        .map_err(|e| match e {
+            RoomError::NotAMember | RoomError::RoomNotFound => {
+                ApiError::NotFound("room_not_found".to_string())
+            }
+            other => other.into(),
+        })?;
+
+    let channel = format!("private-room-{}", id);
+    let event_payload = json!({
+        "room_id": id,
+        "target_user_id": auth.user_id,
+        "target_bot_id": serde_json::Value::Null,
+        "client_ids": [outcome.pending_add.target_client_id],
+    });
+    if let Err(e) = state
+        .publisher
+        .publish(&channel, "mls.add_pending", event_payload)
+        .await
+    {
+        tracing::warn!(error = %e, channel = %channel, "sockudo publish failed for mls.add_pending");
+    }
+
+    Ok(Json(SelfRepairResponse {
+        pending_add: outcome.pending_add,
+        created: outcome.created,
+    }))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/rooms/{id}/mls/clients",
+    tag = "Rooms",
+    params(
+        ("id" = String, Path, description = "Room ID")
+    ),
+    responses(
+        (status = 200, description = "Registered MLS client devices for room members", body = MlsClientsResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 403, description = "Forbidden (non-owner)", body = ErrorResponse),
+        (status = 404, description = "Room not found or not a member", body = ErrorResponse),
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn list_mls_clients(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(id): Path<String>,
+) -> Result<impl IntoResponse, ApiError> {
+    let clients = rooms::list_mls_clients(&state.pool, &id, &auth.user_id)
+        .await
+        .map_err(|e| match e {
+            RoomError::NotAMember | RoomError::RoomNotFound => {
+                ApiError::NotFound("room_not_found".to_string())
+            }
+            other => other.into(),
+        })?;
+
+    let mut headers = HeaderMap::new();
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+
+    Ok((headers, Json(MlsClientsResponse { clients })))
+}
+
+#[utoipa::path(
+    post,
     path = "/api/v1/rooms/{id}/members",
     tag = "Rooms",
     params(
@@ -490,12 +616,12 @@ pub async fn consume_pending_add(
     ),
     request_body = AddMemberRequest,
     responses(
-        (status = 201, description = "Member added successfully", body = RoomMember),
-        (status = 400, description = "Invalid welcome data", body = ErrorResponse),
+        (status = 201, description = "Member added or queued successfully", body = RoomMember),
+        (status = 400, description = "Invalid welcome data or target has no key package", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
         (status = 403, description = "Forbidden or room member limit reached", body = ErrorResponse),
         (status = 404, description = "Room not found", body = ErrorResponse),
-        (status = 409, description = "Already a room member", body = ErrorResponse),
+        (status = 409, description = "Already a room member or pending add consumed", body = ErrorResponse),
     ),
     security(("bearer_auth" = []))
 )]
@@ -523,27 +649,32 @@ pub async fn add_member(
         &auth.user_id,
         &payload.user_id,
         welcome_bytes,
+        payload.client_id.as_deref(),
+        payload.pending_add_id.as_deref(),
         &effective_limits,
         &state.server_hard_max,
     )
     .await?;
 
-    let channel = format!("private-room-{}", id);
-    let event_payload = json!({
-        "room_id": id,
-        "user_id": outcome.member.user_id,
-        "role": outcome.member.role,
-        "joined_at": outcome.member.joined_at.to_rfc3339(),
-    });
-    if let Err(e) = state
-        .publisher
-        .publish(&channel, "room.member_added", event_payload)
-        .await
-    {
-        tracing::warn!(error = %e, channel = %channel, "sockudo publish failed");
+    if outcome.member_added {
+        let channel = format!("private-room-{}", id);
+        let event_payload = json!({
+            "room_id": id,
+            "user_id": outcome.member.user_id,
+            "role": outcome.member.role,
+            "joined_at": outcome.member.joined_at.to_rfc3339(),
+        });
+        if let Err(e) = state
+            .publisher
+            .publish(&channel, "room.member_added", event_payload)
+            .await
+        {
+            tracing::warn!(error = %e, channel = %channel, "sockudo publish failed");
+        }
     }
 
     if !outcome.added_client_ids.is_empty() {
+        let channel = format!("private-room-{}", id);
         let mls_add_payload = json!({
             "room_id": id,
             "target_user_id": payload.user_id,
@@ -556,6 +687,23 @@ pub async fn add_member(
             .await
         {
             tracing::warn!(error = %e, channel = %channel, "sockudo publish failed for mls.add_pending");
+        }
+    }
+
+    if outcome.welcome_created {
+        if let Some(welcome_id) = outcome.welcome_id.as_deref() {
+            let user_channel = format!("private-user-{}", payload.user_id);
+            let welcome_payload = json!({
+                "room_id": id,
+                "welcome_id": welcome_id,
+            });
+            if let Err(e) = state
+                .publisher
+                .publish(&user_channel, "mls.welcome_ready", welcome_payload)
+                .await
+            {
+                tracing::warn!(error = %e, channel = %user_channel, "sockudo publish failed for mls.welcome_ready");
+            }
         }
     }
 

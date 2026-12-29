@@ -1,6 +1,9 @@
 <template id="session-list">
   <ui-panel ref="panelEl" heading="Sessions" surface="{{ panelSurface }}" variant="{{ variant }}">
-    <button type="button" class="c-btn c-btn--primary c-btn--sm" slot="header-actions" ref="createBtn" data-action="create-hangout" data-testid="new-session">New session</button>
+    <button type="button" class="c-btn c-btn--primary c-btn--sm" slot="header-actions" ref="createBtn" data-action="create-hangout" data-testid="new-session">
+      <ui-icon name="headphones-round" size="sm" aria-hidden="true"></ui-icon>
+      <span>{{ createLabel }}</span>
+    </button>
     <slot></slot>
     <util-empty-state slot="empty" icon="headphones-round" heading="{{ emptyHeading }}" body="{{ emptyBody }}"></util-empty-state>
   </ui-panel>
@@ -16,11 +19,12 @@
     variant: { type: String, default: 'populated' },
     emptyHeading: { type: String, default: 'No sessions yet' },
     emptyBody: { type: String, default: 'Create one to start a real-time space.' },
+    createLabel: { type: String, default: 'New session' },
     demo: { type: Boolean, default: false }
   }
 
   export function server() {
-    return {}
+    return { createLabel: 'New session' }
   }
 
   export const getters = {

@@ -87,7 +87,7 @@ pub mod signal;
 pub mod turn;
 
 pub use lifecycle::{
-    end_call, join_call, leave_call, list_room_calls, CallParticipantClient, EndCallResponse,
+    end_call, expire_call, join_call, leave_call, list_room_calls, CallParticipantClient, EndCallResponse,
     JoinCallRequest, JoinCallResponse, LeaveCallRequest, RoomCallView,
 };
 pub use occupancy::{CallOccupancy, CallOccupancyStore, ParticipantEntry};

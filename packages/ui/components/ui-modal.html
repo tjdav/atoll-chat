@@ -1,17 +1,17 @@
 <template id="ui-modal">
   <div class="ui-modal__scrim" ref="scrim" data-presentation="{{ presentationName }}" data-variant="{{ variantName }}">
-    <section class="ui-modal" role="{{ surfaceRole }}" aria-modal="{{ ariaModalAttr }}" aria-label="{{ titleText }}" tabindex="-1" ref="surface" data-nudge="{{ nudgeAttr }}" data-presentation="{{ presentationName }}" data-subpage-open="{{ subpageOpenAttr }}" data-closing="{{ closingAttr }}">
+    <section class="ui-modal" role="{{ surfaceRole }}" aria-modal="{{ ariaModalAttr }}" aria-label="{{ titleText }}" aria-busy="{{ busyLabel }}" tabindex="-1" ref="surface" data-nudge="{{ nudgeAttr }}" data-presentation="{{ presentationName }}" data-subpage-open="{{ subpageOpenAttr }}" data-closing="{{ closingAttr }}">
       <header class="ui-modal__header">
-        <button type="button" class="c-btn--icon ui-modal__back" ref="backBtn" hidden="{{ hideBack }}" aria-label="{{ backLabel }}" data-modal-cancel>
+        <button type="button" class="c-btn--icon ui-modal__back" ref="backBtn" hidden="{{ hideBack }}" disabled="{{ busyState }}" aria-label="{{ backLabel }}" data-modal-cancel>
           <ui-icon name="alt-arrow-left" size="md" aria-hidden="true"></ui-icon>
         </button>
         <h1 class="ui-modal__title" ref="titleEl" hidden="{{ hideTitleBlock }}">{{ titleText }}</h1>
-        <button type="button" class="c-btn--icon ui-modal__close" ref="closeBtn" hidden="{{ hideClose }}" aria-label="{{ closeLabel }}" data-modal-cancel>
+        <button type="button" class="c-btn--icon ui-modal__close" ref="closeBtn" hidden="{{ hideClose }}" disabled="{{ busyState }}" aria-label="{{ closeLabel }}" data-modal-cancel>
           <ui-icon name="close-circle" size="sm" aria-hidden="true"></ui-icon>
         </button>
       </header>
       <div class="ui-modal__header-slot"><slot name="header"></slot></div>
-      <div class="ui-modal__content"><slot></slot></div>
+      <div class="ui-modal__content" ref="content"><slot></slot></div>
       <label class="c-field ui-modal__confirm-field" hidden="{{ hideConfirmInput }}">
         <span class="c-field__label">{{ confirmInputLabelText }}</span>
         <input class="c-input" ref="confirmInput" name="confirmWord" autocomplete="off">
@@ -19,8 +19,8 @@
       <p class="ui-modal__error" role="alert" hidden="{{ hideError }}">{{ errorText }}</p>
       <div class="ui-modal__extra-actions"><slot name="footer"></slot></div>
       <div class="ui-modal__actions" hidden="{{ hideActions }}">
-        <button type="button" class="{{ confirmClass }}" ref="confirmBtn" data-modal-confirm disabled="{{ confirmDisabledState }}" hidden="{{ hideConfirmAction }}">{{ confirmText }}</button>
-        <button type="button" class="c-btn c-btn--secondary" ref="cancelBtn" data-modal-cancel hidden="{{ hideCancelAction }}">{{ cancelText }}</button>
+        <button type="button" class="{{ confirmClass }}" ref="confirmBtn" data-modal-confirm disabled="{{ confirmDisabledState }}" aria-busy="{{ busyLabel }}" hidden="{{ hideConfirmAction }}">{{ confirmText }}</button>
+        <button type="button" class="c-btn c-btn--secondary" ref="cancelBtn" data-modal-cancel disabled="{{ busyState }}" hidden="{{ hideCancelAction }}">{{ cancelText }}</button>
       </div>
       <div class="ui-modal__subpage-layer"><slot name="subpage"></slot></div>
     </section>
@@ -45,7 +45,7 @@
     width: 100%;
     max-width: 480px;
     max-height: 90dvh;
-    overflow-y: auto;
+    overflow: hidden;
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
@@ -67,9 +67,10 @@
     max-height: none;
     border-radius: 0;
     padding:
-      calc(var(--space-8) + env(safe-area-inset-top, 0px))
-      var(--space-8)
-      calc(var(--space-8) + env(safe-area-inset-bottom, 0px));
+      calc(var(--space-4) + env(safe-area-inset-top, 0px))
+      calc(var(--space-4) + env(safe-area-inset-right, 0px))
+      calc(var(--space-4) + env(safe-area-inset-bottom, 0px))
+      calc(var(--space-4) + env(safe-area-inset-left, 0px));
     text-align: start;
   }
   .ui-modal__scrim[data-presentation="drawer"] { place-items: stretch end; padding: 0; }
@@ -184,6 +185,7 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
+    flex: 0 0 auto;
   }
   .ui-modal__header .ui-modal__title { flex: 1; }
   .ui-modal__title {
@@ -196,10 +198,16 @@
   .ui-modal__scrim[data-presentation="subpage"] .ui-modal__title { text-align: start; }
   .ui-modal__header-slot:empty { display: none; }
   .ui-modal__content {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
+    padding-inline: 2px;
   }
+  .ui-modal__confirm-field, .ui-modal__error, .ui-modal__extra-actions, .ui-modal__actions { flex: 0 0 auto; }
   .ui-modal__confirm-field { text-align: start; }
   .ui-modal__error {
     margin: 0;
@@ -241,7 +249,8 @@
     closeLabel: { type: String, default: 'Close' },
     backLabel: { type: String, default: 'Back' },
     subpageOpen: { type: Boolean, default: false },
-    closing: { type: Boolean, default: false }
+    closing: { type: Boolean, default: false },
+    busy: { type: Boolean, default: false }
   }
 
   export function server() {
@@ -263,12 +272,14 @@
     hideTitleBlock: ({ state }) => state.hideTitle,
     // The Atoll Popup dialog has no close button while it shows its actions; the
     // close is only the fallback for a modal without any.
-    hideClose: ({ state }) =>
-      state.variant === 'interrupt' ||
-      state.presentation === 'nested' ||
-      state.presentation === 'subpage' ||
-      !(state.hideConfirm && (state.hideCancel || ['list', 'info', 'picker'].includes(state.variant))),
+    hideClose: ({ state }) => {
+      if (state.variant === 'interrupt' || state.presentation === 'nested' || state.presentation === 'subpage') return true
+      if (state.presentation === 'fullscreen') return false
+      return !(state.hideConfirm && (state.hideCancel || ['list', 'info', 'picker'].includes(state.variant)))
+    },
     nudgeAttr: ({ state }) => String(Boolean(state.nudge)),
+    busyState: ({ state }) => Boolean(state.busy),
+    busyLabel: ({ state }) => String(Boolean(state.busy)),
     hideBack: ({ state }) => {
       if (state.presentation === 'nested' || state.presentation === 'subpage') return false
       if (state.presentation === 'drawer') return !state.compact
@@ -290,22 +301,30 @@
     cancelText: ({ state }) => state.cancelLabel || (state.variant === 'interrupt' ? 'Decline' : 'Cancel'),
     hideConfirmAction: ({ state }) => state.hideConfirm,
     hideCancelAction: ({ state }) =>
-      Boolean(state.hideCancel) || ['list', 'info', 'picker'].includes(state.variant),
+      Boolean(state.hideCancel) ||
+      ['list', 'info', 'picker'].includes(state.variant),
     hideActions: ({ state }) =>
-      Boolean(state.hideConfirm) && (Boolean(state.hideCancel) || ['list', 'info', 'picker'].includes(state.variant)),
+      Boolean(state.hideConfirm) &&
+      (Boolean(state.hideCancel) || ['list', 'info', 'picker'].includes(state.variant)),
     hideConfirmInput: ({ state }) => !(state.variant === 'confirm' && state.confirmWord),
     confirmInputLabelText: ({ state }) => state.confirmInputLabel || `Type ${state.confirmWord} to confirm`,
     confirmDisabledState: ({ state }) =>
-      Boolean(state.confirmDisabled) || (state.confirmWord ? state.typedWord !== state.confirmWord : false),
+      Boolean(state.busy) || Boolean(state.confirmDisabled) || (state.confirmWord ? state.typedWord !== state.confirmWord : false),
     errorText: ({ state }) => state.error,
     hideError: ({ state }) => !state.error,
-    canDismiss: ({ state }) => state.variant !== 'interrupt' && state.dismissible !== false && !state.subpageOpen
+    canDismiss: ({ state }) =>
+      !state.busy && state.variant !== 'interrupt' && state.dismissible !== false && !state.subpageOpen
   }
 
   export function client({ root, refs, state, signal }) {
     const host = root?.host ?? root
     const scrim = refs('scrim')
     const surface = refs('surface')
+    host.setModalProps = (props = {}) => {
+      for (const [key, value] of Object.entries(props)) {
+        if (Object.hasOwn(state, key)) state[key] = value
+      }
+    }
     const confirmBtn = refs('confirmBtn')
     const cancelBtn = refs('cancelBtn')
     const closeBtn = refs('closeBtn')
@@ -317,19 +336,28 @@
     syncCompact()
     compactQuery?.addEventListener?.('change', syncCompact, { signal })
 
-    const emit = (name) => host?.dispatchEvent?.(
-      new CustomEvent(name, { bubbles: true, composed: true })
+    let dismissHandler = null
+    host.setModalDismissHandler = (handler) => {
+      dismissHandler = typeof handler === 'function' ? handler : null
+    }
+    const emit = (name, detail = {}) => host?.dispatchEvent?.(
+      new CustomEvent(name, { bubbles: true, composed: true, cancelable: true, detail })
     )
-    const cancel = () => emit(state.presentation === 'subpage' ? 'subpage-cancel' : 'modal-cancel')
+    const cancel = (source = 'button') => {
+      if (state.busy) return
+      if (dismissHandler?.(source) === false) return
+      emit(state.presentation === 'subpage' ? 'subpage-cancel' : 'modal-cancel', { source })
+    }
     const confirm = () => {
+      if (state.busy) return
       if (state.confirmWord && state.typedWord !== state.confirmWord) return
-      emit('modal-confirm')
+      emit('modal-confirm', { source: 'confirm-button' })
     }
 
     confirmBtn.addEventListener('click', confirm, { signal })
-    cancelBtn.addEventListener('click', cancel, { signal })
-    closeBtn.addEventListener('click', cancel, { signal })
-    backBtn.addEventListener('click', cancel, { signal })
+    cancelBtn.addEventListener('click', () => cancel('cancel-button'), { signal })
+    closeBtn.addEventListener('click', () => cancel('close-button'), { signal })
+    backBtn.addEventListener('click', () => cancel('back-button'), { signal })
 
     let nudgeTimer = null
     const nudge = () => {
@@ -344,11 +372,12 @@
 
     scrim.addEventListener('click', (event) => {
       if (event.target !== scrim || state.presentation === 'subpage' || state.subpageOpen) return
+      if (state.busy) return
       if (!state.canDismiss) {
         nudge()
         return
       }
-      cancel()
+      cancel('scrim')
     }, { signal })
 
     confirmInput.addEventListener('input', () => {
@@ -357,9 +386,13 @@
 
     window.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (state.busy) {
+        event.preventDefault()
+        return
+      }
       if (state.presentation === 'subpage') {
         event.preventDefault()
-        cancel()
+        cancel('escape')
         return
       }
       if (state.subpageOpen) return
@@ -368,7 +401,7 @@
         nudge()
         return
       }
-      cancel()
+      cancel('escape')
     }, { signal })
 
     // Focus trap: the dialog owns keyboard focus while it is open.
@@ -391,8 +424,13 @@
         target?.focus?.({ preventScroll: true })
         return
       }
+      const content = refs('content')
+      const contentFocusables = content
+        ? [...content.querySelectorAll('input, select, textarea, button, a[href], [tabindex]:not([tabindex="-1"])')]
+          .filter((el) => !el.disabled && !el.closest('[hidden]') && el.getAttribute('tabindex') !== '-1')
+        : []
       /** @type {HTMLElement | null} */
-      const initial = (state.hideConfirmInput ? null : refs('confirmInput')) ?? focusables()[0] ?? confirmBtn
+      const initial = (state.hideConfirmInput ? null : refs('confirmInput')) ?? contentFocusables[0] ?? focusables()[0] ?? confirmBtn
       initial?.focus?.({ preventScroll: true })
     }
     // Let parent attribute bindings settle first: a newly-created subpage

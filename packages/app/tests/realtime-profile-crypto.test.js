@@ -29,6 +29,24 @@ test('chat.startRealtime dispatches Sockudo message.new, message.edited, reactio
   const storage = (await storagePlugin.client.context({}))({})
   await storage.openSqlite('u-rt', { driver: createNodeDriver() })
   const cryptoApi = (await cryptoPlugin.client.context({}))({})
+  const plaintextCrypto = {
+    mls: () => ({
+      hasGroup: () => true,
+      decryptMessage: async (_roomId, wire) => {
+        let base64 = String(wire).replace(/-/g, '+').replace(/_/g, '/')
+        while (base64.length % 4 !== 0) base64 += '='
+        const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
+        return { plaintext: new TextDecoder().decode(bytes) }
+      },
+      encryptMessage: async (_roomId, text) => ({ ciphertext: text, epoch: 1 })
+    }),
+    mlsSync: {
+      ensureKeyPackages: async () => {},
+      pollWelcomes: async () => [],
+      restoreRoomGroup: async () => false,
+      createRoomGroup: async () => false
+    }
+  }
   const handlers = new Map()
   const subscribed = []
   const fakeSocket = {
@@ -44,7 +62,7 @@ test('chat.startRealtime dispatches Sockudo message.new, message.edited, reactio
   const chat = (await chatPlugin.client.context({}))({
     auth: { session: () => ({ user_id: 'u-rt' }) },
     storage,
-    crypto: cryptoApi,
+    crypto: plaintextCrypto,
     socket: fakeSocket
   })
 
@@ -78,9 +96,18 @@ test('chat.startRealtime dispatches Sockudo message.new, message.edited, reactio
   list = await chat.listMessages('r-rt')
   assert.deepEqual(list[0].reactions, [{ emoji: '🎉', count: 1, byMe: false, by: ['u-bob'] }])
 
-  // 4. Incoming reaction.removed removes the row again
+  // A second reactor (the local user) preserves the first reactor and marks byMe.
+  for (const h of handlers.get('reaction.added') ?? []) {
+    await h({ id: 'rx-2', room_id: 'r-rt', message_id: 'm-1', reaction: '🎉', sender_user_id: 'u-rt' })
+  }
+  list = await chat.listMessages('r-rt')
+  assert.deepEqual(list[0].reactions, [{ emoji: '🎉', count: 2, byMe: true, by: ['u-bob', 'u-rt'] }])
+  assert.deepEqual(received.at(-1).reactions, [{ emoji: '🎉', count: 2, byMe: true, by: ['u-bob', 'u-rt'] }])
+
+  // 4. Incoming reaction.removed removes the rows again
   for (const h of handlers.get('reaction.removed') ?? []) {
     await h({ id: 'rx-1', room_id: 'r-rt', message_id: 'm-1' })
+    await h({ id: 'rx-2', room_id: 'r-rt', message_id: 'm-1' })
   }
   list = await chat.listMessages('r-rt')
   assert.deepEqual(list[0].reactions, [])

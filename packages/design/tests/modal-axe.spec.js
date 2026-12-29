@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
 const pages = [
+  '4-5-1-create-room',
   '4-11-5-modal-confirm',
   '4-11-5-modal-form',
   '4-11-5-modal-list',

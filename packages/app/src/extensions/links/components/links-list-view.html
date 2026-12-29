@@ -9,6 +9,9 @@
     list-label="{{ listLabel }}"
     empty-heading="{{ emptyHeading }}"
     empty-message="{{ emptyMessage }}"
+    empty-variant="{{ emptyVariant }}"
+    empty-action="{{ emptyAction }}"
+    hide-search="{{ hideSearch }}"
     variant="{{ variantAttr }}"
   >
     <div slot="list" class="links-list-view__items" ref="listEl"></div>
@@ -23,7 +26,7 @@
 
 <script type="module">
   export function server() {
-    return { previewsEnabled: true, isEmpty: true, hasQuery: false }
+    return { previewsEnabled: true, isEmpty: true, loaded: false, hasQuery: false, hasLinks: false }
   }
 
   export const getters = {
@@ -31,11 +34,14 @@
     filterPlaceholder: ({ i18n }) => i18n.t('links.filterPlaceholder'),
     filterLabel: ({ i18n }) => i18n.t('links.filterLabel'),
     listLabel: ({ i18n }) => i18n.t('links.listLabel'),
-    emptyHeading: ({ i18n }) => i18n.t('links.emptyHeading'),
+    emptyHeading: ({ state, i18n }) => i18n.t(state.hasQuery ? 'links.noResultsHeading' : 'links.emptyHeading'),
     previewStatus: ({ state }) => (state.previewsEnabled ? 'on' : 'off'),
     previewLabel: ({ state, i18n }) => (state.previewsEnabled ? i18n.t('links.previewsOn') : i18n.t('links.previewsOff')),
-    variantAttr: ({ state }) => (state.isEmpty ? 'empty' : 'populated'),
-    emptyMessage: ({ state, i18n }) => (state.hasQuery ? i18n.t('links.noMatches') : i18n.t('links.emptyBody'))
+    variantAttr: ({ state }) => (state.loaded && state.isEmpty ? 'empty' : 'populated'),
+    emptyVariant: ({ state }) => (state.hasQuery ? 'no-results' : 'empty'),
+    emptyMessage: ({ state, i18n }) => (state.hasQuery ? i18n.t('links.noResultsBody') : i18n.t('links.emptyBody')),
+    emptyAction: ({ state, i18n }) => (state.hasQuery ? i18n.t('links.clearSearch') : ''),
+    hideSearch: ({ state }) => !state.loaded || (!state.hasLinks && !state.hasQuery)
   }
 
   export async function client({ state, refs, lists, auth, storage, chat, preferences, router, i18n, signal }) {
@@ -108,8 +114,15 @@
       const links = await indexRoomLinks(await getDb(), activeRoomId())
       if (seq !== renderSeq || signal.aborted) return
 
+      if (links.length === 0 && query) {
+        query = ''
+        const input = surface.querySelector('ui-search-bar input')
+        if (input) input.value = ''
+      }
       state.previewsEnabled = prefVal !== false
       state.hasQuery = query.length > 0
+      state.hasLinks = links.length > 0
+      state.loaded = true
 
       const route = router.getRoute()
       const selectedUrl = route.id ? decodeURIComponent(route.id) : ''
@@ -150,6 +163,15 @@
     // search bar; the app keeps the data.
     surface.addEventListener('links-search', (event) => {
       query = (event.detail?.value ?? '').trim().toLowerCase()
+      void sync()
+    }, { signal })
+    surface.addEventListener('links-clear-search', () => {
+      query = ''
+      const input = surface.querySelector('ui-search-bar input')
+      if (input) {
+        input.value = ''
+        input.focus()
+      }
       void sync()
     }, { signal })
 

@@ -15,6 +15,9 @@
       close-label="{{ closeLabel }}"
       empty-heading="{{ emptyHeading }}"
       empty-body="{{ emptyBody }}"
+      empty-variant="{{ emptyVariant }}"
+      empty-icon="{{ emptyIcon }}"
+      empty-action="{{ emptyAction }}"
       previous-label="{{ previous }}"
       next-label="{{ next }}"
       zoom-in-label="{{ zoomIn }}"
@@ -46,6 +49,9 @@
       delete-label="{{ delete }}"
       empty-heading="{{ documentEmptyHeading }}"
       empty-body="{{ documentEmptyBody }}"
+      empty-variant="{{ documentEmptyVariant }}"
+      empty-icon="{{ documentEmptyIcon }}"
+      empty-action="{{ documentEmptyAction }}"
     >
       <div slot="preview" class="doc-detail__preview" ref="docPreviewEl" data-doc-preview="true"></div>
     </curation-document-detail>
@@ -82,7 +88,7 @@
 <script type="module">
   export function server() {
     return {
-      status: 'empty',
+      status: 'loading',
       title: '',
       meta: '',
       hasPreview: false,
@@ -102,18 +108,31 @@
     hideMediaPane: ({ state }) => state.isDocument,
     hideDocumentPane: ({ state }) => !state.isDocument,
     documentHeading: ({ state }) => (state.status === 'ready' ? state.title : 'Document'),
-    documentVariant: ({ state }) => (state.status === 'ready' ? 'populated' : 'empty'),
+    documentVariant: ({ state }) => {
+      if (state.status === 'ready') return 'populated'
+      if (state.status === 'selection') return 'selection'
+      if (state.status === 'missing') return 'error'
+      return 'blank'
+    },
     documentTitle: ({ state }) => state.title,
     documentMeta: ({ state }) => state.meta,
     documentPreviewHint: ({ state }) => state.previewHint,
     documentHasRoom: ({ state }) => String(state.hasRoom),
-    documentEmptyHeading: ({ state }) => (state.status === 'missing' ? 'Document not found' : 'No document selected'),
-    documentEmptyBody: ({ state }) => {
-      if (state.scopeMismatch) return 'This document belongs to another room.'
-      return state.status === 'missing' ? 'This document may have been deleted.' : 'Select a document to view details.'
+    documentEmptyHeading: ({ state, i18n }) => i18n.t(state.status === 'missing' ? 'document.notFoundHeading' : 'document.noSelectionHeading'),
+    documentEmptyBody: ({ state, i18n }) => {
+      if (state.scopeMismatch) return i18n.t('document.scopeMismatchBody')
+      return i18n.t(state.status === 'missing' ? 'document.notFoundBody' : 'document.noSelectionBody')
     },
+    documentEmptyVariant: ({ state }) => (state.status === 'missing' ? 'error' : 'selection'),
+    documentEmptyIcon: ({ state }) => (state.status === 'missing' ? 'danger-triangle' : 'document-text'),
+    documentEmptyAction: ({ state, i18n }) => (state.status === 'missing' ? i18n.t('document.backToDocuments') : ''),
     panelHeading: ({ state }) => (state.status === 'ready' ? state.title : 'Media'),
-    panelVariant: ({ state }) => (state.status === 'ready' ? 'populated' : 'empty'),
+    panelVariant: ({ state }) => {
+      if (state.status === 'ready') return 'populated'
+      if (state.status === 'selection') return 'selection'
+      if (state.status === 'missing') return 'error'
+      return 'blank'
+    },
     mediaTitle: ({ state }) => state.title,
     mediaMeta: ({ state }) => state.meta,
     hasPreviewAttr: ({ state }) => String(state.hasPreview),
@@ -126,11 +145,14 @@
       total: state.counterTotal || state.counterIndex
     }),
     closeLabel: ({ i18n }) => i18n.t('media.closeViewer'),
-    emptyHeading: ({ state }) => (state.status === 'missing' ? 'Media item not found' : 'No media selected'),
-    emptyBody: ({ state }) => {
-      if (state.scopeMismatch) return 'This media item belongs to another room.'
-      return state.status === 'missing' ? 'This media item may have been deleted.' : 'Select a media item from the grid to preview.'
+    emptyHeading: ({ state, i18n }) => i18n.t(state.status === 'missing' ? 'media.notFoundHeading' : 'media.noSelectionHeading'),
+    emptyBody: ({ state, i18n }) => {
+      if (state.scopeMismatch) return i18n.t('media.scopeMismatchBody')
+      return i18n.t(state.status === 'missing' ? 'media.notFoundBody' : 'media.noSelectionBody')
     },
+    emptyVariant: ({ state }) => (state.status === 'missing' ? 'error' : 'selection'),
+    emptyIcon: ({ state }) => (state.status === 'missing' ? 'danger-triangle' : 'gallery'),
+    emptyAction: ({ state, i18n }) => (state.status === 'missing' ? i18n.t('media.backToMedia') : ''),
     delete: ({ i18n }) => i18n.t('mediaviewerpanel.text.delete'),
     download: ({ i18n }) => i18n.t('mediaviewerpanel.text.download'),
     openInChat: ({ i18n }) => i18n.t('mediaviewerpanel.text.openInChat'),
@@ -143,7 +165,7 @@
 
   export async function client({ state, refs, lists, auth, storage, router, i18n, chat, signal }) {
     const { blobCache } = await import('../../../lib/blob-cache.js')
-    const { formatBytes, classifyAttachment } = await import('../../../lib/curation.js')
+    const { formatBytes, classifyAttachment, indexRoomAttachments } = await import('../../../lib/curation.js')
     const { formatDuration } = await import('../../../lib/media/attachment-display.js')
     const surface = refs('surface')
     const docSurface = refs('docSurface')
@@ -471,7 +493,7 @@
       blobCache.remove(item.id)
       currentItem = null
       revokeBlob()
-      state.status = 'empty'
+      state.status = 'collection-empty'
       const route = router.getRoute()
       router.navigate({
         rail: 'core.media',
@@ -488,6 +510,18 @@
     docSurface.addEventListener('document-download', downloadCurrent, { signal })
     docSurface.addEventListener('document-view-in-chat', openCurrentInChat, { signal })
     docSurface.addEventListener('document-delete', deleteCurrent, { signal })
+    const backToList = () => {
+      const route = router.getRoute()
+      router.navigate({
+        rail: 'core.media',
+        list: 'media',
+        detail: 'media-viewer',
+        id: null,
+        params: route.params ?? {}
+      })
+    }
+    surface.addEventListener('empty-action', backToList, { signal })
+    docSurface.addEventListener('empty-action', backToList, { signal })
 
     const loadPreview = async (item, seq) => {
       let bytes = blobCache.get(item.id)
@@ -569,10 +603,14 @@
       const id = route.id
       const roomId = route.params?.roomId ?? null
       if (!id) {
+        const db = await getDb()
+        const collection = await indexRoomAttachments(db, roomId)
+        if (seq !== renderSeq) return
+        const hasItems = collection.media.length + collection.documents.length > 0
         currentItem = null
         state.title = ''
         state.meta = ''
-        state.status = 'empty'
+        state.status = hasItems ? 'selection' : 'collection-empty'
         state.scopeMismatch = false
         state.hasRoom = false
         siblings = []

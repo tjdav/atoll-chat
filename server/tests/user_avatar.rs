@@ -202,9 +202,9 @@ async fn test_user_avatar_upload_happy_path() {
     assert!(db_row.0.is_none());
     assert_eq!(db_row.1, user_id);
 
-    // Verify zero new Sockudo event calls were made during/after avatar upload
+    // Avatar upload publishes a user.updated event for the account's devices.
     let final_sockudo_reqs = mock_server.received_requests().await.unwrap().len();
-    assert_eq!(final_sockudo_reqs, initial_sockudo_reqs);
+    assert_eq!(final_sockudo_reqs, initial_sockudo_reqs + 1);
 
     // Verify no audit log entries were created for avatar upload
     let audit_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM audit_log WHERE action = 'avatar.upload' OR action = 'attachment.upload'")
@@ -321,9 +321,9 @@ async fn test_user_avatar_upload_profile_version_non_mutation() {
     assert_eq!(after_profile, initial_profile);
     assert_eq!(after_profile_version, initial_profile_version);
 
-    // Assert zero new user.updated or any other Sockudo events were published
+    // profile_version is unchanged, while user.updated still notifies devices.
     let final_sockudo_reqs = mock_server.received_requests().await.unwrap().len();
-    assert_eq!(final_sockudo_reqs, initial_sockudo_reqs);
+    assert_eq!(final_sockudo_reqs, initial_sockudo_reqs + 1);
 }
 
 #[tokio::test]
@@ -393,6 +393,16 @@ async fn test_user_avatar_upload_cross_user_visibility() {
     assert!(lookup_json.get("avatar_file_id").is_none());
     assert!(lookup_json.get("avatar_attachment_id").is_none());
 
+    // Before sharing a room, User B cannot download User A's avatar attachment.
+    let req_avatar_before = Request::builder()
+        .method("GET")
+        .uri(format!("/api/v1/attachments/{}", avatar_id))
+        .header(header::AUTHORIZATION, format!("Bearer {}", token_b))
+        .body(Body::empty())
+        .unwrap();
+    let res_avatar_before = app.clone().oneshot(req_avatar_before).await.unwrap();
+    assert_eq!(res_avatar_before.status(), StatusCode::NOT_FOUND);
+
     // 2. User A creates a room and invites User B (or User B joins)
     let req_create_room = Request::builder()
         .method("POST")
@@ -417,6 +427,16 @@ async fn test_user_avatar_upload_cross_user_visibility() {
         .execute(&pool)
         .await
         .unwrap();
+
+    // Once they share a room, User B can download the encrypted avatar blob.
+    let req_avatar_after = Request::builder()
+        .method("GET")
+        .uri(format!("/api/v1/attachments/{}", avatar_id))
+        .header(header::AUTHORIZATION, format!("Bearer {}", token_b))
+        .body(Body::empty())
+        .unwrap();
+    let res_avatar_after = app.clone().oneshot(req_avatar_after).await.unwrap();
+    assert_eq!(res_avatar_after.status(), StatusCode::OK);
 
     // User B fetches room members list
     let req_members = Request::builder()

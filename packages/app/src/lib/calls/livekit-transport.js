@@ -75,6 +75,23 @@ export function createLiveKitTransport ({
         })
       }
     },
+    async addLocalTrack (track) {
+      if (!track) return false
+      if (!localStream && typeof MediaStreamCtor === 'function') {
+        localStream = new MediaStreamCtor()
+      }
+      const existing = localStream?.getTracks?.() ?? []
+      if (localStream?.addTrack && !existing.includes(track)) {
+        localStream.addTrack(track)
+      }
+      const source = track.kind === 'audio' ? Track.Source.Microphone : Track.Source.Camera
+      const publication = await room.localParticipant.publishTrack(track, { source })
+      published.push({
+        track,
+        publication
+      })
+      return true
+    },
     getLocalStream: () => localStream ?? null,
     getRemoteStreams: () => [...remoteStreams.entries()].map(([peerKey, stream]) => ({
       peerKey,

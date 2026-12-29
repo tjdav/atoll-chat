@@ -86,6 +86,38 @@ pub async fn get_manifest_handler(State(state): State<AppState>) -> impl IntoRes
 
 #[utoipa::path(
     get,
+    path = "/models/native/manifest.json",
+    tag = "Public",
+    summary = "Native mobile STT model manifest",
+    description = "Standalone GGML/whisper.cpp model manifest for native mobile clients. Uses the same ModelManifest schema as the local manifests.",
+    responses(
+        (status = 200, description = "Native model manifest retrieved successfully", body = crate::models::ModelManifest)
+    )
+)]
+pub async fn get_native_manifest_handler(State(state): State<AppState>) -> impl IntoResponse {
+    let models = if state.config.model_hosting_enabled {
+        state.models.native_stt_models()
+    } else {
+        Vec::new()
+    };
+    let resp = crate::models::ModelManifest {
+        schema_version: 1,
+        models,
+    };
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("public, max-age=3600"),
+    );
+    headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/json"),
+    );
+    (headers, Json(resp))
+}
+
+#[utoipa::path(
+    get,
     path = "/models/stt/v1/{model_id}/{version}/{filename}",
     tag = "Public",
     summary = "Serve STT model file",
@@ -142,6 +174,33 @@ pub async fn serve_tts_file_handler(
     AxumPath((model_id, version, filename)): AxumPath<(String, u32, String)>,
 ) -> Response {
     serve_model_file(state, headers, "tts", &model_id, version, &filename).await
+}
+
+#[utoipa::path(
+    get,
+    path = "/models/native/v1/{model_id}/{version}/{filename}",
+    tag = "Public",
+    summary = "Serve native STT model file",
+    description = "Serves GGML/whisper.cpp model files for native mobile clients. Supports single-range HTTP requests.",
+    params(
+        ("model_id" = String, Path, description = "Model identifier"),
+        ("version" = u32, Path, description = "Model version number"),
+        ("filename" = String, Path, description = "Model filename")
+    ),
+    responses(
+        (status = 200, description = "Full model file binary stream", body = String, content_type = "application/octet-stream"),
+        (status = 206, description = "Partial content binary stream (single-range byte request)", body = String, content_type = "application/octet-stream"),
+        (status = 404, description = "Model file not found or hosting disabled", body = ErrorResponse),
+        (status = 416, description = "Range not satisfiable (multi-range byte requests rejected)"),
+        (status = 429, description = "Rate limit exceeded", body = ErrorResponse)
+    )
+)]
+pub async fn serve_native_file_handler(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    AxumPath((model_id, version, filename)): AxumPath<(String, u32, String)>,
+) -> Response {
+    serve_model_file(state, headers, "native", &model_id, version, &filename).await
 }
 
 async fn serve_model_file(
@@ -202,10 +261,10 @@ async fn serve_model_file(
             .into_response();
     }
 
-    let model_file = if kind == "stt" {
-        state.models.find_stt_file(model_id, version, filename)
-    } else {
-        state.models.find_tts_file(model_id, version, filename)
+    let model_file = match kind {
+        "stt" => state.models.find_stt_file(model_id, version, filename),
+        "native" => state.models.find_native_file(model_id, version, filename),
+        _ => state.models.find_tts_file(model_id, version, filename),
     };
 
     let model_file = match model_file {

@@ -49,6 +49,12 @@ const createContext = async () => {
         } else if (sql.includes('UPDATE messages SET plaintext')) {
           const row = messages.get(params[1])
           if (row) row.plaintext = params[0]
+        } else if (sql.includes('UPDATE messages SET decrypt_state')) {
+          const row = messages.get(params[1])
+          if (row) row.decrypt_state = params[0]
+        } else if (sql.includes('UPDATE messages SET ciphertext')) {
+          const row = messages.get(params[params.length - 1])
+          if (row) row.ciphertext = params[0]
         }
         return { changes: 1 }
       },
@@ -90,6 +96,11 @@ test('shareRoomKey posts the RMK encrypted under MLS', async () => {
 
   const posts = []
   const originalFetch = globalThis.fetch
+  const originalStorage = globalThis.localStorage
+  globalThis.localStorage = {
+    getItem: (key) => (key === 'atoll_client_id' ? 'c1' : null),
+    setItem: () => {}
+  }
   globalThis.fetch = async (url, init) => {
     if (String(url).includes('/messages')) posts.push({ url, body: JSON.parse(init.body) })
     return { ok: true, json: async () => ({ devices: [{ client_id: 'c1' }] }) }
@@ -99,6 +110,7 @@ test('shareRoomKey posts the RMK encrypted under MLS', async () => {
     assert.equal(await chat.shareRoomKey(room.id), true)
   } finally {
     globalThis.fetch = originalFetch
+    globalThis.localStorage = originalStorage
     setSessionToken(null)
   }
 
@@ -123,6 +135,38 @@ test('shareRoomKey posts the RMK encrypted under MLS', async () => {
   assert.equal(JSON.parse(historyText).rmk, payload.rmk)
 })
 
+test('send uses the current device client id', async () => {
+  const { rooms, instanceContext } = await createContext()
+  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const room = await chat.createRoom('Send Ops')
+  rooms.get(room.id).server_room = 1
+  const posts = []
+  const originalFetch = globalThis.fetch
+  const originalStorage = globalThis.localStorage
+  globalThis.localStorage = {
+    getItem: (key) => (key === 'atoll_client_id' ? 'current-client' : null),
+    setItem: () => {}
+  }
+  globalThis.fetch = async (url, init = {}) => {
+    if (String(url).includes('/messages') && init.method === 'POST') {
+      posts.push(JSON.parse(init.body))
+      return { ok: true, json: async () => ({ message_id: 'srv-1' }) }
+    }
+    return { ok: true, json: async () => ({ devices: [{ client_id: 'old-device' }], keys: [] }) }
+  }
+  setSessionToken('token')
+  try {
+    await chat.send(room.id, 'client id check')
+  } finally {
+    globalThis.fetch = originalFetch
+    globalThis.localStorage = originalStorage
+    setSessionToken(null)
+  }
+  assert.equal(posts.length, 1)
+  assert.equal(posts[0].sender_client_id, 'current-client')
+  assert.equal(posts[0].content_type, 'application')
+})
+
 test('an incoming room-key message is stored, not rendered', async () => {
   const { roomSecrets, messages, instanceContext } = await createContext()
   const chat = (await chatPlugin.client.context({}))(instanceContext)
@@ -144,10 +188,14 @@ test('an incoming room-key message is stored, not rendered', async () => {
   chat.startRealtime()
   const rmk = crypto.getRandomValues(new Uint8Array(32))
   const text = JSON.stringify({ type: 'room-key', version: 1, rmk: Buffer.from(rmk).toString('base64url') })
+  instanceContext.crypto.mls = () => ({
+    hasGroup: () => true,
+    decryptMessage: async () => ({ plaintext: text })
+  })
   await handlers['message.new']({
     room_id: room.id,
     message_id: 'server-m1',
-    plaintext: text,
+    ciphertext: Buffer.from([1, 2, 3]).toString('base64url'),
     sender_id: 'u2'
   })
 
@@ -390,17 +438,17 @@ test('a second device decrypts wrapped history without MLS state using the RMK b
   const list = await chatB.listMessages(room.id)
   assert.equal(list.length, 1)
   assert.equal(list[0].plaintext, plaintext)
-  assert.equal(list[0].unavailable, false)
+  assert.equal(list[0].state, 'ready')
 })
 
-test('legacy MLS-only history rows stay marked unavailable without an MLS group', async () => {
+test('MLS-only history rows without an MLS group are marked as history', async () => {
   const { prefs, instanceContext } = await createContext()
   const chatA = (await chatPlugin.client.context({}))(instanceContext)
   const room = await chatA.createRoom('Legacy Room')
   const backupKey = `room:key:${room.id}`
   const other = await createContext()
   await other.preferences.set(backupKey, prefs.get(backupKey))
-  other.rooms.set(room.id, { room_id: room.id, name: null, server_room: 1 })
+  other.rooms.set(room.id, { room_id: room.id, name: null, server_room: 1, joined_at: 100 })
   other.messages.set('m-legacy', {
     message_id: 'm-legacy',
     room_id: room.id,
@@ -413,6 +461,6 @@ test('legacy MLS-only history rows stay marked unavailable without an MLS group'
   const chatB = (await chatPlugin.client.context({}))(other.instanceContext)
   const list = await chatB.listMessages(room.id)
   assert.equal(list.length, 1)
-  assert.equal(list[0].unavailable, true)
+  assert.equal(list[0].state, 'history')
   assert.equal(list[0].plaintext, '')
 })

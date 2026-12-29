@@ -19,7 +19,8 @@ test('a disappearing timer syncs live and a kick removes the member from the ope
   const aliceHeaders = { ...(await pageAuth(page)), 'content-type': 'application/json' }
 
   await page.locator('[data-action="create-room"]').first().click()
-  await page.locator('chat-room-create input[data-room-name]').fill('Realtime Moderation Room')
+  await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
+  await page.locator('chat-room-create ui-input[data-room-name] input').fill('Realtime Moderation Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))

@@ -76,7 +76,8 @@ test('a sent message persists to SQLite and its shared URL is indexed by core.li
   // Create room via UI
   await page.locator('[data-action="create-room"]').click()
   await expect(page.locator('chat-room-create ui-modal [role="dialog"]')).toBeVisible()
-  await page.locator('chat-room-create input[data-room-name]').fill('E2E Live Room')
+  await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
+  await page.locator('chat-room-create ui-input[data-room-name] input').fill('E2E Live Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
 
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
@@ -185,7 +186,8 @@ test('hangout sessions and call signaling work against SQLite and TURN @calls @s
 
   // Create a room first so roomId is a real SQLite room
   await page.locator('[data-action="create-room"]').click()
-  await page.locator('chat-room-create input[data-room-name]').fill('Voice Lounge')
+  await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
+  await page.locator('chat-room-create ui-input[data-room-name] input').fill('Voice Lounge')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page).toHaveURL(/id=/)
@@ -240,7 +242,8 @@ test('hangout sessions and call signaling work against SQLite and TURN @calls @s
   await expect(page.locator('[data-action="precall-mic"]')).toBeVisible()
   await expect(page.locator('[data-action="precall-camera"]')).toBeVisible()
   await expect(page.locator('[data-action="precall-speaker"]')).toBeVisible()
-  await page.getByRole('dialog', { name: 'Start a call' }).locator('input[name="room"]').fill(roomId)
+  const callDialog = page.getByRole('dialog', { name: 'Start a call' })
+  await callDialog.locator(`[data-room-id="${roomId}"]`).click()
   await page.getByRole('dialog', { name: 'Start a call' }).locator('[data-modal-confirm]').click()
 
   // Verify dark in-call stage, live MM:SS timer, Mute/Speaker controls, and Minimize -> floating PiP -> Expand
@@ -410,7 +413,8 @@ test('member verification opens the safety number modal @security @slow', async 
   await ensureOwnerSession(page)
 
   await page.locator('[data-action="create-room"]').first().click()
-  await page.locator('chat-room-create input[data-room-name]').fill('Verify Room')
+  await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
+  await page.locator('chat-room-create ui-input[data-room-name] input').fill('Verify Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-room-header h2')).toHaveText('Verify Room')
@@ -440,7 +444,8 @@ test('a member added by username joins the MLS group and exchanges messages @cha
 
   // Alice creates a room (MLS group + RMK).
   await page.locator('[data-action="create-room"]').first().click()
-  await page.locator('chat-room-create input[data-room-name]').fill('Two User Room')
+  await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
+  await page.locator('chat-room-create ui-input[data-room-name] input').fill('Two User Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('chat-room-header h2')).toHaveText('Two User Room')

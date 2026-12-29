@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
+import { THEME_BACKGROUND_COLORS } from '../src/lib/appearance/scheme.js'
 import {
   DEFAULT_ROOM_THEME,
   normalizeRoomTheme,
@@ -137,6 +138,44 @@ test('room theme palettes meet WCAG AA contrast in light and dark modes', () => 
       const outFg = resolveColor(resolveToken(tokens, 'chat-msg-out-fg'))
       assert.ok(contrast(inFg, inBg) >= 4.5, `${theme} ${mode} incoming message text contrast`)
       assert.ok(contrast(outFg, outBg) >= 4.5, `${theme} ${mode} outgoing message text contrast`)
+    }
+  }
+})
+
+test('PWA theme-color constants match the --color-surface-0 page background tokens', () => {
+  assert.equal(THEME_BACKGROUND_COLORS.light, rootLight['color-surface-0'])
+  assert.equal(THEME_BACKGROUND_COLORS.dark, rootDark['color-surface-0'])
+})
+
+test('reaction badge uses an opaque, theme-safe surface and ring', () => {
+  const threadHtml = readFileSync(
+    new URL('../src/extensions/chat/components/chat-thread-view.html', import.meta.url),
+    'utf8'
+  )
+  const rule = (selector) => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const match = threadHtml.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`))
+    assert.ok(match, `missing CSS rule for ${selector}`)
+    return match[1]
+  }
+  const base = rule('.chat-msg__reactions')
+  assert.match(base, /background:\s*var\(--color-surface-0\);/)
+  assert.match(base, /color:\s*var\(--color-text-primary\);/)
+  assert.match(base, /border:\s*1px solid var\(--color-input-border\);/)
+  const byMe = rule('.chat-msg__reactions[data-by-me="true"]')
+  assert.doesNotMatch(byMe, /background\s*:/)
+  assert.doesNotMatch(byMe, /(?:^|;)\s*color\s*:/)
+  assert.match(byMe, /border-color:\s*var\(--color-focus-ring\);/)
+
+  for (const theme of themeNames) {
+    for (const [mode, tokens] of Object.entries(palettesFor(theme))) {
+      const surface = resolveColor(tokens['color-surface-0'])
+      const text = resolveColor(tokens['color-text-primary'], surface)
+      const border = resolveColor(tokens['color-input-border'], surface)
+      const ring = resolveColor(tokens['color-focus-ring'], surface)
+      assert.ok(contrast(text, surface) >= 4.5, `${theme} ${mode} reaction chip text contrast`)
+      assert.ok(contrast(border, surface) >= 3, `${theme} ${mode} reaction chip border contrast`)
+      assert.ok(contrast(ring, surface) >= 3, `${theme} ${mode} reaction chip accent ring contrast`)
     }
   }
 })

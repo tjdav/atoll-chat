@@ -24,6 +24,7 @@ export const SOCKET_EVENTS = Object.freeze({
   roomDeleted: 'room.deleted',
   roomOrderSync: 'room_order.sync',
   epochUpdated: 'epoch.updated',
+  deviceRevoked: 'device.revoked',
 
   // Typing
   typingStart: 'client-typing.start',
@@ -31,6 +32,7 @@ export const SOCKET_EVENTS = Object.freeze({
 
   // MLS
   mlsWelcomeReady: 'mls.welcome_ready',
+  mlsAddPending: 'mls.add_pending',
 
   // Sessions
   sessionCreated: 'session.created',
@@ -45,5 +47,8 @@ export const SOCKET_EVENTS = Object.freeze({
   p2pSignal: 'p2p.signal',
 
   // Preferences
-  preferenceUpdated: 'preference.updated'
+  preferenceUpdated: 'preference.updated',
+
+  // User profile
+  userUpdated: 'user.updated'
 })

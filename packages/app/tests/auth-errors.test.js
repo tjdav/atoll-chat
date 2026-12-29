@@ -54,11 +54,11 @@ test('instanceErrorMessage maps invalid, island, custom-domain, and unreachable 
   assert.equal(instanceErrorMessage(new Error('Instance returned HTTP 500'), i18n), 'Could not connect to that server.')
   assert.equal(
     instanceErrorMessage({ code: 'island_invalid' }, i18n),
-    'Enter an Atoll island name using 3–30 lowercase letters, numbers, or hyphens.'
+    'Enter an Atoll Chat island name using 3–30 lowercase letters, numbers, or hyphens.'
   )
   assert.equal(
-    instanceErrorMessage({ code: 'island_reserved', message: "The Atoll name 'api' is reserved" }, i18n),
-    "The Atoll name 'api' is reserved. Choose another island name."
+    instanceErrorMessage({ code: 'island_reserved', message: "The Atoll Chat island name 'api' is reserved" }, i18n),
+    "The Atoll Chat island name 'api' is reserved. Choose another island name."
   )
   assert.equal(
     instanceErrorMessage({ code: 'island_custom_hint' }, i18n),

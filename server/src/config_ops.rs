@@ -37,6 +37,16 @@ pub enum ConfigOpsError {
     InvalidValue { key: String, value: String },
 }
 
+fn parse_enabled(value: &str) -> bool {
+    value.trim().eq_ignore_ascii_case("true") || value.trim() == "1"
+}
+
+fn env_push_enabled() -> bool {
+    std::env::var("PUSH_ENABLED")
+        .map(|v| parse_enabled(&v))
+        .unwrap_or(true)
+}
+
 pub async fn get_config(pool: &SqlitePool) -> Result<InstanceConfig, ConfigOpsError> {
     let rows = sqlx::query("SELECT key, value FROM server_config")
         .fetch_all(pool)
@@ -57,10 +67,10 @@ pub async fn get_config(pool: &SqlitePool) -> Result<InstanceConfig, ConfigOpsEr
 
     let altcha_enabled = map
         .get("altcha_enabled")
-        .map(|v| v.trim().eq_ignore_ascii_case("true") || v.trim() == "1")
+        .map(|v| parse_enabled(v))
         .unwrap_or_else(|| {
             std::env::var("ALTCHA_ENABLED")
-                .map(|v| v.trim().eq_ignore_ascii_case("true") || v.trim() == "1")
+                .map(|v| parse_enabled(&v))
                 .unwrap_or(true)
         });
 
@@ -71,8 +81,8 @@ pub async fn get_config(pool: &SqlitePool) -> Result<InstanceConfig, ConfigOpsEr
 
     let push_enabled = map
         .get("push_enabled")
-        .map(|v| v.trim().eq_ignore_ascii_case("true") || v.trim() == "1")
-        .unwrap_or(false);
+        .map(|v| parse_enabled(v))
+        .unwrap_or_else(env_push_enabled);
 
     Ok(InstanceConfig {
         moderation_mode,
@@ -80,6 +90,18 @@ pub async fn get_config(pool: &SqlitePool) -> Result<InstanceConfig, ConfigOpsEr
         safety_number_mode,
         push_enabled,
     })
+}
+
+/// Effective push gate: the deployment env kill switch AND the per-instance
+/// admin setting must both be enabled.
+pub async fn effective_push_enabled(pool: &SqlitePool, env_enabled: bool) -> bool {
+    if !env_enabled {
+        return false;
+    }
+    get_config(pool)
+        .await
+        .map(|config| config.push_enabled)
+        .unwrap_or(false)
 }
 
 pub async fn set_config(

@@ -278,7 +278,10 @@ export async function solveAltchaChallenge(challenge) {
 
 export { generateUsernames } from '../username/generator.js'
 export function normalizeRecoveryCode(code) {
-  return String(code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+  return String(code ?? '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .replace(/[OIL]/g, (ch) => (ch === 'O' ? '0' : '1'))
 }
 
 export function formatRecoveryCode(code) {

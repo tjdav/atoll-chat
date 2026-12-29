@@ -20,7 +20,8 @@ test('incoming call rings over the realtime relay and can be declined or accepte
   const aliceHeaders = { ...(await pageAuth(page)), 'content-type': 'application/json' }
 
   await page.locator('[data-action="create-room"]').first().click()
-  await page.locator('chat-room-create input[data-room-name]').fill('Incoming Call Room')
+  await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
+  await page.locator('chat-room-create ui-input[data-room-name] input').fill('Incoming Call Room')
   await page.locator('chat-room-create [data-modal-confirm]').click()
   await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
   const roomId = await page.evaluate(() => new URLSearchParams(location.search).get('id'))
@@ -68,7 +69,7 @@ test('incoming call rings over the realtime relay and can be declined or accepte
       await page.locator('[data-action="room-voice-call"]').click()
       const dialog = page.getByRole('dialog', { name: 'Start a call' })
       await expect(dialog).toBeVisible()
-      await dialog.locator('input[name="room"]').fill(roomId)
+      await dialog.locator(`[data-room-id="${roomId}"]`).click()
       await dialog.locator('[data-modal-confirm]').click()
       await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible({ timeout: 20_000 })
     }

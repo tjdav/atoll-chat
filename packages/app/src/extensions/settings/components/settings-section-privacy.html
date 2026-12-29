@@ -1,6 +1,10 @@
 <template id="settings-section-privacy">
   <div class="c-stack c-stack--xs">
     <div class="c-setting-row">
+      <span class="c-setting-row__label">{{ notificationPreviewsLabel }}</span>
+      <ui-switch ref="notificationPreviewsInput" data-setting-key="notificationPreviews" label="{{ notificationPreviewsLabel }}"></ui-switch>
+    </div>
+    <div class="c-setting-row">
       <span class="c-setting-row__label">{{ readReceiptsLabel }}</span>
       <ui-switch ref="readReceiptsInput" data-setting-key="readReceipts" label="{{ readReceiptsLabel }}"></ui-switch>
     </div>
@@ -56,6 +60,7 @@
 
   export const getters = {
     readReceiptsLabel: ({ i18n }) => i18n.t('settings.readReceipts'),
+    notificationPreviewsLabel: ({ i18n }) => i18n.t('settings.notificationPreviews'),
     typingIndicatorsLabel: ({ i18n }) => i18n.t('settings.typingIndicators'),
     biometricUnlockLabel: ({ i18n }) => i18n.t('settings.biometricUnlock'),
     passkeysLabel: ({ i18n }) => i18n.t('settings.passkeys'),
@@ -105,6 +110,7 @@
       settings.subscribe(key, (value) => { input.checked = Boolean(value) }, { signal })
     }
     bindToggle(refs('readReceiptsInput'), 'readReceipts')
+    bindToggle(refs('notificationPreviewsInput'), 'notificationPreviews')
     bindToggle(refs('typingIndicatorsInput'), 'typingIndicators')
     bindToggle(refs('screenLockInput'), 'screenLock')
 
@@ -121,6 +127,7 @@
     refs('blockedBtn').addEventListener('click', () => router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'blocked' }), { signal })
     refs('wipeBtn').addEventListener('click', () => router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'wipe' }), { signal })
 
+    refs('notificationPreviewsInput').checked = settings.get('notificationPreviews') !== false
     screenLockTimeoutSelect.value = String(settings.get('screenLockTimeout') ?? 5)
     void refreshBiometrics()
   }

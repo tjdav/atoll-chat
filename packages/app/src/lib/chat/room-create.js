@@ -2,14 +2,14 @@
  * Room-creation naming and mode helpers (V2-47a).
  *
  * The server stores no room name: it lives in the encrypted metadata. These
- * helpers only compute the default name shown when the user does not
- * customize it, and decide between the 1:1 and group presentation.
+ * helpers compute the default name from the people being added and decide
+ * between the direct (1:1) and group presentation.
  */
 
+import { placeholderName } from './room-members.js'
+
 export const MAX_ROOM_NAME_LENGTH = 100
-/** Groups stop being "small" here: the customize disclosure expands itself. */
-export const NUDGE_MEMBER_COUNT = 5
-/** Exactly two participants is a direct (1:1) conversation. */
+/** Exactly two participants (self + one peer) is a direct conversation. */
 export const DIRECT_MEMBER_COUNT = 2
 
 /**
@@ -29,9 +29,18 @@ export function isDirectRoom(memberCount) {
   return Number(memberCount) === DIRECT_MEMBER_COUNT
 }
 
-/** True once a room is big enough to nudge the user toward a custom name. */
-export function shouldNudge(memberCount) {
-  return Number(memberCount) >= NUDGE_MEMBER_COUNT
+/**
+ * The label shown for a selected person. A display name learned locally wins;
+ * a brand-new peer is labelled with the username the user entered because the
+ * server cannot reveal their encrypted display name before they message.
+ *
+ * @param {string} knownName
+ * @param {string} username
+ */
+export function memberLabel(knownName, username) {
+  const known = String(knownName ?? '').trim()
+  if (known) return known
+  return String(username ?? '').trim()
 }
 
 /**
@@ -57,4 +66,128 @@ export function defaultRoomName(otherNames = [], { maxNamed = 2 } = {}) {
   // The remainder counts unnamed peers plus the local user.
   const remaining = names.length - maxNamed + 1
   return `${names.slice(0, maxNamed).join(' + ')} + ${remaining}`
+}
+
+/**
+ * The room name used at creation. Direct rooms always use the peer's label
+ * (custom-room controls are hidden for them); groups use a trimmed custom
+ * name when the user edited it, otherwise the generated default.
+ *
+ * @param {{ customName?: unknown, memberNames?: string[], direct?: boolean, fallback?: string }} [options]
+ */
+export function resolveRoomName({ customName = '', memberNames = [], direct = false, fallback = '' } = {}) {
+  const custom = direct ? '' : sanitizeRoomName(customName)
+  if (custom) return custom
+  const derived = defaultRoomName(memberNames)
+  if (derived) return derived
+  return sanitizeRoomName(fallback)
+}
+
+const cleanText = (value) => String(value ?? '').trim().replace(/\s+/g, ' ')
+const cleanId = (value) => String(value ?? '').trim()
+
+/**
+ * Builds the encrypted creation-time participant name snapshot used by
+ * viewer-relative room titles.
+ *
+ * @param {{ self?: { userId?: string | null, name?: string } | null, members?: Array<{ userId?: string | null, name?: string }> }} [options]
+ */
+export function buildMemberNameSnapshot({ self = null, members = [] } = {}) {
+  const snapshot = {}
+  const add = (entry) => {
+    const id = cleanId(entry?.userId ?? entry?.id)
+    const name = cleanText(entry?.name ?? entry?.displayName)
+    if (id && name) snapshot[id] = name
+  }
+  add(self)
+  for (const member of members ?? []) add(member)
+  return snapshot
+}
+
+/**
+ * Resolves the title a specific viewer should see for a room.
+ *
+ * Direct rooms and auto-named groups carry a participant name snapshot; each
+ * viewer derives the title from the other participants only. Local nicknames
+ * and learned peer profile names win over the creation snapshot, and a
+ * viewer's own name is never used as a fallback.
+ *
+ * @param {{
+ *   metadata?: object | null,
+ *   selfId?: string | null,
+ *   selfNames?: string[],
+ *   peerNames?: Record<string, string>,
+ *   nicknames?: Record<string, string>,
+ *   peerIdHint?: string | null,
+ *   fallback?: string
+ * }} [options]
+ */
+export function resolveRoomTitle({
+  metadata = null,
+  selfId = null,
+  selfNames = [],
+  peerNames = {},
+  nicknames = {},
+  peerIdHint = null,
+  fallback = ''
+} = {}) {
+  const meta = metadata ?? {}
+  const selfKey = cleanId(selfId)
+  const snapshot = meta?.member_names && typeof meta.member_names === 'object'
+    ? meta.member_names
+    : null
+  const nameFor = (id) => {
+    const key = cleanId(id)
+    if (!key || key === selfKey) return ''
+    const nickname = cleanText(nicknames?.[key])
+    if (nickname) return nickname
+    const learned = cleanText(peerNames?.[key])
+    if (learned) return learned
+    const snapshotName = cleanText(snapshot?.[key])
+    if (snapshotName) return snapshotName
+    return placeholderName(key)
+  }
+
+  if (meta.direct) {
+    const hint = cleanId(peerIdHint)
+    let peerId = hint && hint !== selfKey ? hint : ''
+    if (!peerId && snapshot) {
+      peerId = Object.keys(snapshot).map(cleanId).find((id) => id && id !== selfKey) ?? ''
+    }
+    const creator = cleanId(meta.created_by)
+    if (!peerId && creator && creator !== selfKey) peerId = creator
+
+    if (peerId) {
+      const nickname = cleanText(nicknames?.[peerId])
+      if (nickname) return nickname
+      const learned = cleanText(peerNames?.[peerId])
+      if (learned) return learned
+      const snapshotName = cleanText(snapshot?.[peerId])
+      if (snapshotName) return snapshotName
+    }
+
+    const legacy = cleanText(meta.name)
+    const untitled = legacy === 'Untitled room'
+    const creatorIsSelf = Boolean(selfKey && creator === selfKey)
+    const ownNames = new Set(
+      (selfNames ?? []).map((name) => cleanText(name).toLowerCase()).filter(Boolean)
+    )
+    // Legacy direct rooms only stored the creator's peer name. For the
+    // creator that stored value is still safe; for the recipient it is their
+    // own name, so never use it.
+    if (legacy && !untitled && (creatorIsSelf || (!creator && !ownNames.has(legacy.toLowerCase())))) {
+      return legacy
+    }
+    if (peerId) return placeholderName(peerId)
+    return cleanText(fallback)
+  }
+
+  if (meta.name_auto && snapshot) {
+    const ids = [...new Set(
+      Object.keys(snapshot).map(cleanId).filter((id) => id && id !== selfKey)
+    )]
+    const generated = defaultRoomName(ids.map(nameFor).filter(Boolean))
+    if (generated) return generated
+  }
+  return cleanText(meta.name) || cleanText(fallback)
 }

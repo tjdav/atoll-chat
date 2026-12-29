@@ -7,6 +7,8 @@ use crate::limits;
 use crate::rate_limit;
 use crate::roles;
 use crate::AppState;
+use crate::sockudo::Publisher;
+use crate::sync::{publish_user_event, UserEventEnvelope};
 use axum::response::{IntoResponse, Response};
 use axum::{extract::State, Json};
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
@@ -229,6 +231,30 @@ pub async fn get_me(
     }))
 }
 
+/// Announces a profile or avatar change to the user's other devices.
+pub(crate) async fn publish_user_updated(
+    pool: &sqlx::SqlitePool,
+    publisher: &Publisher,
+    user_id: &str,
+) {
+    let profile_version: i64 = sqlx::query_scalar("SELECT profile_version FROM users WHERE id = ?")
+        .bind(user_id)
+        .fetch_optional(pool)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or(0);
+    let envelope = UserEventEnvelope::new(
+        "user.updated",
+        0,
+        serde_json::json!({
+            "user_id": user_id,
+            "profile_version": profile_version,
+        }),
+    );
+    let _ = publish_user_event(publisher, user_id, &envelope).await;
+}
+
 #[utoipa::path(
     patch,
     path = "/api/v1/users/me",
@@ -355,6 +381,7 @@ pub async fn patch_me(
     .execute(&state.pool)
     .await?;
 
+    publish_user_updated(&state.pool, &state.publisher, &auth.user_id).await;
     get_me(State(state), auth).await
 }
 

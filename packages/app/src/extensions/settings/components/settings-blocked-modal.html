@@ -13,6 +13,7 @@
         class="blocked-empty"
         icon="shield-keyhole"
         heading="{{ noBlockedUsers }}"
+        body="{{ noBlockedUsersBody }}"
         hidden="{{ hideEmpty }}"
       ></util-empty-state>
     </div>
@@ -45,6 +46,7 @@
       blockedUsersCannotSendYouDirectMessagesOrCalls: ({ i18n }) => i18n.t('settingsblockedmodal.text.blockedUsersCannotSendYouDirectMessagesOrCalls'),
     block: ({ i18n }) => i18n.t('settingsblockedmodal.text.block'),
     noBlockedUsers: ({ i18n }) => i18n.t('settingsblockedmodal.text.noBlockedUsers'),
+    noBlockedUsersBody: ({ i18n }) => i18n.t('settingsblockedmodal.text.noBlockedUsersBody'),
     done: ({ i18n }) => i18n.t('settingsblockedmodal.text.done'),
     enterUserIDOrHandle: ({ i18n }) => i18n.t('settingsblockedmodal.placeholder.enterUserIDOrHandle'),
 }

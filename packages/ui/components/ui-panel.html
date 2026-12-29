@@ -4,7 +4,7 @@
       <slot name="heading"><h1 class="ui-panel__heading" hidden="{{ hideHeading }}">{{ heading }}</h1></slot>
       <span class="ui-panel__actions"><slot name="header-actions"></slot></span>
     </header>
-    <div class="ui-panel__toolbar"><slot name="toolbar"></slot></div>
+    <div class="ui-panel__toolbar" hidden="{{ hideToolbar }}"><slot name="toolbar"></slot></div>
     <div class="ui-panel__body" hidden="{{ hideBody }}">
       <slot></slot>
     </div>
@@ -92,10 +92,11 @@
   }
 
   export const getters = {
-    hideHeader: ({ state }) => state.headless === true || state.headless === 'true',
+    hideHeader: ({ state }) => state.headless === true || state.headless === 'true' || state.variant === 'blank' || (state.surface === 'detail' && ['selection', 'error'].includes(state.variant)),
+    hideToolbar: ({ state }) => state.variant === 'blank' || (state.surface === 'detail' && ['selection', 'error'].includes(state.variant)),
     hideHeading: ({ state }) => state.surface === 'overlay' || !state.heading,
-    hideBody: ({ state }) => state.variant === 'empty',
-    hideEmpty: ({ state }) => state.variant !== 'empty'
+    hideBody: ({ state }) => ['empty', 'selection', 'error', 'blank'].includes(state.variant),
+    hideEmpty: ({ state }) => !['empty', 'selection', 'error'].includes(state.variant)
   }
 
   export function client({ root, state }) {

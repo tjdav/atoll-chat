@@ -19,10 +19,30 @@ export default definePlugin({
       // Serialized context: event names are imported at runtime (no outer scope).
       const { SOCKET_EVENTS } = await import('../lib/realtime/events.js')
       const { getSessionToken } = await import('../lib/auth/token-store.js')
+      const { getClientId } = await import('../lib/auth/client-id.js')
       const { acquireLocalMedia, createPeerManager } = await import('../lib/realtime/webrtc-media.js')
       const { createCallKeyExchange, isKeyHolder } = await import('../lib/crypto/call-key-exchange.js')
       const { placeholderName } = await import('../lib/chat/room-members.js')
       const { setNativeSpeaker, resetNativeCallAudio } = await import('../lib/calls/audio-output.js')
+      const { unlockCallAudio, resetCallAudio } = await import('../lib/calls/call-audio.js')
+      const { encryptNotificationPreview } = await import('../lib/notifications/preview.js')
+      const { getActiveInstance } = await import('../lib/instance.js')
+      const {
+        configureNativeCallUI,
+        consumeNativeCallAction,
+        dismissNativeIncomingCall,
+        onNativeCallAction,
+        setNativeCallPreferences,
+        startNativeIncomingRingtone,
+        stopNativeIncomingRingtone
+      } = await import('../lib/calls/call-ui.js')
+      const {
+        detectCallPlatform,
+        fallbackRingtoneSound,
+        normalizeRingtoneSound,
+        playWebRingtone,
+        stopWebRingtone
+      } = await import('../lib/calls/ringtone.js')
       const { bytesToBase64Url, fromBase64Url } = await import('../lib/c2sp.js')
       const encoder = new TextEncoder()
       const decoder = new TextDecoder()
@@ -47,7 +67,7 @@ export default definePlugin({
 
       let active = null
       let incomingCall = null
-      let preCallDraftState = { roomId: 'general', roomName: 'General', mode: 'voice' }
+      let preCallDraftState = { roomId: null, roomName: null, mode: 'voice' }
       let peerManager = null
       let signalUnsub = null
       let sendLeaveSignal = null
@@ -59,6 +79,26 @@ export default definePlugin({
 
       const notify = () => {
         for (const cb of listeners) cb(active)
+      }
+
+      const leaveFailedCall = async ({ roomId, callId, clientId, incoming = false }) => {
+        const token = getSessionToken()
+        if (!token || !roomId || !callId || typeof globalThis.fetch !== 'function') return
+        const base = `/api/v1/rooms/${encodeURIComponent(roomId)}/calls/${encodeURIComponent(callId)}`
+        const headers = { authorization: `Bearer ${token}` }
+        if (!incoming) {
+          try {
+            const ended = await fetch(`${base}/end`, { method: 'POST', headers })
+            if (ended.ok) return
+          } catch {}
+        }
+        try {
+          await fetch(`${base}/leave`, {
+            method: 'POST',
+            headers: { ...headers, 'content-type': 'application/json' },
+            body: JSON.stringify({ client_id: clientId })
+          })
+        } catch {}
       }
 
       const postSignal = async (roomId, callId, senderClientId, targetUserId, targetClientId, signalPayload) => {
@@ -81,8 +121,11 @@ export default definePlugin({
       }
 
       return (instanceContext) => {
-        const myUserId = instanceContext?.auth?.session?.()?.user_id ?? 'local'
+        const getMyUserId = () => instanceContext?.auth?.session?.()?.user_id ?? 'local'
         let ringtone = null
+        let ringtoneGeneration = 0
+        let preview = null
+        let previewGeneration = 0
 
         // User preferences (settings UI) drive the initial draft and ringtone.
         const defaultMode = instanceContext?.preferences?.get?.('app:defaultCallMode')
@@ -92,13 +135,24 @@ export default definePlugin({
 
         const defaultRoomName = () => instanceContext?.i18n?.t?.('calls.room') || 'Room'
 
-        /** Resolves a room's decrypted name, refreshing metadata if needed. */
-        const resolveRoomName = async (roomId, fallback = null) => {
+        /** Resolves a room's decrypted name, preferring the cached display name. */
+        const resolveRoomName = async (roomId, fallback = null, { refresh = true } = {}) => {
           let roomName = fallback && fallback !== roomId ? fallback : defaultRoomName()
+          try {
+            const cached = await instanceContext?.chat?.cachedRoomName?.(roomId)
+            if (cached) return cached
+          } catch {}
+          if (!refresh) return roomName
           try {
             let metadata = await instanceContext?.chat?.roomMetadata?.(roomId)
             if (!metadata?.name) metadata = await instanceContext?.chat?.refreshRoomMetadata?.(roomId)
-            if (metadata?.name) roomName = metadata.name
+            if (metadata) {
+              const resolved = await Promise.resolve(
+                instanceContext?.chat?.roomTitle?.(roomId, metadata)
+              ).catch(() => null)
+              if (resolved) roomName = resolved
+              else if (metadata.name) roomName = metadata.name
+            }
           } catch {}
           return roomName
         }
@@ -106,12 +160,14 @@ export default definePlugin({
         /**
          * Resolves the decrypted room name and the caller's locally learned
          * name for an incoming call. The server never knows either, so it can
-         * only send the raw ids.
+         * only send the raw ids. Incoming rings never unlock the encrypted
+         * vault just to refresh a room name, so they cannot pop a biometric
+         * prompt over the ringing screen.
          */
         const resolveIncomingNames = async (callId, roomId, initiatorId, fallback = {}) => {
-          let roomName = await resolveRoomName(roomId, fallback.roomName || null)
+          let roomName = await resolveRoomName(roomId, fallback.roomName || null, { refresh: false })
           let callerName = fallback.callerName || (initiatorId ? placeholderName(initiatorId) : 'Caller')
-          if (initiatorId && initiatorId !== myUserId) {
+          if (initiatorId && initiatorId !== getMyUserId()) {
             try {
               const nicknames = await instanceContext?.chat?.listNicknames?.(roomId) ?? []
               const nickname = nicknames.find?.((row) => row?.user_id === initiatorId)?.nickname
@@ -142,37 +198,89 @@ export default definePlugin({
           if (changed) notify()
         }
 
+        const currentPlatform = () => detectCallPlatform()
+        const selectedRingtoneSound = () => normalizeRingtoneSound(
+          instanceContext?.preferences?.get?.('app:ringtoneSound'),
+          currentPlatform()
+        )
+
+        const stopPreview = () => {
+          previewGeneration += 1
+          const current = preview
+          preview = null
+          if (current?.audio) stopWebRingtone(current.audio)
+          if (current?.native) void stopNativeIncomingRingtone()
+        }
+
         const stopRingtone = () => {
-          if (!ringtone) return
-          clearInterval(ringtone.timer)
-          try { void ringtone.context.close?.() } catch {}
+          ringtoneGeneration += 1
+          const current = ringtone
           ringtone = null
+          if (current?.audio) stopWebRingtone(current.audio)
+          void stopNativeIncomingRingtone()
         }
 
         const startRingtone = () => {
-          if (ringtone || typeof globalThis.AudioContext !== 'function') return
-          if (instanceContext?.preferences?.get?.('app:ringtoneEnabled') === false) return
-          try {
-            const context = new globalThis.AudioContext()
-            const gain = context.createGain()
-            gain.gain.value = 0.05
-            gain.connect(context.destination)
-            const beep = () => {
-              const oscillator = context.createOscillator()
-              oscillator.frequency.value = 440
-              oscillator.connect(gain)
-              oscillator.start()
-              oscillator.stop(context.currentTime + 0.4)
+          stopRingtone()
+          stopPreview()
+          const generation = ++ringtoneGeneration
+          const sound = selectedRingtoneSound()
+          const ringtoneEnabled = instanceContext?.preferences?.get?.('app:ringtoneEnabled') !== false
+          void (async () => {
+            const native = await startNativeIncomingRingtone({ sound, preview: false })
+            if (generation !== ringtoneGeneration) {
+              if (native && ringtoneGeneration === generation + 1 && !ringtone) void stopNativeIncomingRingtone()
+              return
             }
-            beep()
-            ringtone = { context, timer: setInterval(beep, 1500) }
-          } catch {}
+            if (native) {
+              ringtone = { generation, native: true }
+              return
+            }
+            if (!ringtoneEnabled) return
+            const audio = playWebRingtone(fallbackRingtoneSound(sound), { loop: true })
+            if (generation !== ringtoneGeneration) {
+              stopWebRingtone(audio)
+              return
+            }
+            if (audio) ringtone = { generation, audio, native: false }
+          })()
+        }
+
+        const previewRingtone = (soundValue = selectedRingtoneSound()) => {
+          stopPreview()
+          const generation = ++previewGeneration
+          const platform = currentPlatform()
+          const sound = normalizeRingtoneSound(soundValue, platform)
+          return (async () => {
+            const native = await startNativeIncomingRingtone({ sound, preview: true })
+            if (generation !== previewGeneration) {
+              if (native && previewGeneration === generation + 1 && !preview) void stopNativeIncomingRingtone()
+              return false
+            }
+            if (native) {
+              preview = { generation, native: true }
+              return true
+            }
+            const audio = playWebRingtone(fallbackRingtoneSound(sound), { loop: false })
+            if (generation !== previewGeneration) {
+              stopWebRingtone(audio)
+              return false
+            }
+            if (!audio) return false
+            preview = { generation, audio, native: false }
+            audio.addEventListener?.('ended', () => {
+              if (preview?.audio === audio) preview = null
+            }, { once: true })
+            return true
+          })()
         }
 
         const api = {
           active: () => active,
           incoming: () => incomingCall,
           history: () => [...callHistory],
+          previewRingtone,
+          stopRingtonePreview: stopPreview,
 
           /**
            * Merges the room's server-side call history into the local list
@@ -204,7 +312,7 @@ export default definePlugin({
                   roomId: row.room_id,
                   roomName,
                   mode: row.mode === 'video' ? 'video' : 'voice',
-                  direction: row.initiator_id === myUserId ? 'outgoing' : 'incoming',
+                  direction: row.initiator_id === getMyUserId() ? 'outgoing' : 'incoming',
                   status: row.active ? 'active' : 'ended',
                   durationSec: startedAt && endedAt ? Math.max(0, Math.round((endedAt - startedAt) / 1000)) : 0,
                   startedAt,
@@ -229,8 +337,8 @@ export default definePlugin({
           preCallDraft: () => ({ ...preCallDraftState }),
           setPreCallDraft(draft = {}) {
             preCallDraftState = {
-              roomId: draft.roomId || 'general',
-              roomName: draft.roomName || draft.roomId || 'General',
+              roomId: draft.roomId || null,
+              roomName: draft.roomName || draft.roomId || null,
               mode: draft.mode === 'video' ? 'video' : 'voice'
             }
           },
@@ -241,11 +349,13 @@ export default definePlugin({
             return unsub
           },
           receiveIncoming(payload = {}) {
+            if (active) return null
             incomingCall = {
               callId: payload.callId || `call-${crypto.randomUUID()}`,
               roomId: payload.roomId || 'general',
               roomName: payload.roomName || payload.roomId || 'General',
               callerName: payload.callerName || 'Caller',
+              callerUserId: payload.callerUserId || payload.callerId || null,
               mode: payload.mode === 'video' ? 'video' : 'voice',
               receivedAt: Date.now()
             }
@@ -261,10 +371,12 @@ export default definePlugin({
             const pending = incomingCall
             incomingCall = null
             stopRingtone()
+            void dismissNativeIncomingCall(pending.callId)
             return api.start(pending.roomId, pending.mode, {
               callId: pending.callId,
               roomName: pending.roomName,
               callerName: pending.callerName,
+              callerUserId: pending.callerUserId,
               direction: 'incoming'
             })
           },
@@ -273,6 +385,7 @@ export default definePlugin({
             const declined = incomingCall
             incomingCall = null
             stopRingtone()
+            void dismissNativeIncomingCall(declined.callId)
             callHistory.unshift({
               callId: declined.callId,
               roomId: declined.roomId,
@@ -289,9 +402,17 @@ export default definePlugin({
             return declined
           },
           async start(roomId, mode = 'voice', opts = {}) {
+            if (active) resetCallAudio()
+            unlockCallAudio()
+            incomingCall = null
+            stopRingtone()
+            stopPreview()
             let turn = null
             try {
-              turn = await instanceContext.turn?.credentials?.()
+              const capabilities = await instanceContext?.capabilities?.get?.()
+              if (capabilities?.call_backend !== 'livekit') {
+                turn = await instanceContext.turn?.credentials?.()
+              }
             } catch {}
             const iceServers = turn ? [{
               urls: turn.urls,
@@ -301,27 +422,45 @@ export default definePlugin({
             const token = getSessionToken()
             const callId = opts.callId || `call-${crypto.randomUUID()}`
             let serverData = {}
-            let clientId = null
+            const clientId = getClientId()
+            let callPreviews = {}
 
+            if (opts.direction !== 'incoming' && token && typeof globalThis.fetch === 'function') {
+              try {
+                const keysRes = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/notification-preview-keys`, {
+                  headers: { authorization: `Bearer ${token}` }
+                })
+                if (keysRes.ok) {
+                  const keyBody = await keysRes.json().catch(() => ({}))
+                  const entries = Array.isArray(keyBody.keys) ? keyBody.keys : []
+                  const expiresAt = new Date(Date.now() + 45_000).toISOString()
+                  const callerName = opts.callerName || instanceContext?.auth?.session?.()?.displayName || placeholderName(getMyUserId())
+                  const roomName = opts.roomName || await resolveRoomName(roomId)
+                  await Promise.all(entries.map(async (entry) => {
+                    if (!entry?.subscription_id || !entry?.public_key) return
+                    try {
+                      callPreviews[entry.subscription_id] = await encryptNotificationPreview(
+                        entry.public_key,
+                        { v: 2, kind: 'call', callId, mode, callerName, roomName, expiresAt },
+                        { kind: 'call', subscriptionId: entry.subscription_id, targetId: callId, roomId, mode }
+                      )
+                    } catch {}
+                  }))
+                }
+              } catch {}
+            }
+
+            let serverJoined = false
             if (typeof globalThis.fetch === 'function') {
               try {
-                if (token) {
-                  const devRes = await fetch('/api/v1/users/me/devices', {
-                    headers: { authorization: `Bearer ${token}` }
-                  })
-                  if (devRes.ok) {
-                    const devBody = await devRes.json().catch(() => ({}))
-                    clientId = devBody.devices?.[0]?.client_id ?? null
-                  }
-                }
-                clientId = clientId ?? crypto.randomUUID()
                 const response = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/calls/${encodeURIComponent(callId)}/join`, {
                   method: 'POST',
                   headers: token ? { 'content-type': 'application/json', authorization: `Bearer ${token}` } : { 'content-type': 'application/json' },
-                  body: JSON.stringify({ client_id: clientId, mode, ice_servers: iceServers })
+                  body: JSON.stringify({ client_id: clientId, mode, ice_servers: iceServers, call_previews: callPreviews })
                 })
                 if (response.ok) {
                   serverData = await response.json().catch(() => ({}))
+                  serverJoined = true
                 } else if (token) {
                   throw new Error(`Call start failed with ${response.status}`)
                 }
@@ -329,8 +468,6 @@ export default definePlugin({
                 if (token) throw err
               }
             }
-            clientId = clientId ?? crypto.randomUUID()
-
             // Tear down any previous call media cleanly
             signalUnsub?.()
             signalUnsub = null
@@ -349,7 +486,7 @@ export default definePlugin({
             const media = await acquireLocalMedia({ audio: true, video: initialVideo })
             const activeCallId = serverData.call_id ?? callId
 
-            const myUserId = instanceContext?.auth?.session?.()?.user_id ?? 'local'
+            const myUserId = getMyUserId()
             const participantIds = new Set(Array.isArray(serverData.participants) ? serverData.participants : [])
             participantIds.add(myUserId)
             const clientIdsByUser = new Map()
@@ -387,7 +524,25 @@ export default definePlugin({
                 onRemoteStream: () => notify(),
                 onPeerState: () => notify()
               })
-              await peerManager.connect(livekitJoin.url, livekitJoin.token)
+              try {
+                await peerManager.connect(livekitJoin.url, livekitJoin.token)
+              } catch (error) {
+                try { peerManager?.closeAll?.() } catch {}
+                peerManager = null
+                resetCallAudio()
+                for (const track of media.stream?.getTracks?.() ?? []) {
+                  try { track.stop?.() } catch {}
+                }
+                if (serverJoined) {
+                  await leaveFailedCall({
+                    roomId,
+                    callId: activeCallId,
+                    clientId,
+                    incoming: opts.direction === 'incoming'
+                  })
+                }
+                throw error
+              }
             } else {
               exchange = createCallKeyExchange({ userId: myUserId, callId: activeCallId })
               if (isKeyHolder([...participantIds]) === myUserId) exchange.generateCallKey()
@@ -484,6 +639,7 @@ export default definePlugin({
               roomId,
               roomName: opts.roomName || roomId,
               callerName: opts.callerName || opts.roomName || roomId,
+              callerUserId: opts.callerUserId || null,
               direction: opts.direction || 'outgoing',
               clientId,
               userId: myUserId,
@@ -701,7 +857,16 @@ export default definePlugin({
                   notify()
                   return false
                 }
-                await peerManager?.addLocalTrack?.(track)
+                let added = false
+                try {
+                  added = Boolean(await peerManager?.addLocalTrack?.(track))
+                } catch {}
+                if (!added) {
+                  try { track.stop?.() } catch {}
+                  active = { ...active, videoEnabled: false }
+                  notify()
+                  return false
+                }
               }
               if (!active || active.callId !== callId) return false
               active = { ...active, videoEnabled: true }
@@ -733,7 +898,9 @@ export default definePlugin({
             const ended = active
             const leaveNotifier = sendLeaveSignal
             stopRingtone()
+            stopPreview()
             void resetNativeCallAudio()
+            resetCallAudio()
             signalUnsub?.()
             signalUnsub = null
             sendLeaveSignal = null
@@ -781,8 +948,8 @@ export default definePlugin({
         if (typeof instanceContext.socket?.on === 'function') {
           instanceContext.socket.on(SOCKET_EVENTS.callStarted, (event) => {
             if (!event?.call_id || !event?.room_id) return
-            if (active && (active.callId === event.call_id || active.call_id === event.call_id)) return
-            if (event.initiator_id && event.initiator_id === myUserId) return
+            if (active) return
+            if (event.initiator_id && event.initiator_id === getMyUserId()) return
             if (incomingCall?.callId === event.call_id) return
             const eventRoomName = event.room_name && event.room_name !== event.room_id ? event.room_name : null
             api.receiveIncoming({
@@ -790,6 +957,7 @@ export default definePlugin({
               roomId: event.room_id,
               roomName: eventRoomName ?? defaultRoomName(),
               callerName: event.initiator_name ?? (event.initiator_id ? placeholderName(event.initiator_id) : 'Caller'),
+              callerUserId: event.initiator_id ?? null,
               mode: event.mode ?? 'voice'
             })
             void resolveIncomingNames(event.call_id, event.room_id, event.initiator_id ?? null, {
@@ -813,10 +981,17 @@ export default definePlugin({
                 durationSec: Number(event.duration_seconds) || entry.durationSec || 0
               }
             }
-            if (incomingCall?.callId === event.call_id) incomingCall = null
-            if (active && (active.callId === event.call_id || active.call_id === event.call_id)) {
+            const endedIncoming = incomingCall?.callId === event.call_id
+            const endedActive = Boolean(active && (active.callId === event.call_id || active.call_id === event.call_id))
+            if (endedIncoming) incomingCall = null
+            if (endedIncoming || endedActive) {
               stopRingtone()
+              stopPreview()
+            }
+            void dismissNativeIncomingCall(event.call_id)
+            if (endedActive) {
               void resetNativeCallAudio()
+              resetCallAudio()
               signalUnsub?.()
               signalUnsub = null
               sendLeaveSignal = null
@@ -830,6 +1005,68 @@ export default definePlugin({
             notify()
           })
         }
+
+        void configureNativeCallUI(getActiveInstance() || globalThis.location?.origin || '')
+        const syncNativeAlertPrefs = () => {
+          void setNativeCallPreferences({
+            ringtone: instanceContext?.preferences?.get?.('app:ringtoneEnabled') !== false,
+            sound: instanceContext?.preferences?.get?.('app:notificationSound') !== false,
+            vibration: instanceContext?.preferences?.get?.('app:notificationVibration') !== false,
+            previews: instanceContext?.preferences?.get?.('app:notificationPreviews') !== false,
+            language: instanceContext?.i18n?.getLocale?.() ?? 'en',
+            ringtoneSound: selectedRingtoneSound()
+          })
+        }
+        syncNativeAlertPrefs()
+        instanceContext?.preferences?.subscribe?.('app:ringtoneEnabled', syncNativeAlertPrefs)
+        instanceContext?.preferences?.subscribe?.('app:ringtoneSound', () => {
+          stopPreview()
+          syncNativeAlertPrefs()
+        })
+        instanceContext?.preferences?.subscribe?.('app:notificationSound', syncNativeAlertPrefs)
+        instanceContext?.preferences?.subscribe?.('app:notificationVibration', syncNativeAlertPrefs)
+        instanceContext?.preferences?.subscribe?.('app:notificationPreviews', syncNativeAlertPrefs)
+        instanceContext?.i18n?.subscribe?.(() => syncNativeAlertPrefs())
+        instanceContext?.lifecycle?.onPause?.(() => { stopPreview() })
+
+        const acceptNativeCall = async (action = {}) => {
+          const nativeCallId = String(action.callId ?? action.call_id ?? '')
+          const nativeRoomId = String(action.roomId ?? action.room_id ?? '')
+          if (!nativeCallId || !nativeRoomId) return null
+          if (active) return null
+          incomingCall = {
+            callId: nativeCallId,
+            roomId: nativeRoomId,
+            roomName: action.roomName ?? action.room_name ?? defaultRoomName(),
+            callerName: action.callerName ?? action.caller_name ?? (action.caller_name ? String(action.caller_name) : 'Caller'),
+            mode: action.mode === 'video' ? 'video' : 'voice',
+            receivedAt: Date.now()
+          }
+          const started = await api.acceptIncoming()
+          if (started) {
+            instanceContext?.router?.navigate?.({ rail: 'core.calls', list: 'calls', detail: 'call', id: started.callId })
+          }
+          return started
+        }
+
+        onNativeCallAction((action) => {
+          const kind = action?.action || action?.kind
+          if (kind === 'answer') {
+            void acceptNativeCall(action)
+          } else if (kind === 'decline' || kind === 'dismiss') {
+            const callId = action?.callId ?? action?.call_id
+            if (callId && incomingCall?.callId === callId) {
+              incomingCall = null
+              stopRingtone()
+              notify()
+            }
+          }
+        })
+        void consumeNativeCallAction().then((action) => {
+          if (!action) return
+          if (action.action === 'answer') return acceptNativeCall(action)
+          return null
+        })
 
         return api
       }

@@ -18,6 +18,9 @@ pub struct PushSubscription {
     pub p256dh: Option<String>,
     pub auth: Option<String>,
     pub push_token: Option<String>,
+    pub notification_preview_key: Option<String>,
+    pub notification_previews_enabled: bool,
+    pub voip_token: Option<String>,
     pub user_agent: Option<String>,
     pub created_at: DateTime<Utc>,
     pub last_used_at: Option<DateTime<Utc>>,
@@ -47,6 +50,9 @@ pub struct RegisterRequest {
     pub p256dh: Option<String>,
     pub auth: Option<String>,
     pub push_token: Option<String>,
+    pub notification_preview_key: Option<String>,
+    pub notification_previews_enabled: Option<bool>,
+    pub voip_token: Option<String>,
     pub browser_id: Option<String>,
     pub user_agent: Option<String>,
 }
@@ -81,6 +87,47 @@ pub async fn register_subscription(
             }
         }
         _ => {}
+    }
+
+    if platform == "ios" || platform == "android" {
+        if let Some(ref token) = req.push_token {
+            let existing: Option<PushSubscriptionView> = sqlx::query_as(
+                r#"
+                SELECT id, platform, browser_id, device_id, created_at, last_used_at
+                FROM push_subscriptions
+                WHERE user_id = ? AND platform = ? AND push_token = ? AND revoked_at IS NULL
+                "#,
+            )
+            .bind(&req.user_id)
+            .bind(&platform)
+            .bind(token)
+            .fetch_optional(pool)
+            .await?;
+            if let Some(existing_sub) = existing {
+                let updated: PushSubscriptionView = sqlx::query_as(
+                    r#"
+                    UPDATE push_subscriptions
+                    SET notification_preview_key = COALESCE(?, notification_preview_key),
+                        notification_previews_enabled = COALESCE(?, notification_previews_enabled),
+                        voip_token = COALESCE(?, voip_token),
+                        device_id = COALESCE(?, device_id),
+                        user_agent = COALESCE(?, user_agent),
+                        last_used_at = CURRENT_TIMESTAMP
+                    WHERE id = ?
+                    RETURNING id, platform, browser_id, device_id, created_at, last_used_at
+                    "#,
+                )
+                .bind(&req.notification_preview_key)
+                .bind(req.notification_previews_enabled)
+                .bind(&req.voip_token)
+                .bind(&req.device_id)
+                .bind(&req.user_agent)
+                .bind(&existing_sub.id)
+                .fetch_one(pool)
+                .await?;
+                return Ok(updated);
+            }
+        }
     }
 
     if platform == "web" {
@@ -132,9 +179,9 @@ pub async fn register_subscription(
     let inserted: PushSubscriptionView = sqlx::query_as(
         r#"
         INSERT INTO push_subscriptions (
-            id, user_id, device_id, platform, endpoint, p256dh, auth, push_token, browser_id, user_agent
+            id, user_id, device_id, platform, endpoint, p256dh, auth, push_token, notification_preview_key, notification_previews_enabled, voip_token, browser_id, user_agent
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         RETURNING id, platform, browser_id, device_id, created_at, last_used_at
         "#,
     )
@@ -146,6 +193,9 @@ pub async fn register_subscription(
     .bind(&req.p256dh)
     .bind(&req.auth)
     .bind(&req.push_token)
+    .bind(&req.notification_preview_key)
+    .bind(req.notification_previews_enabled.unwrap_or(true))
+    .bind(&req.voip_token)
     .bind(&req.browser_id)
     .bind(&req.user_agent)
     .fetch_one(pool)

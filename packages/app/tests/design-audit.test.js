@@ -48,8 +48,8 @@ test('no raw colors outside token definitions', () => {
   for (const file of codeFiles) {
     if (!file.endsWith('.html') && !file.endsWith('.css')) continue
     if (file.endsWith('packages/ui/styles/tokens.css')) continue
-    // theme-color meta cannot read CSS custom properties; brand-icons.test.js checks it matches the manifest.
-    const text = stripComments(read(file)).replace(/<meta name="theme-color" content="#[0-9a-fA-F]{6}">/g, '')
+    // theme-color metas cannot read CSS custom properties; brand-icons.test.js checks their token values.
+    const text = stripComments(read(file)).replace(/<meta\s+name="theme-color"[^>]*>/g, '')
     for (const m of text.matchAll(pattern)) offenders.push(`${relative(ROOT, file)}: ${m[0]}`)
   }
   assert.deepEqual(offenders, [], `raw colors found:\n${offenders.slice(0, 20).join('\n')}`)
@@ -187,4 +187,122 @@ test('core token pairs meet WCAG AA contrast in light and dark themes', () => {
 test('[hidden] is always removed from layout and accessibility tree', () => {
   const base = read(join(ROOT, 'packages/ui/styles/base.css'))
   assert.match(base, /\[hidden\]\s*\{\s*display:\s*none\s*!important;/)
+})
+
+test('empty states render 48px icons through the 2xl icon size', () => {
+  const icon = read(join(ROOT, 'packages/ui/components/ui-icon.html'))
+  assert.match(icon, /'2xl':\s*'ui-icon--2xl'/, 'ui-icon must map 2xl to its size class')
+  assert.match(icon, /\.ui-icon--2xl\s*\{[^}]*width:\s*48px;[^}]*height:\s*48px;/)
+  const empty = read(join(ROOT, 'packages/ui/components/util-empty-state.html'))
+  assert.match(empty, /<ui-icon[\s\S]*?size="2xl"/)
+})
+
+test('empty-state variants use the shared icon contract and primitive', () => {
+  const empty = read(join(ROOT, 'packages/ui/components/util-empty-state.html'))
+  for (const fragment of [
+    "selection: 'chat-round-line'",
+    "'no-results': 'question-circle'",
+    "error: 'danger-triangle'",
+    "['empty', 'selection', 'no-results', 'error']"
+  ]) {
+    assert.ok(empty.includes(fragment), `util-empty-state is missing ${fragment}`)
+  }
+  const callsHistory = read(join(ROOT, 'packages/ui/components/calls-history.html'))
+  assert.match(callsHistory, /<util-empty-state slot="empty" icon="phone"/)
+  assert.ok(!callsHistory.includes('history-empty'), 'call history must use util-empty-state')
+  const conversationList = read(join(ROOT, 'packages/ui/components/chat-conversation-list.html'))
+  assert.ok(!conversationList.includes('conv-error__icon'), 'chat list error must use util-empty-state')
+  assert.match(conversationList, /<util-empty-state[\s\S]*?variant="error"/)
+  assert.match(conversationList, /icon="danger-triangle"/)
+})
+
+test('empty-state copy follows the collection, selection, and no-results contracts', async () => {
+  const en = (await import('../src/locales/en.js')).default
+  const collectionEmptyKeys = [
+    'chatroomlist.heading.noChatsYet',
+    'media.emptyHeading',
+    'documents.emptyHeading',
+    'links.emptyHeading',
+    'calls.emptyHeading',
+    'hangouts.emptyHeading',
+    'admin.invites.emptyTitle',
+    'admin.audit.emptyTitle'
+  ]
+  for (const key of collectionEmptyKeys) {
+    assert.match(en[key], /^No .+ yet$/, `${key} should follow "No <items> yet"`)
+  }
+  for (const key of [
+    'chatroomlist.heading.noResults',
+    'media.noResultsHeading',
+    'links.noResultsHeading'
+  ]) {
+    assert.match(en[key], /^No .+ match/, `${key} should follow "No <items> match ..."`)
+  }
+  for (const key of [
+    'media.noSelectionBody',
+    'document.noSelectionBody',
+    'linkdetailview.body.selectASharedLinkToInspectItsPreview'
+  ]) {
+    assert.match(en[key], /^Select a /, `${key} should follow "Select a <item> to ..."`)
+  }
+  assert.ok(!en['documents.emptyBody'].startsWith('No '), 'documents empty body must not repeat the heading')
+  assert.ok(!en['links.emptyBody'].startsWith('No '), 'links empty body must not repeat the heading')
+})
+
+test('list panes own collection states while detail panes stay blank or own selection and missing errors', () => {
+  const panel = read(join(ROOT, 'packages/ui/components/ui-panel.html'))
+  assert.match(panel, /state\.variant === 'blank'/)
+  assert.match(panel, /state\.surface === 'detail' && \['selection', 'error'\]\.includes\(state\.variant\)/)
+  assert.match(panel, /\['empty', 'selection', 'error', 'blank'\]\.includes\(state\.variant\)/)
+
+  const chatDetail = read(join(ROOT, 'packages/app/src/extensions/chat/components/chat-detail-view.html'))
+  assert.ok(!chatDetail.includes('noChatsYet'), 'chat detail must not duplicate the collection empty copy')
+  assert.match(chatDetail, /missingConversationHeading/)
+
+  const chatList = read(join(ROOT, 'packages/app/src/extensions/chat/components/chat-room-list.html'))
+  assert.match(chatList, /state\.loaded && state\.isEmpty \? 'empty'/)
+  assert.match(chatList, /hideSearch:.*!state\.loaded \|\| \(state\.isEmpty && !state\.hasQuery\)/)
+
+  const mediaGrid = read(join(ROOT, 'packages/app/src/extensions/media/components/media-grid-view.html'))
+  assert.match(mediaGrid, /state\.loaded && state\.itemCount === 0 \? 'empty'/)
+  assert.match(mediaGrid, /hideToolbar:.*state\.totalCount === 0/)
+
+  const mediaViewer = read(join(ROOT, 'packages/app/src/extensions/media/components/media-viewer-panel.html'))
+  assert.match(mediaViewer, /collection-empty/)
+  assert.match(mediaViewer, /notFoundHeading/)
+  assert.match(mediaViewer, /backToMedia/)
+
+  const linksDetail = read(join(ROOT, 'packages/app/src/extensions/links/components/link-detail-view.html'))
+  assert.match(linksDetail, /links\.length > 0 \? 'selection' : 'blank'/)
+  assert.match(linksDetail, /linkNotFound/)
+  assert.match(linksDetail, /backToLinks/)
+})
+
+test('list pane header actions share a primary button with a contextual Solar icon', async () => {
+  const expected = [
+    ['packages/ui/components/chat-conversation-list.html', 'chat-round-add', 'newRoomLabel'],
+    ['packages/ui/components/curation-media-grid.html', 'gallery-add', 'addLabel'],
+    ['packages/ui/components/curation-documents.html', 'document-add', 'addLabel'],
+    ['packages/app/src/extensions/calls/components/calls-history-view.html', 'phone-calling', 'newCallLabel'],
+    ['packages/ui/components/session-list.html', 'headphones-round', 'createLabel']
+  ]
+  for (const [file, icon, label] of expected) {
+    const source = read(join(ROOT, file))
+    const button = source.match(/<button[^>]*class="[^"]*c-btn--primary[^"]*"[^>]*>[\s\S]*?<\/button>/)
+    assert.ok(button, `${file} should render a primary header-action button`)
+    assert.match(button[0], /class="[^"]*c-btn[^"]*c-btn--primary[^"]*c-btn--sm[^"]*"/, `${file} header action should use the shared primary small button`)
+    assert.match(button[0], new RegExp(`<ui-icon[^>]*name="${icon}"[^>]*size="sm"`), `${file} should lead with the ${icon} icon at sm size`)
+    assert.match(button[0], new RegExp(`\\{\\{ ${label} \\}\\}`), `${file} should keep a visible localized label`)
+  }
+  const en = (await import('../src/locales/en.js')).default
+  assert.equal(en['chatroomlist.text.createRoom'], 'Create chat')
+  assert.equal(en['chatroomcreate.text.title'], 'Create chat')
+  assert.equal(en['chatroomcreate.text.createRoom'], 'Create chat')
+  assert.equal(en['chatroomcreate.text.newRoom'], 'New chat')
+  assert.equal(en['media.add'], 'Add media')
+  assert.equal(en['documents.add'], 'Add document')
+  assert.equal(en['calls.newCall'], 'New call')
+  for (const key of ['media.add', 'documents.add', 'calls.newCall']) {
+    assert.ok(!en[key].startsWith('+'), `${key} should rely on the icon instead of a text plus`)
+  }
 })

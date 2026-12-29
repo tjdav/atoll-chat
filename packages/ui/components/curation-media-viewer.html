@@ -43,7 +43,7 @@
         </slot>
       </div>
     </div>
-    <util-empty-state slot="empty" icon="gallery" heading="{{ emptyHeading }}" body="{{ emptyBody }}"></util-empty-state>
+    <util-empty-state slot="empty" ref="emptyState" icon="{{ emptyIcon }}" variant="{{ emptyVariant }}" quiet="true" heading="{{ emptyHeading }}" body="{{ emptyBody }}" action-label="{{ emptyAction }}"></util-empty-state>
   </ui-panel>
 </template>
 
@@ -208,6 +208,9 @@
     closeLabel: { type: String, default: 'Close media viewer' },
     emptyHeading: { type: String, default: 'No media selected' },
     emptyBody: { type: String, default: 'Select a media item from the grid to preview.' },
+    emptyVariant: { type: String, default: 'selection' },
+    emptyIcon: { type: String, default: 'gallery' },
+    emptyAction: { type: String, default: '' },
     previousLabel: { type: String, default: 'Previous media' },
     nextLabel: { type: String, default: 'Next media' },
     zoomInLabel: { type: String, default: 'Zoom in' },
@@ -233,6 +236,9 @@
       closeLabel: 'Close media viewer',
       emptyHeading: 'No media selected',
       emptyBody: 'Select a media item from the grid to preview.',
+      emptyVariant: 'selection',
+      emptyIcon: 'gallery',
+      emptyAction: '',
       previousLabel: 'Previous media',
       nextLabel: 'Next media',
       zoomInLabel: 'Zoom in',
@@ -246,7 +252,7 @@
   }
 
   export const getters = {
-    hideViewer: ({ state }) => state.variant === 'empty',
+    hideViewer: ({ state }) => state.variant !== 'populated',
     hidePrev: ({ state }) => !state.hasPrev,
     hideNext: ({ state }) => !state.hasNext,
     hideZoom: ({ state }) => !state.hasPreview,
@@ -269,6 +275,7 @@
     refs('downloadBtn').addEventListener('click', () => emit('media-download'), { signal })
     refs('openChatBtn').addEventListener('click', () => emit('media-open-chat'), { signal })
     refs('deleteBtn').addEventListener('click', () => emit('media-delete'), { signal })
+    refs('emptyState').addEventListener('action', () => emit('empty-action'), { signal })
 
     // The design gallery drives the media kind through the URL hash; the app
     // passes attributes instead and never sets a hash.

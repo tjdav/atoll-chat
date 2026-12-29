@@ -1,4 +1,4 @@
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::engine::general_purpose::{STANDARD as BASE64_STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine;
 use chrono::{DateTime, Utc};
 use rand::RngCore;
@@ -76,6 +76,7 @@ pub struct PendingRemove {
     pub room_id: String,
     pub target_user_id: Option<String>,
     pub target_bot_id: Option<String>,
+    pub target_client_id: Option<String>,
     pub queued_at: DateTime<Utc>,
     pub stale_at: Option<DateTime<Utc>>,
     pub remove_confirmed_at: Option<DateTime<Utc>>,
@@ -123,6 +124,9 @@ pub struct QueuedAdd {
 pub struct AddMemberOutcome {
     pub member: RoomMember,
     pub added_client_ids: Vec<String>,
+    pub member_added: bool,
+    pub welcome_created: bool,
+    pub welcome_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -132,7 +136,22 @@ pub struct PendingAddView {
     pub target_bot_id: Option<String>,
     pub target_client_id: String,
     pub key_package_id: String,
+    pub cipher_suite: i64,
+    #[schema(value_type = String, format = Binary)]
+    pub key_package_data: String,
     pub queued_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct RoomMlsClient {
+    pub user_id: String,
+    pub client_id: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SelfRepairOutcome {
+    pub pending_add: PendingAddView,
+    pub created: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -176,6 +195,7 @@ pub struct ListMembersResult {
 pub struct CreateRoomOptions {
     pub retention_days: Option<i64>,
     pub max_file_size_bytes: Option<i64>,
+    pub creator_client_id: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -230,6 +250,10 @@ pub enum RoomError {
     NoPendingTransfer,
     #[error("target user has no registered devices")]
     TargetHasNoDevice,
+    #[error("target user has no available key packages")]
+    TargetHasNoKeyPackage,
+    #[error("client id does not belong to the user")]
+    InvalidClientId,
     #[error("pending remove not found")]
     RemoveNotFound,
     #[error("pending add not found")]
@@ -683,6 +707,27 @@ pub async fn create_room(
     .execute(&mut *tx)
     .await?;
 
+    // 7b. Best-effort queue adds for the creator's other registered devices
+    // so the same account can join the MLS group from every device. Missing
+    // KeyPackages only skip that device; self-repair can fill the gap later.
+    if let Some(creator_client_id) = options.creator_client_id.as_deref() {
+        let creator_client_id = creator_client_id.trim();
+        if creator_client_id.is_empty() {
+            return Err(RoomError::InvalidClientId);
+        }
+        let device_exists: Option<(i32,)> =
+            sqlx::query_as("SELECT 1 FROM devices WHERE user_id = ? AND client_id = ?")
+                .bind(owner_id)
+                .bind(creator_client_id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        if device_exists.is_none() {
+            return Err(RoomError::InvalidClientId);
+        }
+        queue_pending_user_adds_excluding(&mut tx, &room_id, owner_id, &[creator_client_id])
+            .await?;
+    }
+
     // 8. Fetch the created room to get created_at
     let room = sqlx::query_as::<_, Room>(
         r#"
@@ -907,7 +952,7 @@ pub async fn list_pending_removes(
 
     let rows = sqlx::query(
         r#"
-        SELECT id, room_id, target_user_id, target_bot_id, queued_at, stale_at, remove_confirmed_at
+        SELECT id, room_id, target_user_id, target_bot_id, target_client_id, queued_at, stale_at, remove_confirmed_at
         FROM pending_mls_removes
         WHERE room_id = ? AND consumed_at IS NULL AND cancelled_at IS NULL
         ORDER BY queued_at ASC, id ASC
@@ -924,6 +969,7 @@ pub async fn list_pending_removes(
             room_id: row.get("room_id"),
             target_user_id: row.get("target_user_id"),
             target_bot_id: row.get("target_bot_id"),
+            target_client_id: row.get("target_client_id"),
             queued_at: row.get("queued_at"),
             stale_at: row.get("stale_at"),
             remove_confirmed_at: row.get("remove_confirmed_at"),
@@ -958,17 +1004,18 @@ pub async fn consume_pending_remove(
         consumed_at: Option<DateTime<Utc>>,
         target_user_id: Option<String>,
         target_bot_id: Option<String>,
+        target_client_id: Option<String>,
     }
 
     let row: Option<RemoveDetails> =
-        sqlx::query_as("SELECT consumed_at, target_user_id, target_bot_id FROM pending_mls_removes WHERE id = ? AND room_id = ?")
+        sqlx::query_as("SELECT consumed_at, target_user_id, target_bot_id, target_client_id FROM pending_mls_removes WHERE id = ? AND room_id = ?")
             .bind(remove_id)
             .bind(room_id)
             .fetch_optional(&mut *tx)
             .await?;
 
-    let (consumed_at_opt, target_user_id, target_bot_id) = match row {
-        Some(r) => (r.consumed_at, r.target_user_id, r.target_bot_id),
+    let (consumed_at_opt, target_user_id, target_bot_id, target_client_id) = match row {
+        Some(r) => (r.consumed_at, r.target_user_id, r.target_bot_id, r.target_client_id),
         None => return Err(RoomError::RemoveNotFound),
     };
 
@@ -1027,6 +1074,7 @@ pub async fn consume_pending_remove(
         "room_id": room_id,
         "target_user_id": target_user_id,
         "target_bot_id": target_bot_id,
+        "target_client_id": target_client_id,
         "confirmed_at": now.to_rfc3339(),
     });
     let room_channel = format!("private-room-{}", room_id);
@@ -1042,6 +1090,7 @@ pub async fn consume_pending_remove(
             "room_id": room_id,
             "target_user_id": target_user_id,
             "target_bot_id": target_bot_id,
+            "target_client_id": target_client_id,
             "confirmed_at": now.to_rfc3339(),
             "user_seq": user_seq,
         });
@@ -1115,6 +1164,7 @@ pub async fn leave_room(
             .bind(user_id)
             .execute(&mut *tx)
             .await?;
+        cleanup_member_mls_artifacts(&mut tx, room_id, user_id).await?;
 
         tx.commit().await?;
         return Ok(LeaveOutcome::Left);
@@ -1174,6 +1224,7 @@ pub async fn leave_room(
         .bind(user_id)
         .execute(&mut *tx)
         .await?;
+    cleanup_member_mls_artifacts(&mut tx, room_id, user_id).await?;
 
     tx.commit().await?;
 
@@ -1351,6 +1402,17 @@ pub async fn queue_pending_mls_remove_batch(
     room_id: &str,
     target: MlsTarget<'_>,
 ) -> Result<String, RoomError> {
+    queue_pending_mls_remove_for_client(tx, room_id, target, None).await
+}
+
+/// Queues a pending MLS remove for one target client, or for all clients of
+/// the target when `target_client_id` is `None`.
+pub async fn queue_pending_mls_remove_for_client(
+    tx: &mut sqlx::SqliteConnection,
+    room_id: &str,
+    target: MlsTarget<'_>,
+    target_client_id: Option<&str>,
+) -> Result<String, RoomError> {
     let (target_user_id, target_bot_id) = match target {
         MlsTarget::User(uid) => (Some(uid), None),
         MlsTarget::Bot(bid) => (None, Some(bid)),
@@ -1359,14 +1421,15 @@ pub async fn queue_pending_mls_remove_batch(
     let remove_id = Ulid::new().to_string();
     sqlx::query(
         r#"
-        INSERT INTO pending_mls_removes (id, room_id, target_user_id, target_bot_id)
-        VALUES (?, ?, ?, ?)
+        INSERT INTO pending_mls_removes (id, room_id, target_user_id, target_bot_id, target_client_id)
+        VALUES (?, ?, ?, ?, ?)
         "#,
     )
     .bind(&remove_id)
     .bind(room_id)
     .bind(target_user_id)
     .bind(target_bot_id)
+    .bind(target_client_id)
     .execute(&mut *tx)
     .await?;
 
@@ -1467,10 +1530,12 @@ pub async fn list_pending_adds(
 
     let rows = sqlx::query(
         r#"
-        SELECT id, target_user_id, target_bot_id, target_client_id, key_package_id, queued_at
-        FROM pending_mls_adds
-        WHERE room_id = ? AND consumed_at IS NULL
-        ORDER BY queued_at ASC, id ASC
+        SELECT p.id, p.target_user_id, p.target_bot_id, p.target_client_id,
+               p.key_package_id, p.queued_at, kp.cipher_suite, kp.key_package
+        FROM pending_mls_adds p
+        JOIN key_packages kp ON kp.id = p.key_package_id
+        WHERE p.room_id = ? AND p.consumed_at IS NULL
+        ORDER BY p.queued_at ASC, p.id ASC
         "#,
     )
     .bind(room_id)
@@ -1479,12 +1544,15 @@ pub async fn list_pending_adds(
 
     let mut pending_adds = Vec::new();
     for row in rows {
+        let key_package: Vec<u8> = row.get("key_package");
         pending_adds.push(PendingAddView {
             id: row.get("id"),
             target_user_id: row.get("target_user_id"),
             target_bot_id: row.get("target_bot_id"),
             target_client_id: row.get("target_client_id"),
             key_package_id: row.get("key_package_id"),
+            cipher_suite: row.get("cipher_suite"),
+            key_package_data: BASE64_STANDARD.encode(&key_package),
             queued_at: row.get("queued_at"),
         });
     }
@@ -1541,12 +1609,370 @@ pub async fn consume_pending_add(
     Ok(now)
 }
 
+async fn fetch_room_member(
+    tx: &mut sqlx::SqliteConnection,
+    room_id: &str,
+    target_user_id: &str,
+) -> Result<RoomMember, RoomError> {
+    let row = sqlx::query(
+        r#"
+        SELECT rm.user_id, u.username_token, u.encrypted_display, rm.role, rm.joined_at
+        FROM room_members rm
+        JOIN users u ON u.id = rm.user_id
+        WHERE rm.room_id = ? AND rm.user_id = ?
+        "#,
+    )
+    .bind(room_id)
+    .bind(target_user_id)
+    .fetch_one(&mut *tx)
+    .await?;
+
+    Ok(RoomMember {
+        user_id: row.get("user_id"),
+        username_token: row.get("username_token"),
+        encrypted_display: row.get("encrypted_display"),
+        role: row.get("role"),
+        joined_at: row.get("joined_at"),
+    })
+}
+
+async fn resolve_welcome_client_id(
+    tx: &mut sqlx::SqliteConnection,
+    target_user_id: &str,
+    requested_client_id: Option<&str>,
+) -> Result<String, RoomError> {
+    if let Some(client_id) = requested_client_id {
+        let exists: Option<(i32,)> = sqlx::query_as(
+            "SELECT 1 FROM devices WHERE user_id = ? AND client_id = ?",
+        )
+        .bind(target_user_id)
+        .bind(client_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if exists.is_none() {
+            return Err(RoomError::TargetHasNoDevice);
+        }
+        return Ok(client_id.to_string());
+    }
+
+    let client_row: Option<(String,)> = sqlx::query_as(
+        "SELECT client_id FROM devices WHERE user_id = ? ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(target_user_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+
+    match client_row {
+        Some((c,)) => Ok(c),
+        None => Err(RoomError::TargetHasNoDevice),
+    }
+}
+
+async fn store_welcome_replace(
+    tx: &mut sqlx::SqliteConnection,
+    room_id: &str,
+    target_user_id: &str,
+    client_id: &str,
+    blob: &[u8],
+) -> Result<String, RoomError> {
+    // One active welcome per recipient device: retries replace the previous
+    // unconsumed welcome instead of accumulating duplicates.
+    sqlx::query(
+        r#"
+        DELETE FROM welcomes
+        WHERE room_id = ? AND recipient_user_id = ? AND recipient_client_id = ? AND consumed = 0
+        "#,
+    )
+    .bind(room_id)
+    .bind(target_user_id)
+    .bind(client_id)
+    .execute(&mut *tx)
+    .await?;
+
+    crate::welcomes::create_welcome(&mut *tx, room_id, target_user_id, client_id, blob)
+        .await
+        .map_err(|e| match e {
+            crate::welcomes::WelcomeError::Database(err) => RoomError::Database(err),
+            _ => RoomError::Database(sqlx::Error::RowNotFound),
+        })
+}
+
+async fn select_client_key_package(
+    tx: &mut sqlx::SqliteConnection,
+    user_id: &str,
+    client_id: &str,
+) -> Result<Option<(String, i64)>, RoomError> {
+    let normal_pkg: Option<(String, i64)> = sqlx::query_as(
+        r#"
+        SELECT id, is_last_resort
+        FROM key_packages
+        WHERE user_id = ? AND client_id = ? AND consumed = 0 AND is_last_resort = 0
+        ORDER BY created_at ASC, id ASC
+        LIMIT 1
+        "#,
+    )
+    .bind(user_id)
+    .bind(client_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+
+    let fallback_pkg: Option<(String, i64)> = if normal_pkg.is_none() {
+        sqlx::query_as(
+            r#"
+            SELECT id, is_last_resort
+            FROM key_packages
+            WHERE user_id = ? AND client_id = ? AND consumed = 0 AND is_last_resort = 1
+            ORDER BY created_at ASC, id ASC
+            LIMIT 1
+            "#,
+        )
+        .bind(user_id)
+        .bind(client_id)
+        .fetch_optional(&mut *tx)
+        .await?
+    } else {
+        None
+    };
+
+    let pkg = normal_pkg.or(fallback_pkg);
+    if let Some((ref kp_id, is_last_resort_i64)) = pkg {
+        if is_last_resort_i64 == 0 {
+            sqlx::query(
+                "UPDATE key_packages SET consumed = 1, consumed_at = CURRENT_TIMESTAMP WHERE id = ?",
+            )
+            .bind(kp_id)
+            .execute(&mut *tx)
+            .await?;
+        }
+    }
+    Ok(pkg)
+}
+
+async fn fetch_pending_add_view(
+    tx: &mut sqlx::SqliteConnection,
+    add_id: &str,
+) -> Result<PendingAddView, RoomError> {
+    let row = sqlx::query(
+        r#"
+        SELECT p.id, p.target_user_id, p.target_bot_id, p.target_client_id,
+               p.key_package_id, p.queued_at, kp.cipher_suite, kp.key_package
+        FROM pending_mls_adds p
+        JOIN key_packages kp ON kp.id = p.key_package_id
+        WHERE p.id = ?
+        "#,
+    )
+    .bind(add_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    let key_package: Vec<u8> = row.get("key_package");
+    Ok(PendingAddView {
+        id: row.get("id"),
+        target_user_id: row.get("target_user_id"),
+        target_bot_id: row.get("target_bot_id"),
+        target_client_id: row.get("target_client_id"),
+        key_package_id: row.get("key_package_id"),
+        cipher_suite: row.get("cipher_suite"),
+        key_package_data: BASE64_STANDARD.encode(&key_package),
+        queued_at: row.get("queued_at"),
+    })
+}
+
+/// Selects one unconsumed key package per target device (oldest prefer normal,
+/// falling back to last-resort) and queues `pending_mls_adds` rows for them,
+/// skipping devices in `excluded_client_ids`.
+pub async fn queue_pending_user_adds_excluding(
+    tx: &mut sqlx::SqliteConnection,
+    room_id: &str,
+    target_user_id: &str,
+    excluded_client_ids: &[&str],
+) -> Result<Vec<QueuedAdd>, RoomError> {
+    let devices: Vec<(String,)> =
+        sqlx::query_as("SELECT client_id FROM devices WHERE user_id = ? ORDER BY created_at ASC")
+            .bind(target_user_id)
+            .fetch_all(&mut *tx)
+            .await?;
+
+    // A device that already has an active pending add in this room must not
+    // claim another KeyPackage or accumulate a duplicate row.
+    let existing_clients: Vec<(String,)> = sqlx::query_as(
+        r#"
+        SELECT DISTINCT target_client_id
+        FROM pending_mls_adds
+        WHERE room_id = ? AND target_user_id = ? AND consumed_at IS NULL
+        "#,
+    )
+    .bind(room_id)
+    .bind(target_user_id)
+    .fetch_all(&mut *tx)
+    .await?;
+
+    let mut selections = Vec::new();
+    for (client_id,) in devices {
+        if excluded_client_ids
+            .iter()
+            .any(|excluded| *excluded == client_id)
+            || existing_clients
+                .iter()
+                .any(|(existing,)| existing == &client_id)
+        {
+            continue;
+        }
+        if let Some((kp_id, _)) = select_client_key_package(tx, target_user_id, &client_id).await? {
+            selections.push((client_id, kp_id));
+        } else {
+            tracing::warn!(
+                user_id = %target_user_id,
+                client_id = %client_id,
+                "Failed to select key package for target device"
+            );
+        }
+    }
+
+    queue_pending_mls_add_batch(tx, room_id, MlsTarget::User(target_user_id), &selections).await
+}
+
+/// Selects one unconsumed key package per target device (oldest prefer normal,
+/// falling back to last-resort) and queues `pending_mls_adds` rows for them.
+pub async fn queue_pending_user_adds(
+    tx: &mut sqlx::SqliteConnection,
+    room_id: &str,
+    target_user_id: &str,
+) -> Result<Vec<QueuedAdd>, RoomError> {
+    queue_pending_user_adds_excluding(tx, room_id, target_user_id, &[]).await
+}
+
+/// Queues a pending add for one exact caller device so an existing group
+/// member can commit it and deliver a Welcome. Reuses any active pending add
+/// for the same room/user/client instead of consuming another KeyPackage.
+pub async fn self_repair_client(
+    pool: &SqlitePool,
+    room_id: &str,
+    user_id: &str,
+    client_id: &str,
+) -> Result<SelfRepairOutcome, RoomError> {
+    let client_id = client_id.trim();
+    if client_id.is_empty() {
+        return Err(RoomError::InvalidClientId);
+    }
+
+    let mut tx = pool.begin().await?;
+
+    let is_member: Option<(i32,)> =
+        sqlx::query_as("SELECT 1 FROM room_members WHERE room_id = ? AND user_id = ?")
+            .bind(room_id)
+            .bind(user_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    if is_member.is_none() {
+        return Err(RoomError::NotAMember);
+    }
+
+    let device_exists: Option<(i32,)> =
+        sqlx::query_as("SELECT 1 FROM devices WHERE user_id = ? AND client_id = ?")
+            .bind(user_id)
+            .bind(client_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    if device_exists.is_none() {
+        return Err(RoomError::InvalidClientId);
+    }
+
+    let existing: Option<(String,)> = sqlx::query_as(
+        r#"
+        SELECT id
+        FROM pending_mls_adds
+        WHERE room_id = ? AND target_user_id = ? AND target_client_id = ? AND consumed_at IS NULL
+        ORDER BY queued_at ASC, id ASC
+        LIMIT 1
+        "#,
+    )
+    .bind(room_id)
+    .bind(user_id)
+    .bind(client_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+
+    if let Some((add_id,)) = existing {
+        let pending_add = fetch_pending_add_view(&mut tx, &add_id).await?;
+        tx.commit().await?;
+        return Ok(SelfRepairOutcome {
+            pending_add,
+            created: false,
+        });
+    }
+
+    let Some((kp_id, _)) = select_client_key_package(&mut tx, user_id, client_id).await? else {
+        return Err(RoomError::TargetHasNoKeyPackage);
+    };
+    let queued = queue_pending_mls_add_batch(
+        &mut tx,
+        room_id,
+        MlsTarget::User(user_id),
+        &[(client_id.to_string(), kp_id)],
+    )
+    .await?;
+    let add_id = queued
+        .first()
+        .map(|add| add.add_id.clone())
+        .ok_or(RoomError::PendingAddNotFound)?;
+    let pending_add = fetch_pending_add_view(&mut tx, &add_id).await?;
+    tx.commit().await?;
+
+    Ok(SelfRepairOutcome {
+        pending_add,
+        created: true,
+    })
+}
+
+/// Owner-only roster of MLS client devices for every user member in a room.
+pub async fn list_mls_clients(
+    pool: &SqlitePool,
+    room_id: &str,
+    requester_id: &str,
+) -> Result<Vec<RoomMlsClient>, RoomError> {
+    let role: Option<(String,)> =
+        sqlx::query_as("SELECT role FROM room_members WHERE room_id = ? AND user_id = ?")
+            .bind(room_id)
+            .bind(requester_id)
+            .fetch_optional(pool)
+            .await?;
+
+    match role {
+        None => return Err(RoomError::NotAMember),
+        Some((role,)) if role != "owner" => return Err(RoomError::Forbidden),
+        Some(_) => {}
+    }
+
+    let rows = sqlx::query(
+        r#"
+        SELECT rm.user_id, d.client_id
+        FROM room_members rm
+        JOIN devices d ON d.user_id = rm.user_id
+        WHERE rm.room_id = ?
+        ORDER BY rm.user_id ASC, d.created_at ASC, d.client_id ASC
+        "#,
+    )
+    .bind(room_id)
+    .fetch_all(pool)
+    .await?;
+
+    Ok(rows
+        .into_iter()
+        .map(|row| RoomMlsClient {
+            user_id: row.get("user_id"),
+            client_id: row.get("client_id"),
+        })
+        .collect())
+}
+
 pub async fn add_member(
     pool: &SqlitePool,
     room_id: &str,
     requester_id: &str,
     target_user_id: &str,
     welcome_data: Option<Vec<u8>>,
+    welcome_client_id: Option<&str>,
+    pending_add_id: Option<&str>,
     limits: &InstanceLimits,
     server_max: &ServerHardMax,
 ) -> Result<AddMemberOutcome, RoomError> {
@@ -1575,9 +2001,45 @@ pub async fn add_member(
         Some((o,)) => o,
         None => return Err(RoomError::RoomNotFound),
     };
+    let is_owner = role == "owner" || requester_id == owner_id;
 
-    // 3. Verify requester is owner
-    if role != "owner" && requester_id != owner_id {
+    // 3. Resolve an optional pending add for an existing room member.
+    let pending_add_client_id: Option<String> = if let Some(add_id) = pending_add_id {
+        if add_id.trim().is_empty() {
+            return Err(RoomError::PendingAddNotFound);
+        }
+        let row: Option<(Option<String>, String, Option<DateTime<Utc>>)> = sqlx::query_as(
+            "SELECT target_user_id, target_client_id, consumed_at FROM pending_mls_adds WHERE id = ? AND room_id = ?",
+        )
+        .bind(add_id)
+        .bind(room_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        match row {
+            None => return Err(RoomError::PendingAddNotFound),
+            Some((_, _, Some(_))) => return Err(RoomError::AlreadyConsumed),
+            Some((target, client_id, None)) => {
+                if target.as_deref() != Some(target_user_id) {
+                    return Err(RoomError::PendingAddNotFound);
+                }
+                Some(client_id)
+            }
+        }
+    } else {
+        None
+    };
+
+    if let (Some(pending_client), Some(requested_client)) =
+        (pending_add_client_id.as_deref(), welcome_client_id)
+    {
+        if pending_client != requested_client {
+            return Err(RoomError::PendingAddNotFound);
+        }
+    }
+
+    // Any room member may complete a queued add; only the owner may add new
+    // members or run a repair welcome without a pending add.
+    if !is_owner && pending_add_client_id.is_none() {
         return Err(RoomError::Forbidden);
     }
 
@@ -1594,15 +2056,62 @@ pub async fn add_member(
     }
 
     // 5. Check whether target is already a member
-    let already: Option<(i32,)> =
-        sqlx::query_as("SELECT 1 FROM room_members WHERE room_id = ? AND user_id = ?")
-            .bind(room_id)
-            .bind(target_user_id)
-            .fetch_optional(&mut *tx)
-            .await?;
+    let already: Option<(String, DateTime<Utc>)> = sqlx::query_as(
+        "SELECT role, joined_at FROM room_members WHERE room_id = ? AND user_id = ?",
+    )
+    .bind(room_id)
+    .bind(target_user_id)
+    .fetch_optional(&mut *tx)
+    .await?;
 
     if already.is_some() {
-        return Err(RoomError::AlreadyMember);
+        let Some(blob) = welcome_data else {
+            if pending_add_client_id.is_some() {
+                return Err(RoomError::AlreadyMember);
+            }
+            // Owner repair queues pending adds for all of the existing
+            // member's devices without inserting a second membership row.
+            let added_client_ids = queue_pending_user_adds(&mut tx, room_id, target_user_id)
+                .await?
+                .into_iter()
+                .map(|q| q.target_client_id)
+                .collect();
+            let member = fetch_room_member(&mut tx, room_id, target_user_id).await?;
+            tx.commit().await?;
+            return Ok(AddMemberOutcome {
+                member,
+                added_client_ids,
+                member_added: false,
+                welcome_created: false,
+                welcome_id: None,
+            });
+        };
+        if pending_add_client_id.is_none() && !is_owner {
+            return Err(RoomError::Forbidden);
+        }
+        let requested = pending_add_client_id.as_deref().or(welcome_client_id);
+        let client_id = resolve_welcome_client_id(&mut tx, target_user_id, requested).await?;
+        let welcome_id = store_welcome_replace(
+            &mut tx,
+            room_id,
+            target_user_id,
+            &client_id,
+            &blob,
+        )
+        .await?;
+        let member = fetch_room_member(&mut tx, room_id, target_user_id).await?;
+        tx.commit().await?;
+        return Ok(AddMemberOutcome {
+            member,
+            added_client_ids: Vec::new(),
+            member_added: false,
+            welcome_created: true,
+            welcome_id: Some(welcome_id),
+        });
+    }
+
+    if pending_add_client_id.is_some() {
+        return Err(RoomError::TargetNotAMember);
     }
 
     // 6. Count current members
@@ -1617,27 +2126,14 @@ pub async fn add_member(
         return Err(RoomError::RoomFull);
     }
 
-    // 7. Handle welcome if provided
-    if let Some(blob) = welcome_data {
-        let client_row: Option<(String,)> = sqlx::query_as(
-            "SELECT client_id FROM devices WHERE user_id = ? ORDER BY created_at DESC LIMIT 1",
-        )
-        .bind(target_user_id)
-        .fetch_optional(&mut *tx)
-        .await?;
-
-        let client_id = match client_row {
-            Some((c,)) => c,
-            None => return Err(RoomError::TargetHasNoDevice),
-        };
-
-        crate::welcomes::create_welcome(&mut tx, room_id, target_user_id, &client_id, &blob)
-            .await
-            .map_err(|e| match e {
-                crate::welcomes::WelcomeError::Database(err) => RoomError::Database(err),
-                _ => RoomError::Database(sqlx::Error::RowNotFound),
-            })?;
-    }
+    // 7. Handle welcome if provided (direct MLS add): one welcome for the
+    // claimed client, and no pending-add rows because the add is complete.
+    let welcome_id = if let Some(blob) = welcome_data {
+        let client_id = resolve_welcome_client_id(&mut tx, target_user_id, welcome_client_id).await?;
+        Some(store_welcome_replace(&mut tx, room_id, target_user_id, &client_id, &blob).await?)
+    } else {
+        None
+    };
 
     // 8. Insert into room_members
     sqlx::query(
@@ -1651,109 +2147,56 @@ pub async fn add_member(
     .execute(&mut *tx)
     .await?;
 
-    // 9. Look up target user's devices and select key packages
-    let devices: Vec<(String,)> =
-        sqlx::query_as("SELECT client_id FROM devices WHERE user_id = ? ORDER BY created_at ASC")
-            .bind(target_user_id)
-            .fetch_all(&mut *tx)
-            .await?;
-
-    let mut selections = Vec::new();
-
-    for (client_id,) in devices {
-        let normal_pkg: Option<(String, i64)> = sqlx::query_as(
-            r#"
-            SELECT id, is_last_resort
-            FROM key_packages
-            WHERE user_id = ? AND client_id = ? AND consumed = 0 AND is_last_resort = 0
-            ORDER BY created_at ASC, id ASC
-            LIMIT 1
-            "#,
-        )
-        .bind(target_user_id)
-        .bind(&client_id)
-        .fetch_optional(&mut *tx)
-        .await?;
-
-        let fallback_pkg: Option<(String, i64)> = if normal_pkg.is_none() {
-            sqlx::query_as(
-                r#"
-                SELECT id, is_last_resort
-                FROM key_packages
-                WHERE user_id = ? AND client_id = ? AND consumed = 0 AND is_last_resort = 1
-                ORDER BY created_at ASC, id ASC
-                LIMIT 1
-                "#,
-            )
-            .bind(target_user_id)
-            .bind(&client_id)
-            .fetch_optional(&mut *tx)
+    // 9. Queue pending MLS adds only when no direct welcome was supplied.
+    let added_client_ids: Vec<String> = if welcome_id.is_none() {
+        let queued: Vec<String> = queue_pending_user_adds(&mut tx, room_id, target_user_id)
             .await?
-        } else {
-            None
-        };
-
-        let pkg = normal_pkg.or(fallback_pkg);
-        if let Some((kp_id, is_last_resort_i64)) = pkg {
-            if is_last_resort_i64 == 0 {
-                sqlx::query(
-                    "UPDATE key_packages SET consumed = 1, consumed_at = CURRENT_TIMESTAMP WHERE id = ?",
-                )
-                .bind(&kp_id)
-                .execute(&mut *tx)
-                .await?;
-            }
-            selections.push((client_id, kp_id));
-        } else {
-            tracing::warn!(
-                user_id = %target_user_id,
-                client_id = %client_id,
-                "Failed to select key package for target device"
-            );
+            .into_iter()
+            .map(|q| q.target_client_id)
+            .collect();
+        if queued.is_empty() {
+            return Err(RoomError::TargetHasNoKeyPackage);
         }
-    }
-
-    let queued_adds = queue_pending_mls_add_batch(
-        &mut tx,
-        room_id,
-        MlsTarget::User(target_user_id),
-        &selections,
-    )
-    .await?;
-
-    let added_client_ids = queued_adds
-        .into_iter()
-        .map(|q| q.target_client_id)
-        .collect();
+        queued
+    } else {
+        Vec::new()
+    };
 
     // 10. Fetch the new member record
-    let row = sqlx::query(
-        r#"
-        SELECT rm.user_id, u.username_token, u.encrypted_display, rm.role, rm.joined_at
-        FROM room_members rm
-        JOIN users u ON u.id = rm.user_id
-        WHERE rm.room_id = ? AND rm.user_id = ?
-        "#,
-    )
-    .bind(room_id)
-    .bind(target_user_id)
-    .fetch_one(&mut *tx)
-    .await?;
-
-    let member = RoomMember {
-        user_id: row.get("user_id"),
-        username_token: row.get("username_token"),
-        encrypted_display: row.get("encrypted_display"),
-        role: row.get("role"),
-        joined_at: row.get("joined_at"),
-    };
+    let member = fetch_room_member(&mut tx, room_id, target_user_id).await?;
+    let welcome_created = welcome_id.is_some();
 
     tx.commit().await?;
 
     Ok(AddMemberOutcome {
         member,
         added_client_ids,
+        member_added: true,
+        welcome_created,
+        welcome_id,
     })
+}
+
+async fn cleanup_member_mls_artifacts(
+    tx: &mut sqlx::SqliteConnection,
+    room_id: &str,
+    user_id: &str,
+) -> Result<(), RoomError> {
+    sqlx::query(
+        "DELETE FROM pending_mls_adds WHERE room_id = ? AND target_user_id = ? AND consumed_at IS NULL",
+    )
+    .bind(room_id)
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "DELETE FROM welcomes WHERE room_id = ? AND recipient_user_id = ? AND consumed = 0",
+    )
+    .bind(room_id)
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
 }
 
 pub async fn kick_member(
@@ -1804,12 +2247,13 @@ pub async fn kick_member(
         return Err(RoomError::CannotKickOwner);
     }
 
-    // 5. Delete target's room_members row
+    // 5. Delete target's room_members row and pending MLS add/welcome artifacts
     sqlx::query("DELETE FROM room_members WHERE room_id = ? AND user_id = ?")
         .bind(room_id)
         .bind(target_user_id)
         .execute(&mut *tx)
         .await?;
+    cleanup_member_mls_artifacts(&mut tx, room_id, target_user_id).await?;
 
     // 6. Queue MLS Remove for target user
     queue_pending_mls_remove_batch(&mut tx, room_id, MlsTarget::User(target_user_id)).await?;

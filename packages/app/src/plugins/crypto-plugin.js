@@ -25,6 +25,7 @@ export default definePlugin({
         restoreRoomGroup,
         persistRoomGroup,
         addMemberByUserId,
+        processPendingAdds,
         pollAndJoinWelcomes,
         processPendingRemoves
       } = await import('../lib/crypto/mls-sync.js')
@@ -57,6 +58,18 @@ export default definePlugin({
           }
         }
 
+        const transportError = async (res, fallback) => {
+          const error = new Error(`${fallback} with ${res.status}`)
+          error.status = res.status
+          try {
+            const body = await res.json()
+            error.code = body?.error ?? body?.code ?? null
+          } catch {
+            error.code = null
+          }
+          return error
+        }
+
         const transport = {
           async sendCommitBundle(bundle, meta = {}) {
             const roomId = meta.roomId
@@ -68,12 +81,18 @@ export default definePlugin({
               const welcomeBytes = bundle.welcome instanceof Uint8Array
                 ? bundle.welcome
                 : bundle.welcome.serialize()
+              const memberBody = {
+                user_id: meta.targetUserId,
+                welcome_data: toBase64(welcomeBytes)
+              }
+              if (meta.targetClientId) memberBody.client_id = meta.targetClientId
+              if (meta.pendingAddId) memberBody.pending_add_id = meta.pendingAddId
               const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/members`, {
                 method: 'POST',
                 headers: { ...headers, 'content-type': 'application/json' },
-                body: JSON.stringify({ user_id: meta.targetUserId, welcome_data: toBase64(welcomeBytes) })
+                body: JSON.stringify(memberBody)
               })
-              if (!res.ok) throw new Error(`Add room member failed with ${res.status}`)
+              if (!res.ok) throw await transportError(res, 'Add room member failed')
             }
 
             const commitBytes = bundle?.commit instanceof Uint8Array
@@ -89,7 +108,7 @@ export default definePlugin({
                 ciphertext: toBase64(commitBytes)
               })
             })
-            if (!res.ok) throw new Error(`MLS commit submit failed with ${res.status}`)
+            if (!res.ok) throw await transportError(res, 'MLS commit submit failed')
           }
         }
 
@@ -141,22 +160,41 @@ export default definePlugin({
           },
           ready: () => ensureCoreEngine().then(() => {}),
           hasGroup: (roomId) => coreEngine?.hasGroup(roomId) ?? false,
+          hasUser: async (roomId, userId) => (await ensureCoreEngine()).hasUser(roomId, userId),
+          hasClient: async (roomId, userId, clientId) =>
+            (await ensureCoreEngine()).hasClient(roomId, userId, clientId),
           ensureGroup: async (roomId) => (await ensureCoreEngine()).ensureGroup(roomId),
           createGroup: async (roomId) => (await ensureCoreEngine()).createGroup(roomId),
           addMember: async (roomId, keyPackage, meta) =>
             (await ensureCoreEngine()).addMember(roomId, keyPackage, meta),
+          removeMembers: async (roomId, targetUserIds) =>
+            (await ensureCoreEngine()).removeMembers(roomId, targetUserIds),
+          removeClient: async (roomId, userId, clientId) =>
+            (await ensureCoreEngine()).removeClient(roomId, userId, clientId),
           joinFromWelcome: async (roomId, welcome) =>
             (await ensureCoreEngine()).joinFromWelcome(roomId, welcome),
           encryptMessage: async (roomId, plaintext) =>
             (await ensureCoreEngine()).encryptMessage(roomId, plaintext),
           decryptMessage: async (roomId, wire) =>
             (await ensureCoreEngine()).decryptMessage(roomId, wire),
+          getEpoch: async (roomId) => (await ensureCoreEngine()).getEpoch(roomId),
           generateKeyPackage: async (identity) => (await ensureCoreEngine()).generateKeyPackage(identity),
           exportGroupState: () => null,
           deleteGroup: (roomId) => coreEngine?.deleteGroup(roomId)
         }
 
         const mlsEngine = canUseCoreCrypto ? coreFacade : tsEngine
+
+        const shareRoomKeyAfterAdd = async (roomId) => {
+          for (let attempt = 0; attempt < 2; attempt += 1) {
+            try {
+              if (await instanceContext?.chat?.shareRoomKey?.(roomId)) return true
+            } catch {
+              // Retry once; the room key message is what lets the joiner read history.
+            }
+          }
+          return false
+        }
 
         return {
           ready: () => true,
@@ -203,18 +241,31 @@ export default definePlugin({
               const result = await addMemberByUserId({
                 mls: mlsEngine,
                 db: instanceContext?.storage?.open?.(getUserId() ?? '__anon__') ?? null,
-                clientId: opts.clientId,
+                clientId: opts.clientId ?? (await getClientId()),
                 token: opts.token ?? getToken(),
                 ...opts
               })
               // Hand the Room Metadata Key to the new member over MLS.
-              Promise.resolve(instanceContext?.chat?.shareRoomKey?.(opts.roomId)).catch(() => {})
+              if (result.added > 0) await shareRoomKeyAfterAdd(opts.roomId)
               return result
             },
-            pollWelcomes: (opts = {}) => pollAndJoinWelcomes({
+            processPendingAdds: async (opts = {}) => {
+              const result = await processPendingAdds({
+                ...opts,
+                mls: mlsEngine,
+                db: instanceContext?.storage?.open?.(getUserId() ?? '__anon__') ?? null,
+                selfUserId: getUserId(),
+                clientId: opts.clientId ?? (await getClientId()),
+                token: opts.token ?? getToken()
+              })
+              if (result.added > 0) await shareRoomKeyAfterAdd(opts.roomId)
+              return result
+            },
+            pollWelcomes: async (opts = {}) => pollAndJoinWelcomes({
               mls: mlsEngine,
               db: instanceContext?.storage?.open?.(getUserId() ?? '__anon__') ?? null,
-              token: opts.token ?? getToken()
+              token: opts.token ?? getToken(),
+              clientId: opts.clientId ?? (await getClientId())
             }),
             processPendingRemoves: (opts = {}) => processPendingRemoves({
               ...opts,

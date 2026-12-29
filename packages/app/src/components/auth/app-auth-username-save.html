@@ -54,9 +54,22 @@
     downloadedLabel: ({ i18n }) => i18n.t('auth.downloaded')
   }
 
-  export async function client({ root, refs, state, signal }) {
+  export async function client({ root, refs, state, signal, platform }) {
+    const staleBuild = platform.staleBuild
+    let authClientPromise
+    try {
+      const { redirectToNativeOnboardingIfNeeded } = await import('../../lib/native-onboarding.js')
+      if (redirectToNativeOnboardingIfNeeded()) return
+      authClientPromise = import('../../lib/auth/auth-client.js')
+      await authClientPromise
+    } catch (err) {
+      if (staleBuild.handleStaleChunkError(err) === 'reload-required') {
+        staleBuild.showStaleBuildNotice()
+        ;(root?.host ?? root).dataset.authReady = 'true'
+      }
+      return
+    }
     const surface = refs('surface')
-    const authClientPromise = import('../../lib/auth/auth-client.js')
 
     // Listeners attach before any await (async client race).
     surface.addEventListener('username-copy', async () => {

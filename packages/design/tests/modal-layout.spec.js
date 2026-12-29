@@ -167,3 +167,73 @@ test('drawer headers expose the back chevron on compact layouts only', async ({ 
     await expect(back).toBeHidden()
   }
 })
+
+test('fullscreen presentation fills the viewport with top close X and fixed actions', async ({ page }) => {
+  await page.goto('/4-11-5-modal-form/')
+  await page.locator('ui-modal').evaluate((el) => {
+    el.setModalProps({
+      presentation: 'fullscreen',
+      variant: 'form',
+      confirmLabel: 'Create room',
+      cancelLabel: 'Cancel',
+      hideCancel: true,
+      title: 'Create room'
+    })
+  })
+  const scrim = page.locator('ui-modal .ui-modal__scrim')
+  const surface = dialog(page)
+  await expect(scrim).toHaveAttribute('data-presentation', 'fullscreen')
+  const [surfaceBox, viewport, closeBox] = await Promise.all([
+    surface.boundingBox(),
+    page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight })),
+    page.locator('ui-modal .ui-modal__close').boundingBox()
+  ])
+  expect(Math.abs(surfaceBox.width - viewport.width)).toBeLessThan(1)
+  expect(Math.abs(surfaceBox.height - viewport.height)).toBeLessThan(1)
+  await expect(surface).toHaveCSS('border-radius', '0px')
+  await expect(page.locator('ui-modal .ui-modal__header-cancel')).toHaveCount(0)
+  await expect(page.locator('ui-modal .ui-modal__close')).toBeVisible()
+  await expect(page.locator('ui-modal .ui-modal__close')).toHaveAttribute('aria-label', 'Close')
+  expect(closeBox.x).toBeGreaterThan(surfaceBox.x + surfaceBox.width / 2)
+  expect(closeBox.y).toBeLessThan(surfaceBox.y + 80)
+  await expect(page.locator('ui-modal .ui-modal__actions .c-btn--secondary')).toBeHidden()
+  await expect(actions(page)).toHaveCount(1)
+  await expect(actions(page).nth(0)).toHaveText('Create room')
+
+  const layout = await page.evaluate(() => {
+    const modal = document.querySelector('ui-modal .ui-modal')
+    const content = document.querySelector('ui-modal .ui-modal__content')
+    const actionsEl = document.querySelector('ui-modal .ui-modal__actions')
+    return {
+      modalOverflow: getComputedStyle(modal).overflow,
+      contentOverflowY: getComputedStyle(content).overflowY,
+      contentFlex: getComputedStyle(content).flexGrow,
+      actionsPosition: getComputedStyle(actionsEl).flexShrink
+    }
+  })
+  expect(layout.modalOverflow).toBe('hidden')
+  expect(layout.contentOverflowY).toBe('auto')
+  expect(layout.contentFlex).toBe('1')
+  expect(layout.actionsPosition).toBe('0')
+})
+
+test('busy modals lock dismissal and actions', async ({ page }) => {
+  await page.goto('/4-11-5-modal-form/')
+  await trackEvents(page)
+  await page.locator('ui-modal').evaluate((el) => {
+    el.setModalProps({ variant: 'form', confirmLabel: 'Create room', cancelLabel: 'Cancel', busy: true, confirmDisabled: false })
+  })
+  const surface = dialog(page)
+  await expect(surface).toHaveAttribute('aria-busy', 'true')
+  await expect(page.locator('ui-modal .ui-modal__actions button').nth(0)).toBeDisabled()
+  await expect(page.locator('ui-modal .ui-modal__actions button').nth(1)).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await page.locator('ui-modal .ui-modal__scrim').click({ position: { x: 4, y: 4 } })
+  expect(await events(page)).toEqual([])
+
+  await page.locator('ui-modal').evaluate((el) => el.setModalProps({ busy: false }))
+  await expect(surface).not.toHaveAttribute('aria-busy', 'true')
+  await expect(page.locator('ui-modal .ui-modal__actions button').nth(0)).toBeEnabled()
+  await page.keyboard.press('Escape')
+  expect(await events(page)).toEqual(['cancel'])
+})

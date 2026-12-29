@@ -11,6 +11,7 @@ use crate::sockudo::Publisher;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
+use std::collections::HashMap;
 use utoipa::ToSchema;
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -19,6 +20,9 @@ pub struct JoinCallRequest {
     /// Call mode advertised to callees: "voice" (default) or "video".
     #[serde(default)]
     pub mode: Option<String>,
+    /// Opaque per-subscription encrypted call previews (see notification-preview-v1).
+    #[serde(default)]
+    pub call_previews: HashMap<String, String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -67,6 +71,7 @@ async fn mint_livekit_join(
             &config.livekit_token_endpoint,
             &config.livekit_instance_token,
             &BrokerRequest {
+                tenant_id: &config.tenant_id,
                 call_id,
                 room_id,
                 user_id,
@@ -184,7 +189,7 @@ pub async fn join_call(
     call_id: &str,
     caller_id: &str,
     req: JoinCallRequest,
-) -> Result<JoinCallResponse, CallError> {
+) -> Result<(JoinCallResponse, bool), CallError> {
     if !config.calling_enabled {
         return Err(CallError::CallingDisabled);
     }
@@ -211,7 +216,32 @@ pub async fn join_call(
         _ => "voice",
     };
 
-    // 3. Transactional session lookup or creation
+    let backend = config.call_backend.clone();
+
+    // 3. Validate any existing session and mint LiveKit join details before
+    // creating session state or publishing call.started. A broker failure must
+    // not leave a ringing, dangling call behind.
+    let existing_session: Option<CallSessionRow> = sqlx::query_as(
+        "SELECT room_id, started_at, ended_at, initiator_id FROM call_sessions WHERE id = ?",
+    )
+    .bind(call_id)
+    .fetch_optional(pool)
+    .await?;
+    if let Some((existing_room_id, _, ended_at, _)) = &existing_session {
+        if existing_room_id != room_id {
+            return Err(CallError::CallIdConflict);
+        }
+        if ended_at.is_some() {
+            return Err(CallError::CallEnded);
+        }
+    }
+    let livekit = if backend == "livekit" {
+        Some(mint_livekit_join(config, call_id, room_id, caller_id, &req.client_id).await?)
+    } else {
+        None
+    };
+
+    // 4. Transactional session lookup or creation
     let mut tx = pool.begin().await?;
 
     let existing_session: Option<CallSessionRow> = sqlx::query_as(
@@ -301,7 +331,6 @@ pub async fn join_call(
         .await;
     }
 
-    let backend = config.call_backend.clone();
     let ice_servers = if backend == "mesh"
         && config.calling_enabled
         && !config.turn_url.trim().is_empty()
@@ -332,19 +361,16 @@ pub async fn join_call(
         })
         .collect();
 
-    let livekit = if backend == "livekit" {
-        Some(mint_livekit_join(config, call_id, room_id, caller_id, &req.client_id).await?)
-    } else {
-        None
-    };
-
-    Ok(JoinCallResponse {
-        backend,
-        ice_servers,
-        participants,
-        participant_clients,
-        livekit,
-    })
+    Ok((
+        JoinCallResponse {
+            backend,
+            ice_servers,
+            participants,
+            participant_clients,
+            livekit,
+        },
+        first_join,
+    ))
 }
 
 pub async fn leave_call(
@@ -505,4 +531,50 @@ pub async fn end_call(
         started_at,
         ended_at,
     })
+}
+
+
+/// Ends a call without a user session (used by the ring timeout and the
+/// scoped native decline endpoint). Publishes call.ended and clears occupancy.
+pub async fn expire_call(
+    pool: &SqlitePool,
+    publisher: &Publisher,
+    call_occupancy: &CallOccupancyStore,
+    room_id: &str,
+    call_id: &str,
+) -> Result<Option<EndCallResponse>, CallError> {
+    let session_opt: Option<(String, DateTime<Utc>, Option<DateTime<Utc>>)> = sqlx::query_as(
+        "SELECT initiator_id, started_at, ended_at FROM call_sessions WHERE id = ? AND room_id = ?",
+    )
+    .bind(call_id)
+    .bind(room_id)
+    .fetch_optional(pool)
+    .await?;
+    let (initiator_id, started_at, ended_at) = match session_opt {
+        Some(s) => s,
+        None => return Ok(None),
+    };
+    if let Some(ended_at) = ended_at {
+        return Ok(Some(EndCallResponse { call_id: call_id.to_string(), room_id: room_id.to_string(), initiator_id, started_at, ended_at }));
+    }
+    let (ended_at,): (DateTime<Utc>,) = sqlx::query_as(
+        "UPDATE call_sessions SET ended_at = CURRENT_TIMESTAMP WHERE id = ? AND room_id = ? RETURNING ended_at",
+    )
+    .bind(call_id)
+    .bind(room_id)
+    .fetch_one(pool)
+    .await?;
+    call_occupancy.clear_call(call_id).await;
+    let duration_seconds = (ended_at - started_at).num_seconds();
+    let channel = format!("private-room-{}", room_id);
+    let payload = serde_json::json!({
+        "call_id": call_id,
+        "room_id": room_id,
+        "ended_at": ended_at,
+        "duration_seconds": duration_seconds,
+    });
+    if let Err(e) = publisher.publish(&channel, "call.ended", payload).await {
+        tracing::warn!(error = %e, call_id = %call_id, room_id = %room_id, "Failed to publish call.ended event");
+    }
+    Ok(Some(EndCallResponse { call_id: call_id.to_string(), room_id: room_id.to_string(), initiator_id, started_at, ended_at }))
 }

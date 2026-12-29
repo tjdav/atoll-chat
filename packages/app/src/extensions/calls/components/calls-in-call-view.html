@@ -34,7 +34,9 @@
   .incall__big { position: relative; width: min(86%, 840px); aspect-ratio: 16 / 9; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: var(--radius-panel); background: var(--color-call-tile); color: var(--color-call-muted); font-weight: var(--font-weight-bold); overflow: hidden; }
   .incall__video { width: 100%; height: 100%; object-fit: cover; display: block; }
   .incall__audio { display: none; }
-  .incall__avatar { display: none; }
+  .incall__avatar { display: none; overflow: hidden; }
+  .incall__avatar-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .incall__avatar [hidden] { display: none !important; }
   .incall__caller-name { display: none; margin-top: var(--space-3); font-size: var(--font-size-xl); font-weight: var(--font-weight-semibold); color: var(--color-call-text); }
   .incall__waveform { display: none; }
   .incall__waveform i { display: block; width: 4px; height: 8px; border-radius: var(--radius-pill); background: var(--color-accent-500); animation: incall-wave 1.1s ease-in-out infinite alternate; }
@@ -85,16 +87,59 @@
     hideActive: ({ state }) => !state.isActive
   }
 
-  export async function client({ state, refs, call, extensions, platform, router, i18n, signal }) {
+  export async function client({ state, refs, call, chat, extensions, platform, router, i18n, signal }) {
     const { callLayout, focusOrder } = await import('../../../lib/calls/layout.js')
     const { watchSpeaking } = await import('../../../lib/calls/speaking.js')
     const { routeCallAudio } = await import('../../../lib/calls/audio-output.js')
+    const {
+      attachCallAudioStream,
+      isCallAudioFallbackActive,
+      resumeCallAudio
+    } = await import('../../../lib/calls/call-audio.js')
+    const { bindUserAvatar } = await import('../../../lib/profile/avatar-display.js')
     const bodyEl = refs('bodyEl')
     const idleState = refs('idleState')
     const ctx = extensions.createCtxFor('core.calls', { surface: 'detail', signal })
 
+    const resumeCallPlayback = () => {
+      resumeCallAudio()
+      if (!bodyEl?.querySelectorAll) return
+      for (const media of bodyEl.querySelectorAll('audio, video')) {
+        if (media.paused && !media.muted) void media.play?.().catch(() => {})
+      }
+    }
+    globalThis.addEventListener?.('pointerdown', resumeCallPlayback, { signal, passive: true })
+    globalThis.addEventListener?.('keydown', resumeCallPlayback, { signal })
+
+    const playCallMedia = ({ el, stream, remote }) => {
+      if (!el) return
+      const isVideo = String(el.tagName || '').toLowerCase() === 'video'
+      if (remote && !isVideo && isCallAudioFallbackActive(stream)) {
+        el.muted = true
+        return
+      }
+      const started = el.play?.()
+      if (!started || typeof started.catch !== 'function') return
+      started.catch(() => {
+        const attached = remote ? attachCallAudioStream(stream) : false
+        if (attached) {
+          el.muted = true
+          if (isVideo) {
+            void el.play?.().catch(() => {})
+          } else {
+            try { el.pause?.() } catch {}
+          }
+          return
+        }
+        if (isVideo) {
+          el.muted = true
+          void el.play?.().catch(() => {})
+        }
+      })
+    }
+
     idleState.addEventListener('action', () => {
-      call.setPreCallDraft({ roomId: 'general', roomName: 'General', mode: 'voice' })
+      call.setPreCallDraft({ mode: 'voice' })
       router.present('call-pre')
     }, { signal })
 
@@ -102,8 +147,18 @@
     let durationTimer = null
     let pinnedPeer = null
     const connectedPeers = new Set()
+    const releaseMedia = (root) => {
+      if (!root?.querySelectorAll) return
+      for (const media of root.querySelectorAll('audio, video')) {
+        try { media.pause?.() } catch {}
+        try { media.srcObject = null } catch {}
+        try { media.removeAttribute?.('src') } catch {}
+        try { media.load?.() } catch {}
+      }
+    }
     signal.addEventListener('abort', () => {
       renderAbort.abort()
+      releaseMedia(bodyEl)
       if (durationTimer) clearInterval(durationTimer)
     }, { once: true })
 
@@ -111,6 +166,22 @@
       const parts = String(name || 'CA').replace(/^@/, '').trim().split(/\s+/).filter(Boolean)
       if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase()
       return String(name || 'CA').replace(/^@/, '').slice(0, 2).toUpperCase()
+    }
+
+    const bindTileAvatar = (tile, userId) => {
+      if (!tile || !userId) return
+      let seq = 0
+      const load = async () => {
+        const mine = ++seq
+        const src = await Promise.resolve(chat?.userAvatar?.(userId)).catch?.(() => '') ?? ''
+        if (mine !== seq || renderAbort.signal.aborted) return
+        if (src) tile.setAttribute('avatar-src', src)
+        else tile.removeAttribute('avatar-src')
+      }
+      void load()
+      chat?.onUserAvatarChange?.((changedUserId) => {
+        if (!changedUserId || changedUserId === userId) void load()
+      }, renderAbort.signal)
     }
 
     const formatClock = (startedAt) => {
@@ -128,6 +199,7 @@
 
     const render = () => {
       renderAbort.abort()
+      releaseMedia(bodyEl)
       renderAbort = new AbortController()
       if (durationTimer) {
         clearInterval(durationTimer)
@@ -189,7 +261,7 @@
       incall.addEventListener('call-toggle-mute', () => call.toggleMute(), { signal: renderAbort.signal })
       incall.addEventListener('call-toggle-speaker', async () => {
         const speakerOn = call.toggleSpeaker()
-        await routeCallAudio(incall, speakerOn !== false)
+        await routeCallAudio(incall, isPhone ? speakerOn !== false : true, undefined, { allowAlternateOutput: isPhone })
       }, { signal: renderAbort.signal })
       incall.addEventListener('call-toggle-video', () => call.toggleVideo(), { signal: renderAbort.signal })
       incall.addEventListener('call-flip-camera', () => { if (typeof call.switchCamera === 'function') void call.switchCamera() }, { signal: renderAbort.signal })
@@ -256,28 +328,30 @@
       stage.className = 'incall__stage'
       stage.slot = 'stage'
       stage.dataset.call = layout
-      const remoteAudios = []
-      const remoteVideos = []
+      const mediaEntries = []
       const createRemoteAudio = (stream) => {
         const audio = document.createElement('audio')
         audio.className = 'incall__audio'
         audio.dataset.remoteAudio = 'true'
         audio.autoplay = true
         audio.playsInline = true
+        audio.muted = isCallAudioFallbackActive(stream)
         audio.srcObject = stream
-        remoteAudios.push(audio)
+        mediaEntries.push({ el: audio, stream, remote: true })
         return audio
       }
 
       const big = document.createElement('div')
       big.className = 'incall__big'
       if (remoteStreams.length === 1 && remotePeerHasVideo(remoteStreams[0].peerKey, remoteStreams[0].stream)) {
+        const stream = remoteStreams[0].stream
         const video = document.createElement('video')
         video.className = 'incall__video'
         video.autoplay = true
         video.playsInline = true
-        video.srcObject = remoteStreams[0].stream
-        remoteVideos.push(video)
+        video.muted = isCallAudioFallbackActive(stream)
+        video.srcObject = stream
+        mediaEntries.push({ el: video, stream, remote: true })
         big.appendChild(video)
       } else {
         const bigLabel = document.createElement('span')
@@ -285,7 +359,27 @@
         bigLabel.textContent = isVideoMode ? i18n.t('calls.waitingVideo') : ''
         const avatar = document.createElement('span')
         avatar.className = 'incall__avatar'
-        avatar.textContent = initialsOf(active.callerName || active.roomName || active.roomId)
+        const avatarInitials = document.createElement('span')
+        avatarInitials.textContent = initialsOf(active.callerName || active.roomName || active.roomId)
+        const avatarImg = document.createElement('img')
+        avatarImg.className = 'incall__avatar-img'
+        avatarImg.alt = ''
+        avatarImg.hidden = true
+        avatar.appendChild(avatarInitials)
+        avatar.appendChild(avatarImg)
+        const primaryPeerKey = remoteStreams.length === 1 ? remoteStreams[0].peerKey : null
+        const primaryUserId = primaryPeerKey
+          ? String(primaryPeerKey).split(':')[0]
+          : (active.callerUserId || null)
+        bindUserAvatar({
+          chat,
+          userId: primaryUserId,
+          name: active.callerName || active.roomName || active.roomId,
+          img: avatarImg,
+          initialsEl: avatarInitials,
+          rootEl: avatar,
+          signal: renderAbort.signal
+        })
         const nameEl = document.createElement('span')
         nameEl.className = 'incall__caller-name'
         nameEl.textContent = active.callerName || active.roomName || active.roomId
@@ -302,6 +396,10 @@
         tile.className = 'incall__grid-tile'
         tile.setAttribute('role', 'listitem')
         tile.setAttribute('label', label || peerKey)
+        const tileUserId = selfView
+          ? (call.active()?.userId ?? null)
+          : (String(peerKey).includes(':') ? String(peerKey).split(':')[0] : null)
+        bindTileAvatar(tile, tileUserId)
         tile.toggleAttribute('muted', muted)
         const hasVideo = hasVideoOverride ?? remotePeerHasVideo(peerKey, stream)
         tile.toggleAttribute('has-video', hasVideo)
@@ -309,11 +407,11 @@
           const video = document.createElement('video')
           video.slot = 'video'
           video.autoplay = true
-          video.muted = selfView
+          video.muted = selfView || (!selfView && isCallAudioFallbackActive(stream))
           video.playsInline = true
           video.srcObject = stream
           if (selfView) video.style.transform = 'scaleX(-1)'
-          remoteVideos.push(video)
+          mediaEntries.push({ el: video, stream, remote: !selfView })
           tile.appendChild(video)
         } else if (!selfView && stream?.getAudioTracks?.().length) {
           tile.appendChild(createRemoteAudio(stream))
@@ -418,6 +516,7 @@
         selfVideo.muted = true
         selfVideo.playsInline = true
         selfVideo.srcObject = localStream
+        mediaEntries.push({ el: selfVideo, stream: localStream, remote: false })
         self.appendChild(selfVideo)
       }
       stage.appendChild(self)
@@ -425,9 +524,9 @@
 
       // Apply the chosen output to the media already on screen (the toggle
       // re-applies after each change).
-      void routeCallAudio(incall, active.speakerOn !== false)
+      void routeCallAudio(incall, isPhone ? active.speakerOn !== false : true, undefined, { allowAlternateOutput: isPhone })
       bodyEl.appendChild(incall)
-      for (const media of [...remoteAudios, ...remoteVideos]) void media.play?.().catch(() => {})
+      for (const entry of mediaEntries) playCallMedia(entry)
     }
 
     call.onChange(render, signal)

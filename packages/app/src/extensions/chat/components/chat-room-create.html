@@ -1,135 +1,340 @@
 <template id="chat-room-create">
-  <room-create
-    ref="surface"
-    presentation="{{ presentation }}"
-    title-text="{{ titleLabel }}"
-    confirm-label="{{ createRoom }}"
-    cancel-label="{{ cancel }}"
-    members-label="{{ addMembers }}"
-    username-placeholder="{{ username }}"
-    add-label="{{ add }}"
-    members-hint="{{ membersHint }}"
-    error-text="{{ errorText }}"
-    invite-via-link-label="{{ inviteViaLink }}"
-  >
-    <label slot="name" class="c-field room-create__name" hidden="{{ hideName }}">
-      <span class="c-field__label">{{ roomName }}</span>
-      <input class="c-input" ref="nameInput" type="text" maxlength="100" placeholder="{{ eGDesignTeam }}" data-room-name="true">
-    </label>
-    <ul slot="selected" class="room-create__selected" ref="selectedEl" aria-label="{{ selectedMembers }}" hidden="{{ hideSelected }}"></ul>
-  </room-create>
+  <ui-modal ref="modal" variant="form" confirm-disabled="{{ confirmDisabledAttr }}">
+    <form ref="form" class="room-create" novalidate>
+      <div class="room-create__people">
+        <ui-input
+          ref="memberInput"
+          name="room-create-username"
+          label="{{ addPeopleLabel }}"
+          placeholder="{{ usernamePlaceholder }}"
+          hint="{{ peopleHint }}"
+          autocomplete="off"
+          disabled="{{ inputDisabledAttr }}"
+          data-testid="member-search"
+        ></ui-input>
+        <button
+          type="button"
+          class="c-btn c-btn--secondary room-create__add"
+          ref="addMemberBtn"
+          data-action="add-member"
+          disabled="{{ addDisabledAttr }}"
+        >{{ addLabel }}</button>
+        <ul class="room-create__selected" ref="selectedEl" aria-label="{{ selectedLabel }}" hidden="{{ hideSelected }}"></ul>
+      </div>
+
+      <ui-disclosure
+        ref="customize"
+        class="room-create__customize"
+        label="{{ customizeLabel }}"
+        name="room-create-customize"
+        hidden="{{ hideCustomize }}"
+      >
+        <div class="room-create__customize-body">
+          <ui-input
+            ref="nameInput"
+            name="room-name"
+            label="{{ roomNameLabel }}"
+            placeholder="{{ namePlaceholder }}"
+            hint="{{ nameHint }}"
+            maxlength="100"
+            autocomplete="off"
+            disabled="{{ inputDisabledAttr }}"
+            data-room-name="true"
+          ></ui-input>
+          <button type="button" class="room-create__link room-create__reset-name" ref="resetNameBtn" data-action="reset-room-name" hidden="{{ hideResetName }}">{{ useDefaultName }}</button>
+
+          <div class="c-field room-create__photo-field">
+            <span class="c-field__label">{{ roomPhotoLabel }}</span>
+            <chat-room-avatar-picker
+              ref="avatarPicker"
+              preview-src="{{ avatarPreviewSrc }}"
+              fallback-src="{{ avatarFallbackSrc }}"
+              add-label="{{ avatarAddLabel }}"
+              change-label="{{ avatarChangeLabel }}"
+              remove-label="{{ avatarRemoveLabel }}"
+              crop-preview-label="{{ cropPreviewLabel }}"
+              crop-zoom-label="{{ cropZoomLabel }}"
+              crop-apply-label="{{ cropApplyLabel }}"
+              crop-cancel-label="{{ cropCancelLabel }}"
+              error-label="{{ avatarInvalidLabel }}"
+            ></chat-room-avatar-picker>
+          </div>
+        </div>
+      </ui-disclosure>
+
+      <label class="room-create__invite" hidden="{{ hideInviteOption }}">
+        <input class="room-create__invite-control" ref="inviteCheckbox" type="checkbox">
+        <span>{{ inviteOptionLabel }}</span>
+      </label>
+    </form>
+  </ui-modal>
 </template>
 
 <style>
   :host { display: block; }
-  .room-create__lookup { display: flex; gap: var(--space-2); }
-  .room-create__lookup .c-input { flex: 1; min-width: 0; }
-  .room-create__hint { margin: var(--space-1) 0 0; }
-  .room-create__error { margin: var(--space-1) 0 0; color: var(--color-danger-text); }
-  .room-create__selected { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-1); }
-  .room-create__member { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-1) 2px var(--space-2); border-radius: var(--radius-pill); background: var(--color-accent-tint); color: var(--color-accent-text); font-size: var(--font-size-xs); }
-  .room-create__member button { border: 0; background: transparent; color: inherit; cursor: pointer; font: inherit; padding: 0 4px; }
+  .room-create { display: flex; flex-direction: column; gap: var(--space-4); text-align: start; }
+  .room-create__people { display: flex; flex-direction: column; gap: var(--space-2); }
+  .room-create__add { width: 100%; }
+  .room-create__selected { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .room-create__chip-item { display: inline-flex; max-width: 100%; }
+  .room-create__member { max-width: 100%; }
+  .room-create__customize { border-top: 1px solid var(--color-divider); padding-top: var(--space-2); }
+  .room-create__customize-body { display: flex; flex-direction: column; gap: var(--space-4); padding-top: var(--space-2); }
+  .room-create__photo-field { margin: 0; }
+  .room-create__link { border: 0; background: transparent; padding: var(--space-1) 0; min-height: 44px; color: var(--color-accent-text); font: inherit; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); cursor: pointer; text-align: start; text-decoration: underline; text-underline-offset: 2px; align-self: flex-start; }
+  .room-create__link:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; border-radius: var(--radius-control); }
+  .room-create__invite { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; cursor: pointer; font-size: var(--font-size-sm); color: var(--color-text-primary); }
+  .room-create__invite-control { width: 20px; height: 20px; margin: 0; accent-color: var(--color-accent-500); flex-shrink: 0; }
+  .room-create__invite-control:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
   [hidden] { display: none !important; }
 </style>
 
 <script type="module">
-  export const attributes = {
-    presentation: { type: String, default: 'modal' }
-  }
-
   export function server() {
     return {
+      ready: false,
+      fullscreen: false,
       memberCount: 0,
-      errorMessage: ''
+      memberQuery: '',
+      addBusy: false,
+      creating: false,
+      errorMessage: '',
+      memberError: '',
+      nameTouched: false,
+      defaultName: '',
+      avatarPreview: '',
+      avatarFallback: '',
+      avatarCropOpen: false,
+      inviteChecked: false
     }
   }
 
   export const getters = {
-    titleLabel: ({ i18n }) => i18n.t('chatroomcreate.text.title'),
-    hideName: ({ state }) => state.memberCount === 1,
+    addPeopleLabel: ({ i18n }) => i18n.t('chatroomcreate.text.addPeople'),
+    usernamePlaceholder: ({ i18n }) => i18n.t('chatroomcreate.placeholder.addPeople'),
+    peopleHint: ({ i18n }) => i18n.t('chatroomcreate.text.peopleHint'),
+    addDisabledAttr: ({ state }) => Boolean(state.addBusy || state.creating || !state.memberQuery.trim()),
+    addLabel: ({ state, i18n }) => state.addBusy
+      ? i18n.t('chatroomcreate.text.adding')
+      : i18n.t('chatroomcreate.text.add'),
+    selectedLabel: ({ i18n }) => i18n.t('chatroomcreate.label.selectedMembers'),
     hideSelected: ({ state }) => state.memberCount === 0,
-    errorText: ({ state }) => state.errorMessage,
-    roomName: ({ i18n }) => i18n.t('chatroomcreate.text.roomName'),
-    addMembers: ({ i18n }) => i18n.t('chatroomcreate.text.addMembers'),
-    selectedMembers: ({ i18n }) => i18n.t('chatroomcreate.label.selectedMembers'),
-    membersHint: ({ i18n }) => i18n.t('chatroomcreate.text.membersHint'),
-    add: ({ i18n }) => i18n.t('chatroomcreate.text.add'),
-    cancel: ({ i18n }) => i18n.t('chatroomcreate.text.cancel'),
-    createRoom: ({ i18n }) => i18n.t('chatroomcreate.text.createRoom'),
-    inviteViaLink: ({ i18n }) => i18n.t('chatroomcreate.text.inviteViaLink'),
-    username: ({ i18n }) => i18n.t('chatroommembersmodal.placeholder.username'),
-    eGDesignTeam: ({ i18n }) => i18n.t('chatroomcreate.placeholder.eGDesignTeam')
+    customizeLabel: ({ state, i18n }) => i18n.t('chatroomcreate.text.customizeSummary', {
+      name: state.defaultName || i18n.t('chatroomcreate.text.newRoom')
+    }),
+    hideCustomize: ({ state }) => state.memberCount === 1,
+    roomNameLabel: ({ i18n }) => i18n.t('chatroomcreate.text.roomName'),
+    namePlaceholder: ({ i18n }) => i18n.t('chatroomcreate.placeholder.eGDesignTeam'),
+    nameHint: ({ i18n }) => i18n.t('chatroomcreate.text.roomNameHint'),
+    useDefaultName: ({ i18n }) => i18n.t('chatroomcreate.text.useDefaultName'),
+    hideResetName: ({ state }) => !state.nameTouched,
+    roomPhotoLabel: ({ i18n }) => i18n.t('chatroomcreate.text.roomPhoto'),
+    avatarPreviewSrc: ({ state }) => state.avatarPreview,
+    avatarFallbackSrc: ({ state }) => state.avatarFallback,
+    avatarAddLabel: ({ i18n }) => i18n.t('chatroomavatarpicker.text.addPhoto'),
+    avatarChangeLabel: ({ i18n }) => i18n.t('chatroomavatarpicker.text.changePhoto'),
+    avatarRemoveLabel: ({ i18n }) => i18n.t('chatroomavatarpicker.text.removePhoto'),
+    cropPreviewLabel: ({ i18n }) => i18n.t('chatroomavatarpicker.text.cropPreview'),
+    cropZoomLabel: ({ i18n }) => i18n.t('chatroomavatarpicker.text.zoom'),
+    cropApplyLabel: ({ i18n }) => i18n.t('chatroomavatarpicker.text.applyCrop'),
+    cropCancelLabel: ({ i18n }) => i18n.t('chatroomavatarpicker.text.cancel'),
+    avatarInvalidLabel: ({ i18n }) => i18n.t('chatroomavatarpicker.text.invalid'),
+    inviteOptionLabel: ({ i18n }) => i18n.t('chatroomcreate.text.showInviteLink'),
+    hideInviteOption: ({ state }) => state.memberCount === 1,
+    confirmDisabledAttr: ({ state }) => Boolean(!state.ready || state.addBusy || state.avatarCropOpen),
+    inputDisabledAttr: ({ state }) => !state.ready
   }
 
-  export function client({ state, refs, chat, router, extensions, crypto, auth, notificationRouter, i18n, signal }) {
-    const surface = refs('surface')
-    const currentNameInput = () => refs('nameInput')
+  export async function client({ root, state, refs, chat, router, extensions, crypto, auth, notificationRouter, i18n, signal }) {
+    const host = root?.host ?? root
+    const modal = refs('modal')
+    const form = refs('form')
+    const memberInput = refs('memberInput')
+    const addMemberBtn = refs('addMemberBtn')
     const selectedEl = refs('selectedEl')
+    const nameInput = refs('nameInput')
+    const resetNameBtn = refs('resetNameBtn')
+    const inviteCheckbox = refs('inviteCheckbox')
+    const avatarPicker = refs('avatarPicker')
 
-    const DRAFT_KEY = 'atoll_room_name_draft'
-    const readDraft = () => {
-      try { return sessionStorage.getItem(DRAFT_KEY) || '' } catch { return '' }
-    }
-    let nameDraft = readDraft()
-    signal.addEventListener('abort', () => {
-      try { sessionStorage.removeItem(DRAFT_KEY) } catch {}
-    }, { once: true })
-    // The name field is projected into the shared room-create surface; keep
-    // the typed value even if that node is re-created during hydration.
-    const nameSelector = 'input[data-room-name], chat-room-create input[data-testid="room-name"]'
-    surface.addEventListener('input', (event) => {
-      const target = event.target
-      if (!target?.matches?.(nameSelector)) return
-      nameDraft = target.value
-      try { sessionStorage.setItem(DRAFT_KEY, target.value) } catch {}
-    }, { signal })
-    const nameValue = () => {
-      const refInput = currentNameInput()
-      const liveInput = surface?.querySelector?.('input[data-room-name], input[data-testid="room-name"]') ??
-        document.querySelector?.('chat-room-create input[data-room-name], chat-room-create input[data-testid="room-name"]')
-      const value = refInput?.value || liveInput?.value || ''
-      if (value) {
-        nameDraft = value
-        try { sessionStorage.setItem(DRAFT_KEY, value) } catch {}
-      }
-      return value || readDraft() || nameDraft
-    }
+    const { buildMemberNameSnapshot, defaultRoomName, memberLabel, resolveRoomName, sanitizeRoomName } = await import('../../../lib/chat/room-create.js')
+    const { compositeAvatarMembersDataUrl } = await import('../../../lib/chat/room-avatar.js')
 
-    let createRoomLib = null
-    const loadCreateRoomLib = () => (createRoomLib ??= import('../../../lib/chat/room-create.js'))
     const selected = new Map()
-    let creating = false
+    let peerNames = {}
+    let stagedAvatarBlob = null
+    let nameTouched = false
+    let creatingRoom = false
 
-    const setError = (message) => { state.errorMessage = message ?? '' }
+    const compactQuery = globalThis.matchMedia?.('(max-width: 767px)')
+    const handleDismiss = (source = 'button') => {
+      if (state.creating) return false
+      if ((source === 'escape' || source === 'scrim') && state.avatarCropOpen) {
+        avatarPicker.cancelCrop?.()
+        return false
+      }
+      return true
+    }
+    const syncModal = () => {
+      modal.setModalProps?.({
+        presentation: state.fullscreen ? 'fullscreen' : 'modal',
+        title: i18n.t('chatroomcreate.text.title'),
+        variant: 'form',
+        confirmLabel: state.creating
+          ? i18n.t('chatroomcreate.text.creating')
+          : state.memberCount === 0
+            ? i18n.t('chatroomcreate.text.createEmptyRoom')
+            : i18n.t('chatroomcreate.text.createRoom'),
+        cancelLabel: i18n.t('chatroomcreate.text.cancel'),
+        closeLabel: i18n.t('common.close'),
+        error: state.errorMessage,
+        busy: Boolean(state.creating),
+        confirmDisabled: Boolean(!state.ready || state.addBusy || state.avatarCropOpen),
+        hideCancel: Boolean(state.fullscreen)
+      })
+      modal.setModalDismissHandler?.(handleDismiss)
+      refs('customize').setLabel?.(
+        i18n.t('chatroomcreate.text.customizeSummary', {
+          name: state.defaultName || i18n.t('chatroomcreate.text.newRoom')
+        })
+      )
+      memberInput.setFieldState?.({
+        label: i18n.t('chatroomcreate.text.addPeople'),
+        placeholder: i18n.t('chatroomcreate.placeholder.addPeople'),
+        hint: i18n.t('chatroomcreate.text.peopleHint'),
+        error: state.memberError,
+        disabled: Boolean(state.addBusy || state.creating)
+      })
+      nameInput.setFieldState?.({
+        label: i18n.t('chatroomcreate.text.roomName'),
+        placeholder: i18n.t('chatroomcreate.placeholder.eGDesignTeam'),
+        hint: i18n.t('chatroomcreate.text.roomNameHint'),
+        maxlength: 100,
+        disabled: Boolean(state.creating)
+      })
+      addMemberBtn.disabled = Boolean(state.addBusy || state.creating || !state.memberQuery.trim())
+      addMemberBtn.textContent = state.addBusy
+        ? i18n.t('chatroomcreate.text.adding')
+        : i18n.t('chatroomcreate.text.add')
+    }
+    let modalSyncAttempts = 0
+    let initialFocusApplied = false
+    const ensureModalSynced = () => {
+      syncModal()
+      const ready = typeof modal.setModalProps === 'function' &&
+        typeof modal.setModalDismissHandler === 'function' &&
+        typeof refs('customize').setLabel === 'function' &&
+        typeof memberInput.setFieldState === 'function' &&
+        typeof nameInput.setFieldState === 'function' &&
+        typeof memberInput.getInput === 'function' &&
+        typeof nameInput.getInput === 'function'
+      if (ready) {
+        if (!nameTouched) nameInput.value = state.defaultName
+        if (!initialFocusApplied) {
+          initialFocusApplied = true
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              if (!state.creating && memberInput.isConnected) memberInput.focus({ preventScroll: true })
+            })
+          })
+        }
+        return
+      }
+      if (modalSyncAttempts++ < 60) requestAnimationFrame(ensureModalSynced)
+    }
+    const syncPresentation = () => {
+      state.fullscreen = Boolean(compactQuery?.matches)
+      syncModal()
+    }
+    state.fullscreen = Boolean(compactQuery?.matches)
+    ensureModalSynced()
+    compactQuery?.addEventListener?.('change', syncPresentation, { signal })
 
-    const renderSelected = async () => {
-      const { shouldNudge } = await loadCreateRoomLib()
+    void Promise.resolve(chat.listPeerNames?.())
+      .then((names) => { peerNames = names ?? {} })
+      .catch(() => {})
+
+    let avatarFallbackSeq = 0
+    const updateAvatarFallback = () => {
+      const people = [...selected.entries()].map(([id, member]) => ({ id, name: member.name }))
+      const seq = ++avatarFallbackSeq
+      void Promise.all(people.map(async (person) => ({
+        ...person,
+        avatarSrc: await Promise.resolve(chat.userAvatar?.(person.id)).catch?.(() => '') ?? ''
+      }))).then((entries) => compositeAvatarMembersDataUrl(entries))
+        .then((src) => {
+          if (seq !== avatarFallbackSeq) return
+          state.avatarFallback = src
+        })
+        .catch(() => {})
+    }
+    chat.onUserAvatarChange?.(() => updateAvatarFallback(), signal)
+
+    const updateDefaultName = () => {
+      const names = [...selected.values()].map((member) => member.name)
+      const next = defaultRoomName(names) || i18n.t('chatroomcreate.text.newRoom')
+      state.defaultName = next
+      if (!nameTouched && typeof nameInput.setFieldState === 'function') nameInput.value = next
+      if (nameTouched && nameInput.value.trim() === next) {
+        nameTouched = false
+        state.nameTouched = false
+      }
+    }
+
+    const setMemberError = (message = '') => {
+      state.memberError = message ?? ''
+      syncModal()
+    }
+
+    const renderSelected = () => {
       selectedEl.replaceChildren()
       for (const [userId, member] of selected) {
-        const chip = document.createElement('li')
+        const item = document.createElement('li')
+        item.className = 'room-create__chip-item'
+        const chip = document.createElement('ui-chip')
         chip.className = 'room-create__member'
         chip.dataset.userId = userId
-        const label = document.createElement('span')
-        label.textContent = member.name
-        const remove = document.createElement('button')
-        remove.type = 'button'
-        remove.dataset.action = 'remove-member'
-        remove.dataset.userId = userId
-        remove.setAttribute('aria-label', i18n.t('chatroomcreate.text.removeMember', { name: member.name }))
-        remove.textContent = '×'
-        chip.append(label, remove)
-        selectedEl.appendChild(chip)
+        chip.setAttribute('label', member.name)
+        chip.setAttribute('variant', 'accent')
+        chip.setAttribute('removable', '')
+        chip.setAttribute('remove-label', i18n.t('chatroomcreate.text.removeMember', { name: member.name }))
+        chip.addEventListener('remove', () => {
+          const index = [...selected.keys()].indexOf(userId)
+          selected.delete(userId)
+          renderSelected()
+          const chips = selectedEl.querySelectorAll('ui-chip')
+          const next = chips[Math.min(index, chips.length - 1)]
+          const target = next?.querySelector?.('[data-testid="chip-remove"]') ?? next ?? memberInput
+          queueMicrotask(() => target?.focus?.({ preventScroll: true }))
+          if (selected.size === 0) queueMicrotask(() => memberInput.focus({ preventScroll: true }))
+        })
+        item.appendChild(chip)
+        selectedEl.appendChild(item)
       }
       state.memberCount = selected.size
-      // Auto-nudge: a big group expands the name field and focuses it.
-      if (shouldNudge(selected.size + 1)) currentNameInput()?.focus()
+      if (selected.size === 1) {
+        inviteCheckbox.checked = false
+        state.inviteChecked = false
+      }
+      updateDefaultName()
+      updateAvatarFallback()
+      syncModal()
     }
 
-    const addMember = async (username) => {
-      if (!username) return
-      setError('')
-      const token = auth.getToken?.()
+    const addMember = async (rawUsername) => {
+      const username = String(rawUsername ?? '').trim()
+      if (!username) {
+        setMemberError(i18n.t('chatroomcreate.text.usernameRequired'))
+        memberInput.focus({ preventScroll: true })
+        return false
+      }
+      if (state.addBusy || state.creating) return false
+      setMemberError('')
+      state.errorMessage = ''
+      state.addBusy = true
+      syncModal()
       try {
+        const token = auth.getToken?.()
         const { resolveUsernameToken } = await import('../../../lib/auth/auth-client.js')
         const usernameToken = await resolveUsernameToken(username)
         const res = await fetch('/api/v1/users/lookup', {
@@ -141,83 +346,202 @@
           body: JSON.stringify({ username_token: usernameToken })
         })
         if (!res.ok) {
-          setError(i18n.t('chatroomcreate.text.lookupFailed', { status: res.status }))
-          return
+          if (res.status === 404) setMemberError(i18n.t('chatroomcreate.text.notFound'))
+          else if (res.status === 429) setMemberError(i18n.t('chatroomcreate.text.lookupRateLimited'))
+          else setMemberError(i18n.t('chatroomcreate.text.lookupFailed'))
+          return false
         }
         const target = await res.json().catch(() => ({}))
         const userId = target.user_id ?? target.id
         if (!userId) {
-          setError(i18n.t('chatroomcreate.text.notFound'))
-          return
+          setMemberError(i18n.t('chatroomcreate.text.notFound'))
+          return false
         }
         if (selected.has(userId)) {
-          setError(i18n.t('chatroomcreate.text.alreadyAdded'))
-          return
+          setMemberError(i18n.t('chatroomcreate.text.alreadyAdded'))
+          return false
         }
-        // The server cannot share peers' encrypted display names; the typed
-        // username is the only honest label until a nickname exists.
-        selected.set(userId, { name: username })
-        surface.dispatchEvent(new CustomEvent('room-member-added'))
-        void renderSelected()
+        selected.set(userId, {
+          name: memberLabel(peerNames[userId], username),
+          username
+        })
+        await Promise.resolve(chat.rememberPeerName?.(userId, username)).catch(() => false)
+        memberInput.value = ''
+        state.memberQuery = ''
+        setMemberError('')
+        renderSelected()
+        return true
       } catch {
-        setError(i18n.t('chatroomcreate.text.lookupFailed', { status: '?' }))
+        setMemberError(i18n.t('chatroomcreate.text.lookupFailed'))
+        return false
+      } finally {
+        state.addBusy = false
+        syncModal()
+        if (!state.creating) queueMicrotask(() => memberInput.focus({ preventScroll: true }))
       }
     }
 
-    // The shared surface owns the lookup row; the app owns the people.
-    surface.addEventListener('room-add-member', (event) => { void addMember(event.detail?.username) }, { signal })
-    selectedEl.addEventListener('click', (event) => {
-      const button = event.target.closest('button[data-action="remove-member"]')
-      if (!button) return
-      selected.delete(button.dataset.userId)
-      void renderSelected()
+    const resetNameToDefault = () => {
+      nameTouched = false
+      state.nameTouched = false
+      nameInput.value = state.defaultName
+      nameInput.focus({ preventScroll: true })
+    }
+
+    memberInput.addEventListener('ui-input', (event) => {
+      state.memberQuery = event.detail?.value ?? memberInput.value
+      if (state.memberError) state.memberError = ''
+      syncModal()
     }, { signal })
 
+    memberInput.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return
+      event.preventDefault()
+      if (!state.addBusy) void addMember(memberInput.value)
+    }, { signal })
 
-    const createRoomFlow = async ({ openInvite = false } = {}) => {
-      if (creating) return
-      setError('')
+    nameInput.addEventListener('ui-input', (event) => {
+      const value = event.detail?.value ?? nameInput.value
+      const isDefault = value.trim() === state.defaultName.trim()
+      nameTouched = Boolean(value.trim()) && !isDefault
+      state.nameTouched = nameTouched
+      state.errorMessage = ''
+      syncModal()
+    }, { signal })
 
-      const typedName = nameValue()
-      const { defaultRoomName, sanitizeRoomName } = await loadCreateRoomLib()
-      const otherNames = [...selected.values()].map((member) => member.name)
-      const customName = sanitizeRoomName(typedName)
-      const name = customName || defaultRoomName(otherNames) || i18n.t('chatroomcreate.text.untitled')
+    addMemberBtn.addEventListener('click', () => {
+      if (state.addBusy) return
+      void addMember(memberInput.value)
+    }, { signal })
 
-      creating = true
+    resetNameBtn.addEventListener('click', resetNameToDefault, { signal })
+
+    inviteCheckbox.addEventListener('change', () => {
+      state.inviteChecked = inviteCheckbox.checked
+    }, { signal })
+
+    avatarPicker.addEventListener('avatar-selected', (event) => {
+      stagedAvatarBlob = event.detail?.blob ?? null
+      state.avatarPreview = event.detail?.preview ?? ''
+      state.errorMessage = ''
+      syncModal()
+    }, { signal })
+
+    avatarPicker.addEventListener('avatar-removed', () => {
+      stagedAvatarBlob = null
+      state.avatarPreview = ''
+    }, { signal })
+
+    avatarPicker.addEventListener('avatar-crop-change', (event) => {
+      state.avatarCropOpen = Boolean(event.detail?.open)
+      syncModal()
+    }, { signal })
+
+    const createRoomFlow = async () => {
+      if (creatingRoom || state.creating) return
+      const typed = memberInput.value.trim()
+      if (typed) {
+        const added = await addMember(typed)
+        if (!added) return
+      }
+      if (state.addBusy || state.avatarCropOpen) return
+
+      state.errorMessage = ''
+      setMemberError('')
+      const direct = selected.size === 1
+      const memberEntries = [...selected.entries()].map(([userId, member]) => ({ userId, name: member.name }))
+      const memberNames = memberEntries.map((member) => member.name)
+      const customName = direct ? '' : sanitizeRoomName(nameTouched ? nameInput.value : '')
+      const name = resolveRoomName({
+        customName,
+        memberNames,
+        direct,
+        fallback: i18n.t('chatroomcreate.text.newRoom')
+      })
+      const autoNamed = !customName
+      const session = auth?.session?.()
+      const memberSnapshot = autoNamed
+        ? buildMemberNameSnapshot({
+            self: { userId: session?.user_id ?? null, name: session?.displayName ?? '' },
+            members: memberEntries
+          })
+        : null
+      const metadataPatch = direct
+        ? { name, direct: true, name_auto: true, member_names: memberSnapshot }
+        : autoNamed
+          ? { name, name_auto: true, member_names: memberSnapshot }
+          : { name, name_auto: false }
+      const openInvite = !direct && inviteCheckbox.checked
+      const avatarBlob = direct ? null : stagedAvatarBlob
+
+      creatingRoom = true
+      state.creating = true
+      form.inert = true
+      syncModal()
       try {
         const room = await chat.createRoom(name)
-        // Publish the encrypted metadata so other members can decrypt the
-        // name. A room created for exactly one peer is marked as a 1:1
-        // conversation (there is no room type on the server).
-        const direct = selected.size === 1
-        await chat.updateRoomMetadata?.(room.id, direct ? { name, direct: true } : { name }).catch?.(() => null)
+        await chat.updateRoomMetadata?.(room.id, metadataPatch).catch?.(() => null)
         await crypto?.mlsSync?.createRoomGroup?.(
           room.id,
           auth?.session?.()?.user_id ?? 'anon'
         ).catch(() => {})
+        // Commit pending adds queued by room creation for this account's
+        // other devices (and any existing pending adds for the new room).
+        await crypto?.mlsSync?.processPendingAdds?.({ roomId: room.id }).catch(() => {})
 
-        // Invite the selected members: each add posts the MLS welcome/commit.
+        let avatarFailed = false
+        if (avatarBlob) {
+          try {
+            const { ROOM_AVATAR_LIMITS } = await import('../../../lib/chat/room-avatar.js')
+            const meta = await chat.uploadAttachment?.(room.id, avatarBlob, {
+              preset: {
+                image: { maxDimension: ROOM_AVATAR_LIMITS.size, quality: ROOM_AVATAR_LIMITS.quality }
+              },
+              thumbnail: false
+            })
+            if (!meta) throw new Error('avatar_upload_failed')
+            await chat.updateRoomMetadata?.(room.id, {
+              avatar_file_id: meta.serverAttachmentId ?? meta.id,
+              avatar_meta: meta,
+              avatar: null
+            }).catch?.(() => null)
+          } catch {
+            avatarFailed = true
+          }
+        }
+
         const failed = []
+        let noKeyPackage = 0
         for (const userId of selected.keys()) {
           try {
             await crypto?.mlsSync?.addMember?.({ roomId: room.id, targetUserId: userId })
-          } catch {
+          } catch (error) {
             failed.push(userId)
+            if (error?.code === 'target_has_no_key_package') noKeyPackage += 1
           }
         }
-        // The room exists at this point: never lose it because one invite
-        // failed. Report the failures and let the user retry from settings.
         if (failed.length > 0) {
           notificationRouter?.show?.({
             id: `room-invite-failed:${room.id}`,
             roomId: room.id,
             title: i18n.t('chatroomcreate.text.someMembersFailedTitle'),
-            body: i18n.t('chatroomcreate.text.someMembersFailed', { count: failed.length }),
+            body: i18n.t(noKeyPackage === failed.length
+              ? 'chatroomcreate.text.someMembersNoKeyPackage'
+              : 'chatroomcreate.text.someMembersFailed', { count: failed.length }),
             category: 'member-change'
           })
         }
+        if (avatarFailed) {
+          notificationRouter?.show?.({
+            id: `room-avatar-failed:${room.id}`,
+            roomId: room.id,
+            title: i18n.t('chatroomcreate.text.avatarUploadFailedTitle'),
+            body: i18n.t('chatroomcreate.text.avatarUploadFailedBody')
+          })
+        }
 
+        void Promise.resolve(chat.shareProfile?.(room.id)).catch(() => {})
+        chat.expectReadyConfirmation?.(room.id)
         router.navigate({
           rail: 'core.chat',
           list: 'chats',
@@ -227,14 +551,33 @@
         })
         await extensions.emit('core.chat', 'chat:room-selected', { roomId: room.id })
       } catch (error) {
-        setError(error?.message ?? i18n.t('chatroomcreate.text.createFailed'))
-        creating = false
+        state.errorMessage = error?.message ?? i18n.t('chatroomcreate.text.createFailed')
+        creatingRoom = false
+        state.creating = false
+        form.inert = false
+        syncModal()
+        queueMicrotask(() => {
+          if (memberInput.value.trim()) memberInput.focus({ preventScroll: true })
+          else memberInput.focus({ preventScroll: true })
+        })
       }
     }
 
-    surface.addEventListener('room-create-submit', () => { void createRoomFlow() }, { signal })
+    form.addEventListener('submit', (event) => {
+      event.preventDefault()
+      void createRoomFlow()
+    }, { signal })
 
-    // Shortcut: create the room and go straight to its invite link.
-    surface.addEventListener('room-create-invite', () => { void createRoomFlow({ openInvite: true }) }, { signal })
+    modal.addEventListener('modal-confirm', () => {
+      void createRoomFlow()
+    }, { signal })
+
+    state.ready = true
+    updateDefaultName()
+    updateAvatarFallback()
+    syncModal()
+    requestAnimationFrame(() => {
+      if (!state.creating && memberInput.isConnected) memberInput.focus({ preventScroll: true })
+    })
   }
 </script>

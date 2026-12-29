@@ -153,9 +153,44 @@ export async function loadManifest({
   }
 }
 
-async function readResponseBytes(response, onChunk) {
+const PROGRESS_INTERVAL_MS = 100
+const YIELD_INTERVAL_MS = 50
+const yieldToMain = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+async function readResponseBytes(response, onChunk, expectedBytes = 0) {
+  const expected = Number(expectedBytes) || 0
   if (response?.body?.getReader) {
     const reader = response.body.getReader()
+    let lastYield = Date.now()
+    const maybeYield = async () => {
+      const now = Date.now()
+      if (now - lastYield < YIELD_INTERVAL_MS) return
+      lastYield = now
+      await yieldToMain()
+    }
+    if (expected > 0) {
+      // Large ONNX files: write directly into one preallocated buffer so the
+      // phone/webview does not need a second full-size copy while downloading.
+      let bytes = new Uint8Array(expected)
+      let received = 0
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        const chunk = value instanceof Uint8Array ? value : new Uint8Array(value)
+        if (received + chunk.byteLength > bytes.byteLength) {
+          let nextLength = bytes.byteLength
+          while (nextLength < received + chunk.byteLength) nextLength *= 2
+          const grown = new Uint8Array(nextLength)
+          grown.set(bytes.subarray(0, received))
+          bytes = grown
+        }
+        bytes.set(chunk, received)
+        received += chunk.byteLength
+        onChunk?.(chunk.byteLength)
+        await maybeYield()
+      }
+      return received === bytes.byteLength ? bytes : bytes.subarray(0, received)
+    }
     const chunks = []
     let received = 0
     for (;;) {
@@ -165,6 +200,7 @@ async function readResponseBytes(response, onChunk) {
       chunks.push(chunk)
       received += chunk.byteLength
       onChunk?.(chunk.byteLength)
+      await maybeYield()
     }
     const bytes = new Uint8Array(received)
     let offset = 0
@@ -195,7 +231,6 @@ export async function downloadModelFile({
 } = {}) {
   const key = absoluteUrl(url)
   if (await cacheStore.has(key)) {
-    onProgress?.({ stage: 'downloading', kind, modelId, mode, variant, file: file.name, loadedBytes: loadedBefore, totalBytes })
     return { skipped: true, bytes: 0 }
   }
 
@@ -205,8 +240,11 @@ export async function downloadModelFile({
   }
 
   let received = 0
-  const bytes = await readResponseBytes(response, (chunkBytes) => {
-    received += chunkBytes
+  let lastProgressAt = Date.now()
+  const emitProgress = (loadedBytes, force = false) => {
+    const now = Date.now()
+    if (!force && now - lastProgressAt < PROGRESS_INTERVAL_MS) return
+    lastProgressAt = now
     onProgress?.({
       stage: 'downloading',
       kind,
@@ -214,29 +252,26 @@ export async function downloadModelFile({
       mode,
       variant,
       file: file.name,
-      loadedBytes: loadedBefore + received,
+      loadedBytes,
       totalBytes
     })
-  })
+  }
+  const bytes = await readResponseBytes(response, (chunkBytes) => {
+    received += chunkBytes
+    emitProgress(loadedBefore + received)
+  }, Number(file.size_bytes) || 0)
 
   if (file.size_bytes != null && bytes.byteLength !== Number(file.size_bytes)) {
     throw new Error(`transcription_model_size_mismatch:${file.name}`)
   }
 
+  // Paint the completed download before writing a large model file into
+  // Cache Storage, which can take another moment on slow devices.
+  emitProgress(loadedBefore + bytes.byteLength, true)
   const headers = new Headers(response.headers)
   headers.set('content-length', String(bytes.byteLength))
   if (!headers.get('content-type')) headers.set('content-type', 'application/octet-stream')
   await cacheStore.put(key, new Response(bytes, { status: 200, headers }))
-  onProgress?.({
-    stage: 'downloading',
-    kind,
-    modelId,
-    mode,
-    variant,
-    file: file.name,
-    loadedBytes: loadedBefore + bytes.byteLength,
-    totalBytes
-  })
   return { skipped: false, bytes: bytes.byteLength }
 }
 
@@ -269,15 +304,17 @@ export async function ensureModelEntry({
   const totalBytes = missing.reduce((sum, { file }) => sum + (Number(file.size_bytes) || 0), 0)
   let loaded = 0
 
-  onProgress?.({
-    stage: 'downloading',
-    kind,
-    modelId: model.id,
-    mode,
-    variant,
-    loadedBytes: 0,
-    totalBytes
-  })
+  if (missing.length > 0) {
+    onProgress?.({
+      stage: 'downloading',
+      kind,
+      modelId: model.id,
+      mode,
+      variant,
+      loadedBytes: 0,
+      totalBytes
+    })
+  }
 
   for (const { file, url } of missing) {
     if (signal?.aborted) throw new Error('transcription_aborted')
@@ -298,16 +335,18 @@ export async function ensureModelEntry({
     loaded += result.bytes
   }
 
-  onProgress?.({
-    stage: 'downloading',
-    kind,
-    modelId: model.id,
-    mode,
-    variant,
-    loadedBytes: loaded,
-    totalBytes,
-    done: true
-  })
+  if (missing.length > 0) {
+    onProgress?.({
+      stage: 'downloading',
+      kind,
+      modelId: model.id,
+      mode,
+      variant,
+      loadedBytes: loaded,
+      totalBytes,
+      done: true
+    })
+  }
 
   return {
     mode,

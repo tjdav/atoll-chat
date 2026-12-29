@@ -57,11 +57,27 @@
     linkSecretLabel: ({ i18n }) => i18n.t('applinkdevice.text.linkSecret')
   }
 
-  export async function client({ state, auth, secureStorage, i18n, signal }) {
-    const [{ getClientId, getClientPlatform }, crypto] = await Promise.all([
-      import('../../lib/auth/client-id.js'),
-      import('../../lib/device-link/crypto.js')
-    ])
+  export async function client({ state, auth, secureStorage, i18n, platform, signal }) {
+    const staleBuild = platform.staleBuild
+    let getClientId
+    let getClientPlatform
+    let crypto
+    try {
+      const [{ redirectToNativeOnboardingIfNeeded }, clientIdModule, cryptoModule] = await Promise.all([
+        import('../../lib/native-onboarding.js'),
+        import('../../lib/auth/client-id.js'),
+        import('../../lib/device-link/crypto.js')
+      ])
+      if (redirectToNativeOnboardingIfNeeded()) return
+      getClientId = clientIdModule.getClientId
+      getClientPlatform = clientIdModule.getClientPlatform
+      crypto = cryptoModule
+    } catch (err) {
+      if (staleBuild.handleStaleChunkError(err) === 'reload-required') {
+        staleBuild.showStaleBuildNotice()
+      }
+      return
+    }
 
     const keys = crypto.createLinkKeys()
     const secret = crypto.createLinkSecret()
@@ -125,7 +141,12 @@
           globalThis.location?.assign?.('/app/')
         } catch {}
       }, 2000)
-    } catch {
+    } catch (err) {
+      if (staleBuild.handleStaleChunkError(err) !== 'not-stale') {
+        if (document.querySelector?.('[data-atoll-stale-build-notice]')) return
+        setStatus('error', i18n.t('auth.pageUpdated'))
+        return
+      }
       setStatus('error', i18n.t('applinkdevice.text.failed'))
     }
   }

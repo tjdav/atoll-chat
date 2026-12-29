@@ -202,8 +202,14 @@ const screens = [
     id: '4.5.1-create-room',
     path: '/4-5-1-create-room/',
     states: [
-      { name: 'step1-members', ready: '[data-testid="member-search"]' },
-      { name: 'step2-customize', ready: '[data-testid="room-name"]' }
+      { name: 'step1-members', ready: '[data-testid="member-search"] input' },
+      {
+        name: 'step2-customize',
+        action: async (page) => {
+          await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
+        },
+        ready: 'ui-input[data-room-name] input'
+      }
     ]
   },
   {

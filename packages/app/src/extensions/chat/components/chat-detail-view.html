@@ -5,22 +5,28 @@
     </div>
     <div class="chat-chrome chat-chrome--top" ref="topLayer" hidden>
       <chat-room-header ref="headerEl"></chat-room-header>
+      <div class="chat-chrome__status" ref="roomStatusEl" data-room-status="{{ roomStatusAttr }}" role="status" aria-live="polite" hidden="{{ hideRoomStatus }}">
+        <ui-spinner class="chat-chrome__status-spinner" size="sm" hidden="{{ hideRoomStatusSpinner }}" aria-hidden="true"></ui-spinner>
+        <span class="chat-chrome__status-text">{{ roomStatusText }}</span>
+        <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="retryRoomBtn" data-action="retry-room" hidden="{{ hideRoomRetry }}">{{ retryRoomLabel }}</button>
+      </div>
       <div class="chat-chrome__banner" ref="bannerEl"><slot-host name="chat.roomBanner"></slot-host></div>
     </div>
     <div class="chat-chrome chat-chrome--bottom" ref="bottomLayer" hidden>
       <chat-composer-bar></chat-composer-bar>
     </div>
+    <ui-toast class="chat-detail-view__toast" ref="readyToastEl" hidden="{{ hideReadyToast }}" message="{{ readyToastMessage }}" variant="success" dismiss-label="{{ readyToastDismissLabel }}"></ui-toast>
     <util-empty-state
       class="chat-detail-view__empty"
-      ref="emptyState"
-      data-testid="chat-detail-empty"
-      variant="empty"
+      ref="missingState"
+      data-testid="chat-detail-missing"
+      variant="error"
       quiet="true"
-      icon="chat-round-line"
-      heading="{{ emptyHeading }}"
-      body="{{ emptyBody }}"
-      action-label="{{ emptyActionLabel }}"
-      hidden="{{ hideEmpty }}"
+      icon="danger-triangle"
+      heading="{{ missingHeading }}"
+      body="{{ missingBody }}"
+      action-label="{{ missingActionLabel }}"
+      hidden="{{ hideMissing }}"
     ></util-empty-state>
   </div>
 </template>
@@ -79,6 +85,26 @@
     box-shadow: var(--shadow-float);
   }
   .chat-chrome--bottom { border-top: 1px solid var(--color-divider); }
+  .chat-chrome__status {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-4);
+    background: var(--color-surface-2);
+    color: var(--color-text-primary);
+    font-size: var(--font-size-sm);
+  }
+  .chat-chrome__status[data-room-status="failed"] { color: var(--color-text-muted); }
+  .chat-chrome__status-spinner { flex-shrink: 0; }
+  .chat-chrome__status-text { flex: 1; min-width: 0; }
+  .chat-detail-view__toast {
+    position: absolute;
+    inset-inline-start: 50%;
+    bottom: calc(var(--chat-bottom-inset, 0px) + 72px);
+    transform: translateX(-50%);
+    z-index: 6;
+  }
   .chat-chrome__banner { background: var(--chat-theme-header-bg, var(--color-surface-1)); }
   @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     .chat-chrome__banner { background: var(--chat-theme-header-bg, color-mix(in srgb, var(--color-surface-1) 90%, transparent)); }
@@ -88,26 +114,57 @@
 
 <script type="module">
   export function server() {
-    return { showEmpty: false }
+    return { missingRoom: false, roomStatus: 'ready', readyToastOpen: false }
   }
 
   export const getters = {
-    hideEmpty: ({ state }) => !state.showEmpty,
-    emptyHeading: ({ i18n }) => i18n.t('chatroomlist.heading.noChatsYet'),
-    emptyBody: ({ i18n }) => i18n.t('chatroomlist.body.createARoomOrJoinWithAnInviteLink'),
-    emptyActionLabel: ({ i18n }) => i18n.t('chatroomlist.text.createRoom')
+    hideMissing: ({ state }) => !state.missingRoom,
+    missingHeading: ({ i18n }) => i18n.t('chat.missingConversationHeading'),
+    missingBody: ({ i18n }) => i18n.t('chat.missingConversationBody'),
+    missingActionLabel: ({ i18n }) => i18n.t('chat.backToChats'),
+    roomStatusAttr: ({ state }) => state.roomStatus,
+    hideRoomStatus: ({ state }) => state.roomStatus === 'ready',
+    hideRoomStatusSpinner: ({ state }) => state.roomStatus !== 'pending',
+    roomStatusText: ({ state, i18n }) => (state.roomStatus === 'failed'
+      ? i18n.t('chat.chatNotReady')
+      : i18n.t('chat.gettingChatReady')),
+    hideRoomRetry: ({ state }) => state.roomStatus !== 'failed',
+    retryRoomLabel: ({ i18n }) => i18n.t('chat.tryAgain'),
+    hideReadyToast: ({ state }) => !state.readyToastOpen,
+    readyToastMessage: ({ i18n }) => i18n.t('chat.chatReady'),
+    readyToastDismissLabel: ({ i18n }) => i18n.t('notification.dismiss')
   }
 
-  export async function client({ state, refs, chat, router, preferences, signal }) {
+  export async function client({ state, refs, chat, router, preferences, i18n, signal }) {
     const { normalizeRoomTheme, roomThemePreferenceKey } = await import('../../../lib/chat/themes.js')
     const layoutEl = refs('layoutEl')
     const threadHost = refs('threadHost')
     const topLayer = refs('topLayer')
     const bottomLayer = refs('bottomLayer')
     const headerEl = refs('headerEl')
+    const retryRoomBtn = refs('retryRoomBtn')
+    const readyToastEl = refs('readyToastEl')
+    let readyToastTimer = null
+    const showReadyToast = () => {
+      state.readyToastOpen = true
+      if (readyToastTimer) clearTimeout(readyToastTimer)
+      readyToastTimer = setTimeout(() => { state.readyToastOpen = false }, 2500)
+    }
+    readyToastEl.addEventListener('dismiss', () => {
+      if (readyToastTimer) clearTimeout(readyToastTimer)
+      state.readyToastOpen = false
+    }, { signal })
+    signal.addEventListener('abort', () => {
+      if (readyToastTimer) clearTimeout(readyToastTimer)
+    }, { once: true })
+    retryRoomBtn.addEventListener('click', async () => {
+      const roomId = router.getRoute()?.id || 'default'
+      await chat.retryRoom?.(roomId).catch?.(() => null)
+      await refreshRoom()
+    }, { signal })
 
-    refs('emptyState').addEventListener('action', () => {
-      router.present({ route: 'room-create' })
+    refs('missingState').addEventListener('action', () => {
+      router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat' })
     }, { signal })
 
     // A kick removes the room from the list (chat plugin keeps local history);
@@ -124,6 +181,7 @@
     let keyboardInset = 0
     let visible = false
     let refreshSeq = 0
+    let openedRoomId = null
 
     const dispatchInsets = () => {
       globalThis.dispatchEvent(new CustomEvent('atoll:chat-insets', {
@@ -167,7 +225,6 @@
     syncKeyboard()
 
     const setVisible = (next) => {
-      state.showEmpty = !next
       if (visible === next) return
       visible = next
       threadHost.hidden = !next
@@ -181,16 +238,37 @@
 
     const refreshRoom = async () => {
       const seq = ++refreshSeq
-      const rooms = await chat.listRooms()
+      const rooms = chat.listCachedRooms
+        ? await chat.listCachedRooms().catch(() => [])
+        : await chat.listRooms()
       if (seq !== refreshSeq || signal.aborted) return
-      setVisible(rooms.length > 0)
-      const roomId = router.getRoute()?.id || 'default'
-      const room = rooms.find((item) => item.id === roomId)
-      const syncing = Boolean(chat.isRoomSyncing?.(roomId))
-      const title = room?.name || (roomId === 'default' ? 'General' : (syncing ? '' : roomId))
+      const routeId = router.getRoute()?.id || null
+      const room = routeId ? rooms.find((item) => item.id === routeId) : null
+      const missingRoom = Boolean(routeId && routeId !== 'default' && !room)
+      state.missingRoom = missingRoom
+      setVisible(rooms.length > 0 && !missingRoom)
+      const roomId = routeId || 'default'
+      if (missingRoom) return
       if (headerEl.getAttribute('room-id') !== roomId) headerEl.setAttribute('room-id', roomId)
+      if (roomId !== 'default' && !room?.name) {
+        const fallback = i18n.t('chat.unnamedRoom')
+        if (headerEl.getAttribute('room-title') !== fallback) headerEl.setAttribute('room-title', fallback)
+        headerEl.setAttribute('loading', '')
+      }
+      if (openedRoomId !== roomId) {
+        openedRoomId = roomId
+        await chat.markRoomOpened?.(roomId).catch?.(() => null)
+        if (seq !== refreshSeq || signal.aborted) return
+      }
+      const status = await chat.roomStatus?.(roomId).catch?.(() => 'ready') ?? 'ready'
+      const metadata = room?.name ? null : await chat.roomMetadata?.(roomId).catch?.(() => null)
+      if (seq !== refreshSeq || signal.aborted) return
+      state.roomStatus = status
+      const resolvedName = room?.name || metadata?.name || null
+      const title = resolvedName || (roomId === 'default' ? 'General' : i18n.t('chat.unnamedRoom'))
       if (headerEl.getAttribute('room-title') !== title) headerEl.setAttribute('room-title', title)
-      if (headerEl.getAttribute('syncing') !== String(syncing)) headerEl.setAttribute('syncing', String(syncing))
+      headerEl.removeAttribute('loading')
+      if (status === 'ready' && chat.consumeReadyConfirmation?.(roomId)) showReadyToast()
     }
 
     const chromeObserver = new ResizeObserver((entries) => {

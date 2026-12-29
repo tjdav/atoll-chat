@@ -1,0 +1,259 @@
+<template id="chat-room-avatar-picker">
+  <div class="avatar-picker">
+    <div class="avatar-picker__row">
+      <img class="avatar-picker__preview room-settings__avatar-img" ref="previewImg" alt="" hidden>
+      <span class="avatar-picker__placeholder" ref="placeholder" aria-hidden="true"></span>
+      <div class="avatar-picker__controls">
+        <input class="avatar-picker__file" ref="fileInput" type="file" accept="image/*" tabindex="-1" aria-hidden="true">
+        <button type="button" class="c-btn c-btn--secondary" ref="chooseBtn" data-action="choose-avatar">{{ chooseLabel }}</button>
+        <button type="button" class="c-btn c-btn--secondary" ref="removeBtn" data-action="remove-avatar" hidden="{{ hideRemove }}">{{ removeLabel }}</button>
+      </div>
+    </div>
+    <p class="c-meta avatar-picker__error" ref="errorEl" role="alert" hidden="{{ hideError }}">{{ errorText }}</p>
+    <div class="avatar-picker__crop" ref="cropPanel" hidden>
+      <canvas class="avatar-picker__crop-canvas" ref="cropCanvas" width="512" height="512" role="img" aria-label=""></canvas>
+      <label class="avatar-picker__zoom">
+        <span class="c-field__label" ref="cropZoomLabelEl"></span>
+        <input type="range" min="1" max="3" step="0.05" value="1" ref="cropZoom">
+      </label>
+      <div class="avatar-picker__crop-sizes" aria-hidden="true">
+        <img class="avatar-picker__crop-size" data-size="32" ref="cropSmall" alt="">
+        <img class="avatar-picker__crop-size" data-size="64" ref="cropMedium" alt="">
+        <img class="avatar-picker__crop-size" data-size="128" ref="cropLarge" alt="">
+      </div>
+      <div class="avatar-picker__crop-actions">
+        <button type="button" class="c-btn c-btn--primary" ref="cropApply" data-action="apply-avatar-crop"></button>
+        <button type="button" class="c-btn c-btn--secondary" ref="cropCancel" data-action="cancel-avatar-crop"></button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style>
+  :host { display: block; }
+  .avatar-picker { display: flex; flex-direction: column; gap: var(--space-3); }
+  .avatar-picker__row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+  .avatar-picker__preview,
+  .avatar-picker__placeholder {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: var(--color-surface-2);
+  }
+  .avatar-picker__preview { object-fit: cover; display: block; }
+  .avatar-picker__placeholder { display: block; }
+  .avatar-picker__controls { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; flex: 1; min-width: 0; }
+  .avatar-picker__controls .c-btn { flex: 1 1 auto; min-width: min-content; }
+  .avatar-picker__file { display: none; }
+  .avatar-picker__error { margin: 0; color: var(--color-danger-text); }
+  .avatar-picker__crop { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--color-divider); border-radius: var(--radius-panel); background: var(--color-surface-1); }
+  .avatar-picker__crop-canvas { width: 128px; height: 128px; border-radius: 50%; background: var(--color-surface-2); }
+  .avatar-picker__zoom { display: flex; flex-direction: column; gap: var(--space-2); }
+  .avatar-picker__zoom .c-field__label { margin: 0; }
+  .avatar-picker__zoom input { width: 100%; min-height: 32px; accent-color: var(--color-accent-500); }
+  .avatar-picker__crop-sizes { display: flex; gap: var(--space-2); align-items: center; }
+  .avatar-picker__crop-size { border-radius: 50%; background: var(--color-surface-2); }
+  .avatar-picker__crop-size[data-size="32"] { width: 32px; height: 32px; }
+  .avatar-picker__crop-size[data-size="64"] { width: 64px; height: 64px; }
+  .avatar-picker__crop-size[data-size="128"] { width: 128px; height: 128px; }
+  .avatar-picker__crop-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+  .avatar-picker__crop-actions .c-btn { flex: 1 1 140px; }
+  [hidden] { display: none !important; }
+</style>
+
+<script type="module">
+  export const attributes = {
+    previewSrc: { type: String, default: '' },
+    fallbackSrc: { type: String, default: '' },
+    addLabel: { type: String, default: 'Add photo' },
+    changeLabel: { type: String, default: 'Change photo' },
+    removeLabel: { type: String, default: 'Remove photo' },
+    cropPreviewLabel: { type: String, default: 'Avatar crop preview' },
+    cropZoomLabel: { type: String, default: 'Zoom' },
+    cropApplyLabel: { type: String, default: 'Use this crop' },
+    cropCancelLabel: { type: String, default: 'Cancel' },
+    errorLabel: { type: String, default: 'Choose an image of at least 128 × 128 pixels and no more than 20 MB.' }
+  }
+
+  export function server() {
+    return {
+      cropOpen: false,
+      error: '',
+      localPreview: ''
+    }
+  }
+
+  export const getters = {
+    chooseLabel: ({ state }) => (state.localPreview || state.previewSrc ? state.changeLabel : state.addLabel),
+    hideRemove: ({ state }) => !(state.localPreview || state.previewSrc),
+    hideError: ({ state }) => !state.error,
+    errorText: ({ state }) => state.error
+  }
+
+  export function client({ root, refs, state, signal }) {
+    const host = root?.host ?? root
+    const fileInput = refs('fileInput')
+    const cropPanel = refs('cropPanel')
+    const cropCanvas = refs('cropCanvas')
+    const cropZoom = refs('cropZoom')
+    const chooseBtn = refs('chooseBtn')
+    let cropSource = null
+
+    const previewImg = refs('previewImg')
+    const placeholder = refs('placeholder')
+    const removeBtn = refs('removeBtn')
+
+    const emit = (name, detail = {}) => host?.dispatchEvent?.(
+      new CustomEvent(name, { bubbles: true, composed: true, detail })
+    )
+
+    const attr = (name, fallback) => host?.getAttribute?.(name) || fallback
+    const errorMessage = () => attr('error-label', state.errorLabel)
+
+    const syncPreview = () => {
+      const external = host?.getAttribute?.('preview-src') || ''
+      const custom = external || state.localPreview || ''
+      const src = custom || host?.getAttribute?.('fallback-src') || state.fallbackSrc || ''
+      previewImg.hidden = !src
+      placeholder.hidden = Boolean(src)
+      if (src) previewImg.src = src
+      else previewImg.removeAttribute('src')
+      chooseBtn.textContent = custom ? attr('change-label', state.changeLabel) : attr('add-label', state.addLabel)
+      removeBtn.hidden = !custom
+      const zoomLabel = attr('crop-zoom-label', state.cropZoomLabel)
+      refs('cropZoomLabelEl').textContent = zoomLabel
+      refs('cropZoom').setAttribute('aria-label', zoomLabel)
+      refs('cropCanvas').setAttribute('aria-label', attr('crop-preview-label', state.cropPreviewLabel))
+      refs('cropApply').textContent = attr('crop-apply-label', state.cropApplyLabel)
+      refs('cropCancel').textContent = attr('crop-cancel-label', state.cropCancelLabel)
+    }
+
+    const setError = (message = '') => {
+      state.error = message
+      const errorEl = refs('errorEl')
+      errorEl.textContent = message
+      errorEl.hidden = !message
+    }
+
+    syncPreview()
+    const sourceObserver = new MutationObserver(syncPreview)
+    sourceObserver.observe(host, { attributes: true, attributeFilter: ['preview-src', 'fallback-src', 'add-label', 'change-label', 'crop-preview-label', 'crop-zoom-label', 'crop-apply-label', 'crop-cancel-label'] })
+    signal.addEventListener('abort', () => sourceObserver.disconnect(), { once: true })
+
+    const drawCrop = () => {
+      if (!cropSource) return
+      const context = cropCanvas.getContext('2d')
+      if (!context) return
+      const zoom = Number(cropZoom.value) || 1
+      const side = Math.min(cropSource.width, cropSource.height) / zoom
+      const sx = (cropSource.width - side) / 2
+      const sy = (cropSource.height - side) / 2
+      context.clearRect(0, 0, cropCanvas.width, cropCanvas.height)
+      context.drawImage(cropSource, sx, sy, side, side, 0, 0, cropCanvas.width, cropCanvas.height)
+      const writeSize = (size, target) => {
+        const small = document.createElement('canvas')
+        small.width = size
+        small.height = size
+        small.getContext('2d').drawImage(cropCanvas, 0, 0, size, size)
+        target.src = small.toDataURL('image/png')
+      }
+      writeSize(32, refs('cropSmall'))
+      writeSize(64, refs('cropMedium'))
+      writeSize(128, refs('cropLarge'))
+    }
+
+    const closeCrop = ({ restoreFocus = true } = {}) => {
+      if (!cropSource) return false
+      cropSource.close?.()
+      cropSource = null
+      cropZoom.value = '1'
+      cropPanel.hidden = true
+      state.cropOpen = false
+      emit('avatar-crop-change', { open: false })
+      if (restoreFocus) chooseBtn.focus({ preventScroll: true })
+      return true
+    }
+
+    const openCrop = (source) => {
+      cropSource?.close?.()
+      cropSource = source
+      cropZoom.value = '1'
+      cropPanel.hidden = false
+      state.cropOpen = true
+      state.localPreview = ''
+      syncPreview()
+      setError('')
+      drawCrop()
+      emit('avatar-crop-change', { open: true })
+      queueMicrotask(() => cropZoom.focus({ preventScroll: true }))
+    }
+
+    host.cancelCrop = () => closeCrop()
+    host.hasPendingCrop = () => Boolean(cropSource)
+
+    chooseBtn.addEventListener('click', () => {
+      fileInput.click()
+    }, { signal })
+
+    refs('removeBtn').addEventListener('click', () => {
+      closeCrop({ restoreFocus: false })
+      state.localPreview = ''
+      syncPreview()
+      setError('')
+      emit('avatar-removed', {})
+      chooseBtn.focus({ preventScroll: true })
+    }, { signal })
+
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files?.[0]
+      fileInput.value = ''
+      if (!file) return
+      setError('')
+      let bitmap = null
+      try {
+        const { validateAvatarSource } = await import('../../../lib/chat/room-avatar.js')
+        bitmap = await createImageBitmap(file)
+        const check = validateAvatarSource({
+          type: file.type,
+          size: file.size,
+          width: bitmap.width,
+          height: bitmap.height
+        })
+        if (!check.ok) {
+          bitmap.close?.()
+          bitmap = null
+          setError(errorMessage())
+          return
+        }
+        openCrop(bitmap)
+      } catch {
+        bitmap?.close?.()
+        setError(errorMessage())
+      }
+    }, { signal })
+
+    cropZoom.addEventListener('input', drawCrop, { signal })
+
+    refs('cropCancel').addEventListener('click', () => {
+      closeCrop()
+    }, { signal })
+
+    refs('cropApply').addEventListener('click', async () => {
+      if (!cropSource) return
+      drawCrop()
+      const preview = cropCanvas.toDataURL('image/png')
+      const blob = await new Promise((resolve) => cropCanvas.toBlob(resolve, 'image/png'))
+      closeCrop({ restoreFocus: false })
+      if (!blob) {
+        setError(errorMessage())
+        return
+      }
+      state.localPreview = preview
+      syncPreview()
+      setError('')
+      emit('avatar-selected', { blob, preview })
+      chooseBtn.focus({ preventScroll: true })
+    }, { signal })
+  }
+</script>

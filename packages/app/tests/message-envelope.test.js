@@ -5,7 +5,7 @@ import { ENVELOPE_PREFIX, decodeMessage, encodeMessage, isEnvelope } from '../sr
 
 test('plain text stays untouched', () => {
   assert.equal(encodeMessage('hello'), 'hello')
-  assert.deepEqual(decodeMessage('hello'), { text: 'hello', attachments: [], mentions: [], voice: null, linkPreview: null, expiresAt: null, sticker: null, senderName: null, wrapped: false })
+  assert.deepEqual(decodeMessage('hello'), { text: 'hello', attachments: [], mentions: [], voice: null, linkPreview: null, expiresAt: null, sticker: null, senderName: null, senderAvatar: undefined, profileUpdate: false, wrapped: false })
   assert.equal(isEnvelope('hello'), false)
 })
 
@@ -57,6 +57,8 @@ test('mentions are wrapped without attachments and invalid spans are dropped', (
     expiresAt: null,
     sticker: null,
     senderName: null,
+    senderAvatar: undefined,
+    profileUpdate: false,
     wrapped: true
   })
 })
@@ -130,4 +132,45 @@ test('the sender display name travels inside the envelope', () => {
   assert.equal(decodeMessage(encodeMessage('x', { senderName: 'n'.repeat(300) })).senderName.length, 100)
   assert.equal(encodeMessage('plain', { senderName: '   ' }), 'plain')
   assert.equal(decodeMessage('plain').senderName, null)
+})
+
+test('sender avatar manifests and profile updates travel inside the envelope', () => {
+  const meta = {
+    id: 'att-avatar-1',
+    serverAttachmentId: 'att-avatar-1',
+    inputKey: 'avatar-key',
+    originalPlaintextSize: 1234,
+    mimeType: 'image/avif',
+    purpose: 'user-avatar',
+    roomId: ''
+  }
+  const wire = encodeMessage('hi', { senderName: 'Alice', senderAvatar: meta })
+  const decoded = decodeMessage(wire)
+  assert.equal(decoded.senderName, 'Alice')
+  assert.deepEqual(decoded.senderAvatar, {
+    id: 'att-avatar-1',
+    serverAttachmentId: 'att-avatar-1',
+    inputKey: 'avatar-key',
+    originalPlaintextSize: 1234,
+    mimeType: 'image/avif',
+    purpose: 'user-avatar',
+    roomId: ''
+  })
+  assert.equal(decoded.profileUpdate, false)
+
+  const cleared = decodeMessage(encodeMessage('hi', { senderName: 'Alice', senderAvatar: null }))
+  assert.equal(cleared.senderAvatar, null)
+  assert.equal(decodeMessage('hi').senderAvatar, undefined)
+
+  const control = decodeMessage(encodeMessage('', { senderName: 'Alice', senderAvatar: meta, profileUpdate: true }))
+  assert.equal(control.profileUpdate, true)
+  assert.equal(control.text, '')
+  assert.equal(control.senderAvatar.serverAttachmentId, 'att-avatar-1')
+})
+
+test('malformed sender avatar metadata is ignored safely', () => {
+  const wire = encodeMessage('hi', {
+    senderAvatar: { id: 'bad id', inputKey: '', originalPlaintextSize: -1, mimeType: 'text/plain' }
+  })
+  assert.equal(decodeMessage(wire).senderAvatar, null)
 })

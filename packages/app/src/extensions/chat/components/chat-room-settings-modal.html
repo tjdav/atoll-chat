@@ -109,7 +109,7 @@
       </div>
     </section>
 
-    <div class="c-field" hidden="{{ hideManage }}">
+    <div class="c-field" hidden="{{ hideRename }}">
       <label class="c-field__label" for="room-name">{{ roomNameLabel }}</label>
       <div class="room-settings__rename">
         <input class="c-input" id="room-name" ref="renameInput" type="text" name="roomName">
@@ -119,27 +119,19 @@
 
     <div class="c-field" hidden="{{ hideManage }}">
       <span class="c-field__label">{{ roomAvatarLabel }}</span>
-      <div class="room-settings__avatar">
-        <img class="room-settings__avatar-img" ref="avatarPreview" alt="" hidden>
-        <input class="c-input" ref="avatarInput" type="file" accept="image/*" aria-label="{{ roomAvatarLabel }}">
-        <button class="c-btn c-btn--secondary c-btn--sm" type="button" ref="avatarRemove" data-action="remove-avatar" hidden>{{ removeAvatar }}</button>
-      </div>
-      <div class="room-settings__crop" ref="cropPanel" hidden>
-        <canvas class="room-settings__crop-canvas" ref="cropCanvas" width="512" height="512" role="img" aria-label="{{ cropPreviewLabel }}"></canvas>
-        <label class="c-setting-row">
-          <span class="c-setting-row__label">{{ cropZoomLabel }}</span>
-          <input type="range" min="1" max="3" step="0.05" value="1" ref="cropZoom" aria-label="{{ cropZoomLabel }}">
-        </label>
-        <div class="room-settings__crop-sizes" aria-hidden="true">
-          <img class="room-settings__crop-size" data-size="32" ref="cropSmall" alt="">
-          <img class="room-settings__crop-size" data-size="64" ref="cropMedium" alt="">
-          <img class="room-settings__crop-size" data-size="128" ref="cropLarge" alt="">
-        </div>
-        <div class="room-settings__crop-actions">
-          <button type="button" class="c-btn c-btn--primary c-btn--sm" ref="cropApply" data-action="apply-avatar-crop">{{ cropApplyLabel }}</button>
-          <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="cropCancel" data-action="cancel-avatar-crop">{{ cropCancelLabel }}</button>
-        </div>
-      </div>
+      <chat-room-avatar-picker
+        ref="avatarPicker"
+        preview-src="{{ avatarPreview }}"
+        fallback-src="{{ avatarFallback }}"
+        add-label="{{ avatarAddLabel }}"
+        change-label="{{ avatarChangeLabel }}"
+        remove-label="{{ removeAvatar }}"
+        crop-preview-label="{{ cropPreviewLabel }}"
+        crop-zoom-label="{{ cropZoomLabel }}"
+        crop-apply-label="{{ cropApplyLabel }}"
+        crop-cancel-label="{{ cropCancelLabel }}"
+        error-label="{{ avatarInvalidLabel }}"
+      ></chat-room-avatar-picker>
     </div>
 
     <div class="c-setting-row">
@@ -267,16 +259,6 @@
   .room-settings__danger-btn { color: var(--color-danger-text); width: 100%; }
   .room-settings__rename { display: flex; gap: var(--space-2); align-items: center; }
   .room-settings__rename input { flex: 1; min-width: 0; }
-  .room-settings__avatar { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
-  .room-settings__avatar-img { width: 48px; height: 48px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
-  .room-settings__crop { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); align-items: flex-start; }
-  .room-settings__crop-canvas { width: 128px; height: 128px; border-radius: 50%; background: var(--color-surface-2); }
-  .room-settings__crop-sizes { display: flex; gap: var(--space-2); align-items: center; }
-  .room-settings__crop-size { border-radius: 50%; background: var(--color-surface-2); }
-  .room-settings__crop-size[data-size="32"] { width: 32px; height: 32px; }
-  .room-settings__crop-size[data-size="64"] { width: 64px; height: 64px; }
-  .room-settings__crop-size[data-size="128"] { width: 128px; height: 128px; }
-  .room-settings__crop-actions { display: flex; gap: var(--space-2); }
   .room-settings__retention { display: flex; flex-direction: column; gap: var(--space-2); }
   .room-settings__moderation { display: flex; flex-direction: column; gap: var(--space-2); }
   .room-settings__disclosure { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: var(--space-3) 0 var(--space-1); padding: var(--space-1) 0; border: 0; background: transparent; color: var(--color-text-muted); font: inherit; font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); letter-spacing: 0.04em; text-transform: uppercase; text-align: start; cursor: pointer; }
@@ -333,7 +315,9 @@
       peerId: '',
       peerName: '',
       peerBlocked: false,
-      readAloudUnavailable: false
+      readAloudUnavailable: false,
+      avatarPreview: '',
+      avatarFallback: ''
     }
   }
 
@@ -368,6 +352,7 @@
     roomMetaText: ({ state }) => state.roomMeta,
     roomTitle: ({ state }) => state.roomNameText,
     hideManage: ({ state }) => !state.canManage,
+    hideRename: ({ state }) => !state.canManage || state.isDirect,
     hideTransfer: ({ state }) => !state.canTransfer,
     hideTimer: ({ state }) => !state.canChangeTimer,
     hideRetention: ({ state }) => !state.canChangeRetention,
@@ -433,6 +418,9 @@
     saveName: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.saveName'),
     roomAvatarLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.roomAvatar'),
     removeAvatar: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.removeAvatar'),
+    avatarAddLabel: ({ i18n }) => i18n.t('chatroomavatarpicker.text.addPhoto'),
+    avatarChangeLabel: ({ i18n }) => i18n.t('chatroomavatarpicker.text.changePhoto'),
+    avatarInvalidLabel: ({ i18n }) => i18n.t('chatroomavatarpicker.text.invalid'),
     cropPreviewLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.avatarCropPreview'),
     cropZoomLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.avatarZoom'),
     cropApplyLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.avatarApply'),
@@ -559,6 +547,12 @@
       let attempts = 0
       const attempt = () => {
         if (!element?.isConnected) return
+        // Never steal focus if the user already moved somewhere else (e.g.
+        // closing a subpage and immediately typing in the composer).
+        const active = document.activeElement
+        const canFocus = !active || active === document.body ||
+          active === document.documentElement || active === element
+        if (!canFocus) return
         const hidden = element.closest?.('[inert], [hidden], [aria-hidden="true"]')
         const style = globalThis.getComputedStyle?.(element)
         if (hidden || style?.visibility === 'hidden' || style?.display === 'none') {
@@ -567,7 +561,7 @@
         }
         try { element.focus?.({ preventScroll: true }) } catch {}
       }
-      requestAnimationFrame(attempt)
+      attempt()
     }
     const setOuterSubpageOpen = (open) => {
       const modal = findOuterModal()
@@ -804,27 +798,26 @@
 
     // Every listener attaches before any storage read: a fast user (or test)
     // must never interact with an inert control while metadata loads.
+    let autoNameTitle = ''
     refs('renameBtn').addEventListener('click', async () => {
       const name = refs('renameInput').value.trim()
       if (!roomId || !name) return
-      await chat.updateRoomMetadata?.(roomId, { name }).catch?.(() => null)
+      if (state.isDirect) {
+        router.dismiss()
+        return
+      }
+      const current = await chat.roomMetadata?.(roomId).catch?.(() => null)
+      if (current?.name_auto && name === (autoNameTitle || state.roomNameText)) {
+        router.dismiss()
+        return
+      }
+      await chat.updateRoomMetadata?.(roomId, { name, name_auto: false }).catch?.(() => null)
       router.dismiss()
     }, { signal })
 
-    // Avatar (§13.7): the picked image is square-cropped, processed by the
-    // media pipeline and uploaded as an encrypted attachment. The encrypted
-    // metadata keeps the attachment manifest, so every member can fetch and
-    // decrypt it (the legacy inline data URL is still displayed when present).
-    const avatarInput = refs('avatarInput')
-    const avatarPreview = refs('avatarPreview')
-    const avatarRemove = refs('avatarRemove')
-
-    const showAvatar = (value) => {
-      avatarPreview.hidden = !value
-      avatarRemove.hidden = !value
-      if (value) avatarPreview.src = value
-      else avatarPreview.removeAttribute('src')
-    }
+    // Avatar (§13.7): the shared picker stages a square crop; this surface
+    // uploads it as an encrypted attachment and stores the manifest in metadata.
+    const avatarPicker = refs('avatarPicker')
 
     /** Display source for the stored avatar: attachment first, legacy data URL after. */
     const storedAvatar = async (meta) => {
@@ -837,92 +830,52 @@
       return meta?.avatar ?? ''
     }
 
-    // The crop step: the picked image stays local until Apply uploads the
-    // square selection at its final size.
-    const cropPanel = refs('cropPanel')
-    const cropCanvas = refs('cropCanvas')
-    const cropZoom = refs('cropZoom')
-    let cropSource = null
-
-    const drawCrop = () => {
-      if (!cropSource) return
-      const context = cropCanvas.getContext('2d')
-      if (!context) return
-      const zoom = Number(cropZoom.value) || 1
-      const side = Math.min(cropSource.width, cropSource.height) / zoom
-      const sx = (cropSource.width - side) / 2
-      const sy = (cropSource.height - side) / 2
-      context.clearRect(0, 0, cropCanvas.width, cropCanvas.height)
-      context.drawImage(cropSource, sx, sy, side, side, 0, 0, cropCanvas.width, cropCanvas.height)
-      for (const [ref, size] of [['cropSmall', 32], ['cropMedium', 64], ['cropLarge', 128]]) {
-        const small = document.createElement('canvas')
-        small.width = size
-        small.height = size
-        small.getContext('2d').drawImage(cropCanvas, 0, 0, size, size)
-        refs(ref).src = small.toDataURL('image/png')
-      }
-    }
-
-    const closeCrop = () => {
-      cropSource?.close?.()
-      cropSource = null
-      cropZoom.value = '1'
-      cropPanel.hidden = true
-    }
-
     // The initial metadata read may resolve after a pick: never overwrite it.
     let avatarDirty = false
     let initialAvatar = ''
+
+    const setProfileAvatar = (src) => {
+      const img = refs('profileAvatar')
+      if (!src) {
+        img.hidden = true
+        img.removeAttribute('src')
+        return
+      }
+      img.src = src
+      img.alt = state.roomNameText
+      img.hidden = false
+    }
 
     // The attachment download needs the session: retry once it is restored.
     const resolveAvatar = async () => {
       if (avatarDirty || initialAvatar) return
       const current = await chat.roomMetadata?.(roomId).catch?.(() => null)
-      const src = await storedAvatar(current)
+      let src = await storedAvatar(current)
+      if (!src) src = await Promise.resolve(chat.roomDefaultAvatar?.(roomId, current)).catch?.(() => '') ?? ''
       if (!src) return
       initialAvatar = src
-      showAvatar(src)
-      showProfileAvatar(src)
+      state.avatarPreview = src
+      setProfileAvatar(src)
     }
     auth?.onSessionChange?.(() => { void resolveAvatar() }, signal)
-    avatarInput.addEventListener('change', async () => {
-      const file = avatarInput.files?.[0]
-      avatarInput.value = ''
-      if (!file) return
-      try {
-        const { validateAvatarSource } = await import('../../../lib/chat/room-avatar.js')
-        const bitmap = await createImageBitmap(file)
-        const check = validateAvatarSource({
-          type: file.type,
-          size: file.size,
-          width: bitmap.width,
-          height: bitmap.height
-        })
-        if (!check.ok) {
-          bitmap.close?.()
-          return
-        }
-        cropSource?.close?.()
-        cropSource = bitmap
-        avatarDirty = true
-        cropZoom.value = '1'
-        cropPanel.hidden = false
-        drawCrop()
-      } catch {}
-    }, { signal })
+    chat.onUserAvatarChange?.(() => {
+      if (avatarDirty) return
+      initialAvatar = ''
+      void resolveAvatar()
+    }, signal)
 
-    cropZoom.addEventListener('input', drawCrop, { signal })
-
-    refs('cropCancel').addEventListener('click', closeCrop, { signal })
-
-    refs('cropApply').addEventListener('click', async () => {
-      if (!cropSource) return
-      const square = await new Promise((resolve) => cropCanvas.toBlob(resolve, 'image/png'))
-      closeCrop()
-      if (!square) return
+    avatarPicker.addEventListener('avatar-selected', async (event) => {
+      const blob = event.detail?.blob
+      if (!blob) return
+      avatarDirty = true
+      const stagedPreview = event.detail?.preview ?? ''
+      if (stagedPreview) {
+        state.avatarPreview = stagedPreview
+        setProfileAvatar(stagedPreview)
+      }
       try {
         const { ROOM_AVATAR_LIMITS } = await import('../../../lib/chat/room-avatar.js')
-        const meta = await chat.uploadAttachment?.(roomId, square, {
+        const meta = await chat.uploadAttachment?.(roomId, blob, {
           preset: {
             image: { maxDimension: ROOM_AVATAR_LIMITS.size, quality: ROOM_AVATAR_LIMITS.quality }
           },
@@ -932,18 +885,26 @@
         if (!meta) return
         const preview = chat.attachmentPreviewUrl?.(meta) ??
           await chat.loadAttachmentPreview?.(meta).catch?.(() => null)
-        if (preview) showAvatar(preview)
+        if (preview) {
+          state.avatarPreview = preview
+          setProfileAvatar(preview)
+        }
         await chat.updateRoomMetadata?.(roomId, {
           avatar_file_id: meta.serverAttachmentId ?? meta.id,
           avatar_meta: meta,
           avatar: null
         }).catch?.(() => null)
-      } catch {}
+      } catch {
+        state.avatarPreview = initialAvatar || ''
+        setProfileAvatar(state.avatarPreview || state.avatarFallback)
+      }
     }, { signal })
 
-    avatarRemove.addEventListener('click', async () => {
-      showAvatar(null)
-      closeCrop()
+    avatarPicker.addEventListener('avatar-removed', async () => {
+      avatarDirty = true
+      initialAvatar = ''
+      state.avatarPreview = ''
+      setProfileAvatar(state.avatarFallback)
       await chat.updateRoomMetadata?.(roomId, {
         avatar: null,
         avatar_file_id: null,
@@ -972,21 +933,21 @@
 
     // Initial values last: the read awaits storage and must not gate input.
     const metadata = await chat.roomMetadata?.(roomId).catch?.(() => null)
-    state.roomNameText = metadata?.name || roomId || i18n.t('chatroomdeletemodal.text.thisRoom')
-    const showProfileAvatar = (src) => {
-      const img = refs('profileAvatar')
-      if (!src) return
-      img.src = src
-      img.alt = state.roomNameText
-      img.hidden = false
-    }
+    const resolvedTitle = metadata
+      ? await Promise.resolve(chat.roomTitle?.(roomId, metadata)).catch?.(() => '') || ''
+      : ''
+    autoNameTitle = metadata?.name_auto ? resolvedTitle : ''
+    state.roomNameText = resolvedTitle || metadata?.name || roomId || i18n.t('chatroomdeletemodal.text.thisRoom')
     initialAvatar = await storedAvatar(metadata)
-    if (initialAvatar) showProfileAvatar(initialAvatar)
+    if (initialAvatar) {
+      state.avatarPreview = initialAvatar
+      setProfileAvatar(initialAvatar)
+    }
     if (roomId) {
       // Members drive both the 1:1 presentation and the default avatar
       // (V2-47a: a local composite of member initials).
       const { fetchRoomMembers, displayNameFor } = await import('../../../lib/chat/room-members.js')
-      const { compositeAvatarDataUrl } = await import('../../../lib/chat/room-avatar.js')
+      const { compositeAvatarMembersDataUrl, excludeRoomAvatarSelf } = await import('../../../lib/chat/room-avatar.js')
       const [memberResult, nicknameRows, peerNames] = await Promise.all([
         fetchRoomMembers(roomId, { token: auth?.getToken?.() }).catch(() => ({ members: [] })),
         chat.listNicknames?.(roomId).catch?.(() => []) ?? [],
@@ -1014,15 +975,19 @@
         state.peerName = nameFor(peers[0])
         state.peerBlocked = blocked.isBlocked(state.peerId)
       }
-      if (!initialAvatar) {
-        showProfileAvatar(compositeAvatarDataUrl(memberResult.members.map((member) => ({
-          id: member.userId ?? member.key,
-          name: nameFor(member)
-        }))))
-      }
+      const fallbackMembers = await Promise.all(excludeRoomAvatarSelf(memberResult.members, selfId).map(async (member) => ({
+        id: member.userId ?? member.key,
+        name: nameFor(member),
+        avatarSrc: member.userId && !member.isBot
+          ? await Promise.resolve(chat.userAvatar?.(member.userId)).catch?.(() => '') ?? ''
+          : ''
+      })))
+      state.avatarFallback = await compositeAvatarMembersDataUrl(fallbackMembers)
+      if (!initialAvatar && !avatarDirty && state.avatarFallback) setProfileAvatar(state.avatarFallback)
     }
-    refs('renameInput').value = metadata?.name && metadata.name !== 'Untitled room' ? metadata.name : ''
-    if (!avatarDirty) showAvatar(initialAvatar || null)
+    const initialInputName = metadata?.name_auto ? autoNameTitle : metadata?.name
+    refs('renameInput').value = initialInputName && initialInputName !== 'Untitled room' ? initialInputName : ''
+    if (!avatarDirty) state.avatarPreview = initialAvatar || '' 
 
     // Limits live on the server (not in the encrypted metadata); refresh them
     // once so the owner sees the current retention before editing.

@@ -13,7 +13,7 @@
         <button type="button" class="c-btn c-btn--secondary" ref="deleteBtn" data-action="delete-document">{{ deleteLabel }}</button>
       </div>
     </article>
-    <util-empty-state slot="empty" icon="document-text" heading="{{ emptyHeading }}" body="{{ emptyBody }}"></util-empty-state>
+    <util-empty-state slot="empty" ref="emptyState" icon="{{ emptyIcon }}" variant="{{ emptyVariant }}" quiet="true" heading="{{ emptyHeading }}" body="{{ emptyBody }}" action-label="{{ emptyAction }}"></util-empty-state>
   </ui-panel>
 </template>
 
@@ -37,7 +37,10 @@
     viewInChatLabel: { type: String, default: 'View in chat' },
     deleteLabel: { type: String, default: 'Delete' },
     emptyHeading: { type: String, default: 'No document selected' },
-    emptyBody: { type: String, default: 'Select a document to view details.' }
+    emptyBody: { type: String, default: 'Select a document to view details.' },
+    emptyVariant: { type: String, default: 'selection' },
+    emptyIcon: { type: String, default: 'document-text' },
+    emptyAction: { type: String, default: '' }
   }
 
   export function server() {
@@ -53,6 +56,9 @@
       deleteLabel: 'Delete',
       emptyHeading: 'No document selected',
       emptyBody: 'Select a document to view details.',
+      emptyVariant: 'selection',
+      emptyIcon: 'document-text',
+      emptyAction: '',
       variantKind: 'pdf'
     }
   }
@@ -78,6 +84,7 @@
     refs('downloadBtn').addEventListener('click', () => emit('document-download'), { signal })
     refs('viewInChatBtn').addEventListener('click', () => emit('document-view-in-chat'), { signal })
     refs('deleteBtn').addEventListener('click', () => emit('document-delete'), { signal })
+    refs('emptyState').addEventListener('action', () => emit('empty-action'), { signal })
 
     // The design gallery drives the preview kind through the URL hash; the
     // app passes attributes instead and never sets a hash.

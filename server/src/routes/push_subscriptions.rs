@@ -26,6 +26,9 @@ pub struct RegisterSubscriptionBody {
     pub p256dh: Option<String>,
     pub auth: Option<String>,
     pub push_token: Option<String>,
+    pub notification_preview_key: Option<String>,
+    pub notification_previews_enabled: Option<bool>,
+    pub voip_token: Option<String>,
     pub browser_id: Option<String>,
     pub user_agent: Option<String>,
     pub device_id: Option<String>,
@@ -58,7 +61,7 @@ pub async fn register(
     auth_user: AuthUser,
     Json(body): Json<RegisterSubscriptionBody>,
 ) -> Result<(StatusCode, Json<PushSubscriptionView>), (StatusCode, Json<serde_json::Value>)> {
-    if !state.config.push_enabled {
+    if !crate::config_ops::effective_push_enabled(&state.pool, state.config.push_enabled).await {
         return Err((
             StatusCode::NOT_IMPLEMENTED,
             Json(json!({ "error": "push_disabled" })),
@@ -73,6 +76,9 @@ pub async fn register(
         p256dh: body.p256dh,
         auth: body.auth,
         push_token: body.push_token,
+        notification_preview_key: body.notification_preview_key,
+        notification_previews_enabled: body.notification_previews_enabled,
+        voip_token: body.voip_token,
         browser_id: body.browser_id,
         user_agent: body.user_agent,
     };
@@ -124,7 +130,7 @@ pub async fn list(
     State(state): State<AppState>,
     auth_user: AuthUser,
 ) -> Result<Json<serde_json::Value>, (StatusCode, Json<serde_json::Value>)> {
-    if !state.config.push_enabled {
+    if !crate::config_ops::effective_push_enabled(&state.pool, state.config.push_enabled).await {
         return Err((
             StatusCode::NOT_IMPLEMENTED,
             Json(json!({ "error": "push_disabled" })),
@@ -164,7 +170,7 @@ pub async fn revoke(
     auth_user: AuthUser,
     Path(id): Path<String>,
 ) -> Result<StatusCode, (StatusCode, Json<serde_json::Value>)> {
-    if !state.config.push_enabled {
+    if !crate::config_ops::effective_push_enabled(&state.pool, state.config.push_enabled).await {
         return Err((
             StatusCode::NOT_IMPLEMENTED,
             Json(json!({ "error": "push_disabled" })),
