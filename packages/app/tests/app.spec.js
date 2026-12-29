@@ -24,6 +24,13 @@ async function clickRail(page, extId, isMobile) {
   await page.locator(`[data-rail-id="${extId}"]`).click()
 }
 
+const chooseMessageAction = async (page, bubble, name) => {
+  await bubble.locator('[data-action="message-menu"]').click()
+  const menu = page.locator('ui-menu[role="menu"]').last()
+  await expect(menu).toBeVisible()
+  await menu.getByRole('menuitem', { name }).click()
+}
+
 const createRoom = async (page, name) => {
   await page.locator('[data-action="create-room"]').click()
   await expect(page.locator('chat-room-create ui-modal [role="dialog"]')).toBeVisible()
@@ -1215,13 +1222,25 @@ test('room messages support send, react, edit with history, and reply @chat @res
     expect(overflow).toBeLessThanOrEqual(1)
   }
 
-  await firstMsg.locator('[data-action="react-msg"]').click()
+  await expect(firstMsg.locator('.chat-msg__actions [data-action]')).toHaveCount(2)
+  const quickReact = firstMsg.locator('[data-action="react-msg"]')
+  await expect(quickReact).toHaveAttribute('aria-pressed', 'false')
+  await expect(quickReact.locator('ui-icon')).toHaveAttribute('variant', 'line-duotone')
+  await quickReact.click()
   const reactionBadge = firstMsg.locator('[data-reaction-badge]')
   await expect(reactionBadge).toBeVisible()
   await expect(firstMsg.locator('[data-reaction-emoji="👍"]')).toContainText('👍 1')
   // Own reactions are highlighted and name the reactors.
   await expect(firstMsg.locator('[data-reaction-emoji="👍"]')).toHaveAttribute('data-by-me', 'true')
   await expect(firstMsg.locator('[data-reaction-emoji="👍"]')).toHaveAttribute('title', /You/)
+  await expect(quickReact).toHaveAttribute('aria-pressed', 'true')
+  await expect(quickReact.locator('ui-icon')).toHaveAttribute('variant', 'bold-duotone')
+  const pressedButton = await quickReact.evaluate((el) => {
+    const style = getComputedStyle(el)
+    return { background: style.backgroundColor, color: style.color, shadow: style.boxShadow }
+  })
+  expect(pressedButton.background).not.toBe('rgba(0, 0, 0, 0)')
+  expect(pressedButton.shadow).not.toBe('none')
 
   // The badge floats attached to the bubble's bottom edge without colliding
   // with the next row, and opens the who-reacted surface.
@@ -1239,8 +1258,9 @@ test('room messages support send, react, edit with history, and reply @chat @res
   await thumbsGroup.locator('.reaction-details__toggle').click()
   await expect(firstMsg.locator('[data-reaction-badge]')).toHaveCount(0)
   await expect(reactionDetails).toHaveCount(0)
+  await expect(quickReact).toHaveAttribute('aria-pressed', 'false')
 
-  await firstMsg.locator('[data-action="edit-msg"]').click()
+  await chooseMessageAction(page, firstMsg, 'Edit')
   await expect(page.locator('[data-composer-mode="edit"]')).toBeVisible()
   await composerInput.fill('Hello edited chat!')
   await composerInput.press('Enter')
@@ -1248,7 +1268,7 @@ test('room messages support send, react, edit with history, and reply @chat @res
   await expect(editedMsg.locator('[data-message-edited="true"]')).toHaveText('(edited)')
 
   // The local edit history modal lists the previous version
-  await editedMsg.locator('[data-action="edit-history"]').click()
+  await chooseMessageAction(page, editedMsg, 'Show original')
   const historyDialog = page.getByRole('dialog', { name: 'Edit history' })
   await expect(historyDialog).toBeVisible()
   await expect(historyDialog).toContainText('Hello extension chat!')
@@ -1257,12 +1277,12 @@ test('room messages support send, react, edit with history, and reply @chat @res
   await expect(historyDialog).toContainText('Current')
   await historyDialog.locator('[data-modal-confirm]').click()
 
-  await editedMsg.locator('[data-action="reply-msg"]').click()
+  await chooseMessageAction(page, editedMsg, 'Reply')
   await expect(page.locator('[data-composer-mode="reply"]')).toBeVisible()
   // Escape cancels the reply context.
   await composerInput.press('Escape')
   await expect(page.locator('[data-composer-mode="reply"]')).toHaveCount(0)
-  await editedMsg.locator('[data-action="reply-msg"]').click()
+  await chooseMessageAction(page, editedMsg, 'Reply')
   await expect(page.locator('[data-composer-mode="reply"]')).toBeVisible()
   await composerInput.fill('Sounds great!')
   await composerInput.press('Enter')
@@ -2231,7 +2251,7 @@ test('room theme applies to chat-owned floating surfaces while app dialogs stay 
   await expect(composerPicker).toHaveCount(0)
 
   // Reaction picker.
-  await message.locator('[data-action="react-more"]').click()
+  await chooseMessageAction(page, message, 'React')
   const reactionPicker = page.locator('chat-emoji-picker')
   await expect(reactionPicker.locator('emoji-picker')).toBeVisible({ timeout: 15_000 })
   await assertThemedSurface(reactionPicker)
@@ -2698,7 +2718,7 @@ test('read aloud controls explain when no speech backend is available @chat @res
   await composer.press('Enter')
   const bubble = page.locator('.chat-msg', { hasText: 'no speech' }).last()
   await expect(bubble).toBeVisible()
-  await expect(bubble.locator('[data-action="read-aloud"]')).toBeHidden()
+  await expect(bubble.locator('[data-action="read-aloud"]')).toHaveCount(0)
 
   await bubble.click({ button: 'right' })
   const menu = page.locator('ui-menu[role="menu"]').last()
@@ -2779,7 +2799,7 @@ test('the emoji picker inserts into the composer and reacts to a message @chat @
 
   // Reactions: the per-message picker adds the chosen emoji.
   const message = page.locator('.chat-msg', { hasText: 'hello 😀' })
-  await message.locator('[data-action="react-more"]').click()
+  await chooseMessageAction(page, message, 'React')
   const reactionPicker = page.locator('chat-emoji-picker emoji-picker')
   await expect(reactionPicker).toBeVisible({ timeout: 15_000 })
   await reactionPicker.evaluate((el) => el.dispatchEvent(new CustomEvent('emoji-click', { detail: { unicode: '🎉' } })))
@@ -2973,7 +2993,7 @@ test('voice transcription shows progress, transcript actions, and readable retry
 
   // Replying to the voice note previews its duration and local transcript.
   const voiceBubble = page.locator('.chat-msg').filter({ has: page.locator('.chat-msg__voice') }).last()
-  await voiceBubble.locator('[data-action="reply-msg"]').click()
+  await chooseMessageAction(page, voiceBubble, 'Reply')
   const replyStrip = page.locator('[data-composer-mode="reply"]')
   const replyPreview = page.locator('chat-composer-bar .composer-bar__reply-preview')
   await expect(replyStrip).toContainText(/Replying to You: Voice message · 0:0\d/)
@@ -3613,7 +3633,7 @@ test('a sent URL gets a link preview card from the proxy @chat', async ({ page }
 
   // Replying to the link preview shows its title and the message excerpt.
   const previewBubble = page.locator('.chat-msg').filter({ has: page.locator('.chat-msg__preview') }).last()
-  await previewBubble.locator('[data-action="reply-msg"]').click()
+  await chooseMessageAction(page, previewBubble, 'Reply')
   const replyStrip = page.locator('[data-composer-mode="reply"]')
   const replyPreview = page.locator('chat-composer-bar .composer-bar__reply-preview')
   await expect(replyStrip).toContainText('Replying to You: Proxied title')
@@ -3886,7 +3906,7 @@ test('reply previews show media thumbnails, files, audio, and multi-attachment s
     return bubbles.last()
   }
   const startReply = async (message) => {
-    await message.locator('[data-action="reply-msg"]').click()
+    await chooseMessageAction(page, message, 'Reply')
     await expect(strip).toBeVisible()
     await expect(stripPreview).toBeVisible()
   }
@@ -3998,7 +4018,7 @@ test('sticker replies preview the sticker artwork and label @chat', async ({ pag
 
   const stickerBubble = page.locator('.chat-msg').filter({ has: page.locator('.chat-msg__sticker') }).last()
   await expect(stickerBubble).toBeVisible()
-  await stickerBubble.locator('[data-action="reply-msg"]').click()
+  await chooseMessageAction(page, stickerBubble, 'Reply')
   const strip = page.locator('[data-composer-mode="reply"]')
   const stripPreview = page.locator('chat-composer-bar .composer-bar__reply-preview')
   await expect(strip).toContainText('Replying to You: Sticker')
@@ -4022,7 +4042,7 @@ test('draft-restored replies restore the preview and cancel clears it @chat', as
   await composer.fill('draft target')
   await composer.press('Enter')
   const target = page.locator('.chat-msg', { hasText: 'draft target' }).last()
-  await target.locator('[data-action="reply-msg"]').click()
+  await chooseMessageAction(page, target, 'Reply')
   const strip = page.locator('[data-composer-mode="reply"]')
   const stripPreview = page.locator('chat-composer-bar .composer-bar__reply-preview')
   await expect(strip).toContainText('Replying to You: draft target')

@@ -71,10 +71,12 @@ test('chat thread and settings have no axe violations @a11y @responsive', async 
   await expect(page.locator('chat-composer-bar textarea')).toHaveAttribute('placeholder', 'Message…')
 
   // Edit history is another overlay batch.
-  await page.locator('.chat-msg').last().locator('[data-action="edit-msg"]').click()
+  await page.locator('.chat-msg').last().locator('[data-action="message-menu"]').click()
+  await page.locator('ui-menu[role="menu"]').last().getByRole('menuitem', { name: 'Edit' }).click()
   await composer.fill('Accessible edited')
   await composer.press('Enter')
-  await page.locator('.chat-msg', { hasText: 'Accessible edited' }).last().locator('[data-action="edit-history"]').click()
+  await page.locator('.chat-msg', { hasText: 'Accessible edited' }).last().locator('[data-action="message-menu"]').click()
+  await page.locator('ui-menu[role="menu"]').last().getByRole('menuitem', { name: 'Show original' }).click()
   await expect(page.getByRole('dialog', { name: 'Edit history' })).toBeVisible()
   await audit(page, 'edit history')
   await page.locator('chat-edit-history-modal [data-modal-confirm]').click()

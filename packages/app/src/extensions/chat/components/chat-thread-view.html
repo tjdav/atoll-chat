@@ -202,6 +202,12 @@
      the bubble (white on a mid grey). This is the same color as 35% black over
      accent-700. */
   .chat-msg--own .chat-msg__act-btn { background: var(--color-accent-700); color: var(--color-call-text); }
+  .chat-msg__act-btn[aria-pressed="true"],
+  .chat-msg--own .chat-msg__act-btn[aria-pressed="true"] {
+    background: var(--color-surface-0);
+    color: var(--color-text-primary);
+    box-shadow: inset 0 0 0 1px var(--color-focus-ring);
+  }
   .chat-msg__reactions {
     position: absolute;
     z-index: 2;
@@ -1189,15 +1195,17 @@
       }
 
       // One icon button with a floating tooltip for every message action.
-      const createActionButton = ({ action, icon, label, onClick }) => {
+      const createActionButton = ({ action, icon, label, onClick, pressed = null }) => {
         const button = document.createElement('button')
         button.type = 'button'
         button.className = 'chat-msg__act-btn'
         button.dataset.action = action
         button.setAttribute('aria-label', label)
+        if (pressed !== null) button.setAttribute('aria-pressed', String(Boolean(pressed)))
         const iconEl = document.createElement('ui-icon')
         iconEl.setAttribute('name', icon)
         iconEl.setAttribute('size', 'sm')
+        iconEl.setAttribute('variant', pressed ? 'bold-duotone' : 'line-duotone')
         iconEl.setAttribute('aria-hidden', 'true')
         button.appendChild(iconEl)
         button.addEventListener('click', () => onClick(button), { signal: domSignal })
@@ -2046,42 +2054,15 @@
             const actions = document.createElement('div')
             actions.className = 'chat-msg__actions'
 
+            const reactedThumbsUp = Array.isArray(msg.reactions) &&
+              msg.reactions.some((reaction) => reaction?.emoji === '👍' && reaction.byMe)
             const reactAction = createActionButton({
               action: 'react-msg',
               icon: 'smile-circle',
               label: i18n.t('chat.reactThumbsUp'),
+              pressed: reactedThumbsUp,
               onClick: () => { chat.toggleReaction(roomId, msg.id, '👍') }
             })
-
-            const reactMoreAction = createActionButton({
-              action: 'react-more',
-              icon: 'emoji-funny-circle',
-              label: i18n.t('chat.reactWithEmoji'),
-              onClick: (reference) => { void openReactionPicker(msg.id, reference) }
-            })
-
-            const replyAction = createActionButton({
-              action: 'reply-msg',
-              icon: 'reply',
-              label: i18n.t('chat.replyToMessage'),
-              onClick: () => {
-                storeActions.set('composerEdit', null)
-                storeActions.set('composerReply', replyTargetFor(msg, senderLabel(msg.sender)))
-              }
-            })
-
-            const speakAction = createActionButton({
-              action: 'read-aloud',
-              icon: 'volume-loud',
-              label: i18n.t('chat.readAloud'),
-              onClick: () => {
-                void speech.speak(msg.plaintext ?? '', {
-                  rate: Number(settings.get('speechRate')) || 1,
-                  voice: selectedSpeechVoice()
-                })
-              }
-            })
-            speakAction.hidden = state.readAloudUnavailable
 
             const moreAction = createActionButton({
               action: 'message-menu',
@@ -2090,29 +2071,7 @@
               onClick: () => { void openMessageMenu(msg, bubble) }
             })
 
-            actions.append(reactAction, reactMoreAction, moreAction, replyAction, speakAction)
-
-            if (isOwn) {
-              actions.appendChild(createActionButton({
-                action: 'edit-msg',
-                icon: 'pen',
-                label: i18n.t('chat.editMessage'),
-                onClick: () => {
-                  storeActions.set('composerReply', null)
-                  storeActions.set('composerEdit', { id: msg.id, plaintext: msg.plaintext ?? '' })
-                }
-              }))
-            }
-
-            if (msg.edited) {
-              actions.appendChild(createActionButton({
-                action: 'edit-history',
-                icon: 'history',
-                label: i18n.t('chat.editHistory'),
-                onClick: () => { router.present({ route: 'edit-history', params: { roomId, messageId: msg.id } }) }
-              }))
-            }
-
+            actions.append(reactAction, moreAction)
             footer.appendChild(actions)
           }
           bubble.appendChild(footer)
