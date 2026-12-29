@@ -622,9 +622,13 @@
       const db = await getDb()
       const item = await db.get('attachments', id)
       if (seq !== renderSeq) return
-      // Deep links must not expose another room's media.
+      const collection = await indexRoomAttachments(db, roomId)
+      if (seq !== renderSeq) return
+      // Deep links must not expose another room's media or hidden voice recordings.
       const outOfScope = Boolean(item && roomId && item.roomId && item.roomId !== roomId)
-      if (!item || outOfScope) {
+      const visible = new Set([...collection.media, ...collection.documents].map((entry) => entry.id))
+      const hidden = Boolean(item && !outOfScope && !visible.has(item.id))
+      if (!item || outOfScope || hidden) {
         currentItem = null
         state.title = ''
         state.meta = ''
@@ -652,11 +656,7 @@
       state.hasRoom = Boolean(item.roomId)
       previewImg.alt = state.title || 'Media preview'
 
-      const all = await db.getAll('attachments')
-      if (seq !== renderSeq) return
-      siblings = all
-        .filter((entry) => (!roomId || entry.roomId === roomId) && classifyAttachment(entry) === 'media')
-        .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0))
+      siblings = collection.media
       updateNeighbours()
       syncStrip()
       if (isDocument) {
