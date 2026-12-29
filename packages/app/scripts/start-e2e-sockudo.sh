@@ -9,7 +9,8 @@
 set -euo pipefail
 
 NAME=atoll-e2e-sockudo
-CONFIG=/tmp/opencode/atoll-e2e-sockudo.json
+ATOLL_E2E_DIR="${ATOLL_E2E_DIR:-${TMPDIR:-/tmp}/atoll-e2e}"
+CONFIG="${ATOLL_E2E_SOCKUDO_CONFIG:-$ATOLL_E2E_DIR/sockudo.json}"
 IMAGE=sockudo/sockudo:latest
 
 if docker ps --format '{{.Names}}' | grep -qx "$NAME" && curl -sf -o /dev/null http://127.0.0.1:6001/up 2>/dev/null; then
@@ -17,7 +18,7 @@ if docker ps --format '{{.Names}}' | grep -qx "$NAME" && curl -sf -o /dev/null h
   exit 0
 fi
 
-mkdir -p /tmp/opencode
+mkdir -p "$(dirname "$CONFIG")"
 docker rm -f "$NAME" >/dev/null 2>&1 || true
 
 # Start from the image's own default config so it keeps working across

@@ -2,22 +2,29 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
-DB_PATH="${ATOLL_E2E_DB_PATH:-/tmp/opencode/atoll-e2e.db}"
+ATOLL_E2E_DIR="${ATOLL_E2E_DIR:-${TMPDIR:-/tmp}/atoll-e2e}"
+DB_PATH="${ATOLL_E2E_DB_PATH:-$ATOLL_E2E_DIR/atoll.db}"
+STORAGE_FS_PATH="${ATOLL_E2E_STORAGE_FS_PATH:-$ATOLL_E2E_DIR/attachments}"
+MODEL_STORAGE_PATH="${ATOLL_E2E_MODEL_STORAGE_PATH:-$ATOLL_E2E_DIR/models}"
+STT_MODELS_PATH="${ATOLL_E2E_STT_MODELS_PATH:-$MODEL_STORAGE_PATH/stt}"
+TTS_MODELS_PATH="${ATOLL_E2E_TTS_MODELS_PATH:-$MODEL_STORAGE_PATH/tts}"
+KEY_TRANSPARENCY_LOG_PATH="${ATOLL_E2E_KEY_TRANSPARENCY_LOG_PATH:-$ATOLL_E2E_DIR/kt}"
+SESSION_TYPES_CONFIG_PATH="${ATOLL_E2E_SESSION_TYPES_CONFIG_PATH:-$ATOLL_E2E_DIR/session-types.toml}"
 
-mkdir -p /tmp/opencode /tmp/opencode/atoll-e2e-attachments /tmp/opencode/atoll-e2e-models/stt /tmp/opencode/atoll-e2e-models/tts /tmp/opencode/atoll-e2e-kt
+mkdir -p "$ATOLL_E2E_DIR" "$STORAGE_FS_PATH" "$STT_MODELS_PATH" "$TTS_MODELS_PATH" "$KEY_TRANSPARENCY_LOG_PATH"
 rm -f "$DB_PATH" "$DB_PATH-wal" "$DB_PATH-shm"
 
 export APP_ENV=development
 export APP_URL=http://127.0.0.1:8080
 export SERVER_BIND=127.0.0.1:8080
-export DB_PATH="$DB_PATH"
+export DB_PATH
 export ALTCHA_ENABLED=false
 # Every E2E test logs in from a fresh browser context, i.e. a new device:
 # the default 20-device cap would fail the later tests in a full run.
 export SERVER_MAX_DEVICES_PER_USER=500
 export CLIENT_STATIC_DIR="$ROOT/packages/app/dist"
 export STORAGE_BACKEND=fs
-export STORAGE_FS_PATH=/tmp/opencode/atoll-e2e-attachments
+export STORAGE_FS_PATH
 export ATTACHMENT_BUCKET_SIZES=65536,524288,4194304,16777216,33554432,67108864,134217728
 export ATTACHMENT_TOLERANCE_BYTES=256
 export MAX_FILE_SIZE_BYTES=157286400
@@ -26,17 +33,17 @@ export TURN_URL="${TURN_URL:-turn:127.0.0.1:3478}"
 export TURN_SHARED_SECRET="${TURN_SHARED_SECRET:-e2e-secret}"
 export TURN_TTL_SECONDS=3600
 export MODEL_HOSTING_ENABLED=false
-export MODEL_STORAGE_PATH=/tmp/opencode/atoll-e2e-models
-export STT_MODELS_PATH=/tmp/opencode/atoll-e2e-models/stt
-export TTS_MODELS_PATH=/tmp/opencode/atoll-e2e-models/tts
-export KEY_TRANSPARENCY_LOG_PATH=/tmp/opencode/atoll-e2e-kt
-export SESSION_TYPES_CONFIG_PATH=/tmp/opencode/atoll-e2e-session-types.toml
+export MODEL_STORAGE_PATH
+export STT_MODELS_PATH
+export TTS_MODELS_PATH
+export KEY_TRANSPARENCY_LOG_PATH
+export SESSION_TYPES_CONFIG_PATH
 export BACKUP_ENABLED=false
 export CLEANUP_ENABLED=false
 export PUSH_ENABLED=false
 export PUSH_DELIVERY_ENABLED=false
-export LINK_PREVIEW_PROXY_ENABLED=true
-export LINK_PREVIEW_PROXY_KEY_PATH=/tmp/opencode/atoll-e2e-link-preview.key
+export LINK_PREVIEW_PROXY_ENABLED="${LINK_PREVIEW_PROXY_ENABLED:-true}"
+export LINK_PREVIEW_PROXY_KEY_PATH="${LINK_PREVIEW_PROXY_KEY_PATH:-$ATOLL_E2E_DIR/link-preview.key}"
 
 # Realtime relay (opt-in): with ATOLL_E2E_REALTIME=1 and a local Sockudo
 # (scripts/start-e2e-sockudo.sh), point the server at it with the fixture's
@@ -49,7 +56,7 @@ if [ "${ATOLL_E2E_REALTIME:-0}" = "1" ] && curl -sf -o /dev/null http://127.0.0.
   export PUSHER_APP_SECRET=e2e-secret
 fi
 
-cat <<'EOF' > /tmp/opencode/atoll-e2e-session-types.toml
+cat <<'EOF' > "$SESSION_TYPES_CONFIG_PATH"
 [[session_type]]
 type = "voice"
 extension_id = "core.hangouts"

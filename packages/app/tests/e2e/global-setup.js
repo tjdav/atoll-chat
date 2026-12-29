@@ -1,5 +1,6 @@
 import { spawn, execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -7,8 +8,8 @@ const appDir = fileURLToPath(new URL('../..', import.meta.url))
 const rootDir = fileURLToPath(new URL('../../../..', import.meta.url))
 const serverDir = join(rootDir, 'server')
 const script = fileURLToPath(new URL('../../scripts/start-e2e-server.sh', import.meta.url))
-const tmpDir = '/tmp/opencode'
-const pidFile = `${tmpDir}/atoll-e2e-server.pid`
+const tmpDir = process.env.ATOLL_E2E_DIR || join(tmpdir(), 'atoll-e2e')
+const pidFile = process.env.ATOLL_E2E_PID_FILE || join(tmpDir, 'server.pid')
 const baseUrl = process.env.ATOLL_E2E_BASE_URL ?? 'http://127.0.0.1:8080'
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))

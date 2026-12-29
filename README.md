@@ -57,7 +57,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-`pnpm dev` starts the Rust server on `127.0.0.1:8080` with development paths under `/tmp/opencode/` and the Coralite dev server behind a proxy at <http://localhost:3000> (the next free port is used if 3000 is taken). API, WebSocket, health and readiness requests are proxied to the server. The first account registered becomes the instance owner; later registrations need an invite code.
+`pnpm dev` starts the Rust server on `127.0.0.1:8080` with development paths under `${TMPDIR:-/tmp}/atoll-dev/` (override with `ATOLL_DEV_DIR`) and the Coralite dev server behind a proxy at <http://localhost:3000> (the next free port is used if 3000 is taken). API, WebSocket, health and readiness requests are proxied to the server. The first account registered becomes the instance owner; later registrations need an invite code.
 
 Optional local fixtures can be enabled with environment variables: `ATOLL_DEV_TURN=1` starts a coturn container and `ATOLL_DEV_REALTIME=1` starts the Sockudo relay used by the E2E suite.
 
