@@ -28,6 +28,8 @@
       delete-label="{{ delete }}"
     >
       <div slot="media" class="media-viewer__media-slot" ref="stageEl" data-zoomed="{{ zoomedAttr }}">
+        <div class="media-viewer__placeholder" ref="placeholderEl" aria-hidden="true" hidden></div>
+        <ui-spinner class="media-viewer__loading" ref="loadingEl" size="md" aria-hidden="true" hidden></ui-spinner>
         <img class="media-viewer__preview" ref="previewImg" alt="" draggable="false" hidden>
         <video class="media-viewer__preview" ref="previewVideo" controls playsinline hidden></video>
         <audio class="media-viewer__preview media-viewer__preview--audio" ref="previewAudio" controls hidden></audio>
@@ -69,12 +71,16 @@
   .doc-detail__preview audio { width: 100%; }
   .doc-detail__preview iframe { width: 100%; height: 420px; border: 1px solid var(--color-border); border-radius: var(--radius-control); }
   .doc-detail__text { max-height: 320px; overflow: auto; margin: 0; padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-1); font-family: var(--font-mono); font-size: var(--font-size-xs); white-space: pre-wrap; word-break: break-word; }
-  .media-viewer__media-slot { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; touch-action: pan-y; }
+  .media-viewer__media-slot { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; touch-action: pan-y; }
   .media-viewer__media-slot[data-zoomed="true"] { touch-action: none; cursor: grab; }
   .media-viewer__media-slot[data-dragging="true"] { cursor: grabbing; }
   .media-viewer__media-slot[data-zoomed="true"] .media-viewer__preview:not(.media-viewer__preview--audio) { pointer-events: none; }
   .media-viewer__media-slot[data-dragging="true"] .media-viewer__preview { transition: none; }
-  .media-viewer__preview { display: block; width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; object-position: center; border-radius: 8px; background: var(--color-call-bg); transition: transform var(--motion-duration-fast) ease; transform-origin: center; user-select: none; -webkit-user-drag: none; }
+  .media-viewer__placeholder { position: absolute; inset: -24px; z-index: 0; background-position: center; background-size: cover; background-repeat: no-repeat; filter: blur(24px); transform: scale(1.08); opacity: 0.72; transition: opacity 160ms ease; pointer-events: none; }
+  .media-viewer__placeholder[hidden] { display: none !important; }
+  .media-viewer__loading { position: absolute; z-index: 2; color: var(--color-call-text); pointer-events: none; }
+  .media-viewer__loading[hidden] { display: none !important; }
+  .media-viewer__preview { position: relative; z-index: 1; display: block; width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; object-position: center; border-radius: 8px; background: var(--color-call-bg); transition: transform var(--motion-duration-fast) ease, opacity 160ms ease; transform-origin: center; user-select: none; -webkit-user-drag: none; }
   .media-viewer__preview[hidden] { display: none !important; }
   .media-viewer__preview--audio { width: min(420px, 100%); background: transparent; }
   .media-viewer__strip-list { flex: 0 1 auto; min-width: 0; max-width: 100%; margin-inline: auto; height: 60px; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
@@ -85,7 +91,8 @@
   .media-viewer__thumb img { width: 100%; height: 100%; object-fit: cover; object-position: center; display: block; }
   .media-viewer__thumb span { display: grid; place-items: center; width: 100%; height: 100%; font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); color: var(--color-call-muted); }
   @media (prefers-reduced-motion: reduce) {
-    .media-viewer__preview { transition: none; }
+    .media-viewer__preview,
+    .media-viewer__placeholder { transition: none; }
   }
 </style>
 
@@ -176,8 +183,11 @@
     const { blobCache } = await import('../../../lib/blob-cache.js')
     const { formatBytes, classifyAttachment, indexRoomAttachments } = await import('../../../lib/curation.js')
     const { formatDuration } = await import('../../../lib/media/attachment-display.js')
+    const { getCachedAttachmentIndex, setCachedAttachmentIndex } = await import('../../../lib/media/attachment-index-cache.js')
     const surface = refs('surface')
     const docSurface = refs('docSurface')
+    const placeholderEl = refs('placeholderEl')
+    const loadingEl = refs('loadingEl')
     const previewImg = refs('previewImg')
     const previewVideo = refs('previewVideo')
     const previewAudio = refs('previewAudio')
@@ -201,6 +211,7 @@
     let panX = 0
     let panY = 0
     let pointerDrag = null
+    let placeholderTimer = null
 
     const activePreview = () => {
       if (!previewImg.hidden) return previewImg
@@ -228,6 +239,11 @@
         : `translate3d(${panX}px, ${panY}px, 0) scale(${state.zoom})`
       previewImg.style.transform = transform
       previewVideo.style.transform = transform
+      if (!placeholderEl.hidden) {
+        placeholderEl.style.transform = state.zoom === 1
+          ? ''
+          : `translate3d(${panX}px, ${panY}px, 0) scale(${state.zoom * 1.08})`
+      }
     }
 
     const endPointerDrag = (release = true) => {
@@ -241,13 +257,31 @@
       return drag
     }
 
+    const hidePlaceholder = () => {
+      if (placeholderTimer) {
+        clearTimeout(placeholderTimer)
+        placeholderTimer = null
+      }
+      placeholderEl.hidden = true
+      placeholderEl.style.backgroundImage = ''
+      placeholderEl.style.opacity = ''
+      placeholderEl.style.transform = ''
+    }
+
+    const setLoading = (loading) => {
+      loadingEl.hidden = !loading
+    }
+
     const revokeBlob = () => {
       if (activeBlobUrl) {
         URL.revokeObjectURL(activeBlobUrl)
         activeBlobUrl = null
       }
+      hidePlaceholder()
+      setLoading(false)
       previewImg.removeAttribute('src')
       previewImg.style.transform = ''
+      previewImg.style.opacity = ''
       previewImg.hidden = true
       previewVideo.pause?.()
       previewVideo.removeAttribute('src')
@@ -623,33 +657,123 @@
     surface.addEventListener('empty-action', backToList, { signal })
     docSurface.addEventListener('empty-action', backToList, { signal })
 
-    const loadPreview = async (item, seq) => {
-      let bytes = blobCache.get(item.id)
-      if (!bytes) {
-        await chat?.loadAttachmentPreview?.(item).catch?.(() => null)
-        if (seq !== renderSeq) return
-        bytes = blobCache.get(item.id)
-      }
-      if (!bytes || seq !== renderSeq) return
-      const mime = item.mimeType || ''
-      activeBlobUrl = URL.createObjectURL(new Blob([bytes], { type: mime || 'application/octet-stream' }))
+    const showCachedPreview = (item) => {
+      const url = chat?.attachmentPreviewUrl?.(item) ?? null
+      if (!url) return false
+      const mime = String(item.mimeType || '')
+      hidePlaceholder()
+      setLoading(false)
       if (mime.startsWith('video/')) {
-        previewVideo.src = activeBlobUrl
+        previewVideo.src = url
         previewVideo.hidden = false
       } else if (mime.startsWith('audio/')) {
-        previewAudio.src = activeBlobUrl
+        previewAudio.src = url
         previewAudio.hidden = false
       } else {
         previewImg.alt = state.title || 'Media preview'
-        previewImg.src = activeBlobUrl
-        if (typeof previewImg.decode === 'function') {
-          await previewImg.decode().catch(() => {})
-          if (seq !== renderSeq) return
-        }
+        previewImg.src = url
+        previewImg.style.opacity = ''
         previewImg.hidden = false
       }
       applyZoom()
       state.hasPreview = true
+      return true
+    }
+
+    const showPendingPreview = (item) => {
+      const mime = String(item.mimeType || '')
+      const kind = mime.startsWith('video/') ? 'video' : (mime.startsWith('audio/') ? 'audio' : 'image')
+      hidePlaceholder()
+      previewImg.hidden = true
+      previewVideo.hidden = true
+      previewAudio.hidden = true
+      if (kind !== 'audio') {
+        const thumb = chat?.attachmentThumbnailPreviewUrl?.(item) ?? null
+        if (thumb) {
+          placeholderEl.style.backgroundImage = `url("${thumb}")`
+          placeholderEl.hidden = false
+        }
+      }
+      setLoading(true)
+      state.hasPreview = true
+      applyTransform()
+    }
+
+    const decodeImage = async (url) => {
+      if (typeof globalThis.Image !== 'function') return
+      const loader = new globalThis.Image()
+      loader.src = url
+      if (typeof loader.decode === 'function') {
+        await loader.decode().catch(() => {})
+        return
+      }
+      await new Promise((resolve) => {
+        loader.onload = resolve
+        loader.onerror = resolve
+      })
+    }
+
+    const revealFullImage = (url, seq) => {
+      const hadPlaceholder = !placeholderEl.hidden
+      const reduceMotion = Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)
+      setLoading(false)
+      previewImg.alt = state.title || 'Media preview'
+      if (hadPlaceholder && !reduceMotion) {
+        previewImg.style.opacity = '0'
+        previewImg.src = url
+        previewImg.hidden = false
+        placeholderEl.style.opacity = '0'
+        requestAnimationFrame(() => {
+          if (seq !== renderSeq) return
+          previewImg.style.opacity = '1'
+        })
+        placeholderTimer = setTimeout(() => {
+          placeholderTimer = null
+          if (seq !== renderSeq) return
+          hidePlaceholder()
+          previewImg.style.opacity = ''
+        }, 180)
+      } else {
+        hidePlaceholder()
+        previewImg.style.opacity = ''
+        previewImg.src = url
+        previewImg.hidden = false
+      }
+      applyZoom()
+      state.hasPreview = true
+    }
+
+    const loadFullPreview = async (item, seq) => {
+      const mime = String(item.mimeType || '')
+      let url = chat?.attachmentPreviewUrl?.(item) ?? null
+      if (!url) {
+        url = await chat?.loadAttachmentPreview?.(item).catch?.(() => null) ?? null
+      }
+      if (seq !== renderSeq) return
+      if (!url) {
+        setLoading(false)
+        return
+      }
+      if (mime.startsWith('video/')) {
+        hidePlaceholder()
+        setLoading(false)
+        previewVideo.src = url
+        previewVideo.hidden = false
+        applyZoom()
+        state.hasPreview = true
+        return
+      }
+      if (mime.startsWith('audio/')) {
+        hidePlaceholder()
+        setLoading(false)
+        previewAudio.src = url
+        previewAudio.hidden = false
+        state.hasPreview = true
+        return
+      }
+      await decodeImage(url)
+      if (seq !== renderSeq) return
+      revealFullImage(url, seq)
     }
 
     const textish = (mime) =>
@@ -697,6 +821,35 @@
       renderDocumentPreview(item, bytes)
     }
 
+    const setMissingState = (scopeMismatch = false) => {
+      revokeBlob()
+      currentItem = null
+      state.title = ''
+      state.meta = ''
+      state.status = 'missing'
+      state.scopeMismatch = scopeMismatch
+      siblings = []
+      updateNeighbours()
+      syncStrip()
+      resolveOverlayReady()
+    }
+
+    const refreshCollection = async (roomId, activeId, seq) => {
+      const db = await getDb()
+      const collection = await indexRoomAttachments(db, roomId)
+      setCachedAttachmentIndex(roomId, collection)
+      if (seq !== renderSeq || signal.aborted) return
+      const visible = collection.media.some((entry) => entry.id === activeId) ||
+        collection.documents.some((entry) => entry.id === activeId)
+      if (!visible) {
+        setMissingState(false)
+        return
+      }
+      siblings = collection.media
+      updateNeighbours()
+      syncStrip()
+    }
+
     const render = async () => {
       const seq = ++renderSeq
       revokeBlob()
@@ -711,6 +864,7 @@
       if (!id) {
         const db = await getDb()
         const collection = await indexRoomAttachments(db, roomId)
+        setCachedAttachmentIndex(roomId, collection)
         if (seq !== renderSeq) return
         const hasItems = collection.media.length + collection.documents.length > 0
         currentItem = null
@@ -725,24 +879,28 @@
         return
       }
 
-      const db = await getDb()
-      const item = await db.get('attachments', id)
-      if (seq !== renderSeq) return
-      const collection = await indexRoomAttachments(db, roomId)
-      if (seq !== renderSeq) return
+      const cached = getCachedAttachmentIndex(roomId)
+      let collection = cached
+      let item = cached
+        ? (cached.media.find((entry) => entry.id === id) ??
+          cached.documents.find((entry) => entry.id === id) ?? null)
+        : null
+      let hiddenVoice = false
+      if (!item) {
+        const db = await getDb()
+        item = await db.get('attachments', id)
+        if (seq !== renderSeq) return
+        const mime = String(item?.mimeType ?? item?.type ?? '').toLowerCase()
+        if (item && mime.startsWith('audio/') && item.messageId) {
+          const message = await db.get('messages', item.messageId)
+          if (seq !== renderSeq) return
+          hiddenVoice = Boolean(message?.voice)
+        }
+      }
       // Deep links must not expose another room's media or hidden voice recordings.
       const outOfScope = Boolean(item && roomId && item.roomId && item.roomId !== roomId)
-      const visible = new Set([...collection.media, ...collection.documents].map((entry) => entry.id))
-      const hidden = Boolean(item && !outOfScope && !visible.has(item.id))
-      if (!item || outOfScope || hidden) {
-        currentItem = null
-        state.title = ''
-        state.meta = ''
-        state.status = 'missing'
-        state.scopeMismatch = outOfScope
-        siblings = []
-        updateNeighbours()
-        syncStrip()
+      if (!item || outOfScope || hiddenVoice) {
+        setMissingState(outOfScope)
         return
       }
       state.scopeMismatch = false
@@ -762,14 +920,21 @@
       state.hasRoom = Boolean(item.roomId)
       previewImg.alt = state.title || 'Media preview'
 
-      siblings = collection.media
+      siblings = collection ? collection.media : []
       updateNeighbours()
       syncStrip()
-      if (isDocument) {
-        await loadDocumentPreview(item, seq)
-      } else {
-        await loadPreview(item, seq)
+      let needsFullPreview = false
+      if (!isDocument) {
+        needsFullPreview = !showCachedPreview(item)
+        if (needsFullPreview) showPendingPreview(item)
       }
+      resolveOverlayReady()
+      if (isDocument) {
+        void loadDocumentPreview(item, seq)
+      } else if (needsFullPreview) {
+        void loadFullPreview(item, seq)
+      }
+      void refreshCollection(roomId, id, seq)
     }
 
     router.subscribe(() => { void render() }, signal)

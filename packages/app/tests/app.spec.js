@@ -3736,6 +3736,119 @@ test('chat media overlay keeps the room route and chat state stable @chat @attac
   expect(issues).toEqual([])
 })
 
+test('media viewer opens immediately with a placeholder and reuses cached media on repeat @chat @attachments @responsive', async ({ page }) => {
+  await openApp(page, '/app/')
+  const encryptedById = new Map()
+  let uploadCount = 0
+  let holdId = null
+  let releaseHold
+  const hold = new Promise((resolve) => { releaseHold = resolve })
+  const filePart = (body, contentType) => {
+    const match = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(contentType || '')
+    if (!match) return null
+    const boundary = Buffer.from(`--${match[1] || match[2]}`)
+    let cursor = body.indexOf(boundary)
+    while (cursor !== -1) {
+      const next = body.indexOf(boundary, cursor + boundary.length)
+      if (next === -1) break
+      const part = body.subarray(cursor + boundary.length, next)
+      const headerEnd = part.indexOf('\r\n\r\n')
+      if (headerEnd !== -1 && /filename=/.test(part.subarray(0, headerEnd).toString('utf8'))) {
+        let data = part.subarray(headerEnd + 4)
+        if (data.length >= 2 && data[data.length - 2] === 13 && data[data.length - 1] === 10) {
+          data = data.subarray(0, data.length - 2)
+        }
+        return Buffer.from(data)
+      }
+      cursor = next
+    }
+    return null
+  }
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/attachments$/, async (route) => {
+    const request = route.request()
+    if (request.method() !== 'POST') return route.continue()
+    const bytes = filePart(request.postDataBuffer(), request.headers()['content-type'])
+    const id = `att-instant-${++uploadCount}`
+    if (bytes) encryptedById.set(id, bytes)
+    await route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({ id })
+    })
+  })
+  const attachmentRequests = []
+  await page.route(/\/api\/v1\/attachments\/[^/]+$/, async (route) => {
+    const id = decodeURIComponent(new URL(route.request().url()).pathname.split('/').pop())
+    attachmentRequests.push(id)
+    if (holdId && id === holdId) await hold
+    const bytes = encryptedById.get(id)
+    if (!bytes) return route.fulfill({ status: 404, body: '' })
+    await route.fulfill({
+      status: 206,
+      headers: {
+        'content-type': 'application/octet-stream',
+        'content-range': `bytes 0-${bytes.length - 1}/${bytes.length}`
+      },
+      body: bytes
+    })
+  })
+
+  await createRoom(page, 'Instant Viewer Room')
+  await expect(page.locator('chat-room-header h2')).toHaveText('Instant Viewer Room')
+  const fileInput = page.locator('chat-composer-bar input[type="file"]')
+  await fileInput.setInputFiles({ name: 'instant.png', mimeType: 'image/png', buffer: solidPng(640, 480) })
+  await expect(page.locator('chat-composer-bar .composer-attachment')).toHaveCount(1)
+  await page.locator('chat-composer-bar button[type="submit"]').click()
+  const tile = page.locator('chat-thread-view .chat-msg__media-tile').last()
+  await expect(tile).toBeVisible({ timeout: 15_000 })
+
+  // Drop decrypted full-size bytes but keep the thumbnail cached, like a cold
+  // received photo whose thumbnail came from the message preview.
+  const row = await page.evaluate(async () => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    ctx.chat.clearCache()
+    const db = await ctx.storage.openCuration(ctx.auth.session()?.user_id ?? '__anon__')
+    const rows = await db.getAll('attachments')
+    const item = rows.find((entry) => entry.name === 'instant.png') ?? rows.at(-1)
+    await ctx.chat.downloadAttachmentThumbnail(item)
+    return { id: item.id, serverAttachmentId: item.serverAttachmentId }
+  })
+  expect(row.serverAttachmentId).toBeTruthy()
+  holdId = row.serverAttachmentId
+
+  await tile.click()
+  const viewer = page.locator('media-viewer-panel .media-viewer')
+  await expect(viewer).toBeVisible({ timeout: 5_000 })
+  const placeholder = page.locator('media-viewer-panel .media-viewer__placeholder')
+  const spinner = page.locator('media-viewer-panel .media-viewer__loading')
+  const preview = page.locator('curation-media-viewer img.media-viewer__preview:not([hidden])')
+  await expect(placeholder).toBeVisible()
+  await expect(placeholder).toHaveCSS('background-image', /url\(/)
+  await expect(spinner).toBeVisible()
+  await expect(preview).toBeHidden()
+
+  // Releasing the encrypted attachment lets the full image replace the blur.
+  releaseHold()
+  await expect(preview).toBeVisible({ timeout: 15_000 })
+  await expect(placeholder).toBeHidden({ timeout: 5_000 })
+  await expect(spinner).toBeHidden()
+  const firstSrc = await preview.getAttribute('src')
+  expect(firstSrc).toMatch(/^blob:/)
+  await page.locator('curation-media-viewer [data-action="close-viewer"]').click()
+  await expect(viewer).toBeHidden()
+
+  // A repeat open uses the cached bytes and stable blob URL without another
+  // attachment request or decode/placeholder wait.
+  const requestCount = attachmentRequests.length
+  await tile.click()
+  await expect(viewer).toBeVisible()
+  await expect(preview).toBeVisible()
+  await expect(placeholder).toBeHidden()
+  await expect(spinner).toBeHidden()
+  expect(await preview.getAttribute('src')).toBe(firstSrc)
+  expect(attachmentRequests.length).toBe(requestCount)
+})
+
 test('messages group by sender and become tombstones when deleted @chat', async ({ page }) => {
   await openApp(page, '/app/')
   await page.locator('[data-action="create-room"]').click()
