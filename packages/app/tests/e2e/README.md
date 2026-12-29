@@ -9,7 +9,7 @@ pnpm --filter @atoll/app test:e2e
 Playwright's `global-setup.js` automatically:
 1. Builds `packages/app/dist` (`coralite build`).
 2. Builds the Rust server binary (`cargo build --bin server`).
-3. Starts the local server via `packages/app/scripts/start-e2e-server.sh` with a clean SQLite database at `/tmp/opencode/atoll-e2e.db`, local FS attachment storage, calling + TURN enabled, and the `core.hangouts` `voice` session type configured.
+3. Starts the local server via `packages/app/scripts/start-e2e-server.sh` with a clean SQLite database at `${TMPDIR:-/tmp}/atoll-e2e/atoll.db` (override with `ATOLL_E2E_DIR`), local FS attachment storage, calling + TURN enabled, and the `core.hangouts` `voice` session type configured.
 4. Waits for `/health`, runs all specs in `tests/e2e/`, and stops the server in `global-teardown.js`.
 
 ## Specs
@@ -39,6 +39,7 @@ Sockudo relay with the fixture credentials and wires `WEBSOCKET_URL` /
 The flag is opt-in; default dev startup stays offline-usable.
 
 ## Environment Overrides
+- `ATOLL_E2E_DIR` — Base directory for the E2E database, attachments, models, key transparency log, session types, relay config, and server PID file (default: `${TMPDIR:-/tmp}/atoll-e2e`).
 - `ATOLL_E2E_BASE_URL` — Target an already-running server instead of spawning a local one (default: `http://127.0.0.1:8080`).
 - `ATOLL_E2E_USERNAME` / `ATOLL_E2E_PASSWORD` — Override the seeded owner credentials.
 
@@ -47,7 +48,7 @@ Sporadic failures are almost always stale state, not regressions. Reset before a
 
 ```sh
 pkill -f '[s]erver/target/debug/server'
-rm -f /tmp/opencode/atoll-e2e.db*
+rm -f "${ATOLL_E2E_DIR:-${TMPDIR:-/tmp}/atoll-e2e}/atoll.db"*
 ```
 
 Common causes:

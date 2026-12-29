@@ -1,6 +1,9 @@
 import { existsSync, readFileSync, unlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
-const pidFile = '/tmp/opencode/atoll-e2e-server.pid'
+const tmpDir = process.env.ATOLL_E2E_DIR || join(tmpdir(), 'atoll-e2e')
+const pidFile = process.env.ATOLL_E2E_PID_FILE || join(tmpDir, 'server.pid')
 
 export default async function globalTeardown() {
   if (!existsSync(pidFile)) return
