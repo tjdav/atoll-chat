@@ -110,6 +110,14 @@ test('messages are served from SQLite as plaintext summaries', async () => {
     plaintext: 'see https://atoll.chat/docs',
     created_at: 42
   })
+  messageRows.set('m2', {
+    message_id: 'm2',
+    room_id: 'r1',
+    sender_id: 'u2',
+    plaintext: '',
+    voice: '{"durationMs":1200}',
+    created_at: 43
+  })
   const store = createCurationStore({ legacy: createLegacy(), sqlite })
 
   const messages = await store.getAll('messages')
@@ -118,7 +126,15 @@ test('messages are served from SQLite as plaintext summaries', async () => {
     roomId: 'r1',
     plaintext: 'see https://atoll.chat/docs',
     sender: 'u2',
+    voice: false,
     createdAt: 42
+  }, {
+    id: 'm2',
+    roomId: 'r1',
+    plaintext: '',
+    sender: 'u2',
+    voice: true,
+    createdAt: 43
   }])
   assert.equal((await store.get('messages', 'm1')).id, 'm1')
 })

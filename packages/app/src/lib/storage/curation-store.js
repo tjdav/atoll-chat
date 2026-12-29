@@ -56,6 +56,7 @@ export const toMessageSummary = (row) => ({
   roomId: row.room_id,
   plaintext: row.plaintext ?? '',
   sender: row.sender_id,
+  voice: Boolean(row.voice),
   createdAt: row.created_at
 })
 

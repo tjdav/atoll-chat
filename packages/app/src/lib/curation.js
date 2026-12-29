@@ -60,9 +60,22 @@ export function formatBytes(bytes) {
  */
 export async function indexRoomAttachments(db, roomId = null) {
   if (!db || typeof db.getAll !== 'function') return { media: [], documents: [] }
-  const all = await db.getAll('attachments')
+  const [all, messages] = await Promise.all([
+    db.getAll('attachments'),
+    db.getAll('messages').catch(() => [])
+  ])
+  const voiceMessageIds = new Set(
+    (messages ?? [])
+      .filter((message) => message?.voice)
+      .map((message) => message.id)
+  )
   const filtered = all
     .filter((a) => a && (!roomId || a.roomId === roomId))
+    .filter((a) => {
+      if (!a.messageId || !voiceMessageIds.has(a.messageId)) return true
+      const mime = String(a.mimeType ?? a.type ?? '').toLowerCase()
+      return !mime.startsWith('audio/')
+    })
     .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
 
   const media = []
