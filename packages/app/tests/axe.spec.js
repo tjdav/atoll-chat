@@ -102,6 +102,16 @@ test('chat thread and settings have no axe violations @a11y @responsive', async 
   await audit(page, 'reactions picker')
   await page.keyboard.press('Escape')
   await expect(page.locator('chat-emoji-picker')).toHaveCount(0)
+
+  // The who-reacted surface opened from a floating reaction badge.
+  await page.locator('.chat-msg').last().locator('[data-action="react-msg"]').click()
+  const reactionBadge = page.locator('.chat-msg').last().locator('[data-reaction-badge]')
+  await expect(reactionBadge).toBeVisible()
+  await reactionBadge.click()
+  await expect(page.locator('chat-reaction-details')).toBeVisible()
+  await audit(page, 'reaction details', { disableRules: ['region'] })
+  await page.keyboard.press('Escape')
+  await expect(page.locator('chat-reaction-details')).toHaveCount(0)
   await audit(page, 'chat thread')
 
   // A session token makes the devices modal hit its (gated) endpoint.

@@ -2319,7 +2319,9 @@ export default definePlugin({
 
       const aggregateReactions = (rows, me, excluded = new Set()) => {
         const grouped = new Map()
-        for (const reaction of rows) {
+        // First-reacted order is the stable order used by the badge and list.
+        const ordered = [...rows].sort((a, b) => (Number(a.created_at) || 0) - (Number(b.created_at) || 0))
+        for (const reaction of ordered) {
           if (reaction.deleted_at != null) continue
           if (excluded.has(reaction.sender_id)) continue
           const entry = grouped.get(reaction.emoji) ?? { emoji: reaction.emoji, count: 0, byMe: false, by: [] }
@@ -3611,6 +3613,9 @@ export default definePlugin({
           return unsub
         },
 
+        /** The signed-in user id, used to label the local user's reactions. */
+        currentUserId: () => instanceContext?.auth?.session?.()?.user_id ?? null,
+
         /**
          * The current user's role in a room, from the last `/rooms` payload.
          * Server rooms fail closed (`null`) until the role is known; locally
@@ -4113,22 +4118,40 @@ export default definePlugin({
           const existingRow = await sqlite?.repos.messages.get(messageId)
           if (!existingRow) return null
           const me = instanceContext?.auth?.session?.()?.user_id ?? 'you'
+          const targetMessageId = existingRow.message_id
           const reactionRows = (await sqlite?.repos?.reactions?.all?.() ?? [])
             .filter((row) => row.message_id === messageId)
           const existing = toMessage(existingRow, [existingRow], [], reactionRows, me)
-          const reactions = Array.isArray(existing.reactions) ? [...existing.reactions] : []
-          const idx = reactions.findIndex((r) => r.emoji === emoji)
-          if (idx >= 0) {
-            if (reactions[idx].byMe) {
-              if (reactions[idx].count <= 1) reactions.splice(idx, 1)
-              else reactions[idx] = { ...reactions[idx], count: reactions[idx].count - 1, byMe: false }
-            } else {
-              reactions[idx] = { ...reactions[idx], count: reactions[idx].count + 1, byMe: true }
-            }
+          const current = (existing.reactions ?? []).find((reaction) => reaction.emoji === emoji)
+          const own = !current?.byMe
+          const previousRow = reactionRows.find((row) =>
+            row.deleted_at == null &&
+            row.message_id === targetMessageId &&
+            row.emoji === emoji &&
+            row.sender_id === me
+          )
+          const localReactionId = `local:${targetMessageId}:${emoji}:${me}`
+          const localCreatedAt = Date.now()
+
+          // Apply locally first so the badge updates immediately; the server
+          // id (when available) replaces the temporary row below.
+          if (own) {
+            await mirrorReaction(instanceContext, {
+              id: localReactionId,
+              roomId,
+              messageId: targetMessageId,
+              senderId: me,
+              emoji,
+              createdAt: localCreatedAt
+            })
           } else {
-            reactions.push({ emoji, count: 1, byMe: true })
+            await sqlite?.driver
+              .run('DELETE FROM reactions WHERE message_id = ? AND emoji = ? AND sender_id = ?', [targetMessageId, emoji, me])
+              .catch(() => {})
           }
-          const updated = { ...existing, reactions }
+          const nextReactionRows = (await sqlite?.repos?.reactions?.all?.() ?? [])
+            .filter((row) => row.message_id === messageId)
+          const updated = toMessage(existingRow, [existingRow], [], nextReactionRows, me)
           await mirrorMessage(instanceContext, updated)
           for (const cb of messageListeners) cb(updated)
 
@@ -4137,13 +4160,6 @@ export default definePlugin({
             : null
           const serverBacked = !sqlite || Boolean(roomRow?.server_room)
           const token = getToken()
-          const own = reactions.find((reaction) => reaction.emoji === emoji && reaction.byMe)
-          const targetMessageId = existingRow.message_id
-          const previousRow = reactionRows.find((row) =>
-            row.message_id === targetMessageId && row.emoji === emoji && row.sender_id === me
-          )
-          let reactionId = `local:${targetMessageId}:${emoji}:${me}`
-
           if (token && serverBacked && typeof globalThis.fetch === 'function') {
             try {
               if (own) {
@@ -4152,7 +4168,17 @@ export default definePlugin({
                   `/api/v1/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(targetMessageId)}/reactions`,
                   { reaction: emoji, sender_client_id: getClientId() }
                 )
-                if (res?.id) reactionId = res.id
+                if (res?.id && res.id !== localReactionId) {
+                  await sqlite?.repos?.reactions?.remove?.(localReactionId).catch(() => {})
+                  await mirrorReaction(instanceContext, {
+                    id: res.id,
+                    roomId,
+                    messageId: targetMessageId,
+                    senderId: me,
+                    emoji,
+                    createdAt: localCreatedAt
+                  })
+                }
               } else if (previousRow?.reaction_id && !String(previousRow.reaction_id).startsWith('local:')) {
                 await fetch(
                   `/api/v1/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(targetMessageId)}/reactions/${encodeURIComponent(previousRow.reaction_id)}`,
@@ -4160,21 +4186,6 @@ export default definePlugin({
                 )
               }
             } catch {}
-          }
-
-          if (own) {
-            await mirrorReaction(instanceContext, {
-              id: reactionId,
-              roomId,
-              messageId: targetMessageId,
-              senderId: me,
-              emoji
-            })
-          } else {
-            const sqlite = await getSqlite(instanceContext)
-            await sqlite?.driver
-              .run('DELETE FROM reactions WHERE message_id = ? AND emoji = ? AND sender_id = ?', [targetMessageId, emoji, me])
-              .catch(() => {})
           }
           return updated
         },
@@ -4588,28 +4599,43 @@ export default definePlugin({
           }, signal))
 
           unsubs.push(sock.on(SOCKET_EVENTS.reactionAdded, async (payload) => {
-            const msgId = payload?.message_id ?? payload?.id
+            const msgId = payload?.message_id
             const emoji = payload?.emoji ?? payload?.reaction
             if (!msgId || !emoji) return
             const sqlite = await getSqlite(instanceContext)
             if (!sqlite) return
             const existingRow = await sqlite.repos.messages.get(msgId)
             if (!existingRow) return
-            const existing = toMessage(existingRow, [existingRow], [], [], null)
-            const reactions = Array.isArray(existing.reactions) ? [...existing.reactions] : []
-            const idx = reactions.findIndex((r) => r.emoji === emoji)
-            if (idx >= 0) reactions[idx] = { ...reactions[idx], count: reactions[idx].count + 1 }
-            else reactions.push({ emoji, count: 1, byMe: false })
-            const updated = { ...existing, reactions }
-            await mirrorMessage(instanceContext, updated)
+            const senderId = payload.sender_user_id ?? payload.user_id ?? payload.sender_id ?? 'member'
+            const reactionId = payload.id ?? `remote:${msgId}:${emoji}:${senderId}`
+            const me = instanceContext?.auth?.session?.()?.user_id ?? null
+            // A local optimistic row for this same reaction is superseded by
+            // the server-identified event; drop it before inserting the server row.
+            if (me && senderId === me && payload.id) {
+              const rows = await sqlite.repos.reactions.all().catch?.(() => []) ?? []
+              for (const row of rows) {
+                if (
+                  row.message_id === msgId &&
+                  row.emoji === emoji &&
+                  row.sender_id === senderId &&
+                  String(row.reaction_id).startsWith('local:')
+                ) {
+                  await sqlite.repos.reactions.remove(row.reaction_id).catch(() => {})
+                }
+              }
+            }
             await mirrorReaction(instanceContext, {
-              id: payload.id ?? `remote:${msgId}:${emoji}:${payload.sender_user_id ?? 'member'}`,
-              roomId: payload.room_id ?? updated.roomId,
+              id: reactionId,
+              roomId: payload.room_id ?? existingRow.room_id,
               messageId: msgId,
-              senderId: payload.sender_user_id ?? payload.user_id ?? payload.sender_id ?? 'member',
+              senderId,
               emoji,
               createdAt: payload.created_at ? Date.parse(payload.created_at) : Date.now()
             })
+            const reactionRows = (await sqlite.repos.reactions.all().catch?.(() => []) ?? [])
+              .filter((row) => row.message_id === msgId)
+            const updated = toMessage(existingRow, [existingRow], [], reactionRows, me)
+            await mirrorMessage(instanceContext, updated)
             for (const cb of messageListeners) cb(updated)
           }, signal))
 
@@ -4621,9 +4647,12 @@ export default definePlugin({
             if (payload?.id) await sqlite.repos.reactions.remove(payload.id).catch(() => {})
             const existingRow = await sqlite.repos.messages.get(msgId)
             if (!existingRow) return
-            const reactionRows = await sqlite.repos.reactions.all()
-            const existing = toMessage(existingRow, [existingRow], [], reactionRows, null)
-            for (const cb of messageListeners) cb(existing)
+            const reactionRows = (await sqlite.repos.reactions.all().catch?.(() => []) ?? [])
+              .filter((row) => row.message_id === msgId)
+            const me = instanceContext?.auth?.session?.()?.user_id ?? null
+            const updated = toMessage(existingRow, [existingRow], [], reactionRows, me)
+            await mirrorMessage(instanceContext, updated)
+            for (const cb of messageListeners) cb(updated)
           }, signal))
 
           unsubs.push(sock.on(SOCKET_EVENTS.roomUpdated, async (payload) => {

@@ -79,7 +79,12 @@ test('message new/edit/delete and reactions travel over the realtime relay @real
     await expect(bobBubble.locator('[data-reaction-emoji="👍"]')).toBeVisible({ timeout: 15_000 })
     await expect(bobBubble.locator('[data-reaction-emoji="👍"]')).toContainText('1')
 
-    await aliceBubble.locator('[data-reaction-emoji="👍"]').click()
+    await aliceBubble.locator('[data-reaction-badge]').click()
+    const reactionDetails = page.locator('chat-reaction-details')
+    await expect(reactionDetails).toBeVisible()
+    const thumbsToggle = reactionDetails.locator('.reaction-details__toggle[data-reaction-emoji="👍"]')
+    await expect(thumbsToggle).toHaveAttribute('aria-pressed', 'true')
+    await thumbsToggle.click()
     await expect(aliceBubble.locator('[data-reaction-emoji="👍"]')).toHaveCount(0)
     await expect(bobBubble.locator('[data-reaction-emoji="👍"]')).toHaveCount(0, { timeout: 15_000 })
 
