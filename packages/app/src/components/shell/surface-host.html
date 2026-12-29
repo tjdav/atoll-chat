@@ -624,6 +624,18 @@
             overlayBody.appendChild(el)
             await waitForMountTree(el, () => generation !== routeGeneration)
             if (generation !== routeGeneration) return
+            if (el.overlayReady && typeof el.overlayReady.then === 'function') {
+              await new Promise((resolve) => {
+                const timer = setTimeout(resolve, 4000)
+                Promise.resolve(el.overlayReady)
+                  .catch(() => {})
+                  .finally(() => {
+                    clearTimeout(timer)
+                    resolve()
+                  })
+              })
+              if (generation !== routeGeneration) return
+            }
             mountedOverlayEl = el
             mountedOverlayRoute = route.overlay
             state.selfChrome = selfChrome

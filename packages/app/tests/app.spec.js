@@ -3629,6 +3629,113 @@ test('attachment-only messages use compact media tiles and omit generated captio
   await expect(docCard.locator('[data-action="download-attachment"]')).toBeVisible()
 })
 
+test('chat media overlay keeps the room route and chat state stable @chat @attachments @responsive', async ({ page }) => {
+  await openApp(page, '/app/')
+  let uploadCount = 0
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/attachments$/, (route) => route.fulfill({
+    status: 201,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: `att-overlay-${++uploadCount}` })
+  }))
+  await createRoom(page, 'Overlay Route Room')
+  await expect(page.locator('chat-room-header h2')).toHaveText('Overlay Route Room')
+  const roomId = new URL(page.url()).searchParams.get('id')
+  expect(roomId).toBeTruthy()
+
+  const fileInput = page.locator('chat-composer-bar input[type="file"]')
+  const png = solidPng(640, 480)
+  for (const name of ['first.png', 'second.png']) {
+    await fileInput.setInputFiles({ name, mimeType: 'image/png', buffer: png })
+    await expect(page.locator('chat-composer-bar .composer-attachment')).toHaveCount(1)
+    await page.locator('chat-composer-bar button[type="submit"]').click()
+    await expect(page.locator('chat-composer-bar .composer-attachment')).toHaveCount(0, { timeout: 15_000 })
+  }
+  const tiles = page.locator('chat-thread-view .chat-msg__media-tile')
+  await expect(tiles).toHaveCount(2, { timeout: 15_000 })
+  await expect(tiles.first().locator('img')).toBeVisible({ timeout: 15_000 })
+  await expect(tiles.last().locator('img')).toBeVisible({ timeout: 15_000 })
+  const olderId = await tiles.first().getAttribute('data-attachment-id')
+  const newestId = await tiles.last().getAttribute('data-attachment-id')
+  expect(newestId).toBeTruthy()
+  expect(olderId).toBeTruthy()
+  expect(newestId).not.toBe(olderId)
+
+  const composer = page.locator('chat-composer-bar textarea')
+  await composer.fill('draft before viewer')
+  await expect(composer).toHaveValue('draft before viewer')
+
+  await page.evaluate(() => {
+    window.__overlayPhase = 'opening'
+    window.__routeIssues = []
+    window.__openIssues = []
+    const inspect = () => {
+      const missing = document.querySelector('[data-testid="chat-detail-missing"]')
+      if (missing && getComputedStyle(missing).display !== 'none') {
+        window.__routeIssues.push('missing-room')
+      }
+      const overlay = document.querySelector('[data-testid="surface-overlay"]')
+      if (window.__overlayPhase === 'opening' && overlay && !overlay.hidden) {
+        const preview = overlay.querySelector('curation-media-viewer img.media-viewer__preview:not([hidden])')
+        if (!preview) window.__openIssues.push('overlay-before-preview')
+      }
+    }
+    inspect()
+    window.__overlayObserver = new MutationObserver(inspect)
+    window.__overlayObserver.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['hidden', 'style', 'class']
+    })
+  })
+
+  await tiles.last().click()
+  const viewer = page.locator('media-viewer-panel .media-viewer')
+  await expect(viewer).toBeVisible({ timeout: 15_000 })
+  await expect(page.locator('curation-media-viewer img.media-viewer__preview:not([hidden])')).toBeVisible()
+  const openIssues = await page.evaluate(() => {
+    window.__overlayPhase = 'open'
+    return window.__openIssues
+  })
+  expect(openIssues).toEqual([])
+  const openUrl = new URL(page.url())
+  expect(openUrl.searchParams.get('rail')).toBe('core.chat')
+  expect(openUrl.searchParams.get('overlay')).toBe('media-viewer')
+  expect(openUrl.searchParams.get('id')).toBe(roomId)
+  expect(openUrl.searchParams.get('mediaId')).toBe(newestId)
+  await expect(page.locator('curation-media-viewer [data-counter="true"]')).toHaveText('1 of 2')
+  await expect(page.locator('[data-testid="chat-detail-missing"]')).toBeHidden()
+  expect(await page.locator('.chat-detail-view__thread').getAttribute('hidden')).toBeNull()
+  await expect(composer).toHaveValue('draft before viewer')
+
+  // Switching media updates only mediaId; the underlying room route and draft stay put.
+  const stripThumbs = page.locator('media-viewer-panel .media-viewer__thumb')
+  await expect(stripThumbs).toHaveCount(2)
+  await stripThumbs.nth(1).click()
+  await expect(page.locator('curation-media-viewer [data-counter="true"]')).toHaveText('2 of 2')
+  await expect(page.locator('curation-media-viewer img.media-viewer__preview:not([hidden])')).toBeVisible()
+  const switchedUrl = new URL(page.url())
+  expect(switchedUrl.searchParams.get('id')).toBe(roomId)
+  expect(switchedUrl.searchParams.get('mediaId')).toBe(olderId)
+  await expect(composer).toHaveValue('draft before viewer')
+
+  await page.locator('curation-media-viewer [data-action="close-viewer"]').click()
+  await expect(page.locator('media-viewer-panel')).toHaveCount(0)
+  await expect(page.locator('[data-testid="chat-detail-missing"]')).toBeHidden()
+  await expect(page.locator('.chat-detail-view__thread')).toBeVisible()
+  await expect(composer).toHaveValue('draft before viewer')
+  const closedUrl = new URL(page.url())
+  expect(closedUrl.searchParams.get('overlay')).toBeNull()
+  expect(closedUrl.searchParams.get('id')).toBe(roomId)
+
+  const issues = await page.evaluate(() => {
+    window.__overlayPhase = 'closed'
+    window.__overlayObserver?.disconnect()
+    return window.__routeIssues
+  })
+  expect(issues).toEqual([])
+})
+
 test('messages group by sender and become tombstones when deleted @chat', async ({ page }) => {
   await openApp(page, '/app/')
   await page.locator('[data-action="create-room"]').click()
@@ -5178,6 +5285,13 @@ test('media viewer contains media and drags to pan when zoomed @curation @respon
     await page.mouse.move(toX, toY, { steps: 5 })
     await page.mouse.up()
   }
+  const zoomBy = async (action, count, start, delta) => {
+    for (let step = 1; step <= count; step += 1) {
+      await page.locator(`curation-media-viewer [data-action="${action}"]`).click()
+      await page.waitForTimeout(120)
+      await expect(zoomLabel).toHaveText(`${start + delta * step}×`)
+    }
+  }
   const png = solidPng(800, 600)
   await chooseFile({ name: 'wide-a.png', mimeType: 'image/png', buffer: png })
   await expect(viewer).toBeVisible({ timeout: 15_000 })
@@ -5210,10 +5324,7 @@ test('media viewer contains media and drags to pan when zoomed @curation @respon
   await expect(viewer).toBeVisible({ timeout: 15_000 })
   await expect(counter).toHaveText('1 of 2')
 
-  for (let step = 0; step < 6; step += 1) {
-    await page.locator('curation-media-viewer [data-action="zoom-in"]').click()
-  }
-  await expect(zoomLabel).toHaveText('4×')
+  await zoomBy('zoom-in', 6, 1, 0.5)
   const zoomed = await measure()
   const maxX = (zoomed.image.width * 4 - zoomed.stage.width) / 2
   const maxY = (zoomed.image.height * 4 - zoomed.stage.height) / 2
@@ -5240,10 +5351,7 @@ test('media viewer contains media and drags to pan when zoomed @curation @respon
   expect(keyboardPanned.transform.x).toBeGreaterThan(panned.transform.x + 20)
   await expect(counter).toHaveText('1 of 2')
 
-  for (let step = 0; step < 6; step += 1) {
-    await page.locator('curation-media-viewer [data-action="zoom-out"]').click()
-  }
-  await expect(zoomLabel).toHaveText('1×')
+  await zoomBy('zoom-out', 6, 4, -0.5)
   const reset = await measure()
   expect(reset.transform.scale).toBeCloseTo(1, 2)
   expect(reset.transform.x).toBe(0)
@@ -5254,10 +5362,7 @@ test('media viewer contains media and drags to pan when zoomed @curation @respon
   await expect(counter).toHaveText('2 of 2')
 
   // Switching items resets zoom and pan.
-  for (let step = 0; step < 2; step += 1) {
-    await page.locator('curation-media-viewer [data-action="zoom-in"]').click()
-  }
-  await expect(zoomLabel).toHaveText('2×')
+  await zoomBy('zoom-in', 2, 1, 0.5)
   const zoomedSecond = await measure()
   await drag(zoomedSecond.stage.centerX, zoomedSecond.stage.centerY, zoomedSecond.stage.centerX - 80, zoomedSecond.stage.centerY)
   await page.locator('curation-media-viewer .media-viewer__thumb').first().click()
