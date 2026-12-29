@@ -955,10 +955,11 @@ test('app shell renders rail-host and surface-host with core.chat active by defa
     }
   })
   expect(parseFloat(activeRailStyles.borderInlineStart)).toBe(0)
-  expect(activeRailStyles.iconBg).not.toBe('rgba(0, 0, 0, 0)')
   if (isMobile) {
     expect(activeRailStyles.dotContent).toBe('none')
+    expect(activeRailStyles.iconBg).toBe('rgba(0, 0, 0, 0)')
   } else {
+    expect(activeRailStyles.iconBg).not.toBe('rgba(0, 0, 0, 0)')
     expect(activeRailStyles.dotContent).not.toBe('none')
     expect(activeRailStyles.dotWidth).toBe('6px')
     expect(activeRailStyles.dotHeight).toBe('6px')
