@@ -27,8 +27,8 @@
       open-in-chat-label="{{ openInChat }}"
       delete-label="{{ delete }}"
     >
-      <div slot="media" class="media-viewer__media-slot" ref="stageEl">
-        <img class="media-viewer__preview" ref="previewImg" alt="" hidden>
+      <div slot="media" class="media-viewer__media-slot" ref="stageEl" data-zoomed="{{ zoomedAttr }}">
+        <img class="media-viewer__preview" ref="previewImg" alt="" draggable="false" hidden>
         <video class="media-viewer__preview" ref="previewVideo" controls playsinline hidden></video>
         <audio class="media-viewer__preview media-viewer__preview--audio" ref="previewAudio" controls hidden></audio>
       </div>
@@ -69,8 +69,12 @@
   .doc-detail__preview audio { width: 100%; }
   .doc-detail__preview iframe { width: 100%; height: 420px; border: 1px solid var(--color-border); border-radius: var(--radius-control); }
   .doc-detail__text { max-height: 320px; overflow: auto; margin: 0; padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-1); font-family: var(--font-mono); font-size: var(--font-size-xs); white-space: pre-wrap; word-break: break-word; }
-  .media-viewer__media-slot { display: contents; }
-  .media-viewer__preview { max-width: 100%; max-height: 100%; object-fit: contain; display: block; border-radius: 8px; background: var(--color-call-bg); transition: transform var(--motion-duration-fast) ease; transform-origin: center; }
+  .media-viewer__media-slot { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; touch-action: pan-y; }
+  .media-viewer__media-slot[data-zoomed="true"] { touch-action: none; cursor: grab; }
+  .media-viewer__media-slot[data-dragging="true"] { cursor: grabbing; }
+  .media-viewer__media-slot[data-zoomed="true"] .media-viewer__preview:not(.media-viewer__preview--audio) { pointer-events: none; }
+  .media-viewer__media-slot[data-dragging="true"] .media-viewer__preview { transition: none; }
+  .media-viewer__preview { display: block; width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; object-position: center; border-radius: 8px; background: var(--color-call-bg); transition: transform var(--motion-duration-fast) ease; transform-origin: center; user-select: none; -webkit-user-drag: none; }
   .media-viewer__preview[hidden] { display: none !important; }
   .media-viewer__preview--audio { width: min(420px, 100%); background: transparent; }
   .media-viewer__strip-list { flex: 0 1 auto; min-width: 0; max-width: 100%; margin-inline: auto; height: 60px; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
@@ -78,7 +82,7 @@
   .media-viewer__thumb { width: 60px; height: 60px; display: grid; place-items: center; padding: 0; border: 2px solid transparent; border-radius: 6px; background: var(--color-call-tile); color: var(--color-call-muted); overflow: hidden; cursor: pointer; font: inherit; font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); }
   .media-viewer__thumb[aria-current="true"] { border-color: var(--color-accent-500); }
   .media-viewer__thumb:focus-visible { outline: 2px solid var(--color-call-focus-ring); outline-offset: -2px; }
-  .media-viewer__thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .media-viewer__thumb img { width: 100%; height: 100%; object-fit: cover; object-position: center; display: block; }
   .media-viewer__thumb span { display: grid; place-items: center; width: 100%; height: 100%; font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); color: var(--color-call-muted); }
   @media (prefers-reduced-motion: reduce) {
     .media-viewer__preview { transition: none; }
@@ -140,6 +144,7 @@
     hasNextAttr: ({ state }) => String(state.hasNext),
     hasRoomAttr: ({ state }) => String(state.hasRoom),
     zoomLabel: ({ state }) => `${state.zoom}×`,
+    zoomedAttr: ({ state }) => String(state.zoom > 1),
     counterLabel: ({ state, i18n }) => i18n.t('media.counter', {
       index: state.counterIndex,
       total: state.counterTotal || state.counterIndex
@@ -189,6 +194,48 @@
     let stripHandle = null
     let stripKey = ''
     let stripScrollToken = 0
+    let panX = 0
+    let panY = 0
+    let pointerDrag = null
+
+    const activePreview = () => {
+      if (!previewImg.hidden) return previewImg
+      if (!previewVideo.hidden) return previewVideo
+      return null
+    }
+
+    const clampPan = (x, y, zoom = state.zoom) => {
+      const preview = activePreview()
+      if (!preview || zoom <= 1) return { x: 0, y: 0 }
+      const maxX = Math.max(0, (preview.offsetWidth * zoom - stageEl.clientWidth) / 2)
+      const maxY = Math.max(0, (preview.offsetHeight * zoom - stageEl.clientHeight) / 2)
+      return {
+        x: Math.min(maxX, Math.max(-maxX, x)),
+        y: Math.min(maxY, Math.max(-maxY, y))
+      }
+    }
+
+    const applyTransform = () => {
+      const clamped = clampPan(panX, panY)
+      panX = clamped.x
+      panY = clamped.y
+      const transform = state.zoom === 1
+        ? ''
+        : `translate3d(${panX}px, ${panY}px, 0) scale(${state.zoom})`
+      previewImg.style.transform = transform
+      previewVideo.style.transform = transform
+    }
+
+    const endPointerDrag = (release = true) => {
+      if (!pointerDrag) return null
+      const drag = pointerDrag
+      pointerDrag = null
+      if (release && stageEl.hasPointerCapture(drag.pointerId)) {
+        stageEl.releasePointerCapture(drag.pointerId)
+      }
+      stageEl.removeAttribute('data-dragging')
+      return drag
+    }
 
     const revokeBlob = () => {
       if (activeBlobUrl) {
@@ -210,6 +257,9 @@
       state.hasPreview = false
       state.previewHint = ''
       docPreviewEl.replaceChildren()
+      panX = 0
+      panY = 0
+      endPointerDrag()
     }
     signal.addEventListener('abort', () => {
       revokeBlob()
@@ -420,9 +470,7 @@
     }, { once: true })
 
     const applyZoom = () => {
-      const transform = state.zoom === 1 ? '' : `scale(${state.zoom})`
-      previewImg.style.transform = transform
-      previewVideo.style.transform = transform
+      applyTransform()
     }
 
     const setZoom = (next) => {
@@ -444,25 +492,73 @@
       if (event.key === 'Escape') {
         event.preventDefault()
         closeViewer()
-      } else if (event.key === 'ArrowLeft' && state.hasPrev) {
+        return
+      }
+      if (state.zoom > 1 && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
+        event.preventDefault()
+        const step = 64
+        if (event.key === 'ArrowLeft') panX += step
+        else if (event.key === 'ArrowRight') panX -= step
+        else if (event.key === 'ArrowUp') panY += step
+        else panY -= step
+        applyTransform()
+        return
+      }
+      if (event.key === 'ArrowLeft' && state.hasPrev) {
         goTo(siblings[index() - 1]?.id)
       } else if (event.key === 'ArrowRight' && state.hasNext) {
         goTo(siblings[index() + 1]?.id)
       }
     }, { signal })
 
-    // Horizontal swipe moves between items at 1×.
-    let pressX = null
-    stageEl.addEventListener('pointerdown', (event) => { pressX = event.clientX }, { signal })
+    // Horizontal swipe moves between items at 1×; dragging pans when zoomed.
+    stageEl.addEventListener('pointerdown', (event) => {
+      if (pointerDrag) return
+      if (event.target === previewVideo || event.target === previewAudio) return
+      if (event.pointerType === 'mouse' && event.button !== 0) return
+      const mode = state.zoom > 1 ? 'pan' : 'swipe'
+      pointerDrag = {
+        pointerId: event.pointerId,
+        mode,
+        startX: event.clientX,
+        startY: event.clientY,
+        startPanX: panX,
+        startPanY: panY
+      }
+      stageEl.setPointerCapture(event.pointerId)
+      if (mode === 'pan') {
+        stageEl.dataset.dragging = 'true'
+        event.preventDefault()
+      }
+    }, { signal })
+    stageEl.addEventListener('pointermove', (event) => {
+      if (!pointerDrag || pointerDrag.pointerId !== event.pointerId) return
+      if (pointerDrag.mode !== 'pan') return
+      panX = pointerDrag.startPanX + (event.clientX - pointerDrag.startX)
+      panY = pointerDrag.startPanY + (event.clientY - pointerDrag.startY)
+      applyTransform()
+      event.preventDefault()
+    }, { signal })
     stageEl.addEventListener('pointerup', (event) => {
-      if (pressX === null) return
-      const dx = event.clientX - pressX
-      pressX = null
-      if (state.zoom > 1 || Math.abs(dx) < 60) return
+      if (!pointerDrag || pointerDrag.pointerId !== event.pointerId) return
+      const drag = endPointerDrag()
+      if (drag.mode !== 'swipe') return
+      const dx = event.clientX - drag.startX
+      const dy = event.clientY - drag.startY
+      if (Math.abs(dx) < 60 || Math.abs(dx) <= Math.abs(dy)) return
       if (dx > 0 && state.hasPrev) goTo(siblings[index() - 1]?.id)
       else if (dx < 0 && state.hasNext) goTo(siblings[index() + 1]?.id)
     }, { signal })
-    stageEl.addEventListener('pointercancel', () => { pressX = null }, { signal })
+    stageEl.addEventListener('pointercancel', (event) => {
+      if (pointerDrag?.pointerId === event.pointerId) endPointerDrag(false)
+    }, { signal })
+    stageEl.addEventListener('lostpointercapture', (event) => {
+      if (pointerDrag?.pointerId === event.pointerId) {
+        pointerDrag = null
+        stageEl.removeAttribute('data-dragging')
+      }
+    }, { signal })
+    window.addEventListener('resize', () => { applyTransform() }, { signal })
 
     const downloadCurrent = async () => {
       let bytes = currentItem ? blobCache.get(currentItem.id) : null
@@ -533,7 +629,6 @@
       if (!bytes || seq !== renderSeq) return
       const mime = item.mimeType || ''
       activeBlobUrl = URL.createObjectURL(new Blob([bytes], { type: mime || 'application/octet-stream' }))
-      applyZoom()
       if (mime.startsWith('video/')) {
         previewVideo.src = activeBlobUrl
         previewVideo.hidden = false
@@ -545,6 +640,7 @@
         previewImg.src = activeBlobUrl
         previewImg.hidden = false
       }
+      applyZoom()
       state.hasPreview = true
     }
 
