@@ -87,7 +87,19 @@
   @media (prefers-reduced-motion: reduce) { .chat-msg--highlight { animation: none; box-shadow: 0 0 0 3px var(--color-accent-500); } }
   .chat-msg--own { align-self: flex-end; border-bottom-left-radius: var(--radius-bubble); border-bottom-right-radius: var(--radius-bubble-inner); background: var(--chat-msg-out-bg, var(--color-accent-contrast)); color: var(--chat-msg-out-fg, var(--color-text-inverse)); }
   .chat-msg__meta { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-xs); margin-bottom: 4px; }
-  .chat-msg__reply { padding: var(--space-1) var(--space-2); margin-bottom: var(--space-2); border-inline-start: 2px solid currentColor; border-radius: var(--radius-sm); background: color-mix(in srgb, currentColor 8%, transparent); font-size: var(--font-size-xs); }
+  .chat-msg__reply { display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: var(--space-1) var(--space-2); margin-bottom: var(--space-2); border-inline-start: 2px solid currentColor; border-radius: var(--radius-sm); background: color-mix(in srgb, currentColor 8%, transparent); font-size: var(--font-size-xs); text-align: start; }
+  .chat-msg__reply-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+  .chat-reply-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--font-weight-medium); }
+  .chat-reply-detail { opacity: 0.78; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chat-reply-tile { position: relative; flex: 0 0 auto; width: 42px; height: 42px; border-radius: var(--radius-sm); overflow: hidden; display: grid; place-items: center; background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; }
+  .chat-reply-tile[data-kind="text"] { width: 26px; height: 26px; border-radius: var(--radius-control); }
+  .chat-reply-tile[data-kind="sticker"] { background: transparent; }
+  .chat-reply-tile__img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .chat-reply-tile[data-kind="sticker"] .chat-reply-tile__img { object-fit: contain; }
+  .chat-reply-tile__icon { width: 20px; height: 20px; }
+  .chat-reply-tile__token { font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); letter-spacing: -0.02em; }
+  .chat-reply-tile__badge { position: absolute; inset-inline-end: 2px; bottom: 2px; display: inline-flex; align-items: center; gap: 1px; padding: 0 2px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-surface-0) 80%, transparent); color: var(--color-text-primary); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); line-height: 1.1; }
+  .chat-reply-tile__badge ui-icon { width: 8px; height: 8px; }
   .chat-msg__body { word-break: break-word; font-size: var(--font-size-base); }
   .chat-msg__body--unavailable,
   .chat-msg__body--pending { color: var(--color-text-muted); font-style: italic; }
@@ -292,8 +304,16 @@
     const { dayKey, dayLabel, sameSenderRun, unseenAfter } = await import('../../../lib/chat/thread-groups.js')
     const { bindUserAvatar } = await import('../../../lib/profile/avatar-display.js')
     const { resolveSenderLabel } = await import('../../../lib/chat/sender-label.js')
+    const { createReplyPreviewParts, replyTargetFromMessage } = await import('../../../lib/chat/reply-preview.js')
 
     const activeRoomId = () => router.getRoute().id || 'default'
+    // A transcript can finish after the bubble was rebuilt by an unrelated
+    // render; prefer the live transcript state for the immediate reply target.
+    const replyTargetFor = (msg, sender = null) => {
+      const transcript = transcriptStates.get(`${activeRoomId()}:${msg.id}`)?.transcript
+      const source = transcript && !msg.transcript ? { ...msg, transcript } : msg
+      return replyTargetFromMessage(source, sender)
+    }
 
     /** Compact media tile for a message attachment (image/video only). */
     const createMediaTile = (meta, domSignal) => {
@@ -1102,11 +1122,31 @@
             quote.dataset.replyQuote = msg.replyTo.id
             const originalExpired = msg.replyTo.expired ||
               (Number(msg.replyTo.expiresAt) > 0 && Number(msg.replyTo.expiresAt) <= now)
-            quote.textContent = originalExpired
-              ? i18n.t('disappearing.expired')
-              : msg.replyTo.deleted
-                ? i18n.t('chat.replyOriginalDeleted')
-                : i18n.t('chat.replyingTo', { sender: senderLabel(msg.replyTo.sender), text: msg.replyTo.plaintext })
+            const preview = createReplyPreviewParts({
+              replyTo: { ...msg.replyTo, expired: Boolean(originalExpired) },
+              chat,
+              i18n,
+              signal: domSignal,
+              stickerEntry: msg.replyTo.sticker
+                ? findSticker(stickerManifest, msg.replyTo.sticker.pack_id, msg.replyTo.sticker.sticker_id)
+                : null
+            })
+            if (preview.tile) {
+              quote.classList.add('chat-msg__reply--structured')
+              quote.appendChild(preview.tile)
+            }
+            const textWrap = document.createElement('div')
+            textWrap.className = 'chat-msg__reply-text'
+            const placeholder = preview.model.kind === 'expired' || preview.model.kind === 'deleted'
+            preview.label.textContent = placeholder
+              ? preview.model.label
+              : i18n.t('chat.replyingTo', {
+                  sender: senderLabel(msg.replyTo.sender),
+                  text: preview.model.label
+                })
+            textWrap.appendChild(preview.label)
+            if (preview.detail) textWrap.appendChild(preview.detail)
+            quote.appendChild(textWrap)
 
             // Tapping the quote jumps to the original when it is on screen.
             const jumpToOriginal = () => {
@@ -1881,7 +1921,7 @@
               label: i18n.t('chat.replyToMessage'),
               onClick: () => {
                 storeActions.set('composerEdit', null)
-                storeActions.set('composerReply', { id: msg.id, sender: senderLabel(msg.sender), plaintext: msg.plaintext ?? '' })
+                storeActions.set('composerReply', replyTargetFor(msg, senderLabel(msg.sender)))
               }
             })
 
@@ -1986,7 +2026,7 @@
           }
           const startReply = () => {
             storeActions.set('composerEdit', null)
-            storeActions.set('composerReply', { id: msg.id, sender: senderLabel(msg.sender), plaintext: msg.plaintext ?? '' })
+            storeActions.set('composerReply', replyTargetFor(msg, senderLabel(msg.sender)))
           }
           bubble.addEventListener('pointerdown', (event) => {
             if (event.pointerType === 'mouse') return
@@ -2292,7 +2332,7 @@
           break
         case 'reply':
           storeActions.set('composerEdit', null)
-          storeActions.set('composerReply', { id: msg.id, sender: senderLabelFor(msg.sender), plaintext: msg.plaintext ?? '' })
+          storeActions.set('composerReply', replyTargetFor(msg, senderLabelFor(msg.sender)))
           break
         case 'edit':
           storeActions.set('composerReply', null)

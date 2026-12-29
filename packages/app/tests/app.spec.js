@@ -2768,6 +2768,23 @@ test('voice transcription shows progress, transcript actions, and readable retry
   await expect(copy).toContainText('Copied')
   await expect.poll(() => page.evaluate(() => window.__copiedTranscript)).toBe('Hello from the voice note')
 
+  // Replying to the voice note previews its duration and local transcript.
+  const voiceBubble = page.locator('.chat-msg').filter({ has: page.locator('.chat-msg__voice') }).last()
+  await voiceBubble.locator('[data-action="reply-msg"]').click()
+  const replyStrip = page.locator('[data-composer-mode="reply"]')
+  const replyPreview = page.locator('chat-composer-bar .composer-bar__reply-preview')
+  await expect(replyStrip).toContainText(/Replying to You: Voice message · 0:0\d/)
+  await expect(replyStrip).toContainText('Hello from the voice note')
+  await expect(replyPreview.locator('.chat-reply-tile')).toHaveAttribute('data-kind', 'voice')
+  await expect(replyPreview.locator('.chat-reply-tile ui-icon')).toHaveAttribute('name', 'microphone')
+  const composer = page.locator('chat-composer-bar textarea')
+  await composer.fill('Voice reply')
+  await composer.press('Enter')
+  const voiceQuote = page.locator('.chat-msg', { hasText: 'Voice reply' }).last().locator('[data-reply-quote]')
+  await expect(voiceQuote).toContainText(/Voice message · 0:0\d/)
+  await expect(voiceQuote.locator('.chat-reply-tile')).toHaveAttribute('data-kind', 'voice')
+  await expect(voiceQuote.locator('.chat-reply-detail')).toHaveText('Hello from the voice note')
+
   // Failure: readable warning card with icon, message, and Retry action.
   await page.evaluate(() => {
     const ctx = document.querySelector('surface-host')._resolvedClientContext
@@ -3360,6 +3377,23 @@ test('a sent URL gets a link preview card from the proxy @chat', async ({ page }
   await expect(card.locator('img')).toHaveAttribute('loading', 'lazy')
   await expect.poll(() => imageRequests).toBe(1)
   expect(proxyRequests).toBe(1)
+
+  // Replying to the link preview shows its title and the message excerpt.
+  const previewBubble = page.locator('.chat-msg').filter({ has: page.locator('.chat-msg__preview') }).last()
+  await previewBubble.locator('[data-action="reply-msg"]').click()
+  const replyStrip = page.locator('[data-composer-mode="reply"]')
+  const replyPreview = page.locator('chat-composer-bar .composer-bar__reply-preview')
+  await expect(replyStrip).toContainText('Replying to You: Proxied title')
+  await expect(replyStrip).toContainText('Check this out https://example.com/article')
+  await expect(replyPreview.locator('.chat-reply-tile')).toHaveAttribute('data-kind', 'link')
+  await expect(replyPreview.locator('.chat-reply-tile ui-icon')).toHaveAttribute('name', 'link')
+  await composer.fill('Link reply')
+  await composer.press('Enter')
+  const linkQuote = page.locator('.chat-msg', { hasText: 'Link reply' }).last().locator('[data-reply-quote]')
+  await expect(linkQuote).toContainText('Proxied title')
+  await expect(linkQuote.locator('.chat-reply-tile')).toHaveAttribute('data-kind', 'link')
+  await expect(linkQuote.locator('.chat-reply-tile ui-icon')).toHaveAttribute('name', 'link')
+  await expect(linkQuote.locator('.chat-reply-detail')).toContainText('Check this out https://example.com/article')
 })
 
 test('a disappearing timer badges new messages and shows a dismissible banner @chat', async ({ page }) => {
@@ -3560,6 +3594,222 @@ test('a reply quotes its original, jumps to it, and shows a deleted placeholder 
   await originalById.click({ button: 'right' })
   await page.locator('ui-menu').last().getByRole('menuitem', { name: 'Unsend' }).click()
   await expect(quote).toContainText('Original message deleted')
+  await expect(quote.locator('.chat-reply-tile')).toHaveCount(0)
+})
+
+test('reply previews show media thumbnails, files, audio, and multi-attachment selection @chat @attachments', async ({ page }) => {
+  await openApp(page, '/app/')
+  let uploadCount = 0
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/attachments$/, (route) => route.fulfill({
+    status: 201,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: `att-reply-${++uploadCount}` })
+  }))
+  await createRoom(page, 'Reply Media Room')
+  const composer = page.locator('chat-composer-bar textarea')
+  const fileInput = page.locator('chat-composer-bar input[type="file"]')
+  const bubbles = page.locator('chat-thread-view .chat-msg')
+  const strip = page.locator('[data-composer-mode="reply"]')
+  const stripPreview = page.locator('chat-composer-bar .composer-bar__reply-preview')
+
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+    'base64'
+  )
+  const wavBuffer = () => {
+    const sampleRate = 8000
+    const samples = 1600
+    const data = Buffer.alloc(samples * 2)
+    for (let index = 0; index < samples; index += 1) {
+      data.writeInt16LE(Math.round(Math.sin(index / 8) * 12000), index * 2)
+    }
+    const header = Buffer.alloc(44)
+    header.write('RIFF', 0)
+    header.writeUInt32LE(36 + data.length, 4)
+    header.write('WAVE', 8)
+    header.write('fmt ', 12)
+    header.writeUInt32LE(16, 16)
+    header.writeUInt16LE(1, 20)
+    header.writeUInt16LE(1, 22)
+    header.writeUInt32LE(sampleRate, 24)
+    header.writeUInt32LE(sampleRate * 2, 28)
+    header.writeUInt16LE(2, 32)
+    header.writeUInt16LE(16, 34)
+    header.write('data', 36)
+    header.writeUInt32LE(data.length, 40)
+    return Buffer.concat([header, data])
+  }
+
+  const sendFiles = async (files, caption = '') => {
+    const list = Array.isArray(files) ? files : [files]
+    const before = await bubbles.count()
+    await fileInput.setInputFiles(list)
+    await expect(page.locator('chat-composer-bar .composer-attachment')).toHaveCount(list.length, { timeout: 15_000 })
+    await expect(page.locator('chat-composer-bar .composer-attachment[data-status="ready"]'))
+      .toHaveCount(list.length, { timeout: 15_000 })
+    if (caption) await composer.fill(caption)
+    await page.locator('chat-composer-bar button[type="submit"]').click()
+    await expect(bubbles).toHaveCount(before + 1, { timeout: 15_000 })
+    return bubbles.last()
+  }
+  const startReply = async (message) => {
+    await message.locator('[data-action="reply-msg"]').click()
+    await expect(strip).toBeVisible()
+    await expect(stripPreview).toBeVisible()
+  }
+  const sendReply = async (text) => {
+    const before = await bubbles.count()
+    await composer.fill(text)
+    await composer.press('Enter')
+    await expect(strip).toHaveCount(0)
+    await expect(stripPreview).toBeHidden()
+    await expect(bubbles).toHaveCount(before + 1, { timeout: 15_000 })
+    return bubbles.last()
+  }
+
+  // Photo with a caption: thumbnail plus the caption.
+  const photo = await sendFiles([{ name: 'sunset.png', mimeType: 'image/png', buffer: png }], 'Sunset caption')
+  const photoId = await photo.getAttribute('data-message-id')
+  await startReply(photo)
+  await expect(strip).toContainText('Replying to You: Sunset caption')
+  await expect(stripPreview.locator('.chat-reply-tile')).toHaveAttribute('data-kind', 'image')
+  await expect(stripPreview.locator('.chat-reply-tile img')).toHaveAttribute('src', /^(blob|data):/)
+  const photoReply = await sendReply('Photo reply')
+  const photoQuote = photoReply.locator('[data-reply-quote]')
+  await expect(photoQuote).toContainText('Sunset caption')
+  await expect(photoQuote.locator('.chat-reply-tile')).toHaveAttribute('data-kind', 'image')
+  await expect(photoQuote.locator('.chat-reply-tile__img')).toBeVisible()
+  // Clicking the quote thumbnail jumps to the original, never opens the viewer.
+  await photoQuote.locator('.chat-reply-tile__img').click()
+  await expect(page.locator(`.chat-msg[data-message-id="${photoId}"]`)).toHaveClass(/chat-msg--highlight/)
+  await expect(page.locator('media-viewer-panel')).toHaveCount(0)
+
+  // Video without a caption: fallback label, thumbnail, play badge, and duration.
+  const video = await sendFiles('tests/fixtures/sample-cover.mp4')
+  await startReply(video)
+  await expect(strip).toContainText('Replying to You: Video')
+  const videoStripTile = stripPreview.locator('.chat-reply-tile')
+  await expect(videoStripTile).toHaveAttribute('data-kind', 'video')
+  await expect(videoStripTile.locator('.chat-reply-tile__img')).toBeVisible()
+  await expect(videoStripTile.locator('.chat-reply-tile__badge')).toContainText('0:01')
+  await expect(videoStripTile.locator('.chat-reply-tile__badge ui-icon')).toHaveAttribute('name', 'clapperboard-play')
+  const videoReply = await sendReply('Video reply')
+  const videoQuote = videoReply.locator('[data-reply-quote]')
+  await expect(videoQuote).toContainText('Video')
+  await expect(videoQuote.locator('.chat-reply-tile')).toHaveAttribute('data-kind', 'video')
+  await expect(videoQuote.locator('.chat-reply-tile__img')).toBeVisible()
+  await expect(videoQuote.locator('.chat-reply-tile__badge')).toContainText('0:01')
+
+  // Document: file-type icon and filename only, with the full name in the title.
+  const doc = await sendFiles([{
+    name: 'notes.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('plain text attachment')
+  }])
+  await startReply(doc)
+  await expect(strip).toContainText('Replying to You: notes.txt')
+  await expect(strip.locator('.composer-strip__text')).toHaveAttribute('title', 'notes.txt')
+  const docStripTile = stripPreview.locator('.chat-reply-tile')
+  await expect(docStripTile).toHaveAttribute('data-kind', 'document')
+  await expect(docStripTile.locator('ui-icon')).toHaveAttribute('name', 'document-text')
+  const docReply = await sendReply('Doc reply')
+  const docQuote = docReply.locator('[data-reply-quote]')
+  await expect(docQuote).toContainText('notes.txt')
+  await expect(docQuote.locator('.chat-reply-label')).toHaveAttribute('title', 'notes.txt')
+  await expect(docQuote.locator('.chat-reply-tile')).toHaveAttribute('data-kind', 'document')
+  await expect(docQuote.locator('.chat-reply-tile ui-icon')).toHaveAttribute('name', 'document-text')
+  await expect(docQuote.locator('.chat-reply-detail')).toHaveCount(0)
+  await expect(docQuote).not.toContainText('text/plain')
+  await expect(docQuote).not.toContainText(/\d+\s?(B|KB|MB)/)
+
+  // Non-voice audio file: music icon and filename.
+  const audio = await sendFiles([{ name: 'memo.wav', mimeType: 'audio/wav', buffer: wavBuffer() }])
+  await startReply(audio)
+  await expect(strip).toContainText('Replying to You: memo.wav')
+  const audioStripTile = stripPreview.locator('.chat-reply-tile')
+  await expect(audioStripTile).toHaveAttribute('data-kind', 'audio')
+  await expect(audioStripTile.locator('ui-icon')).toHaveAttribute('name', 'music-note')
+  const audioReply = await sendReply('Audio reply')
+  const audioQuote = audioReply.locator('[data-reply-quote]')
+  await expect(audioQuote).toContainText('memo.wav')
+  await expect(audioQuote.locator('.chat-reply-tile')).toHaveAttribute('data-kind', 'audio')
+  await expect(audioQuote.locator('.chat-reply-tile ui-icon')).toHaveAttribute('name', 'music-note')
+  await expect(audioQuote.locator('.chat-reply-detail')).toHaveCount(0)
+
+  // Multiple attachments pick the first visual one, never a +N badge.
+  const multi = await sendFiles([
+    { name: 'agenda.txt', mimeType: 'text/plain', buffer: Buffer.from('agenda') },
+    { name: 'cover.png', mimeType: 'image/png', buffer: png }
+  ])
+  await startReply(multi)
+  await expect(strip).toContainText('Replying to You: Photo')
+  await expect(stripPreview.locator('.chat-reply-tile')).toHaveAttribute('data-kind', 'image')
+  await expect(stripPreview).not.toContainText('+1')
+  const multiReply = await sendReply('Multi reply')
+  const multiQuote = multiReply.locator('[data-reply-quote]')
+  await expect(multiQuote).toContainText('Photo')
+  await expect(multiQuote.locator('.chat-reply-tile')).toHaveAttribute('data-kind', 'image')
+  await expect(multiQuote).not.toContainText('agenda.txt')
+  await expect(multiQuote).not.toContainText('+1')
+})
+
+test('sticker replies preview the sticker artwork and label @chat', async ({ page }) => {
+  await openApp(page, '/app/')
+  await createRoom(page, 'Sticker Reply Room')
+  await page.locator('chat-composer-bar [data-action="emoji"]').click()
+  const picker = page.locator('chat-emoji-picker')
+  await expect(picker).toBeVisible()
+  await picker.locator('[data-tab="stickers"]').click()
+  await picker.locator('.sticker-cell').first().click()
+  await expect(picker).toHaveCount(0)
+
+  const stickerBubble = page.locator('.chat-msg').filter({ has: page.locator('.chat-msg__sticker') }).last()
+  await expect(stickerBubble).toBeVisible()
+  await stickerBubble.locator('[data-action="reply-msg"]').click()
+  const strip = page.locator('[data-composer-mode="reply"]')
+  const stripPreview = page.locator('chat-composer-bar .composer-bar__reply-preview')
+  await expect(strip).toContainText('Replying to You: Sticker')
+  const stripTile = stripPreview.locator('.chat-reply-tile')
+  await expect(stripTile).toHaveAttribute('data-kind', 'sticker')
+  await expect(stripTile.locator('img')).toHaveAttribute('src', /\/stickers\//)
+
+  const composer = page.locator('chat-composer-bar textarea')
+  await composer.fill('Sticker reply')
+  await composer.press('Enter')
+  const quote = page.locator('.chat-msg', { hasText: 'Sticker reply' }).last().locator('[data-reply-quote]')
+  await expect(quote).toContainText('Sticker')
+  await expect(quote.locator('.chat-reply-tile')).toHaveAttribute('data-kind', 'sticker')
+  await expect(quote.locator('.chat-reply-tile img')).toHaveAttribute('src', /\/stickers\//)
+})
+
+test('draft-restored replies restore the preview and cancel clears it @chat', async ({ page }) => {
+  await openApp(page, '/app/')
+  await createRoom(page, 'Draft Reply Room')
+  const composer = page.locator('chat-composer-bar textarea')
+  await composer.fill('draft target')
+  await composer.press('Enter')
+  const target = page.locator('.chat-msg', { hasText: 'draft target' }).last()
+  await target.locator('[data-action="reply-msg"]').click()
+  const strip = page.locator('[data-composer-mode="reply"]')
+  const stripPreview = page.locator('chat-composer-bar .composer-bar__reply-preview')
+  await expect(strip).toContainText('Replying to You: draft target')
+  await expect(stripPreview.locator('.chat-reply-tile')).toHaveAttribute('data-kind', 'text')
+  await composer.fill('unfinished reply')
+
+  // Switching rooms saves the reply id with the draft; returning restores both.
+  await createRoom(page, 'Other Room')
+  await page.locator('chat-room-list button', { hasText: 'Draft Reply Room' }).click()
+  await expect(page.locator('chat-room-header h2')).toHaveText('Draft Reply Room')
+  await expect(composer).toHaveValue('unfinished reply')
+  await expect(strip).toContainText('Replying to You: draft target')
+  await expect(stripPreview).toBeVisible()
+  await expect(stripPreview.locator('.chat-reply-tile')).toHaveAttribute('data-kind', 'text')
+
+  // Cancelling clears the preview tile as well as the strip.
+  await page.locator('.composer-strip__cancel').click()
+  await expect(strip).toHaveCount(0)
+  await expect(stripPreview).toBeHidden()
+  await expect(stripPreview.locator('.chat-reply-tile')).toHaveCount(0)
 })
 
 test('a horizontal touch swipe replies while a vertical drag scrolls @chat @responsive', async ({ page }) => {
