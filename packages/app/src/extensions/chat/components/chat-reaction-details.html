@@ -1,0 +1,199 @@
+<template id="chat-reaction-details">
+  <div class="reaction-details" role="dialog" aria-label="{{ labelText }}" tabindex="-1">
+    <div class="reaction-details__heading" hidden="{{ hideHeading }}">{{ headingText }}</div>
+    <div class="reaction-details__list" ref="listEl"></div>
+    <button type="button" class="reaction-details__add" ref="addBtn">
+      <ui-icon name="smile-circle" size="sm" aria-hidden="true"></ui-icon>
+      <span>{{ addLabelText }}</span>
+    </button>
+  </div>
+</template>
+
+<style>
+  :host { display: block; width: min(300px, calc(100vw - var(--space-6))); }
+  :host([variant="sheet"]) { width: 100%; }
+  .reaction-details {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    width: 100%;
+    max-height: min(360px, 60dvh);
+    padding: var(--space-1);
+    overflow-y: auto;
+    color: var(--color-text-primary);
+  }
+  .reaction-details__heading {
+    padding: var(--space-2) var(--space-2) 0;
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+  }
+  .reaction-details__list { display: flex; flex-direction: column; gap: var(--space-1); }
+  .reaction-details__group { display: flex; flex-direction: column; gap: 2px; }
+  .reaction-details__toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    width: 100%;
+    min-height: 34px;
+    padding: 0 var(--space-2);
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    background: var(--color-surface-1);
+    color: inherit;
+    font: inherit;
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+    cursor: pointer;
+  }
+  .reaction-details__toggle:hover { background: var(--color-surface-2); }
+  .reaction-details__toggle[aria-pressed="true"] {
+    border-color: var(--color-accent-500);
+    background: var(--color-accent-tint);
+    color: var(--color-accent-text);
+  }
+  .reaction-details__toggle:focus-visible,
+  .reaction-details__add:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+  .reaction-details__emoji { font-size: 16px; line-height: 1; }
+  .reaction-details__count { font-size: var(--font-size-xs); color: var(--color-text-muted); }
+  .reaction-details__toggle[aria-pressed="true"] .reaction-details__count { color: inherit; }
+  .reaction-details__reactors {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0 0 0 var(--space-2);
+    list-style: none;
+  }
+  .reaction-details__reactor { display: block; }
+  .reaction-details__reactor ui-list-item { width: 100%; }
+  .reaction-details__add {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    width: 100%;
+    min-height: 40px;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface-1);
+    color: var(--color-text-primary);
+    font: inherit;
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+    cursor: pointer;
+  }
+  .reaction-details__add:hover { background: var(--color-surface-2); }
+  [hidden] { display: none !important; }
+</style>
+
+<script type="module">
+  export const attributes = {
+    reactions: { type: String, default: '[]' },
+    label: { type: String, default: '' },
+    heading: { type: String, default: '' },
+    variant: { type: String, default: 'popover' }
+  }
+
+  export function server() {
+    return {}
+  }
+
+  export const getters = {
+    labelText: ({ state, i18n }) => state.label || i18n.t('chat.reactions'),
+    headingText: ({ state }) => state.heading,
+    hideHeading: ({ state }) => !state.heading,
+    addLabelText: ({ i18n }) => i18n.t('chat.addReaction')
+  }
+
+  export async function client({ root, state, refs, chat, i18n, emit, signal }) {
+    const host = root?.host ?? root
+    if (!host) return
+    const { initialsForName } = await import('../../../lib/profile/avatar-display.js')
+    if (signal.aborted) return
+    const listEl = refs('listEl')
+    const addBtn = refs('addBtn')
+
+    let groups = []
+    try {
+      groups = JSON.parse(host.getAttribute('reactions') ?? '[]')
+    } catch {}
+    if (!Array.isArray(groups)) groups = []
+
+    for (const group of groups) {
+      if (!group?.emoji) continue
+      const section = document.createElement('div')
+      section.className = 'reaction-details__group'
+
+      const toggle = document.createElement('button')
+      toggle.type = 'button'
+      toggle.className = 'reaction-details__toggle'
+      toggle.dataset.reactionEmoji = group.emoji
+      toggle.dataset.byMe = String(Boolean(group.byMe))
+      toggle.setAttribute('aria-pressed', String(Boolean(group.byMe)))
+      const countText = String(Number(group.count) || 0)
+      toggle.setAttribute('aria-label', i18n.t(
+        group.byMe ? 'chat.reactionToggleOff' : 'chat.reactionToggleOn',
+        { emoji: group.emoji, count: countText }
+      ))
+      const emoji = document.createElement('span')
+      emoji.className = 'reaction-details__emoji'
+      emoji.textContent = group.emoji
+      const count = document.createElement('span')
+      count.className = 'reaction-details__count'
+      count.textContent = countText
+      toggle.append(emoji, document.createTextNode(' '), count)
+      toggle.addEventListener('click', () => {
+        emit('reaction-toggle', { emoji: group.emoji })
+      }, { signal })
+      section.appendChild(toggle)
+
+      const reactors = Array.isArray(group.reactors) ? group.reactors : []
+      if (reactors.length > 0) {
+        const list = document.createElement('ul')
+        list.className = 'reaction-details__reactors'
+        for (const reactor of reactors) {
+          if (!reactor) continue
+          const item = document.createElement('li')
+          item.className = 'reaction-details__reactor'
+          if (reactor.id) item.dataset.reactorId = String(reactor.id)
+          if (reactor.isSelf) item.dataset.self = 'true'
+          const row = document.createElement('ui-list-item')
+          row.setAttribute('density', 'compact')
+          row.setAttribute('label', reactor.name ?? '')
+          row.setAttribute('avatar', initialsForName(reactor.name))
+          row.setAttribute('interactive', 'false')
+          if (reactor.id) {
+            const loadAvatar = async () => {
+              const src = await Promise.resolve(chat?.userAvatar?.(reactor.id)).catch(() => '') ?? ''
+              if (signal.aborted || !row.isConnected) return
+              if (src) row.setAttribute('avatar-src', src)
+              else row.removeAttribute('avatar-src')
+            }
+            void loadAvatar()
+            chat?.onUserAvatarChange?.((changedId) => {
+              if (!changedId || changedId === reactor.id) void loadAvatar()
+            }, signal)
+          }
+          item.appendChild(row)
+          list.appendChild(item)
+        }
+        section.appendChild(list)
+      }
+      listEl.appendChild(section)
+    }
+
+    addBtn.addEventListener('click', () => emit('reaction-add'), { signal })
+
+    const variant = host.getAttribute('variant') || state.variant
+    if (variant !== 'sheet') {
+      const first = listEl.querySelector('button') ?? addBtn
+      queueMicrotask(() => {
+        if (!signal.aborted && host.isConnected) first?.focus?.()
+      })
+    }
+  }
+</script>

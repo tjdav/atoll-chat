@@ -1077,10 +1077,29 @@ test('room messages support send, react, edit with history, and reply @chat @res
   }
 
   await firstMsg.locator('[data-action="react-msg"]').click()
+  const reactionBadge = firstMsg.locator('[data-reaction-badge]')
+  await expect(reactionBadge).toBeVisible()
   await expect(firstMsg.locator('[data-reaction-emoji="👍"]')).toContainText('👍 1')
   // Own reactions are highlighted and name the reactors.
   await expect(firstMsg.locator('[data-reaction-emoji="👍"]')).toHaveAttribute('data-by-me', 'true')
   await expect(firstMsg.locator('[data-reaction-emoji="👍"]')).toHaveAttribute('title', /You/)
+
+  // The badge floats attached to the bubble's bottom edge without colliding
+  // with the next row, and opens the who-reacted surface.
+  const [bubbleBox, badgeBox] = await Promise.all([firstMsg.boundingBox(), reactionBadge.boundingBox()])
+  expect(badgeBox.y).toBeLessThan(bubbleBox.y + bubbleBox.height)
+  expect(badgeBox.y + badgeBox.height).toBeGreaterThan(bubbleBox.y + bubbleBox.height)
+  await reactionBadge.click()
+  const reactionDetails = page.locator('chat-reaction-details')
+  await expect(reactionDetails).toBeVisible()
+  if (isMobile) await expect(page.locator('ui-sheet').last()).toBeVisible()
+  const thumbsGroup = reactionDetails.locator('.reaction-details__group', { has: page.locator('[data-reaction-emoji="👍"]') })
+  await expect(thumbsGroup.locator('.reaction-details__toggle')).toHaveAttribute('aria-pressed', 'true')
+  await expect(thumbsGroup.locator('.reaction-details__reactor[data-self="true"]')).toContainText('You')
+  // Toggling from the who-reacted surface removes the reaction and closes it.
+  await thumbsGroup.locator('.reaction-details__toggle').click()
+  await expect(firstMsg.locator('[data-reaction-badge]')).toHaveCount(0)
+  await expect(reactionDetails).toHaveCount(0)
 
   await firstMsg.locator('[data-action="edit-msg"]').click()
   await expect(page.locator('[data-composer-mode="edit"]')).toBeVisible()
@@ -2080,6 +2099,18 @@ test('room theme applies to chat-owned floating surfaces while app dialogs stay 
   await page.keyboard.press('Escape')
   await expect(reactionPicker).toHaveCount(0)
 
+  // Who-reacted surface opened from the floating reaction badge.
+  await message.locator('[data-action="react-msg"]').click()
+  const reactionBadge = message.locator('[data-reaction-badge]')
+  await expect(reactionBadge).toBeVisible()
+  await reactionBadge.click()
+  const reactionDetails = page.locator('chat-reaction-details')
+  await expect(reactionDetails).toBeVisible()
+  await assertThemedSurface(reactionDetails)
+  if (testInfo.project.name === 'mobile') await assertThemedSurface(page.locator('ui-sheet').last())
+  await page.keyboard.press('Escape')
+  await expect(reactionDetails).toHaveCount(0)
+
   // Message action menu/sheet.
   await message.click({ button: 'right' })
   const menu = page.locator('ui-menu[role="menu"]').last()
@@ -2614,6 +2645,39 @@ test('the emoji picker inserts into the composer and reacts to a message @chat @
   await expect(reactionPicker).toBeVisible({ timeout: 15_000 })
   await reactionPicker.evaluate((el) => el.dispatchEvent(new CustomEvent('emoji-click', { detail: { unicode: '🎉' } })))
   await expect(message.locator('[data-reaction-emoji="🎉"]')).toContainText('🎉 1')
+  // A second emoji shares the same floating capsule; its heading toggles only that emoji.
+  await message.locator('[data-action="react-msg"]').click()
+  await expect(message.locator('[data-reaction-badge] [data-reaction-emoji]')).toHaveCount(2)
+  await message.locator('[data-reaction-badge]').click()
+  const details = page.locator('chat-reaction-details')
+  await expect(details.locator('.reaction-details__group')).toHaveCount(2)
+  const partyGroup = details.locator('.reaction-details__group', { has: page.locator('[data-reaction-emoji="🎉"]').last() })
+  await expect(partyGroup.locator('.reaction-details__toggle')).toHaveAttribute('aria-pressed', 'true')
+  await partyGroup.locator('.reaction-details__toggle').click()
+  await expect(message.locator('[data-reaction-emoji="🎉"]')).toHaveCount(0)
+  await expect(message.locator('[data-reaction-emoji="👍"]')).toContainText('👍 1')
+
+  // The details footer reopens the existing picker anchored to the badge.
+  await message.locator('[data-reaction-badge]').click()
+  const detailsAgain = page.locator('chat-reaction-details')
+  await expect(detailsAgain).toBeVisible()
+  await detailsAgain.locator('.reaction-details__add').click()
+  await expect(detailsAgain).toHaveCount(0)
+  const addPicker = page.locator('chat-emoji-picker emoji-picker')
+  await expect(addPicker).toBeVisible({ timeout: 15_000 })
+  await addPicker.evaluate((el) => el.dispatchEvent(new CustomEvent('emoji-click', { detail: { unicode: '❤️' } })))
+  await expect(message.locator('[data-reaction-emoji="❤️"]')).toContainText('❤️ 1')
+
+  // The overhanging badge reserves space so the next message stays clear.
+  await composer.fill('Following message')
+  await composer.press('Enter')
+  const following = page.locator('.chat-msg', { hasText: 'Following message' })
+  await expect(following).toBeVisible()
+  const [ownBadgeBox, followingBox] = await Promise.all([
+    message.locator('[data-reaction-badge]').boundingBox(),
+    following.boundingBox()
+  ])
+  expect(followingBox.y).toBeGreaterThanOrEqual(ownBadgeBox.y + ownBadgeBox.height)
 })
 
 test('a recorded voice message previews and sends with a waveform @attachments', async ({ page }) => {

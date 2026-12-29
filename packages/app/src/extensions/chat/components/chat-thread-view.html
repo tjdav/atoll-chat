@@ -53,6 +53,7 @@
   .chat-thread__skeleton-bubble ui-skeleton { display: block; width: 100%; }
   .chat-thread__older-skeleton { display: flex; flex-direction: column; gap: var(--space-3); padding-block: var(--space-2); }
   .chat-msg-row { position: relative; display: flex; align-items: flex-end; gap: var(--space-2); width: 100%; }
+  .chat-msg-row--reacted { padding-bottom: 12px; }
   .chat-msg-row::before {
     content: '↩';
     position: absolute;
@@ -71,7 +72,7 @@
   .chat-msg__avatar--spacer { background: transparent; }
   .chat-msg__avatar-img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .chat-msg__avatar [hidden] { display: none !important; }
-  .chat-msg { touch-action: pan-y; max-width: min(75%, 600px); padding: var(--space-3); border-radius: var(--radius-bubble); border-bottom-left-radius: var(--radius-bubble-inner); background: var(--chat-msg-in-bg, var(--color-surface-0)); color: var(--chat-msg-in-fg, var(--color-text-primary)); align-self: flex-start; box-shadow: var(--shadow-panel); }
+  .chat-msg { position: relative; touch-action: pan-y; max-width: min(75%, 600px); padding: var(--space-3); border-radius: var(--radius-bubble); border-bottom-left-radius: var(--radius-bubble-inner); background: var(--chat-msg-in-bg, var(--color-surface-0)); color: var(--chat-msg-in-fg, var(--color-text-primary)); align-self: flex-start; box-shadow: var(--shadow-panel); }
   .chat-msg[data-group-first="false"] { border-top-left-radius: var(--radius-sm); }
   .chat-msg[data-group-last="false"] { border-bottom-left-radius: var(--radius-sm); }
   .chat-msg--own[data-group-first="false"] { border-top-right-radius: var(--radius-sm); }
@@ -201,9 +202,39 @@
      the bubble (white on a mid grey). This is the same color as 35% black over
      accent-700. */
   .chat-msg--own .chat-msg__act-btn { background: var(--color-accent-700); color: var(--color-call-text); }
-  .chat-msg__reactions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: var(--space-1); }
-  .chat-msg__reaction { border: 1px solid var(--color-border); border-radius: var(--radius-pill); padding: 1px 8px; font-size: 12px; background: var(--color-surface-0); color: var(--color-text-primary); cursor: pointer; }
-  .chat-msg__reaction[data-by-me="true"] { border-color: var(--color-accent-500); background: var(--color-accent-tint); color: var(--color-accent-text); }
+  .chat-msg__reactions {
+    position: absolute;
+    z-index: 2;
+    inset-block-end: -11px;
+    inset-inline-start: 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: min(320px, calc(100vw - var(--space-8)));
+    padding: 2px 8px;
+    /* Opaque neutral surface: a translucent accent-tint would composite over
+       the outgoing bubble and lose contrast in the default dark palette. */
+    border: 1px solid var(--color-input-border);
+    border-radius: var(--radius-pill);
+    background: var(--color-surface-0);
+    color: var(--color-text-primary);
+    box-shadow: var(--shadow-float);
+    font: inherit;
+    font-size: var(--font-size-xs);
+    line-height: 1.4;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .chat-msg--own .chat-msg__reactions { inset-inline-start: auto; inset-inline-end: 12px; }
+  /* "Reacted by me" stays readable in every theme: keep the opaque chip
+     surface and add an accent ring instead of recoloring the text. */
+  .chat-msg__reactions[data-by-me="true"] {
+    border-color: var(--color-focus-ring);
+    box-shadow: inset 0 0 0 1px var(--color-focus-ring), var(--shadow-float);
+  }
+  .chat-msg__reactions:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+  .chat-msg__reaction { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+  .chat-msg__reaction-more { color: inherit; font-weight: var(--font-weight-semibold); }
   .chat-local-msg { align-self: flex-end; max-width: min(85%, 600px); display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-bubble); background: var(--color-accent-tint); color: var(--color-accent-text); font-size: var(--font-size-sm); transition: transform var(--motion-duration-fast) ease; touch-action: pan-y; }
   .chat-local-msg__source { font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); opacity: 0.85; margin-bottom: 2px; }
   .chat-local-msg__card { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -305,6 +336,13 @@
     const { bindUserAvatar } = await import('../../../lib/profile/avatar-display.js')
     const { resolveSenderLabel } = await import('../../../lib/chat/sender-label.js')
     const { createReplyPreviewParts, replyTargetFromMessage } = await import('../../../lib/chat/reply-preview.js')
+    const {
+      badgeReactionSummary,
+      buildReactionDetails,
+      isSelfReactor,
+      reactorIdsFor
+    } = await import('../../../lib/chat/reaction-display.js')
+    const selfUserId = chat.currentUserId?.() ?? null
 
     const activeRoomId = () => router.getRoute().id || 'default'
     // A transcript can finish after the bubble was rebuilt by an unrelated
@@ -656,14 +694,121 @@
     }
     signal.addEventListener('abort', () => clearTimeout(highlightTimer), { once: true })
     let reactionSurface = null
+    let reactionDetailsSurface = null
+    let reactionDetailsBadge = null
+    const closeReactionDetails = () => {
+      const surface = reactionDetailsSurface
+      reactionDetailsSurface = null
+      reactionDetailsBadge = null
+      surface?.close?.()
+    }
     let pageSize = 50
     let typingContext = { memberNicknames: new Map(), peerNames: {}, directRoomTitle: '' }
-    const senderLabelFor = (id) => resolveSenderLabel(id, {
-      nickname: typingContext.memberNicknames.get(id) ?? null,
-      peerName: typingContext.peerNames[id] ?? null,
-      directRoomTitle: typingContext.directRoomTitle,
-      selfLabel: i18n.t('chat.you')
-    })
+    const senderLabelFor = (id) => {
+      if (isSelfReactor(id, selfUserId)) return i18n.t('chat.you')
+      return resolveSenderLabel(id, {
+        nickname: typingContext.memberNicknames.get(id) ?? null,
+        peerName: typingContext.peerNames[id] ?? null,
+        directRoomTitle: typingContext.directRoomTitle,
+        selfLabel: i18n.t('chat.you')
+      })
+    }
+    const isNarrowViewport = () => Boolean(window.matchMedia?.(
+      '(max-width: 767px), (max-width: 1023px) and (orientation: portrait)'
+    )?.matches)
+
+    const openReactionPicker = async (messageId, reference) => {
+      const theme = chat.roomTheme?.(activeRoomId()) ?? 'default'
+      const content = document.createElement('chat-emoji-picker')
+      content.setAttribute('context', 'reaction')
+      content.setAttribute('message-id', messageId)
+      content.dataset.chatTheme = theme
+      let surface = null
+      surface = await floating.openSurface('picker', {
+        reference,
+        content,
+        onClose: () => {
+          if (reactionSurface === surface) reactionSurface = null
+        }
+      })
+      reactionSurface = surface
+      if (surface?.element) surface.element.dataset.chatTheme = theme
+      return surface
+    }
+
+    const openReactionDetails = async (msg, badge) => {
+      if (reactionDetailsSurface && reactionDetailsBadge === badge) {
+        closeReactionDetails()
+        return
+      }
+      closeReactionDetails()
+      const roomId = activeRoomId()
+      const theme = chat.roomTheme?.(roomId) ?? 'default'
+      const isNarrow = isNarrowViewport()
+      const details = document.createElement('chat-reaction-details')
+      details.setAttribute('reactions', JSON.stringify(buildReactionDetails(msg.reactions, {
+        selfId: selfUserId,
+        labelFor: senderLabelFor
+      })))
+      details.setAttribute('label', i18n.t('chat.reactions'))
+      details.setAttribute('variant', isNarrow ? 'sheet' : 'popover')
+      if (!isNarrow) details.setAttribute('heading', i18n.t('chat.reactions'))
+      details.dataset.chatTheme = theme
+
+      let content = details
+      if (isNarrow) {
+        const sheet = document.createElement('ui-sheet')
+        sheet.setAttribute('title', i18n.t('chat.reactions'))
+        sheet.dataset.chatTheme = theme
+        sheet.appendChild(details)
+        content = sheet
+      }
+
+      const detailAbort = new AbortController()
+      let surface = null
+      surface = await floating.openSurface(isNarrow ? 'sheet' : 'popover', {
+        reference: isNarrow ? null : badge,
+        content,
+        onClose: () => {
+          detailAbort.abort()
+          badge.setAttribute('aria-expanded', 'false')
+          if (reactionDetailsSurface === surface) {
+            reactionDetailsSurface = null
+            reactionDetailsBadge = null
+          }
+        }
+      })
+      if (!badge.isConnected) {
+        surface?.close?.()
+        return
+      }
+      reactionDetailsSurface = surface
+      reactionDetailsBadge = badge
+      badge.setAttribute('aria-expanded', 'true')
+      if (surface?.element) surface.element.dataset.chatTheme = theme
+
+      details.addEventListener('reaction-toggle', (event) => {
+        const emoji = event.detail?.emoji
+        surface.close()
+        if (emoji) void chat.toggleReaction(roomId, msg.id, emoji)
+      }, { signal: detailAbort.signal })
+      details.addEventListener('reaction-add', () => {
+        surface.close()
+        void openReactionPicker(msg.id, badge)
+      }, { signal: detailAbort.signal })
+
+      if (!isNarrow) {
+        queueMicrotask(() => {
+          if (detailAbort.signal.aborted) return
+          const target = details.querySelector('.reaction-details__toggle') ??
+            details.querySelector('[role="dialog"]') ??
+            details
+          target.focus?.()
+        })
+      }
+    }
+    signal.addEventListener('abort', closeReactionDetails, { once: true })
+
     let loadingOlder = false
     let lastRenderedId = null
     let lastRenderRoomId = null
@@ -761,6 +906,8 @@
     }
 
     const render = async () => {
+      // A who-reacted surface is anchored to a bubble that this render replaces.
+      closeReactionDetails()
       // A detail surface can receive one more route notification after the
       // active rail switches away from chat: never fetch a settings id as a room.
       if (router.getRoute()?.rail !== 'core.chat') return
@@ -1000,6 +1147,9 @@
         if (renderSignal.aborted) return
         const row = document.createElement('div')
         row.className = isOwn ? 'chat-msg-row chat-msg-row--own' : 'chat-msg-row'
+        if (!msg.deleted && Array.isArray(msg.reactions) && msg.reactions.some((rx) => rx?.emoji)) {
+          row.classList.add('chat-msg-row--reacted')
+        }
         row.dataset.groupFirst = String(groupFirst)
         bubble.dataset.groupFirst = String(groupFirst)
         bubble.dataset.groupLast = String(groupLast)
@@ -1901,18 +2051,7 @@
               action: 'react-more',
               icon: 'emoji-funny-circle',
               label: i18n.t('chat.reactWithEmoji'),
-              onClick: async (reference) => {
-                const content = document.createElement('chat-emoji-picker')
-                content.setAttribute('context', 'reaction')
-                content.setAttribute('message-id', msg.id)
-                content.dataset.chatTheme = chat.roomTheme?.(roomId) ?? 'default'
-                reactionSurface = await floating.openSurface('picker', {
-                  reference,
-                  content,
-                  onClose: () => { reactionSurface = null }
-                })
-                if (reactionSurface?.element) reactionSurface.element.dataset.chatTheme = content.dataset.chatTheme
-              }
+              onClick: (reference) => { void openReactionPicker(msg.id, reference) }
             })
 
             const replyAction = createActionButton({
@@ -1972,24 +2111,52 @@
           }
           bubble.appendChild(footer)
 
-          if (Array.isArray(msg.reactions) && msg.reactions.length > 0) {
-            const rxWrap = document.createElement('div')
-            rxWrap.className = 'chat-msg__reactions'
-            for (const rx of msg.reactions) {
-              const pill = document.createElement('button')
-              pill.type = 'button'
-              pill.className = 'chat-msg__reaction'
-              pill.dataset.reactionEmoji = rx.emoji
-              pill.dataset.byMe = String(Boolean(rx.byMe))
-              const reactors = (rx.by ?? []).map((id) => senderLabel(id))
-              if (reactors.length) pill.title = reactors.join(', ')
-              pill.textContent = `${rx.emoji} ${rx.count}`
-              pill.addEventListener('click', () => {
-                chat.toggleReaction(roomId, msg.id, rx.emoji)
-              }, { signal: domSignal })
-              rxWrap.appendChild(pill)
+          const messageReactions = Array.isArray(msg.reactions)
+            ? msg.reactions.filter((rx) => rx?.emoji)
+            : []
+          if (messageReactions.length > 0) {
+            const { visible, overflow } = badgeReactionSummary(messageReactions)
+            const badge = document.createElement('button')
+            badge.type = 'button'
+            badge.className = 'chat-msg__reactions'
+            badge.dataset.reactionBadge = 'true'
+            badge.dataset.byMe = String(messageReactions.some((rx) => rx.byMe))
+            badge.setAttribute('aria-haspopup', 'dialog')
+            badge.setAttribute('aria-expanded', 'false')
+            const summary = messageReactions.map((rx) => `${rx.emoji} ${rx.count}`).join(', ')
+            badge.setAttribute('aria-label', i18n.t('chat.viewReactions', { summary }))
+            for (const rx of visible) {
+              const segment = document.createElement('span')
+              segment.className = 'chat-msg__reaction'
+              segment.dataset.reactionEmoji = rx.emoji
+              segment.dataset.byMe = String(Boolean(rx.byMe))
+              const reactors = reactorIdsFor(rx, selfUserId)
+                .map((id) => senderLabel(id))
+                .filter(Boolean)
+              if (reactors.length) segment.title = reactors.join(', ')
+              segment.textContent = `${rx.emoji} ${rx.count}`
+              badge.appendChild(segment)
             }
-            bubble.appendChild(rxWrap)
+            if (overflow > 0) {
+              const more = document.createElement('span')
+              more.className = 'chat-msg__reaction-more'
+              more.textContent = `+${overflow}`
+              badge.appendChild(more)
+            }
+            // Keep message swipe, long-press and context-menu gestures off the badge.
+            badge.addEventListener('pointerdown', (event) => { event.stopPropagation() }, { signal: domSignal })
+            badge.addEventListener('pointerup', (event) => { event.stopPropagation() }, { signal: domSignal })
+            badge.addEventListener('pointercancel', (event) => { event.stopPropagation() }, { signal: domSignal })
+            badge.addEventListener('contextmenu', (event) => {
+              event.preventDefault()
+              event.stopPropagation()
+            }, { signal: domSignal })
+            badge.addEventListener('click', (event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              void openReactionDetails(msg, badge)
+            }, { signal: domSignal })
+            bubble.appendChild(badge)
           }
 
           // Context menu triggers: right-click (desktop) and long-press (touch).
@@ -2338,19 +2505,9 @@
           storeActions.set('composerReply', null)
           storeActions.set('composerEdit', { id: msg.id, plaintext: msg.plaintext ?? '' })
           break
-        case 'react': {
-          const content = document.createElement('chat-emoji-picker')
-          content.setAttribute('context', 'reaction')
-          content.setAttribute('message-id', msg.id)
-          content.dataset.chatTheme = chat.roomTheme?.(activeRoomId()) ?? 'default'
-          reactionSurface = await floating.openSurface('picker', {
-            reference: bubble,
-            content,
-            onClose: () => { reactionSurface = null }
-          })
-          if (reactionSurface?.element) reactionSurface.element.dataset.chatTheme = content.dataset.chatTheme
+        case 'react':
+          await openReactionPicker(msg.id, bubble)
           break
-        }
         case 'show-original':
           router.present({ route: 'edit-history', params: { roomId: activeRoomId(), messageId: msg.id } })
           break
@@ -2398,7 +2555,7 @@
       }
 
       // Phones present the actions as a bottom sheet (client spec §7.2).
-      const isNarrow = Boolean(window.matchMedia?.('(max-width: 767px), (max-width: 1023px) and (orientation: portrait)')?.matches)
+      const isNarrow = isNarrowViewport()
       let virtual = null
       let reference = bubble
       if (point && !isNarrow) {
