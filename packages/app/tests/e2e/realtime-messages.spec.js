@@ -89,7 +89,8 @@ test('message new/edit/delete and reactions travel over the realtime relay @real
     await expect(bobBubble.locator('[data-reaction-emoji="👍"]')).toHaveCount(0, { timeout: 15_000 })
 
     // Edit propagates live with the edited marker.
-    await aliceBubble.locator('[data-action="edit-msg"]').click()
+    await aliceBubble.locator('[data-action="message-menu"]').click()
+    await page.locator('ui-menu[role="menu"]').last().getByRole('menuitem', { name: 'Edit' }).click()
     await expect(page.locator('[data-composer-mode="edit"]')).toBeVisible()
     await aliceComposer.fill('RT edited')
     await aliceComposer.press('Enter')
