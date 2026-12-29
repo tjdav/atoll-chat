@@ -1617,6 +1617,12 @@ test('markdown message bodies render the supported subset and strip raw HTML @ch
     { url: 'https://example.com/', target: '_blank', features: 'noopener,noreferrer' }
   ])
 
+  await composer.fill('> quoted text')
+  await composer.press('Enter')
+  const quote = page.locator('chat-message-body blockquote').last()
+  await expect(quote).toHaveText('quoted text')
+  expect(await quote.evaluate((el) => getComputedStyle(el).borderLeftWidth)).toBe('0px')
+
   await composer.fill('hello <img src=x onerror="window.__markdownXss = true"> world')
   await composer.press('Enter')
   const sanitized = page.locator('chat-message-body').last()
@@ -1998,6 +2004,17 @@ test('room creation puts people first, derives the name and uses the responsive 
   const banner = page.locator('notification-host notification-banner')
   await expect(banner).toHaveCount(1, { timeout: 15_000 })
   await expect(banner.locator('.notification-banner__dismiss')).toHaveAttribute('aria-label', 'Dismiss notification')
+  const bannerBorder = await banner.locator('.notification-banner').evaluate((el) => {
+    const style = getComputedStyle(el)
+    return {
+      leftWidth: style.borderLeftWidth,
+      topWidth: style.borderTopWidth,
+      leftColor: style.borderLeftColor,
+      topColor: style.borderTopColor
+    }
+  })
+  expect(bannerBorder.leftWidth).toBe(bannerBorder.topWidth)
+  expect(bannerBorder.leftColor).toBe(bannerBorder.topColor)
   await page.keyboard.press('Escape')
   await expect(banner).toHaveCount(0)
 
@@ -3681,6 +3698,7 @@ test('a sent URL gets a link preview card from the proxy @chat', async ({ page }
   await expect(card.locator('.chat-msg__preview-title')).toHaveText('Proxied title')
   await expect(card.locator('.chat-msg__preview-desc')).toHaveText('Proxied description')
   await expect(card.locator('.chat-msg__preview-site')).toHaveText('Example')
+  expect(await card.evaluate((el) => getComputedStyle(el).borderLeftWidth)).toBe('0px')
   // The card inherits the bubble text colour instead of the global link accent
   // colour, which can match the own-bubble background and hide the metadata.
   const previewColors = await card.evaluate((el) => ({
@@ -3712,6 +3730,7 @@ test('a sent URL gets a link preview card from the proxy @chat', async ({ page }
   await composer.press('Enter')
   const linkQuote = page.locator('.chat-msg', { hasText: 'Link reply' }).last().locator('[data-reply-quote]')
   await expect(linkQuote).toContainText('Proxied title')
+  expect(await linkQuote.evaluate((el) => getComputedStyle(el).borderLeftWidth)).toBe('0px')
   await expect(linkQuote.locator('.chat-reply-tile')).toHaveAttribute('data-kind', 'link')
   await expect(linkQuote.locator('.chat-reply-tile ui-icon')).toHaveAttribute('name', 'link')
   await expect(linkQuote.locator('.chat-reply-detail')).toContainText('Check this out https://example.com/article')

@@ -54,3 +54,32 @@ test('V2-V-03 store writes re-render an unrelated component and honour abort', a
   await page.getByTestId('write').click()
   await expect(page.getByTestId('read')).toHaveText('2')
 })
+
+test('accent banners use no left-border stripes and tint their leading indicator', async ({ page }) => {
+  await page.goto('/4-10-1-in-app-banner/#call')
+  const notice = page.locator('notice-banner .notice-banner')
+  await expect(notice).toBeVisible()
+  expect(await notice.evaluate((el) => getComputedStyle(el).borderLeftWidth)).toBe('0px')
+
+  const banners = page.locator('notification-banner .notification-banner')
+  await expect(banners.first()).toBeVisible()
+  const bannerCount = await banners.count()
+  for (let index = 0; index < bannerCount; index += 1) {
+    const border = await banners.nth(index).evaluate((el) => {
+      const style = getComputedStyle(el)
+      return {
+        leftWidth: style.borderLeftWidth,
+        topWidth: style.borderTopWidth,
+        leftColor: style.borderLeftColor,
+        topColor: style.borderTopColor
+      }
+    })
+    expect(border.leftWidth).toBe(border.topWidth)
+    expect(border.leftColor).toBe(border.topColor)
+  }
+  const mentionDot = page.locator('notification-banner[category="mention"] .notification-banner__dot')
+  const callDot = page.locator('notification-banner[category="call"] .notification-banner__dot')
+  const mentionColor = await mentionDot.evaluate((el) => getComputedStyle(el).backgroundColor)
+  const callColor = await callDot.evaluate((el) => getComputedStyle(el).backgroundColor)
+  expect(mentionColor).not.toBe(callColor)
+})
