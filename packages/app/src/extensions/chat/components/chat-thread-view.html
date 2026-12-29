@@ -334,6 +334,7 @@
       formatDuration,
       sanitizeFilename
     } = await import('../../../lib/media/attachment-display.js')
+    const { preloadMediaViewer } = await import('../../../lib/media/viewer-preload.js')
     // Loaded once per thread; the loader caches the bundled pack.
     const { loadStickerPack, findSticker } = await import('../../../lib/stickers/loader.js')
     const stickerManifest = await loadStickerPack()
@@ -366,6 +367,7 @@
 
     /** Compact media tile for a message attachment (image/video only). */
     const createMediaTile = (meta, domSignal) => {
+      preloadMediaViewer()
       const roomId = activeRoomId()
       const kind = attachmentKind(meta.mimeType)
       const name = sanitizeFilename(meta.name)

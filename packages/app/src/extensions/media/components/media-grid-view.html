@@ -94,6 +94,7 @@
     const { blobCache } = await import('../../../lib/blob-cache.js')
     const { indexRoomAttachments, formatBytes } = await import('../../../lib/curation.js')
     const { formatDuration, attachmentKind } = await import('../../../lib/media/attachment-display.js')
+    const { preloadMediaViewer } = await import('../../../lib/media/viewer-preload.js')
     const { guessMimeType, fileNameForMime } = await import('../../../lib/media/presets.js')
     const { blobToDataUrl } = await import('../../../lib/media/data-url.js')
     const { dayLabel, startOfDay } = await import('../../../lib/chat/thread-groups.js')
@@ -319,6 +320,7 @@
     }
 
     const createTile = (item) => {
+      preloadMediaViewer()
       const btn = document.createElement('button')
       btn.type = 'button'
       btn.className = 'media-tile'
