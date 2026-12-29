@@ -9512,6 +9512,299 @@
         ]
       }
     },
+    "/api/v1/stickers": {
+      "get": {
+        "tags": [
+          "stickers"
+        ],
+        "operationId": "list_stickers",
+        "parameters": [
+          {
+            "name": "category",
+            "in": "query",
+            "description": "Exact category filter",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive id/tag/category search",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Requested page size (clamped to server maximum)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Opaque id cursor from a previous page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page of approved stickers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StickerPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor or limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sticker catalog disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/stickers/categories": {
+      "get": {
+        "tags": [
+          "stickers"
+        ],
+        "operationId": "list_sticker_categories",
+        "responses": {
+          "200": {
+            "description": "Sticker categories and approved counts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryList"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sticker catalog disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/stickers/on-demand": {
+      "post": {
+        "tags": [
+          "stickers"
+        ],
+        "operationId": "request_on_demand_sticker",
+        "responses": {
+          "501": {
+            "description": "Reserved; runtime generation is not implemented",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sticker catalog disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/stickers/{id}": {
+      "get": {
+        "tags": [
+          "stickers"
+        ],
+        "operationId": "get_sticker",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Sticker id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sticker detail including compiled prompt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StickerDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown sticker",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sticker catalog disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/stickers/{id}/file": {
+      "get": {
+        "tags": [
+          "stickers"
+        ],
+        "operationId": "get_sticker_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Sticker id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "preset",
+            "in": "query",
+            "description": "Platform preset; defaults to the configured preset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Immutable sticker file stream",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified for matching ETag"
+          },
+          "400": {
+            "description": "Unknown preset",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown sticker or unavailable file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sticker catalog disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/users/lookup": {
       "post": {
         "tags": [
@@ -13375,6 +13668,37 @@
           }
         }
       },
+      "CategoryList": {
+        "type": "object",
+        "description": "Response for `GET /categories`.",
+        "required": [
+          "categories"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategorySummary"
+            }
+          }
+        }
+      },
+      "CategorySummary": {
+        "type": "object",
+        "required": [
+          "category",
+          "count"
+        ],
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
       "ChangeFinishRequest": {
         "type": "object",
         "required": [
@@ -15176,6 +15500,7 @@
           }
         }
       },
+
       "ModelManifest": {
         "type": "object",
         "required": [
@@ -15195,6 +15520,7 @@
             "minimum": 0
           }
         }
+
       },
       "ModelReloadResponse": {
         "type": "object",
@@ -15878,6 +16204,40 @@
           },
           "url": {
             "type": "string"
+          }
+        }
+      },
+      "PublicFile": {
+        "type": "object",
+        "description": "Public file metadata. Filesystem paths are deliberately never exposed.",
+        "required": [
+          "content_type",
+          "width",
+          "height",
+          "bytes",
+          "sha256"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "content_type": {
+            "type": "string"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },
@@ -16600,6 +16960,14 @@
             "format": "int64"
           }
         }
+      },
+      "ReviewStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "approved",
+          "rejected"
+        ]
       },
       "Role": {
         "type": "object",
@@ -17878,6 +18246,151 @@
           }
         }
       },
+      "StickerDetail": {
+        "type": "object",
+        "description": "Full sticker detail, including the compiled prompt when recorded.",
+        "required": [
+          "id",
+          "category",
+          "tags",
+          "style_version",
+          "alpha_verified",
+          "review_status",
+          "preview_preset",
+          "preview",
+          "seed",
+          "prompt_hash",
+          "created_at",
+          "full_bleed",
+          "files"
+        ],
+        "properties": {
+          "alpha_verified": {
+            "type": "boolean"
+          },
+          "category": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "files": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PublicFile"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "full_bleed": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "preview": {
+            "$ref": "#/components/schemas/PublicFile"
+          },
+          "preview_preset": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "prompt_hash": {
+            "type": "string"
+          },
+          "review_status": {
+            "$ref": "#/components/schemas/ReviewStatus"
+          },
+          "seed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "style_version": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "StickerPage": {
+        "type": "object",
+        "description": "Cursor-paginated sticker list.",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StickerSummary"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "StickerSummary": {
+        "type": "object",
+        "description": "Catalog list item. Includes preview metadata but never the compiled prompt.",
+        "required": [
+          "id",
+          "category",
+          "tags",
+          "style_version",
+          "alpha_verified",
+          "review_status",
+          "preview_preset",
+          "preview"
+        ],
+        "properties": {
+          "alpha_verified": {
+            "type": "boolean"
+          },
+          "category": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "preview": {
+            "$ref": "#/components/schemas/PublicFile"
+          },
+          "preview_preset": {
+            "type": "string"
+          },
+          "review_status": {
+            "$ref": "#/components/schemas/ReviewStatus"
+          },
+          "style_version": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "SubmitMessageRequest": {
         "type": "object",
         "required": [
@@ -18682,6 +19195,10 @@
     {
       "name": "Public",
       "description": "Public endpoints"
+    },
+    {
+      "name": "stickers",
+      "description": "Authenticated read-only sticker catalog"
     },
     {
       "name": "User",

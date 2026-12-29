@@ -104,6 +104,7 @@ files = [
     "backup",
     "backup_restore",
     "cli_storage_migrate",
+    "stickers",
     "storage",
     "storage_migrate",
     "user_avatar",

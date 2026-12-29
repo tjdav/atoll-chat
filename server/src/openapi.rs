@@ -1,3 +1,4 @@
+use atoll_stickers::openapi::StickerApi;
 use std::fs;
 use std::path::Path;
 use utoipa::{
@@ -51,6 +52,14 @@ impl Modify for SecurityAddon {
                 ),
             );
         }
+    }
+}
+
+struct StickerOpenApi;
+
+impl Modify for StickerOpenApi {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        openapi.merge(StickerApi::openapi());
     }
 }
 
@@ -473,9 +482,10 @@ impl Modify for SecurityAddon {
             crate::routes::reactions::ListReactionsResponse,
         )
     ),
-    modifiers(&SecurityAddon),
+    modifiers(&SecurityAddon, &StickerOpenApi),
     tags(
         (name = "Public", description = "Public endpoints"),
+        (name = "stickers", description = "Authenticated read-only sticker catalog"),
         (name = "User", description = "User endpoints"),
         (name = "Messaging", description = "Messaging endpoints"),
         (name = "Bots", description = "Bot account management, room grants, settings, commands, and publisher keys"),
