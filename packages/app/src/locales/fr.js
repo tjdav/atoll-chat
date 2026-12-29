@@ -344,7 +344,7 @@ export default Object.freeze({
   'chat.downloading': 'Téléchargement…',
   'chat.downloaded': 'Téléchargé',
   'chat.edited': '(modifié)',
-  'chat.reactThumbsUp': 'Réagir avec un pouce levé',
+  'chat.reactWith': 'Réagir avec {emoji}',
   'chat.replyToMessage': 'Répondre au message',
   'chat.reply': 'Répondre',
   'chat.editMessage': 'Modifier le message',

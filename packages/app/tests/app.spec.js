@@ -1280,6 +1280,8 @@ test('room messages support send, react, edit with history, and reply @chat @res
   await expect(firstMsg.locator('.chat-msg__actions [data-action]')).toHaveCount(2)
   const quickReact = firstMsg.locator('[data-action="react-msg"]')
   await expect(quickReact).toHaveAttribute('aria-pressed', 'false')
+  await expect(quickReact).toHaveAttribute('aria-label', 'React')
+  await expect(quickReact.locator('ui-icon')).toHaveAttribute('name', 'like')
   await expect(quickReact.locator('ui-icon')).toHaveAttribute('variant', 'line-duotone')
   await quickReact.click()
   const reactionBadge = firstMsg.locator('[data-reaction-badge]')
@@ -2909,6 +2911,84 @@ test('the emoji picker inserts into the composer and reacts to a message @chat @
     following.boundingBox()
   ])
   expect(followingBox.y).toBeGreaterThanOrEqual(ownBadgeBox.y + ownBadgeBox.height)
+})
+
+test('mobile long-press on the like button opens quick reactions with recents and the full picker @chat @responsive', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile', 'Touch long-press is mobile-only')
+  await openApp(page, '/app/')
+  await createRoom(page, 'Quick Reactions Room')
+  const composer = page.locator('chat-composer-bar textarea')
+  await composer.fill('react to this')
+  await composer.press('Enter')
+  const message = page.locator('.chat-msg', { hasText: 'react to this' }).last()
+  await expect(message).toBeVisible()
+  const like = message.locator('[data-action="react-msg"]')
+  await expect(like.locator('ui-icon')).toHaveAttribute('name', 'like')
+  await expect(like.locator('ui-icon')).toHaveAttribute('variant', 'line-duotone')
+
+  const startLongPress = async (locator) => {
+    await locator.evaluate((el) => {
+      el.dispatchEvent(new PointerEvent('pointerdown', {
+        pointerType: 'touch', pointerId: 1, clientX: 10, clientY: 10, bubbles: true, cancelable: true
+      }))
+    })
+  }
+  const endLongPress = async (locator) => {
+    await locator.evaluate((el) => {
+      el.dispatchEvent(new PointerEvent('pointerup', {
+        pointerType: 'touch', pointerId: 1, clientX: 10, clientY: 10, bubbles: true
+      }))
+    })
+  }
+
+  await startLongPress(like)
+  const quickMenu = page.locator('.chat-quick-reactions')
+  await expect(quickMenu).toBeVisible()
+  await endLongPress(like)
+  // Long-press is owned by the like button, not the message bubble sheet.
+  await expect(page.locator('ui-sheet')).toHaveCount(0)
+  const quickButtons = quickMenu.locator('[data-action="quick-reaction"]')
+  await expect(quickButtons).toHaveCount(4)
+  expect(await quickButtons.allTextContents()).toEqual(['👍', '❤️', '😂', '🎉'])
+  await expect(quickMenu.locator('[data-action="quick-reactions-more"] ui-icon')).toHaveAttribute('name', 'add')
+
+  // Picking an emoji toggles the reaction, closes the row, and updates recents.
+  await quickButtons.filter({ hasText: '❤️' }).click()
+  await expect(quickMenu).toHaveCount(0)
+  await expect(message.locator('[data-reaction-emoji="❤️"]')).toContainText('❤️ 1')
+
+  await startLongPress(like)
+  await expect(quickMenu).toBeVisible()
+  await endLongPress(like)
+  const recentButtons = quickMenu.locator('[data-action="quick-reaction"]')
+  expect(await recentButtons.allTextContents()).toEqual(['❤️', '👍', '😂', '🎉'])
+  await expect(recentButtons.first()).toHaveAttribute('aria-pressed', 'true')
+  // Tapping an active quick emoji removes it and still keeps it first.
+  await recentButtons.first().click()
+  await expect(message.locator('[data-reaction-emoji="❤️"]')).toHaveCount(0)
+
+  await startLongPress(like)
+  await expect(quickMenu).toBeVisible()
+  await endLongPress(like)
+  await quickMenu.locator('[data-action="quick-reactions-more"]').click()
+  await expect(quickMenu).toHaveCount(0)
+  const picker = page.locator('chat-emoji-picker emoji-picker')
+  await expect(picker).toBeVisible({ timeout: 15_000 })
+  await picker.evaluate((el) => el.dispatchEvent(new CustomEvent('emoji-click', { detail: { unicode: '🎉' } })))
+  await expect(message.locator('[data-reaction-emoji="🎉"]')).toContainText('🎉 1')
+  await expect(page.locator('chat-emoji-picker')).toHaveCount(0)
+
+  await startLongPress(like)
+  await expect(quickMenu).toBeVisible()
+  await endLongPress(like)
+  expect(await quickMenu.locator('[data-action="quick-reaction"]').allTextContents())
+    .toEqual(['🎉', '❤️', '👍', '😂'])
+  await page.keyboard.press('Escape')
+  await expect(quickMenu).toHaveCount(0)
+
+  // A normal tap still toggles the like reaction.
+  await like.click()
+  await expect(message.locator('[data-reaction-emoji="👍"]')).toContainText('👍 1')
 })
 
 test('a recorded voice message previews and sends with a waveform @attachments', async ({ page }) => {
