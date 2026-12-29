@@ -50,14 +50,17 @@ export default definePlugin({
       // migrated into secure storage and deleted.
       {
         const legacy = globalThis.localStorage?.getItem?.('atoll_session_token')
+        const storage = _pluginContext?.secureStorage
         if (legacy) {
           setSessionToken(legacy)
-          try {
-            await _pluginContext?.secureStorage?.set?.('session_token', legacy)
-            globalThis.localStorage?.removeItem?.('atoll_session_token')
-          } catch {}
+          if (typeof storage?.set === 'function') {
+            try {
+              await storage.set('session_token', legacy)
+              globalThis.localStorage?.removeItem?.('atoll_session_token')
+            } catch {}
+          }
         } else {
-          const stored = await _pluginContext?.secureStorage?.get?.('session_token').catch?.(() => null)
+          const stored = await Promise.resolve(storage?.get?.('session_token')).catch(() => null)
           if (stored) setSessionToken(stored)
         }
       }
@@ -81,6 +84,7 @@ export default definePlugin({
       // "server unreachable", which must keep the app usable offline.
       let bootStatus = null
       let bootPromise = null
+      const BOOT_TIMEOUT_MS = 5000
 
       const deriveIdentityKey = async (exportKey) => {
         const key = await crypto.subtle.importKey('raw', exportKey, 'HKDF', false, ['deriveBits'])
@@ -131,6 +135,30 @@ export default definePlugin({
           is_owner: Boolean(me.is_owner),
           roles: Array.isArray(me.roles) ? me.roles : []
         }
+      }
+
+      /** Restores the token from secure storage or legacy Web Storage without network I/O. */
+      const restoreToken = async (instanceContext) => {
+        let token = getSessionToken()
+        const legacy = globalThis.localStorage?.getItem?.('atoll_session_token')
+        if (legacy) {
+          token = setSessionToken(legacy)
+          const storage = instanceContext?.secureStorage
+          if (typeof storage?.set === 'function') {
+            try {
+              await storage.set('session_token', legacy)
+              globalThis.localStorage?.removeItem?.('atoll_session_token')
+            } catch {}
+          }
+          return token
+        }
+        if (!token) {
+          const stored = await Promise.resolve()
+            .then(() => instanceContext?.secureStorage?.get?.('session_token'))
+            .catch(() => null)
+          token = setSessionToken(stored)
+        }
+        return token || null
       }
 
       return (instanceContext) => ({
@@ -270,28 +298,31 @@ export default definePlugin({
           notify(next)
           return next
         },
+        restoreToken: () => restoreToken(instanceContext),
         async boot() {
           if (session) return session
-          let token = getSessionToken()
-          if (!token) {
-            const legacy = globalThis.localStorage?.getItem?.('atoll_session_token')
-            if (legacy) {
-              await instanceContext?.secureStorage?.set?.('session_token', legacy)
-              globalThis.localStorage?.removeItem?.('atoll_session_token')
-              token = setSessionToken(legacy)
-            } else {
-              token = setSessionToken(await instanceContext?.secureStorage?.get?.('session_token'))
-            }
-          }
+          const token = await restoreToken(instanceContext)
           if (!token || typeof globalThis.fetch !== 'function') return session
           if (!bootPromise) {
             bootPromise = (async () => {
+              const controller = new AbortController()
+              const timer = setTimeout(() => controller.abort(), BOOT_TIMEOUT_MS)
               try {
                 const res = await fetch('/api/v1/users/me', {
-                  headers: { authorization: `Bearer ${token}` }
+                  headers: { authorization: `Bearer ${token}` },
+                  signal: controller.signal
                 })
                 if (!res.ok) {
                   bootStatus = res.status
+                  if (res.status === 401 || res.status === 403) {
+                    clearSessionToken()
+                    session = null
+                    try {
+                      await instanceContext?.secureStorage?.delete?.('session_token')
+                    } catch {}
+                    instanceContext?.storeActions?.set?.('user', null)
+                    notify(null)
+                  }
                   return null
                 }
                 const me = await res.json().catch(() => null)
@@ -303,8 +334,10 @@ export default definePlugin({
                 notify(next)
                 return next
               } catch {
+                bootStatus = null
                 return null
               } finally {
+                clearTimeout(timer)
                 bootPromise = null
               }
             })()

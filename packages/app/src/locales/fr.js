@@ -468,6 +468,7 @@ export default Object.freeze({
   'p2p.sentNotice': 'Envoyé en P2P : {name}',
   'auth.signIn': 'Se connecter',
   'auth.signingIn': 'Connexion…',
+  'auth.checkingSession': 'Vérification de votre session…',
   'auth.welcomeBack': 'Bon retour',
   'auth.username': 'Nom d’utilisateur',
   'auth.password': 'Mot de passe',

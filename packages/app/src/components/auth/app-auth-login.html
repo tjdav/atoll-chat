@@ -1,4 +1,5 @@
 <template id="app-auth-login">
+  <app-boot-screen hidden="{{ hideBoot }}"></app-boot-screen>
   <div class="auth-onboarding-host" ref="onboardingHost"></div>
   <div class="auth-login-view" hidden="{{ hideLoginView }}">
   <auth-login
@@ -59,6 +60,7 @@
       biometricReady: false,
       showInstanceModal: false,
       nativeOnboarding: false,
+      booting: true,
       showRememberedMascot: false
     }
   }
@@ -66,7 +68,8 @@
   export const getters = {
     hideBiometric: ({ state }) => !state.biometricReady,
     hideInstanceModal: ({ state }) => !state.showInstanceModal,
-    hideLoginView: ({ state }) => state.nativeOnboarding,
+    hideBoot: ({ state }) => !state.booting,
+    hideLoginView: ({ state }) => state.nativeOnboarding || state.booting,
     hideRememberedMascot: ({ state }) => !state.showRememberedMascot,
     hideLogo: ({ state }) => state.showRememberedMascot,
     signInTitle: ({ i18n }) => i18n.t('auth.signIn'),
@@ -98,7 +101,12 @@
     state.nativeOnboarding = onboardingRequired
     if (onboardingRequired) {
       refs('onboardingHost').appendChild(document.createElement('app-auth-onboarding'))
+      state.booting = false
       ;(root?.host ?? root).dataset.authReady = 'true'
+      return
+    }
+    if (await auth.restoreToken()) {
+      location.replace('/app/')
       return
     }
     state.showRememberedMascot = Boolean(isNativeRuntime() && getActiveInstance())
@@ -172,7 +180,6 @@
 
     // Attach all DOM listeners synchronously before any async work
     refs('instanceTrigger').addEventListener('click', openInstanceModal, { signal })
-    ;(root?.host ?? root).dataset.authReady = 'true'
 
     surface.addEventListener('auth-biometric', async () => {
       const ok = await biometrics.verify()
@@ -259,21 +266,19 @@
       }
     }, { signal })
 
+    state.booting = false
+    ;(root?.host ?? root).dataset.authReady = 'true'
     void refreshInstanceLabel()
 
-    const existing = await auth.boot()
-    if (existing?.id) {
-      location.assign('/app/')
-      return
-    }
-
-    try {
-      const avail = Boolean(await biometrics.available())
-      const enrolled = Boolean(biometrics.enrolled())
-      const isNative = biometrics.platform() !== 'web'
-      state.biometricReady = avail && (enrolled || isNative)
-    } catch {
-      state.biometricReady = false
-    }
+    void (async () => {
+      try {
+        const avail = Boolean(await biometrics.available())
+        const enrolled = Boolean(biometrics.enrolled())
+        const isNative = biometrics.platform() !== 'web'
+        if (!signal.aborted) state.biometricReady = avail && (enrolled || isNative)
+      } catch {
+        if (!signal.aborted) state.biometricReady = false
+      }
+    })()
   }
 </script>

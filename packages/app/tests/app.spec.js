@@ -37,6 +37,14 @@ const waitForHydrated = async (page) => {
   await page.locator('[data-auth-ready="true"]').waitFor({ timeout: 15_000 })
 }
 
+// Seeds the legacy token once so navigations after the auth plugin migrates
+// and clears it do not re-inject a rejected session.
+const seedSessionTokenOnce = (page, token) => page.addInitScript((value) => {
+  if (sessionStorage.getItem('atoll_test_token_seeded')) return
+  sessionStorage.setItem('atoll_test_token_seeded', '1')
+  localStorage.setItem('atoll_session_token', value)
+}, token)
+
 test('app redirects to the login page without a session token @auth', async ({ page }) => {
   await page.goto('/app/')
   await expect(page).toHaveURL(/\/$/)
@@ -54,6 +62,95 @@ test('app shows the auth gate when the session is rejected @auth', async ({ page
   const gate = page.locator('surface-host .surface-host__gate')
   await expect(gate).toBeVisible()
   await expect(gate.getByRole('link', { name: 'Sign in' })).toBeVisible()
+})
+
+test('a stored token enters the shell behind the boot screen without showing login @auth', async ({ page }) => {
+  await seedSessionTokenOnce(page, 'test-session-token')
+  let releaseInstance
+  const instanceGate = new Promise((resolve) => { releaseInstance = resolve })
+  let instanceRequested
+  const instanceRequestedPromise = new Promise((resolve) => { instanceRequested = resolve })
+  await page.route(/\/assets\/js\/instance-[A-Z0-9]+\.js$/, async (route) => {
+    instanceRequested()
+    await instanceGate
+    await route.continue()
+  })
+  let userRequests = 0
+  let releaseUser
+  const userGate = new Promise((resolve) => { releaseUser = resolve })
+  await page.route(/\/api\/v1\/users\/me$/, async (route) => {
+    userRequests += 1
+    await userGate
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ id: 'user-test' })
+    })
+  })
+
+  await page.goto('/')
+  await instanceRequestedPromise
+  const boot = page.locator('[data-testid="app-boot-screen"]')
+  await expect(boot).toBeVisible()
+  await expect(boot).toHaveAttribute('role', 'status')
+  await expect(boot).toContainText('Checking your session…')
+  await expect(page.locator('app-auth-login .auth-login-view')).toBeHidden()
+  expect(userRequests).toBe(0)
+
+  releaseInstance()
+  await page.waitForURL(/\/app\/(?:index\.html)?$/)
+  await expect(boot).toBeVisible()
+  expect(userRequests).toBe(1)
+
+  releaseUser()
+  await expect(boot).toBeHidden()
+  await expect(page.locator('rail-host .rail-host')).toBeVisible()
+  expect(userRequests).toBe(1)
+})
+
+test('a rejected stored token clears the session and returns cleanly to login @auth', async ({ page }) => {
+  await seedSessionTokenOnce(page, 'rejected-token')
+  let userRequests = 0
+  await page.route(/\/api\/v1\/users\/me$/, (route) => {
+    userRequests += 1
+    return route.fulfill({
+      status: 401,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'unauthorized' })
+    })
+  })
+
+  await page.goto('/')
+  await page.waitForURL(/\/app\/(?:index\.html)?$/)
+  const gate = page.locator('surface-host .surface-host__gate')
+  await expect(gate).toBeVisible()
+  await expect(gate).toContainText('session has expired')
+  await gate.locator('[data-action="gate-sign-in"]').click()
+  await page.waitForFunction(() => location.pathname === '/')
+  await waitForHydrated(page)
+  await expect(page.locator('app-auth-login .auth-login-view')).toBeVisible()
+  await expect(page.locator('[data-testid="app-boot-screen"]')).toBeHidden()
+  await page.waitForTimeout(250)
+  await page.waitForFunction(() => location.pathname === '/')
+  expect(userRequests).toBe(1)
+})
+
+test('a stalled session check times out into the offline-capable shell @auth', async ({ page }) => {
+  await seedSessionTokenOnce(page, 'offline-token')
+  let userRequests = 0
+  await page.route(/\/api\/v1\/users\/me$/, async (route) => {
+    userRequests += 1
+    await new Promise((resolve) => setTimeout(resolve, 5600))
+    await route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }).catch(() => {})
+  })
+
+  await page.goto('/app/')
+  const boot = page.locator('[data-testid="app-boot-screen"]')
+  await expect(boot).toBeVisible()
+  await expect(boot).toBeHidden({ timeout: 8000 })
+  await expect(page.locator('rail-host .rail-host')).toBeVisible()
+  await expect(page).toHaveURL(/\/app\//)
+  expect(userRequests).toBe(1)
 })
 
 test('auth gate renders the full login view with navigation links and instance modal @auth', async ({ page }) => {
