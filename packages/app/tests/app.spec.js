@@ -2956,11 +2956,36 @@ test('mobile long-press on the like button opens quick reactions with recents an
     return { background: style.backgroundColor, border: style.borderTopWidth, appearance: style.appearance }
   })
   expect(emojiStyle).toEqual({ background: 'rgba(0, 0, 0, 0)', border: '0px', appearance: 'none' })
-  const menuBorder = await quickMenu.evaluate((el) => {
+  const surfaceStyle = await page.locator('chat-quick-reactions').evaluate((el) => {
     const style = getComputedStyle(el)
-    return { width: style.borderTopWidth, style: style.borderTopStyle }
+    return {
+      padding: style.paddingTop,
+      radius: style.borderTopLeftRadius,
+      border: style.borderTopWidth,
+      background: style.backgroundColor,
+      shadow: style.boxShadow
+    }
   })
-  expect(menuBorder).toEqual({ width: '0px', style: 'none' })
+  expect(surfaceStyle.padding).toBe('4px')
+  expect(surfaceStyle.radius).toBe('9999px')
+  expect(surfaceStyle.border).toBe('0px')
+  expect(surfaceStyle.background).not.toBe('rgba(0, 0, 0, 0)')
+  expect(surfaceStyle.shadow).not.toBe('none')
+  const menuStyle = await quickMenu.evaluate((el) => {
+    const style = getComputedStyle(el)
+    return {
+      padding: style.paddingTop,
+      radius: style.borderTopLeftRadius,
+      background: style.backgroundColor,
+      shadow: style.boxShadow
+    }
+  })
+  expect(menuStyle).toEqual({
+    padding: '0px',
+    radius: '0px',
+    background: 'rgba(0, 0, 0, 0)',
+    shadow: 'none'
+  })
 
   // Picking an emoji toggles the reaction, closes the row, and updates recents.
   await quickButtons.filter({ hasText: '❤️' }).click()
