@@ -323,13 +323,18 @@ pub async fn submit(
             created_at,
             ..
         } => {
+            // A commit row is stored under the epoch it was submitted against
+            // (the pre-commit epoch); epoch.updated carries new_epoch. Keep the
+            // realtime message.new payload aligned with GET /messages so
+            // receivers can apply the commit at their local epoch.
+            let commit_epoch = new_epoch - 1;
             let msg_payload = json!({
                 "id": message_id,
                 "room_id": id,
                 "sender_type": "user",
                 "sender_id": auth.user_id,
                 "sender_client_id": payload.sender_client_id,
-                "epoch": new_epoch,
+                "epoch": commit_epoch,
                 "seq": 0,
                 "content_type": "commit",
                 "reply_to": serde_json::Value::Null,

@@ -53,7 +53,7 @@ test('fetchLinkPreview posts a sealed request when the proxy key is advertised',
   let capturedBody = null
 
   const preview = await fetchLinkPreview('https://atoll.chat/docs', {
-    capabilities: { get: () => ({ extension_proxy_key: serverPub }) },
+    capabilities: { get: () => ({ extension_proxy_key: serverPub, link_preview_proxy_enabled: true }) },
     fetchFn: async (url, opts) => {
       assert.equal(url, '/api/v1/link-preview/proxy')
       capturedBody = JSON.parse(opts.body)
@@ -68,4 +68,21 @@ test('fetchLinkPreview posts a sealed request when the proxy key is advertised',
   assert.equal(preview.sealed, false)
   assert.equal(preview.title, 'atoll.chat')
   assert.equal(preview.hostname, 'atoll.chat')
+})
+
+test('fetchLinkPreview skips the proxy when link previews are disabled', async () => {
+  const serverPub = Buffer.from(x25519.getPublicKey(crypto.getRandomValues(new Uint8Array(32)))).toString('base64')
+  let called = false
+
+  const preview = await fetchLinkPreview('https://atoll.chat/docs', {
+    capabilities: { get: () => ({ extension_proxy_key: serverPub, link_preview_proxy_enabled: false }) },
+    fetchFn: async () => {
+      called = true
+      throw new Error('proxy must not be called')
+    }
+  })
+
+  assert.equal(called, false)
+  assert.equal(preview.sealed, false)
+  assert.equal(preview.title, 'atoll.chat')
 })

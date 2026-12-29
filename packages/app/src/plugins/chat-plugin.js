@@ -1480,10 +1480,17 @@ export default definePlugin({
                   : new Uint8Array(entry.ciphertext)
                 const existing = existingById.get(entry.id)
                 if (existing) {
-                  // Fill a missing wire from the authoritative server row; the
-                  // legacy placeholder migration clears corrupted wire to ''.
+                  // Fill a missing wire from the authoritative server row (the
+                  // legacy placeholder migration clears corrupted wire to '')
+                  // and reconcile cursor fields: a realtime commit event can
+                  // have been stored with the post-commit epoch, hiding the
+                  // commit from the local MLS epoch gate until re-fetched.
                   const missingWire = !existing.ciphertext || existing.ciphertext.length === 0
-                  if (missingWire) {
+                  const serverEpoch = Number(entry.epoch ?? existing.epoch ?? 0)
+                  const serverSeq = Number(entry.seq ?? existing.seq ?? 0)
+                  const cursorChanged = Number(existing.epoch ?? 0) !== serverEpoch ||
+                    Number(existing.seq ?? 0) !== serverSeq
+                  if (missingWire || cursorChanged) {
                     const serverType = normalizeContentType(entry.content_type ?? existing.content_type)
                     const contentType = isProtocolContentType(existing.content_type)
                       ? existing.content_type
@@ -1492,13 +1499,13 @@ export default definePlugin({
                     const keepPlaintext = existing.plaintext != null
                     const decryptState = keepPlaintext
                       ? existing.decrypt_state ?? null
-                      : existing.decrypt_state ?? 'pending'
+                      : existing.decrypt_state ?? (missingWire ? 'pending' : null)
                     await sqlite.driver.run(
                       'UPDATE messages SET ciphertext = ?, epoch = ?, seq = ?, content_type = ?, sender_id = ?, decrypt_state = ?, created_at = ? WHERE message_id = ?',
                       [
-                        bytes,
-                        Number(entry.epoch ?? existing.epoch ?? 0),
-                        Number(entry.seq ?? existing.seq ?? 0),
+                        missingWire ? bytes : existing.ciphertext,
+                        serverEpoch,
+                        serverSeq,
                         contentType,
                         entry.sender_id ?? existing.sender_id,
                         decryptState,
@@ -1507,7 +1514,7 @@ export default definePlugin({
                       ]
                     )
                     rowsChanged = true
-                    if (!keepPlaintext && !isProtocolContentType(contentType)) {
+                    if (missingWire && !keepPlaintext && !isProtocolContentType(contentType)) {
                       const nextRow = {
                         ...existing,
                         created_at: createdAt,
@@ -1632,8 +1639,12 @@ export default definePlugin({
         if (!Number.isFinite(epoch)) return false
         const key = `${ctx?.auth?.session?.()?.user_id ?? ''}:${roomId}`
         roomCatchUpAt.set(key, Date.now())
-        const cursor = await latestServerCursorFor(db, roomId)
-        const since = cursor ?? (epoch > 0 ? { epoch: epoch - 1, seq: 0 } : null)
+        // Anchor on the local MLS epoch, not the latest stored message cursor:
+        // the room may already contain messages from a later epoch while our
+        // group is stuck one or more commits behind. Re-fetching from the
+        // previous epoch from seq 0 includes the commit stored at
+        // `(localEpoch, 0)` and repairs its stored epoch metadata.
+        const since = epoch > 0 ? { epoch: epoch - 1, seq: 0 } : null
         const result = await syncRoomHistory(ctx, roomId, db, {
           force: true,
           since,
@@ -3957,15 +3968,20 @@ export default definePlugin({
           // the linked site. Replayed envelopes already carry their preview.
           let linkPreview = normalizeLinkPreview(opts.linkPreview ?? replayed?.linkPreview)
           if (!linkPreview && !replayed) {
-            const { extractFirstUrl, fetchLinkPreview } = await import('../lib/links/preview.js')
+            const { extractFirstUrl, fetchLinkPreview, fallbackPreview } =
+              await import('../lib/links/preview.js')
             const url = extractFirstUrl(plaintext)
-            const token = getToken()
-            if (url && token) {
+            if (url) {
               try {
-                const caps = await instanceContext?.capabilities?.get?.()
-                const publicKey = caps?.extension_proxy_key ?? caps?.link_preview_key ?? null
-                if (publicKey) linkPreview = await fetchLinkPreview(url, { serverPublicKey: publicKey, token })
-              } catch {}
+                const token = getToken()
+                const caps = token ? await instanceContext?.capabilities?.get?.() : null
+                const publicKey = caps?.link_preview_proxy_enabled === true
+                  ? (caps?.extension_proxy_key ?? caps?.link_preview_key ?? null)
+                  : null
+                linkPreview = await fetchLinkPreview(url, { serverPublicKey: publicKey, token })
+              } catch {
+                linkPreview = fallbackPreview(url)
+              }
             }
           }
 

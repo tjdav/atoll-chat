@@ -321,6 +321,20 @@ async fn test_02_commit_publishes_message_new_and_epoch_updated() {
     assert_eq!(names.len(), 2);
     assert!(names.contains(&"message.new".to_string()));
     assert!(names.contains(&"epoch.updated".to_string()));
+
+    let message_new = requests
+        .iter()
+        .find(|r| {
+            let body: Value = serde_json::from_slice(&r.body).unwrap();
+            body["name"] == "message.new"
+        })
+        .unwrap();
+    let body_json: Value = serde_json::from_slice(&message_new.body).unwrap();
+    let data_json: Value = serde_json::from_str(body_json["data"].as_str().unwrap()).unwrap();
+    // message.new mirrors the stored commit row (epoch 0), not the new epoch.
+    assert_eq!(data_json["epoch"], 0);
+    assert_eq!(data_json["seq"], 0);
+    assert_eq!(data_json["content_type"], "commit");
 }
 
 #[tokio::test]

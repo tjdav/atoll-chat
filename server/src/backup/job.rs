@@ -40,6 +40,14 @@ impl BackupJob {
         // 3. Read the OPRF key file
         let oprf_key_bytes = tokio::fs::read(&self.config.opaque_oprf_key_path).await?;
 
+        // 3b. Read the shared proxy key when either proxy is enabled
+        let link_preview_key_bytes =
+            if self.config.link_preview_proxy_enabled || self.config.extension_proxy_enabled {
+                Some(tokio::fs::read(&self.config.link_preview_proxy_key_path).await?)
+            } else {
+                None
+            };
+
         // 4. Optionally read attachments
         let mut attachments: Vec<(String, Vec<u8>)> = Vec::new();
         let include_attachments =
@@ -98,8 +106,13 @@ impl BackupJob {
         };
 
         // 6. Build the tar archive
-        let tar_bytes =
-            build_backup_archive(&manifest, &db_bytes, &oprf_key_bytes, attachments_option)?;
+        let tar_bytes = build_backup_archive(
+            &manifest,
+            &db_bytes,
+            &oprf_key_bytes,
+            link_preview_key_bytes.as_deref(),
+            attachments_option,
+        )?;
 
         // 7. Derive the backup key
         let key = BackupKey::derive(&oprf_key_bytes)?;

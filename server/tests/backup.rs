@@ -65,13 +65,14 @@ async fn test_archive_roundtrip() {
     let db_bytes = b"sqlite format 3\0 dummy db";
     let oprf_bytes = b"oprf secret key";
 
-    let tar_bytes = build_backup_archive(&manifest, db_bytes, oprf_bytes, None).unwrap();
-    let (m, extracted_db, extracted_oprf, attachments) =
+    let tar_bytes = build_backup_archive(&manifest, db_bytes, oprf_bytes, None, None).unwrap();
+    let (m, extracted_db, extracted_oprf, extracted_link_preview, attachments) =
         extract_backup_archive(&tar_bytes).unwrap();
 
     assert_eq!(m.server_version, manifest.server_version);
     assert_eq!(extracted_db, db_bytes);
     assert_eq!(extracted_oprf, oprf_bytes);
+    assert!(extracted_link_preview.is_none());
     assert!(attachments.is_none());
 }
 
@@ -95,8 +96,8 @@ async fn test_archive_with_attachments() {
     ];
 
     let tar_bytes =
-        build_backup_archive(&manifest, db_bytes, oprf_bytes, Some(&attach_files)).unwrap();
-    let (_, _, _, attachments) = extract_backup_archive(&tar_bytes).unwrap();
+        build_backup_archive(&manifest, db_bytes, oprf_bytes, None, Some(&attach_files)).unwrap();
+    let (_, _, _, _, attachments) = extract_backup_archive(&tar_bytes).unwrap();
 
     let extracted = attachments.expect("attachments should be present");
     assert_eq!(extracted.len(), 2);
@@ -120,7 +121,7 @@ async fn test_manifest_is_first_entry() {
         attachment_count: 0,
     };
 
-    let tar_bytes = build_backup_archive(&manifest, b"db", b"key", None).unwrap();
+    let tar_bytes = build_backup_archive(&manifest, b"db", b"key", None, None).unwrap();
     let mut archive = tar::Archive::new(&tar_bytes[..]);
     let mut entries = archive.entries().unwrap();
 
@@ -163,13 +164,72 @@ async fn test_run_once_creates_encrypted_backup() {
     let enc_bytes = tokio::fs::read(&res.path).await.unwrap();
     let key = BackupKey::derive(b"test-oprf-key").unwrap();
     let tar_bytes = decrypt_backup(&key, &enc_bytes).unwrap();
-    let (manifest, extracted_db, _, _) = extract_backup_archive(&tar_bytes).unwrap();
+    let (manifest, extracted_db, _, _, _) = extract_backup_archive(&tar_bytes).unwrap();
 
     assert_eq!(
         manifest.database_path,
         db_path.to_string_lossy().to_string()
     );
     assert!(!extracted_db.is_empty());
+}
+
+#[tokio::test]
+async fn test_link_preview_key_is_backed_up_and_restored() {
+    let tmp = tempdir().unwrap();
+    let db_path = tmp.path().join("app.db");
+    let oprf_path = tmp.path().join("oprf.key");
+    let link_preview_key_path = tmp.path().join("link-preview.key");
+    let backups_dir = tmp.path().join("backups");
+    let key_bytes = b"shared-proxy-key-32-bytes-value!";
+
+    tokio::fs::write(&oprf_path, b"test-oprf-key")
+        .await
+        .unwrap();
+    tokio::fs::write(&link_preview_key_path, key_bytes)
+        .await
+        .unwrap();
+
+    let pool = sqlx::sqlite::SqlitePoolOptions::new()
+        .connect(&format!("sqlite:{}?mode=rwc", db_path.display()))
+        .await
+        .unwrap();
+    sqlx::query("CREATE TABLE items (id INT); INSERT INTO items VALUES (1);")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let mut config = Config::test_default();
+    config.db_path = db_path.to_string_lossy().to_string();
+    config.opaque_oprf_key_path = oprf_path.to_string_lossy().to_string();
+    config.backup_path = backups_dir;
+    config.link_preview_proxy_enabled = true;
+    config.link_preview_proxy_key_path = link_preview_key_path.to_string_lossy().to_string();
+
+    let job = BackupJob::new(Arc::new(config.clone()));
+    let backup_res = job.run_once(&pool).await.unwrap();
+    pool.close().await;
+
+    let enc_bytes = tokio::fs::read(&backup_res.path).await.unwrap();
+    let key = BackupKey::derive(b"test-oprf-key").unwrap();
+    let tar_bytes = decrypt_backup(&key, &enc_bytes).unwrap();
+    let (_, _, _, extracted_key, _) = extract_backup_archive(&tar_bytes).unwrap();
+    assert_eq!(extracted_key.as_deref(), Some(&key_bytes[..]));
+
+    tokio::fs::write(&link_preview_key_path, b"replaced-key")
+        .await
+        .unwrap();
+    restore_backup(
+        &config,
+        RestoreOptions {
+            from: backup_res.path,
+            confirm: true,
+        },
+    )
+    .await
+    .unwrap();
+
+    let restored = tokio::fs::read(&link_preview_key_path).await.unwrap();
+    assert_eq!(restored, key_bytes);
 }
 
 #[tokio::test]
