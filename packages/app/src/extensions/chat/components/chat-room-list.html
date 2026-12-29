@@ -398,7 +398,9 @@
         const metadata = overview.metadata !== undefined
           ? overview.metadata
           : await chat.roomMetadata?.(room.id).catch?.(() => null)
-        const directTitle = metadata?.direct ? String(metadata.name ?? '').trim() : ''
+        const directTitle = metadata?.direct
+          ? String(room.name ?? metadata.name ?? '').trim()
+          : ''
         const typingIds = chat.typingUsers?.(room.id) ?? []
         const typing = typingIds.map((id) => resolveSenderLabel(id, {
           peerName: peerNames[id] ?? null,
