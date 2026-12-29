@@ -23,6 +23,11 @@ test('socket url appends the app path only when the base lacks it', () => {
     buildSocketUrl('ws://localhost:6001?cluster=eu', 'chat'),
     'ws://localhost:6001/app/chat?cluster=eu&protocol=7&client=atoll-web'
   )
+  // Direct shared realtime endpoint advertised by production capabilities.
+  assert.equal(
+    buildSocketUrl('wss://ws.atoll.chat', 'chat'),
+    'wss://ws.atoll.chat/app/chat?protocol=7&client=atoll-web'
+  )
   // No app key, no path.
   assert.equal(buildSocketUrl('ws://localhost:6001', null), 'ws://localhost:6001?protocol=7&client=atoll-web')
   assert.equal(buildSocketUrl('', 'chat'), '')
