@@ -209,6 +209,14 @@ test('register places ALTCHA directly before submit and links form errors to the
   expect(await invite.locator('input').getAttribute('aria-describedby')).toContain('auth-register-message')
 })
 
+test('recovery codes screen has no axe violations', async ({ page }) => {
+  await page.goto('/4-1-4-recovery-codes/')
+  await expect(page.locator('.code-grid ui-copy-field input').first()).toBeVisible()
+  const results = await new AxeBuilder({ page }).analyze()
+  const violations = results.violations.map((v) => `${v.id}: ${v.nodes.length}`)
+  expect(violations, `4-1-4-recovery-codes: ${violations.join(', ')}`).toEqual([])
+})
+
 test('auth screens have no axe violations', async ({ page }) => {
   for (const path of authPages) {
     await page.goto(`/${path}/`)

@@ -128,9 +128,15 @@
         ])
         await opaque.ready
 
+        const normalizedCode = authClient.normalizeRecoveryCode(code)
+        if (!normalizedCode) {
+          state.status = 'idle'
+          state.codeError = i18n.t('auth.recoveryCodeRequired')
+          return
+        }
         const { token: oprfToken, lookupToken } = await authClient.resolveUsernameKeys(username)
         const started = await authClient.postAuthJson('/api/v1/auth/recover/start', {
-          recovery_code: code,
+          recovery_code: normalizedCode,
           lookup_token: lookupToken
         })
         const { clientRegistrationState } = opaque.client.startRegistration({ password })

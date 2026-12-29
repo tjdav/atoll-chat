@@ -1,0 +1,277 @@
+<template id="ui-copy-field">
+  <div class="ui-copy-field" data-variant="{{ variantName }}">
+    <label class="ui-copy-field__label" for="{{ inputId }}" hidden="{{ labelHidden }}">{{ label }}</label>
+    <div class="ui-copy-field__field">
+      <input
+        class="ui-copy-field__control {{ monospaceClass }}"
+        ref="control"
+        id="{{ inputId }}"
+        type="text"
+        name="{{ name }}"
+        value="{{ value }}"
+        readonly
+        disabled="{{ isDisabled }}"
+        aria-label="{{ controlAriaLabel }}"
+        autocomplete="off"
+        spellcheck="false"
+      >
+      <button
+        class="ui-copy-field__button"
+        ref="copyBtn"
+        type="button"
+        aria-label="{{ buttonLabel }}"
+        data-copied="{{ copiedAttr }}"
+        data-copy-state="{{ copyStateAttr }}"
+        disabled="{{ isDisabled }}"
+      >
+        <ui-icon name="{{ iconName }}" tone="{{ iconTone }}" size="sm" aria-hidden="true"></ui-icon>
+      </button>
+    </div>
+  </div>
+</template>
+
+<style>
+  :host { display: block; min-width: 0; }
+  .ui-copy-field { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; text-align: start; }
+  .ui-copy-field__label {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--space-1);
+    color: var(--color-text-primary);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+    line-height: 1.25;
+  }
+  .ui-copy-field__field { position: relative; display: flex; align-items: center; min-width: 0; }
+  .ui-copy-field__control {
+    width: 100%;
+    min-width: 0;
+    height: 48px;
+    padding: 0 44px 0 var(--space-3);
+    border: 1px solid var(--color-input-border);
+    border-radius: var(--radius-control);
+    background: var(--color-surface-0);
+    color: var(--color-text-primary);
+    font-size: var(--font-size-base);
+    color-scheme: inherit;
+    letter-spacing: 0.02em;
+  }
+  .ui-copy-field__control:hover { border-color: var(--color-text-muted); }
+  .ui-copy-field__control:focus,
+  .ui-copy-field__control:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: -2px;
+    border-color: var(--color-focus-ring);
+  }
+  .ui-copy-field__control:disabled {
+    background: var(--color-surface-1);
+    color: var(--color-text-muted);
+    border-color: var(--color-border);
+    cursor: not-allowed;
+    opacity: 1;
+  }
+  .ui-copy-field__control--mono { font-family: var(--font-mono); }
+  .ui-copy-field[data-variant="plain"] .ui-copy-field__control {
+    height: 44px;
+    padding: 0 44px 0 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--color-text-primary);
+    font: inherit;
+    font-family: var(--font-mono);
+    font-size: var(--font-size-sm);
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    overflow-x: auto;
+    text-overflow: clip;
+  }
+  .ui-copy-field[data-variant="plain"] .ui-copy-field__control:focus {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 1px;
+    border-color: transparent;
+    border-radius: var(--radius-sm);
+  }
+  .ui-copy-field__button {
+    position: absolute;
+    inset-inline-end: 2px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--color-text-muted);
+    cursor: pointer;
+  }
+  .ui-copy-field__button:hover:not(:disabled) { background: var(--color-surface-1); color: var(--color-text-primary); }
+  .ui-copy-field__button:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: -2px; }
+  .ui-copy-field__button:disabled { cursor: not-allowed; opacity: 0.5; }
+  .ui-copy-field[data-variant="plain"] .ui-copy-field__button { inset-inline-end: 0; border-radius: var(--radius-pill); }
+  .ui-copy-field__button[data-copied="true"] { color: var(--color-success); }
+  .ui-copy-field__button[data-copy-state="failed"] { color: var(--color-danger-text); }
+</style>
+
+<script type="module">
+  export const attributes = {
+    label: { type: String, default: '' },
+    hideLabel: { type: Boolean, default: false },
+    name: { type: String, default: '' },
+    value: { type: String, default: '' },
+    copyValue: { type: String, default: '' },
+    copyLabel: { type: String, default: 'Copy' },
+    copiedLabel: { type: String, default: 'Copied' },
+    copyFailedLabel: { type: String, default: 'Could not copy' },
+    monospace: { type: Boolean, default: false },
+    variant: { type: String, default: 'field' },
+    disabled: { type: Boolean, default: false }
+  }
+
+  export function server() {
+    return { uid: '', copyState: '' }
+  }
+
+  export const getters = {
+    inputId: ({ state }) => `ui-copy-field-${state.uid || String(state.name || 'field').replace(/[^a-zA-Z0-9_-]/g, '-')}`,
+    labelHidden: ({ state }) => !state.label || Boolean(state.hideLabel),
+    controlAriaLabel: ({ state }) => state.label || state.copyLabel || 'Copy field',
+    variantName: ({ state }) => state.variant === 'plain' ? 'plain' : 'field',
+    monospaceClass: ({ state }) => state.monospace ? 'ui-copy-field__control--mono' : '',
+    isDisabled: ({ state }) => Boolean(state.disabled),
+    copyStateAttr: ({ state }) => state.copyState,
+    copiedAttr: ({ state }) => String(state.copyState === 'copied'),
+    iconName: ({ state }) => state.copyState === 'copied' ? 'check-circle' : state.copyState === 'failed' ? 'danger-triangle' : 'copy',
+    iconTone: ({ state }) => state.copyState === 'copied' ? 'success' : state.copyState === 'failed' ? 'danger' : '',
+    buttonLabel: ({ state }) => state.copyState === 'copied'
+      ? state.copiedLabel
+      : state.copyState === 'failed'
+        ? state.copyFailedLabel
+        : state.copyLabel
+  }
+
+  export function client({ refs, root, state, signal, emit }) {
+    const host = root?.host ?? root
+    const input = refs('control')
+    const button = refs('copyBtn')
+    const rawCid = host.getAttribute('data-cid') || ''
+    state.uid = rawCid
+      ? rawCid.replace(/[^a-zA-Z0-9_-]/g, '-')
+      : `copy-${(globalThis.__atollCopyFieldSeq = (globalThis.__atollCopyFieldSeq || 0) + 1)}`
+
+    const hasAttr = (name) => host.hasAttribute(name) && host.getAttribute(name) !== 'false'
+    const readValue = () => host.getAttribute('value') ?? state.value ?? ''
+    const syncValue = () => {
+      const next = readValue()
+      if (input.value !== next) input.value = next
+    }
+    const syncStateFromAttrs = () => {
+      state.value = readValue()
+      state.label = host.getAttribute('label') ?? ''
+      state.name = host.getAttribute('name') ?? ''
+      state.hideLabel = hasAttr('hide-label')
+      state.copyValue = host.getAttribute('copy-value') ?? ''
+      state.copyLabel = host.getAttribute('copy-label') ?? 'Copy'
+      state.copiedLabel = host.getAttribute('copied-label') ?? 'Copied'
+      state.copyFailedLabel = host.getAttribute('copy-failed-label') ?? 'Could not copy'
+      state.monospace = hasAttr('monospace')
+      state.variant = host.getAttribute('variant') || 'field'
+      state.disabled = hasAttr('disabled')
+    }
+    syncValue()
+    syncStateFromAttrs()
+
+    Object.defineProperty(host, 'value', {
+      configurable: true,
+      get: () => input.value,
+      set: (next) => {
+        const text = String(next ?? '')
+        if (host.getAttribute('value') !== text) host.setAttribute('value', text)
+        if (input.value !== text) input.value = text
+      }
+    })
+    Object.defineProperty(host, 'copyValue', {
+      configurable: true,
+      get: () => host.getAttribute('copy-value') || input.value,
+      set: (next) => {
+        const text = String(next ?? '')
+        if (text) host.setAttribute('copy-value', text)
+        else host.removeAttribute('copy-value')
+      }
+    })
+
+    const observer = new MutationObserver(() => {
+      syncValue()
+      syncStateFromAttrs()
+    })
+    observer.observe(host, {
+      attributes: true,
+      attributeFilter: [
+        'value',
+        'label',
+        'name',
+        'hide-label',
+        'copy-value',
+        'copy-label',
+        'copied-label',
+        'copy-failed-label',
+        'monospace',
+        'variant',
+        'disabled'
+      ]
+    })
+    signal.addEventListener('abort', () => observer.disconnect(), { once: true })
+
+    const selectInput = () => input.select?.()
+    input.addEventListener('focus', selectInput, { signal })
+    input.addEventListener('click', selectInput, { signal })
+
+    const copyText = async (text) => {
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(text)
+          return true
+        }
+      } catch {}
+      try {
+        const textarea = document.createElement('textarea')
+        textarea.value = text
+        textarea.setAttribute('readonly', '')
+        textarea.setAttribute('aria-hidden', 'true')
+        textarea.style.position = 'fixed'
+        textarea.style.opacity = '0'
+        document.body.appendChild(textarea)
+        textarea.select()
+        const copied = typeof document.execCommand === 'function' ? document.execCommand('copy') : false
+        textarea.remove()
+        return copied
+      } catch {
+        return false
+      }
+    }
+
+    let resetTimer = null
+    button.addEventListener('click', async () => {
+      if (button.disabled) return
+      const value = host.getAttribute('copy-value') || input.value
+      if (!value) return
+      const copied = await copyText(value)
+      if (signal.aborted) return
+      state.copyState = copied ? 'copied' : 'failed'
+      emit('copy-result', { copied, value })
+      if (resetTimer) clearTimeout(resetTimer)
+      resetTimer = setTimeout(() => {
+        resetTimer = null
+        if (signal.aborted) return
+        state.copyState = ''
+      }, 1600)
+    }, { signal })
+    signal.addEventListener('abort', () => {
+      if (resetTimer) clearTimeout(resetTimer)
+      resetTimer = null
+    }, { once: true })
+  }
+</script>

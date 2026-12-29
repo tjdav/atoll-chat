@@ -10,7 +10,7 @@
     copied-label="{{ copiedLabel }}"
     copied="{{ copied }}"
     confirm-label="{{ confirmCodeLabel }}"
-    confirm-placeholder="XXXXXXXXXXXXXXXXXXXX"
+    confirm-placeholder="XXXX-XXXX-XXXX-XXXX-XXXX"
     mismatch-error="{{ codeMismatch }}"
     confirm-error="{{ confirmError }}"
     continue-label="{{ continueToApp }}"
@@ -22,13 +22,12 @@
 
 <style>
   :host { display: block; }
-  .code-grid { list-style: none; display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--space-2); margin: 0 0 var(--space-6); padding: 0; }
-  .code-grid li { display: flex; align-items: center; gap: 6px; min-width: 0; font-family: var(--font-mono); font-size: clamp(10px, 2.7vw, 13px); }
-  /* The visible position sits outside the code pill: the confirmation asks
-     for "the 3rd code", so each code must be numbered. Purely presentational,
-     so the item text stays the code itself. */
-  .code-grid li::before { content: attr(data-code-index) "."; flex: none; opacity: 0.6; font-variant-numeric: tabular-nums; }
-  .code-grid .code-pill { flex: 1; min-width: 0; padding: var(--space-2) var(--space-1); border-radius: var(--radius-control); background: var(--color-surface-1); text-align: center; white-space: nowrap; }
+  .code-grid { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); margin: 0 0 var(--space-4); padding: 0; }
+  @media (min-width: 560px) {
+    .code-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-4); }
+  }
+  .code-grid li { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); align-items: center; column-gap: var(--space-2); min-width: 0; margin: 0; padding: 0; border: 0; background: transparent; font-family: var(--font-mono); font-size: var(--font-size-xs); }
+  .code-index { color: var(--color-text-muted); font-variant-numeric: tabular-nums; text-align: end; }
 </style>
 
 <script type="module">
@@ -53,7 +52,7 @@
     copiedLabel: ({ i18n }) => i18n.t('auth.copied')
   }
 
-  export async function client({ root, refs, state, signal, platform }) {
+  export async function client({ root, refs, state, signal, i18n, platform }) {
     const staleBuild = platform.staleBuild
     const surface = refs('surface')
     let authClient
@@ -83,13 +82,26 @@
     const grid = refs('codeGrid')
     grid.replaceChildren()
     for (let i = 0; i < codes.length; i += 1) {
+      const index = i + 1
+      const rawCode = String(codes[i])
       const li = document.createElement('li')
-      li.dataset.codeIndex = String(i + 1)
-      li.setAttribute('aria-label', `Code ${i + 1}: ${codes[i]}`)
-      const pill = document.createElement('span')
-      pill.className = 'code-pill'
-      pill.textContent = codes[i]
-      li.appendChild(pill)
+      const number = document.createElement('span')
+      number.className = 'code-index'
+      number.setAttribute('aria-hidden', 'true')
+      number.textContent = `${index}.`
+
+      const field = document.createElement('ui-copy-field')
+      field.setAttribute('variant', 'plain')
+      field.setAttribute('monospace', '')
+      field.setAttribute('hide-label', '')
+      field.setAttribute('label', i18n.t('auth.recoveryCodeNumber', { index }))
+      field.setAttribute('value', authClient.formatRecoveryCode(rawCode))
+      field.setAttribute('copy-value', rawCode)
+      field.setAttribute('copy-label', i18n.t('auth.copyCode', { index }))
+      field.setAttribute('copied-label', i18n.t('auth.codeCopied', { index }))
+      field.setAttribute('copy-failed-label', i18n.t('auth.copyFailed'))
+
+      li.append(number, field)
       grid.appendChild(li)
     }
 
@@ -103,9 +115,27 @@
     }, { signal })
 
     surface.addEventListener('codes-copy', async () => {
+      const text = codes.join('\n')
       try {
-        await navigator.clipboard?.writeText?.(codes.join('\n'))
-      } catch {}
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(text)
+        } else {
+          throw new Error('clipboard unavailable')
+        }
+      } catch {
+        try {
+          const textarea = document.createElement('textarea')
+          textarea.value = text
+          textarea.setAttribute('readonly', '')
+          textarea.setAttribute('aria-hidden', 'true')
+          textarea.style.position = 'fixed'
+          textarea.style.opacity = '0'
+          document.body.appendChild(textarea)
+          textarea.select()
+          document.execCommand?.('copy')
+          textarea.remove()
+        } catch {}
+      }
       state.copied = true
     }, { signal })
 

@@ -14,8 +14,9 @@
 
 <style>
   :host { display: block; }
-  .code-grid { list-style: none; display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--space-2); margin: 0; padding: 0; }
-  .code-grid li { padding: var(--space-2); border-radius: var(--radius-control); background: var(--color-surface-1); font-family: var(--font-mono); font-size: var(--font-size-xs); text-align: center; }
+  .code-grid { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); margin: 0; padding: 0; text-align: start; }
+  .code-grid li { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); align-items: center; column-gap: var(--space-2); min-width: 0; margin: 0; padding: 0; border: 0; background: transparent; font-family: var(--font-mono); font-size: var(--font-size-xs); }
+  .code-index { color: var(--color-text-muted); font-variant-numeric: tabular-nums; text-align: end; }
 </style>
 
 <script type="module">
@@ -37,11 +38,34 @@
     done: ({ i18n }) => i18n.t('settingsrecoverymodal.text.done')
   }
 
-  export async function client({ state, refs, lists, router, auth, signal }) {
-    const { downloadTextFile } = await import('../../../lib/auth/auth-client.js')
+  export async function client({ state, refs, lists, router, auth, signal, i18n }) {
+    const { downloadTextFile, formatRecoveryCode } = await import('../../../lib/auth/auth-client.js')
     const codeGrid = refs('codeGrid')
     const downloadBtn = refs('downloadBtn')
     const copyBtn = refs('copyBtn')
+    const copyText = async (text) => {
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(text)
+          return true
+        }
+      } catch {}
+      try {
+        const textarea = document.createElement('textarea')
+        textarea.value = text
+        textarea.setAttribute('readonly', '')
+        textarea.setAttribute('aria-hidden', 'true')
+        textarea.style.position = 'fixed'
+        textarea.style.opacity = '0'
+        document.body.appendChild(textarea)
+        textarea.select()
+        const copied = typeof document.execCommand === 'function' ? document.execCommand('copy') : false
+        textarea.remove()
+        return copied
+      } catch {
+        return false
+      }
+    }
 
     const leave = () => router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'account' })
     refs('modal').addEventListener('modal-confirm', () => {
@@ -51,16 +75,34 @@
     refs('modal').addEventListener('subpage-cancel', leave, { signal })
 
     const patchRow = (li, item) => {
-      li.textContent = item.code
+      const index = item.index + 1
+      const code = String(item.code ?? '')
+      const number = li.querySelector('.code-index')
+      const field = li.querySelector('ui-copy-field')
+      number.textContent = `${index}.`
+      field.setAttribute('label', i18n.t('settingsrecoverymodal.text.recoveryCodeNumber', { index }))
+      field.setAttribute('value', formatRecoveryCode(code))
+      field.setAttribute('copy-value', code)
+      field.setAttribute('copy-label', i18n.t('settingsrecoverymodal.text.copyCode', { index }))
+      field.setAttribute('copied-label', i18n.t('settingsrecoverymodal.text.codeCopied', { index }))
+      field.setAttribute('copy-failed-label', i18n.t('settingsrecoverymodal.text.copyFailed'))
     }
 
     const createRow = (item) => {
       const li = document.createElement('li')
+      const number = document.createElement('span')
+      number.className = 'code-index'
+      number.setAttribute('aria-hidden', 'true')
+      const field = document.createElement('ui-copy-field')
+      field.setAttribute('variant', 'plain')
+      field.setAttribute('monospace', '')
+      field.setAttribute('hide-label', '')
+      li.append(number, field)
       patchRow(li, item)
       return li
     }
 
-    const store = lists.createStore({ key: 'code' })
+    const store = lists.createStore({ key: 'id' })
     lists.bind({
       container: codeGrid,
       store,
@@ -71,7 +113,7 @@
 
     let codes = []
     const syncCodes = () => {
-      store.set(codes.map((code) => ({ code })))
+      store.set(codes.map((code, index) => ({ id: index, index, code })))
       downloadBtn.disabled = codes.length === 0
       copyBtn.disabled = codes.length === 0
       state.copied = false
@@ -102,7 +144,7 @@
 
     copyBtn.addEventListener('click', async () => {
       if (codes.length === 0) return
-      try { await navigator.clipboard?.writeText?.(codes.join('\n')) } catch {}
+      await copyText(codes.join('\n'))
       state.copied = true
     }, { signal })
   }

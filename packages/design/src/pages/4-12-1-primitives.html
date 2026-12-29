@@ -4,7 +4,7 @@
 <link rel="stylesheet" href="/assets/css/tokens.css"><link rel="stylesheet" href="/assets/css/base.css"><style>
   body { margin: 0; padding: 24px; display: flex; flex-direction: column; gap: 16px; align-items: flex-start; }
   body > * { max-width: 480px; }
-  ui-disclosure, ui-card, ui-stack, ui-textarea, ui-select, ui-slider { width: 100%; }
+  ui-disclosure, ui-card, ui-stack, ui-textarea, ui-select, ui-slider, ui-copy-field { width: 100%; }
 </style>
 </head>
 <body>
@@ -22,6 +22,8 @@
       <option value="soft">Soft</option>
     </ui-select>
     <ui-slider label="Volume" value="40"></ui-slider>
+    <ui-copy-field label="Invite code" name="invite-demo" value="WELCOME-2026" copy-value="WELCOME-2026" copy-label="Copy invite code" copied-label="Copied" copy-failed-label="Could not copy" monospace></ui-copy-field>
+    <ui-copy-field variant="plain" monospace hide-label label="Recovery code 1" value="7KDQ-2M4P-9RTX-6VBN-Z3YH" copy-value="7KDQ2M4P9RTX6VBNZ3YH" copy-label="Copy code 1" copied-label="Code 1 copied" copy-failed-label="Could not copy"></ui-copy-field>
     <ui-text variant="heading">Heading text</ui-text>
     <ui-text variant="caption" tone="muted">Muted caption text</ui-text>
     <ui-divider label="Section"></ui-divider>

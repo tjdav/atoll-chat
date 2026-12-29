@@ -82,6 +82,7 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
  | `<ui-card>` | `packages/ui/components/ui-card.html` | — | — | — | — | 
  | `<ui-checkbox>` | `packages/ui/components/ui-checkbox.html` | — | — | `checkbox` | — | 
  | `<ui-chip>` | `packages/ui/components/ui-chip.html` | — | — | `chip-remove` | — | 
+ | `<ui-copy-field>` | `packages/ui/components/ui-copy-field.html` | — | — | — | — | 
  | `<ui-disclosure>` | `packages/ui/components/ui-disclosure.html` | — | — | `disclosure-trigger`, `disclosure-content` | — | 
  | `<ui-divider>` | `packages/ui/components/ui-divider.html` | — | — | — | — | 
  | `<ui-icon>` | `packages/ui/components/ui-icon.html` | — | — | — | — | 

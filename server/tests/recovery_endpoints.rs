@@ -104,9 +104,18 @@ async fn test_recovery_full_happy_path() {
         .unwrap();
 
     // 2. Persist a recovery code for the user
-    let code = recovery_code::persist_for_user(&pool, &user_id)
+    let raw_code = recovery_code::persist_for_user(&pool, &user_id)
         .await
         .unwrap();
+    let code = format!(
+        "{}-{}-{}-{}-{}",
+        &raw_code[0..4],
+        &raw_code[4..8],
+        &raw_code[8..12],
+        &raw_code[12..16],
+        &raw_code[16..20]
+    )
+    .to_lowercase();
 
     // 3. Call POST /api/v1/auth/recover/start using a hyphenated, lowercase
     // pasted form to verify normalization.

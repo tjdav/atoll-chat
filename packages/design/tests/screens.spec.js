@@ -43,7 +43,7 @@ const screens = [
       { name: 'display', ready: 'text=Save your recovery codes' },
       { name: 'downloaded', ready: 'text=Downloaded' },
       { name: 'confirmed', ready: 'button[data-testid="continue"]:not([disabled])' },
-      { name: 'confirm-error', ready: "text=Code doesn't match. Check your download." }
+      { name: 'confirm-error', ready: "text=Code doesn't match. Check your saved codes." }
     ]
   },
   {

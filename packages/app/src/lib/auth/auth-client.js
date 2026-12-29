@@ -284,6 +284,11 @@ export function normalizeRecoveryCode(code) {
     .replace(/[OIL]/g, (ch) => (ch === 'O' ? '0' : '1'))
 }
 
+export function formatRecoveryCode(code) {
+  const normalized = normalizeRecoveryCode(code)
+  return normalized.replace(/(.{4})(?=.)/g, '$1-')
+}
+
 export function lastTwoWords(username) {
   const parts = String(username ?? '').trim().split('-').filter(Boolean)
   if (parts.length <= 2) return parts.join('-')
