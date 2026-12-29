@@ -2917,14 +2917,45 @@ test('the composer autogrows, keeps a per-room draft and toggles the mic @chat @
 
   const composer = page.locator('chat-composer-bar textarea')
   const send = page.locator('chat-composer-bar button[type="submit"]')
+  const sendIcon = send.locator('ui-icon')
   const field = page.locator('chat-composer-bar .composer-bar__field')
+  const camera = page.locator('chat-composer-bar [data-action="camera"]')
   await expect(composer).toHaveAttribute('placeholder', 'Message…')
   await expect(send).toHaveAttribute('aria-label', 'Record voice message')
+  await expect(sendIcon).toHaveAttribute('name', 'microphone')
+  await expect(sendIcon).toHaveAttribute('variant', 'bold-duotone')
 
   // The send/mic control sits outside the composer pill.
   const [fieldBox, sendBox] = [await field.boundingBox(), await send.boundingBox()]
   expect(sendBox.x).toBeGreaterThanOrEqual(fieldBox.x + fieldBox.width - 1)
   await expect.poll(() => field.evaluate((el) => getComputedStyle(el).borderRadius)).toBe('24px')
+
+  // On phones the camera button collapses on input focus and returns on blur,
+  // freeing horizontal space for the message textarea.
+  if (isMobile) {
+    await expect(camera).toBeVisible()
+    await expect(camera).toHaveAttribute('data-input-focused', 'false')
+    const restingWidth = await composer.evaluate((el) => el.getBoundingClientRect().width)
+    expect(await camera.evaluate((el) => getComputedStyle(el).transitionProperty)).toContain('transform')
+    await composer.focus()
+    await expect(camera).toHaveAttribute('data-input-focused', 'true')
+    await expect(camera).toHaveAttribute('tabindex', '-1')
+    await expect(camera).toHaveAttribute('aria-hidden', 'true')
+    await expect.poll(() => camera.evaluate((el) => getComputedStyle(el).opacity)).toBe('0')
+    await expect.poll(() => camera.evaluate((el) => Math.round(el.getBoundingClientRect().width))).toBe(0)
+    const focusedWidth = await composer.evaluate((el) => el.getBoundingClientRect().width)
+    expect(focusedWidth).toBeGreaterThan(restingWidth + 40)
+    await composer.blur()
+    await expect(camera).toHaveAttribute('data-input-focused', 'false')
+    await expect(camera).toHaveAttribute('tabindex', '0')
+    await expect(camera).not.toHaveAttribute('aria-hidden', 'true')
+    await expect.poll(() => camera.evaluate((el) => getComputedStyle(el).opacity)).toBe('1')
+    await expect.poll(() => camera.evaluate((el) => Math.round(el.getBoundingClientRect().width))).toBe(44)
+    const restoredWidth = await composer.evaluate((el) => el.getBoundingClientRect().width)
+    expect(Math.abs(restoredWidth - restingWidth)).toBeLessThan(2)
+  } else {
+    await expect(camera).toBeHidden()
+  }
 
   // The textarea grows with its content instead of scrolling a single line.
   const single = await composer.evaluate((el) => el.getBoundingClientRect().height)
@@ -2933,15 +2964,14 @@ test('the composer autogrows, keeps a per-room draft and toggles the mic @chat @
   const tall = await composer.evaluate((el) => el.getBoundingClientRect().height)
   expect(tall).toBeGreaterThan(single + 20)
   await expect(send).toHaveAttribute('aria-label', 'Send message')
+  await expect(sendIcon).toHaveAttribute('name', 'plane-2')
+  await expect(sendIcon).toHaveAttribute('variant', 'bold-duotone')
   await expect.poll(() => field.evaluate((el) => getComputedStyle(el).borderRadius)).toBe('12px')
   await expect(field).toHaveCSS('transition-property', 'border-radius')
   await composer.fill('')
   await expect.poll(() => field.evaluate((el) => getComputedStyle(el).borderRadius)).toBe('24px')
-
-  // The camera shortcut is mobile-only.
-  const camera = page.locator('chat-composer-bar [data-action="camera"]')
-  if (isMobile) await expect(camera).toBeVisible()
-  else await expect(camera).toBeHidden()
+  await expect(sendIcon).toHaveAttribute('name', 'microphone')
+  await expect(sendIcon).toHaveAttribute('variant', 'bold-duotone')
 
   // An attachment alone also turns the mic into send.
   await composer.fill('')
