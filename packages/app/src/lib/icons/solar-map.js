@@ -50,6 +50,8 @@ import { ReplyLineDuotoneIcon } from '@solar-icons/static/line-duotone/reply'
 import { PenLineDuotoneIcon } from '@solar-icons/static/line-duotone/pen'
 import { HistoryLineDuotoneIcon } from '@solar-icons/static/line-duotone/history'
 import { SmileCircleLineDuotoneIcon } from '@solar-icons/static/line-duotone/smile-circle'
+import { LikeLineDuotoneIcon } from '@solar-icons/static/line-duotone/like'
+import { AddLineDuotoneIcon } from '@solar-icons/static/line-duotone/add'
 import { EmojiFunnyCircleLineDuotoneIcon } from '@solar-icons/static/line-duotone/emoji-funny-circle'
 import { QuestionCircleLineDuotoneIcon } from '@solar-icons/static/line-duotone/question-circle'
 import { SunLineDuotoneIcon } from '@solar-icons/static/line-duotone/sun'
@@ -106,6 +108,8 @@ import { ReplyBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/reply'
 import { PenBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/pen'
 import { HistoryBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/history'
 import { SmileCircleBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/smile-circle'
+import { LikeBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/like'
+import { AddBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/add'
 import { EmojiFunnyCircleBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/emoji-funny-circle'
 import { QuestionCircleBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/question-circle'
 import { SunBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/sun'
@@ -164,6 +168,8 @@ export const SOLAR_ICONS = Object.freeze({
   pen: PenLineDuotoneIcon,
   history: HistoryLineDuotoneIcon,
   'smile-circle': SmileCircleLineDuotoneIcon,
+  like: LikeLineDuotoneIcon,
+  add: AddLineDuotoneIcon,
   'emoji-funny-circle': EmojiFunnyCircleLineDuotoneIcon,
   'question-circle': QuestionCircleLineDuotoneIcon,
   sun: SunLineDuotoneIcon,
@@ -224,6 +230,8 @@ export const SOLAR_FILLED_ICONS = Object.freeze({
   pen: PenBoldDuotoneIcon,
   history: HistoryBoldDuotoneIcon,
   'smile-circle': SmileCircleBoldDuotoneIcon,
+  like: LikeBoldDuotoneIcon,
+  add: AddBoldDuotoneIcon,
   'emoji-funny-circle': EmojiFunnyCircleBoldDuotoneIcon,
   'question-circle': QuestionCircleBoldDuotoneIcon,
   sun: SunBoldDuotoneIcon,
