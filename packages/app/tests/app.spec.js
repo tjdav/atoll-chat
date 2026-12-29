@@ -2951,6 +2951,11 @@ test('mobile long-press on the like button opens quick reactions with recents an
   await expect(quickButtons).toHaveCount(4)
   expect(await quickButtons.allTextContents()).toEqual(['👍', '❤️', '😂', '🎉'])
   await expect(quickMenu.locator('[data-action="quick-reactions-more"] ui-icon')).toHaveAttribute('name', 'add')
+  const emojiStyle = await quickButtons.first().evaluate((el) => {
+    const style = getComputedStyle(el)
+    return { background: style.backgroundColor, border: style.borderTopWidth, appearance: style.appearance }
+  })
+  expect(emojiStyle).toEqual({ background: 'rgba(0, 0, 0, 0)', border: '0px', appearance: 'none' })
 
   // Picking an emoji toggles the reaction, closes the row, and updates recents.
   await quickButtons.filter({ hasText: '❤️' }).click()
