@@ -72,6 +72,7 @@ export default definePlugin({
       const profileListeners = new Set()
       const draftCache = new Map()
       const mlsControlProcessedCache = new Set()
+      const attachmentRepairChecked = new Set()
       const roomCatchUpAt = new Map()
       const directPeerCache = new Map()
       const roomDefaultAvatarCache = new Map()
@@ -1359,6 +1360,11 @@ export default definePlugin({
             if (isRoomKey) await refreshRoomMetadata(instanceContext, sqlite, roomId, { notify })
           } catch {}
         }
+        if (rmk) {
+          try {
+            if (await repairMissingAttachments(instanceContext, roomId, sqlite, rmk)) changed = true
+          } catch {}
+        }
         if (dirtyRows.size > 0) {
           try {
             await flushMessageRows(sqlite, [...dirtyRows.values()])
@@ -2340,7 +2346,9 @@ export default definePlugin({
         epoch: msg.epoch ?? 0,
         seq: msg.seq ?? 0,
         content_type: 'application',
-        ciphertext: new Uint8Array(),
+        ciphertext: msg.ciphertext instanceof Uint8Array
+          ? msg.ciphertext
+          : (Array.isArray(msg.ciphertext) ? new Uint8Array(msg.ciphertext) : undefined),
         plaintext: msg.plaintext ?? null,
         reply_to: typeof msg.replyTo === 'object' ? (msg.replyTo?.id ?? null) : (msg.replyTo ?? null),
         edit_of: msg.editOf ?? null,
@@ -2414,6 +2422,72 @@ export default definePlugin({
             }))
           } catch {}
         }
+      }
+
+      /**
+       * One-time repair for rows decrypted before attachment manifests were
+       * persisted (the old realtime path inserted attachments before the
+       * message row existed, failing the foreign key). The portable history
+       * copy lets us recover the manifest without touching the MLS ratchet.
+       */
+      const repairMissingAttachments = async (instanceContext, roomId, sqlite, rmk) => {
+        const userId = instanceContext?.auth?.session?.()?.user_id ?? ''
+        const marker = `attachments-repair:v1:${userId}:${roomId}`
+        if (attachmentRepairChecked.has(marker)) return false
+        const already = sqlite.repos.processedEvents?.get
+          ? await sqlite.repos.processedEvents.get(marker).catch(() => null)
+          : null
+        if (already) {
+          attachmentRepairChecked.add(marker)
+          return false
+        }
+        let changed = false
+        try {
+          const [rows, attachmentRows] = await Promise.all([
+            sqlite.repos.messages.all().catch(() => []),
+            sqlite.repos.attachments?.all?.().catch?.(() => []) ?? []
+          ])
+          const attachedMessages = new Set((attachmentRows ?? []).map((row) => row.message_id))
+          const candidates = (rows ?? []).filter((row) =>
+            row.room_id === roomId &&
+            row.deleted_at == null &&
+            row.edit_of == null &&
+            row.content_type === 'application' &&
+            row.plaintext != null &&
+            !attachedMessages.has(row.message_id) &&
+            row.ciphertext &&
+            row.ciphertext.length > 0
+          )
+          for (const row of candidates) {
+            try {
+              const envelope = decodeRoomEnvelope(row.ciphertext)
+              if (!envelope?.history) continue
+              const rawPlaintext = await decryptRoomHistoryCopy(rmk, envelope.history, roomId)
+              const decoded = decodeMessage(rawPlaintext)
+              if (!decoded.attachments?.length) continue
+              await persistAttachmentManifest(sqlite, row.message_id, roomId, decoded.attachments)
+              const nextRow = {
+                ...row,
+                plaintext: decoded.text,
+                mentions: decoded.mentions?.length ? JSON.stringify(decoded.mentions) : row.mentions ?? null,
+                voice: decoded.voice ? JSON.stringify(decoded.voice) : row.voice ?? null,
+                link_preview: decoded.linkPreview ? JSON.stringify(decoded.linkPreview) : row.link_preview ?? null,
+                sticker: decoded.sticker ? JSON.stringify(decoded.sticker) : row.sticker ?? null,
+                expires_at: decoded.expiresAt ?? row.expires_at ?? null
+              }
+              await sqlite.repos.messages.upsert(nextRow)
+              changed = true
+            } catch {}
+          }
+        } catch {}
+        if (sqlite.repos.processedEvents?.upsert) {
+          await sqlite.repos.processedEvents.upsert({
+            event_id: marker,
+            processed_at: Date.now()
+          }).catch(() => {})
+        }
+        attachmentRepairChecked.add(marker)
+        return changed
       }
 
       const aggregateReactions = (rows, me, excluded = new Set()) => {
@@ -2570,7 +2644,15 @@ export default definePlugin({
               [msg.roomId, msg.createdAt ?? Date.now(), msg.createdAt ?? Date.now(), msg.createdAt ?? Date.now()]
             )
           }
-          await sqlite.repos.messages.upsert(toMessageRow(msg))
+          const row = toMessageRow(msg)
+          if (row.ciphertext === undefined) {
+            const existing = await sqlite.repos.messages.get(msg.id).catch(() => null)
+            const current = existing?.ciphertext
+            row.ciphertext = current instanceof Uint8Array
+              ? current
+              : (current ? new Uint8Array(current) : new Uint8Array())
+          }
+          await sqlite.repos.messages.upsert(row)
         } catch {}
         return sqlite
       }
@@ -4622,9 +4704,6 @@ export default definePlugin({
               }).catch(() => {})
               return
             }
-            if (decoded.attachments.length > 0) {
-              await persistAttachmentManifest(sqlite, msgId, roomId, decoded.attachments)
-            }
             await cachePeerProfile(instanceContext, sqlite, senderId, decoded.senderName, decoded.senderAvatar)
             const plaintext = decoded.text
 
@@ -4642,12 +4721,17 @@ export default definePlugin({
               epoch: Number(payload.epoch ?? 0),
               seq: Number(payload.seq ?? 0),
               sendState: 'sent',
+              senderId: senderId ?? 'member',
               sender,
               edited: false,
               reactions: Array.isArray(payload.reactions) ? payload.reactions : [],
-              createdAt
+              createdAt,
+              ciphertext: decodeWireCiphertext(wire) ?? new Uint8Array()
             }
             await mirrorMessage(instanceContext, msg)
+            if (decoded.attachments.length > 0) {
+              await persistAttachmentManifest(sqlite, msgId, roomId, decoded.attachments)
+            }
             for (const cb of messageListeners) cb(msg)
 
             if (!isSelfSender) {
