@@ -95,10 +95,11 @@ test('command plugin registers 6 core commands, coerces args, enforces timeout, 
   assert.equal(timedOut.content, 'Command timed out')
 })
 
-test('platform plugin exposes runtime and viewport category', () => {
-  const platform = platformPlugin.client.context({})({})
+test('platform plugin exposes runtime and viewport category', async () => {
+  const platform = (await platformPlugin.client.context({}))({})
   assert.equal(platform.runtime, 'web')
   assert.equal(platform.category(), 'desktop')
+  assert.equal(typeof platform.staleBuild.handleStaleChunkError, 'function')
 
   const originalWidth = globalThis.innerWidth
   const originalHeight = globalThis.innerHeight
@@ -133,7 +134,7 @@ test('resolveHostServices wires X25519 proxy fetch (fail-closed when disabled), 
 
   try {
     const instanceContext = {
-      platform: platformPlugin.client.context({})({}),
+      platform: (await platformPlugin.client.context({}))({}),
       storage: (await storagePlugin.client.context({}))({}),
       secureStorage: (await secureStoragePlugin.client.context({}))({}),
       preferences: (await preferencesPlugin.client.context({}))({}),

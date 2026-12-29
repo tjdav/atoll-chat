@@ -1,0 +1,278 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import callPlugin from '../src/plugins/call-plugin.js'
+
+const originalLocalStorage = globalThis.localStorage
+globalThis.localStorage = {
+  getItem: (key) => (key === 'atoll_client_id' ? 'client_self_123456' : null),
+  setItem: () => {}
+}
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+const makeSocket = () => {
+  const handlers = new Map()
+  return {
+    handlers,
+    socket: {
+      on: (event, handler) => {
+        handlers.set(event, handler)
+        return () => handlers.delete(event)
+      }
+    }
+  }
+}
+
+const makePreferences = (initial = {}) => {
+  const values = { ...initial }
+  const subscribers = new Map()
+  return {
+    values,
+    get: (key) => values[key],
+    set: (key, value) => {
+      values[key] = value
+      for (const cb of subscribers.get(key) ?? []) cb(value)
+    },
+    subscribe: (key, cb) => {
+      if (!subscribers.has(key)) subscribers.set(key, new Set())
+      subscribers.get(key).add(cb)
+      return () => subscribers.get(key)?.delete(cb)
+    }
+  }
+}
+
+const withCapacitor = async (capacitor, fn) => {
+  const previous = globalThis.Capacitor
+  if (capacitor === undefined) delete globalThis.Capacitor
+  else globalThis.Capacitor = capacitor
+  try {
+    await fn()
+  } finally {
+    if (previous === undefined) delete globalThis.Capacitor
+    else globalThis.Capacitor = previous
+  }
+}
+
+const withAudio = async (AudioCtor, fn) => {
+  const previous = globalThis.Audio
+  if (AudioCtor === undefined) delete globalThis.Audio
+  else globalThis.Audio = AudioCtor
+  try {
+    await fn()
+  } finally {
+    if (previous === undefined) delete globalThis.Audio
+    else globalThis.Audio = previous
+  }
+}
+
+const createApi = async (instanceContext) => {
+  const factory = await callPlugin.client.context({})
+  return factory({
+    auth: { session: () => ({ user_id: 'u1' }) },
+    ...instanceContext
+  })
+}
+
+test('Android incoming ringtone uses the native bridge and stops when the caller cancels', async () => {
+  const events = []
+  let alertPrefs = null
+  const nativePlugin = {
+    configure: async () => {},
+    setAlertPreferences: async (prefs) => { alertPrefs = prefs },
+    startIncomingRingtone: async (opts) => { events.push(['start', opts]) },
+    stopIncomingRingtone: async () => { events.push(['stop']) }
+  }
+  await withCapacitor({ getPlatform: () => 'android', Plugins: { CallUI: nativePlugin } }, async () => {
+    const { socket, handlers } = makeSocket()
+    const preferences = makePreferences({
+      'app:ringtoneEnabled': true,
+      'app:ringtoneSound': 'soft-pulse',
+      'app:notificationSound': true,
+      'app:notificationVibration': true
+    })
+    const api = await createApi({ preferences, socket })
+    await tick()
+    assert.equal(alertPrefs?.ringtoneSound, 'soft-pulse')
+
+    handlers.get('call.started')({ call_id: 'c1', room_id: 'r1', initiator_id: 'u2' })
+    await tick()
+    assert.deepEqual(events.filter(([type]) => type === 'start').at(-1), [
+      'start',
+      { sound: 'soft-pulse', preview: false }
+    ])
+    assert.equal(api.incoming()?.callId, 'c1')
+
+    const stopsBefore = events.filter(([type]) => type === 'stop').length
+    handlers.get('call.ended')({ call_id: 'c1', room_id: 'r1' })
+    await tick()
+    assert.equal(api.incoming(), null)
+    assert.ok(events.filter(([type]) => type === 'stop').length > stopsBefore)
+  })
+})
+
+test('ringtone preview asks the native bridge for a one-shot non-vibrating preview', async () => {
+  const events = []
+  const nativePlugin = {
+    configure: async () => {},
+    setAlertPreferences: async () => {},
+    startIncomingRingtone: async (opts) => { events.push(['start', opts]) },
+    stopIncomingRingtone: async () => { events.push(['stop']) }
+  }
+  await withCapacitor({ getPlatform: () => 'android', Plugins: { CallUI: nativePlugin } }, async () => {
+    const { socket } = makeSocket()
+    const preferences = makePreferences({
+      'app:ringtoneEnabled': false,
+      'app:ringtoneSound': 'classic-bell',
+      'app:notificationSound': true,
+      'app:notificationVibration': true
+    })
+    const api = await createApi({ preferences, socket })
+    assert.equal(await api.previewRingtone('classic-bell'), true)
+    assert.deepEqual(events.filter(([type]) => type === 'start').at(-1), [
+      'start',
+      { sound: 'classic-bell', preview: true }
+    ])
+    api.stopRingtonePreview()
+    await tick()
+    assert.ok(events.some(([type]) => type === 'stop'))
+  })
+})
+
+test('native playback failure falls back to the bundled Atoll Chime for system default', async () => {
+  const played = []
+  class FakeAudio {
+    constructor(src) {
+      this.src = src
+      this.loop = false
+      this.paused = true
+      played.push(this)
+    }
+    play() { this.paused = false; return Promise.resolve() }
+    pause() { this.paused = true }
+    removeAttribute() {}
+    load() {}
+    addEventListener() {}
+  }
+  const nativePlugin = {
+    configure: async () => {},
+    setAlertPreferences: async () => {},
+    startIncomingRingtone: async () => { throw new Error('native unavailable') },
+    stopIncomingRingtone: async () => {}
+  }
+  await withAudio(FakeAudio, async () => {
+    await withCapacitor({ getPlatform: () => 'android', Plugins: { CallUI: nativePlugin } }, async () => {
+      const { socket, handlers } = makeSocket()
+      const preferences = makePreferences({
+        'app:ringtoneEnabled': true,
+        'app:ringtoneSound': 'system',
+        'app:notificationSound': true,
+        'app:notificationVibration': true
+      })
+      const api = await createApi({ preferences, socket })
+      handlers.get('call.started')({ call_id: 'c1', room_id: 'r1', initiator_id: 'u2' })
+      await tick()
+      await tick()
+      assert.equal(played.at(-1)?.src, '/sounds/ringtone-atoll-chime.m4a')
+      assert.equal(played.at(-1)?.loop, true)
+      api.declineIncoming()
+      await tick()
+      assert.equal(played.at(-1)?.paused, true)
+    })
+  })
+})
+
+test('web fallback plays the selected built-in tone and respects the ringtone switch', async () => {
+  const played = []
+  class FakeAudio {
+    constructor(src) {
+      this.src = src
+      this.loop = false
+      this.paused = true
+      played.push(this)
+    }
+    play() { this.paused = false; return Promise.resolve() }
+    pause() { this.paused = true }
+    removeAttribute() {}
+    load() {}
+    addEventListener() {}
+  }
+  await withAudio(FakeAudio, async () => {
+    await withCapacitor(undefined, async () => {
+      const { socket, handlers } = makeSocket()
+      const preferences = makePreferences({
+        'app:ringtoneEnabled': true,
+        'app:ringtoneSound': 'soft-pulse',
+        'app:notificationSound': true,
+        'app:notificationVibration': true
+      })
+      const api = await createApi({ preferences, socket })
+      handlers.get('call.started')({ call_id: 'c1', room_id: 'r1', initiator_id: 'u2' })
+      await tick()
+      await tick()
+      assert.equal(played.at(-1)?.src, '/sounds/ringtone-soft-pulse.m4a')
+      assert.equal(played.at(-1)?.loop, true)
+      const count = played.length
+      handlers.get('call.ended')({ call_id: 'c1', room_id: 'r1' })
+      await tick()
+      assert.equal(played.at(-1)?.paused, true)
+
+      // With the ringtone switch off, a new incoming call stays silent.
+      preferences.set('app:ringtoneEnabled', false)
+      handlers.get('call.started')({ call_id: 'c2', room_id: 'r1', initiator_id: 'u2' })
+      await tick()
+      await tick()
+      assert.equal(played.length, count)
+      api.declineIncoming()
+    })
+  })
+})
+
+test('incoming call events are ignored while a call is active and start stops a stale ringtone', async () => {
+  const events = []
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({}) })
+  try {
+    await withCapacitor({
+      getPlatform: () => 'android',
+      Plugins: {
+        CallUI: {
+          configure: async () => {},
+          setAlertPreferences: async () => {},
+          startIncomingRingtone: async (opts) => { events.push(['start', opts]) },
+          stopIncomingRingtone: async () => { events.push(['stop']) }
+        }
+      }
+    }, async () => {
+      const { socket, handlers } = makeSocket()
+      const preferences = makePreferences({
+        'app:ringtoneEnabled': true,
+        'app:ringtoneSound': 'atoll-chime',
+        'app:notificationSound': true,
+        'app:notificationVibration': true
+      })
+      const api = await createApi({ preferences, socket })
+      handlers.get('call.started')({ call_id: 'ringing', room_id: 'r1', initiator_id: 'u2' })
+      await tick()
+      assert.equal(api.incoming()?.callId, 'ringing')
+
+      // Starting a real call tears down any stale ringtone.
+      const startsBefore = events.filter(([type]) => type === 'start').length
+      await api.start('r1', 'voice', { callId: 'active' })
+      assert.ok(events.filter(([type]) => type === 'stop').length > 0)
+      assert.equal(events.filter(([type]) => type === 'start').length, startsBefore)
+      assert.equal(api.incoming(), null)
+      assert.equal(api.active()?.callId, 'active')
+
+      // A different incoming call during the active call is ignored.
+      handlers.get('call.started')({ call_id: 'second', room_id: 'r1', initiator_id: 'u2' })
+      await tick()
+      assert.equal(api.incoming(), null)
+      assert.equal(events.filter(([type]) => type === 'start').length, startsBefore)
+      await api.end()
+    })
+  } finally {
+    globalThis.fetch = originalFetch
+    globalThis.localStorage = originalLocalStorage
+  }
+})

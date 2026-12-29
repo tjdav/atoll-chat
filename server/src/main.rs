@@ -310,10 +310,11 @@ async fn main() -> anyhow::Result<()> {
         .parse()
         .unwrap_or(server::models::ModelHostingMode::Local);
 
-    let models = Arc::new(server::models::ModelStore::new_with_mode(
+    let models = Arc::new(server::models::ModelStore::new_with_mode_paths(
         hosting_mode,
         config.stt_models_path.clone(),
         config.tts_models_path.clone(),
+        config.native_stt_models_path.clone(),
         config.model_external_base_url.clone(),
     ));
 

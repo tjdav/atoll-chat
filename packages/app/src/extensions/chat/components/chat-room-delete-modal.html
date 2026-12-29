@@ -79,7 +79,10 @@
 
     // Initial values last.
     const metadata = await chat.roomMetadata?.(roomId).catch?.(() => null)
-    state.roomName = metadata?.name || roomId || i18n.t('chatroomdeletemodal.text.thisRoom')
+    const resolvedName = metadata
+      ? await Promise.resolve(chat.roomTitle?.(roomId, metadata)).catch?.(() => '') || ''
+      : ''
+    state.roomName = resolvedName || metadata?.name || roomId || i18n.t('chatroomdeletemodal.text.thisRoom')
     const { canDo } = await import('../../../lib/chat/permissions.js')
     // Deleting a room is owner-only; members still see the leave action.
     state.canDelete = canDo(chat.roomRole?.(roomId), 'deleteRoom', 'messenger')

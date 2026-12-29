@@ -11,6 +11,9 @@ export default definePlugin({
       // Serialized context: event names are imported at runtime (no outer scope).
       const { SOCKET_EVENTS } = await import('../lib/realtime/events.js')
       const { getSessionToken } = await import('../lib/auth/token-store.js')
+      const { getClientId: readClientId } = await import('../lib/auth/client-id.js')
+      let cachedClientId = null
+      const localClientId = () => cachedClientId ??= readClientId()
       const { seal } = await import('../lib/x25519-envelope.js')
       const { encryptNotificationPreview } = await import('../lib/notifications/preview.js')
       const { buildMessagePreviewPayload } = await import('../lib/notifications/message-preview.js')
@@ -30,7 +33,10 @@ export default definePlugin({
         bytesToBase64Url
       } = await import('../lib/c2sp.js')
       const { decodeMessage, encodeMessage, isEnvelope, normalizeLinkPreview, normalizeSticker, normalizeVoice } = await import('../lib/chat/message-envelope.js')
+      const { normalizeUserAvatarMeta } = await import('../lib/profile/avatar-meta.js')
+      const { loadUserAvatar } = await import('../lib/profile/user-avatar.js')
       const { normalizeMentions } = await import('../lib/chat/mentions.js')
+      const { selectReplyAttachment } = await import('../lib/chat/reply-preview.js')
       const { currentRoomTheme, normalizeRoomTheme, roomThemePreferenceKey } = await import('../lib/chat/themes.js')
       const { expiresAtFor, partitionExpired } = await import('../lib/chat/disappearing.js')
       const { createReadStateFlusher } = await import('../lib/chat/read-state.js')
@@ -47,9 +53,13 @@ export default definePlugin({
         encryptRoomHistoryCopy,
         decryptRoomHistoryCopy
       } = await import('../lib/crypto/room-history.js')
+      const { fetchRoomMembers, displayNameFor, placeholderName } = await import('../lib/chat/room-members.js')
+      const { resolveRoomTitle } = await import('../lib/chat/room-create.js')
+      const { summarizeRoom } = await import('../lib/chat/room-summary.js')
       const messageListeners = new Set()
       // Last room the user was in, so returning to the rail reopens it.
       let lastVisitedRoomId = null
+      let routerBound = false
       // Latest aggregate read receipt per room: { messageId, epoch, seq, count }.
       const readCounts = new Map()
       const readCountListeners = new Set()
@@ -57,6 +67,14 @@ export default definePlugin({
       const roomListeners = new Set()
       const readStateListeners = new Set()
       const membershipListeners = new Set()
+      const userAvatarListeners = new Set()
+      const draftListeners = new Set()
+      const profileListeners = new Set()
+      const draftCache = new Map()
+      const mlsControlProcessedCache = new Set()
+      const roomCatchUpAt = new Map()
+      const directPeerCache = new Map()
+      const roomDefaultAvatarCache = new Map()
       // Last known role for the current user, per room (from /rooms payloads).
       const roomRoles = new Map()
       // Effective limits per room, from `/rooms` and single-room GETs.
@@ -95,6 +113,23 @@ export default definePlugin({
         })
       })
 
+      const userAvatarLoads = new Map()
+      /** Downloads/decrypts one user avatar manifest, coalescing concurrent loads. */
+      const loadUserAvatarUrl = (meta) => {
+        const normalized = normalizeUserAvatarMeta(meta)
+        const id = normalized?.serverAttachmentId ?? normalized?.id
+        if (!id) return Promise.resolve('')
+        const cached = blobCache.url(id)
+        if (cached) return Promise.resolve(cached)
+        if (userAvatarLoads.has(id)) return userAvatarLoads.get(id)
+        const pending = loadUserAvatar(normalized, { token: getToken() })
+          .then((url) => url || '')
+          .catch(() => '')
+          .finally(() => userAvatarLoads.delete(id))
+        userAvatarLoads.set(id, pending)
+        return pending
+      }
+
       /**
        * Per-room privacy flags: an explicit room override wins over the global
        * setting; absent means follow the global setting.
@@ -118,6 +153,305 @@ export default definePlugin({
         } catch {
           return null
         }
+      }
+
+      const createLruMap = (limit) => {
+        const map = new Map()
+        return {
+          get (key) {
+            if (!map.has(key)) return null
+            const value = map.get(key)
+            map.delete(key)
+            map.set(key, value)
+            return value
+          },
+          set (key, value) {
+            if (map.has(key)) map.delete(key)
+            map.set(key, value)
+            while (map.size > limit) map.delete(map.keys().next().value)
+            return value
+          },
+          delete: (key) => map.delete(key),
+          clear: () => map.clear(),
+          get size () { return map.size }
+        }
+      }
+
+      // Decrypted room secrets/metadata are session-memory only and cleared on
+      // logout or account switch. They are bounded so large accounts stay small.
+      const roomRmkCache = createLruMap(32)
+      const roomMetadataCache = createLruMap(128)
+      let cacheUserId = null
+      let reconciledRoomNamesUserId = null
+      const ensureUserCaches = (ctx) => {
+        const userId = ctx?.auth?.session?.()?.user_id ?? '__anon__'
+        if (cacheUserId === userId) return
+        cacheUserId = userId
+        reconciledRoomNamesUserId = null
+        roomRmkCache.clear()
+        roomMetadataCache.clear()
+        roomDefaultAvatarCache.clear()
+        directPeerCache.clear()
+      }
+
+      /**
+       * Resolves the title the local viewer should see for a room. Direct
+       * rooms and auto-named groups use their encrypted participant-name
+       * snapshot; groups with custom names keep their shared name.
+       */
+      const roomDisplayNameForViewer = async (ctx, sqlite, roomId, metadata) => {
+        if (!metadata) return ''
+        if (!metadata.direct && !metadata.name_auto) return String(metadata.name ?? '').trim()
+        const selfId = ctx?.auth?.session?.()?.user_id ?? null
+        const session = ctx?.auth?.session?.()
+        const selfNames = [
+          ctx?.storeActions?.get?.('user')?.displayName,
+          session?.displayName,
+          session?.display_name
+        ].filter(Boolean)
+        const peerNames = {}
+        const nicknames = {}
+        try {
+          const userRows = await sqlite?.repos?.users?.all?.() ?? []
+          for (const row of userRows) {
+            if (row?.user_id && row.display_name) peerNames[row.user_id] = row.display_name
+          }
+          const nicknameRows = await sqlite?.repos?.nicknames?.all?.() ?? []
+          for (const row of nicknameRows) {
+            if (row?.room_id === roomId && row.user_id && row.nickname) {
+              nicknames[row.user_id] = row.nickname
+            }
+          }
+        } catch {}
+        return resolveRoomTitle({
+          metadata,
+          selfId,
+          selfNames,
+          peerNames,
+          nicknames,
+          peerIdHint: directPeerCache.get(roomId) ?? null,
+          fallback: ctx?.i18n?.t?.('chat.unnamedRoom') ?? ''
+        })
+      }
+      const invalidateRoomCaches = (ctx, roomId) => {
+        ensureUserCaches(ctx)
+        if (roomId) {
+          roomRmkCache.delete(roomId)
+          roomMetadataCache.delete(roomId)
+        } else {
+          roomRmkCache.clear()
+          roomMetadataCache.clear()
+        }
+      }
+
+      const loadRoomMessageRows = async (sqlite, roomId, mode = 'full') => {
+        const repo = sqlite?.repos?.messages
+        if (!repo || !roomId) return []
+        try {
+          if (mode === 'display' && typeof repo.listByRoomForDisplay === 'function') {
+            return await repo.listByRoomForDisplay(roomId)
+          }
+          if (mode === 'undecrypted' && typeof repo.listUndecryptedByRoom === 'function') {
+            return await repo.listUndecryptedByRoom(roomId)
+          }
+          if (mode === 'protocol' && typeof repo.listProtocolByRoom === 'function') {
+            return await repo.listProtocolByRoom(roomId)
+          }
+          if (typeof repo.listByRoom === 'function') {
+            return await repo.listByRoom(roomId)
+          }
+        } catch {}
+        const rows = await repo.all().catch(() => [])
+        const inRoom = rows.filter((row) => row.room_id === roomId)
+        if (mode === 'undecrypted') {
+          return inRoom.filter((row) => row.plaintext == null && row.deleted_at == null)
+        }
+        if (mode === 'protocol') {
+          return inRoom.filter((row) =>
+            row.deleted_at == null &&
+            ['commit', 'proposal', 'room-key', 'profile', 'welcome'].includes(String(row.content_type ?? ''))
+          )
+        }
+        if (mode === 'display') {
+          return inRoom.map(({ ciphertext: _ciphertext, ...row }) => row)
+        }
+        return inRoom
+      }
+
+      const loadRoomAttachmentRows = async (sqlite, roomId, { preview = false } = {}) => {
+        const repo = sqlite?.repos?.attachments
+        if (!repo || !roomId) return []
+        try {
+          if (preview && typeof repo.listPreviewsByRoom === 'function') {
+            return await repo.listPreviewsByRoom(roomId)
+          }
+          if (!preview && typeof repo.listByRoom === 'function') {
+            return await repo.listByRoom(roomId)
+          }
+        } catch {}
+        return (await repo.all().catch(() => []))
+          .filter((row) => row.room_id === roomId)
+      }
+
+      const loadRecentUndecryptedRoomRows = async (sqlite, roomId, limit = 50) => {
+        const repo = sqlite?.repos?.messages
+        if (!repo || !roomId) return []
+        if (typeof repo.listRecentUndecryptedByRoom === 'function') {
+          try { return await repo.listRecentUndecryptedByRoom(roomId, limit) } catch {}
+        }
+        const rows = await loadRoomMessageRows(sqlite, roomId, 'undecrypted')
+        return rows
+          .filter((row) => row.deleted_at == null && row.plaintext == null)
+          .sort((a, b) => (Number(b.created_at) || 0) - (Number(a.created_at) || 0) ||
+            String(b.message_id ?? '').localeCompare(String(a.message_id ?? '')))
+          .slice(0, Math.max(1, Number(limit) || 50))
+      }
+
+      const loadRoomReactionRows = async (sqlite, roomId) => {
+        const repo = sqlite?.repos?.reactions
+        if (!repo || !roomId) return []
+        try {
+          if (typeof repo.listByRoom === 'function') return await repo.listByRoom(roomId)
+        } catch {}
+        return (await repo.all().catch(() => []))
+          .filter((row) => row.room_id === roomId)
+      }
+
+      const loadRecentRoomRows = async (sqlite, roomId, limit = 100) => {
+        const repo = sqlite?.repos?.messages
+        if (!repo || !roomId) return []
+        try {
+          if (typeof repo.listRecentDisplayByRoom === 'function') {
+            return await repo.listRecentDisplayByRoom(roomId, limit)
+          }
+        } catch {}
+        const rows = await loadRoomMessageRows(sqlite, roomId, 'full')
+        return rows
+          .filter((row) =>
+            row.deleted_at == null &&
+            !['commit', 'proposal', 'room-key', 'profile', 'welcome'].includes(String(row.content_type ?? '')) &&
+            !row.edit_of
+          )
+          .slice(-Math.max(1, Number(limit) || 100))
+      }
+
+      const latestServerCursorFor = async (sqlite, roomId) => {
+        const repo = sqlite?.repos?.messages
+        if (!repo || !roomId) return null
+        if (typeof repo.latestServerCursor === 'function') {
+          const row = await repo.latestServerCursor(roomId).catch(() => null)
+          if (!row) return null
+          return { epoch: Number(row.epoch) || 0, seq: Number(row.seq) || 0 }
+        }
+        const rows = await repo.all().catch(() => [])
+        let best = null
+        for (const row of rows) {
+          if (row.room_id !== roomId || row.send_state !== 'sent') continue
+          if ((Number(row.epoch) || 0) === 0 && (Number(row.seq) || 0) === 0 &&
+              String(row.message_id ?? '').startsWith('msg-')) continue
+          const epoch = Number(row.epoch) || 0
+          const seq = Number(row.seq) || 0
+          if (!best || epoch > best.epoch || (epoch === best.epoch && seq > best.seq)) {
+            best = { epoch, seq }
+          }
+        }
+        return best
+      }
+
+      const roomNeedsClassification = async (sqlite, roomId) => {
+        const repo = sqlite?.repos?.messages
+        if (!repo || !roomId) return false
+        if (typeof repo.countNeedsClassification === 'function') {
+          return (await repo.countNeedsClassification(roomId).catch(() => 0)) > 0
+        }
+        const rows = await loadRoomMessageRows(sqlite, roomId, 'display').catch(() => [])
+        return rows.some((row) =>
+          row.deleted_at == null &&
+          row.plaintext == null &&
+          row.decrypt_state == null &&
+          !['commit', 'proposal', 'room-key', 'profile', 'welcome'].includes(String(row.content_type ?? ''))
+        )
+      }
+
+      const loadMessagesByIds = async (sqlite, ids) => {
+        const repo = sqlite?.repos?.messages
+        const unique = [...new Set(ids.filter(Boolean))]
+        if (!repo || unique.length === 0) return new Map()
+        if (typeof repo.getMany === 'function') {
+          try {
+            const rows = await repo.getMany(unique)
+            return new Map(rows.map((row) => [row.message_id, row]))
+          } catch {}
+        }
+        const entries = await Promise.all(unique.map(async (id) => [id, await repo.get(id).catch(() => null)]))
+        return new Map(entries.filter(([, row]) => row))
+      }
+
+      const flushMessageRows = async (sqlite, rows) => {
+        const unique = [...new Map(rows.filter(Boolean).map((row) => [row.message_id, row])).values()]
+        if (unique.length === 0) return
+        const repo = sqlite?.repos?.messages
+        if (!repo) return
+        if (typeof repo.upsertMany === 'function') {
+          await repo.upsertMany(unique)
+          return
+        }
+        for (const row of unique) await repo.upsert(row)
+      }
+
+      const loadSummaryRowsForRooms = async (sqlite, roomIds) => {
+        const ids = [...new Set((roomIds ?? []).filter(Boolean))]
+        if (ids.length === 0) return []
+        const repo = sqlite?.repos?.messages
+        if (repo && typeof repo.listSummariesForRooms === 'function') {
+          try { return await repo.listSummariesForRooms(ids) } catch {}
+        }
+        const out = []
+        for (const id of ids) {
+          out.push(...await loadRoomMessageRows(sqlite, id, 'display'))
+        }
+        return out
+      }
+
+      const loadAttachmentPreviewsForRooms = async (sqlite, roomIds) => {
+        const ids = [...new Set((roomIds ?? []).filter(Boolean))]
+        if (ids.length === 0) return []
+        const repo = sqlite?.repos?.attachments
+        if (repo && typeof repo.listPreviewsForRooms === 'function') {
+          try { return await repo.listPreviewsForRooms(ids) } catch {}
+        }
+        const out = []
+        for (const id of ids) {
+          out.push(...await loadRoomAttachmentRows(sqlite, id, { preview: true }))
+        }
+        return out
+      }
+
+      const buildRoomSummary = (roomId, roomRows, attachmentRows, readRow, me, ctx = null) => {
+        const attachmentsByMessage = new Map()
+        for (const attachment of attachmentRows) {
+          if (attachment.room_id !== roomId) continue
+          const list = attachmentsByMessage.get(attachment.message_id) ?? []
+          list.push(attachment)
+          attachmentsByMessage.set(attachment.message_id, list)
+        }
+        const contentRows = (roomRows ?? []).filter((row) => !isProtocolContentType(row.content_type))
+        const summary = summarizeRoom(contentRows, {
+          lastReadMessageId: readRow?.last_read_message_id ?? null,
+          selfId: me,
+          attachmentsByMessage
+        })
+        const lastLive = [...contentRows]
+          .filter((row) => row.deleted_at == null && !row.edit_of)
+          .sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0))
+          .at(-1)
+        if (lastLive && lastLive.plaintext == null) {
+          const entry = pendingMessages.get(lastLive.message_id)
+          if (entry?.failed) summary.preview = ctx?.i18n?.t?.('chat.chatNotReady') ?? summary.preview
+          else if (entry) summary.preview = ctx?.i18n?.t?.('chat.gettingChatReadyPreview') ?? summary.preview
+          else if (lastLive.decrypt_state === 'history') summary.preview = ctx?.i18n?.t?.('chat.earlierMessagesUnavailable') ?? summary.preview
+        }
+        return summary
       }
 
       // CoreCrypto persists conversations in its own database but its
@@ -198,15 +532,18 @@ export default definePlugin({
       const ROOM_READY_GRACE_MS = 30_000
       const STATUS_TICK_MS = 1000
       const STATUS_RETRY_EVERY_MS = 2000
+      const STATUS_RETRY_MAX_MS = 8000
+      const SELF_REPAIR_COOLDOWN_MS = 30_000
       const BACKGROUND_RETRY_LIMIT = 3
       const pendingRooms = new Map()
       const pendingMessages = new Map()
       const roomStatusKnown = new Set()
       const readyConfirmations = new Set()
+      const selfRepairAttempts = new Map()
       const statusAbort = new AbortController()
       let statusTimer = null
       let statusCtx = null
-      let statusBoundCtx = null
+      let statusLifecycleBound = false
       let statusRetrying = false
 
       const isForeground = (ctx) => ctx?.lifecycle?.isForeground?.() !== false
@@ -230,7 +567,7 @@ export default definePlugin({
 
       // MLS protocol traffic (commits, proposals, welcomes, room-key delivery)
       // shares the message table but is never a chat bubble or unread item.
-      const PROTOCOL_CONTENT_TYPES = new Set(['room-key', 'commit', 'proposal', 'welcome'])
+      const PROTOCOL_CONTENT_TYPES = new Set(['room-key', 'profile', 'commit', 'proposal', 'welcome'])
       const isProtocolContentType = (type) => PROTOCOL_CONTENT_TYPES.has(type)
       const normalizeContentType = (type) => (isProtocolContentType(type) ? type : 'application')
 
@@ -251,6 +588,7 @@ export default definePlugin({
         entry.failed = false
         entry.activeSince = isForeground(statusCtx) ? now : null
         entry.nextRetryAt = 0
+        entry.retryAttempt = 0
         entry.retrying = false
         entry.backgroundAttempts = 0
         entry.nextBackgroundAt = 0
@@ -277,6 +615,7 @@ export default definePlugin({
           failed: false,
           retrying: false,
           nextRetryAt: 0,
+          retryAttempt: 0,
           backgroundAttempts: 0,
           nextBackgroundAt: 0,
           backgroundDue: false
@@ -299,6 +638,7 @@ export default definePlugin({
           failed: false,
           retrying: false,
           nextRetryAt: 0,
+          retryAttempt: 0,
           backgroundAttempts: 0,
           nextBackgroundAt: 0,
           backgroundDue: false
@@ -321,9 +661,12 @@ export default definePlugin({
       }
 
       const bindStatusLifecycle = (ctx) => {
-        if (statusBoundCtx === ctx) return
-        statusBoundCtx = ctx
+        // Every component has its own plugin context proxy, but these global
+        // lifecycle hooks are shared by the plugin instance. Always track the
+        // latest context and only register the hooks once.
         statusCtx = ctx
+        if (statusLifecycleBound) return
+        statusLifecycleBound = true
         const onForeground = () => {
           const now = Date.now()
           let changed = false
@@ -339,8 +682,8 @@ export default definePlugin({
             }
           }
           if (changed) notifyRooms()
-          if (pendingRooms.size > 0 || pendingMessages.size > 0) ensureStatusTimer(ctx)
-          void retryPendingEntries(ctx, { force: true })
+          if (pendingRooms.size > 0 || pendingMessages.size > 0) ensureStatusTimer(statusCtx)
+          void retryPendingEntries(statusCtx, { force: true })
         }
         const onBackground = () => {
           const now = Date.now()
@@ -366,7 +709,7 @@ export default definePlugin({
             }
           }
           if (changed) notifyRooms()
-          void retryPendingEntries(ctx, { force: true })
+          void retryPendingEntries(statusCtx, { force: true })
         }, { signal: statusAbort.signal })
       }
 
@@ -420,11 +763,20 @@ export default definePlugin({
         }
       }
 
+      const retryDelayFor = (entry, now) => {
+        entry.retryAttempt = (entry.retryAttempt ?? 0) + 1
+        const delay = Math.min(
+          STATUS_RETRY_MAX_MS,
+          STATUS_RETRY_EVERY_MS * (2 ** (entry.retryAttempt - 1))
+        )
+        entry.nextRetryAt = now + delay
+      }
+
       const retryPendingEntries = async (ctx, { force = false, allowBackground = false } = {}) => {
         if ((!isForeground(ctx) && !allowBackground) || statusRetrying) return
         const now = Date.now()
         const rooms = []
-        const messages = []
+        const messageGroups = new Map()
         const retryingRooms = new Set()
         for (const [roomId, entry] of pendingRooms) {
           if (entry.failed || entry.retrying) continue
@@ -432,7 +784,7 @@ export default definePlugin({
           if (!force && now < entry.nextRetryAt) continue
           entry.retrying = true
           entry.backgroundDue = false
-          entry.nextRetryAt = now + STATUS_RETRY_EVERY_MS
+          retryDelayFor(entry, now)
           retryingRooms.add(roomId)
           rooms.push([roomId, entry])
         }
@@ -443,10 +795,11 @@ export default definePlugin({
           if (!force && now < entry.nextRetryAt) continue
           entry.retrying = true
           entry.backgroundDue = false
-          entry.nextRetryAt = now + STATUS_RETRY_EVERY_MS
-          messages.push([messageId, entry])
+          retryDelayFor(entry, now)
+          if (!messageGroups.has(entry.roomId)) messageGroups.set(entry.roomId, [])
+          messageGroups.get(entry.roomId).push([messageId, entry])
         }
-        if (rooms.length === 0 && messages.length === 0) return
+        if (rooms.length === 0 && messageGroups.size === 0) return
         statusRetrying = true
         try {
           await Promise.all([
@@ -454,9 +807,11 @@ export default definePlugin({
               try { await retryRoomInternal(ctx, roomId) } catch {}
               finally { entry.retrying = false }
             }),
-            ...messages.map(async ([messageId, entry]) => {
-              try { await retryMessageInternal(ctx, entry.roomId, messageId) } catch {}
-              finally { entry.retrying = false }
+            ...[...messageGroups.entries()].map(async ([roomId, entries]) => {
+              try { await retryMessagesInternal(ctx, roomId, entries) } catch {}
+              finally {
+                for (const [, entry] of entries) entry.retrying = false
+              }
             })
           ])
         } finally {
@@ -478,6 +833,44 @@ export default definePlugin({
           notifyRooms()
         }
         return changed
+      }
+
+      // Requests a pending add for this exact device when its local MLS group is
+      // missing. Existing group members complete the add and deliver a Welcome.
+      const requestRoomSelfRepair = async (ctx, roomId, { force = false } = {}) => {
+        const token = getToken()
+        if (!token || typeof globalThis.fetch !== 'function') return false
+        const sqlite = await getSqlite(ctx)
+        if (!sqlite) return false
+        const room = await sqlite.repos.rooms.get(roomId).catch(() => null)
+        if (!room?.server_room) return false
+        if (ctx?.crypto?.mls?.()?.hasGroup?.(roomId)) return false
+        let clientId = null
+        try {
+          const { getClientId } = await import('../lib/auth/client-id.js')
+          clientId = getClientId()
+        } catch {}
+        if (!clientId) return false
+        const key = `${ctx?.auth?.session?.()?.user_id ?? ''}:${roomId}`
+        const now = Date.now()
+        if (!force && now < (selfRepairAttempts.get(key) ?? 0)) return false
+        selfRepairAttempts.set(key, now + SELF_REPAIR_COOLDOWN_MS)
+        try {
+          await ctx?.crypto?.mlsSync?.ensureKeyPackages?.({ clientId })
+        } catch {}
+        try {
+          const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/mls/self-repair`, {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              authorization: `Bearer ${token}`
+            },
+            body: JSON.stringify({ client_id: clientId })
+          })
+          return res.ok
+        } catch {
+          return false
+        }
       }
 
       const fetchMessageCiphertext = async (ctx, roomId, messageId) => {
@@ -524,8 +917,7 @@ export default definePlugin({
       }
 
       const fetchMissingCiphertextsForRoom = async (ctx, sqlite, roomId) => {
-        const rows = (await sqlite.repos.messages.all().catch(() => []))
-          .filter((row) => row.room_id === roomId)
+        const rows = await loadRoomMessageRows(sqlite, roomId, 'undecrypted').catch(() => [])
         for (const row of rows) {
           if (row.deleted_at != null || row.plaintext != null) continue
           if (isProtocolContentType(row.content_type)) continue
@@ -539,8 +931,7 @@ export default definePlugin({
       const classifyRoomMessages = async (ctx, sqlite, roomId) => {
         const room = await sqlite.repos.rooms.get(roomId).catch(() => null)
         const joinedAt = Number(room?.joined_at ?? 0) || 0
-        const rows = (await sqlite.repos.messages.all().catch(() => []))
-          .filter((row) => row.room_id === roomId)
+        const rows = await loadRoomMessageRows(sqlite, roomId, 'display').catch(() => [])
         let changed = false
         for (const row of rows) {
           if (row.deleted_at != null || isProtocolContentType(row.content_type)) {
@@ -583,7 +974,7 @@ export default definePlugin({
         return changed
       }
 
-      async function retryRoomInternal (ctx, roomId) {
+      async function retryRoomInternal (ctx, roomId, { forceSelfRepair = false } = {}) {
         const sqlite = await getSqlite(ctx)
         if (!sqlite) {
           markRoomReady(ctx, roomId)
@@ -601,6 +992,9 @@ export default definePlugin({
               Boolean(await ensureMlsGroup(ctx, roomId))
           } catch {}
         }
+        if (!ready) {
+          await requestRoomSelfRepair(ctx, roomId, { force: forceSelfRepair }).catch(() => {})
+        }
         if (ready) {
           markRoomReady(ctx, roomId)
           try { await syncRoomHistory(ctx, roomId, sqlite) } catch {}
@@ -612,46 +1006,86 @@ export default definePlugin({
         }
       }
 
-      async function retryMessageInternal (ctx, roomId, messageId) {
+      // Retries all pending messages for one room together: restoring the
+      // group and decrypting/classifying history are room-scoped work, not
+      // per-message work. Without a group there is nothing to decrypt yet, so
+      // leave the messages pending rather than rescanning the room each tick.
+      async function retryMessagesInternal (ctx, roomId, entries = []) {
         const sqlite = await getSqlite(ctx)
         if (!sqlite) {
-          removeMessagePending(messageId)
+          let removed = false
+          for (const [messageId] of entries) removed = removeMessagePending(messageId) || removed
+          if (removed) notifyRooms()
           return
         }
-        // A failed message may belong to a chat whose setup also stalled.
-        // Try to restore/poll the group once so this message can open.
-        try {
-          const mls = ctx?.crypto?.mls?.()
-          if (!mls?.hasGroup?.(roomId)) {
-            try { await ctx?.crypto?.mlsSync?.pollWelcomes?.() } catch {}
-            await ensureMlsGroup(ctx, roomId)
-          }
-        } catch {}
+        let groupReady = Boolean(ctx?.crypto?.mls?.()?.hasGroup?.(roomId))
+        if (!groupReady) {
+          try {
+            await ctx?.crypto?.mlsSync?.pollWelcomes?.()
+            groupReady = Boolean(ctx?.crypto?.mls?.()?.hasGroup?.(roomId)) ||
+              Boolean(await ensureMlsGroup(ctx, roomId))
+          } catch {}
+        }
 
-        let row = await sqlite.repos.messages.get(messageId).catch(() => null)
-        if (!row || row.deleted_at != null || isProtocolContentType(row.content_type)) {
-          removeMessagePending(messageId)
-          notifyRooms()
+        const before = new Map()
+        const active = []
+        let removed = false
+        for (const [messageId] of entries) {
+          let row = await sqlite.repos.messages.get(messageId).catch(() => null)
+          if (!row || row.deleted_at != null || isProtocolContentType(row.content_type)) {
+            if (removeMessagePending(messageId)) removed = true
+            continue
+          }
+          if (row.plaintext != null) {
+            if (removeMessagePending(messageId)) removed = true
+            continue
+          }
+          if (!row.ciphertext || row.ciphertext.length === 0) {
+            const fetched = await storeFetchedCiphertext(ctx, sqlite, row).catch(() => null)
+            if (fetched) row = fetched
+          }
+          before.set(messageId, {
+            wasPending: pendingMessages.has(messageId),
+            plaintext: row.plaintext ?? null
+          })
+          active.push(messageId)
+        }
+        if (active.length === 0) {
+          if (removed) notifyRooms()
           return
         }
-        if (row.plaintext != null) {
-          removeMessagePending(messageId)
-          notifyRooms()
+        if (!groupReady) {
+          for (const messageId of active) {
+            if (!pendingMessages.has(messageId)) addMessagePending(ctx, roomId, messageId, { notify: false })
+          }
+          if (removed) notifyRooms()
           return
         }
-        if (!row.ciphertext || row.ciphertext.length === 0) {
-          const fetched = await storeFetchedCiphertext(ctx, sqlite, row).catch(() => null)
-          if (fetched) row = fetched
-        }
-        try { await decryptRoomHistory(ctx, roomId, sqlite) } catch {}
+
+        let changed = false
+        try {
+          changed = await decryptRoomHistory(ctx, roomId, sqlite, { notify: false })
+        } catch {}
         await classifyRoomMessages(ctx, sqlite, roomId).catch(() => {})
-        const after = await sqlite.repos.messages.get(messageId).catch(() => null)
-        if (!after || after.deleted_at != null || isProtocolContentType(after.content_type) || after.plaintext != null) {
-          removeMessagePending(messageId)
-        } else {
-          addMessagePending(ctx, roomId, messageId, { notify: false })
+        let stateChanged = removed
+        for (const messageId of active) {
+          const previous = before.get(messageId)
+          const after = await sqlite.repos.messages.get(messageId).catch(() => null)
+          if (!after || after.deleted_at != null || isProtocolContentType(after.content_type) || after.plaintext != null) {
+            if (removeMessagePending(messageId)) stateChanged = true
+          } else if (!pendingMessages.has(messageId)) {
+            addMessagePending(ctx, roomId, messageId, { notify: false })
+          }
+          const nowPending = pendingMessages.has(messageId)
+          if (previous.wasPending !== nowPending || previous.plaintext !== (after?.plaintext ?? null)) {
+            stateChanged = true
+          }
         }
-        notifyRooms()
+        if (changed || stateChanged) notifyRooms()
+      }
+
+      async function retryMessageInternal (ctx, roomId, messageId) {
+        await retryMessagesInternal(ctx, roomId, [[messageId, pendingMessages.get(messageId) ?? null]])
       }
 
       const reconcileRoomStatus = async (ctx, roomId) => {
@@ -676,6 +1110,7 @@ export default definePlugin({
         const wasNotReady = pendingRooms.has(roomId)
         if (!ready) {
           addRoomPending(ctx, roomId)
+          await requestRoomSelfRepair(ctx, roomId).catch(() => {})
         } else {
           // The chat just became ready: any failed message waits reset to a
           // fresh window and existing pending messages are decrypted now.
@@ -696,39 +1131,155 @@ export default definePlugin({
         return roomStatusValue(roomId)
       }
 
+      const MLS_CONTROL_TYPES = new Set(['commit', 'proposal'])
+      const isMlsControlType = (type) => MLS_CONTROL_TYPES.has(String(type ?? ''))
+      const mlsControlEventKey = (ctx, roomId, messageId) =>
+        `mls-control:${ctx?.auth?.session?.()?.user_id ?? ''}:${roomId}:${messageId}`
+
+      const markMlsControlProcessed = async (sqlite, key) => {
+        mlsControlProcessedCache.add(key)
+        if (!sqlite?.repos?.processedEvents?.upsert) return
+        await sqlite.repos.processedEvents.upsert({
+          event_id: key,
+          processed_at: Date.now()
+        }).catch(() => {})
+      }
+
+      /**
+       * Applies one MLS control row to the local group when it is the next
+       * expected epoch. Older rows are marked processed; newer rows stay for
+       * catch-up; failures remain retryable protocol state.
+       */
+      const applyMlsControlRow = async (ctx, sqlite, roomId, row) => {
+        if (!sqlite || !row?.message_id) return { status: 'ignored' }
+        const contentType = normalizeContentType(row.content_type)
+        if (!isMlsControlType(contentType)) return { status: 'ignored' }
+        const ciphertext = row.ciphertext instanceof Uint8Array
+          ? row.ciphertext
+          : decodeWireCiphertext(row.ciphertext)
+        if (!ciphertext || ciphertext.length === 0) return { status: 'empty' }
+
+        const key = mlsControlEventKey(ctx, roomId, row.message_id)
+        if (mlsControlProcessedCache.has(key)) return { status: 'already' }
+        const already = sqlite.repos.processedEvents?.get
+          ? await sqlite.repos.processedEvents.get(key).catch(() => null)
+          : null
+        if (already) {
+          mlsControlProcessedCache.add(key)
+          return { status: 'already' }
+        }
+
+        const mls = ctx?.crypto?.mls?.()
+        if (!mls) return { status: 'no-engine' }
+        if (!mls.hasGroup?.(roomId)) {
+          try { await ensureMlsGroup(ctx, roomId) } catch {}
+        }
+        if (!mls.hasGroup?.(roomId)) return { status: 'no-group' }
+        if (typeof mls.getEpoch !== 'function') return { status: 'no-epoch' }
+        const localEpoch = Number(await mls.getEpoch(roomId))
+        if (!Number.isFinite(localEpoch)) return { status: 'no-epoch' }
+        const messageEpoch = Number(row.epoch ?? 0)
+
+        if (localEpoch > messageEpoch) {
+          await markMlsControlProcessed(sqlite, key)
+          return { status: 'past', epoch: localEpoch }
+        }
+        if (localEpoch < messageEpoch) {
+          return { status: 'behind', epoch: localEpoch }
+        }
+
+        try {
+          await mls.decryptMessage(roomId, ciphertext)
+          await ctx?.crypto?.mlsSync?.persistRoomGroup?.(roomId)
+          await markMlsControlProcessed(sqlite, key)
+          const nextEpoch = Number(await mls.getEpoch(roomId))
+          return { status: 'applied', epoch: nextEpoch }
+        } catch (error) {
+          return { status: 'failed', epoch: localEpoch, error }
+        }
+      }
+
       /** Decrypts fetched history rows in place, consuming room-key payloads. */
-      const decryptRoomHistory = async (instanceContext, roomId, sqlite) => {
+      const decryptRoomHistory = async (instanceContext, roomId, sqlite, options = {}) => {
+        const {
+          scope = 'all',
+          limit = 50,
+          notify = true,
+          rows: providedRows = null
+        } = options
         watchRoomKeyPreference(instanceContext, roomId)
-        const rows = (await sqlite.repos.messages.all())
-          .filter((row) => row.room_id === roomId)
-          .sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0))
+        ensureUserCaches(instanceContext)
+        let rows
+        if (Array.isArray(providedRows)) {
+          rows = [...providedRows]
+        } else if (scope === 'recent') {
+          const pendingRows = await loadRecentUndecryptedRoomRows(sqlite, roomId, limit)
+          rows = []
+          for (const row of pendingRows) {
+            if (!row?.message_id) continue
+            if (row.deleted_at != null) {
+              if (row.decrypt_state != null) rows.push(row)
+              continue
+            }
+            if (isMlsControlType(row.content_type)) {
+              const key = mlsControlEventKey(instanceContext, roomId, row.message_id)
+              if (mlsControlProcessedCache.has(key)) {
+                if (row.decrypt_state != null) rows.push(row)
+              } else {
+                rows.push(row)
+              }
+              continue
+            }
+            if (isProtocolContentType(row.content_type) && row.content_type !== 'room-key') {
+              if (row.decrypt_state != null) rows.push(row)
+              continue
+            }
+            if (row.decrypt_state === 'history') continue
+            rows.push(row)
+          }
+          if (rows.length === 0) return false
+        } else {
+          rows = await loadRoomMessageRows(sqlite, roomId, 'full')
+        }
+        rows.sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0) ||
+          String(a.message_id ?? '').localeCompare(String(b.message_id ?? '')))
         const room = await sqlite.repos.rooms.get(roomId).catch(() => null)
         const joinedAt = Number(room?.joined_at ?? 0) || 0
         const mls = instanceContext?.crypto?.mls?.()
         await ensureMlsGroup(instanceContext, roomId)
-        let rmk = await roomRmk(instanceContext, sqlite, roomId)
+        const rmk = await roomRmk(instanceContext, sqlite, roomId)
         let changed = false
+        const dirtyRows = new Map()
+        const markChanged = (row) => {
+          changed = true
+          if (row?.message_id) dirtyRows.set(row.message_id, row)
+        }
         for (const row of rows) {
+          if (row.deleted_at == null && isMlsControlType(row.content_type)) {
+            if (row.ciphertext && row.ciphertext.length) {
+              await applyMlsControlRow(instanceContext, sqlite, roomId, row)
+            }
+            if (removeMessagePending(row.message_id)) changed = true
+            if (row.decrypt_state != null) {
+              row.decrypt_state = null
+              markChanged(row)
+            }
+            continue
+          }
           if (row.deleted_at != null ||
               (isProtocolContentType(row.content_type) && row.content_type !== 'room-key')) {
             if (removeMessagePending(row.message_id)) changed = true
             if (row.decrypt_state != null) {
-              await sqlite.driver.run(
-                'UPDATE messages SET decrypt_state = NULL WHERE message_id = ?',
-                [row.message_id]
-              )
-              changed = true
+              row.decrypt_state = null
+              markChanged(row)
             }
             continue
           }
           if (row.plaintext != null) {
             if (removeMessagePending(row.message_id)) changed = true
             if (row.decrypt_state != null) {
-              await sqlite.driver.run(
-                'UPDATE messages SET decrypt_state = NULL WHERE message_id = ?',
-                [row.message_id]
-              )
-              changed = true
+              row.decrypt_state = null
+              markChanged(row)
             }
             continue
           }
@@ -755,11 +1306,8 @@ export default definePlugin({
               const history = isHistoryRow(row, joinedAt)
               const nextState = history ? 'history' : 'pending'
               if (row.decrypt_state !== nextState) {
-                await sqlite.driver.run(
-                  'UPDATE messages SET decrypt_state = ? WHERE message_id = ?',
-                  [nextState, row.message_id]
-                )
-                changed = true
+                row.decrypt_state = nextState
+                markChanged(row)
               }
               if (history) {
                 if (removeMessagePending(row.message_id)) changed = true
@@ -773,73 +1321,134 @@ export default definePlugin({
               if (decoded.attachments.length > 0) {
                 await persistAttachmentManifest(sqlite, row.edit_of, roomId, decoded.attachments)
               }
-              await cachePeerName(sqlite, row.sender_id, decoded.senderName)
+              await cachePeerProfile(instanceContext, sqlite, row.sender_id, decoded.senderName, decoded.senderAvatar)
               row.plaintext = decoded.text
-              await sqlite.driver.run(
-                'UPDATE messages SET plaintext = ?, decrypt_state = NULL WHERE message_id = ?',
-                [row.plaintext, row.message_id]
-              )
+              row.decrypt_state = null
+              markChanged(row)
               await applyEditToOriginal(sqlite, row.edit_of, row, decoded)
               if (removeMessagePending(row.message_id)) changed = true
-              changed = true
               continue
             }
             const isRoomKey = await handleRoomKey(instanceContext, roomId, rawPlaintext)
             const decoded = isRoomKey
-              ? { text: '', attachments: [], mentions: [] }
+              ? { text: '', attachments: [], mentions: [], senderName: null, senderAvatar: undefined, profileUpdate: false }
               : decodeMessage(rawPlaintext)
+            if (decoded.profileUpdate) {
+              await cachePeerProfile(instanceContext, sqlite, row.sender_id, decoded.senderName, decoded.senderAvatar)
+              row.content_type = 'profile'
+              row.plaintext = null
+              row.decrypt_state = null
+              markChanged(row)
+              if (removeMessagePending(row.message_id)) changed = true
+              continue
+            }
             if (decoded.attachments.length > 0) {
               await persistAttachmentManifest(sqlite, row.message_id, roomId, decoded.attachments)
             }
-            await cachePeerName(sqlite, row.sender_id, decoded.senderName)
+            await cachePeerProfile(instanceContext, sqlite, row.sender_id, decoded.senderName, decoded.senderAvatar)
             row.plaintext = decoded.text
             row.mentions = decoded.mentions.length > 0 ? JSON.stringify(decoded.mentions) : null
             row.voice = decoded.voice ? JSON.stringify(decoded.voice) : null
             row.link_preview = decoded.linkPreview ? JSON.stringify(decoded.linkPreview) : null
             row.sticker = decoded.sticker ? JSON.stringify(decoded.sticker) : null
             if (decoded.expiresAt) row.expires_at = decoded.expiresAt
-            if (isRoomKey) row.content_type = 'room-key'
-            await sqlite.driver.run(
-              'UPDATE messages SET plaintext = ?, mentions = ?, voice = ?, link_preview = ?, sticker = ?, expires_at = ?, content_type = ?, decrypt_state = NULL WHERE message_id = ?',
-              [
-                row.plaintext,
-                row.mentions,
-                row.voice,
-                row.link_preview,
-                row.sticker,
-                row.expires_at ?? null,
-                isRoomKey ? 'room-key' : 'application',
-                row.message_id
-              ]
-            )
+            row.content_type = isRoomKey ? 'room-key' : 'application'
+            row.decrypt_state = null
+            markChanged(row)
             if (removeMessagePending(row.message_id)) changed = true
-            if (isRoomKey) await refreshRoomMetadata(instanceContext, sqlite, roomId)
-            changed = true
+            if (isRoomKey) await refreshRoomMetadata(instanceContext, sqlite, roomId, { notify })
           } catch {}
         }
-        if (changed) notifyRooms()
+        if (dirtyRows.size > 0) {
+          try {
+            await flushMessageRows(sqlite, [...dirtyRows.values()])
+          } catch {}
+        }
+        if (changed && notify) notifyRooms()
+        return changed
       }
 
-      const syncRoomHistory = async (instanceContext, roomId, sqlite) => {
+      const historyFirstPage = new Set()
+      const backgroundHistoryInFlight = new Set()
+      const backgroundHistoryPaused = new Map()
+
+      const isBackgroundWorkPaused = (ctx) => (
+        ctx?.lifecycle?.isForeground?.() === false ||
+        (typeof navigator !== 'undefined' && navigator.onLine === false)
+      )
+
+      const scheduleBackgroundHistorySync = (instanceContext, roomId, sqlite = null) => {
+        const key = historyKey(instanceContext, roomId)
+        if (historySynced.has(key) || backgroundHistoryInFlight.has(key)) return
+        if (isBackgroundWorkPaused(instanceContext)) {
+          backgroundHistoryPaused.set(key, roomId)
+          return
+        }
+        backgroundHistoryInFlight.add(key)
+        setTimeout(() => {
+          void (async () => {
+            try {
+              if (isBackgroundWorkPaused(instanceContext)) {
+                backgroundHistoryPaused.set(key, roomId)
+                return
+              }
+              const db = sqlite ?? await getSqlite(instanceContext)
+              if (!db) return
+              backgroundHistoryPaused.delete(key)
+              await syncRoomHistory(instanceContext, roomId, db, {
+                maxPages: 20,
+                decrypt: 'none',
+                background: true
+              })
+            } catch {} finally {
+              backgroundHistoryInFlight.delete(key)
+            }
+          })()
+        }, 0)
+      }
+
+      const resumeBackgroundHistory = (instanceContext) => {
+        if (isBackgroundWorkPaused(instanceContext)) return
+        for (const [key, roomId] of [...backgroundHistoryPaused.entries()]) {
+          backgroundHistoryPaused.delete(key)
+          scheduleBackgroundHistorySync(instanceContext, roomId)
+        }
+      }
+
+      const syncRoomHistory = async (instanceContext, roomId, sqlite, options = {}) => {
         if (!sqlite) return
         const key = historyKey(instanceContext, roomId)
-        if (historySynced.has(key)) return
         if (historyInFlight.has(key)) return historyInFlight.get(key)
-        if ((historyRetryAfter.get(key) ?? 0) > Date.now()) return
+        if (!options.force && historySynced.has(key)) return
+        if (!options.force && (historyRetryAfter.get(key) ?? 0) > Date.now()) return
         const token = getToken()
         if (!token || typeof globalThis.fetch !== 'function') return
         // Local-only rooms do not exist on the server: never fetch history for
         // them (the 404 would otherwise trigger a room notification loop).
         const roomRow = await sqlite.repos.rooms.get(roomId).catch(() => null)
         if (roomRow && !roomRow.server_room) {
-          historySynced.add(key)
+          if (!options.since) historySynced.add(key)
           return
         }
+        const maxPages = Math.max(1, Math.min(20, Number(options.maxPages) || 20))
+        const decryptMode = options.decrypt ?? 'all'
+        const notifySyncing = !options.background && options.notifySyncing !== false
         const task = (async () => {
-          beginRoomSync(roomId)
+          if (notifySyncing) beginRoomSync(roomId)
+          let pagesFetched = 0
+          let inserted = 0
+          let rowsChanged = false
+          let decryptedChanged = false
+          let exhausted = false
           try {
-            let cursor = null
-            for (let page = 0; page < 20; page += 1) {
+            let cursor = options.since
+              ? { epoch: options.since.epoch, seq: options.since.seq }
+              : null
+            for (let page = 0; page < maxPages; page += 1) {
+              if (options.background && isBackgroundWorkPaused(instanceContext)) {
+                backgroundHistoryPaused.set(key, roomId)
+                return { inserted, changed: rowsChanged }
+              }
               const query = cursor
                 ? `?since_epoch=${encodeURIComponent(cursor.epoch)}&since_seq=${encodeURIComponent(cursor.seq)}&limit=100`
                 : '?limit=100'
@@ -847,25 +1456,34 @@ export default definePlugin({
                 headers: { authorization: `Bearer ${token}` }
               })
               if (!res.ok) {
-                if (res.status === 403 || res.status === 404) historySynced.add(key)
-                else historyRetryAfter.set(key, Date.now() + HISTORY_RETRY_MS)
-                return
+                if (res.status === 403 || res.status === 404) {
+                  if (!options.since) historySynced.add(key)
+                } else {
+                  historyRetryAfter.set(key, Date.now() + HISTORY_RETRY_MS)
+                }
+                return { inserted, changed: rowsChanged }
               }
               const body = await res.json().catch(() => ({}))
               const messages = Array.isArray(body) ? body : (body.messages ?? [])
+              pagesFetched += 1
+              const ids = messages.map((entry) => entry?.id).filter(Boolean)
+              const existingById = await loadMessagesByIds(sqlite, ids)
+              const room = existingById.size > 0 || messages.length > 0
+                ? await sqlite.repos.rooms.get(roomId).catch(() => null)
+                : null
+              const joinedAt = Number(room?.joined_at ?? 0) || 0
+              const upserts = []
               for (const entry of messages) {
                 if (!entry?.id || entry.ciphertext == null) continue
                 const bytes = typeof entry.ciphertext === 'string'
                   ? decodeBase64Url(entry.ciphertext)
                   : new Uint8Array(entry.ciphertext)
-                const existing = await sqlite.repos.messages.get(entry.id)
+                const existing = existingById.get(entry.id)
                 if (existing) {
                   // Fill a missing wire from the authoritative server row; the
                   // legacy placeholder migration clears corrupted wire to ''.
                   const missingWire = !existing.ciphertext || existing.ciphertext.length === 0
                   if (missingWire) {
-                    const room = await sqlite.repos.rooms.get(roomId).catch(() => null)
-                    const joinedAt = Number(room?.joined_at ?? 0) || 0
                     const serverType = normalizeContentType(entry.content_type ?? existing.content_type)
                     const contentType = isProtocolContentType(existing.content_type)
                       ? existing.content_type
@@ -888,6 +1506,7 @@ export default definePlugin({
                         existing.message_id
                       ]
                     )
+                    rowsChanged = true
                     if (!keepPlaintext && !isProtocolContentType(contentType)) {
                       const nextRow = {
                         ...existing,
@@ -901,7 +1520,7 @@ export default definePlugin({
                   }
                   continue
                 }
-                await sqlite.repos.messages.upsert({
+                upserts.push({
                   message_id: entry.id,
                   room_id: entry.room_id ?? roomId,
                   sender_id: entry.sender_id ?? entry.sender_type ?? 'member',
@@ -916,22 +1535,315 @@ export default definePlugin({
                   created_at: Date.parse(entry.created_at ?? '') || Date.now()
                 })
               }
-              if (!body.has_more || !body.next_cursor) break
+              if (upserts.length > 0) {
+                inserted += upserts.length
+                rowsChanged = true
+                if (typeof sqlite.repos.messages.upsertMany === 'function') {
+                  await sqlite.repos.messages.upsertMany(upserts)
+                } else {
+                  for (const row of upserts) await sqlite.repos.messages.upsert(row)
+                }
+              }
+              if (!body.has_more || !body.next_cursor) {
+                exhausted = true
+                break
+              }
               cursor = body.next_cursor
+              if (page + 1 >= maxPages) break
             }
-            historySynced.add(key)
-            try {
-              await decryptRoomHistory(instanceContext, roomId, sqlite)
-            } catch {}
+            if (!options.since) {
+              if (exhausted || maxPages >= 20) historySynced.add(key)
+              else if (pagesFetched > 0) historyFirstPage.add(key)
+            }
+            if (!options.background && (rowsChanged || !options.since)) {
+              try {
+                if (decryptMode === 'all') {
+                  decryptedChanged = Boolean(await decryptRoomHistory(instanceContext, roomId, sqlite))
+                } else if (decryptMode === 'recent') {
+                  decryptedChanged = Boolean(await decryptRoomHistory(instanceContext, roomId, sqlite, {
+                    scope: 'recent',
+                    limit: Number(options.recentLimit) || 50,
+                    notify: false
+                  }))
+                }
+              } catch {}
+            }
+            return { inserted, changed: rowsChanged || decryptedChanged }
           } catch {
             historyRetryAfter.set(key, Date.now() + HISTORY_RETRY_MS)
+            return { inserted, changed: rowsChanged || decryptedChanged }
           } finally {
-            endRoomSync(roomId)
+            if (notifySyncing) endRoomSync(roomId)
           }
         })()
         historyInFlight.set(key, task)
-        try { await task } finally { historyInFlight.delete(key) }
+        try {
+          return await task
+        } finally {
+          historyInFlight.delete(key)
+        }
       }
+
+      const catchUpRoomMessages = async (ctx, roomId, sqlite = null) => {
+        const token = getToken()
+        if (!token || typeof globalThis.fetch !== 'function') return false
+        const db = sqlite ?? await getSqlite(ctx)
+        if (!db) return false
+        const room = await db.repos.rooms.get(roomId).catch(() => null)
+        if (!room || !room.server_room || room.left_at) return false
+        const since = await latestServerCursorFor(db, roomId)
+        const result = await syncRoomHistory(ctx, roomId, db, {
+          force: true,
+          since,
+          decrypt: 'all',
+          notifySyncing: false
+        })
+        if (result?.inserted > 0 || result?.changed) {
+          notifyRooms()
+          return true
+        }
+        return false
+      }
+
+      const catchUpRoomNow = async (ctx, roomId, sqlite = null, { force = false, throttleMs = 2000 } = {}) => {
+        if (!roomId) return false
+        const key = `${ctx?.auth?.session?.()?.user_id ?? ''}:${roomId}`
+        const now = Date.now()
+        if (!force && now - (roomCatchUpAt.get(key) ?? 0) < throttleMs) return false
+        roomCatchUpAt.set(key, now)
+        return catchUpRoomMessages(ctx, roomId, sqlite)
+      }
+
+      const catchUpRoomMls = async (ctx, roomId, sqlite = null) => {
+        const db = sqlite ?? await getSqlite(ctx)
+        if (!db) return false
+        const room = await db.repos.rooms.get(roomId).catch(() => null)
+        if (!room || !room.server_room || room.left_at) return false
+        const mls = ctx?.crypto?.mls?.()
+        if (!mls || typeof mls.getEpoch !== 'function') return false
+        if (!mls.hasGroup?.(roomId)) {
+          try {
+            if (!(await ensureMlsGroup(ctx, roomId))) return false
+          } catch {
+            return false
+          }
+        }
+        const epoch = Number(await mls.getEpoch(roomId))
+        if (!Number.isFinite(epoch)) return false
+        const key = `${ctx?.auth?.session?.()?.user_id ?? ''}:${roomId}`
+        roomCatchUpAt.set(key, Date.now())
+        const cursor = await latestServerCursorFor(db, roomId)
+        const since = cursor ?? (epoch > 0 ? { epoch: epoch - 1, seq: 0 } : null)
+        const result = await syncRoomHistory(ctx, roomId, db, {
+          force: true,
+          since,
+          decrypt: 'all',
+          notifySyncing: false
+        })
+        if (result?.inserted > 0 || result?.changed) notifyRooms()
+        return Boolean(result?.inserted > 0 || result?.changed)
+      }
+
+      const catchUpMlsRooms = (ctx, onlyRoomId = null) => Promise.resolve((async () => {
+        const token = getToken()
+        if (!token || typeof globalThis.fetch !== 'function') return
+        const sqlite = await getSqlite(ctx)
+        if (!sqlite) return
+        const rooms = onlyRoomId
+          ? [await sqlite.repos.rooms.get(onlyRoomId)].filter(Boolean)
+          : (await sqlite.repos.rooms.all()).filter((room) => !room.left_at && room.server_room)
+        for (const room of rooms) {
+          if (!room || room.left_at || !room.server_room) continue
+          try { await catchUpRoomMls(ctx, room.room_id, sqlite) } catch {}
+        }
+      })()).catch(() => {})
+
+      /**
+       * Persists an authoritative server join boundary without disturbing
+       * explicit per-message decrypt states.
+       */
+      const applyAuthoritativeJoinedAt = async (ctx, sqlite, roomId, joinedAt) => {
+        if (!sqlite || !roomId || !(Number(joinedAt) > 0)) return false
+        const existing = await sqlite.repos.rooms.get(roomId).catch(() => null)
+        const now = Date.now()
+        await sqlite.repos.rooms.upsert(existing
+          ? { ...existing, joined_at: Number(joinedAt), server_room: 1 }
+          : {
+              room_id: roomId,
+              name: null,
+              created_at: now,
+              updated_at: now,
+              joined_at: Number(joinedAt),
+              server_room: 1
+            })
+        return classifyRoomMessages(ctx, sqlite, roomId).catch(() => false)
+      }
+
+      /** Authoritative join time for the local user from GET /rooms/:id/members. */
+      const resolveSelfJoinedAt = async (ctx, roomId) => {
+        const token = getToken()
+        const selfId = ctx?.auth?.session?.()?.user_id ?? null
+        if (!token || !selfId || typeof globalThis.fetch !== 'function') return 0
+        try {
+          const { members, truncated } = await fetchRoomMembers(roomId, { token })
+          if (truncated) return 0
+          const self = members.find((member) => !member.isBot && member.userId === selfId)
+          return parseServerTime(self?.joinedAt)
+        } catch {
+          return 0
+        }
+      }
+
+      // Removed members/clients stay in the MLS group until a remaining
+      // member commits the remove: the server queues them, any member applies
+      // them in the background.
+      const processPendingRemovesForRooms = (ctx, onlyRoomId = null) => Promise.resolve((async () => {
+        const sqlite = await getSqlite(ctx)
+        if (!sqlite) return
+        let clientId = null
+        try {
+          const { getClientId } = await import('../lib/auth/client-id.js')
+          clientId = getClientId()
+        } catch {}
+        const rooms = onlyRoomId
+          ? [await sqlite.repos.rooms.get(onlyRoomId)].filter(Boolean)
+          : await sqlite.repos.rooms.all()
+        for (const room of rooms) {
+          if (!room || room.left_at || !room.server_room) continue
+          await ctx?.crypto?.mlsSync
+            ?.processPendingRemoves?.({ roomId: room.room_id, clientId })
+            .catch(() => {})
+        }
+      })()).catch(() => {})
+
+      // Pending user-target MLS adds are completed by any existing member.
+      const processPendingAddsForRooms = (ctx, onlyRoomId = null) => Promise.resolve((async () => {
+        const token = getToken()
+        if (!token || typeof globalThis.fetch !== 'function') return
+        const sqlite = await getSqlite(ctx)
+        if (!sqlite) return
+        let clientId = 'client-web'
+        try {
+          const { getClientId } = await import('../lib/auth/client-id.js')
+          clientId = getClientId()
+        } catch {}
+        const rooms = onlyRoomId
+          ? [await sqlite.repos.rooms.get(onlyRoomId)].filter(Boolean)
+          : (await sqlite.repos.rooms.all()).filter((room) => !room.left_at && room.server_room)
+        for (const room of rooms) {
+          if (!room || room.left_at || !room.server_room) continue
+          try {
+            await ctx?.crypto?.mlsSync?.processPendingAdds?.({
+              roomId: room.room_id,
+              clientId
+            })
+          } catch {}
+        }
+      })()).catch(() => {})
+
+      // Owner-side membership reconciliation: server members missing from the
+      // local MLS roster are repaired with an owner-only welcome.
+      const ownerReconcileAttempts = new Map()
+      const OWNER_RECONCILE_RETRY_MS = 5 * 60_000
+      const reconcileOwnerRooms = (ctx, onlyRoomId = null) => Promise.resolve((async () => {
+        const token = getToken()
+        if (!token || typeof globalThis.fetch !== 'function') return
+        const sqlite = await getSqlite(ctx)
+        if (!sqlite) return
+        const mls = ctx?.crypto?.mls?.()
+        if (!mls || (typeof mls.hasClient !== 'function' && typeof mls.hasUser !== 'function')) return
+        const rooms = onlyRoomId
+          ? [await sqlite.repos.rooms.get(onlyRoomId)].filter(Boolean)
+          : (await sqlite.repos.rooms.all()).filter((room) => !room.left_at && room.server_room)
+        for (const room of rooms) {
+          const roomId = room?.room_id
+          if (!roomId || room.left_at || !room.server_room) continue
+          let role = roomRoles.get(roomId) ?? null
+          if (!role) {
+            try {
+              const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}`, {
+                headers: { authorization: `Bearer ${token}` }
+              })
+              if (res.ok) {
+                const body = await res.json().catch(() => ({}))
+                const info = body.room ?? body
+                if (info?.current_user_role) {
+                  roomRoles.set(roomId, String(info.current_user_role))
+                  role = roomRoles.get(roomId)
+                }
+              }
+            } catch {}
+          }
+          if (role !== 'owner') continue
+
+          let hasGroup = Boolean(mls.hasGroup?.(roomId))
+          if (!hasGroup) {
+            try { hasGroup = Boolean(await ensureMlsGroup(ctx, roomId)) } catch {}
+          }
+          if (!hasGroup) continue
+
+          let clients = []
+          try {
+            const res = await fetch(
+              `/api/v1/rooms/${encodeURIComponent(roomId)}/mls/clients`,
+              { headers: { authorization: `Bearer ${token}` } }
+            )
+            if (!res.ok) continue
+            const body = await res.json().catch(() => ({}))
+            clients = Array.isArray(body.clients) ? body.clients : []
+          } catch {
+            continue
+          }
+
+          const pendingKeys = new Set()
+          try {
+            const res = await fetch(
+              `/api/v1/rooms/${encodeURIComponent(roomId)}/pending-adds`,
+              { headers: { authorization: `Bearer ${token}` } }
+            )
+            if (res.ok) {
+              const body = await res.json().catch(() => ({}))
+              for (const row of body.pending_adds ?? []) {
+                if (row?.target_user_id && row?.target_client_id) {
+                  pendingKeys.add(`${row.target_user_id}:${row.target_client_id}`)
+                }
+              }
+            }
+          } catch {}
+
+          const missingUsers = new Set()
+          for (const client of clients) {
+            const userId = client?.user_id
+            const clientId = client?.client_id
+            if (!userId || !clientId) continue
+            if (pendingKeys.has(`${userId}:${clientId}`)) continue
+            let present = false
+            try {
+              if (typeof mls.hasClient === 'function') {
+                present = Boolean(await mls.hasClient(roomId, userId, clientId))
+              } else if (typeof mls.hasUser === 'function') {
+                present = Boolean(await mls.hasUser(roomId, userId))
+              }
+            } catch {
+              present = false
+            }
+            if (!present) missingUsers.add(userId)
+          }
+
+          for (const userId of missingUsers) {
+            const attemptKey = `${roomId}:${userId}`
+            const now = Date.now()
+            if ((ownerReconcileAttempts.get(attemptKey) ?? 0) > now) continue
+            ownerReconcileAttempts.set(attemptKey, now + OWNER_RECONCILE_RETRY_MS)
+            try {
+              await ctx?.crypto?.mlsSync?.addMember?.({
+                roomId,
+                targetUserId: userId
+              })
+            } catch {}
+          }
+        }
+      })()).catch(() => {})
 
       const parseCardData = (value) => {
         if (!value) return null
@@ -964,6 +1876,24 @@ export default definePlugin({
         createdAt: row.created_at,
         updatedAt: row.updated_at
       })
+
+      const readLocalRooms = async (sqlite) => {
+        if (!sqlite) return []
+        const all = (await sqlite.repos.rooms.all())
+          // Left rooms keep their rows (and local history) but are not part
+          // of the conversation list any more.
+          .filter((row) => !row.left_at)
+          .map(toRoom)
+        const positions = new Map((await sqlite.repos.roomOrder.all()).map((row) => [row.room_id, row.position]))
+        return all.sort((a, b) => {
+          const pa = positions.get(a.id)
+          const pb = positions.get(b.id)
+          if (pa != null && pb != null) return pa - pb
+          if (pa != null) return -1
+          if (pb != null) return 1
+          return (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0)
+        })
+      }
 
       /** Caches the limits and effective values from a `RoomWithRole` payload. */
       const rememberRoomLimits = (room) => {
@@ -1027,6 +1957,7 @@ export default definePlugin({
             rmk_encrypted: new TextEncoder().encode(JSON.stringify(sealed)),
             created_at: Date.now()
           })
+          invalidateRoomCaches(ctx, roomId)
           return await Promise.resolve(repo.get(roomId)).catch(() => null)
         } catch {
           return null
@@ -1042,9 +1973,12 @@ export default definePlugin({
 
       /** Current RMK bytes for a room, hydrating from account preferences if needed. */
       const roomRmk = async (ctx, sqlite, roomId) => {
+        ensureUserCaches(ctx)
+        const cached = roomRmkCache.get(roomId)
+        if (cached) return cached
         const secret = await ensureRoomSecret(ctx, sqlite, roomId)
         if (!secret) return null
-        return openRoomSecretsKey(ctx, secret)
+        return openRoomSecretsKey(ctx, secret, roomId)
       }
 
       const watchedRoomKeys = new Set()
@@ -1055,6 +1989,7 @@ export default definePlugin({
           if (!value) return
           const sqlite = await getSqlite(ctx)
           if (!sqlite) return
+          invalidateRoomCaches(ctx, roomId)
           const before = (await sqlite.repos.rooms.get(roomId).catch(() => null))?.name ?? null
           const secret = await ensureRoomSecret(ctx, sqlite, roomId)
           if (!secret) return
@@ -1087,6 +2022,7 @@ export default definePlugin({
           })
         }
         await backupRoomKey(instanceContext, room.id, bytesToBase64Url(rmk))
+        invalidateRoomCaches(instanceContext, room.id)
         return { metadata_blob: metadataBlob, metadata_version: 1 }
       }
 
@@ -1119,15 +2055,23 @@ export default definePlugin({
           created_at: Date.now()
         })
         await backupRoomKey(instanceContext, roomId, roomKey.rmk)
+        invalidateRoomCaches(instanceContext, roomId)
         return true
       }
 
-      const openRoomSecretsKey = async (instanceContext, secret) => {
+      const openRoomSecretsKey = async (instanceContext, secret, roomId = null) => {
+        ensureUserCaches(instanceContext)
+        if (roomId) {
+          const cached = roomRmkCache.get(roomId)
+          if (cached) return cached
+        }
         const key = await roomSecretsKey(instanceContext)
         if (!key || !secret?.rmk_encrypted) return null
         const sealed = JSON.parse(new TextDecoder().decode(secret.rmk_encrypted))
         const encoded = await decryptJson(key, sealed)
-        return typeof encoded === 'string' ? decodeBase64Url(encoded) : new Uint8Array(encoded)
+        const rmk = typeof encoded === 'string' ? decodeBase64Url(encoded) : new Uint8Array(encoded)
+        if (roomId) roomRmkCache.set(roomId, rmk)
+        return rmk
       }
 
       /** Wraps outbound MLS ciphertext with an RMK-encrypted portable history copy. */
@@ -1175,17 +2119,31 @@ export default definePlugin({
       const refreshRoomMetadata = async (instanceContext, sqlite, roomId, { notify = true } = {}) => {
         try {
           watchRoomKeyPreference(instanceContext, roomId)
-          const secret = await ensureRoomSecret(instanceContext, sqlite, roomId)
+          ensureUserCaches(instanceContext)
           const row = await sqlite.repos.rooms.get(roomId)
-          if (!secret || !row?.metadata_blob) return false
-          const rmk = await openRoomSecretsKey(instanceContext, secret)
-          if (!rmk) return false
-          const metadata = await decryptRoomMetadata(
-            rmk,
-            JSON.parse(new TextDecoder().decode(row.metadata_blob))
-          )
-          if (metadata?.name && metadata.name !== row.name) {
-            await sqlite.driver.run('UPDATE rooms SET name = ? WHERE room_id = ?', [metadata.name, roomId])
+          if (!row?.metadata_blob) return false
+          const version = Number(row.metadata_version ?? 0)
+          let cached = roomMetadataCache.get(roomId)
+          if (!cached || cached.version !== version || cached.blobLength !== row.metadata_blob.byteLength) {
+            const secret = await ensureRoomSecret(instanceContext, sqlite, roomId)
+            if (!secret) return false
+            const rmk = await openRoomSecretsKey(instanceContext, secret, roomId)
+            if (!rmk) return false
+            const metadata = await decryptRoomMetadata(
+              rmk,
+              JSON.parse(new TextDecoder().decode(row.metadata_blob))
+            )
+            cached = roomMetadataCache.set(roomId, {
+              version,
+              blobLength: row.metadata_blob.byteLength,
+              metadata
+            })
+          }
+          const metadata = cached.metadata
+          const displayName = await roomDisplayNameForViewer(instanceContext, sqlite, roomId, metadata)
+          const nextName = displayName || metadata?.name || null
+          if (nextName && nextName !== row.name) {
+            await sqlite.driver.run('UPDATE rooms SET name = ? WHERE room_id = ?', [nextName, roomId])
             if (notify) notifyRooms()
           }
           // The disappearing timer is room metadata: every member must see it.
@@ -1227,6 +2185,7 @@ export default definePlugin({
             'UPDATE rooms SET metadata_blob = ?, metadata_version = ?, updated_at = ? WHERE room_id = ?',
             [metadataFromWire(metadata), version, now, roomId]
           )
+          roomMetadataCache.delete(roomId)
           await refreshRoomMetadata(instanceContext, sqlite, roomId)
           notifyRooms()
           return readRoomMetadata(instanceContext, roomId)
@@ -1271,14 +2230,27 @@ export default definePlugin({
       const readRoomMetadata = async (ctx, roomId) => {
         const sqlite = await getSqlite(ctx)
         if (!sqlite) return null
+        ensureUserCaches(ctx)
         watchRoomKeyPreference(ctx, roomId)
-        const secret = await ensureRoomSecret(ctx, sqlite, roomId)
         const row = await sqlite.repos.rooms.get(roomId)
-        if (!secret || !row?.metadata_blob) return null
-        const rmk = await openRoomSecretsKey(ctx, secret)
+        if (!row?.metadata_blob) return null
+        const version = Number(row.metadata_version ?? 0)
+        const cached = roomMetadataCache.get(roomId)
+        if (cached && cached.version === version && cached.blobLength === row.metadata_blob.byteLength) {
+          return cached.metadata
+        }
+        const secret = await ensureRoomSecret(ctx, sqlite, roomId)
+        if (!secret) return null
+        const rmk = await openRoomSecretsKey(ctx, secret, roomId)
         if (!rmk) return null
         try {
-          return await decryptRoomMetadata(rmk, JSON.parse(new TextDecoder().decode(row.metadata_blob)))
+          const metadata = await decryptRoomMetadata(rmk, JSON.parse(new TextDecoder().decode(row.metadata_blob)))
+          roomMetadataCache.set(roomId, {
+            version,
+            blobLength: row.metadata_blob.byteLength,
+            metadata
+          })
+          return metadata
         } catch {
           return null
         }
@@ -1292,15 +2264,59 @@ export default definePlugin({
         const sqlite = await getSqlite(ctx)
         const secret = await ensureRoomSecret(ctx, sqlite, roomId)
         if (!sqlite || !secret) return null
-        const rmk = await openRoomSecretsKey(ctx, secret)
+        const rmk = await openRoomSecretsKey(ctx, secret, roomId)
         if (!rmk) return null
         const blob = new TextEncoder().encode(JSON.stringify(await encryptRoomMetadata(rmk, metadata)))
         const now = await ensureRoomRow(sqlite, roomId)
+        roomMetadataCache.delete(roomId)
+        const displayName = await roomDisplayNameForViewer(ctx, sqlite, roomId, metadata)
+        const storedName = displayName || metadata?.name || null
         await sqlite.driver.run(
           'UPDATE rooms SET metadata_blob = ?, metadata_version = metadata_version + 1, name = COALESCE(?, name), updated_at = ? WHERE room_id = ?',
-          [blob, metadata?.name ?? null, now, roomId]
+          [blob, storedName, now, roomId]
         )
         return blob
+      }
+
+      /**
+       * Recomputes local titles for direct and auto-named group rooms. Used
+       * after profile changes, nickname edits, and the one-time startup
+       * backfill for rooms created before viewer-relative titles existed.
+       */
+      const updateAutoRoomDisplayNames = async (ctx, sqlite, { roomIds = null } = {}) => {
+        if (!sqlite) return false
+        let rows = []
+        if (Array.isArray(roomIds)) {
+          rows = (await Promise.all(
+            roomIds.map((roomId) => sqlite.repos.rooms.get(roomId).catch(() => null))
+          )).filter(Boolean)
+        } else {
+          rows = await sqlite.repos.rooms.all().catch(() => [])
+        }
+        let changed = false
+        for (const row of rows) {
+          if (!row || row.left_at || !row.metadata_blob) continue
+          const metadata = await readRoomMetadata(ctx, row.room_id).catch(() => null)
+          if (!metadata || (!metadata.direct && !metadata.name_auto)) continue
+          const displayName = await roomDisplayNameForViewer(ctx, sqlite, row.room_id, metadata)
+          const nextName = displayName || metadata.name || row.name
+          if (nextName && nextName !== row.name) {
+            await sqlite.driver.run('UPDATE rooms SET name = ? WHERE room_id = ?', [nextName, row.room_id])
+            changed = true
+          }
+        }
+        return changed
+      }
+
+      const reconcileRoomDisplayNames = async (ctx, sqlite) => {
+        if (!sqlite) return false
+        ensureUserCaches(ctx)
+        const userId = ctx?.auth?.session?.()?.user_id ?? '__anon__'
+        if (reconciledRoomNamesUserId === userId) return false
+        reconciledRoomNamesUserId = userId
+        const changed = await updateAutoRoomDisplayNames(ctx, sqlite)
+        if (changed) notifyRooms()
+        return changed
       }
 
       const textBytes = (value) => new TextEncoder().encode(value ?? '')
@@ -1391,7 +2407,9 @@ export default definePlugin({
 
       const aggregateReactions = (rows, me, excluded = new Set()) => {
         const grouped = new Map()
-        for (const reaction of rows) {
+        // First-reacted order is the stable order used by the badge and list.
+        const ordered = [...rows].sort((a, b) => (Number(a.created_at) || 0) - (Number(b.created_at) || 0))
+        for (const reaction of ordered) {
           if (reaction.deleted_at != null) continue
           if (excluded.has(reaction.sender_id)) continue
           const entry = grouped.get(reaction.emoji) ?? { emoji: reaction.emoji, count: 0, byMe: false, by: [] }
@@ -1448,6 +2466,42 @@ export default definePlugin({
           .map(toAttachmentMeta)
         const attachment = attachments[0] ?? null
         const original = row.reply_to ? allRows.find((item) => item.message_id === row.reply_to) : null
+        const originalLive = original && original.deleted_at == null ? original : null
+        const originalAttachments = originalLive
+          ? attachmentRows
+              .filter((item) => item.message_id === original.message_id)
+              .map(toAttachmentMeta)
+          : []
+        const replyAttachment = selectReplyAttachment(originalAttachments)
+        const replyVoice = originalLive ? parseVoice(original.voice) : null
+        const replySticker = originalLive ? parseSticker(original.sticker) : null
+        const replyLinkPreview = originalLive ? parseLinkPreview(original.link_preview) : null
+        const replyTranscript = originalLive && original.transcript
+          ? {
+              text: original.transcript,
+              mode: original.transcript_mode ?? 'fast',
+              transcribedAt: original.transcribed_at ?? null
+            }
+          : null
+        const replyTo = row.reply_to
+          ? {
+              id: row.reply_to,
+              sender: (original?.sender_id === 'You' || (me && original?.sender_id === me))
+                ? 'You'
+                : (original?.sender_id ?? 'Member'),
+              plaintext: original?.plaintext ?? '',
+              expiresAt: original?.expires_at ?? null,
+              expired: !original,
+              deleted: Boolean(original?.deleted_at != null)
+            }
+          : null
+        if (replyTo) {
+          if (replyAttachment) replyTo.attachment = replyAttachment
+          if (replyVoice) replyTo.voice = replyVoice
+          if (replySticker) replyTo.sticker = replySticker
+          if (replyLinkPreview) replyTo.linkPreview = replyLinkPreview
+          if (replyTranscript) replyTo.transcript = replyTranscript
+        }
         const pendingEntry = pendingMessages.get(row.message_id)
         const pending = Boolean(pendingEntry && !pendingEntry.failed)
         const failed = Boolean(pendingEntry?.failed)
@@ -1467,16 +2521,7 @@ export default definePlugin({
           state,
           sendState: row.send_state,
           sender: me && row.sender_id === me ? 'You' : row.sender_id,
-          replyTo: row.reply_to
-            ? {
-                id: row.reply_to,
-                sender: original?.sender_id ?? 'Member',
-                plaintext: original?.plaintext ?? '',
-                expiresAt: original?.expires_at ?? null,
-                expired: !original,
-                deleted: Boolean(original?.deleted_at != null)
-              }
-            : null,
+          replyTo,
           attachment,
           attachments,
           mentions: parseMentions(row.mentions),
@@ -1568,6 +2613,17 @@ export default definePlugin({
         for (const cb of roomListeners) cb()
       }
 
+      const notifyDraft = (roomId, draft) => {
+        for (const cb of draftListeners) cb({ roomId, draft })
+      }
+
+      const draftCacheKey = (ctx, roomId) =>
+        `${ctx?.auth?.session?.()?.user_id ?? ''}:${roomId}`
+
+      const notifyProfile = (userId) => {
+        for (const cb of profileListeners) cb(userId)
+      }
+
       const notifyReadState = (roomId) => {
         for (const cb of readStateListeners) cb(roomId)
       }
@@ -1582,6 +2638,7 @@ export default definePlugin({
       /** The local user's display name, as learned at login. */
       const localSenderName = (ctx) =>
         ctx?.storeActions?.get?.('user')?.displayName ??
+        ctx?.auth?.session?.()?.displayName ??
         ctx?.auth?.session?.()?.display_name ??
         null
 
@@ -1597,20 +2654,58 @@ export default definePlugin({
         return true
       }
 
-      /** Caches a peer name learned from an encrypted envelope (never from the server). */
-      const cachePeerName = async (sqlite, userId, name) => {
-        if (!sqlite || !userId || !name || userId === 'You') return
+      /**
+       * Caches a peer profile learned from an encrypted envelope (never from
+       * the server). `avatar === undefined` leaves the cached avatar alone;
+       * `null` clears it; a manifest replaces it and notifies avatar views.
+       */
+      const cachePeerProfile = async (ctx, sqlite, userId, name, avatar) => {
+        if (!sqlite || !userId || userId === 'You') return false
         try {
           const existing = await sqlite.repos.users.get(userId)
-          if (existing?.display_name === name) return
+          const nextName = name && String(name).trim()
+            ? String(name).trim()
+            : (existing?.display_name ?? null)
+          let nextAvatarId = existing?.avatar_file_id ?? null
+          let nextAvatarMeta = existing?.avatar_meta ?? null
+          let avatarChanged = false
+          if (avatar !== undefined) {
+            const normalized = normalizeUserAvatarMeta(avatar)
+            nextAvatarId = normalized?.serverAttachmentId ?? normalized?.id ?? null
+            nextAvatarMeta = normalized ? JSON.stringify(normalized) : null
+            avatarChanged = (existing?.avatar_file_id ?? null) !== nextAvatarId ||
+              (existing?.avatar_meta ?? null) !== nextAvatarMeta
+          }
+          const nameChanged = (existing?.display_name ?? null) !== nextName
+          if (
+            existing &&
+            !nameChanged &&
+            (existing.avatar_file_id ?? null) === nextAvatarId &&
+            (existing.avatar_meta ?? null) === nextAvatarMeta
+          ) return false
           await sqlite.repos.users.upsert({
             user_id: userId,
-            display_name: name,
-            avatar_file_id: existing?.avatar_file_id ?? null,
+            display_name: nextName,
+            avatar_file_id: nextAvatarId,
+            avatar_meta: nextAvatarMeta,
             updated_at: Date.now()
           })
-        } catch {}
+          if (nameChanged || avatarChanged) {
+            roomDefaultAvatarCache.clear()
+            if (avatarChanged) {
+              for (const cb of userAvatarListeners) {
+                try { cb(userId) } catch {}
+              }
+            }
+            if (nameChanged && await updateAutoRoomDisplayNames(ctx, sqlite)) notifyRooms()
+            notifyProfile(userId)
+          }
+          return nameChanged || avatarChanged
+        } catch {
+          return false
+        }
       }
+      const cachePeerName = async (ctx, sqlite, userId, name) => cachePeerProfile(ctx, sqlite, userId, name, undefined)
 
       /** Rooms the user muted (mentions still override in the router). */
       const mutedRoomIds = (ctx) => (ctx?.preferences?.keys?.() ?? [])
@@ -1637,7 +2732,10 @@ export default definePlugin({
       /** Banners the local user when they are removed from a room. */
       const announceRemoval = async (ctx, roomId) => {
         const metadata = await readRoomMetadata(ctx, roomId).catch(() => null)
-        const roomName = metadata?.name || roomId
+        const resolvedName = metadata
+          ? await roomDisplayNameForViewer(ctx, await getSqlite(ctx), roomId, metadata).catch(() => '')
+          : ''
+        const roomName = resolvedName || metadata?.name || roomId
         const translate = ctx?.i18n?.t?.bind(ctx.i18n)
         ctx?.notificationRouter?.show?.({
           id: `member-removed:${roomId}`,
@@ -1673,19 +2771,199 @@ export default definePlugin({
 
       return (instanceContext) => {
         bindStatusLifecycle(instanceContext)
-        let lastRoomId = instanceContext?.router?.getRoute?.()?.id ?? null
-        instanceContext?.router?.subscribe?.((route) => {
-          const roomId = route?.id ?? null
-          if (roomId) lastVisitedRoomId = roomId
-          if (lastRoomId && lastRoomId !== roomId) readStateFlusher.flush(lastRoomId)
-          lastRoomId = roomId
-          // Expired messages are cleaned on a timer and on room open.
-          if (roomId) Promise.resolve(purgeExpiredRows(instanceContext)).catch(() => {})
-        })
-        instanceContext?.lifecycle?.onBackground?.(() => { readStateFlusher.flushAll() })
+        if (!routerBound) {
+          routerBound = true
+          let lastRoomId = instanceContext?.router?.getRoute?.()?.id ?? null
+          instanceContext?.router?.subscribe?.((route) => {
+            const roomId = route?.id ?? null
+            if (roomId) lastVisitedRoomId = roomId
+            if (lastRoomId && lastRoomId !== roomId) readStateFlusher.flush(lastRoomId)
+            lastRoomId = roomId
+            // Expired messages are cleaned on a timer and on room open.
+            if (roomId) {
+              Promise.resolve(purgeExpiredRows(instanceContext)).catch(() => {})
+              void catchUpRoomNow(instanceContext, roomId, null, { throttleMs: 2000 }).catch(() => false)
+            }
+          })
+          instanceContext?.lifecycle?.onBackground?.(() => { readStateFlusher.flushAll() })
+        }
 
         const readReceiptsFor = (roomId) => roomFlag(instanceContext, roomId, 'readReceipts', 'readReceipts')
         const typingIndicatorsFor = (roomId) => roomFlag(instanceContext, roomId, 'typingIndicators', 'typingIndicators')
+
+        const localAvatarForEnvelope = () => {
+          const session = instanceContext?.auth?.session?.()
+          if (!session) return undefined
+          return normalizeUserAvatarMeta(session.avatarMeta)
+        }
+
+        const userAvatar = async (userId) => {
+          if (!userId) return ''
+          const selfId = instanceContext?.auth?.session?.()?.user_id
+          if (selfId && userId === selfId) {
+            const session = instanceContext?.auth?.session?.()
+            if (!session?.avatarFileId || !session?.avatarMeta) return ''
+            try { return await instanceContext?.auth?.loadAvatar?.() ?? '' } catch { return '' }
+          }
+          const sqlite = await getSqlite(instanceContext)
+          const row = await sqlite?.repos.users.get(userId).catch?.(() => null)
+          if (!row?.avatar_meta) return ''
+          let parsed = null
+          try { parsed = JSON.parse(row.avatar_meta) } catch { return '' }
+          const meta = normalizeUserAvatarMeta(parsed)
+          if (!meta) return ''
+          return loadUserAvatarUrl(meta)
+        }
+
+        const directPeerIdForRoom = async (roomId) => {
+          if (!roomId) return null
+          if (directPeerCache.has(roomId)) return directPeerCache.get(roomId)
+          const metadata = await readRoomMetadata(instanceContext, roomId).catch(() => null)
+          if (!metadata?.direct) {
+            directPeerCache.set(roomId, null)
+            return null
+          }
+          const token = getToken()
+          const selfId = instanceContext?.auth?.session?.()?.user_id ?? null
+          if (!token || !selfId) return null
+          try {
+            const { members, truncated } = await fetchRoomMembers(roomId, { token })
+            if (truncated) return null
+            const peer = members.find((member) => !member.isBot && member.userId && member.userId !== selfId)
+            if (peer?.userId) {
+              directPeerCache.set(roomId, peer.userId)
+              return peer.userId
+            }
+          } catch {}
+          return null
+        }
+
+        const roomDefaultAvatar = async (roomId, metadata = undefined) => {
+          if (!roomId) return ''
+          const meta = metadata === undefined
+            ? await readRoomMetadata(instanceContext, roomId).catch(() => null)
+            : metadata
+          if (meta?.avatar || meta?.avatar_meta) return ''
+          if (roomDefaultAvatarCache.has(roomId)) return roomDefaultAvatarCache.get(roomId)
+          const pending = (async () => {
+            if (meta?.direct) {
+              const peerId = await directPeerIdForRoom(roomId)
+              if (!peerId) return ''
+              return userAvatar(peerId)
+            }
+            const token = getToken()
+            if (!token) return ''
+            let members = []
+            try {
+              const result = await fetchRoomMembers(roomId, { token })
+              if (result.truncated) return ''
+              const selfId = instanceContext?.auth?.session?.()?.user_id ?? null
+              const { excludeRoomAvatarSelf } = await import('../lib/chat/room-avatar.js')
+              members = excludeRoomAvatarSelf(result.members, selfId)
+            } catch {
+              return ''
+            }
+            if (members.length === 0) return ''
+            const sqlite = await getSqlite(instanceContext)
+            const nicknameRows = await sqlite?.repos.nicknames.all().catch?.(() => []) ?? []
+            const userRows = await sqlite?.repos.users.all().catch?.(() => []) ?? []
+            const aliases = new Map(nicknameRows
+              .filter((row) => row.room_id === roomId)
+              .map((row) => [row.user_id, row.nickname]))
+            const peerNames = Object.fromEntries(userRows
+              .filter((row) => row.user_id && row.display_name)
+              .map((row) => [row.user_id, row.display_name]))
+            const selfId = instanceContext?.auth?.session?.()?.user_id ?? null
+            const entries = []
+            for (const member of members.slice(0, 4)) {
+              const name = member.isBot
+                ? (member.displayName || 'Bot')
+                : displayNameFor(member, {
+                    nickname: aliases.get(member.userId),
+                    peerName: peerNames[member.userId],
+                    selfId
+                  })
+              const avatarSrc = !member.isBot && member.userId
+                ? await userAvatar(member.userId)
+                : ''
+              entries.push({ id: member.userId ?? member.key, name, avatarSrc })
+            }
+            const { compositeAvatarMembersDataUrl } = await import('../lib/chat/room-avatar.js')
+            return compositeAvatarMembersDataUrl(entries)
+          })()
+          roomDefaultAvatarCache.set(roomId, pending)
+          return await pending
+        }
+
+        const directPeerAvatar = async (roomId, metadata = undefined) => {
+          if (!roomId) return ''
+          const meta = metadata === undefined
+            ? await readRoomMetadata(instanceContext, roomId).catch(() => null)
+            : metadata
+          if (!meta?.direct || meta.avatar || meta.avatar_meta) return ''
+          const peerId = await directPeerIdForRoom(roomId)
+          if (!peerId) return ''
+          return userAvatar(peerId)
+        }
+
+        const shareProfile = async (roomId = null) => {
+          if (typeof instanceContext?.auth?.boot === 'function') {
+            try {
+              const session = await instanceContext.auth.boot()
+              if (!session?.user_id) return 0
+            } catch {}
+          }
+          const sqlite = await getSqlite(instanceContext)
+          if (!sqlite || !getToken()) return 0
+          roomDefaultAvatarCache.clear()
+          const rows = roomId
+            ? [await sqlite.repos.rooms.get(roomId).catch(() => null)]
+            : await sqlite.repos.rooms.all().catch(() => [])
+          const targets = (rows ?? []).filter((row) => row?.server_room && !row.left_at)
+          const senderName = localSenderName(instanceContext)
+          const senderAvatar = localAvatarForEnvelope()
+          const signature = JSON.stringify({
+            name: senderName || '',
+            avatar: senderAvatar
+              ? `${senderAvatar.serverAttachmentId}:${senderAvatar.inputKey}`
+              : null
+          })
+          let sent = 0
+          for (const row of targets) {
+            try {
+              const metaKey = `profile_shared:${row.room_id}`
+              if (!roomId) {
+                const previous = await sqlite.meta?.get?.(metaKey).catch?.(() => null)
+                if (previous === signature) continue
+              }
+              const mls = instanceContext?.crypto?.mls?.()
+              await ensureMlsGroup(instanceContext, row.room_id)
+              if (!mls?.hasGroup?.(row.room_id)) continue
+              const wirePlaintext = encodeMessage('', {
+                senderName,
+                senderAvatar,
+                profileUpdate: true
+              })
+              const sealed = await mls.encryptMessage(row.room_id, wirePlaintext)
+              const ciphertext = await sealOutboundCiphertext(instanceContext, row.room_id, sealed.ciphertext, wirePlaintext)
+              let clientId = null
+              try {
+                const { getClientId } = await import('../lib/auth/client-id.js')
+                clientId = getClientId()
+              } catch {}
+              await post(`/api/v1/rooms/${encodeURIComponent(row.room_id)}/messages`, {
+                sender_client_id: clientId ?? 'client-web',
+                epoch: sealed.epoch,
+                content_type: 'application',
+                ciphertext,
+                silent: true
+              })
+              await sqlite.meta?.set?.(metaKey, signature).catch?.(() => {})
+              sent += 1
+            } catch {}
+          }
+          return sent
+        }
 
         /** Encrypts and uploads one blob; returns the server id (null when offline). */
         const uploadBlob = async (roomId, bytes, { name, type }, signal) => {
@@ -1814,12 +3092,22 @@ export default definePlugin({
           try {
             metadata = await readRoomMetadata(instanceContext, roomId)
           } catch {}
+          let roomName = ''
+          if (metadata) {
+            const resolved = await roomDisplayNameForViewer(
+              instanceContext,
+              await getSqlite(instanceContext),
+              roomId,
+              metadata
+            ).catch(() => '')
+            roomName = resolved && resolved !== 'Untitled room' ? resolved : ''
+          }
           const previewId = crypto.randomUUID()
           const { payload } = buildMessagePreviewPayload({
             previewId,
             roomId,
             senderName: message?.senderName ?? '',
-            roomName: metadata?.name && metadata.name !== 'Untitled room' ? metadata.name : '',
+            roomName,
             direct: Boolean(metadata?.direct),
             plaintext: message?.plaintext ?? '',
             attachments: message?.attachments ?? [],
@@ -1852,6 +3140,7 @@ export default definePlugin({
                 const body = await res.json().catch(() => ({}))
                 const remoteRooms = Array.isArray(body) ? body : (body.rooms ?? [])
                 const remoteIds = new Set()
+                let remoteChanged = false
                 for (const r of remoteRooms) {
                   if (!r?.id) continue
                   remoteIds.add(r.id)
@@ -1866,12 +3155,24 @@ export default definePlugin({
                       : null
                     const metadataVersion = Number(r.metadata_version ?? 1)
                     const localRoom = await sqlite.repos.rooms.get(r.id).catch(() => null)
-                    if (!localRoom) roomStatusKnown.delete(r.id)
+                    const needsMetadataRefresh = !localRoom ||
+                      !localRoom.metadata_blob ||
+                      Number(localRoom.metadata_version ?? 0) !== metadataVersion ||
+                      !localRoom.name
+                    if (!localRoom) {
+                      roomStatusKnown.delete(r.id)
+                      remoteChanged = true
+                    } else if (needsMetadataRefresh || (!localRoom.metadata_blob && r.name && r.name !== localRoom.name)) {
+                      remoteChanged = true
+                    }
                     await sqlite.driver.run(
                       `INSERT INTO rooms (room_id, name, created_at, updated_at, joined_at, server_room, metadata_blob, metadata_version)
                        VALUES (?, ?, ?, ?, ?, 1, ?, ?)
                        ON CONFLICT (room_id) DO UPDATE SET
-                         name = COALESCE(excluded.name, rooms.name),
+                         name = CASE
+                           WHEN rooms.metadata_blob IS NOT NULL THEN rooms.name
+                           ELSE COALESCE(excluded.name, rooms.name)
+                         END,
                          server_room = 1,
                          joined_at = COALESCE(rooms.joined_at, excluded.joined_at),
                          metadata_blob = COALESCE(excluded.metadata_blob, rooms.metadata_blob),
@@ -1880,7 +3181,9 @@ export default definePlugin({
                       [r.id, r.name ?? null, r.created_at ? Date.parse(r.created_at) || now : now, now, now, metadataBytes, metadataVersion]
                     )
                     watchRoomKeyPreference(instanceContext, r.id)
-                    await refreshRoomMetadata(instanceContext, sqlite, r.id, { notify: false }).catch(() => false)
+                    if (needsMetadataRefresh && metadataBytes) {
+                      await refreshRoomMetadata(instanceContext, sqlite, r.id, { notify: false }).catch(() => false)
+                    }
                   }
                 }
 
@@ -1903,28 +3206,21 @@ export default definePlugin({
                       removedAny = true
                     }
                   }
-                  if (removedAny) notifyRooms()
+                  if (removedAny) remoteChanged = true
                 }
+                if (remoteChanged) notifyRooms()
               }
             } catch {}
           }
-          if (sqlite) {
-            const all = (await sqlite.repos.rooms.all())
-              // Left rooms keep their rows (and local history) but are not part
-              // of the conversation list any more.
-              .filter((row) => !row.left_at)
-              .map(toRoom)
-            const positions = new Map((await sqlite.repos.roomOrder.all()).map((row) => [row.room_id, row.position]))
-            return all.sort((a, b) => {
-              const pa = positions.get(a.id)
-              const pb = positions.get(b.id)
-              if (pa != null && pb != null) return pa - pb
-              if (pa != null) return -1
-              if (pb != null) return 1
-              return (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0)
-            })
-          }
-          return []
+          await reconcileRoomDisplayNames(instanceContext, sqlite)
+          return readLocalRooms(sqlite)
+        },
+
+        /** Local cached rooms only; never touches the network. */
+        async listCachedRooms() {
+          const sqlite = await getSqlite(instanceContext)
+          await reconcileRoomDisplayNames(instanceContext, sqlite)
+          return readLocalRooms(sqlite)
         },
 
         /** Local (non-left) room ids, used to keep room channels subscribed. */
@@ -1977,7 +3273,15 @@ export default definePlugin({
 
           if (token && typeof globalThis.fetch === 'function') {
             try {
-              const res = await post('/api/v1/rooms', { name: trimmed })
+              let clientId = null
+              try {
+                const { getClientId } = await import('../lib/auth/client-id.js')
+                clientId = getClientId()
+              } catch {}
+              const res = await post('/api/v1/rooms', {
+                name: trimmed,
+                ...(clientId ? { client_id: clientId } : {})
+              })
               room = {
                 ...res,
                 id: res.id ?? `room-${Date.now()}`,
@@ -2027,7 +3331,7 @@ export default definePlugin({
           if (!sqlite) return false
           const secret = await sqlite.repos.roomSecrets.get(roomId)
           if (!secret) return false
-          const rmk = await openRoomSecretsKey(instanceContext, secret)
+          const rmk = await openRoomSecretsKey(instanceContext, secret, roomId)
           const mls = instanceContext?.crypto?.mls?.()
           if (!rmk) return false
           await ensureMlsGroup(instanceContext, roomId)
@@ -2036,21 +3340,9 @@ export default definePlugin({
           const roomKeyPlaintext = JSON.stringify({ type: 'room-key', version: 1, rmk: bytesToBase64Url(rmk) })
           const sealed = await mls.encryptMessage(roomId, roomKeyPlaintext)
           const ciphertext = await sealOutboundCiphertext(instanceContext, roomId, sealed.ciphertext, roomKeyPlaintext)
-          const token = getToken()
-          let clientId = null
-          if (token && typeof globalThis.fetch === 'function') {
-            try {
-              const devRes = await fetch('/api/v1/users/me/devices', {
-                headers: { authorization: `Bearer ${token}` }
-              })
-              if (devRes.ok) {
-                const devBody = await devRes.json().catch(() => ({}))
-                clientId = devBody.devices?.[0]?.client_id ?? null
-              }
-            } catch {}
-          }
+          const { getClientId } = await import('../lib/auth/client-id.js')
           await post(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages`, {
-            sender_client_id: clientId ?? 'client-web',
+            sender_client_id: getClientId(),
             epoch: sealed.epoch ?? 0,
             content_type: 'application',
             ciphertext
@@ -2060,6 +3352,32 @@ export default definePlugin({
 
         /** Decrypts a room's metadata (name, avatar, description) from its RMK. */
         roomMetadata: (roomId) => readRoomMetadata(instanceContext, roomId),
+
+        /**
+         * Resolves the title this viewer should see for a room. Pass
+         * `metadata` when it is already available to avoid another decrypt.
+         */
+        async roomTitle(roomId, metadata = undefined) {
+          const sqlite = await getSqlite(instanceContext)
+          const meta = metadata === undefined
+            ? await readRoomMetadata(instanceContext, roomId).catch(() => null)
+            : metadata
+          if (!meta) {
+            const row = await sqlite?.repos?.rooms?.get?.(roomId).catch?.(() => null)
+            return row?.name || ''
+          }
+          return roomDisplayNameForViewer(instanceContext, sqlite, roomId, meta)
+        },
+
+        /**
+         * Cached room display title from local storage. Reads the already
+         * resolved row field and never unlocks the vault or decrypts metadata.
+         */
+        async cachedRoomName(roomId) {
+          const sqlite = await getSqlite(instanceContext)
+          const row = await sqlite?.repos?.rooms?.get?.(roomId).catch?.(() => null)
+          return row?.name || null
+        },
 
         /**
          * Merges a metadata patch, stores it encrypted and PATCHes it to the
@@ -2119,7 +3437,10 @@ export default definePlugin({
           if (!roomEntry) addRoomPending(instanceContext, roomId)
           ensureStatusTimer(instanceContext)
           notifyRooms()
-          await retryRoomInternal(instanceContext, roomId).catch(() => {})
+          await processPendingRemovesForRooms(instanceContext, roomId).catch(() => {})
+          await processPendingAddsForRooms(instanceContext, roomId).catch(() => {})
+          await reconcileOwnerRooms(instanceContext, roomId).catch(() => {})
+          await retryRoomInternal(instanceContext, roomId, { forceSelfRepair: true }).catch(() => {})
           return roomStatusValue(roomId)
         },
 
@@ -2139,6 +3460,9 @@ export default definePlugin({
           const changed = resetFailedEntries(instanceContext, roomId)
           const status = await reconcileRoomStatus(instanceContext, roomId)
           if (changed) void retryPendingEntries(instanceContext, { force: true })
+          void processPendingRemovesForRooms(instanceContext, roomId)
+            .then(() => processPendingAddsForRooms(instanceContext, roomId))
+            .then(() => reconcileOwnerRooms(instanceContext, roomId))
           return status
         },
 
@@ -2151,6 +3475,29 @@ export default definePlugin({
           if (roomStatusValue(roomId) !== 'ready') return false
           readyConfirmations.delete(roomId)
           return true
+        },
+
+        /** Persists the authoritative server join time for a newly joined room. */
+        async recordRoomJoinedAt(roomId, joinedAt) {
+          const ms = parseServerTime(joinedAt)
+          if (!roomId || !(ms > 0)) return false
+          const sqlite = await getSqlite(instanceContext)
+          if (!sqlite) return false
+          const changed = await applyAuthoritativeJoinedAt(
+            instanceContext,
+            sqlite,
+            roomId,
+            ms
+          ).catch(() => false)
+          if (changed) notifyRooms()
+          return true
+        },
+
+        /** Event-driven server delta catch-up for one joined room. */
+        async catchUpRoom(roomId, options = {}) {
+          if (!roomId) return false
+          const sqlite = await getSqlite(instanceContext)
+          return catchUpRoomNow(instanceContext, roomId, sqlite, options)
         },
 
         /** True when this server room has not fetched its history this session. */
@@ -2290,6 +3637,52 @@ export default definePlugin({
           return Boolean(muted)
         },
 
+        /** Resolves a user's avatar to a local blob URL, or '' when unavailable. */
+        userAvatar,
+
+        /** Resolves the peer's avatar for a 1:1 room with no custom room avatar. */
+        directPeerAvatar,
+
+        /** Resolves the default avatar for a room without a custom avatar. */
+        roomDefaultAvatar,
+
+        /** Subscribes to peer/self avatar cache updates; called with the user id. */
+        onUserAvatarChange(callback, signal) {
+          userAvatarListeners.add(callback)
+          const unsub = () => userAvatarListeners.delete(callback)
+          signal?.addEventListener?.('abort', unsub, { once: true })
+          return unsub
+        },
+
+        /** Subscribes to learned peer profile name/avatar changes. */
+        onPeerProfileChange(callback, signal) {
+          profileListeners.add(callback)
+          const unsub = () => profileListeners.delete(callback)
+          signal?.addEventListener?.('abort', unsub, { once: true })
+          return unsub
+        },
+
+        /**
+         * Saves a username as a provisional peer name only while no shared or
+         * earlier name exists. A real shared profile name later replaces it.
+         */
+        async rememberPeerName(userId, name) {
+          const trimmed = String(name ?? '').trim()
+          if (!userId || !trimmed) return false
+          if (userId === instanceContext?.auth?.session?.()?.user_id) return false
+          const sqlite = await getSqlite(instanceContext)
+          if (!sqlite) return false
+          const existing = await sqlite.repos.users.get(userId).catch(() => null)
+          if (existing?.display_name) return false
+          return cachePeerProfile(instanceContext, sqlite, userId, trimmed, undefined)
+        },
+
+        /**
+         * Sends a hidden encrypted profile update to one room or every joined
+         * server-backed room so peers learn the current name/avatar.
+         */
+        shareProfile,
+
         /** Names peers shared inside their encrypted messages, `{ userId: name }`. */
         async listPeerNames() {
           const sqlite = await getSqlite(instanceContext)
@@ -2318,6 +3711,7 @@ export default definePlugin({
             nickname,
             updated_at: Date.now()
           })
+          await updateAutoRoomDisplayNames(instanceContext, sqlite, { roomIds: [roomId] })
           notifyRooms()
           return true
         },
@@ -2325,6 +3719,7 @@ export default definePlugin({
         async removeNickname(roomId, userId) {
           const sqlite = await getSqlite(instanceContext)
           await sqlite?.repos.nicknames.remove(roomId, userId)
+          await updateAutoRoomDisplayNames(instanceContext, sqlite, { roomIds: [roomId] })
           notifyRooms()
           return true
         },
@@ -2342,6 +3737,9 @@ export default definePlugin({
           signal?.addEventListener?.('abort', unsub, { once: true })
           return unsub
         },
+
+        /** The signed-in user id, used to label the local user's reactions. */
+        currentUserId: () => instanceContext?.auth?.session?.()?.user_id ?? null,
 
         /**
          * The current user's role in a room, from the last `/rooms` payload.
@@ -2446,23 +3844,68 @@ export default definePlugin({
           if (sqlite) {
             await syncRoomHistory(instanceContext, roomId, sqlite)
             await decryptRoomHistory(instanceContext, roomId, sqlite)
-            await classifyRoomMessages(instanceContext, sqlite, roomId).catch(() => {})
+            if (await roomNeedsClassification(sqlite, roomId)) {
+              await classifyRoomMessages(instanceContext, sqlite, roomId).catch(() => {})
+            }
             const me = instanceContext?.auth?.session?.()?.user_id ?? null
             const [rows, attachmentRows, reactionRows] = await Promise.all([
-              sqlite.repos.messages.all(),
-              sqlite.repos.attachments.all(),
-              sqlite.repos.reactions.all()
+              loadRoomMessageRows(sqlite, roomId, 'display'),
+              loadRoomAttachmentRows(sqlite, roomId),
+              loadRoomReactionRows(sqlite, roomId)
             ])
-            const roomRows = rows
-              .filter((row) => row.room_id === roomId)
-              .sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0))
-
+            const roomRows = rows.sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0))
             return roomRows
               .filter((row) => !isProtocolContentType(row.content_type) && !row.edit_of)
               .filter((row) => !excluded.has(row.sender_id))
-              .map((row) => toMessage(row, rows, attachmentRows, reactionRows, me, excluded))
+              .map((row) => toMessage(row, roomRows, attachmentRows, reactionRows, me, excluded))
           }
           return []
+        },
+
+        /**
+         * Windowed room load for the thread: syncs the newest server page only,
+         * decrypts the newest `limit` messages first, and queues the rest of the
+         * raw history in the background.
+         */
+        async listMessageWindow(roomId, options = {}) {
+          const excluded = new Set(options.excludeSenders ?? [])
+          const limit = Math.max(1, Math.min(500, Number(options.limit) || 50))
+          const sqlite = await getSqlite(instanceContext)
+          if (!sqlite) return { messages: [], hasMore: false, total: 0 }
+          const key = historyKey(instanceContext, roomId)
+          if (!historySynced.has(key) && !historyFirstPage.has(key)) {
+            await syncRoomHistory(instanceContext, roomId, sqlite, {
+              maxPages: 1,
+              decrypt: 'none'
+            })
+          }
+          if (!historySynced.has(key)) {
+            scheduleBackgroundHistorySync(instanceContext, roomId, sqlite)
+          }
+          await decryptRoomHistory(instanceContext, roomId, sqlite, {
+            scope: 'recent',
+            limit,
+            notify: false
+          })
+          if (await roomNeedsClassification(sqlite, roomId)) {
+            await classifyRoomMessages(instanceContext, sqlite, roomId).catch(() => {})
+          }
+          const me = instanceContext?.auth?.session?.()?.user_id ?? null
+          const [rows, attachmentRows, reactionRows] = await Promise.all([
+            loadRoomMessageRows(sqlite, roomId, 'display'),
+            loadRoomAttachmentRows(sqlite, roomId),
+            loadRoomReactionRows(sqlite, roomId)
+          ])
+          const roomRows = rows.sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0))
+          const filtered = roomRows
+            .filter((row) => !isProtocolContentType(row.content_type) && !row.edit_of)
+            .filter((row) => !excluded.has(row.sender_id))
+          const windowRows = filtered.slice(-limit)
+          return {
+            messages: windowRows.map((row) => toMessage(row, roomRows, attachmentRows, reactionRows, me, excluded)),
+            hasMore: filtered.length > limit,
+            total: filtered.length
+          }
         },
 
         /** Stores a local-only voice transcript for one message. */
@@ -2500,6 +3943,9 @@ export default definePlugin({
           // Display names travel inside the encrypted envelope: the server
           // never sees them, and this is how peers learn who is who.
           const senderName = opts.senderName ?? replayed?.senderName ?? localSenderName(instanceContext)
+          const senderAvatar = replayed?.senderAvatar !== undefined
+            ? replayed.senderAvatar
+            : localAvatarForEnvelope()
           const attachments = opts.attachments ??
             (opts.attachment ? [opts.attachment] : (replayed?.attachments ?? []))
           const mentions = normalizeMentions(plaintext, opts.mentions ?? replayed?.mentions ?? [])
@@ -2576,14 +4022,10 @@ export default definePlugin({
           const token = getToken()
           if (token && serverBacked && opts.dispatch !== false && typeof globalThis.fetch === 'function') {
             try {
-              const authHeaders = { authorization: `Bearer ${token}` }
               let clientId = opts.clientId ?? null
               if (!clientId) {
-                const devRes = await fetch('/api/v1/users/me/devices', { headers: authHeaders })
-                if (devRes.ok) {
-                  const devBody = await devRes.json().catch(() => ({}))
-                  clientId = devBody.devices?.[0]?.client_id ?? null
-                }
+                const { getClientId } = await import('../lib/auth/client-id.js')
+                clientId = getClientId()
               }
 
               const mls = instanceContext?.crypto?.mls?.()
@@ -2603,7 +4045,7 @@ export default definePlugin({
               // Attachment manifests, mention spans, voice metadata and the link
               // preview travel inside the MLS plaintext.
               const wirePlaintext = encodeMessage(plaintext, {
-                attachments, mentions, voice, linkPreview, expiresAt, sticker, senderName
+                attachments, mentions, voice, linkPreview, expiresAt, sticker, senderName, senderAvatar
               })
               const sealed = await mls.encryptMessage(roomId, wirePlaintext)
               const ciphertext = await sealOutboundCiphertext(instanceContext, roomId, sealed.ciphertext, wirePlaintext)
@@ -2638,7 +4080,13 @@ export default definePlugin({
                 const localId = msg.id
                 msg.serverMessageId = res.message_id
                 msg.sendState = 'sent'
+                msg.epoch = Number(res.epoch) || 0
+                msg.seq = Number(res.seq) || 0
                 await promoteMessageId(instanceContext, localId, res.message_id)
+                await sendSqlite?.driver.run(
+                  'UPDATE messages SET epoch = ?, seq = ? WHERE message_id = ?',
+                  [msg.epoch, msg.seq, res.message_id]
+                ).catch(() => {})
                 msg.id = res.message_id
                 for (const cb of messageListeners) cb(msg)
               }
@@ -2651,7 +4099,7 @@ export default definePlugin({
                   id: msg.id,
                   roomId,
                   plaintext: encodeMessage(plaintext, {
-                    attachments, mentions, voice, linkPreview, expiresAt, sticker, senderName
+                    attachments, mentions, voice, linkPreview, expiresAt, sticker, senderName, senderAvatar
                   })
                 })
               }
@@ -2795,22 +4243,40 @@ export default definePlugin({
           const existingRow = await sqlite?.repos.messages.get(messageId)
           if (!existingRow) return null
           const me = instanceContext?.auth?.session?.()?.user_id ?? 'you'
+          const targetMessageId = existingRow.message_id
           const reactionRows = (await sqlite?.repos?.reactions?.all?.() ?? [])
             .filter((row) => row.message_id === messageId)
           const existing = toMessage(existingRow, [existingRow], [], reactionRows, me)
-          const reactions = Array.isArray(existing.reactions) ? [...existing.reactions] : []
-          const idx = reactions.findIndex((r) => r.emoji === emoji)
-          if (idx >= 0) {
-            if (reactions[idx].byMe) {
-              if (reactions[idx].count <= 1) reactions.splice(idx, 1)
-              else reactions[idx] = { ...reactions[idx], count: reactions[idx].count - 1, byMe: false }
-            } else {
-              reactions[idx] = { ...reactions[idx], count: reactions[idx].count + 1, byMe: true }
-            }
+          const current = (existing.reactions ?? []).find((reaction) => reaction.emoji === emoji)
+          const own = !current?.byMe
+          const previousRow = reactionRows.find((row) =>
+            row.deleted_at == null &&
+            row.message_id === targetMessageId &&
+            row.emoji === emoji &&
+            row.sender_id === me
+          )
+          const localReactionId = `local:${targetMessageId}:${emoji}:${me}`
+          const localCreatedAt = Date.now()
+
+          // Apply locally first so the badge updates immediately; the server
+          // id (when available) replaces the temporary row below.
+          if (own) {
+            await mirrorReaction(instanceContext, {
+              id: localReactionId,
+              roomId,
+              messageId: targetMessageId,
+              senderId: me,
+              emoji,
+              createdAt: localCreatedAt
+            })
           } else {
-            reactions.push({ emoji, count: 1, byMe: true })
+            await sqlite?.driver
+              .run('DELETE FROM reactions WHERE message_id = ? AND emoji = ? AND sender_id = ?', [targetMessageId, emoji, me])
+              .catch(() => {})
           }
-          const updated = { ...existing, reactions }
+          const nextReactionRows = (await sqlite?.repos?.reactions?.all?.() ?? [])
+            .filter((row) => row.message_id === messageId)
+          const updated = toMessage(existingRow, [existingRow], [], nextReactionRows, me)
           await mirrorMessage(instanceContext, updated)
           for (const cb of messageListeners) cb(updated)
 
@@ -2819,13 +4285,6 @@ export default definePlugin({
             : null
           const serverBacked = !sqlite || Boolean(roomRow?.server_room)
           const token = getToken()
-          const own = reactions.find((reaction) => reaction.emoji === emoji && reaction.byMe)
-          const targetMessageId = existingRow.message_id
-          const previousRow = reactionRows.find((row) =>
-            row.message_id === targetMessageId && row.emoji === emoji && row.sender_id === me
-          )
-          let reactionId = `local:${targetMessageId}:${emoji}:${me}`
-
           if (token && serverBacked && typeof globalThis.fetch === 'function') {
             try {
               if (own) {
@@ -2834,7 +4293,17 @@ export default definePlugin({
                   `/api/v1/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(targetMessageId)}/reactions`,
                   { reaction: emoji, sender_client_id: getClientId() }
                 )
-                if (res?.id) reactionId = res.id
+                if (res?.id && res.id !== localReactionId) {
+                  await sqlite?.repos?.reactions?.remove?.(localReactionId).catch(() => {})
+                  await mirrorReaction(instanceContext, {
+                    id: res.id,
+                    roomId,
+                    messageId: targetMessageId,
+                    senderId: me,
+                    emoji,
+                    createdAt: localCreatedAt
+                  })
+                }
               } else if (previousRow?.reaction_id && !String(previousRow.reaction_id).startsWith('local:')) {
                 await fetch(
                   `/api/v1/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(targetMessageId)}/reactions/${encodeURIComponent(previousRow.reaction_id)}`,
@@ -2842,21 +4311,6 @@ export default definePlugin({
                 )
               }
             } catch {}
-          }
-
-          if (own) {
-            await mirrorReaction(instanceContext, {
-              id: reactionId,
-              roomId,
-              messageId: targetMessageId,
-              senderId: me,
-              emoji
-            })
-          } else {
-            const sqlite = await getSqlite(instanceContext)
-            await sqlite?.driver
-              .run('DELETE FROM reactions WHERE message_id = ? AND emoji = ? AND sender_id = ?', [targetMessageId, emoji, me])
-              .catch(() => {})
           }
           return updated
         },
@@ -2919,30 +4373,29 @@ export default definePlugin({
           if (!sock || typeof sock.on !== 'function') return () => {}
 
           const unsubs = []
+          let lastSelfProfileKey = null
+          const selfProfileKey = (session) => [
+            session?.avatarFileId ?? '',
+            session?.avatarMeta?.inputKey ?? '',
+            session?.displayName ?? ''
+          ].join(':')
+          lastSelfProfileKey = selfProfileKey(instanceContext?.auth?.session?.())
+          const unsubSelfProfile = instanceContext?.auth?.onSessionChange?.((session) => {
+            const nextKey = selfProfileKey(session)
+            if (nextKey === lastSelfProfileKey) return
+            lastSelfProfileKey = nextKey
+            if (!selfUserId) return
+            roomDefaultAvatarCache.clear()
+            for (const cb of userAvatarListeners) {
+              try { cb(selfUserId) } catch {}
+            }
+          }, signal)
+          if (typeof unsubSelfProfile === 'function') unsubs.push(unsubSelfProfile)
           let welcomeTimer = null
           let keyPackageTimer = null
           let typingTimer = null
           let expiryTimer = null
           const selfUserId = instanceContext?.auth?.session?.()?.user_id
-
-          // Removed members stay in the MLS group until a remaining member
-          // commits the remove: the server queues them, any member applies
-          // them in the background.
-          const processPendingRemoves = (onlyRoomId = null) => Promise.resolve((async () => {
-            const sqlite = await getSqlite(instanceContext)
-            if (!sqlite) return
-            const { getClientId } = await import('../lib/auth/client-id.js')
-            const clientId = getClientId()
-            const rooms = onlyRoomId
-              ? [await sqlite.repos.rooms.get(onlyRoomId)].filter(Boolean)
-              : await sqlite.repos.rooms.all()
-            for (const room of rooms) {
-              if (room.left_at || !room.server_room) continue
-              await instanceContext?.crypto?.mlsSync
-                ?.processPendingRemoves?.({ roomId: room.room_id, clientId })
-                .catch(() => {})
-            }
-          })()).catch(() => {})
 
           // Disappearing messages are discarded locally every minute (V2-116).
           const purge = () => Promise.resolve(purgeExpiredRows(instanceContext)).catch(() => {})
@@ -2974,10 +4427,14 @@ export default definePlugin({
             const roomId = payload?.room_id ?? payload?.roomId
             const msgId = payload?.message_id ?? payload?.id
             if (!roomId || !msgId) return
-            // The local send path owns our own messages: the echo can arrive
-            // before it persists, and it carries no plaintext.
+            // The local send path owns same-client echoes (they can arrive
+            // before the local row is promoted to its server id). Messages from
+            // this account's other signed-in devices must be persisted and shown
+            // just like local own messages.
             const senderId = payload?.sender_id ?? payload?.sender
-            if (selfUserId && (payload?.sender_id === selfUserId || payload?.sender === selfUserId)) return
+            const senderClientId = payload?.sender_client_id ?? null
+            const isSelfSender = Boolean(selfUserId && (payload?.sender_id === selfUserId || payload?.sender === selfUserId))
+            if (isSelfSender && (!senderClientId || senderClientId === localClientId())) return
             const sqlite = await getSqlite(instanceContext)
             if (!sqlite) return
             const existing = await sqlite.repos.messages.get(msgId)
@@ -2992,16 +4449,49 @@ export default definePlugin({
             const wire = typeof payload.ciphertext === 'string' && payload.ciphertext
               ? payload.ciphertext
               : await fetchMessageCiphertext(instanceContext, roomId, msgId)
+            const incomingContentType = normalizeContentType(payload.content_type)
+            if (isMlsControlType(incomingContentType)) {
+              await ensureRoomRow(sqlite, roomId)
+              const bytes = decodeWireCiphertext(wire) ?? new Uint8Array()
+              await sqlite.repos.messages.upsert({
+                message_id: msgId,
+                room_id: roomId,
+                sender_id: senderId ?? 'member',
+                sender_type: payload.sender_type ?? 'user',
+                epoch: Number(payload.epoch ?? 0),
+                seq: Number(payload.seq ?? 0),
+                content_type: incomingContentType,
+                ciphertext: bytes,
+                plaintext: null,
+                reply_to: payload.reply_to ?? null,
+                decrypt_state: null,
+                send_state: 'sent',
+                created_at: createdAt
+              }).catch(() => {})
+              const outcome = await applyMlsControlRow(instanceContext, sqlite, roomId, {
+                message_id: msgId,
+                content_type: incomingContentType,
+                ciphertext: bytes,
+                epoch: Number(payload.epoch ?? 0)
+              })
+              if (outcome.status === 'applied') {
+                try { await decryptRoomHistory(instanceContext, roomId, sqlite) } catch {}
+              }
+              notifyRooms()
+              return
+            }
             let decodedPayload = wire ? await decryptWireText(instanceContext, roomId, wire) : null
             if (decodedPayload == null && wire) {
               // The message may have raced ahead of the room's secure setup.
-              // Catch up pending welcomes and retry once before storing it as
-              // pending; the retry engine will keep trying without losing data.
+              // Catch up pending welcomes, missed MLS control messages, and
+              // retry once before storing it as pending; the retry engine will
+              // keep trying without losing data.
               try { await instanceContext?.crypto?.mlsSync?.pollWelcomes?.() } catch {}
               try { await ensureMlsGroup(instanceContext, roomId) } catch {}
+              try { await catchUpRoomMls(instanceContext, roomId, sqlite) } catch {}
               decodedPayload = await decryptWireText(instanceContext, roomId, wire)
             }
-            const sender = payload.sender ?? payload.sender_id ?? 'Member'
+            const sender = isSelfSender ? 'You' : (payload.sender ?? payload.sender_id ?? 'Member')
             const routeNotification = (notification) => {
               instanceContext?.notificationRouter?.route?.(notification, {
                 appState: instanceContext?.lifecycle?.isForeground?.() === false ? 'background' : 'foreground',
@@ -3073,14 +4563,16 @@ export default definePlugin({
                 createdAt
               }
               for (const cb of messageListeners) cb(pendingMsg)
-              routeNotification({
-                id: `msg-${msgId}`,
-                roomId,
-                senderUserId: senderId ?? null,
-                category: 'message',
-                title: instanceContext?.i18n?.t?.('app.name') ?? 'Atoll Chat',
-                body: instanceContext?.i18n?.t?.('notification.newMessage') ?? 'New message'
-              })
+              if (!isSelfSender) {
+                routeNotification({
+                  id: `msg-${msgId}`,
+                  roomId,
+                  senderUserId: senderId ?? null,
+                  category: 'message',
+                  title: instanceContext?.i18n?.t?.('app.name') ?? 'Atoll Chat',
+                  body: instanceContext?.i18n?.t?.('notification.newMessage') ?? 'New message'
+                })
+              }
               return
             }
 
@@ -3094,10 +4586,30 @@ export default definePlugin({
             }
 
             const decoded = decodeMessage(rawPlaintext)
+            if (decoded.profileUpdate) {
+              await cachePeerProfile(instanceContext, sqlite, senderId, decoded.senderName, decoded.senderAvatar)
+              await ensureRoomRow(sqlite, roomId)
+              await sqlite.repos.messages.upsert({
+                message_id: msgId,
+                room_id: roomId,
+                sender_id: senderId ?? 'member',
+                sender_type: payload.sender_type ?? 'user',
+                epoch: Number(payload.epoch ?? 0),
+                seq: Number(payload.seq ?? 0),
+                content_type: 'profile',
+                ciphertext: decodeWireCiphertext(wire) ?? new Uint8Array(),
+                plaintext: null,
+                reply_to: payload.reply_to ?? null,
+                decrypt_state: null,
+                send_state: 'sent',
+                created_at: createdAt
+              }).catch(() => {})
+              return
+            }
             if (decoded.attachments.length > 0) {
               await persistAttachmentManifest(sqlite, msgId, roomId, decoded.attachments)
             }
-            await cachePeerName(sqlite, senderId, decoded.senderName)
+            await cachePeerProfile(instanceContext, sqlite, senderId, decoded.senderName, decoded.senderAvatar)
             const plaintext = decoded.text
 
             const msg = {
@@ -3111,6 +4623,8 @@ export default definePlugin({
               linkPreview: decoded.linkPreview,
               sticker: decoded.sticker,
               expiresAt: decoded.expiresAt ?? undefined,
+              epoch: Number(payload.epoch ?? 0),
+              seq: Number(payload.seq ?? 0),
               sendState: 'sent',
               sender,
               edited: false,
@@ -3120,25 +4634,35 @@ export default definePlugin({
             await mirrorMessage(instanceContext, msg)
             for (const cb of messageListeners) cb(msg)
 
-            // In-app notification, routed here because only this point knows
-            // the decrypted text and mention spans (the server never does).
-            // A mention of the local user overrides a room mute.
-            const isMention = Boolean(selfUserId) &&
-              decoded.mentions.some((mention) => mention.user_id === selfUserId)
-            // Message previews are a privacy setting with a per-room override:
-            // when off, the banner keeps the sender but not the text.
-            const roomPreview = instanceContext?.preferences?.get?.(`room:previews:${roomId}`)
-            const previewsEnabled = roomPreview != null
-              ? Boolean(roomPreview)
-              : instanceContext?.preferences?.get?.('app:messagePreviews') !== false
-            routeNotification({
-              id: `msg-${msgId}`,
-              roomId,
-              senderUserId: senderId ?? null,
-              category: isMention ? 'mention' : 'message',
-              title: decoded.senderName || payload.sender || senderId || 'New message',
-              body: previewsEnabled ? plaintext : ''
-            })
+            if (!isSelfSender) {
+              // In-app notification, routed here because only this point knows
+              // the decrypted text and mention spans (the server never does).
+              // A mention of the local user overrides a room mute.
+              const isMention = Boolean(selfUserId) &&
+                decoded.mentions.some((mention) => mention.user_id === selfUserId)
+              // Message previews are a privacy setting with a per-room override:
+              // when off, the banner keeps the sender but not the text.
+              const roomPreview = instanceContext?.preferences?.get?.(`room:previews:${roomId}`)
+              const previewsEnabled = roomPreview != null
+                ? Boolean(roomPreview)
+                : instanceContext?.preferences?.get?.('app:messagePreviews') !== false
+              let notificationTitle = decoded.senderName || payload.sender || ''
+              if (!notificationTitle && senderId) {
+                const metadata = await readRoomMetadata(instanceContext, roomId).catch(() => null)
+                const resolvedTitle = metadata?.direct
+                  ? await roomDisplayNameForViewer(instanceContext, sqlite, roomId, metadata).catch(() => '')
+                  : ''
+                notificationTitle = resolvedTitle || placeholderName(senderId)
+              }
+              routeNotification({
+                id: `msg-${msgId}`,
+                roomId,
+                senderUserId: senderId ?? null,
+                category: isMention ? 'mention' : 'message',
+                title: notificationTitle || 'New message',
+                body: previewsEnabled ? plaintext : ''
+              })
+            }
           }, signal))
 
           unsubs.push(sock.on(SOCKET_EVENTS.messageEdited, async (payload) => {
@@ -3164,6 +4688,7 @@ export default definePlugin({
             if (decoded.attachments.length > 0) {
               await persistAttachmentManifest(sqlite, originalId, roomId, decoded.attachments)
             }
+            await cachePeerProfile(instanceContext, sqlite, existing.sender_id, decoded.senderName, decoded.senderAvatar)
             const updated = {
               ...toMessage(existing, [existing], [], [], null),
               plaintext: decoded.text,
@@ -3200,28 +4725,43 @@ export default definePlugin({
           }, signal))
 
           unsubs.push(sock.on(SOCKET_EVENTS.reactionAdded, async (payload) => {
-            const msgId = payload?.message_id ?? payload?.id
+            const msgId = payload?.message_id
             const emoji = payload?.emoji ?? payload?.reaction
             if (!msgId || !emoji) return
             const sqlite = await getSqlite(instanceContext)
             if (!sqlite) return
             const existingRow = await sqlite.repos.messages.get(msgId)
             if (!existingRow) return
-            const existing = toMessage(existingRow, [existingRow], [], [], null)
-            const reactions = Array.isArray(existing.reactions) ? [...existing.reactions] : []
-            const idx = reactions.findIndex((r) => r.emoji === emoji)
-            if (idx >= 0) reactions[idx] = { ...reactions[idx], count: reactions[idx].count + 1 }
-            else reactions.push({ emoji, count: 1, byMe: false })
-            const updated = { ...existing, reactions }
-            await mirrorMessage(instanceContext, updated)
+            const senderId = payload.sender_user_id ?? payload.user_id ?? payload.sender_id ?? 'member'
+            const reactionId = payload.id ?? `remote:${msgId}:${emoji}:${senderId}`
+            const me = instanceContext?.auth?.session?.()?.user_id ?? null
+            // A local optimistic row for this same reaction is superseded by
+            // the server-identified event; drop it before inserting the server row.
+            if (me && senderId === me && payload.id) {
+              const rows = await sqlite.repos.reactions.all().catch?.(() => []) ?? []
+              for (const row of rows) {
+                if (
+                  row.message_id === msgId &&
+                  row.emoji === emoji &&
+                  row.sender_id === senderId &&
+                  String(row.reaction_id).startsWith('local:')
+                ) {
+                  await sqlite.repos.reactions.remove(row.reaction_id).catch(() => {})
+                }
+              }
+            }
             await mirrorReaction(instanceContext, {
-              id: payload.id ?? `remote:${msgId}:${emoji}:${payload.sender_user_id ?? 'member'}`,
-              roomId: payload.room_id ?? updated.roomId,
+              id: reactionId,
+              roomId: payload.room_id ?? existingRow.room_id,
               messageId: msgId,
-              senderId: payload.sender_user_id ?? payload.user_id ?? payload.sender_id ?? 'member',
+              senderId,
               emoji,
               createdAt: payload.created_at ? Date.parse(payload.created_at) : Date.now()
             })
+            const reactionRows = (await sqlite.repos.reactions.all().catch?.(() => []) ?? [])
+              .filter((row) => row.message_id === msgId)
+            const updated = toMessage(existingRow, [existingRow], [], reactionRows, me)
+            await mirrorMessage(instanceContext, updated)
             for (const cb of messageListeners) cb(updated)
           }, signal))
 
@@ -3233,9 +4773,12 @@ export default definePlugin({
             if (payload?.id) await sqlite.repos.reactions.remove(payload.id).catch(() => {})
             const existingRow = await sqlite.repos.messages.get(msgId)
             if (!existingRow) return
-            const reactionRows = await sqlite.repos.reactions.all()
-            const existing = toMessage(existingRow, [existingRow], [], reactionRows, null)
-            for (const cb of messageListeners) cb(existing)
+            const reactionRows = (await sqlite.repos.reactions.all().catch?.(() => []) ?? [])
+              .filter((row) => row.message_id === msgId)
+            const me = instanceContext?.auth?.session?.()?.user_id ?? null
+            const updated = toMessage(existingRow, [existingRow], [], reactionRows, me)
+            await mirrorMessage(instanceContext, updated)
+            for (const cb of messageListeners) cb(updated)
           }, signal))
 
           unsubs.push(sock.on(SOCKET_EVENTS.roomUpdated, async (payload) => {
@@ -3277,19 +4820,19 @@ export default definePlugin({
               if (joinedAt > 0) {
                 const sqlite = await getSqlite(instanceContext)
                 if (sqlite) {
-                  const now = Date.now()
-                  await sqlite.driver.run(
-                    `INSERT INTO rooms (room_id, created_at, updated_at, joined_at, server_room)
-                     VALUES (?, ?, ?, ?, 1)
-                     ON CONFLICT (room_id) DO UPDATE SET joined_at = excluded.joined_at`,
-                    [roomId, now, now, joinedAt]
-                  ).catch(() => {})
-                  const changed = await classifyRoomMessages(instanceContext, sqlite, roomId).catch(() => false)
+                  const changed = await applyAuthoritativeJoinedAt(
+                    instanceContext,
+                    sqlite,
+                    roomId,
+                    joinedAt
+                  ).catch(() => false)
                   if (changed) notifyRooms()
                 }
               }
             }
+            roomDefaultAvatarCache.delete(roomId)
             notifyMembership({ roomId, type: 'added', userId: payload?.user_id ?? null })
+            if (payload?.user_id) void shareProfile(roomId)
           }, signal))
 
           unsubs.push(sock.on(SOCKET_EVENTS.roomMemberRemoved, async (payload) => {
@@ -3300,8 +4843,9 @@ export default definePlugin({
             // Someone else left or was kicked: open member lists refresh and
             // the remaining members commit the queued MLS remove.
             if (!userId || userId !== selfUserId) {
+              roomDefaultAvatarCache.delete(roomId)
               notifyMembership({ roomId, type: 'removed', userId })
-              void processPendingRemoves(roomId)
+              void processPendingRemovesForRooms(instanceContext, roomId)
               return
             }
 
@@ -3347,7 +4891,7 @@ export default definePlugin({
           if (selfUserId) {
             sock.subscribeUser?.(selfUserId)
             Promise.resolve(sock.connect?.()).catch(() => {})
-            Promise.resolve(instanceContext?.sync?.sync?.()).catch(() => {})
+            Promise.resolve(instanceContext?.sync?.sync?.()).then(() => shareProfile()).catch(() => {})
             // The outbox retries with exponential backoff on its own now:
             // on boot, after each enqueue, on reconnect/online and every 30s.
             instanceContext?.outbox?.startAutoFlush?.({
@@ -3368,25 +4912,38 @@ export default definePlugin({
                 beginRoomSync(roomId)
                 try {
                   const existing = await sqlite.repos.rooms.get(roomId).catch(() => null)
+                  const authoritative = await resolveSelfJoinedAt(instanceContext, roomId)
+                  const now = Date.now()
                   if (!existing) {
-                    const now = Date.now()
                     await sqlite.repos.rooms.upsert({
                       room_id: roomId,
                       name: null,
                       created_at: now,
                       updated_at: now,
-                      joined_at: now,
+                      joined_at: authoritative || now,
                       left_at: null,
                       requires_rejoin: 0,
                       server_room: 1
                     }).catch(() => {})
                     roomStatusKnown.delete(roomId)
-                  } else if (!existing.server_room) {
-                    await sqlite.repos.rooms.upsert({ ...existing, server_room: 1 }).catch(() => {})
+                  } else if (!existing.server_room ||
+                      (authoritative > 0 && Number(existing.joined_at) !== authoritative)) {
+                    await applyAuthoritativeJoinedAt(
+                      instanceContext,
+                      sqlite,
+                      roomId,
+                      authoritative || Number(existing.joined_at) || now
+                    ).catch(() => false)
                     roomStatusKnown.delete(roomId)
                   }
+                  // A Welcome means the room-key message/history may have been
+                  // fetched before the group existed: force a fresh sync.
+                  const key = historyKey(instanceContext, roomId)
+                  historySynced.delete(key)
+                  historyRetryAfter.delete(key)
                   await syncRoomHistory(instanceContext, roomId, sqlite)
                   await fetchAndRefreshRoomMetadata(instanceContext, roomId).catch(() => null)
+                  void shareProfile(roomId)
                 } finally {
                   endRoomSync(roomId)
                 }
@@ -3407,17 +4964,30 @@ export default definePlugin({
             Promise.resolve((async () => {
               await replenishKeyPackages()
               await pollWelcomes()
-              await processPendingRemoves()
+              await catchUpMlsRooms(instanceContext)
+              await processPendingRemovesForRooms(instanceContext)
+              await processPendingAddsForRooms(instanceContext)
+              await reconcileOwnerRooms(instanceContext)
             })()).catch(() => {})
 
             instanceContext?.lifecycle?.onForeground?.(() => {
               replenishKeyPackages()
-              processPendingRemoves()
+              resumeBackgroundHistory(instanceContext)
+              void (async () => {
+                await catchUpMlsRooms(instanceContext)
+                await processPendingRemovesForRooms(instanceContext)
+                await processPendingAddsForRooms(instanceContext)
+                await reconcileOwnerRooms(instanceContext)
+              })().catch(() => {})
             }, signal)
             sock.onReconnect?.(() => {
               const changed = resetFailedEntries(instanceContext)
               if (changed) notifyRooms()
-              void retryPendingEntries(instanceContext, { force: true })
+              void (async () => {
+                await catchUpMlsRooms(instanceContext)
+                await processPendingRemovesForRooms(instanceContext)
+                await retryPendingEntries(instanceContext, { force: true })
+              })().catch(() => {})
             }, signal)
             keyPackageTimer = setInterval(replenishKeyPackages, 5 * 60_000)
             keyPackageTimer?.unref?.()
@@ -3427,6 +4997,21 @@ export default definePlugin({
             welcomeTimer = setInterval(() => { pollWelcomes() }, 60_000)
             welcomeTimer?.unref?.()
             unsubs.push(sock.on(SOCKET_EVENTS.mlsWelcomeReady, () => { pollWelcomes() }, signal))
+            unsubs.push(sock.on(SOCKET_EVENTS.mlsAddPending, (payload) => {
+              const roomId = payload?.room_id ?? payload?.roomId ?? null
+              void processPendingAddsForRooms(instanceContext, roomId)
+            }, signal))
+            unsubs.push(sock.on(SOCKET_EVENTS.userUpdated, async (payload) => {
+            if (!selfUserId) return
+            const target = payload?.user_id ?? payload?.user?.id
+            if (target && target !== selfUserId) return
+            try { await instanceContext?.auth?.refreshProfile?.() } catch {}
+            void shareProfile()
+          }, signal))
+
+          unsubs.push(sock.on(SOCKET_EVENTS.deviceRevoked, () => {
+              void processPendingRemovesForRooms(instanceContext)
+            }, signal))
           }
 
           return () => {
@@ -3499,6 +5084,14 @@ export default definePlugin({
         onLocalChange(callback, signal) {
           localListeners.add(callback)
           const unsub = () => localListeners.delete(callback)
+          signal?.addEventListener?.('abort', unsub, { once: true })
+          return unsub
+        },
+
+        /** Fires only when a room's draft content actually changes. */
+        onDraftChange(callback, signal) {
+          draftListeners.add(callback)
+          const unsub = () => draftListeners.delete(callback)
           signal?.addEventListener?.('abort', unsub, { once: true })
           return unsub
         },
@@ -3711,39 +5304,104 @@ export default definePlugin({
           if (!sqlite) return { unread: 0, mention: false, preview: '' }
           const me = instanceContext?.auth?.session?.()?.user_id ?? null
           const [rows, attachmentRows, readRow] = await Promise.all([
-            sqlite.repos.messages.all(),
-            sqlite.repos.attachments.all().catch(() => []),
+            loadRoomMessageRows(sqlite, roomId, 'display'),
+            loadRoomAttachmentRows(sqlite, roomId, { preview: true }),
             sqlite.repos.readState.get(roomId).catch(() => null)
           ])
-          const attachmentsByMessage = new Map()
-          for (const attachment of attachmentRows) {
-            if (attachment.room_id !== roomId) continue
-            const list = attachmentsByMessage.get(attachment.message_id) ?? []
-            list.push(attachment)
-            attachmentsByMessage.set(attachment.message_id, list)
+          return buildRoomSummary(roomId, rows, attachmentRows, readRow, me, instanceContext)
+        },
+
+        /** Batched overview used by the chat list (one query per table). */
+        async roomOverviews(roomIds = []) {
+          const ids = [...new Set((roomIds ?? []).filter(Boolean))]
+          if (ids.length === 0) return {}
+          const sqlite = await getSqlite(instanceContext)
+          if (!sqlite) return {}
+          const me = instanceContext?.auth?.session?.()?.user_id ?? null
+          const [messageRows, attachmentRows, readRows, drafts] = await Promise.all([
+            loadSummaryRowsForRooms(sqlite, ids),
+            loadAttachmentPreviewsForRooms(sqlite, ids),
+            sqlite.repos.readState?.all?.().catch(() => []) ?? Promise.resolve([]),
+            sqlite.repos.drafts?.all?.().catch(() => []) ?? Promise.resolve([])
+          ])
+          const rowsByRoom = new Map()
+          for (const row of messageRows) {
+            const list = rowsByRoom.get(row.room_id) ?? []
+            list.push(row)
+            rowsByRoom.set(row.room_id, list)
           }
-          const { summarizeRoom } = await import('../lib/chat/room-summary.js')
-          const roomRows = rows.filter((row) => row.room_id === roomId)
-          const contentRows = roomRows.filter((row) => !isProtocolContentType(row.content_type))
-          const summary = summarizeRoom(
-            contentRows,
-            {
-              lastReadMessageId: readRow?.last_read_message_id ?? null,
-              selfId: me,
-              attachmentsByMessage
+          const readByRoom = new Map((readRows ?? []).map((row) => [row.room_id, row]))
+          const draftByRoom = new Map((drafts ?? []).map((row) => [row.room_id, row]))
+          const metadataEntries = await Promise.all(ids.map(async (id) => [
+            id,
+            await readRoomMetadata(instanceContext, id).catch(() => null)
+          ]))
+          const metadataById = new Map(metadataEntries)
+          const overviews = {}
+          for (const id of ids) {
+            const roomRows = rowsByRoom.get(id) ?? []
+            const summary = buildRoomSummary(
+              id,
+              roomRows,
+              attachmentRows,
+              readByRoom.get(id) ?? null,
+              me,
+              instanceContext
+            )
+            const lastLive = roomRows
+              .filter((row) => !isProtocolContentType(row.content_type) && row.deleted_at == null && !row.edit_of)
+              .sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0))
+              .at(-1)
+            const previewPending = Boolean(
+              lastLive &&
+              lastLive.plaintext == null &&
+              Number(lastLive.ciphertext_length ?? lastLive.ciphertext?.length ?? 0) > 0 &&
+              !pendingMessages.get(lastLive.message_id) &&
+              lastLive.decrypt_state !== 'history' &&
+              !summary.preview
+            )
+            overviews[id] = {
+              summary,
+              previewPending,
+              metadata: metadataById.get(id) ?? null,
+              draft: (() => {
+                const row = draftByRoom.get(id)
+                return row
+                  ? { text: row.text ?? '', replyTo: row.reply_to ?? null, updatedAt: row.updated_at ?? null }
+                  : null
+              })(),
+              status: roomStatusValue(id)
             }
-          )
-          const lastLive = [...contentRows]
-            .filter((row) => row.deleted_at == null && !row.edit_of)
-            .sort((a, b) => (a.created_at ?? 0) - (b.created_at ?? 0))
-            .at(-1)
-          if (lastLive && lastLive.plaintext == null) {
-            const entry = pendingMessages.get(lastLive.message_id)
-            if (entry?.failed) summary.preview = instanceContext?.i18n?.t?.('chat.chatNotReady') ?? summary.preview
-            else if (entry) summary.preview = instanceContext?.i18n?.t?.('chat.gettingChatReadyPreview') ?? summary.preview
-            else if (lastLive.decrypt_state === 'history') summary.preview = instanceContext?.i18n?.t?.('chat.earlierMessagesUnavailable') ?? summary.preview
           }
-          return summary
+          return overviews
+        },
+
+        /** Decrypts only the newest visible message so the list preview can fill in. */
+        async decryptRoomPreview(roomId) {
+          const sqlite = await getSqlite(instanceContext)
+          if (!sqlite || !roomId) return false
+          const recent = await loadRecentRoomRows(sqlite, roomId, 1)
+          const row = recent[0]
+          if (!row) return false
+          if (row.plaintext != null) return false
+          if (!row.ciphertext || !row.ciphertext.length) return false
+          await decryptRoomHistory(instanceContext, roomId, sqlite, {
+            rows: [row],
+            notify: false
+          })
+          const updated = await sqlite.repos.messages.get(row.message_id).catch(() => null)
+          const decrypted = Boolean(updated && updated.plaintext != null)
+          if (decrypted) notifyRooms()
+          return decrypted
+        },
+
+        /** Reconciles server room status without blocking list rendering. */
+        async reconcileRoomStatuses(roomIds = []) {
+          const ids = [...new Set((roomIds ?? []).filter(Boolean))]
+          await Promise.all(ids.map(async (id) => {
+            try { await reconcileRoomStatus(instanceContext, id) } catch {}
+          }))
+          return Object.fromEntries(ids.map((id) => [id, roomStatusValue(id)]))
         },
 
         /** Last message the user read in a room, or null when unknown. */
@@ -3757,6 +5415,10 @@ export default definePlugin({
         async getDraft(roomId) {
           const sqlite = await getSqlite(instanceContext)
           const row = await sqlite?.repos.drafts.get(roomId).catch(() => null)
+          draftCache.set(
+            draftCacheKey(instanceContext, roomId),
+            row ? { text: row.text ?? '', replyTo: row.reply_to ?? null } : null
+          )
           if (!row) return null
           return { text: row.text ?? '', replyTo: row.reply_to ?? null, updatedAt: row.updated_at ?? null }
         },
@@ -3766,27 +5428,47 @@ export default definePlugin({
           if (!roomId) return false
           const sqlite = await getSqlite(instanceContext)
           if (!sqlite) return false
+          const key = draftCacheKey(instanceContext, roomId)
+          let previous = draftCache.get(key)
+          if (!draftCache.has(key)) {
+            const row = await sqlite.repos.drafts.get(roomId).catch(() => null)
+            previous = row ? { text: row.text ?? '', replyTo: row.reply_to ?? null } : null
+            draftCache.set(key, previous)
+          }
           const value = String(text ?? '')
-          if (!value.trim() && !replyTo) {
+          const reply = replyTo ?? null
+          if (!value.trim() && !reply) {
+            if (!previous) return false
             await sqlite.repos.drafts.remove(roomId).catch(() => {})
-            notifyRooms()
+            draftCache.set(key, null)
+            notifyDraft(roomId, null)
             return false
           }
+          if (previous && previous.text === value && previous.replyTo === reply) return true
           await sqlite.repos.drafts.upsert({
             room_id: roomId,
             text: value,
-            reply_to: replyTo ?? null,
+            reply_to: reply,
             updated_at: Date.now()
           })
-          notifyRooms()
+          const draft = { text: value, replyTo: reply }
+          draftCache.set(key, draft)
+          notifyDraft(roomId, draft)
           return true
         },
 
         async clearDraft(roomId) {
           if (!roomId) return false
           const sqlite = await getSqlite(instanceContext)
+          const key = draftCacheKey(instanceContext, roomId)
+          let previous = draftCache.get(key)
+          if (!draftCache.has(key)) {
+            const row = await sqlite?.repos.drafts.get(roomId).catch(() => null)
+            previous = row ? { text: row.text ?? '', replyTo: row.reply_to ?? null } : null
+          }
           await sqlite?.repos.drafts.remove(roomId).catch(() => {})
-          notifyRooms()
+          draftCache.set(key, null)
+          if (previous) notifyDraft(roomId, null)
           return true
         },
 

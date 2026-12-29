@@ -11,23 +11,80 @@
       <span class="c-setting-row__label">{{ ringtoneLabel }}</span>
       <ui-switch ref="ringtoneInput" data-setting-key="ringtoneEnabled" label="{{ ringtoneLabel }}"></ui-switch>
     </div>
+    <div class="c-setting-row">
+      <label class="c-setting-row__label" for="calls-ringtone-sound">{{ ringtoneSoundLabel }}</label>
+      <div class="calls-settings__ringtone-controls">
+        <select class="c-input" id="calls-ringtone-sound" ref="ringtoneSoundSelect" data-setting-key="ringtoneSound" aria-label="{{ ringtoneSoundLabel }}"></select>
+        <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="previewRingtoneBtn" data-action="preview-ringtone">{{ previewRingtoneLabel }}</button>
+      </div>
+    </div>
   </div>
 </template>
+
+<style>
+  .calls-settings__ringtone-controls {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+  .calls-settings__ringtone-controls select { min-width: 140px; }
+</style>
 
 <script type="module">
   export const getters = {
     defaultCallModeLabel: ({ i18n }) => i18n.t('settings.defaultCallMode'),
     callModeVoice: ({ i18n }) => i18n.t('settings.callModeVoice'),
     callModeVideo: ({ i18n }) => i18n.t('settings.callModeVideo'),
-    ringtoneLabel: ({ i18n }) => i18n.t('settings.ringtone')
+    ringtoneLabel: ({ i18n }) => i18n.t('settings.ringtone'),
+    ringtoneSoundLabel: ({ i18n }) => i18n.t('settings.ringtoneSound'),
+    previewRingtoneLabel: ({ i18n }) => i18n.t('settings.previewRingtone')
   }
 
-  export function client({ refs, settings, signal }) {
+  export async function client({ refs, root, settings, call, i18n, signal }) {
+    const {
+      availableRingtoneSounds,
+      detectCallPlatform,
+      normalizeRingtoneSound,
+      ringtoneOptionLabelKey
+    } = await import('../../../lib/calls/ringtone.js')
+    const host = root?.host ?? root
     const modeSelect = refs('defaultCallModeSelect')
     const ringtone = refs('ringtoneInput')
+    const ringtoneSoundSelect = refs('ringtoneSoundSelect')
+    const previewBtn = refs('previewRingtoneBtn')
+    const platform = detectCallPlatform()
+
+    for (const sound of availableRingtoneSounds(platform)) {
+      const option = document.createElement('option')
+      option.value = sound
+      option.textContent = i18n.t(ringtoneOptionLabelKey(sound))
+      ringtoneSoundSelect.appendChild(option)
+    }
+    const syncRingtoneSound = (value) => {
+      ringtoneSoundSelect.value = normalizeRingtoneSound(value, platform)
+    }
+    syncRingtoneSound(settings.get('ringtoneSound'))
 
     modeSelect.addEventListener('change', () => settings.set('defaultCallMode', modeSelect.value), { signal })
     ringtone.addEventListener('change', () => settings.set('ringtoneEnabled', ringtone.checked), { signal })
+    ringtoneSoundSelect.addEventListener('change', () => {
+      call?.stopRingtonePreview?.()
+      settings.set('ringtoneSound', ringtoneSoundSelect.value)
+    }, { signal })
+    previewBtn.addEventListener('click', () => {
+      void Promise.resolve(call?.previewRingtone?.(ringtoneSoundSelect.value)).catch(() => {})
+    }, { signal })
+    signal.addEventListener('abort', () => { call?.stopRingtonePreview?.() }, { once: true })
+    if (host?.getAttribute) {
+      const observer = new MutationObserver(() => {
+        if (host.hidden || host.hasAttribute('hidden')) call?.stopRingtonePreview?.()
+      })
+      observer.observe(host, { attributes: true, attributeFilter: ['hidden'] })
+      signal.addEventListener('abort', () => observer.disconnect(), { once: true })
+    }
 
     // Persisted values may load after this section mounts.
     settings.subscribe('defaultCallMode', (value) => {
@@ -35,6 +92,10 @@
     }, { signal })
     settings.subscribe('ringtoneEnabled', (value) => {
       if (value != null) ringtone.checked = Boolean(value)
+    }, { signal })
+    settings.subscribe('ringtoneSound', (value) => {
+      call?.stopRingtonePreview?.()
+      if (value != null) syncRingtoneSound(value)
     }, { signal })
 
     modeSelect.value = settings.get('defaultCallMode') ?? 'voice'

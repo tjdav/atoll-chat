@@ -59,7 +59,7 @@
     hideEarlier: ({ state }) => !state.hasEarlier
   }
 
-  export function client({ state, refs, lists, call, router, i18n, signal }) {
+  export function client({ state, refs, lists, call, chat, router, i18n, signal }) {
     const historyEl = refs('historyEl')
     const newCallBtn = refs('newCallBtn')
     const todayList = refs('todayList')
@@ -67,7 +67,7 @@
     const earlierList = refs('earlierList')
 
     newCallBtn.addEventListener('click', () => {
-      call.setPreCallDraft({ roomId: 'general', roomName: 'General', mode: 'voice' })
+      call.setPreCallDraft({ mode: 'voice' })
       router.present('call-pre')
     }, { signal })
 
@@ -100,9 +100,24 @@
       return 'earlier'
     }
 
+    const updateRowAvatar = (row, item) => {
+      const ticket = String(Number(row.dataset.avatarTicket || 0) + 1)
+      row.dataset.avatarTicket = ticket
+      if (!item?.roomId || !chat?.roomDefaultAvatar) {
+        row.removeAttribute('avatar-src')
+        return
+      }
+      Promise.resolve(chat.roomDefaultAvatar(item.roomId)).then((src) => {
+        if (!row.isConnected || row.dataset.avatarTicket !== ticket) return
+        if (src) row.setAttribute('avatar-src', src)
+        else row.removeAttribute('avatar-src')
+      }).catch(() => {})
+    }
+
     const patchRow = (row, item) => {
       row.dataset.callId = item.id
       row.setAttribute('avatar', item.avatar)
+      updateRowAvatar(row, item)
       row.setAttribute('label', item.displayName)
       row.setAttribute('subtitle', item.meta)
       row.setAttribute('active', String(item.isActive))
@@ -152,6 +167,15 @@
       }
       return null
     }
+
+    chat?.onUserAvatarChange?.(() => {
+      for (const container of [todayList, yesterdayList, earlierList]) {
+        for (const row of container.querySelectorAll('.history-row')) {
+          const item = findItem(row.dataset.callId)
+          if (item) updateRowAvatar(row, item)
+        }
+      }
+    }, signal)
 
     historyEl.addEventListener('click', (e) => {
       const row = e.target.closest('ui-list-item.history-row')

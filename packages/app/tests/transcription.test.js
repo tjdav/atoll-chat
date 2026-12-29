@@ -11,6 +11,7 @@ import {
 } from '../src/lib/transcription/model-loader.js'
 import {
   createVirtualFetch,
+  decodeAudioToMono,
   detectDtype,
   disposePipelineCache,
   matchModelFile,
@@ -126,8 +127,27 @@ test('model loader downloads files with progress, lists and deletes cached model
     onProgress: (event) => progress.push(event)
   })
   assert.equal(ensured.model.id, 'whisper-small')
-  assert.ok(progress.some((event) => event.stage === 'downloading' && event.done))
-  assert.ok(progress.some((event) => event.file === 'encoder_model_q4f16.onnx' && event.loadedBytes > 0))
+  const downloading = progress.filter((event) => event.stage === 'downloading')
+  assert.ok(downloading.some((event) => event.done))
+  assert.ok(downloading.some((event) => event.file === 'encoder_model_q4f16.onnx' && event.loadedBytes > 0))
+  let previousBytes = 0
+  for (const event of downloading) {
+    assert.ok(event.loadedBytes >= previousBytes)
+    assert.ok(event.loadedBytes <= event.totalBytes)
+    previousBytes = event.loadedBytes
+  }
+  assert.equal(downloading.at(-1).done, true)
+  assert.equal(downloading.at(-1).loadedBytes, downloading.at(-1).totalBytes)
+
+  const cachedProgress = []
+  await ensureModelFiles({
+    manifest,
+    mode: 'fast',
+    cacheStore,
+    fetchFn: fakeFetch,
+    onProgress: (event) => cachedProgress.push(event)
+  })
+  assert.deepEqual(cachedProgress, [])
 
   const downloaded = await getDownloadedModels({ manifest, cacheStore })
   assert.deepEqual(downloaded.map((model) => [model.id, model.mode, model.variant]), [['whisper-small', 'fast', null]])
@@ -157,6 +177,64 @@ test('model file matching handles flat names, folder encoding and dtype suffixes
   assert.equal(detectDtype(files), 'q8')
   assert.equal(detectDtype([{ name: 'encoder_model.onnx' }]), 'fp32')
   assert.equal(detectDtype([{ name: 'encoder_model_q4f16.onnx' }]), 'q4f16')
+})
+
+test('audio decoding falls back to callback and offline WebKit-style contexts', async () => {
+  const saved = {
+    AudioContext: globalThis.AudioContext,
+    webkitAudioContext: globalThis.webkitAudioContext,
+    OfflineAudioContext: globalThis.OfflineAudioContext
+  }
+  try {
+    const decodedBuffer = {
+      numberOfChannels: 1,
+      length: 4,
+      sampleRate: 16000,
+      getChannelData: () => new Float32Array([0.1, -0.1, 0.2, -0.2])
+    }
+    let closed = false
+    class CallbackContext {
+      constructor() {}
+      decodeAudioData(_buffer, success) {
+        setTimeout(() => success(decodedBuffer), 0)
+      }
+      async close() { closed = true }
+    }
+    globalThis.AudioContext = undefined
+    globalThis.webkitAudioContext = undefined
+    globalThis.OfflineAudioContext = CallbackContext
+    const result = await decodeAudioToMono(new ArrayBuffer(8))
+    assert.equal(result.samples.length, 4)
+    assert.ok(Math.abs(result.samples[2] - 0.2) < 1e-6)
+    assert.equal(result.durationMs, 0.25)
+    assert.equal(closed, true)
+
+    class PromiseContext {
+      constructor() {}
+      decodeAudioData() {
+        return Promise.resolve({
+          numberOfChannels: 2,
+          length: 2,
+          sampleRate: 16000,
+          getChannelData: (channel) => channel === 0 ? new Float32Array([1, 1]) : new Float32Array([1, 1])
+        })
+      }
+    }
+    globalThis.AudioContext = PromiseContext
+    globalThis.OfflineAudioContext = undefined
+    const stereo = await decodeAudioToMono(new ArrayBuffer(8))
+    assert.ok(Math.abs(stereo.samples[0] - Math.SQRT2) < 1e-6)
+    await assert.rejects(
+      decodeAudioToMono('blob:https://localhost/voice', {
+        fetchFn: async () => { throw new TypeError('Failed to fetch') }
+      }),
+      /transcription_audio_load_failed:Failed to fetch/
+    )
+  } finally {
+    globalThis.AudioContext = saved.AudioContext
+    globalThis.webkitAudioContext = saved.webkitAudioContext
+    globalThis.OfflineAudioContext = saved.OfflineAudioContext
+  }
 })
 
 test('virtual fetch serves cached model bytes for transformers.js', async () => {
@@ -234,8 +312,46 @@ test('STT inference loads the pipeline through cached files and returns a transc
   assert.equal(fakeEnv.allowLocalModels, false)
   assert.equal(fakeEnv.remoteHost, 'https://atoll-stt.invalid/')
   assert.equal(fakeEnv.backends.onnx.wasm.numThreads, 1)
-  assert.match(fakeEnv.backends.onnx.wasm.wasmPaths.wasm, /ort-wasm-simd-threaded\.wasm$/)
+  assert.match(fakeEnv.backends.onnx.wasm.wasmPaths.wasm, /ort-wasm-simd-threaded\.asyncify\.wasm$/)
   assert.ok(progress.some((event) => event.stage === 'transcribing'))
+})
+
+test('cached STT inference reports loading instead of downloading', async () => {
+  disposePipelineCache()
+  const cacheStore = createModelCache({ caches: null })
+  const manifest = manifestFixture('https://chat.test/models/stt/v1/')
+  const progress = []
+  const fakeEnv = { backends: { onnx: { wasm: {} } } }
+  let pipelineOptions = null
+  const fakePipeline = async (_task, _modelId, options) => {
+    pipelineOptions = options
+    await fakeEnv.fetch(`https://atoll-stt.invalid/whisper-small/${options.revision}/onnx/encoder_model.onnx`)
+    return async () => ({ text: 'cached transcript' })
+  }
+  const run = () => transcribeWithEngine({
+    audio: new Float32Array(1600),
+    mode: 'fast',
+    manifest,
+    cacheStore,
+    fetchFn: fakeFetch,
+    loadTransformers: async () => ({ env: fakeEnv, pipeline: fakePipeline }),
+    onProgress: (event) => progress.push(event),
+    decodeAudio: async () => ({ samples: new Float32Array(1600), durationMs: 1200 })
+  })
+
+  await run()
+  disposePipelineCache()
+  progress.length = 0
+  const result = await run()
+
+  assert.equal(result.text, 'cached transcript')
+  assert.equal(pipelineOptions.progress_callback, undefined)
+  assert.equal(progress.some((event) => event.stage === 'downloading'), false)
+  assert.ok(progress.some((event) => event.stage === 'loading'))
+  const transcribing = progress.filter((event) => event.stage === 'transcribing')
+  assert.ok(transcribing.length > 0)
+  assert.equal(typeof transcribing[0].progress, 'number')
+  assert.ok(transcribing.every((event) => event.progress >= 0 && event.progress <= 0.95))
 })
 
 test('multilingual mode uses the quantized dtype and passes language options', async () => {

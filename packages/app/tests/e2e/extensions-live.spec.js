@@ -242,7 +242,8 @@ test('hangout sessions and call signaling work against SQLite and TURN @calls @s
   await expect(page.locator('[data-action="precall-mic"]')).toBeVisible()
   await expect(page.locator('[data-action="precall-camera"]')).toBeVisible()
   await expect(page.locator('[data-action="precall-speaker"]')).toBeVisible()
-  await page.getByRole('dialog', { name: 'Start a call' }).locator('input[name="room"]').fill(roomId)
+  const callDialog = page.getByRole('dialog', { name: 'Start a call' })
+  await callDialog.locator(`[data-room-id="${roomId}"]`).click()
   await page.getByRole('dialog', { name: 'Start a call' }).locator('[data-modal-confirm]').click()
 
   // Verify dark in-call stage, live MM:SS timer, Mute/Speaker controls, and Minimize -> floating PiP -> Expand

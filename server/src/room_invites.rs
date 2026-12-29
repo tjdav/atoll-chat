@@ -9,6 +9,7 @@ use sqlx::{Row, SqlitePool};
 use utoipa::ToSchema;
 
 use crate::config::Config;
+use crate::rooms;
 use crate::limits::{InstanceLimits, ServerHardMax};
 
 const CROCKFORD_ALPHABET: &[u8] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -47,10 +48,14 @@ pub enum RedeemOutcome {
     Joined {
         room_id: String,
         member_role: String,
+        joined_at: DateTime<Utc>,
+        added_client_ids: Vec<String>,
     },
     AlreadyMember {
         room_id: String,
         member_role: String,
+        joined_at: DateTime<Utc>,
+        added_client_ids: Vec<String>,
     },
 }
 
@@ -78,6 +83,8 @@ pub enum RoomInviteError {
     InvalidExpiry,
     #[error("failed to generate unique invite code")]
     CodeGenerationFailed,
+    #[error("room error: {0}")]
+    Room(#[from] rooms::RoomError),
 }
 
 pub fn generate_code(length: usize) -> String {
@@ -374,17 +381,27 @@ pub async fn redeem_room_invite(
         }
 
         // 5. Check whether user is already a member
-        let member_role: Option<(String,)> =
-            sqlx::query_as("SELECT role FROM room_members WHERE room_id = ? AND user_id = ?")
-                .bind(&room_id)
-                .bind(user_id)
-                .fetch_optional(&mut *conn)
-                .await?;
+        let member_row: Option<(String, DateTime<Utc>)> = sqlx::query_as(
+            "SELECT role, joined_at FROM room_members WHERE room_id = ? AND user_id = ?",
+        )
+        .bind(&room_id)
+        .bind(user_id)
+        .fetch_optional(&mut *conn)
+        .await?;
 
-        if let Some((role,)) = member_role {
+        if let Some((role, joined_at)) = member_row {
+            // Retrying an invite for an existing member can still repair a
+            // missed MLS add; dedupe prevents extra KeyPackage consumption.
+            let added_client_ids = rooms::queue_pending_user_adds(&mut *conn, &room_id, user_id)
+                .await?
+                .into_iter()
+                .map(|q| q.target_client_id)
+                .collect();
             return Ok(RedeemOutcome::AlreadyMember {
                 room_id,
                 member_role: role,
+                joined_at,
+                added_client_ids,
             });
         }
 
@@ -419,9 +436,27 @@ pub async fn redeem_room_invite(
             .execute(&mut *conn)
             .await?;
 
+        let joined_at: DateTime<Utc> = sqlx::query_scalar(
+            "SELECT joined_at FROM room_members WHERE room_id = ? AND user_id = ?",
+        )
+        .bind(&room_id)
+        .bind(user_id)
+        .fetch_one(&mut *conn)
+        .await?;
+
+        // 9. Queue MLS adds for the joiner's devices so an existing member
+        // can commit the Add and deliver a welcome.
+        let added_client_ids = rooms::queue_pending_user_adds(&mut *conn, &room_id, user_id)
+            .await?
+            .into_iter()
+            .map(|q| q.target_client_id)
+            .collect();
+
         Ok(RedeemOutcome::Joined {
             room_id,
             member_role: "member".to_string(),
+            joined_at,
+            added_client_ids,
         })
     }
     .await;

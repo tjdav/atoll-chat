@@ -44,6 +44,9 @@ pub struct SubmitMessageRequest {
     /// Per-subscription encrypted message notification previews.
     #[serde(default)]
     pub notification_previews: std::collections::HashMap<String, String>,
+    /// Control messages (e.g. encrypted profile updates) suppress push delivery.
+    #[serde(default)]
+    pub silent: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -296,7 +299,7 @@ pub async fn submit(
                 }
             }
 
-            if state.config.push_delivery_enabled {
+            if state.config.push_delivery_enabled && !payload.silent.unwrap_or(false) {
                 if let Some(ref delivery) = state.push_delivery {
                     let delivery = delivery.clone();
                     let room_id = id.clone();

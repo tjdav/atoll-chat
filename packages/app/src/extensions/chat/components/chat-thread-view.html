@@ -42,7 +42,18 @@
   .chat-thread__new-divider::before, .chat-thread__new-divider::after { content: ""; flex: 1; height: 1px; background: currentColor; opacity: 0.5; }
   .chat-thread__empty { flex: 1; min-height: 160px; }
   .chat-thread__skeleton { display: block; flex: 1; min-height: 200px; }
+  .chat-thread__loading { flex: 1; display: flex; flex-direction: column; gap: var(--space-3); padding-block: var(--space-2); }
+  .chat-thread__loading-status { align-self: center; color: var(--color-text-muted); font-size: var(--font-size-xs); }
+  .chat-thread__skeleton-bubbles { display: flex; flex-direction: column; gap: var(--space-3); }
+  .chat-thread__skeleton-row { display: flex; align-items: flex-end; gap: var(--space-2); }
+  .chat-thread__skeleton-row--own { justify-content: flex-end; }
+  .chat-thread__skeleton-avatar { width: 28px; height: 28px; flex-shrink: 0; }
+  .chat-thread__skeleton-bubble { display: flex; flex-direction: column; gap: var(--space-2); width: min(60%, 300px); padding: var(--space-3); border-radius: var(--radius-bubble); background: var(--color-surface-0); box-shadow: var(--shadow-panel); }
+  .chat-thread__skeleton-row--own .chat-thread__skeleton-bubble { background: var(--color-accent-tint); }
+  .chat-thread__skeleton-bubble ui-skeleton { display: block; width: 100%; }
+  .chat-thread__older-skeleton { display: flex; flex-direction: column; gap: var(--space-3); padding-block: var(--space-2); }
   .chat-msg-row { position: relative; display: flex; align-items: flex-end; gap: var(--space-2); width: 100%; }
+  .chat-msg-row--reacted { padding-bottom: 12px; }
   .chat-msg-row::before {
     content: '↩';
     position: absolute;
@@ -57,9 +68,11 @@
   }
   .chat-msg-row[data-swipe="true"]::before { opacity: 1; }
   .chat-msg-row--own { justify-content: flex-end; }
-  .chat-msg__avatar { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; background: var(--color-accent-tint); color: var(--color-accent-text); font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); }
+  .chat-msg__avatar { position: relative; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; overflow: hidden; background: var(--color-accent-tint); color: var(--color-accent-text); font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); }
   .chat-msg__avatar--spacer { background: transparent; }
-  .chat-msg { touch-action: pan-y; max-width: min(75%, 600px); padding: var(--space-3); border-radius: var(--radius-bubble); border-bottom-left-radius: var(--radius-bubble-inner); background: var(--chat-msg-in-bg, var(--color-surface-0)); color: var(--chat-msg-in-fg, var(--color-text-primary)); align-self: flex-start; box-shadow: var(--shadow-panel); }
+  .chat-msg__avatar-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .chat-msg__avatar [hidden] { display: none !important; }
+  .chat-msg { position: relative; touch-action: pan-y; max-width: min(75%, 600px); padding: var(--space-3); border-radius: var(--radius-bubble); border-bottom-left-radius: var(--radius-bubble-inner); background: var(--chat-msg-in-bg, var(--color-surface-0)); color: var(--chat-msg-in-fg, var(--color-text-primary)); align-self: flex-start; box-shadow: var(--shadow-panel); }
   .chat-msg[data-group-first="false"] { border-top-left-radius: var(--radius-sm); }
   .chat-msg[data-group-last="false"] { border-bottom-left-radius: var(--radius-sm); }
   .chat-msg--own[data-group-first="false"] { border-top-right-radius: var(--radius-sm); }
@@ -75,7 +88,19 @@
   @media (prefers-reduced-motion: reduce) { .chat-msg--highlight { animation: none; box-shadow: 0 0 0 3px var(--color-accent-500); } }
   .chat-msg--own { align-self: flex-end; border-bottom-left-radius: var(--radius-bubble); border-bottom-right-radius: var(--radius-bubble-inner); background: var(--chat-msg-out-bg, var(--color-accent-contrast)); color: var(--chat-msg-out-fg, var(--color-text-inverse)); }
   .chat-msg__meta { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-xs); margin-bottom: 4px; }
-  .chat-msg__reply { padding: var(--space-1) var(--space-2); margin-bottom: var(--space-2); border-inline-start: 2px solid currentColor; border-radius: var(--radius-sm); background: color-mix(in srgb, currentColor 8%, transparent); font-size: var(--font-size-xs); }
+  .chat-msg__reply { display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: var(--space-1) var(--space-2); margin-bottom: var(--space-2); border-inline-start: 2px solid currentColor; border-radius: var(--radius-sm); background: color-mix(in srgb, currentColor 8%, transparent); font-size: var(--font-size-xs); text-align: start; }
+  .chat-msg__reply-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+  .chat-reply-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--font-weight-medium); }
+  .chat-reply-detail { opacity: 0.78; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chat-reply-tile { position: relative; flex: 0 0 auto; width: 42px; height: 42px; border-radius: var(--radius-sm); overflow: hidden; display: grid; place-items: center; background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; }
+  .chat-reply-tile[data-kind="text"] { width: 26px; height: 26px; border-radius: var(--radius-control); }
+  .chat-reply-tile[data-kind="sticker"] { background: transparent; }
+  .chat-reply-tile__img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .chat-reply-tile[data-kind="sticker"] .chat-reply-tile__img { object-fit: contain; }
+  .chat-reply-tile__icon { width: 20px; height: 20px; }
+  .chat-reply-tile__token { font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); letter-spacing: -0.02em; }
+  .chat-reply-tile__badge { position: absolute; inset-inline-end: 2px; bottom: 2px; display: inline-flex; align-items: center; gap: 1px; padding: 0 2px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-surface-0) 80%, transparent); color: var(--color-text-primary); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); line-height: 1.1; }
+  .chat-reply-tile__badge ui-icon { width: 8px; height: 8px; }
   .chat-msg__body { word-break: break-word; font-size: var(--font-size-base); }
   .chat-msg__body--unavailable,
   .chat-msg__body--pending { color: var(--color-text-muted); font-style: italic; }
@@ -102,14 +127,28 @@
   .chat-msg__voice-bars span { width: 3px; border-radius: 2px; background: currentColor; opacity: 0.35; }
   .chat-msg__voice-bars span[data-played="true"] { opacity: 1; }
   .chat-msg__voice-duration { font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
-  .chat-msg__transcript { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin-top: var(--space-2); font-size: var(--font-size-xs); }
-  .chat-msg__transcript-label { font-weight: var(--font-weight-semibold); opacity: 0.8; }
-  .chat-msg__transcript-text { margin: 0; font-size: var(--font-size-sm); white-space: pre-wrap; }
-  .chat-msg__transcript-status { opacity: 0.85; font-style: italic; }
-  .chat-msg__transcript-error { color: var(--color-danger-text); }
-  .chat-msg__transcribe-btn, .chat-msg__transcribe-hint { margin-top: var(--space-1); border: 0; border-radius: var(--radius-pill); padding: 2px var(--space-2); background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; font: inherit; font-size: var(--font-size-xs); cursor: pointer; }
-  .chat-msg--own .chat-msg__transcribe-btn, .chat-msg--own .chat-msg__transcribe-hint { background: color-mix(in srgb, var(--color-call-text) 22%, transparent); }
-  .chat-msg__transcribe-hint { font-style: italic; background: transparent; text-decoration: underline; padding-inline: 0; }
+  .chat-msg__transcript { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); margin-top: var(--space-2); font-size: var(--font-size-xs); color: inherit; }
+  .chat-msg__transcript-card, .chat-msg__transcript-progress, .chat-msg__transcript-warning { box-sizing: border-box; width: 100%; max-width: 100%; padding: var(--space-2) var(--space-3); border: 1px solid color-mix(in srgb, currentColor 32%, transparent); border-radius: var(--radius-control); background: transparent; color: inherit; text-align: start; }
+  .chat-msg__transcript-warning { border-color: color-mix(in srgb, currentColor 52%, transparent); }
+  .chat-msg__transcript-head, .chat-msg__transcript-warning-row { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+  .chat-msg__transcript-head { justify-content: space-between; margin-bottom: var(--space-1); }
+  .chat-msg__transcript-label { font-weight: var(--font-weight-semibold); letter-spacing: 0.01em; }
+  .chat-msg__transcript-text { margin: 0; font-size: var(--font-size-sm); line-height: var(--line-height-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .chat-msg__transcript-status { display: flex; flex-direction: column; gap: var(--space-2); }
+  .chat-msg__transcript-status-text { font-size: var(--font-size-xs); line-height: var(--line-height-body); }
+  .chat-msg__transcript-progress-track { position: relative; height: 4px; overflow: hidden; border-radius: var(--radius-pill); background: color-mix(in srgb, currentColor 18%, transparent); }
+  .chat-msg__transcript-progress-fill { display: block; height: 100%; width: 0%; border-radius: inherit; background: currentColor; transition: width 180ms ease-out; }
+  .chat-msg__transcript-progress-fill[data-indeterminate="true"] { width: 35%; animation: transcript-progress 1.1s ease-in-out infinite alternate; }
+  @keyframes transcript-progress { from { transform: translateX(-60%); } to { transform: translateX(240%); } }
+  @media (prefers-reduced-motion: reduce) { .chat-msg__transcript-progress-fill { transition: none; } .chat-msg__transcript-progress-fill[data-indeterminate="true"] { animation: none; width: 50%; } }
+  .chat-msg__transcript-warning-text { flex: 1; min-width: 0; font-size: var(--font-size-xs); line-height: var(--line-height-body); overflow-wrap: anywhere; }
+  .chat-msg__transcript-warning ui-icon, .chat-msg__transcript-action ui-icon, .chat-msg__transcript-copy ui-icon, .chat-msg__transcript-retry ui-icon, .chat-msg__transcript-suggest ui-icon { flex: none; color: inherit; }
+  .chat-msg__transcript-action, .chat-msg__transcript-copy, .chat-msg__transcript-retry, .chat-msg__transcript-suggest { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); min-height: 32px; padding: 0 var(--space-3); border: 1px solid color-mix(in srgb, currentColor 36%, transparent); border-radius: var(--radius-pill); background: transparent; color: inherit; font: inherit; font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); cursor: pointer; align-self: flex-start; }
+  .chat-msg__transcript-copy, .chat-msg__transcript-retry { min-height: 28px; padding: 0 var(--space-2); }
+  .chat-msg__transcript-action:hover, .chat-msg__transcript-copy:hover, .chat-msg__transcript-retry:hover, .chat-msg__transcript-suggest:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+  .chat-msg__transcript-action:focus-visible, .chat-msg__transcript-copy:focus-visible, .chat-msg__transcript-retry:focus-visible, .chat-msg__transcript-suggest:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+  .chat-msg__transcript-suggest { border-style: dashed; background: transparent; text-align: start; white-space: normal; }
+  .chat-msg__transcript-aa { font-size: var(--font-size-sm); font-weight: var(--font-weight-bold); letter-spacing: -0.02em; }
   .chat-msg__attachments { display: flex; flex-direction: column; gap: var(--space-1); margin-top: 0; position: relative; }
   .chat-msg__body + .chat-msg__attachments,
   .chat-msg__preview + .chat-msg__attachments,
@@ -163,9 +202,45 @@
      the bubble (white on a mid grey). This is the same color as 35% black over
      accent-700. */
   .chat-msg--own .chat-msg__act-btn { background: var(--color-accent-700); color: var(--color-call-text); }
-  .chat-msg__reactions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: var(--space-1); }
-  .chat-msg__reaction { border: 1px solid var(--color-border); border-radius: var(--radius-pill); padding: 1px 8px; font-size: 12px; background: var(--color-surface-0); color: var(--color-text-primary); cursor: pointer; }
-  .chat-msg__reaction[data-by-me="true"] { border-color: var(--color-accent-500); background: var(--color-accent-tint); color: var(--color-accent-text); }
+  .chat-msg__act-btn[aria-pressed="true"],
+  .chat-msg--own .chat-msg__act-btn[aria-pressed="true"] {
+    background: var(--color-surface-0);
+    color: var(--color-text-primary);
+    box-shadow: inset 0 0 0 1px var(--color-focus-ring);
+  }
+  .chat-msg__reactions {
+    position: absolute;
+    z-index: 2;
+    inset-block-end: -11px;
+    inset-inline-start: 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: min(320px, calc(100vw - var(--space-8)));
+    padding: 2px 8px;
+    /* Opaque neutral surface: a translucent accent-tint would composite over
+       the outgoing bubble and lose contrast in the default dark palette. */
+    border: 1px solid var(--color-input-border);
+    border-radius: var(--radius-pill);
+    background: var(--color-surface-0);
+    color: var(--color-text-primary);
+    box-shadow: var(--shadow-float);
+    font: inherit;
+    font-size: var(--font-size-xs);
+    line-height: 1.4;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .chat-msg--own .chat-msg__reactions { inset-inline-start: auto; inset-inline-end: 12px; }
+  /* "Reacted by me" stays readable in every theme: keep the opaque chip
+     surface and add an accent ring instead of recoloring the text. */
+  .chat-msg__reactions[data-by-me="true"] {
+    border-color: var(--color-focus-ring);
+    box-shadow: inset 0 0 0 1px var(--color-focus-ring), var(--shadow-float);
+  }
+  .chat-msg__reactions:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+  .chat-msg__reaction { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+  .chat-msg__reaction-more { color: inherit; font-weight: var(--font-weight-semibold); }
   .chat-local-msg { align-self: flex-end; max-width: min(85%, 600px); display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-bubble); background: var(--color-accent-tint); color: var(--color-accent-text); font-size: var(--font-size-sm); transition: transform var(--motion-duration-fast) ease; touch-action: pan-y; }
   .chat-local-msg__source { font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); opacity: 0.85; margin-bottom: 2px; }
   .chat-local-msg__card { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -218,6 +293,7 @@
   }
 
   export async function client({ state, refs, chat, router, storeActions, blocked, i18n, speech, transcription, settings, preferences, floating, capabilities, signal }) {
+    const { classifyTranscriptionError } = await import('../../../lib/transcription/errors.js')
     const scrollerEl = refs('scrollerEl')
     const messagesEl = refs('messagesEl')
     const surface = refs('surface')
@@ -263,8 +339,25 @@
     const stickerManifest = await loadStickerPack()
     const { windowMessages } = await import('../../../lib/chat/pagination.js')
     const { dayKey, dayLabel, sameSenderRun, unseenAfter } = await import('../../../lib/chat/thread-groups.js')
+    const { bindUserAvatar } = await import('../../../lib/profile/avatar-display.js')
+    const { resolveSenderLabel } = await import('../../../lib/chat/sender-label.js')
+    const { createReplyPreviewParts, replyTargetFromMessage } = await import('../../../lib/chat/reply-preview.js')
+    const {
+      badgeReactionSummary,
+      buildReactionDetails,
+      isSelfReactor,
+      reactorIdsFor
+    } = await import('../../../lib/chat/reaction-display.js')
+    const selfUserId = chat.currentUserId?.() ?? null
 
     const activeRoomId = () => router.getRoute().id || 'default'
+    // A transcript can finish after the bubble was rebuilt by an unrelated
+    // render; prefer the live transcript state for the immediate reply target.
+    const replyTargetFor = (msg, sender = null) => {
+      const transcript = transcriptStates.get(`${activeRoomId()}:${msg.id}`)?.transcript
+      const source = transcript && !msg.transcript ? { ...msg, transcript } : msg
+      return replyTargetFromMessage(source, sender)
+    }
 
     /** Compact media tile for a message attachment (image/video only). */
     const createMediaTile = (meta, domSignal) => {
@@ -404,6 +497,15 @@
       return tile
     }
     const autoTranscribeAttempted = new Set()
+    // Local transcription progress/errors survive thread re-renders (read
+    // receipts or sync updates can repaint the message list mid-download).
+    const transcriptStates = new Map()
+    signal.addEventListener('abort', () => {
+      for (const transcriptState of transcriptStates.values()) {
+        if (transcriptState.copyResetTimer) clearTimeout(transcriptState.copyResetTimer)
+      }
+      transcriptStates.clear()
+    }, { once: true })
 
     let pinned = true
     let userDetached = false
@@ -598,7 +700,122 @@
     }
     signal.addEventListener('abort', () => clearTimeout(highlightTimer), { once: true })
     let reactionSurface = null
+    let reactionDetailsSurface = null
+    let reactionDetailsBadge = null
+    const closeReactionDetails = () => {
+      const surface = reactionDetailsSurface
+      reactionDetailsSurface = null
+      reactionDetailsBadge = null
+      surface?.close?.()
+    }
     let pageSize = 50
+    let typingContext = { memberNicknames: new Map(), peerNames: {}, directRoomTitle: '' }
+    const senderLabelFor = (id) => {
+      if (isSelfReactor(id, selfUserId)) return i18n.t('chat.you')
+      return resolveSenderLabel(id, {
+        nickname: typingContext.memberNicknames.get(id) ?? null,
+        peerName: typingContext.peerNames[id] ?? null,
+        directRoomTitle: typingContext.directRoomTitle,
+        selfLabel: i18n.t('chat.you')
+      })
+    }
+    const isNarrowViewport = () => Boolean(window.matchMedia?.(
+      '(max-width: 767px), (max-width: 1023px) and (orientation: portrait)'
+    )?.matches)
+
+    const openReactionPicker = async (messageId, reference) => {
+      const theme = chat.roomTheme?.(activeRoomId()) ?? 'default'
+      const content = document.createElement('chat-emoji-picker')
+      content.setAttribute('context', 'reaction')
+      content.setAttribute('message-id', messageId)
+      content.dataset.chatTheme = theme
+      let surface = null
+      surface = await floating.openSurface('picker', {
+        reference,
+        content,
+        onClose: () => {
+          if (reactionSurface === surface) reactionSurface = null
+        }
+      })
+      reactionSurface = surface
+      if (surface?.element) surface.element.dataset.chatTheme = theme
+      return surface
+    }
+
+    const openReactionDetails = async (msg, badge) => {
+      if (reactionDetailsSurface && reactionDetailsBadge === badge) {
+        closeReactionDetails()
+        return
+      }
+      closeReactionDetails()
+      const roomId = activeRoomId()
+      const theme = chat.roomTheme?.(roomId) ?? 'default'
+      const isNarrow = isNarrowViewport()
+      const details = document.createElement('chat-reaction-details')
+      details.setAttribute('reactions', JSON.stringify(buildReactionDetails(msg.reactions, {
+        selfId: selfUserId,
+        labelFor: senderLabelFor
+      })))
+      details.setAttribute('label', i18n.t('chat.reactions'))
+      details.setAttribute('variant', isNarrow ? 'sheet' : 'popover')
+      if (!isNarrow) details.setAttribute('heading', i18n.t('chat.reactions'))
+      details.dataset.chatTheme = theme
+
+      let content = details
+      if (isNarrow) {
+        const sheet = document.createElement('ui-sheet')
+        sheet.setAttribute('title', i18n.t('chat.reactions'))
+        sheet.dataset.chatTheme = theme
+        sheet.appendChild(details)
+        content = sheet
+      }
+
+      const detailAbort = new AbortController()
+      let surface = null
+      surface = await floating.openSurface(isNarrow ? 'sheet' : 'popover', {
+        reference: isNarrow ? null : badge,
+        content,
+        onClose: () => {
+          detailAbort.abort()
+          badge.setAttribute('aria-expanded', 'false')
+          if (reactionDetailsSurface === surface) {
+            reactionDetailsSurface = null
+            reactionDetailsBadge = null
+          }
+        }
+      })
+      if (!badge.isConnected) {
+        surface?.close?.()
+        return
+      }
+      reactionDetailsSurface = surface
+      reactionDetailsBadge = badge
+      badge.setAttribute('aria-expanded', 'true')
+      if (surface?.element) surface.element.dataset.chatTheme = theme
+
+      details.addEventListener('reaction-toggle', (event) => {
+        const emoji = event.detail?.emoji
+        surface.close()
+        if (emoji) void chat.toggleReaction(roomId, msg.id, emoji)
+      }, { signal: detailAbort.signal })
+      details.addEventListener('reaction-add', () => {
+        surface.close()
+        void openReactionPicker(msg.id, badge)
+      }, { signal: detailAbort.signal })
+
+      if (!isNarrow) {
+        queueMicrotask(() => {
+          if (detailAbort.signal.aborted) return
+          const target = details.querySelector('.reaction-details__toggle') ??
+            details.querySelector('[role="dialog"]') ??
+            details
+          target.focus?.()
+        })
+      }
+    }
+    signal.addEventListener('abort', closeReactionDetails, { once: true })
+
+    let loadingOlder = false
     let lastRenderedId = null
     let lastRenderRoomId = null
     let lastJumpedMessageId = null
@@ -641,20 +858,74 @@
 
     refs('loadOlder').addEventListener('load-more', async () => {
       const anchor = messagesEl.querySelector('[data-message-id]')?.dataset.messageId
+      loadingOlder = true
       pageSize += 50
-      await render()
+      try {
+        await runRender()
+      } finally {
+        loadingOlder = false
+      }
       if (anchor) {
         messagesEl.querySelector(`[data-message-id="${CSS.escape(anchor)}"]`)?.scrollIntoView({ block: 'start' })
       }
     }, { signal })
 
+    const createThreadSkeleton = ({ older = false } = {}) => {
+      const wrap = document.createElement('div')
+      wrap.className = older ? 'chat-thread__older-skeleton' : 'chat-thread__loading'
+      if (!older) {
+        wrap.setAttribute('role', 'status')
+        wrap.setAttribute('aria-live', 'polite')
+        wrap.setAttribute('aria-busy', 'true')
+      }
+      const status = document.createElement('span')
+      status.className = 'chat-thread__loading-status'
+      status.textContent = i18n.t('chat.decryptingMessages')
+      if (older) status.setAttribute('role', 'status')
+      wrap.appendChild(status)
+      const bubbles = document.createElement('div')
+      bubbles.className = 'chat-thread__skeleton-bubbles'
+      bubbles.setAttribute('aria-hidden', 'true')
+      const count = older ? 2 : 4
+      for (let index = 0; index < count; index += 1) {
+        const own = index % 2 === 1
+        const row = document.createElement('div')
+        row.className = `chat-thread__skeleton-row${own ? ' chat-thread__skeleton-row--own' : ''}`
+        if (!own) {
+          const avatar = document.createElement('ui-skeleton')
+          avatar.className = 'chat-thread__skeleton-avatar'
+          avatar.setAttribute('variant', 'avatar')
+          row.appendChild(avatar)
+        }
+        const bubble = document.createElement('div')
+        bubble.className = 'chat-thread__skeleton-bubble'
+        const lineOne = document.createElement('ui-skeleton')
+        lineOne.setAttribute('width', index % 2 === 0 ? 'medium' : 'full')
+        const lineTwo = document.createElement('ui-skeleton')
+        lineTwo.setAttribute('width', 'short')
+        bubble.append(lineOne, lineTwo)
+        row.appendChild(bubble)
+        bubbles.appendChild(row)
+      }
+      wrap.appendChild(bubbles)
+      return wrap
+    }
+
     const render = async () => {
+      // A who-reacted surface is anchored to a bubble that this render replaces.
+      closeReactionDetails()
       // A detail surface can receive one more route notification after the
       // active rail switches away from chat: never fetch a settings id as a room.
       if (router.getRoute()?.rail !== 'core.chat') return
       renderAbort.abort()
       renderAbort = new AbortController()
       listRendering = true
+      // Transcript paint callbacks close over the old transcriptHost DOM node.
+      // Drop them before building the replacement tree so detached threads can
+      // be collected (each render reassigns paint for messages it draws).
+      for (const transcriptState of transcriptStates.values()) {
+        transcriptState.paint = null
+      }
       // Snapshot the signal: a later render reassigns renderAbort, and this
       // render must still see itself as aborted.
       const renderSignal = renderAbort.signal
@@ -662,7 +933,9 @@
       const domSignal = renderDom.signal
       let domMounted = false
       const mount = (nodes) => {
+        messagesEl.removeAttribute('aria-busy')
         messagesEl.replaceChildren(...nodes)
+        anchorEl = null
         paintMessageDecorations()
         if (domMounted) return
         domMounted = true
@@ -682,14 +955,20 @@
         lastRenderRoomId = roomId
         lastRenderedId = null
         unseen = 0
+        pageSize = 50
         pinned = true
         userDetached = false
         pinning = false
+        const keepPrefix = `${roomId}:`
+        for (const [key, transcriptState] of transcriptStates) {
+          if (key.startsWith(keepPrefix)) continue
+          if (transcriptState.copyResetTimer) clearTimeout(transcriptState.copyResetTimer)
+          transcriptStates.delete(key)
+        }
         paintScrollChrome()
       }
-      await chat.listRooms()
-      if (renderSignal.aborted) return
       await blocked?.ready?.()
+      if (renderSignal.aborted) return
       const blockedIds = blocked?.list?.() ?? []
       const isBlocked = (message) => Boolean(blocked?.isBlocked?.(message?.sender))
 
@@ -700,19 +979,37 @@
         Boolean(await chat.needsRoomHistorySync?.(roomId).catch?.(() => false))
       if (renderSignal.aborted) return
       if (pendingSync && (roomChanged || messagesEl.childElementCount === 0)) {
-        const skeleton = document.createElement('util-skeleton')
-        skeleton.className = 'chat-thread__skeleton'
-        mount([skeleton])
+        mount([createThreadSkeleton()])
+        messagesEl.setAttribute('aria-busy', 'true')
+      } else if (loadingOlder && !roomChanged && messagesEl.childElementCount > 0) {
+        messagesEl.prepend(createThreadSkeleton({ older: true }))
+        messagesEl.setAttribute('aria-busy', 'true')
       }
 
-      const [messages, localMessages, nicknameRows, peerNames] = await Promise.all([
-        chat.listMessages(roomId, { excludeSenders: blockedIds }),
+      const windowResultPromise = chat.listMessageWindow
+        ? chat.listMessageWindow(roomId, { limit: pageSize, excludeSenders: blockedIds })
+        : chat.listMessages(roomId, { excludeSenders: blockedIds })
+            .then((messages) => ({ messages, hasMore: null, full: true }))
+      const [windowResult, localMessages, nicknameRows, peerNames, roomMetadata] = await Promise.all([
+        windowResultPromise,
         chat.listLocal(roomId),
         chat.listNicknames?.(roomId) ?? [],
-        chat.listPeerNames?.() ?? {}
+        chat.listPeerNames?.() ?? {},
+        Promise.resolve(chat.roomMetadata?.(roomId)).catch(() => null)
       ])
       if (renderSignal.aborted) return
+      const messages = Array.isArray(windowResult) ? windowResult : (windowResult?.messages ?? [])
+      const windowHasMore = Array.isArray(windowResult) ? null : windowResult?.hasMore ?? null
       const memberNicknames = new Map(nicknameRows.map((row) => [row.user_id, row.nickname]))
+      let directRoomTitle = ''
+      if (roomMetadata?.direct) {
+        directRoomTitle = await Promise.resolve(chat.roomTitle?.(roomId, roomMetadata)).catch(() => '') || ''
+        if (!directRoomTitle && typeof chat.cachedRoomName === 'function') {
+          directRoomTitle = await Promise.resolve(chat.cachedRoomName(roomId)).catch(() => '') || ''
+        }
+      }
+      typingContext = { memberNicknames, peerNames, directRoomTitle }
+      refreshTyping()
 
       const { isExpired, formatRemaining } = await import('../../../lib/chat/disappearing.js')
       const now = Date.now()
@@ -760,7 +1057,9 @@
       }
 
       // Only the newest page renders; older pages load through the control.
-      const { visible: pagedMessages, hasOlder } = windowMessages(bubbleMessages, pageSize)
+      const windowed = windowMessages(bubbleMessages, windowHasMore == null ? pageSize : bubbleMessages.length)
+      const pagedMessages = windowed.visible
+      const hasOlder = windowHasMore == null ? windowed.hasOlder : Boolean(windowHasMore)
       state.hasOlder = hasOlder
 
       // Read receipt (V2-113): the aggregate marker covers every message at or
@@ -848,8 +1147,8 @@
         first ? { kind: first.kind, sender: first.data.sender, createdAt: first.data.createdAt } : null,
         second ? { kind: second.kind, sender: second.data.sender, createdAt: second.data.createdAt } : null
       )
-      const senderName = (msg) =>
-        memberNicknames.get(msg.sender) ?? peerNames[msg.sender] ?? msg.sender ?? i18n.t('chat.you')
+      const senderLabel = senderLabelFor
+      const senderName = (msg) => senderLabel(msg.sender)
       const senderInitials = (msg) => {
         const name = String(senderName(msg)).trim()
         const parts = name.split(/\s+/).filter(Boolean)
@@ -860,6 +1159,9 @@
         if (renderSignal.aborted) return
         const row = document.createElement('div')
         row.className = isOwn ? 'chat-msg-row chat-msg-row--own' : 'chat-msg-row'
+        if (!msg.deleted && Array.isArray(msg.reactions) && msg.reactions.some((rx) => rx?.emoji)) {
+          row.classList.add('chat-msg-row--reacted')
+        }
         row.dataset.groupFirst = String(groupFirst)
         bubble.dataset.groupFirst = String(groupFirst)
         bubble.dataset.groupLast = String(groupLast)
@@ -868,8 +1170,23 @@
           avatar.className = groupFirst ? 'chat-msg__avatar' : 'chat-msg__avatar chat-msg__avatar--spacer'
           avatar.setAttribute('aria-hidden', 'true')
           if (groupFirst) {
-            avatar.textContent = senderInitials(msg)
             avatar.title = senderName(msg)
+            const initials = document.createElement('span')
+            initials.textContent = senderInitials(msg)
+            const image = document.createElement('img')
+            image.className = 'chat-msg__avatar-img'
+            image.alt = ''
+            image.hidden = true
+            avatar.append(initials, image)
+            bindUserAvatar({
+              chat,
+              userId: msg.sender,
+              name: senderName(msg),
+              img: image,
+              initialsEl: initials,
+              rootEl: avatar,
+              signal: renderSignal
+            })
           }
           row.appendChild(avatar)
         }
@@ -878,15 +1195,17 @@
       }
 
       // One icon button with a floating tooltip for every message action.
-      const createActionButton = ({ action, icon, label, onClick }) => {
+      const createActionButton = ({ action, icon, label, onClick, pressed = null }) => {
         const button = document.createElement('button')
         button.type = 'button'
         button.className = 'chat-msg__act-btn'
         button.dataset.action = action
         button.setAttribute('aria-label', label)
+        if (pressed !== null) button.setAttribute('aria-pressed', String(Boolean(pressed)))
         const iconEl = document.createElement('ui-icon')
         iconEl.setAttribute('name', icon)
         iconEl.setAttribute('size', 'sm')
+        iconEl.setAttribute('variant', pressed ? 'bold-duotone' : 'line-duotone')
         iconEl.setAttribute('aria-hidden', 'true')
         button.appendChild(iconEl)
         button.addEventListener('click', () => onClick(button), { signal: domSignal })
@@ -967,11 +1286,31 @@
             quote.dataset.replyQuote = msg.replyTo.id
             const originalExpired = msg.replyTo.expired ||
               (Number(msg.replyTo.expiresAt) > 0 && Number(msg.replyTo.expiresAt) <= now)
-            quote.textContent = originalExpired
-              ? i18n.t('disappearing.expired')
-              : msg.replyTo.deleted
-                ? i18n.t('chat.replyOriginalDeleted')
-                : i18n.t('chat.replyingTo', { sender: msg.replyTo.sender, text: msg.replyTo.plaintext })
+            const preview = createReplyPreviewParts({
+              replyTo: { ...msg.replyTo, expired: Boolean(originalExpired) },
+              chat,
+              i18n,
+              signal: domSignal,
+              stickerEntry: msg.replyTo.sticker
+                ? findSticker(stickerManifest, msg.replyTo.sticker.pack_id, msg.replyTo.sticker.sticker_id)
+                : null
+            })
+            if (preview.tile) {
+              quote.classList.add('chat-msg__reply--structured')
+              quote.appendChild(preview.tile)
+            }
+            const textWrap = document.createElement('div')
+            textWrap.className = 'chat-msg__reply-text'
+            const placeholder = preview.model.kind === 'expired' || preview.model.kind === 'deleted'
+            preview.label.textContent = placeholder
+              ? preview.model.label
+              : i18n.t('chat.replyingTo', {
+                  sender: senderLabel(msg.replyTo.sender),
+                  text: preview.model.label
+                })
+            textWrap.appendChild(preview.label)
+            if (preview.detail) textWrap.appendChild(preview.detail)
+            quote.appendChild(textWrap)
 
             // Tapping the quote jumps to the original when it is on screen.
             const jumpToOriginal = () => {
@@ -1083,13 +1422,13 @@
                 imageGate.type = 'button'
                 imageGate.className = 'chat-msg__preview-image-gate'
                 imageGate.textContent = i18n.t('linkPreview.showImage')
-                // The component signal, not this render's: a newer render can
-                // abort the old one before it replaces the DOM.
+                // domSignal is aborted only after the replacement mounts, so
+                // the old tree stays interactive until it is swapped out.
                 imageGate.addEventListener('click', () => {
                   revealedPreviewImages.add(revealKey)
                   card.prepend(createImage())
                   imageGate.remove()
-                }, { signal })
+                }, { signal: domSignal })
                 bubble.appendChild(imageGate)
               }
             }
@@ -1162,16 +1501,62 @@
             )
             const transcriptHost = document.createElement('div')
             transcriptHost.className = 'chat-msg__transcript'
-            let transcript = msg.transcript ?? null
-            let transcriptBusy = false
-            let transcriptStatus = ''
-            let transcriptError = ''
+            const transcriptKey = `${roomId}:${msg.id}`
+            let transcriptState = transcriptStates.get(transcriptKey)
+            if (!transcriptState) {
+              transcriptState = {
+                transcript: msg.transcript ?? null,
+                busy: false,
+                status: '',
+                progress: null,
+                error: null,
+                copied: false,
+                copyResetTimer: null,
+                paint: null
+              }
+              transcriptStates.set(transcriptKey, transcriptState)
+            } else if (!transcriptState.busy && !transcriptState.transcript && msg.transcript) {
+              transcriptState.transcript = msg.transcript
+            }
+            const transcriptIcon = (name) => {
+              const icon = document.createElement('ui-icon')
+              icon.setAttribute('name', name)
+              icon.setAttribute('size', 'sm')
+              icon.setAttribute('aria-hidden', 'true')
+              return icon
+            }
+            const transcriptButton = (className, labelKey, iconName, action, onClick) => {
+              const button = document.createElement('button')
+              button.type = 'button'
+              button.className = className
+              button.dataset.action = action
+              if (iconName) button.appendChild(transcriptIcon(iconName))
+              const label = document.createElement('span')
+              label.textContent = i18n.t(labelKey)
+              button.appendChild(label)
+              button.addEventListener('click', (event) => {
+                event.stopPropagation()
+                void onClick()
+              }, { signal: domSignal })
+              return button
+            }
+            let progressPaintFrame = null
+            const scheduleProgressPaint = () => {
+              if (signal.aborted || progressPaintFrame != null) return
+              const schedule = globalThis.requestAnimationFrame?.bind(globalThis) ??
+                ((callback) => setTimeout(callback, 16))
+              progressPaintFrame = schedule(() => {
+                progressPaintFrame = null
+                if (!signal.aborted) transcriptState.paint?.()
+              })
+            }
             const runTranscribe = async (overrideMode = null) => {
-              if (transcriptBusy) return
-              transcriptBusy = true
-              transcriptError = ''
-              transcriptStatus = i18n.t('voice.transcribing')
-              paintTranscript()
+              if (transcriptState.busy) return
+              transcriptState.busy = true
+              transcriptState.error = null
+              transcriptState.progress = null
+              transcriptState.status = i18n.t('voice.transcribing')
+              transcriptState.paint?.()
               try {
                 const url = chat.attachmentPreviewUrl?.(voiceMeta) ?? await chat.loadAttachmentPreview(voiceMeta)
                 if (!url) throw new Error('voice_attachment_unavailable')
@@ -1180,80 +1565,186 @@
                   variant: settings.get('transcriptionMultilingualModel') ?? 'turbo',
                   language: settings.get('transcriptionLanguage') ?? 'auto',
                   durationMs: msg.voice?.durationMs,
-                  signal: renderSignal,
+                  signal,
                   onProgress: (event) => {
-                    if (renderSignal.aborted) return
+                    if (signal.aborted) return
                     if (event.stage === 'downloading') {
                       const total = Number(event.totalBytes) || 0
-                      transcriptStatus = total > 0
+                      const loaded = Number(event.loadedBytes) || 0
+                      transcriptState.progress = total > 0 ? Math.max(0, Math.min(1, loaded / total)) : null
+                      transcriptState.status = total > 0
                         ? i18n.t('voice.transcribeDownloading', { size: formatBytes(total) })
                         : i18n.t('voice.transcribing')
-                    } else if (event.stage === 'loading' || event.stage === 'transcribing') {
-                      transcriptStatus = i18n.t('voice.transcribing')
+                    } else if (event.stage === 'transcribing') {
+                      const fraction = Number(event.progress)
+                      transcriptState.progress = Number.isFinite(fraction)
+                        ? Math.max(0, Math.min(1, fraction))
+                        : null
+                      transcriptState.status = i18n.t('voice.transcribing')
+                    } else if (event.stage === 'loading') {
+                      transcriptState.progress = null
+                      transcriptState.status = i18n.t('voice.transcribing')
                     }
-                    paintTranscript()
+                    scheduleProgressPaint()
                   }
                 })
-                if (renderSignal.aborted) return
-                transcript = result
+                if (signal.aborted) return
+                transcriptState.transcript = result
                 msg.transcript = result
                 await chat.saveTranscript?.(roomId, msg.id, result)
-              } catch {
-                if (!renderSignal.aborted) transcriptError = i18n.t('voice.transcribeError')
+              } catch (error) {
+                if (!signal.aborted) {
+                  const classified = classifyTranscriptionError(error)
+                  transcriptState.error = {
+                    code: classified.code,
+                    message: i18n.t(classified.messageKey)
+                  }
+                }
               } finally {
-                transcriptBusy = false
-                if (!renderSignal.aborted) paintTranscript()
+                transcriptState.busy = false
+                transcriptState.progress = null
+                if (!signal.aborted) transcriptState.paint?.()
               }
             }
             const paintTranscript = () => {
-              transcriptHost.replaceChildren()
-              if (transcriptBusy) {
-                const status = document.createElement('span')
-                status.className = 'chat-msg__transcript-status'
-                status.textContent = transcriptStatus || i18n.t('voice.transcribing')
-                transcriptHost.appendChild(status)
+              transcriptState.paint = paintTranscript
+              if (transcriptState.busy) {
+                let card = transcriptHost.childElementCount === 1
+                  ? transcriptHost.firstElementChild
+                  : null
+                if (!card || !card.classList?.contains('chat-msg__transcript-progress')) {
+                  transcriptHost.replaceChildren()
+                  card = document.createElement('div')
+                  card.className = 'chat-msg__transcript-progress'
+                  card.setAttribute('role', 'status')
+                  card.setAttribute('aria-live', 'polite')
+                  const status = document.createElement('div')
+                  status.className = 'chat-msg__transcript-status'
+                  const text = document.createElement('span')
+                  text.className = 'chat-msg__transcript-status-text'
+                  const track = document.createElement('div')
+                  track.className = 'chat-msg__transcript-progress-track'
+                  track.setAttribute('role', 'progressbar')
+                  track.setAttribute('aria-label', i18n.t('voice.transcribing'))
+                  track.setAttribute('aria-valuemin', '0')
+                  track.setAttribute('aria-valuemax', '100')
+                  const fill = document.createElement('span')
+                  fill.className = 'chat-msg__transcript-progress-fill'
+                  track.appendChild(fill)
+                  status.append(text, track)
+                  card.appendChild(status)
+                  transcriptHost.appendChild(card)
+                }
+                const text = card.querySelector('.chat-msg__transcript-status-text')
+                const track = card.querySelector('[role="progressbar"]')
+                const fill = track?.querySelector('.chat-msg__transcript-progress-fill')
+                if (text) text.textContent = transcriptState.status || i18n.t('voice.transcribing')
+                if (fill && track) {
+                  if (transcriptState.progress == null) {
+                    fill.dataset.indeterminate = 'true'
+                    fill.style.removeProperty('width')
+                    track.removeAttribute('aria-valuenow')
+                  } else {
+                    delete fill.dataset.indeterminate
+                    const percent = Math.round(transcriptState.progress * 100)
+                    fill.style.width = `${percent}%`
+                    track.setAttribute('aria-valuenow', String(percent))
+                  }
+                }
                 return
               }
-              if (transcript && settings.get('showTranscript') !== false) {
+              transcriptHost.replaceChildren()
+              const transcript = transcriptState.transcript
+              const showTranscript = Boolean(transcript) && settings.get('showTranscript') !== false
+              if (showTranscript) {
+                const card = document.createElement('div')
+                card.className = 'chat-msg__transcript-card'
+                const head = document.createElement('div')
+                head.className = 'chat-msg__transcript-head'
                 const label = document.createElement('span')
                 label.className = 'chat-msg__transcript-label'
                 label.textContent = i18n.t('voice.transcribed', { mode: modeLabel(transcript.mode) })
+                const copyBtn = transcriptButton(
+                  'chat-msg__transcript-copy',
+                  transcriptState.copied ? 'voice.copied' : 'voice.copy',
+                  transcriptState.copied ? 'check-circle' : 'copy',
+                  'copy-transcript',
+                  async () => {
+                    try {
+                      await globalThis.navigator?.clipboard?.writeText(transcript?.text ?? '')
+                      transcriptState.copied = true
+                      if (transcriptState.copyResetTimer) clearTimeout(transcriptState.copyResetTimer)
+                      transcriptState.copyResetTimer = setTimeout(() => {
+                        transcriptState.copied = false
+                        if (!signal.aborted) transcriptState.paint?.()
+                      }, 2000)
+                      transcriptState.paint?.()
+                    } catch {}
+                  }
+                )
+                copyBtn.setAttribute('aria-label', i18n.t(transcriptState.copied ? 'voice.copied' : 'voice.copyTranscript'))
+                head.append(label, copyBtn)
                 const text = document.createElement('p')
                 text.className = 'chat-msg__transcript-text'
-                text.textContent = transcript.text ?? ''
-                transcriptHost.append(label, text)
-                if (transcript.badQuality && transcript.suggestedMode) {
+                text.textContent = String(transcript.text ?? '').trim() || i18n.t('voice.noSpeechDetected')
+                card.append(head, text)
+                if (transcript.badQuality && transcript.suggestedMode && transcription.supportsMode?.(transcript.suggestedMode) !== false) {
                   const hint = document.createElement('button')
                   hint.type = 'button'
-                  hint.className = 'chat-msg__transcribe-hint'
+                  hint.className = 'chat-msg__transcript-suggest'
                   hint.dataset.action = 'transcribe-voice-suggest'
                   hint.textContent = i18n.t('voice.transcribeBadQuality', { mode: modeLabel(transcript.suggestedMode) })
                   hint.addEventListener('click', () => { void runTranscribe(transcript.suggestedMode) }, { signal: domSignal })
-                  transcriptHost.appendChild(hint)
+                  card.appendChild(hint)
                 }
+                transcriptHost.appendChild(card)
               }
-              if (transcriptError) {
-                const errorEl = document.createElement('span')
-                errorEl.className = 'chat-msg__transcript-error'
-                errorEl.role = 'alert'
-                errorEl.textContent = transcriptError
-                transcriptHost.appendChild(errorEl)
+              if (transcriptState.error) {
+                const warning = document.createElement('div')
+                warning.className = 'chat-msg__transcript-warning'
+                warning.setAttribute('role', 'alert')
+                const row = document.createElement('div')
+                row.className = 'chat-msg__transcript-warning-row'
+                row.append(
+                  transcriptIcon('danger-triangle'),
+                  Object.assign(document.createElement('span'), {
+                    className: 'chat-msg__transcript-warning-text',
+                    textContent: transcriptState.error.message
+                  }),
+                  transcriptButton(
+                    'chat-msg__transcript-retry',
+                    'voice.retry',
+                    '',
+                    'transcribe-voice-retry',
+                    () => runTranscribe()
+                  )
+                )
+                warning.appendChild(row)
+                transcriptHost.appendChild(warning)
               }
-              const button = document.createElement('button')
-              button.type = 'button'
-              button.className = 'chat-msg__transcribe-btn'
-              button.dataset.action = 'transcribe-voice'
-              button.textContent = i18n.t(transcript ? 'voice.retranscribe' : 'voice.transcribe')
-              button.addEventListener('click', () => { void runTranscribe() }, { signal: domSignal })
-              transcriptHost.appendChild(button)
+              if (!transcriptState.error || showTranscript) {
+                const button = document.createElement('button')
+                button.type = 'button'
+                button.className = 'chat-msg__transcript-action'
+                button.dataset.action = 'transcribe-voice'
+                const aa = document.createElement('span')
+                aa.className = 'chat-msg__transcript-aa'
+                aa.setAttribute('aria-hidden', 'true')
+                aa.textContent = 'Aa'
+                const label = document.createElement('span')
+                label.textContent = i18n.t(transcript ? 'voice.retranscribe' : 'voice.transcribe')
+                button.append(aa, label)
+                button.addEventListener('click', () => { void runTranscribe() }, { signal: domSignal })
+                transcriptHost.appendChild(button)
+              }
             }
             paintTranscript()
             bubble.appendChild(transcriptHost)
-            if (!msg.transcript && settings.get('autoTranscribeVoice') === true && settings.get('showTranscript') !== false) {
+            if (!transcriptState.transcript && settings.get('autoTranscribeVoice') === true && settings.get('showTranscript') !== false) {
               const attemptedKey = `${roomId}:${msg.id}`
               if (!autoTranscribeAttempted.has(attemptedKey)) {
                 autoTranscribeAttempted.add(attemptedKey)
-                queueMicrotask(() => { if (!renderSignal.aborted) void runTranscribe() })
+                queueMicrotask(() => { if (!signal.aborted) void runTranscribe() })
               }
             }
 
@@ -1563,53 +2054,15 @@
             const actions = document.createElement('div')
             actions.className = 'chat-msg__actions'
 
+            const reactedThumbsUp = Array.isArray(msg.reactions) &&
+              msg.reactions.some((reaction) => reaction?.emoji === '👍' && reaction.byMe)
             const reactAction = createActionButton({
               action: 'react-msg',
               icon: 'smile-circle',
               label: i18n.t('chat.reactThumbsUp'),
+              pressed: reactedThumbsUp,
               onClick: () => { chat.toggleReaction(roomId, msg.id, '👍') }
             })
-
-            const reactMoreAction = createActionButton({
-              action: 'react-more',
-              icon: 'emoji-funny-circle',
-              label: i18n.t('chat.reactWithEmoji'),
-              onClick: async (reference) => {
-                const content = document.createElement('chat-emoji-picker')
-                content.setAttribute('context', 'reaction')
-                content.setAttribute('message-id', msg.id)
-                content.dataset.chatTheme = chat.roomTheme?.(roomId) ?? 'default'
-                reactionSurface = await floating.openSurface('picker', {
-                  reference,
-                  content,
-                  onClose: () => { reactionSurface = null }
-                })
-                if (reactionSurface?.element) reactionSurface.element.dataset.chatTheme = content.dataset.chatTheme
-              }
-            })
-
-            const replyAction = createActionButton({
-              action: 'reply-msg',
-              icon: 'reply',
-              label: i18n.t('chat.replyToMessage'),
-              onClick: () => {
-                storeActions.set('composerEdit', null)
-                storeActions.set('composerReply', { id: msg.id, sender: msg.sender ?? 'You', plaintext: msg.plaintext ?? '' })
-              }
-            })
-
-            const speakAction = createActionButton({
-              action: 'read-aloud',
-              icon: 'volume-loud',
-              label: i18n.t('chat.readAloud'),
-              onClick: () => {
-                void speech.speak(msg.plaintext ?? '', {
-                  rate: Number(settings.get('speechRate')) || 1,
-                  voice: selectedSpeechVoice()
-                })
-              }
-            })
-            speakAction.hidden = state.readAloudUnavailable
 
             const moreAction = createActionButton({
               action: 'message-menu',
@@ -1618,53 +2071,57 @@
               onClick: () => { void openMessageMenu(msg, bubble) }
             })
 
-            actions.append(reactAction, reactMoreAction, moreAction, replyAction, speakAction)
-
-            if (isOwn) {
-              actions.appendChild(createActionButton({
-                action: 'edit-msg',
-                icon: 'pen',
-                label: i18n.t('chat.editMessage'),
-                onClick: () => {
-                  storeActions.set('composerReply', null)
-                  storeActions.set('composerEdit', { id: msg.id, plaintext: msg.plaintext ?? '' })
-                }
-              }))
-            }
-
-            if (msg.edited) {
-              actions.appendChild(createActionButton({
-                action: 'edit-history',
-                icon: 'history',
-                label: i18n.t('chat.editHistory'),
-                onClick: () => { router.present({ route: 'edit-history', params: { roomId, messageId: msg.id } }) }
-              }))
-            }
-
+            actions.append(reactAction, moreAction)
             footer.appendChild(actions)
           }
           bubble.appendChild(footer)
 
-          if (Array.isArray(msg.reactions) && msg.reactions.length > 0) {
-            const rxWrap = document.createElement('div')
-            rxWrap.className = 'chat-msg__reactions'
-            for (const rx of msg.reactions) {
-              const pill = document.createElement('button')
-              pill.type = 'button'
-              pill.className = 'chat-msg__reaction'
-              pill.dataset.reactionEmoji = rx.emoji
-              pill.dataset.byMe = String(Boolean(rx.byMe))
-              const reactors = (rx.by ?? []).map((id) =>
-                memberNicknames.get(id) ?? peerNames[id] ?? (String(id).toLowerCase() === 'you' ? i18n.t('chat.you') : id)
-              )
-              if (reactors.length) pill.title = reactors.join(', ')
-              pill.textContent = `${rx.emoji} ${rx.count}`
-              pill.addEventListener('click', () => {
-                chat.toggleReaction(roomId, msg.id, rx.emoji)
-              }, { signal: domSignal })
-              rxWrap.appendChild(pill)
+          const messageReactions = Array.isArray(msg.reactions)
+            ? msg.reactions.filter((rx) => rx?.emoji)
+            : []
+          if (messageReactions.length > 0) {
+            const { visible, overflow } = badgeReactionSummary(messageReactions)
+            const badge = document.createElement('button')
+            badge.type = 'button'
+            badge.className = 'chat-msg__reactions'
+            badge.dataset.reactionBadge = 'true'
+            badge.dataset.byMe = String(messageReactions.some((rx) => rx.byMe))
+            badge.setAttribute('aria-haspopup', 'dialog')
+            badge.setAttribute('aria-expanded', 'false')
+            const summary = messageReactions.map((rx) => `${rx.emoji} ${rx.count}`).join(', ')
+            badge.setAttribute('aria-label', i18n.t('chat.viewReactions', { summary }))
+            for (const rx of visible) {
+              const segment = document.createElement('span')
+              segment.className = 'chat-msg__reaction'
+              segment.dataset.reactionEmoji = rx.emoji
+              segment.dataset.byMe = String(Boolean(rx.byMe))
+              const reactors = reactorIdsFor(rx, selfUserId)
+                .map((id) => senderLabel(id))
+                .filter(Boolean)
+              if (reactors.length) segment.title = reactors.join(', ')
+              segment.textContent = `${rx.emoji} ${rx.count}`
+              badge.appendChild(segment)
             }
-            bubble.appendChild(rxWrap)
+            if (overflow > 0) {
+              const more = document.createElement('span')
+              more.className = 'chat-msg__reaction-more'
+              more.textContent = `+${overflow}`
+              badge.appendChild(more)
+            }
+            // Keep message swipe, long-press and context-menu gestures off the badge.
+            badge.addEventListener('pointerdown', (event) => { event.stopPropagation() }, { signal: domSignal })
+            badge.addEventListener('pointerup', (event) => { event.stopPropagation() }, { signal: domSignal })
+            badge.addEventListener('pointercancel', (event) => { event.stopPropagation() }, { signal: domSignal })
+            badge.addEventListener('contextmenu', (event) => {
+              event.preventDefault()
+              event.stopPropagation()
+            }, { signal: domSignal })
+            badge.addEventListener('click', (event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              void openReactionDetails(msg, badge)
+            }, { signal: domSignal })
+            bubble.appendChild(badge)
           }
 
           // Context menu triggers: right-click (desktop) and long-press (touch).
@@ -1701,7 +2158,7 @@
           }
           const startReply = () => {
             storeActions.set('composerEdit', null)
-            storeActions.set('composerReply', { id: msg.id, sender: msg.sender ?? 'You', plaintext: msg.plaintext ?? '' })
+            storeActions.set('composerReply', replyTargetFor(msg, senderLabel(msg.sender)))
           }
           bubble.addEventListener('pointerdown', (event) => {
             if (event.pointerType === 'mouse') return
@@ -1935,8 +2392,40 @@
       }
     }
 
+    let renderInFlight = null
+    let renderAgain = false
+    let renderScheduled = false
+    const runRender = async () => {
+      if (renderInFlight) {
+        renderAgain = true
+        return renderInFlight
+      }
+      renderInFlight = (async () => {
+        try {
+          await render()
+        } finally {
+          renderInFlight = null
+          if (renderAgain && !signal.aborted) {
+            renderAgain = false
+            await runRender()
+          }
+        }
+      })()
+      return renderInFlight
+    }
+    const scheduleRender = () => {
+      if (signal.aborted || renderScheduled) return
+      renderScheduled = true
+      queueMicrotask(() => {
+        renderScheduled = false
+        if (!signal.aborted) void runRender()
+      })
+    }
+
     const refreshTyping = () => {
-      state.typingUsers = chat.typingUsers?.(activeRoomId()) ?? []
+      const roomId = activeRoomId()
+      const ids = chat.typingUsers?.(roomId) ?? []
+      state.typingUsers = ids.map((id) => senderLabelFor(id))
     }
     chat.onTyping?.(({ roomId }) => {
       if (roomId === activeRoomId()) refreshTyping()
@@ -1975,25 +2464,15 @@
           break
         case 'reply':
           storeActions.set('composerEdit', null)
-          storeActions.set('composerReply', { id: msg.id, sender: msg.sender ?? 'You', plaintext: msg.plaintext ?? '' })
+          storeActions.set('composerReply', replyTargetFor(msg, senderLabelFor(msg.sender)))
           break
         case 'edit':
           storeActions.set('composerReply', null)
           storeActions.set('composerEdit', { id: msg.id, plaintext: msg.plaintext ?? '' })
           break
-        case 'react': {
-          const content = document.createElement('chat-emoji-picker')
-          content.setAttribute('context', 'reaction')
-          content.setAttribute('message-id', msg.id)
-          content.dataset.chatTheme = chat.roomTheme?.(activeRoomId()) ?? 'default'
-          reactionSurface = await floating.openSurface('picker', {
-            reference: bubble,
-            content,
-            onClose: () => { reactionSurface = null }
-          })
-          if (reactionSurface?.element) reactionSurface.element.dataset.chatTheme = content.dataset.chatTheme
+        case 'react':
+          await openReactionPicker(msg.id, bubble)
           break
-        }
         case 'show-original':
           router.present({ route: 'edit-history', params: { roomId: activeRoomId(), messageId: msg.id } })
           break
@@ -2041,7 +2520,7 @@
       }
 
       // Phones present the actions as a bottom sheet (client spec §7.2).
-      const isNarrow = Boolean(window.matchMedia?.('(max-width: 767px), (max-width: 1023px) and (orientation: portrait)')?.matches)
+      const isNarrow = isNarrowViewport()
       let virtual = null
       let reference = bubble
       if (point && !isNarrow) {
@@ -2074,17 +2553,21 @@
         content = sheet
       }
 
+      const menuAbort = new AbortController()
       const surface = await floating.openSurface(isNarrow ? 'sheet' : 'contextmenu', {
         reference: isNarrow ? null : reference,
         content,
-        onClose: () => virtual?.remove()
+        onClose: () => {
+          menuAbort.abort()
+          virtual?.remove()
+        }
       })
       if (surface?.element) surface.element.dataset.chatTheme = theme
       menu.addEventListener('select', (event) => {
         const action = event.detail?.id
         surface.close()
         void handleMessageAction(msg, bubble, action)
-      }, { signal })
+      }, { signal: menuAbort.signal })
     }
 
     storeActions.subscribe('emojiSelected', (payload) => {
@@ -2133,13 +2616,14 @@
           })
         }
       }
-      render()
+      scheduleRender()
     }, signal)
-    chat.onReadCount(render, signal)
-    chat.onLocalChange(render, signal)
-    chat.onRoomsChange(render, signal)
-    router.subscribe(render, signal)
+    chat.onReadCount(scheduleRender, signal)
+    chat.onLocalChange(scheduleRender, signal)
+    chat.onRoomsChange(scheduleRender, signal)
+    chat.onPeerProfileChange?.(scheduleRender, signal)
+    router.subscribe(scheduleRender, signal)
     refreshTyping()
-    render()
+    scheduleRender()
   }
 </script>

@@ -51,6 +51,10 @@ export function serializeMlsValue(value) {
     if (val === undefined) return { __undef: 1 }
     if (val instanceof Uint8Array) return { __u8: toBase64(val) }
     if (typeof val === 'bigint') return { __bi: val.toString() }
+    if (val instanceof Map) {
+      return { __map: [...val.entries()].map(([key, entry]) => [wrap(key), wrap(entry)]) }
+    }
+    if (val instanceof Set) return { __set: [...val].map(wrap) }
     if (Array.isArray(val)) return val.map(wrap)
     if (val && typeof val === 'object') {
       const out = {}
@@ -76,6 +80,10 @@ export function deserializeMlsValue(serialized) {
         if (val.__undef === 1) return undefined
         if (typeof val.__u8 === 'string') return fromBase64(val.__u8)
         if (typeof val.__bi === 'string') return BigInt(val.__bi)
+        if (Array.isArray(val.__map)) {
+          return new Map(val.__map.map(([key, entry]) => [unwrap(key), unwrap(entry)]))
+        }
+        if (Array.isArray(val.__set)) return new Set(val.__set.map(unwrap))
       }
       const out = {}
       for (const [k, v] of Object.entries(val)) {
@@ -185,23 +193,17 @@ export function createMlsEngine() {
       }
     },
 
-    /**
-     * Removes every leaf whose credential identity is one of `targetUserIds`.
-     * Returns null when none of the targets are in the group.
-     */
-    async removeMembers(roomId, targetUserIds = []) {
+    async removeLeavesByMatch(roomId, matchIdentity) {
       const state = groups.get(roomId)
       if (!state) throw new Error(`No MLS group state for room '${roomId}'`)
-      const targets = new Set((targetUserIds ?? []).map(String))
       const proposals = []
       state.ratchetTree.forEach((node, index) => {
         // Leaves sit at even node indexes; the leaf index is index / 2.
         if (index % 2 !== 0 || !node || node.nodeType !== nodeTypes.leaf) return
         const identity = node.leaf?.credential?.identity
         if (!identity) return
-        // Key package identities are "<user id>:<client id>".
-        const userId = decoder.decode(identity).split(':')[0]
-        if (!targets.has(userId)) return
+        const text = typeof identity === 'string' ? identity : decoder.decode(identity)
+        if (!matchIdentity(text)) return
         proposals.push({ proposalType: defaultProposalTypes.remove, remove: { removed: index / 2 } })
       })
       if (proposals.length === 0) return null
@@ -218,6 +220,22 @@ export function createMlsEngine() {
         removed: proposals.length,
         encodedCommit: toBase64(encode(mlsMessageEncoder, result.commit))
       }
+    },
+
+    /**
+     * Removes every leaf whose credential identity is one of `targetUserIds`.
+     * Returns null when none of the targets are in the group.
+     */
+    async removeMembers(roomId, targetUserIds = []) {
+      const targets = new Set((targetUserIds ?? []).map(String))
+      return this.removeLeavesByMatch(roomId, (identity) => targets.has(identity.split(':')[0]))
+    },
+
+    /** Removes one exact `<user id>:<client id>` leaf; null when absent. */
+    async removeClient(roomId, userId, clientId) {
+      if (!clientId) return this.removeMembers(roomId, [userId])
+      const target = `${userId}:${clientId}`
+      return this.removeLeavesByMatch(roomId, (identity) => identity === target)
     },
 
     async joinFromWelcome(roomId, { welcome, keyPackage, privateKeyPackage, ratchetTree }) {
@@ -282,6 +300,34 @@ export function createMlsEngine() {
       const restored = typeof snapshot === 'string' ? deserializeMlsValue(snapshot) : snapshot
       groups.set(roomId, restored)
       return true
+    },
+
+    async hasUser(roomId, userId) {
+      const state = groups.get(roomId)
+      if (!state) return false
+      const target = String(userId)
+      for (const node of state.ratchetTree ?? []) {
+        if (!node || node.nodeType !== nodeTypes.leaf) continue
+        const identity = node.leaf?.credential?.identity
+        if (!identity) continue
+        const text = typeof identity === 'string' ? identity : decoder.decode(identity)
+        if (text.split(':')[0] === target) return true
+      }
+      return false
+    },
+
+    async hasClient(roomId, userId, clientId) {
+      const state = groups.get(roomId)
+      if (!state || !clientId) return false
+      const target = `${userId}:${clientId}`
+      for (const node of state.ratchetTree ?? []) {
+        if (!node || node.nodeType !== nodeTypes.leaf) continue
+        const identity = node.leaf?.credential?.identity
+        if (!identity) continue
+        const text = typeof identity === 'string' ? identity : decoder.decode(identity)
+        if (text === target) return true
+      }
+      return false
     },
 
     hasGroup: (roomId) => groups.has(roomId),

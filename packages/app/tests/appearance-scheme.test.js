@@ -3,11 +3,13 @@ import { test } from 'node:test'
 
 import {
   applyRootTheme,
+  applyThemeColor,
   normalizeThemeMode,
   prefersDarkScheme,
   readNativeDarkMode,
   readNativeScheme,
   resolveColorScheme,
+  THEME_BACKGROUND_COLORS,
   watchSystemColorScheme
 } from '../src/lib/appearance/scheme.js'
 
@@ -43,6 +45,40 @@ test('applyRootTheme always sets the explicit resolved scheme and records the pr
   applyRootTheme({ root, mode: 'dark', systemPrefersDark: false })
   assert.equal(root.dataset.theme, 'dark')
   assert.equal(root.dataset.themePreference, 'dark')
+})
+
+test('applyRootTheme syncs every theme-color meta with the resolved page background', () => {
+  const root = { dataset: {}, style: {} }
+  const metas = Array.from({ length: 2 }, () => ({
+    content: '',
+    setAttribute (name, value) {
+      if (name === 'content') this.content = value
+    }
+  }))
+  const doc = {
+    querySelectorAll: (selector) => selector === 'meta[name="theme-color"]' ? metas : []
+  }
+  const colors = () => metas.map((meta) => meta.content)
+
+  applyRootTheme({ root, mode: 'system', systemPrefersDark: false, doc })
+  assert.equal(root.dataset.theme, 'light')
+  assert.deepEqual(colors(), [THEME_BACKGROUND_COLORS.light, THEME_BACKGROUND_COLORS.light])
+
+  applyRootTheme({ root, mode: 'system', systemPrefersDark: true, doc })
+  assert.equal(root.dataset.theme, 'dark')
+  assert.deepEqual(colors(), [THEME_BACKGROUND_COLORS.dark, THEME_BACKGROUND_COLORS.dark])
+
+  // Explicit overrides win even when they disagree with the OS scheme.
+  applyRootTheme({ root, mode: 'dark', systemPrefersDark: false, doc })
+  assert.equal(root.dataset.theme, 'dark')
+  assert.deepEqual(colors(), [THEME_BACKGROUND_COLORS.dark, THEME_BACKGROUND_COLORS.dark])
+  applyRootTheme({ root, mode: 'light', systemPrefersDark: true, doc })
+  assert.equal(root.dataset.theme, 'light')
+  assert.deepEqual(colors(), [THEME_BACKGROUND_COLORS.light, THEME_BACKGROUND_COLORS.light])
+
+  // No document (unit/Node contexts) is a safe no-op.
+  assert.equal(applyThemeColor('dark', null), THEME_BACKGROUND_COLORS.dark)
+  assert.equal(applyThemeColor('light', null), THEME_BACKGROUND_COLORS.light)
 })
 
 test('readNativeScheme and readNativeDarkMode read the Appearance bridge and fail soft on web', async () => {

@@ -10,7 +10,7 @@
     copied-label="{{ copiedLabel }}"
     copied="{{ copied }}"
     confirm-label="{{ confirmCodeLabel }}"
-    confirm-placeholder="XXXX-XXXX-XXXX-XXXX"
+    confirm-placeholder="XXXXXXXXXXXXXXXXXXXX"
     mismatch-error="{{ codeMismatch }}"
     confirm-error="{{ confirmError }}"
     continue-label="{{ continueToApp }}"
@@ -53,16 +53,29 @@
     copiedLabel: ({ i18n }) => i18n.t('auth.copied')
   }
 
-  export async function client({ root, refs, state, signal }) {
-    const { redirectToNativeOnboardingIfNeeded } = await import('../../lib/native-onboarding.js')
-    if (redirectToNativeOnboardingIfNeeded()) return
+  export async function client({ root, refs, state, signal, platform }) {
+    const staleBuild = platform.staleBuild
     const surface = refs('surface')
-    const authClient = await import('../../lib/auth/auth-client.js')
+    let authClient
+    try {
+      const [{ redirectToNativeOnboardingIfNeeded }, authClientModule] = await Promise.all([
+        import('../../lib/native-onboarding.js'),
+        import('../../lib/auth/auth-client.js')
+      ])
+      if (redirectToNativeOnboardingIfNeeded()) return
+      authClient = authClientModule
+    } catch (err) {
+      if (staleBuild.handleStaleChunkError(err) === 'reload-required') {
+        staleBuild.showStaleBuildNotice()
+        ;(root?.host ?? root).dataset.authReady = 'true'
+      }
+      return
+    }
     const fallbackCodes = [
-      '7KDQ-2M4P-9RTX-6VBN', 'Z3YH-8LMC-1QWE-5UIO',
-      'A9WS-4DFG-7HJK-0PQR', 'N2CV-6BXM-3ZLA-8KJH',
-      'M5RT-0YUP-1IOP-9ASD', 'Q8FG-3HJK-6LZX-4CVB',
-      'W1NM-7QWE-2RTY-5UIO', 'E4AS-9DFG-0HJK-3LMN'
+      'CM592QMCBR2F222CYAKB', 'M3W6Q9EN4W5EKH85VZJ8',
+      'B5Z6A3EJYAAZHFFDXZH8', 'QGFMKB9V6KKNC4899Z7Y',
+      '9ERS306KFD5Z8330RM1P', 'VT0FYYE0KC247Q58FGPX',
+      'DWVP8DKKBGF881DFNZXB', 'M0QQZMKFV2NZDB33YDQB'
     ]
     const pending = authClient.readPendingRecoveryCodes()
     const codes = pending.length > 0 ? pending : fallbackCodes

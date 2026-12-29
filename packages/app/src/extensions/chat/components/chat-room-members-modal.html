@@ -241,6 +241,21 @@
     let canDo = () => false
     const canDoRole = (action) => canDo(myRole, action, moderationMode)
 
+    const refreshProfileAvatar = async (profile, userId) => {
+      if (!profile || !userId) return
+      const src = await Promise.resolve(chat.userAvatar?.(userId)).catch?.(() => '') ?? ''
+      if (!profile.isConnected) return
+      if (src) profile.setAttribute('avatar-src', src)
+      else profile.removeAttribute('avatar-src')
+    }
+    chat.onUserAvatarChange?.((userId) => {
+      for (const profile of listEl.querySelectorAll('ui-profile[data-user-id]')) {
+        if (!userId || profile.dataset.userId === userId) {
+          void refreshProfileAvatar(profile, profile.dataset.userId)
+        }
+      }
+    }, signal)
+
     const renderRow = (item) => {
       const children = []
 
@@ -251,6 +266,10 @@
       profile.setAttribute('name', item.name)
       profile.setAttribute('avatar', String(item.name ?? '').slice(0, 2).toUpperCase())
       profile.setAttribute('size', 'sm')
+      if (item.userId && !item.isBot) {
+        profile.dataset.userId = item.userId
+        void refreshProfileAvatar(profile, item.userId)
+      }
       if (item.isSelf) profile.setAttribute('subtitle', i18n.t('chatroommembersmodal.text.you'))
       const roleKey = ROLE_LABEL[item.role]
       if (roleKey) {
@@ -519,6 +538,7 @@
           throw error
         }
 
+        await Promise.resolve(chat.rememberPeerName?.(targetUserId, username)).catch(() => false)
         await crypto?.mlsSync?.addMember?.({ roomId, targetUserId })
         surface.dispatchEvent(new CustomEvent('member-added'))
         await load()
@@ -526,9 +546,11 @@
       } catch (error) {
         setStatus(error?.code === 'not_found'
           ? i18n.t('chatroommembersmodal.text.notFound')
-          : error?.status
-            ? i18n.t('chatroommembersmodal.text.lookupFailed', { status: error.status })
-            : i18n.t('chatroommembersmodal.text.addFailed'))
+          : error?.code === 'target_has_no_key_package'
+            ? i18n.t('chatroommembersmodal.text.noKeyPackage')
+            : error?.status
+              ? i18n.t('chatroommembersmodal.text.lookupFailed', { status: error.status })
+              : i18n.t('chatroommembersmodal.text.addFailed'))
       }
     }, { signal })
 

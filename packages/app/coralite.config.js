@@ -27,6 +27,7 @@ const extensionComponents = [
   resolve(__dirname, 'src/extensions/chat/components/chat-room-header.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-message-body.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-emoji-picker.html'),
+  resolve(__dirname, 'src/extensions/chat/components/chat-reaction-details.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-voice-recorder.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-composer-bar.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-room-create.html'),
@@ -171,6 +172,7 @@ export default defineConfig({
       // port, so only then allow local HTTP/WebSocket origins.
       'connect-src': [
         "'self'",
+        'blob:',
         'https:',
         'wss:',
         process.env.S3_ORIGIN ?? 'https://storage.atoll.chat',

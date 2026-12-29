@@ -631,6 +631,14 @@ pub fn build_app(state: AppState) -> Router {
             post(routes::rooms::consume_pending_add),
         )
         .route(
+            "/rooms/{id}/mls/self-repair",
+            post(routes::rooms::self_repair),
+        )
+        .route(
+            "/rooms/{id}/mls/clients",
+            get(routes::rooms::list_mls_clients),
+        )
+        .route(
             "/calls/turn-credentials",
             post(routes::calls::turn_credentials_handler),
         )
@@ -784,12 +792,20 @@ pub fn build_app(state: AppState) -> Router {
                 get(routes::models::get_manifest_handler),
             )
             .route(
+                "/models/native/manifest.json",
+                get(routes::models::get_native_manifest_handler),
+            )
+            .route(
                 "/models/stt/v1/{model_id}/{version}/{filename}",
                 get(routes::models::serve_stt_file_handler),
             )
             .route(
                 "/models/tts/v1/{model_id}/{version}/{filename}",
                 get(routes::models::serve_tts_file_handler),
+            )
+            .route(
+                "/models/native/v1/{model_id}/{version}/{filename}",
+                get(routes::models::serve_native_file_handler),
             );
     }
 

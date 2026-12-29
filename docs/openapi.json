@@ -6662,7 +6662,7 @@
         },
         "responses": {
           "201": {
-            "description": "Member added successfully",
+            "description": "Member added or queued successfully",
             "content": {
               "application/json": {
                 "schema": {
@@ -6672,7 +6672,7 @@
             }
           },
           "400": {
-            "description": "Invalid welcome data",
+            "description": "Invalid welcome data or target has no key package",
             "content": {
               "application/json": {
                 "schema": {
@@ -6712,7 +6712,7 @@
             }
           },
           "409": {
-            "description": "Already a room member",
+            "description": "Already a room member or pending add consumed",
             "content": {
               "application/json": {
                 "schema": {
@@ -7596,6 +7596,158 @@
           },
           "404": {
             "description": "Room or reaction not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/rooms/{id}/mls/clients": {
+      "get": {
+        "tags": [
+          "Rooms"
+        ],
+        "operationId": "list_mls_clients",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Room ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Registered MLS client devices for room members",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MlsClientsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (non-owner)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Room not found or not a member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/rooms/{id}/mls/self-repair": {
+      "post": {
+        "tags": [
+          "Rooms"
+        ],
+        "operationId": "self_repair",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Room ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelfRepairRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Pending MLS add for the caller's device",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelfRepairResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid client ID or no available key package",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Room not found or not a member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded",
             "content": {
               "application/json": {
                 "schema": {
@@ -12014,6 +12166,114 @@
         }
       }
     },
+    "/models/native/manifest.json": {
+      "get": {
+        "tags": [
+          "Public"
+        ],
+        "summary": "Native mobile STT model manifest",
+        "description": "Standalone GGML/whisper.cpp model manifest for native mobile clients. Uses the same ModelManifest schema as the local manifests.",
+        "operationId": "get_native_manifest_handler",
+        "responses": {
+          "200": {
+            "description": "Native model manifest retrieved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelManifest"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/models/native/v1/{model_id}/{version}/{filename}": {
+      "get": {
+        "tags": [
+          "Public"
+        ],
+        "summary": "Serve native STT model file",
+        "description": "Serves GGML/whisper.cpp model files for native mobile clients. Supports single-range HTTP requests.",
+        "operationId": "serve_native_file_handler",
+        "parameters": [
+          {
+            "name": "model_id",
+            "in": "path",
+            "description": "Model identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "Model version number",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "filename",
+            "in": "path",
+            "description": "Model filename",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Full model file binary stream",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "Partial content binary stream (single-range byte request)",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Model file not found or hosting disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "416": {
+            "description": "Range not satisfiable (multi-range byte requests rejected)"
+          },
+          "429": {
+            "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/models/stt/v1/{model_id}/{version}/{filename}": {
       "get": {
         "tags": [
@@ -12326,6 +12586,18 @@
           "user_id"
         ],
         "properties": {
+          "client_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pending_add_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "user_id": {
             "type": "string"
           },
@@ -13177,10 +13449,12 @@
           "model_hosting_enabled",
           "model_hosting_mode",
           "stt_models_base_url",
+          "native_stt_models_base_url",
           "stt_default_model",
           "tts_models_base_url",
           "tts_default_model",
           "tts_models",
+          "push_enabled",
           "websocket",
           "client_events_enabled",
           "altcha",
@@ -13303,12 +13577,18 @@
           "moderation_mode": {
             "type": "string"
           },
+          "native_stt_models_base_url": {
+            "type": "string"
+          },
           "oprf_suite": {
             "type": "string"
           },
           "preferences_max_encrypted_bytes": {
             "type": "integer",
             "minimum": 0
+          },
+          "push_enabled": {
+            "type": "boolean"
           },
           "push_vapid_public_key": {
             "type": [
@@ -13712,6 +13992,13 @@
       "CreateRoomRequest": {
         "type": "object",
         "properties": {
+          "client_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Calling device; its other same-account devices get queued MLS adds."
+          },
           "max_file_size_bytes": {
             "type": [
               "integer",
@@ -14441,11 +14728,16 @@
         "required": [
           "room_id",
           "member_role",
-          "already_member"
+          "already_member",
+          "joined_at"
         ],
         "properties": {
           "already_member": {
             "type": "boolean"
+          },
+          "joined_at": {
+            "type": "string",
+            "example": "2026-10-12T00:00:00Z"
           },
           "member_role": {
             "type": "string"
@@ -15143,6 +15435,20 @@
           }
         }
       },
+      "MlsClientsResponse": {
+        "type": "object",
+        "required": [
+          "clients"
+        ],
+        "properties": {
+          "clients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoomMlsClient"
+            }
+          }
+        }
+      },
       "ModelEntry": {
         "type": "object",
         "required": [
@@ -15194,30 +15500,42 @@
           }
         }
       },
-      "ModelInfo": {
+
+      "ModelManifest": {
         "type": "object",
         "required": [
-          "id",
-          "license"
+          "schema_version",
+          "models"
         ],
         "properties": {
-          "id": {
-            "type": "string"
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelEntry"
+            }
           },
-          "license": {
-            "type": "string"
+          "schema_version": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
-        },
-        "additionalProperties": false
+        }
+
       },
       "ModelReloadResponse": {
         "type": "object",
         "required": [
           "reloaded",
           "stt_models",
-          "tts_models"
+          "tts_models",
+          "native_models"
         ],
         "properties": {
+          "native_models": {
+            "type": "integer",
+            "description": "Count of active native Speech-to-Text models.",
+            "minimum": 0
+          },
           "reloaded": {
             "type": "boolean",
             "description": "True if reload succeeded."
@@ -15558,11 +15876,21 @@
           "id",
           "target_client_id",
           "key_package_id",
+          "cipher_suite",
+          "key_package_data",
           "queued_at"
         ],
         "properties": {
+          "cipher_suite": {
+            "type": "integer",
+            "format": "int64"
+          },
           "id": {
             "type": "string"
+          },
+          "key_package_data": {
+            "type": "string",
+            "format": "binary"
           },
           "key_package_id": {
             "type": "string"
@@ -15635,6 +15963,12 @@
             "format": "date-time"
           },
           "target_bot_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_client_id": {
             "type": [
               "string",
               "null"
@@ -17227,6 +17561,21 @@
           }
         }
       },
+      "RoomMlsClient": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "client_id"
+        ],
+        "properties": {
+          "client_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        }
+      },
       "RoomOrderSyncState": {
         "type": "object",
         "required": [
@@ -17452,6 +17801,32 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "SelfRepairRequest": {
+        "type": "object",
+        "required": [
+          "client_id"
+        ],
+        "properties": {
+          "client_id": {
+            "type": "string"
+          }
+        }
+      },
+      "SelfRepairResponse": {
+        "type": "object",
+        "required": [
+          "pending_add",
+          "created"
+        ],
+        "properties": {
+          "created": {
+            "type": "boolean"
+          },
+          "pending_add": {
+            "$ref": "#/components/schemas/PendingAddView"
           }
         }
       },
@@ -18062,6 +18437,13 @@
           },
           "sender_client_id": {
             "type": "string"
+          },
+          "silent": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Control messages (e.g. encrypted profile updates) suppress push delivery."
           },
           "target_user_ids": {
             "type": [

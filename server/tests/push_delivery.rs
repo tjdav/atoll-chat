@@ -142,6 +142,122 @@ async fn test_deliver_single_subscriber() {
 }
 
 #[tokio::test]
+async fn test_instance_push_disabled_suppresses_delivery_and_re_enable_resumes() {
+    let pool = common::setup_test_db().await;
+    let mock_server = MockServer::start().await;
+
+    Mock::given(method("POST"))
+        .and(path("/send/toggle"))
+        .respond_with(ResponseTemplate::new(201))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    setup_user(&pool, "user-a", "alice").await;
+    setup_user(&pool, "user-b", "bob").await;
+    setup_room(&pool, "room-1", "user-a").await;
+    add_member(&pool, "room-1", "user-b").await;
+
+    register_subscription(
+        &pool,
+        RegisterRequest {
+            user_id: "user-b".to_string(),
+            platform: "web".to_string(),
+            device_id: None,
+            endpoint: Some(format!("{}/send/toggle", mock_server.uri())),
+            p256dh: Some(dummy_p256dh()),
+            auth: Some(dummy_auth()),
+            push_token: None,
+            notification_preview_key: None,
+            notification_previews_enabled: None,
+            voip_token: None,
+            browser_id: Some("browser-b".to_string()),
+            user_agent: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    sqlx::query(
+        "INSERT INTO server_config (key, value, is_secret) VALUES ('push_enabled', 'false', 0)
+         ON CONFLICT(key) DO UPDATE SET value = 'false'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (coordinator, _) = create_coordinator(pool.clone(), |_| {}).await;
+
+    coordinator
+        .dispatch_message_notification("room-1", "user-a")
+        .await;
+    assert_eq!(mock_server.received_requests().await.unwrap().len(), 0);
+
+    sqlx::query("UPDATE server_config SET value = 'true' WHERE key = 'push_enabled'")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    coordinator
+        .dispatch_message_notification("room-1", "user-a")
+        .await;
+    assert_eq!(mock_server.received_requests().await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn test_instance_push_disabled_still_allows_call_dismiss() {
+    let pool = common::setup_test_db().await;
+    let mock_server = MockServer::start().await;
+
+    Mock::given(method("POST"))
+        .and(path("/send/dismiss"))
+        .respond_with(ResponseTemplate::new(201))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    setup_user(&pool, "user-a", "alice").await;
+    setup_user(&pool, "user-b", "bob").await;
+    setup_room(&pool, "room-1", "user-a").await;
+    add_member(&pool, "room-1", "user-b").await;
+
+    register_subscription(
+        &pool,
+        RegisterRequest {
+            user_id: "user-b".to_string(),
+            platform: "web".to_string(),
+            device_id: None,
+            endpoint: Some(format!("{}/send/dismiss", mock_server.uri())),
+            p256dh: Some(dummy_p256dh()),
+            auth: Some(dummy_auth()),
+            push_token: None,
+            notification_preview_key: None,
+            notification_previews_enabled: None,
+            voip_token: None,
+            browser_id: Some("browser-b".to_string()),
+            user_agent: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    sqlx::query(
+        "INSERT INTO server_config (key, value, is_secret) VALUES ('push_enabled', 'false', 0)
+         ON CONFLICT(key) DO UPDATE SET value = 'false'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (coordinator, _) = create_coordinator(pool.clone(), |_| {}).await;
+
+    coordinator
+        .dispatch_call_dismiss("call.answered", "call-1", "room-1", None)
+        .await;
+    assert_eq!(mock_server.received_requests().await.unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn test_sender_does_not_receive_own_notification() {
     let pool = common::setup_test_db().await;
     let mock_server = MockServer::start().await;

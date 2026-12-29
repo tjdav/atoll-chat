@@ -40,7 +40,7 @@ copyFileSync(
 // Local ONNX Runtime assets for the STT pipeline (no CDN fetch allowed by CSP).
 const ortOutDir = join(outDir, 'ort')
 mkdirSync(ortOutDir, { recursive: true })
-for (const name of ['ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm']) {
+for (const name of ['ort-wasm-simd-threaded.asyncify.mjs', 'ort-wasm-simd-threaded.asyncify.wasm']) {
   copyFileSync(
     join(root, 'node_modules', 'onnxruntime-web', 'dist', name),
     join(ortOutDir, name)

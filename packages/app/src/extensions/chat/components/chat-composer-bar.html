@@ -3,6 +3,8 @@
     ref="composerEl"
     context-mode="{{ contextMode }}"
     context-label="{{ contextLabel }}"
+    context-detail="{{ contextDetail }}"
+    context-title="{{ contextTitle }}"
     cancel-label="{{ cancelLabel }}"
     attach-label="{{ attachLabel }}"
     multiline="{{ multilineAttr }}"
@@ -12,6 +14,7 @@
     send-disabled="{{ sendDisabled }}"
   >
     <slot-host slot="above" name="chat.composer.above"></slot-host>
+    <div slot="strip-preview" class="composer-bar__reply-preview" ref="replyPreviewEl" hidden></div>
 
     <div slot="attachments" class="composer-attachments" ref="attachmentsEl" hidden="{{ hideAttachments }}" data-testid="composer-attachment" data-count="{{ attachmentCount }}"></div>
 
@@ -33,7 +36,7 @@
     <slot-host slot="toolbar" name="chat.composerToolbar"></slot-host>
     <textarea slot="input" class="composer-bar__input" ref="inputEl" rows="1" placeholder="{{ messagePlaceholder }}" aria-label="{{ messageInputLabel }}" aria-autocomplete="list" aria-controls="mention-listbox"></textarea>
     <chat-voice-recorder slot="input" mic="false" ref="voiceEl"></chat-voice-recorder>
-    <button type="button" class="composer-bar__camera" slot="actions" ref="cameraBtn" data-action="camera" aria-label="{{ cameraLabel }}" hidden="{{ hideCamera }}"><ui-icon name="camera" size="sm" aria-hidden="true"></ui-icon></button>
+    <button type="button" class="composer-bar__camera" slot="actions" ref="cameraBtn" data-action="camera" aria-label="{{ cameraLabel }}" data-input-focused="{{ inputFocusedAttr }}" tabindex="{{ cameraTabindex }}" aria-hidden="{{ cameraAriaHidden }}" hidden="{{ hideCamera }}"><ui-icon name="camera" size="sm" aria-hidden="true"></ui-icon></button>
   </chat-composer>
   <input type="file" ref="attachInput" multiple hidden />
 </template>
@@ -50,7 +53,9 @@
   .composer-mentions { margin-bottom: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-surface-0); box-shadow: var(--shadow-float); max-height: 200px; overflow-y: auto; }
   .composer-mentions__row { width: 100%; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 0; background: transparent; color: var(--color-text-primary); font: inherit; font-size: 13px; text-align: start; cursor: pointer; }
   .composer-mentions__row[aria-selected="true"], .composer-mentions__row:hover { background: var(--color-surface-1); }
-  .composer-mentions__avatar { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--color-accent-tint); color: var(--color-accent-text); font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); flex-shrink: 0; }
+  .composer-mentions__avatar { width: 24px; height: 24px; overflow: hidden; border-radius: 50%; display: grid; place-items: center; background: var(--color-accent-tint); color: var(--color-accent-text); font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); flex-shrink: 0; }
+  .composer-mentions__avatar-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .composer-mentions__avatar [hidden] { display: none !important; }
   .composer-mentions__empty { margin: 0; padding: var(--space-2) var(--space-3); color: var(--color-text-muted); font-size: var(--font-size-xs); }
   .composer-bar__input {
     flex: 1;
@@ -73,10 +78,25 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .composer-bar__camera { width: 44px; height: 44px; border: 0; border-radius: 50%; display: grid; place-items: center; background: transparent; color: var(--color-text-muted); cursor: pointer; flex-shrink: 0; }
+  .composer-bar__camera { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: transparent; color: var(--color-text-muted); cursor: pointer; flex-shrink: 0; overflow: hidden; transition: width var(--motion-duration-normal) var(--motion-ease-out), margin-inline-start var(--motion-duration-normal) var(--motion-ease-out), opacity var(--motion-duration-normal) var(--motion-ease-out), transform var(--motion-duration-normal) var(--motion-ease-out); }
   .composer-bar__camera:hover { background: var(--color-surface-1); color: var(--color-text-primary); }
   .composer-bar__camera:disabled { opacity: 0.45; cursor: not-allowed; }
+  .composer-bar__camera[data-input-focused="true"] { width: 0; min-width: 0; margin-inline-start: calc(var(--space-2) * -1); opacity: 0; transform: translateX(16px); pointer-events: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .composer-bar__camera { transition: none; }
+  }
   [hidden] { display: none !important; }
+  .composer-bar__reply-preview { display: flex; align-items: center; flex: 0 0 auto; }
+  .composer-bar__reply-preview .chat-reply-tile,
+  .composer-attachments .chat-reply-tile { position: relative; flex: 0 0 auto; width: 40px; height: 40px; border-radius: var(--radius-sm); overflow: hidden; display: grid; place-items: center; background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; }
+  .composer-bar__reply-preview .chat-reply-tile[data-kind="text"] { width: 26px; height: 26px; border-radius: var(--radius-control); }
+  .composer-bar__reply-preview .chat-reply-tile[data-kind="sticker"] { background: transparent; }
+  .composer-bar__reply-preview .chat-reply-tile__img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .composer-bar__reply-preview .chat-reply-tile[data-kind="sticker"] .chat-reply-tile__img { object-fit: contain; }
+  .composer-bar__reply-preview .chat-reply-tile__token { font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); letter-spacing: -0.02em; }
+  .composer-bar__reply-preview .chat-reply-tile__icon { width: 18px; height: 18px; }
+  .composer-bar__reply-preview .chat-reply-tile__badge { position: absolute; inset-inline-end: 2px; bottom: 2px; display: inline-flex; align-items: center; gap: 1px; padding: 0 2px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-surface-0) 80%, transparent); color: var(--color-text-primary); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); line-height: 1.1; }
+  .composer-bar__reply-preview .chat-reply-tile__badge ui-icon { width: 8px; height: 8px; }
   .composer-attachments { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-2); padding: var(--space-2); border-radius: var(--radius-modal); background: var(--color-surface-0); box-shadow: var(--shadow-float); }
   .composer-attachments__bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 24px; color: var(--color-text-muted); font-size: var(--font-size-xs); }
   .composer-attachments__count { font-weight: var(--font-weight-medium); }
@@ -110,6 +130,8 @@
       mentionOpen: false,
       stripMode: 'none',
       stripText: '',
+      stripDetail: '',
+      stripTitle: '',
       attachmentCount: 0,
       pickerOpen: false,
       pickerFileName: '',
@@ -117,6 +139,7 @@
       hasText: false,
       multiline: false,
       showCamera: false,
+      inputFocused: false,
       roomNotReady: false
     }
   }
@@ -128,6 +151,8 @@
     hideContextStrip: ({ state }) => state.stripMode === 'none',
     contextMode: ({ state }) => state.stripMode,
     contextLabel: ({ state }) => state.stripText,
+    contextDetail: ({ state }) => state.stripDetail,
+    contextTitle: ({ state }) => state.stripTitle,
     hideAttachments: ({ state }) => state.attachmentCount === 0,
     hidePicker: ({ state }) => !state.pickerOpen,
     pickerTitle: ({ i18n }) => i18n.t('p2p.pickerTitle'),
@@ -149,17 +174,69 @@
     emojiLabel: ({ i18n }) => i18n.t('composer.emoji'),
     cameraLabel: ({ i18n }) => i18n.t('composer.takePhoto'),
     hideCamera: ({ state }) => !state.showCamera,
+    inputFocusedAttr: ({ state }) => String(Boolean(state.inputFocused)),
+    cameraTabindex: ({ state }) => (state.inputFocused ? '-1' : '0'),
+    cameraAriaHidden: ({ state }) => String(Boolean(state.inputFocused)),
     multilineAttr: ({ state }) => String(Boolean(state.multiline)),
     slashCommands: ({ i18n }) => i18n.t('chatcomposerbar.arialabel.slashCommands')
   }
 
-  export function client({ state, refs, chat, command, router, extensions, storeActions, settings, platform, i18n, auth, p2p, pickers, floating, signal }) {
+  export async function client({ state, refs, chat, command, router, extensions, storeActions, settings, platform, i18n, auth, p2p, pickers, floating, signal }) {
+    const { createReplyPreviewParts, replyTargetFromMessage } = await import('../../../lib/chat/reply-preview.js')
+    const { loadStickerPack, findSticker } = await import('../../../lib/stickers/loader.js')
+    const stickerManifest = await loadStickerPack().catch(() => null)
     const inputEl = refs('inputEl')
     const voiceEl = refs('voiceEl')
     const paletteEl = refs('paletteEl')
     const attachInput = refs('attachInput')
     const composerEl = refs('composerEl')
     const attachmentsEl = refs('attachmentsEl')
+    const replyPreviewEl = refs('replyPreviewEl')
+    let replyPreviewAbort = null
+
+    inputEl.addEventListener('focus', () => {
+      state.inputFocused = true
+    }, { signal })
+    inputEl.addEventListener('blur', () => {
+      state.inputFocused = false
+    }, { signal })
+
+    const clearReplyPreview = () => {
+      replyPreviewAbort?.abort()
+      replyPreviewAbort = null
+      if (replyPreviewEl) {
+        replyPreviewEl.replaceChildren()
+        replyPreviewEl.hidden = true
+      }
+      state.stripDetail = ''
+      state.stripTitle = ''
+    }
+
+    const renderReplyPreview = (payload) => {
+      clearReplyPreview()
+      if (!payload) return ''
+      const controller = new AbortController()
+      replyPreviewAbort = controller
+      const preview = createReplyPreviewParts({
+        replyTo: payload,
+        chat,
+        i18n,
+        signal: controller.signal,
+        stickerEntry: payload.sticker
+          ? findSticker(stickerManifest, payload.sticker.pack_id, payload.sticker.sticker_id)
+          : null
+      })
+      if (replyPreviewEl && preview.tile) {
+        replyPreviewEl.replaceChildren(preview.tile)
+        replyPreviewEl.hidden = false
+      }
+      state.stripDetail = preview.model.detail || ''
+      state.stripTitle = preview.model.kind === 'document' || preview.model.kind === 'audio'
+        ? (preview.model.fullLabel || preview.model.label)
+        : ''
+      return preview.model.label
+    }
+    signal.addEventListener('abort', clearReplyPreview, { once: true })
 
     const syncMobileCamera = (category) => {
       state.showCamera = category === 'mobile'
@@ -358,11 +435,12 @@
       if (seq !== restoreSeq || signal.aborted) return
       const original = messages.find((message) => message.id === draft.replyTo)
       if (!original) return
-      storeActions.set('composerReply', {
-        id: original.id,
-        sender: original.sender ?? 'Member',
-        plaintext: original.plaintext ?? ''
-      })
+      const peers = await Promise.resolve(chat.listPeerNames?.()).catch(() => ({})) ?? {}
+      if (seq !== restoreSeq || signal.aborted) return
+      const sender = original.sender === 'You'
+        ? i18n.t('chat.you')
+        : (peers[original.sender] ?? original.sender ?? 'Member')
+      storeActions.set('composerReply', replyTargetFromMessage(original, sender))
     }
     /** @type {Array<{ key: string, file: File, preset: string, controller: AbortController, meta: object | null, promise: Promise<object | null> | null, status: string, percent: number, detail: string }>} */
     let pendingAttachments = []
@@ -372,6 +450,7 @@
       activeEdit = null
       state.stripMode = 'none'
       state.stripText = ''
+      clearReplyPreview()
       storeActions.set('composerReply', null)
       storeActions.set('composerEdit', null)
     }
@@ -403,12 +482,17 @@
           state.stripMode = 'none'
           state.stripText = ''
         }
+        clearReplyPreview()
         return
       }
       activeEdit = null
       activeReply = payload
       state.stripMode = 'reply'
-      state.stripText = `Replying to ${payload.sender}: ${payload.plaintext}`
+      const label = renderReplyPreview(payload)
+      state.stripText = i18n.t('chat.replyingTo', {
+        sender: payload.sender ?? i18n.t('chat.you'),
+        text: label
+      })
       inputEl.focus()
     }, { signal })
 
@@ -423,6 +507,7 @@
       }
       activeReply = null
       activeEdit = payload
+      clearReplyPreview()
       state.stripMode = 'edit'
       state.stripText = `Editing: ${payload.plaintext}`
       inputEl.value = payload.plaintext
@@ -684,7 +769,24 @@
         const avatar = document.createElement('span')
         avatar.className = 'composer-mentions__avatar'
         avatar.setAttribute('aria-hidden', 'true')
-        avatar.textContent = user.name.slice(0, 2).toUpperCase()
+        const initials = document.createElement('span')
+        initials.textContent = user.name.slice(0, 2).toUpperCase()
+        const image = document.createElement('img')
+        image.className = 'composer-mentions__avatar-img'
+        image.alt = ''
+        image.hidden = true
+        avatar.append(initials, image)
+        void import('../../../lib/profile/avatar-display.js')
+          .then(({ bindUserAvatar }) => bindUserAvatar({
+            chat,
+            userId: user.id,
+            name: user.name,
+            img: image,
+            initialsEl: initials,
+            rootEl: avatar,
+            signal
+          }))
+          .catch(() => {})
         const name = document.createElement('span')
         name.textContent = user.name
         row.append(avatar, name)
@@ -1161,8 +1263,11 @@
       if (!payload?.pack_id || !payload?.sticker_id) return
       emojiSurface?.close()
       const roomId = activeRoomId()
+      const replyTo = activeReply
+      if (activeReply) clearContext()
       const sent = await chat.send(roomId, '', {
-        sticker: { pack_id: payload.pack_id, sticker_id: payload.sticker_id }
+        sticker: { pack_id: payload.pack_id, sticker_id: payload.sticker_id },
+        ...(replyTo ? { replyTo } : {})
       })
       await extensions.emit('core.chat', 'chat:message-sent', { roomId, messageId: sent.id })
     }, { signal })
@@ -1207,6 +1312,7 @@
       pendingMentions = []
       clearAttachments()
       clearContext()
+      state.inputFocused = false
       inputEl.value = ''
       state.paletteOpen = false
       updateSendState()
@@ -1247,13 +1353,19 @@
         const caption = text
         const attachments = ready.map((entry) => entry.meta)
         const mentions = normalizeMentions(caption, pendingMentions)
+        const replyTo = activeReply
         pendingMentions = []
         inputEl.value = ''
         state.paletteOpen = false
         updateSendState()
         void chat.clearDraft?.(roomId)
         clearAttachments()
-        const sent = await chat.send(roomId, caption, { attachments, mentions })
+        if (activeReply) clearContext()
+        const sent = await chat.send(roomId, caption, {
+          attachments,
+          mentions,
+          ...(replyTo ? { replyTo } : {})
+        })
         await extensions.emit('core.chat', 'chat:message-sent', { roomId, messageId: sent.id })
         inputEl.focus()
         return

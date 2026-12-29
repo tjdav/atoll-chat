@@ -16,6 +16,7 @@ use crate::config::Config;
 use crate::limits::{self, ServerHardMax};
 use crate::rate_limit::{self, RateLimitError, RateLimitKey};
 use crate::storage::Storage;
+use crate::AppState;
 use sqlx::SqlitePool;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -534,14 +535,15 @@ pub struct UserAvatarUploadForm {
     )
 )]
 pub async fn upload_avatar(
-    State(pool): State<SqlitePool>,
-    State(storage): State<Arc<dyn Storage>>,
-    State(config): State<Arc<Config>>,
-    State(hard_max): State<Arc<ServerHardMax>>,
+    State(state): State<AppState>,
     AuthUser { user_id, .. }: AuthUser,
     headers: HeaderMap,
     body: axum::extract::Request,
 ) -> Result<impl IntoResponse, AttachmentRouteError> {
+    let pool = &state.pool;
+    let storage = state.storage.as_ref();
+    let config = &state.config;
+    let hard_max = &state.server_hard_max;
     let content_type = headers
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
@@ -553,7 +555,7 @@ pub async fn upload_avatar(
     }
 
     let effective_limit =
-        get_effective_user_file_size_limit(&pool, &user_id, &config, &hard_max).await?;
+        get_effective_user_file_size_limit(pool, &user_id, config, hard_max).await?;
 
     let multipart = Multipart::from_request(body, &())
         .await
@@ -568,13 +570,14 @@ pub async fn upload_avatar(
         });
     }
 
-    let view = attachments::upload_attachment(&pool, storage.as_ref(), &config, req).await?;
+    let view = attachments::upload_attachment(pool, storage, config, req).await?;
     sqlx::query("UPDATE users SET avatar_file_id = ? WHERE id = ?")
         .bind(&view.id)
         .bind(&user_id)
-        .execute(&pool)
+        .execute(pool)
         .await
         .map_err(AttachmentError::from)?;
+    crate::routes::users::publish_user_updated(pool, &state.publisher, &user_id).await;
     let res_headers = [(header::CACHE_CONTROL, "no-store".to_string())];
     Ok((StatusCode::CREATED, res_headers, Json(view)))
 }
@@ -594,13 +597,14 @@ pub async fn upload_avatar(
     )
 )]
 pub async fn delete_avatar(
-    State(pool): State<SqlitePool>,
+    State(state): State<AppState>,
     AuthUser { user_id, .. }: AuthUser,
 ) -> Result<Response, ApiError> {
     sqlx::query("UPDATE users SET avatar_file_id = NULL WHERE id = ?")
         .bind(&user_id)
-        .execute(&pool)
+        .execute(&state.pool)
         .await?;
+    crate::routes::users::publish_user_updated(&state.pool, &state.publisher, &user_id).await;
     let mut res = StatusCode::NO_CONTENT.into_response();
     res.headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));

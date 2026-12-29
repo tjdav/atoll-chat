@@ -354,7 +354,9 @@
     reloadLabel: ({ i18n }) => i18n.t('shell.reload'),
 }
 
-  export async function client({ state, refs, extensions, router, auth, chat, socket, lifecycle, capabilities, settings, biometrics, signal }) {
+  export async function client({ state, refs, extensions, router, auth, chat, socket, lifecycle, capabilities, settings, biometrics, i18n, signal }) {
+    const { initBootScreen } = await import('../../lib/boot-screen.js')
+    const bootScreen = initBootScreen({ i18n, signal })
     const { redirectToNativeOnboardingIfNeeded } = await import('../../lib/native-onboarding.js')
     if (redirectToNativeOnboardingIfNeeded()) return
     // A generated username must be saved before the app opens; the save
@@ -644,17 +646,22 @@
       }
     }
 
+    let bootRedirected = false
     let realtimeStarted = false
     const ensureRealtime = async () => {
       if (realtimeStarted) return
       const session = await auth.boot()
+      if (signal.aborted) return
       if (!session?.user_id) {
         // A rejected session goes to the gate, no token at all goes to the
         // login page, and an unreachable server with a token keeps the shell
         // usable offline.
         const status = auth.bootStatus?.()
         if (status === 401 || status === 403) state.gate = true
-        else if (!auth.getToken?.()) globalThis.location?.replace?.('/')
+        else if (!auth.getToken?.()) {
+          bootRedirected = true
+          globalThis.location?.replace?.('/')
+        }
         return
       }
       realtimeStarted = true
@@ -687,6 +694,7 @@
           }
         })
         .catch(() => {})
+      return syncQueue
     }
 
     router.subscribe((route) => {
@@ -695,8 +703,12 @@
         socket.subscribeRoom(route.id)
       }
     }, signal)
-    ensureRealtime()
-    enqueueSync(router.getRoute())
+    const bootTask = ensureRealtime()
+    const initialSyncTask = enqueueSync(router.getRoute())
+    void Promise.allSettled([bootTask, initialSyncTask]).then(() => {
+      if (signal.aborted || bootRedirected) return
+      bootScreen.hide()
+    })
 
     // Client spec §3.9: an incompatible server major version halts the UI.
     refs('reloadBtn').addEventListener('click', () => location.reload(), { signal })

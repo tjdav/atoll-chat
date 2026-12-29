@@ -2,10 +2,11 @@ import { blobCache } from '../blob-cache.js'
 import { buildUploadForm, bytesToBase64Url, decryptAttachment, encryptAttachment } from '../c2sp.js'
 import { ROOM_AVATAR_LIMITS, validateAvatarSource } from '../chat/room-avatar.js'
 import { fileNameForMime } from '../media/presets.js'
+import { USER_AVATAR_PURPOSE } from './avatar-meta.js'
 
 /** User avatars reuse the room avatar limits and processing profile. */
 export const USER_AVATAR_LIMITS = ROOM_AVATAR_LIMITS
-export const USER_AVATAR_PURPOSE = 'user-avatar'
+export { USER_AVATAR_PURPOSE } from './avatar-meta.js'
 export const USER_PROFILE_SCHEMA_VERSION = 1
 export const validateUserAvatarSource = validateAvatarSource
 

@@ -58,6 +58,44 @@ function fakeRoom () {
   return room
 }
 
+test('addLocalTrack publishes a mid-call camera and updates the local stream', async () => {
+  const room = fakeRoom()
+  const localAudio = { kind: 'audio', enabled: true }
+  const localStream = new FakeMediaStream()
+  localStream.addTrack(localAudio)
+  const transport = createLiveKitTransport({
+    room,
+    localStream,
+    MediaStreamCtor: FakeMediaStream,
+    onRemoteStream: () => {},
+    onPeerState: () => {}
+  })
+  await transport.connect('wss://rtc.atoll.chat', 'jwt')
+
+  const videoTrack = { kind: 'video', enabled: true }
+  assert.equal(await transport.addLocalTrack(videoTrack), true)
+  assert.deepEqual(localStream.getTracks(), [localAudio, videoTrack])
+  assert.equal(room.published.length, 2)
+  assert.equal(room.published[1].track, videoTrack)
+  assert.equal(room.published[1].opts.source, 'camera')
+
+  transport.setVideoEnabled(false)
+  assert.equal(videoTrack.enabled, false)
+  assert.equal(await transport.addLocalTrack(null), false)
+
+  // A voice call that started without any local stream can still attach video.
+  const createdRoom = fakeRoom()
+  const created = createLiveKitTransport({
+    room: createdRoom,
+    localStream: null,
+    MediaStreamCtor: FakeMediaStream
+  })
+  await created.connect('wss://rtc.atoll.chat', 'jwt')
+  const attached = { kind: 'video', enabled: true }
+  assert.equal(await created.addLocalTrack(attached), true)
+  assert.deepEqual(created.getLocalStream().getTracks(), [attached])
+})
+
 test('publishes local tracks, receives remote tracks, and mirrors the peer-manager API', async () => {
   const room = fakeRoom()
   const localAudio = { kind: 'audio', enabled: true }

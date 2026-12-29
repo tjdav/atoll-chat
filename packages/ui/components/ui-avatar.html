@@ -1,7 +1,7 @@
 <template id="ui-avatar">
   <span class="c-avatar c-avatar--{{ size }}" aria-label="{{ label }}">
     <span class="ui-avatar__initials" hidden="{{ hideInitials }}">{{ initials }}</span>
-    <img class="ui-avatar__img" src="{{ imageSrc }}" alt="" hidden="{{ hideImage }}">
+    <img class="ui-avatar__img" ref="imgEl" src="{{ imageSrc }}" alt="" hidden="{{ hideImage }}">
   </span>
 </template>
 
@@ -19,12 +19,47 @@
   }
 
   export function server() {
-    return {}
+    return { loadedSrc: '', failedSrc: '' }
   }
 
   export const getters = {
     imageSrc: ({ state }) => state.src || null,
-    hideImage: ({ state }) => !state.src,
-    hideInitials: ({ state }) => Boolean(state.src)
+    hideImage: ({ state }) =>
+      !(Boolean(state.src) && state.loadedSrc === state.src && state.failedSrc !== state.src),
+    hideInitials: ({ state }) =>
+      Boolean(state.src) && state.loadedSrc === state.src && state.failedSrc !== state.src
+  }
+
+  export function client({ root, refs, state, signal }) {
+    const img = refs('imgEl')
+    const host = root?.host ?? root
+    let lastSrc = ''
+
+    const currentSrc = () => host?.getAttribute?.('src') ?? state.src ?? ''
+
+    const sync = () => {
+      const src = currentSrc()
+      if (src === lastSrc) return
+      lastSrc = src
+      state.loadedSrc = ''
+      state.failedSrc = ''
+      if (src && img.complete && img.naturalWidth > 0) state.loadedSrc = src
+    }
+
+    img.addEventListener('load', () => {
+      const src = currentSrc()
+      if (src) state.loadedSrc = src
+    }, { signal })
+    img.addEventListener('error', () => {
+      const src = currentSrc()
+      if (src) state.failedSrc = src
+    }, { signal })
+
+    const observer = new MutationObserver(sync)
+    if (host?.getAttribute) {
+      observer.observe(host, { attributes: true, attributeFilter: ['src'] })
+      signal.addEventListener('abort', () => observer.disconnect(), { once: true })
+    }
+    sync()
   }
 </script>

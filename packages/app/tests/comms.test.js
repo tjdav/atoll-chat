@@ -39,6 +39,45 @@ test('call start uses TURN urls array from the shared credentials plugin', async
   }
 })
 
+test('call start cleans up the server session when LiveKit connection fails', async () => {
+  const originalFetch = globalThis.fetch
+  const originalStorage = globalThis.localStorage
+  const calls = []
+  globalThis.localStorage = {
+    getItem: (key) => (key === 'atoll_client_id' ? 'client-fail-123456' : null),
+    setItem: () => {}
+  }
+  globalThis.fetch = async (url, options = {}) => {
+    const href = String(url)
+    calls.push({ href, method: options.method || 'GET' })
+    if (href.includes('/join')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          call_id: 'call-fail',
+          backend: 'livekit',
+          livekit: { url: 'ws://127.0.0.1:1', token: 'invalid' }
+        })
+      }
+    }
+    return ok({})
+  }
+  setSessionToken('session-token')
+  try {
+    const api = (await callPlugin.client.context({}))({
+      auth: { session: () => ({ user_id: 'u1' }) }
+    })
+    await assert.rejects(() => api.start('room-fail', 'voice', { callId: 'call-fail' }))
+    assert.equal(api.active(), null)
+    assert.ok(calls.some((call) => call.href.endsWith('/calls/call-fail/end') && call.method === 'POST'))
+  } finally {
+    setSessionToken(null)
+    globalThis.fetch = originalFetch
+    globalThis.localStorage = originalStorage
+  }
+})
+
 test('P2P signalling requires a target and listens on p2p.signal', async () => {
   const events = []
   const api = (await p2pPlugin.client.context({}))({

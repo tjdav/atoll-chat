@@ -15,13 +15,70 @@
     empty-heading="{{ emptyHeading }}"
     empty-body="{{ emptyBody }}"
   >
-    <ul slot="list" class="chat-rooms__list" ref="roomList"></ul>
+    <div slot="list" class="chat-rooms__slot">
+      <div class="chat-rooms__loading" ref="loadingEl" role="status" aria-live="polite" aria-busy="true" hidden="{{ hidePlaceholder }}">
+        <span class="chat-rooms__loading-label">{{ loadingLabel }}</span>
+        <div class="chat-rooms__skeleton-row" aria-hidden="true">
+          <ui-skeleton variant="avatar"></ui-skeleton>
+          <div class="chat-rooms__skeleton-lines">
+            <ui-skeleton width="medium"></ui-skeleton>
+            <ui-skeleton width="short"></ui-skeleton>
+          </div>
+        </div>
+        <div class="chat-rooms__skeleton-row" aria-hidden="true">
+          <ui-skeleton variant="avatar"></ui-skeleton>
+          <div class="chat-rooms__skeleton-lines">
+            <ui-skeleton width="medium"></ui-skeleton>
+            <ui-skeleton width="short"></ui-skeleton>
+          </div>
+        </div>
+        <div class="chat-rooms__skeleton-row" aria-hidden="true">
+          <ui-skeleton variant="avatar"></ui-skeleton>
+          <div class="chat-rooms__skeleton-lines">
+            <ui-skeleton width="medium"></ui-skeleton>
+            <ui-skeleton width="short"></ui-skeleton>
+          </div>
+        </div>
+        <div class="chat-rooms__skeleton-row" aria-hidden="true">
+          <ui-skeleton variant="avatar"></ui-skeleton>
+          <div class="chat-rooms__skeleton-lines">
+            <ui-skeleton width="medium"></ui-skeleton>
+            <ui-skeleton width="short"></ui-skeleton>
+          </div>
+        </div>
+        <div class="chat-rooms__skeleton-row" aria-hidden="true">
+          <ui-skeleton variant="avatar"></ui-skeleton>
+          <div class="chat-rooms__skeleton-lines">
+            <ui-skeleton width="medium"></ui-skeleton>
+            <ui-skeleton width="short"></ui-skeleton>
+          </div>
+        </div>
+        <div class="chat-rooms__skeleton-row" aria-hidden="true">
+          <ui-skeleton variant="avatar"></ui-skeleton>
+          <div class="chat-rooms__skeleton-lines">
+            <ui-skeleton width="medium"></ui-skeleton>
+            <ui-skeleton width="short"></ui-skeleton>
+          </div>
+        </div>
+      </div>
+      <ul class="chat-rooms__list" ref="roomList"></ul>
+    </div>
   </chat-conversation-list>
 </template>
 
 <style>
   :host { display: block; height: 100%; }
+  .chat-rooms__slot { display: flex; flex-direction: column; min-height: 0; }
   .chat-rooms__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+  .chat-rooms__loading { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) var(--space-2) 0; }
+  .chat-rooms__loading-label { padding: 0 var(--space-2) var(--space-1); color: var(--color-text-muted); font-size: var(--font-size-xs); }
+  .chat-rooms__skeleton-row { display: flex; align-items: center; gap: var(--space-3); height: 72px; padding: 0 var(--space-2); }
+  .chat-rooms__skeleton-row > ui-skeleton { flex-shrink: 0; }
+  .chat-rooms__skeleton-lines { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+  .chat-rooms__skeleton-lines ui-skeleton { display: block; width: 100%; }
+  .chat-rooms__item .c-list-btn { position: relative; }
+  .chat-rooms__preview-placeholder { position: absolute; top: 42px; inset-inline-start: calc(var(--space-2) + 40px + var(--space-3)); inset-inline-end: calc(var(--space-2) + 48px); width: auto; height: 12px; pointer-events: none; }
+  .chat-rooms__item[data-density="compact"] .chat-rooms__preview-placeholder { top: 24px; }
   .chat-rooms__badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-pill); display: grid; place-items: center; flex-shrink: 0; background: var(--color-accent-500); color: var(--color-text-inverse); font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); }
   .chat-rooms__badge[data-kind="mention"] { background: var(--color-danger); }
   .chat-rooms__mute { font-size: 12px; opacity: 0.7; }
@@ -34,6 +91,8 @@
   }
 
   export const getters = {
+    hidePlaceholder: ({ state }) => Boolean(state.loaded),
+    loadingLabel: ({ i18n }) => i18n.t('chat.loadingChats'),
     variantAttr: ({ state }) => (state.loaded && state.isEmpty ? 'empty' : 'populated'),
       createRoom: ({ i18n }) => i18n.t('chatroomlist.text.createRoom'),
     searchRooms: ({ i18n }) => i18n.t('chatroomlist.placeholder.searchRooms'),
@@ -52,9 +111,10 @@
     searchRooms2: ({ i18n }) => i18n.t('chatroomlist.label.searchRooms2'),
 }
 
-  export function client({ state, refs, lists, chat, router, extensions, i18n, settings, platform, signal }) {
+  export async function client({ state, refs, lists, chat, router, extensions, i18n, settings, platform, signal }) {
     const surface = refs('surface')
     const roomList = refs('roomList')
+    const { resolveSenderLabel } = await import('../../../lib/chat/sender-label.js')
 
     const openCreate = () => router.present({ route: 'room-create' })
     const searchInput = () => surface.querySelector('ui-search-bar input')
@@ -104,10 +164,17 @@
         syncing.hidden = !item.syncing
         if (item.syncing) syncing.setAttribute('label', i18n.t('chat.gettingChatReadyPreview'))
       }
+      li.dataset.density = item.compact ? 'compact' : 'default'
+      const placeholder = li.querySelector('.chat-rooms__preview-placeholder')
+      if (placeholder) {
+        placeholder.hidden = !item.previewPending
+        placeholder.setAttribute('aria-label', item.previewPending ? i18n.t('chat.decryptingPreview') : '')
+      }
     }
 
     const createRow = (item) => {
       const li = document.createElement('li')
+      li.className = 'chat-rooms__item'
       li.draggable = true
       const btn = document.createElement('button')
       btn.type = 'button'
@@ -130,8 +197,14 @@
       badge.slot = 'trailing'
       badge.hidden = true
       row.append(spinner, mute, badge)
-      btn.appendChild(row)
+      const previewPlaceholder = document.createElement('ui-skeleton')
+      previewPlaceholder.className = 'chat-rooms__preview-placeholder'
+      previewPlaceholder.setAttribute('width', 'short')
+      previewPlaceholder.setAttribute('aria-hidden', 'true')
+      previewPlaceholder.hidden = true
+      btn.append(row, previewPlaceholder)
       li.appendChild(btn)
+      previewObserver?.observe(li)
       patchRow(li, item)
       return li
     }
@@ -156,6 +229,58 @@
 
     let query = ''
     let renderSeq = 0
+    const previewPendingRooms = new Set()
+    const previewQueue = []
+    const previewActive = new Set()
+    const previewNextAttempt = new Map()
+    const PREVIEW_PREVIEW_RETRY_MS = 30_000
+    const previewObserver = typeof IntersectionObserver === 'function'
+      ? new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting && entry.target?.dataset?.roomId) {
+            enqueuePreview(entry.target.dataset.roomId)
+          }
+        }
+      }, { rootMargin: '100px' })
+      : null
+    signal.addEventListener('abort', () => previewObserver?.disconnect(), { once: true })
+
+    const queueVisiblePreviews = () => {
+      for (const li of roomList.querySelectorAll('li[data-room-id]')) {
+        const roomId = li.dataset.roomId
+        if (!previewPendingRooms.has(roomId)) continue
+        const rect = li.getBoundingClientRect()
+        if (rect.bottom < -80 || rect.top > (globalThis.innerHeight ?? 800) + 80) continue
+        enqueuePreview(roomId)
+      }
+    }
+
+    const drainPreviewQueue = () => {
+      while (previewActive.size < 2 && previewQueue.length > 0) {
+        const roomId = previewQueue.shift()
+        if (!roomId || !previewPendingRooms.has(roomId)) continue
+        if (previewActive.has(roomId)) continue
+        const now = Date.now()
+        if (now < (previewNextAttempt.get(roomId) ?? 0)) continue
+        previewNextAttempt.set(roomId, now + PREVIEW_PREVIEW_RETRY_MS)
+        previewActive.add(roomId)
+        Promise.resolve(chat.decryptRoomPreview?.(roomId))
+          .then(() => scheduleSync())
+          .catch(() => {})
+          .finally(() => {
+            previewActive.delete(roomId)
+            drainPreviewQueue()
+          })
+      }
+    }
+
+    const enqueuePreview = (roomId) => {
+      if (!roomId || !previewPendingRooms.has(roomId)) return
+      if (previewActive.has(roomId) || previewQueue.includes(roomId)) return
+      if (Date.now() < (previewNextAttempt.get(roomId) ?? 0)) return
+      previewQueue.push(roomId)
+      drainPreviewQueue()
+    }
 
     const typingText = (users) => {
       if (users.length === 1) return i18n.t('typing.one', { name: users[0] })
@@ -163,11 +288,61 @@
       return i18n.t('typing.many')
     }
 
+    const subtitleFor = ({ status, summary, typing, draft }) => {
+      if (status === 'pending') return i18n.t('chat.gettingChatReadyPreview')
+      if (status === 'failed') return i18n.t('chat.chatNotReady')
+      if (summary?.mention) return i18n.t('chat.mentionedYou')
+      if (summary?.unread > 0) return i18n.t('chat.unreadMessages', { count: summary.unread })
+      if (typing?.length > 0) return typingText(typing)
+      if (draft?.text) return i18n.t('chat.draft', { text: draft.text })
+      return summary?.preview || ''
+    }
+
+    const roomRowState = new Map()
+    const patchRoomRow = (roomId) => {
+      const state = roomRowState.get(roomId)
+      if (!state) return
+      const subtitle = subtitleFor(state)
+      if (state.item.subtitle === subtitle) return
+      state.item = { ...state.item, subtitle }
+      store.update(roomId, state.item)
+    }
+
+    let syncScheduled = false
+    let syncTimer = null
+    let refreshInFlight = null
+    let localLoaded = false
+    let remoteSettled = false
+    const scheduleSync = () => {
+      if (syncScheduled) return
+      syncScheduled = true
+      syncTimer = setTimeout(() => {
+        syncTimer = null
+        syncScheduled = false
+        void sync()
+      }, 16)
+    }
+    const refreshRemoteRooms = () => {
+      if (refreshInFlight) return refreshInFlight
+      refreshInFlight = Promise.resolve()
+        .then(() => chat.listRooms?.())
+        .catch(() => null)
+        .finally(() => {
+          refreshInFlight = null
+          remoteSettled = true
+          scheduleSync()
+        })
+      return refreshInFlight
+    }
+
     const sync = async ({ reset = false } = {}) => {
       const seq = ++renderSeq
       const activeQuery = query
-      const rooms = await chat.listRooms()
+      const rooms = chat.listCachedRooms
+        ? await chat.listCachedRooms().catch(() => [])
+        : await chat.listRooms().catch(() => [])
       if (seq !== renderSeq || signal.aborted) return
+      if (rooms.length > 0) localLoaded = true
 
       // Entering the rail without a room reopens the last one, but only where
       // the list stays visible: on mobile it would hide the list the user
@@ -195,64 +370,88 @@
       const hasQuery = Boolean(effectiveQuery)
 
       const activeId = router.getRoute().id
-      const nextItems = []
-      const syncingLabel = i18n.t('chat.gettingChatReadyPreview')
-      const notReadyLabel = i18n.t('chat.chatNotReady')
       const unnamedRoomLabel = i18n.t('chat.unnamedRoom')
-      const statuses = new Map(await Promise.all(filtered.map(async (room) => [
-        room.id,
-        await chat.roomStatus?.(room.id).catch?.(() => 'ready') ?? 'ready'
-      ])))
+      const roomIds = filtered.map((room) => room.id)
+      const [overviews, peerNames] = await Promise.all([
+        roomIds.length > 0 && chat.roomOverviews
+          ? chat.roomOverviews(roomIds).catch(() => ({}))
+          : Promise.resolve({}),
+        roomIds.length > 0
+          ? Promise.resolve(chat.listPeerNames?.()).catch(() => ({}))
+          : Promise.resolve({})
+      ])
       if (seq !== renderSeq || signal.aborted) return
-      for (const room of filtered) {
-        if (seq !== renderSeq || signal.aborted) return
+      // Status changes notify through onRoomsChange; do not reschedule on
+      // every successful reconcile or the list would refetch in a loop.
+      if (chat.reconcileRoomStatuses) {
+        void chat.reconcileRoomStatuses(roomIds).catch(() => {})
+      }
+      const statuses = new Map(filtered.map((room) => [
+        room.id,
+        overviews[room.id]?.status ?? chat.roomStatusNow?.(room.id) ?? 'ready'
+      ]))
+      const rowStates = await Promise.all(filtered.map(async (room) => {
+        const overview = overviews[room.id] ?? {}
         const status = statuses.get(room.id) ?? 'ready'
         const syncing = status === 'pending'
-        const typing = chat.typingUsers?.(room.id) ?? []
-        const summary = (await chat.roomSummary?.(room.id)) ?? { unread: 0, mention: false, preview: '' }
-        const metadata = await chat.roomMetadata?.(room.id).catch?.(() => null)
-        const draft = await chat.getDraft?.(room.id).catch?.(() => null)
+        const summary = overview.summary ?? (await chat.roomSummary?.(room.id)) ?? { unread: 0, mention: false, preview: '' }
+        const metadata = overview.metadata !== undefined
+          ? overview.metadata
+          : await chat.roomMetadata?.(room.id).catch?.(() => null)
+        const directTitle = metadata?.direct
+          ? String(room.name ?? metadata.name ?? '').trim()
+          : ''
+        const typingIds = chat.typingUsers?.(room.id) ?? []
+        const typing = typingIds.map((id) => resolveSenderLabel(id, {
+          peerName: peerNames[id] ?? null,
+          directRoomTitle: directTitle
+        }))
+        const draft = overview.draft !== undefined
+          ? overview.draft
+          : await chat.getDraft?.(room.id).catch?.(() => null)
         // Custom avatars are encrypted attachments; the legacy inline data
         // URL still renders when present.
-        const avatarSrc = metadata?.avatar ||
+        let avatarSrc = metadata?.avatar ||
           (metadata?.avatar_meta
             ? (chat.attachmentPreviewUrl?.(metadata.avatar_meta) ??
                await chat.loadAttachmentPreview?.(metadata.avatar_meta).catch?.(() => null) ??
                '')
             : '')
-        nextItems.push({
+        if (!avatarSrc) {
+          avatarSrc = await Promise.resolve(chat.roomDefaultAvatar?.(room.id, metadata)).catch?.(() => '') ?? ''
+        }
+        const previewPending = Boolean(overview.previewPending)
+        const rowState = { status, summary, typing, typingIds, peerNames, directTitle, draft, item: null }
+        const item = {
           id: room.id,
           compact: settings.get('compactMode') === true,
+          previewPending,
           avatar: (room.name || unnamedRoomLabel).slice(0, 2).toUpperCase(),
           avatarSrc,
           label: room.name || unnamedRoomLabel,
-          subtitle: status === 'pending'
-            ? syncingLabel
-            : status === 'failed'
-              ? notReadyLabel
-              : summary.mention
-                ? i18n.t('chat.mentionedYou')
-                : summary.unread > 0
-                  ? i18n.t('chat.unreadMessages', { count: summary.unread })
-                  : typing.length > 0
-                    ? typingText(typing)
-                    : draft?.text
-                      ? i18n.t('chat.draft', { text: draft.text })
-                      : summary.preview || '',
+          subtitle: subtitleFor(rowState),
           isActive: room.id === activeId,
           muted: Boolean(chat.isRoomMuted?.(room.id)),
           syncing,
           badgeKind: summary.mention ? 'mention' : summary.unread > 0 ? 'unread' : '',
           badgeText: summary.mention ? '@' : summary.unread > 9 ? '9+' : summary.unread > 0 ? String(summary.unread) : ''
-        })
-      }
-
+        }
+        rowState.item = item
+        return rowState
+      }))
       if (seq !== renderSeq || signal.aborted) return
+      const nextItems = rowStates.map((rowState) => rowState.item)
+      roomRowState.clear()
+      for (const rowState of rowStates) roomRowState.set(rowState.item.id, rowState)
+
       state.hasQuery = hasQuery
       state.isEmpty = nextItems.length === 0
-      state.loaded = true
+      state.loaded = nextItems.length > 0 || localLoaded || remoteSettled || !chat.listCachedRooms
+      previewPendingRooms.clear()
+      for (const item of nextItems) {
+        if (item.previewPending) previewPendingRooms.add(item.id)
+      }
       const nextIds = new Set(nextItems.map((item) => item.id))
-
       store.batch(() => {
         if (reset) {
           for (const existing of store.all()) store.remove(existing.id)
@@ -275,12 +474,17 @@
             prev.muted !== item.muted ||
             prev.syncing !== item.syncing ||
             prev.badgeText !== item.badgeText ||
-            prev.badgeKind !== item.badgeKind
+            prev.badgeKind !== item.badgeKind ||
+            prev.previewPending !== item.previewPending
           ) {
             store.update(item.id, item)
           }
         }
       })
+      if (previewObserver) {
+        for (const li of roomList.querySelectorAll('li[data-room-id]')) previewObserver.observe(li)
+      }
+      queueVisiblePreviews()
     }
 
     surface.addEventListener('chat-search', (event) => {
@@ -337,17 +541,48 @@
       })
     }, { signal })
 
-    chat.onRoomsChange(sync, signal)
-    chat.onTyping?.(() => { void sync() }, signal)
-    // Unread counts and previews change with every message.
-    chat.onMessage?.(() => { void sync() }, signal)
+    chat.onRoomsChange(scheduleSync, signal)
+    chat.onMembershipChange?.(() => { void refreshRemoteRooms() }, signal)
+    chat.onUserAvatarChange?.(scheduleSync, signal)
+    chat.onPeerProfileChange?.(scheduleSync, signal)
+    chat.onTyping?.(({ roomId }) => {
+      const state = roomRowState.get(roomId)
+      if (!state) return
+      state.typingIds = chat.typingUsers?.(roomId) ?? []
+      state.typing = state.typingIds.map((id) => resolveSenderLabel(id, {
+        peerName: state.peerNames[id] ?? null,
+        directRoomTitle: state.directTitle
+      }))
+      patchRoomRow(roomId)
+    }, signal)
+    chat.onDraftChange?.(({ roomId, draft }) => {
+      const state = roomRowState.get(roomId)
+      if (!state) return
+      state.draft = draft
+      patchRoomRow(roomId)
+    }, signal)
+    // Unread counts and previews change with every message; render from SQLite
+    // immediately instead of refetching the room list from the server.
+    chat.onMessage?.(scheduleSync, signal)
     let readStateTimer = null
     chat.onReadStateChange?.(() => {
       clearTimeout(readStateTimer)
-      readStateTimer = setTimeout(() => { void sync() }, 100)
+      readStateTimer = setTimeout(scheduleSync, 100)
     }, signal)
-    signal.addEventListener('abort', () => clearTimeout(readStateTimer), { once: true })
-    router.subscribe(sync, signal)
-    void sync()
+    signal.addEventListener('abort', () => {
+      clearTimeout(readStateTimer)
+      if (syncTimer) clearTimeout(syncTimer)
+      previewQueue.length = 0
+      previewPendingRooms.clear()
+      previewActive.clear()
+    }, { once: true })
+    const refreshOnVisible = () => {
+      if (document.visibilityState !== 'hidden') void refreshRemoteRooms()
+    }
+    const refreshOnline = () => { void refreshRemoteRooms() }
+    document.addEventListener('visibilitychange', refreshOnVisible, { signal })
+    globalThis.addEventListener('online', refreshOnline, { signal })
+    router.subscribe(scheduleSync, signal)
+    void sync().then(() => refreshRemoteRooms())
   }
 </script>

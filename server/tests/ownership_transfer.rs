@@ -25,6 +25,7 @@ async fn create_user(app: &Router, pool: &sqlx::SqlitePool, name: &str) -> User 
     let id = register_user(app, name, "password123", if name == "alice" { None } else { Some(&invite) }).await;
     let client = format!("client_{name}_1234567890");
     let (_, login) = login_user(app, name, "password123", &client, None).await;
+    common::seed_last_resort_key_package(pool, &id).await;
     User {
         id,
         token: login["session_token"].as_str().unwrap().to_string(),

@@ -12,7 +12,9 @@ export default definePlugin({
     })
   },
   client: {
-    context: (_pluginContext) => {
+    context: async (_pluginContext) => {
+      const staleBuild = await import('../lib/stale-build.js')
+      staleBuild.installStaleBuildHandling()
       const detectRuntime = () => {
         if (globalThis.Capacitor?.isNativePlatform?.()) return 'capacitor'
         if (globalThis.__TAURI__ || globalThis.__TAURI_INTERNALS__) return 'tauri'
@@ -36,6 +38,7 @@ export default definePlugin({
           runtime,
           isNative: runtime !== 'web',
           category: detectCategory,
+          staleBuild,
           onResize: (callback, signal) => {
             globalThis.addEventListener?.('resize', () => callback(detectCategory()), { signal })
           }

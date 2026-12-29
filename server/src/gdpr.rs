@@ -47,7 +47,12 @@ pub async fn anonymise_user(
         return Err(GdprError::NotFound);
     }
 
-    // 2. Delete all unconsumed KeyPackages
+    // 2. Delete active pending MLS adds and unconsumed KeyPackages.
+    // Pending adds can reference last-resort packages, so remove them first.
+    let _ = sqlx::query("DELETE FROM pending_mls_adds WHERE target_user_id = ?")
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await;
     let kp_res = match sqlx::query("DELETE FROM key_packages WHERE user_id = ? AND consumed = 0")
         .bind(user_id)
         .execute(&mut *tx)

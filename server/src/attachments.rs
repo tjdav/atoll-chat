@@ -295,11 +295,23 @@ pub async fn get_attachment(
             a.content_type, a.created_at
         FROM attachments a
         LEFT JOIN room_members rm ON rm.room_id = a.room_id AND rm.user_id = ?
-        WHERE a.id = ? AND (a.uploader_id = ? OR rm.user_id IS NOT NULL)
+        WHERE a.id = ?
+          AND (
+            a.uploader_id = ?
+            OR rm.user_id IS NOT NULL
+            OR EXISTS (
+              SELECT 1
+              FROM users u
+              JOIN room_members mine ON mine.user_id = ?
+              JOIN room_members peer ON peer.room_id = mine.room_id AND peer.user_id = u.id
+              WHERE u.avatar_file_id = a.id AND u.deleted_at IS NULL
+            )
+          )
         "#,
     )
     .bind(requester_id)
     .bind(attachment_id)
+    .bind(requester_id)
     .bind(requester_id)
     .fetch_optional(pool)
     .await?;

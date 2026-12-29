@@ -1,6 +1,9 @@
 <template id="calls-incoming">
   <div class="incoming-screen" data-kind="{{ callKind }}">
-    <div class="incoming-avatar">{{ callerInitials }}</div>
+    <div class="incoming-avatar">
+      <span class="incoming-avatar__initials" hidden="{{ hideAvatarInitials }}">{{ callerInitials }}</span>
+      <img class="incoming-avatar__img" ref="avatarImg" src="{{ imageSrc }}" alt="" hidden="{{ hideAvatarImage }}">
+    </div>
     <strong class="incoming-caller">{{ callerName }}</strong>
     <small class="incoming-room">{{ roomName }}</small>
     <p class="incoming-type">{{ callTypeLabel }}</p>
@@ -28,7 +31,9 @@
 <style>
   :host { display: block; }
   .incoming-screen { min-height: 440px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-6); background: var(--color-surface-1); text-align: center; }
-  .incoming-avatar { width: 120px; height: 120px; display: grid; place-items: center; border-radius: 50%; background: var(--color-accent-tint); color: var(--color-accent-text); font-size: 36px; font-weight: var(--font-weight-bold); }
+  .incoming-avatar { width: 120px; height: 120px; display: grid; place-items: center; overflow: hidden; border-radius: 50%; background: var(--color-accent-tint); color: var(--color-accent-text); font-size: 36px; font-weight: var(--font-weight-bold); }
+  .incoming-avatar__img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .incoming-avatar [hidden] { display: none !important; }
   .incoming-caller { font-size: 20px; font-weight: var(--font-weight-bold); }
   .incoming-room { color: var(--color-text-muted); font-size: 13px; }
   .incoming-type { margin: 0; color: var(--color-text-muted); font-size: 14px; }
@@ -53,7 +58,8 @@
     declineLabel: { type: String, default: 'Decline' },
     acceptLabel: { type: String, default: 'Accept' },
     messageLabel: { type: String, default: 'Message' },
-    timeoutLabel: { type: String, default: 'Auto-declined after 30s' }
+    timeoutLabel: { type: String, default: 'Auto-declined after 30s' },
+    avatarSrc: { type: String, default: '' }
   }
 
   export function server() {
@@ -65,7 +71,10 @@
       declineLabel: 'Decline',
       acceptLabel: 'Accept',
       messageLabel: 'Message',
-      timeoutLabel: 'Auto-declined after 30s'
+      timeoutLabel: 'Auto-declined after 30s',
+      avatarSrc: '',
+      loadedSrc: '',
+      failedSrc: ''
     }
   }
 
@@ -79,6 +88,11 @@
     },
     callTypeLabel: ({ state }) => state.typeLabel ||
       (state.variant === 'video' ? 'Incoming video call' : 'Incoming voice call'),
+    imageSrc: ({ state }) => state.avatarSrc || null,
+    hideAvatarImage: ({ state }) =>
+      !(Boolean(state.avatarSrc) && state.loadedSrc === state.avatarSrc && state.failedSrc !== state.avatarSrc),
+    hideAvatarInitials: ({ state }) =>
+      Boolean(state.avatarSrc) && state.loadedSrc === state.avatarSrc && state.failedSrc !== state.avatarSrc,
     hideTimeout: ({ state }) => state.variant !== 'timeout'
   }
 
@@ -89,6 +103,32 @@
     refs('declineBtn').addEventListener('click', () => emit('call-decline'), { signal })
     refs('acceptBtn').addEventListener('click', () => emit('call-accept'), { signal })
     refs('messageBtn').addEventListener('click', () => emit('call-message'), { signal })
+
+    const img = refs('avatarImg')
+    let lastSrc = ''
+    const currentSrc = () => host?.getAttribute?.('avatar-src') ?? state.avatarSrc ?? ''
+    const sync = () => {
+      const src = currentSrc()
+      if (src === lastSrc) return
+      lastSrc = src
+      state.loadedSrc = ''
+      state.failedSrc = ''
+      if (src && img.complete && img.naturalWidth > 0) state.loadedSrc = src
+    }
+    img.addEventListener('load', () => {
+      const src = currentSrc()
+      if (src) state.loadedSrc = src
+    }, { signal })
+    img.addEventListener('error', () => {
+      const src = currentSrc()
+      if (src) state.failedSrc = src
+    }, { signal })
+    const observer = new MutationObserver(sync)
+    if (host?.getAttribute) {
+      observer.observe(host, { attributes: true, attributeFilter: ['avatar-src'] })
+      signal.addEventListener('abort', () => observer.disconnect(), { once: true })
+    }
+    sync()
 
     // The design gallery drives the variants through the URL hash; the app
     // passes the variant attribute instead and never sets a hash.

@@ -80,6 +80,12 @@ test('native shells redirect directory paths to the page index.html', () => {
   assert.match(script, /protocol === 'https:' && host === 'localhost'/)
 })
 
+test('iOS sync script keeps the native whisper deployment target at iOS 16.4', () => {
+  const script = text('../scripts/configure-ios-notification-extension.mjs')
+  assert.match(script, /IPHONEOS_DEPLOYMENT_TARGET', '16\.4'/)
+  assert.match(script, /platform :ios, '16\.4'/)
+})
+
 test('Trapeze config adds the Android push channel and tap action', () => {
   const trapeze = text('../trapeze.yml')
   assert.match(trapeze, /com\.google\.firebase\.messaging\.default_notification_channel_id/)

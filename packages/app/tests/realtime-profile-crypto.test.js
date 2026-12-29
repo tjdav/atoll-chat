@@ -96,9 +96,18 @@ test('chat.startRealtime dispatches Sockudo message.new, message.edited, reactio
   list = await chat.listMessages('r-rt')
   assert.deepEqual(list[0].reactions, [{ emoji: '🎉', count: 1, byMe: false, by: ['u-bob'] }])
 
-  // 4. Incoming reaction.removed removes the row again
+  // A second reactor (the local user) preserves the first reactor and marks byMe.
+  for (const h of handlers.get('reaction.added') ?? []) {
+    await h({ id: 'rx-2', room_id: 'r-rt', message_id: 'm-1', reaction: '🎉', sender_user_id: 'u-rt' })
+  }
+  list = await chat.listMessages('r-rt')
+  assert.deepEqual(list[0].reactions, [{ emoji: '🎉', count: 2, byMe: true, by: ['u-bob', 'u-rt'] }])
+  assert.deepEqual(received.at(-1).reactions, [{ emoji: '🎉', count: 2, byMe: true, by: ['u-bob', 'u-rt'] }])
+
+  // 4. Incoming reaction.removed removes the rows again
   for (const h of handlers.get('reaction.removed') ?? []) {
     await h({ id: 'rx-1', room_id: 'r-rt', message_id: 'm-1' })
+    await h({ id: 'rx-2', room_id: 'r-rt', message_id: 'm-1' })
   }
   list = await chat.listMessages('r-rt')
   assert.deepEqual(list[0].reactions, [])

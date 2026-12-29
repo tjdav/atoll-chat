@@ -24,6 +24,13 @@ async function clickRail(page, extId, isMobile) {
   await page.locator(`[data-rail-id="${extId}"]`).click()
 }
 
+const chooseMessageAction = async (page, bubble, name) => {
+  await bubble.locator('[data-action="message-menu"]').click()
+  const menu = page.locator('ui-menu[role="menu"]').last()
+  await expect(menu).toBeVisible()
+  await menu.getByRole('menuitem', { name }).click()
+}
+
 const createRoom = async (page, name) => {
   await page.locator('[data-action="create-room"]').click()
   await expect(page.locator('chat-room-create ui-modal [role="dialog"]')).toBeVisible()
@@ -37,10 +44,29 @@ const waitForHydrated = async (page) => {
   await page.locator('[data-auth-ready="true"]').waitFor({ timeout: 15_000 })
 }
 
+// Seeds the legacy token once so navigations after the auth plugin migrates
+// and clears it do not re-inject a rejected session.
+const seedSessionTokenOnce = (page, token) => page.addInitScript((value) => {
+  if (sessionStorage.getItem('atoll_test_token_seeded')) return
+  sessionStorage.setItem('atoll_test_token_seeded', '1')
+  localStorage.setItem('atoll_session_token', value)
+}, token)
+
 test('app redirects to the login page without a session token @auth', async ({ page }) => {
   await page.goto('/app/')
   await expect(page).toHaveURL(/\/$/)
   await expect(page.locator('app-auth-login')).toBeVisible()
+  await expect(page.locator('[data-testid="app-boot-screen"]')).toBeHidden()
+})
+
+test('boot screen is in the initial HTML before app scripts run @auth', async ({ page }) => {
+  await page.route('**/assets/js/**', (route) => route.abort())
+  await page.goto('/')
+  const boot = page.locator('[data-testid="app-boot-screen"]')
+  await expect(boot).toBeVisible()
+  await expect(boot.locator('.app-boot__logo')).toBeVisible()
+  await expect(boot.locator('.app-boot__progress')).toBeVisible()
+  await expect(boot.locator('.app-boot__status')).toContainText('…')
 })
 
 test('app shows the auth gate when the session is rejected @auth', async ({ page }) => {
@@ -54,6 +80,120 @@ test('app shows the auth gate when the session is rejected @auth', async ({ page
   const gate = page.locator('surface-host .surface-host__gate')
   await expect(gate).toBeVisible()
   await expect(gate.getByRole('link', { name: 'Sign in' })).toBeVisible()
+})
+
+test('boot screen respects reduced motion @auth', async ({ page }) => {
+  await page.route('**/assets/js/**', (route) => route.abort())
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  const bar = page.locator('.app-boot__bar')
+  await expect(bar).toBeVisible()
+  await expect(bar).toHaveCSS('animation-name', 'none')
+  await expect(bar).toHaveCSS('transform', /matrix/)
+})
+
+test('a stored token enters the shell behind the boot screen without showing login @auth', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await seedSessionTokenOnce(page, 'test-session-token')
+  let releaseInstance
+  const instanceGate = new Promise((resolve) => { releaseInstance = resolve })
+  let instanceRequested
+  const instanceRequestedPromise = new Promise((resolve) => { instanceRequested = resolve })
+  await page.route(/\/assets\/js\/instance-[A-Z0-9]+\.js$/, async (route) => {
+    instanceRequested()
+    await instanceGate
+    await route.continue()
+  })
+  let userRequests = 0
+  let releaseUser
+  const userGate = new Promise((resolve) => { releaseUser = resolve })
+  await page.route(/\/api\/v1\/users\/me$/, async (route) => {
+    userRequests += 1
+    await userGate
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ id: 'user-test' })
+    })
+  })
+
+  await page.goto('/')
+  await instanceRequestedPromise
+  const boot = page.locator('[data-testid="app-boot-screen"]')
+  const bar = boot.locator('.app-boot__bar')
+  const status = boot.locator('[data-app-boot-status]')
+  await expect(boot).toBeVisible()
+  await expect(boot).toHaveAttribute('role', 'status')
+  await expect(boot).toHaveAttribute('aria-label', 'Loading…')
+  await expect(boot.locator('.app-boot__logo')).toBeVisible()
+  await expect(status).toHaveText(/Charting the atoll…|Warming up the lagoon…|Raking the sand…|Counting the coconuts…|Polishing the coral…|Tuning the trade winds…/)
+  await expect(page.locator('app-auth-login .auth-login-view')).toBeHidden()
+  expect(userRequests).toBe(0)
+  await expect.poll(() => bar.evaluate((el) => el.getAnimations().length)).toBeGreaterThan(0)
+  const rootAnimationName = await bar.evaluate((el) => getComputedStyle(el).animationName)
+  expect(rootAnimationName).toBe('app-boot-slide')
+  expect(await bar.evaluate((el) => getComputedStyle(el).animationDelay)).toMatch(/^-\d/)
+  const rootTransform = await bar.evaluate((el) => getComputedStyle(el).transform)
+  await expect.poll(async () => (await bar.evaluate((el) => getComputedStyle(el).transform)) !== rootTransform, { timeout: 2000 }).toBe(true)
+
+  releaseInstance()
+  await page.waitForURL(/\/app\/(?:index\.html)?$/)
+  await expect(boot).toBeVisible()
+  await expect.poll(() => userRequests).toBe(1)
+  await expect.poll(() => bar.evaluate((el) => el.getAnimations().length)).toBeGreaterThan(0)
+  expect(await bar.evaluate((el) => getComputedStyle(el).animationDelay)).toMatch(/^-\d/)
+  const phraseBefore = await status.textContent()
+  await expect.poll(() => status.textContent(), { timeout: 3500 }).not.toBe(phraseBefore)
+
+  releaseUser()
+  await expect(boot).toBeHidden()
+  await expect(page.locator('rail-host .rail-host')).toBeVisible()
+  expect(userRequests).toBe(1)
+})
+
+test('a rejected stored token clears the session and returns cleanly to login @auth', async ({ page }) => {
+  await seedSessionTokenOnce(page, 'rejected-token')
+  let userRequests = 0
+  await page.route(/\/api\/v1\/users\/me$/, (route) => {
+    userRequests += 1
+    return route.fulfill({
+      status: 401,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'unauthorized' })
+    })
+  })
+
+  await page.goto('/')
+  await page.waitForURL(/\/app\/(?:index\.html)?$/)
+  const gate = page.locator('surface-host .surface-host__gate')
+  await expect(gate).toBeVisible()
+  await expect(gate).toContainText('session has expired')
+  await gate.locator('[data-action="gate-sign-in"]').click()
+  await page.waitForFunction(() => location.pathname === '/')
+  await waitForHydrated(page)
+  await expect(page.locator('app-auth-login .auth-login-view')).toBeVisible()
+  await expect(page.locator('[data-testid="app-boot-screen"]')).toBeHidden()
+  await page.waitForTimeout(250)
+  await page.waitForFunction(() => location.pathname === '/')
+  expect(userRequests).toBe(1)
+})
+
+test('a stalled session check times out into the offline-capable shell @auth', async ({ page }) => {
+  await seedSessionTokenOnce(page, 'offline-token')
+  let userRequests = 0
+  await page.route(/\/api\/v1\/users\/me$/, async (route) => {
+    userRequests += 1
+    await new Promise((resolve) => setTimeout(resolve, 5600))
+    await route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }).catch(() => {})
+  })
+
+  await page.goto('/app/')
+  const boot = page.locator('[data-testid="app-boot-screen"]')
+  await expect(boot).toBeVisible()
+  await expect(boot).toBeHidden({ timeout: 8000 })
+  await expect(page.locator('rail-host .rail-host')).toBeVisible()
+  await expect(page).toHaveURL(/\/app\//)
+  expect(userRequests).toBe(1)
 })
 
 test('auth gate renders the full login view with navigation links and instance modal @auth', async ({ page }) => {
@@ -808,6 +948,32 @@ test('app shell renders rail-host and surface-host with core.chat active by defa
   // Active icons use bold-duotone, inactive icons use line-duotone.
   await expect(page.locator('[data-rail-id="core.chat"] ui-icon')).toHaveAttribute('variant', 'bold-duotone')
   await expect(page.locator('[data-rail-id="core.calls"] ui-icon')).toHaveAttribute('variant', 'line-duotone')
+  const activeRailStyles = await page.locator('[data-rail-id="core.chat"]').evaluate((el) => {
+    const item = getComputedStyle(el)
+    const icon = getComputedStyle(el.querySelector('.rail__icon'))
+    const dot = getComputedStyle(el, '::before')
+    return {
+      borderInlineStart: item.borderInlineStartWidth,
+      iconBg: icon.backgroundColor,
+      dotContent: dot.content,
+      dotWidth: dot.width,
+      dotHeight: dot.height,
+      dotBg: dot.backgroundColor
+    }
+  })
+  expect(parseFloat(activeRailStyles.borderInlineStart)).toBe(0)
+  if (isMobile) {
+    expect(activeRailStyles.dotContent).toBe('none')
+    expect(activeRailStyles.iconBg).toBe('rgba(0, 0, 0, 0)')
+  } else {
+    expect(activeRailStyles.iconBg).not.toBe('rgba(0, 0, 0, 0)')
+    expect(activeRailStyles.dotContent).not.toBe('none')
+    expect(activeRailStyles.dotWidth).toBe('6px')
+    expect(activeRailStyles.dotHeight).toBe('6px')
+    expect(activeRailStyles.dotBg).not.toBe('rgba(0, 0, 0, 0)')
+  }
+  const inactiveIconBg = await page.locator('[data-rail-id="core.calls"] .rail__icon').evaluate((el) => getComputedStyle(el).backgroundColor)
+  expect(inactiveIconBg).toBe('rgba(0, 0, 0, 0)')
   if (isMobile) {
     // The bottom bar keeps its labels under the icons.
     await expect(page.locator('[data-rail-id="core.chat"]')).toContainText('Chat')
@@ -982,11 +1148,16 @@ test('native status bar follows light, dark and dark-surface themes @shell @resp
   await expect.poll(() => page.evaluate(() => window.__statusBarStyles.at(-1))).toBe('LIGHT')
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
   await expect(page.locator('html')).toHaveAttribute('data-theme-preference', 'system')
+  const themeColors = () => page.evaluate(() =>
+    [...document.querySelectorAll('meta[name="theme-color"]')].map((meta) => meta.content))
+  await expect.poll(themeColors).toEqual(['#FFFFFF', '#FFFFFF'])
   await page.emulateMedia({ colorScheme: 'dark' })
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await expect(page.locator('html')).toHaveAttribute('data-theme-preference', 'system')
+  await expect.poll(themeColors).toEqual(['#1A1A1A', '#1A1A1A'])
   await page.emulateMedia({ colorScheme: 'light' })
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await expect.poll(themeColors).toEqual(['#FFFFFF', '#FFFFFF'])
   const setTheme = (theme) => page.evaluate((value) => {
     document.querySelector('surface-host')._resolvedClientContext.settings.set('theme', value)
   }, theme)
@@ -995,6 +1166,7 @@ test('native status bar follows light, dark and dark-surface themes @shell @resp
   await setTheme('dark')
   await expect.poll(() => page.evaluate(() => window.__statusBarStyles.at(-1))).toBe('DARK')
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('dark')
+  await expect.poll(themeColors).toEqual(['#1A1A1A', '#1A1A1A'])
 
   // A dark full-screen surface updates the style even under the light theme.
   await setTheme('light')
@@ -1076,13 +1248,45 @@ test('room messages support send, react, edit with history, and reply @chat @res
     expect(overflow).toBeLessThanOrEqual(1)
   }
 
-  await firstMsg.locator('[data-action="react-msg"]').click()
+  await expect(firstMsg.locator('.chat-msg__actions [data-action]')).toHaveCount(2)
+  const quickReact = firstMsg.locator('[data-action="react-msg"]')
+  await expect(quickReact).toHaveAttribute('aria-pressed', 'false')
+  await expect(quickReact.locator('ui-icon')).toHaveAttribute('variant', 'line-duotone')
+  await quickReact.click()
+  const reactionBadge = firstMsg.locator('[data-reaction-badge]')
+  await expect(reactionBadge).toBeVisible()
   await expect(firstMsg.locator('[data-reaction-emoji="👍"]')).toContainText('👍 1')
   // Own reactions are highlighted and name the reactors.
   await expect(firstMsg.locator('[data-reaction-emoji="👍"]')).toHaveAttribute('data-by-me', 'true')
   await expect(firstMsg.locator('[data-reaction-emoji="👍"]')).toHaveAttribute('title', /You/)
+  await expect(quickReact).toHaveAttribute('aria-pressed', 'true')
+  await expect(quickReact.locator('ui-icon')).toHaveAttribute('variant', 'bold-duotone')
+  const pressedButton = await quickReact.evaluate((el) => {
+    const style = getComputedStyle(el)
+    return { background: style.backgroundColor, color: style.color, shadow: style.boxShadow }
+  })
+  expect(pressedButton.background).not.toBe('rgba(0, 0, 0, 0)')
+  expect(pressedButton.shadow).not.toBe('none')
 
-  await firstMsg.locator('[data-action="edit-msg"]').click()
+  // The badge floats attached to the bubble's bottom edge without colliding
+  // with the next row, and opens the who-reacted surface.
+  const [bubbleBox, badgeBox] = await Promise.all([firstMsg.boundingBox(), reactionBadge.boundingBox()])
+  expect(badgeBox.y).toBeLessThan(bubbleBox.y + bubbleBox.height)
+  expect(badgeBox.y + badgeBox.height).toBeGreaterThan(bubbleBox.y + bubbleBox.height)
+  await reactionBadge.click()
+  const reactionDetails = page.locator('chat-reaction-details')
+  await expect(reactionDetails).toBeVisible()
+  if (isMobile) await expect(page.locator('ui-sheet').last()).toBeVisible()
+  const thumbsGroup = reactionDetails.locator('.reaction-details__group', { has: page.locator('[data-reaction-emoji="👍"]') })
+  await expect(thumbsGroup.locator('.reaction-details__toggle')).toHaveAttribute('aria-pressed', 'true')
+  await expect(thumbsGroup.locator('.reaction-details__reactor[data-self="true"]')).toContainText('You')
+  // Toggling from the who-reacted surface removes the reaction and closes it.
+  await thumbsGroup.locator('.reaction-details__toggle').click()
+  await expect(firstMsg.locator('[data-reaction-badge]')).toHaveCount(0)
+  await expect(reactionDetails).toHaveCount(0)
+  await expect(quickReact).toHaveAttribute('aria-pressed', 'false')
+
+  await chooseMessageAction(page, firstMsg, 'Edit')
   await expect(page.locator('[data-composer-mode="edit"]')).toBeVisible()
   await composerInput.fill('Hello edited chat!')
   await composerInput.press('Enter')
@@ -1090,7 +1294,7 @@ test('room messages support send, react, edit with history, and reply @chat @res
   await expect(editedMsg.locator('[data-message-edited="true"]')).toHaveText('(edited)')
 
   // The local edit history modal lists the previous version
-  await editedMsg.locator('[data-action="edit-history"]').click()
+  await chooseMessageAction(page, editedMsg, 'Show original')
   const historyDialog = page.getByRole('dialog', { name: 'Edit history' })
   await expect(historyDialog).toBeVisible()
   await expect(historyDialog).toContainText('Hello extension chat!')
@@ -1099,12 +1303,12 @@ test('room messages support send, react, edit with history, and reply @chat @res
   await expect(historyDialog).toContainText('Current')
   await historyDialog.locator('[data-modal-confirm]').click()
 
-  await editedMsg.locator('[data-action="reply-msg"]').click()
+  await chooseMessageAction(page, editedMsg, 'Reply')
   await expect(page.locator('[data-composer-mode="reply"]')).toBeVisible()
   // Escape cancels the reply context.
   await composerInput.press('Escape')
   await expect(page.locator('[data-composer-mode="reply"]')).toHaveCount(0)
-  await editedMsg.locator('[data-action="reply-msg"]').click()
+  await chooseMessageAction(page, editedMsg, 'Reply')
   await expect(page.locator('[data-composer-mode="reply"]')).toBeVisible()
   await composerInput.fill('Sounds great!')
   await composerInput.press('Enter')
@@ -2073,12 +2277,24 @@ test('room theme applies to chat-owned floating surfaces while app dialogs stay 
   await expect(composerPicker).toHaveCount(0)
 
   // Reaction picker.
-  await message.locator('[data-action="react-more"]').click()
+  await chooseMessageAction(page, message, 'React')
   const reactionPicker = page.locator('chat-emoji-picker')
   await expect(reactionPicker.locator('emoji-picker')).toBeVisible({ timeout: 15_000 })
   await assertThemedSurface(reactionPicker)
   await page.keyboard.press('Escape')
   await expect(reactionPicker).toHaveCount(0)
+
+  // Who-reacted surface opened from the floating reaction badge.
+  await message.locator('[data-action="react-msg"]').click()
+  const reactionBadge = message.locator('[data-reaction-badge]')
+  await expect(reactionBadge).toBeVisible()
+  await reactionBadge.click()
+  const reactionDetails = page.locator('chat-reaction-details')
+  await expect(reactionDetails).toBeVisible()
+  await assertThemedSurface(reactionDetails)
+  if (testInfo.project.name === 'mobile') await assertThemedSurface(page.locator('ui-sheet').last())
+  await page.keyboard.press('Escape')
+  await expect(reactionDetails).toHaveCount(0)
 
   // Message action menu/sheet.
   await message.click({ button: 'right' })
@@ -2141,11 +2357,37 @@ test('custom chat themes keep incoming and outgoing message text readable in lig
     const ownBody = own?.querySelector('.chat-msg__body')
     const ownText = ownBody?.querySelector('span') ?? ownBody
     const incomingStyle = getComputedStyle(incoming)
+    const probeTranscript = (bubble) => {
+      const warning = document.createElement('div')
+      warning.className = 'chat-msg__transcript-warning'
+      const warningText = document.createElement('span')
+      warningText.className = 'chat-msg__transcript-warning-text'
+      warningText.textContent = 'Warning contrast sample'
+      warning.appendChild(warningText)
+      const card = document.createElement('div')
+      card.className = 'chat-msg__transcript-card'
+      const cardText = document.createElement('p')
+      cardText.className = 'chat-msg__transcript-text'
+      cardText.textContent = 'Transcript contrast sample'
+      card.appendChild(cardText)
+      bubble.append(warning, card)
+      const result = {
+        warningFg: getComputedStyle(warningText).color,
+        warningBg: getComputedStyle(warning).backgroundColor,
+        transcriptFg: getComputedStyle(cardText).color,
+        transcriptBg: getComputedStyle(card).backgroundColor
+      }
+      warning.remove()
+      card.remove()
+      return result
+    }
+    const incomingProbe = probeTranscript(incoming)
+    const outgoingProbe = probeTranscript(own)
     const out = {
       root: document.documentElement.dataset.theme,
       preference: document.documentElement.dataset.themePreference,
-      incoming: { fg: getComputedStyle(incomingText).color, bg: incomingStyle.backgroundColor },
-      outgoing: { fg: getComputedStyle(ownText).color, bg: getComputedStyle(own).backgroundColor },
+      incoming: { fg: getComputedStyle(incomingText).color, bg: incomingStyle.backgroundColor, ...incomingProbe },
+      outgoing: { fg: getComputedStyle(ownText).color, bg: getComputedStyle(own).backgroundColor, ...outgoingProbe },
       incomingToken: incomingStyle.getPropertyValue('--chat-msg-in-bg').trim(),
       outgoingToken: getComputedStyle(own).getPropertyValue('--chat-msg-out-bg').trim()
     }
@@ -2179,6 +2421,13 @@ test('custom chat themes keep incoming and outgoing message text readable in lig
       const colors = await readBubbles()
       expect(ratio(colors.incoming.fg, colors.incoming.bg), `${scheme} ${theme} incoming ${JSON.stringify(colors.incoming)}`).toBeGreaterThanOrEqual(4.5)
       expect(ratio(colors.outgoing.fg, colors.outgoing.bg), `${scheme} ${theme} outgoing ${JSON.stringify(colors.outgoing)}`).toBeGreaterThanOrEqual(4.5)
+      for (const side of ['incoming', 'outgoing']) {
+        const probe = colors[side]
+        expect(probe.warningFg, `${scheme} ${theme} ${side} warning color`).toBe(probe.fg)
+        expect(probe.transcriptFg, `${scheme} ${theme} ${side} transcript color`).toBe(probe.fg)
+        expect(probe.warningBg, `${scheme} ${theme} ${side} warning background`).toBe('rgba(0, 0, 0, 0)')
+        expect(probe.transcriptBg, `${scheme} ${theme} ${side} transcript background`).toBe('rgba(0, 0, 0, 0)')
+      }
       seen[`${scheme}:${theme}`] = colors
     }
   }
@@ -2495,7 +2744,7 @@ test('read aloud controls explain when no speech backend is available @chat @res
   await composer.press('Enter')
   const bubble = page.locator('.chat-msg', { hasText: 'no speech' }).last()
   await expect(bubble).toBeVisible()
-  await expect(bubble.locator('[data-action="read-aloud"]')).toBeHidden()
+  await expect(bubble.locator('[data-action="read-aloud"]')).toHaveCount(0)
 
   await bubble.click({ button: 'right' })
   const menu = page.locator('ui-menu[role="menu"]').last()
@@ -2576,11 +2825,44 @@ test('the emoji picker inserts into the composer and reacts to a message @chat @
 
   // Reactions: the per-message picker adds the chosen emoji.
   const message = page.locator('.chat-msg', { hasText: 'hello 😀' })
-  await message.locator('[data-action="react-more"]').click()
+  await chooseMessageAction(page, message, 'React')
   const reactionPicker = page.locator('chat-emoji-picker emoji-picker')
   await expect(reactionPicker).toBeVisible({ timeout: 15_000 })
   await reactionPicker.evaluate((el) => el.dispatchEvent(new CustomEvent('emoji-click', { detail: { unicode: '🎉' } })))
   await expect(message.locator('[data-reaction-emoji="🎉"]')).toContainText('🎉 1')
+  // A second emoji shares the same floating capsule; its heading toggles only that emoji.
+  await message.locator('[data-action="react-msg"]').click()
+  await expect(message.locator('[data-reaction-badge] [data-reaction-emoji]')).toHaveCount(2)
+  await message.locator('[data-reaction-badge]').click()
+  const details = page.locator('chat-reaction-details')
+  await expect(details.locator('.reaction-details__group')).toHaveCount(2)
+  const partyGroup = details.locator('.reaction-details__group', { has: page.locator('[data-reaction-emoji="🎉"]').last() })
+  await expect(partyGroup.locator('.reaction-details__toggle')).toHaveAttribute('aria-pressed', 'true')
+  await partyGroup.locator('.reaction-details__toggle').click()
+  await expect(message.locator('[data-reaction-emoji="🎉"]')).toHaveCount(0)
+  await expect(message.locator('[data-reaction-emoji="👍"]')).toContainText('👍 1')
+
+  // The details footer reopens the existing picker anchored to the badge.
+  await message.locator('[data-reaction-badge]').click()
+  const detailsAgain = page.locator('chat-reaction-details')
+  await expect(detailsAgain).toBeVisible()
+  await detailsAgain.locator('.reaction-details__add').click()
+  await expect(detailsAgain).toHaveCount(0)
+  const addPicker = page.locator('chat-emoji-picker emoji-picker')
+  await expect(addPicker).toBeVisible({ timeout: 15_000 })
+  await addPicker.evaluate((el) => el.dispatchEvent(new CustomEvent('emoji-click', { detail: { unicode: '❤️' } })))
+  await expect(message.locator('[data-reaction-emoji="❤️"]')).toContainText('❤️ 1')
+
+  // The overhanging badge reserves space so the next message stays clear.
+  await composer.fill('Following message')
+  await composer.press('Enter')
+  const following = page.locator('.chat-msg', { hasText: 'Following message' })
+  await expect(following).toBeVisible()
+  const [ownBadgeBox, followingBox] = await Promise.all([
+    message.locator('[data-reaction-badge]').boundingBox(),
+    following.boundingBox()
+  ])
+  expect(followingBox.y).toBeGreaterThanOrEqual(ownBadgeBox.y + ownBadgeBox.height)
 })
 
 test('a recorded voice message previews and sends with a waveform @attachments', async ({ page }) => {
@@ -2627,6 +2909,157 @@ test('a recorded voice message previews and sends with a waveform @attachments',
   await expect(bars).toHaveAttribute('aria-valuenow', '0')
 })
 
+test('voice transcription shows progress, transcript actions, and readable retryable errors @attachments @chat', async ({ page }) => {
+  await page.addInitScript(() => {
+    try {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: async (text) => { window.__copiedTranscript = text } }
+      })
+    } catch {}
+  })
+  await openApp(page, '/app/')
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/attachments$/, (route) => route.fulfill({
+    status: 201,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'att-voice-transcript-1' })
+  }))
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
+  await page.locator('chat-room-create ui-input[data-room-name] input').fill('Transcript Room')
+  await page.locator('chat-room-create [data-modal-confirm]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+  await expect(page.locator('chat-room-header h2')).toHaveText('Transcript Room')
+
+  await page.locator('chat-composer-bar button[type="submit"]').click()
+  await expect(page.locator('[data-action="stop-voice"]')).toBeVisible()
+  await page.waitForTimeout(900)
+  await page.locator('[data-action="stop-voice"]').click()
+  await page.locator('[data-action="send-voice"]').click()
+  const voice = page.locator('chat-thread-view .chat-msg__voice').last()
+  await expect(voice).toBeVisible({ timeout: 15_000 })
+
+  await page.evaluate(() => {
+    const view = document.querySelector('chat-thread-view')
+    const transcription = view._resolvedClientContext.transcription
+    window.__transcriptCalls = []
+    window.__transcriptMode = 'progress'
+    transcription.transcribe = async (url, options) => {
+      window.__transcriptCalls.push({ mode: options.mode })
+      if (window.__transcriptMode === 'unavailable') {
+        throw new Error('transcription_model_unavailable:whisper-small')
+      }
+      if (window.__transcriptMode === 'retry') {
+        return { text: 'Recovered transcript', mode: options.mode, badQuality: false, transcribedAt: Date.now() }
+      }
+      window.__transcriptProgress = options.onProgress
+      options.onProgress?.({ stage: 'downloading', loadedBytes: 50, totalBytes: 100 })
+      await new Promise((resolve) => { window.__releaseTranscript = resolve })
+      return { text: 'Hello from the voice note', mode: options.mode, badQuality: false, transcribedAt: Date.now() }
+    }
+  })
+
+  const transcript = page.locator('chat-thread-view .chat-msg__transcript').last()
+  const transcribeBtn = transcript.locator('[data-action="transcribe-voice"]')
+  await expect(transcribeBtn).toBeVisible()
+  await transcribeBtn.click()
+
+  // Progress card: readable status and determinate progress bar.
+  const progress = transcript.locator('.chat-msg__transcript-progress')
+  await expect(progress).toBeVisible()
+  await expect(progress).toHaveAttribute('role', 'status')
+  await expect(progress).toContainText('Downloading model (100 B)')
+  await expect(progress.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', '50')
+  await expect(progress.locator('.chat-msg__transcript-progress-fill')).not.toHaveAttribute('data-indeterminate', '')
+
+  // A sync/local update re-renders the thread; an in-flight transcription and
+  // its progress must survive the repaint instead of being aborted.
+  await page.evaluate(async () => {
+    const view = document.querySelector('chat-thread-view')
+    const roomId = new URLSearchParams(location.search).get('id')
+    await view._resolvedClientContext.chat.addLocal(roomId, 'Thread update')
+  })
+  await expect(page.locator('chat-thread-view .chat-local-msg', { hasText: 'Thread update' })).toBeVisible()
+  await expect(transcript.locator('.chat-msg__transcript-progress')).toBeVisible()
+  await expect(transcript.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', '50')
+
+  // Progress updates move the bar forward, and loading switches the card to
+  // an indeterminate bar while clearing the stale determinate width instead
+  // of leaving it stuck at the previous percentage.
+  await page.evaluate(() => {
+    window.__transcriptProgress?.({ stage: 'downloading', loadedBytes: 75, totalBytes: 100 })
+  })
+  await expect(progress.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', '75')
+  await expect(progress.locator('.chat-msg__transcript-progress-fill')).toHaveAttribute('style', /width:\s*75%/)
+
+  await page.evaluate(() => { window.__transcriptProgress?.({ stage: 'loading' }) })
+  await expect(progress.locator('.chat-msg__transcript-progress-fill')).toHaveAttribute('data-indeterminate', 'true')
+  await expect(progress.locator('.chat-msg__transcript-progress-fill')).not.toHaveAttribute('style', /width/)
+  await expect(progress.locator('[role="progressbar"]')).not.toHaveAttribute('aria-valuenow', /.+/)
+
+  // Transcribing progress becomes determinate again and moves the same bar.
+  await page.evaluate(() => {
+    window.__transcriptProgress?.({ stage: 'transcribing', progress: 0.4 })
+  })
+  await expect(progress.locator('.chat-msg__transcript-progress-fill')).not.toHaveAttribute('data-indeterminate', 'true')
+  await expect(progress.locator('.chat-msg__transcript-progress-fill')).toHaveAttribute('style', /width:\s*40%/)
+  await expect(progress.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', '40')
+  await expect(progress).toContainText('Transcribing…')
+
+  await page.evaluate(() => { window.__releaseTranscript?.() })
+  const card = transcript.locator('.chat-msg__transcript-card')
+  await expect(card).toBeVisible()
+  await expect(card.locator('.chat-msg__transcript-label')).toHaveText('Fast · Transcribed')
+  await expect(card.locator('.chat-msg__transcript-text')).toHaveText('Hello from the voice note')
+  const copy = card.locator('[data-action="copy-transcript"]')
+  await expect(copy).toContainText('Copy')
+  await copy.click()
+  await expect(copy).toContainText('Copied')
+  await expect.poll(() => page.evaluate(() => window.__copiedTranscript)).toBe('Hello from the voice note')
+
+  // Replying to the voice note previews its duration and local transcript.
+  const voiceBubble = page.locator('.chat-msg').filter({ has: page.locator('.chat-msg__voice') }).last()
+  await chooseMessageAction(page, voiceBubble, 'Reply')
+  const replyStrip = page.locator('[data-composer-mode="reply"]')
+  const replyPreview = page.locator('chat-composer-bar .composer-bar__reply-preview')
+  await expect(replyStrip).toContainText(/Replying to You: Voice message · 0:0\d/)
+  await expect(replyStrip).toContainText('Hello from the voice note')
+  await expect(replyPreview.locator('.chat-reply-tile')).toHaveAttribute('data-kind', 'voice')
+  await expect(replyPreview.locator('.chat-reply-tile ui-icon')).toHaveAttribute('name', 'microphone')
+  const composer = page.locator('chat-composer-bar textarea')
+  await composer.fill('Voice reply')
+  await composer.press('Enter')
+  const voiceQuote = page.locator('.chat-msg', { hasText: 'Voice reply' }).last().locator('[data-reply-quote]')
+  await expect(voiceQuote).toContainText(/Voice message · 0:0\d/)
+  await expect(voiceQuote.locator('.chat-reply-tile')).toHaveAttribute('data-kind', 'voice')
+  await expect(voiceQuote.locator('.chat-reply-detail')).toHaveText('Hello from the voice note')
+
+  // Failure: readable warning card with icon, message, and Retry action.
+  await page.evaluate(() => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    window.__transcriptMode = 'unavailable'
+  })
+  await transcript.locator('[data-action="transcribe-voice"]').click()
+  const warning = transcript.locator('.chat-msg__transcript-warning')
+  await expect(warning).toBeVisible()
+  await expect(warning).toHaveAttribute('role', 'alert')
+  await expect(warning.locator('ui-icon[name="danger-triangle"]')).toBeVisible()
+  await expect(warning).toContainText("Transcription isn't available on this server yet.")
+  await expect.poll(() => transcript.evaluate((root) => {
+    const bubble = root.closest('.chat-msg')
+    const text = root.querySelector('.chat-msg__transcript-warning-text')
+    return getComputedStyle(text).color === getComputedStyle(bubble).color
+  })).toBe(true)
+
+  await page.evaluate(() => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    window.__transcriptMode = 'retry'
+  })
+  await warning.locator('[data-action="transcribe-voice-retry"]').click()
+  await expect(transcript.locator('.chat-msg__transcript-warning')).toHaveCount(0)
+  await expect(transcript.locator('.chat-msg__transcript-text')).toHaveText('Recovered transcript')
+})
+
 test('the read-aloud voice picker virtualizes and filters a large list @chat @responsive', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('atoll_session_token', 'test-session-token'))
   await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
@@ -2669,14 +3102,45 @@ test('the composer autogrows, keeps a per-room draft and toggles the mic @chat @
 
   const composer = page.locator('chat-composer-bar textarea')
   const send = page.locator('chat-composer-bar button[type="submit"]')
+  const sendIcon = send.locator('ui-icon')
   const field = page.locator('chat-composer-bar .composer-bar__field')
+  const camera = page.locator('chat-composer-bar [data-action="camera"]')
   await expect(composer).toHaveAttribute('placeholder', 'Message…')
   await expect(send).toHaveAttribute('aria-label', 'Record voice message')
+  await expect(sendIcon).toHaveAttribute('name', 'microphone')
+  await expect(sendIcon).toHaveAttribute('variant', 'bold-duotone')
 
   // The send/mic control sits outside the composer pill.
   const [fieldBox, sendBox] = [await field.boundingBox(), await send.boundingBox()]
   expect(sendBox.x).toBeGreaterThanOrEqual(fieldBox.x + fieldBox.width - 1)
   await expect.poll(() => field.evaluate((el) => getComputedStyle(el).borderRadius)).toBe('24px')
+
+  // On phones the camera button collapses on input focus and returns on blur,
+  // freeing horizontal space for the message textarea.
+  if (isMobile) {
+    await expect(camera).toBeVisible()
+    await expect(camera).toHaveAttribute('data-input-focused', 'false')
+    const restingWidth = await composer.evaluate((el) => el.getBoundingClientRect().width)
+    expect(await camera.evaluate((el) => getComputedStyle(el).transitionProperty)).toContain('transform')
+    await composer.focus()
+    await expect(camera).toHaveAttribute('data-input-focused', 'true')
+    await expect(camera).toHaveAttribute('tabindex', '-1')
+    await expect(camera).toHaveAttribute('aria-hidden', 'true')
+    await expect.poll(() => camera.evaluate((el) => getComputedStyle(el).opacity)).toBe('0')
+    await expect.poll(() => camera.evaluate((el) => Math.round(el.getBoundingClientRect().width))).toBe(0)
+    const focusedWidth = await composer.evaluate((el) => el.getBoundingClientRect().width)
+    expect(focusedWidth).toBeGreaterThan(restingWidth + 40)
+    await composer.blur()
+    await expect(camera).toHaveAttribute('data-input-focused', 'false')
+    await expect(camera).toHaveAttribute('tabindex', '0')
+    await expect(camera).not.toHaveAttribute('aria-hidden', 'true')
+    await expect.poll(() => camera.evaluate((el) => getComputedStyle(el).opacity)).toBe('1')
+    await expect.poll(() => camera.evaluate((el) => Math.round(el.getBoundingClientRect().width))).toBe(44)
+    const restoredWidth = await composer.evaluate((el) => el.getBoundingClientRect().width)
+    expect(Math.abs(restoredWidth - restingWidth)).toBeLessThan(2)
+  } else {
+    await expect(camera).toBeHidden()
+  }
 
   // The textarea grows with its content instead of scrolling a single line.
   const single = await composer.evaluate((el) => el.getBoundingClientRect().height)
@@ -2685,15 +3149,14 @@ test('the composer autogrows, keeps a per-room draft and toggles the mic @chat @
   const tall = await composer.evaluate((el) => el.getBoundingClientRect().height)
   expect(tall).toBeGreaterThan(single + 20)
   await expect(send).toHaveAttribute('aria-label', 'Send message')
+  await expect(sendIcon).toHaveAttribute('name', 'plane-2')
+  await expect(sendIcon).toHaveAttribute('variant', 'bold-duotone')
   await expect.poll(() => field.evaluate((el) => getComputedStyle(el).borderRadius)).toBe('12px')
   await expect(field).toHaveCSS('transition-property', 'border-radius')
   await composer.fill('')
   await expect.poll(() => field.evaluate((el) => getComputedStyle(el).borderRadius)).toBe('24px')
-
-  // The camera shortcut is mobile-only.
-  const camera = page.locator('chat-composer-bar [data-action="camera"]')
-  if (isMobile) await expect(camera).toBeVisible()
-  else await expect(camera).toBeHidden()
+  await expect(sendIcon).toHaveAttribute('name', 'microphone')
+  await expect(sendIcon).toHaveAttribute('variant', 'bold-duotone')
 
   // An attachment alone also turns the mic into send.
   await composer.fill('')
@@ -2742,6 +3205,25 @@ test('the composer autogrows, keeps a per-room draft and toggles the mic @chat @
   await expect(composer).toHaveValue('')
   await expect(send).toHaveAttribute('aria-label', 'Record voice message')
   await expect(page.locator('chat-room-list button', { hasText: 'Draft Room' })).not.toContainText('Draft:')
+})
+
+test('draft updates patch the room list without rebuilding the thread @chat', async ({ page }) => {
+  await openApp(page, '/app/')
+  await createRoom(page, 'Draft Perf Room')
+  await expect(page.locator('chat-room-header h2')).toHaveText('Draft Perf Room')
+  const composer = page.locator('chat-composer-bar textarea')
+  await composer.fill('hello from the thread')
+  await composer.press('Enter')
+  await expect(page.locator('chat-thread-view .chat-msg')).toHaveCount(1)
+
+  await page.evaluate(() => {
+    window.__threadNodeBeforeDraft = document.querySelector('chat-thread-view .chat-msg')
+  })
+  await composer.fill('still typing a draft')
+  const draftRow = page.locator('chat-room-list button', { hasText: 'Draft Perf Room' })
+  await expect(draftRow).toContainText('Draft: still typing a draft')
+  await page.waitForTimeout(650)
+  expect(await page.evaluate(() => document.querySelector('chat-thread-view .chat-msg') === window.__threadNodeBeforeDraft)).toBe(true)
 })
 
 test('the mobile camera button attaches a captured photo @chat @responsive', async ({ page }, testInfo) => {
@@ -3174,6 +3656,23 @@ test('a sent URL gets a link preview card from the proxy @chat', async ({ page }
   await expect(card.locator('img')).toHaveAttribute('loading', 'lazy')
   await expect.poll(() => imageRequests).toBe(1)
   expect(proxyRequests).toBe(1)
+
+  // Replying to the link preview shows its title and the message excerpt.
+  const previewBubble = page.locator('.chat-msg').filter({ has: page.locator('.chat-msg__preview') }).last()
+  await chooseMessageAction(page, previewBubble, 'Reply')
+  const replyStrip = page.locator('[data-composer-mode="reply"]')
+  const replyPreview = page.locator('chat-composer-bar .composer-bar__reply-preview')
+  await expect(replyStrip).toContainText('Replying to You: Proxied title')
+  await expect(replyStrip).toContainText('Check this out https://example.com/article')
+  await expect(replyPreview.locator('.chat-reply-tile')).toHaveAttribute('data-kind', 'link')
+  await expect(replyPreview.locator('.chat-reply-tile ui-icon')).toHaveAttribute('name', 'link')
+  await composer.fill('Link reply')
+  await composer.press('Enter')
+  const linkQuote = page.locator('.chat-msg', { hasText: 'Link reply' }).last().locator('[data-reply-quote]')
+  await expect(linkQuote).toContainText('Proxied title')
+  await expect(linkQuote.locator('.chat-reply-tile')).toHaveAttribute('data-kind', 'link')
+  await expect(linkQuote.locator('.chat-reply-tile ui-icon')).toHaveAttribute('name', 'link')
+  await expect(linkQuote.locator('.chat-reply-detail')).toContainText('Check this out https://example.com/article')
 })
 
 test('a disappearing timer badges new messages and shows a dismissible banner @chat', async ({ page }) => {
@@ -3374,6 +3873,222 @@ test('a reply quotes its original, jumps to it, and shows a deleted placeholder 
   await originalById.click({ button: 'right' })
   await page.locator('ui-menu').last().getByRole('menuitem', { name: 'Unsend' }).click()
   await expect(quote).toContainText('Original message deleted')
+  await expect(quote.locator('.chat-reply-tile')).toHaveCount(0)
+})
+
+test('reply previews show media thumbnails, files, audio, and multi-attachment selection @chat @attachments', async ({ page }) => {
+  await openApp(page, '/app/')
+  let uploadCount = 0
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/attachments$/, (route) => route.fulfill({
+    status: 201,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: `att-reply-${++uploadCount}` })
+  }))
+  await createRoom(page, 'Reply Media Room')
+  const composer = page.locator('chat-composer-bar textarea')
+  const fileInput = page.locator('chat-composer-bar input[type="file"]')
+  const bubbles = page.locator('chat-thread-view .chat-msg')
+  const strip = page.locator('[data-composer-mode="reply"]')
+  const stripPreview = page.locator('chat-composer-bar .composer-bar__reply-preview')
+
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+    'base64'
+  )
+  const wavBuffer = () => {
+    const sampleRate = 8000
+    const samples = 1600
+    const data = Buffer.alloc(samples * 2)
+    for (let index = 0; index < samples; index += 1) {
+      data.writeInt16LE(Math.round(Math.sin(index / 8) * 12000), index * 2)
+    }
+    const header = Buffer.alloc(44)
+    header.write('RIFF', 0)
+    header.writeUInt32LE(36 + data.length, 4)
+    header.write('WAVE', 8)
+    header.write('fmt ', 12)
+    header.writeUInt32LE(16, 16)
+    header.writeUInt16LE(1, 20)
+    header.writeUInt16LE(1, 22)
+    header.writeUInt32LE(sampleRate, 24)
+    header.writeUInt32LE(sampleRate * 2, 28)
+    header.writeUInt16LE(2, 32)
+    header.writeUInt16LE(16, 34)
+    header.write('data', 36)
+    header.writeUInt32LE(data.length, 40)
+    return Buffer.concat([header, data])
+  }
+
+  const sendFiles = async (files, caption = '') => {
+    const list = Array.isArray(files) ? files : [files]
+    const before = await bubbles.count()
+    await fileInput.setInputFiles(list)
+    await expect(page.locator('chat-composer-bar .composer-attachment')).toHaveCount(list.length, { timeout: 15_000 })
+    await expect(page.locator('chat-composer-bar .composer-attachment[data-status="ready"]'))
+      .toHaveCount(list.length, { timeout: 15_000 })
+    if (caption) await composer.fill(caption)
+    await page.locator('chat-composer-bar button[type="submit"]').click()
+    await expect(bubbles).toHaveCount(before + 1, { timeout: 15_000 })
+    return bubbles.last()
+  }
+  const startReply = async (message) => {
+    await chooseMessageAction(page, message, 'Reply')
+    await expect(strip).toBeVisible()
+    await expect(stripPreview).toBeVisible()
+  }
+  const sendReply = async (text) => {
+    const before = await bubbles.count()
+    await composer.fill(text)
+    await composer.press('Enter')
+    await expect(strip).toHaveCount(0)
+    await expect(stripPreview).toBeHidden()
+    await expect(bubbles).toHaveCount(before + 1, { timeout: 15_000 })
+    return bubbles.last()
+  }
+
+  // Photo with a caption: thumbnail plus the caption.
+  const photo = await sendFiles([{ name: 'sunset.png', mimeType: 'image/png', buffer: png }], 'Sunset caption')
+  const photoId = await photo.getAttribute('data-message-id')
+  await startReply(photo)
+  await expect(strip).toContainText('Replying to You: Sunset caption')
+  await expect(stripPreview.locator('.chat-reply-tile')).toHaveAttribute('data-kind', 'image')
+  await expect(stripPreview.locator('.chat-reply-tile img')).toHaveAttribute('src', /^(blob|data):/)
+  const photoReply = await sendReply('Photo reply')
+  const photoQuote = photoReply.locator('[data-reply-quote]')
+  await expect(photoQuote).toContainText('Sunset caption')
+  await expect(photoQuote.locator('.chat-reply-tile')).toHaveAttribute('data-kind', 'image')
+  await expect(photoQuote.locator('.chat-reply-tile__img')).toBeVisible()
+  // Clicking the quote thumbnail jumps to the original, never opens the viewer.
+  await photoQuote.locator('.chat-reply-tile__img').click()
+  await expect(page.locator(`.chat-msg[data-message-id="${photoId}"]`)).toHaveClass(/chat-msg--highlight/)
+  await expect(page.locator('media-viewer-panel')).toHaveCount(0)
+
+  // Video without a caption: fallback label, thumbnail, play badge, and duration.
+  const video = await sendFiles('tests/fixtures/sample-cover.mp4')
+  await startReply(video)
+  await expect(strip).toContainText('Replying to You: Video')
+  const videoStripTile = stripPreview.locator('.chat-reply-tile')
+  await expect(videoStripTile).toHaveAttribute('data-kind', 'video')
+  await expect(videoStripTile.locator('.chat-reply-tile__img')).toBeVisible()
+  await expect(videoStripTile.locator('.chat-reply-tile__badge')).toContainText('0:01')
+  await expect(videoStripTile.locator('.chat-reply-tile__badge ui-icon')).toHaveAttribute('name', 'clapperboard-play')
+  const videoReply = await sendReply('Video reply')
+  const videoQuote = videoReply.locator('[data-reply-quote]')
+  await expect(videoQuote).toContainText('Video')
+  await expect(videoQuote.locator('.chat-reply-tile')).toHaveAttribute('data-kind', 'video')
+  await expect(videoQuote.locator('.chat-reply-tile__img')).toBeVisible()
+  await expect(videoQuote.locator('.chat-reply-tile__badge')).toContainText('0:01')
+
+  // Document: file-type icon and filename only, with the full name in the title.
+  const doc = await sendFiles([{
+    name: 'notes.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('plain text attachment')
+  }])
+  await startReply(doc)
+  await expect(strip).toContainText('Replying to You: notes.txt')
+  await expect(strip.locator('.composer-strip__text')).toHaveAttribute('title', 'notes.txt')
+  const docStripTile = stripPreview.locator('.chat-reply-tile')
+  await expect(docStripTile).toHaveAttribute('data-kind', 'document')
+  await expect(docStripTile.locator('ui-icon')).toHaveAttribute('name', 'document-text')
+  const docReply = await sendReply('Doc reply')
+  const docQuote = docReply.locator('[data-reply-quote]')
+  await expect(docQuote).toContainText('notes.txt')
+  await expect(docQuote.locator('.chat-reply-label')).toHaveAttribute('title', 'notes.txt')
+  await expect(docQuote.locator('.chat-reply-tile')).toHaveAttribute('data-kind', 'document')
+  await expect(docQuote.locator('.chat-reply-tile ui-icon')).toHaveAttribute('name', 'document-text')
+  await expect(docQuote.locator('.chat-reply-detail')).toHaveCount(0)
+  await expect(docQuote).not.toContainText('text/plain')
+  await expect(docQuote).not.toContainText(/\d+\s?(B|KB|MB)/)
+
+  // Non-voice audio file: music icon and filename.
+  const audio = await sendFiles([{ name: 'memo.wav', mimeType: 'audio/wav', buffer: wavBuffer() }])
+  await startReply(audio)
+  await expect(strip).toContainText('Replying to You: memo.wav')
+  const audioStripTile = stripPreview.locator('.chat-reply-tile')
+  await expect(audioStripTile).toHaveAttribute('data-kind', 'audio')
+  await expect(audioStripTile.locator('ui-icon')).toHaveAttribute('name', 'music-note')
+  const audioReply = await sendReply('Audio reply')
+  const audioQuote = audioReply.locator('[data-reply-quote]')
+  await expect(audioQuote).toContainText('memo.wav')
+  await expect(audioQuote.locator('.chat-reply-tile')).toHaveAttribute('data-kind', 'audio')
+  await expect(audioQuote.locator('.chat-reply-tile ui-icon')).toHaveAttribute('name', 'music-note')
+  await expect(audioQuote.locator('.chat-reply-detail')).toHaveCount(0)
+
+  // Multiple attachments pick the first visual one, never a +N badge.
+  const multi = await sendFiles([
+    { name: 'agenda.txt', mimeType: 'text/plain', buffer: Buffer.from('agenda') },
+    { name: 'cover.png', mimeType: 'image/png', buffer: png }
+  ])
+  await startReply(multi)
+  await expect(strip).toContainText('Replying to You: Photo')
+  await expect(stripPreview.locator('.chat-reply-tile')).toHaveAttribute('data-kind', 'image')
+  await expect(stripPreview).not.toContainText('+1')
+  const multiReply = await sendReply('Multi reply')
+  const multiQuote = multiReply.locator('[data-reply-quote]')
+  await expect(multiQuote).toContainText('Photo')
+  await expect(multiQuote.locator('.chat-reply-tile')).toHaveAttribute('data-kind', 'image')
+  await expect(multiQuote).not.toContainText('agenda.txt')
+  await expect(multiQuote).not.toContainText('+1')
+})
+
+test('sticker replies preview the sticker artwork and label @chat', async ({ page }) => {
+  await openApp(page, '/app/')
+  await createRoom(page, 'Sticker Reply Room')
+  await page.locator('chat-composer-bar [data-action="emoji"]').click()
+  const picker = page.locator('chat-emoji-picker')
+  await expect(picker).toBeVisible()
+  await picker.locator('[data-tab="stickers"]').click()
+  await picker.locator('.sticker-cell').first().click()
+  await expect(picker).toHaveCount(0)
+
+  const stickerBubble = page.locator('.chat-msg').filter({ has: page.locator('.chat-msg__sticker') }).last()
+  await expect(stickerBubble).toBeVisible()
+  await chooseMessageAction(page, stickerBubble, 'Reply')
+  const strip = page.locator('[data-composer-mode="reply"]')
+  const stripPreview = page.locator('chat-composer-bar .composer-bar__reply-preview')
+  await expect(strip).toContainText('Replying to You: Sticker')
+  const stripTile = stripPreview.locator('.chat-reply-tile')
+  await expect(stripTile).toHaveAttribute('data-kind', 'sticker')
+  await expect(stripTile.locator('img')).toHaveAttribute('src', /\/stickers\//)
+
+  const composer = page.locator('chat-composer-bar textarea')
+  await composer.fill('Sticker reply')
+  await composer.press('Enter')
+  const quote = page.locator('.chat-msg', { hasText: 'Sticker reply' }).last().locator('[data-reply-quote]')
+  await expect(quote).toContainText('Sticker')
+  await expect(quote.locator('.chat-reply-tile')).toHaveAttribute('data-kind', 'sticker')
+  await expect(quote.locator('.chat-reply-tile img')).toHaveAttribute('src', /\/stickers\//)
+})
+
+test('draft-restored replies restore the preview and cancel clears it @chat', async ({ page }) => {
+  await openApp(page, '/app/')
+  await createRoom(page, 'Draft Reply Room')
+  const composer = page.locator('chat-composer-bar textarea')
+  await composer.fill('draft target')
+  await composer.press('Enter')
+  const target = page.locator('.chat-msg', { hasText: 'draft target' }).last()
+  await chooseMessageAction(page, target, 'Reply')
+  const strip = page.locator('[data-composer-mode="reply"]')
+  const stripPreview = page.locator('chat-composer-bar .composer-bar__reply-preview')
+  await expect(strip).toContainText('Replying to You: draft target')
+  await expect(stripPreview.locator('.chat-reply-tile')).toHaveAttribute('data-kind', 'text')
+  await composer.fill('unfinished reply')
+
+  // Switching rooms saves the reply id with the draft; returning restores both.
+  await createRoom(page, 'Other Room')
+  await page.locator('chat-room-list button', { hasText: 'Draft Reply Room' }).click()
+  await expect(page.locator('chat-room-header h2')).toHaveText('Draft Reply Room')
+  await expect(composer).toHaveValue('unfinished reply')
+  await expect(strip).toContainText('Replying to You: draft target')
+  await expect(stripPreview).toBeVisible()
+  await expect(stripPreview.locator('.chat-reply-tile')).toHaveAttribute('data-kind', 'text')
+
+  // Cancelling clears the preview tile as well as the strip.
+  await page.locator('.composer-strip__cancel').click()
+  await expect(strip).toHaveCount(0)
+  await expect(stripPreview).toBeHidden()
+  await expect(stripPreview.locator('.chat-reply-tile')).toHaveCount(0)
 })
 
 test('a horizontal touch swipe replies while a vertical drag scrolls @chat @responsive', async ({ page }) => {
@@ -4350,6 +5065,16 @@ test('a room created as a 1:1 shows the conversation block and toggles blocking 
   await expect(createDialog.locator('.room-create__member')).toHaveCount(1)
   await createDialog.locator('[data-modal-confirm]').click()
   await expect(createDialog).toHaveCount(0, { timeout: 15_000 })
+  await expect(page.locator('chat-room-header h2')).toHaveText('alex')
+  const directRoomId = await page.locator('chat-room-header').getAttribute('room-id')
+  const directMetadata = await page.evaluate(async (id) => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    return ctx.chat.roomMetadata(id)
+  }, directRoomId)
+  expect(directMetadata.direct).toBe(true)
+  expect(directMetadata.name_auto).toBe(true)
+  expect(directMetadata.member_names['u-peer']).toBe('alex')
+  expect(directMetadata.name).toBe('alex')
 
   await page.route(/\/api\/v1\/rooms\/[^/]+\/members(\?.*)?$/, (route) => route.fulfill({
     status: 200,
@@ -4367,7 +5092,8 @@ test('a room created as a 1:1 shows the conversation block and toggles blocking 
   const dialog = page.getByRole('dialog', { name: 'Room settings' })
   await expect(dialog).toBeVisible()
   // A room created for one peer is presented as a conversation, not a member list.
-  await expect(dialog.locator('[data-direct-peer="true"]')).toHaveText('Peer Person')
+  // The username remembered while adding the peer takes precedence over the later server name.
+  await expect(dialog.locator('[data-direct-peer="true"]')).toHaveText('alex')
   await expect(dialog.locator('[data-action="open-room-members"]')).toBeHidden()
   await expect(dialog.locator('[data-action="open-room-invite"]')).toBeHidden()
 
@@ -4377,6 +5103,448 @@ test('a room created as a 1:1 shows the conversation block and toggles blocking 
   await expect(blockBtn).toHaveText('Unblock')
   await blockBtn.click()
   await expect(blockBtn).toHaveText('Block')
+})
+
+test('room titles are viewer-relative for direct and auto-named rooms @chat', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('atoll_session_token', 'test-session-token')
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+  })
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'alice1' })
+  }))
+  await openApp(page, '/app/')
+  await page.locator('[data-action="create-room"]').first().waitFor({ state: 'visible', timeout: 15_000 })
+  await page.waitForFunction(() => Boolean(
+    document.querySelector('surface-host')?._resolvedClientContext?.auth?.session?.()?.user_id
+  ))
+  const ids = await page.evaluate(async () => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    const direct = await ctx.chat.createRoom('Alice')
+    await ctx.chat.updateRoomMetadata(direct.id, {
+      name: 'Alice',
+      direct: true,
+      name_auto: true,
+      created_by: 'bob123',
+      member_names: { bob123: 'Bob', alice1: 'Alice' }
+    })
+    const group = await ctx.chat.createRoom('Alice + Carol')
+    await ctx.chat.updateRoomMetadata(group.id, {
+      name: 'Alice + Carol',
+      name_auto: true,
+      member_names: { alice1: 'Alice', bob123: 'Bob', carol1: 'Carol' }
+    })
+    const custom = await ctx.chat.createRoom('Design Team')
+    await ctx.chat.updateRoomMetadata(custom.id, { name: 'Design Team', name_auto: false })
+    return { directId: direct.id, groupId: group.id, customId: custom.id }
+  })
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/members(\?.*)?$/, (route) => {
+    const direct = route.request().url().includes(ids.directId)
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        members: direct
+          ? [
+              { type: 'user', user_id: 'alice1', role: 'owner' },
+              { type: 'user', user_id: 'bob123', role: 'member', display_name: 'Bob' }
+            ]
+          : [
+              { type: 'user', user_id: 'alice1', role: 'owner' },
+              { type: 'user', user_id: 'bob123', role: 'member', display_name: 'Bob' },
+              { type: 'user', user_id: 'carol1', role: 'member', display_name: 'Carol' }
+            ],
+        next_cursor: null
+      })
+    })
+  })
+
+  await page.goto('/app/?rail=core.chat&list=chats')
+  await expect(page.locator('chat-room-list ui-list-item[label="Bob"]')).toBeVisible()
+  await expect(page.locator('chat-room-list ui-list-item[label="Bob + Carol"]')).toBeVisible()
+  await expect(page.locator('chat-room-list ui-list-item[label="Design Team"]')).toBeVisible()
+  await expect(page.locator('chat-room-list ui-list-item[label="Alice"]')).toHaveCount(0)
+
+  // Direct room: the viewer's own name in legacy metadata never appears; the
+  // other participant's avatar/header/settings/call target all say Bob.
+  await page.locator(`chat-room-list button.c-list-btn[data-room-id="${ids.directId}"]`).click()
+  await expect(page.locator('chat-room-header h2')).toHaveText('Bob')
+  await page.locator('[data-action="room-settings"]').click()
+  const settings = page.getByRole('dialog', { name: 'Room settings' })
+  await expect(settings).toBeVisible()
+  await expect(settings.locator('[data-direct-peer="true"]')).toHaveText('Bob')
+  await expect(settings.locator('input[name="roomName"]')).toBeHidden()
+  await settings.getByRole('button', { name: 'Done' }).click()
+  await expect(settings).toBeHidden()
+
+  await page.locator('[data-action="room-voice-call"]').click()
+  const preCall = page.getByRole('dialog', { name: 'Start a call' })
+  await expect(preCall).toBeVisible()
+  await expect(preCall.locator(`.precall-target-row[data-room-id="${ids.directId}"]`)).toContainText('Bob')
+  await preCall.getByRole('button', { name: 'Cancel' }).click()
+
+  // Auto-named group: unchanged rename keeps viewer-relative auto naming;
+  // an edited name becomes a shared custom name.
+  await page.locator(`chat-room-list button.c-list-btn[data-room-id="${ids.groupId}"]`).click()
+  await expect(page.locator('chat-room-header h2')).toHaveText('Bob + Carol')
+  await page.locator('[data-action="room-settings"]').click()
+  await expect(settings).toBeVisible()
+  await expect(settings.locator('input[name="roomName"]')).toHaveValue('Bob + Carol')
+  await settings.locator('[data-action="rename-room"]').click()
+  await expect(settings).toBeHidden()
+  await expect(page.locator('chat-room-header h2')).toHaveText('Bob + Carol')
+  const stillAuto = await page.evaluate(async (id) => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    return (await ctx.chat.roomMetadata(id)).name_auto
+  }, ids.groupId)
+  expect(stillAuto).toBe(true)
+
+  await page.locator('[data-action="room-settings"]').click()
+  await expect(settings).toBeVisible()
+  await expect(settings.locator('input[name="roomName"]')).toHaveValue('Bob + Carol')
+  await settings.locator('input[name="roomName"]').fill('Team Room')
+  await settings.locator('[data-action="rename-room"]').click()
+  await expect(settings).toBeHidden()
+  await expect(page.locator('chat-room-header h2')).toHaveText('Team Room')
+  await expect(page.locator('chat-room-list ui-list-item[label="Team Room"]')).toBeVisible()
+  const customMetadata = await page.evaluate(async (id) => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    return ctx.chat.roomMetadata(id)
+  }, ids.groupId)
+  expect(customMetadata.name).toBe('Team Room')
+  expect(customMetadata.name_auto).toBe(false)
+})
+
+test('peer user avatars render in chat, members, and incoming calls @chat @calls', async ({ page }) => {
+  const { encryptAttachment, bytesToBase64Url } = await import('../src/lib/c2sp.js')
+  const png = Uint8Array.from(Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z0YcAAAAASUVORK5CYII=',
+    'base64'
+  ))
+  const encrypted = await encryptAttachment(png, { purpose: 'user-avatar', roomId: '' })
+  const avatarMeta = {
+    id: 'att-peer-avatar',
+    serverAttachmentId: 'att-peer-avatar',
+    inputKey: bytesToBase64Url(encrypted.inputKey),
+    originalPlaintextSize: encrypted.originalPlaintextSize,
+    mimeType: 'image/png',
+    purpose: 'user-avatar',
+    roomId: ''
+  }
+  await page.addInitScript(() => {
+    localStorage.setItem('atoll_session_token', 'test-session-token')
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+  })
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
+  await page.route(/\/api\/v1\/attachments\/att-peer-avatar$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/octet-stream',
+    body: Buffer.from(encrypted.ciphertext)
+  }))
+  await page.goto('/app/')
+  await page.locator('[data-action="create-room"]').waitFor()
+  const roomId = await page.evaluate(async ({ meta }) => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    const room = await ctx.chat.createRoom('Alice Morgan')
+    const db = await ctx.storage.openSqlite('user-test')
+    await db.repos.users.upsert({
+      user_id: 'u-peer',
+      display_name: 'Alice Morgan',
+      avatar_file_id: 'att-peer-avatar',
+      avatar_meta: JSON.stringify(meta),
+      updated_at: Date.now()
+    })
+    await db.repos.messages.upsert({
+      message_id: 'm-peer-1',
+      room_id: room.id,
+      sender_id: 'u-peer',
+      sender_type: 'user',
+      epoch: 1,
+      seq: 1,
+      content_type: 'application',
+      ciphertext: new Uint8Array(),
+      plaintext: 'Hello from Alice',
+      reply_to: null,
+      edit_of: null,
+      edit_sequence: 0,
+      send_state: 'sent',
+      created_at: Date.now()
+    })
+    return room.id
+  }, { meta: avatarMeta })
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/members(\?.*)?$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      members: [
+        { type: 'user', user_id: 'user-test', role: 'owner' },
+        { type: 'user', user_id: 'u-peer', display_name: 'Alice Morgan', role: 'member' }
+      ],
+      next_cursor: null
+    })
+  }))
+
+  await page.evaluate((id) => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    ctx.router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id })
+  }, roomId)
+  const threadAvatar = page.locator('.chat-msg__avatar img')
+  await expect(threadAvatar).toBeVisible()
+  await expect(threadAvatar).toHaveAttribute('src', /^blob:/)
+  await expect.poll(() => threadAvatar.evaluate((el) => el.naturalWidth)).toBeGreaterThan(0)
+
+  // Mention suggestion rows resolve the same peer avatar.
+  const composer = page.locator('chat-composer-bar textarea')
+  await composer.fill('@Ali')
+  const mentionAvatar = page.locator('.composer-mentions__row[data-user-id="u-peer"] .composer-mentions__avatar-img')
+  await expect(mentionAvatar).toBeVisible()
+  await expect(mentionAvatar).toHaveAttribute('src', /^blob:/)
+  await expect.poll(() => mentionAvatar.evaluate((el) => el.naturalWidth)).toBeGreaterThan(0)
+
+  await page.goto(`/app/?rail=core.chat&list=chats&detail=chat&id=${encodeURIComponent(roomId)}&overlay=room-members`)
+  const membersDialog = page.getByRole('dialog', { name: 'Room members' })
+  await expect(membersDialog).toBeVisible()
+  const peerProfile = membersDialog.locator('ui-profile[data-user-id="u-peer"]')
+  await expect(peerProfile).toHaveAttribute('avatar-src', /^blob:/)
+  const memberAvatar = peerProfile.locator('img')
+  await expect(memberAvatar).toBeVisible()
+  await expect.poll(() => memberAvatar.evaluate((el) => el.naturalWidth)).toBeGreaterThan(0)
+
+  await page.reload()
+  await page.locator('[data-action="create-room"]').waitFor()
+  await page.evaluate(() => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    ctx.call.receiveIncoming({
+      callId: 'call-avatar',
+      roomId: 'room-avatar',
+      roomName: 'Lounge',
+      callerName: 'Alice Morgan',
+      callerUserId: 'u-peer',
+      mode: 'voice'
+    })
+  })
+  const incomingAvatar = page.locator('calls-incoming .incoming-avatar__img')
+  await expect(incomingAvatar).toBeVisible()
+  await expect(incomingAvatar).toHaveAttribute('src', /^blob:/)
+  await expect.poll(() => incomingAvatar.evaluate((el) => el.naturalWidth)).toBeGreaterThan(0)
+
+  // Removing the cached peer avatar returns every surface to initials.
+  await page.evaluate(async () => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    const db = await ctx.storage.openSqlite('user-test')
+    await db.repos.users.upsert({
+      user_id: 'u-peer',
+      display_name: 'Alice Morgan',
+      avatar_file_id: null,
+      avatar_meta: null,
+      updated_at: Date.now()
+    })
+  })
+  await page.goto(`/app/?rail=core.chat&list=chats&detail=chat&id=${encodeURIComponent(roomId)}`)
+  await expect(page.locator('.chat-msg__avatar')).toContainText('AM')
+  await expect(page.locator('.chat-msg__avatar img')).toBeHidden()
+})
+
+test('user.updated refreshes the signed-in profile and avatar live @settings @realtime', async ({ page }) => {
+  const { encryptAttachment, bytesToBase64Url } = await import('../src/lib/c2sp.js')
+  const png = Uint8Array.from(Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z0YcAAAAASUVORK5CYII=',
+    'base64'
+  ))
+  const encrypted = await encryptAttachment(png, { purpose: 'user-avatar', roomId: '' })
+  const avatarMeta = {
+    id: 'att-self-avatar',
+    serverAttachmentId: 'att-self-avatar',
+    inputKey: bytesToBase64Url(encrypted.inputKey),
+    originalPlaintextSize: encrypted.originalPlaintextSize,
+    mimeType: 'image/png',
+    purpose: 'user-avatar',
+    roomId: ''
+  }
+  await page.addInitScript(() => {
+    localStorage.setItem('atoll_session_token', 'test-session-token')
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+    window.__ws = []
+    window.WebSocket = class {
+      constructor(url) {
+        this.url = String(url)
+        this.readyState = 0
+        this.listeners = new Map()
+        window.__ws.push(this)
+      }
+      addEventListener(type, callback) {
+        if (!this.listeners.has(type)) this.listeners.set(type, [])
+        this.listeners.get(type).push(callback)
+      }
+      send() {}
+      close() { this.readyState = 3 }
+      emit(type, payload = {}) {
+        for (const callback of this.listeners.get(type) ?? []) callback(payload)
+      }
+      emitFrame(frame) {
+        this.emit('message', { data: JSON.stringify(frame) })
+      }
+    }
+  })
+  let me = { id: 'user-test' }
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(me)
+  }))
+  await page.route('**/api/v1/capabilities', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      version: '3.0.6',
+      websocket: { url: 'wss://ws.atoll.test', protocol: 'pusher-v7', app_key: 'app1' }
+    })
+  }))
+  await page.route('**/ws/auth', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ auth: 'test:signature' })
+  }))
+  await page.route(/\/api\/v1\/attachments\/att-self-avatar$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/octet-stream',
+    body: Buffer.from(encrypted.ciphertext)
+  }))
+
+  await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=account')
+  await expect(page.locator('settings-detail-view')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => window.__ws.length)).toBeGreaterThan(0)
+  const sealed = await page.evaluate(async (meta) => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    return {
+      encryptedDisplay: await ctx.auth.sealProfile('Alice Rivera'),
+      profile: await ctx.auth.sealProfile(JSON.stringify({ schema_version: 1, avatar_meta: meta }))
+    }
+  }, avatarMeta)
+  me = {
+    id: 'user-test',
+    encrypted_display: sealed.encryptedDisplay,
+    profile: sealed.profile,
+    avatar_file_id: 'att-self-avatar'
+  }
+  await page.evaluate(() => {
+    const ws = window.__ws.at(-1)
+    ws.readyState = 1
+    ws.emit('open')
+    ws.emitFrame({ event: 'pusher:connection_established', data: { socket_id: '1.1' } })
+    ws.emitFrame({
+      event: 'user.updated',
+      channel: 'private-user-user-test',
+      data: { user_id: 'user-test', profile_version: 2 }
+    })
+  })
+  await expect(page.locator('[data-profile-name="true"]')).toContainText('Alice Rivera')
+  const profileAvatar = page.locator('[data-testid="account-edit-avatar"] ui-avatar img')
+  await expect(profileAvatar).toHaveAttribute('src', /^blob:/)
+  await expect.poll(() => profileAvatar.evaluate((el) => el.naturalWidth)).toBeGreaterThan(0)
+  const railAvatar = page.locator('[data-testid="rail-avatar"] img')
+  await expect(railAvatar).toBeVisible()
+  await expect(railAvatar).toHaveAttribute('src', /^blob:/)
+})
+
+test('1:1 room surfaces use the peer avatar and group defaults compose member avatars @chat @calls', async ({ page }) => {
+  const { encryptAttachment, bytesToBase64Url } = await import('../src/lib/c2sp.js')
+  const png = Uint8Array.from(Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z0YcAAAAASUVORK5CYII=',
+    'base64'
+  ))
+  const encrypted = await encryptAttachment(png, { purpose: 'user-avatar', roomId: '' })
+  const avatarMeta = {
+    id: 'att-peer-avatar',
+    serverAttachmentId: 'att-peer-avatar',
+    inputKey: bytesToBase64Url(encrypted.inputKey),
+    originalPlaintextSize: encrypted.originalPlaintextSize,
+    mimeType: 'image/png',
+    purpose: 'user-avatar',
+    roomId: ''
+  }
+  await page.addInitScript(() => {
+    localStorage.setItem('atoll_session_token', 'test-session-token')
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+  })
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
+  await page.route(/\/api\/v1\/attachments\/att-peer-avatar$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/octet-stream',
+    body: Buffer.from(encrypted.ciphertext)
+  }))
+  await page.goto('/app/')
+  await page.locator('[data-action="create-room"]').waitFor()
+  const ids = await page.evaluate(async ({ meta }) => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    const direct = await ctx.chat.createRoom('Alice Morgan')
+    await ctx.chat.updateRoomMetadata(direct.id, { name: 'Alice Morgan', direct: true })
+    const group = await ctx.chat.createRoom('Team')
+    const db = await ctx.storage.openSqlite('user-test')
+    for (const userId of ['u-peer', 'u-a']) {
+      await db.repos.users.upsert({
+        user_id: userId,
+        display_name: userId === 'u-peer' ? 'Alice Morgan' : 'Alex',
+        avatar_file_id: 'att-peer-avatar',
+        avatar_meta: JSON.stringify(meta),
+        updated_at: Date.now()
+      })
+    }
+    return { directId: direct.id, groupId: group.id }
+  }, { meta: avatarMeta })
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/members(\?.*)?$/, (route) => {
+    const group = route.request().url().includes(ids.groupId)
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        members: group
+          ? [
+              { type: 'user', user_id: 'user-test', role: 'owner' },
+              { type: 'user', user_id: 'u-a', role: 'member' }
+            ]
+          : [
+              { type: 'user', user_id: 'user-test', role: 'owner' },
+              { type: 'user', user_id: 'u-peer', role: 'member' }
+            ],
+        next_cursor: null
+      })
+    })
+  })
+
+  await page.goto('/app/?rail=core.chat&list=chats')
+  const directRow = page.locator('chat-room-list ui-list-item', { hasText: 'Alice Morgan' })
+  await expect(directRow).toHaveAttribute('avatar-src', /^blob:/)
+  const groupRow = page.locator('chat-room-list ui-list-item', { hasText: 'Team' })
+  await expect(groupRow).toHaveAttribute('avatar-src', /^data:image\/png/)
+
+  await page.evaluate((id) => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    ctx.router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id })
+  }, ids.directId)
+  const headerImg = page.locator('chat-room-header ui-avatar img')
+  await expect(headerImg).toHaveAttribute('src', /^blob:/)
+  await expect.poll(() => headerImg.evaluate((el) => el.naturalWidth)).toBeGreaterThan(0)
+
+  await page.evaluate(() => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    ctx.router.navigate({ rail: 'core.calls', list: 'calls', detail: 'call' })
+  })
+  await page.locator('[data-action="start-call"]').click()
+  const dialog = page.getByRole('dialog', { name: 'Start a call' })
+  await expect(dialog).toBeVisible()
+  const targetRow = dialog.locator('.precall-target-row', { hasText: 'Alice Morgan' })
+  await expect(targetRow.locator('.precall-target-row__avatar img')).toHaveAttribute('src', /^blob:/)
 })
 
 test('profile avatar uploads, crops, saves, and removes with initials fallback @settings @responsive', async ({ page }, testInfo) => {
@@ -4543,6 +5711,73 @@ test('profile save errors stay in the open modal for retry @settings', async ({ 
   await expect(page.locator('[data-testid="profile-edit-error"]')).toContainText('Could not save your profile')
 })
 
+test('settings Calls offers built-in ringtone options and a one-shot preview @settings @calls @responsive', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('atoll_session_token', 'test-session-token')
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+    window.__audio = []
+    window.Audio = class {
+      constructor(src) {
+        this.src = src
+        this.loop = false
+        this.paused = true
+        this.preload = ''
+        window.__audio.push(this)
+      }
+      play() { this.paused = false; return Promise.resolve() }
+      pause() { this.paused = true }
+      removeAttribute() {}
+      load() {}
+      addEventListener() {}
+    }
+  })
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
+  await openApp(page, '/app/?rail=core.settings&list=settings&detail=settings-section&id=calls')
+  await expect(page.locator('settings-section-calls')).toBeVisible()
+  const select = page.locator('select[data-setting-key="ringtoneSound"]')
+  await expect(select).toBeVisible()
+  await expect(select.locator('option')).toHaveText(['Atoll Chime', 'Soft Pulse', 'Classic Bell'])
+  await expect(select).toHaveValue('atoll-chime')
+  const preview = page.locator('[data-action="preview-ringtone"]')
+  await expect(preview).toHaveText('Preview')
+
+  // Preview plays the chosen bundled tone once, never looping.
+  await preview.click()
+  await expect.poll(() => page.evaluate(() => window.__audio.map((audio) => ({
+    src: audio.src, loop: audio.loop, paused: audio.paused
+  })))).toEqual([
+    { src: '/sounds/ringtone-atoll-chime.m4a', loop: false, paused: false }
+  ])
+
+  // Changing the selection stops the previous preview and saves the new tone.
+  await select.selectOption('soft-pulse')
+  await expect(select).toHaveValue('soft-pulse')
+  await expect.poll(() => page.evaluate(() => window.__audio.map((audio) => audio.paused))).toEqual([true])
+
+  // Preview still works while actual incoming ringtones are switched off.
+  await page.locator('[data-setting-key="ringtoneEnabled"]').click()
+  await expect(page.locator('[data-setting-key="ringtoneEnabled"] [role="switch"]')).toHaveAttribute('aria-checked', 'false')
+  await preview.click()
+  await expect.poll(() => page.evaluate(() => window.__audio.map((audio) => ({
+    src: audio.src, loop: audio.loop, paused: audio.paused
+  })))).toEqual([
+    { src: '/sounds/ringtone-atoll-chime.m4a', loop: false, paused: true },
+    { src: '/sounds/ringtone-soft-pulse.m4a', loop: false, paused: false }
+  ])
+
+  // Leaving the Calls section stops any playing preview.
+  await page.evaluate(() => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    ctx.router.navigate({ rail: 'core.settings', list: 'settings', detail: 'settings-section', id: 'account' })
+  })
+  await expect(page.locator('settings-section-account')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => window.__audio.at(-1)?.paused)).toBe(true)
+})
+
 test('settings dispatch uses canonical query-param routes, live settings, profile edit, and declarative extension settings @settings @responsive', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
   const goSection = async (section) => {
@@ -4590,6 +5825,11 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
       'System'
     ])
     await expect(page.locator('settings-nav-list .settings-nav__divider')).toHaveCount(1)
+    await expect(page.locator('settings-nav-list ui-list-item[active="true"]')).toHaveCount(1)
+    await expect(page.locator('[data-settings-section="account"] ui-list-item')).toHaveAttribute('active', 'true')
+    await expect(page.locator('[data-settings-section="account"] ui-list-item .ui-list-item')).toHaveAttribute('data-active', 'true')
+    await expect(page.locator('[data-settings-section="account"]')).toHaveAttribute('aria-current', 'page')
+    await expect(page.locator('[data-settings-section="appearance"] ui-list-item')).toHaveAttribute('active', 'false')
   }
   await expect(page.locator('settings-detail-view')).toBeVisible()
 
@@ -4619,6 +5859,13 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
 
   // Switch to Appearance and toggle theme (writes app:theme)
   await goSection('appearance')
+  if (!isMobile) {
+    await expect(page.locator('settings-nav-list ui-list-item[active="true"]')).toHaveCount(1)
+    await expect(page.locator('[data-settings-section="appearance"] ui-list-item')).toHaveAttribute('active', 'true')
+    await expect(page.locator('[data-settings-section="appearance"]')).toHaveAttribute('aria-current', 'page')
+    await expect(page.locator('[data-settings-section="account"] ui-list-item')).toHaveAttribute('active', 'false')
+    await expect(page.locator('[data-settings-section="account"]')).not.toHaveAttribute('aria-current', 'page')
+  }
   await page.locator('select[data-setting-key="theme"]').selectOption('dark')
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
 
@@ -4627,6 +5874,10 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
   if (!isMobile) {
     // Persistence itself is covered by the live E2E reload test.
     await goSection('media')
+    await expect(page.locator('settings-nav-list ui-list-item[active="true"]')).toHaveCount(1)
+    await expect(page.locator('[data-settings-section="media"] ui-list-item')).toHaveAttribute('active', 'true')
+    await expect(page.locator('[data-settings-section="appearance"] ui-list-item')).toHaveAttribute('active', 'false')
+    await expect(page.locator('[data-settings-section="media"]')).toHaveAttribute('aria-current', 'page')
     await page.locator('select[data-setting-key="transcodeQuality"]').selectOption('small')
     await expect(page.locator('select[data-setting-key="transcodeQuality"]')).toHaveValue('small')
     // Global auto-download defaults feed the per-room toggles.
@@ -4696,6 +5947,8 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
       'Préférences',
       'Système'
     ])
+    await expect(page.locator('settings-nav-list ui-list-item[active="true"]')).toHaveCount(1)
+    await expect(page.locator('[data-settings-section="appearance"] ui-list-item')).toHaveAttribute('active', 'true')
     // Surfaces opened after the switch use the French catalog too.
     await goSection('account')
     await page.locator('[data-action="open-devices"]').click()
@@ -4916,6 +6169,273 @@ test('session list lets an authorized admin close a hangout for everyone @sessio
   await expect(page.locator('hangouts-strip-banner .session-strip')).toHaveCount(0)
 })
 
+test('a failed call start keeps the pre-call modal open with a friendly error @calls @responsive', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile'
+  await openApp(page, '/app/')
+  let joinAttempts = 0
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/calls\/[^/]+\/join$/, (route) => {
+    joinAttempts += 1
+    return route.fulfill({
+      status: 500,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'internal server error' })
+    })
+  })
+  await createRoom(page, 'Failed Call Room')
+
+  if (!isMobile) {
+    await page.locator('[data-action="room-voice-call"]').click()
+  } else {
+    await clickRail(page, 'core.calls', isMobile)
+    await expect(page.locator('calls-history-view')).toBeVisible()
+    await page.locator('[data-action="start-call"]').click()
+  }
+  const dialog = page.getByRole('dialog', { name: 'Start a call' })
+  await expect(dialog).toBeVisible()
+  await dialog.locator('[data-modal-confirm]').click()
+  await expect.poll(() => joinAttempts).toBeGreaterThan(0)
+  const error = dialog.locator('.ui-modal__error')
+  await expect(error).toBeVisible()
+  await expect(error).toContainText("Couldn't start the call")
+  await expect(dialog.locator('[data-modal-confirm]')).toBeEnabled()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toBeHidden()
+})
+
+test('calls panel lists conversations as selectable rows and calls the chosen one @calls @responsive', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile'
+  await openApp(page, '/app/')
+  const joinUrls = []
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/calls\/[^/]+\/join$/, (route) => {
+    joinUrls.push(route.request().url())
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ call_id: 'call-picker', participants: [] })
+    })
+  })
+  await createRoom(page, 'Lounge')
+  await page.evaluate(async () => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    await ctx.chat.createRoom('Alpha Room')
+    await ctx.chat.createRoom('Beta Room')
+  })
+  await clickRail(page, 'core.calls', isMobile)
+  await page.locator('[data-action="start-call"]').click()
+  const dialog = page.getByRole('dialog', { name: 'Start a call' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.locator('input[name="room"]')).toHaveCount(0)
+  await expect(dialog.locator('select')).toHaveCount(0)
+  const rows = dialog.locator('.precall-target-row')
+  await expect(rows).toHaveCount(3)
+  await expect(rows.filter({ hasText: 'Alpha Room' })).toBeVisible()
+  await expect(rows.filter({ hasText: 'Beta Room' })).toBeVisible()
+  await expect(dialog.locator('.precall-target-row[data-selected="true"]')).toHaveCount(1)
+  const alpha = rows.filter({ hasText: 'Alpha Room' })
+  const alphaId = await alpha.getAttribute('data-room-id')
+  await expect(alpha.locator('.precall-target-row__avatar')).toBeVisible()
+  await expect(alpha.locator('.precall-target-row__check')).toBeAttached()
+  await alpha.click()
+  await expect(alpha).toHaveAttribute('data-selected', 'true')
+  await expect(alpha).toHaveAttribute('aria-checked', 'true')
+  await expect(dialog.locator('[data-modal-confirm]')).toBeEnabled()
+  await dialog.locator('[data-modal-confirm]').click()
+  await expect.poll(() => joinUrls.length).toBeGreaterThan(0)
+  expect(joinUrls[0]).toContain(`/api/v1/rooms/${alphaId}/calls/`)
+  await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible()
+  await page.locator('[data-action="end-call"]').click()
+})
+
+test('new calls add people, clear on back, and start in the created conversation @calls @responsive', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile'
+  await page.addInitScript(() => {
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+  })
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-self' })
+  }))
+  await openApp(page, '/app/')
+  await createRoom(page, 'Existing Room')
+  const lookupToken = 'a'.repeat(86)
+  const joinUrls = []
+  await page.route(/\/api\/v1\/users\/lookup$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ user_id: 'user-new-1' })
+  }))
+  await page.route(/\/api\/v1\/rooms$/, (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ id: 'room-new-call' })
+    })
+  })
+  await page.route(/\/api\/v1\/rooms\/room-new-call$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: '{}'
+  }))
+  await page.route(/\/api\/v1\/rooms\/room-new-call\/members$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: '{}'
+  }))
+  await page.route(/\/api\/v1\/rooms\/room-new-call\/pending-adds$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ pending_adds: [] })
+  }))
+  await page.route(/\/api\/v1\/rooms\/room-new-call\/calls\/[^/]+\/join$/, (route) => {
+    joinUrls.push(route.request().url())
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ call_id: 'call-new', participants: [] })
+    })
+  })
+  await clickRail(page, 'core.calls', isMobile)
+  await page.locator('[data-action="start-call"]').click()
+  const dialog = page.getByRole('dialog', { name: 'Start a call' })
+  await expect(dialog).toBeVisible()
+  await dialog.locator('[data-action="precall-new-call"]').click()
+  const personInput = dialog.locator('input[name="call-person"]')
+  const addPerson = dialog.locator('[data-action="precall-add-person"]')
+  await expect(personInput).toBeVisible()
+  await expect(dialog.locator('[data-modal-confirm]')).toBeDisabled()
+  await personInput.fill(lookupToken)
+  await expect(addPerson).toBeEnabled()
+  await addPerson.click()
+  await expect(dialog.locator('ui-chip')).toContainText(lookupToken)
+  await expect(dialog.locator('[data-modal-confirm]')).toBeEnabled()
+
+  // Going back clears the selected people.
+  await dialog.locator('[data-action="precall-new-call-back"]').click()
+  await expect(dialog.locator('.precall-target-row')).toBeVisible()
+  await dialog.locator('[data-action="precall-new-call"]').click()
+  await expect(dialog.locator('ui-chip')).toHaveCount(0)
+  await expect(personInput).toHaveValue('')
+
+  await personInput.fill(lookupToken)
+  await addPerson.click()
+  await expect(dialog.locator('ui-chip')).toContainText(lookupToken)
+  await dialog.locator('[data-modal-confirm]').click()
+  await expect.poll(() => joinUrls.length).toBeGreaterThan(0)
+  expect(joinUrls[0]).toContain('/api/v1/rooms/room-new-call/calls/')
+  await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible()
+  const hasCreatedRoom = await page.evaluate(async () => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    const rooms = await ctx.chat.listRooms()
+    return rooms.some((room) => room.id === 'room-new-call')
+  })
+  expect(hasCreatedRoom).toBe(true)
+  await page.locator('[data-action="end-call"]').click()
+})
+
+test('a new call reuses an existing 1:1 conversation instead of creating another @calls', async ({ page }) => {
+  await page.addInitScript(() => {
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+  })
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
+  await openApp(page, '/app/')
+  await page.locator('[data-action="create-room"]').waitFor()
+  const roomId = await page.evaluate(async () => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    const room = await ctx.chat.createRoom('Existing Direct')
+    await ctx.chat.updateRoomMetadata(room.id, { name: 'Existing Direct', direct: true })
+    return room.id
+  })
+  let roomCreates = 0
+  await page.route(/\/api\/v1\/rooms$/, (route) => {
+    if (route.request().method() === 'POST') roomCreates += 1
+    return route.continue()
+  })
+  const membersPattern = new RegExp(`/api/v1/rooms/${roomId}/members(\\?.*)?$`)
+  await page.route(membersPattern, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      members: [
+        { user_id: 'user-test', role: 'owner' },
+        { user_id: 'user-peer', role: 'member' }
+      ],
+      next_cursor: null
+    })
+  }))
+  await page.route(/\/api\/v1\/users\/lookup$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ user_id: 'user-peer' })
+  }))
+  const joinUrls = []
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/calls\/[^/]+\/join$/, (route) => {
+    joinUrls.push(route.request().url())
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ call_id: 'call-reuse', participants: [] })
+    })
+  })
+  await clickRail(page, 'core.calls', false)
+  await page.locator('[data-action="start-call"]').click()
+  const dialog = page.getByRole('dialog', { name: 'Start a call' })
+  await expect(dialog).toBeVisible()
+  await dialog.locator('[data-action="precall-new-call"]').click()
+  await dialog.locator('input[name="call-person"]').fill('a'.repeat(86))
+  await dialog.locator('[data-action="precall-add-person"]').click()
+  await expect(dialog.locator('ui-chip')).toHaveCount(1)
+  await dialog.locator('[data-modal-confirm]').click()
+  await expect.poll(() => joinUrls.length).toBeGreaterThan(0)
+  expect(joinUrls[0]).toContain(`/api/v1/rooms/${roomId}/calls/`)
+  expect(roomCreates).toBe(0)
+  await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible()
+  await page.locator('[data-action="end-call"]').click()
+})
+
+test('a call with no conversations opens the add-people step directly @calls @responsive', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile'
+  await openApp(page, '/app/')
+  await clickRail(page, 'core.calls', isMobile)
+  await page.locator('[data-action="start-call"]').click()
+  const dialog = page.getByRole('dialog', { name: 'Start a call' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.locator('input[name="call-person"]')).toBeVisible()
+  await expect(dialog.locator('.precall-target-row')).toHaveCount(0)
+  await expect(dialog.locator('[data-action="precall-new-call-back"]')).toBeHidden()
+  await expect(dialog.locator('[data-modal-confirm]')).toBeDisabled()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toBeHidden()
+})
+
+test('an incoming call modal closes when the caller cancels @calls', async ({ page }) => {
+  await openApp(page, '/app/')
+  await page.locator('[data-action="create-room"]').waitFor()
+  const incoming = page.evaluate(async () => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    const call = ctx.call.receiveIncoming({
+      callId: 'call-cancelled',
+      roomId: 'room-1',
+      roomName: 'Lounge',
+      callerName: 'Alice',
+      mode: 'voice'
+    })
+    return call
+  })
+  await incoming
+  await expect(page.locator('calls-incoming')).toBeVisible()
+  await page.evaluate(() => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    ctx.call.declineIncoming()
+  })
+  await expect(page.locator('calls-incoming')).toHaveCount(0)
+})
+
 test('calls run from the room header through the in-call controls, a draggable PiP and the history @calls @responsive', async ({ page }, testInfo) => {
   test.slow()
   const isMobile = testInfo.project.name === 'mobile'
@@ -4948,7 +6468,22 @@ test('calls run from the room header through the in-call controls, a draggable P
   const preCallTitle = await preCallDialog.locator('.ui-modal__title').boundingBox()
   expect(preCallTitle.x).toBeGreaterThanOrEqual(8)
   expect(preCallTitle.y).toBeGreaterThanOrEqual(8)
+  const targetRow = preCallDialog.locator('.precall-target-row', { hasText: 'Lounge' })
+  await expect(targetRow).toBeVisible()
+  await expect(targetRow).toHaveAttribute('data-selected', 'true')
+  await expect(page.locator('.precall-control__label', { hasText: 'Mic' })).toBeVisible()
+  await expect(page.locator('.precall-control__label', { hasText: 'Camera' })).toBeVisible()
+  if (isMobile) {
+    await expect(page.locator('.precall-control__label', { hasText: 'Speaker' })).toBeVisible()
+  } else {
+    // Desktop and tablet keep the system output and hide the speaker toggle.
+    await expect(page.locator('.precall-control__label', { hasText: 'Speaker' })).toBeHidden()
+    await expect(page.locator('[data-action="precall-speaker"]')).toBeHidden()
+  }
   await expect(page.locator('[data-action="precall-mic"]')).toBeVisible()
+  const micSize = await page.locator('[data-action="precall-mic"]').boundingBox()
+  expect(micSize.width).toBeGreaterThanOrEqual(56)
+  expect(micSize.height).toBeGreaterThanOrEqual(56)
   // The nested ui-icon inside the shared surface must actually render and
   // fill its viewport (the glyph used to sit at the top of the button).
   await expect(page.locator('[data-action="precall-mic"] ui-icon svg > *').first()).toBeVisible()
@@ -4960,11 +6495,11 @@ test('calls run from the room header through the in-call controls, a draggable P
   })
   // Line-duotone glyphs carry a small optical inset inside the 24px viewBox.
   expect(iconBox.innerH).toBeGreaterThan(iconBox.outerH * 0.75)
-  expect(iconBox.offsetTop).toBeCloseTo((iconBox.outerH - iconBox.innerH) / 2, 0)
+  expect(Math.abs(iconBox.offsetTop - (iconBox.outerH - iconBox.innerH) / 2)).toBeLessThanOrEqual(1)
   await expect(page.locator('[data-action="precall-camera"]')).toBeVisible()
-  await expect(page.locator('[data-action="precall-speaker"]')).toBeVisible()
-  await page.getByRole('dialog', { name: 'Start a call' }).locator('input[name="room"]').fill('engineering')
-  await page.getByRole('dialog', { name: 'Start a call' }).locator('[data-modal-confirm]').click()
+  if (isMobile) await expect(page.locator('[data-action="precall-speaker"]')).toBeVisible()
+  await targetRow.click()
+  await preCallDialog.locator('[data-modal-confirm]').click()
 
   await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible()
   await expect(page.locator('calls-in-call-view [data-call-timer="true"]')).toHaveText(/^\d{2}:\d{2}$/)
@@ -5028,12 +6563,106 @@ test('calls run from the room header through the in-call controls, a draggable P
   }
 })
 
+test('desktop video calls show the pre-call preview and waiting self-view @calls', async ({ page }) => {
+  await openApp(page, '/app/')
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/calls\/[^/]+\/join$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ call_id: 'call-video-preview', participants: [] })
+  }))
+  await createRoom(page, 'Video Lounge')
+  await page.locator('[data-action="room-video-call"]').click()
+
+  const dialog = page.getByRole('dialog', { name: 'Start a call' })
+  await expect(dialog).toBeVisible()
+  const preview = dialog.locator('.precall-self__video')
+  await expect(preview).toBeVisible()
+  await expect.poll(() => preview.evaluate((el) => el.videoWidth)).toBeGreaterThan(0)
+  expect(await preview.evaluate((el) => el.srcObject?.getVideoTracks?.().length ?? 0)).toBe(1)
+  expect(await preview.evaluate((el) => getComputedStyle(el).transform)).not.toBe('none')
+  await expect(dialog.locator('[data-action="precall-speaker"]')).toBeHidden()
+
+  await dialog.locator('[data-modal-confirm]').click()
+  await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible()
+  await expect(page.locator('calls-in-call-view .incall__stage[data-call]')).toHaveAttribute('data-call', 'video-1to1')
+  const selfVideo = page.locator('calls-in-call-view .incall__self video')
+  await expect(selfVideo).toBeVisible()
+  await expect.poll(() => selfVideo.evaluate((el) => el.videoWidth)).toBeGreaterThan(0)
+
+  // Turning the camera off and on while waiting keeps the self-view in sync.
+  await page.locator('[data-action="toggle-video"]').click()
+  await expect(page.locator('calls-in-call-view .incall__self video')).toHaveCount(0)
+  await page.locator('[data-action="toggle-video"]').click()
+  await expect(page.locator('calls-in-call-view .incall__self video')).toBeVisible()
+  await page.locator('[data-action="end-call"]').click()
+})
+
+test('desktop calls route rejected remote audio through the Web Audio fallback @calls', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__callAudioSources = 0
+    window.__rejectRemotePlay = false
+    const Native = window.AudioContext || window.webkitAudioContext
+    if (Native) {
+      const Wrapped = class extends Native {
+        createMediaStreamSource (stream) {
+          window.__callAudioSources += 1
+          return super.createMediaStreamSource(stream)
+        }
+      }
+      window.AudioContext = Wrapped
+      if (window.webkitAudioContext) window.webkitAudioContext = Wrapped
+    }
+    const originalPlay = HTMLMediaElement.prototype.play
+    HTMLMediaElement.prototype.play = function () {
+      if (
+        window.__rejectRemotePlay &&
+        (this.dataset?.remoteAudio === 'true' || this.classList?.contains('incall__video'))
+      ) {
+        return Promise.reject(new DOMException('playback blocked', 'NotAllowedError'))
+      }
+      return originalPlay.apply(this, arguments)
+    }
+  })
+  await openApp(page, '/app/')
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/calls\/[^/]+\/join$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ call_id: 'call-audio-fallback', participants: [] })
+  }))
+  await createRoom(page, 'Fallback Room')
+  await page.locator('[data-action="room-voice-call"]').click()
+  const dialog = page.getByRole('dialog', { name: 'Start a call' })
+  await expect(dialog).toBeVisible()
+  await dialog.locator('[data-modal-confirm]').click()
+  await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible()
+
+  await page.evaluate(() => { window.__rejectRemotePlay = true })
+  const before = await page.evaluate(async () => {
+    const view = document.querySelector('calls-in-call-view')
+    const call = view._resolvedClientContext.call
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    call.remoteStreams = () => [{ peerKey: 'peer:1', stream }]
+    call.toggleMute()
+    return window.__callAudioSources
+  })
+  const remoteAudio = page.locator('calls-in-call-view audio[data-remote-audio="true"]')
+  await expect(remoteAudio).toHaveCount(1)
+  await expect.poll(() => page.evaluate(() => window.__callAudioSources)).toBeGreaterThan(before)
+  await expect.poll(() => remoteAudio.evaluate((el) => el.muted)).toBe(true)
+  await page.locator('[data-action="end-call"]').click()
+})
+
 test('core.join deep-link pre-fills invite code and joins room into core.chat @chat', async ({ page }) => {
   await openApp(page, '/app/?rail=core.join&detail=join&id=ATOLL-42')
   await page.route(/\/api\/v1\/invites\/[^/]+$/, (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
     body: JSON.stringify({ room_name: 'Joined: ATOLL-42', member_count: 2 })
+  }))
+  await page.route('**/api/v1/keypackages/count', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ unconsumed_count: 20 })
   }))
   await page.route('**/api/v1/rooms/join', (route) => route.fulfill({
     status: 200,

@@ -18,6 +18,8 @@ const devices = [
 test('pickOutputDevice uses the default for the speaker and another output otherwise', () => {
   assert.equal(pickOutputDevice(devices, true).deviceId, 'default')
   assert.equal(pickOutputDevice(devices, false).deviceId, 'headset')
+  // Platforms without a speaker toggle stay on the system output.
+  assert.equal(pickOutputDevice(devices, false, { allowAlternateOutput: false }).deviceId, 'default')
   // No alternative output: leave the element alone rather than forcing one.
   assert.equal(pickOutputDevice([{ kind: 'audiooutput', deviceId: 'default' }], false), null)
   assert.equal(pickOutputDevice([], true), null)
@@ -41,6 +43,10 @@ test('routeCallAudio applies the chosen device to every media element', async ()
   const routed = await routeCallAudio(root, false, { enumerateDevices: async () => devices })
   assert.equal(routed, 2)
   assert.deepEqual(sinkIds, ['headset', 'headset'])
+
+  sinkIds.length = 0
+  await routeCallAudio(root, false, { enumerateDevices: async () => devices }, { allowAlternateOutput: false })
+  assert.deepEqual(sinkIds, ['default', 'default'])
 
   // No media devices API: nothing changes.
   assert.equal(await routeCallAudio(root, true, {}), 0)

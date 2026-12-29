@@ -96,6 +96,11 @@ test('shareRoomKey posts the RMK encrypted under MLS', async () => {
 
   const posts = []
   const originalFetch = globalThis.fetch
+  const originalStorage = globalThis.localStorage
+  globalThis.localStorage = {
+    getItem: (key) => (key === 'atoll_client_id' ? 'c1' : null),
+    setItem: () => {}
+  }
   globalThis.fetch = async (url, init) => {
     if (String(url).includes('/messages')) posts.push({ url, body: JSON.parse(init.body) })
     return { ok: true, json: async () => ({ devices: [{ client_id: 'c1' }] }) }
@@ -105,6 +110,7 @@ test('shareRoomKey posts the RMK encrypted under MLS', async () => {
     assert.equal(await chat.shareRoomKey(room.id), true)
   } finally {
     globalThis.fetch = originalFetch
+    globalThis.localStorage = originalStorage
     setSessionToken(null)
   }
 
@@ -127,6 +133,38 @@ test('shareRoomKey posts the RMK encrypted under MLS', async () => {
     room.id
   )
   assert.equal(JSON.parse(historyText).rmk, payload.rmk)
+})
+
+test('send uses the current device client id', async () => {
+  const { rooms, instanceContext } = await createContext()
+  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const room = await chat.createRoom('Send Ops')
+  rooms.get(room.id).server_room = 1
+  const posts = []
+  const originalFetch = globalThis.fetch
+  const originalStorage = globalThis.localStorage
+  globalThis.localStorage = {
+    getItem: (key) => (key === 'atoll_client_id' ? 'current-client' : null),
+    setItem: () => {}
+  }
+  globalThis.fetch = async (url, init = {}) => {
+    if (String(url).includes('/messages') && init.method === 'POST') {
+      posts.push(JSON.parse(init.body))
+      return { ok: true, json: async () => ({ message_id: 'srv-1' }) }
+    }
+    return { ok: true, json: async () => ({ devices: [{ client_id: 'old-device' }], keys: [] }) }
+  }
+  setSessionToken('token')
+  try {
+    await chat.send(room.id, 'client id check')
+  } finally {
+    globalThis.fetch = originalFetch
+    globalThis.localStorage = originalStorage
+    setSessionToken(null)
+  }
+  assert.equal(posts.length, 1)
+  assert.equal(posts[0].sender_client_id, 'current-client')
+  assert.equal(posts[0].content_type, 'application')
 })
 
 test('an incoming room-key message is stored, not rendered', async () => {

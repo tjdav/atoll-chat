@@ -79,7 +79,7 @@
     errorText: ({ state }) => state.errorMessage
   }
 
-  export async function client({ state, refs, auth, storeActions, router, i18n, signal }) {
+  export async function client({ state, refs, auth, chat, storeActions, router, i18n, signal }) {
     const { initialsOf, validateAvatarSource } = await import('../../../lib/chat/room-avatar.js')
     const inline = Boolean(state.nested) || state.presentation === 'subpage'
     const formEl = refs('formEl')
@@ -176,6 +176,7 @@
           profileChanged,
           signal
         })
+        void Promise.resolve(chat?.shareProfile?.()).catch(() => {})
         pendingRemoval = false
         pendingAvatarBlob = null
         uploadedAvatarMeta = null

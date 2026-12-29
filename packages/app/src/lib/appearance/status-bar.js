@@ -149,14 +149,24 @@ export function resolveStatusBarStyle ({ colorScheme = '', backgroundColor = nul
   return systemPrefersDark ? STATUS_BAR_STYLE.LIGHT_ICONS : STATUS_BAR_STYLE.DARK_ICONS
 }
 
-function measureTopInset (doc, win) {
+const INSET_PROBE_STYLE = 'position:fixed;top:0;left:0;width:1px;height:env(safe-area-inset-top, 0px);visibility:hidden;pointer-events:none'
+
+function createInsetProbe (doc) {
+  const probe = doc.createElement?.('div')
+  if (!probe) return null
+  probe.setAttribute?.('aria-hidden', 'true')
+  if (probe.style) probe.style.cssText = INSET_PROBE_STYLE
+  return probe
+}
+
+function measureTopInset (doc, win, persistentProbe = null) {
   try {
-    const probe = doc.createElement?.('div')
+    const probe = persistentProbe ?? createInsetProbe(doc)
     if (!probe) return 0
-    probe.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:env(safe-area-inset-top, 0px);visibility:hidden;pointer-events:none'
-    ;(doc.body || doc.documentElement)?.appendChild?.(probe)
+    const parent = doc.body || doc.documentElement
+    if (probe.parentNode !== parent) parent?.appendChild?.(probe)
     const height = probe.getBoundingClientRect?.().height ?? 0
-    probe.remove?.()
+    if (!persistentProbe) probe.remove?.()
     return Number.isFinite(height) ? height : 0
   } catch {
     return 0
@@ -192,7 +202,7 @@ function resolveBackgroundColor (element, doc, win) {
  * Samples the element under the native status-bar area and chooses the
  * icon style that contrasts with what is actually rendered there.
  */
-export function resolveStatusBarStyleForDocument (doc = globalThis.document, win = globalThis) {
+export function resolveStatusBarStyleForDocument (doc = globalThis.document, win = globalThis, persistentProbe = null) {
   const root = doc?.documentElement
   if (!root) return STATUS_BAR_STYLE.DARK_ICONS
   const getStyle = win?.getComputedStyle?.bind(win)
@@ -201,7 +211,7 @@ export function resolveStatusBarStyleForDocument (doc = globalThis.document, win
   const width = Number(win?.innerWidth) || Number(root.clientWidth) || 0
   const height = Number(win?.innerHeight) || Number(root.clientHeight) || 0
   if (width > 0 && height > 0 && typeof doc.elementsFromPoint === 'function') {
-    const inset = measureTopInset(doc, win)
+    const inset = measureTopInset(doc, win, persistentProbe)
     const y = Math.max(1, Math.min(height - 1, inset > 0 ? inset / 2 : 8))
     const stack = doc.elementsFromPoint(width / 2, y)
     element = stack?.find((node) => node && node.nodeType === 1) ?? null
@@ -252,10 +262,11 @@ export function startStatusBarSync (options = {}) {
   let mediaQuery = null
   let mediaHandler = null
   let stopped = false
+  let insetProbe = null
 
   const sync = () => {
     if (stopped) return null
-    const style = resolveStatusBarStyleForDocument(doc, win)
+    const style = resolveStatusBarStyleForDocument(doc, win, insetProbe)
     if (!style || style === lastStyle) return style
     const previous = lastStyle
     lastStyle = style
@@ -293,6 +304,13 @@ export function startStatusBarSync (options = {}) {
       const overlayResult = nativeCall('StatusBar', 'setOverlaysWebView', { overlay: true })
       if (overlayResult && typeof overlayResult.catch === 'function') overlayResult.catch(() => {})
     } catch {}
+
+    // Keep one hidden probe for the safe-area inset instead of adding and
+    // removing a node on every sync: the tree observer below watches body
+    // childList mutations, so a transient probe would retrigger itself every
+    // animation frame on native shells.
+    insetProbe = createInsetProbe(doc)
+    if (insetProbe) (doc.body || doc.documentElement)?.appendChild?.(insetProbe)
 
     if (typeof win.MutationObserver === 'function') {
       rootObserver = new win.MutationObserver(() => schedule())
@@ -361,6 +379,8 @@ export function startStatusBarSync (options = {}) {
     abort.abort()
     rootObserver?.disconnect?.()
     treeObserver?.disconnect?.()
+    insetProbe?.remove?.()
+    insetProbe = null
     if (mediaQuery && mediaHandler) {
       if (mediaQuery.removeEventListener) mediaQuery.removeEventListener('change', mediaHandler)
       else if (mediaQuery.removeListener) mediaQuery.removeListener(mediaHandler)

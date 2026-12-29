@@ -157,8 +157,8 @@
     const inviteCheckbox = refs('inviteCheckbox')
     const avatarPicker = refs('avatarPicker')
 
-    const { defaultRoomName, memberLabel, resolveRoomName } = await import('../../../lib/chat/room-create.js')
-    const { compositeAvatarDataUrl } = await import('../../../lib/chat/room-avatar.js')
+    const { buildMemberNameSnapshot, defaultRoomName, memberLabel, resolveRoomName, sanitizeRoomName } = await import('../../../lib/chat/room-create.js')
+    const { compositeAvatarMembersDataUrl } = await import('../../../lib/chat/room-avatar.js')
 
     const selected = new Map()
     let peerNames = {}
@@ -254,16 +254,21 @@
       .then((names) => { peerNames = names ?? {} })
       .catch(() => {})
 
-    const selfLabel = () => auth.session?.()?.displayName || i18n.t('chat.you')
-    const selfId = () => auth.session?.()?.user_id ?? 'self'
-
+    let avatarFallbackSeq = 0
     const updateAvatarFallback = () => {
-      const people = [
-        { id: selfId(), name: selfLabel() },
-        ...[...selected.entries()].map(([id, member]) => ({ id, name: member.name }))
-      ]
-      state.avatarFallback = compositeAvatarDataUrl(people)
+      const people = [...selected.entries()].map(([id, member]) => ({ id, name: member.name }))
+      const seq = ++avatarFallbackSeq
+      void Promise.all(people.map(async (person) => ({
+        ...person,
+        avatarSrc: await Promise.resolve(chat.userAvatar?.(person.id)).catch?.(() => '') ?? ''
+      }))).then((entries) => compositeAvatarMembersDataUrl(entries))
+        .then((src) => {
+          if (seq !== avatarFallbackSeq) return
+          state.avatarFallback = src
+        })
+        .catch(() => {})
     }
+    chat.onUserAvatarChange?.(() => updateAvatarFallback(), signal)
 
     const updateDefaultName = () => {
       const names = [...selected.values()].map((member) => member.name)
@@ -360,6 +365,7 @@
           name: memberLabel(peerNames[userId], username),
           username
         })
+        await Promise.resolve(chat.rememberPeerName?.(userId, username)).catch(() => false)
         memberInput.value = ''
         state.memberQuery = ''
         setMemberError('')
@@ -443,14 +449,28 @@
       state.errorMessage = ''
       setMemberError('')
       const direct = selected.size === 1
-      const memberNames = [...selected.values()].map((member) => member.name)
-      const customName = direct ? '' : (nameTouched ? nameInput.value : '')
+      const memberEntries = [...selected.entries()].map(([userId, member]) => ({ userId, name: member.name }))
+      const memberNames = memberEntries.map((member) => member.name)
+      const customName = direct ? '' : sanitizeRoomName(nameTouched ? nameInput.value : '')
       const name = resolveRoomName({
         customName,
         memberNames,
         direct,
         fallback: i18n.t('chatroomcreate.text.newRoom')
       })
+      const autoNamed = !customName
+      const session = auth?.session?.()
+      const memberSnapshot = autoNamed
+        ? buildMemberNameSnapshot({
+            self: { userId: session?.user_id ?? null, name: session?.displayName ?? '' },
+            members: memberEntries
+          })
+        : null
+      const metadataPatch = direct
+        ? { name, direct: true, name_auto: true, member_names: memberSnapshot }
+        : autoNamed
+          ? { name, name_auto: true, member_names: memberSnapshot }
+          : { name, name_auto: false }
       const openInvite = !direct && inviteCheckbox.checked
       const avatarBlob = direct ? null : stagedAvatarBlob
 
@@ -460,11 +480,14 @@
       syncModal()
       try {
         const room = await chat.createRoom(name)
-        await chat.updateRoomMetadata?.(room.id, direct ? { name, direct: true } : { name }).catch?.(() => null)
+        await chat.updateRoomMetadata?.(room.id, metadataPatch).catch?.(() => null)
         await crypto?.mlsSync?.createRoomGroup?.(
           room.id,
           auth?.session?.()?.user_id ?? 'anon'
         ).catch(() => {})
+        // Commit pending adds queued by room creation for this account's
+        // other devices (and any existing pending adds for the new room).
+        await crypto?.mlsSync?.processPendingAdds?.({ roomId: room.id }).catch(() => {})
 
         let avatarFailed = false
         if (avatarBlob) {
@@ -488,11 +511,13 @@
         }
 
         const failed = []
+        let noKeyPackage = 0
         for (const userId of selected.keys()) {
           try {
             await crypto?.mlsSync?.addMember?.({ roomId: room.id, targetUserId: userId })
-          } catch {
+          } catch (error) {
             failed.push(userId)
+            if (error?.code === 'target_has_no_key_package') noKeyPackage += 1
           }
         }
         if (failed.length > 0) {
@@ -500,7 +525,9 @@
             id: `room-invite-failed:${room.id}`,
             roomId: room.id,
             title: i18n.t('chatroomcreate.text.someMembersFailedTitle'),
-            body: i18n.t('chatroomcreate.text.someMembersFailed', { count: failed.length }),
+            body: i18n.t(noKeyPackage === failed.length
+              ? 'chatroomcreate.text.someMembersNoKeyPackage'
+              : 'chatroomcreate.text.someMembersFailed', { count: failed.length }),
             category: 'member-change'
           })
         }
@@ -513,6 +540,7 @@
           })
         }
 
+        void Promise.resolve(chat.shareProfile?.(room.id)).catch(() => {})
         chat.expectReadyConfirmation?.(room.id)
         router.navigate({
           rail: 'core.chat',

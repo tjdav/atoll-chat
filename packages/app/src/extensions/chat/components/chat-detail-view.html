@@ -6,6 +6,7 @@
     <div class="chat-chrome chat-chrome--top" ref="topLayer" hidden>
       <chat-room-header ref="headerEl"></chat-room-header>
       <div class="chat-chrome__status" ref="roomStatusEl" data-room-status="{{ roomStatusAttr }}" role="status" aria-live="polite" hidden="{{ hideRoomStatus }}">
+        <ui-spinner class="chat-chrome__status-spinner" size="sm" hidden="{{ hideRoomStatusSpinner }}" aria-hidden="true"></ui-spinner>
         <span class="chat-chrome__status-text">{{ roomStatusText }}</span>
         <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="retryRoomBtn" data-action="retry-room" hidden="{{ hideRoomRetry }}">{{ retryRoomLabel }}</button>
       </div>
@@ -95,6 +96,7 @@
     font-size: var(--font-size-sm);
   }
   .chat-chrome__status[data-room-status="failed"] { color: var(--color-text-muted); }
+  .chat-chrome__status-spinner { flex-shrink: 0; }
   .chat-chrome__status-text { flex: 1; min-width: 0; }
   .chat-detail-view__toast {
     position: absolute;
@@ -122,6 +124,7 @@
     missingActionLabel: ({ i18n }) => i18n.t('chat.backToChats'),
     roomStatusAttr: ({ state }) => state.roomStatus,
     hideRoomStatus: ({ state }) => state.roomStatus === 'ready',
+    hideRoomStatusSpinner: ({ state }) => state.roomStatus !== 'pending',
     roomStatusText: ({ state, i18n }) => (state.roomStatus === 'failed'
       ? i18n.t('chat.chatNotReady')
       : i18n.t('chat.gettingChatReady')),
@@ -235,7 +238,9 @@
 
     const refreshRoom = async () => {
       const seq = ++refreshSeq
-      const rooms = await chat.listRooms()
+      const rooms = chat.listCachedRooms
+        ? await chat.listCachedRooms().catch(() => [])
+        : await chat.listRooms()
       if (seq !== refreshSeq || signal.aborted) return
       const routeId = router.getRoute()?.id || null
       const room = routeId ? rooms.find((item) => item.id === routeId) : null
@@ -244,17 +249,25 @@
       setVisible(rooms.length > 0 && !missingRoom)
       const roomId = routeId || 'default'
       if (missingRoom) return
+      if (headerEl.getAttribute('room-id') !== roomId) headerEl.setAttribute('room-id', roomId)
+      if (roomId !== 'default' && !room?.name) {
+        const fallback = i18n.t('chat.unnamedRoom')
+        if (headerEl.getAttribute('room-title') !== fallback) headerEl.setAttribute('room-title', fallback)
+        headerEl.setAttribute('loading', '')
+      }
       if (openedRoomId !== roomId) {
         openedRoomId = roomId
         await chat.markRoomOpened?.(roomId).catch?.(() => null)
         if (seq !== refreshSeq || signal.aborted) return
       }
       const status = await chat.roomStatus?.(roomId).catch?.(() => 'ready') ?? 'ready'
+      const metadata = room?.name ? null : await chat.roomMetadata?.(roomId).catch?.(() => null)
       if (seq !== refreshSeq || signal.aborted) return
       state.roomStatus = status
-      const title = room?.name || (roomId === 'default' ? 'General' : i18n.t('chat.unnamedRoom'))
-      if (headerEl.getAttribute('room-id') !== roomId) headerEl.setAttribute('room-id', roomId)
+      const resolvedName = room?.name || metadata?.name || null
+      const title = resolvedName || (roomId === 'default' ? 'General' : i18n.t('chat.unnamedRoom'))
       if (headerEl.getAttribute('room-title') !== title) headerEl.setAttribute('room-title', title)
+      headerEl.removeAttribute('loading')
       if (status === 'ready' && chat.consumeReadyConfirmation?.(roomId)) showReadyToast()
     }
 

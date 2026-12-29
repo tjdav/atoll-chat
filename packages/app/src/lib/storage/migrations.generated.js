@@ -472,5 +472,23 @@ SET decrypt_state = NULL
 WHERE deleted_at IS NOT NULL
    OR content_type IN ('room-key', 'commit', 'proposal', 'welcome');
 `
+  },
+  {
+    name: "0027_user_avatars.sql",
+    sql: `-- Peer avatar manifests learned from encrypted messages.
+ALTER TABLE users ADD COLUMN avatar_meta TEXT;
+`
+  },
+  {
+    name: "0028_chat_loading_indexes.sql",
+    sql: `-- Room-scoped chat loading helpers: attachments/reactions are queried per room
+-- without scanning the whole table, and undecrypted rows are found without
+-- loading large ciphertext blobs from every message.
+CREATE INDEX IF NOT EXISTS idx_attachments_room_message ON attachments(room_id, message_id);
+CREATE INDEX IF NOT EXISTS idx_reactions_room_message ON reactions(room_id, message_id);
+CREATE INDEX IF NOT EXISTS idx_messages_room_undecrypted
+  ON messages(room_id, created_at)
+  WHERE plaintext IS NULL AND deleted_at IS NULL;
+`
   }
 ])

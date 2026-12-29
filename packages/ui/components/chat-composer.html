@@ -2,7 +2,11 @@
   <section class="composer-bar" data-testid="chat-composer-bar">
     <slot name="above"></slot>
     <div class="composer-strip" hidden="{{ hideContextStrip }}" data-composer-mode="{{ contextMode }}">
-      <span class="composer-strip__text">{{ contextLabel }}</span>
+      <slot name="strip-preview"></slot>
+      <div class="composer-strip__body">
+        <span class="composer-strip__text" title="{{ contextTitle }}">{{ contextLabel }}</span>
+        <span class="composer-strip__detail" hidden="{{ hideContextDetail }}">{{ contextDetail }}</span>
+      </div>
       <button type="button" class="composer-strip__cancel" ref="cancelContextBtn" aria-label="{{ cancelLabel }}"><ui-icon name="close-circle" size="sm" aria-hidden="true"></ui-icon></button>
     </div>
 
@@ -41,7 +45,7 @@
         <slot name="actions"></slot>
         <button type="button" class="composer-bar__emoji" ref="emojiBtn" data-action="emoji" aria-label="{{ emojiLabel }}"><ui-icon name="smile-circle" size="sm" aria-hidden="true"></ui-icon></button>
       </div>
-      <button type="submit" class="composer-bar__send" data-testid="send" aria-label="{{ sendButtonLabel }}" disabled="{{ sendDisabled }}"><ui-icon name="{{ sendIcon }}" size="sm" aria-hidden="true"></ui-icon></button>
+      <button type="submit" class="composer-bar__send" data-testid="send" aria-label="{{ sendButtonLabel }}" disabled="{{ sendDisabled }}"><ui-icon name="{{ sendIcon }}" size="sm" variant="bold-duotone" aria-hidden="true"></ui-icon></button>
     </form>
   </section>
 </template>
@@ -50,7 +54,9 @@
   :host { display: block; }
   .composer-bar { position: relative; padding: var(--space-3) var(--space-4); background: transparent; }
   .composer-strip { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); margin-bottom: var(--space-2); border-radius: var(--radius-control); background: var(--color-surface-2); font-size: var(--font-size-xs); color: var(--color-text-primary); }
-  .composer-strip__text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .composer-strip__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .composer-strip__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .composer-strip__detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-muted); }
   .composer-strip__cancel { border: 0; background: transparent; color: var(--color-text-muted); cursor: pointer; }
   .composer-attachments { padding: var(--space-3); margin-bottom: var(--space-2); border-radius: var(--radius-modal); background: var(--color-surface-0); box-shadow: var(--shadow-float); }
   .composer-attachments__strip { display: flex; gap: var(--space-2); margin-bottom: var(--space-2); }
@@ -82,6 +88,8 @@
   export const attributes = {
     contextMode: { type: String, default: 'none' },
     contextLabel: { type: String, default: '' },
+    contextDetail: { type: String, default: '' },
+    contextTitle: { type: String, default: '' },
     cancelLabel: { type: String, default: 'Cancel' },
     attachLabel: { type: String, default: 'Attach file' },
     multiline: { type: Boolean, default: false },
@@ -95,6 +103,8 @@
     return {
       contextMode: 'none',
       contextLabel: '',
+      contextDetail: '',
+      contextTitle: '',
       cancelLabel: 'Cancel',
       attachLabel: 'Attach file',
       multiline: false,
@@ -108,6 +118,7 @@
 
   export const getters = {
     hideContextStrip: ({ state }) => state.contextMode === 'none',
+    hideContextDetail: ({ state }) => !state.contextDetail,
     hideAttachmentMock: ({ state }) => state.variantKind !== 'attachment-preview',
     hidePaletteMock: ({ state }) => state.variantKind !== 'slash-open',
     multilineAttr: ({ state }) => String(Boolean(state.multiline)),
