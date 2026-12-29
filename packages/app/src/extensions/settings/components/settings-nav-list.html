@@ -41,7 +41,8 @@
         .map((section) => ({
           id: section.id,
           label: i18n.t(section.label),
-          group: section.group ? groupLabels[section.group] : STANDALONE
+          groupId: section.group ?? STANDALONE,
+          groupLabel: section.group ? groupLabels[section.group] : ''
         }))
     }
 
@@ -50,6 +51,8 @@
     const patchRow = (btn, item) => {
       const row = btn.firstElementChild
       btn.dataset.settingsSection = item.id
+      if (item.isActive) btn.setAttribute('aria-current', 'page')
+      else btn.removeAttribute('aria-current')
       row.setAttribute('label', item.label)
       row.setAttribute('density', 'compact')
       row.setAttribute('active', String(item.isActive))
@@ -66,8 +69,8 @@
       return btn
     }
 
-    const createHeader = (group) => {
-      if (group === STANDALONE) {
+    const createHeader = (item) => {
+      if (item.groupId === STANDALONE) {
         const divider = document.createElement('div')
         divider.className = 'settings-nav__divider'
         divider.setAttribute('role', 'separator')
@@ -77,18 +80,52 @@
       header.className = 'settings-nav__group'
       header.setAttribute('role', 'heading')
       header.setAttribute('aria-level', '2')
-      header.textContent = group
+      header.textContent = item.label
       return header
+    }
+
+    const patchHeader = (header, item) => {
+      if (item.groupId === STANDALONE) return
+      header.textContent = item.label
+    }
+
+    const createItem = (item) => (item.kind === 'header' ? createHeader(item) : createRow(item))
+    const updateItem = (element, item) => {
+      if (item.kind === 'header') patchHeader(element, item)
+      else patchRow(element, item)
+    }
+
+    // Keep headers and rows in one flat list: grouped lists rebuild rows on
+    // update without invoking patchRow, which leaves the initial row active.
+    const buildItems = (activeId) => {
+      const items = []
+      let currentGroup = null
+      for (const sec of SECTIONS()) {
+        if (sec.groupId !== currentGroup) {
+          currentGroup = sec.groupId
+          items.push({
+            id: `header:${sec.groupId}`,
+            kind: 'header',
+            groupId: sec.groupId,
+            label: sec.groupLabel
+          })
+        }
+        items.push({
+          id: sec.id,
+          kind: 'section',
+          label: sec.label,
+          isActive: sec.id === activeId
+        })
+      }
+      return items
     }
 
     const store = lists.createStore({ key: 'id' })
     lists.bind({
       container: navEl,
       store,
-      create: createRow,
-      update: patchRow,
-      groupBy: (item) => item.group,
-      createHeader,
+      create: createItem,
+      update: updateItem,
       signal
     })
 
@@ -103,23 +140,23 @@
     const sync = () => {
       const activeId = router.getRoute().id || 'account'
       const normalizedActive = activeId.startsWith('ext:') ? 'extensions' : activeId
+      const items = buildItems(normalizedActive)
+      const nextIds = new Set(items.map((item) => item.id))
       store.batch(() => {
-        for (const sec of SECTIONS()) {
-          const next = {
-            id: sec.id,
-            label: sec.label,
-            group: sec.group,
-            isActive: sec.id === normalizedActive
-          }
-          const prev = store.get(sec.id)
+        for (const prev of store.values()) {
+          if (!nextIds.has(prev.id)) store.remove(prev.id)
+        }
+        for (const next of items) {
+          const prev = store.get(next.id)
           if (!prev) {
             store.append(next)
           } else if (
-            prev.isActive !== next.isActive ||
+            prev.kind !== next.kind ||
             prev.label !== next.label ||
-            prev.group !== next.group
+            prev.groupId !== next.groupId ||
+            prev.isActive !== next.isActive
           ) {
-            store.update(sec.id, next)
+            store.update(next.id, next)
           }
         }
       })

@@ -948,6 +948,32 @@ test('app shell renders rail-host and surface-host with core.chat active by defa
   // Active icons use bold-duotone, inactive icons use line-duotone.
   await expect(page.locator('[data-rail-id="core.chat"] ui-icon')).toHaveAttribute('variant', 'bold-duotone')
   await expect(page.locator('[data-rail-id="core.calls"] ui-icon')).toHaveAttribute('variant', 'line-duotone')
+  const activeRailStyles = await page.locator('[data-rail-id="core.chat"]').evaluate((el) => {
+    const item = getComputedStyle(el)
+    const icon = getComputedStyle(el.querySelector('.rail__icon'))
+    const dot = getComputedStyle(el, '::before')
+    return {
+      borderInlineStart: item.borderInlineStartWidth,
+      iconBg: icon.backgroundColor,
+      dotContent: dot.content,
+      dotWidth: dot.width,
+      dotHeight: dot.height,
+      dotBg: dot.backgroundColor
+    }
+  })
+  expect(parseFloat(activeRailStyles.borderInlineStart)).toBe(0)
+  if (isMobile) {
+    expect(activeRailStyles.dotContent).toBe('none')
+    expect(activeRailStyles.iconBg).toBe('rgba(0, 0, 0, 0)')
+  } else {
+    expect(activeRailStyles.iconBg).not.toBe('rgba(0, 0, 0, 0)')
+    expect(activeRailStyles.dotContent).not.toBe('none')
+    expect(activeRailStyles.dotWidth).toBe('6px')
+    expect(activeRailStyles.dotHeight).toBe('6px')
+    expect(activeRailStyles.dotBg).not.toBe('rgba(0, 0, 0, 0)')
+  }
+  const inactiveIconBg = await page.locator('[data-rail-id="core.calls"] .rail__icon').evaluate((el) => getComputedStyle(el).backgroundColor)
+  expect(inactiveIconBg).toBe('rgba(0, 0, 0, 0)')
   if (isMobile) {
     // The bottom bar keeps its labels under the icons.
     await expect(page.locator('[data-rail-id="core.chat"]')).toContainText('Chat')
@@ -5799,6 +5825,11 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
       'System'
     ])
     await expect(page.locator('settings-nav-list .settings-nav__divider')).toHaveCount(1)
+    await expect(page.locator('settings-nav-list ui-list-item[active="true"]')).toHaveCount(1)
+    await expect(page.locator('[data-settings-section="account"] ui-list-item')).toHaveAttribute('active', 'true')
+    await expect(page.locator('[data-settings-section="account"] ui-list-item .ui-list-item')).toHaveAttribute('data-active', 'true')
+    await expect(page.locator('[data-settings-section="account"]')).toHaveAttribute('aria-current', 'page')
+    await expect(page.locator('[data-settings-section="appearance"] ui-list-item')).toHaveAttribute('active', 'false')
   }
   await expect(page.locator('settings-detail-view')).toBeVisible()
 
@@ -5828,6 +5859,13 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
 
   // Switch to Appearance and toggle theme (writes app:theme)
   await goSection('appearance')
+  if (!isMobile) {
+    await expect(page.locator('settings-nav-list ui-list-item[active="true"]')).toHaveCount(1)
+    await expect(page.locator('[data-settings-section="appearance"] ui-list-item')).toHaveAttribute('active', 'true')
+    await expect(page.locator('[data-settings-section="appearance"]')).toHaveAttribute('aria-current', 'page')
+    await expect(page.locator('[data-settings-section="account"] ui-list-item')).toHaveAttribute('active', 'false')
+    await expect(page.locator('[data-settings-section="account"]')).not.toHaveAttribute('aria-current', 'page')
+  }
   await page.locator('select[data-setting-key="theme"]').selectOption('dark')
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
 
@@ -5836,6 +5874,10 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
   if (!isMobile) {
     // Persistence itself is covered by the live E2E reload test.
     await goSection('media')
+    await expect(page.locator('settings-nav-list ui-list-item[active="true"]')).toHaveCount(1)
+    await expect(page.locator('[data-settings-section="media"] ui-list-item')).toHaveAttribute('active', 'true')
+    await expect(page.locator('[data-settings-section="appearance"] ui-list-item')).toHaveAttribute('active', 'false')
+    await expect(page.locator('[data-settings-section="media"]')).toHaveAttribute('aria-current', 'page')
     await page.locator('select[data-setting-key="transcodeQuality"]').selectOption('small')
     await expect(page.locator('select[data-setting-key="transcodeQuality"]')).toHaveValue('small')
     // Global auto-download defaults feed the per-room toggles.
@@ -5905,6 +5947,8 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
       'Préférences',
       'Système'
     ])
+    await expect(page.locator('settings-nav-list ui-list-item[active="true"]')).toHaveCount(1)
+    await expect(page.locator('[data-settings-section="appearance"] ui-list-item')).toHaveAttribute('active', 'true')
     // Surfaces opened after the switch use the French catalog too.
     await goSection('account')
     await page.locator('[data-action="open-devices"]').click()

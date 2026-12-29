@@ -35,9 +35,12 @@
   .app-shell[data-layout="desktop"] .shell-main { border-radius: var(--radius-panel); box-shadow: var(--shadow-panel); background: var(--color-surface-0); }
   .rail { width: var(--rail-width); flex: 0 0 var(--rail-width); padding: var(--space-3) var(--space-1); display: flex; flex-direction: column; gap: var(--space-2); background: var(--color-surface-0); }
   .rail__avatar { width: 40px; height: 40px; margin: 0 auto var(--space-4); border-radius: 50%; display: grid; place-items: center; background: var(--color-accent-tint); color: var(--color-accent-text); font-weight: var(--font-weight-bold); }
-  .rail__item { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: var(--space-2) 0; border-left: 3px solid transparent; font-size: var(--font-size-xs); color: var(--color-text-muted); }
-  .rail__item--active { border-left-color: var(--color-accent-500); color: var(--color-accent-text); font-weight: var(--font-weight-semibold); }
-  .rail__icon { font-size: 18px; }
+  .rail__item { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: var(--space-1) 0; font-size: var(--font-size-xs); color: var(--color-text-muted); }
+  .rail__icon { box-sizing: content-box; padding: var(--space-2); border-radius: var(--radius-panel); background: transparent; font-size: 18px; }
+  .rail__item:hover .rail__icon { background: var(--color-surface-1); }
+  .rail__item--active { color: var(--color-accent-text); font-weight: var(--font-weight-semibold); }
+  .rail__item--active .rail__icon { background: var(--color-accent-tint); }
+  .rail__item--active::before { content: ''; position: absolute; inset-inline-start: 0; top: 50%; width: 6px; height: 6px; border-radius: 50%; background: var(--color-accent-500); transform: translateY(-50%); }
   .rail__badge { position: absolute; top: 4px; right: 8px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--radius-pill); background: var(--color-accent-500); color: var(--color-text-inverse); font-size: var(--font-size-xs); line-height: 16px; text-align: center; }
   .shell-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .shell-header { display: flex; align-items: center; gap: var(--space-3); min-height: calc(var(--header-height) + env(safe-area-inset-top)); padding: env(safe-area-inset-top) var(--space-4) 0; border-bottom: 1px solid var(--color-divider); }
