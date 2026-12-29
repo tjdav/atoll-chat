@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
+import { THEME_BACKGROUND_COLORS } from '../src/lib/appearance/scheme.js'
 import {
   DEFAULT_ROOM_THEME,
   normalizeRoomTheme,
@@ -139,6 +140,11 @@ test('room theme palettes meet WCAG AA contrast in light and dark modes', () => 
       assert.ok(contrast(outFg, outBg) >= 4.5, `${theme} ${mode} outgoing message text contrast`)
     }
   }
+})
+
+test('PWA theme-color constants match the --color-surface-0 page background tokens', () => {
+  assert.equal(THEME_BACKGROUND_COLORS.light, rootLight['color-surface-0'])
+  assert.equal(THEME_BACKGROUND_COLORS.dark, rootDark['color-surface-0'])
 })
 
 test('reaction badge uses an opaque, theme-safe surface and ring', () => {

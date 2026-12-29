@@ -1,5 +1,11 @@
 export const THEME_MODES = Object.freeze(['light', 'dark', 'system'])
 
+/** Page background (`--color-surface-0`) for each resolved scheme. */
+export const THEME_BACKGROUND_COLORS = Object.freeze({
+  light: '#FFFFFF',
+  dark: '#1A1A1A'
+})
+
 export const normalizeThemeMode = (value) => (
   THEME_MODES.includes(value) ? value : 'system'
 )
@@ -68,6 +74,20 @@ export const watchSystemColorScheme = (onChange, windowRef = globalThis.window) 
 }
 
 /**
+ * Keeps browser/PWA window chrome in sync with the resolved page background.
+ * Every theme-color meta is updated so media-scoped initial tags all agree
+ * with an explicit app theme override once JavaScript boots.
+ */
+export const applyThemeColor = (scheme, doc = globalThis.document) => {
+  const color = THEME_BACKGROUND_COLORS[scheme === 'dark' ? 'dark' : 'light']
+  const metas = doc?.querySelectorAll?.('meta[name="theme-color"]')
+  if (metas) {
+    for (const meta of metas) meta.setAttribute('content', color)
+  }
+  return color
+}
+
+/**
  * Applies the resolved appearance to the document root.
  * `data-theme` is always the effective scheme; `data-theme-preference` keeps
  * the saved mode (`light`/`dark`/`system`) for inspection/debugging.
@@ -75,7 +95,8 @@ export const watchSystemColorScheme = (onChange, windowRef = globalThis.window) 
 export const applyRootTheme = ({
   root = globalThis.document?.documentElement,
   mode,
-  systemPrefersDark = prefersDarkScheme()
+  systemPrefersDark = prefersDarkScheme(),
+  doc = globalThis.document
 } = {}) => {
   if (!root) return { mode: 'system', scheme: 'light' }
   const preference = normalizeThemeMode(mode)
@@ -83,5 +104,6 @@ export const applyRootTheme = ({
   root.dataset.theme = scheme
   root.dataset.themePreference = preference
   root.style.colorScheme = scheme
+  applyThemeColor(scheme, doc)
   return { mode: preference, scheme }
 }

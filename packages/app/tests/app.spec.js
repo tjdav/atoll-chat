@@ -982,11 +982,16 @@ test('native status bar follows light, dark and dark-surface themes @shell @resp
   await expect.poll(() => page.evaluate(() => window.__statusBarStyles.at(-1))).toBe('LIGHT')
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
   await expect(page.locator('html')).toHaveAttribute('data-theme-preference', 'system')
+  const themeColors = () => page.evaluate(() =>
+    [...document.querySelectorAll('meta[name="theme-color"]')].map((meta) => meta.content))
+  await expect.poll(themeColors).toEqual(['#FFFFFF', '#FFFFFF'])
   await page.emulateMedia({ colorScheme: 'dark' })
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await expect(page.locator('html')).toHaveAttribute('data-theme-preference', 'system')
+  await expect.poll(themeColors).toEqual(['#1A1A1A', '#1A1A1A'])
   await page.emulateMedia({ colorScheme: 'light' })
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await expect.poll(themeColors).toEqual(['#FFFFFF', '#FFFFFF'])
   const setTheme = (theme) => page.evaluate((value) => {
     document.querySelector('surface-host')._resolvedClientContext.settings.set('theme', value)
   }, theme)
@@ -995,6 +1000,7 @@ test('native status bar follows light, dark and dark-surface themes @shell @resp
   await setTheme('dark')
   await expect.poll(() => page.evaluate(() => window.__statusBarStyles.at(-1))).toBe('DARK')
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('dark')
+  await expect.poll(themeColors).toEqual(['#1A1A1A', '#1A1A1A'])
 
   // A dark full-screen surface updates the style even under the light theme.
   await setTheme('light')
