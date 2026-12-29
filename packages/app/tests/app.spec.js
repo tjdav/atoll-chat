@@ -3681,6 +3681,15 @@ test('a sent URL gets a link preview card from the proxy @chat', async ({ page }
   await expect(card.locator('.chat-msg__preview-title')).toHaveText('Proxied title')
   await expect(card.locator('.chat-msg__preview-desc')).toHaveText('Proxied description')
   await expect(card.locator('.chat-msg__preview-site')).toHaveText('Example')
+  // The card inherits the bubble text colour instead of the global link accent
+  // colour, which can match the own-bubble background and hide the metadata.
+  const previewColors = await card.evaluate((el) => ({
+    card: getComputedStyle(el).color,
+    title: getComputedStyle(el.querySelector('.chat-msg__preview-title')).color,
+    bubble: getComputedStyle(el.closest('.chat-msg')).color
+  }))
+  expect(previewColors.card).toBe(previewColors.bubble)
+  expect(previewColors.title).toBe(previewColors.bubble)
   // The remote image is gated: nothing is fetched from the linked site until asked.
   await expect(card.locator('img')).toHaveCount(0)
   expect(imageRequests).toBe(0)
