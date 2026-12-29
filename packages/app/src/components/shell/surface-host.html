@@ -1,5 +1,4 @@
 <template id="surface-host">
-  <app-boot-screen hidden="{{ hideBoot }}"></app-boot-screen>
   <div class="surface-host" role="main" data-extension-id="{{ activeExtId }}" data-mobile-view="{{ mobileView }}" data-immersive="{{ immersiveAttr }}" data-testid="surface-host" ref="rootEl">
     <section class="surface-host__list" ref="listPane" hidden="{{ hideList }}" aria-label="{{ listPanel }}"></section>
     <div class="surface-host__resizer" ref="resizer" role="separator" aria-orientation="vertical" aria-label="{{ resizeList }}" aria-valuemin="320" aria-valuemax="400" aria-valuenow="360" tabindex="0" hidden="{{ hideList }}"></div>
@@ -312,7 +311,6 @@
       incompatible: false,
       serverVersion: '',
       compact: false,
-      booting: true,
       gate: false,
       locked: false,
       biometricUnlock: false
@@ -341,7 +339,6 @@
     back2: ({ i18n }) => i18n.t('surfacehost.arialabel.back2'),
     close: ({ i18n }) => i18n.t('surfacehost.arialabel.close'),
     resizeList: ({ i18n }) => i18n.t('surfacehost.arialabel.resizeList'),
-    hideBoot: ({ state }) => !state.booting,
     hideGate: ({ state }) => !state.gate,
     hideLock: ({ state }) => !state.locked,
     hideUnlock: ({ state }) => !state.biometricUnlock,
@@ -357,7 +354,9 @@
     reloadLabel: ({ i18n }) => i18n.t('shell.reload'),
 }
 
-  export async function client({ state, refs, extensions, router, auth, chat, socket, lifecycle, capabilities, settings, biometrics, signal }) {
+  export async function client({ state, refs, extensions, router, auth, chat, socket, lifecycle, capabilities, settings, biometrics, i18n, signal }) {
+    const { initBootScreen } = await import('../../lib/boot-screen.js')
+    const bootScreen = initBootScreen({ i18n, signal })
     const { redirectToNativeOnboardingIfNeeded } = await import('../../lib/native-onboarding.js')
     if (redirectToNativeOnboardingIfNeeded()) return
     // A generated username must be saved before the app opens; the save
@@ -708,7 +707,7 @@
     const initialSyncTask = enqueueSync(router.getRoute())
     void Promise.allSettled([bootTask, initialSyncTask]).then(() => {
       if (signal.aborted || bootRedirected) return
-      state.booting = false
+      bootScreen.hide()
     })
 
     // Client spec §3.9: an incompatible server major version halts the UI.

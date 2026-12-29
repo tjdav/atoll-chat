@@ -1,5 +1,4 @@
 <template id="app-auth-login">
-  <app-boot-screen hidden="{{ hideBoot }}"></app-boot-screen>
   <div class="auth-onboarding-host" ref="onboardingHost"></div>
   <div class="auth-login-view" hidden="{{ hideLoginView }}">
   <auth-login
@@ -68,7 +67,6 @@
   export const getters = {
     hideBiometric: ({ state }) => !state.biometricReady,
     hideInstanceModal: ({ state }) => !state.showInstanceModal,
-    hideBoot: ({ state }) => !state.booting,
     hideLoginView: ({ state }) => state.nativeOnboarding || state.booting,
     hideRememberedMascot: ({ state }) => !state.showRememberedMascot,
     hideLogo: ({ state }) => state.showRememberedMascot,
@@ -95,6 +93,8 @@
       location.replace(`/register/${location.search}${location.hash}`)
       return
     }
+    const { initBootScreen } = await import('../../lib/boot-screen.js')
+    const bootScreen = initBootScreen({ i18n, signal })
     const { getActiveInstance, isNativeRuntime } = await import('../../lib/instance.js')
     const { requiresNativeServerOnboarding } = await import('../../lib/native-onboarding.js')
     const onboardingRequired = requiresNativeServerOnboarding()
@@ -102,6 +102,7 @@
     if (onboardingRequired) {
       refs('onboardingHost').appendChild(document.createElement('app-auth-onboarding'))
       state.booting = false
+      bootScreen.hide()
       ;(root?.host ?? root).dataset.authReady = 'true'
       return
     }
@@ -267,6 +268,7 @@
     }, { signal })
 
     state.booting = false
+    bootScreen.hide()
     ;(root?.host ?? root).dataset.authReady = 'true'
     void refreshInstanceLabel()
 
