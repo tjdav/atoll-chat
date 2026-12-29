@@ -127,10 +127,11 @@ export async function fetchLinkPreview(url, { capabilities, fetchFn = globalThis
   const parsed = new URL(url)
   const caps = (await capabilities?.get?.()) ?? {}
   const publicKey = caps.extension_proxy_key ?? caps.link_preview_key ?? null
+  const proxyEnabled = caps.link_preview_proxy_enabled === true
 
   const { fetchLinkPreview: fetchPreview } = await import('./links/preview.js')
   const preview = await fetchPreview(parsed.href, {
-    serverPublicKey: publicKey,
+    serverPublicKey: proxyEnabled ? publicKey : null,
     token: getSessionToken(),
     fetchImpl: fetchFn
   })

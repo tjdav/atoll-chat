@@ -723,6 +723,79 @@ test('realtime commits advance the group and opens buffered application messages
   }
 })
 
+test('MLS catch-up repairs a commit stored with the post-commit epoch', async () => {
+  const { state, mls } = createControlEngine(1)
+  const harness = await createHarness({
+    mls,
+    mlsSync: {
+      persistRoomGroup: async () => {},
+      pollWelcomes: async () => []
+    }
+  })
+  const originalFetch = globalThis.fetch
+  const messageRequests = []
+  setSessionToken('token')
+  const roomId = 'room-catch-up-poisoned'
+  try {
+    await addServerRoom(harness.db, roomId, { joinedAt: 1000 })
+    // Simulate a realtime commit event stored under new_epoch (2) instead of
+    // the stored commit epoch (1): the local group is still at epoch 1.
+    await harness.db.repos.messages.upsert({
+      message_id: 'm-poisoned-commit',
+      room_id: roomId,
+      sender_id: 'u-other',
+      sender_type: 'user',
+      epoch: 2,
+      seq: 0,
+      content_type: 'commit',
+      ciphertext: Buffer.from('COMMIT:1'),
+      plaintext: null,
+      created_at: 2000,
+      send_state: 'sent'
+    })
+    globalThis.fetch = async (url) => {
+      const path = String(url)
+      if (path.includes('/messages')) {
+        messageRequests.push(path)
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            messages: [{
+              id: 'm-poisoned-commit',
+              room_id: roomId,
+              sender_id: 'u-other',
+              content_type: 'commit',
+              epoch: 1,
+              seq: 0,
+              ciphertext: b64url('COMMIT:1'),
+              created_at: new Date(2000).toISOString()
+            }],
+            has_more: false
+          })
+        }
+      }
+      return { ok: false, status: 404, json: async () => ({}) }
+    }
+
+    const controller = new AbortController()
+    const stop = harness.chat.startRealtime(controller.signal)
+    assert.equal(await waitFor(() => state.epoch === 2), true)
+    assert.ok(messageRequests.some((url) => url.includes('since_epoch=0') && url.includes('since_seq=0')))
+    const repaired = await harness.db.repos.messages.get('m-poisoned-commit')
+    assert.equal(repaired.epoch, 1)
+    assert.equal(state.commits, 1)
+    const processed = await harness.db.repos.processedEvents.get(`mls-control:u-me:${roomId}:m-poisoned-commit`)
+    assert.ok(processed, 'repaired commit marked processed')
+    stop()
+    controller.abort()
+  } finally {
+    globalThis.fetch = originalFetch
+    setSessionToken(null)
+    await harness.close()
+  }
+})
+
 test('MLS catch-up re-includes the current epoch from seq 0 on boot, foreground, and reconnect', async () => {
   const { state, mls } = createControlEngine(1)
   const lifecycleHandlers = { foreground: [] }

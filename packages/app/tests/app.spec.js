@@ -3605,7 +3605,11 @@ test('a sent URL gets a link preview card from the proxy @chat', async ({ page }
   await page.route('**/api/v1/capabilities', (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
-    body: JSON.stringify({ version: '3.0.6', extension_proxy_key: toBase64(serverPublic) })
+    body: JSON.stringify({
+      version: '3.0.6',
+      extension_proxy_key: toBase64(serverPublic),
+      link_preview_proxy_enabled: true
+    })
   }))
 
   // A real 1x1 PNG so the preview image stays mounted (a failed load removes it).

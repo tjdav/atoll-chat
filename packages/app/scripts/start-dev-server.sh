@@ -28,6 +28,8 @@ export BACKUP_ENABLED=false
 export CLEANUP_ENABLED=false
 export PUSH_ENABLED=false
 export PUSH_DELIVERY_ENABLED=false
+export LINK_PREVIEW_PROXY_ENABLED=true
+export LINK_PREVIEW_PROXY_KEY_PATH=/tmp/opencode/atoll-dev-link-preview.key
 
 # TURN relay (opt-in): start/reuse a host-network coturn fixture whose shared
 # secret matches TURN_URL / TURN_SHARED_SECRET so dev callers receive usable

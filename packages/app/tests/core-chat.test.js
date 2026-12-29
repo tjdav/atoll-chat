@@ -255,7 +255,7 @@ test('chat plugin persists rooms, messages, and local message dismiss / bulk cle
   stopRealtime()
 })
 
-const createHarness = async ({ notifications = [], routed = [], i18n = null, settings = {}, crypto = null } = {}) => {
+const createHarness = async ({ notifications = [], routed = [], i18n = null, settings = {}, crypto = null, capabilities = null } = {}) => {
   const storage = (await storagePlugin.client.context({}))({})
   const db = await storage.openSqlite('u-chat', { driver: createNodeDriver() })
   const cryptoApi = (await cryptoPlugin.client.context({}))({})
@@ -289,6 +289,7 @@ const createHarness = async ({ notifications = [], routed = [], i18n = null, set
     socket,
     settings: { get: (key) => settings[key] },
     preferences,
+    capabilities,
     notificationRouter: {
       show: (notification) => notifications.push(notification),
       route: (notification, context) => {
@@ -1126,6 +1127,43 @@ test('local rooms skip server history and failed history fetches back off', asyn
     assert.equal(calls.length, 1)
     await harness.chat.listMessages(failing.id)
     assert.equal(calls.length, 1)
+  } finally {
+    globalThis.fetch = originalFetch
+    setSessionToken(null)
+    await harness.close()
+  }
+})
+
+test('link previews are only fetched through the proxy when enabled', async () => {
+  let enabled = false
+  const capabilities = {
+    get: async () => ({
+      extension_proxy_key: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64'),
+      link_preview_proxy_enabled: enabled
+    })
+  }
+  const harness = await createHarness({ capabilities })
+  const originalFetch = globalThis.fetch
+  const calls = []
+  globalThis.fetch = async (url) => {
+    calls.push(String(url))
+    return { ok: false, status: 502, json: async () => ({}) }
+  }
+  try {
+    setSessionToken('test-token')
+    const room = await harness.chat.createRoom('Preview Room')
+    calls.length = 0
+
+    const disabled = await harness.chat.send(room.id, 'Check https://example.com/a', { dispatch: false })
+    assert.equal(calls.length, 0)
+    assert.equal(disabled.linkPreview?.fallback, true)
+    assert.equal(disabled.linkPreview?.title, 'example.com')
+
+    enabled = true
+    const attempted = await harness.chat.send(room.id, 'Check https://example.com/b', { dispatch: false })
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0], '/api/v1/link-preview/proxy')
+    assert.equal(attempted.linkPreview?.fallback, true)
   } finally {
     globalThis.fetch = originalFetch
     setSessionToken(null)

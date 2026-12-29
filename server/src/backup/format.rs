@@ -20,6 +20,7 @@ pub fn build_backup_archive(
     manifest: &BackupManifest,
     db_bytes: &[u8],
     oprf_key_bytes: &[u8],
+    link_preview_key_bytes: Option<&[u8]>,
     attachments: Option<&[(String, Vec<u8>)]>,
 ) -> Result<Vec<u8>, BackupError> {
     let mut builder = Builder::new(Vec::new());
@@ -53,7 +54,18 @@ pub fn build_backup_archive(
         .append_data(&mut header, "oprf.key", oprf_key_bytes)
         .map_err(BackupError::Io)?;
 
-    // 4. Write attachments/ if present
+    // 4. Write the shared proxy key (link preview + extension proxy)
+    if let Some(link_preview_key_bytes) = link_preview_key_bytes {
+        let mut header = Header::new_gnu();
+        header.set_size(link_preview_key_bytes.len() as u64);
+        header.set_mode(0o600);
+        header.set_cksum();
+        builder
+            .append_data(&mut header, "link-preview.key", link_preview_key_bytes)
+            .map_err(BackupError::Io)?;
+    }
+
+    // 5. Write attachments/ if present
     if let Some(files) = attachments {
         for (rel_path, content) in files {
             let tar_path = format!("attachments/{}", rel_path.trim_start_matches('/'));
@@ -80,6 +92,7 @@ pub fn extract_backup_archive(
         BackupManifest,
         Vec<u8>,
         Vec<u8>,
+        Option<Vec<u8>>,
         Option<Vec<(String, Vec<u8>)>>,
     ),
     BackupError,
@@ -89,6 +102,7 @@ pub fn extract_backup_archive(
     let mut manifest: Option<BackupManifest> = None;
     let mut db_bytes: Option<Vec<u8>> = None;
     let mut oprf_key_bytes: Option<Vec<u8>> = None;
+    let mut link_preview_key_bytes: Option<Vec<u8>> = None;
     let mut attachments: Vec<(String, Vec<u8>)> = Vec::new();
 
     let entries = archive
@@ -116,6 +130,8 @@ pub fn extract_backup_archive(
             db_bytes = Some(buf);
         } else if path == "oprf.key" {
             oprf_key_bytes = Some(buf);
+        } else if path == "link-preview.key" {
+            link_preview_key_bytes = Some(buf);
         } else if let Some(rel_path) = path.strip_prefix("attachments/") {
             if !rel_path.is_empty() {
                 attachments.push((rel_path.to_string(), buf));
@@ -139,5 +155,11 @@ pub fn extract_backup_archive(
         None
     };
 
-    Ok((manifest, db_bytes, oprf_key_bytes, attachments_out))
+    Ok((
+        manifest,
+        db_bytes,
+        oprf_key_bytes,
+        link_preview_key_bytes,
+        attachments_out,
+    ))
 }

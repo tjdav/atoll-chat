@@ -40,7 +40,8 @@ pub async fn restore_backup(config: &Config, options: RestoreOptions) -> Result<
     let encrypted_bytes = tokio::fs::read(&options.from).await?;
     let tar_bytes = decrypt_backup(&key, &encrypted_bytes)?;
 
-    let (manifest, db_bytes, archive_oprf_bytes, attachments) = extract_backup_archive(&tar_bytes)?;
+    let (manifest, db_bytes, archive_oprf_bytes, archive_link_preview_key_bytes, attachments) =
+        extract_backup_archive(&tar_bytes)?;
 
     let db_path = PathBuf::from(&config.db_path);
     if let Some(parent) = db_path.parent() {
@@ -57,6 +58,25 @@ pub async fn restore_backup(config: &Config, options: RestoreOptions) -> Result<
     let oprf_tmp = format!("{}.restore.tmp", config.opaque_oprf_key_path);
     tokio::fs::write(&oprf_tmp, &archive_oprf_bytes).await?;
     tokio::fs::rename(&oprf_tmp, &oprf_key_path).await?;
+
+    if let Some(link_preview_key_bytes) = archive_link_preview_key_bytes {
+        let link_preview_key_path = PathBuf::from(&config.link_preview_proxy_key_path);
+        if let Some(parent) = link_preview_key_path.parent() {
+            tokio::fs::create_dir_all(parent).await?;
+        }
+        let link_preview_tmp = format!("{}.restore.tmp", config.link_preview_proxy_key_path);
+        tokio::fs::write(&link_preview_tmp, &link_preview_key_bytes).await?;
+        tokio::fs::rename(&link_preview_tmp, &link_preview_key_path).await?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = tokio::fs::set_permissions(
+                &link_preview_key_path,
+                std::fs::Permissions::from_mode(0o600),
+            )
+            .await;
+        }
+    }
 
     if let Some(files) = attachments {
         if config.storage_backend == "s3" {

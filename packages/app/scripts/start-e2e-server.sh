@@ -35,6 +35,8 @@ export BACKUP_ENABLED=false
 export CLEANUP_ENABLED=false
 export PUSH_ENABLED=false
 export PUSH_DELIVERY_ENABLED=false
+export LINK_PREVIEW_PROXY_ENABLED=true
+export LINK_PREVIEW_PROXY_KEY_PATH=/tmp/opencode/atoll-e2e-link-preview.key
 
 # Realtime relay (opt-in): with ATOLL_E2E_REALTIME=1 and a local Sockudo
 # (scripts/start-e2e-sockudo.sh), point the server at it with the fixture's
