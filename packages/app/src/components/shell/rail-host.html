@@ -90,7 +90,12 @@
   /* The sidebar moves the label into a floating tooltip; the bottom bar keeps it. */
   .rail-host[data-mode="rail"] .rail__item span:not(.rail__badge) { display: none; }
   .rail-host[data-mode="bottom"] .rail__item { flex: 1; padding: var(--space-1) 0; }
-  .rail-host[data-mode="bottom"] .rail__icon { padding: 3px; border-radius: var(--radius-control); }
+  .rail-host[data-mode="bottom"] .rail__icon {
+    /* The visual background exceeds the icon without growing the bottom bar. */
+    padding: var(--space-1);
+    margin-block: calc(var(--space-1) * -1);
+    border-radius: var(--radius-control);
+  }
   .rail__item--active { color: var(--color-accent-text); font-weight: var(--font-weight-semibold); }
   .rail__item--active .rail__icon { background: var(--color-accent-tint); }
   .rail-host[data-mode="rail"] .rail__item--active::before {
