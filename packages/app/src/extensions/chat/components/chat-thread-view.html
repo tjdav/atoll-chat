@@ -241,11 +241,6 @@
   .chat-msg__reactions:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
   .chat-msg__reaction { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
   .chat-msg__reaction-more { color: inherit; font-weight: var(--font-weight-semibold); }
-  .chat-quick-reactions { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1); border: 1px solid var(--color-border); border-radius: var(--radius-pill); background: var(--color-surface-0); box-shadow: var(--shadow-float); }
-  .chat-quick-reactions__btn { width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: transparent; color: var(--color-text-primary); font: inherit; font-size: 20px; line-height: 1; cursor: pointer; }
-  .chat-quick-reactions__btn:hover,
-  .chat-quick-reactions__btn:focus-visible { background: var(--color-surface-1); }
-  .chat-quick-reactions__btn[aria-pressed="true"] { background: var(--color-accent-tint); box-shadow: inset 0 0 0 1px var(--color-accent-500); }
   .chat-local-msg { align-self: flex-end; max-width: min(85%, 600px); display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-bubble); background: var(--color-accent-tint); color: var(--color-accent-text); font-size: var(--font-size-sm); transition: transform var(--motion-duration-fast) ease; touch-action: pan-y; }
   .chat-local-msg__source { font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); opacity: 0.85; margin-bottom: 2px; }
   .chat-local-msg__card { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -773,48 +768,26 @@
       const activeEmojis = new Set((msg.reactions ?? [])
         .filter((reaction) => reaction?.emoji && reaction.byMe)
         .map((reaction) => reaction.emoji))
-      const menu = document.createElement('div')
-      menu.className = 'chat-quick-reactions'
+      const menu = document.createElement('chat-quick-reactions')
+      menu.setAttribute('emojis', JSON.stringify(emojis))
+      menu.setAttribute('active', JSON.stringify([...activeEmojis]))
       menu.dataset.chatTheme = theme
-      menu.setAttribute('role', 'group')
-      menu.setAttribute('aria-label', i18n.t('chat.reactions'))
       const menuAbort = new AbortController()
       const close = () => {
         const surface = quickReactionSurface
         quickReactionSurface = null
         surface?.close?.()
       }
-      for (const emoji of emojis) {
-        const button = document.createElement('button')
-        button.type = 'button'
-        button.className = 'chat-quick-reactions__btn'
-        button.dataset.action = 'quick-reaction'
-        button.dataset.emoji = emoji
-        button.textContent = emoji
-        button.setAttribute('aria-label', i18n.t('chat.reactWith', { emoji }))
-        button.setAttribute('aria-pressed', String(activeEmojis.has(emoji)))
-        button.addEventListener('click', () => {
-          close()
-          void toggleReactionFor(roomId, msg.id, emoji)
-        }, { signal: menuAbort.signal })
-        menu.appendChild(button)
-      }
-      const more = document.createElement('button')
-      more.type = 'button'
-      more.className = 'chat-quick-reactions__btn chat-quick-reactions__more'
-      more.dataset.action = 'quick-reactions-more'
-      more.setAttribute('aria-label', i18n.t('chat.reactWithEmoji'))
-      const moreIcon = document.createElement('ui-icon')
-      moreIcon.setAttribute('name', 'add')
-      moreIcon.setAttribute('size', 'sm')
-      moreIcon.setAttribute('variant', 'line-duotone')
-      moreIcon.setAttribute('aria-hidden', 'true')
-      more.appendChild(moreIcon)
-      more.addEventListener('click', () => {
+      menu.addEventListener('reaction-select', (event) => {
+        const emoji = event.detail?.emoji
+        if (!emoji) return
+        close()
+        void toggleReactionFor(roomId, msg.id, emoji)
+      }, { signal: menuAbort.signal })
+      menu.addEventListener('reaction-more', () => {
         close()
         void openReactionPicker(msg.id, reference)
       }, { signal: menuAbort.signal })
-      menu.appendChild(more)
 
       let surface = null
       surface = await floating.openSurface('picker', {
