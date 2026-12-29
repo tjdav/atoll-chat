@@ -1,10 +1,54 @@
 import { readFile } from 'node:fs/promises'
+import { deflateSync } from 'node:zlib'
 import { expect, test } from '@playwright/test'
 import { x25519 } from '@noble/curves/ed25519.js'
 import { hkdf } from '@noble/hashes/hkdf.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { createLinkKeys, fromBase64Url, linkCode, openBundle, toBase64Url } from '../src/lib/device-link/crypto.js'
 import { openApp } from './helpers/open-app.js'
+
+
+const crc32 = (bytes) => {
+  let crc = 0xffffffff
+  for (const byte of bytes) {
+    crc ^= byte
+    for (let bit = 0; bit < 8; bit += 1) {
+      crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1))
+    }
+  }
+  return (crc ^ 0xffffffff) >>> 0
+}
+
+const pngChunk = (type, data) => {
+  const length = Buffer.alloc(4)
+  length.writeUInt32BE(data.length, 0)
+  const name = Buffer.from(type)
+  const crc = Buffer.alloc(4)
+  crc.writeUInt32BE(crc32(Buffer.concat([name, data])), 0)
+  return Buffer.concat([length, name, data, crc])
+}
+
+const solidPng = (width, height) => {
+  const row = Buffer.alloc(1 + width * 3)
+  for (let x = 0; x < width; x += 1) {
+    row[1 + x * 3] = 196
+    row[2 + x * 3] = 108
+    row[3 + x * 3] = 64
+  }
+  const raw = Buffer.alloc(row.length * height)
+  for (let y = 0; y < height; y += 1) row.copy(raw, y * row.length)
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(width, 0)
+  header.writeUInt32BE(height, 4)
+  header[8] = 8
+  header[9] = 2
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk('IHDR', header),
+    pngChunk('IDAT', deflateSync(raw)),
+    pngChunk('IEND', Buffer.alloc(0))
+  ])
+}
 
 const toBase64 = (bytes) => Buffer.from(bytes).toString('base64')
 const fromBase64 = (value) => Uint8Array.from(Buffer.from(value, 'base64'))
@@ -3480,6 +3524,8 @@ test('composer image attachments show thumbnails while other files keep icons @c
   const thumb = photoRow.locator('.composer-attachment__thumb')
   await expect(thumb).toBeVisible()
   await expect(thumb).toHaveAttribute('src', /^blob:/)
+  await expect(thumb).toHaveCSS('object-fit', 'cover')
+  await expect(thumb).toHaveCSS('object-position', '50% 50%')
   await expect.poll(() => thumb.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0)
   expect(await photoRow.evaluate((row) => row.firstElementChild?.tagName)).toBe('IMG')
   await photoRow.locator('.composer-attachment__remove').click()
@@ -3539,6 +3585,10 @@ test('attachment-only messages use compact media tiles and omit generated captio
   const grid = message.locator('.chat-msg__media-grid[data-count="more"]')
   await expect(grid).toBeVisible({ timeout: 15_000 })
   await expect(grid.locator('.chat-msg__media-tile')).toHaveCount(4)
+  const chatThumb = grid.locator('.chat-msg__attachment-preview').first()
+  await expect(chatThumb).toBeVisible({ timeout: 15_000 })
+  await expect(chatThumb).toHaveCSS('object-fit', 'cover')
+  await expect(chatThumb).toHaveCSS('object-position', '50% 50%')
   await expect(grid.locator('.chat-msg__media-more')).toHaveText('+1')
   await expect(message.locator('.chat-msg__body')).toHaveCount(0)
   await expect(message).not.toContainText('Shared ')
@@ -5073,6 +5123,150 @@ test('media grid uses clean 3-column tiles and the dark full-screen viewer @cura
     await videoTile.blur()
     await expect(videoTile.locator('video.media-tile__preview-video')).toHaveCount(0)
   }
+})
+
+test('media viewer contains media and drags to pan when zoomed @curation @responsive', async ({ page }) => {
+  await openApp(page, '/app/?rail=core.media&list=media&detail=media-viewer')
+  await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
+  await expect(page.locator('media-grid-view')).toContainText('0 media items')
+  const viewer = page.locator('media-viewer-panel .media-viewer')
+  const counter = page.locator('curation-media-viewer [data-counter="true"]')
+  const zoomLabel = page.locator('curation-media-viewer [data-zoom-label="true"]')
+  const stage = page.locator('media-viewer-panel .media-viewer__media-slot')
+  const chooseFile = async (file) => {
+    const chooserPromise = page.waitForEvent('filechooser')
+    await page.locator('media-grid-view [data-action="add-media"]').click()
+    const chooser = await chooserPromise
+    await chooser.setFiles(file)
+  }
+  const measure = () => page.evaluate(() => {
+    const stageEl = document.querySelector('media-viewer-panel .media-viewer__media-slot')
+    const img = document.querySelector('curation-media-viewer img.media-viewer__preview:not([hidden])')
+    const stageRect = stageEl.getBoundingClientRect()
+    const imgRect = img.getBoundingClientRect()
+    const style = getComputedStyle(img)
+    const matrix = new DOMMatrix(style.transform === 'none' ? undefined : style.transform)
+    return {
+      stage: {
+        width: stageEl.clientWidth,
+        height: stageEl.clientHeight,
+        left: stageRect.left,
+        right: stageRect.right,
+        top: stageRect.top,
+        bottom: stageRect.bottom,
+        centerX: stageRect.left + stageRect.width / 2,
+        centerY: stageRect.top + stageRect.height / 2
+      },
+      image: {
+        width: img.offsetWidth,
+        height: img.offsetHeight,
+        left: imgRect.left,
+        right: imgRect.right,
+        top: imgRect.top,
+        bottom: imgRect.bottom,
+        centerX: imgRect.left + imgRect.width / 2,
+        centerY: imgRect.top + imgRect.height / 2
+      },
+      transform: { x: matrix.m41, y: matrix.m42, scale: matrix.m11 },
+      objectFit: style.objectFit,
+      objectPosition: style.objectPosition
+    }
+  })
+  const drag = async (fromX, fromY, toX, toY) => {
+    await page.mouse.move(fromX, fromY)
+    await page.mouse.down()
+    await page.mouse.move(toX, toY, { steps: 5 })
+    await page.mouse.up()
+  }
+  const png = solidPng(800, 600)
+  await chooseFile({ name: 'wide-a.png', mimeType: 'image/png', buffer: png })
+  await expect(viewer).toBeVisible({ timeout: 15_000 })
+  await expect(counter).toHaveText('1 of 1')
+  const preview = page.locator('curation-media-viewer img.media-viewer__preview:not([hidden])')
+  await expect(preview).toHaveCSS('object-fit', 'contain')
+  await expect(preview).toHaveCSS('object-position', '50% 50%')
+  await expect(page.locator('media-grid-view .media-tile__thumb').first()).toHaveCSS('object-fit', 'cover')
+  await expect(page.locator('media-grid-view .media-tile__thumb').first()).toHaveCSS('object-position', '50% 50%')
+  await expect(page.locator('curation-media-viewer .media-viewer__thumb img').first()).toHaveCSS('object-fit', 'cover')
+  await expect(page.locator('curation-media-viewer .media-viewer__thumb img').first()).toHaveCSS('object-position', '50% 50%')
+
+  // Fullscreen media is contained, centered, and never enlarged past native size.
+  const fitted = await measure()
+  expect(fitted.objectFit).toBe('contain')
+  expect(fitted.objectPosition).toBe('50% 50%')
+  expect(fitted.image.width).toBeLessThanOrEqual(800)
+  expect(fitted.image.height).toBeLessThanOrEqual(600)
+  expect(fitted.image.width / fitted.image.height).toBeCloseTo(800 / 600, 2)
+  expect(fitted.image.left).toBeGreaterThanOrEqual(fitted.stage.left - 1)
+  expect(fitted.image.right).toBeLessThanOrEqual(fitted.stage.right + 1)
+  expect(fitted.image.top).toBeGreaterThanOrEqual(fitted.stage.top - 1)
+  expect(fitted.image.bottom).toBeLessThanOrEqual(fitted.stage.bottom + 1)
+  expect(Math.abs(fitted.image.centerX - fitted.stage.centerX)).toBeLessThanOrEqual(1)
+  expect(Math.abs(fitted.image.centerY - fitted.stage.centerY)).toBeLessThanOrEqual(1)
+  await page.locator('curation-media-viewer [data-action="close-viewer"]').click()
+  await expect(viewer).toBeHidden()
+
+  await chooseFile({ name: 'wide-b.png', mimeType: 'image/png', buffer: png })
+  await expect(viewer).toBeVisible({ timeout: 15_000 })
+  await expect(counter).toHaveText('1 of 2')
+
+  for (let step = 0; step < 6; step += 1) {
+    await page.locator('curation-media-viewer [data-action="zoom-in"]').click()
+  }
+  await expect(zoomLabel).toHaveText('4×')
+  const zoomed = await measure()
+  const maxX = (zoomed.image.width * 4 - zoomed.stage.width) / 2
+  const maxY = (zoomed.image.height * 4 - zoomed.stage.height) / 2
+  expect(maxX).toBeGreaterThan(20)
+  expect(maxY).toBeGreaterThan(20)
+  expect(zoomed.transform.scale).toBeCloseTo(4, 2)
+  expect(zoomed.transform.x).toBe(0)
+  expect(zoomed.transform.y).toBe(0)
+
+  // Dragging while zoomed pans to the edge clamp and never switches media.
+  for (let step = 0; step < 3; step += 1) {
+    await drag(zoomed.stage.centerX, zoomed.stage.centerY, 2, 2)
+  }
+  const panned = await measure()
+  expect(panned.transform.x).toBeLessThan(-20)
+  expect(panned.transform.y).toBeLessThan(-20)
+  expect(Math.abs(panned.transform.x + maxX)).toBeLessThanOrEqual(1)
+  expect(Math.abs(panned.transform.y + maxY)).toBeLessThanOrEqual(1)
+  await expect(counter).toHaveText('1 of 2')
+
+  // Arrow keys pan while zoomed rather than switching media.
+  await page.keyboard.press('ArrowLeft')
+  const keyboardPanned = await measure()
+  expect(keyboardPanned.transform.x).toBeGreaterThan(panned.transform.x + 20)
+  await expect(counter).toHaveText('1 of 2')
+
+  for (let step = 0; step < 6; step += 1) {
+    await page.locator('curation-media-viewer [data-action="zoom-out"]').click()
+  }
+  await expect(zoomLabel).toHaveText('1×')
+  const reset = await measure()
+  expect(reset.transform.scale).toBeCloseTo(1, 2)
+  expect(reset.transform.x).toBe(0)
+  expect(reset.transform.y).toBe(0)
+
+  // Horizontal swipe still switches media at 1×.
+  await drag(reset.stage.centerX + 40, reset.stage.centerY, reset.stage.centerX - 80, reset.stage.centerY)
+  await expect(counter).toHaveText('2 of 2')
+
+  // Switching items resets zoom and pan.
+  for (let step = 0; step < 2; step += 1) {
+    await page.locator('curation-media-viewer [data-action="zoom-in"]').click()
+  }
+  await expect(zoomLabel).toHaveText('2×')
+  const zoomedSecond = await measure()
+  await drag(zoomedSecond.stage.centerX, zoomedSecond.stage.centerY, zoomedSecond.stage.centerX - 80, zoomedSecond.stage.centerY)
+  await page.locator('curation-media-viewer .media-viewer__thumb').first().click()
+  await expect(counter).toHaveText('1 of 2')
+  await expect(zoomLabel).toHaveText('1×')
+  const switched = await measure()
+  expect(switched.transform.scale).toBeCloseTo(1, 2)
+  expect(switched.transform.x).toBe(0)
+  expect(switched.transform.y).toBe(0)
 })
 
 test('media grid local video thumbnails survive reload @curation @responsive', async ({ page }) => {

@@ -91,7 +91,7 @@
   .composer-attachments .chat-reply-tile { position: relative; flex: 0 0 auto; width: 40px; height: 40px; border-radius: var(--radius-sm); overflow: hidden; display: grid; place-items: center; background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; }
   .composer-bar__reply-preview .chat-reply-tile[data-kind="text"] { width: 26px; height: 26px; border-radius: var(--radius-control); }
   .composer-bar__reply-preview .chat-reply-tile[data-kind="sticker"] { background: transparent; }
-  .composer-bar__reply-preview .chat-reply-tile__img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .composer-bar__reply-preview .chat-reply-tile__img { width: 100%; height: 100%; object-fit: cover; object-position: center; display: block; }
   .composer-bar__reply-preview .chat-reply-tile[data-kind="sticker"] .chat-reply-tile__img { object-fit: contain; }
   .composer-bar__reply-preview .chat-reply-tile__token { font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); letter-spacing: -0.02em; }
   .composer-bar__reply-preview .chat-reply-tile__icon { width: 18px; height: 18px; }
@@ -103,7 +103,7 @@
   .composer-attachments__strip { display: flex; gap: var(--space-2); overflow-x: auto; padding-bottom: 2px; scroll-snap-type: x proximity; }
   .composer-attachment { position: relative; flex: 0 0 64px; width: 64px; height: 64px; display: grid; place-items: center; overflow: hidden; border-radius: var(--radius-control); background: var(--color-surface-2); color: var(--color-text-muted); scroll-snap-align: start; }
   .composer-attachment[data-status="failed"] { box-shadow: inset 0 0 0 2px var(--color-danger); }
-  .composer-attachment__thumb { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .composer-attachment__thumb { width: 100%; height: 100%; object-fit: cover; object-position: center; display: block; }
   .composer-attachment__ext { position: absolute; inset-inline: 0; bottom: 4px; overflow: hidden; padding: 0 4px; color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); line-height: 1; text-align: center; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
   .composer-attachment__state { position: absolute; top: 4px; inset-inline-start: 4px; color: var(--color-success); }
   .composer-attachment__state[data-status="failed"] { color: var(--color-danger-text); }

@@ -31,11 +31,11 @@
   .media-tile { position: relative; aspect-ratio: 1; width: 100%; min-width: 0; padding: 0; border: 0; border-radius: 0; overflow: hidden; display: block; background: var(--color-surface-2); color: var(--color-call-text); font: inherit; cursor: pointer; }
   .media-tile:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: -2px; z-index: 1; }
   .media-tile[data-active="true"] { outline: 2px solid var(--color-accent-500); outline-offset: -2px; z-index: 1; }
-  .media-tile__thumb { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; background: var(--color-surface-2); transition: transform 220ms var(--motion-ease-out); }
+  .media-tile__thumb { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; display: block; background: var(--color-surface-2); transition: transform 220ms var(--motion-ease-out); }
   .media-tile__thumb[hidden] { display: none !important; }
   .media-tile__placeholder { position: absolute; inset: 0; display: grid; place-items: center; color: var(--color-text-muted); background: var(--color-surface-2); }
   .media-tile__placeholder[hidden] { display: none !important; }
-  .media-tile__preview-video { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: cover; pointer-events: none; background: var(--color-call-bg); }
+  .media-tile__preview-video { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: cover; object-position: center; pointer-events: none; background: var(--color-call-bg); }
   .media-tile__badge { position: absolute; inset-inline-end: 6px; bottom: 6px; z-index: 2; display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: var(--radius-pill); background: var(--color-call-badge); color: var(--color-call-text); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); line-height: 1.2; pointer-events: none; transition: transform 180ms var(--motion-ease-out); }
   .media-tile__badge[hidden] { display: none !important; }
   .media-tile:hover .media-tile__thumb,
