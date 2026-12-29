@@ -361,7 +361,6 @@ dependencies = [
 [[package]]
 name = "atoll-stickers"
 version = "0.1.0"
-source = "git+ssh://git@github.com/tjdav/atoll-stickers.git?rev=b7e680d366d5c0470b1c82d1e735386175c8f523#b7e680d366d5c0470b1c82d1e735386175c8f523"
 dependencies = [
  "axum",
  "hex",

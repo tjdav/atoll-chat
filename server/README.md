@@ -1225,6 +1225,9 @@ The server can serve an authenticated, read-only sticker catalog from
 a published sticker bundle. Generation is entirely offline in the separate
 `atoll-stickers` repository (`sticker-forge/`); the server performs no runtime
 inference and has no sticker job queue, prompt cache, or database migration.
+The reusable catalog crate is vendored at `server/crates/atoll-stickers`
+(MPL-2.0, synced from `atoll-stickers` rev `b7e680d`) so image and CI builds
+do not need SSH credentials for the private repository.
 
 ### Environment Variables
 
