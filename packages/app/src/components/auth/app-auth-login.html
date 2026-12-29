@@ -59,6 +59,7 @@
       biometricReady: false,
       showInstanceModal: false,
       nativeOnboarding: false,
+      booting: true,
       showRememberedMascot: false
     }
   }
@@ -66,7 +67,7 @@
   export const getters = {
     hideBiometric: ({ state }) => !state.biometricReady,
     hideInstanceModal: ({ state }) => !state.showInstanceModal,
-    hideLoginView: ({ state }) => state.nativeOnboarding,
+    hideLoginView: ({ state }) => state.nativeOnboarding || state.booting,
     hideRememberedMascot: ({ state }) => !state.showRememberedMascot,
     hideLogo: ({ state }) => state.showRememberedMascot,
     signInTitle: ({ i18n }) => i18n.t('auth.signIn'),
@@ -92,13 +93,21 @@
       location.replace(`/register/${location.search}${location.hash}`)
       return
     }
+    const { initBootScreen } = await import('../../lib/boot-screen.js')
+    const bootScreen = initBootScreen({ i18n, signal })
     const { getActiveInstance, isNativeRuntime } = await import('../../lib/instance.js')
     const { requiresNativeServerOnboarding } = await import('../../lib/native-onboarding.js')
     const onboardingRequired = requiresNativeServerOnboarding()
     state.nativeOnboarding = onboardingRequired
     if (onboardingRequired) {
       refs('onboardingHost').appendChild(document.createElement('app-auth-onboarding'))
+      state.booting = false
+      bootScreen.hide()
       ;(root?.host ?? root).dataset.authReady = 'true'
+      return
+    }
+    if (await auth.restoreToken()) {
+      location.replace('/app/')
       return
     }
     state.showRememberedMascot = Boolean(isNativeRuntime() && getActiveInstance())
@@ -172,7 +181,6 @@
 
     // Attach all DOM listeners synchronously before any async work
     refs('instanceTrigger').addEventListener('click', openInstanceModal, { signal })
-    ;(root?.host ?? root).dataset.authReady = 'true'
 
     surface.addEventListener('auth-biometric', async () => {
       const ok = await biometrics.verify()
@@ -259,21 +267,20 @@
       }
     }, { signal })
 
+    state.booting = false
+    bootScreen.hide()
+    ;(root?.host ?? root).dataset.authReady = 'true'
     void refreshInstanceLabel()
 
-    const existing = await auth.boot()
-    if (existing?.id) {
-      location.assign('/app/')
-      return
-    }
-
-    try {
-      const avail = Boolean(await biometrics.available())
-      const enrolled = Boolean(biometrics.enrolled())
-      const isNative = biometrics.platform() !== 'web'
-      state.biometricReady = avail && (enrolled || isNative)
-    } catch {
-      state.biometricReady = false
-    }
+    void (async () => {
+      try {
+        const avail = Boolean(await biometrics.available())
+        const enrolled = Boolean(biometrics.enrolled())
+        const isNative = biometrics.platform() !== 'web'
+        if (!signal.aborted) state.biometricReady = avail && (enrolled || isNative)
+      } catch {
+        if (!signal.aborted) state.biometricReady = false
+      }
+    })()
   }
 </script>

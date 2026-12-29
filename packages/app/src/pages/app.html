@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Atoll Chat</title>
+  <script src="/boot-phase.js"></script>
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" href="/atoll-logo.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -8,6 +9,7 @@
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#FFFFFF">
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1A1A1A">
 <link rel="stylesheet" href="/assets/css/tokens.css"><link rel="stylesheet" href="/assets/css/base.css"><link rel="stylesheet" href="/assets/css/floating.css">
+<link rel="stylesheet" href="/boot.css">
 <style>
   .app-shell {
     display: flex;
@@ -34,6 +36,11 @@
 </style>
 </head>
 <body>
+  <div class="app-boot" data-app-boot data-testid="app-boot-screen" role="status" aria-live="polite" aria-label="Loading…">
+    <img class="app-boot__logo" src="/atoll-logo.svg" alt="" aria-hidden="true" width="72" height="72">
+    <div class="app-boot__progress" aria-hidden="true"><span class="app-boot__bar"></span></div>
+    <p class="app-boot__status" data-app-boot-status aria-hidden="true">Charting the atoll…</p>
+  </div>
   <div class="app-shell" data-layout="desktop" data-testid="app-shell">
     <rail-host mode="rail"></rail-host>
     <div class="shell-main">
