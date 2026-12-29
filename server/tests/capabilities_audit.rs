@@ -243,6 +243,60 @@ async fn test_capabilities_custom_websocket_auth_path() {
 }
 
 #[tokio::test]
+async fn test_capabilities_prefers_websocket_public_url_in_production() {
+    let (app, _pool, _altcha) = common::setup_test_app_with_custom_config(|c| {
+        c.app_env = "production".to_string();
+        c.app_url = Some("https://wake.atoll.chat".to_string());
+        c.websocket_public_url = Some("wss://ws.atoll.chat/".to_string());
+    })
+    .await;
+
+    let req = Request::builder()
+        .method("GET")
+        .uri("/api/v1/capabilities")
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let body_bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json_val: Value = serde_json::from_slice(&body_bytes).unwrap();
+    assert_eq!(json_val["websocket"]["url"], "wss://ws.atoll.chat");
+    assert_eq!(json_val["websocket"]["auth_endpoint"], "/ws/auth");
+}
+
+#[tokio::test]
+async fn test_capabilities_production_falls_back_to_instance_realtime_path() {
+    let (app, _pool, _altcha) = common::setup_test_app_with_custom_config(|c| {
+        c.app_env = "production".to_string();
+        c.app_url = Some("https://wake.atoll.chat".to_string());
+        c.websocket_public_url = None;
+    })
+    .await;
+
+    let req = Request::builder()
+        .method("GET")
+        .uri("/api/v1/capabilities")
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let body_bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json_val: Value = serde_json::from_slice(&body_bytes).unwrap();
+    assert_eq!(
+        json_val["websocket"]["url"],
+        "wss://wake.atoll.chat/realtime"
+    );
+}
+
+#[tokio::test]
 async fn test_capabilities_reads_moderation_mode_from_config() {
     let (app, pool) = common::setup_test_app().await;
 

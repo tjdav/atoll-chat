@@ -119,19 +119,23 @@ pub async fn handler(State(state): State<AppState>) -> impl IntoResponse {
         .unwrap_or_else(|| "messenger".to_string());
 
     let websocket_url = if state.config.app_env == "production" {
-        let app_url = state
-            .config
-            .app_url
-            .as_deref()
-            .unwrap_or("https://localhost");
-        let base_ws = if app_url.starts_with("https://") {
-            app_url.replacen("https://", "wss://", 1)
-        } else if app_url.starts_with("http://") {
-            app_url.replacen("http://", "ws://", 1)
+        if let Some(public_url) = state.config.websocket_public_url.as_deref() {
+            public_url.trim_end_matches('/').to_string()
         } else {
-            format!("wss://{}", app_url)
-        };
-        format!("{}/realtime", base_ws.trim_end_matches('/'))
+            let app_url = state
+                .config
+                .app_url
+                .as_deref()
+                .unwrap_or("https://localhost");
+            let base_ws = if app_url.starts_with("https://") {
+                app_url.replacen("https://", "wss://", 1)
+            } else if app_url.starts_with("http://") {
+                app_url.replacen("http://", "ws://", 1)
+            } else {
+                format!("wss://{}", app_url)
+            };
+            format!("{}/realtime", base_ws.trim_end_matches('/'))
+        }
     } else {
         let sockudo_url = &state.publisher.config().http_base;
         let base_ws = if sockudo_url.starts_with("https://") {

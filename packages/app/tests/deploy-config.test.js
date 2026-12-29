@@ -10,7 +10,7 @@ test('CDN headers harden the web deployment', () => {
   assert.match(csp, /default-src 'self'/)
   assert.match(csp, /script-src 'self' 'wasm-unsafe-eval'/)
   assert.match(csp, /frame-ancestors 'none'/)
-  assert.match(csp, /connect-src 'self' blob:/)
+  assert.match(csp, /connect-src 'self' blob: wss:\/\/ws\.atoll\.chat/)
   assert.match(headers, /Strict-Transport-Security:/)
   assert.match(headers, /X-Content-Type-Options: nosniff/)
   assert.match(headers, /X-Frame-Options: DENY/)

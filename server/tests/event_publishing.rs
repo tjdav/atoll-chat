@@ -280,6 +280,7 @@ async fn test_01_message_new_published_after_application_message_submission() {
     assert_eq!(data_json["content_type"], "application");
     assert_eq!(data_json["sender_type"], "user");
     assert_eq!(data_json["sender_id"], _user_a);
+    assert_eq!(data_json["ciphertext"], ct_b64);
     assert!(data_json.get("sender_user_id").is_none());
     assert!(data_json.get("bot_key_leaf_index").is_none());
 }
@@ -335,6 +336,42 @@ async fn test_02_commit_publishes_message_new_and_epoch_updated() {
     assert_eq!(data_json["epoch"], 0);
     assert_eq!(data_json["seq"], 0);
     assert_eq!(data_json["content_type"], "commit");
+    assert_eq!(data_json["ciphertext"], ct_b64);
+}
+
+#[tokio::test]
+async fn test_03_oversized_ciphertext_is_not_inlined_in_message_new() {
+    let (app, pool, mock_server) = setup_test_app_with_sockudo_mock().await;
+    let (_user_a, token_a, client_id_a) = create_test_user_with_device(&app, &pool, "evt3_a").await;
+    let room_id = create_room(&app, &token_a).await;
+
+    let ct_b64 = BASE64.encode(vec![7u8; 50_000]);
+    assert!(ct_b64.len() > 64 * 1024);
+    let (status, _) = do_post(
+        &app,
+        &format!("/api/v1/rooms/{room_id}/messages"),
+        &token_a,
+        &json!({
+            "sender_client_id": client_id_a,
+            "epoch": 0,
+            "content_type": "application",
+            "ciphertext": ct_b64,
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let requests = mock_server.received_requests().await.unwrap();
+    let message_new = requests
+        .iter()
+        .find(|r| {
+            let body: Value = serde_json::from_slice(&r.body).unwrap();
+            body["name"] == "message.new"
+        })
+        .unwrap();
+    let body_json: Value = serde_json::from_slice(&message_new.body).unwrap();
+    let data_json: Value = serde_json::from_str(body_json["data"].as_str().unwrap()).unwrap();
+    assert!(data_json.get("ciphertext").is_none());
 }
 
 #[tokio::test]

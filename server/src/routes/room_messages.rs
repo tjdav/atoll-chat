@@ -26,6 +26,9 @@ use crate::{
 };
 
 const MAX_CIPHERTEXT_BYTES: usize = 1024 * 1024; // 1 MB
+/// Inline encrypted payloads in realtime events so receivers skip the HTTP
+/// ciphertext fetch; larger messages fall back to that fetch.
+const MAX_INLINE_REALTIME_CIPHERTEXT_BYTES: usize = 64 * 1024;
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct SubmitMessageRequest {
@@ -135,6 +138,9 @@ pub async fn submit(
             "invalid_ciphertext_length".to_string(),
         ));
     }
+    let ciphertext_b64 = BASE64.encode(&ciphertext_bytes);
+    let inline_ciphertext = (ciphertext_b64.len() <= MAX_INLINE_REALTIME_CIPHERTEXT_BYTES)
+        .then_some(ciphertext_b64);
 
     // 5. Validate target_user_ids if present
     let target_user_ids = if let Some(ref targets) = payload.target_user_ids {
@@ -253,7 +259,7 @@ pub async fn submit(
                     recipients.push(auth.user_id.clone());
                 }
 
-                let msg_payload = json!({
+                let mut msg_payload = json!({
                     "id": message_id,
                     "room_id": id,
                     "sender_type": "user",
@@ -266,6 +272,9 @@ pub async fn submit(
                     "target_user_ids": whisper_targets,
                     "created_at": created_at.to_rfc3339(),
                 });
+                if let Some(ciphertext) = inline_ciphertext.clone() {
+                    msg_payload["ciphertext"] = json!(ciphertext);
+                }
 
                 for recipient_id in recipients {
                     let user_channel = format!("private-user-{}", recipient_id);
@@ -278,7 +287,7 @@ pub async fn submit(
                     }
                 }
             } else {
-                let msg_payload = json!({
+                let mut msg_payload = json!({
                     "id": message_id,
                     "room_id": id,
                     "sender_type": "user",
@@ -290,6 +299,9 @@ pub async fn submit(
                     "reply_to": reply_to,
                     "created_at": created_at.to_rfc3339(),
                 });
+                if let Some(ciphertext) = inline_ciphertext.clone() {
+                    msg_payload["ciphertext"] = json!(ciphertext);
+                }
                 if let Err(e) = state
                     .publisher
                     .publish(&room_channel, "message.new", msg_payload)
@@ -328,7 +340,7 @@ pub async fn submit(
             // realtime message.new payload aligned with GET /messages so
             // receivers can apply the commit at their local epoch.
             let commit_epoch = new_epoch - 1;
-            let msg_payload = json!({
+            let mut msg_payload = json!({
                 "id": message_id,
                 "room_id": id,
                 "sender_type": "user",
@@ -340,6 +352,9 @@ pub async fn submit(
                 "reply_to": serde_json::Value::Null,
                 "created_at": created_at.to_rfc3339(),
             });
+            if let Some(ciphertext) = inline_ciphertext.clone() {
+                msg_payload["ciphertext"] = json!(ciphertext);
+            }
             if let Err(e) = state
                 .publisher
                 .publish(&room_channel, "message.new", msg_payload)
