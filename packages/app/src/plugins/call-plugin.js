@@ -24,6 +24,7 @@ export default definePlugin({
       const { createCallKeyExchange, isKeyHolder } = await import('../lib/crypto/call-key-exchange.js')
       const { placeholderName } = await import('../lib/chat/room-members.js')
       const { setNativeSpeaker, resetNativeCallAudio } = await import('../lib/calls/audio-output.js')
+      const { unlockCallAudio, resetCallAudio } = await import('../lib/calls/call-audio.js')
       const { encryptNotificationPreview } = await import('../lib/notifications/preview.js')
       const { getActiveInstance } = await import('../lib/instance.js')
       const {
@@ -395,6 +396,8 @@ export default definePlugin({
             return declined
           },
           async start(roomId, mode = 'voice', opts = {}) {
+            if (active) resetCallAudio()
+            unlockCallAudio()
             incomingCall = null
             stopRingtone()
             stopPreview()
@@ -520,6 +523,7 @@ export default definePlugin({
               } catch (error) {
                 try { peerManager?.closeAll?.() } catch {}
                 peerManager = null
+                resetCallAudio()
                 for (const track of media.stream?.getTracks?.() ?? []) {
                   try { track.stop?.() } catch {}
                 }
@@ -847,7 +851,16 @@ export default definePlugin({
                   notify()
                   return false
                 }
-                await peerManager?.addLocalTrack?.(track)
+                let added = false
+                try {
+                  added = Boolean(await peerManager?.addLocalTrack?.(track))
+                } catch {}
+                if (!added) {
+                  try { track.stop?.() } catch {}
+                  active = { ...active, videoEnabled: false }
+                  notify()
+                  return false
+                }
               }
               if (!active || active.callId !== callId) return false
               active = { ...active, videoEnabled: true }
@@ -881,6 +894,7 @@ export default definePlugin({
             stopRingtone()
             stopPreview()
             void resetNativeCallAudio()
+            resetCallAudio()
             signalUnsub?.()
             signalUnsub = null
             sendLeaveSignal = null
@@ -971,6 +985,7 @@ export default definePlugin({
             void dismissNativeIncomingCall(event.call_id)
             if (endedActive) {
               void resetNativeCallAudio()
+              resetCallAudio()
               signalUnsub?.()
               signalUnsub = null
               sendLeaveSignal = null

@@ -91,10 +91,52 @@
     const { callLayout, focusOrder } = await import('../../../lib/calls/layout.js')
     const { watchSpeaking } = await import('../../../lib/calls/speaking.js')
     const { routeCallAudio } = await import('../../../lib/calls/audio-output.js')
+    const {
+      attachCallAudioStream,
+      isCallAudioFallbackActive,
+      resumeCallAudio
+    } = await import('../../../lib/calls/call-audio.js')
     const { bindUserAvatar } = await import('../../../lib/profile/avatar-display.js')
     const bodyEl = refs('bodyEl')
     const idleState = refs('idleState')
     const ctx = extensions.createCtxFor('core.calls', { surface: 'detail', signal })
+
+    const resumeCallPlayback = () => {
+      resumeCallAudio()
+      if (!bodyEl?.querySelectorAll) return
+      for (const media of bodyEl.querySelectorAll('audio, video')) {
+        if (media.paused && !media.muted) void media.play?.().catch(() => {})
+      }
+    }
+    globalThis.addEventListener?.('pointerdown', resumeCallPlayback, { signal, passive: true })
+    globalThis.addEventListener?.('keydown', resumeCallPlayback, { signal })
+
+    const playCallMedia = ({ el, stream, remote }) => {
+      if (!el) return
+      const isVideo = String(el.tagName || '').toLowerCase() === 'video'
+      if (remote && !isVideo && isCallAudioFallbackActive(stream)) {
+        el.muted = true
+        return
+      }
+      const started = el.play?.()
+      if (!started || typeof started.catch !== 'function') return
+      started.catch(() => {
+        const attached = remote ? attachCallAudioStream(stream) : false
+        if (attached) {
+          el.muted = true
+          if (isVideo) {
+            void el.play?.().catch(() => {})
+          } else {
+            try { el.pause?.() } catch {}
+          }
+          return
+        }
+        if (isVideo) {
+          el.muted = true
+          void el.play?.().catch(() => {})
+        }
+      })
+    }
 
     idleState.addEventListener('action', () => {
       call.setPreCallDraft({ mode: 'voice' })
@@ -219,7 +261,7 @@
       incall.addEventListener('call-toggle-mute', () => call.toggleMute(), { signal: renderAbort.signal })
       incall.addEventListener('call-toggle-speaker', async () => {
         const speakerOn = call.toggleSpeaker()
-        await routeCallAudio(incall, speakerOn !== false)
+        await routeCallAudio(incall, isPhone ? speakerOn !== false : true, undefined, { allowAlternateOutput: isPhone })
       }, { signal: renderAbort.signal })
       incall.addEventListener('call-toggle-video', () => call.toggleVideo(), { signal: renderAbort.signal })
       incall.addEventListener('call-flip-camera', () => { if (typeof call.switchCamera === 'function') void call.switchCamera() }, { signal: renderAbort.signal })
@@ -286,28 +328,30 @@
       stage.className = 'incall__stage'
       stage.slot = 'stage'
       stage.dataset.call = layout
-      const remoteAudios = []
-      const remoteVideos = []
+      const mediaEntries = []
       const createRemoteAudio = (stream) => {
         const audio = document.createElement('audio')
         audio.className = 'incall__audio'
         audio.dataset.remoteAudio = 'true'
         audio.autoplay = true
         audio.playsInline = true
+        audio.muted = isCallAudioFallbackActive(stream)
         audio.srcObject = stream
-        remoteAudios.push(audio)
+        mediaEntries.push({ el: audio, stream, remote: true })
         return audio
       }
 
       const big = document.createElement('div')
       big.className = 'incall__big'
       if (remoteStreams.length === 1 && remotePeerHasVideo(remoteStreams[0].peerKey, remoteStreams[0].stream)) {
+        const stream = remoteStreams[0].stream
         const video = document.createElement('video')
         video.className = 'incall__video'
         video.autoplay = true
         video.playsInline = true
-        video.srcObject = remoteStreams[0].stream
-        remoteVideos.push(video)
+        video.muted = isCallAudioFallbackActive(stream)
+        video.srcObject = stream
+        mediaEntries.push({ el: video, stream, remote: true })
         big.appendChild(video)
       } else {
         const bigLabel = document.createElement('span')
@@ -363,11 +407,11 @@
           const video = document.createElement('video')
           video.slot = 'video'
           video.autoplay = true
-          video.muted = selfView
+          video.muted = selfView || (!selfView && isCallAudioFallbackActive(stream))
           video.playsInline = true
           video.srcObject = stream
           if (selfView) video.style.transform = 'scaleX(-1)'
-          remoteVideos.push(video)
+          mediaEntries.push({ el: video, stream, remote: !selfView })
           tile.appendChild(video)
         } else if (!selfView && stream?.getAudioTracks?.().length) {
           tile.appendChild(createRemoteAudio(stream))
@@ -472,6 +516,7 @@
         selfVideo.muted = true
         selfVideo.playsInline = true
         selfVideo.srcObject = localStream
+        mediaEntries.push({ el: selfVideo, stream: localStream, remote: false })
         self.appendChild(selfVideo)
       }
       stage.appendChild(self)
@@ -479,9 +524,9 @@
 
       // Apply the chosen output to the media already on screen (the toggle
       // re-applies after each change).
-      void routeCallAudio(incall, active.speakerOn !== false)
+      void routeCallAudio(incall, isPhone ? active.speakerOn !== false : true, undefined, { allowAlternateOutput: isPhone })
       bodyEl.appendChild(incall)
-      for (const media of [...remoteAudios, ...remoteVideos]) void media.play?.().catch(() => {})
+      for (const entry of mediaEntries) playCallMedia(entry)
     }
 
     call.onChange(render, signal)

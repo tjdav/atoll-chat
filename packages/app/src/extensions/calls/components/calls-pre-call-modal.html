@@ -12,6 +12,7 @@
     toggle-mic-label="{{ toggleMicLabel }}"
     toggle-camera-label="{{ toggleCameraLabel }}"
     toggle-speaker-label="{{ toggleSpeakerLabel }}"
+    hide-speaker="{{ hideSpeaker }}"
     flip-label="{{ flipLabel }}"
     mic-text="{{ micText }}"
     camera-text="{{ cameraText }}"
@@ -59,7 +60,7 @@
 <style>
   :host { display: contents; }
   [hidden] { display: none !important; }
-  .precall-self__video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .precall-self__video { width: 100%; height: 100%; object-fit: cover; display: block; transform: scaleX(-1); }
   .precall-self__placeholder { padding: var(--space-2); }
   .precall-target-panel { display: flex; flex-direction: column; gap: var(--space-2); width: 100%; min-width: 0; }
   .precall-target__list { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
@@ -99,9 +100,10 @@
       micOn: true,
       cameraOn: false,
       speakerOn: false,
+      hideSpeaker: false,
       hasPreviewStream: false,
       canFlip: false,
-      previewStatus: 'You',
+      previewStatus: '',
       errorText: '',
       memberError: '',
       starting: false,
@@ -141,7 +143,7 @@
     hideSelfView: ({ state }) => !state.cameraOn,
     hidePreviewVideo: ({ state }) => !state.hasPreviewStream,
     hidePreviewPlaceholder: ({ state }) => state.hasPreviewStream,
-    previewLabel: ({ state }) => state.previewStatus,
+    previewLabel: ({ state, i18n }) => state.previewStatus || i18n.t('calls.you'),
     callError: ({ state }) => state.errorText,
     hideMemberError: ({ state }) => !state.memberError,
     hideTargetList: ({ state }) => state.mode !== 'list',
@@ -165,6 +167,7 @@
     const { callTargetInitials, pickCallTargetId } = await import('../../../lib/calls/call-targets.js')
     const { fetchRoomMembers } = await import('../../../lib/chat/room-members.js')
     const { resolveUsernameToken } = await import('../../../lib/auth/auth-client.js')
+    const { unlockCallAudio, resetCallAudio } = await import('../../../lib/calls/call-audio.js')
     const ctx = extensions.createCtxFor('core.calls', { surface: 'overlay', signal })
     const surface = refs('surface')
     const newCallBtn = refs('newCallBtn')
@@ -174,8 +177,14 @@
     const addMemberBtn = refs('addMemberBtn')
     const selectedEl = refs('selectedEl')
     const previewVideo = refs('previewVideo')
+    const isPhoneDevice = () => platform?.category?.() === 'mobile' ||
+      (globalThis.matchMedia?.('(pointer: coarse)').matches && Math.min(globalThis.innerWidth, globalThis.innerHeight) < 768)
+    const phone = isPhoneDevice()
     state.presentation = platform?.category?.() === 'mobile' ? 'fullscreen' : 'modal'
     state.canFlip = (platform?.category?.() ?? 'desktop') !== 'desktop'
+    state.hideSpeaker = !phone
+    state.speakerOn = phone ? false : true
+    state.previewStatus = i18n.t('calls.you')
 
     const draft = call.preCallDraft()
     const routeRoomId = router.getRoute().id || draft.roomId || ''
@@ -190,7 +199,9 @@
     let peerNames = {}
 
     let previewStream = null
+    let previewGeneration = 0
     const stopPreview = () => {
+      previewGeneration += 1
       if (previewStream && typeof previewStream.getTracks === 'function') {
         for (const t of previewStream.getTracks()) {
           try { t.stop() } catch {}
@@ -204,15 +215,26 @@
 
     const syncPreview = async () => {
       stopPreview()
+      const generation = previewGeneration
+      state.previewStatus = i18n.t('calls.you')
       if (!state.cameraOn) return
       const res = await acquireLocalMedia({ audio: false, video: true })
+      if (signal.aborted || generation !== previewGeneration || !state.cameraOn) {
+        for (const t of res.stream?.getTracks?.() ?? []) {
+          try { t.stop() } catch {}
+        }
+        return
+      }
       if (res.stream) {
         previewStream = res.stream
         previewVideo.srcObject = res.stream
         state.hasPreviewStream = true
+        void previewVideo.play?.().catch(() => {})
       } else {
         state.hasPreviewStream = false
-        state.previewStatus = res.mediaState === 'denied' ? 'Camera denied' : 'No camera'
+        state.previewStatus = res.mediaState === 'denied'
+          ? i18n.t('calls.cameraDenied')
+          : i18n.t('calls.cameraUnavailable')
       }
     }
 
@@ -506,15 +528,20 @@
 
     const startCall = async ({ micOn, cameraOn, speakerOn }) => {
       if (state.starting) return
+      unlockCallAudio()
       if (state.mode === 'new') {
         const typed = memberInput.value.trim()
         if (typed) {
           const added = await addPerson(typed)
-          if (!added) return
+          if (!added) {
+            resetCallAudio()
+            return
+          }
         }
         if (selectedPeople.size === 0) {
           state.memberError = i18n.t('calls.usernameRequired')
           memberInput.focus?.({ preventScroll: true })
+          resetCallAudio()
           return
         }
       }
@@ -532,6 +559,7 @@
         if (state.mode === 'new') {
           const prepared = await prepareNewCallRoom()
           if (!prepared.ok) {
+            resetCallAudio()
             if (cameraOn) void syncPreview()
             return
           }
@@ -548,6 +576,7 @@
         router.dismiss()
         router.navigate({ rail: 'core.calls', list: 'calls', detail: 'call', id: started.callId })
       } catch {
+        resetCallAudio()
         state.errorText = i18n.t('calls.startFailed')
         if (cameraOn) void syncPreview()
       } finally {
@@ -615,6 +644,7 @@
       .then((names) => { peerNames = names ?? {} })
       .catch(() => {})
 
+    if (state.cameraOn) void syncPreview()
     void loadConversations()
   }
 </script>
