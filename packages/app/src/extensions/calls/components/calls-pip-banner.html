@@ -34,9 +34,27 @@
     endCall: ({ i18n }) => i18n.t('callspipbanner.arialabel.endCall')
   }
 
-  export function client({ state, refs, call, router, i18n, signal }) {
+  export async function client({ state, refs, call, router, i18n, platform, signal }) {
+    const { routeCallAudio } = await import('../../../lib/calls/audio-output.js')
+    const {
+      attachCallAudioStream,
+      isCallAudioFallbackActive,
+      resumeCallAudio
+    } = await import('../../../lib/calls/call-audio.js')
     const pipEl = refs('pipEl')
     const mediaEl = refs('mediaEl')
+    const isPhone = platform?.category?.() === 'mobile' ||
+      (globalThis.matchMedia?.('(pointer: coarse)').matches && Math.min(globalThis.innerWidth, globalThis.innerHeight) < 768)
+
+    const resumePlayback = () => {
+      resumeCallAudio()
+      if (!mediaEl?.querySelectorAll) return
+      for (const media of mediaEl.querySelectorAll('audio, video')) {
+        if (media.paused && !media.muted) void media.play?.().catch(() => {})
+      }
+    }
+    globalThis.addEventListener?.('pointerdown', resumePlayback, { signal, passive: true })
+    globalThis.addEventListener?.('keydown', resumePlayback, { signal })
 
     // The shared window renders the chrome; the app keeps the call behavior
     // behind its events.
@@ -84,6 +102,31 @@
       try { mediaEl.replaceChildren() } catch {}
     }
 
+    const playRemote = (el, stream) => {
+      const started = el.play?.()
+      if (!started || typeof started.catch !== 'function') return
+      started.catch(() => {
+        const isVideo = String(el.tagName || '').toLowerCase() === 'video'
+        const attached = attachCallAudioStream(stream)
+        if (attached) {
+          el.muted = true
+          if (isVideo) void el.play?.().catch(() => {})
+          else {
+            try { el.pause?.() } catch {}
+          }
+          return
+        }
+        if (isVideo) {
+          el.muted = true
+          void el.play?.().catch(() => {})
+        }
+      })
+    }
+
+    const routeMedia = (active) => {
+      void routeCallAudio(mediaEl, isPhone ? active.speakerOn !== false : true, undefined, { allowAlternateOutput: isPhone })
+    }
+
     /** Rebuilds media only when the stream/mode changes; timer ticks are text-only. */
     const syncMedia = (active, label) => {
       if (!active || !active.minimized) {
@@ -107,11 +150,13 @@
         videoEl = document.createElement('video')
         videoEl.className = 'pip-window__video'
         videoEl.autoplay = true
-        videoEl.muted = !remote
+        videoEl.muted = !remote || isCallAudioFallbackActive(stream)
         videoEl.playsInline = true
         videoEl.srcObject = stream
         mediaEl.appendChild(videoEl)
-        void videoEl.play?.().catch(() => {})
+        if (remote) playRemote(videoEl, stream)
+        else void videoEl.play?.().catch(() => {})
+        routeMedia(active)
         return
       }
       initialsEl = document.createElement('span')
@@ -123,10 +168,12 @@
         audioEl.dataset.remoteAudio = 'true'
         audioEl.autoplay = true
         audioEl.playsInline = true
+        audioEl.muted = isCallAudioFallbackActive(remote)
         audioEl.srcObject = remote
         mediaEl.appendChild(audioEl)
-        void audioEl.play?.().catch(() => {})
+        if (!audioEl.muted) playRemote(audioEl, remote)
       }
+      routeMedia(active)
     }
 
     const sync = () => {

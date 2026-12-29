@@ -1,3 +1,5 @@
+import { setCallAudioOutput } from './call-audio.js'
+
 /**
  * Call audio output routing (V2-65).
  *
@@ -11,15 +13,20 @@
  *
  * Speaker on uses the default output; speaker off prefers any other output
  * (e.g. a headset) and falls back to null (leave the element unchanged) when
- * the platform exposes only one.
+ * the platform exposes only one. Platforms without an earpiece toggle
+ * (desktop) pass allowAlternateOutput: false so audio stays on the system
+ * default output.
  *
  * @param {Array<{kind: string, deviceId: string}>} devices
  * @param {boolean} speakerOn
+ * @param {{ allowAlternateOutput?: boolean }} [options]
  */
-export function pickOutputDevice(devices, speakerOn) {
+export function pickOutputDevice(devices, speakerOn, { allowAlternateOutput = true } = {}) {
   const outputs = (devices ?? []).filter((device) => device?.kind === 'audiooutput')
   if (outputs.length === 0) return null
-  if (speakerOn) return outputs.find((device) => device.deviceId === 'default') ?? outputs[0]
+  if (speakerOn || !allowAlternateOutput) {
+    return outputs.find((device) => device.deviceId === 'default') ?? outputs[0]
+  }
   return outputs.find((device) => device.deviceId !== 'default') ?? null
 }
 
@@ -84,8 +91,14 @@ export async function resetNativeCallAudio() {
  * @param {{ querySelectorAll: (selector: string) => Iterable<HTMLMediaElement> }} root
  * @param {boolean} speakerOn
  * @param {{ enumerateDevices?: () => Promise<Array<{kind: string, deviceId: string}>> }} [media]
+ * @param {{ allowAlternateOutput?: boolean }} [options]
  */
-export async function routeCallAudio(root, speakerOn, media = globalThis.navigator?.mediaDevices) {
+export async function routeCallAudio(
+  root,
+  speakerOn,
+  media = globalThis.navigator?.mediaDevices,
+  options = {}
+) {
   if (!root || typeof media?.enumerateDevices !== 'function') return 0
   let devices = []
   try {
@@ -93,8 +106,9 @@ export async function routeCallAudio(root, speakerOn, media = globalThis.navigat
   } catch {
     return 0
   }
-  const device = pickOutputDevice(devices, speakerOn)
+  const device = pickOutputDevice(devices, speakerOn, options)
   if (!device) return 0
+  void setCallAudioOutput(device.deviceId)
   let routed = 0
   for (const element of root.querySelectorAll('audio, video')) {
     if (await applyAudioOutput(element, device.deviceId)) routed += 1

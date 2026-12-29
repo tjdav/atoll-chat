@@ -167,6 +167,8 @@ export default Object.freeze({
   'calls.callWithRoom': '{type} · {room}',
   'calls.waitingVideo': 'Waiting for remote video…',
   'calls.you': 'You',
+  'calls.cameraDenied': 'Camera access denied',
+  'calls.cameraUnavailable': 'No camera available',
   'calls.cameraOff': 'Cam off',
   'calls.unmuteMic': 'Unmute microphone',
   'calls.muteMic': 'Mute microphone',

@@ -31,7 +31,7 @@
           </button>
           <span class="precall-control__label" aria-hidden="true">{{ cameraText }}</span>
         </div>
-        <div class="precall-control">
+        <div class="precall-control" hidden="{{ hideSpeaker }}">
           <button type="button" class="precall-toggle" ref="speakerBtn" data-active="{{ speakerOn }}" data-action="precall-speaker" aria-label="{{ toggleSpeakerLabel }}" aria-pressed="{{ speakerOn }}">
             <ui-icon name="{{ speakerIcon }}" tone="{{ speakerTone }}" size="lg" aria-hidden="true"></ui-icon>
           </button>
@@ -79,6 +79,7 @@
     toggleMicLabel: { type: String, default: 'Toggle microphone' },
     toggleCameraLabel: { type: String, default: 'Toggle camera' },
     toggleSpeakerLabel: { type: String, default: 'Toggle speaker' },
+    hideSpeaker: { type: Boolean, default: false },
     flipLabel: { type: String, default: 'Switch camera' },
     micText: { type: String, default: 'Mic' },
     cameraText: { type: String, default: 'Camera' },
@@ -105,6 +106,7 @@
       toggleMicLabel: 'Toggle microphone',
       toggleCameraLabel: 'Toggle camera',
       toggleSpeakerLabel: 'Toggle speaker',
+      hideSpeaker: false,
       flipLabel: 'Switch camera',
       micText: 'Mic',
       cameraText: 'Camera',

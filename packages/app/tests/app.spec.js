@@ -6286,7 +6286,13 @@ test('calls run from the room header through the in-call controls, a draggable P
   await expect(targetRow).toHaveAttribute('data-selected', 'true')
   await expect(page.locator('.precall-control__label', { hasText: 'Mic' })).toBeVisible()
   await expect(page.locator('.precall-control__label', { hasText: 'Camera' })).toBeVisible()
-  await expect(page.locator('.precall-control__label', { hasText: 'Speaker' })).toBeVisible()
+  if (isMobile) {
+    await expect(page.locator('.precall-control__label', { hasText: 'Speaker' })).toBeVisible()
+  } else {
+    // Desktop and tablet keep the system output and hide the speaker toggle.
+    await expect(page.locator('.precall-control__label', { hasText: 'Speaker' })).toBeHidden()
+    await expect(page.locator('[data-action="precall-speaker"]')).toBeHidden()
+  }
   await expect(page.locator('[data-action="precall-mic"]')).toBeVisible()
   const micSize = await page.locator('[data-action="precall-mic"]').boundingBox()
   expect(micSize.width).toBeGreaterThanOrEqual(56)
@@ -6304,7 +6310,7 @@ test('calls run from the room header through the in-call controls, a draggable P
   expect(iconBox.innerH).toBeGreaterThan(iconBox.outerH * 0.75)
   expect(Math.abs(iconBox.offsetTop - (iconBox.outerH - iconBox.innerH) / 2)).toBeLessThanOrEqual(1)
   await expect(page.locator('[data-action="precall-camera"]')).toBeVisible()
-  await expect(page.locator('[data-action="precall-speaker"]')).toBeVisible()
+  if (isMobile) await expect(page.locator('[data-action="precall-speaker"]')).toBeVisible()
   await targetRow.click()
   await preCallDialog.locator('[data-modal-confirm]').click()
 
@@ -6368,6 +6374,95 @@ test('calls run from the room header through the in-call controls, a draggable P
   } else {
     await expect(page.locator('calls-history-view')).toBeVisible()
   }
+})
+
+test('desktop video calls show the pre-call preview and waiting self-view @calls', async ({ page }) => {
+  await openApp(page, '/app/')
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/calls\/[^/]+\/join$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ call_id: 'call-video-preview', participants: [] })
+  }))
+  await createRoom(page, 'Video Lounge')
+  await page.locator('[data-action="room-video-call"]').click()
+
+  const dialog = page.getByRole('dialog', { name: 'Start a call' })
+  await expect(dialog).toBeVisible()
+  const preview = dialog.locator('.precall-self__video')
+  await expect(preview).toBeVisible()
+  await expect.poll(() => preview.evaluate((el) => el.videoWidth)).toBeGreaterThan(0)
+  expect(await preview.evaluate((el) => el.srcObject?.getVideoTracks?.().length ?? 0)).toBe(1)
+  expect(await preview.evaluate((el) => getComputedStyle(el).transform)).not.toBe('none')
+  await expect(dialog.locator('[data-action="precall-speaker"]')).toBeHidden()
+
+  await dialog.locator('[data-modal-confirm]').click()
+  await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible()
+  await expect(page.locator('calls-in-call-view .incall__stage[data-call]')).toHaveAttribute('data-call', 'video-1to1')
+  const selfVideo = page.locator('calls-in-call-view .incall__self video')
+  await expect(selfVideo).toBeVisible()
+  await expect.poll(() => selfVideo.evaluate((el) => el.videoWidth)).toBeGreaterThan(0)
+
+  // Turning the camera off and on while waiting keeps the self-view in sync.
+  await page.locator('[data-action="toggle-video"]').click()
+  await expect(page.locator('calls-in-call-view .incall__self video')).toHaveCount(0)
+  await page.locator('[data-action="toggle-video"]').click()
+  await expect(page.locator('calls-in-call-view .incall__self video')).toBeVisible()
+  await page.locator('[data-action="end-call"]').click()
+})
+
+test('desktop calls route rejected remote audio through the Web Audio fallback @calls', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__callAudioSources = 0
+    window.__rejectRemotePlay = false
+    const Native = window.AudioContext || window.webkitAudioContext
+    if (Native) {
+      const Wrapped = class extends Native {
+        createMediaStreamSource (stream) {
+          window.__callAudioSources += 1
+          return super.createMediaStreamSource(stream)
+        }
+      }
+      window.AudioContext = Wrapped
+      if (window.webkitAudioContext) window.webkitAudioContext = Wrapped
+    }
+    const originalPlay = HTMLMediaElement.prototype.play
+    HTMLMediaElement.prototype.play = function () {
+      if (
+        window.__rejectRemotePlay &&
+        (this.dataset?.remoteAudio === 'true' || this.classList?.contains('incall__video'))
+      ) {
+        return Promise.reject(new DOMException('playback blocked', 'NotAllowedError'))
+      }
+      return originalPlay.apply(this, arguments)
+    }
+  })
+  await openApp(page, '/app/')
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/calls\/[^/]+\/join$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ call_id: 'call-audio-fallback', participants: [] })
+  }))
+  await createRoom(page, 'Fallback Room')
+  await page.locator('[data-action="room-voice-call"]').click()
+  const dialog = page.getByRole('dialog', { name: 'Start a call' })
+  await expect(dialog).toBeVisible()
+  await dialog.locator('[data-modal-confirm]').click()
+  await expect(page.locator('calls-in-call-view [data-call-state="active"]')).toBeVisible()
+
+  await page.evaluate(() => { window.__rejectRemotePlay = true })
+  const before = await page.evaluate(async () => {
+    const view = document.querySelector('calls-in-call-view')
+    const call = view._resolvedClientContext.call
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    call.remoteStreams = () => [{ peerKey: 'peer:1', stream }]
+    call.toggleMute()
+    return window.__callAudioSources
+  })
+  const remoteAudio = page.locator('calls-in-call-view audio[data-remote-audio="true"]')
+  await expect(remoteAudio).toHaveCount(1)
+  await expect.poll(() => page.evaluate(() => window.__callAudioSources)).toBeGreaterThan(before)
+  await expect.poll(() => remoteAudio.evaluate((el) => el.muted)).toBe(true)
+  await page.locator('[data-action="end-call"]').click()
 })
 
 test('core.join deep-link pre-fills invite code and joins room into core.chat @chat', async ({ page }) => {
