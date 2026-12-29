@@ -72,7 +72,8 @@
   export async function client({ root, state, refs, router, auth, secureStorage, kt, security, storage, signal }) {
     const host = root?.host ?? root
     const inline = state.presentation === 'subpage'
-    const targetUserId = state.targetUserId || router.getRoute().id || ''
+    const route = router.getRoute()
+    const targetUserId = state.targetUserId || route?.params?.userId || route?.id || ''
 
     const decode = (value) => {
       let b64 = String(value).replace(/-/g, '+').replace(/_/g, '/')

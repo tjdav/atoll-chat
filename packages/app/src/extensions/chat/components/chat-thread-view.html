@@ -458,7 +458,7 @@
 
       // Tapping a tile opens the viewer; the viewer fetches the full media on demand.
       tile.addEventListener('click', () => {
-        router.present({ route: 'media-viewer', id: meta.id, params: { roomId } })
+        router.present({ route: 'media-viewer', params: { roomId, mediaId: meta.id } })
       }, { signal: domSignal })
 
       const cached = chat.attachmentPreviewUrl?.(meta)

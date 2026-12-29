@@ -168,7 +168,11 @@
     thumbnails: ({ i18n }) => i18n.t('mediaviewerpanel.arialabel.thumbnails')
   }
 
-  export async function client({ state, refs, lists, auth, storage, router, i18n, chat, signal }) {
+  export async function client({ root, state, refs, lists, auth, storage, router, i18n, chat, signal }) {
+    const host = root?.host ?? root
+    let resolveOverlayReady
+    host.overlayReady = new Promise((resolve) => { resolveOverlayReady = resolve })
+    signal.addEventListener('abort', () => { resolveOverlayReady() }, { once: true })
     const { blobCache } = await import('../../../lib/blob-cache.js')
     const { formatBytes, classifyAttachment, indexRoomAttachments } = await import('../../../lib/curation.js')
     const { formatDuration } = await import('../../../lib/media/attachment-display.js')
@@ -288,7 +292,7 @@
       const route = router.getRoute()
       const params = route.params ?? {}
       if (route.overlay === 'media-viewer') {
-        router.present({ route: 'media-viewer', id, params })
+        router.present({ route: 'media-viewer', params: { ...params, mediaId: id } })
         return
       }
       router.navigate({ rail: 'core.media', list: 'media', detail: 'media-viewer', id, params })
@@ -638,6 +642,10 @@
       } else {
         previewImg.alt = state.title || 'Media preview'
         previewImg.src = activeBlobUrl
+        if (typeof previewImg.decode === 'function') {
+          await previewImg.decode().catch(() => {})
+          if (seq !== renderSeq) return
+        }
         previewImg.hidden = false
       }
       applyZoom()
@@ -696,7 +704,9 @@
       state.isDocument = false
 
       const route = router.getRoute()
-      const id = route.id
+      const id = route.overlay === 'media-viewer'
+        ? (route.params?.mediaId ?? route.id)
+        : route.id
       const roomId = route.params?.roomId ?? null
       if (!id) {
         const db = await getDb()
@@ -763,6 +773,10 @@
     }
 
     router.subscribe(() => { void render() }, signal)
-    await render()
+    try {
+      await render()
+    } finally {
+      resolveOverlayReady()
+    }
   }
 </script>

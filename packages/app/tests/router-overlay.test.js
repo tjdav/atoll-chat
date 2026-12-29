@@ -8,10 +8,11 @@ test('dismissing an overlay restores the route it was presented from', async () 
   router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: 'room-1', params: { roomId: 'room-1' } })
   assert.equal(router.getRoute().id, 'room-1')
 
-  // An overlay may replace the id (e.g. the media viewer uses the attachment id).
-  router.present({ route: 'media-viewer', id: 'attachment-1', params: { roomId: 'room-1' } })
+  // Overlay-local ids live in params so the chat room route stays intact.
+  router.present({ route: 'media-viewer', params: { roomId: 'room-1', mediaId: 'attachment-1' } })
   assert.equal(router.getRoute().overlay, 'media-viewer')
-  assert.equal(router.getRoute().id, 'attachment-1')
+  assert.equal(router.getRoute().id, 'room-1')
+  assert.equal(router.getRoute().params.mediaId, 'attachment-1')
 
   router.dismiss()
   const restored = router.getRoute()
