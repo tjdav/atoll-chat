@@ -157,7 +157,7 @@
     const inviteCheckbox = refs('inviteCheckbox')
     const avatarPicker = refs('avatarPicker')
 
-    const { defaultRoomName, memberLabel, resolveRoomName } = await import('../../../lib/chat/room-create.js')
+    const { buildMemberNameSnapshot, defaultRoomName, memberLabel, resolveRoomName, sanitizeRoomName } = await import('../../../lib/chat/room-create.js')
     const { compositeAvatarMembersDataUrl } = await import('../../../lib/chat/room-avatar.js')
 
     const selected = new Map()
@@ -449,14 +449,28 @@
       state.errorMessage = ''
       setMemberError('')
       const direct = selected.size === 1
-      const memberNames = [...selected.values()].map((member) => member.name)
-      const customName = direct ? '' : (nameTouched ? nameInput.value : '')
+      const memberEntries = [...selected.entries()].map(([userId, member]) => ({ userId, name: member.name }))
+      const memberNames = memberEntries.map((member) => member.name)
+      const customName = direct ? '' : sanitizeRoomName(nameTouched ? nameInput.value : '')
       const name = resolveRoomName({
         customName,
         memberNames,
         direct,
         fallback: i18n.t('chatroomcreate.text.newRoom')
       })
+      const autoNamed = !customName
+      const session = auth?.session?.()
+      const memberSnapshot = autoNamed
+        ? buildMemberNameSnapshot({
+            self: { userId: session?.user_id ?? null, name: session?.displayName ?? '' },
+            members: memberEntries
+          })
+        : null
+      const metadataPatch = direct
+        ? { name, direct: true, name_auto: true, member_names: memberSnapshot }
+        : autoNamed
+          ? { name, name_auto: true, member_names: memberSnapshot }
+          : { name, name_auto: false }
       const openInvite = !direct && inviteCheckbox.checked
       const avatarBlob = direct ? null : stagedAvatarBlob
 
@@ -466,7 +480,7 @@
       syncModal()
       try {
         const room = await chat.createRoom(name)
-        await chat.updateRoomMetadata?.(room.id, direct ? { name, direct: true } : { name }).catch?.(() => null)
+        await chat.updateRoomMetadata?.(room.id, metadataPatch).catch?.(() => null)
         await crypto?.mlsSync?.createRoomGroup?.(
           room.id,
           auth?.session?.()?.user_id ?? 'anon'

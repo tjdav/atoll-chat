@@ -146,7 +146,13 @@ export default definePlugin({
           try {
             let metadata = await instanceContext?.chat?.roomMetadata?.(roomId)
             if (!metadata?.name) metadata = await instanceContext?.chat?.refreshRoomMetadata?.(roomId)
-            if (metadata?.name) roomName = metadata.name
+            if (metadata) {
+              const resolved = await Promise.resolve(
+                instanceContext?.chat?.roomTitle?.(roomId, metadata)
+              ).catch(() => null)
+              if (resolved) roomName = resolved
+              else if (metadata.name) roomName = metadata.name
+            }
           } catch {}
           return roomName
         }

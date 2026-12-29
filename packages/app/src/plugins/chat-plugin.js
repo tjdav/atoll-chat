@@ -54,6 +54,7 @@ export default definePlugin({
         decryptRoomHistoryCopy
       } = await import('../lib/crypto/room-history.js')
       const { fetchRoomMembers, displayNameFor, placeholderName } = await import('../lib/chat/room-members.js')
+      const { resolveRoomTitle } = await import('../lib/chat/room-create.js')
       const { summarizeRoom } = await import('../lib/chat/room-summary.js')
       const messageListeners = new Set()
       // Last room the user was in, so returning to the rail reopens it.
@@ -181,14 +182,56 @@ export default definePlugin({
       const roomRmkCache = createLruMap(32)
       const roomMetadataCache = createLruMap(128)
       let cacheUserId = null
+      let reconciledRoomNamesUserId = null
       const ensureUserCaches = (ctx) => {
         const userId = ctx?.auth?.session?.()?.user_id ?? '__anon__'
         if (cacheUserId === userId) return
         cacheUserId = userId
+        reconciledRoomNamesUserId = null
         roomRmkCache.clear()
         roomMetadataCache.clear()
         roomDefaultAvatarCache.clear()
         directPeerCache.clear()
+      }
+
+      /**
+       * Resolves the title the local viewer should see for a room. Direct
+       * rooms and auto-named groups use their encrypted participant-name
+       * snapshot; groups with custom names keep their shared name.
+       */
+      const roomDisplayNameForViewer = async (ctx, sqlite, roomId, metadata) => {
+        if (!metadata) return ''
+        if (!metadata.direct && !metadata.name_auto) return String(metadata.name ?? '').trim()
+        const selfId = ctx?.auth?.session?.()?.user_id ?? null
+        const session = ctx?.auth?.session?.()
+        const selfNames = [
+          ctx?.storeActions?.get?.('user')?.displayName,
+          session?.displayName,
+          session?.display_name
+        ].filter(Boolean)
+        const peerNames = {}
+        const nicknames = {}
+        try {
+          const userRows = await sqlite?.repos?.users?.all?.() ?? []
+          for (const row of userRows) {
+            if (row?.user_id && row.display_name) peerNames[row.user_id] = row.display_name
+          }
+          const nicknameRows = await sqlite?.repos?.nicknames?.all?.() ?? []
+          for (const row of nicknameRows) {
+            if (row?.room_id === roomId && row.user_id && row.nickname) {
+              nicknames[row.user_id] = row.nickname
+            }
+          }
+        } catch {}
+        return resolveRoomTitle({
+          metadata,
+          selfId,
+          selfNames,
+          peerNames,
+          nicknames,
+          peerIdHint: directPeerCache.get(roomId) ?? null,
+          fallback: ctx?.i18n?.t?.('chat.unnamedRoom') ?? ''
+        })
       }
       const invalidateRoomCaches = (ctx, roomId) => {
         ensureUserCaches(ctx)
@@ -1278,7 +1321,7 @@ export default definePlugin({
               if (decoded.attachments.length > 0) {
                 await persistAttachmentManifest(sqlite, row.edit_of, roomId, decoded.attachments)
               }
-              await cachePeerProfile(sqlite, row.sender_id, decoded.senderName, decoded.senderAvatar)
+              await cachePeerProfile(instanceContext, sqlite, row.sender_id, decoded.senderName, decoded.senderAvatar)
               row.plaintext = decoded.text
               row.decrypt_state = null
               markChanged(row)
@@ -1291,7 +1334,7 @@ export default definePlugin({
               ? { text: '', attachments: [], mentions: [], senderName: null, senderAvatar: undefined, profileUpdate: false }
               : decodeMessage(rawPlaintext)
             if (decoded.profileUpdate) {
-              await cachePeerProfile(sqlite, row.sender_id, decoded.senderName, decoded.senderAvatar)
+              await cachePeerProfile(instanceContext, sqlite, row.sender_id, decoded.senderName, decoded.senderAvatar)
               row.content_type = 'profile'
               row.plaintext = null
               row.decrypt_state = null
@@ -1302,7 +1345,7 @@ export default definePlugin({
             if (decoded.attachments.length > 0) {
               await persistAttachmentManifest(sqlite, row.message_id, roomId, decoded.attachments)
             }
-            await cachePeerProfile(sqlite, row.sender_id, decoded.senderName, decoded.senderAvatar)
+            await cachePeerProfile(instanceContext, sqlite, row.sender_id, decoded.senderName, decoded.senderAvatar)
             row.plaintext = decoded.text
             row.mentions = decoded.mentions.length > 0 ? JSON.stringify(decoded.mentions) : null
             row.voice = decoded.voice ? JSON.stringify(decoded.voice) : null
@@ -2097,8 +2140,10 @@ export default definePlugin({
             })
           }
           const metadata = cached.metadata
-          if (metadata?.name && metadata.name !== row.name) {
-            await sqlite.driver.run('UPDATE rooms SET name = ? WHERE room_id = ?', [metadata.name, roomId])
+          const displayName = await roomDisplayNameForViewer(instanceContext, sqlite, roomId, metadata)
+          const nextName = displayName || metadata?.name || null
+          if (nextName && nextName !== row.name) {
+            await sqlite.driver.run('UPDATE rooms SET name = ? WHERE room_id = ?', [nextName, roomId])
             if (notify) notifyRooms()
           }
           // The disappearing timer is room metadata: every member must see it.
@@ -2224,11 +2269,54 @@ export default definePlugin({
         const blob = new TextEncoder().encode(JSON.stringify(await encryptRoomMetadata(rmk, metadata)))
         const now = await ensureRoomRow(sqlite, roomId)
         roomMetadataCache.delete(roomId)
+        const displayName = await roomDisplayNameForViewer(ctx, sqlite, roomId, metadata)
+        const storedName = displayName || metadata?.name || null
         await sqlite.driver.run(
           'UPDATE rooms SET metadata_blob = ?, metadata_version = metadata_version + 1, name = COALESCE(?, name), updated_at = ? WHERE room_id = ?',
-          [blob, metadata?.name ?? null, now, roomId]
+          [blob, storedName, now, roomId]
         )
         return blob
+      }
+
+      /**
+       * Recomputes local titles for direct and auto-named group rooms. Used
+       * after profile changes, nickname edits, and the one-time startup
+       * backfill for rooms created before viewer-relative titles existed.
+       */
+      const updateAutoRoomDisplayNames = async (ctx, sqlite, { roomIds = null } = {}) => {
+        if (!sqlite) return false
+        let rows = []
+        if (Array.isArray(roomIds)) {
+          rows = (await Promise.all(
+            roomIds.map((roomId) => sqlite.repos.rooms.get(roomId).catch(() => null))
+          )).filter(Boolean)
+        } else {
+          rows = await sqlite.repos.rooms.all().catch(() => [])
+        }
+        let changed = false
+        for (const row of rows) {
+          if (!row || row.left_at || !row.metadata_blob) continue
+          const metadata = await readRoomMetadata(ctx, row.room_id).catch(() => null)
+          if (!metadata || (!metadata.direct && !metadata.name_auto)) continue
+          const displayName = await roomDisplayNameForViewer(ctx, sqlite, row.room_id, metadata)
+          const nextName = displayName || metadata.name || row.name
+          if (nextName && nextName !== row.name) {
+            await sqlite.driver.run('UPDATE rooms SET name = ? WHERE room_id = ?', [nextName, row.room_id])
+            changed = true
+          }
+        }
+        return changed
+      }
+
+      const reconcileRoomDisplayNames = async (ctx, sqlite) => {
+        if (!sqlite) return false
+        ensureUserCaches(ctx)
+        const userId = ctx?.auth?.session?.()?.user_id ?? '__anon__'
+        if (reconciledRoomNamesUserId === userId) return false
+        reconciledRoomNamesUserId = userId
+        const changed = await updateAutoRoomDisplayNames(ctx, sqlite)
+        if (changed) notifyRooms()
+        return changed
       }
 
       const textBytes = (value) => new TextEncoder().encode(value ?? '')
@@ -2571,7 +2659,7 @@ export default definePlugin({
        * the server). `avatar === undefined` leaves the cached avatar alone;
        * `null` clears it; a manifest replaces it and notifies avatar views.
        */
-      const cachePeerProfile = async (sqlite, userId, name, avatar) => {
+      const cachePeerProfile = async (ctx, sqlite, userId, name, avatar) => {
         if (!sqlite || !userId || userId === 'You') return false
         try {
           const existing = await sqlite.repos.users.get(userId)
@@ -2609,6 +2697,7 @@ export default definePlugin({
                 try { cb(userId) } catch {}
               }
             }
+            if (nameChanged && await updateAutoRoomDisplayNames(ctx, sqlite)) notifyRooms()
             notifyProfile(userId)
           }
           return nameChanged || avatarChanged
@@ -2616,7 +2705,7 @@ export default definePlugin({
           return false
         }
       }
-      const cachePeerName = async (sqlite, userId, name) => cachePeerProfile(sqlite, userId, name, undefined)
+      const cachePeerName = async (ctx, sqlite, userId, name) => cachePeerProfile(ctx, sqlite, userId, name, undefined)
 
       /** Rooms the user muted (mentions still override in the router). */
       const mutedRoomIds = (ctx) => (ctx?.preferences?.keys?.() ?? [])
@@ -2643,7 +2732,10 @@ export default definePlugin({
       /** Banners the local user when they are removed from a room. */
       const announceRemoval = async (ctx, roomId) => {
         const metadata = await readRoomMetadata(ctx, roomId).catch(() => null)
-        const roomName = metadata?.name || roomId
+        const resolvedName = metadata
+          ? await roomDisplayNameForViewer(ctx, await getSqlite(ctx), roomId, metadata).catch(() => '')
+          : ''
+        const roomName = resolvedName || metadata?.name || roomId
         const translate = ctx?.i18n?.t?.bind(ctx.i18n)
         ctx?.notificationRouter?.show?.({
           id: `member-removed:${roomId}`,
@@ -3000,12 +3092,22 @@ export default definePlugin({
           try {
             metadata = await readRoomMetadata(instanceContext, roomId)
           } catch {}
+          let roomName = ''
+          if (metadata) {
+            const resolved = await roomDisplayNameForViewer(
+              instanceContext,
+              await getSqlite(instanceContext),
+              roomId,
+              metadata
+            ).catch(() => '')
+            roomName = resolved && resolved !== 'Untitled room' ? resolved : ''
+          }
           const previewId = crypto.randomUUID()
           const { payload } = buildMessagePreviewPayload({
             previewId,
             roomId,
             senderName: message?.senderName ?? '',
-            roomName: metadata?.name && metadata.name !== 'Untitled room' ? metadata.name : '',
+            roomName,
             direct: Boolean(metadata?.direct),
             plaintext: message?.plaintext ?? '',
             attachments: message?.attachments ?? [],
@@ -3060,14 +3162,17 @@ export default definePlugin({
                     if (!localRoom) {
                       roomStatusKnown.delete(r.id)
                       remoteChanged = true
-                    } else if (needsMetadataRefresh || (r.name && r.name !== localRoom.name)) {
+                    } else if (needsMetadataRefresh || (!localRoom.metadata_blob && r.name && r.name !== localRoom.name)) {
                       remoteChanged = true
                     }
                     await sqlite.driver.run(
                       `INSERT INTO rooms (room_id, name, created_at, updated_at, joined_at, server_room, metadata_blob, metadata_version)
                        VALUES (?, ?, ?, ?, ?, 1, ?, ?)
                        ON CONFLICT (room_id) DO UPDATE SET
-                         name = COALESCE(excluded.name, rooms.name),
+                         name = CASE
+                           WHEN rooms.metadata_blob IS NOT NULL THEN rooms.name
+                           ELSE COALESCE(excluded.name, rooms.name)
+                         END,
                          server_room = 1,
                          joined_at = COALESCE(rooms.joined_at, excluded.joined_at),
                          metadata_blob = COALESCE(excluded.metadata_blob, rooms.metadata_blob),
@@ -3107,12 +3212,14 @@ export default definePlugin({
               }
             } catch {}
           }
+          await reconcileRoomDisplayNames(instanceContext, sqlite)
           return readLocalRooms(sqlite)
         },
 
         /** Local cached rooms only; never touches the network. */
         async listCachedRooms() {
           const sqlite = await getSqlite(instanceContext)
+          await reconcileRoomDisplayNames(instanceContext, sqlite)
           return readLocalRooms(sqlite)
         },
 
@@ -3247,8 +3354,24 @@ export default definePlugin({
         roomMetadata: (roomId) => readRoomMetadata(instanceContext, roomId),
 
         /**
-         * Cached room display name from local storage. Reads the already
-         * decrypted row field and never unlocks the vault or decrypts metadata.
+         * Resolves the title this viewer should see for a room. Pass
+         * `metadata` when it is already available to avoid another decrypt.
+         */
+        async roomTitle(roomId, metadata = undefined) {
+          const sqlite = await getSqlite(instanceContext)
+          const meta = metadata === undefined
+            ? await readRoomMetadata(instanceContext, roomId).catch(() => null)
+            : metadata
+          if (!meta) {
+            const row = await sqlite?.repos?.rooms?.get?.(roomId).catch?.(() => null)
+            return row?.name || ''
+          }
+          return roomDisplayNameForViewer(instanceContext, sqlite, roomId, meta)
+        },
+
+        /**
+         * Cached room display title from local storage. Reads the already
+         * resolved row field and never unlocks the vault or decrypts metadata.
          */
         async cachedRoomName(roomId) {
           const sqlite = await getSqlite(instanceContext)
@@ -3551,7 +3674,7 @@ export default definePlugin({
           if (!sqlite) return false
           const existing = await sqlite.repos.users.get(userId).catch(() => null)
           if (existing?.display_name) return false
-          return cachePeerProfile(sqlite, userId, trimmed, undefined)
+          return cachePeerProfile(instanceContext, sqlite, userId, trimmed, undefined)
         },
 
         /**
@@ -3588,6 +3711,7 @@ export default definePlugin({
             nickname,
             updated_at: Date.now()
           })
+          await updateAutoRoomDisplayNames(instanceContext, sqlite, { roomIds: [roomId] })
           notifyRooms()
           return true
         },
@@ -3595,6 +3719,7 @@ export default definePlugin({
         async removeNickname(roomId, userId) {
           const sqlite = await getSqlite(instanceContext)
           await sqlite?.repos.nicknames.remove(roomId, userId)
+          await updateAutoRoomDisplayNames(instanceContext, sqlite, { roomIds: [roomId] })
           notifyRooms()
           return true
         },
@@ -4462,7 +4587,7 @@ export default definePlugin({
 
             const decoded = decodeMessage(rawPlaintext)
             if (decoded.profileUpdate) {
-              await cachePeerProfile(sqlite, senderId, decoded.senderName, decoded.senderAvatar)
+              await cachePeerProfile(instanceContext, sqlite, senderId, decoded.senderName, decoded.senderAvatar)
               await ensureRoomRow(sqlite, roomId)
               await sqlite.repos.messages.upsert({
                 message_id: msgId,
@@ -4484,7 +4609,7 @@ export default definePlugin({
             if (decoded.attachments.length > 0) {
               await persistAttachmentManifest(sqlite, msgId, roomId, decoded.attachments)
             }
-            await cachePeerProfile(sqlite, senderId, decoded.senderName, decoded.senderAvatar)
+            await cachePeerProfile(instanceContext, sqlite, senderId, decoded.senderName, decoded.senderAvatar)
             const plaintext = decoded.text
 
             const msg = {
@@ -4524,9 +4649,10 @@ export default definePlugin({
               let notificationTitle = decoded.senderName || payload.sender || ''
               if (!notificationTitle && senderId) {
                 const metadata = await readRoomMetadata(instanceContext, roomId).catch(() => null)
-                notificationTitle = metadata?.direct && metadata.name
-                  ? String(metadata.name).trim()
-                  : placeholderName(senderId)
+                const resolvedTitle = metadata?.direct
+                  ? await roomDisplayNameForViewer(instanceContext, sqlite, roomId, metadata).catch(() => '')
+                  : ''
+                notificationTitle = resolvedTitle || placeholderName(senderId)
               }
               routeNotification({
                 id: `msg-${msgId}`,
@@ -4562,7 +4688,7 @@ export default definePlugin({
             if (decoded.attachments.length > 0) {
               await persistAttachmentManifest(sqlite, originalId, roomId, decoded.attachments)
             }
-            await cachePeerProfile(sqlite, existing.sender_id, decoded.senderName, decoded.senderAvatar)
+            await cachePeerProfile(instanceContext, sqlite, existing.sender_id, decoded.senderName, decoded.senderAvatar)
             const updated = {
               ...toMessage(existing, [existing], [], [], null),
               plaintext: decoded.text,

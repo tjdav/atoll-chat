@@ -995,7 +995,13 @@
       const messages = Array.isArray(windowResult) ? windowResult : (windowResult?.messages ?? [])
       const windowHasMore = Array.isArray(windowResult) ? null : windowResult?.hasMore ?? null
       const memberNicknames = new Map(nicknameRows.map((row) => [row.user_id, row.nickname]))
-      const directRoomTitle = roomMetadata?.direct ? String(roomMetadata.name ?? '').trim() : ''
+      let directRoomTitle = ''
+      if (roomMetadata?.direct) {
+        directRoomTitle = await Promise.resolve(chat.roomTitle?.(roomId, roomMetadata)).catch(() => '') || ''
+        if (!directRoomTitle && typeof chat.cachedRoomName === 'function') {
+          directRoomTitle = await Promise.resolve(chat.cachedRoomName(roomId)).catch(() => '') || ''
+        }
+      }
       typingContext = { memberNicknames, peerNames, directRoomTitle }
       refreshTyping()
 

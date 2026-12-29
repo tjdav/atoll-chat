@@ -5019,6 +5019,16 @@ test('a room created as a 1:1 shows the conversation block and toggles blocking 
   await expect(createDialog.locator('.room-create__member')).toHaveCount(1)
   await createDialog.locator('[data-modal-confirm]').click()
   await expect(createDialog).toHaveCount(0, { timeout: 15_000 })
+  await expect(page.locator('chat-room-header h2')).toHaveText('alex')
+  const directRoomId = await page.locator('chat-room-header').getAttribute('room-id')
+  const directMetadata = await page.evaluate(async (id) => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    return ctx.chat.roomMetadata(id)
+  }, directRoomId)
+  expect(directMetadata.direct).toBe(true)
+  expect(directMetadata.name_auto).toBe(true)
+  expect(directMetadata.member_names['u-peer']).toBe('alex')
+  expect(directMetadata.name).toBe('alex')
 
   await page.route(/\/api\/v1\/rooms\/[^/]+\/members(\?.*)?$/, (route) => route.fulfill({
     status: 200,
@@ -5036,7 +5046,8 @@ test('a room created as a 1:1 shows the conversation block and toggles blocking 
   const dialog = page.getByRole('dialog', { name: 'Room settings' })
   await expect(dialog).toBeVisible()
   // A room created for one peer is presented as a conversation, not a member list.
-  await expect(dialog.locator('[data-direct-peer="true"]')).toHaveText('Peer Person')
+  // The username remembered while adding the peer takes precedence over the later server name.
+  await expect(dialog.locator('[data-direct-peer="true"]')).toHaveText('alex')
   await expect(dialog.locator('[data-action="open-room-members"]')).toBeHidden()
   await expect(dialog.locator('[data-action="open-room-invite"]')).toBeHidden()
 
@@ -5046,6 +5057,118 @@ test('a room created as a 1:1 shows the conversation block and toggles blocking 
   await expect(blockBtn).toHaveText('Unblock')
   await blockBtn.click()
   await expect(blockBtn).toHaveText('Block')
+})
+
+test('room titles are viewer-relative for direct and auto-named rooms @chat', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('atoll_session_token', 'test-session-token')
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+  })
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'alice1' })
+  }))
+  await openApp(page, '/app/')
+  await page.locator('[data-action="create-room"]').first().waitFor({ state: 'visible', timeout: 15_000 })
+  await page.waitForFunction(() => Boolean(
+    document.querySelector('surface-host')?._resolvedClientContext?.auth?.session?.()?.user_id
+  ))
+  const ids = await page.evaluate(async () => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    const direct = await ctx.chat.createRoom('Alice')
+    await ctx.chat.updateRoomMetadata(direct.id, {
+      name: 'Alice',
+      direct: true,
+      name_auto: true,
+      created_by: 'bob123',
+      member_names: { bob123: 'Bob', alice1: 'Alice' }
+    })
+    const group = await ctx.chat.createRoom('Alice + Carol')
+    await ctx.chat.updateRoomMetadata(group.id, {
+      name: 'Alice + Carol',
+      name_auto: true,
+      member_names: { alice1: 'Alice', bob123: 'Bob', carol1: 'Carol' }
+    })
+    const custom = await ctx.chat.createRoom('Design Team')
+    await ctx.chat.updateRoomMetadata(custom.id, { name: 'Design Team', name_auto: false })
+    return { directId: direct.id, groupId: group.id, customId: custom.id }
+  })
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/members(\?.*)?$/, (route) => {
+    const direct = route.request().url().includes(ids.directId)
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        members: direct
+          ? [
+              { type: 'user', user_id: 'alice1', role: 'owner' },
+              { type: 'user', user_id: 'bob123', role: 'member', display_name: 'Bob' }
+            ]
+          : [
+              { type: 'user', user_id: 'alice1', role: 'owner' },
+              { type: 'user', user_id: 'bob123', role: 'member', display_name: 'Bob' },
+              { type: 'user', user_id: 'carol1', role: 'member', display_name: 'Carol' }
+            ],
+        next_cursor: null
+      })
+    })
+  })
+
+  await page.goto('/app/?rail=core.chat&list=chats')
+  await expect(page.locator('chat-room-list ui-list-item[label="Bob"]')).toBeVisible()
+  await expect(page.locator('chat-room-list ui-list-item[label="Bob + Carol"]')).toBeVisible()
+  await expect(page.locator('chat-room-list ui-list-item[label="Design Team"]')).toBeVisible()
+  await expect(page.locator('chat-room-list ui-list-item[label="Alice"]')).toHaveCount(0)
+
+  // Direct room: the viewer's own name in legacy metadata never appears; the
+  // other participant's avatar/header/settings/call target all say Bob.
+  await page.locator(`chat-room-list button.c-list-btn[data-room-id="${ids.directId}"]`).click()
+  await expect(page.locator('chat-room-header h2')).toHaveText('Bob')
+  await page.locator('[data-action="room-settings"]').click()
+  const settings = page.getByRole('dialog', { name: 'Room settings' })
+  await expect(settings).toBeVisible()
+  await expect(settings.locator('[data-direct-peer="true"]')).toHaveText('Bob')
+  await expect(settings.locator('input[name="roomName"]')).toBeHidden()
+  await settings.getByRole('button', { name: 'Done' }).click()
+  await expect(settings).toBeHidden()
+
+  await page.locator('[data-action="room-voice-call"]').click()
+  const preCall = page.getByRole('dialog', { name: 'Start a call' })
+  await expect(preCall).toBeVisible()
+  await expect(preCall.locator(`.precall-target-row[data-room-id="${ids.directId}"]`)).toContainText('Bob')
+  await preCall.getByRole('button', { name: 'Cancel' }).click()
+
+  // Auto-named group: unchanged rename keeps viewer-relative auto naming;
+  // an edited name becomes a shared custom name.
+  await page.locator(`chat-room-list button.c-list-btn[data-room-id="${ids.groupId}"]`).click()
+  await expect(page.locator('chat-room-header h2')).toHaveText('Bob + Carol')
+  await page.locator('[data-action="room-settings"]').click()
+  await expect(settings).toBeVisible()
+  await expect(settings.locator('input[name="roomName"]')).toHaveValue('Bob + Carol')
+  await settings.locator('[data-action="rename-room"]').click()
+  await expect(settings).toBeHidden()
+  await expect(page.locator('chat-room-header h2')).toHaveText('Bob + Carol')
+  const stillAuto = await page.evaluate(async (id) => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    return (await ctx.chat.roomMetadata(id)).name_auto
+  }, ids.groupId)
+  expect(stillAuto).toBe(true)
+
+  await page.locator('[data-action="room-settings"]').click()
+  await expect(settings).toBeVisible()
+  await expect(settings.locator('input[name="roomName"]')).toHaveValue('Bob + Carol')
+  await settings.locator('input[name="roomName"]').fill('Team Room')
+  await settings.locator('[data-action="rename-room"]').click()
+  await expect(settings).toBeHidden()
+  await expect(page.locator('chat-room-header h2')).toHaveText('Team Room')
+  await expect(page.locator('chat-room-list ui-list-item[label="Team Room"]')).toBeVisible()
+  const customMetadata = await page.evaluate(async (id) => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    return ctx.chat.roomMetadata(id)
+  }, ids.groupId)
+  expect(customMetadata.name).toBe('Team Room')
+  expect(customMetadata.name_auto).toBe(false)
 })
 
 test('peer user avatars render in chat, members, and incoming calls @chat @calls', async ({ page }) => {

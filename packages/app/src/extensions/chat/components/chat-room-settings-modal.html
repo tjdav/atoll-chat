@@ -109,7 +109,7 @@
       </div>
     </section>
 
-    <div class="c-field" hidden="{{ hideManage }}">
+    <div class="c-field" hidden="{{ hideRename }}">
       <label class="c-field__label" for="room-name">{{ roomNameLabel }}</label>
       <div class="room-settings__rename">
         <input class="c-input" id="room-name" ref="renameInput" type="text" name="roomName">
@@ -352,6 +352,7 @@
     roomMetaText: ({ state }) => state.roomMeta,
     roomTitle: ({ state }) => state.roomNameText,
     hideManage: ({ state }) => !state.canManage,
+    hideRename: ({ state }) => !state.canManage || state.isDirect,
     hideTransfer: ({ state }) => !state.canTransfer,
     hideTimer: ({ state }) => !state.canChangeTimer,
     hideRetention: ({ state }) => !state.canChangeRetention,
@@ -797,10 +798,20 @@
 
     // Every listener attaches before any storage read: a fast user (or test)
     // must never interact with an inert control while metadata loads.
+    let autoNameTitle = ''
     refs('renameBtn').addEventListener('click', async () => {
       const name = refs('renameInput').value.trim()
       if (!roomId || !name) return
-      await chat.updateRoomMetadata?.(roomId, { name }).catch?.(() => null)
+      if (state.isDirect) {
+        router.dismiss()
+        return
+      }
+      const current = await chat.roomMetadata?.(roomId).catch?.(() => null)
+      if (current?.name_auto && name === (autoNameTitle || state.roomNameText)) {
+        router.dismiss()
+        return
+      }
+      await chat.updateRoomMetadata?.(roomId, { name, name_auto: false }).catch?.(() => null)
       router.dismiss()
     }, { signal })
 
@@ -922,7 +933,11 @@
 
     // Initial values last: the read awaits storage and must not gate input.
     const metadata = await chat.roomMetadata?.(roomId).catch?.(() => null)
-    state.roomNameText = metadata?.name || roomId || i18n.t('chatroomdeletemodal.text.thisRoom')
+    const resolvedTitle = metadata
+      ? await Promise.resolve(chat.roomTitle?.(roomId, metadata)).catch?.(() => '') || ''
+      : ''
+    autoNameTitle = metadata?.name_auto ? resolvedTitle : ''
+    state.roomNameText = resolvedTitle || metadata?.name || roomId || i18n.t('chatroomdeletemodal.text.thisRoom')
     initialAvatar = await storedAvatar(metadata)
     if (initialAvatar) {
       state.avatarPreview = initialAvatar
@@ -970,7 +985,8 @@
       state.avatarFallback = await compositeAvatarMembersDataUrl(fallbackMembers)
       if (!initialAvatar && !avatarDirty && state.avatarFallback) setProfileAvatar(state.avatarFallback)
     }
-    refs('renameInput').value = metadata?.name && metadata.name !== 'Untitled room' ? metadata.name : ''
+    const initialInputName = metadata?.name_auto ? autoNameTitle : metadata?.name
+    refs('renameInput').value = initialInputName && initialInputName !== 'Untitled room' ? initialInputName : ''
     if (!avatarDirty) state.avatarPreview = initialAvatar || '' 
 
     // Limits live on the server (not in the encrypted metadata); refresh them

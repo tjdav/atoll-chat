@@ -163,7 +163,7 @@
 
   export async function client({ refs, state, call, chat, extensions, platform, router, i18n, crypto, auth, notificationRouter, signal }) {
     const { acquireLocalMedia, acquireNextVideoTrack } = await import('../../../lib/realtime/webrtc-media.js')
-    const { memberLabel, resolveRoomName } = await import('../../../lib/chat/room-create.js')
+    const { buildMemberNameSnapshot, memberLabel, resolveRoomName } = await import('../../../lib/chat/room-create.js')
     const { callTargetInitials, pickCallTargetId } = await import('../../../lib/calls/call-targets.js')
     const { fetchRoomMembers } = await import('../../../lib/chat/room-members.js')
     const { resolveUsernameToken } = await import('../../../lib/auth/auth-client.js')
@@ -312,7 +312,10 @@
         if (!avatarSrc) {
           avatarSrc = await Promise.resolve(chat.roomDefaultAvatar?.(room.id, metadata)).catch?.(() => '') ?? ''
         }
-        const name = String(room.name || metadata?.name || '').trim() || i18n.t('calls.untitled')
+        const resolvedName = room.name ||
+          await Promise.resolve(chat.roomTitle?.(room.id, metadata)).catch?.(() => '') ||
+          metadata?.name || ''
+        const name = String(resolvedName).trim() || i18n.t('calls.untitled')
         return { id: room.id, name, avatarSrc }
       }))
       if (signal.aborted) return
@@ -475,15 +478,24 @@
           return { ok: true, roomId: existing.id, roomName: existing.name }
         }
       }
-      const memberNames = choices.map((person) => person.name)
+      const memberEntries = choices.map((person) => ({ userId: person.userId, name: person.name }))
+      const memberNames = memberEntries.map((person) => person.name)
       const name = resolveRoomName({
         memberNames,
         direct,
         fallback: i18n.t('calls.untitled')
       })
+      const session = auth?.session?.()
+      const memberSnapshot = buildMemberNameSnapshot({
+        self: { userId: session?.user_id ?? null, name: session?.displayName ?? '' },
+        members: memberEntries
+      })
+      const metadataPatch = direct
+        ? { name, direct: true, name_auto: true, member_names: memberSnapshot }
+        : { name, name_auto: true, member_names: memberSnapshot }
       if (!pendingRoom) {
         const room = await chat.createRoom(name)
-        try { await chat.updateRoomMetadata?.(room.id, direct ? { name, direct: true } : { name }) } catch {}
+        try { await chat.updateRoomMetadata?.(room.id, metadataPatch) } catch {}
         try { await crypto?.mlsSync?.createRoomGroup?.(room.id, auth?.session?.()?.user_id ?? 'anon') } catch {}
         try { await crypto?.mlsSync?.processPendingAdds?.({ roomId: room.id }) } catch {}
         pendingRoom = { room: { ...room, name }, name, added: new Set() }
@@ -491,7 +503,7 @@
       } else if (pendingRoom.name !== name) {
         pendingRoom.name = name
         try {
-          await chat.updateRoomMetadata?.(pendingRoom.room.id, direct ? { name, direct: true } : { name })
+          await chat.updateRoomMetadata?.(pendingRoom.room.id, metadataPatch)
         } catch {}
         conversations = conversations.map((entry) => entry.id === pendingRoom.room.id ? { ...entry, name } : entry)
       }

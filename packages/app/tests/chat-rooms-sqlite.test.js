@@ -10,9 +10,11 @@ import { setSessionToken } from '../src/lib/auth/token-store.js'
 const exportKey = crypto.getRandomValues(new Uint8Array(64))
 const exportKeyB64 = Buffer.from(exportKey).toString('base64url')
 
-const createContext = async () => {
+const createContext = async ({ userId = 'u1' } = {}) => {
   const rooms = new Map()
   const roomSecrets = new Map()
+  const users = new Map()
+  const nicknames = new Map()
   const roomsRepo = {
     all: async () => [...rooms.values()],
     get: async (key) => rooms.get(key) ?? null,
@@ -35,6 +37,16 @@ const createContext = async () => {
     upsert: async (row) => { roomSecrets.set(row.room_id, row) },
     remove: async (key) => { roomSecrets.delete(key) }
   }
+  const usersRepo = {
+    all: async () => [...users.values()],
+    get: async (key) => users.get(key) ?? null,
+    upsert: async (row) => { users.set(row.user_id, { ...(users.get(row.user_id) ?? {}), ...row }) }
+  }
+  const nicknamesRepo = {
+    all: async () => [...nicknames.values()],
+    upsert: async (row) => { nicknames.set(`${row.room_id}:${row.user_id}`, row) },
+    remove: async (roomId, userId) => { nicknames.delete(`${roomId}:${userId}`) }
+  }
   const secureStorage = {
     get: async (key) => (key === 'derived:identity_private_key' ? exportKeyB64 : null)
   }
@@ -42,15 +54,29 @@ const createContext = async () => {
   return {
     rooms,
     roomSecrets,
+    users,
+    nicknames,
     auth,
     instanceContext: {
-      auth: { ...auth, session: () => ({ user_id: 'u1' }) },
+      auth: { ...auth, session: () => ({ user_id: userId }) },
       secureStorage,
       storage: {
         openSqlite: async () => ({
-          repos: { rooms: roomsRepo, roomSecrets: roomSecretsRepo, roomOrder: { all: async () => [] } },
+          repos: {
+            rooms: roomsRepo,
+            roomSecrets: roomSecretsRepo,
+            users: usersRepo,
+            nicknames: nicknamesRepo,
+            roomOrder: { all: async () => [] }
+          },
           driver: {
             run: async (sql, params) => {
+              if (sql.includes('UPDATE rooms SET name = ?')) {
+                const [name, roomId] = params
+                const existing = rooms.get(roomId)
+                if (existing) rooms.set(roomId, { ...existing, name })
+                return { changes: existing ? 1 : 0 }
+              }
               if (sql.includes('UPDATE rooms SET metadata_blob')) {
                 const [blob, name, updatedAt, roomId] = params
                 const existing = rooms.get(roomId) ?? { room_id: roomId, metadata_version: 1 }
@@ -66,6 +92,10 @@ const createContext = async () => {
               if (!sql.includes('INSERT INTO rooms')) return { changes: 0 }
               const [roomId, name, createdAt, updatedAt] = params
               const existing = rooms.get(roomId)
+              const preserveName = Boolean(
+                existing?.metadata_blob &&
+                sql.includes('WHEN rooms.metadata_blob IS NOT NULL')
+              )
               rooms.set(roomId, {
                 avatar_file_id: null,
                 metadata_blob: null,
@@ -74,7 +104,7 @@ const createContext = async () => {
                 requires_rejoin: 0,
                 ...(existing ?? {}),
                 room_id: roomId,
-                name: name ?? existing?.name ?? null,
+                name: preserveName ? existing.name : (name ?? existing?.name ?? null),
                 created_at: createdAt,
                 updated_at: Math.max(existing?.updated_at ?? 0, updatedAt)
               })
@@ -146,6 +176,86 @@ test('createRoom stores the RMK encrypted and the metadata encrypted', async () 
 
   const viaPlugin = await chat.roomMetadata(room.id)
   assert.equal(viaPlugin.name, 'Ops')
+})
+
+const copyStorage = (from, to) => {
+  for (const [id, row] of from.rooms) to.rooms.set(id, { ...row })
+  for (const [id, row] of from.roomSecrets) to.roomSecrets.set(id, { ...row })
+}
+
+test('direct room titles are per viewer and survive server sync', async () => {
+  const bob = await createContext({ userId: 'bob123' })
+  const bobChat = (await chatPlugin.client.context({}))(bob.instanceContext)
+  const room = await bobChat.createRoom('Alice')
+  await bobChat.updateRoomMetadata(room.id, {
+    name: 'Alice',
+    direct: true,
+    name_auto: true,
+    member_names: { bob123: 'Bob', alice1: 'Alice' }
+  })
+  assert.equal(bob.rooms.get(room.id).name, 'Alice')
+  assert.equal(await bobChat.cachedRoomName(room.id), 'Alice')
+  assert.equal(await bobChat.roomTitle(room.id), 'Alice')
+
+  const alice = await createContext({ userId: 'alice1' })
+  copyStorage(bob, alice)
+  const aliceChat = (await chatPlugin.client.context({}))(alice.instanceContext)
+  const cached = await aliceChat.listCachedRooms()
+  assert.equal(cached[0].name, 'Bob')
+  assert.equal(alice.rooms.get(room.id).name, 'Bob')
+  assert.equal(await aliceChat.cachedRoomName(room.id), 'Bob')
+
+  // The server's plaintext placeholder is Bob's peer name ("Alice"); it must
+  // not overwrite Alice's resolved title ("Bob").
+  await withFetch([{ id: room.id, name: 'Alice' }], async () => {
+    const synced = await aliceChat.listRooms()
+    assert.equal(synced[0].name, 'Bob')
+    assert.equal(alice.rooms.get(room.id).name, 'Bob')
+  })
+})
+
+test('legacy direct rooms avoid own names and refresh when peer names or nicknames change', async () => {
+  const bob = await createContext({ userId: 'bob123' })
+  const bobChat = (await chatPlugin.client.context({}))(bob.instanceContext)
+  const room = await bobChat.createRoom('Alice')
+  await bobChat.updateRoomMetadata(room.id, { name: 'Alice', direct: true })
+
+  const alice = await createContext({ userId: 'alice1' })
+  copyStorage(bob, alice)
+  const aliceChat = (await chatPlugin.client.context({}))(alice.instanceContext)
+  const legacy = await aliceChat.listCachedRooms()
+  assert.equal(legacy[0].name, '@bob123')
+  assert.equal(alice.rooms.get(room.id).name, '@bob123')
+
+  assert.equal(await aliceChat.rememberPeerName('bob123', 'Bob'), true)
+  assert.equal(alice.rooms.get(room.id).name, 'Bob')
+  assert.equal(await aliceChat.cachedRoomName(room.id), 'Bob')
+
+  await aliceChat.setNickname(room.id, 'bob123', 'Bobby')
+  assert.equal(alice.rooms.get(room.id).name, 'Bobby')
+  await aliceChat.removeNickname(room.id, 'bob123')
+  assert.equal(alice.rooms.get(room.id).name, 'Bob')
+})
+
+test('auto-named groups stay viewer-relative while custom groups keep shared names', async () => {
+  const bob = await createContext({ userId: 'bob123' })
+  const bobChat = (await chatPlugin.client.context({}))(bob.instanceContext)
+  const auto = await bobChat.createRoom('Alice + Carol')
+  await bobChat.updateRoomMetadata(auto.id, {
+    name: 'Alice + Carol',
+    name_auto: true,
+    member_names: { bob123: 'Bob', alice1: 'Alice', carol1: 'Carol' }
+  })
+  const custom = await bobChat.createRoom('Design Team')
+  await bobChat.updateRoomMetadata(custom.id, { name: 'Design Team', name_auto: false })
+
+  const alice = await createContext({ userId: 'alice1' })
+  copyStorage(bob, alice)
+  const aliceChat = (await chatPlugin.client.context({}))(alice.instanceContext)
+  const rooms = await aliceChat.listCachedRooms()
+  const byId = new Map(rooms.map((entry) => [entry.id, entry.name]))
+  assert.equal(byId.get(auto.id), 'Bob + Carol')
+  assert.equal(byId.get(custom.id), 'Design Team')
 })
 
 test('updateRoomMetadata re-encrypts metadata and PATCHes the server', async () => {
