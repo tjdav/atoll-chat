@@ -36,6 +36,7 @@ export default definePlugin({
       const { normalizeUserAvatarMeta } = await import('../lib/profile/avatar-meta.js')
       const { loadUserAvatar } = await import('../lib/profile/user-avatar.js')
       const { normalizeMentions } = await import('../lib/chat/mentions.js')
+      const { selectReplyAttachment } = await import('../lib/chat/reply-preview.js')
       const { currentRoomTheme, normalizeRoomTheme, roomThemePreferenceKey } = await import('../lib/chat/themes.js')
       const { expiresAtFor, partitionExpired } = await import('../lib/chat/disappearing.js')
       const { createReadStateFlusher } = await import('../lib/chat/read-state.js')
@@ -2375,6 +2376,42 @@ export default definePlugin({
           .map(toAttachmentMeta)
         const attachment = attachments[0] ?? null
         const original = row.reply_to ? allRows.find((item) => item.message_id === row.reply_to) : null
+        const originalLive = original && original.deleted_at == null ? original : null
+        const originalAttachments = originalLive
+          ? attachmentRows
+              .filter((item) => item.message_id === original.message_id)
+              .map(toAttachmentMeta)
+          : []
+        const replyAttachment = selectReplyAttachment(originalAttachments)
+        const replyVoice = originalLive ? parseVoice(original.voice) : null
+        const replySticker = originalLive ? parseSticker(original.sticker) : null
+        const replyLinkPreview = originalLive ? parseLinkPreview(original.link_preview) : null
+        const replyTranscript = originalLive && original.transcript
+          ? {
+              text: original.transcript,
+              mode: original.transcript_mode ?? 'fast',
+              transcribedAt: original.transcribed_at ?? null
+            }
+          : null
+        const replyTo = row.reply_to
+          ? {
+              id: row.reply_to,
+              sender: (original?.sender_id === 'You' || (me && original?.sender_id === me))
+                ? 'You'
+                : (original?.sender_id ?? 'Member'),
+              plaintext: original?.plaintext ?? '',
+              expiresAt: original?.expires_at ?? null,
+              expired: !original,
+              deleted: Boolean(original?.deleted_at != null)
+            }
+          : null
+        if (replyTo) {
+          if (replyAttachment) replyTo.attachment = replyAttachment
+          if (replyVoice) replyTo.voice = replyVoice
+          if (replySticker) replyTo.sticker = replySticker
+          if (replyLinkPreview) replyTo.linkPreview = replyLinkPreview
+          if (replyTranscript) replyTo.transcript = replyTranscript
+        }
         const pendingEntry = pendingMessages.get(row.message_id)
         const pending = Boolean(pendingEntry && !pendingEntry.failed)
         const failed = Boolean(pendingEntry?.failed)
@@ -2394,18 +2431,7 @@ export default definePlugin({
           state,
           sendState: row.send_state,
           sender: me && row.sender_id === me ? 'You' : row.sender_id,
-          replyTo: row.reply_to
-            ? {
-                id: row.reply_to,
-                sender: (original?.sender_id === 'You' || (me && original?.sender_id === me))
-                  ? 'You'
-                  : (original?.sender_id ?? 'Member'),
-                plaintext: original?.plaintext ?? '',
-                expiresAt: original?.expires_at ?? null,
-                expired: !original,
-                deleted: Boolean(original?.deleted_at != null)
-              }
-            : null,
+          replyTo,
           attachment,
           attachments,
           mentions: parseMentions(row.mentions),

@@ -175,6 +175,143 @@ test('listMessages reconstructs messages and aggregates reactions from SQLite', 
   assert.deepEqual(reply.replyTo, { id: second.id, sender: 'You', plaintext: 'second', expiresAt: null, expired: false, deleted: false })
 })
 
+test('reply previews resolve original attachment, voice, sticker, and link metadata', async () => {
+  const { messages, attachments, instanceContext } = createChatContext()
+  const chat = (await chatPlugin.client.context({}))(instanceContext)
+
+  messages.rows.set('m-gallery', {
+    message_id: 'm-gallery',
+    room_id: 'r1',
+    sender_id: 'u2',
+    plaintext: 'Look at this',
+    created_at: 1,
+    send_state: 'sent'
+  })
+  // The document comes first, but reply previews prefer the first visual item.
+  attachments.rows.set('att-doc', {
+    attachment_id: 'att-doc',
+    message_id: 'm-gallery',
+    room_id: 'r1',
+    file_id: 'file-doc',
+    file_name: 'notes.txt',
+    content_type: 'text/plain',
+    file_size: 12,
+    padded_size: 65536,
+    created_at: 1
+  })
+  attachments.rows.set('att-image', {
+    attachment_id: 'att-image',
+    message_id: 'm-gallery',
+    room_id: 'r1',
+    file_id: 'file-image',
+    file_name: 'sunset.png',
+    content_type: 'image/png',
+    file_size: 1024,
+    padded_size: 65536,
+    thumbnail_file_id: 'thumb-image',
+    thumbnail_size: 128,
+    thumbnail_padded_size: 65536,
+    thumbnail_key: new TextEncoder().encode('thumb-key'),
+    thumbnail_mime_type: 'image/webp',
+    thumbnail_data: 'data:image/webp;base64,AAAA',
+    created_at: 2
+  })
+  messages.rows.set('m-voice', {
+    message_id: 'm-voice',
+    room_id: 'r1',
+    sender_id: 'u2',
+    plaintext: '',
+    voice: JSON.stringify({ durationMs: 2400, peaks: [0.2, 0.4] }),
+    transcript: 'Hello from the voice note',
+    transcript_mode: 'fast',
+    transcribed_at: 123,
+    created_at: 3,
+    send_state: 'sent'
+  })
+  messages.rows.set('m-sticker', {
+    message_id: 'm-sticker',
+    room_id: 'r1',
+    sender_id: 'u2',
+    plaintext: '',
+    sticker: JSON.stringify({ pack_id: 'default', sticker_id: 'wave' }),
+    created_at: 4,
+    send_state: 'sent'
+  })
+  messages.rows.set('m-link', {
+    message_id: 'm-link',
+    room_id: 'r1',
+    sender_id: 'u2',
+    plaintext: 'https://example.com/story',
+    link_preview: JSON.stringify({
+      url: 'https://example.com/story',
+      title: 'Example Story',
+      description: '',
+      image: '',
+      site_name: '',
+      fallback: false
+    }),
+    created_at: 5,
+    send_state: 'sent'
+  })
+  messages.rows.set('m-deleted', {
+    message_id: 'm-deleted',
+    room_id: 'r1',
+    sender_id: 'u2',
+    plaintext: 'gone',
+    deleted_at: 100,
+    created_at: 6,
+    send_state: 'sent'
+  })
+
+  await chat.send('r1', 'reply to gallery', { dispatch: false, replyTo: { id: 'm-gallery' } })
+  await chat.send('r1', 'reply to voice', { dispatch: false, replyTo: { id: 'm-voice' } })
+  await chat.send('r1', 'reply to sticker', { dispatch: false, replyTo: { id: 'm-sticker' } })
+  await chat.send('r1', 'reply to link', { dispatch: false, replyTo: { id: 'm-link' } })
+  await chat.send('r1', 'reply to deleted', { dispatch: false, replyTo: { id: 'm-deleted' } })
+  await chat.send('r1', 'reply to expired', { dispatch: false, replyTo: { id: 'm-gone' } })
+
+  const list = await chat.listMessages('r1')
+  const find = (text) => list.find((message) => message.plaintext === text)
+
+  const gallery = find('reply to gallery').replyTo
+  assert.equal(gallery.attachment.id, 'att-image')
+  assert.equal(gallery.attachment.name, 'sunset.png')
+  assert.equal(gallery.attachment.thumbnailFileId, 'thumb-image')
+  assert.equal(gallery.attachment.thumbnailData, 'data:image/webp;base64,AAAA')
+  assert.equal(gallery.attachment.thumbnailKey, 'thumb-key')
+  assert.equal(gallery.plaintext, 'Look at this')
+
+  const voice = find('reply to voice').replyTo
+  assert.equal(voice.plaintext, '')
+  assert.deepEqual(voice.voice, { durationMs: 2400, peaks: [0.2, 0.4] })
+  assert.deepEqual(voice.transcript, {
+    text: 'Hello from the voice note',
+    mode: 'fast',
+    transcribedAt: 123
+  })
+
+  const sticker = find('reply to sticker').replyTo
+  assert.deepEqual(sticker.sticker, { pack_id: 'default', sticker_id: 'wave' })
+
+  const link = find('reply to link').replyTo
+  assert.equal(link.linkPreview.title, 'Example Story')
+  assert.equal(link.linkPreview.url, 'https://example.com/story')
+
+  const deleted = find('reply to deleted').replyTo
+  assert.equal(deleted.deleted, true)
+  assert.equal('attachment' in deleted, false)
+  assert.equal('voice' in deleted, false)
+  assert.equal('sticker' in deleted, false)
+  assert.equal('linkPreview' in deleted, false)
+  assert.equal('transcript' in deleted, false)
+
+  const expired = find('reply to expired').replyTo
+  assert.equal(expired.expired, true)
+  assert.equal(expired.deleted, false)
+  assert.equal('attachment' in expired, false)
+  assert.equal('voice' in expired, false)
+})
+
 test('voice transcripts persist locally and are returned with messages', async () => {
   const { messages, instanceContext } = createChatContext()
   const sqlite = await instanceContext.storage.openSqlite('u1')
