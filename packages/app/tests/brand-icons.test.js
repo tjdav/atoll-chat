@@ -5,6 +5,8 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 
+import { THEME_BACKGROUND_COLORS } from '../src/lib/appearance/scheme.js'
+
 const root = new URL('../', import.meta.url)
 const path = (relative) => fileURLToPath(new URL(relative, root))
 const text = (path) => readFileSync(new URL(path, root), 'utf8')
@@ -43,10 +45,10 @@ test('public favicons and app icons are generated with the expected shapes', asy
     ['favicon-16x16.png', 16, true],
     ['favicon-32x32.png', 32, true],
     ['apple-touch-icon.png', 180, false],
-    ['android-chrome-192x192.png', 192, false],
-    ['android-chrome-512x512.png', 512, false],
-    ['maskable-192x192.png', 192, false],
-    ['maskable-512x512.png', 512, false],
+    ['android-chrome-192x192.png', 192, true],
+    ['android-chrome-512x512.png', 512, true],
+    ['maskable-192x192.png', 192, true],
+    ['maskable-512x512.png', 512, true],
     ['icon_512.png', 512, false],
     ['icon_1024.png', 1024, false],
     ['notification-badge.png', 96, true]
@@ -57,13 +59,36 @@ test('public favicons and app icons are generated with the expected shapes', asy
     assert.equal(metadata.height, size, name)
     assert.equal(metadata.hasAlpha, hasAlpha, name)
   }
+
+  for (const name of [
+    'android-chrome-192x192.png',
+    'android-chrome-512x512.png',
+    'maskable-192x192.png',
+    'maskable-512x512.png'
+  ]) {
+    const { data, info } = await sharp(path(`public/${name}`)).raw().toBuffer({ resolveWithObject: true })
+    const alphaAt = (x, y) => data[(y * info.width + x) * info.channels + 3]
+    for (const [x, y] of [
+      [0, 0],
+      [info.width - 1, 0],
+      [0, info.height - 1],
+      [info.width - 1, info.height - 1]
+    ]) {
+      assert.equal(alphaAt(x, y), 0, `${name} corner (${x},${y}) should be transparent`)
+    }
+    let visible = 0
+    for (let index = 3; index < data.length; index += info.channels) {
+      if (data[index] > 10) visible += 1
+    }
+    assert.ok(visible > 0, `${name} should contain a visible logo mark`)
+  }
 })
 
 test('web manifest declares brand names, colours and resolvable icons', () => {
   const manifest = JSON.parse(text('public/site.webmanifest'))
   assert.equal(manifest.name, 'Atoll Chat')
   assert.equal(manifest.short_name, 'Atoll')
-  assert.equal(manifest.theme_color, '#297370')
+  assert.equal(manifest.theme_color, THEME_BACKGROUND_COLORS.light)
   assert.equal(manifest.background_color, '#297370')
   const purposes = new Set(manifest.icons.map((icon) => icon.purpose))
   assert.ok(purposes.has('any'))
@@ -84,7 +109,8 @@ test('every app page declares favicon, Apple icon, manifest and theme colour', a
       'href="/atoll-logo.svg"',
       'href="/apple-touch-icon.png"',
       'href="/site.webmanifest"',
-      `name="theme-color" content="${manifest.theme_color}"`
+      `name="theme-color" media="(prefers-color-scheme: light)" content="${THEME_BACKGROUND_COLORS.light}"`,
+      `name="theme-color" media="(prefers-color-scheme: dark)" content="${THEME_BACKGROUND_COLORS.dark}"`
     ]) {
       assert.ok(html.includes(marker), `${page}: ${marker}`)
     }
