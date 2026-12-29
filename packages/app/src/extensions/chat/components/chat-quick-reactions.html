@@ -8,8 +8,16 @@
 </template>
 
 <style>
-  :host { display: block; }
-  .chat-quick-reactions { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1); border: 0; border-radius: var(--radius-pill); background: var(--color-surface-0); box-shadow: var(--shadow-float); }
+  :host {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-1);
+    min-width: 0;
+    border-radius: var(--radius-pill);
+    overflow: visible;
+  }
+  .chat-quick-reactions { display: flex; align-items: center; gap: var(--space-1); }
   .chat-quick-reactions__list { display: flex; align-items: center; gap: var(--space-1); }
   .chat-quick-reactions__btn {
     width: 40px;
