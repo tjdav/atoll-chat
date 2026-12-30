@@ -94,3 +94,67 @@ test('bot plugin decrypts capsule assets with the room publisher key', async () 
   })
   assert.deepEqual(viaUser.bytes, plaintext)
 })
+
+test('bot plugin uploads slot assets with room publisher key wraps', async () => {
+  const fileBytes = new TextEncoder().encode('hello asset')
+  const rmk = new Uint8Array(32).fill(33)
+  const pair = derivePublisherKeyPair(rmk, 2)
+  const calls = []
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), method: options.method ?? 'GET', body: options.body ? JSON.parse(options.body) : null })
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        id: 'asset_9',
+        scope_kind: 'room',
+        scope_key: 'room_1',
+        mime_type: 'image/png',
+        size_bytes: fileBytes.length
+      })
+    }
+  }
+  try {
+    const factory = await botPlugin.client.context({})
+    const plugin = factory({
+      auth: { session: () => ({ user_id: 'u1' }) },
+      capabilities: { get: async () => ({ bots_enabled: true, capsules_enabled: true }) },
+      crypto: { mls: () => ({ getEpoch: async () => 2 }) },
+      chat: { roomPublisherKey: async (roomId, epoch) => roomId === 'room_1' && epoch === 2 ? pair : null }
+    })
+    const uploaded = await plugin.uploadCapsuleAssetForSlot({
+      capsuleId: 'cap_1',
+      scopeKind: 'room',
+      scopeKey: 'room_1',
+      fileBytes,
+      mimeType: 'image/png'
+    })
+    assert.equal(uploaded.id, 'asset_9')
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].url, '/api/v1/capsules/cap_1/assets')
+    assert.equal(calls[0].method, 'POST')
+    const body = calls[0].body
+    assert.equal(body.scope_kind, 'room')
+    assert.equal(body.scope_key, 'room_1')
+    assert.equal(body.mime_type, 'image/png')
+    assert.equal(body.size_bytes, fileBytes.length)
+    assert.equal(body.key_wraps.length, 1)
+    assert.equal(body.key_wraps[0].recipient_kind, 'room-epoch')
+    assert.equal(body.key_wraps[0].recipient_id, 'room_1')
+    assert.equal(body.key_wraps[0].epoch, 2)
+    const decrypted = await decryptCapsuleAsset({
+      asset: { ciphertext: body.ciphertext, mime_type: body.mime_type, key_wraps: body.key_wraps },
+      roomId: 'room_1',
+      roomSecretForEpoch: async (epoch) => epoch === 2 ? pair.secretKey : null
+    })
+    assert.deepEqual(decrypted.bytes, fileBytes)
+    assert.equal(decrypted.mimeType, 'image/png')
+    await assert.rejects(
+      () => plugin.uploadCapsuleAssetForSlot({ capsuleId: 'cap_1', scopeKind: 'room', scopeKey: '', fileBytes }),
+      (err) => err.code === 'asset_scope_key_required'
+    )
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
