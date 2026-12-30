@@ -6513,6 +6513,14 @@ test('media viewer scroll-snap pager supports gestures, focus, zoom and announce
   await expect(counter).toHaveText('2 of 3')
   await dragTouch(90, 420, 40, 4, true)
   await expect(viewer).toBeHidden({ timeout: 5_000 })
+
+  // Reopening the viewer starts with a clean live region and still announces changes.
+  await expect(live).toHaveText('')
+  await tiles.nth(1).click()
+  await expect(viewer).toBeVisible()
+  await expect(live).toHaveText('')
+  await page.keyboard.press('ArrowRight')
+  await expect(live).toHaveText('one.png, 3 of 3')
 })
 
 test('media viewer delete confirms, handles failure, advances and restores focus @curation', async ({ page }) => {
