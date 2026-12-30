@@ -14114,6 +14114,43 @@
       }
     },
     "/api/v1/users/me/bots/{bot_id}/preferences": {
+      "get": {
+        "tags": [
+          "Bot User"
+        ],
+        "operationId": "get_bot_preferences",
+        "parameters": [
+          {
+            "name": "bot_id",
+            "in": "path",
+            "description": "Bot ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current bot preferences for this user"
+          },
+          "404": {
+            "description": "Bot not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
       "put": {
         "tags": [
           "Bot User"
@@ -14783,6 +14820,44 @@
           },
           "429": {
             "description": "Rate limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/users/me/operator-bots": {
+      "get": {
+        "tags": [
+          "Bot Operators"
+        ],
+        "operationId": "list_my_operator_bots",
+        "responses": {
+          "200": {
+            "description": "Bots where the user is a bound operator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OperatorBotView"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
             "content": {
               "application/json": {
                 "schema": {
@@ -20825,6 +20900,40 @@
             "items": {
               "$ref": "#/components/schemas/NotificationPreviewKeyView"
             }
+          }
+        }
+      },
+      "OperatorBotView": {
+        "type": "object",
+        "required": [
+          "bot_id",
+          "display_name",
+          "handle",
+          "status",
+          "bound_at"
+        ],
+        "properties": {
+          "bot_id": {
+            "type": "string"
+          },
+          "bound_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "capsule_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
           }
         }
       },
