@@ -252,3 +252,77 @@ pub async fn admin_remove_bot(
     ops::admin_remove_bot(&state, &auth.user_id, &bot_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
+
+async fn require_bot_owner_for_tokens(
+    pool: &sqlx::SqlitePool,
+    bot_id: &str,
+    user_id: &str,
+) -> Result<(), ApiError> {
+    let owner: Option<String> =
+        sqlx::query_scalar("SELECT owner_user_id FROM bot_identities WHERE id = ?")
+            .bind(bot_id)
+            .fetch_optional(pool)
+            .await?;
+    match owner.as_deref() {
+        Some(o) if o == user_id => Ok(()),
+        Some(_) => Err(ApiError::Forbidden("not_bot_owner".to_string())),
+        None => Err(ApiError::NotFound("bot_not_found".to_string())),
+    }
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/bots/{bot_id}/tokens",
+    tag = "Bot API",
+    params(("bot_id" = String, Path, description = "Bot ID")),
+    responses(
+        (status = 200, description = "Bot credential metadata (no token hashes)"),
+        (status = 403, description = "Forbidden", body = ErrorResponse),
+        (status = 404, description = "Bot not found", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn list_bot_tokens(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(bot_id): Path<String>,
+) -> Result<Json<Vec<crate::bot::auth::BotCredentialView>>, ApiError> {
+    require_bot_owner_for_tokens(&state.pool, &bot_id, &auth.user_id).await?;
+    Ok(Json(
+        crate::bot::auth::list_bot_credentials(&state.pool, &bot_id).await?,
+    ))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/v1/bots/{bot_id}/tokens/{token_id}",
+    tag = "Bot API",
+    params(
+        ("bot_id" = String, Path, description = "Bot ID"),
+        ("token_id" = String, Path, description = "Credential ID")
+    ),
+    responses(
+        (status = 200, description = "Revoked credential metadata"),
+        (status = 403, description = "Forbidden", body = ErrorResponse),
+        (status = 404, description = "Not found", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn revoke_bot_token(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path((bot_id, token_id)): Path<(String, String)>,
+) -> Result<Json<crate::bot::auth::BotCredentialView>, ApiError> {
+    require_bot_owner_for_tokens(&state.pool, &bot_id, &auth.user_id).await?;
+    let view = crate::bot::auth::revoke_bot_credential(&state.pool, &bot_id, &token_id).await?;
+    let _ = crate::bot::util::audit(
+        &state.pool,
+        Some(&auth.user_id),
+        "bot.token.revoke",
+        "bot",
+        Some(&bot_id),
+        Some(json!({ "credentialId": token_id })),
+    )
+    .await;
+    Ok(Json(view))
+}

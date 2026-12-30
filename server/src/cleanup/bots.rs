@@ -64,6 +64,22 @@ impl CleanupJob for BotMaintenanceJob {
                 "old_sync_events",
                 "DELETE FROM bot_sync_events WHERE created_at < datetime('now', ?)".to_string(),
             ),
+            (
+                "old_ledger_entries",
+                "DELETE FROM bot_ledger_entries WHERE created_at < datetime('now', ?)".to_string(),
+            ),
+            (
+                "old_webhook_events",
+                "DELETE FROM bot_webhook_events WHERE received_at < datetime('now', ?)".to_string(),
+            ),
+            (
+                "old_resolved_acks",
+                "DELETE FROM bot_pending_acks WHERE status IN ('acked','timeout','cancelled') AND created_at < datetime('now', ?)".to_string(),
+            ),
+            (
+                "old_audit_records",
+                "DELETE FROM bot_audit_records WHERE created_at < datetime('now', ?)".to_string(),
+            ),
         ];
         for (name, sql) in statements {
             let res = if sql.contains('?') {

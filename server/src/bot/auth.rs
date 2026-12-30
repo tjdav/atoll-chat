@@ -191,6 +191,81 @@ pub async fn get_active_bot_credential_for_runtime(
     Ok(None)
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct BotCredentialView {
+    pub id: String,
+    pub label: Option<String>,
+    pub created_at: DateTime<Utc>,
+    pub expires_at: Option<DateTime<Utc>>,
+    pub revoked_at: Option<DateTime<Utc>>,
+    pub last_used_at: Option<DateTime<Utc>>,
+    pub active: bool,
+}
+
+pub async fn list_bot_credentials(
+    pool: &SqlitePool,
+    bot_id: &str,
+) -> Result<Vec<BotCredentialView>, ApiError> {
+    let rows = sqlx::query(
+        "SELECT id, label, created_at, expires_at, revoked_at, last_used_at FROM bot_credentials WHERE bot_id = ? ORDER BY created_at ASC, id ASC",
+    )
+    .bind(bot_id)
+    .fetch_all(pool)
+    .await?;
+    let mut out = Vec::new();
+    for row in rows {
+        let expires_at: Option<DateTime<Utc>> = row.try_get("expires_at").ok().flatten();
+        let revoked_at: Option<DateTime<Utc>> = row.try_get("revoked_at").ok().flatten();
+        let active = revoked_at.is_none() && expires_at.map(|e| e > Utc::now()).unwrap_or(true);
+        out.push(BotCredentialView {
+            id: row.try_get("id")?,
+            label: row.try_get("label").ok().flatten(),
+            created_at: row.try_get("created_at")?,
+            expires_at,
+            revoked_at,
+            last_used_at: row.try_get("last_used_at").ok().flatten(),
+            active,
+        });
+    }
+    Ok(out)
+}
+
+pub async fn revoke_bot_credential(
+    pool: &SqlitePool,
+    bot_id: &str,
+    credential_id: &str,
+) -> Result<BotCredentialView, ApiError> {
+    let updated = sqlx::query(
+        "UPDATE bot_credentials SET revoked_at = COALESCE(revoked_at, CURRENT_TIMESTAMP) WHERE id = ? AND bot_id = ?",
+    )
+    .bind(credential_id)
+    .bind(bot_id)
+    .execute(pool)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Err(ApiError::NotFound("bot_token_not_found".to_string()));
+    }
+    let row = sqlx::query(
+        "SELECT id, label, created_at, expires_at, revoked_at, last_used_at FROM bot_credentials WHERE id = ? AND bot_id = ?",
+    )
+    .bind(credential_id)
+    .bind(bot_id)
+    .fetch_one(pool)
+    .await?;
+    let expires_at: Option<DateTime<Utc>> = row.try_get("expires_at").ok().flatten();
+    let revoked_at: Option<DateTime<Utc>> = row.try_get("revoked_at").ok().flatten();
+    let _ = row.try_get::<String, _>("id")?;
+    Ok(BotCredentialView {
+        id: row.try_get("id")?,
+        label: row.try_get("label").ok().flatten(),
+        created_at: row.try_get("created_at")?,
+        expires_at,
+        revoked_at,
+        last_used_at: row.try_get("last_used_at").ok().flatten(),
+        active: false,
+    })
+}
+
 pub async fn create_bot_credential(
     pool: &SqlitePool,
     bot_id: &str,
