@@ -19,10 +19,20 @@ export default definePlugin({
       let status = 'idle'
       let currentCursor = 0
       const listeners = new Set()
+      const botUpdateListeners = new Set()
 
       const setStatus = (next) => {
         status = next
         for (const cb of listeners) cb(status)
+      }
+
+      const notifyBotUpdates = async (updates = []) => {
+        for (const update of updates) {
+          if (!update || typeof update !== 'object') continue
+          for (const cb of [...botUpdateListeners]) {
+            try { await cb(update) } catch {}
+          }
+        }
       }
 
       const toBytes = (value) => {
@@ -50,6 +60,15 @@ export default definePlugin({
         onStatus(callback, signal) {
           listeners.add(callback)
           const unsub = () => listeners.delete(callback)
+          signal?.addEventListener?.('abort', unsub, { once: true })
+          return unsub
+        },
+
+        /** Registers a callback for durable `bot_updates` returned by sync. */
+        onBotUpdate(callback, signal) {
+          if (typeof callback !== 'function') return () => {}
+          botUpdateListeners.add(callback)
+          const unsub = () => botUpdateListeners.delete(callback)
           signal?.addEventListener?.('abort', unsub, { once: true })
           return unsub
         },
@@ -173,6 +192,10 @@ export default definePlugin({
             }
 
             if (appliedPreferences) await instanceContext?.preferences?.reload?.()
+
+            if (Array.isArray(delta.bot_updates) && delta.bot_updates.length > 0) {
+              await notifyBotUpdates(delta.bot_updates)
+            }
 
             const nextSeq = delta.max_seq ?? delta.next_seq ?? delta.latest_seq ?? delta.user_seq
             if (typeof nextSeq === 'number' && nextSeq >= currentCursor) {

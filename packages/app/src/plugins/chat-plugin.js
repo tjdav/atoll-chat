@@ -6322,6 +6322,7 @@ export default definePlugin({
             instanceContext?.lifecycle?.onForeground?.(() => {
               replenishKeyPackages()
               resumeBackgroundHistory(instanceContext)
+              void instanceContext?.sync?.sync?.().catch(() => {})
               void (async () => {
                 await catchUpMlsRooms(instanceContext)
                 await processPendingRemovesForRooms(instanceContext)
@@ -6332,6 +6333,7 @@ export default definePlugin({
             sock.onReconnect?.(() => {
               const changed = resetFailedEntries(instanceContext)
               if (changed) notifyRooms()
+              void instanceContext?.sync?.sync?.().catch(() => {})
               void (async () => {
                 await catchUpMlsRooms(instanceContext)
                 await processPendingRemovesForRooms(instanceContext)

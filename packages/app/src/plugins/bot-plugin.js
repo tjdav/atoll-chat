@@ -62,6 +62,48 @@ export default definePlugin({
           repo: options.repo ?? instanceContext?.storage?.repos?.surfaceStateCache ?? instanceContext?.repos?.surfaceStateCache,
           ...options
         })
+
+        const syncEventListeners = new Set()
+        const surfaceUpdateListeners = new Set()
+        const settingUpdateListeners = new Set()
+        const inboxHintListeners = new Set()
+        const commandUpdateListeners = new Set()
+        const queueHintListeners = new Set()
+        const addListener = (set, callback, signal) => {
+          if (typeof callback !== 'function') return () => {}
+          set.add(callback)
+          const unsub = () => set.delete(callback)
+          signal?.addEventListener?.('abort', unsub, { once: true })
+          return unsub
+        }
+        const notifyListeners = async (set, value) => {
+          for (const callback of [...set]) {
+            try {
+              const result = callback(value)
+              if (result && typeof result.then === 'function') await result
+            } catch {}
+          }
+        }
+        const dispatchBotUpdate = async (update) => {
+          if (!update || typeof update !== 'object') return
+          const type = String(update.event_type ?? update.eventType ?? '')
+          const payload = update.payload && typeof update.payload === 'object' ? update.payload : {}
+          const event = { ...update, type, payload }
+          await notifyListeners(syncEventListeners, event)
+          if (type === 'bot.surface.updated') {
+            await notifyListeners(surfaceUpdateListeners, payload)
+          } else if (type === 'bot.setting.updated') {
+            await notifyListeners(settingUpdateListeners, payload)
+          } else if (type === 'bot.inbox.updated') {
+            await notifyListeners(inboxHintListeners, payload)
+          } else if (type === 'bot.command_created' || type === 'bot.command_result') {
+            await notifyListeners(commandUpdateListeners, { type, payload })
+          } else if (type.startsWith('bot.operator_queue.')) {
+            await notifyListeners(queueHintListeners, payload)
+          }
+        }
+        instanceContext?.sync?.onBotUpdate?.((update) => dispatchBotUpdate(update))
+
         return {
           enabled,
           capsulesEnabled,
@@ -193,17 +235,26 @@ export default definePlugin({
             return { entry, ciphertext }
           },
           onReconnect: (callback, abortSignal) => instanceContext?.socket?.onReconnect?.(callback, abortSignal) ?? (() => {}),
+          onBotSyncEvent: (callback, abortSignal) => addListener(syncEventListeners, callback, abortSignal),
+          onSurfaceUpdated: (callback, abortSignal) => addListener(surfaceUpdateListeners, callback, abortSignal),
+          onSettingUpdated: (callback, abortSignal) => addListener(settingUpdateListeners, callback, abortSignal),
+          onInboxUpdated: (callback, abortSignal) => addListener(inboxHintListeners, callback, abortSignal),
+          onCommandUpdated: (callback, abortSignal) => addListener(commandUpdateListeners, callback, abortSignal),
           subscribeQueueHints: (callback, abortSignal) => {
             const offs = []
             for (const eventName of ['bot.operator_queue.updated', 'bot.operator_queue.expired']) {
               const off = instanceContext?.socket?.on?.(eventName, callback, abortSignal)
               if (typeof off === 'function') offs.push(off)
             }
+            offs.push(addListener(queueHintListeners, callback, abortSignal))
             return () => { for (const off of offs) off() }
           },
           subscribeInboxHints: (callback, abortSignal) => {
+            const offs = []
             const off = instanceContext?.socket?.on?.('bot.inbox.updated', callback, abortSignal)
-            return typeof off === 'function' ? off : () => {}
+            if (typeof off === 'function') offs.push(off)
+            offs.push(addListener(inboxHintListeners, callback, abortSignal))
+            return () => { for (const item of offs) item() }
           },
           listBotTokens: guarded('listBotTokens'),
           revokeBotToken: guarded('revokeBotToken'),
