@@ -1453,6 +1453,10 @@
     }, { signal })
 
     stageEl.addEventListener('lostpointercapture', (event) => {
+      // Implicit touch capture is released from a child (e.g. the preview image)
+      // when the drag takes capture on the stage; that handoff must not cancel
+      // the active gesture.
+      if (event.target !== stageEl) return
       if (pointerDrag?.pointerId === event.pointerId) {
         pointerDrag = null
         stageEl.removeAttribute('data-dragging')
