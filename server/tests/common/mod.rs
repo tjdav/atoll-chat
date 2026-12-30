@@ -1,3 +1,4 @@
+pub mod bot_helpers;
 pub mod bot_mocks;
 
 use axum::body::Body;

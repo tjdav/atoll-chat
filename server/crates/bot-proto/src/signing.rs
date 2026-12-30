@@ -68,6 +68,7 @@ pub struct SignedEventEnvelope {
     pub event_id: String,
     pub seq: u64,
     pub bot_id: String,
+    #[serde(rename = "type")]
     pub event_type: String,
     pub created_at: String,
     pub created_at_ms: i64,
@@ -97,8 +98,12 @@ pub fn canonical_signing_bytes(envelope: &SignedEventEnvelope) -> Result<Vec<u8>
         "context": envelope.context,
         "payload": envelope.payload,
     });
-    let sorted = sort_json(value);
+    let sorted = canonicalize_json(value);
     serde_json::to_vec(&sorted).map_err(|e| SigningError::Serialization(e.to_string()))
+}
+
+pub fn canonicalize_json(value: serde_json::Value) -> serde_json::Value {
+    sort_json(value)
 }
 
 fn sort_json(value: serde_json::Value) -> serde_json::Value {

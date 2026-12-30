@@ -6,6 +6,7 @@ pub mod attachments;
 pub mod audit;
 pub mod auth;
 pub mod backup;
+pub mod bot;
 pub mod bot_config;
 pub mod bot_signing;
 pub mod calls;
@@ -57,7 +58,7 @@ pub mod welcomes;
 
 use axum::{
     http::{header, HeaderName, HeaderValue, Method},
-    routing::{delete, get, patch, post},
+    routing::{delete, get, patch, post, put},
     Router,
 };
 use tower_http::cors::{AllowHeaders, AllowMethods, AllowOrigin, CorsLayer, ExposeHeaders};
@@ -621,7 +622,93 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/attachments/{id}/presign",
             post(routes::attachments::presign),
-        );
+        )
+        .route("/runtime/enroll", post(routes::bot_runtime::enroll))
+        .route("/runtime/heartbeat", post(routes::bot_runtime::heartbeat))
+        .route("/runtime/assignments", get(routes::bot_runtime::assignments))
+        .route("/runtime/control", get(routes::bot_runtime::control_ws))
+        .route("/runtime/jobs/ack", post(routes::bot_runtime::ack_job))
+        .route("/runtime/bots/{bot_id}/keys", post(routes::bot_runtime::submit_keys))
+        .route("/capsules/build/match", post(routes::bot_capsules::build_match))
+        .route("/capsules/build/compose", post(routes::bot_capsules::build_compose))
+        .route("/capsules/build/preview", post(routes::bot_capsules::build_preview))
+        .route("/capsules", post(routes::bot_capsules::deploy).get(routes::bot_capsules::list))
+        .route("/capsules/{capsule_id}", get(routes::bot_capsules::get).patch(routes::bot_capsules::patch).delete(routes::bot_capsules::delete))
+        .route("/capsules/{capsule_id}/versions", get(routes::bot_capsules::list_versions).post(routes::bot_capsules::create_version))
+        .route("/capsules/{capsule_id}/versions/{version}/activate", post(routes::bot_capsules::activate_version))
+        .route("/capsules/{capsule_id}/versions/{version}/manifest", get(routes::bot_capsules::get_manifest))
+        .route("/capsules/{capsule_id}/versions/{version}/bot-bundle", get(routes::bot_capsules::get_bot_bundle))
+        .route("/rooms/{room_id}/bots", get(routes::bot_grants::list_room_bots).post(routes::bot_grants::grant_bot))
+        .route("/rooms/{room_id}/bots/{bot_id}", get(routes::bot_grants::get_grant).patch(routes::bot_grants::patch_grant).delete(routes::bot_grants::revoke_grant))
+        .route("/rooms/{room_id}/bots/{bot_id}/reapprove", post(routes::bot_grants::reapprove_grant))
+        .route("/rooms/{room_id}/bot-commands", post(routes::bot_commands::invoke_command))
+        .route("/rooms/{room_id}/bot-commands/{command_id}/cancel", post(routes::bot_commands::cancel_command))
+        .route("/users/me/commands", get(routes::bot_commands::list_user_commands))
+        .route("/users/me/commands/{command_id}", get(routes::bot_commands::get_user_command))
+        .route("/users/me/commands/{command_id}/ack", post(routes::bot_commands::ack_user_command))
+        .route("/bots/me", get(routes::bot_commands::bot_me))
+        .route("/bots/me/events", get(routes::bot_commands::get_bot_events))
+        .route("/bots/me/events/ack", post(routes::bot_commands::ack_bot_events))
+        .route("/bots/me/sync", get(routes::bot_commands::sync_bot_events))
+        .route("/bots/me/commands/{command_id}/ack", post(routes::bot_commands::ack_bot_command))
+        .route("/bots/me/commands/{command_id}/result", post(routes::bot_commands::submit_bot_command_result))
+        .route("/users/me/encryption-key", get(routes::bot_user::get_encryption_key).put(routes::bot_user::put_encryption_key))
+        .route("/users/me/bots/{bot_id}/settings", get(routes::bot_user::list_user_settings))
+        .route("/users/me/bots/{bot_id}/settings/{key}", get(routes::bot_user::get_user_setting).put(routes::bot_user::put_user_setting))
+        .route("/rooms/{room_id}/bots/{bot_id}/settings/{key}", put(routes::bot_user::put_room_setting))
+        .route("/capsules/{capsule_id}/settings/{key}", put(routes::bot_user::put_bot_setting))
+        .route("/users/me/bot-inbox", get(routes::bot_user::list_inbox_threads))
+        .route("/users/me/bot-inbox/{bot_id}", get(routes::bot_user::list_inbox_messages))
+        .route("/users/me/bot-inbox/{bot_id}/ack", post(routes::bot_user::ack_inbox_messages))
+        .route("/users/me/bots/{bot_id}/preferences", put(routes::bot_user::update_bot_preferences))
+        .route("/rooms/{room_id}/publisher-keys", get(routes::bot_user::get_publisher_keys).post(routes::bot_user::publish_publisher_key))
+        .route("/bots/me/rooms/{room_id}/publisher-keys", get(routes::bot_user::get_publisher_keys_bot))
+        .route("/bots/me/settings", get(routes::bot_botapi::bot_list_settings))
+        .route("/bots/me/settings/{key}", get(routes::bot_botapi::bot_get_setting).put(routes::bot_botapi::bot_write_setting))
+        .route("/bots/me/state/transaction", post(routes::bot_botapi::state_transaction))
+        .route("/bots/me/state/migrate", post(routes::bot_botapi::state_migrate))
+        .route("/bots/me/state/{*rest}", get(routes::bot_botapi::state_get).put(routes::bot_botapi::state_put).delete(routes::bot_botapi::state_delete))
+        .route("/bots/me/timers", get(routes::bot_botapi::list_timers).post(routes::bot_botapi::create_timer))
+        .route("/bots/me/timers/{timer_id}", delete(routes::bot_botapi::cancel_timer))
+        .route("/bots/me/surfaces/{surface_id}/state", post(routes::bot_botapi::publish_surface_state))
+        .route("/surfaces/{surface_id}/state", get(routes::bot_botapi::get_surface_state))
+        .route("/rooms/{room_id}/surfaces", get(routes::bot_botapi::list_room_surfaces))
+        .route("/bots/me/acks", post(routes::bot_botapi::register_ack))
+        .route("/bots/me/acks/{ack_id}", get(routes::bot_botapi::get_ack).delete(routes::bot_botapi::cancel_ack))
+        .route("/bots/me/acks/{ack_id}/ack", post(routes::bot_botapi::receive_ack))
+        .route("/bots/me/ledger/{stream_id}/append", post(routes::bot_botapi::append_ledger))
+        .route("/bots/me/ledger/{stream_id}/entries", get(routes::bot_botapi::list_ledger))
+        .route("/bots/me/ledger/{stream_id}/verify", get(routes::bot_botapi::verify_ledger))
+        .route("/bots/me/proxy", post(routes::bot_botapi::outbound_proxy))
+        .route("/bots/me/llm/complete", post(routes::bot_botapi::llm_complete))
+        .route("/rooms/{room_id}/bot-messages", post(routes::bot_messages::post_message))
+        .route("/rooms/{room_id}/bot-messages/{message_id}/reactions", post(routes::bot_messages::add_reaction).delete(routes::bot_messages::remove_reaction))
+        .route("/rooms/{room_id}/bot-messages/{message_id}", patch(routes::bot_messages::edit_message).delete(routes::bot_messages::delete_message))
+        .route("/bots/me/rooms/{room_id}/messages", get(routes::bot_messages::history))
+        .route("/bots/me/messages", post(routes::bot_messages::send_user_message))
+        .route("/capsules/{capsule_id}/assets", post(routes::bot_assets::upload))
+        .route("/capsules/{capsule_id}/assets/{asset_id}", get(routes::bot_assets::get))
+        .route("/capsules/{capsule_id}/assets/{asset_id}/wraps", post(routes::bot_assets::add_wrap))
+        .route("/capsules/{capsule_id}/versions/{version}/assets", get(routes::bot_assets::list_bindings))
+        .route("/capsules/{capsule_id}/versions/{version}/assets/{slot_id}", put(routes::bot_assets::bind))
+        .route("/bots/{bot_id}/operators", get(routes::bot_operators::list_operators).post(routes::bot_operators::bind_operator))
+        .route("/bots/{bot_id}/operators/{user_id}", delete(routes::bot_operators::unbind_operator))
+        .route("/bots/me/operator-queue", post(routes::bot_operators::enqueue))
+        .route("/bots/{bot_id}/operator-queue", get(routes::bot_operators::list_queue))
+        .route("/bots/{bot_id}/operator-queue/{request_id}", get(routes::bot_operators::get_queue_entry))
+        .route("/bots/{bot_id}/operator-queue/{request_id}/respond", post(routes::bot_operators::respond))
+        .route("/bots/me/webhooks", get(routes::bot_webhooks::list).post(routes::bot_webhooks::provision))
+        .route("/bots/me/webhooks/{hook_id}/rotate-secret", post(routes::bot_webhooks::rotate_secret))
+        .route("/webhooks/bot/{hook_id}", post(routes::bot_webhooks::ingress))
+        .route("/bots/{bot_id}/activity", get(routes::bot_ops::activity))
+        .route("/bots/{bot_id}/health", get(routes::bot_ops::health))
+        .route("/admin/bots", get(routes::bot_ops::admin_list_bots))
+        .route("/admin/bots/kill-switch", get(routes::bot_ops::admin_get_kill_switch).post(routes::bot_ops::admin_set_kill_switch))
+        .route("/admin/bots/{bot_id}", get(routes::bot_ops::admin_get_bot).delete(routes::bot_ops::admin_remove_bot))
+        .route("/admin/bots/{bot_id}/disable", post(routes::bot_ops::admin_disable_bot))
+        .route("/admin/bots/{bot_id}/enable", post(routes::bot_ops::admin_enable_bot))
+        .route("/admin/bots/{bot_id}/suspend", post(routes::bot_ops::admin_suspend_bot))
+        .route("/admin/bots/{bot_id}/revoke", post(routes::bot_ops::admin_revoke_bot));
 
     let cors = if state.config.app_env == "development" {
         tracing::info!("CORS mode: permissive (development)");

@@ -67,6 +67,8 @@ pub struct RegisterFinishRequest {
     pub registration_upload: String,
     /// Base64url encoded Ed25519 identity public key (§7.11)
     pub identity_pubkey: Option<String>,
+    /// Optional base64url X25519 user encryption public key (bot-spec-v1 §2.3).
+    pub encryption_pubkey: Option<String>,
     pub invite_code: Option<String>,
     /// Required for the first (owner) registration when the operator set
     /// OWNER_CLAIM_TOKEN.
@@ -430,16 +432,29 @@ pub async fn register_finish(
         );
         sqlx::query(
             r#"
-            INSERT INTO key_transparency_log (user_id, username_token, identity_pubkey, leaf_hash)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO key_transparency_log (user_id, username_token, identity_pubkey, leaf_hash, encryption_pubkey, encryption_key_version)
+            VALUES (?, ?, ?, ?, ?, ?)
             "#,
         )
         .bind(&user_id)
         .bind(&pending.username_token)
         .bind(initial_identity_pubkey)
         .bind(&hash[..])
+        .bind(body.encryption_pubkey.as_deref())
+        .bind(if body.encryption_pubkey.is_some() { Some(1i64) } else { None })
         .execute(&mut *tx)
         .await?;
+    }
+    if let Some(ref enc_pub) = body.encryption_pubkey {
+        if !enc_pub.is_empty() {
+            sqlx::query(
+                "INSERT INTO user_encryption_keys (user_id, version, pubkey, kt_leaf_index) VALUES (?, 1, ?, NULL)",
+            )
+            .bind(&user_id)
+            .bind(enc_pub)
+            .execute(&mut *tx)
+            .await?;
+        }
     }
 
     if is_owner {

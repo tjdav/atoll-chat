@@ -1,0 +1,850 @@
+use crate::bot::events::{actor_kind, event_context, origin_capsule, append_event};
+use crate::bot::grants::{closure, is_valid_capability, version_capabilities};
+use crate::bot::runtime;
+use crate::bot::util::{audit, ensure_capsules_enabled, new_id};
+use crate::error::ApiError;
+use bot_proto::schema::{validate, SchemaKind};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sqlx::{Row, SqlitePool};
+use utoipa::ToSchema;
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct BuildMatchRequest {
+    pub intent: String,
+    pub locale: Option<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct BuildComposeRequest {
+    pub intent: String,
+    pub recipe_id: Option<String>,
+    pub slots: Option<Value>,
+    pub locale: Option<String>,
+    pub draft_id: Option<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct BuildPreviewRequest {
+    pub draft_id: Option<String>,
+    pub composition: Option<Value>,
+    pub locale: Option<String>,
+}
+
+pub async fn call_engine(
+    state: &crate::AppState,
+    path_suffix: &str,
+    body: &Value,
+) -> Result<Value, ApiError> {
+    if !state.config.bot.engine_available {
+        return Err(ApiError::InternalCustom(
+            axum::http::StatusCode::SERVICE_UNAVAILABLE,
+            "engine_unavailable".to_string(),
+        ));
+    }
+    let base = state
+        .config
+        .bot
+        .engine_url
+        .as_deref()
+        .ok_or_else(|| {
+            ApiError::InternalCustom(
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                "engine_unavailable".to_string(),
+            )
+        })?
+        .trim_end_matches('/');
+    let url = format!("{base}{path_suffix}");
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(
+            state.config.bot.engine_timeout_seconds.max(1),
+        ))
+        .build()
+        .map_err(|e| ApiError::Internal(e.into()))?;
+    let mut req = client.post(&url).json(body);
+    if let Some(token) = state.config.bot.engine_service_token.as_deref() {
+        req = req.header("x-bot-engine-token", token);
+    }
+    let resp = req.send().await.map_err(|e| {
+        tracing::warn!(error = %e, "bot engine call failed");
+        ApiError::InternalCustom(
+            axum::http::StatusCode::BAD_GATEWAY,
+            "engine_unreachable".to_string(),
+        )
+    })?;
+    let status = resp.status();
+    let value: Value = resp.json().await.map_err(|_| {
+        ApiError::InternalCustom(
+            axum::http::StatusCode::BAD_GATEWAY,
+            "engine_invalid_response".to_string(),
+        )
+    })?;
+    if !status.is_success() {
+        return Err(ApiError::InternalCustom(
+            axum::http::StatusCode::BAD_GATEWAY,
+            format!("engine_error_{}", status.as_u16()),
+        ));
+    }
+    Ok(value)
+}
+
+/// Sanitize client-supplied engine builder payloads: only contract fields pass through,
+/// never owner/room/bot identifiers or credentials.
+pub fn sanitize_engine_payload(request: &Value) -> Value {
+    const ALLOWED: &[&str] = &[
+        "intent",
+        "locale",
+        "recipeId",
+        "slots",
+        "draftId",
+        "composition",
+        "ui",
+        "capabilities",
+        "telemetryTier",
+        "model",
+    ];
+    let mut out = serde_json::Map::new();
+    if let Some(obj) = request.as_object() {
+        for key in ALLOWED {
+            if let Some(value) = obj.get(*key) {
+                out.insert((*key).to_string(), value.clone());
+            }
+        }
+    }
+    Value::Object(out)
+}
+
+pub async fn build_match(
+    state: &crate::AppState,
+    req: BuildMatchRequest,
+) -> Result<Value, ApiError> {
+    ensure_capsules_enabled(state).await?;
+    let payload = json!({
+        "intent": req.intent,
+        "locale": req.locale,
+    });
+    call_engine(state, "/v1/match", &sanitize_engine_payload(&payload)).await
+}
+
+pub async fn build_compose(
+    state: &crate::AppState,
+    owner_user_id: &str,
+    req: BuildComposeRequest,
+) -> Result<Value, ApiError> {
+    ensure_capsules_enabled(state).await?;
+    let mut payload = json!({
+        "intent": req.intent,
+        "recipeId": req.recipe_id,
+        "slots": req.slots,
+        "locale": req.locale,
+        "draftId": req.draft_id,
+    });
+    let sanitized = sanitize_engine_payload(&payload);
+    payload = sanitized;
+    let response = call_engine(state, "/v1/compose", &payload).await?;
+    let draft_id = new_id("draft");
+    let recipe_id = response
+        .get("recipeId")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .or_else(|| req.recipe_id.clone());
+    sqlx::query(
+        "INSERT INTO bot_drafts (id, owner_user_id, composition_json, recipe_id, expires_at) VALUES (?, ?, ?, ?, datetime('now', '+24 hours'))",
+    )
+    .bind(&draft_id)
+    .bind(owner_user_id)
+    .bind(response.to_string())
+    .bind(&recipe_id)
+    .execute(&state.pool)
+    .await?;
+    let mut out = response;
+    if let Some(obj) = out.as_object_mut() {
+        obj.insert("draftId".to_string(), Value::String(draft_id));
+    }
+    Ok(out)
+}
+
+pub async fn build_preview(
+    state: &crate::AppState,
+    owner_user_id: &str,
+    req: BuildPreviewRequest,
+) -> Result<Value, ApiError> {
+    ensure_capsules_enabled(state).await?;
+    let composition = if let Some(draft_id) = req.draft_id.as_deref() {
+        let raw: Option<String> = sqlx::query_scalar(
+            "SELECT composition_json FROM bot_drafts WHERE id = ? AND owner_user_id = ?",
+        )
+        .bind(draft_id)
+        .bind(owner_user_id)
+        .fetch_optional(&state.pool)
+        .await?;
+        let raw = raw.ok_or_else(|| ApiError::NotFound("draft_not_found".to_string()))?;
+        Some(serde_json::from_str::<Value>(&raw).unwrap_or(Value::Null))
+    } else {
+        req.composition.clone()
+    };
+    let payload = json!({
+        "composition": composition,
+        "locale": req.locale,
+        "draftId": req.draft_id,
+    });
+    call_engine(state, "/v1/preview", &sanitize_engine_payload(&payload)).await
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct CapsuleView {
+    pub id: String,
+    pub owner_user_id: String,
+    pub handle: String,
+    pub name: String,
+    pub description: Option<String>,
+    pub icon: Option<String>,
+    pub status: String,
+    pub active_version_id: Option<String>,
+    pub active_version: Option<String>,
+    pub visibility: String,
+    pub bot_id: Option<String>,
+    pub bot_status: Option<String>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+pub async fn load_capsule_view(pool: &SqlitePool, capsule_id: &str) -> Result<CapsuleView, ApiError> {
+    let row = sqlx::query(
+        r#"
+        SELECT c.id, c.owner_user_id, c.handle, c.name, c.description, c.icon, c.status,
+               c.active_version_id, v.version AS active_version, c.visibility,
+               b.id AS bot_id, b.status AS bot_status, c.created_at, c.updated_at
+        FROM bot_capsules c
+        LEFT JOIN bot_capsule_versions v ON v.id = c.active_version_id
+        LEFT JOIN bot_identities b ON b.capsule_id = c.id
+        WHERE c.id = ?
+        "#,
+    )
+    .bind(capsule_id)
+    .fetch_optional(pool)
+    .await?
+    .ok_or_else(|| ApiError::NotFound("capsule_not_found".to_string()))?;
+    Ok(CapsuleView {
+        id: row.try_get("id")?,
+        owner_user_id: row.try_get("owner_user_id")?,
+        handle: row.try_get("handle")?,
+        name: row.try_get("name")?,
+        description: row.try_get("description").ok().flatten(),
+        icon: row.try_get("icon").ok().flatten(),
+        status: row.try_get("status")?,
+        active_version_id: row.try_get("active_version_id").ok().flatten(),
+        active_version: row.try_get("active_version").ok().flatten(),
+        visibility: row.try_get("visibility")?,
+        bot_id: row.try_get("bot_id").ok().flatten(),
+        bot_status: row.try_get("bot_status").ok().flatten(),
+        created_at: row.try_get("created_at")?,
+        updated_at: row.try_get("updated_at")?,
+    })
+}
+
+pub async fn list_capsules(
+    pool: &SqlitePool,
+    owner_user_id: &str,
+) -> Result<Vec<CapsuleView>, ApiError> {
+    let ids: Vec<String> = sqlx::query_scalar(
+        "SELECT id FROM bot_capsules WHERE owner_user_id = ? ORDER BY created_at DESC",
+    )
+    .bind(owner_user_id)
+    .fetch_all(pool)
+    .await?;
+    let mut out = Vec::new();
+    for id in ids {
+        out.push(load_capsule_view(pool, &id).await?);
+    }
+    Ok(out)
+}
+
+pub fn slug_handle(name: &str) -> String {
+    let mut slug: String = name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    while slug.contains("--") {
+        slug = slug.replace("--", "-");
+    }
+    slug = slug.trim_matches('-').to_string();
+    if slug.len() < 3 {
+        slug = format!("bot-{slug}");
+    }
+    slug.truncate(38);
+    slug.trim_matches('-').to_string()
+}
+
+pub async fn unique_handle(pool: &SqlitePool, base: &str) -> Result<String, ApiError> {
+    let mut candidate = base.to_string();
+    for suffix in 1..=1000 {
+        let exists: Option<i64> =
+            sqlx::query_scalar("SELECT 1 FROM bot_capsules WHERE handle = ?")
+                .bind(&candidate)
+                .fetch_optional(pool)
+                .await?;
+        if exists.is_none() {
+            return Ok(candidate);
+        }
+        let suffix_str = format!("-{suffix}");
+        let mut trimmed = base.to_string();
+        trimmed.truncate(38usize.saturating_sub(suffix_str.len()));
+        trimmed = trimmed.trim_matches('-').to_string();
+        candidate = format!("{trimmed}{suffix_str}");
+    }
+    Err(ApiError::Conflict("handle_unavailable".to_string()))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct DeployCapsuleRequest {
+    pub name: String,
+    pub handle: Option<String>,
+    pub description: Option<String>,
+    pub icon: Option<String>,
+    pub draft_id: Option<String>,
+    pub approved_composition: Option<Value>,
+}
+
+pub async fn deploy_capsule(
+    state: &crate::AppState,
+    owner_user_id: &str,
+    req: DeployCapsuleRequest,
+) -> Result<CapsuleView, ApiError> {
+    ensure_capsules_enabled(state).await?;
+    let name = req.name.trim();
+    if name.is_empty() || name.len() > 80 {
+        return Err(ApiError::BadRequest("invalid_capsule_name".to_string()));
+    }
+    let max_capsules = state.config.bot.max_capsules_per_user;
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM bot_capsules WHERE owner_user_id = ? AND status != 'deleted'")
+        .bind(owner_user_id)
+        .fetch_one(&state.pool)
+        .await?;
+    if count >= max_capsules as i64 {
+        return Err(ApiError::TooManyRequests {
+            message: "capsule_quota_exceeded".to_string(),
+            reset_at: Utc::now() + chrono::Duration::hours(1),
+        });
+    }
+    if let Some(draft_id) = req.draft_id.as_deref() {
+        let exists: Option<i64> = sqlx::query_scalar(
+            "SELECT 1 FROM bot_drafts WHERE id = ? AND owner_user_id = ?",
+        )
+        .bind(draft_id)
+        .bind(owner_user_id)
+        .fetch_optional(&state.pool)
+        .await?;
+        if exists.is_none() {
+            return Err(ApiError::NotFound("draft_not_found".to_string()));
+        }
+    }
+    if runtime::active_runtime_id(&state.pool).await?.is_none() {
+        return Err(ApiError::Conflict("no_runtime_enrolled".to_string()));
+    }
+    let base_handle = req
+        .handle
+        .as_deref()
+        .map(slug_handle)
+        .unwrap_or_else(|| slug_handle(name));
+    if base_handle.len() < 3 {
+        return Err(ApiError::BadRequest("invalid_handle".to_string()));
+    }
+    let handle = unique_handle(&state.pool, &base_handle).await?;
+    let capsule_id = new_id("cap");
+    let bot_id = new_id("bot");
+    let mut tx = state.pool.begin().await?;
+    sqlx::query(
+        r#"
+        INSERT INTO bot_capsules (id, owner_user_id, handle, name, description, icon, status, visibility)
+        VALUES (?, ?, ?, ?, ?, ?, 'provisioning', 'private')
+        "#,
+    )
+    .bind(&capsule_id)
+    .bind(owner_user_id)
+    .bind(&handle)
+    .bind(name)
+    .bind(&req.description)
+    .bind(&req.icon)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        r#"
+        INSERT INTO bot_identities (id, capsule_id, owner_user_id, display_name, handle, status)
+        VALUES (?, ?, ?, ?, ?, 'pending')
+        "#,
+    )
+    .bind(&bot_id)
+    .bind(&capsule_id)
+    .bind(owner_user_id)
+    .bind(name)
+    .bind(&handle)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    runtime::provision_bot_assignment(&state.pool, &bot_id, &capsule_id).await?;
+    audit(
+        &state.pool,
+        Some(owner_user_id),
+        "bot.capsule.deploy",
+        "capsule",
+        Some(&capsule_id),
+        None,
+    )
+    .await?;
+    load_capsule_view(&state.pool, &capsule_id).await
+}
+
+pub async fn capsule_accessible_by_user(
+    pool: &SqlitePool,
+    capsule_id: &str,
+    user_id: &str,
+) -> Result<bool, ApiError> {
+    let owner: Option<String> =
+        sqlx::query_scalar("SELECT owner_user_id FROM bot_capsules WHERE id = ? AND status != 'deleted'")
+            .bind(capsule_id)
+            .fetch_optional(pool)
+            .await?;
+    if owner.as_deref() == Some(user_id) {
+        return Ok(true);
+    }
+    let granted: Option<i64> = sqlx::query_scalar(
+        r#"
+        SELECT 1 FROM room_bot_grants g
+        JOIN room_members m ON m.room_id = g.room_id
+        WHERE g.capsule_id = ? AND m.user_id = ? AND g.status = 'active'
+        LIMIT 1
+        "#,
+    )
+    .bind(capsule_id)
+    .bind(user_id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(granted.is_some())
+}
+
+pub async fn patch_capsule(
+    state: &crate::AppState,
+    capsule_id: &str,
+    owner_user_id: &str,
+    name: Option<String>,
+    handle: Option<String>,
+    description: Option<Option<String>>,
+    icon: Option<Option<String>>,
+) -> Result<CapsuleView, ApiError> {
+    let view = load_capsule_view(&state.pool, capsule_id).await?;
+    if view.owner_user_id != owner_user_id {
+        return Err(ApiError::Forbidden("not_capsule_owner".to_string()));
+    }
+    if let Some(ref n) = name {
+        if n.trim().is_empty() || n.len() > 80 {
+            return Err(ApiError::BadRequest("invalid_capsule_name".to_string()));
+        }
+    }
+    if let Some(ref h) = handle {
+        let slug = slug_handle(h);
+        if slug != *h {
+            return Err(ApiError::BadRequest("invalid_handle".to_string()));
+        }
+        let collision: Option<String> = sqlx::query_scalar(
+            "SELECT id FROM bot_capsules WHERE handle = ? AND id != ?",
+        )
+        .bind(h)
+        .bind(capsule_id)
+        .fetch_optional(&state.pool)
+        .await?;
+        if collision.is_some() {
+            return Err(ApiError::Conflict("handle_taken".to_string()));
+        }
+    }
+    let next_name = name.map(|n| n.trim().to_string()).unwrap_or(view.name);
+    let next_handle = handle.unwrap_or(view.handle);
+    let next_desc = match description {
+        Some(d) => d,
+        None => view.description,
+    };
+    let next_icon = match icon {
+        Some(i) => i,
+        None => view.icon,
+    };
+    let mut tx = state.pool.begin().await?;
+    sqlx::query(
+        "UPDATE bot_capsules SET name = ?, handle = ?, description = ?, icon = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+    )
+    .bind(&next_name)
+    .bind(&next_handle)
+    .bind(&next_desc)
+    .bind(&next_icon)
+    .bind(capsule_id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("UPDATE bot_identities SET display_name = ?, handle = ? WHERE capsule_id = ?")
+        .bind(&next_name)
+        .bind(&next_handle)
+        .bind(capsule_id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    load_capsule_view(&state.pool, capsule_id).await
+}
+
+pub async fn delete_capsule(
+    state: &crate::AppState,
+    capsule_id: &str,
+    owner_user_id: &str,
+) -> Result<(), ApiError> {
+    let view = load_capsule_view(&state.pool, capsule_id).await?;
+    if view.owner_user_id != owner_user_id {
+        return Err(ApiError::Forbidden("not_capsule_owner".to_string()));
+    }
+    sqlx::query("DELETE FROM bot_capsules WHERE id = ?")
+        .bind(capsule_id)
+        .execute(&state.pool)
+        .await?;
+    audit(
+        &state.pool,
+        Some(owner_user_id),
+        "bot.capsule.delete",
+        "capsule",
+        Some(capsule_id),
+        None,
+    )
+    .await?;
+    Ok(())
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct CapsuleVersionView {
+    pub id: String,
+    pub capsule_id: String,
+    pub version: String,
+    pub status: String,
+    pub capabilities: Vec<String>,
+    pub min_runtime_version: String,
+    pub min_catalog_version: String,
+    pub ui_component_tag: Option<String>,
+    pub created_at: DateTime<Utc>,
+    pub activated_at: Option<DateTime<Utc>>,
+}
+
+pub async fn create_version(
+    state: &crate::AppState,
+    capsule_id: &str,
+    owner_user_id: &str,
+    manifest: Value,
+) -> Result<CapsuleVersionView, ApiError> {
+    ensure_capsules_enabled(state).await?;
+    let view = load_capsule_view(&state.pool, capsule_id).await?;
+    if view.owner_user_id != owner_user_id {
+        return Err(ApiError::Forbidden("not_capsule_owner".to_string()));
+    }
+    // Validate manifest against the normative schema, then ensure server-side
+    // structural consistency (never parse AST/UI source).
+    validate(SchemaKind::CapsuleManifest, &manifest)
+        .map_err(|e| ApiError::BadRequest(format!("invalid_manifest:{e}")))?;
+    if manifest.get("capsuleId").and_then(Value::as_str) != Some(capsule_id) {
+        return Err(ApiError::BadRequest("manifest_capsule_mismatch".to_string()));
+    }
+    let version = manifest
+        .get("version")
+        .and_then(Value::as_str)
+        .ok_or_else(|| ApiError::BadRequest("missing_version".to_string()))?
+        .to_string();
+    let cap_list: Vec<String> = serde_json::from_value(
+        manifest
+            .get("capabilities")
+            .cloned()
+            .unwrap_or_else(|| json!([])),
+    )
+    .map_err(|_| ApiError::BadRequest("invalid_capabilities".to_string()))?;
+    if cap_list.iter().any(|c| !is_valid_capability(c)) {
+        return Err(ApiError::BadRequest("unknown_capability".to_string()));
+    }
+    let expanded = closure(&cap_list)?;
+    for c in &expanded {
+        if !cap_list.contains(c) {
+            return Err(ApiError::BadRequest(format!(
+                "capability_dependency_missing:{c}"
+            )));
+        }
+    }
+    let ui_source = manifest
+        .get("ui")
+        .and_then(|u| u.get("source"))
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    if ui_source.len() as u64 > state.config.bot.max_ui_source_bytes {
+        return Err(ApiError::BadRequest("ui_source_too_large".to_string()));
+    }
+    let manifest_bytes = manifest.to_string().len() as u64;
+    if manifest_bytes > state.config.bot.max_manifest_bytes {
+        return Err(ApiError::BadRequest("manifest_too_large".to_string()));
+    }
+    let encrypted_bundle = manifest
+        .get("bot")
+        .and_then(|b| b.get("encrypted"))
+        .cloned()
+        .unwrap_or(Value::Null);
+    let ui_component_tag = manifest
+        .get("ui")
+        .and_then(|ui| ui.get("componentTag"))
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let version_id = new_id("capver");
+    let res = sqlx::query(
+        r#"
+        INSERT INTO bot_capsule_versions
+            (id, capsule_id, version, schema_version, min_runtime_version, min_catalog_version,
+             capabilities_json, commands_json, settings_json, surfaces_json, actions_json,
+             asset_slots_json, network_allowlist_json, ui_component_tag, ui_source,
+             encrypted_bot_bundle_json, recipe_provenance_json, status, created_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+        "#,
+    )
+    .bind(&version_id)
+    .bind(capsule_id)
+    .bind(&version)
+    .bind(manifest.get("schemaVersion").and_then(Value::as_str).unwrap_or("1.0"))
+    .bind(manifest.get("minRuntimeVersion").and_then(Value::as_str).unwrap_or("0.1.0"))
+    .bind(manifest.get("minCatalogVersion").and_then(Value::as_str).unwrap_or("1.0"))
+    .bind(json!(cap_list).to_string())
+    .bind(manifest.get("commands").cloned().unwrap_or_else(|| json!([])).to_string())
+    .bind(manifest.get("settings").cloned().unwrap_or_else(|| json!([])).to_string())
+    .bind(manifest.get("surfaces").cloned().unwrap_or_else(|| json!([])).to_string())
+    .bind(manifest.get("actions").cloned().unwrap_or_else(|| json!([])).to_string())
+    .bind(manifest.get("assetSlots").cloned().unwrap_or_else(|| json!([])).to_string())
+    .bind(manifest.get("networkAllowlist").cloned().unwrap_or_else(|| json!([])).to_string())
+    .bind(&ui_component_tag)
+    .bind(ui_source)
+    .bind(encrypted_bundle.to_string())
+    .bind(manifest.get("recipeProvenance").map(|v| v.to_string()))
+    .bind(owner_user_id)
+    .execute(&state.pool)
+    .await;
+    if let Err(e) = res {
+        if e.to_string().contains("UNIQUE") {
+            return Err(ApiError::Conflict("version_already_exists".to_string()));
+        }
+        return Err(ApiError::Internal(e.into()));
+    }
+    let row = sqlx::query(
+        "SELECT id, capsule_id, version, status, capabilities_json, min_runtime_version, min_catalog_version, ui_component_tag, created_at, activated_at FROM bot_capsule_versions WHERE id = ?",
+    )
+    .bind(&version_id)
+    .fetch_one(&state.pool)
+    .await?;
+    version_view_from_row(&row)
+}
+
+fn version_view_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<CapsuleVersionView, ApiError> {
+    let caps_json: String = row.try_get("capabilities_json")?;
+    let capabilities: Vec<String> = serde_json::from_str(&caps_json).unwrap_or_default();
+    Ok(CapsuleVersionView {
+        id: row.try_get("id")?,
+        capsule_id: row.try_get("capsule_id")?,
+        version: row.try_get("version")?,
+        status: row.try_get("status")?,
+        capabilities,
+        min_runtime_version: row.try_get("min_runtime_version")?,
+        min_catalog_version: row.try_get("min_catalog_version")?,
+        ui_component_tag: row.try_get("ui_component_tag").ok().flatten(),
+        created_at: row.try_get("created_at")?,
+        activated_at: row.try_get("activated_at").ok().flatten(),
+    })
+}
+
+pub async fn list_versions(
+    pool: &SqlitePool,
+    capsule_id: &str,
+) -> Result<Vec<CapsuleVersionView>, ApiError> {
+    let rows = sqlx::query(
+        "SELECT id, capsule_id, version, status, capabilities_json, min_runtime_version, min_catalog_version, ui_component_tag, created_at, activated_at FROM bot_capsule_versions WHERE capsule_id = ? ORDER BY created_at ASC",
+    )
+    .bind(capsule_id)
+    .fetch_all(pool)
+    .await?;
+    rows.iter().map(version_view_from_row).collect()
+}
+
+pub async fn activate_version(
+    state: &crate::AppState,
+    capsule_id: &str,
+    version: &str,
+    owner_user_id: &str,
+) -> Result<CapsuleVersionView, ApiError> {
+    ensure_capsules_enabled(state).await?;
+    let capsule = load_capsule_view(&state.pool, capsule_id).await?;
+    if capsule.owner_user_id != owner_user_id {
+        return Err(ApiError::Forbidden("not_capsule_owner".to_string()));
+    }
+    let bot_id = capsule
+        .bot_id
+        .ok_or_else(|| ApiError::Internal(anyhow::anyhow!("capsule missing bot identity")))?;
+    if capsule.bot_status.as_deref() != Some("active") {
+        return Err(ApiError::Conflict("bot_not_provisioned".to_string()));
+    }
+    let row = sqlx::query(
+        "SELECT id, capsule_id, version, status, capabilities_json, min_runtime_version, min_catalog_version, ui_component_tag, created_at, activated_at FROM bot_capsule_versions WHERE capsule_id = ? AND version = ?",
+    )
+    .bind(capsule_id)
+    .bind(version)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or_else(|| ApiError::NotFound("capsule_version_not_found".to_string()))?;
+    let version_id: String = row.try_get("id")?;
+    let new_caps = version_capabilities(&state.pool, &version_id).await?;
+    let mut tx = state.pool.begin().await?;
+    sqlx::query("UPDATE bot_capsule_versions SET status = 'superseded' WHERE capsule_id = ? AND status = 'active'")
+        .bind(capsule_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("UPDATE bot_capsule_versions SET status = 'active', activated_at = CURRENT_TIMESTAMP WHERE id = ?")
+        .bind(&version_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("UPDATE bot_capsules SET active_version_id = ?, status = 'active', updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+        .bind(&version_id)
+        .bind(capsule_id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+
+    // Compute room grant upgrade bookkeeping and emit durable events.
+    let grants = sqlx::query(
+        "SELECT g.id, g.room_id, g.bot_id, g.status FROM room_bot_grants g WHERE g.capsule_id = ? AND g.status IN ('active','upgrade_pending')",
+    )
+    .bind(capsule_id)
+    .fetch_all(&state.pool)
+    .await?;
+    for grant in grants {
+        let grant_id: String = grant.try_get("id")?;
+        let room_id: String = grant.try_get("room_id")?;
+        let grant_bot_id: String = grant.try_get("bot_id")?;
+        let status: String = grant.try_get("status")?;
+        let existing_scopes: Vec<String> = sqlx::query_scalar(
+            "SELECT scope FROM room_bot_scopes WHERE grant_id = ?",
+        )
+        .bind(&grant_id)
+        .fetch_all(&state.pool)
+        .await?;
+        let missing: Vec<String> = new_caps
+            .iter()
+            .filter(|c| !existing_scopes.contains(c))
+            .cloned()
+            .collect();
+        if !missing.is_empty() {
+            sqlx::query("UPDATE room_bot_grants SET status = 'upgrade_pending', version_id = ? WHERE id = ?")
+                .bind(&version_id)
+                .bind(&grant_id)
+                .execute(&state.pool)
+                .await?;
+            let ctx = event_context(
+                actor_kind("capsule", capsule_id, vec!["owner".to_string()]),
+                &room_id,
+                None,
+                Some(origin_capsule(capsule_id, version, None, None)),
+                None,
+                None,
+                None,
+            );
+            append_event(
+                &state.pool,
+                &state.bot_signing_key,
+                &grant_bot_id,
+                "bot.capsule_upgrade_pending",
+                ctx,
+                json!({ "capsuleId": capsule_id, "version": version, "missingCapabilities": missing }),
+            )
+            .await?;
+        } else if status == "active" {
+            sqlx::query("UPDATE room_bot_grants SET version_id = ? WHERE id = ?")
+                .bind(&version_id)
+                .bind(&grant_id)
+                .execute(&state.pool)
+                .await?;
+            let ctx = event_context(
+                actor_kind("capsule", capsule_id, vec!["owner".to_string()]),
+                &room_id,
+                None,
+                Some(origin_capsule(capsule_id, version, None, None)),
+                None,
+                None,
+                None,
+            );
+            append_event(
+                &state.pool,
+                &state.bot_signing_key,
+                &grant_bot_id,
+                "bot.capsule_version_activated",
+                ctx,
+                json!({ "capsuleId": capsule_id, "versionId": version_id, "version": version }),
+            )
+            .await?;
+        }
+    }
+    if let Some(runtime_id) = runtime::active_runtime_id(&state.pool).await? {
+        let _ = runtime::create_job(
+            &state.pool,
+            &runtime_id,
+            Some(&bot_id),
+            Some(&version_id),
+            "runtime.activate_capsule_version",
+            json!({ "botId": bot_id, "capsuleId": capsule_id, "versionId": version_id, "version": version }),
+        )
+        .await;
+    }
+    // Ensure capsule version row has active status in the response.
+    let row = sqlx::query(
+        "SELECT id, capsule_id, version, status, capabilities_json, min_runtime_version, min_catalog_version, ui_component_tag, created_at, activated_at FROM bot_capsule_versions WHERE id = ?",
+    )
+    .bind(&version_id)
+    .fetch_one(&state.pool)
+    .await?;
+    version_view_from_row(&row)
+}
+
+pub async fn manifest_json_for_version(
+    pool: &SqlitePool,
+    capsule_id: &str,
+    version: &str,
+) -> Result<Value, ApiError> {
+    let version_id: Option<String> = sqlx::query_scalar(
+        "SELECT id FROM bot_capsule_versions WHERE capsule_id = ? AND version = ?",
+    )
+    .bind(capsule_id)
+    .bind(version)
+    .fetch_optional(pool)
+    .await?;
+    let version_id =
+        version_id.ok_or_else(|| ApiError::NotFound("capsule_version_not_found".to_string()))?;
+    crate::bot::util::load_capsule_manifest_json(pool, &version_id).await
+}
+
+pub async fn bot_bundle_for_version(
+    pool: &SqlitePool,
+    capsule_id: &str,
+    version: &str,
+) -> Result<Value, ApiError> {
+    let row = sqlx::query(
+        "SELECT id, version, encrypted_bot_bundle_json FROM bot_capsule_versions WHERE capsule_id = ? AND version = ?",
+    )
+    .bind(capsule_id)
+    .bind(version)
+    .fetch_optional(pool)
+    .await?
+    .ok_or_else(|| ApiError::NotFound("capsule_version_not_found".to_string()))?;
+    let encrypted: String = row.try_get("encrypted_bot_bundle_json")?;
+    let bundle: Value = serde_json::from_str(&encrypted).unwrap_or(Value::Null);
+    Ok(json!({
+        "capsuleId": capsule_id,
+        "version": row.try_get::<String, _>("version")?,
+        "encrypted": bundle
+    }))
+}

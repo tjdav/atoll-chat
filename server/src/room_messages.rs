@@ -35,6 +35,8 @@ pub struct RoomMessageView {
     pub sender_type: String,
     pub sender_id: String,
     pub sender_client_id: String,
+    /// Set for bot-authored messages (`sender_type == "bot"`).
+    pub bot_id: Option<String>,
     pub epoch: i64,
     pub seq: i64,
     pub content_type: String,
@@ -423,7 +425,7 @@ pub async fn list_messages(
         Some(since) => {
             let rows = sqlx::query(
                 r#"
-                    SELECT id, room_id, sender_user_id, sender_client_id, epoch, seq, content_type, ciphertext, reply_to, target_user_ids, edit_of, edit_sequence, edited_at, deleted_at, created_at
+                    SELECT id, room_id, sender_user_id, sender_client_id, sender_type, bot_id, epoch, seq, content_type, ciphertext, reply_to, target_user_ids, edit_of, edit_sequence, edited_at, deleted_at, created_at
                 FROM room_messages
                 WHERE room_id = ?
                       AND (target_user_ids IS NULL OR sender_user_id = ? OR target_user_ids LIKE ?)
@@ -470,8 +472,13 @@ pub async fn list_messages(
                         }
                     }
 
-                    let sender_type = "user".to_string();
-                    let sender_id = sender_user_id.unwrap_or_default();
+                    let sender_type: String = row.try_get("sender_type").unwrap_or_else(|_| "user".to_string());
+                    let bot_id: Option<String> = row.try_get("bot_id").ok().flatten();
+                    let sender_id = if sender_type == "bot" {
+                        bot_id.clone().unwrap_or_default()
+                    } else {
+                        sender_user_id.unwrap_or_default()
+                    };
                     let ciphertext_bytes: Option<Vec<u8>> = row.get("ciphertext");
                     let ciphertext = ciphertext_bytes.map(|b| BASE64.encode(&b));
 
@@ -482,6 +489,7 @@ pub async fn list_messages(
                         sender_type,
                         sender_id,
                         sender_client_id: row.get("sender_client_id"),
+                        bot_id,
                         epoch: row.get("epoch"),
                         seq: row.get("seq"),
                         content_type: row.get("content_type"),
@@ -508,7 +516,7 @@ pub async fn list_messages(
         None => {
             let rows = sqlx::query(
                 r#"
-                    SELECT id, room_id, sender_user_id, sender_client_id, epoch, seq, content_type, ciphertext, reply_to, target_user_ids, edit_of, edit_sequence, edited_at, deleted_at, created_at
+                    SELECT id, room_id, sender_user_id, sender_client_id, sender_type, bot_id, epoch, seq, content_type, ciphertext, reply_to, target_user_ids, edit_of, edit_sequence, edited_at, deleted_at, created_at
                 FROM room_messages
                 WHERE room_id = ?
                       AND (target_user_ids IS NULL OR sender_user_id = ? OR target_user_ids LIKE ?)
@@ -552,8 +560,13 @@ pub async fn list_messages(
                         }
                     }
 
-                    let sender_type = "user".to_string();
-                    let sender_id = sender_user_id.unwrap_or_default();
+                    let sender_type: String = row.try_get("sender_type").unwrap_or_else(|_| "user".to_string());
+                    let bot_id: Option<String> = row.try_get("bot_id").ok().flatten();
+                    let sender_id = if sender_type == "bot" {
+                        bot_id.clone().unwrap_or_default()
+                    } else {
+                        sender_user_id.unwrap_or_default()
+                    };
                     let ciphertext_bytes: Option<Vec<u8>> = row.get("ciphertext");
                     let ciphertext = ciphertext_bytes.map(|b| BASE64.encode(&b));
 
@@ -564,6 +577,7 @@ pub async fn list_messages(
                         sender_type,
                         sender_id,
                         sender_client_id: row.get("sender_client_id"),
+                        bot_id,
                         epoch: row.get("epoch"),
                         seq: row.get("seq"),
                         content_type: row.get("content_type"),
@@ -857,6 +871,7 @@ pub async fn edit_message(
             sender_type: "user".to_string(),
             sender_id: req.requester_user_id,
             sender_client_id: req.requester_client_id,
+            bot_id: None,
             epoch: original_epoch,
             seq: 0,
             content_type: final_content_type.to_string(),
