@@ -303,6 +303,10 @@ test('restarting restores queued messages and fails interrupted uploads with a r
   const first = await createHarness(sharedDb)
   const originalFetch = globalThis.fetch
   const controller = new AbortController()
+  let uploadStartedResolve
+  const uploadStarted = new Promise((resolve) => { uploadStartedResolve = resolve })
+  let uploadAbortedResolve
+  const uploadAborted = new Promise((resolve) => { uploadAbortedResolve = resolve })
   try {
     const room = await createRoom(first, 'Restart Room')
     // Always persist the local row immediately when enqueued, even before the
@@ -320,7 +324,17 @@ test('restarting restores queued messages and fails interrupted uploads with a r
     globalThis.fetch = async (url, options = {}) => {
       if (String(url).endsWith('/notification-preview-keys')) return fakeResponse({ body: { keys: [] } })
       if (String(url).endsWith('/attachments') && options.method === 'POST') {
-        return new Promise(() => {})
+        uploadStartedResolve()
+        return new Promise((_resolve, reject) => {
+          const fail = () => {
+            uploadAbortedResolve()
+            const error = new Error('aborted')
+            error.name = 'AbortError'
+            reject(error)
+          }
+          if (options.signal?.aborted) fail()
+          else options.signal?.addEventListener('abort', fail, { once: true })
+        })
       }
       return fakeResponse()
     }
@@ -329,7 +343,12 @@ test('restarting restores queued messages and fails interrupted uploads with a r
     await first.chat.enqueueMessage(room.id, 'queued text', { localSend: true })
     await waitFor(() => first.outbox.list(room.id).length >= 2)
     await first.outbox.settled()
+    // Wait until the upload request is actually in flight and rejects on the
+    // abort; otherwise the detached upload can finish after this test and call
+    // the next test's mocked fetch.
+    await uploadStarted
     controller.abort()
+    await uploadAborted
     const savedRows = await first.db.repos.outbox.all()
     assert.ok(savedRows.length >= 2)
     assert.ok(savedRows.some((row) => row.state === 'preparing' || row.state === 'sending'))
