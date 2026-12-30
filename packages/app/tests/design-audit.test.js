@@ -197,6 +197,18 @@ test('empty states render 48px icons through the 2xl icon size', () => {
   assert.match(empty, /<ui-icon[\s\S]*?size="2xl"/)
 })
 
+test('ui-icon centers its glyph with flex alignment instead of inline vertical-align', () => {
+  const icon = read(join(ROOT, 'packages/ui/components/ui-icon.html'))
+  const host = icon.match(/:host\s*\{([^}]*)\}/)
+  assert.ok(host, 'ui-icon must define :host styles')
+  assert.match(host[1], /display:\s*inline-flex;/)
+  assert.match(host[1], /align-items:\s*center;/)
+  assert.match(host[1], /justify-content:\s*center;/)
+  assert.match(host[1], /line-height:\s*0;/)
+  assert.doesNotMatch(host[1], /vertical-align:/)
+  assert.match(icon, /\.ui-icon\s*\{[^}]*display:\s*block;/)
+})
+
 test('empty-state variants use the shared icon contract and primitive', () => {
   const empty = read(join(ROOT, 'packages/ui/components/util-empty-state.html'))
   for (const fragment of [
