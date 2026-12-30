@@ -316,6 +316,11 @@
         if (!signal.aborted) announceZoom()
       }, 180)
     }
+    const clearAnnouncements = () => {
+      if (announceTimer) { clearTimeout(announceTimer); announceTimer = null }
+      if (zoomAnnounceTimer) { clearTimeout(zoomAnnounceTimer); zoomAnnounceTimer = null }
+      if (liveRegion) liveRegion.textContent = ''
+    }
     const setDismissVisual = (y, progress, animate) => {
       if (typeof surface.setDismissDrag === 'function') {
         surface.setDismissDrag({ y, progress, animate })
@@ -1995,6 +2000,7 @@
     }
 
     const leaveViewer = (restore = true) => {
+      clearAnnouncements()
       const entryFocus = viewerEntryFocus
       viewerReady = false
       if (viewerActive) {
@@ -2014,6 +2020,7 @@
       }
       if (!viewerReady) {
         viewerReady = true
+        clearAnnouncements()
         viewerEntryFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
       }
       if (documentMode) {
