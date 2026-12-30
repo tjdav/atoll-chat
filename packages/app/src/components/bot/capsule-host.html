@@ -1,0 +1,205 @@
+<template id="capsule-host">
+  <div class="capsule-host" data-testid="capsule-host" data-status="{{ statusKind }}">
+    <p class="capsule-host__status" role="status" aria-live="polite" hidden="{{ hideStatus }}">{{ statusText }}</p>
+    <div class="capsule-host__mount" ref="mountEl"></div>
+    <details class="capsule-host__details" ref="detailsEl" hidden="{{ hideDiagnostics }}">
+      <summary>{{ diagnosticsLabel }}</summary>
+      <ul class="capsule-host__diagnostics" ref="diagnosticsEl"></ul>
+    </details>
+  </div>
+</template>
+
+<style>
+  :host { display: block; }
+  .capsule-host { display: flex; flex-direction: column; gap: var(--space-2); }
+  .capsule-host__status { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); }
+  .capsule-host[data-status="error"] .capsule-host__status { color: var(--color-danger-text); }
+  .capsule-host__mount { min-width: 0; }
+  .capsule-host__details { font-size: var(--font-size-xs); color: var(--color-text-muted); }
+  .capsule-host__details summary { cursor: pointer; font-weight: var(--font-weight-semibold); }
+  .capsule-host__diagnostics { margin: var(--space-1) 0 0; padding-inline-start: var(--space-4); overflow-wrap: anywhere; }
+</style>
+
+<script type="module">
+  export const attributes = {
+    capsuleId: { type: String, default: '' },
+    version: { type: String, default: '' },
+    roomId: { type: String, default: '' }
+  }
+
+  export function server() {
+    return {
+      statusText: '',
+      statusKind: 'idle',
+      diagnosticsOpen: false,
+      capsuleId: '',
+      version: '',
+      roomId: '',
+      tag: ''
+    }
+  }
+
+  export const getters = {
+    hideStatus: ({ state }) => !state.statusText,
+    hideDiagnostics: ({ state }) => !state.diagnosticsOpen,
+    diagnosticsLabel: ({ i18n }) => i18n.t('capsuleHost.diagnostics')
+  }
+
+  export async function client({ state, refs, capsule, i18n, observe, signal }) {
+    const mountEl = refs('mountEl')
+    const detailsEl = refs('detailsEl')
+    const diagnosticsEl = refs('diagnosticsEl')
+    const componentHost = mountEl.closest?.('capsule-host') ?? mountEl.parentElement?.closest?.('capsule-host') ?? mountEl.parentElement
+    let handle = null
+    let generation = 0
+    let desiredState = (componentHost?.state && typeof componentHost.state === 'object') ? { ...componentHost.state } : {}
+    let mountedIdentity = null
+
+    const readIdentity = () => ({
+      capsuleId: state.capsuleId || componentHost?.getAttribute?.('capsule-id') || '',
+      version: state.version || componentHost?.getAttribute?.('version') || '',
+      roomId: state.roomId || componentHost?.getAttribute?.('room-id') || ''
+    })
+
+    const setStatus = (kind, text = '') => {
+      state.statusKind = kind
+      state.statusText = text
+    }
+
+    const renderDiagnostics = (errors = []) => {
+      diagnosticsEl.replaceChildren()
+      const list = Array.isArray(errors) ? errors : []
+      for (const error of list) {
+        const li = document.createElement('li')
+        const code = error?.code ? `${error.code}: ` : ''
+        li.textContent = `${code}${error?.message ?? String(error)}`
+        diagnosticsEl.appendChild(li)
+      }
+      state.diagnosticsOpen = list.length > 0
+      detailsEl.hidden = list.length === 0
+    }
+
+    const destroyMount = () => {
+      if (handle?.destroy) {
+        try { handle.destroy() } catch {}
+      }
+      handle = null
+      mountedIdentity = null
+      mountEl.replaceChildren()
+    }
+
+    const dispatchAction = (event) => {
+      try {
+        if (typeof componentHost?.onAction === 'function') componentHost.onAction(event)
+        componentHost?.dispatchEvent?.(new CustomEvent('capsule-action', {
+          detail: event,
+          bubbles: true,
+          composed: true
+        }))
+      } catch {}
+    }
+
+    const reportError = (failure) => {
+      if (failure?.errors?.length) renderDiagnostics(failure.errors)
+      const message = failure?.error ?? failure?.errors?.[0]?.message ?? i18n.t('capsuleHost.actionFailed')
+      setStatus('error', message)
+      try {
+        componentHost?.dispatchEvent?.(new CustomEvent('capsule-error', {
+          detail: failure,
+          bubbles: true,
+          composed: true
+        }))
+      } catch {}
+    }
+
+    const applyState = (nextState) => {
+      desiredState = nextState && typeof nextState === 'object' && !Array.isArray(nextState) ? { ...nextState } : {}
+      if (handle?.update) handle.update(desiredState)
+    }
+
+    if (componentHost) {
+      try {
+        Object.defineProperty(componentHost, 'state', {
+          configurable: true,
+          get: () => desiredState,
+          set: (next) => applyState(next)
+        })
+      } catch {}
+      componentHost.setState = (next) => applyState(next)
+    }
+
+    const load = async () => {
+      const current = ++generation
+      destroyMount()
+      renderDiagnostics([])
+      setStatus('loading', i18n.t('capsuleHost.loading'))
+      const identity = readIdentity()
+      if (!identity.capsuleId || !identity.version) {
+        setStatus('error', i18n.t('capsuleHost.missingIdentity'))
+        return
+      }
+      let enabled = true
+      try {
+        enabled = await capsule.enabled()
+      } catch {
+        enabled = false
+      }
+      if (current !== generation || signal.aborted) return
+      if (!enabled) {
+        setStatus('disabled', i18n.t('capsuleHost.disabled'))
+        return
+      }
+      try {
+        const manifest = await capsule.fetchManifest(identity.capsuleId, identity.version)
+        if (current !== generation || signal.aborted) return
+        const source = manifest?.ui?.source ?? ''
+        const tag = manifest?.ui?.componentTag || `x-${String(manifest?.handle || 'capsule').replace(/[^a-z0-9-]/gi, '-').toLowerCase()}`
+        if (!String(source).trim()) {
+          setStatus('empty', i18n.t('capsuleHost.noUi'))
+          return
+        }
+        const validation = capsule.validateSource(source, tag, { manifest })
+        if (!validation.valid) {
+          setStatus('error', i18n.t('capsuleHost.invalid'))
+          renderDiagnostics(validation.errors)
+          return
+        }
+        const result = capsule.mount({
+          container: mountEl,
+          tag,
+          source,
+          manifest,
+          state: desiredState,
+          actions: {},
+          onAction: dispatchAction,
+          onError: reportError
+        })
+        if (!result.mounted) {
+          setStatus('error', i18n.t('capsuleHost.mountFailed'))
+          renderDiagnostics(result.errors ?? result.validation?.errors ?? [{ code: result.error, message: result.message ?? result.error }])
+          return
+        }
+        handle = result
+        mountedIdentity = `${identity.capsuleId}@${identity.version}`
+        state.tag = tag
+        state.capsuleId = identity.capsuleId
+        state.version = identity.version
+        state.roomId = identity.roomId
+        setStatus('ready', '')
+      } catch (err) {
+        if (current !== generation || signal.aborted) return
+        setStatus('error', err?.message ?? i18n.t('capsuleHost.loadFailed'))
+      }
+    }
+
+    if (typeof observe === 'function') {
+      observe('capsuleId', () => { void load() })
+      observe('version', () => { void load() })
+    }
+    signal.addEventListener('abort', () => {
+      generation += 1
+      destroyMount()
+    }, { once: true })
+    await load()
+  }
+</script>

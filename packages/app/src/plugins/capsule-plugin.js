@@ -10,6 +10,7 @@ export default definePlugin({
       const surfaceState = await import('../lib/bot/surface-state.js')
       const bridge = await import('../lib/bot/capsule-bridge.js')
       const { createBotApi } = await import('../lib/bot/api.js')
+      const manifestCache = new Map()
       return (instanceContext) => {
         const api = createBotApi()
         const enabled = async () => {
@@ -27,9 +28,9 @@ export default definePlugin({
           surfaceState,
           createSurfaceStateCache,
           mergeSurfaceSnapshot: surfaceState.mergeSurfaceSnapshot,
-          validateSource: (source, tag, coralite) => host.validateCapsuleSource(source, tag, coralite ?? globalThis.window?.__coralite__),
-          mount: (options) => {
-            const result = host.mountCapsule({ ...options, coralite: options?.coralite ?? globalThis.window?.__coralite__ })
+          validateSource: (source, tag, options = {}) => host.validateCapsuleSource(source, tag, options),
+          mount: (options = {}) => {
+            const result = host.mountCapsule(options)
             if (!result.mounted) {
               if (instanceContext?.store?.set) instanceContext.store.set('toast', { message: `Capsule failed: ${result.error}`, kind: 'error' })
               return result
@@ -38,7 +39,11 @@ export default definePlugin({
           },
           fetchManifest: async (capsuleId, version) => {
             if (!(await enabled())) throw Object.assign(new Error('capsules_disabled'), { code: 'capsules_disabled' })
-            return api.getManifest(capsuleId, version)
+            const key = `${capsuleId}@${version}`
+            if (manifestCache.has(key)) return manifestCache.get(key)
+            const manifest = await api.getManifest(capsuleId, version)
+            manifestCache.set(key, manifest)
+            return manifest
           },
           fetchSurfaceState: async (surfaceId) => {
             if (!(await enabled())) throw Object.assign(new Error('capsules_disabled'), { code: 'capsules_disabled' })

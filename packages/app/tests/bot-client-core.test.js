@@ -44,51 +44,21 @@ test('bot API wraps requests, errors and encrypted command invocation', async ()
   await assert.rejects(() => failing.listCapsules(), (err) => err.status === 403 && err.code === 'bots_disabled')
 })
 
-test('capsule host validates through Coralite and requires safe raw mount API with error boundary', () => {
-  const missing = validateCapsuleSource('<template><p>{{ x }}</p></template>', 'x-test', {})
-  assert.equal(missing.valid, false)
-  assert.equal(missing.errors[0].code, 'coralite_validator_unavailable')
+test('capsule host validates source without legacy Coralite raw mount API', () => {
+  const missing = validateCapsuleSource('<template><p>{{ x }}</p></template>', 'x-test')
+  assert.equal(missing.valid, true)
+  assert.equal(validateCapsuleSource('<template><p>{{ state.x }}</p></template>', 'x-test').valid, false)
+  assert.equal(validateCapsuleSource('<div>bad</div>', 'x-test').valid, false)
+  const bad = validateCapsuleSource('<div>bad</div>', 'x-test')
+  assert.ok(bad.errors.some((error) => error.code === 'missing_template'))
 
-  let mountedArgs = null
-  const coralite = {
-    validateModule: (source, options) => {
-      if (!source.includes('<template')) {
-        return { valid: false, componentTag: options.expectedTag, diagnostics: [{ code: 'CORALITE-E100', severity: 'error', message: 'missing template' }] }
-      }
-      if (options.expectedTag && options.expectedTag !== 'x-magic' && options.expectedTag !== 'x-bad' && options.expectedTag !== 'x-crash' && options.expectedTag !== 'x-ok') {
-        return { valid: false, diagnostics: [{ code: 'CORALITE-E120', severity: 'error', message: 'tag mismatch' }] }
-      }
-      return { valid: true, componentTag: options.expectedTag, diagnostics: [] }
-    },
-    mountRawComponent: (args) => {
-      mountedArgs = args
-      if (args.state.crash) throw new Error('component crashed')
-      return { destroy: () => { mountedArgs.destroyed = true }, update: () => {} }
-    }
-  }
-  assert.equal(validateCapsuleSource('<template><button>Ask</button></template>', 'x-magic', coralite).valid, true)
-  const badSource = validateCapsuleSource('<div>bad</div>', 'x-magic', coralite)
-  assert.equal(badSource.valid, false)
-  assert.equal(badSource.errors[0].code, 'CORALITE-E100')
+  const missingContainer = mountCapsule({ tag: 'x-ok', source: '<template></template>' })
+  assert.equal(missingContainer.mounted, false)
+  assert.equal(missingContainer.error, 'missing_container')
 
-  const container = {}
-  const ok = mountCapsule({ container, tag: 'x-magic', source: '<template><button>Ask</button></template>', state: {}, coralite, onAction: () => {} })
-  assert.equal(ok.mounted, true)
-  assert.equal(mountedArgs.tag, 'x-magic')
-  ok.destroy()
-  assert.equal(mountedArgs.destroyed, true)
-
-  const invalid = mountCapsule({ container, tag: 'x-bad', source: '<div>no template</div>', coralite })
-  assert.equal(invalid.mounted, false)
-  assert.equal(invalid.error, 'validation_failed')
-
-  const crash = mountCapsule({ container, tag: 'x-crash', source: '<template></template>', state: { crash: true }, coralite })
-  assert.equal(crash.mounted, false)
-  assert.equal(crash.error, 'mount_failed')
-
-  const noApi = mountCapsule({ container, tag: 'x-ok', source: '<template></template>', coralite: { validateModule: () => ({ valid: true }) } })
-  assert.equal(noApi.mounted, false)
-  assert.equal(noApi.error, 'coralite_raw_mount_api_required')
+  const missingDocument = mountCapsule({ container: {}, tag: 'x-ok', source: '<template></template>' })
+  assert.equal(missingDocument.mounted, false)
+  assert.equal(missingDocument.error, 'missing_document')
 })
 
 test('bot envelope crypto round-trips with base64url encoding', async () => {
