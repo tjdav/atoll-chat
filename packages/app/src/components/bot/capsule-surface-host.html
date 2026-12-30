@@ -1,5 +1,5 @@
 <template id="capsule-surface-host">
-  <section class="capsule-surface" data-testid="capsule-surface-host" data-kind="{{ surfaceKind }}" data-mode="{{ surfaceMode }}" role="{{ surfaceRole }}" aria-modal="{{ ariaModalAttr }}" aria-label="{{ labelText }}" ref="rootEl">
+  <section class="capsule-surface" tabindex="-1" data-testid="capsule-surface-host" data-kind="{{ surfaceKind }}" data-mode="{{ surfaceMode }}" role="{{ surfaceRole }}" aria-modal="{{ ariaModalAttr }}" aria-label="{{ labelText }}" ref="rootEl">
     <header class="capsule-surface__header" ref="headerEl">
       <h2 class="capsule-surface__title">{{ labelText }}</h2>
       <button type="button" class="c-btn--icon capsule-surface__close" ref="closeBtn" aria-label="{{ closeLabel }}">
@@ -34,6 +34,7 @@
     capsuleId: { type: String, default: '' },
     version: { type: String, default: '' },
     roomId: { type: String, default: '' },
+    botId: { type: String, default: '' },
     surfaceId: { type: String, default: '' },
     kind: { type: String, default: 'detail' },
     label: { type: String, default: '' }
@@ -44,6 +45,7 @@
       capsuleId: '',
       version: '',
       roomId: '',
+      botId: '',
       surfaceId: '',
       kind: 'detail',
       label: ''
@@ -59,7 +61,14 @@
     closeLabel: ({ i18n }) => i18n.t('capsuleSurface.close')
   }
 
-  export function client({ state, refs, signal }) {
+  export async function client({ state, refs, preferences, signal }) {
+    const {
+      DIALOG_SURFACE_KINDS,
+      SURFACE_FOCUSABLE_SELECTOR,
+      clampSurfacePosition,
+      normalizeSurfacePosition,
+      surfacePositionPreferenceKey
+    } = await import('../../../lib/bot/surface-layout.js')
     const rootEl = refs('rootEl')
     const headerEl = refs('headerEl')
     const bodyEl = refs('bodyEl')
@@ -69,16 +78,81 @@
     hostEl.setAttribute('room-id', state.roomId || '')
     bodyEl.appendChild(hostEl)
 
-    refs('closeBtn').addEventListener('click', () => {
+    const closeSurface = () => {
       rootEl.dispatchEvent(new CustomEvent('capsule-surface-close', {
         bubbles: true,
         composed: true,
         detail: { surfaceId: state.surfaceId || '', kind: state.kind || '' }
       }))
-    }, { signal })
+    }
+    refs('closeBtn').addEventListener('click', closeSurface, { signal })
 
     let drag = null
     const isDraggable = () => (state.kind || 'detail') === 'floating'
+    const isDialog = () => DIALOG_SURFACE_KINDS.includes(state.kind || 'detail')
+    const positionPreferenceKey = () => surfacePositionPreferenceKey({
+      roomId: state.roomId || '',
+      botId: state.botId || '',
+      surfaceId: state.surfaceId || ''
+    })
+    const viewport = () => ({
+      viewportWidth: Number(globalThis.window?.innerWidth) || 1280,
+      viewportHeight: Number(globalThis.window?.innerHeight) || 800
+    })
+    const applyPosition = (position) => {
+      const rect = rootEl.getBoundingClientRect?.() ?? { width: 420, height: 320 }
+      const clamped = clampSurfacePosition(position, {
+        width: Number(rect.width) || 420,
+        height: Number(rect.height) || 320,
+        ...viewport()
+      })
+      rootEl.style.position = 'fixed'
+      rootEl.style.left = `${clamped.left}px`
+      rootEl.style.top = `${clamped.top}px`
+      rootEl.style.margin = '0'
+      return clamped
+    }
+    const readSavedPosition = () => normalizeSurfacePosition(preferences?.get?.(positionPreferenceKey()))
+    if (isDraggable()) {
+      const saved = readSavedPosition()
+      if (saved) applyPosition(saved)
+    }
+    let unsubscribePosition = null
+    if (typeof preferences?.subscribe === 'function') {
+      unsubscribePosition = preferences.subscribe(positionPreferenceKey(), () => {
+        if (drag || !isDraggable()) return
+        const saved = readSavedPosition()
+        if (saved) applyPosition(saved)
+      })
+    }
+
+    const previousFocus = document.activeElement
+    if (isDialog()) {
+      const focusable = () => [...(rootEl.querySelectorAll?.(SURFACE_FOCUSABLE_SELECTOR) ?? [])]
+        .filter((el) => !el.hidden && !el.disabled && !el.closest?.('[hidden]'))
+      document.addEventListener('keydown', (event) => {
+        if (event.defaultPrevented) return
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          closeSurface()
+          return
+        }
+        if (event.key !== 'Tab') return
+        const items = focusable()
+        if (items.length === 0) return
+        const currentIndex = items.indexOf(document.activeElement)
+        let nextIndex = currentIndex
+        if (event.shiftKey) nextIndex = currentIndex <= 0 ? items.length - 1 : currentIndex - 1
+        else nextIndex = currentIndex === -1 || currentIndex >= items.length - 1 ? 0 : currentIndex + 1
+        event.preventDefault()
+        items[nextIndex]?.focus?.()
+      }, { signal })
+      setTimeout(() => {
+        if (signal.aborted) return
+        const items = focusable()
+        ;(items[0] ?? rootEl).focus?.()
+      }, 0)
+    }
     const onPointerDown = (event) => {
       if (!isDraggable()) return
       if (event.target?.closest?.('.capsule-surface__close')) return
@@ -94,23 +168,38 @@
         startX: event.clientX,
         startY: event.clientY,
         left: rect?.left ?? 0, // rtl-ignore pointer-anchored drag coordinates
-        top: rect?.top ?? 0
+        top: rect?.top ?? 0,
+        latest: { left: rect?.left ?? 0, top: rect?.top ?? 0 } // rtl-ignore pointer-anchored drag coordinates
       }
       headerEl.setPointerCapture?.(event.pointerId)
       event.preventDefault?.()
     }
     const onPointerMove = (event) => {
       if (!drag || (drag.pointerId !== undefined && event.pointerId !== drag.pointerId)) return
-      const left = Math.max(0, drag.left + (event.clientX - drag.startX))
-      const top = Math.max(0, drag.top + (event.clientY - drag.startY))
-      rootEl.style.left = `${left}px`
-      rootEl.style.top = `${top}px`
+      const rect = rootEl.getBoundingClientRect?.() ?? { width: 420, height: 320 }
+      const clamped = clampSurfacePosition({
+        left: drag.left + (event.clientX - drag.startX), // rtl-ignore pointer-anchored drag coordinates
+        top: drag.top + (event.clientY - drag.startY)
+      }, {
+        width: Number(rect.width) || 420,
+        height: Number(rect.height) || 320,
+        ...viewport()
+      })
+      drag.latest = clamped
+      rootEl.style.left = `${clamped.left}px`
+      rootEl.style.top = `${clamped.top}px`
     }
     const endDrag = (event) => {
       if (!drag) return
       if (event?.pointerId !== undefined && event.pointerId !== drag.pointerId) return
+      const latest = drag.latest
       drag = null
       headerEl.releasePointerCapture?.(event?.pointerId)
+      if (latest && typeof preferences?.set === 'function') {
+        try {
+          Promise.resolve(preferences.set(positionPreferenceKey(), latest)).catch(() => {})
+        } catch {}
+      }
     }
     headerEl.addEventListener('pointerdown', onPointerDown, { signal })
     headerEl.addEventListener('pointermove', onPointerMove, { signal })
@@ -119,6 +208,10 @@
 
     signal.addEventListener('abort', () => {
       hostEl.remove?.()
+      if (typeof unsubscribePosition === 'function') unsubscribePosition()
+      if (isDialog() && previousFocus && previousFocus !== rootEl && previousFocus.isConnected !== false) {
+        try { previousFocus.focus?.() } catch {}
+      }
     }, { once: true })
   }
 </script>
