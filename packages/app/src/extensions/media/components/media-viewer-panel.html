@@ -87,11 +87,13 @@
   .media-viewer__media-slot[data-dragging="true"] .media-viewer__preview { transition: none; }
   .media-viewer__slide { position: relative; flex: 0 0 100%; width: 100%; height: 100%; min-width: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; scroll-snap-align: center; scroll-snap-stop: always; }
   .media-viewer__slide-fallback { position: absolute; inset: 0; z-index: 0; display: grid; place-items: center; color: var(--color-call-muted); font-size: clamp(56px, 12vw, 160px); font-weight: var(--font-weight-bold); letter-spacing: 0.08em; pointer-events: none; user-select: none; }
-  .media-viewer__slide-thumb { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; filter: blur(24px); transform: scale(1.08); opacity: 0.72; pointer-events: none; }
-  .media-viewer__slide-thumb[hidden] { display: none !important; }
+  .media-viewer__slide-backdrop { position: absolute; inset: 0; z-index: 0; background-position: center; background-size: cover; background-repeat: no-repeat; filter: blur(24px); transform: scale(1.08); opacity: 0; pointer-events: none; transition: opacity 160ms ease; }
+  .media-viewer__slide[data-thumb="true"] .media-viewer__slide-backdrop { opacity: 0.72; }
   .media-viewer__slide[data-thumb="true"] .media-viewer__slide-fallback { display: none; }
-  .media-viewer__slide[data-active="true"] .media-viewer__slide-fallback,
-  .media-viewer__slide[data-active="true"] .media-viewer__slide-thumb { display: none; }
+  .media-viewer__slide[data-active="true"] .media-viewer__slide-fallback { display: none; }
+  .media-viewer__slide-preview { position: relative; z-index: 1; display: block; width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; object-position: center; border-radius: 8px; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+  .media-viewer__slide-preview[hidden] { display: none !important; }
+  .media-viewer__slide[data-active="true"] .media-viewer__slide-preview { display: none; }
   .media-viewer__live,
   .media-viewer__sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   .media-viewer__delete-body { margin: 0; font-size: var(--font-size-sm); line-height: var(--line-height-body); color: var(--color-text-muted); }
@@ -111,7 +113,8 @@
   .media-viewer__thumb span { display: grid; place-items: center; width: 100%; height: 100%; font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); color: var(--color-call-muted); }
   @media (prefers-reduced-motion: reduce) {
     .media-viewer__preview,
-    .media-viewer__placeholder { transition: none; }
+    .media-viewer__placeholder,
+    .media-viewer__slide-backdrop { transition: none; }
   }
 </style>
 
@@ -535,22 +538,14 @@
       slide.dataset.mediaId = item.id
       slide.dataset.active = 'false'
       slide.setAttribute('aria-hidden', 'true')
+      const backdrop = document.createElement('div')
+      backdrop.className = 'media-viewer__slide-backdrop'
+      backdrop.setAttribute('aria-hidden', 'true')
       const fallback = document.createElement('span')
       fallback.className = 'media-viewer__slide-fallback'
       fallback.setAttribute('aria-hidden', 'true')
       fallback.textContent = slideFallbackText(item)
-      const thumb = document.createElement('img')
-      thumb.className = 'media-viewer__slide-thumb'
-      thumb.alt = ''
-      thumb.decoding = 'async'
-      thumb.hidden = true
-      thumb.addEventListener('error', () => {
-        delete slide.dataset.thumb
-        delete slide.dataset.thumbUrl
-        thumb.hidden = true
-        thumb.removeAttribute('src')
-      }, { signal })
-      slide.append(fallback, thumb)
+      slide.append(backdrop, fallback)
       return slide
     }
     const detachPreview = () => {
@@ -668,7 +663,12 @@
         const size = Number(item.size)
         if (Number.isFinite(size) && size > maxPrefetchBytes) continue
         prefetchAttempted.add(item.id)
-        void loadPreviewOnce(item)
+        void loadPreviewOnce(item).then((url) => {
+          if (!url || signal.aborted) return
+          if (!siblings.some((entry) => entry.id === item.id)) return
+          const slide = slideEls.get(item.id)
+          if (slide) updateSlidePreview(item, slide)
+        })
       }
     }
 
@@ -702,13 +702,12 @@
 
     const paintSlideThumb = (slide, url) => {
       if (!slide || !url) return
-      const thumb = slide.querySelector('.media-viewer__slide-thumb')
-      if (!thumb) return
-      if (slide.dataset.thumbUrl === url && !thumb.hidden) return
+      const backdrop = slide.querySelector('.media-viewer__slide-backdrop')
+      if (!backdrop) return
+      if (slide.dataset.thumbUrl === url && slide.dataset.thumb === 'true') return
       slide.dataset.thumbUrl = url
       slide.dataset.thumb = 'true'
-      thumb.src = url
-      thumb.hidden = false
+      backdrop.style.backgroundImage = `url("${url}")`
     }
 
     const clearSlideThumb = (id) => {
@@ -716,10 +715,36 @@
       if (!slide) return
       delete slide.dataset.thumb
       delete slide.dataset.thumbUrl
-      const thumb = slide.querySelector('.media-viewer__slide-thumb')
-      if (!thumb) return
-      thumb.hidden = true
-      thumb.removeAttribute('src')
+      const backdrop = slide.querySelector('.media-viewer__slide-backdrop')
+      if (backdrop) backdrop.style.backgroundImage = ''
+    }
+
+    const updateSlidePreview = (item, slide) => {
+      if (!item || !slide) return
+      const url = item.id !== currentItem?.id && isImageItem(item)
+        ? (chat?.attachmentPreviewUrl?.(item) ?? null)
+        : null
+      let preview = slide.querySelector('.media-viewer__slide-preview')
+      if (!url) {
+        if (!preview) return
+        preview.hidden = true
+        delete preview.dataset.previewUrl
+        preview.removeAttribute('src')
+        return
+      }
+      if (!preview) {
+        preview = document.createElement('img')
+        preview.className = 'media-viewer__slide-preview'
+        preview.alt = ''
+        preview.decoding = 'async'
+        preview.draggable = false
+        slide.appendChild(preview)
+      }
+      if (preview.dataset.previewUrl !== url) {
+        preview.dataset.previewUrl = url
+        preview.src = url
+      }
+      preview.hidden = false
     }
 
     const applyThumbToTargets = (id, url) => {
@@ -817,7 +842,9 @@
         const item = siblings[at + offset]
         if (!item) continue
         const slide = slideEls.get(item.id)
-        if (slide) loadSlideThumb(item, slide)
+        if (!slide) continue
+        loadSlideThumb(item, slide)
+        updateSlidePreview(item, slide)
       }
       trimThumbUrls()
     }

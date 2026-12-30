@@ -4001,6 +4001,9 @@ test('media viewer opens immediately with a placeholder and reuses cached media 
   await expect(preview).toBeVisible({ timeout: 15_000 })
   await expect(placeholder).toBeHidden({ timeout: 5_000 })
   await expect(spinner).toBeHidden()
+  const activeSlide = page.locator('media-viewer-panel .media-viewer__slide[data-active="true"]')
+  await expect(activeSlide).toHaveAttribute('data-thumb', 'true')
+  await expect.poll(() => activeSlide.locator('.media-viewer__slide-backdrop').evaluate((el) => getComputedStyle(el).backgroundImage)).toMatch(/url\(/)
   const firstSrc = await preview.getAttribute('src')
   expect(firstSrc).toMatch(/^blob:/)
   await page.locator('curation-media-viewer [data-action="close-viewer"]').click()
@@ -6353,6 +6356,19 @@ test('media viewer scroll-snap pager supports gestures, focus, zoom and announce
   expect(Math.abs(snapInfo.scrollLeft - snapInfo.clientWidth)).toBeLessThanOrEqual(1)
   expect(snapInfo.thumbStops).toBe(1)
   expect(snapInfo.thumbCurrent).toBe('true')
+
+  // Slides use a persistent CSS backdrop instead of a blurred <img>, and loaded
+  // neighbours show their sharp preview above the backdrop while swiping.
+  const activeSlide = page.locator('media-viewer-panel .media-viewer__slide[data-active="true"]')
+  const activeBackdrop = activeSlide.locator('.media-viewer__slide-backdrop')
+  await expect(activeSlide).toHaveAttribute('data-thumb', 'true')
+  await expect.poll(() => activeBackdrop.evaluate((el) => getComputedStyle(el).backgroundImage)).toMatch(/url\(/)
+  await expect.poll(() => activeBackdrop.evaluate((el) => getComputedStyle(el).opacity)).toBe('0.72')
+  await expect(page.locator('media-viewer-panel .media-viewer__slide-thumb')).toHaveCount(0)
+  const neighborPreviews = page.locator('media-viewer-panel .media-viewer__slide:not([data-active="true"]) .media-viewer__slide-preview:not([hidden])')
+  await expect(neighborPreviews).toHaveCount(2)
+  await expect.poll(() => neighborPreviews.evaluateAll((images) => images.every((img) => img.naturalWidth > 0 && String(img.getAttribute('src')).startsWith('blob:')))).toBe(true)
+  await expect(page.locator('media-viewer-panel .media-viewer__slide[data-active="true"] .media-viewer__slide-preview:not([hidden])')).toHaveCount(0)
 
   // Tab is trapped within the viewer, and the scrollable stage adds no tab stop.
   await expect(stage).toHaveAttribute('tabindex', '-1')
