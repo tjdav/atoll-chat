@@ -263,6 +263,8 @@
     let dismissTimer = null
     let dismissing = false
     let pinchState = null
+    let pinchFrame = 0
+    let pendingPinchView = null
     const activePointers = new Map()
     let suppressPointerUntilClear = false
     let lastTap = null
@@ -344,6 +346,8 @@
     const clearLongPressTimers = () => {
       if (scrollSettleTimer) { clearTimeout(scrollSettleTimer); scrollSettleTimer = null }
       clearSettleGuard()
+      if (pinchFrame) { cancelAnimationFrame(pinchFrame); pinchFrame = 0 }
+      pendingPinchView = null
       if (dragSnapTimer) { clearTimeout(dragSnapTimer); dragSnapTimer = null }
       if (wheelIdleTimer) { clearTimeout(wheelIdleTimer); wheelIdleTimer = null }
       if (announceTimer) { clearTimeout(announceTimer); announceTimer = null }
@@ -367,20 +371,24 @@
       }
     }
 
+    const applyPreviewTransform = (zoom, x, y) => {
+      const transform = zoom === 1
+        ? ''
+        : `translate3d(${x}px, ${y}px, 0) scale(${zoom})`
+      previewImg.style.transform = transform
+      previewVideo.style.transform = transform
+      if (!placeholderEl.hidden) {
+        placeholderEl.style.transform = zoom === 1
+          ? ''
+          : `translate3d(${x}px, ${y}px, 0) scale(${zoom * 1.08})`
+      }
+    }
+
     const applyTransform = () => {
       const clamped = clampPan(panX, panY)
       panX = clamped.x
       panY = clamped.y
-      const transform = state.zoom === 1
-        ? ''
-        : `translate3d(${panX}px, ${panY}px, 0) scale(${state.zoom})`
-      previewImg.style.transform = transform
-      previewVideo.style.transform = transform
-      if (!placeholderEl.hidden) {
-        placeholderEl.style.transform = state.zoom === 1
-          ? ''
-          : `translate3d(${panX}px, ${panY}px, 0) scale(${state.zoom * 1.08})`
-      }
+      applyPreviewTransform(state.zoom, panX, panY)
     }
 
     const endPointerDrag = (release = true) => {
@@ -1035,11 +1043,43 @@
         startPanY: panY,
         startCenterX: centerX - (rect.left + rect.width / 2),
         startCenterY: centerY - (rect.top + rect.height / 2),
+        currentZoom: state.zoom,
+        currentPanX: panX,
+        currentPanY: panY,
         changed: false
       }
       for (const id of ids) {
         try { stageEl.setPointerCapture(id) } catch {}
       }
+    }
+    const flushPinchView = () => {
+      if (pinchFrame) {
+        cancelAnimationFrame(pinchFrame)
+        pinchFrame = 0
+      }
+      const view = pendingPinchView
+      pendingPinchView = null
+      if (!view || !pinchState) return
+      if (view.zoom > 1 && state.zoom <= 1) {
+        dismissCandidate = null
+        alignSlideIndex(index(), false)
+        // Commit the reactive zoom state once when crossing into zoomed mode
+        // so data-zoomed/touch-action switch immediately; intermediate pinch
+        // frames render directly without flooding reactive flushes.
+        state.zoom = view.zoom
+      }
+      pinchState.currentZoom = view.zoom
+      pinchState.currentPanX = view.zoom <= 1 ? 0 : view.panX
+      pinchState.currentPanY = view.zoom <= 1 ? 0 : view.panY
+      pinchState.changed = true
+      applyPreviewTransform(view.zoom, pinchState.currentPanX, pinchState.currentPanY)
+    }
+    const queuePinchView = () => {
+      if (pinchFrame) return
+      pinchFrame = requestAnimationFrame(() => {
+        pinchFrame = 0
+        flushPinchView()
+      })
     }
     const updatePinch = () => {
       if (!pinchState) return
@@ -1061,20 +1101,21 @@
         nextPanX = 0
         nextPanY = 0
       }
-      if (nextZoom > 1 && z0 <= 1 && state.zoom <= 1) {
-        dismissCandidate = null
-        alignSlideIndex(index(), false)
-      }
-      state.zoom = nextZoom
       const clamped = clampPan(nextPanX, nextPanY, nextZoom)
-      panX = nextZoom <= 1 ? 0 : clamped.x
-      panY = nextZoom <= 1 ? 0 : clamped.y
-      pinchState.changed = true
-      applyTransform()
+      pendingPinchView = {
+        zoom: nextZoom,
+        panX: nextZoom <= 1 ? 0 : clamped.x,
+        panY: nextZoom <= 1 ? 0 : clamped.y
+      }
+      queuePinchView()
     }
     const endPinch = (announceChange = true) => {
       if (!pinchState) return
-      const changed = pinchState.changed || state.zoom !== pinchState.startZoom
+      flushPinchView()
+      const finalZoom = pinchState.currentZoom
+      const finalPanX = pinchState.currentPanX
+      const finalPanY = pinchState.currentPanY
+      const changed = pinchState.changed || finalZoom !== pinchState.startZoom
       const ids = pinchState.pointerIds
       pinchState = null
       for (const id of ids) {
@@ -1082,7 +1123,11 @@
           if (stageEl.hasPointerCapture(id)) stageEl.releasePointerCapture(id)
         } catch {}
       }
-      if (state.zoom < 1.05) setZoom(1)
+      state.zoom = finalZoom
+      panX = finalZoom <= 1 ? 0 : finalPanX
+      panY = finalZoom <= 1 ? 0 : finalPanY
+      applyTransform()
+      if (finalZoom < 1.05) setZoom(1)
       if (changed && announceChange) announceZoom()
     }
 
