@@ -8,8 +8,13 @@
   :host { display: block; }
   .bots-builder { gap: var(--space-3); }
   .bots-builder__field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--font-size-sm); color: var(--color-text-muted); }
+  .bots-builder__check { display: flex; align-items: flex-start; gap: var(--space-2); font-size: var(--font-size-sm); color: var(--color-text-muted); }
   .bots-builder__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .bots-builder__section { display: flex; flex-direction: column; gap: var(--space-2); }
+  .bots-builder__section-title { margin: 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }
   .bots-builder__summary { margin: 0; font-size: var(--font-size-xs); color: var(--color-text-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .bots-builder__candidate { display: flex; align-items: flex-start; gap: var(--space-2); font-size: var(--font-size-sm); color: var(--color-text-muted); }
+  .bots-builder__list { margin: 0; padding-inline-start: var(--space-4); font-size: var(--font-size-sm); color: var(--color-text-muted); overflow-wrap: anywhere; }
   .bots-builder__status { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); white-space: pre-wrap; }
   .bots-builder__status[data-error="true"] { color: var(--color-danger-text); }
 </style>
@@ -24,10 +29,30 @@
   }
 
   export async function client({ state, refs, bot, router, i18n, signal }) {
+    const {
+      buildComposeRequest,
+      buildDeployRequest,
+      buildPreviewRequest,
+      buildTelemetryPayload,
+      collectSlotValues,
+      normalizeMatch,
+      slotQuestions: getSlotQuestions,
+      summarizeComposition,
+      summarizePreview,
+      validateDeployment,
+      validateTelemetrySelection
+    } = await import('../../../lib/bot/builder.js')
+
     const content = refs('content')
     let match = null
+    let matchView = null
     let compose = null
     let preview = null
+    let selectedRecipeId = null
+    let questions = []
+    let slotRaw = {}
+    let slotControls = new Map()
+    let approved = false
     let busy = false
 
     const field = (labelKey, control) => {
@@ -40,17 +65,59 @@
       return control
     }
 
+    const statusEl = document.createElement('p')
+    statusEl.className = 'bots-builder__status'
+    statusEl.setAttribute('role', 'status')
+    statusEl.setAttribute('aria-live', 'polite')
+    statusEl.hidden = true
+
     const setStatus = (message, error = false) => {
       state.status = message
       state.error = error
-      let el = content.querySelector('.bots-builder__status')
-      if (!el) {
-        el = document.createElement('p')
-        el.className = 'bots-builder__status'
-        content.appendChild(el)
+      statusEl.textContent = message
+      statusEl.dataset.error = String(Boolean(error))
+      statusEl.hidden = !message
+    }
+
+    const makeSection = () => {
+      const section = document.createElement('div')
+      section.className = 'bots-builder__section'
+      section.hidden = true
+      return section
+    }
+
+    const sectionTitle = (section, key) => {
+      const title = document.createElement('p')
+      title.className = 'bots-builder__section-title'
+      title.textContent = i18n.t(key)
+      section.appendChild(title)
+    }
+
+    const addText = (section, text, className = 'bots-builder__summary') => {
+      const p = document.createElement('p')
+      p.className = className
+      p.textContent = text
+      section.appendChild(p)
+      return p
+    }
+
+    const addList = (section, items, emptyKey = null) => {
+      if (!items || items.length === 0) {
+        if (emptyKey) addText(section, i18n.t(emptyKey))
+        return
       }
-      el.textContent = message
-      el.dataset.error = String(Boolean(error))
+      const ul = document.createElement('ul')
+      ul.className = 'bots-builder__list'
+      for (const item of items) {
+        const li = document.createElement('li')
+        li.textContent = typeof item === 'string' ? item : JSON.stringify(item)
+        ul.appendChild(li)
+      }
+      section.appendChild(ul)
+    }
+
+    const formatJson = (value) => {
+      try { return JSON.stringify(value, null, 2) } catch { return String(value) }
     }
 
     const run = async (fn) => {
@@ -66,12 +133,20 @@
       }
     }
 
-    const telemetryPayload = (tier, consent, previewAck) => {
-      if (!tier || tier === 'ephemeral') return {}
-      const out = { telemetryTier: tier, telemetryConsent: Boolean(consent) }
-      if (tier === 'intent_match') out.telemetryPreviewAcknowledged = Boolean(previewAck)
-      return out
+    const telemetryState = () => ({
+      tier: tierSelect.value,
+      consent: consentInput.checked,
+      previewAcknowledged: previewInput.checked
+    })
+
+    const requireTelemetry = () => {
+      const code = validateTelemetrySelection(telemetryState())
+      if (code === 'telemetry_consent_required') throw new Error(i18n.t('bots.builderTelemetryConsentRequired'))
+      if (code === 'telemetry_preview_not_acknowledged') throw new Error(i18n.t('bots.builderTelemetryPreviewRequired'))
+      if (code) throw new Error(i18n.t('bots.builderTelemetryInvalid'))
     }
+
+    const telemetry = () => buildTelemetryPayload(telemetryState())
 
     const intentInput = document.createElement('textarea')
     intentInput.className = 'c-input'
@@ -89,35 +164,51 @@
     }
     field('bots.builderTelemetry', tierSelect)
 
-    const consentLabel = document.createElement('label')
-    consentLabel.className = 'bots-builder__field'
-    const consentInput = document.createElement('input')
-    consentInput.type = 'checkbox'
-    const consentText = document.createElement('span')
-    consentText.textContent = i18n.t('bots.builderTelemetryConsent')
-    consentLabel.append(consentInput, consentText)
-    content.appendChild(consentLabel)
-
-    const previewLabel = document.createElement('label')
-    previewLabel.className = 'bots-builder__field'
-    const previewInput = document.createElement('input')
-    previewInput.type = 'checkbox'
-    const previewText = document.createElement('span')
-    previewText.textContent = i18n.t('bots.builderTelemetryPreview')
-    previewLabel.append(previewInput, previewText)
-    content.appendChild(previewLabel)
-
-    const summary = document.createElement('p')
-    summary.className = 'bots-builder__summary'
-    content.appendChild(summary)
-
-    const refreshSummary = () => {
-      const parts = []
-      if (match) parts.push(`Match: ${match.kind ?? ''} ${match.recipeId ?? match.refusal?.code ?? ''}`.trim())
-      if (compose) parts.push(`Draft: ${compose.draftId ?? ''} ${compose.recipeId ?? ''}`.trim())
-      if (preview) parts.push(`Preview: ${preview.kind ?? 'ready'}`)
-      summary.textContent = parts.join('\n')
+    const checkField = (key) => {
+      const label = document.createElement('label')
+      label.className = 'bots-builder__check'
+      const input = document.createElement('input')
+      input.type = 'checkbox'
+      const span = document.createElement('span')
+      span.textContent = i18n.t(key)
+      label.append(input, span)
+      content.appendChild(label)
+      return input
     }
+
+    const consentInput = checkField('bots.builderTelemetryConsent')
+    const previewInput = checkField('bots.builderTelemetryPreview')
+
+    const syncTelemetryControls = () => {
+      const tier = tierSelect.value
+      consentInput.disabled = tier === 'ephemeral'
+      previewInput.disabled = tier !== 'intent_match'
+      if (tier === 'ephemeral') consentInput.checked = false
+      if (tier !== 'intent_match') previewInput.checked = false
+    }
+    tierSelect.addEventListener('change', syncTelemetryControls, { signal })
+    syncTelemetryControls()
+
+    content.appendChild(statusEl)
+
+    const matchSection = makeSection()
+    const slotsSection = makeSection()
+    const compositionSection = makeSection()
+    const previewSection = makeSection()
+    content.appendChild(matchSection)
+    content.appendChild(slotsSection)
+    content.appendChild(compositionSection)
+    content.appendChild(previewSection)
+
+    const nameInput = document.createElement('input')
+    nameInput.className = 'c-input'
+    nameInput.placeholder = i18n.t('bots.builderNamePlaceholder')
+    field('bots.builderName', nameInput)
+
+    const handleInput = document.createElement('input')
+    handleInput.className = 'c-input'
+    handleInput.placeholder = i18n.t('bots.builderHandlePlaceholder')
+    field('bots.builderHandle', handleInput)
 
     const actions = document.createElement('div')
     actions.className = 'bots-builder__actions'
@@ -133,59 +224,275 @@
       return btn
     }
 
-    const telemetry = () => telemetryPayload(tierSelect.value, consentInput.checked, previewInput.checked)
+    const renderMatch = () => {
+      matchSection.replaceChildren()
+      if (!match) {
+        matchSection.hidden = true
+        return
+      }
+      matchSection.hidden = false
+      sectionTitle(matchSection, 'bots.builderMatchResult')
+      if (matchView.kind === 'refusal') {
+        addText(matchSection, `${i18n.t('bots.builderRefusal')}: ${matchView.refusalCode ?? ''} ${matchView.message}`.trim())
+      } else if (matchView.kind === 'ambiguous') {
+        addText(matchSection, matchView.message || i18n.t('bots.builderAmbiguous'))
+      } else {
+        const confidence = matchView.confidence == null ? '' : ` · ${i18n.t('bots.builderConfidence')}: ${Math.round(matchView.confidence * 100)}%`
+        addText(matchSection, `${matchView.label} (${matchView.recipeId})${confidence}`)
+        if (matchView.description) addText(matchSection, matchView.description)
+        if (matchView.capabilities.length) addList(matchSection, matchView.capabilities)
+      }
+      if (matchView.candidates.length && matchView.kind !== 'match') {
+        addText(matchSection, i18n.t('bots.builderCandidates'), 'bots-builder__section-title')
+        for (const candidate of matchView.candidates) {
+          const label = document.createElement('label')
+          label.className = 'bots-builder__candidate'
+          const input = document.createElement('input')
+          input.type = 'radio'
+          input.name = 'bots-builder-recipe'
+          input.value = candidate.recipeId
+          input.checked = selectedRecipeId === candidate.recipeId
+          input.addEventListener('change', () => {
+            if (input.checked) selectedRecipeId = candidate.recipeId
+          }, { signal })
+          const text = document.createElement('span')
+          text.textContent = `${candidate.label} (${candidate.recipeId})${candidate.description ? ` — ${candidate.description}` : ''}`
+          label.append(input, text)
+          matchSection.appendChild(label)
+        }
+      }
+    }
+
+    const renderSlots = () => {
+      slotsSection.replaceChildren()
+      slotControls = new Map()
+      if (questions.length === 0) {
+        slotsSection.hidden = true
+        return
+      }
+      slotsSection.hidden = false
+      sectionTitle(slotsSection, 'bots.builderSlotsTitle')
+      for (const question of questions) {
+        const label = document.createElement('label')
+        label.className = 'bots-builder__field'
+        const span = document.createElement('span')
+        span.textContent = question.required ? `${question.question} *` : question.question
+        let control
+        if (question.type === 'select') {
+          control = document.createElement('select')
+          control.className = 'c-input'
+          for (const option of question.options) {
+            const opt = document.createElement('option')
+            const value = option && typeof option === 'object'
+              ? (option.value ?? option.id ?? JSON.stringify(option))
+              : String(option)
+            opt.value = String(value)
+            opt.textContent = option && typeof option === 'object'
+              ? (option.label ?? option.name ?? String(value))
+              : String(option)
+            control.appendChild(opt)
+          }
+        } else {
+          control = document.createElement('input')
+          control.className = 'c-input'
+          if (question.type === 'boolean') control.type = 'checkbox'
+          else if (question.type === 'number') control.type = 'number'
+        }
+        if (question.hint) control.placeholder = question.hint
+        const saved = slotRaw[question.name]
+        if (question.type === 'boolean') control.checked = Boolean(saved)
+        else if (saved !== undefined) control.value = String(saved)
+        else if (question.default !== undefined) control.value = String(question.default)
+        const remember = () => {
+          slotRaw[question.name] = control.type === 'checkbox' ? control.checked : control.value
+          control.removeAttribute('aria-invalid')
+        }
+        control.addEventListener('input', remember, { signal })
+        control.addEventListener('change', remember, { signal })
+        label.append(span, control)
+        if (question.hint) {
+          const hint = document.createElement('span')
+          hint.className = 'bots-builder__summary'
+          hint.textContent = question.hint
+          label.appendChild(hint)
+        }
+        slotsSection.appendChild(label)
+        slotControls.set(question.name, { question, control })
+      }
+    }
+
+    const updateDeployState = () => {
+      const result = validateDeployment({ composition: compose, preview, approved, name: nameInput.value })
+      deployBtn.disabled = !result.valid
+    }
+
+    const renderComposition = () => {
+      compositionSection.replaceChildren()
+      if (!compose) {
+        compositionSection.hidden = true
+        updateDeployState()
+        return
+      }
+      compositionSection.hidden = false
+      sectionTitle(compositionSection, 'bots.builderCompositionTitle')
+      const summary = summarizeComposition(compose)
+      if (!summary) {
+        addText(compositionSection, compose.message || compose.refusal?.message || compose.kind || '')
+        updateDeployState()
+        return
+      }
+      addText(compositionSection, `${summary.label} (${summary.recipeId})${summary.version ? ` · ${summary.version}` : ''}`)
+      if (summary.description) addText(compositionSection, summary.description)
+      if (summary.draftId) addText(compositionSection, `${i18n.t('bots.builderDraft')}: ${summary.draftId}`)
+      addText(compositionSection, i18n.t('bots.builderCapabilities'), 'bots-builder__section-title')
+      addList(compositionSection, summary.capabilities, 'bots.builderNoCapabilities')
+      if (Object.keys(summary.slots).length) {
+        addText(compositionSection, i18n.t('bots.builderSlotValues'), 'bots-builder__section-title')
+        addText(compositionSection, formatJson(summary.slots))
+      }
+      if (summary.provenance) {
+        addText(compositionSection, `${i18n.t('bots.builderProvenance')}: ${summary.provenance.mode ?? ''} ${summary.provenance.engineVersion ?? ''}`.trim())
+      }
+      const approveLabel = document.createElement('label')
+      approveLabel.className = 'bots-builder__check'
+      const approveInput = document.createElement('input')
+      approveInput.type = 'checkbox'
+      approveInput.checked = approved
+      approveInput.addEventListener('change', () => {
+        approved = approveInput.checked
+        updateDeployState()
+      }, { signal })
+      const approveText = document.createElement('span')
+      approveText.textContent = i18n.t('bots.builderApproveComposition')
+      approveLabel.append(approveInput, approveText)
+      compositionSection.appendChild(approveLabel)
+      updateDeployState()
+    }
+
+    const renderPreview = () => {
+      previewSection.replaceChildren()
+      if (!preview) {
+        previewSection.hidden = true
+        updateDeployState()
+        return
+      }
+      previewSection.hidden = false
+      sectionTitle(previewSection, 'bots.builderPreviewTitle')
+      const summary = summarizePreview(preview)
+      if (summary.trigger) addText(previewSection, `${i18n.t('bots.builderPreviewTrigger')}: ${summary.trigger}`)
+      const sideEffects = summary.sideEffects ? i18n.t('bots.builderSideEffects') : i18n.t('bots.builderNoSideEffects')
+      addText(previewSection, `${sideEffects}${summary.synthetic ? ` · ${i18n.t('bots.builderSynthetic')}` : ''}`)
+      if (summary.result != null) {
+        addText(previewSection, `${i18n.t('bots.builderResult')}: ${formatJson(summary.result)}`)
+      }
+      addText(previewSection, i18n.t('bots.builderEffects'), 'bots-builder__section-title')
+      addList(previewSection, summary.effects, 'bots.builderNoEffects')
+      addText(previewSection, i18n.t('bots.builderStateChanges'), 'bots-builder__section-title')
+      addList(previewSection, summary.stateDiffs, 'bots.builderNoStateChanges')
+      updateDeployState()
+    }
 
     button('bots.builderMatch', () => run(async () => {
       const intent = intentInput.value.trim()
       if (!intent) throw new Error(i18n.t('bots.builderIntentRequired'))
+      requireTelemetry()
       match = await bot.buildMatch(intent, undefined, telemetry())
+      matchView = normalizeMatch(match)
+      selectedRecipeId = matchView.kind === 'match' ? matchView.recipeId : null
       compose = null
       preview = null
+      questions = []
+      slotRaw = {}
+      approved = false
+      renderMatch()
+      renderSlots()
+      renderComposition()
+      renderPreview()
       setStatus(i18n.t('bots.builderMatched'))
-      refreshSummary()
     }))
 
     button('bots.builderCompose', () => run(async () => {
       const intent = intentInput.value.trim()
       if (!intent) throw new Error(i18n.t('bots.builderIntentRequired'))
-      compose = await bot.buildCompose({ intent, recipeId: match?.recipeId, ...telemetry() })
+      requireTelemetry()
+      if (matchView?.kind === 'ambiguous' && !selectedRecipeId) {
+        throw new Error(i18n.t('bots.builderChooseRecipe'))
+      }
+      let slots = null
+      if (questions.length) {
+        const collected = collectSlotValues(questions, slotRaw)
+        if (!collected.valid) {
+          for (const [name, code] of Object.entries(collected.errors)) {
+            const entry = slotControls.get(name)
+            if (entry) entry.control.setAttribute('aria-invalid', 'true')
+            if (!entry) continue
+            if (code === 'number') entry.control.setAttribute('title', i18n.t('bots.builderSlotNumber'))
+          }
+          throw new Error(i18n.t('bots.builderSlotsInvalid'))
+        }
+        slots = collected.values
+      }
+      compose = await bot.buildCompose(buildComposeRequest({
+        intent,
+        match: match ? normalizeMatch(match) : null,
+        recipeId: matchView?.kind === 'match' ? matchView.recipeId : selectedRecipeId,
+        slots,
+        telemetry: telemetry()
+      }))
       preview = null
-      setStatus(i18n.t('bots.builderComposed'))
-      refreshSummary()
+      approved = false
+      if (compose?.kind === 'needs_slots') {
+        questions = getSlotQuestions(compose)
+        renderSlots()
+        renderComposition()
+        renderPreview()
+        setStatus(i18n.t('bots.builderNeedsSlots'))
+        return
+      }
+      questions = []
+      renderSlots()
+      renderComposition()
+      renderPreview()
+      if (compose?.kind === 'refusal') {
+        setStatus(`${i18n.t('bots.builderRefusal')}: ${compose.refusal?.code ?? ''} ${compose.refusal?.message ?? ''}`.trim(), true)
+      } else if (compose?.kind === 'composition') {
+        setStatus(i18n.t('bots.builderComposed'))
+      } else {
+        setStatus(i18n.t('bots.builderComposed'))
+      }
     }))
 
     button('bots.builderPreview', () => run(async () => {
-      if (!compose?.draftId) throw new Error(i18n.t('bots.builderComposeFirst'))
-      preview = await bot.buildPreview({ draftId: compose.draftId, ...telemetry() })
+      requireTelemetry()
+      if (!compose?.draftId || compose.kind !== 'composition') throw new Error(i18n.t('bots.builderComposeFirst'))
+      preview = await bot.buildPreview(buildPreviewRequest({ draftId: compose.draftId, telemetry: telemetry() }))
+      renderPreview()
       setStatus(i18n.t('bots.builderPreviewReady'))
-      refreshSummary()
     }))
 
-    const nameInput = document.createElement('input')
-    nameInput.className = 'c-input'
-    nameInput.placeholder = i18n.t('bots.builderNamePlaceholder')
-    field('bots.builderName', nameInput)
-
-    const handleInput = document.createElement('input')
-    handleInput.className = 'c-input'
-    handleInput.placeholder = i18n.t('bots.builderHandlePlaceholder')
-    field('bots.builderHandle', handleInput)
-
     const deployBtn = button('bots.builderDeploy', () => run(async () => {
-      if (!compose?.draftId) throw new Error(i18n.t('bots.builderComposeFirst'))
-      const name = nameInput.value.trim()
-      if (!name) throw new Error(i18n.t('bots.builderNameRequired'))
-      await bot.deployCapsule({
-        name,
-        ...(handleInput.value.trim() ? { handle: handleInput.value.trim() } : {}),
-        draft_id: compose.draftId,
-        approved_composition: compose
+      const issue = validateDeployment({ composition: compose, preview, approved, name: nameInput.value })
+      if (!issue.valid) {
+        if (issue.errors.includes('composition_required')) throw new Error(i18n.t('bots.builderComposeFirst'))
+        if (issue.errors.includes('approval_required')) throw new Error(i18n.t('bots.builderApprovalRequired'))
+        if (issue.errors.includes('preview_required')) throw new Error(i18n.t('bots.builderPreviewRequired'))
+        throw new Error(i18n.t('bots.builderNameRequired'))
+      }
+      const request = buildDeployRequest({
+        composition: compose,
+        preview,
+        approved,
+        name: nameInput.value,
+        handle: handleInput.value
       })
+      await bot.deployCapsule(request)
       setStatus(i18n.t('bots.builderDeployed'))
       router.dismiss()
     }))
     deployBtn.classList.remove('c-btn--secondary')
     deployBtn.classList.add('c-btn--primary')
+    nameInput.addEventListener('input', updateDeployState, { signal })
+    updateDeployState()
 
     const closeBtn = document.createElement('button')
     closeBtn.type = 'button'
