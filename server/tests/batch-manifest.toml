@@ -134,6 +134,7 @@ files = [
     "bot_m1_ops",
     "bot_m1_engine",
     "bot_m2_runtime",
+    "bot_m5_e2e",
     "cleanup",
     "cli_migrate",
     "cli_models",

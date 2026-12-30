@@ -4582,6 +4582,7 @@ dependencies = [
  "atoll-stickers",
  "axum",
  "base64 0.22.1",
+ "bobtail-engine",
  "bot-proto",
  "bot-runtime",
  "chrono",

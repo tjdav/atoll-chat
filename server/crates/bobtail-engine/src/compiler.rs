@@ -56,7 +56,7 @@ fn primitive_instance_to_ast(instance: &Value, path: &str, counter: &mut usize) 
     Ok(Value::Object(node))
 }
 
-fn build_ast(recipe: &Value) -> Result<Value, EngineError> {
+pub fn build_ast(recipe: &Value) -> Result<Value, EngineError> {
     let mut nodes = Vec::new();
     let mut counter = 0usize;
     match recipe.get("handlers") {
