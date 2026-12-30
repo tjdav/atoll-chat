@@ -17162,7 +17162,20 @@
               "null"
             ]
           },
-          "slots": {}
+          "slots": {},
+          "telemetry_consent": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "telemetry_preview_acknowledged": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "telemetry_tier": {}
         }
       },
       "BuildMatchRequest": {
@@ -17179,7 +17192,20 @@
               "string",
               "null"
             ]
-          }
+          },
+          "telemetry_consent": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "telemetry_preview_acknowledged": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "telemetry_tier": {}
         }
       },
       "BuildPreviewRequest": {
@@ -17197,7 +17223,20 @@
               "string",
               "null"
             ]
-          }
+          },
+          "telemetry_consent": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "telemetry_preview_acknowledged": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "telemetry_tier": {}
         }
       },
       "CallIceServer": {
