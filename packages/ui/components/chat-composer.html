@@ -45,7 +45,7 @@
         <slot name="actions"></slot>
         <button type="button" class="composer-bar__emoji" ref="emojiBtn" data-action="emoji" aria-label="{{ emojiLabel }}"><ui-icon name="smile-circle" size="sm" aria-hidden="true"></ui-icon></button>
       </div>
-      <button type="submit" class="composer-bar__send" data-testid="send" aria-label="{{ sendButtonLabel }}" disabled="{{ sendDisabled }}"><ui-icon name="{{ sendIcon }}" size="sm" variant="bold-duotone" aria-hidden="true"></ui-icon></button>
+      <button type="submit" class="composer-bar__send" data-testid="send" aria-label="{{ sendButtonLabel }}" disabled="{{ sendDisabled }}"><ui-icon name="{{ sendIcon }}" size="lg" variant="bold-duotone" aria-hidden="true"></ui-icon></button>
     </form>
   </section>
 </template>
@@ -86,20 +86,53 @@
 
 <script type="module">
   export const attributes = {
-    contextMode: { type: String, default: 'none' },
-    contextLabel: { type: String, default: '' },
-    contextDetail: { type: String, default: '' },
-    contextTitle: { type: String, default: '' },
-    cancelLabel: { type: String, default: 'Cancel' },
-    attachLabel: { type: String, default: 'Attach file' },
-    multiline: { type: Boolean, default: false },
-    emojiLabel: { type: String, default: 'Emoji and stickers' },
-    sendIcon: { type: String, default: 'send-square' },
-    sendButtonLabel: { type: String, default: 'Send message' },
-    sendDisabled: { type: Boolean, default: false }
+    contextMode: {
+      type: String,
+      default: 'none'
+  },
+    contextLabel: {
+      type: String,
+      default: ''
+  },
+    contextDetail: {
+      type: String,
+      default: ''
+  },
+    contextTitle: {
+      type: String,
+      default: ''
+  },
+    cancelLabel: {
+      type: String,
+      default: 'Cancel'
+  },
+    attachLabel: {
+      type: String,
+      default: 'Attach file'
+  },
+    multiline: {
+      type: Boolean,
+      default: false
+  },
+    emojiLabel: {
+      type: String,
+      default: 'Emoji and stickers'
+  },
+    sendIcon: {
+      type: String,
+      default: 'send-square'
+  },
+    sendButtonLabel: {
+      type: String,
+      default: 'Send message'
+  },
+    sendDisabled: {
+      type: Boolean,
+      default: false
+  }
   }
 
-  export function server() {
+  export function server () {
     return {
       contextMode: 'none',
       contextLabel: '',
@@ -125,10 +158,14 @@
     inputValue: ({ state }) => (state.variantKind === 'has-text' || state.variantKind === 'reply-preview' ? 'Sounds good, thanks!' : '')
   }
 
-  export function client({ root, refs, state, signal }) {
+  export function client ({ root, refs, state, signal }) {
     const host = root?.host ?? root
     const emit = (name, detail = {}) => host?.dispatchEvent?.(
-      new CustomEvent(name, { bubbles: true, composed: true, detail })
+      new CustomEvent(name, {
+        bubbles: true,
+        composed: true,
+        detail
+      })
     )
 
     refs('attachBtn').addEventListener('click', () => emit('composer-attach'), { signal })
@@ -143,7 +180,9 @@
     // the app passes attributes and slots instead and never sets a hash.
     const applyVariant = () => {
       const variant = globalThis.location?.hash?.slice(1)
-      if (!variant) return
+      if (!variant) {
+        return
+      }
       state.variantKind = variant
       if (variant === 'reply-preview') {
         state.contextMode = 'reply'
