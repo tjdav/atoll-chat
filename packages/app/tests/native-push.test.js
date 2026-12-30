@@ -5,6 +5,7 @@ import {
   NATIVE_NOTIFICATION_CHANNEL,
   clearNativePushState,
   ensureNativeNotificationChannel,
+  nativePushPermission,
   nativePushTarget,
   nativeSubscriptionBody,
   onNativePushEvent,
@@ -110,6 +111,26 @@ test('the subscription body keeps the push token and device fields', () => {
       browser_id: null
     }
   )
+})
+
+test('nativePushPermission maps plugin permission states without prompting', async () => {
+  assert.equal(await nativePushPermission(null), null)
+  assert.equal(await nativePushPermission({}), null)
+  assert.equal(await nativePushPermission({
+    checkPermissions: async () => ({ receive: 'granted' })
+  }), 'granted')
+  assert.equal(await nativePushPermission({
+    checkPermissions: async () => ({ receive: 'denied' })
+  }), 'denied')
+  assert.equal(await nativePushPermission({
+    checkPermissions: async () => ({ receive: 'prompt' })
+  }), 'default')
+  assert.equal(await nativePushPermission({
+    checkPermissions: async () => ({ receive: 'prompt-with-rationale' })
+  }), 'default')
+  assert.equal(await nativePushPermission({
+    checkPermissions: async () => { throw new Error('unavailable') }
+  }), null)
 })
 
 test('requestNativeToken waits for the registration token', async () => {

@@ -13455,6 +13455,7 @@
           "tts_default_model",
           "tts_models",
           "push_enabled",
+          "push_providers",
           "websocket",
           "client_events_enabled",
           "altcha",
@@ -13589,6 +13590,10 @@
           },
           "push_enabled": {
             "type": "boolean"
+          },
+          "push_providers": {
+            "$ref": "#/components/schemas/PushProvidersCapability",
+            "description": "Delivery providers currently registered by the server."
           },
           "push_vapid_public_key": {
             "type": [
@@ -16292,6 +16297,29 @@
           },
           "signer_user_id": {
             "type": "string"
+          }
+        }
+      },
+      "PushProvidersCapability": {
+        "type": "object",
+        "required": [
+          "web",
+          "desktop",
+          "ios",
+          "android"
+        ],
+        "properties": {
+          "android": {
+            "type": "boolean"
+          },
+          "desktop": {
+            "type": "boolean"
+          },
+          "ios": {
+            "type": "boolean"
+          },
+          "web": {
+            "type": "boolean"
           }
         }
       },

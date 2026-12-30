@@ -11,6 +11,7 @@ export default definePlugin({
         ensureNativeNotificationChannel,
         nativePushTarget,
         nativeSubscriptionBody,
+        nativePushPermission,
         onNativePushEvent,
         readNativePushState,
         requestNativeToken,
@@ -26,6 +27,7 @@ export default definePlugin({
         resetNotificationPreviewKey
       } = await import('../lib/calls/call-ui.js')
       const BROWSER_ID_KEY = 'atoll_browser_id'
+      const PUSH_OPT_OUT_KEY = 'atoll_push_disabled'
       const decodeBase64Url = (value) => {
         let base64 = String(value).replace(/-/g, '+').replace(/_/g, '/')
         while (base64.length % 4) base64 += '='
@@ -49,8 +51,24 @@ export default definePlugin({
 
       return (instanceContext) => {
         let token = null
+        const statusListeners = new Set()
+        let lastError = null
         const nativeTarget = () => nativePushTarget(globalThis.window?.Capacitor)
         const nativeStorage = () => globalThis.localStorage
+        const notifyStatus = () => {
+          for (const callback of [...statusListeners]) {
+            try { callback() } catch {}
+          }
+        }
+        const readOptOut = () => {
+          try { return nativeStorage()?.getItem?.(PUSH_OPT_OUT_KEY) === '1' } catch { return false }
+        }
+        const writeOptOut = (disabled) => {
+          try {
+            if (disabled) nativeStorage()?.setItem?.(PUSH_OPT_OUT_KEY, '1')
+            else nativeStorage()?.removeItem?.(PUSH_OPT_OUT_KEY)
+          } catch {}
+        }
 
         // Native taps open the room and foreground pushes become in-app
         // banners. Bound once per app load.
@@ -80,11 +98,14 @@ export default definePlugin({
             })
           })
         }
-        const bootTarget = nativeTarget()
-        if (bootTarget) {
-          bindNativeEvents(bootTarget)
-          void ensureNativeNotificationChannel(bootTarget)
+        const initializeNative = () => {
+          const target = nativeTarget()
+          if (!target) return false
+          bindNativeEvents(target)
+          void ensureNativeNotificationChannel(target)
+          return true
         }
+        initializeNative()
 
         // "Mark as read" notification action: the service worker forwards the
         // room and the app advances its read state to the newest message.
@@ -101,6 +122,8 @@ export default definePlugin({
           typeof globalThis.navigator?.serviceWorker !== 'undefined' &&
           typeof globalThis.PushManager !== 'undefined' &&
           typeof globalThis.Notification !== 'undefined'
+
+        const webPermission = () => globalThis.Notification?.permission ?? 'denied'
 
         const supported = () => Boolean(nativeTarget()) || webPushSupported()
 
@@ -128,14 +151,82 @@ export default definePlugin({
           }
         }
 
+        const providerStatus = async () => {
+          const target = nativeTarget()
+          const platform = target ? target.platform : (webPushSupported() ? 'web' : null)
+          if (!platform) return { available: false, platform: null, reason: 'unsupported', vapidKey: null }
+          const capabilities = await Promise.resolve(instanceContext?.capabilities?.get?.()).catch(() => null)
+          if (capabilities?.push_enabled === false) {
+            return { available: false, platform, reason: 'server-disabled', vapidKey: null }
+          }
+          const providers = capabilities?.push_providers
+          if (providers && typeof providers === 'object' && providers[platform] === false) {
+            return { available: false, platform, reason: 'provider-unavailable', vapidKey: null }
+          }
+          if (target) {
+            if (!(await nativePushAvailable())) {
+              return { available: false, platform, reason: 'native-unavailable', vapidKey: null }
+            }
+            return { available: true, platform, reason: null, vapidKey: null }
+          }
+          const vapidKey = capabilities?.push_vapid_public_key ?? null
+          if (!vapidKey) return { available: false, platform, reason: 'provider-unavailable', vapidKey: null }
+          return { available: true, platform, reason: null, vapidKey }
+        }
+
         const api = {
           token: () => token,
+
+          /** Ensures native listeners and the Android notification channel are initialized. */
+          init() {
+            initializeNative()
+            return supported()
+          },
+
+          /** Subscribe to push status changes (enable/disable/error). */
+          onStatusChange(callback, signal) {
+            if (typeof callback !== 'function') return () => {}
+            statusListeners.add(callback)
+            const unsub = () => statusListeners.delete(callback)
+            signal?.addEventListener?.('abort', unsub, { once: true })
+            return unsub
+          },
+
+          /** Returns the current push state without prompting for permission. */
+          async status() {
+            const provider = await providerStatus()
+            const target = nativeTarget()
+            let permission = 'denied'
+            if (provider.platform === 'web') permission = webPermission()
+            else if (target) {
+              permission = (await nativePushPermission(target.plugin)) ??
+                (readNativePushState(nativeStorage())?.token ? 'granted' : 'default')
+            }
+            const current = provider.platform ? await api.subscription().catch(() => null) : null
+            let kind = 'disabled'
+            if (!provider.platform || provider.reason === 'unsupported') kind = 'unsupported'
+            else if (!provider.available) kind = 'unavailable'
+            else if (permission === 'denied') kind = 'blocked'
+            else if (current) kind = 'enabled'
+            else if (lastError) kind = 'error'
+            return {
+              kind,
+              supported: Boolean(provider.platform),
+              platform: provider.platform,
+              providerAvailable: provider.available,
+              providerReason: provider.reason,
+              permission,
+              subscribed: Boolean(current),
+              optOut: readOptOut(),
+              error: lastError
+            }
+          },
 
           supported,
 
           permission: () => {
             if (nativeTarget()) return readNativePushState(nativeStorage())?.token ? 'granted' : 'default'
-            return globalThis.Notification?.permission ?? 'denied'
+            return webPermission()
           },
 
           async requestPermission() {
@@ -154,84 +245,144 @@ export default definePlugin({
            * stores it on the server. Returns null when unsupported/denied.
            */
           async subscribe() {
+            lastError = null
+            writeOptOut(false)
+            const provider = await providerStatus()
+            if (!provider.available) {
+              lastError = provider.reason
+              notifyStatus()
+              return null
+            }
             const target = nativeTarget()
             if (target) {
-              if (!(await nativePushAvailable())) return null
-              const deviceToken = await requestNativeToken(target.plugin)
-              if (!deviceToken) return null
-              await configureNativeCallUI(getActiveInstance() || globalThis.location?.origin || '')
-              const notificationPreviewKey = await ensureNotificationPreviewKey()
-              const voipToken = target.platform === 'ios' ? await getVoipToken() : null
+              try {
+                const deviceToken = await requestNativeToken(target.plugin)
+                if (!deviceToken) {
+                  const denied = await nativePushPermission(target.plugin)
+                  lastError = denied === 'denied' ? 'permission-denied' : 'permission-not-granted'
+                  notifyStatus()
+                  return null
+                }
+                await configureNativeCallUI(getActiveInstance() || globalThis.location?.origin || '')
+                const notificationPreviewKey = await ensureNotificationPreviewKey()
+                const voipToken = target.platform === 'ios' ? await getVoipToken() : null
+                const response = await fetch('/api/v1/users/me/push-subscriptions', {
+                  method: 'POST',
+                  headers: { 'content-type': 'application/json', ...authHeaders() },
+                  body: JSON.stringify(nativeSubscriptionBody({
+                    platform: target.platform,
+                    token: deviceToken,
+                    notificationPreviewKey,
+                    voipToken,
+                    notificationPreviewsEnabled: instanceContext?.preferences?.get?.('app:notificationPreviews') !== false,
+                    deviceId: globalThis.localStorage?.getItem?.('atoll_device_id') ?? null,
+                    userAgent: globalThis.navigator?.userAgent ?? null
+                  }))
+                })
+                if (!response.ok) {
+                  const body = await response.json().catch(() => ({}))
+                  const failure = new Error(body?.error || `Push subscription failed with ${response.status}`)
+                  failure.status = response.status
+                  throw failure
+                }
+                const row = await response.json().catch(() => ({}))
+                writeNativePushState(nativeStorage(), {
+                  token: deviceToken,
+                  platform: target.platform,
+                  subscriptionId: row.id ?? null
+                })
+                lastError = null
+                notifyStatus()
+                return row
+              } catch (error) {
+                lastError = String(error?.message || error || 'push_subscription_failed')
+                notifyStatus()
+                throw error
+              }
+            }
+            if (!webPushSupported()) return null
+            try {
+              if (await api.requestPermission() !== 'granted') {
+                lastError = webPermission() === 'denied' ? 'permission-denied' : 'permission-not-granted'
+                notifyStatus()
+                return null
+              }
+              const applicationServerKey = provider.vapidKey ?? await api.vapidKey()
+              if (!applicationServerKey) {
+                lastError = 'provider-unavailable'
+                notifyStatus()
+                return null
+              }
+
+              const ready = await registration()
+              if (!ready?.pushManager) {
+                lastError = 'service-worker-unavailable'
+                notifyStatus()
+                return null
+              }
+              const subscription = await ready.pushManager.getSubscription() ??
+                await ready.pushManager.subscribe({
+                  userVisibleOnly: true,
+                  applicationServerKey: decodeBase64Url(applicationServerKey)
+                })
+              const keys = subscriptionKeys(subscription)
               const response = await fetch('/api/v1/users/me/push-subscriptions', {
                 method: 'POST',
                 headers: { 'content-type': 'application/json', ...authHeaders() },
-                body: JSON.stringify(nativeSubscriptionBody({
-                  platform: target.platform,
-                  token: deviceToken,
-                  notificationPreviewKey,
-                  voipToken,
-                  notificationPreviewsEnabled: instanceContext?.preferences?.get?.('app:notificationPreviews') !== false,
-                  deviceId: globalThis.localStorage?.getItem?.('atoll_device_id') ?? null,
-                  userAgent: globalThis.navigator?.userAgent ?? null
-                }))
+                body: JSON.stringify({
+                  platform: 'web',
+                  endpoint: keys.endpoint,
+                  p256dh: keys.p256dh,
+                  auth: keys.auth,
+                  browser_id: browserId(),
+                  user_agent: globalThis.navigator?.userAgent ?? null,
+                  device_id: globalThis.localStorage?.getItem?.('atoll_device_id') ?? null
+                })
               })
-              if (!response.ok) throw new Error(`Push subscription failed with ${response.status}`)
-              const row = await response.json().catch(() => ({}))
-              writeNativePushState(nativeStorage(), {
-                token: deviceToken,
-                platform: target.platform,
-                subscriptionId: row.id ?? null
-              })
-              return row
+              if (!response.ok) {
+                const body = await response.json().catch(() => ({}))
+                const failure = new Error(body?.error || `Push subscription failed with ${response.status}`)
+                failure.status = response.status
+                throw failure
+              }
+              lastError = null
+              notifyStatus()
+              return response.json().catch(() => ({}))
+            } catch (error) {
+              lastError = String(error?.message || error || 'push_subscription_failed')
+              notifyStatus()
+              throw error
             }
-            if (!webPushSupported()) return null
-            if (await api.requestPermission() !== 'granted') return null
-            const applicationServerKey = await api.vapidKey()
-            if (!applicationServerKey) return null
-
-            const ready = await registration()
-            if (!ready?.pushManager) return null
-            const subscription = await ready.pushManager.getSubscription() ??
-              await ready.pushManager.subscribe({
-                userVisibleOnly: true,
-                applicationServerKey: decodeBase64Url(applicationServerKey)
-              })
-            const keys = subscriptionKeys(subscription)
-            const response = await fetch('/api/v1/users/me/push-subscriptions', {
-              method: 'POST',
-              headers: { 'content-type': 'application/json', ...authHeaders() },
-              body: JSON.stringify({
-                platform: 'web',
-                endpoint: keys.endpoint,
-                p256dh: keys.p256dh,
-                auth: keys.auth,
-                browser_id: browserId(),
-                user_agent: globalThis.navigator?.userAgent ?? null,
-                device_id: globalThis.localStorage?.getItem?.('atoll_device_id') ?? null
-              })
-            })
-            if (!response.ok) throw new Error(`Push subscription failed with ${response.status}`)
-            return response.json().catch(() => ({}))
           },
 
           /** Revokes the server row and drops the browser subscription. */
           async unsubscribe() {
-            if (nativeTarget()) {
+            writeOptOut(true)
+            lastError = null
+            const target = nativeTarget()
+            if (target) {
               const current = readNativePushState(nativeStorage())
-              if (!current) return false
-              if (current.subscriptionId) {
+              if (current?.subscriptionId) {
                 await fetch(`/api/v1/users/me/push-subscriptions/${encodeURIComponent(current.subscriptionId)}`, {
                   method: 'DELETE',
                   headers: authHeaders()
                 }).catch(() => {})
               }
+              if (typeof target.plugin?.unregister === 'function') {
+                await Promise.resolve(target.plugin.unregister()).catch(() => {})
+              }
+              const removed = Boolean(current)
               clearNativePushState(nativeStorage())
               await resetNotificationPreviewKey()
-              return true
+              notifyStatus()
+              return removed
             }
             const ready = await registration()
             const subscription = await ready?.pushManager?.getSubscription?.()
-            if (!subscription) return false
+            if (!subscription) {
+              notifyStatus()
+              return false
+            }
             const endpoint = subscriptionKeys(subscription).endpoint
             try {
               const listRes = await fetch('/api/v1/users/me/push-subscriptions', { headers: authHeaders() })
@@ -246,7 +397,9 @@ export default definePlugin({
                 }
               }
             } catch {}
-            return subscription.unsubscribe()
+            const result = await subscription.unsubscribe()
+            notifyStatus()
+            return result
           },
 
           /**
@@ -294,8 +447,15 @@ export default definePlugin({
         const autoSubscribe = async () => {
           const target = nativeTarget()
           if (!target) return null
+          if (readOptOut()) return null
           if (readNativePushState(nativeStorage())) return null
           if (!instanceContext?.auth?.getToken?.()) return null
+          const provider = await providerStatus()
+          if (!provider.available) {
+            lastError = provider.reason
+            notifyStatus()
+            return null
+          }
           try {
             return await api.subscribe()
           } catch {

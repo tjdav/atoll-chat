@@ -117,6 +117,10 @@ async fn test_android_subscription_dispatches_to_fcm() {
         .await
         .unwrap();
 
+    assert!(coordinator.has_sender("android"));
+    assert!(coordinator.has_sender("web"));
+    assert!(!coordinator.has_sender("ios"));
+
     setup_user(&pool, "user-a", "alice").await;
     setup_user(&pool, "user-b", "bob").await;
     setup_room(&pool, "room-native", "user-a").await;
