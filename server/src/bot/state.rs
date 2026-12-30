@@ -498,6 +498,29 @@ pub async fn state_transaction(
     Ok(json!({ "results": versions }))
 }
 
+pub async fn list_state_partitions(
+    pool: &SqlitePool,
+    bot_id: &str,
+    namespace: &str,
+) -> Result<Vec<String>, ApiError> {
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT DISTINCT scope_kind, scope_key FROM bot_state WHERE bot_id = ? AND namespace = ? ORDER BY scope_kind ASC, scope_key ASC",
+    )
+    .bind(bot_id)
+    .bind(namespace)
+    .fetch_all(pool)
+    .await?;
+    let mut out = Vec::new();
+    for (kind, key) in rows {
+        if kind == "bot" {
+            out.push("bot".to_string());
+        } else {
+            out.push(format!("{kind}/{key}"));
+        }
+    }
+    Ok(out)
+}
+
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct StateMigrationRequest {
     pub scope: String,

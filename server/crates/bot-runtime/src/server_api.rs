@@ -358,6 +358,74 @@ impl ServerApi {
         .await
     }
 
+    pub async fn state_activate_put(
+        &self,
+        bot_token: &str,
+        namespace: &str,
+        key: &str,
+        value_ciphertext: &str,
+    ) -> Result<Value, ApiError> {
+        self.request(
+            Method::POST,
+            "/api/v1/bots/me/state/activate",
+            Some(bot_token),
+            Some(&json!({
+                "namespace": namespace,
+                "key": key,
+                "value_ciphertext": value_ciphertext
+            })),
+        )
+        .await
+    }
+
+    pub async fn state_migrate(
+        &self,
+        bot_token: &str,
+        scope: &str,
+        namespace: &str,
+        from_version: i64,
+        to_version: i64,
+    ) -> Result<Value, ApiError> {
+        self.request(
+            Method::POST,
+            "/api/v1/bots/me/state/migrate",
+            Some(bot_token),
+            Some(&json!({
+                "scope": scope,
+                "namespace": namespace,
+                "from_version": from_version,
+                "to_version": to_version
+            })),
+        )
+        .await
+    }
+
+    pub async fn state_partitions(
+        &self,
+        bot_token: &str,
+        namespace: &str,
+    ) -> Result<Vec<String>, ApiError> {
+        let value = self
+            .request(
+                Method::GET,
+                &format!("/api/v1/bots/me/state/partitions/{namespace}"),
+                Some(bot_token),
+                None,
+            )
+            .await?;
+        Ok(value
+            .get("partitions")
+            .and_then(Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default())
+    }
+
     pub async fn list_settings(
         &self,
         bot_token: &str,

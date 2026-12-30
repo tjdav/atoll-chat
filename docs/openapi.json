@@ -4028,6 +4028,51 @@
         ]
       }
     },
+    "/api/v1/bots/me/state/activate": {
+      "post": {
+        "tags": [
+          "Bot State"
+        ],
+        "operationId": "state_activate_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivateStateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Initial state written",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StateRecordView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/bots/me/state/migrate": {
       "post": {
         "tags": [
@@ -4050,6 +4095,45 @@
           },
           "409": {
             "description": "Version mismatch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/bots/me/state/partitions/{namespace}": {
+      "get": {
+        "tags": [
+          "Bot State"
+        ],
+        "operationId": "state_partitions",
+        "parameters": [
+          {
+            "name": "namespace",
+            "in": "path",
+            "description": "State namespace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stored state partitions for namespace"
+          },
+          "403": {
+            "description": "Missing manage_state capability",
             "content": {
               "application/json": {
                 "schema": {
@@ -16744,6 +16828,25 @@
             "format": "date-time"
           },
           "status": {
+            "type": "string"
+          }
+        }
+      },
+      "ActivateStateRequest": {
+        "type": "object",
+        "required": [
+          "namespace",
+          "key",
+          "value_ciphertext"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "value_ciphertext": {
             "type": "string"
           }
         }

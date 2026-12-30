@@ -96,14 +96,93 @@ pub fn load_capsule(
     }
     let ast = parse_ast(&bundle.ast, max_nodes, max_depth)
         .map_err(|e| CapsuleError::Ast(e.to_string()))?;
-    for migration in &bundle.migrations {
-        validate_migration(migration)?;
-    }
+    validate_state_schemas(&bundle)?;
     Ok((bundle, ast))
 }
 
+fn validate_state_schemas(bundle: &CapsuleBundle) -> Result<(), CapsuleError> {
+    let mut declared = std::collections::HashMap::new();
+    if let Some(schemas) = bundle.ast.get("stateSchemas").and_then(Value::as_array) {
+        for schema in schemas {
+            let namespace = schema
+                .get("namespace")
+                .and_then(Value::as_str)
+                .ok_or_else(|| CapsuleError::Ast("state schema missing namespace".into()))?;
+            if namespace.is_empty()
+                || !namespace
+                    .chars()
+                    .next()
+                    .map(|c| c.is_ascii_lowercase())
+                    .unwrap_or(false)
+                || !namespace
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '.' || c == '-')
+            {
+                return Err(CapsuleError::Ast(format!(
+                    "invalid state namespace {namespace}"
+                )));
+            }
+            let version = schema
+                .get("version")
+                .and_then(Value::as_i64)
+                .filter(|v| *v >= 1)
+                .ok_or_else(|| CapsuleError::Ast(format!("invalid version for state namespace {namespace}")))?;
+            if declared.insert(namespace.to_string(), version).is_some() {
+                return Err(CapsuleError::Ast(format!(
+                    "duplicate state namespace {namespace}"
+                )));
+            }
+            if let Some(scopes) = schema.get("scopeKinds").and_then(Value::as_array) {
+                for scope in scopes {
+                    let kind = scope.as_str().unwrap_or("");
+                    if !matches!(kind, "bot" | "room" | "user" | "session" | "user-room") {
+                        return Err(CapsuleError::Ast(format!(
+                            "invalid scope kind {kind} in state namespace {namespace}"
+                        )));
+                    }
+                }
+            }
+        }
+    }
+    for migration in &bundle.migrations {
+        let namespace = migration
+            .get("namespace")
+            .and_then(Value::as_str)
+            .ok_or_else(|| CapsuleError::Ast("migration missing namespace".into()))?;
+        let declared_version = declared.get(namespace).copied().ok_or_else(|| {
+            CapsuleError::Ast(format!(
+                "migration references undeclared state namespace {namespace}"
+            ))
+        })?;
+        let from = migration
+            .get("fromVersion")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| CapsuleError::Ast("migration missing fromVersion".into()))?;
+        let to = migration
+            .get("toVersion")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| CapsuleError::Ast("migration missing toVersion".into()))?;
+        if from < 1 || to < 2 || to <= from || to > declared_version {
+            return Err(CapsuleError::Ast(format!(
+                "invalid migration version range {from}->{to} for {namespace}"
+            )));
+        }
+        validate_migration(migration)?;
+    }
+    Ok(())
+}
+
 fn validate_migration(migration: &Value) -> Result<(), CapsuleError> {
-    let allowed = ["keyed-store", "transform", "math", "branch", "format"];
+    let allowed = [
+        "keyed-store",
+        "transform",
+        "math",
+        "branch",
+        "format",
+        "assign",
+        "error",
+        "errors",
+    ];
     let steps = migration
         .get("steps")
         .and_then(Value::as_array)
