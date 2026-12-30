@@ -100,15 +100,80 @@ export default definePlugin({
       })
 
       const getToken = () => getSessionToken()
+      const UPLOAD_TIMEOUT_MS = 30_000
+      const SEND_ATTEMPT_TIMEOUT_MS = 15_000
 
-      const post = async (path, body) => {
+      const canceledError = (message = 'Send canceled') => {
+        const error = new Error(message)
+        error.name = 'AbortError'
+        return error
+      }
+      const timeoutError = (message = 'Request timed out') => {
+        const error = new Error(message)
+        error.name = 'TimeoutError'
+        error.code = 'TIMEOUT'
+        error.failureKind = 'transient'
+        return error
+      }
+      /** Runs one outbound attempt with linked abort + timeout signals. */
+      const runWithTimeout = async (task, {
+        signal = null,
+        timeoutMs,
+        message = 'Request timed out',
+        onTimeout = null,
+        onAbort = null
+      } = {}) => {
+        const controller = new AbortController()
+        let timeoutFailure = null
+        let abortFailure = null
+        let timer = null
+        let rejectTimeout
+        let rejectAbort
+        const timeoutPromise = new Promise((_, reject) => { rejectTimeout = reject })
+        const abortPromise = new Promise((_, reject) => { rejectAbort = reject })
+        const handleAbort = () => {
+          if (abortFailure) return
+          abortFailure = canceledError()
+          controller.abort(abortFailure)
+          rejectAbort(abortFailure)
+          try { onAbort?.(abortFailure) } catch {}
+        }
+        if (signal?.aborted) handleAbort()
+        else signal?.addEventListener?.('abort', handleAbort, { once: true })
+        if (!abortFailure && Number.isFinite(timeoutMs) && timeoutMs >= 0) {
+          timer = setTimeout(() => {
+            timeoutFailure = timeoutError(message)
+            controller.abort(timeoutFailure)
+            rejectTimeout(timeoutFailure)
+            try { onTimeout?.(timeoutFailure) } catch {}
+          }, timeoutMs)
+        }
+        try {
+          if (abortFailure) throw abortFailure
+          return await Promise.race([
+            Promise.resolve().then(() => task(controller.signal)),
+            timeoutPromise,
+            abortPromise
+          ])
+        } catch (error) {
+          if (abortFailure) throw abortFailure
+          if (timeoutFailure) throw timeoutFailure
+          throw error
+        } finally {
+          if (timer != null) clearTimeout(timer)
+          signal?.removeEventListener?.('abort', handleAbort)
+        }
+      }
+
+      const post = async (path, body, { signal = null } = {}) => {
         const token = getToken()
         const response = await fetch(path, {
           method: 'POST',
           headers: token
             ? { 'content-type': 'application/json', authorization: `Bearer ${token}` }
             : { 'content-type': 'application/json' },
-          body: JSON.stringify(body)
+          body: JSON.stringify(body),
+          ...(signal ? { signal } : {})
         })
         if (!response.ok) {
           const error = new Error(`${path} failed with ${response.status}`)
@@ -130,10 +195,26 @@ export default definePlugin({
         if (/MLS group unavailable|cannot encrypt|not a member|too large|413|400|401|403|404|422/i.test(message)) {
           return 'permanent'
         }
-        if (error?.name === 'TypeError' || error?.name === 'NetworkError' || error?.code === 'NETWORK') {
+        if (
+          error?.name === 'TimeoutError' ||
+          error?.code === 'TIMEOUT' ||
+          error?.name === 'TypeError' ||
+          error?.name === 'NetworkError' ||
+          error?.code === 'NETWORK'
+        ) {
           return 'transient'
         }
         return 'permanent'
+      }
+
+      /** Best-effort removal of a message accepted just after local discard. */
+      const deleteLateServerMessage = (roomId, messageId) => {
+        const token = getToken()
+        if (!messageId || !token || typeof globalThis.fetch !== 'function') return
+        void fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages/${encodeURIComponent(messageId)}`, {
+          method: 'DELETE',
+          headers: { authorization: `Bearer ${token}` }
+        }).catch(() => {})
       }
 
       const readStateFlusher = createReadStateFlusher({
@@ -3188,14 +3269,15 @@ export default definePlugin({
         // each recipient push subscription without exposing plaintext to the
         // server.
         const previewKeysCache = new Map()
-        const fetchNotificationPreviewKeys = async (roomId) => {
+        const fetchNotificationPreviewKeys = async (roomId, signal = null) => {
           const cached = previewKeysCache.get(roomId)
           if (cached && cached.expiresAt > Date.now()) return cached.keys
           const token = getToken()
           if (!token || typeof globalThis.fetch !== 'function') return []
           try {
             const res = await fetch(`/api/v1/rooms/${encodeURIComponent(roomId)}/notification-preview-keys`, {
-              headers: { authorization: `Bearer ${token}` }
+              headers: { authorization: `Bearer ${token}` },
+              ...(signal ? { signal } : {})
             })
             if (!res.ok) return []
             const body = await res.json().catch(() => ({}))
@@ -3206,11 +3288,11 @@ export default definePlugin({
             return []
           }
         }
-        const buildMessageNotificationPreviews = async (roomId, message) => {
+        const buildMessageNotificationPreviews = async (roomId, message, signal = null) => {
           // Recipient device preference controls delivery: the keys endpoint
           // only returns enabled subscriptions. Never consult the sender's
           // own preference here — it must not affect other recipients.
-          const keys = await fetchNotificationPreviewKeys(roomId)
+          const keys = await fetchNotificationPreviewKeys(roomId, signal)
           if (!keys.length) return { previewId: null, previews: {} }
           let metadata = null
           try {
@@ -4358,28 +4440,48 @@ export default definePlugin({
                   const needsRestart = entry.attemptCount > 0 ||
                     attachmentEntry.status === 'failed' ||
                     !attachmentEntry.promise
-                  if (needsRestart) {
-                    attachmentEntry.status = 'processing'
-                    attachmentEntry.error = null
-                    attachmentEntry.promise = this.uploadAttachment(roomId, attachmentEntry.file, {
-                      preset: attachmentEntry.preset,
-                      signal: hooks.signal,
-                      onProgress: (event) => {
-                        attachmentEntry.percent = event.percent
-                        if (event.stage) hooks.progress(event.stage, event.percent)
-                        for (const listener of attachmentEntry.progressListeners ?? []) listener(event)
-                      }
-                    }).then((result) => {
-                      attachmentEntry.meta = result
-                      attachmentEntry.status = 'ready'
-                      return result
-                    }).catch((error) => {
-                      attachmentEntry.status = 'failed'
-                      attachmentEntry.error = error
-                      return null
+                  const runUpload = (uploadSignal) => {
+                    if (needsRestart) {
+                      attachmentEntry.status = 'processing'
+                      attachmentEntry.error = null
+                      attachmentEntry.promise = this.uploadAttachment(roomId, attachmentEntry.file, {
+                        preset: attachmentEntry.preset,
+                        signal: uploadSignal,
+                        onProgress: (event) => {
+                          attachmentEntry.percent = event.percent
+                          if (event.stage) hooks.progress(event.stage, event.percent)
+                          for (const listener of attachmentEntry.progressListeners ?? []) listener(event)
+                        }
+                      }).then((result) => {
+                        attachmentEntry.meta = result
+                        attachmentEntry.status = 'ready'
+                        return result
+                      }).catch((error) => {
+                        if (uploadSignal.aborted && uploadSignal.reason?.name === 'TimeoutError') return null
+                        attachmentEntry.status = 'failed'
+                        attachmentEntry.error = error
+                        return null
+                      })
+                    }
+                    return attachmentEntry.promise.then((result) => {
+                      if (result) return result
+                      const uploadError = attachmentEntry.error ?? uploadSignal.reason ?? new Error('Attachment upload failed')
+                      const failure = uploadError instanceof Error ? uploadError : new Error(String(uploadError))
+                      if (!failure.failureKind) failure.failureKind = classifySendFailure(uploadError)
+                      throw failure
                     })
                   }
-                  const result = await attachmentEntry.promise
+                  const result = await runWithTimeout(runUpload, {
+                    signal: hooks.signal,
+                    timeoutMs: UPLOAD_TIMEOUT_MS,
+                    message: 'Attachment upload timed out',
+                    onTimeout: (error) => {
+                      attachmentEntry.status = 'failed'
+                      attachmentEntry.error = error
+                      attachmentEntry.controller?.abort?.()
+                    },
+                    onAbort: () => attachmentEntry.controller?.abort?.()
+                  })
                   if (result) {
                     meta = result
                   } else {
@@ -4433,29 +4535,42 @@ export default definePlugin({
             throw canceled
           }
           hooks.setPhase('sending')
-          const sent = await this.send(roomId, descriptor.text ?? '', {
-            signal: hooks.signal,
-            id: entry.id,
-            createdAt: entry.createdAt,
-            attachments: descriptor.attachments,
-            mentions: descriptor.mentions,
-            voice: descriptor.voice,
-            sticker: descriptor.sticker,
-            replyTo: descriptor.replyTo,
-            expiresAt: descriptor.expiresAt,
-            linkPreview: descriptor.linkPreview,
-            senderName: descriptor.senderName,
-            senderAvatar: descriptor.senderAvatar,
-            fromQueue: true,
-            localSend: false
-          })
+          const sent = await runWithTimeout(
+            (attemptSignal) => this.send(roomId, descriptor.text ?? '', {
+              signal: attemptSignal,
+              id: entry.id,
+              createdAt: entry.createdAt,
+              attachments: descriptor.attachments,
+              mentions: descriptor.mentions,
+              voice: descriptor.voice,
+              sticker: descriptor.sticker,
+              replyTo: descriptor.replyTo,
+              expiresAt: descriptor.expiresAt,
+              linkPreview: descriptor.linkPreview,
+              senderName: descriptor.senderName,
+              senderAvatar: descriptor.senderAvatar,
+              fromQueue: true,
+              localSend: false
+            }),
+            {
+              signal: hooks.signal,
+              timeoutMs: SEND_ATTEMPT_TIMEOUT_MS,
+              message: 'Message send timed out'
+            }
+          )
           if (sent && sent.sendState !== 'sent') {
+            const previewAdded = Boolean(sent.linkPreview && !descriptor.linkPreview)
             sent.sendState = 'sent'
             const sqlite = await getSqlite(instanceContext)
             await sqlite?.driver.run(
               "UPDATE messages SET send_state = 'sent' WHERE message_id = ?",
               [sent.id]
             ).catch(() => {})
+            if (previewAdded) {
+              for (const cb of messageListeners) {
+                try { cb(sent) } catch {}
+              }
+            }
           }
           return sent
         },
@@ -4607,10 +4722,11 @@ export default definePlugin({
                   voice,
                   sticker,
                   disappearing: Number(expiresAt) > 0
-                })
+                }, opts.signal)
                 notificationPreviewId = preview.previewId
                 notificationPreviews = preview.previews
               } catch {}
+              throwIfCanceled()
               const res = await post(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages`, {
                 sender_client_id: clientId ?? 'client-web',
                 epoch,
@@ -4622,7 +4738,11 @@ export default definePlugin({
                       notification_previews: notificationPreviews
                     }
                   : {})
-              })
+              }, { signal: opts.signal })
+              if (opts.signal?.aborted) {
+                deleteLateServerMessage(roomId, res?.message_id)
+                throwIfCanceled()
+              }
               if (res?.message_id) {
                 const localId = msg.id
                 msg.serverMessageId = res.message_id
@@ -4634,6 +4754,11 @@ export default definePlugin({
                   'UPDATE messages SET epoch = ?, seq = ? WHERE message_id = ?',
                   [msg.epoch, msg.seq, res.message_id]
                 ).catch(() => {})
+                if (opts.signal?.aborted) {
+                  deleteLateServerMessage(roomId, res.message_id)
+                  await sendSqlite?.repos.messages.remove(res.message_id).catch(() => {})
+                  throwIfCanceled()
+                }
                 msg.id = res.message_id
                 for (const cb of messageListeners) cb(msg)
               }

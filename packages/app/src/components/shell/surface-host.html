@@ -661,6 +661,7 @@
     let bootRedirected = false
     let realtimeStarted = false
     let incomingShareStarted = false
+    let offlineRetryBound = false
     const startIncomingShares = () => {
       if (incomingShareStarted) return
       incomingShareStarted = true
@@ -672,10 +673,28 @@
         }, { signal })
       }).catch(() => {})
     }
+    const bindOfflineRetry = () => {
+      if (offlineRetryBound) return
+      offlineRetryBound = true
+      const retry = () => {
+        if (signal.aborted || realtimeStarted) return
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+        void ensureRealtime()
+      }
+      globalThis.addEventListener?.('online', retry, { signal })
+      document.addEventListener?.('visibilitychange', retry, { signal })
+    }
     const ensureRealtime = async () => {
       if (realtimeStarted) return
       const session = await auth.boot()
-      if (signal.aborted) return
+      if (signal.aborted || realtimeStarted) return
+      if (session?.user_id && offlineRetryBound) {
+        // Switching from the offline shell to a real session needs a fresh
+        // per-user database boot; reload avoids closing/remounting live
+        // storage while still starting the outbox immediately afterward.
+        globalThis.location?.reload?.()
+        return
+      }
       if (!session?.user_id) {
         // A rejected session goes to the gate, no token at all goes to the
         // login page, and an unreachable server with a token keeps the shell
@@ -685,9 +704,11 @@
         else if (!auth.getToken?.()) {
           bootRedirected = true
           globalThis.location?.replace?.('/')
+        } else if (status !== 401 && status !== 403) {
+          // Retry once connectivity returns; the outbox only starts once a
+          // real user identity is available (never under the anon database).
+          bindOfflineRetry()
         }
-        // Offline shells still queue and retry sends once a token exists.
-        if (auth.getToken?.() && status !== 401 && status !== 403) chat.startOutbound?.(signal)
         return
       }
       realtimeStarted = true

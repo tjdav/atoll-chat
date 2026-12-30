@@ -248,6 +248,70 @@ test('a stalled session check times out into the offline-capable shell @auth', a
   expect(userRequests).toBe(1)
 })
 
+test('offline boot retries session on online and starts the outbound queue once authenticated @auth @chat', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('atoll_session_token', 'offline-token')
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+  })
+  let online = false
+  let userRequests = 0
+  await page.route(/\/api\/v1\/users\/me$/, (route) => {
+    userRequests += 1
+    if (!online) {
+      return route.fulfill({ status: 503, contentType: 'application/json', body: '{}' })
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ id: 'user-test' })
+    })
+  })
+  await page.route(/\/api\/v1\/rooms$/, (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    return route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({ id: 'room-offline-retry' })
+    })
+  })
+  let messagePosts = 0
+  await page.route(/\/api\/v1\/rooms\/room-offline-retry\/messages$/, (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    if (route.request().postDataJSON()?.silent) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
+    }
+    messagePosts += 1
+    return route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({ message_id: `srv-offline-${messagePosts}`, epoch: 1, seq: messagePosts })
+    })
+  })
+
+  await page.goto('/app/')
+  await expect(page.locator('[data-testid="app-boot-screen"]')).toBeHidden({ timeout: 15_000 })
+  await expect(page.locator('rail-host .rail-host')).toBeVisible()
+  await expect.poll(() => userRequests).toBeGreaterThan(0)
+  const bootAttempts = userRequests
+
+  online = true
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect.poll(() => userRequests).toBeGreaterThan(bootAttempts)
+  await expect.poll(() => page.evaluate(() =>
+    document.querySelector('surface-host')?._resolvedClientContext?.auth?.session?.()?.user_id ?? null
+  )).toBe('user-test')
+  await expect(page.locator('[data-testid="app-boot-screen"]')).toBeHidden({ timeout: 15_000 })
+  await page.waitForTimeout(150)
+
+  await createRoom(page, 'Recovered Room')
+  await expect(page.locator('chat-room-header h2')).toHaveText('Recovered Room')
+  const composer = page.locator('chat-composer-bar textarea')
+  await composer.fill('sent after reconnect')
+  await composer.press('Enter')
+  await expect(page.locator('[data-send-state="sent"]').last()).toBeVisible({ timeout: 15_000 })
+  expect(messagePosts).toBe(1)
+})
+
 test('auth gate renders the full login view with navigation links and instance modal @auth', async ({ page }) => {
   await page.goto('/')
   await waitForHydrated(page)
@@ -3152,6 +3216,11 @@ test('voice transcription shows progress, transcript actions, and readable retry
       })
     } catch {}
   })
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
   await openApp(page, '/app/')
   await page.route(/\/api\/v1\/rooms\/[^/]+\/attachments$/, (route) => route.fulfill({
     status: 201,
@@ -3659,6 +3728,11 @@ test('attachment-only messages use compact media tiles and omit generated captio
 })
 
 test('chat media overlay keeps the room route and chat state stable @chat @attachments @responsive', async ({ page }) => {
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
   await openApp(page, '/app/')
   let uploadCount = 0
   await page.route(/\/api\/v1\/rooms\/[^/]+\/attachments$/, (route) => route.fulfill({
@@ -3782,6 +3856,11 @@ test('chat media overlay keeps the room route and chat state stable @chat @attac
 })
 
 test('media viewer opens immediately with a placeholder and reuses cached media on repeat @chat @attachments @responsive', async ({ page }) => {
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
   await openApp(page, '/app/')
   const encryptedById = new Map()
   let uploadCount = 0
@@ -3948,6 +4027,11 @@ test('incoming share opens a room picker and stages text and files in the compos
 })
 
 test('outgoing share sends message text and media files through the share API @chat @attachments', async ({ page }) => {
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
   await openApp(page, '/app/')
   let uploads = 0
   await page.route(/\/api\/v1\/rooms\/[^/]+\/attachments$/, (route) => {
@@ -4593,6 +4677,11 @@ test('a reply quotes its original, jumps to it, and shows a deleted placeholder 
 })
 
 test('reply previews show media thumbnails, files, audio, and multi-attachment selection @chat @attachments', async ({ page }) => {
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
   await openApp(page, '/app/')
   let uploadCount = 0
   await page.route(/\/api\/v1\/rooms\/[^/]+\/attachments$/, (route) => route.fulfill({
