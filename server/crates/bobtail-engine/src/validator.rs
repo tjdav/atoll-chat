@@ -1,0 +1,382 @@
+use crate::catalog::{primitive_entries, PRIMITIVES};
+use bot_proto::schema::{validate, SchemaKind};
+use serde_json::{json, Value};
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct ValidationError {
+    pub code: String,
+    pub path: String,
+    pub message: String,
+}
+
+#[derive(Debug, Default, serde::Serialize)]
+pub struct ValidationResult {
+    pub valid: bool,
+    pub errors: Vec<ValidationError>,
+}
+
+impl ValidationResult {
+    fn from_errors(errors: Vec<ValidationError>) -> Self {
+        Self {
+            valid: errors.is_empty(),
+            errors,
+        }
+    }
+    pub fn err(code: &str, path: &str, message: impl Into<String>) -> ValidationError {
+        ValidationError {
+            code: code.to_string(),
+            path: path.to_string(),
+            message: message.into(),
+        }
+    }
+}
+
+pub fn closure(capabilities: &[String]) -> Result<Vec<String>, ValidationError> {
+    let mut out = std::collections::BTreeSet::new();
+    for cap in capabilities {
+        let mut current = Some(cap.as_str());
+        while let Some(c) = current {
+            let dep = match c {
+                "read_history" => Some("read_content"),
+                "post_attachment" => Some("post_message"),
+                "post_reaction" | "edit_message" | "delete_message" => Some("read_content"),
+                "send_direct_messages" | "use_operator_queue" => Some("read_commands"),
+                _ => None,
+            };
+            if !out.insert(c.to_string()) {
+                break;
+            }
+            current = dep;
+        }
+    }
+    Ok(out.into_iter().collect())
+}
+
+fn walk_primitive_instance(value: &Value, errors: &mut Vec<ValidationError>, path: &str) {
+    let Some(obj) = value.as_object() else {
+        errors.push(ValidationResult::err("invalid_primitive_instance", path, "primitive instance must be an object"));
+        return;
+    };
+    let Some(ty) = obj.get("type").and_then(Value::as_str) else {
+        errors.push(ValidationResult::err("missing_primitive_type", path, "primitive instance missing type"));
+        return;
+    };
+    match PRIMITIVES.iter().find(|p| p.id == ty) {
+        None => errors.push(ValidationResult::err(
+            "unknown_primitive",
+            path,
+            format!("primitive {ty} is not in the pinned catalog"),
+        )),
+        Some(p) if p.status != "normative" => errors.push(ValidationResult::err(
+            "non_normative_primitive",
+            path,
+            format!("primitive {ty} is {} and cannot appear in a deployable composition", p.status),
+        )),
+        _ => {}
+    }
+    if let Some(children) = obj.get("children").and_then(Value::as_array) {
+        for (i, child) in children.iter().enumerate() {
+            walk_primitive_instance(child, errors, &format!("{path}.children[{i}]"));
+        }
+    }
+    if let Some(ports) = obj.get("ports").and_then(Value::as_object) {
+        for (port, list) in ports {
+            if let Some(arr) = list.as_array() {
+                for (i, child) in arr.iter().enumerate() {
+                    walk_primitive_instance(child, errors, &format!("{path}.ports.{port}[{i}]"));
+                }
+            } else {
+                errors.push(ValidationResult::err(
+                    "invalid_port",
+                    &format!("{path}.ports.{port}"),
+                    "port must be an array of primitives",
+                ));
+            }
+        }
+    }
+}
+
+fn walk_recipe_handlers(recipe: &Value, errors: &mut Vec<ValidationError>) {
+    if let Some(handlers) = recipe.get("handlers").and_then(Value::as_object) {
+        for (name, handler) in handlers {
+            walk_primitive_instance(handler, errors, &format!("/handlers/{name}"));
+        }
+    }
+    if let Some(commands) = recipe.get("commands").and_then(Value::as_object) {
+        for (name, handler) in commands {
+            walk_primitive_instance(handler, errors, &format!("/commands/{name}"));
+        }
+    }
+    if let Some(triggers) = recipe.get("triggers").and_then(Value::as_array) {
+        for (i, handler) in triggers.iter().enumerate() {
+            walk_primitive_instance(handler, errors, &format!("/triggers[{i}]"));
+        }
+    }
+}
+
+fn collect_required(value: &Value, out: &mut Vec<String>) {
+    let Some(obj) = value.as_object() else { return };
+    if let Some(ty) = obj.get("type").and_then(Value::as_str) {
+        if let Some(p) = PRIMITIVES.iter().find(|p| p.id == ty) {
+            for c in p.capabilities {
+                if !out.iter().any(|x| x == c) {
+                    out.push((*c).to_string());
+                }
+            }
+        }
+    }
+    if let Some(children) = obj.get("children").and_then(Value::as_array) {
+        for child in children {
+            collect_required(child, out);
+        }
+    }
+    if let Some(ports) = obj.get("ports").and_then(Value::as_object) {
+        for list in ports.values() {
+            if let Some(arr) = list.as_array() {
+                for child in arr {
+                    collect_required(child, out);
+                }
+            }
+        }
+    }
+}
+
+fn required_capabilities(value: &Value, out: &mut Vec<String>) {
+    if let Some(handlers) = value.as_object() {
+        for handler in handlers.values() {
+            collect_required(handler, out);
+        }
+    } else if let Some(triggers) = value.as_array() {
+        for handler in triggers {
+            collect_required(handler, out);
+        }
+    }
+}
+
+pub fn validate_recipe(recipe: &Value) -> ValidationResult {
+    let mut errors = Vec::new();
+    if let Err(e) = validate(SchemaKind::Recipe, recipe) {
+        errors.push(ValidationResult::err("schema_invalid", "/", e.to_string()));
+        return ValidationResult::from_errors(errors);
+    }
+    walk_recipe_handlers(recipe, &mut errors);
+    let mut needed = Vec::new();
+    if let Some(handlers) = recipe.get("handlers") {
+        required_capabilities(handlers, &mut needed);
+    }
+    if let Some(triggers) = recipe.get("triggers") {
+        required_capabilities(triggers, &mut needed);
+    }
+    if let Some(ui) = recipe.get("ui") {
+        if ui.get("mode").and_then(Value::as_str) == Some("generated") {
+            // Generated UI needs action/emit capability ceiling; commands already cover.
+        }
+    }
+    let declared: Vec<String> = recipe
+        .get("capabilities")
+        .and_then(Value::as_array)
+        .map(|arr| arr.iter().filter_map(Value::as_str).map(str::to_string).collect())
+        .unwrap_or_default();
+    let closed = match closure(&declared) {
+        Ok(c) => c,
+        Err(e) => {
+            errors.push(e);
+            Vec::new()
+        }
+    };
+    for cap in closed.iter().chain(needed.iter()) {
+        if !declared.contains(cap) {
+            errors.push(ValidationResult::err(
+                "capability_ceiling_missing",
+                "/capabilities",
+                format!("recipe capabilities must include {cap}"),
+            ));
+        }
+    }
+    if recipe.get("kind").and_then(Value::as_str) == Some("operated") && recipe.get("operatorPolicy").is_none() {
+        errors.push(ValidationResult::err(
+            "operator_policy_required",
+            "/operatorPolicy",
+            "operated recipes must declare operatorPolicy",
+        ));
+    }
+    ValidationResult::from_errors(errors)
+}
+
+pub fn validate_ast(ast: &Value, max_nodes: usize, max_depth: usize) -> ValidationResult {
+    let mut errors = Vec::new();
+    if let Err(e) = validate(SchemaKind::BotAst, ast) {
+        errors.push(ValidationResult::err("schema_invalid", "/", e.to_string()));
+        return ValidationResult::from_errors(errors);
+    }
+    if let Err(e) = bot_runtime::ast::parse_ast(ast, max_nodes, max_depth) {
+        errors.push(ValidationResult::err("ast_invalid", "/", e.to_string()));
+    }
+    ValidationResult::from_errors(errors)
+}
+
+pub fn validate_manifest(manifest: &Value) -> ValidationResult {
+    let mut errors = Vec::new();
+    if let Err(e) = validate(SchemaKind::CapsuleManifest, manifest) {
+        errors.push(ValidationResult::err("schema_invalid", "/", e.to_string()));
+    }
+    ValidationResult::from_errors(errors)
+}
+
+fn validate_ui_static(source: &str, max_bytes: usize) -> Vec<ValidationError> {
+    let mut errors = Vec::new();
+    if source.len() > max_bytes {
+        errors.push(ValidationResult::err(
+            "ui_too_large",
+            "/ui/source",
+            format!("UI source exceeds {max_bytes} bytes"),
+        ));
+    }
+    let trimmed = source.trim();
+    if !trimmed.starts_with("<template") || !trimmed.contains("</template>") {
+        errors.push(ValidationResult::err(
+            "missing_template",
+            "/ui/source",
+            "Coralite component must include a root <template>",
+        ));
+    }
+    let lower = source.to_ascii_lowercase();
+    let banned = [
+        "fetch(",
+        "xmlhttprequest",
+        "eval(",
+        "new function",
+        "innerhtml",
+        "outerhtml",
+        "document.",
+        "window.",
+        "globalthis",
+        "localstorage",
+        "sessionstorage",
+        "indexeddb",
+        "websocket",
+        "import(",
+        "require(",
+        "<script src",
+        "onclick=",
+        "onerror=",
+        "onload=",
+        "javascript:",
+        "@import",
+        "url(http",
+        "url(https",
+        "import ",
+    ];
+    for token in banned {
+        if lower.contains(token) {
+            errors.push(ValidationResult::err(
+                "banned_ui_pattern",
+                "/ui/source",
+                format!("forbidden API/pattern in generated UI: {token}"),
+            ));
+        }
+    }
+    let template = source
+        .find("<template")
+        .and_then(|start| source[start..].find('>').map(|gt| start + gt + 1));
+    let template_end = source.find("</template>");
+    if let (Some(start), Some(end)) = (template, template_end) {
+        if start <= end {
+            let body = &source[start..end];
+            let mut rest = body;
+            while let Some(open) = rest.find("{{") {
+                let after = &rest[open + 2..];
+                let close = match after.find("}}") {
+                    Some(c) => c,
+                    None => {
+                        errors.push(ValidationResult::err(
+                            "invalid_template_token",
+                            "/ui/template",
+                            "unclosed {{ token }} in template",
+                        ));
+                        break;
+                    }
+                };
+                let token = after[..close].trim();
+                if token.is_empty()
+                    || !token
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '_')
+                {
+                    errors.push(ValidationResult::err(
+                        "invalid_template_token",
+                        "/ui/template",
+                        format!("template placeholders must be flat tokens, got {{{{{token}}}}}"),
+                    ));
+                }
+                rest = &after[close + 2..];
+            }
+        }
+    }
+    errors
+}
+
+pub fn validate_ui_source(source: &str, max_bytes: usize) -> ValidationResult {
+    ValidationResult::from_errors(validate_ui_static(source, max_bytes))
+}
+
+pub fn validate_request(body: &Value, max_ui_bytes: usize) -> (ValidationResult, Value) {
+    let mut errors = Vec::new();
+    if let Some(recipe) = body.get("recipe") {
+        let r = validate_recipe(recipe);
+        if !r.valid {
+            errors.extend(r.errors);
+        }
+    }
+    if let Some(ast) = body.get("ast") {
+        let r = validate_ast(ast, 500, 32);
+        if !r.valid {
+            errors.extend(r.errors);
+        }
+    }
+    if let Some(manifest) = body.get("manifest") {
+        let r = validate_manifest(manifest);
+        if !r.valid {
+            errors.extend(r.errors);
+        }
+    }
+    if let Some(src) = body.get("uiSource").and_then(Value::as_str) {
+        let r = validate_ui_source(src, max_ui_bytes);
+        if !r.valid {
+            errors.extend(r.errors);
+        }
+    }
+    if let Some(primitive) = body.get("primitive") {
+        match validate(SchemaKind::Primitive, primitive) {
+            Ok(_) => {
+                if let Some(id) = primitive.get("id").and_then(Value::as_str) {
+                    if !primitive_entries().iter().any(|p| p["id"] == id) {
+                        errors.push(ValidationResult::err(
+                            "unknown_primitive",
+                            "/primitive/id",
+                            format!("primitive {id} not in catalog"),
+                        ));
+                    }
+                }
+            }
+            Err(e) => errors.push(ValidationResult::err("schema_invalid", "/primitive", e.to_string())),
+        }
+    }
+    if body.get("recipe").is_none()
+        && body.get("ast").is_none()
+        && body.get("manifest").is_none()
+        && body.get("uiSource").is_none()
+        && body.get("primitive").is_none()
+    {
+        errors.push(ValidationResult::err(
+            "empty_validation_request",
+            "/",
+            "provide at least one of recipe, ast, manifest, uiSource, primitive",
+        ));
+    }
+    (
+        ValidationResult::from_errors(errors),
+        json!({ "requiredCapabilities": [] }),
+    )
+}
+

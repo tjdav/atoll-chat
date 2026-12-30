@@ -1,0 +1,394 @@
+use async_trait::async_trait;
+use axum::body::Body;
+use axum::http::{header, Method, Request, StatusCode};
+use axum::Router;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine as _;
+use bobtail_engine::config::EngineConfig;
+use bobtail_engine::ui::{DeterministicReviewer, UiReviewer};
+use bobtail_engine::router_with_reviewer;
+use bot_proto::crypto::{open_json, CASCULE_CONFIG_INFO};
+use bot_runtime::keys::BotKeys;
+use http_body_util::BodyExt;
+use serde_json::{json, Value};
+use std::sync::Arc;
+use tower::ServiceExt;
+
+fn config_with_token(token: Option<&str>) -> EngineConfig {
+    let mut cfg = EngineConfig::test_default();
+    cfg.service_token = token.map(str::to_string);
+    cfg
+}
+
+async fn call(
+    app: &Router,
+    method: Method,
+    uri: &str,
+    token: Option<&str>,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let mut builder = Request::builder().method(method).uri(uri);
+    if let Some(t) = token {
+        builder = builder.header("x-bot-engine-token", t);
+    }
+    let req = match body {
+        Some(b) => builder
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(b.to_string()))
+            .unwrap(),
+        None => builder.body(Body::empty()).unwrap(),
+    };
+    let resp = app.clone().oneshot(req).await.unwrap();
+    let status = resp.status();
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    let value = if bytes.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null)
+    };
+    (status, value)
+}
+
+#[tokio::test]
+async fn service_auth_catalog_match_and_compose() {
+    let app = router_with_reviewer(
+        config_with_token(Some("engine-secret")),
+        Arc::new(DeterministicReviewer),
+    );
+    let (status, _) = call(&app, Method::GET, "/v1/catalog", None, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = call(&app, Method::GET, "/v1/catalog", Some("wrong"), None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, catalog) =
+        call(&app, Method::GET, "/v1/catalog", Some("engine-secret"), None).await;
+    assert_eq!(status, StatusCode::OK, "{catalog}");
+    assert_eq!(catalog["catalogVersion"], "1.0");
+    assert!(catalog["primitives"].as_array().unwrap().len() >= 37);
+    assert!(catalog["recipes"].as_array().unwrap().len() >= 3);
+    let reserved = catalog["primitives"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "loop")
+        .unwrap();
+    assert_eq!(reserved["status"], "reserved");
+    assert!(!reserved["rationale"].as_str().unwrap().is_empty());
+
+    let (status, filtered) = call(
+        &app,
+        Method::GET,
+        "/v1/catalog?capabilities=read_commands",
+        Some("engine-secret"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let recipe_ids: Vec<&str> = filtered["recipes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["id"].as_str().unwrap())
+        .collect();
+    assert!(recipe_ids.contains(&"magic-8-ball"));
+    assert!(recipe_ids.contains(&"echo-command"));
+    assert!(!recipe_ids.contains(&"echo-operator"));
+
+    // Matcher golden outcomes.
+    for (intent, kind, recipe) in [
+        ("magic 8 ball please tell me", "match", Some("magic-8-ball")),
+        ("echo this message back", "match", Some("echo-command")),
+        ("I need to talk to a human operator", "match", Some("echo-operator")),
+        ("magic echo", "ambiguous", None),
+        ("make me a sandwich", "refusal", None),
+    ] {
+        let (status, matched) = call(
+            &app,
+            Method::POST,
+            "/v1/match",
+            Some("engine-secret"),
+            Some(json!({"intent": intent})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{matched}");
+        assert_eq!(matched["kind"], kind, "intent={intent} result={matched}");
+        if let Some(expected) = recipe {
+            assert_eq!(matched["recipeId"], expected, "{matched}");
+        }
+    }
+
+    // Tenant identifiers rejected.
+    let (status, rejected) = call(
+        &app,
+        Method::POST,
+        "/v1/match",
+        Some("engine-secret"),
+        Some(json!({"intent": "magic 8 ball", "userId": "u1"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{rejected}");
+
+    // Compose magic 8-ball.
+    let (status, composed) = call(
+        &app,
+        Method::POST,
+        "/v1/compose",
+        Some("engine-secret"),
+        Some(json!({"intent": "magic 8 ball", "recipeId": "magic-8-ball"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{composed}");
+    assert_eq!(composed["kind"], "composition");
+    assert_eq!(composed["recipeId"], "magic-8-ball");
+    assert_eq!(composed["capabilities"], json!(["read_commands"]));
+
+    let (status, missing) = call(
+        &app,
+        Method::POST,
+        "/v1/compose",
+        Some("engine-secret"),
+        Some(json!({"recipeId": "does-not-exist"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{missing}");
+}
+
+#[tokio::test]
+async fn compile_is_deterministic_encrypted_and_preview_is_side_effect_free() {
+    let app = router_with_reviewer(
+        config_with_token(Some("engine-secret")),
+        Arc::new(DeterministicReviewer),
+    );
+    let bot_keys = BotKeys::generate();
+    let bot_pub = bot_keys.public_keys().command_pubkey;
+    let request = json!({
+        "recipeId": "magic-8-ball",
+        "capsuleId": "cap_compile_1",
+        "botCommandPubkey": bot_pub,
+        "handle": "magic-8-ball",
+        "name": "Magic 8 Ball"
+    });
+    let (status, compiled) = call(
+        &app,
+        Method::POST,
+        "/v1/compile",
+        Some("engine-secret"),
+        Some(request.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{compiled}");
+    assert_eq!(compiled["kind"], "compiled");
+    let manifest = &compiled["manifest"];
+    assert_eq!(manifest["capsuleId"], "cap_compile_1");
+    assert_eq!(manifest["ui"]["componentTag"], "x-magic-8-ball");
+    assert!(manifest["ui"]["source"].as_str().unwrap().contains("<template>"));
+    assert_eq!(manifest["recipeProvenance"]["recipeId"], "magic-8-ball");
+    assert_eq!(compiled["ui"]["validation"]["valid"], true);
+
+    // Decrypt the private bundle with the bot command key and verify AST content.
+    let bundle = open_json::<Value>(
+        &bot_keys.command_secret(),
+        CASCULE_CONFIG_INFO,
+        &serde_json::from_value(manifest["bot"]["encrypted"].clone()).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(bundle["ast"]["nodes"][0]["type"], "expose-command");
+    assert_eq!(bundle["ast"]["nodes"][0]["config"]["name"], "shake");
+    assert_eq!(
+        bundle["ast"]["nodes"][0]["children"][0]["type"],
+        "reply-local"
+    );
+
+    // Compile again: deterministic except fresh encryption nonce/ephemeral.
+    let (status, compiled2) = call(
+        &app,
+        Method::POST,
+        "/v1/compile",
+        Some("engine-secret"),
+        Some(request.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let mut m1 = compiled["manifest"].clone();
+    let mut m2 = compiled2["manifest"].clone();
+    m1["bot"]["encrypted"] = Value::Null;
+    m2["bot"]["encrypted"] = Value::Null;
+    assert_eq!(m1, m2);
+    assert_eq!(compiled["ast"], compiled2["ast"]);
+
+    // Preview encryption to owner key.
+    let owner_secret = x25519_dalek::StaticSecret::from([13u8; 32]);
+    let owner_pub = URL_SAFE_NO_PAD.encode(x25519_dalek::PublicKey::from(&owner_secret).as_bytes());
+    let (status, preview_compiled) = call(
+        &app,
+        Method::POST,
+        "/v1/compile",
+        Some("engine-secret"),
+        Some(json!({
+            "recipeId": "magic-8-ball",
+            "capsuleId": "cap_preview_1",
+            "preview": true,
+            "previewOwnerPublicKey": owner_pub
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview_compiled}");
+    assert_eq!(preview_compiled["kind"], "preview");
+    let preview_bundle = open_json::<Value>(
+        &owner_secret,
+        CASCULE_CONFIG_INFO,
+        &serde_json::from_value(preview_compiled["manifest"]["bot"]["encrypted"].clone()).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(preview_bundle["ast"]["nodes"][0]["type"], "expose-command");
+
+    // Dry-run simulator executes AST against synthetic fixtures with no side effects.
+    let (status, preview) = call(
+        &app,
+        Method::POST,
+        "/v1/preview",
+        Some("engine-secret"),
+        Some(json!({
+            "ast": compiled["ast"],
+            "command": "shake",
+            "args": {"question": "Will it work?"}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["synthetic"], true);
+    assert_eq!(preview["sideEffects"], false);
+    let effects = preview["effects"].as_array().unwrap();
+    assert!(effects.iter().any(|e| e["type"] == "command_result"));
+    assert_eq!(
+        effects[0]["payload"]["body"],
+        "Magic 8-Ball says: It is certain."
+    );
+
+    // echo-operator compiles with operator capability closure and no UI.
+    let (status, op_compiled) = call(
+        &app,
+        Method::POST,
+        "/v1/compile",
+        Some("engine-secret"),
+        Some(json!({
+            "recipeId": "echo-operator",
+            "capsuleId": "cap_operator_1",
+            "botCommandPubkey": bot_pub
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{op_compiled}");
+    assert!(op_compiled["manifest"]["capabilities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|c| c == "use_operator_queue"));
+
+    // Tenant IDs rejected by engine contract.
+    let (status, bad) = call(
+        &app,
+        Method::POST,
+        "/v1/compile",
+        Some("engine-secret"),
+        Some(json!({
+            "recipeId": "magic-8-ball",
+            "botCommandPubkey": bot_pub,
+            "tenantId": "tenant-1"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
+}
+
+struct FailingReviewer;
+
+#[async_trait]
+impl UiReviewer for FailingReviewer {
+    async fn review(&self, _source: &str) -> Result<(), Vec<String>> {
+        Err(vec!["reviewer unavailable".to_string()])
+    }
+}
+
+#[tokio::test]
+async fn ui_gate_rejects_malicious_source_and_reviewer_failure_fails_closed() {
+    let bot_keys = BotKeys::generate();
+    let bot_pub = bot_keys.public_keys().command_pubkey;
+    let app = router_with_reviewer(
+        config_with_token(None),
+        Arc::new(DeterministicReviewer),
+    );
+    let (status, validation) = call(
+        &app,
+        Method::POST,
+        "/v1/validate",
+        None,
+        Some(json!({
+            "uiSource": "<template><button onclick=\"fetch('https://evil.example')\">x</button></template>"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(validation["valid"], false);
+    let codes: Vec<&str> = validation["errors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["code"].as_str().unwrap())
+        .collect();
+    assert!(codes.contains(&"banned_ui_pattern"));
+
+    let (status, template_bad) = call(
+        &app,
+        Method::POST,
+        "/v1/validate",
+        None,
+        Some(json!({
+            "uiSource": "<template><p>{{ state.name + 1 }}</p></template>"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(template_bad["valid"], false);
+    assert!(template_bad["errors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|e| e["code"] == "invalid_template_token"));
+
+    // Reserved primitive in AST/composition is rejected.
+    let (status, reserved) = call(
+        &app,
+        Method::POST,
+        "/v1/validate",
+        None,
+        Some(json!({
+            "ast": {
+                "schemaVersion": "1.0",
+                "nodes": [{"id": "loop", "type": "loop"}]
+            }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(reserved["valid"], false);
+
+    // Reviewer failure retries bounded attempts then refuses with no deployable Capsule.
+    let failing_app = router_with_reviewer(config_with_token(None), Arc::new(FailingReviewer));
+    let (status, refused) = call(
+        &failing_app,
+        Method::POST,
+        "/v1/compile",
+        None,
+        Some(json!({
+            "recipeId": "magic-8-ball",
+            "capsuleId": "cap_ui_fail",
+            "botCommandPubkey": bot_pub
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+    assert!(refused["error"]["message"]
+        .as_str()
+        .unwrap()
+        .contains("unsafe_output"));
+}
