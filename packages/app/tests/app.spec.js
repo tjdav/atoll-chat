@@ -3958,6 +3958,49 @@ test('outgoing share sends message text and media files through the share API @c
   expect(sharedFile.size).toBeGreaterThan(0)
 })
 
+test('ui-icon glyphs are vertically centered in their hosts and controls @shell @responsive', async ({ page }) => {
+  await openApp(page, '/app/')
+  await createRoom(page, 'Icon Centering Room')
+  await expect(page.locator('chat-composer-bar')).toBeVisible()
+  const composer = page.locator('chat-composer-bar textarea')
+  await composer.fill('Icon centering check')
+  await composer.press('Enter')
+  await expect(page.locator('chat-thread-view .chat-msg', { hasText: 'Icon centering check' })).toBeVisible({ timeout: 15_000 })
+  const rows = await page.evaluate(() => {
+    const isVisible = (el) => {
+      const rect = el.getBoundingClientRect()
+      const style = getComputedStyle(el)
+      return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden'
+    }
+    const metrics = []
+    for (const icon of document.querySelectorAll('ui-icon')) {
+      if (!isVisible(icon)) continue
+      const glyph = icon.querySelector('svg.ui-icon')
+      if (!glyph) continue
+      const hostRect = icon.getBoundingClientRect()
+      const glyphRect = glyph.getBoundingClientRect()
+      const control = icon.closest('button, a, [role="button"]')
+      const controlRect = control?.getBoundingClientRect()
+      metrics.push({
+        name: icon.getAttribute('name') || '',
+        hostCenter: hostRect.top + hostRect.height / 2,
+        glyphCenter: glyphRect.top + glyphRect.height / 2,
+        controlCenter: controlRect ? controlRect.top + controlRect.height / 2 : null,
+        display: getComputedStyle(icon).display
+      })
+    }
+    return metrics
+  })
+  expect(rows.length).toBeGreaterThan(5)
+  for (const row of rows) {
+    expect(['inline-flex', 'flex'], `${row.name} host is flex`).toContain(row.display)
+    expect(Math.abs(row.hostCenter - row.glyphCenter), `${row.name} glyph center`).toBeLessThanOrEqual(1)
+    if (row.controlCenter !== null) {
+      expect(Math.abs(row.hostCenter - row.controlCenter), `${row.name} control center`).toBeLessThanOrEqual(1)
+    }
+  }
+})
+
 test('messages group by sender and become tombstones when deleted @chat', async ({ page }) => {
   await openApp(page, '/app/')
   await page.locator('[data-action="create-room"]').click()

@@ -57,7 +57,7 @@
   .composer-strip__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
   .composer-strip__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .composer-strip__detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-muted); }
-  .composer-strip__cancel { border: 0; background: transparent; color: var(--color-text-muted); cursor: pointer; }
+  .composer-strip__cancel { display: grid; place-items: center; padding: 0; border: 0; background: transparent; color: var(--color-text-muted); cursor: pointer; }
   .composer-attachments { padding: var(--space-3); margin-bottom: var(--space-2); border-radius: var(--radius-modal); background: var(--color-surface-0); box-shadow: var(--shadow-float); }
   .composer-attachments__strip { display: flex; gap: var(--space-2); margin-bottom: var(--space-2); }
   .thumb { width: 56px; height: 56px; display: grid; place-items: center; border-radius: var(--radius-control); background: var(--color-surface-2); }
@@ -73,7 +73,7 @@
   .composer-bar__attach:hover { background: var(--color-surface-1); color: var(--color-text-primary); }
   .composer__input { flex: 1; min-width: 0; height: 44px; border: 0; background: transparent; color: var(--color-text-primary); }
   .composer__input:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; border-radius: var(--radius-sm); }
-  .composer-bar__send { width: 44px; height: 44px; margin-block: var(--space-1); border: 0; border-radius: 50%; background: var(--color-accent-contrast); color: var(--color-text-inverse); cursor: pointer; flex-shrink: 0; }
+  .composer-bar__send { width: 44px; height: 44px; margin-block: var(--space-1); padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--color-accent-contrast); color: var(--color-text-inverse); cursor: pointer; flex-shrink: 0; }
   .composer-bar__send:disabled { opacity: 0.45; cursor: not-allowed; }
   .composer-bar__emoji { width: 44px; height: 44px; border: 0; border-radius: 50%; display: grid; place-items: center; background: transparent; color: var(--color-text-muted); cursor: pointer; flex-shrink: 0; }
   .composer-bar__emoji:hover { background: var(--color-surface-1); color: var(--color-text-primary); }

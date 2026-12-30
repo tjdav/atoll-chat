@@ -11,13 +11,18 @@
 
 <style>
   :host {
-    display: inline-block;
-    vertical-align: middle;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    line-height: 0;
   }
+  :host([hidden]) { display: none !important; }
   .ui-icon {
     width: 20px;
     height: 20px;
-    display: inline-block;
+    display: block;
+    flex: 0 0 auto;
   }
   /* The injected Solar svg carries its own 24x24 size; let it fill the
      viewport instead so the glyph is centered in any icon size. */
