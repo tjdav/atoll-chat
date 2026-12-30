@@ -4140,13 +4140,40 @@ test('the jump-to-latest FAB appears when scrolled up and returns to the end @ch
   const headerBox = await page.locator('chat-room-header').boundingBox()
   expect(firstMessageBox.y).toBeGreaterThanOrEqual(headerBox.y + headerBox.height)
 
-  // Sending while scrolled up pins the thread back to the end.
+  // Sending while scrolled up pins the thread back to the end, clear of the composer.
   await composer.fill('bounce back')
   await composer.press('Enter')
   await expect.poll(() => messages.evaluate((element) =>
     element.scrollTop + element.clientHeight >= element.scrollHeight - 8
   )).toBe(true)
   await expect(fab).toBeHidden()
+  const newestAboveComposer = async () => {
+    const [lastMessageBox, composerBox] = await Promise.all([
+      page.locator('chat-thread-view .chat-msg').last().boundingBox(),
+      page.locator('chat-composer-bar').boundingBox()
+    ])
+    return lastMessageBox.y + lastMessageBox.height <= composerBox.y + 1
+  }
+  await expect.poll(newestAboveComposer).toBe(true)
+
+  // A delayed keyboard/composer inset change keeps the newest message visible.
+  await page.evaluate(() => {
+    const layout = document.querySelector('chat-detail-view .chat-detail-view')
+    const top = Math.round(document.querySelector('chat-detail-view .chat-chrome--top').getBoundingClientRect().height)
+    const bottom = Math.round(document.querySelector('chat-detail-view .chat-chrome--bottom').getBoundingClientRect().height) + 180
+    layout.style.setProperty('--chat-keyboard-inset', '180px')
+    layout.style.setProperty('--chat-bottom-inset', `${bottom}px`)
+    globalThis.dispatchEvent(new CustomEvent('atoll:chat-insets', { detail: { top, bottom } }))
+  })
+  await expect.poll(newestAboveComposer).toBe(true)
+  await page.evaluate(() => {
+    const layout = document.querySelector('chat-detail-view .chat-detail-view')
+    const top = Math.round(document.querySelector('chat-detail-view .chat-chrome--top').getBoundingClientRect().height)
+    const bottom = Math.round(document.querySelector('chat-detail-view .chat-chrome--bottom').getBoundingClientRect().height)
+    layout.style.setProperty('--chat-keyboard-inset', '0px')
+    layout.style.setProperty('--chat-bottom-inset', `${bottom}px`)
+    globalThis.dispatchEvent(new CustomEvent('atoll:chat-insets', { detail: { top, bottom } }))
+  })
 
   // The FAB itself returns to the end after scrolling up again. Let the
   // post-send delayed pin settle before scrolling away.
@@ -4161,9 +4188,55 @@ test('the jump-to-latest FAB appears when scrolled up and returns to the end @ch
   await expect.poll(() => messages.evaluate((element) =>
     element.scrollTop + element.clientHeight >= element.scrollHeight - 8
   )).toBe(true)
-  const lastMessageBox = await page.locator('chat-thread-view .chat-msg').last().boundingBox()
-  const composerBox = await page.locator('chat-composer-bar').boundingBox()
-  expect(lastMessageBox.y + lastMessageBox.height).toBeLessThanOrEqual(composerBox.y)
+  await expect.poll(newestAboveComposer).toBe(true)
+})
+
+test('send pinning follows local sends and local command results only @chat @responsive', async ({ page }) => {
+  await openApp(page, '/app/')
+  await createRoom(page, 'Send Intent Room')
+  const composer = page.locator('chat-composer-bar textarea')
+  const messages = page.locator('chat-thread-view .chat-thread__messages')
+  const fab = page.locator('chat-thread-view [data-action="jump-latest"]')
+  const body = Array.from({ length: 6 }, (_, index) => `line ${index + 1}`).join('\n')
+
+  for (let index = 1; index <= 14; index += 1) {
+    await composer.fill(`seed ${index}\n${body}`)
+    await composer.press('Enter')
+    await page.waitForTimeout(50)
+  }
+  await expect(page.locator('.chat-msg')).toHaveCount(14)
+  await page.waitForTimeout(300)
+  await messages.evaluate((element) => {
+    element.scrollTop = 0
+    element.dispatchEvent(new Event('scroll'))
+  })
+  await expect(fab).toBeVisible()
+
+  // An own message without local-send intent (another device) must not yank the view.
+  await page.evaluate(async () => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    const roomId = ctx.router.getRoute()?.id || 'default'
+    await ctx.chat.send(roomId, 'from another device')
+  })
+  await expect(page.locator('.chat-msg', { hasText: 'from another device' })).toHaveCount(1)
+  await expect(fab).toBeVisible()
+  expect(await messages.evaluate((element) =>
+    element.scrollTop + element.clientHeight >= element.scrollHeight - 8
+  )).toBe(false)
+
+  // A local slash-command result pins into view above the composer.
+  await composer.fill('/roll')
+  await composer.press('Enter')
+  const localMessage = page.locator('.chat-local-msg').last()
+  await expect(localMessage).toBeVisible()
+  await expect(fab).toBeHidden()
+  await expect.poll(async () => {
+    const [localBox, composerBox] = await Promise.all([
+      localMessage.boundingBox(),
+      page.locator('chat-composer-bar').boundingBox()
+    ])
+    return localBox.y + localBox.height <= composerBox.y + 1
+  }).toBe(true)
 })
 
 test('a sent URL gets a link preview card from the proxy @chat', async ({ page }) => {
@@ -5088,6 +5161,13 @@ test('a failed send shows retry and discard actions @chat @responsive', async ({
 
   await expect(page.locator('[data-send-state="failed"]').last()).toBeVisible()
   await expect(page.locator('[data-action="retry-send"]').last()).toBeVisible()
+  await expect.poll(async () => {
+    const [failedBox, composerBox] = await Promise.all([
+      page.locator('.chat-msg--own').last().boundingBox(),
+      page.locator('chat-composer-bar').boundingBox()
+    ])
+    return failedBox.y + failedBox.height <= composerBox.y + 1
+  }).toBe(true)
   if (testInfo.project.name === 'mobile') {
     // Retry/discard plus the action row wrap inside the bubble on a phone.
     const overflow = await page.locator('.chat-thread__messages').evaluate((el) => el.scrollWidth - el.clientWidth)

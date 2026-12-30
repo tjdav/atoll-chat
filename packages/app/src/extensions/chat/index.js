@@ -69,14 +69,15 @@ export default defineExtension({
     },
     {
       event: 'chat:post-local-message',
-      schema: { roomId: 'string', content: 'string', sourceExtId: 'string?', contentType: 'string?', cardData: 'string?' },
+      schema: { roomId: 'string', content: 'string', sourceExtId: 'string?', contentType: 'string?', cardData: 'string?', localSend: 'boolean?' },
       handler: async (detail, ctx) => {
         let cardData = null
         try { cardData = detail.cardData ? JSON.parse(detail.cardData) : null } catch {}
         const entry = ctx.chat?.addLocal
           ? await ctx.chat.addLocal(detail.roomId, detail.content, detail.sourceExtId ?? 'core.chat', {
               contentType: detail.contentType,
-              cardData
+              cardData,
+              localSend: detail.localSend === true
             })
           : {
               id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,

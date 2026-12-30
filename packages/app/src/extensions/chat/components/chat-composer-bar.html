@@ -362,7 +362,7 @@
       })
       if (results.some((result) => result.status === 'complete')) {
         const caption = i18n.t('p2p.sentNotice', { name: pickerFile.name })
-        const sent = await chat.send(activeRoomId(), caption, {})
+        const sent = await chat.send(activeRoomId(), caption, { localSend: true })
         await extensions.emit('core.chat', 'chat:message-sent', { roomId: activeRoomId(), messageId: sent.id })
         closePicker()
         return
@@ -1266,6 +1266,7 @@
       const replyTo = activeReply
       if (activeReply) clearContext()
       const sent = await chat.send(roomId, '', {
+        localSend: true,
         sticker: { pack_id: payload.pack_id, sticker_id: payload.sticker_id },
         ...(replyTo ? { replyTo } : {})
       })
@@ -1380,6 +1381,7 @@
         clearAttachments()
         if (activeReply) clearContext()
         const sent = await chat.send(roomId, caption, {
+          localSend: true,
           attachments,
           mentions,
           ...(replyTo ? { replyTo } : {})
@@ -1412,7 +1414,11 @@
         const [cmdToken, ...args] = text.slice(1).split(/\s+/)
         await command.execute(cmdToken.toLowerCase(), args, {
           roomId,
-          emitLocalMessage: (payload) => extensions.emit('core.chat', 'chat:post-local-message', payload)
+          emitLocalMessage: (payload) => extensions.emit('core.chat', 'chat:post-local-message', {
+            ...(payload ?? {}),
+            roomId: payload?.roomId ?? roomId,
+            localSend: true
+          })
         })
         return
       }
@@ -1422,7 +1428,7 @@
       pendingMentions = []
       if (activeReply) clearContext()
 
-      const sent = await chat.send(roomId, text, { replyTo, mentions })
+      const sent = await chat.send(roomId, text, { localSend: true, replyTo, mentions })
       await extensions.emit('core.chat', 'chat:message-sent', {
         roomId,
         messageId: sent.id

@@ -180,6 +180,7 @@
         const file = new File([previewBlob], `voice-${Date.now()}.webm`, { type: previewBlob.type })
         const meta = await chat.uploadAttachment(roomId, file, { preset: 'balanced' })
         const sent = await chat.send(roomId, '', {
+          localSend: true,
           attachments: meta ? [meta] : [],
           voice: { durationMs: previewMs, peaks: previewPeaks }
         })
