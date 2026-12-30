@@ -75,6 +75,9 @@ test('message new/edit/delete and reactions travel over the realtime relay @real
 
     // Reaction added and removed live.
     await aliceBubble.locator('[data-action="react-msg"]').click()
+    const quickMenu = page.locator('chat-quick-reactions')
+    await expect(quickMenu).toBeVisible()
+    await quickMenu.locator('[data-action="quick-reaction"]', { hasText: '👍' }).click()
     await expect(aliceBubble.locator('[data-reaction-emoji="👍"]')).toBeVisible()
     await expect(bobBubble.locator('[data-reaction-emoji="👍"]')).toBeVisible({ timeout: 15_000 })
     await expect(bobBubble.locator('[data-reaction-emoji="👍"]')).toContainText('1')

@@ -201,12 +201,6 @@
      the bubble (white on a mid grey). This is the same color as 35% black over
      accent-700. */
   .chat-msg--own .chat-msg__act-btn { background: var(--color-accent-700); color: var(--color-call-text); }
-  .chat-msg__act-btn[aria-pressed="true"],
-  .chat-msg--own .chat-msg__act-btn[aria-pressed="true"] {
-    background: var(--color-surface-0);
-    color: var(--color-text-primary);
-    box-shadow: inset 0 0 0 1px var(--color-focus-ring);
-  }
   .chat-msg__reactions {
     position: absolute;
     z-index: 2;
@@ -764,6 +758,11 @@
     }
 
     const openQuickReactionMenu = async (msg, reference) => {
+      if (quickReactionSurface) {
+        const previous = quickReactionSurface
+        quickReactionSurface = null
+        previous?.close?.()
+      }
       const roomId = activeRoomId()
       const theme = chat.roomTheme?.(roomId) ?? 'default'
       const emojis = quickReactionEmojis(preferences?.get?.(RECENT_REACTION_EMOJIS_KEY) ?? null)
@@ -1258,17 +1257,16 @@
       }
 
       // One icon button with a floating tooltip for every message action.
-      const createActionButton = ({ action, icon, label, onClick, pressed = null, onLongPress = null }) => {
+      const createActionButton = ({ action, icon, label, onClick, onLongPress = null }) => {
         const button = document.createElement('button')
         button.type = 'button'
         button.className = 'chat-msg__act-btn'
         button.dataset.action = action
         button.setAttribute('aria-label', label)
-        if (pressed !== null) button.setAttribute('aria-pressed', String(Boolean(pressed)))
         const iconEl = document.createElement('ui-icon')
         iconEl.setAttribute('name', icon)
         iconEl.setAttribute('size', 'sm')
-        iconEl.setAttribute('variant', pressed ? 'bold-duotone' : 'line-duotone')
+        iconEl.setAttribute('variant', 'line-duotone')
         iconEl.setAttribute('aria-hidden', 'true')
         button.appendChild(iconEl)
         let suppressNextClick = false
@@ -2164,18 +2162,11 @@
             const actions = document.createElement('div')
             actions.className = 'chat-msg__actions'
 
-            const reactedThumbsUp = Array.isArray(msg.reactions) &&
-              msg.reactions.some((reaction) => reaction?.emoji === '👍' && reaction.byMe)
             const reactAction = createActionButton({
               action: 'react-msg',
-              icon: 'like',
+              icon: 'smile-circle',
               label: i18n.t('chatMenu.react'),
-              pressed: reactedThumbsUp,
-              onClick: () => {
-                quickReactionSurface?.close?.()
-                quickReactionSurface = null
-                void toggleReactionFor(roomId, msg.id, '👍')
-              },
+              onClick: (button) => { void openQuickReactionMenu(msg, button) },
               onLongPress: (button) => { void openQuickReactionMenu(msg, button) }
             })
 
