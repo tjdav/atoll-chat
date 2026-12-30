@@ -1,6 +1,6 @@
 use crate::bot::events::{actor_kind, append_event, event_context};
 use crate::bot::grants::has_capability;
-use crate::bot::util::{allocate_bot_sync_event, new_id, random_token};
+use crate::bot::util::{new_id, random_token};
 use crate::error::ApiError;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
@@ -280,7 +280,6 @@ pub async fn receive_webhook(
         .await?
         .unwrap_or_default()
     };
-    let delivery_actor_id = String::new();
     let ctx = event_context(
         actor_kind("webhook", hook_id, vec![]),
         &room,
@@ -306,13 +305,6 @@ pub async fn receive_webhook(
         payload,
     )
     .await?;
-    let _ = allocate_bot_sync_event(
-        &state.pool,
-        &delivery_actor_id,
-        "bot.webhook.received",
-        json!({ "webhookId": hook_id, "requestId": request_id }),
-    )
-    .await;
     let _ = envelope;
     Ok(json!({ "accepted": true, "eventId": envelope.event_id, "signatureVerified": verified }))
 }

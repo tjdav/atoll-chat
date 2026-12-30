@@ -224,6 +224,7 @@ impl Modify for StickerOpenApi {
         crate::routes::bot_capsules::build_match,
         crate::routes::bot_capsules::build_compose,
         crate::routes::bot_capsules::build_preview,
+        crate::routes::bot_capsules::build_compile,
         crate::routes::bot_capsules::deploy,
         crate::routes::bot_capsules::list,
         crate::routes::bot_capsules::get,

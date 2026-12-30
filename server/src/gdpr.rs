@@ -149,7 +149,7 @@ pub async fn anonymise_user(
         .execute(&mut *tx)
         .await?;
 
-    match sqlx::query("UPDATE key_transparency_log SET user_id = ? WHERE user_id = ?")
+    match sqlx::query("UPDATE key_transparency_log SET user_id = ?, encryption_pubkey = NULL, encryption_key_version = NULL WHERE user_id = ?")
         .bind(&anon_placeholder)
         .bind(user_id)
         .execute(&mut *tx)

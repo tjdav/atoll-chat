@@ -63,6 +63,22 @@ async fn bot_provision_grant_command_events_and_result_flow() {
     assert_eq!(cmd["state"], "queued");
     assert!(cmd.get("ciphertext").is_none());
 
+    // Undeclared action is rejected by server-side declaration validation.
+    let (status, bad_action) = request_json(
+        &app,
+        Method::POST,
+        &format!("/api/v1/rooms/{room_id}/bot-commands"),
+        Some(&owner_token),
+        Some(json!({
+            "bot_id": bot.bot_id,
+            "ciphertext": ciphertext,
+            "request_id": "req-undeclared",
+            "action": "not-declared"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{bad_action}");
+
     // Duplicate request_id is idempotent.
     let (status, dup) = request_json(
         &app,

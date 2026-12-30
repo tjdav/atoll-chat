@@ -473,15 +473,23 @@ pub async fn expire_due_operator_queues(
             json!({ "queueId": id, "requestId": request_id }),
         )
         .await?;
-        if let Some(ref rid) = room_id {
+        let operators: Vec<String> = sqlx::query_scalar(
+            "SELECT user_id FROM bot_operator_bindings WHERE bot_id = ?",
+        )
+        .bind(&bot_id)
+        .fetch_all(&state.pool)
+        .await
+        .unwrap_or_default();
+        for operator_user_id in operators {
             let _ = crate::bot::util::allocate_bot_sync_event(
                 &state.pool,
-                rid,
+                &operator_user_id,
                 "bot.operator_queue.expired",
                 json!({ "queueId": id, "botId": bot_id }),
             )
             .await;
         }
+        let _ = room_id;
         expired.push(id);
     }
     Ok(expired)

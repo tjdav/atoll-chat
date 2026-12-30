@@ -73,6 +73,11 @@ async fn service_auth_catalog_match_and_compose() {
         .unwrap();
     assert_eq!(reserved["status"], "reserved");
     assert!(!reserved["rationale"].as_str().unwrap().is_empty());
+    for reserved_id in ["oauth-token", "calendar-check", "multi-source-reconcile", "stream-subscribe"] {
+        assert!(catalog["primitives"].as_array().unwrap().iter().any(|p| p["id"] == reserved_id), "missing {reserved_id}");
+    }
+    let device_cmd = catalog["primitives"].as_array().unwrap().iter().find(|p| p["id"] == "device-command").unwrap();
+    assert_eq!(device_cmd["status"], "deferred");
 
     let (status, filtered) = call(
         &app,
@@ -126,6 +131,15 @@ async fn service_auth_catalog_match_and_compose() {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{rejected}");
+
+    // Validation computes required capability closure for recipes.
+    let magic_recipe = catalog["recipes"].as_array().unwrap().iter().find(|r| r["id"] == "magic-8-ball").unwrap();
+    let recipe_body = call(&app, Method::GET, "/v1/recipes/magic-8-ball", Some("engine-secret"), None).await.1;
+    let (status, validation) = call(&app, Method::POST, "/v1/validate", Some("engine-secret"), Some(json!({"recipe": recipe_body}))).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(validation["valid"], true);
+    assert_eq!(validation["requiredCapabilities"], json!(["read_commands"]));
+    let _ = magic_recipe;
 
     // Compose magic 8-ball.
     let (status, composed) = call(

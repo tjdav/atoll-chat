@@ -236,7 +236,8 @@ async fn bot_messages_reactions_history_publisher_keys_inbox_and_assets() {
             "target": "owner",
             "kind": "local_message",
             "ciphertext": b64(dm_ct),
-            "signature": dm_sig
+            "signature": dm_sig,
+            "reply_to": "msg-parent-1"
         })),
     )
     .await;
@@ -262,6 +263,7 @@ async fn bot_messages_reactions_history_publisher_keys_inbox_and_assets() {
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(inbox.as_array().unwrap()[0]["ciphertext"], b64(dm_ct));
+    assert_eq!(inbox.as_array().unwrap()[0]["reply_to"], "msg-parent-1");
     let (status, acked) = request_json(
         &app,
         Method::POST,

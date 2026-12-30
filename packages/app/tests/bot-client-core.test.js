@@ -52,8 +52,13 @@ test('capsule host validates through Coralite and requires safe raw mount API wi
   let mountedArgs = null
   const coralite = {
     validateModule: (source, options) => {
-      if (!source.includes('<template')) return { valid: false, errors: [{ code: 'missing_template' }] }
-      return { valid: true, errors: [], tag: options.tag }
+      if (!source.includes('<template')) {
+        return { valid: false, componentTag: options.expectedTag, diagnostics: [{ code: 'CORALITE-E100', severity: 'error', message: 'missing template' }] }
+      }
+      if (options.expectedTag && options.expectedTag !== 'x-magic' && options.expectedTag !== 'x-bad' && options.expectedTag !== 'x-crash' && options.expectedTag !== 'x-ok') {
+        return { valid: false, diagnostics: [{ code: 'CORALITE-E120', severity: 'error', message: 'tag mismatch' }] }
+      }
+      return { valid: true, componentTag: options.expectedTag, diagnostics: [] }
     },
     mountRawComponent: (args) => {
       mountedArgs = args
@@ -62,7 +67,9 @@ test('capsule host validates through Coralite and requires safe raw mount API wi
     }
   }
   assert.equal(validateCapsuleSource('<template><button>Ask</button></template>', 'x-magic', coralite).valid, true)
-  assert.equal(validateCapsuleSource('<div>bad</div>', 'x-magic', coralite).valid, false)
+  const badSource = validateCapsuleSource('<div>bad</div>', 'x-magic', coralite)
+  assert.equal(badSource.valid, false)
+  assert.equal(badSource.errors[0].code, 'CORALITE-E100')
 
   const container = {}
   const ok = mountCapsule({ container, tag: 'x-magic', source: '<template><button>Ask</button></template>', state: {}, coralite, onAction: () => {} })

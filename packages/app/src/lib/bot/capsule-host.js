@@ -8,8 +8,20 @@ export function validateCapsuleSource (source, tag, coralite = globalThis.window
     return { valid: false, errors: [{ code: 'coralite_validator_unavailable', message: 'Coralite validateModule API required' }] }
   }
   try {
-    const result = coralite.validateModule(source, { tag })
-    return result?.valid === undefined ? { valid: false, errors: result?.errors ?? [{ code: 'invalid_validation_result', message: 'validator returned no result' }] } : result
+    const result = coralite.validateModule(source, { expectedTag: tag, filePath: `<capsule:${tag}>` })
+    if (result?.valid === undefined) {
+      return { valid: false, errors: result?.errors ?? [{ code: 'invalid_validation_result', message: 'validator returned no result' }] }
+    }
+    const raw = Array.isArray(result.errors) ? result.errors : Array.isArray(result.diagnostics) ? result.diagnostics : []
+    const errors = raw
+      .filter((entry) => entry && (entry.severity === undefined || entry.severity === 'error'))
+      .map((entry) => ({
+        code: entry.code ?? 'validation_error',
+        message: entry.message ?? String(entry),
+        ...(entry.line !== undefined ? { line: entry.line } : {}),
+        ...(entry.column !== undefined ? { column: entry.column } : {})
+      }))
+    return { ...result, errors }
   } catch (error) {
     return { valid: false, errors: [{ code: 'validation_failed', message: String(error?.message ?? error) }] }
   }

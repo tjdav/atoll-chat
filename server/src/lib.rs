@@ -632,6 +632,7 @@ pub fn build_app(state: AppState) -> Router {
         .route("/capsules/build/match", post(routes::bot_capsules::build_match))
         .route("/capsules/build/compose", post(routes::bot_capsules::build_compose))
         .route("/capsules/build/preview", post(routes::bot_capsules::build_preview))
+        .route("/capsules/build/compile", post(routes::bot_capsules::build_compile))
         .route("/capsules", post(routes::bot_capsules::deploy).get(routes::bot_capsules::list))
         .route("/capsules/{capsule_id}", get(routes::bot_capsules::get).patch(routes::bot_capsules::patch).delete(routes::bot_capsules::delete))
         .route("/capsules/{capsule_id}/versions", get(routes::bot_capsules::list_versions).post(routes::bot_capsules::create_version))

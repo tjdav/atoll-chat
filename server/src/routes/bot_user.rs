@@ -74,30 +74,68 @@ pub async fn put_encryption_key(
     if bytes.len() != 32 {
         return Err(ApiError::BadRequest("invalid_encryption_pubkey".to_string()));
     }
-    let leaf: Option<i64> = sqlx::query_scalar(
-        "SELECT MAX(leaf_index) FROM key_transparency_log WHERE user_id = ?",
+    let pubkey = req.encryption_pubkey.trim();
+    let existing_version: Option<i64> = sqlx::query_scalar(
+        "SELECT version FROM user_encryption_keys WHERE user_id = ?",
     )
     .bind(&auth.user_id)
     .fetch_optional(&state.pool)
-    .await?
-    .flatten();
-    let view = upsert_user_encryption_key(
-        &state.pool,
-        &auth.user_id,
-        req.encryption_pubkey.trim(),
-        leaf,
-    )
     .await?;
-    if let Some(leaf_index) = leaf {
-        let _ = sqlx::query(
-            "UPDATE key_transparency_log SET encryption_pubkey = ?, encryption_key_version = ? WHERE leaf_index = ?",
+    let next_version = existing_version.unwrap_or(0) + 1;
+    let user_identity: Option<(String, String)> = sqlx::query_as(
+        "SELECT username_token, identity_pubkey FROM users WHERE id = ?",
+    )
+    .bind(&auth.user_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    let view = if state.config.key_transparency_enabled {
+        let (username_token, identity_pubkey) =
+            user_identity.ok_or_else(|| ApiError::NotFound("user_not_found".to_string()))?;
+        let mut tx = state.pool.begin().await?;
+        let leaf_index = crate::key_transparency::log::append_encryption_key_leaf(
+            &mut tx,
+            &auth.user_id,
+            &username_token,
+            &identity_pubkey,
+            pubkey,
+            next_version,
         )
-        .bind(req.encryption_pubkey.trim())
-        .bind(view.version)
+        .await?;
+        sqlx::query(
+            r#"
+            INSERT INTO user_encryption_keys (user_id, version, pubkey, kt_leaf_index, created_at, updated_at)
+            VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+            ON CONFLICT(user_id) DO UPDATE SET
+                version = excluded.version,
+                pubkey = excluded.pubkey,
+                kt_leaf_index = excluded.kt_leaf_index,
+                updated_at = CURRENT_TIMESTAMP
+            "#,
+        )
+        .bind(&auth.user_id)
+        .bind(next_version)
+        .bind(pubkey)
         .bind(leaf_index)
-        .execute(&state.pool)
-        .await;
-    }
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        let row = sqlx::query_as::<_, (String, i64, String, Option<i64>, chrono::DateTime<chrono::Utc>, chrono::DateTime<chrono::Utc>)>(
+            "SELECT user_id, version, pubkey, kt_leaf_index, created_at, updated_at FROM user_encryption_keys WHERE user_id = ?",
+        )
+        .bind(&auth.user_id)
+        .fetch_one(&state.pool)
+        .await?;
+        UserEncryptionKeyView {
+            user_id: row.0,
+            version: row.1,
+            encryption_pubkey: row.2,
+            kt_leaf_index: row.3,
+            created_at: row.4,
+            updated_at: row.5,
+        }
+    } else {
+        upsert_user_encryption_key(&state.pool, &auth.user_id, pubkey, None).await?
+    };
     audit(
         &state.pool,
         Some(&auth.user_id),

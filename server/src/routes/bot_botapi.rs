@@ -412,7 +412,7 @@ pub async fn get_surface_state(
     Path(surface_id): Path<String>,
 ) -> Result<Json<SurfaceStateResponse>, ApiError> {
     Ok(Json(
-        surfaces::get_surface_state_for_user(&state.pool, &auth.user_id, &surface_id).await?,
+        surfaces::get_surface_state_for_user(&state.pool, &state.occupancy, &auth.user_id, &surface_id).await?,
     ))
 }
 

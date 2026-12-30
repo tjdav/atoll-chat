@@ -400,11 +400,8 @@ impl Interpreter {
                     .or_else(|| rendered_config.get("scopeKind"))
                     .and_then(Value::as_str)
                     .unwrap_or("bot");
-                let scope_id = rendered_config
-                    .get("scopeId")
-                    .and_then(Value::as_str)
-                    .unwrap_or("");
-                let result = host.get_setting(key, scope_kind, scope_id).await?;
+                let scope_id = default_setting_scope_id(&rendered_config, scope_kind, ctx);
+                let result = host.get_setting(key, scope_kind, &scope_id).await?;
                 Ok(RunOutcome::completed(result))
             }
             "settings-write" => {
@@ -414,12 +411,9 @@ impl Interpreter {
                     .or_else(|| rendered_config.get("scopeKind"))
                     .and_then(Value::as_str)
                     .unwrap_or("bot");
-                let scope_id = rendered_config
-                    .get("scopeId")
-                    .and_then(Value::as_str)
-                    .unwrap_or("");
+                let scope_id = default_setting_scope_id(&rendered_config, scope_kind, ctx);
                 let value = rendered_config.get("value").cloned().unwrap_or(Value::Null);
-                let result = host.write_setting(key, scope_kind, scope_id, value).await?;
+                let result = host.write_setting(key, scope_kind, &scope_id, value).await?;
                 Ok(RunOutcome::completed(result))
             }
             "math" => {
@@ -827,6 +821,24 @@ fn scope_string(kind: &str, cfg: &Value, ctx: &ExecutionContext) -> String {
         }
         _ => kind.to_string(),
     }
+}
+
+
+fn default_setting_scope_id(cfg: &Value, scope_kind: &str, ctx: &ExecutionContext) -> String {
+    cfg.get("scopeId")
+        .or_else(|| cfg.get("scope_id"))
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .unwrap_or_else(|| match scope_kind {
+            "user" => ctx
+                .actor
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+            "room" => ctx.room_id.clone(),
+            _ => String::new(),
+        })
 }
 
 fn required_str<'a>(cfg: &'a Value, key: &str) -> Result<&'a str, ExecError> {
