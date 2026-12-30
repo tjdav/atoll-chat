@@ -78,6 +78,8 @@ export function createBotApi ({ fetchImpl = (...a) => fetch(...a), token = null 
     getBotActivity: (botId, limit) => request(`/api/v1/bots/${encodeURIComponent(botId)}/activity${limit ? `?limit=${encodeURIComponent(limit)}` : ''}`),
     resumeBot: (botId) => request(`/api/v1/bots/${encodeURIComponent(botId)}/resume`, { method: 'POST' }),
     listRoomSurfaces: (r) => request(`/api/v1/rooms/${encodeURIComponent(r)}/surfaces`),
+    getPublisherKeys: (roomId, epoch) => request(`/api/v1/rooms/${encodeURIComponent(roomId)}/publisher-keys${epoch != null ? `?epoch=${encodeURIComponent(epoch)}` : ''}`),
+    publishPublisherKey: (roomId, payload) => request(`/api/v1/rooms/${encodeURIComponent(roomId)}/publisher-keys`, { method: 'POST', body: payload }),
     getSurfaceState: (s) => request(`/api/v1/surfaces/${encodeURIComponent(s)}/state`),
     setUserEncryptionKey: (pubkey) => request('/api/v1/users/me/encryption-key', { method: 'PUT', body: { encryption_pubkey: pubkey } }),
     getUserEncryptionKey: () => request('/api/v1/users/me/encryption-key')

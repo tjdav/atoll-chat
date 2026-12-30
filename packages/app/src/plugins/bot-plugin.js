@@ -14,6 +14,7 @@ export default definePlugin({
       const management = await import('../lib/bot/management.js')
       const operatorClient = await import('../lib/bot/operators.js')
       const userKeys = await import('../lib/bot/user-keys.js')
+      const publisherKeys = await import('../lib/bot/publisher-keys.js')
       const { getSessionToken } = await import('../lib/auth/token-store.js')
       return (instanceContext) => {
         const api = createBotApi()
@@ -40,6 +41,13 @@ export default definePlugin({
         const listOperators = guarded('listOperators')
         const listOperatorBots = guarded('listOperatorBots')
         const currentUserId = () => instanceContext?.auth?.session?.()?.user_id ?? null
+        const currentRoomEpoch = async (roomId) => {
+          try {
+            const mls = instanceContext?.crypto?.mls?.()
+            const epoch = await mls?.getEpoch?.(roomId)
+            return Number.isFinite(Number(epoch)) ? Number(epoch) : 0
+          } catch { return 0 }
+        }
         const isOperatorOf = async (botId, userId = null) => {
           const current = currentUserId()
           if (userId && current && userId !== current) {
@@ -91,6 +99,8 @@ export default definePlugin({
           putUserSetting: guarded('putUserSetting'),
           putRoomSetting: guarded('putRoomSetting'),
           getBotPreferences: guarded('getBotPreferences'),
+          getPublisherKeys: guarded('getPublisherKeys'),
+          publishPublisherKey: guarded('publishPublisherKey'),
           updateBotPreferences: guarded('updateBotPreferences'),
           listInboxThreads: guarded('listInboxThreads'),
           listInboxMessages: guarded('listInboxMessages'),
@@ -121,6 +131,57 @@ export default definePlugin({
               userId,
               rotate: Boolean(options.rotate)
             })
+          },
+          publishRoomPublisherKey: async (roomId, requestedEpoch = null) => {
+            await requireBots()
+            if (!roomId) throw Object.assign(new Error('room_id_required'), { code: 'room_id_required' })
+            const chat = instanceContext?.chat
+            if (!chat?.roomPublisherKey) {
+              throw Object.assign(new Error('room_publisher_key_unavailable'), { code: 'room_publisher_key_unavailable' })
+            }
+            const epoch = Number.isInteger(requestedEpoch) ? requestedEpoch : await currentRoomEpoch(roomId)
+            const pair = await chat.roomPublisherKey(roomId, epoch)
+            if (!pair) throw Object.assign(new Error('room_key_unavailable'), { code: 'room_key_unavailable' })
+            let signature = null
+            try {
+              const raw = await instanceContext?.secureStorage?.get?.('derived:identity_private_key')
+              if (raw && typeof instanceContext?.auth?.deriveIdentityKey === 'function') {
+                const bytes = typeof raw === 'string' ? crypto.b64uToBytes(raw) : raw
+                const identitySecret = await instanceContext.auth.deriveIdentityKey(bytes)
+                signature = publisherKeys.signPublisherKey(identitySecret, { roomId, epoch, publicKey: pair.publicKey })
+              }
+            } catch {}
+            const view = await api.publishPublisherKey(roomId, {
+              epoch,
+              public_key: pair.publicKey,
+              ...(signature ? { signature } : {})
+            })
+            return { ...pair, signature, view }
+          },
+          decryptSurfaceState: async ({ roomId, snapshot, epoch = null, userSecret = null } = {}) => {
+            await requireBots()
+            if (!roomId) throw Object.assign(new Error('room_id_required'), { code: 'room_id_required' })
+            const resolvedEpoch = Number.isInteger(epoch) ? epoch : await currentRoomEpoch(roomId)
+            const pair = instanceContext?.chat?.roomPublisherKey
+              ? await instanceContext.chat.roomPublisherKey(roomId, resolvedEpoch)
+              : null
+            let secret = userSecret
+            if (!secret) {
+              const userId = currentUserId()
+              if (!userId) throw Object.assign(new Error('user_id_required'), { code: 'user_id_required' })
+              const key = await userKeys.ensureUserEncryptionKey({
+                api,
+                secureStorage: instanceContext?.secureStorage,
+                userId
+              })
+              secret = key.secretKey
+            }
+            const decrypted = await publisherKeys.decryptSurfaceSnapshot({
+              snapshot,
+              sharedSecret: pair?.secretKey ?? null,
+              userSecret: secret
+            })
+            return { ...decrypted, epoch: resolvedEpoch }
           },
           respondOperatorQueue: async ({ botId, requestId, response, note = null }) => {
             await requireBots()
