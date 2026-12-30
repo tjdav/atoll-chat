@@ -89,7 +89,9 @@ const extensionComponents = [
   resolve(__dirname, 'src/extensions/admin/components/admin-detail.html'),
   resolve(__dirname, 'src/extensions/bots/components/bots-list-view.html'),
   resolve(__dirname, 'src/extensions/bots/components/bots-detail-view.html'),
-  resolve(__dirname, 'src/extensions/bots/components/bots-builder-modal.html')
+  resolve(__dirname, 'src/extensions/bots/components/bots-builder-modal.html'),
+  resolve(__dirname, 'src/extensions/operator-console/components/x-operator-console-list.html'),
+  resolve(__dirname, 'src/extensions/operator-console/components/x-operator-console-detail.html')
 ]
 
 import platformPlugin from './src/plugins/platform-plugin.js'

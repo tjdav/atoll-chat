@@ -17,6 +17,16 @@ pub struct OperatorView {
     pub bound_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Serialize, ToSchema)]
+pub struct OperatorBotView {
+    pub bot_id: String,
+    pub capsule_id: Option<String>,
+    pub display_name: String,
+    pub handle: String,
+    pub status: String,
+    pub bound_at: DateTime<Utc>,
+}
+
 pub async fn bind_operator(
     pool: &SqlitePool,
     bot_id: &str,
@@ -70,6 +80,39 @@ pub async fn bind_operator(
         bound_by: row.try_get("bound_by").ok(),
         bound_at: row.try_get("bound_at")?,
     })
+}
+
+/// Bots for which the authenticated user is currently a bound operator.
+/// This is the operator-facing discovery endpoint; it never exposes owner or
+/// grant data beyond the bot's public metadata.
+pub async fn list_operator_bots(
+    pool: &SqlitePool,
+    user_id: &str,
+) -> Result<Vec<OperatorBotView>, ApiError> {
+    let rows = sqlx::query(
+        r#"
+        SELECT b.bot_id, i.capsule_id, i.display_name, i.handle, i.status, b.bound_at
+        FROM bot_operator_bindings b
+        JOIN bot_identities i ON i.id = b.bot_id
+        WHERE b.user_id = ?
+        ORDER BY b.bound_at ASC
+        "#,
+    )
+    .bind(user_id)
+    .fetch_all(pool)
+    .await?;
+    let mut out = Vec::new();
+    for row in rows {
+        out.push(OperatorBotView {
+            bot_id: row.try_get("bot_id")?,
+            capsule_id: row.try_get("capsule_id").ok(),
+            display_name: row.try_get("display_name")?,
+            handle: row.try_get("handle")?,
+            status: row.try_get("status")?,
+            bound_at: row.try_get("bound_at")?,
+        });
+    }
+    Ok(out)
 }
 
 pub async fn list_operators(pool: &SqlitePool, bot_id: &str) -> Result<Vec<OperatorView>, ApiError> {

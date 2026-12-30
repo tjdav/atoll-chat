@@ -247,8 +247,13 @@ test('extension storage persists through the ext_storage repository', async () =
 })
 
 
-test('resolveHostServices forwards bot and capsule core plugins to core extensions only', async () => {
-  const bot = { enabled: async () => true, listCapsules: async () => [] }
+test('resolveHostServices forwards raw bot/capsule plugins to core extensions and a safe bot facade to standard extensions', async () => {
+  const bot = {
+    enabled: async () => true,
+    listCapsules: async () => [],
+    listOperatorBots: async () => [{ bot_id: 'bot_1' }],
+    listQueue: async () => []
+  }
   const capsule = { validateSource: () => ({ valid: true }) }
   const services = resolveHostServices({ bot, capsule })
   assert.equal(services.corePlugins.bot, bot)
@@ -265,6 +270,10 @@ test('resolveHostServices forwards bot and capsule core plugins to core extensio
     extension: { ...base, id: 'vendor.test' },
     services
   })
-  assert.equal(vendorCtx.bot, undefined)
   assert.equal(vendorCtx.capsule, undefined)
+  assert.equal(vendorCtx.bot.listCapsules, undefined)
+  assert.equal(vendorCtx.bot.api, undefined)
+  assert.equal(await vendorCtx.bot.enabled(), true)
+  assert.deepEqual(await vendorCtx.bot.listOperatorBots(), [{ bot_id: 'bot_1' }])
+  assert.deepEqual(await vendorCtx.bot.listQueue('bot_1', 'pending'), [])
 })

@@ -72,6 +72,31 @@ async fn operators_webhooks_and_grant_upgrade_reapproval() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(ops.as_array().unwrap().len(), 1);
 
+    let (status, operator_bots) = request_json(
+        &app,
+        Method::GET,
+        "/api/v1/users/me/operator-bots",
+        Some(&operator_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{operator_bots}");
+    let listed = operator_bots.as_array().unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0]["bot_id"], bot.bot_id);
+    assert_eq!(listed[0]["handle"], bot.handle);
+    assert_eq!(listed[0]["display_name"], "Ops Bot");
+    let (status, owner_operator_bots) = request_json(
+        &app,
+        Method::GET,
+        "/api/v1/users/me/operator-bots",
+        Some(&owner_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{owner_operator_bots}");
+    assert_eq!(owner_operator_bots.as_array().unwrap().len(), 0);
+
     // Enqueue with operator payload wrap.
     let (status, entry) = request_json(
         &app,
@@ -358,6 +383,16 @@ async fn operators_webhooks_and_grant_upgrade_reapproval() {
     )
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{denied}");
+    let (status, empty_bots) = request_json(
+        &app,
+        Method::GET,
+        "/api/v1/users/me/operator-bots",
+        Some(&operator_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{empty_bots}");
+    assert_eq!(empty_bots.as_array().unwrap().len(), 0);
     let _: Value = Value::Null;
 }
 

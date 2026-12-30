@@ -87,6 +87,27 @@ export function resolveHostServices(instanceContext = {}) {
     }
   }
 
+  const botPlugin = instanceContext.bot
+  const botExtensionApi = botPlugin
+    ? Object.freeze({
+        enabled: () => botPlugin.enabled?.(),
+        isOperatorOf: (botId, userId) => botPlugin.isOperatorOf?.(botId, userId),
+        listOperatorBots: () => botPlugin.listOperatorBots?.(),
+        listQueue: (botId, status) => botPlugin.listQueue?.(botId, status),
+        getQueueEntry: (botId, requestId) => botPlugin.getQueueEntry?.(botId, requestId),
+        respondQueue: (botId, requestId, ciphertext, note) => botPlugin.respondQueue?.(botId, requestId, ciphertext, note),
+        respondOperatorQueue: (options) => botPlugin.respondOperatorQueue?.(options),
+        getBot: (botId) => botPlugin.getBot?.(botId),
+        ensureUserEncryptionKey: (options) => botPlugin.ensureUserEncryptionKey?.(options),
+        createOperatorConsole: (options) => botPlugin.createOperatorConsole?.(options),
+        openOperatorPayload: (entry, secret) => botPlugin.openOperatorPayload?.(entry, secret),
+        sealOperatorResponse: (response, pubkey) => botPlugin.sealOperatorResponse?.(response, pubkey),
+        operatorClient: botPlugin.operatorClient,
+        onReconnect: (callback, signal) => botPlugin.onReconnect?.(callback, signal) ?? (() => {}),
+        subscribeQueueHints: (callback, signal) => botPlugin.subscribeQueueHints?.(callback, signal) ?? (() => {})
+      })
+    : undefined
+
   const sessionPlugin = instanceContext.session
   const sessionTransport = sessionPlugin ? {
     list: (roomId) => sessionPlugin.list(roomId),
@@ -225,6 +246,7 @@ export function resolveHostServices(instanceContext = {}) {
     fetchUserUrl: proxyFetch(true),
 
     sessionTransport,
+    botExtensionApi,
     corePlugins
   }
 }

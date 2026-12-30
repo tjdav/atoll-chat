@@ -64,6 +64,7 @@ export function createBotApi ({ fetchImpl = (...a) => fetch(...a), token = null 
     listInboxMessages: (botId) => request(`/api/v1/users/me/bot-inbox/${encodeURIComponent(botId)}`),
     ackInbox: (botId, ids) => request(`/api/v1/users/me/bot-inbox/${encodeURIComponent(botId)}/ack`, { method: 'POST', body: { message_ids: ids } }),
     getGrant: (r, b) => request(`/api/v1/rooms/${encodeURIComponent(r)}/bots/${encodeURIComponent(b)}`),
+    listOperatorBots: () => request('/api/v1/users/me/operator-bots'),
     listOperators: (botId) => request(`/api/v1/bots/${encodeURIComponent(botId)}/operators`),
     bindOperator: (botId, userId) => request(`/api/v1/bots/${encodeURIComponent(botId)}/operators`, { method: 'POST', body: { user_id: userId } }),
     unbindOperator: (botId, userId) => request(`/api/v1/bots/${encodeURIComponent(botId)}/operators/${encodeURIComponent(userId)}`, { method: 'DELETE' }),

@@ -8,9 +8,11 @@ import profile from './profile/index.js'
 import join from './join/index.js'
 import admin from './admin/index.js'
 import bots from './bots/index.js'
+import operatorConsole from './operator-console/index.js'
 
 /**
- * Ordered list of all 10 first-party Atoll extensions.
+ * Ordered list of bundled Atoll extensions: ten first-party `core.*`
+ * extensions plus the normal (non-core) operator console extension.
  */
 export const extensions = [
   chat,
@@ -22,5 +24,6 @@ export const extensions = [
   profile,
   join,
   admin,
-  bots
+  bots,
+  operatorConsole
 ]

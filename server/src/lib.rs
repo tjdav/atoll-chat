@@ -706,6 +706,7 @@ pub fn build_app(state: AppState) -> Router {
         .route("/capsules/{capsule_id}/assets/{asset_id}/wraps", post(routes::bot_assets::add_wrap))
         .route("/capsules/{capsule_id}/versions/{version}/assets", get(routes::bot_assets::list_bindings))
         .route("/capsules/{capsule_id}/versions/{version}/assets/{slot_id}", put(routes::bot_assets::bind))
+        .route("/users/me/operator-bots", get(routes::bot_operators::list_my_operator_bots))
         .route("/bots/{bot_id}/operators", get(routes::bot_operators::list_operators).post(routes::bot_operators::bind_operator))
         .route("/bots/{bot_id}/operators/{user_id}", delete(routes::bot_operators::unbind_operator))
         .route("/bots/me/operator-queue", post(routes::bot_operators::enqueue))
