@@ -1,0 +1,377 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atoll.chat/schemas/bot-platform/v1/capsule-manifest.schema.json",
+  "title": "Atoll Capsule Manifest v1",
+  "description": "Stored Capsule manifest. Structural metadata, public profile, declarations, entry points, action/event schemas, and generated Coralite UI source are server-visible. The Bot AST, slot/config values, initial state, and migration steps live inside the encrypted `bot.encrypted` envelope and are readable only by the runtime owning the recipient bot key. Status values follow Atoll's normative/reserved/deferred model; `published` visibility and the patch state variant are reserved.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "capsuleId",
+    "version",
+    "name",
+    "handle",
+    "minRuntimeVersion",
+    "minCatalogVersion",
+    "capabilities",
+    "bot",
+    "ui",
+    "actions",
+    "assetSlots",
+    "visibility"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0",
+      "description": "Version of the Capsule manifest schema."
+    },
+    "capsuleId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Stable server-assigned Capsule instance identifier."
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?$",
+      "description": "Immutable Capsule version (semantic version)."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "description": "Public display name."
+    },
+    "handle": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$",
+      "description": "Instance-unique public handle used for namespaced commands and mentions."
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 500,
+      "description": "Public description shown in grant and member contexts."
+    },
+    "icon": {
+      "type": "string",
+      "maxLength": 256,
+      "description": "Public icon reference or emoji identifier."
+    },
+    "ownerUserId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Server-visible owner user identifier; enforced by authorization, not trusted from clients."
+    },
+    "minRuntimeVersion": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Minimum hosted runtime version required by this manifest."
+    },
+    "minCatalogVersion": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Minimum primitive catalog version pinned by this manifest."
+    },
+    "capabilities": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/CapabilityId"
+      },
+      "description": "Capability ceiling required by this version. Room grants must be a subset after dependency closure."
+    },
+    "commands": {
+      "type": "array",
+      "description": "Public command declarations used by clients to build slash commands and argument UI.",
+      "items": {
+        "$ref": "#/$defs/CommandDeclaration"
+      }
+    },
+    "settings": {
+      "type": "array",
+      "description": "Public settings declarations used by clients to render user/room/bot settings forms.",
+      "items": {
+        "$ref": "#/$defs/SettingDeclaration"
+      }
+    },
+    "surfaces": {
+      "type": "array",
+      "description": "Public surface and entry-point declarations for the generated UI.",
+      "items": {
+        "$ref": "#/$defs/SurfaceDeclaration"
+      }
+    },
+    "actions": {
+      "type": "array",
+      "description": "Declared Capsule UI events and their argument schemas. Every emitted action must be declared here.",
+      "items": {
+        "$ref": "#/$defs/ActionDeclaration"
+      }
+    },
+    "assetSlots": {
+      "type": "array",
+      "description": "Declared typed asset slots; bindings are mutable data and are not part of the immutable manifest.",
+      "items": {
+        "$ref": "./asset-slot.schema.json"
+      }
+    },
+    "initialStateSchema": {
+      "type": "object",
+      "description": "Plaintext schema metadata for initial state structure. Actual initial state values are encrypted inside bot.encrypted and never stored here; this object only carries non-secret structural hints for clients/tools.",
+      "additionalProperties": true
+    },
+    "networkAllowlist": {
+      "type": "array",
+      "description": "Domains or URL patterns approved for outbound network calls through the server proxy. Declared by the recipe/primitive config and shown to room admins in grant review.",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 253
+      }
+    },
+    "recipeProvenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional public provenance for a recipe-built or composed Capsule.",
+      "properties": {
+        "recipeId": { "type": "string" },
+        "recipeVersion": { "type": "string" },
+        "engineVersion": { "type": "string" },
+        "mode": {
+          "type": "string",
+          "enum": ["recipe", "composed"]
+        }
+      }
+    },
+    "visibility": {
+      "type": "string",
+      "enum": ["private", "published"],
+      "default": "private",
+      "description": "`private` is normative. `published` is reserved for the deferred gallery/publishing feature and is rejected by normative implementations."
+    },
+    "bot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["encrypted"],
+      "properties": {
+        "encrypted": {
+          "$ref": "#/$defs/EncryptedBotBundle"
+        }
+      },
+      "description": "The private Bot bundle. Only the recipient bot's runtime can decrypt the envelope."
+    },
+    "ui": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["componentTag", "source"],
+      "properties": {
+        "componentTag": {
+          "type": "string",
+          "pattern": "^x-[a-z0-9][a-z0-9-]*$",
+          "description": "Custom element tag generated for the Capsule UI."
+        },
+        "source": {
+          "type": "string",
+          "description": "Visible generated Coralite component source (template/script/style). Validated before deployment and re-validated by the client before mount."
+        },
+        "entryPoints": {
+          "type": "array",
+          "description": "Surface entry points declared by the UI; mirrors `surfaces`.",
+          "items": {
+            "$ref": "#/$defs/SurfaceDeclaration"
+          }
+        }
+      }
+    },
+    "extensions": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Reserved extension pocket. Normative v1 ignores unknown keys."
+    }
+  },
+  "$defs": {
+    "CapabilityId": {
+      "type": "string",
+      "enum": [
+        "read_commands",
+        "read_metadata",
+        "read_content",
+        "read_history",
+        "post_message",
+        "post_attachment",
+        "post_reaction",
+        "edit_message",
+        "delete_message",
+        "manage_state",
+        "manage_schedules",
+        "network_http",
+        "receive_webhooks",
+        "manage_surfaces",
+        "manage_sessions",
+        "send_direct_messages",
+        "use_llm",
+        "use_operator_queue"
+      ],
+      "description": "Clean capability taxonomy derived from runtime host operations (Q34). Dependency rules are defined in bot-spec-v1 §4."
+    },
+    "CommandDeclaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "description"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "description": { "type": "string", "maxLength": 200 },
+        "argsSchema": {
+          "type": "object",
+          "description": "Optional JSON Schema for named command arguments; plaintext args are carried encrypted to the bot."
+        },
+        "requiredRole": {
+          "type": "string",
+          "enum": ["owner", "admin", "member"],
+          "description": "Optional room role requirement evaluated against the server-signed context. Default: any room member."
+        },
+        "invocableBy": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["user", "bot", "capsule"]
+          },
+          "description": "Optional actor classes allowed to invoke this command. Bot-to-bot invocation must be explicit."
+        }
+      }
+    },
+    "SettingDeclaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "type", "scope"],
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*$"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "text",
+            "number",
+            "boolean",
+            "select",
+            "multiselect",
+            "room-select",
+            "user-select",
+            "time-range",
+            "duration",
+            "color",
+            "file"
+          ]
+        },
+        "scope": {
+          "type": "string",
+          "enum": ["user", "room", "bot"],
+          "description": "user = per user per bot; room = per room per bot; bot = owner-controlled bot-wide."
+        },
+        "secret": {
+          "type": "boolean",
+          "default": false,
+          "description": "Secret values are stored bot-encrypted only and are write-only for clients."
+        },
+        "required": { "type": "boolean", "default": false },
+        "default": {},
+        "options": {
+          "type": "array",
+          "items": {},
+          "description": "Options for select/multiselect declarations."
+        },
+        "label": { "type": "string" },
+        "description": { "type": "string" }
+      }
+    },
+    "SurfaceDeclaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "scope"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "kind": {
+          "type": "string",
+          "enum": ["modal", "floating", "sheet", "popover", "rail", "list", "detail", "slot"],
+          "description": "Existing extension/floating surface vocabulary plus the draggable user-scoped floating overlay."
+        },
+        "scope": {
+          "type": "string",
+          "enum": ["room", "session", "user"],
+          "description": "Surface state encryption/serving scope. User-scoped surfaces are installation properties within a room-scoped Capsule."
+        },
+        "slot": {
+          "type": "string",
+          "description": "For kind=slot, the extension slot name (e.g. chat.composer.above)."
+        },
+        "label": { "type": "string" },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "admin", "member"],
+          "description": "Optional default role restriction for opening this surface."
+        },
+        "resizable": { "type": "boolean" },
+        "draggable": { "type": "boolean" },
+        "anchor": { "type": "string" },
+        "reserved": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Reserved extension data, e.g. subscribes_to for deferred Pattern 4."
+        }
+      }
+    },
+    "ActionDeclaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "argsSchema"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "description": "Exact action string emitted by a generated component primitive or component emit()."
+        },
+        "argsSchema": {
+          "type": "object",
+          "description": "JSON Schema for optional structured action arguments. Simple buttons may use an empty object schema."
+        },
+        "description": { "type": "string" }
+      }
+    },
+    "EncryptedBotBundle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["alg", "info", "ephemeralPubkey", "nonce", "ciphertext"],
+      "properties": {
+        "alg": {
+          "type": "string",
+          "const": "x25519-hkdf-sha256-aes256gcm"
+        },
+        "info": {
+          "type": "string",
+          "const": "bot-capsule-config-v1"
+        },
+        "ephemeralPubkey": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{43}$",
+          "description": "Base64url X25519 ephemeral public key (32 bytes)."
+        },
+        "nonce": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{16}$",
+          "description": "Base64url AES-GCM nonce (12 bytes)."
+        },
+        "ciphertext": {
+          "type": "string",
+          "description": "Base64url AES-256-GCM ciphertext with appended 16-byte tag. Plaintext is UTF-8 JSON: { ast: BotAst, config: object, initial_state: object, migrations: StateMigration[] }."
+        }
+      },
+      "description": "AES-256-GCM envelope encrypted to the bot X25519 encryption public key (`bot_command_pubkey`) via ephemeral X25519 ECDH + HKDF-SHA256 info `bot-capsule-config-v1`. Plaintext contains the validated Bot AST (bot-ast.schema.json), slot/config values, initial state defaults, and migration steps. Server stores only this ciphertext."
+    }
+  }
+}

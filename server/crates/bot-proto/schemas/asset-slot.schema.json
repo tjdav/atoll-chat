@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atoll.chat/schemas/bot-platform/v1/asset-slot.schema.json",
+  "title": "Atoll Capsule Asset Slot v1",
+  "description": "A typed slot declared by a Capsule for encrypted user/admin-provided assets (images, audio, files, fonts). The manifest carries the immutable declaration; bindings are mutable data and update without recompiling or redeploying the Capsule. Asset blobs are encrypted with their own per-asset content key, wrapped to the room publisher key (room/session scope) or user encryption key (user scope) and re-wrapped on MLS epoch rotation by an authorized client. Clients resolve `atoll://` references through the crypto/asset layer via getters or base-primitive attribute transforms.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "type"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(?:\\.[a-z0-9][a-z0-9-]*)+$",
+      "description": "Dotted asset slot identifier, e.g. `state.idle`, `card.ace.hearts`, `cover`."
+    },
+    "type": {
+      "type": "string",
+      "enum": ["image", "audio", "video", "font", "file"],
+      "description": "Slot media type. `image`, `audio`, and `file` are normative; `video` and `font` are reserved."
+    },
+    "scope": {
+      "type": "string",
+      "enum": ["room", "session", "user"],
+      "default": "room",
+      "description": "Key-wrapping and visibility scope."
+    },
+    "required": {
+      "type": "boolean",
+      "default": false
+    },
+    "multiple": {
+      "type": "boolean",
+      "default": false,
+      "description": "Allow multiple bound assets; reserved for non-single slots."
+    },
+    "label": { "type": "string", "maxLength": 120 },
+    "description": { "type": "string", "maxLength": 500 },
+    "mimeTypes": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Accepted MIME types; empty/omitted means the Capsule's default type restrictions."
+    },
+    "maxBytes": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Per-blob maximum plaintext size; server enforces min(declared, instance limit)."
+    },
+    "reserved": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Reserved extension pocket for future slot attributes (e.g. multi-select ordering)."
+    }
+  }
+}

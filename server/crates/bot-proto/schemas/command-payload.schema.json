@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atoll.chat/schemas/bot-platform/v1/command-payload.schema.json",
+  "title": "Atoll Bot Command Payload v1",
+  "description": "Plaintext payload encrypted by a client to the bot's X25519 command public key (`bot_command_pubkey`) with ephemeral X25519 ECDH, HKDF-SHA256 info `bot-command-v1`, and AES-256-GCM. It intentionally contains no trusted identity, role, origin, or locale fields: the server derives and cryptographically signs the actor context (invoker, roles, room/session, Capsule/surface origin, locale/timezone, timestamp, sequence) and attaches it to the durable event delivered to the runtime.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["action"],
+  "properties": {
+    "action": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+      "description": "Command/action name declared by the Capsule (for slash commands) or by the manifest action declaration (for generated UI emissions)."
+    },
+    "args": {
+      "type": "object",
+      "description": "Named arguments validated against the declared action/command JSON Schema before sending. Positional arguments are not used.",
+      "additionalProperties": true
+    },
+    "clientRequestId": {
+      "type": "string",
+      "maxLength": 128,
+      "description": "Optional client-generated idempotency hint. The server issues the authoritative command/request ID."
+    }
+  }
+}
