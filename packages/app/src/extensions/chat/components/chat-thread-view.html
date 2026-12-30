@@ -869,7 +869,7 @@
       surface?.close?.()
     }
     let pageSize = 50
-    let typingContext = { memberNicknames: new Map(), peerNames: {}, directRoomTitle: '' }
+    let typingContext = { memberNicknames: new Map(), peerNames: {}, directRoomTitle: '', roomTitle: '', roomDescription: '' }
     const senderLabelFor = (id) => {
       if (isSelfReactor(id, selfUserId)) return i18n.t('chat.you')
       return resolveSenderLabel(id, {
@@ -1223,13 +1223,26 @@
       const windowHasMore = Array.isArray(windowResult) ? null : windowResult?.hasMore ?? null
       const memberNicknames = new Map(nicknameRows.map((row) => [row.user_id, row.nickname]))
       let directRoomTitle = ''
+      let roomTitle = ''
+      if (roomMetadata) {
+        roomTitle = await Promise.resolve(chat.roomTitle?.(roomId, roomMetadata)).catch(() => '') || ''
+      }
       if (roomMetadata?.direct) {
-        directRoomTitle = await Promise.resolve(chat.roomTitle?.(roomId, roomMetadata)).catch(() => '') || ''
+        directRoomTitle = roomTitle
         if (!directRoomTitle && typeof chat.cachedRoomName === 'function') {
           directRoomTitle = await Promise.resolve(chat.cachedRoomName(roomId)).catch(() => '') || ''
         }
       }
-      typingContext = { memberNicknames, peerNames, directRoomTitle }
+      if (!roomTitle && typeof chat.cachedRoomName === 'function') {
+        roomTitle = await Promise.resolve(chat.cachedRoomName(roomId)).catch(() => '') || ''
+      }
+      typingContext = {
+        memberNicknames,
+        peerNames,
+        directRoomTitle,
+        roomTitle: roomTitle || directRoomTitle,
+        roomDescription: String(roomMetadata?.description ?? '')
+      }
       refreshTyping()
 
       const { isExpired, formatRemaining } = await import('../../../lib/chat/disappearing.js')
@@ -1833,6 +1846,8 @@
                   mode: overrideMode ?? settings.get('transcriptionMode') ?? 'fast',
                   variant: settings.get('transcriptionMultilingualModel') ?? 'turbo',
                   language: settings.get('transcriptionLanguage') ?? 'auto',
+                  contextTitle: typingContext.roomTitle || typingContext.directRoomTitle,
+                  contextDescription: typingContext.roomDescription,
                   durationMs: msg.voice?.durationMs,
                   signal,
                   onProgress: (event) => {
