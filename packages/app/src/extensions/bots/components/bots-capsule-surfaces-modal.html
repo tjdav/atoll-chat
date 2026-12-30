@@ -1,0 +1,223 @@
+<template id="bots-capsule-surfaces-modal">
+  <ui-panel surface="detail" data-testid="bots-capsule-surfaces" heading="{{ heading }}">
+    <p class="bots-capsules__status" role="status" aria-live="polite" data-error="{{ statusError }}" hidden="{{ hideStatus }}">{{ statusText }}</p>
+    <div class="c-stack bots-capsules" ref="content">
+      <div class="bots-capsules__list" ref="listEl"></div>
+      <div class="bots-capsules__surface" ref="surfaceEl" hidden="{{ hideSurface }}"></div>
+    </div>
+    <div class="bots-capsules__actions">
+      <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="backBtn" hidden="{{ hideBack }}">{{ backLabel }}</button>
+      <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="closeBtn">{{ closeLabel }}</button>
+    </div>
+  </ui-panel>
+</template>
+
+<style>
+  :host { display: block; }
+  .bots-capsules { gap: var(--space-3); }
+  .bots-capsules__list { display: flex; flex-direction: column; gap: var(--space-2); }
+  .bots-capsules__group { margin: 0; font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-text-muted); }
+  .bots-capsules__item { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-0); color: var(--color-text-primary); font: inherit; font-size: var(--font-size-sm); cursor: pointer; text-align: start; }
+  .bots-capsules__item:hover, .bots-capsules__item:focus-visible { border-color: var(--color-accent-500); }
+  .bots-capsules__summary { margin: 0; font-size: var(--font-size-xs); color: var(--color-text-muted); overflow-wrap: anywhere; }
+  .bots-capsules__surface { min-width: 0; }
+  .bots-capsules__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+  .bots-capsules__status { margin: 0 0 var(--space-2); font-size: var(--font-size-sm); color: var(--color-text-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .bots-capsules__status[data-error="true"] { color: var(--color-danger-text); }
+</style>
+
+<script type="module">
+  export function server() {
+    return { statusText: '', error: false, mode: 'list' }
+  }
+
+  export const getters = {
+    heading: ({ i18n }) => i18n.t('bots.capsuleSurfacesTitle'),
+    backLabel: ({ i18n }) => i18n.t('common.back'),
+    closeLabel: ({ i18n }) => i18n.t('common.close'),
+    statusText: ({ state }) => state.statusText,
+    statusError: ({ state }) => String(Boolean(state.error)),
+    hideStatus: ({ state }) => !state.statusText,
+    hideSurface: ({ state }) => state.mode !== 'surface',
+    hideBack: ({ state }) => state.mode !== 'surface'
+  }
+
+  export async function client({ state, refs, router, bot, capsule, chat, i18n, signal }) {
+    const { collectRoomCapsuleSurfaces } = await import('../../../lib/bot/capsule-surfaces.js')
+    const listEl = refs('listEl')
+    const surfaceEl = refs('surfaceEl')
+    const roomId = router.getRoute().params?.roomId ?? router.getRoute().id ?? ''
+    let models = []
+    let activeBridge = null
+    let stateGeneration = 0
+
+    const setStatus = (text, error = false) => {
+      state.statusText = text
+      state.error = Boolean(error)
+    }
+
+    const showList = () => {
+      state.mode = 'list'
+      stateGeneration += 1
+      activeBridge = null
+      surfaceEl.replaceChildren()
+      renderList()
+    }
+
+    const renderList = () => {
+      listEl.replaceChildren()
+      if (models.length === 0) {
+        const p = document.createElement('p')
+        p.className = 'bots-capsules__summary'
+        p.textContent = i18n.t('bots.capsuleSurfacesEmpty')
+        listEl.appendChild(p)
+        return
+      }
+      const byBot = new Map()
+      for (const model of models) {
+        if (!byBot.has(model.botId)) byBot.set(model.botId, [])
+        byBot.get(model.botId).push(model)
+      }
+      for (const group of byBot.values()) {
+        const header = document.createElement('p')
+        header.className = 'bots-capsules__group'
+        const first = group[0]
+        header.textContent = `${first.botLabel}${first.handle ? ` (@${first.handle})` : ''}`
+        listEl.appendChild(header)
+        for (const model of group) {
+          const btn = document.createElement('button')
+          btn.type = 'button'
+          btn.className = 'bots-capsules__item'
+          btn.dataset.surfaceId = model.surface.id
+          btn.dataset.surfaceKind = model.surface.kind
+          const label = document.createElement('span')
+          label.textContent = model.surface.label || model.surface.id
+          const meta = document.createElement('span')
+          meta.className = 'bots-capsules__summary'
+          meta.textContent = `${model.surface.kind} · ${model.surface.scope}`
+          btn.append(label, meta)
+          btn.addEventListener('click', () => openSurface(model), { signal })
+          listEl.appendChild(btn)
+        }
+      }
+    }
+
+    const applyDecryptedState = async (model, surfaceGeneration) => {
+      try {
+        const snapshot = await capsule.fetchSurfaceState(model.surface.id)
+        if (surfaceGeneration !== stateGeneration || signal.aborted) return
+        if (snapshot?.bot_id && snapshot.bot_id !== model.botId) return
+        const decrypted = await bot.decryptSurfaceState({ roomId, snapshot })
+        if (surfaceGeneration !== stateGeneration || signal.aborted) return
+        let attempts = 0
+        const apply = () => {
+          if (surfaceGeneration !== stateGeneration) return
+          const innerHost = surfaceEl.querySelector('capsule-host')
+          if (innerHost) {
+            innerHost.state = decrypted.state ?? {}
+            return
+          }
+          if (attempts++ < 20) setTimeout(apply, 25)
+        }
+        apply()
+      } catch {
+        // Surface state is optional; the Capsule still mounts with empty state.
+      }
+    }
+
+    const openSurface = (model) => {
+      state.mode = 'surface'
+      stateGeneration += 1
+      const surfaceGeneration = stateGeneration
+      listEl.replaceChildren()
+      surfaceEl.replaceChildren()
+      setStatus('')
+      const surfaceHost = document.createElement('capsule-surface-host')
+      surfaceHost.setAttribute('capsule-id', model.capsuleId ?? '')
+      surfaceHost.setAttribute('version', model.version ?? '')
+      surfaceHost.setAttribute('room-id', roomId)
+      surfaceHost.setAttribute('surface-id', model.surface.id)
+      surfaceHost.setAttribute('kind', model.surface.kind)
+      surfaceHost.setAttribute('label', model.surface.label || model.surface.id)
+      surfaceHost.addEventListener('capsule-surface-close', () => showList(), { signal })
+      surfaceHost.addEventListener('capsule-action', (event) => {
+        if (!activeBridge || !event?.detail) return
+        void activeBridge.emit(event.detail)
+      }, { signal })
+      surfaceEl.appendChild(surfaceHost)
+
+      activeBridge = capsule.createActionBridge({
+        manifest: {
+          capsuleId: model.capsuleId,
+          version: model.version,
+          actions: Array.isArray(model.meta?.actions) ? model.meta.actions : []
+        },
+        botId: model.botId,
+        roomId,
+        capsuleId: model.capsuleId,
+        capsuleVersion: model.version,
+        waitForResult: async (commandId) => {
+          try {
+            const key = await bot.ensureUserEncryptionKey()
+            return await bot.waitForBotCommandResult({
+              commandId,
+              userSecret: key.secretKey ?? key,
+              timeoutMs: 15_000,
+              pollMs: 500,
+              signal
+            })
+          } catch {
+            return { result: null }
+          }
+        },
+        onPending: (pending) => {
+          setStatus(i18n.t('bots.capsuleActionPending', { commandId: pending?.commandId ?? '' }))
+        },
+        onResult: async (resolved) => {
+          if (surfaceGeneration !== stateGeneration) return
+          const { formatBotCommandResult } = await import('../../../lib/bot/command-result.js')
+          const text = formatBotCommandResult(resolved?.result)
+          setStatus(text
+            ? i18n.t('bots.capsuleActionResult', { text })
+            : i18n.t('bots.capsuleActionCompleted'))
+        },
+        onError: (failure) => {
+          if (surfaceGeneration !== stateGeneration) return
+          const message = failure?.error ?? failure?.errors?.[0]?.message ?? i18n.t('bots.capsuleActionFailed')
+          setStatus(message, true)
+        }
+      })
+      void applyDecryptedState(model, surfaceGeneration)
+    }
+
+    refs('closeBtn').addEventListener('click', () => router.dismiss(), { signal })
+    refs('backBtn').addEventListener('click', () => showList(), { signal })
+
+    if (!roomId) {
+      setStatus(i18n.t('bots.capsuleSurfacesNoRoom'), true)
+      return
+    }
+    setStatus(i18n.t('bots.capsuleSurfacesLoading'))
+    try {
+      const enabled = await capsule.enabled()
+      if (!enabled) {
+        setStatus(i18n.t('capsuleHost.disabled'), true)
+        return
+      }
+      const grantsRaw = await bot.listRoomBots(roomId)
+      const grants = Array.isArray(grantsRaw) ? grantsRaw : (grantsRaw?.grants ?? grantsRaw?.bots ?? [])
+      const active = grants.filter((grant) => !grant?.status || grant.status === 'active')
+      const metas = await Promise.all(active.map((grant) => {
+        const botId = grant.bot_id ?? grant.botId
+        return botId ? bot.getBot(botId).catch(() => null) : Promise.resolve(null)
+      }))
+      if (signal.aborted) return
+      const role = chat.roomRole?.(roomId) ?? null
+      models = collectRoomCapsuleSurfaces({ grants: active, metas, role })
+      setStatus(models.length === 0 ? i18n.t('bots.capsuleSurfacesEmpty') : '')
+      renderList()
+    } catch (err) {
+      setStatus(err?.message ?? i18n.t('bots.capsuleSurfacesLoadFailed'), true)
+    }
+  }
+</script>

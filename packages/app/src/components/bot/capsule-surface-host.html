@@ -1,0 +1,124 @@
+<template id="capsule-surface-host">
+  <section class="capsule-surface" data-testid="capsule-surface-host" data-kind="{{ surfaceKind }}" data-mode="{{ surfaceMode }}" role="{{ surfaceRole }}" aria-modal="{{ ariaModalAttr }}" aria-label="{{ labelText }}" ref="rootEl">
+    <header class="capsule-surface__header" ref="headerEl">
+      <h2 class="capsule-surface__title">{{ labelText }}</h2>
+      <button type="button" class="c-btn--icon capsule-surface__close" ref="closeBtn" aria-label="{{ closeLabel }}">
+        <ui-icon name="close-circle" size="sm" aria-hidden="true"></ui-icon>
+      </button>
+    </header>
+    <div class="capsule-surface__body" ref="bodyEl"></div>
+  </section>
+</template>
+
+<style>
+  :host { display: block; min-width: 0; }
+  .capsule-surface { display: flex; flex-direction: column; width: min(560px, 100%); max-height: 80dvh; border: 1px solid var(--color-border); border-radius: var(--radius-modal); background: var(--color-surface-0); box-shadow: var(--shadow-modal); overflow: hidden; }
+  .capsule-surface[data-kind="sheet"] { width: 100%; max-height: 85dvh; border-end-start-radius: 0; border-end-end-radius: 0; }
+  .capsule-surface[data-kind="popover"] { width: min(360px, 100%); box-shadow: var(--shadow-float); }
+  .capsule-surface[data-kind="floating"] { position: relative; width: min(420px, 100%); box-shadow: var(--shadow-float); resize: both; overflow: auto; }
+  .capsule-surface[data-kind="rail"] { width: min(280px, 100%); }
+  .capsule-surface[data-kind="list"] { width: min(360px, 100%); }
+  .capsule-surface[data-kind="detail"] { width: min(560px, 100%); }
+  .capsule-surface[data-kind="slot"] { width: auto; max-height: none; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+  .capsule-surface__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: var(--header-height); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--color-divider); }
+  .capsule-surface[data-kind="slot"] .capsule-surface__header { display: none; }
+  .capsule-surface[data-kind="floating"] .capsule-surface__header { cursor: grab; touch-action: none; }
+  .capsule-surface__title { margin: 0; font-size: var(--font-size-base); font-weight: var(--font-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .capsule-surface__close { flex: none; color: var(--color-text-muted); }
+  .capsule-surface__body { min-width: 0; min-height: 0; overflow: auto; padding: var(--space-3); }
+  .capsule-surface[data-kind="slot"] .capsule-surface__body { padding: 0; overflow: visible; }
+</style>
+
+<script type="module">
+  export const attributes = {
+    capsuleId: { type: String, default: '' },
+    version: { type: String, default: '' },
+    roomId: { type: String, default: '' },
+    surfaceId: { type: String, default: '' },
+    kind: { type: String, default: 'detail' },
+    label: { type: String, default: '' }
+  }
+
+  export function server() {
+    return {
+      capsuleId: '',
+      version: '',
+      roomId: '',
+      surfaceId: '',
+      kind: 'detail',
+      label: ''
+    }
+  }
+
+  export const getters = {
+    surfaceKind: ({ state }) => state.kind || 'detail',
+    surfaceMode: ({ state }) => ['modal', 'sheet'].includes(state.kind) ? state.kind : (['floating', 'popover'].includes(state.kind) ? state.kind : 'embedded'),
+    surfaceRole: ({ state }) => ['modal', 'sheet', 'floating', 'popover'].includes(state.kind) ? 'dialog' : 'region',
+    ariaModalAttr: ({ state }) => ['modal', 'sheet'].includes(state.kind) ? 'true' : 'false',
+    labelText: ({ state, i18n }) => state.label || state.surfaceId || i18n.t('capsuleSurface.defaultLabel'),
+    closeLabel: ({ i18n }) => i18n.t('capsuleSurface.close')
+  }
+
+  export function client({ state, refs, signal }) {
+    const rootEl = refs('rootEl')
+    const headerEl = refs('headerEl')
+    const bodyEl = refs('bodyEl')
+    const hostEl = document.createElement('capsule-host')
+    hostEl.setAttribute('capsule-id', state.capsuleId || '')
+    hostEl.setAttribute('version', state.version || '')
+    hostEl.setAttribute('room-id', state.roomId || '')
+    bodyEl.appendChild(hostEl)
+
+    refs('closeBtn').addEventListener('click', () => {
+      rootEl.dispatchEvent(new CustomEvent('capsule-surface-close', {
+        bubbles: true,
+        composed: true,
+        detail: { surfaceId: state.surfaceId || '', kind: state.kind || '' }
+      }))
+    }, { signal })
+
+    let drag = null
+    const isDraggable = () => (state.kind || 'detail') === 'floating'
+    const onPointerDown = (event) => {
+      if (!isDraggable()) return
+      if (event.target?.closest?.('.capsule-surface__close')) return
+      const rect = rootEl.getBoundingClientRect?.()
+      if (rect) {
+        rootEl.style.position = 'fixed'
+        rootEl.style.left = `${rect.left}px`
+        rootEl.style.top = `${rect.top}px`
+        rootEl.style.margin = '0'
+      }
+      drag = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        left: rect?.left ?? 0, // rtl-ignore pointer-anchored drag coordinates
+        top: rect?.top ?? 0
+      }
+      headerEl.setPointerCapture?.(event.pointerId)
+      event.preventDefault?.()
+    }
+    const onPointerMove = (event) => {
+      if (!drag || (drag.pointerId !== undefined && event.pointerId !== drag.pointerId)) return
+      const left = Math.max(0, drag.left + (event.clientX - drag.startX))
+      const top = Math.max(0, drag.top + (event.clientY - drag.startY))
+      rootEl.style.left = `${left}px`
+      rootEl.style.top = `${top}px`
+    }
+    const endDrag = (event) => {
+      if (!drag) return
+      if (event?.pointerId !== undefined && event.pointerId !== drag.pointerId) return
+      drag = null
+      headerEl.releasePointerCapture?.(event?.pointerId)
+    }
+    headerEl.addEventListener('pointerdown', onPointerDown, { signal })
+    headerEl.addEventListener('pointermove', onPointerMove, { signal })
+    headerEl.addEventListener('pointerup', endDrag, { signal })
+    headerEl.addEventListener('pointercancel', endDrag, { signal })
+
+    signal.addEventListener('abort', () => {
+      hostEl.remove?.()
+    }, { once: true })
+  }
+</script>

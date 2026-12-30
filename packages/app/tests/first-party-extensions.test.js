@@ -124,6 +124,7 @@ test('buildVocabulary includes all bundled extensions routes, overlays, slots, c
   assert.ok(vocab.routes.overlays.some((o) => o.route === 'room-settings' && o.extensionId === 'core.chat'))
   assert.ok(vocab.routes.overlays.some((o) => o.route === 'bots-room-grants' && o.extensionId === 'core.bots'))
   assert.ok(vocab.routes.overlays.some((o) => o.route === 'bot-ui-preview' && o.extensionId === 'core.bots'))
+  assert.ok(vocab.routes.overlays.some((o) => o.route === 'capsule-surfaces' && o.extensionId === 'core.bots'))
   assert.ok(vocab.routes.overlays.some((o) => o.route === 'call-pre' && o.extensionId === 'core.calls'))
   assert.ok(vocab.commands.some((c) => c.name === 'roll' && c.extensionId === 'core.chat'))
   assert.ok(vocab.sessions.some((s) => s.type === 'voice' && s.extensionId === 'core.hangouts'))
