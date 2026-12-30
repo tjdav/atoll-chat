@@ -266,10 +266,18 @@ Apache License
    limitations under the License.
 ```
 
+## TinyASR — Apache License 2.0
+
+The Android native speech-to-text engine builds [TinyASR](https://github.com/dkaraush/tinyasr) (Apache License 2.0, Copyright Telegram / tinyasr contributors) from the vendored Rust source in `packages/capacitor-whisper/third_party/tinyasr`; the license text is reproduced there in `LICENSE`.
+
+TinyASR language packs (`.tzf`), `tinylid.bin` and `tinypar.tpar` are downloaded on demand and are also licensed under the Apache License 2.0 (<https://huggingface.co/TelegramMessenger/TinyASR>). TinyASR models were trained primarily on YODAS v3 (ESPnet, CC BY 3.0, <https://huggingface.co/datasets/espnet/yodas3>); see the dataset card for per-source attribution. Voice activity detection uses Silero VAD (MIT, <https://github.com/snakers4/silero-vad>).
+
 ## Runtime-downloaded speech models
 
-Speech-to-text (Whisper) and text-to-speech (Kokoro) models, including Kokoro voice files, are **not bundled** with this repository or app. They are downloaded on demand from the model manifest served by the server operator (`STT_MODELS_PATH`, `TTS_MODELS_PATH`). Upstream projects and their licenses include:
+Speech-to-text (TinyASR and Whisper) and text-to-speech (Kokoro) models, including Kokoro voice files, are **not bundled** with this repository or app. They are downloaded on demand from the model manifest served by the server operator (`STT_MODELS_PATH`, `TTS_MODELS_PATH`). Upstream projects and their licenses include:
 
+- **TinyASR** — Apache License 2.0 (<https://github.com/dkaraush/tinyasr>)
+- **Silero VAD** — MIT (<https://github.com/snakers4/silero-vad>)
 - **OpenAI Whisper** — MIT (<https://github.com/openai/whisper>)
 - **Kokoro** — Apache License 2.0 (<https://github.com/hexgrad/kokoro>)
 - **eSpeak NG** phonemizer data — GPL-3.0-or-later (<https://github.com/espeak-ng/espeak-ng>), used through the `espeak-phonemizer` npm package listed in the dependency inventory

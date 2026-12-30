@@ -132,6 +132,10 @@
       if (model.mode === 'multilingual') {
         return i18n.t(model.variant === 'large-v3' ? 'settings.transcriptionModelLarge' : 'settings.transcriptionModelTurbo')
       }
+      if (typeof model.id === 'string' && model.id.startsWith('tinyasr-')) {
+        const languages = model.id.slice('tinyasr-'.length).split('-').filter(Boolean)
+        return `TinyASR (${languages.join(', ')})`
+      }
       if (model.mode === 'fast') return i18n.t('settings.transcriptionModelFast')
       return model.id
     }

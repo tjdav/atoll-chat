@@ -27,6 +27,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
  * Native local speech-to-text backed by whisper.cpp (JNI).
@@ -48,6 +50,10 @@ public class WhisperPlugin extends Plugin {
 
     private long nativeHandle = 0;
     private String loadedModelPath = null;
+    private long tinyasrHandle = 0;
+    private String loadedTinyAsrKey = null;
+    private long lidHandle = 0;
+    private String loadedLidKey = null;
     private boolean transcribing = false;
     private boolean destroyed = false;
 
@@ -95,6 +101,13 @@ public class WhisperPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void capabilities(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("tinyasr", true);
+        call.resolve(result);
+    }
+
+    @PluginMethod
     public void modelInfo(PluginCall call) {
         try {
             File file = modelFile(call.getString("modelId"), call.getInt("version", 1), call.getString("fileName"));
@@ -119,7 +132,10 @@ public class WhisperPlugin extends Plugin {
         executor.execute(() -> {
             try {
                 File modelDir = new File(new File(nativeRoot(), "models"), modelId);
-                if (loadedModelPath != null && loadedModelPath.startsWith(modelDir.getAbsolutePath() + File.separator)) {
+                String modelDirPrefix = modelDir.getAbsolutePath() + File.separator;
+                if ((loadedModelPath != null && loadedModelPath.startsWith(modelDirPrefix)) ||
+                    (loadedTinyAsrKey != null && loadedTinyAsrKey.startsWith(modelDirPrefix)) ||
+                    (loadedLidKey != null && loadedLidKey.startsWith(modelDirPrefix))) {
                     releaseEngine();
                 }
                 File versionDir = new File(modelDir, String.valueOf(version));
@@ -297,9 +313,15 @@ public class WhisperPlugin extends Plugin {
     public void transcribe(PluginCall call) {
         String audioPath = call.getString("path");
         String modelPath = call.getString("modelPath");
+        String engine = call.getString("engine", "whisper");
         String language = call.getString("language", "auto");
         int threads = call.getInt("threads", defaultThreads());
         int beamSize = call.getInt("beamSize", 1);
+        String vadPath = call.getString("vadPath");
+        String paraPath = call.getString("paraPath");
+        String contextTitle = call.getString("contextTitle");
+        String contextDescription = call.getString("contextDescription");
+        String contextCaption = call.getString("contextCaption");
         if (audioPath == null || modelPath == null) {
             call.reject("transcription_audio_decode_failed");
             return;
@@ -313,6 +335,7 @@ public class WhisperPlugin extends Plugin {
             call.reject("transcription_audio_decode_failed");
             return;
         }
+        final boolean tinyasr = "tinyasr".equals(engine);
         transcribeCancel.set(false);
         executor.execute(() -> {
             try {
@@ -320,8 +343,45 @@ public class WhisperPlugin extends Plugin {
                     throw new WhisperException("transcription_model_download_failed:missing");
                 }
                 if (transcribeCancel.get()) throw new WhisperException("transcription_aborted");
+                float[] samples;
+                if (tinyasr) {
+                    if (vadPath == null) throw new WhisperException("transcription_model_download_failed:missing_vad");
+                    File vadFile = new File(vadPath);
+                    if (!vadFile.isFile()) throw new WhisperException("transcription_model_download_failed:missing_vad");
+                    File paraFile = paraPath == null || paraPath.isEmpty() ? null : new File(paraPath);
+                    if (paraFile != null && !paraFile.isFile()) paraFile = null;
+                    ensureTinyAsrEngine(modelFile, vadFile, paraFile);
+                    samples = readFloatPcm(audioFile);
+                    if (samples.length == 0) throw new WhisperException("transcription_audio_decode_failed");
+                    if (transcribeCancel.get()) throw new WhisperException("transcription_aborted");
+                    transcribing = true;
+                    String[] pieces;
+                    try {
+                        pieces = TinyAsrLib.nativeTranscribe(
+                            tinyasrHandle,
+                            samples,
+                            language,
+                            Math.max(1, Math.min(8, threads)),
+                            Math.max(1, beamSize),
+                            contextTitle,
+                            contextDescription,
+                            contextCaption
+                        );
+                    } finally {
+                        transcribing = false;
+                    }
+                    if (pieces == null) {
+                        throw new WhisperException("transcription_failed");
+                    }
+                    String text = parseTinyAsrPieces(pieces);
+                    JSObject result = new JSObject();
+                    result.put("text", text);
+                    result.put("language", language == null || "auto".equals(language) ? "" : language);
+                    resolveOnMain(call, result);
+                    return;
+                }
                 ensureEngine(modelFile);
-                float[] samples = readFloatPcm(audioFile);
+                samples = readFloatPcm(audioFile);
                 if (samples.length == 0) throw new WhisperException("transcription_audio_decode_failed");
                 if (transcribeCancel.get()) throw new WhisperException("transcription_aborted");
                 transcribing = true;
@@ -353,6 +413,63 @@ public class WhisperPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void detectLanguage(PluginCall call) {
+        String audioPath = call.getString("path");
+        String lidPath = call.getString("lidPath");
+        String vadPath = call.getString("vadPath");
+        String candidates = call.getString("candidates", "");
+        int threads = call.getInt("threads", defaultThreads());
+        if (audioPath == null || lidPath == null || vadPath == null) {
+            call.reject("transcription_audio_decode_failed");
+            return;
+        }
+        final File audioFile;
+        final File lidFile;
+        final File vadFile;
+        try {
+            audioFile = checkedTempAudioFile(audioPath);
+            lidFile = new File(lidPath);
+            vadFile = new File(vadPath);
+        } catch (Exception error) {
+            call.reject("transcription_audio_decode_failed");
+            return;
+        }
+        transcribeCancel.set(false);
+        executor.execute(() -> {
+            try {
+                if (!lidFile.isFile() || !vadFile.isFile()) {
+                    throw new WhisperException("transcription_model_download_failed:missing_lid");
+                }
+                ensureLid(lidFile, vadFile);
+                float[] samples = readFloatPcm(audioFile);
+                if (samples.length == 0) throw new WhisperException("transcription_audio_decode_failed");
+                transcribing = true;
+                String[] output;
+                try {
+                    output = TinyAsrLib.nativeDetectLanguage(lidHandle, samples, candidates);
+                } finally {
+                    transcribing = false;
+                }
+                if (output == null || output.length < 2) {
+                    throw new WhisperException("transcription_language_detect_failed");
+                }
+                JSObject result = new JSObject();
+                result.put("language", output[0] == null ? "" : output[0]);
+                try {
+                    result.put("probability", Double.parseDouble(output[1]));
+                } catch (Exception ignored) {
+                    result.put("probability", 0.0);
+                }
+                resolveOnMain(call, result);
+            } catch (Exception error) {
+                String message = error.getMessage();
+                if (message == null || message.isEmpty()) message = "transcription_language_detect_failed";
+                rejectOnMain(call, message);
+            }
+        });
+    }
+
+    @PluginMethod
     public void cancelTranscribe(PluginCall call) {
         transcribeCancel.set(true);
         synchronized (this) {
@@ -373,6 +490,60 @@ public class WhisperPlugin extends Plugin {
             result.put("unloaded", true);
             resolveOnMain(call, result);
         });
+    }
+
+    private static String parseTinyAsrPieces(String[] pieces) {
+        StringBuilder text = new StringBuilder();
+        for (String piece : pieces) {
+            if (piece == null || piece.isEmpty()) continue;
+            try {
+                JSONArray words = new JSONArray(piece);
+                for (int i = 0; i < words.length(); i++) {
+                    JSONObject word = words.optJSONObject(i);
+                    if (word == null) continue;
+                    String value = word.optString("text", "");
+                    if (value.isEmpty()) continue;
+                    boolean join = word.optBoolean("join", false);
+                    if (text.length() > 0 && !join) text.append(' ');
+                    text.append(value);
+                }
+            } catch (Exception ignored) {
+                if (text.length() > 0) text.append(' ');
+                text.append(piece);
+            }
+        }
+        return text.toString();
+    }
+
+    private void ensureTinyAsrEngine(File modelFile, File vadFile, File paraFile) throws WhisperException {
+        String modelPath = modelFile.getAbsolutePath();
+        String vadPath = vadFile.getAbsolutePath();
+        String paraPath = paraFile != null ? paraFile.getAbsolutePath() : "";
+        String key = modelPath + "|" + vadPath + "|" + paraPath;
+        if (tinyasrHandle != 0 && key.equals(loadedTinyAsrKey)) return;
+        releaseEngine();
+        long handle = TinyAsrLib.nativeLoadModel(modelPath, vadPath, paraPath.isEmpty() ? null : paraPath);
+        if (handle == 0) {
+            throw new WhisperException("transcription_model_load_failed");
+        }
+        synchronized (this) {
+            tinyasrHandle = handle;
+            loadedTinyAsrKey = key;
+        }
+    }
+
+    private void ensureLid(File lidFile, File vadFile) throws WhisperException {
+        String key = lidFile.getAbsolutePath() + "|" + vadFile.getAbsolutePath();
+        if (lidHandle != 0 && key.equals(loadedLidKey)) return;
+        releaseEngine();
+        long handle = TinyAsrLib.nativeLoadLid(lidFile.getAbsolutePath(), vadFile.getAbsolutePath());
+        if (handle == 0) {
+            throw new WhisperException("transcription_model_load_failed");
+        }
+        synchronized (this) {
+            lidHandle = handle;
+            loadedLidKey = key;
+        }
     }
 
     private void ensureEngine(File modelFile) throws WhisperException {
@@ -396,7 +567,17 @@ public class WhisperPlugin extends Plugin {
                 WhisperLib.nativeFreeModel(nativeHandle);
                 nativeHandle = 0;
             }
+            if (tinyasrHandle != 0) {
+                TinyAsrLib.nativeFreeModel(tinyasrHandle);
+                tinyasrHandle = 0;
+            }
+            if (lidHandle != 0) {
+                TinyAsrLib.nativeFreeLid(lidHandle);
+                lidHandle = 0;
+            }
             loadedModelPath = null;
+            loadedTinyAsrKey = null;
+            loadedLidKey = null;
         }
     }
 
