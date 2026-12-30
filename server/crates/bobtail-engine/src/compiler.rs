@@ -229,6 +229,11 @@ pub async fn compile(
     let settings = recipe.get("settings").cloned().unwrap_or_else(|| json!([]));
     let asset_slots = recipe.get("assetSlots").cloned().unwrap_or_else(|| json!([]));
     let component_tag = format!("x-{recipe_id}");
+    let provenance_mode = composition
+        .get("provenance")
+        .and_then(|p| p.get("mode"))
+        .and_then(Value::as_str)
+        .unwrap_or("recipe");
     let manifest = json!({
         "schemaVersion": "1.0",
         "capsuleId": capsule_id,
@@ -249,7 +254,7 @@ pub async fn compile(
             "recipeId": recipe_id,
             "recipeVersion": recipe["version"],
             "engineVersion": config.engine_version,
-            "mode": "recipe"
+            "mode": provenance_mode
         },
         "bot": { "encrypted": envelope_value },
         "ui": {

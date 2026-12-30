@@ -8,6 +8,9 @@ pub struct EngineConfig {
     pub llm_provider: Option<String>,
     pub reviewer_provider: Option<String>,
     pub reviewer_url: Option<String>,
+    pub llm_url: Option<String>,
+    pub llm_api_key: Option<String>,
+    pub llm_timeout_seconds: u64,
     pub catalog_version: String,
     pub engine_version: String,
     pub max_ui_source_bytes: usize,
@@ -29,6 +32,9 @@ impl EngineConfig {
             llm_provider: Some("stub".into()),
             reviewer_provider: Some("stub".into()),
             reviewer_url: None,
+            llm_url: None,
+            llm_api_key: None,
+            llm_timeout_seconds: 20,
             catalog_version: "1.0".into(),
             engine_version: env!("CARGO_PKG_VERSION").into(),
             max_ui_source_bytes: 262_144,
@@ -65,6 +71,11 @@ impl EngineConfig {
             llm_provider,
             reviewer_provider,
             reviewer_url: get("BOBTAIL_REVIEWER_URL"),
+            llm_url: get("BOBTAIL_LLM_URL"),
+            llm_api_key: get("BOBTAIL_LLM_API_KEY"),
+            llm_timeout_seconds: get("BOBTAIL_LLM_TIMEOUT_SECONDS")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(20),
             catalog_version: get("BOBTAIL_CATALOG_VERSION").unwrap_or_else(|| "1.0".into()),
             engine_version: env!("CARGO_PKG_VERSION").into(),
             max_ui_source_bytes: get("BOBTAIL_MAX_UI_SOURCE_BYTES")

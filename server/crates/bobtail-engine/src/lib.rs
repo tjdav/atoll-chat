@@ -6,6 +6,7 @@ pub mod composer;
 pub mod config;
 pub mod error;
 pub mod matcher;
+pub mod provider;
 pub mod simulator;
 pub mod ui;
 pub mod validator;
@@ -19,12 +20,14 @@ use error::EngineError;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::Arc;
+use provider::LlmProvider;
 use ui::UiReviewer;
 
 #[derive(Clone)]
 pub struct EngineState {
     pub config: Arc<EngineConfig>,
     pub reviewer: Arc<dyn UiReviewer>,
+    pub provider: Arc<dyn LlmProvider>,
 }
 
 pub fn router(config: EngineConfig) -> Router {
@@ -33,9 +36,19 @@ pub fn router(config: EngineConfig) -> Router {
 }
 
 pub fn router_with_reviewer(config: EngineConfig, reviewer: Arc<dyn UiReviewer>) -> Router {
+    let provider = provider::provider_for_config(&config);
+    router_with_services(config, provider, reviewer)
+}
+
+pub fn router_with_services(
+    config: EngineConfig,
+    provider: Arc<dyn LlmProvider>,
+    reviewer: Arc<dyn UiReviewer>,
+) -> Router {
     let state = EngineState {
         config: Arc::new(config),
         reviewer,
+        provider,
     };
     Router::new()
         .route("/v1/health", get(health))
@@ -210,12 +223,33 @@ async fn compose_endpoint(
     if body.get("tenantId").is_some() || body.get("userId").is_some() || body.get("roomId").is_some() {
         return Err(EngineError::Validation("tenant identifiers rejected".into()));
     }
-    let result = composer::compose(
-        body.get("intent").and_then(Value::as_str),
+    let intent = body.get("intent").and_then(Value::as_str);
+    let locale = body.get("locale").and_then(Value::as_str);
+    let base = composer::compose(
+        intent,
         body.get("recipeId").and_then(Value::as_str),
         body.get("slots"),
-        body.get("locale").and_then(Value::as_str),
+        locale,
     )?;
+    let should_compose = base.get("kind").and_then(Value::as_str) == Some("refusal")
+        && base
+            .get("refusal")
+            .and_then(|r| r.get("code"))
+            .and_then(Value::as_str)
+            == Some("no_match")
+        && body.get("recipeId").is_none()
+        && intent.is_some();
+    let result = if should_compose {
+        provider::compose_with_provider(
+            state.provider.as_ref(),
+            intent.unwrap_or(""),
+            locale,
+            body.get("slots"),
+        )
+        .await
+    } else {
+        base
+    };
     Ok(Json(result))
 }
 
