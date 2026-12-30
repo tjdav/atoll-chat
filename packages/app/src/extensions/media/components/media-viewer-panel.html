@@ -30,7 +30,7 @@
       open-in-chat-label="{{ openInChat }}"
       delete-label="{{ delete }}"
     >
-      <div slot="media" class="media-viewer__media-slot" ref="stageEl" data-zoomed="{{ zoomedAttr }}">
+      <div slot="media" class="media-viewer__media-slot" ref="stageEl" tabindex="-1" data-zoomed="{{ zoomedAttr }}">
         <div class="media-viewer__preview-kit" ref="previewKit" hidden>
           <div class="media-viewer__placeholder" ref="placeholderEl" aria-hidden="true" hidden></div>
           <ui-spinner class="media-viewer__loading" ref="loadingEl" size="md" aria-hidden="true" hidden></ui-spinner>
