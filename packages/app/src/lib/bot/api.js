@@ -22,7 +22,7 @@ export function createBotApi ({ fetchImpl = (...a) => fetch(...a), token = null 
   }
   const api = {
     request,
-    buildMatch: (intent, locale) => request('/api/v1/capsules/build/match', { method: 'POST', body: { intent, ...(locale ? { locale } : {}) } }),
+    buildMatch: (intent, locale, telemetry = null) => request('/api/v1/capsules/build/match', { method: 'POST', body: { intent, ...(locale ? { locale } : {}), ...(telemetry ?? {}) } }),
     buildCompose: (payload) => request('/api/v1/capsules/build/compose', { method: 'POST', body: payload }),
     buildPreview: (payload) => request('/api/v1/capsules/build/preview', { method: 'POST', body: payload }),
     buildCompile: (payload) => request('/api/v1/capsules/build/compile', { method: 'POST', body: payload }),
