@@ -5442,11 +5442,14 @@ test('outbound queue reconnects transient failures and recovers automatically @c
     })
   })
   let attempts = 0
+  const attemptBodies = []
   await page.route(/\/api\/v1\/rooms\/room-reconnect\/messages$/, (route) => {
     if (route.request().method() !== 'POST') return route.continue()
-    if (route.request().postDataJSON()?.silent) {
+    const body = route.request().postDataJSON()
+    if (body?.silent) {
       return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
     }
+    attemptBodies.push(body)
     attempts += 1
     if (attempts === 1) {
       return route.fulfill({
@@ -5487,6 +5490,8 @@ test('outbound queue reconnects transient failures and recovers automatically @c
   await expect(page.locator('[data-send-state="sent"]').last()).toBeVisible({ timeout: 10_000 })
   await expect(reconnectIndicator).toBeHidden()
   expect(attempts).toBe(2)
+  expect(attemptBodies[0].client_message_id).toMatch(/^msg-[0-9a-f-]{36}$/i)
+  expect(attemptBodies[1].client_message_id).toBe(attemptBodies[0].client_message_id)
 })
 
 test('outbound queues run in parallel across rooms and survive switching rooms mid-send @chat', async ({ page }) => {

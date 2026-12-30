@@ -102,7 +102,7 @@ pub use registration::RegistrationStore;
 pub use room_messages::{
     edit_message, get_current_epoch, get_message_ciphertext, list_messages, submit_message,
     EditRequest, EditResult, MessageContentType, RoomMessageError, RoomMessageView, SubmitOutcome,
-    SubmitRequest,
+    SubmitRequest, SubmitResult,
 };
 pub use rooms::{consume_pending_remove, list_pending_removes, PendingRemove};
 pub use sockudo::{Publisher, SockudoConfig, SockudoError};

@@ -772,3 +772,222 @@ async fn test_20_non_member_cannot_fetch_ciphertext() {
 
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+async fn do_post_with_headers(
+    app: &Router,
+    uri: &str,
+    token: &str,
+    body: &Value,
+) -> (StatusCode, axum::http::HeaderMap, Value) {
+    let req = Request::builder()
+        .method("POST")
+        .uri(uri)
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+
+    let resp = app.clone().oneshot(req).await.unwrap();
+    let status = resp.status();
+    let headers = resp.headers().clone();
+    let body_bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: Value = serde_json::from_slice(&body_bytes).unwrap_or(json!({}));
+    (status, headers, json)
+}
+
+#[tokio::test]
+async fn test_idempotent_application_replay_returns_original_without_new_seq() {
+    let (app, pool) = setup_test_app().await;
+    let (_user_a, token_a, client_id_a) =
+        create_test_user_with_device(&app, &pool, "idem_user").await;
+    let room_id = create_room(&app, &token_a).await;
+
+    let first_body = json!({
+        "sender_client_id": client_id_a,
+        "epoch": 0,
+        "content_type": "application",
+        "ciphertext": BASE64.encode(b"first ciphertext"),
+        "client_message_id": "msg-idempotent-1",
+    });
+    let (status, headers, first) = do_post_with_headers(
+        &app,
+        &format!("/api/v1/rooms/{room_id}/messages"),
+        &token_a,
+        &first_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert!(headers.get("idempotent-replayed").is_none());
+    assert_eq!(first["seq"], 1);
+    let message_id = first["message_id"].as_str().unwrap().to_string();
+
+    // A retry can re-encrypt (different ciphertext), but the key is authoritative.
+    let retry_body = json!({
+        "sender_client_id": client_id_a,
+        "epoch": 0,
+        "content_type": "application",
+        "ciphertext": BASE64.encode(b"re-encrypted retry ciphertext"),
+        "client_message_id": "msg-idempotent-1",
+    });
+    let (status, headers, replay) = do_post_with_headers(
+        &app,
+        &format!("/api/v1/rooms/{room_id}/messages"),
+        &token_a,
+        &retry_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(
+        headers.get("idempotent-replayed").and_then(|h| h.to_str().ok()),
+        Some("true")
+    );
+    assert_eq!(replay["message_id"], message_id);
+    assert_eq!(replay["seq"], 1);
+    assert_eq!(replay["epoch"], 0);
+
+    // Sequence did not advance and no duplicate row was inserted.
+    let (_, epoch_body) =
+        do_get(&app, &format!("/api/v1/rooms/{room_id}/epoch"), &token_a).await;
+    assert_eq!(epoch_body["sequence"], 1);
+    let (_, list_body) =
+        do_get(&app, &format!("/api/v1/rooms/{room_id}/messages"), &token_a).await;
+    assert_eq!(list_body["messages"].as_array().unwrap().len(), 1);
+
+    // A different key still advances the sequence normally.
+    let (status, _, second) = do_post_with_headers(
+        &app,
+        &format!("/api/v1/rooms/{room_id}/messages"),
+        &token_a,
+        &json!({
+            "sender_client_id": client_id_a,
+            "epoch": 0,
+            "content_type": "application",
+            "ciphertext": BASE64.encode(b"second message"),
+            "client_message_id": "msg-idempotent-2",
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(second["seq"], 2);
+}
+
+#[tokio::test]
+async fn test_idempotent_commit_replay_preserves_outcome_and_epoch() {
+    let (app, pool) = setup_test_app().await;
+    let (_user_a, token_a, client_id_a) =
+        create_test_user_with_device(&app, &pool, "idem_commit").await;
+    let room_id = create_room(&app, &token_a).await;
+    let transcript_hash = BASE64.encode([9u8; 32]);
+    let commit_body = json!({
+        "sender_client_id": client_id_a,
+        "epoch": 0,
+        "content_type": "commit",
+        "ciphertext": BASE64.encode(b"commit payload"),
+        "transcript_hash": transcript_hash,
+        "client_message_id": "commit-idempotent-1",
+    });
+
+    let (status, _, first) = do_post_with_headers(
+        &app,
+        &format!("/api/v1/rooms/{room_id}/messages"),
+        &token_a,
+        &commit_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(first["new_epoch"], 1);
+
+    // Replay after the room has advanced to epoch 1 still returns the original
+    // commit outcome instead of an epoch_mismatch error.
+    let (status, headers, replay) = do_post_with_headers(
+        &app,
+        &format!("/api/v1/rooms/{room_id}/messages"),
+        &token_a,
+        &commit_body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(
+        headers.get("idempotent-replayed").and_then(|h| h.to_str().ok()),
+        Some("true")
+    );
+    assert_eq!(replay, first);
+
+    let (_, epoch_body) =
+        do_get(&app, &format!("/api/v1/rooms/{room_id}/epoch"), &token_a).await;
+    assert_eq!(epoch_body["epoch"], 1);
+    assert_eq!(epoch_body["sequence"], 0);
+}
+
+#[tokio::test]
+async fn test_idempotent_replay_after_soft_delete_returns_original_outcome() {
+    let (app, pool) = setup_test_app().await;
+    let (_user_a, token_a, client_id_a) =
+        create_test_user_with_device(&app, &pool, "idem_delete").await;
+    let room_id = create_room(&app, &token_a).await;
+    let body = json!({
+        "sender_client_id": client_id_a,
+        "epoch": 0,
+        "content_type": "application",
+        "ciphertext": BASE64.encode(b"delete me"),
+        "client_message_id": "msg-deleted-1",
+    });
+    let (status, _, first) = do_post_with_headers(
+        &app,
+        &format!("/api/v1/rooms/{room_id}/messages"),
+        &token_a,
+        &body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let message_id = first["message_id"].as_str().unwrap().to_string();
+
+    sqlx::query("UPDATE room_messages SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?")
+        .bind(&message_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let (status, headers, replay) = do_post_with_headers(
+        &app,
+        &format!("/api/v1/rooms/{room_id}/messages"),
+        &token_a,
+        &body,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(
+        headers.get("idempotent-replayed").and_then(|h| h.to_str().ok()),
+        Some("true")
+    );
+    assert_eq!(replay["message_id"], message_id);
+}
+
+#[tokio::test]
+async fn test_invalid_client_message_id_returns_400() {
+    let (app, pool) = setup_test_app().await;
+    let (_user_a, token_a, client_id_a) =
+        create_test_user_with_device(&app, &pool, "idem_invalid").await;
+    let room_id = create_room(&app, &token_a).await;
+
+    let long_key = "x".repeat(129);
+    for bad in ["", "has space", "line\nbreak", long_key.as_str()] {
+        let (status, body) = do_post(
+            &app,
+            &format!("/api/v1/rooms/{room_id}/messages"),
+            &token_a,
+            &json!({
+                "sender_client_id": client_id_a,
+                "epoch": 0,
+                "content_type": "application",
+                "ciphertext": BASE64.encode(b"payload"),
+                "client_message_id": bad,
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "bad key: {bad:?}");
+        assert_eq!(body["error"], "invalid_client_message_id");
+    }
+}

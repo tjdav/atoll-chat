@@ -118,6 +118,13 @@ pub struct SubmitRequest {
     pub transcript_hash: Option<Vec<u8>>,
     pub reply_to: Option<String>,
     pub target_user_ids: Option<Vec<String>>,
+    pub client_message_id: Option<String>,
+}
+
+#[derive(Debug)]
+pub struct SubmitResult {
+    pub outcome: SubmitOutcome,
+    pub replayed: bool,
 }
 
 #[derive(Debug)]
@@ -188,7 +195,7 @@ pub enum RoomMessageError {
 pub async fn submit_message(
     pool: &SqlitePool,
     req: SubmitRequest,
-) -> Result<SubmitOutcome, RoomMessageError> {
+) -> Result<SubmitResult, RoomMessageError> {
     let mut conn = pool.acquire().await?;
     sqlx::query("BEGIN IMMEDIATE").execute(&mut *conn).await?;
 
@@ -203,6 +210,64 @@ pub async fn submit_message(
 
         if member_role.is_none() {
             return Err(RoomMessageError::NotAMember);
+        }
+
+        // 1b. Idempotent replay: the client_message_id is authoritative for
+        // this room/sender/client tuple. Return the original outcome even if
+        // the row was later soft-deleted or the request was re-encrypted.
+        if let Some(ref client_message_id) = req.client_message_id {
+            let existing = sqlx::query(
+                r#"
+                SELECT id, epoch, seq, content_type, reply_to, target_user_ids,
+                       transcript_hash, created_at
+                FROM room_messages
+                WHERE room_id = ?
+                  AND sender_user_id = ?
+                  AND sender_client_id = ?
+                  AND client_message_id = ?
+                "#,
+            )
+            .bind(&req.room_id)
+            .bind(&req.sender_user_id)
+            .bind(&req.sender_client_id)
+            .bind(client_message_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+
+            if let Some(row) = existing {
+                let message_id: String = row.try_get("id")?;
+                let row_epoch: i64 = row.try_get("epoch")?;
+                let seq: i64 = row.try_get("seq")?;
+                let content_type: String = row.try_get("content_type")?;
+                let reply_to: Option<String> = row.try_get("reply_to")?;
+                let target_json: Option<String> = row.try_get("target_user_ids")?;
+                let transcript_hash: Option<Vec<u8>> = row.try_get("transcript_hash")?;
+                let created_at: DateTime<Utc> = row.try_get("created_at")?;
+                let outcome = if content_type == "commit" {
+                    SubmitOutcome::Commit {
+                        message_id,
+                        new_epoch: row_epoch + 1,
+                        transcript_hash,
+                        created_at,
+                    }
+                } else {
+                    let target_user_ids = target_json
+                        .as_deref()
+                        .and_then(|raw| serde_json::from_str::<Vec<String>>(raw).ok());
+                    SubmitOutcome::Application {
+                        message_id,
+                        epoch: row_epoch,
+                        seq,
+                        reply_to,
+                        target_user_ids,
+                        created_at,
+                    }
+                };
+                return Ok(SubmitResult {
+                    outcome,
+                    replayed: true,
+                });
+            }
         }
 
         // 2. Fetch current epoch row
@@ -235,8 +300,11 @@ pub async fn submit_message(
 
                 sqlx::query(
                     r#"
-                    INSERT INTO room_messages (id, room_id, sender_user_id, sender_client_id, epoch, seq, content_type, ciphertext)
-                    VALUES (?, ?, ?, ?, ?, 0, 'commit', ?)
+                    INSERT INTO room_messages (
+                        id, room_id, sender_user_id, sender_client_id, epoch, seq,
+                        content_type, ciphertext, transcript_hash, client_message_id
+                    )
+                    VALUES (?, ?, ?, ?, ?, 0, 'commit', ?, ?, ?)
                     "#,
                 )
                 .bind(&message_id)
@@ -245,6 +313,8 @@ pub async fn submit_message(
                 .bind(&req.sender_client_id)
                 .bind(current_epoch)
                 .bind(&req.ciphertext)
+                .bind(&req.transcript_hash)
+                .bind(&req.client_message_id)
                 .execute(&mut *conn)
                 .await?;
 
@@ -269,11 +339,14 @@ pub async fn submit_message(
                         .fetch_one(&mut *conn)
                         .await?;
 
-                Ok(SubmitOutcome::Commit {
-                    message_id,
-                    new_epoch,
-                    transcript_hash,
-                    created_at,
+                Ok(SubmitResult {
+                    outcome: SubmitOutcome::Commit {
+                        message_id,
+                        new_epoch,
+                        transcript_hash,
+                        created_at,
+                    },
+                    replayed: false,
                 })
             }
             MessageContentType::Application | MessageContentType::Proposal => {
@@ -314,8 +387,11 @@ pub async fn submit_message(
 
                 sqlx::query(
                     r#"
-                    INSERT INTO room_messages (id, room_id, sender_user_id, sender_client_id, epoch, seq, content_type, ciphertext, reply_to, target_user_ids)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO room_messages (
+                        id, room_id, sender_user_id, sender_client_id, epoch, seq,
+                        content_type, ciphertext, reply_to, target_user_ids, client_message_id
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     "#,
                 )
                 .bind(&message_id)
@@ -328,6 +404,7 @@ pub async fn submit_message(
                 .bind(&req.ciphertext)
                 .bind(&req.reply_to)
                 .bind(&target_user_ids_json)
+                .bind(&req.client_message_id)
                 .execute(&mut *conn)
                 .await?;
 
@@ -343,13 +420,16 @@ pub async fn submit_message(
                         .fetch_one(&mut *conn)
                         .await?;
 
-                Ok(SubmitOutcome::Application {
-                    message_id,
-                    epoch: current_epoch,
-                    seq: next_sequence,
-                    reply_to: req.reply_to,
-                    target_user_ids: req.target_user_ids,
-                    created_at,
+                Ok(SubmitResult {
+                    outcome: SubmitOutcome::Application {
+                        message_id,
+                        epoch: current_epoch,
+                        seq: next_sequence,
+                        reply_to: req.reply_to,
+                        target_user_ids: req.target_user_ids,
+                        created_at,
+                    },
+                    replayed: false,
                 })
             }
         }

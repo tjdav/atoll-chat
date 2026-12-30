@@ -107,6 +107,16 @@ export default definePlugin({
       const SEND_ATTEMPT_TIMEOUT_MS = 15_000
       const INTERRUPTED_UPLOAD_ERROR = 'Attachment upload was interrupted — remove and re-add the missing attachment.'
 
+      const newLocalMessageId = () => {
+        const uuid = globalThis.crypto?.randomUUID?.()
+        if (uuid) return `msg-${uuid}`
+        const bytes = new Uint8Array(16)
+        if (globalThis.crypto?.getRandomValues) globalThis.crypto.getRandomValues(bytes)
+        else for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256)
+        const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+        return `msg-${Date.now()}-${hex}`
+      }
+
       const canceledError = (message = 'Send canceled') => {
         const error = new Error(message)
         error.name = 'AbortError'
@@ -4342,7 +4352,7 @@ export default definePlugin({
             ? opts.pendingAttachments.filter(Boolean)
             : []
           const alreadyUploaded = Array.isArray(opts.attachments) ? [...opts.attachments] : []
-          const id = opts.id ?? `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+          const id = opts.id ?? newLocalMessageId()
           const createdAt = Date.now()
           const localAttachments = pendingInput.map((attachmentEntry, index) => {
             if (attachmentEntry.meta) return attachmentEntry.meta
@@ -4611,6 +4621,7 @@ export default definePlugin({
           const sent = await runWithTimeout(
             (attemptSignal) => this.send(roomId, descriptor.text ?? '', {
               signal: attemptSignal,
+              cancelSignal: hooks.signal,
               id: entry.id,
               createdAt: entry.createdAt,
               attachments: descriptor.attachments,
@@ -4649,11 +4660,15 @@ export default definePlugin({
         },
 
         async send(roomId, rawPlaintext, opts = {}) {
+          const attemptSignal = opts.signal ?? null
+          const cancelSignal = opts.cancelSignal ?? attemptSignal
           const throwIfCanceled = () => {
-            if (!opts.signal?.aborted) return
-            const error = new Error('Send canceled')
-            error.name = 'AbortError'
-            throw error
+            if (!cancelSignal?.aborted) return
+            throw canceledError()
+          }
+          const throwIfAborted = () => {
+            if (cancelSignal?.aborted) throw canceledError()
+            if (attemptSignal?.aborted) throw canceledError('Attempt abandoned')
           }
           throwIfCanceled()
           // Outbox replays hand back the wire envelope. Unwrap it first so the
@@ -4696,14 +4711,14 @@ export default definePlugin({
             }
           }
 
-          throwIfCanceled()
+          throwIfAborted()
           const timerSeconds = retentionTimers.has(roomId)
             ? retentionTimers.get(roomId)
             : Number(instanceContext?.preferences?.get?.(`room:retention:${roomId}`)) || 0
           // A replay keeps the expiry stamped when it was first composed.
           const expiresAt = replayed?.expiresAt ?? expiresAtFor(timerSeconds)
           const msg = {
-            id: opts.id ?? `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            id: opts.id ?? newLocalMessageId(),
             roomId,
             plaintext,
             mentions,
@@ -4722,10 +4737,12 @@ export default definePlugin({
           }
 
           await mirrorMessage(instanceContext, msg)
-          if (opts.signal?.aborted) {
-            const sqlite = await getSqlite(instanceContext)
-            await sqlite?.driver.run('DELETE FROM messages WHERE message_id = ?', [msg.id]).catch(() => {})
-            throwIfCanceled()
+          if (attemptSignal?.aborted) {
+            if (cancelSignal?.aborted) {
+              const sqlite = await getSqlite(instanceContext)
+              await sqlite?.driver.run('DELETE FROM messages WHERE message_id = ?', [msg.id]).catch(() => {})
+            }
+            throwIfAborted()
           }
 
           if (attachments.length > 0) {
@@ -4795,13 +4812,14 @@ export default definePlugin({
                   voice,
                   sticker,
                   disappearing: Number(expiresAt) > 0
-                }, opts.signal)
+                }, attemptSignal)
                 notificationPreviewId = preview.previewId
                 notificationPreviews = preview.previews
               } catch {}
-              throwIfCanceled()
+              throwIfAborted()
               const res = await post(`/api/v1/rooms/${encodeURIComponent(roomId)}/messages`, {
                 sender_client_id: clientId ?? 'client-web',
+                client_message_id: msg.id,
                 epoch,
                 content_type: 'application',
                 ciphertext,
@@ -4811,10 +4829,10 @@ export default definePlugin({
                       notification_previews: notificationPreviews
                     }
                   : {})
-              }, { signal: opts.signal })
-              if (opts.signal?.aborted) {
-                deleteLateServerMessage(roomId, res?.message_id)
-                throwIfCanceled()
+              }, { signal: attemptSignal })
+              if (attemptSignal?.aborted) {
+                if (cancelSignal?.aborted) deleteLateServerMessage(roomId, res?.message_id)
+                throwIfAborted()
               }
               if (res?.message_id) {
                 const localId = msg.id
@@ -4827,10 +4845,12 @@ export default definePlugin({
                   'UPDATE messages SET epoch = ?, seq = ? WHERE message_id = ?',
                   [msg.epoch, msg.seq, res.message_id]
                 ).catch(() => {})
-                if (opts.signal?.aborted) {
-                  deleteLateServerMessage(roomId, res.message_id)
-                  await sendSqlite?.repos.messages.remove(res.message_id).catch(() => {})
-                  throwIfCanceled()
+                if (attemptSignal?.aborted) {
+                  if (cancelSignal?.aborted) {
+                    deleteLateServerMessage(roomId, res.message_id)
+                    await sendSqlite?.repos.messages.remove(res.message_id).catch(() => {})
+                  }
+                  throwIfAborted()
                 }
                 msg.id = res.message_id
                 for (const cb of messageListeners) cb(msg)

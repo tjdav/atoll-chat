@@ -770,3 +770,89 @@ test('one outbox event bridge is registered across component chat contexts', asy
     await harness.close()
   }
 })
+
+test('timeout ignores late response and retry reuses the same client_message_id', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 })
+  const harness = await createHarness()
+  const originalFetch = globalThis.fetch
+  const posts = []
+  let deleteCount = 0
+  let releaseFirst
+  const firstGate = new Promise((resolve) => { releaseFirst = resolve })
+  globalThis.fetch = async (url, options = {}) => {
+    const path = String(url)
+    if (path.endsWith('/notification-preview-keys')) return fakeResponse({ body: { keys: [] } })
+    if (path.includes('/messages/') && options.method === 'DELETE') {
+      deleteCount += 1
+      return fakeResponse({ status: 204 })
+    }
+    if (path.endsWith('/messages') && options.method === 'POST') {
+      posts.push(JSON.parse(options.body))
+      if (posts.length === 1) {
+        await firstGate
+        return fakeResponse({
+          status: 201,
+          body: { message_id: 'srv-late-timeout', epoch: 1, seq: 1 }
+        })
+      }
+      return fakeResponse({
+        status: 201,
+        body: { message_id: 'srv-late-timeout', epoch: 1, seq: 1 }
+      })
+    }
+    return fakeResponse()
+  }
+  const controller = new AbortController()
+  try {
+    const room = await createRoom(harness, 'Timeout Retry Room')
+    setSessionToken('token')
+    harness.chat.startOutbound(controller.signal)
+    const sent = await harness.chat.enqueueMessage(room.id, 'timeout retry', { localSend: true })
+    assert.match(sent.id, /^msg-[0-9a-f-]{36}$/i)
+    await waitForImmediate(() => posts.length === 1)
+    assert.equal(posts[0].client_message_id, sent.id)
+
+    t.mock.timers.tick(15_000)
+    await waitForImmediate(() => harness.outbox.get(sent.id)?.state === 'reconnecting')
+
+    // A late success from the timed-out attempt must be ignored, not deleted
+    // and not promoted; the retry reconciles with the idempotent server row.
+    releaseFirst()
+    await new Promise((resolve) => setImmediate(resolve))
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(deleteCount, 0)
+    const afterLate = await harness.chat.listMessages(room.id)
+    assert.equal(afterLate[0].id, sent.id)
+    assert.notEqual(afterLate[0].sendState, 'sent')
+
+    t.mock.timers.tick(2_000)
+    await waitForImmediate(() => posts.length === 2)
+    assert.equal(posts[1].client_message_id, sent.id)
+    await waitForImmediate(() => harness.outbox.pending() === 0)
+    await waitForImmediate(async () => {
+      const [message] = await harness.chat.listMessages(room.id)
+      return message?.id === 'srv-late-timeout' && message?.sendState === 'sent'
+    })
+    assert.equal(deleteCount, 0)
+  } finally {
+    setSessionToken(null)
+    globalThis.fetch = originalFetch
+    controller.abort()
+    await harness.close()
+  }
+})
+
+test('generated local message ids are UUID-based and unique', async () => {
+  const harness = await createHarness()
+  try {
+    const room = await harness.chat.createRoom('Local IDs Room')
+    const first = await harness.chat.enqueueMessage(room.id, 'one', { localSend: true })
+    const second = await harness.chat.enqueueMessage(room.id, 'two', { localSend: true })
+    const uuidPattern = /^msg-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+    assert.match(first.id, uuidPattern)
+    assert.match(second.id, uuidPattern)
+    assert.notEqual(first.id, second.id)
+  } finally {
+    await harness.close()
+  }
+})
