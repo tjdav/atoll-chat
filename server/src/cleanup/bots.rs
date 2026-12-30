@@ -80,6 +80,10 @@ impl CleanupJob for BotMaintenanceJob {
                 "old_audit_records",
                 "DELETE FROM bot_audit_records WHERE created_at < datetime('now', ?)".to_string(),
             ),
+            (
+                "old_failures",
+                "DELETE FROM bot_failures WHERE created_at < datetime('now', ?)".to_string(),
+            ),
         ];
         for (name, sql) in statements {
             let res = if sql.contains('?') {

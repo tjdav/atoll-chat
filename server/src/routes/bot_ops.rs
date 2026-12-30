@@ -74,6 +74,29 @@ pub async fn health(
 }
 
 #[utoipa::path(
+    post,
+    path = "/api/v1/bots/{bot_id}/resume",
+    tag = "Bot API",
+    params(("bot_id" = String, Path, description = "Bot ID")),
+    responses(
+        (status = 200, description = "Bot resumed by owner"),
+        (status = 403, description = "Forbidden", body = ErrorResponse),
+        (status = 404, description = "Bot not found", body = ErrorResponse),
+        (status = 409, description = "Bot disabled or not resumable", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn resume_bot(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(bot_id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    Ok(Json(
+        ops::owner_resume_bot(&state, &auth.user_id, &bot_id).await?,
+    ))
+}
+
+#[utoipa::path(
     get,
     path = "/api/v1/admin/bots",
     tag = "Bot Admin",

@@ -323,6 +323,7 @@ impl RuntimeEngine {
             }
             match self.process_event(&mut bot, &envelope).await {
                 Ok(()) => {
+                    self.failures.remove(&format!("{bot_id}:{}", envelope.event_id));
                     bot.dedupe_event_ids.push(envelope.event_id.clone());
                     if bot.dedupe_event_ids.len() > 256 {
                         let drain = bot.dedupe_event_ids.len() - 256;
@@ -330,19 +331,60 @@ impl RuntimeEngine {
                     }
                     processed_seq = processed_seq.max(envelope.seq as i64);
                     count += 1;
+                    // Reset consecutive-failure tracking server-side on success.
+                    let _ = self
+                        .api
+                        .report_event_outcome(
+                            &bot.bot_token,
+                            &json!({
+                                "event_id": envelope.event_id,
+                                "event_seq": envelope.seq,
+                                "outcome": "processed",
+                                "attempts": 1
+                            }),
+                        )
+                        .await;
                 }
                 Err(err) => {
                     let key = format!("{bot_id}:{}", envelope.event_id);
-                    let attempts = self.failures.entry(key.clone()).or_insert(0);
-                    *attempts += 1;
-                    if *attempts >= 3 {
+                    let attempts = {
+                        let counter = self.failures.entry(key.clone()).or_insert(0);
+                        *counter += 1;
+                        *counter
+                    };
+                    let dead_letter = attempts >= 3;
+                    if dead_letter {
                         // Bounded retry exhausted: dead-letter and advance to avoid
                         // permanently blocking the bot's event stream.
-                        self.dead_letters.push(envelope.event_id.clone());
+                        if !self.dead_letters.contains(&envelope.event_id) {
+                            self.dead_letters.push(envelope.event_id.clone());
+                        }
                         self.failures.remove(&key);
                         processed_seq = processed_seq.max(envelope.seq as i64);
-                    } else {
-                        let _ = &err;
+                    }
+                    let (error_code, message) = runtime_failure_details(&err);
+                    let outcome = if dead_letter { "dead_letter" } else { "failed" };
+                    let response = self
+                        .api
+                        .report_event_outcome(
+                            &bot.bot_token,
+                            &json!({
+                                "event_id": envelope.event_id,
+                                "event_seq": envelope.seq,
+                                "outcome": outcome,
+                                "attempts": attempts,
+                                "error_code": error_code,
+                                "message": message
+                            }),
+                        )
+                        .await
+                        .ok();
+                    let auto_suspended = response
+                        .as_ref()
+                        .and_then(|v| v.get("autoSuspended"))
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false);
+                    if !dead_letter || auto_suspended {
                         break;
                     }
                 }
@@ -953,6 +995,18 @@ impl RuntimeEngine {
     }
 }
 
+fn runtime_failure_details(err: &RuntimeError) -> (&'static str, String) {
+    let code = match err {
+        RuntimeError::Keystore(_) => "keystore_error",
+        RuntimeError::Api(_) => "server_api_error",
+        RuntimeError::MissingConfig(_) => "missing_config",
+        RuntimeError::Cache(_) => "cache_error",
+        RuntimeError::Execution(_) => "execution_error",
+        RuntimeError::WebSocket(_) => "websocket_error",
+    };
+    (code, err.to_string().chars().take(512).collect())
+}
+
 fn find_node<'a>(nodes: &'a [AstNode], id: &str) -> Option<&'a AstNode> {
     for node in nodes {
         if node.id == id {
@@ -1083,5 +1137,114 @@ mod tests {
         assert_eq!(processed, 0);
         assert_eq!(engine.keystore.data().bots["bot_1"].event_cursor, 1);
         assert!(engine.dead_letters.is_empty());
+    }
+
+    #[tokio::test]
+    async fn failed_events_are_reported_and_dead_lettered_after_bounded_retries() {
+        let mock = MockServer::start().await;
+        let runtime_seed = BotKeys::generate();
+        let server_seed = BotKeys::generate();
+        let server_pub = server_seed.public_keys().identity_pubkey;
+        let nonce = "nonce-failure";
+
+        let mut envelope: SignedEventEnvelope = serde_json::from_value(json!({
+            "schemaVersion": "1.0",
+            "eventId": "evt_fail_1",
+            "seq": 1,
+            "botId": "bot_1",
+            "type": "bot.command_invoked",
+            "createdAt": "2026-12-30T12:00:00Z",
+            "createdAtMs": 1790000000000i64,
+            "context": {
+                "actor": {"kind": "user", "id": "u1", "roles": ["member"], "chain": []},
+                "roomId": "room_1"
+            },
+            "payload": {"commandId": "cmd_1", "ciphertext": "not-base64"},
+            "signature": {"alg": "ed25519", "keyId": "server-signing-key-1", "value": ""}
+        }))
+        .unwrap();
+        let signing_bytes = bot_proto::signing::canonical_signing_bytes(&envelope).unwrap();
+        envelope.signature.value = server_seed.sign(&signing_bytes);
+
+        Mock::given(method("POST"))
+            .and(path("/api/v1/runtime/bots/bot_1/keys"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "bot_id": "bot_1", "version": 1, "status": "active", "bot_token": "bot-token"
+            })))
+            .mount(&mock)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/v1/runtime/jobs/ack"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"ok": true})))
+            .mount(&mock)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/api/v1/bots/me/events"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "events": [serde_json::to_value(&envelope).unwrap()],
+                "cursor": 1,
+                "acked_seq": 0
+            })))
+            .mount(&mock)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/v1/bots/me/events/outcome"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "botId": "bot_1",
+                "autoSuspended": false,
+                "consecutiveFailures": 1
+            })))
+            .mount(&mock)
+            .await;
+
+        let dir = tempfile::tempdir().unwrap();
+        let config = RuntimeConfig {
+            server_url: mock.uri(),
+            runtime_id: Some("rt_test".into()),
+            enrollment_token: Some("tok".into()),
+            master_key: [7u8; 32],
+            keystore_path: dir.path().join("ks.enc"),
+            poll_interval_ms: 50,
+            heartbeat_interval_ms: 1000,
+            max_steps_per_event: 100,
+            max_nodes: 100,
+            max_depth: 10,
+        };
+        let mut engine = RuntimeEngine::from_config(config).unwrap();
+        engine.keystore.data_mut().runtime_token = Some("rt-token".into());
+        engine.set_server_signing_key(server_pub);
+        engine
+            .handle_job(RuntimeJob {
+                id: "job_fail".into(),
+                kind: "runtime.provision_bot".into(),
+                bot_id: Some("bot_1".into()),
+                capsule_version_id: None,
+                payload: json!({"botId": "bot_1", "capsuleId": "cap_1", "nonce": nonce}),
+            })
+            .await
+            .unwrap();
+
+        for _ in 0..3 {
+            let processed = engine.sync_bot_events("bot_1").await.unwrap();
+            assert_eq!(processed, 0);
+        }
+        assert_eq!(engine.dead_letters, vec!["evt_fail_1".to_string()]);
+        assert_eq!(engine.keystore.data().bots["bot_1"].event_cursor, 1);
+
+        let requests = mock.received_requests().await.unwrap();
+        let outcomes: Vec<Value> = requests
+            .iter()
+            .filter(|r| r.url.path() == "/api/v1/bots/me/events/outcome")
+            .map(|r| serde_json::from_slice(&r.body).unwrap())
+            .collect();
+        assert_eq!(outcomes.len(), 3, "{outcomes:?}");
+        assert_eq!(outcomes[0]["outcome"], "failed");
+        assert_eq!(outcomes[0]["attempts"], 1);
+        assert_eq!(outcomes[1]["outcome"], "failed");
+        assert_eq!(outcomes[1]["attempts"], 2);
+        assert_eq!(outcomes[2]["outcome"], "dead_letter");
+        assert_eq!(outcomes[2]["attempts"], 3);
+        assert_eq!(outcomes[2]["event_id"], "evt_fail_1");
+        let _ = runtime_seed;
     }
 }

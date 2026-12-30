@@ -4,12 +4,14 @@ use crate::bot::commands::{
     self, BotMeView, CommandView, EventsResponse, InvokeCommandRequest,
     SubmitCommandResultRequest,
 };
+use crate::bot::failures::{self, ReportEventOutcomeRequest};
 use crate::error::{ApiError, ErrorResponse};
 use crate::AppState;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
 use serde::Deserialize;
+use serde_json::Value;
 use utoipa::{IntoParams, ToSchema};
 
 #[utoipa::path(
@@ -189,6 +191,29 @@ pub async fn sync_bot_events(
     let limit = query.limit.unwrap_or(100);
     Ok(Json(
         commands::read_bot_events(&state, &auth.bot_id, since, limit).await?,
+    ))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/bots/me/events/outcome",
+    tag = "Bot API",
+    request_body = ReportEventOutcomeRequest,
+    responses(
+        (status = 200, description = "Event outcome recorded; durable failures and auto-suspend policy applied"),
+        (status = 400, description = "Invalid outcome request", body = ErrorResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 403, description = "Bot suspended or disabled", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn report_event_outcome(
+    State(state): State<AppState>,
+    auth: BotAuth,
+    Json(req): Json<ReportEventOutcomeRequest>,
+) -> Result<Json<Value>, ApiError> {
+    Ok(Json(
+        failures::report_event_outcome(&state, &auth.bot_id, req).await?,
     ))
 }
 

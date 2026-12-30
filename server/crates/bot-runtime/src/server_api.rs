@@ -212,6 +212,20 @@ impl ServerApi {
         Ok(())
     }
 
+    pub async fn report_event_outcome(
+        &self,
+        bot_token: &str,
+        body: &Value,
+    ) -> Result<Value, ApiError> {
+        self.request(
+            Method::POST,
+            "/api/v1/bots/me/events/outcome",
+            Some(bot_token),
+            Some(body),
+        )
+        .await
+    }
+
     pub async fn ack_command(&self, bot_token: &str, command_id: &str) -> Result<(), ApiError> {
         self.request(
             Method::POST,
