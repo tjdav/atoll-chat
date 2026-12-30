@@ -38,6 +38,10 @@ jobs:
         working-directory: .
       - name: Build app
         run: pnpm exec coralite build
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Run browser smoke tests
+        run: pnpm test:smoke
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:

@@ -17,6 +17,7 @@
     "ringtone:generate": "node scripts/generate-ringtone-assets.mjs",
     "test": "node scripts/build-sqlite-worker.mjs && CORALITE_MODE=testing coralite build && playwright test",
     "test:unit": "node --test tests/*.test.js",
+    "test:smoke": "playwright test --project=desktop --grep @critical",
     "check:tests": "node scripts/check-test-tags.mjs",
     "test:batch": "node scripts/test-batch.mjs",
     "check-batches": "node scripts/check-batches.mjs",

@@ -104,7 +104,7 @@ const seedSessionTokenOnce = (page, token) => page.addInitScript((value) => {
   localStorage.setItem('atoll_session_token', value)
 }, token)
 
-test('app redirects to the login page without a session token @auth', async ({ page }) => {
+test('app redirects to the login page without a session token @auth @critical', async ({ page }) => {
   await page.goto('/app/')
   await expect(page).toHaveURL(/\/$/)
   await expect(page.locator('app-auth-login')).toBeVisible()
@@ -121,7 +121,7 @@ test('boot screen is in the initial HTML before app scripts run @auth', async ({
   await expect(boot.locator('.app-boot__status')).toContainText('…')
 })
 
-test('app shows the auth gate when the session is rejected @auth', async ({ page }) => {
+test('app shows the auth gate when the session is rejected @auth @critical', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('atoll_session_token', 'test-session-token'))
   await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
     status: 401,
@@ -203,7 +203,7 @@ test('a stored token enters the shell behind the boot screen without showing log
   expect(userRequests).toBe(1)
 })
 
-test('a rejected stored token clears the session and returns cleanly to login @auth', async ({ page }) => {
+test('a rejected stored token clears the session and returns cleanly to login @auth @critical', async ({ page }) => {
   await seedSessionTokenOnce(page, 'rejected-token')
   let userRequests = 0
   await page.route(/\/api\/v1\/users\/me$/, (route) => {
@@ -248,7 +248,7 @@ test('a stalled session check times out into the offline-capable shell @auth', a
   expect(userRequests).toBe(1)
 })
 
-test('offline boot retries session on online and starts the outbound queue once authenticated @auth @chat', async ({ page }) => {
+test('offline boot retries session on online and starts the outbound queue once authenticated @auth @chat @critical', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('atoll_session_token', 'offline-token')
     sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
@@ -312,7 +312,7 @@ test('offline boot retries session on online and starts the outbound queue once 
   expect(messagePosts).toBe(1)
 })
 
-test('cached offline session identity boots the user session offline and revalidates on reconnect @auth @chat', async ({ page }) => {
+test('cached offline session identity boots the user session offline and revalidates on reconnect @auth @chat @critical', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('atoll_session_token', 'cached-token')
     sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
@@ -3688,7 +3688,7 @@ test('composer image attachments show thumbnails while other files keep icons @c
   await expect(page.locator('chat-composer-bar .composer-attachment__quality')).toHaveCount(1)
 })
 
-test('attachment-only messages use compact media tiles and omit generated captions @attachments @chat', async ({ page }) => {
+test('attachment-only messages use compact media tiles and omit generated captions @attachments @chat @critical', async ({ page }) => {
   await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
@@ -5287,7 +5287,7 @@ test('muting a room shows an indicator in the list and persists in settings @cha
   await expect(page.locator('settings-detail-view .settings-muted-rooms li')).toHaveCount(0)
 })
 
-test('a failed send shows retry and discard actions @chat @responsive', async ({ page }, testInfo) => {
+test('a failed send shows retry and discard actions @chat @responsive @critical', async ({ page }, testInfo) => {
   await page.addInitScript(() => {
     localStorage.setItem('atoll_session_token', 'test-session-token')
     sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
@@ -5371,7 +5371,7 @@ test('a failed send shows retry and discard actions @chat @responsive', async ({
   if (testInfo.project.name === 'desktop') await expect(failedIndicator).toBeHidden()
 })
 
-test('outbound queue shows local state immediately, keeps FIFO order, and posts commands locally @chat', async ({ page }) => {
+test('outbound queue shows local state immediately, keeps FIFO order, and posts commands locally @chat @critical', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('atoll_session_token', 'test-session-token')
     sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
@@ -5480,7 +5480,7 @@ test('outbound queue shows local state immediately, keeps FIFO order, and posts 
   await expect(page.locator('.chat-local-msg').last()).toContainText('Rolled 2 dice:')
 })
 
-test('outbound queue reconnects transient failures and recovers automatically @chat', async ({ page }) => {
+test('outbound queue reconnects transient failures and recovers automatically @chat @critical', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('atoll_session_token', 'test-session-token')
     sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
@@ -5645,7 +5645,7 @@ test('outbound queues run in parallel across rooms and survive switching rooms m
   await expect(page.locator('[data-send-state="sent"]').last()).toBeVisible({ timeout: 15_000 })
 })
 
-test('interrupted upload restores as a non-retryable failed message after reload @chat', async ({ page }) => {
+test('interrupted upload restores as a non-retryable failed message after reload @chat @critical', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('atoll_session_token', 'test-session-token')
     sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
@@ -6153,7 +6153,7 @@ test('media grid uses clean 3-column tiles and the dark full-screen viewer @cura
   }
 })
 
-test('media viewer contains media and drags to pan when zoomed @curation @responsive', async ({ page }) => {
+test('media viewer contains media and drags to pan when zoomed @curation @responsive @critical', async ({ page }) => {
   await openApp(page, '/app/?rail=core.media&list=media&detail=media-viewer')
   await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
   await expect(page.locator('media-grid-view [data-ready="true"]')).toBeVisible({ timeout: 15_000 })
@@ -9218,7 +9218,7 @@ test('backgrounding engages the privacy screen @security', async ({ page }) => {
   await expect(html).toHaveAttribute('data-privacy', 'visible')
 })
 
-test('rooms can be reordered with the keyboard and keep the order @chat', async ({ page }, testInfo) => {
+test('rooms can be reordered with the keyboard and keep the order @chat @critical', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
   await page.addInitScript(() => {
     localStorage.setItem('atoll_session_token', 'test-session-token')
