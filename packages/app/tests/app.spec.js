@@ -5619,6 +5619,18 @@ test('interrupted upload restores as a non-retryable failed message after reload
       body: JSON.stringify({ id: 'att-interrupted-upload' })
     }).catch(() => {})
   })
+  const messagePosts = []
+  await page.route(/\/api\/v1\/rooms\/room-interrupted-upload\/messages$/, (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    const body = route.request().postDataJSON()
+    if (body?.silent) return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
+    messagePosts.push(body)
+    return route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({ message_id: 'srv-interrupted-recovered', epoch: 1, seq: 1 })
+    })
+  })
 
   try {
     await page.goto('/app/')
@@ -5644,7 +5656,16 @@ test('interrupted upload restores as a non-retryable failed message after reload
     await expect(failedBubble.locator('[data-send-state="failed"]')).toBeVisible()
     await expect(failedBubble.locator('.chat-msg__send-error')).toContainText(/re-add .*attachment/i)
     await expect(failedBubble.locator('[data-action="retry-send"]')).toBeHidden()
+    await expect(failedBubble.locator('[data-action="retry-without-missing"]')).toBeVisible()
+    await expect(failedBubble.locator('[data-action="retry-without-missing"]')).toHaveText('Send without missing attachment')
     await expect(failedBubble.locator('[data-action="discard-send"]')).toBeVisible()
+
+    await failedBubble.locator('[data-action="retry-without-missing"]').click()
+    await expect(page.locator('[data-send-state="sent"]').last()).toBeVisible({ timeout: 15_000 })
+    expect(messagePosts).toHaveLength(1)
+    expect(messagePosts[0].client_message_id).toMatch(/^msg-/)
+    const recoveredBubble = page.locator('.chat-msg--own', { hasText: 'interrupted upload' }).last()
+    await expect(recoveredBubble.locator('.chat-msg__media-tile')).toHaveCount(0)
   } finally {
     releaseUpload()
   }

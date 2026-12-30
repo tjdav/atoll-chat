@@ -3355,13 +3355,43 @@ export default definePlugin({
           }
         }
 
+        const partialRecoveryPayload = (entry) => {
+          if (!entry || entry.state !== 'failed') return null
+          const payload = entry.payload ?? {}
+          const pending = Array.isArray(payload.pendingAttachments) ? payload.pendingAttachments : []
+          if (!pending.some((item) => !item?.meta)) return null
+          const remaining = Array.isArray(payload.attachments) ? [...payload.attachments] : []
+          for (const item of pending) {
+            const meta = item?.meta
+            if (meta?.id && !remaining.some((existing) => existing?.id === meta.id)) {
+              remaining.push(meta)
+            }
+          }
+          const hasContent = String(payload.text ?? '').trim().length > 0 ||
+            Boolean(payload.sticker) ||
+            Boolean(payload.voice)
+          if (remaining.length === 0 && !hasContent) return null
+          return {
+            payload: {
+              ...payload,
+              attachments: remaining,
+              pendingAttachments: []
+            },
+            attachments: remaining
+          }
+        }
+
         const outboundInfo = (messageId) => {
           const error = outboundErrors.get(messageId) ?? null
+          const entry = error === INTERRUPTED_UPLOAD_ERROR
+            ? instanceContext?.outbox?.get?.(messageId) ?? null
+            : null
           return {
             state: outboundStates.get(messageId) ?? null,
             error,
             progress: outboundProgress.get(messageId) ?? null,
-            retryable: error !== INTERRUPTED_UPLOAD_ERROR
+            retryable: error !== INTERRUPTED_UPLOAD_ERROR,
+            partialRecoverable: Boolean(error === INTERRUPTED_UPLOAD_ERROR && partialRecoveryPayload(entry))
           }
         }
 
@@ -3502,6 +3532,7 @@ export default definePlugin({
                 size: Number(attachment.size) || 0,
                 duration: attachment.duration ?? null,
                 pending: true,
+                pendingKey: attachment.key ?? `pending-${index}`,
                 messageId: event.id,
                 roomId: event.roomId
               })))
@@ -4428,7 +4459,10 @@ export default definePlugin({
               progressListeners: attachmentEntry.progressListeners ?? new Set()
             }))
             outboundHandles.set(id, { entries })
-            outboundPendingAttachments.set(id, localAttachments)
+            outboundPendingAttachments.set(id, localAttachments.map((attachment, index) => ({
+              ...attachment,
+              pendingKey: pendingInput[index]?.key ?? `pending-${index}`
+            })))
           }
           outboundStates.set(id, 'queued')
           outboundErrors.delete(id)
@@ -4581,6 +4615,13 @@ export default definePlugin({
                     messageId: entry.id,
                     roomId
                   })).catch(() => {})
+                  const pendingKey = pendingItems[index]?.key
+                  const pendingSoFar = outboundPendingAttachments.get(entry.id)
+                  if (Array.isArray(pendingSoFar)) {
+                    const remainingPending = pendingSoFar.filter((item) => item?.pendingKey !== pendingKey)
+                    if (remainingPending.length > 0) outboundPendingAttachments.set(entry.id, remainingPending)
+                    else outboundPendingAttachments.delete(entry.id)
+                  }
                   await hooks.updatePayload({
                     ...descriptor,
                     attachments: [...descriptor.attachments],
@@ -4905,6 +4946,30 @@ export default definePlugin({
           const existing = box.get?.(messageId)
           if (!existing || existing.state !== 'failed') return false
           const entry = await box.retry(messageId)
+          return Boolean(entry)
+        },
+
+        /** Requeues an interrupted partial upload without its missing attachments. */
+        async retrySendWithoutMissingAttachments(messageId) {
+          const box = instanceContext?.outbox
+          if (!box?.retry) return false
+          const existing = box.get?.(messageId)
+          if (!existing || existing.state !== 'failed') return false
+          const recovery = partialRecoveryPayload(existing)
+          if (!recovery) return false
+          const sqlite = await getSqlite(instanceContext)
+          for (const meta of recovery.attachments) {
+            if (!meta?.id) continue
+            try {
+              await sqlite?.repos.attachments.upsert(toAttachmentRow({
+                ...meta,
+                messageId,
+                roomId: existing.roomId
+              }))
+            } catch {}
+          }
+          outboundPendingAttachments.delete(messageId)
+          const entry = await box.retry(messageId, { payload: recovery.payload })
           return Boolean(entry)
         },
 
