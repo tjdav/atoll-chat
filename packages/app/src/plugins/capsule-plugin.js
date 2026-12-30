@@ -8,6 +8,7 @@ export default definePlugin({
     context: async () => {
       const host = await import('../lib/bot/capsule-host.js')
       const surfaceState = await import('../lib/bot/surface-state.js')
+      const bridge = await import('../lib/bot/capsule-bridge.js')
       const { createBotApi } = await import('../lib/bot/api.js')
       return (instanceContext) => {
         const api = createBotApi()
@@ -42,7 +43,11 @@ export default definePlugin({
           fetchSurfaceState: async (surfaceId) => {
             if (!(await enabled())) throw Object.assign(new Error('capsules_disabled'), { code: 'capsules_disabled' })
             return api.getSurfaceState(surfaceId)
-          }
+          },
+          validateEvent: (manifest, event) => bridge.validateCapsuleEvent(manifest, event),
+          createActionBridge: (options) => bridge.createCapsuleActionBridge({ api, ...options }),
+          createAssetResolver: (options) => bridge.createCapsuleAssetResolver({ api, ...options }),
+          parseAssetRef: bridge.parseAtollAssetRef
         }
       }
     }
