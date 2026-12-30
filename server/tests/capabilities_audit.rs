@@ -26,6 +26,7 @@ const EXPECTED_CAPABILITIES_KEYS: &[&str] = &[
     "tts_models",
     "push_enabled",
     "push_vapid_public_key",
+    "push_providers",
     "websocket",
     "client_events_enabled",
     "altcha",
@@ -103,9 +104,13 @@ async fn test_capabilities_exact_key_set_enabled() {
         "Capabilities response contains extra keys not in §8.1: {:?}",
         extra_keys
     );
-    assert_eq!(actual_keys.len(), 57);
+    assert_eq!(actual_keys.len(), 58);
     assert_eq!(obj["client_events_enabled"], true);
     assert_eq!(obj["push_enabled"], true);
+    assert_eq!(obj["push_providers"]["web"], true);
+    assert_eq!(obj["push_providers"]["desktop"], true);
+    assert_eq!(obj["push_providers"]["ios"], false);
+    assert_eq!(obj["push_providers"]["android"], false);
     assert_eq!(obj["registration"]["invite_required"], false);
     assert_eq!(obj["bots_enabled"], false);
     assert_eq!(obj["capsules_enabled"], false);
@@ -180,7 +185,7 @@ async fn test_capabilities_exact_key_set_disabled() {
         "Disabled capabilities response contains extra keys not in §8.1: {:?}",
         extra_keys
     );
-    assert_eq!(actual_keys.len(), 57);
+    assert_eq!(actual_keys.len(), 58);
 
     // Verify disabled shapes
     assert_eq!(obj["calling"], false);
@@ -190,6 +195,15 @@ async fn test_capabilities_exact_key_set_disabled() {
     assert_eq!(obj["tts_models"], serde_json::json!([]));
     assert_eq!(obj["push_enabled"], false);
     assert_eq!(obj["push_vapid_public_key"], Value::Null);
+    assert_eq!(
+        obj["push_providers"],
+        serde_json::json!({
+            "web": false,
+            "desktop": false,
+            "ios": false,
+            "android": false
+        })
+    );
     assert_eq!(obj["altcha"]["enabled"], false);
     assert_eq!(obj["key_transparency_enabled"], false);
     assert_eq!(obj["link_preview_proxy_enabled"], false);

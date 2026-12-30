@@ -33,6 +33,20 @@ fs.copyFileSync(
 )
 const appEntitlementsPath = path.join(iosDir, 'App', 'App', 'App.entitlements')
 fs.copyFileSync(path.join(appDir, 'native', 'ios', 'App.entitlements'), appEntitlementsPath)
+const apsEnvironment = process.env.APS_ENVIRONMENT?.trim()
+if (apsEnvironment) {
+  if (apsEnvironment !== 'development' && apsEnvironment !== 'production') {
+    throw new Error('APS_ENVIRONMENT must be "development" or "production"')
+  }
+  const entitlements = fs.readFileSync(appEntitlementsPath, 'utf8')
+  fs.writeFileSync(
+    appEntitlementsPath,
+    entitlements.replace(
+      /(<key>aps-environment<\/key>\s*<string>)[^<]*(<\/string>)/,
+      `$1${apsEnvironment}$2`
+    )
+  )
+}
 
 const project = xcode.project(projectPath)
 project.parseSync()

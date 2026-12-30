@@ -1310,6 +1310,7 @@
     }
     chat.onRoomsChange?.(() => { void refreshRoomReady() }, signal)
 
+    let lastRoomId = activeRoomId()
     let roomBotCommandNames = []
     let roomBotCommandSeq = 0
     const loadRoomBotCommands = async (roomId) => {
@@ -1361,7 +1362,6 @@
       roomBotCommandNames = []
     }, { once: true })
 
-    let lastRoomId = activeRoomId()
     router.subscribe((route) => {
       const roomId = route?.id || 'default'
       if (roomId === lastRoomId) return

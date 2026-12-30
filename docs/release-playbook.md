@@ -117,24 +117,34 @@ Install and check each build before publishing anything:
 
 Signing material is documented in [certificate-renewal.md](certificate-renewal.md). Never commit keystores or certificates; they live in `~/.android`, the macOS keychain, and CI secrets.
 
-**Android** (the native project is committed; sync the web assets first):
+**Android** (sync the web assets first; FCM push requires the Firebase
+`google-services.json` for the app's package name, passed as a generic build
+input so credentials stay out of git):
 
 ```bash
-pnpm --filter @atoll/app cap:sync:android
+GOOGLE_SERVICES_JSON=/path/to/google-services.json \
+  pnpm --filter @atoll/app cap:sync:android
 cd packages/app/android
 ./gradlew bundleRelease        # signed AAB (needs keystore.properties + the keystore)
 ```
 
-**iOS**:
+**iOS** (the app entitlement enables `aps-environment`; use `production` for
+release signing and omit it or set `development` for sandbox builds):
 
 ```bash
-pnpm --filter @atoll/app cap:sync:ios
+APS_ENVIRONMENT=production pnpm --filter @atoll/app cap:sync:ios
 cd packages/app/ios/App
 xcodebuild -workspace App.xcworkspace -scheme App -configuration Release \
   -archivePath /tmp/App.xcarchive archive
 xcodebuild -exportArchive -archivePath /tmp/App.xcarchive \
   -exportOptionsPlist ExportOptions.plist -exportPath /tmp/App.ipa
 ```
+
+Server-side push providers are configured with `PUSH_FCM_SERVICE_ACCOUNT_JSON`
+and `PUSH_APNS_*`; see [`server/README.md`](../server/README.md#push-subscriptions). Pass
+the matching FCM config and APNs credentials in your deployment environment.
+For a deployment controller, the controller can inject the same provider
+config into every tenant through its Nomad variables.
 
 **Desktop**: `pnpm --filter @atoll/app tauri:build` (the release workflow does this). Notarization/Authenticode are not automated yet (V2-59).
 

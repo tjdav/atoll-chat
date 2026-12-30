@@ -86,6 +86,22 @@ test('iOS sync script keeps the native transcription deployment target at iOS 16
   assert.match(script, /platform :ios, '16\.4'/)
 })
 
+test('iOS app entitlements enable APNs and sync supports environment selection', () => {
+  const entitlements = text('../native/ios/App.entitlements')
+  assert.match(entitlements, /<key>aps-environment<\/key>\s*<string>development<\/string>/)
+  const script = text('../scripts/configure-ios-notification-extension.mjs')
+  assert.match(script, /APS_ENVIRONMENT/)
+  assert.match(script, /aps-environment/)
+})
+
+test('Android google-services config is injected from GOOGLE_SERVICES_JSON', () => {
+  const pkg = read('../package.json')
+  assert.match(pkg.scripts['capacitor:sync:after'], /configure-android-google-services\.mjs/)
+  const script = text('../scripts/configure-android-google-services.mjs')
+  assert.match(script, /process\.env\.GOOGLE_SERVICES_JSON/)
+  assert.match(script, /google-services\.json/)
+})
+
 test('Trapeze config adds the Android push channel and tap action', () => {
   const trapeze = text('../trapeze.yml')
   assert.match(trapeze, /com\.google\.firebase\.messaging\.default_notification_channel_id/)
