@@ -1,5 +1,6 @@
 <template id="bots-list-view">
   <ui-panel data-testid="bots-list" heading="{{ heading }}">
+    <button slot="header-actions" type="button" class="c-btn c-btn--primary c-btn--sm" ref="newBtn" data-action="new-capsule">{{ newCapsule }}</button>
     <div class="bots-list__items" ref="listEl"></div>
     <p class="bots-list__empty" hidden="{{ hideEmpty }}">{{ emptyLabel }}</p>
   </ui-panel>
@@ -19,11 +20,15 @@
   export const getters = {
     heading: ({ i18n }) => i18n.t('bots.title'),
     emptyLabel: ({ i18n }) => i18n.t('bots.emptyHeading'),
+    newCapsule: ({ i18n }) => i18n.t('bots.newCapsule'),
     hideEmpty: ({ state }) => !(state.loaded && state.isEmpty)
   }
 
   export async function client({ state, refs, lists, router, bot, signal }) {
     const listEl = refs('listEl')
+    refs('newBtn').addEventListener('click', () => {
+      router.present({ route: 'bots-builder' })
+    }, { signal })
 
     const patchRow = (btn, item) => {
       const row = btn.firstElementChild

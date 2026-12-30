@@ -27,5 +27,8 @@ export default defineExtension({
     surfaces: ['panel'],
     defaultSurface: 'panel',
     back: 'auto'
-  }
+  },
+  overlays: [
+    { route: 'bots-builder', title: 'Capsule builder', component: 'bots-builder-modal', chrome: 'self' }
+  ]
 })
