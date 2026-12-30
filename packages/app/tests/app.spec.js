@@ -6707,6 +6707,48 @@ test('media viewer prefetches adjacent images unless Data Saver is on @curation'
   expect(requests).not.toContain('serv-pf-new')
 })
 
+test('media viewer audio controls clear navigation arrows @responsive @curation', async ({ page }) => {
+  await openApp(page, '/app/?rail=core.media&list=media&detail=media-viewer')
+  await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
+  await expect(page.locator('media-grid-view')).toContainText('0 media items')
+  const viewer = page.locator('media-viewer-panel .media-viewer')
+  const addFile = async (file) => {
+    const chooserPromise = page.waitForEvent('filechooser')
+    await page.locator('media-grid-view [data-action="add-media"]').click()
+    const chooser = await chooserPromise
+    await chooser.setFiles(file)
+    await expect(viewer).toBeVisible({ timeout: 15_000 })
+    await page.locator('curation-media-viewer [data-action="close-viewer"]').click()
+    await expect(viewer).toBeHidden()
+  }
+  await addFile({ name: 'voice.wav', mimeType: 'audio/wav', buffer: Buffer.alloc(44) })
+  await addFile({ name: 'neighbour.png', mimeType: 'image/png', buffer: solidPng(320, 240) })
+  await expect(page.locator('media-grid-view button.media-tile')).toHaveCount(2)
+  await page.locator('media-grid-view button.media-tile[data-kind="audio"]').click()
+  await expect(viewer).toBeVisible()
+  const audio = page.locator('curation-media-viewer audio.media-viewer__preview:not([hidden])')
+  await expect(audio).toBeVisible()
+  const geometry = await page.evaluate(() => {
+    const audioEl = document.querySelector('curation-media-viewer audio.media-viewer__preview:not([hidden])')
+    const audioRect = audioEl.getBoundingClientRect()
+    const navRects = [...document.querySelectorAll('curation-media-viewer .media-viewer__nav')]
+      .filter((el) => !el.hidden && el.getClientRects().length > 0)
+      .map((el) => {
+        const rect = el.getBoundingClientRect()
+        return { left: rect.left, right: rect.right, width: rect.width }
+      })
+    return {
+      audio: { left: audioRect.left, right: audioRect.right, width: audioRect.width },
+      navs: navRects
+    }
+  })
+  expect(geometry.audio.width).toBeGreaterThan(180)
+  expect(geometry.navs.length).toBeGreaterThan(0)
+  for (const nav of geometry.navs) {
+    expect(nav.right <= geometry.audio.left || nav.left >= geometry.audio.right).toBe(true)
+  }
+})
+
 test('media viewer hides zoom controls for audio items @curation', async ({ page }) => {
   await openApp(page, '/app/?rail=core.media&list=media&detail=media-viewer')
   await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
