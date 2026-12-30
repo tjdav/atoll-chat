@@ -480,6 +480,7 @@ pub async fn cancel_user_command(
 pub struct BotMeView {
     pub bot_id: String,
     pub capsule_id: String,
+    pub owner_user_id: String,
     pub display_name: String,
     pub handle: String,
     pub status: String,
@@ -497,7 +498,7 @@ pub struct BotMeView {
 pub async fn bot_me(state: &crate::AppState, bot_id: &str) -> Result<BotMeView, ApiError> {
     let row = sqlx::query(
         r#"
-        SELECT b.id, b.capsule_id, b.display_name, b.handle, b.status,
+        SELECT b.id, b.capsule_id, b.owner_user_id, b.display_name, b.handle, b.status,
                c.status AS capsule_status, c.active_version_id,
                v.version AS active_version, v.capabilities_json, v.commands_json,
                v.settings_json, v.surfaces_json, v.actions_json, v.asset_slots_json
@@ -534,6 +535,7 @@ pub async fn bot_me(state: &crate::AppState, bot_id: &str) -> Result<BotMeView, 
     Ok(BotMeView {
         bot_id: row.try_get("id")?,
         capsule_id: row.try_get("capsule_id")?,
+        owner_user_id: row.try_get("owner_user_id")?,
         display_name: row.try_get("display_name")?,
         handle: row.try_get("handle")?,
         status: row.try_get("status")?,

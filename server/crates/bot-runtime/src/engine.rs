@@ -1,0 +1,900 @@
+use crate::ast::AstNode;
+use crate::capsule::{load_capsule, CapsuleBundle};
+use crate::config::RuntimeConfig;
+use crate::crypto::{open_command_payload, decrypt_from_user};
+use crate::interpreter::{
+    default_context, CommandInvocation, ExecError, Interpreter, RunOutcome,
+};
+use crate::keystore::{encode_seed, EncryptedKeystore, KeystoreError, StoredBot};
+use crate::keys::BotKeys;
+use crate::runtime_host::RuntimeHost;
+use crate::server_api::{ApiError, ControlMessage, RuntimeJob, ServerApi};
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine as _;
+use bot_proto::crypto::SealedEnvelope;
+use bot_proto::signing::SignedEventEnvelope;
+use futures_util::{SinkExt, StreamExt};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::time::Duration;
+
+pub const RUNTIME_VERSION: &str = "0.2.0";
+pub const SUPPORTED_CATALOG_VERSION: &str = "1.0";
+
+#[derive(Debug, thiserror::Error)]
+pub enum RuntimeError {
+    #[error("keystore error: {0}")]
+    Keystore(#[from] KeystoreError),
+    #[error("server API error: {0}")]
+    Api(#[from] ApiError),
+    #[error("missing configuration: {0}")]
+    MissingConfig(&'static str),
+    #[error("cache/load error: {0}")]
+    Cache(String),
+    #[error("event execution error: {0}")]
+    Execution(String),
+    #[error("websocket error: {0}")]
+    WebSocket(String),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StoredContinuation {
+    pub correlation_key: String,
+    pub kind: String,
+    pub node_id: String,
+    pub room_id: String,
+    pub vars: serde_json::Map<String, Value>,
+}
+
+pub struct RuntimeEngine {
+    pub config: RuntimeConfig,
+    pub api: ServerApi,
+    pub keystore: EncryptedKeystore,
+    pub capsules: HashMap<String, CapsuleBundle>,
+    pub dead_letters: Vec<String>,
+    failures: HashMap<String, u32>,
+}
+
+impl RuntimeEngine {
+    pub fn new(config: RuntimeConfig, api: ServerApi, keystore: EncryptedKeystore) -> Self {
+        Self {
+            config,
+            api,
+            keystore,
+            capsules: HashMap::new(),
+            dead_letters: Vec::new(),
+            failures: HashMap::new(),
+        }
+    }
+
+    pub fn from_config(config: RuntimeConfig) -> Result<Self, RuntimeError> {
+        let api = ServerApi::new(&config.server_url);
+        let keystore =
+            EncryptedKeystore::load_or_create(&config.keystore_path, config.master_key)?;
+        Ok(Self::new(config, api, keystore))
+    }
+
+    pub async fn ensure_enrolled(&mut self) -> Result<(), RuntimeError> {
+        if self.keystore.data().runtime_token.is_some() {
+            return Ok(());
+        }
+        let token = self
+            .config
+            .enrollment_token
+            .clone()
+            .ok_or(RuntimeError::MissingConfig("enrollment_token"))?;
+        let resp = self
+            .api
+            .enroll(&token, self.config.runtime_id.as_deref())
+            .await?;
+        let data = self.keystore.data_mut();
+        data.runtime_id = Some(resp.runtime_id);
+        data.runtime_token = Some(resp.runtime_token);
+        data.server_signing_key = Some(resp.server_signing_key);
+        data.server_signing_key_id = Some(resp.server_signing_key_id);
+        self.keystore.save()?;
+        Ok(())
+    }
+
+    pub fn runtime_token(&self) -> Option<&str> {
+        self.keystore.data().runtime_token.as_deref()
+    }
+
+    pub fn server_signing_key(&self) -> Option<&str> {
+        self.keystore.data().server_signing_key.as_deref()
+    }
+
+    /// For tests that inject a server key directly.
+    pub fn set_server_signing_key(&mut self, key: String) {
+        self.keystore.data_mut().server_signing_key = Some(key);
+    }
+
+    pub async fn handle_job(&mut self, job: RuntimeJob) -> Result<(), RuntimeError> {
+        let runtime_token = self
+            .keystore
+            .data()
+            .runtime_token
+            .clone()
+            .ok_or(RuntimeError::MissingConfig("runtime_token"))?;
+        match job.kind.as_str() {
+            "runtime.provision_bot" => {
+                let bot_id = job
+                    .bot_id
+                    .clone()
+                    .or_else(|| job.payload.get("botId").and_then(Value::as_str).map(str::to_string))
+                    .ok_or(RuntimeError::MissingConfig("job.bot_id"))?;
+                let capsule_id = job
+                    .payload
+                    .get("capsuleId")
+                    .or_else(|| job.payload.get("capsule_id"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                let nonce = job
+                    .payload
+                    .get("nonce")
+                    .and_then(Value::as_str)
+                    .ok_or(RuntimeError::MissingConfig("job.nonce"))?
+                    .to_string();
+                let keys = BotKeys::generate();
+                let pubkeys = keys.public_keys();
+                let proof = keys.sign(nonce.as_bytes());
+                let resp = self
+                    .api
+                    .submit_bot_keys(
+                        &runtime_token,
+                        &bot_id,
+                        &json!({
+                            "bot_identity_pubkey": pubkeys.identity_pubkey,
+                            "bot_command_pubkey": pubkeys.command_pubkey,
+                            "bot_mls_identity_pubkey": pubkeys.mls_identity_pubkey,
+                            "proof": proof,
+                            "version": 1
+                        }),
+                    )
+                    .await?;
+                self.keystore.put_bot(StoredBot {
+                    bot_id: bot_id.clone(),
+                    capsule_id,
+                    identity_seed: encode_seed(&keys.identity_seed),
+                    command_seed: encode_seed(&keys.command_seed),
+                    mls_seed: encode_seed(&keys.mls_seed),
+                    bot_token: resp.bot_token,
+                    active_version_id: None,
+                    active_version: None,
+                    event_cursor: 0,
+                    dedupe_event_ids: Vec::new(),
+                    continuation_json: None,
+                })?;
+                let _ = self.api.ack_job(&runtime_token, &job.id).await;
+                Ok(())
+            }
+            "runtime.activate_capsule_version" => {
+                let bot_id = job
+                    .bot_id
+                    .clone()
+                    .or_else(|| job.payload.get("botId").and_then(Value::as_str).map(str::to_string))
+                    .ok_or(RuntimeError::MissingConfig("job.bot_id"))?;
+                let version_id = job
+                    .capsule_version_id
+                    .clone()
+                    .or_else(|| job.payload.get("versionId").and_then(Value::as_str).map(str::to_string));
+                let version = job
+                    .payload
+                    .get("version")
+                    .and_then(Value::as_str)
+                    .map(str::to_string);
+                if let Some(bot) = self.keystore.data_mut().bots.get_mut(&bot_id) {
+                    bot.active_version_id = version_id;
+                    bot.active_version = version;
+                    self.keystore.save()?;
+                }
+                let _ = self.api.ack_job(&runtime_token, &job.id).await;
+                Ok(())
+            }
+            "runtime.revoke_bot" => {
+                if let Some(bot_id) = job.bot_id.clone() {
+                    self.keystore.remove_bot(&bot_id)?;
+                    self.capsules.remove(&bot_id);
+                }
+                let _ = self.api.ack_job(&runtime_token, &job.id).await;
+                Ok(())
+            }
+            _ => {
+                let _ = self.api.ack_job(&runtime_token, &job.id).await;
+                Ok(())
+            }
+        }
+    }
+
+    pub async fn sync_once(&mut self) -> Result<(), RuntimeError> {
+        let bot_ids: Vec<String> = self.keystore.data().bots.keys().cloned().collect();
+        for bot_id in bot_ids {
+            let _ = self.sync_bot_events(&bot_id).await;
+        }
+        Ok(())
+    }
+
+    pub async fn sync_bot_events(&mut self, bot_id: &str) -> Result<usize, RuntimeError> {
+        let mut bot = match self.keystore.data().bots.get(bot_id).cloned() {
+            Some(b) => b,
+            None => return Ok(0),
+        };
+        if bot.active_version.is_none() {
+            if let Ok(me) = self.api.bot_me(&bot.bot_token).await {
+                bot.active_version = me
+                    .get("active_version")
+                    .and_then(Value::as_str)
+                    .map(str::to_string);
+            }
+        }
+        let events = self
+            .api
+            .get_events(&bot.bot_token, bot.event_cursor, 100)
+            .await?;
+        if events.events.is_empty() {
+            return Ok(0);
+        }
+        let server_key = self
+            .server_signing_key()
+            .ok_or(RuntimeError::MissingConfig("server_signing_key"))?
+            .to_string();
+        let mut processed_seq = bot.event_cursor;
+        let mut count = 0usize;
+        for envelope in events.events {
+            if bot.event_cursor >= envelope.seq as i64 {
+                continue;
+            }
+            if bot.dedupe_event_ids.iter().any(|id| id == &envelope.event_id) {
+                processed_seq = processed_seq.max(envelope.seq as i64);
+                continue;
+            }
+            // Signature verification MUST precede execution.
+            if bot_proto::signing::verify_envelope(&envelope, &server_key).is_err() {
+                // Invalid/tampered envelope is dropped and reported, then skipped.
+                processed_seq = processed_seq.max(envelope.seq as i64);
+                continue;
+            }
+            match self.process_event(&mut bot, &envelope).await {
+                Ok(()) => {
+                    bot.dedupe_event_ids.push(envelope.event_id.clone());
+                    if bot.dedupe_event_ids.len() > 256 {
+                        let drain = bot.dedupe_event_ids.len() - 256;
+                        bot.dedupe_event_ids.drain(0..drain);
+                    }
+                    processed_seq = processed_seq.max(envelope.seq as i64);
+                    count += 1;
+                }
+                Err(err) => {
+                    let key = format!("{bot_id}:{}", envelope.event_id);
+                    let attempts = self.failures.entry(key.clone()).or_insert(0);
+                    *attempts += 1;
+                    if *attempts >= 3 {
+                        // Bounded retry exhausted: dead-letter and advance to avoid
+                        // permanently blocking the bot's event stream.
+                        self.dead_letters.push(envelope.event_id.clone());
+                        self.failures.remove(&key);
+                        processed_seq = processed_seq.max(envelope.seq as i64);
+                    } else {
+                        let _ = &err;
+                        break;
+                    }
+                }
+            }
+        }
+        if processed_seq > bot.event_cursor {
+            if let Some(stored) = self.keystore.data_mut().bots.get_mut(bot_id) {
+                stored.event_cursor = processed_seq;
+                stored.dedupe_event_ids = bot.dedupe_event_ids.clone();
+                stored.active_version = bot.active_version.clone();
+                stored.continuation_json = bot.continuation_json.clone();
+            }
+            self.keystore.save()?;
+            let _ = self.api.ack_events(&bot.bot_token, processed_seq).await;
+        }
+        Ok(count)
+    }
+
+    async fn load_capsule_for_bot(
+        &mut self,
+        bot: &StoredBot,
+    ) -> Result<(CapsuleBundle, crate::ast::BotAst), RuntimeError> {
+        let version = bot
+            .active_version
+            .clone()
+            .ok_or(RuntimeError::MissingConfig("active_version"))?;
+        let bundle_value = self
+            .api
+            .bot_bundle(&bot.bot_token, &bot.capsule_id, &version)
+            .await?;
+        let min_runtime = bundle_value
+            .get("minRuntimeVersion")
+            .and_then(Value::as_str)
+            .unwrap_or("0.1.0");
+        let min_catalog = bundle_value
+            .get("minCatalogVersion")
+            .and_then(Value::as_str)
+            .unwrap_or("1.0");
+        let encrypted = bundle_value.get("encrypted").cloned().unwrap_or(Value::Null);
+        let keys = bot.keys()?;
+        let (bundle, ast) = load_capsule(
+            &encrypted,
+            &keys,
+            min_runtime,
+            min_catalog,
+            RUNTIME_VERSION,
+            SUPPORTED_CATALOG_VERSION,
+            self.config.max_nodes,
+            self.config.max_depth,
+        )
+        .map_err(|e| RuntimeError::Cache(e.to_string()))?;
+        self.capsules.insert(version.clone(), bundle.clone());
+        Ok((bundle, ast))
+    }
+
+    async fn process_event(
+        &mut self,
+        bot: &mut StoredBot,
+        envelope: &SignedEventEnvelope,
+    ) -> Result<(), RuntimeError> {
+        let (bundle, ast) = self.load_capsule_for_bot(bot).await?;
+        let keys = bot.keys()?;
+        let owner_user_id = self
+            .api
+            .bot_me(&bot.bot_token)
+            .await
+            .ok()
+            .and_then(|v| v.get("owner_user_id").and_then(Value::as_str).map(str::to_string))
+            .unwrap_or_default();
+        let event_value = serde_json::to_value(envelope).unwrap_or(Value::Null);
+        let actor = serde_json::to_value(&envelope.context.actor).unwrap_or(Value::Null);
+        let actor_user_id = envelope.context.actor.id.clone();
+        let room_id = envelope.context.room_id.clone();
+        let version = bot.active_version.clone().unwrap_or_default();
+        let bot_meta = json!({
+            "id": bot.bot_id,
+            "capsule_id": bot.capsule_id,
+            "handle": "",
+            "version": version,
+            "config": bundle.config
+        });
+
+        let host = RuntimeHost {
+            api: self.api.clone(),
+            bot_token: bot.bot_token.clone(),
+            bot_id: bot.bot_id.clone(),
+            capsule_id: bot.capsule_id.clone(),
+            version: version.clone(),
+            keys,
+            owner_user_id,
+            actor_user_id,
+            room_id: room_id.clone(),
+            surface_sequences: std::sync::Mutex::new(HashMap::new()),
+            user_key_cache: std::sync::Mutex::new(HashMap::new()),
+        };
+
+        let mut ctx = default_context(
+            bot_meta,
+            event_value.clone(),
+            actor,
+            room_id.clone(),
+            None,
+            envelope.context.locale.clone(),
+            envelope.context.timezone.clone(),
+        );
+        ctx.session_id = envelope.context.session_id.clone();
+        ctx.request_id = envelope.context.request_id.clone();
+
+        let event_type = envelope.event_type.as_str();
+        let payload = &envelope.payload;
+        let mut roots: Vec<AstNode> = Vec::new();
+
+        match event_type {
+            "bot.command_invoked" => {
+                let command_id = payload
+                    .get("commandId")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                let ct_b64 = payload
+                    .get("ciphertext")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let ct_bytes = URL_SAFE_NO_PAD
+                    .decode(ct_b64)
+                    .map_err(|_| RuntimeError::Execution("invalid command ciphertext".into()))?;
+                let envelope_json: Value = serde_json::from_slice(&ct_bytes)
+                    .map_err(|_| RuntimeError::Execution("command ciphertext not JSON envelope".into()))?;
+                let sealed: SealedEnvelope = serde_json::from_value(envelope_json)
+                    .map_err(|_| RuntimeError::Execution("invalid command envelope".into()))?;
+                let command_payload = open_command_payload(&host.keys, &sealed)
+                    .map_err(|e| RuntimeError::Execution(e.to_string()))?;
+                let action = command_payload
+                    .get("action")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                let args = command_payload.get("args").cloned().unwrap_or(json!({}));
+                ctx.command = Some(CommandInvocation {
+                    command_id: command_id.clone(),
+                    action: action.clone(),
+                    args,
+                });
+                ctx.request_id = Some(command_id.clone());
+                let _ = host.api.ack_command(&host.bot_token, &command_id).await;
+                for node in &ast.nodes {
+                    if node.kind != "expose-command" {
+                        continue;
+                    }
+                    let declared = node
+                        .config
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .unwrap_or("");
+                    if !declared.is_empty() && declared != action {
+                        continue;
+                    }
+                    let required_role = node
+                        .config
+                        .get("requiredRole")
+                        .and_then(Value::as_str);
+                    if let Some(required) = required_role {
+                        let roles: Vec<String> = ctx
+                            .actor
+                            .get("roles")
+                            .and_then(Value::as_array)
+                            .map(|arr| {
+                                arr.iter()
+                                    .filter_map(Value::as_str)
+                                    .map(str::to_string)
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        let role_ok = match required {
+                            "owner" => roles.iter().any(|r| r == "owner"),
+                            "admin" => roles.iter().any(|r| r == "owner" || r == "admin"),
+                            "member" => roles.iter().any(|r| matches!(r.as_str(), "owner" | "admin" | "moderator" | "member")),
+                            _ => false,
+                        };
+                        if !role_ok {
+                            return Err(RuntimeError::Execution(format!(
+                                "capability denied: role {required} required"
+                            )));
+                        }
+                    }
+                    if let Some(invocable) = node.config.get("invocableBy").and_then(Value::as_array) {
+                        let actor_kind = ctx
+                            .actor
+                            .get("kind")
+                            .and_then(Value::as_str)
+                            .unwrap_or("user");
+                        if !invocable.iter().any(|v| v.as_str() == Some(actor_kind))
+                            && !invocable.iter().any(|v| v.as_str() == Some("user") && actor_kind == "user")
+                        {
+                            return Err(RuntimeError::Execution(
+                                "capability denied: invocableBy".into(),
+                            ));
+                        }
+                    }
+                    roots.push(node.clone());
+                }
+            }
+            "bot.timer_fired" => {
+                let timer_id = payload.get("timerId").and_then(Value::as_str).unwrap_or("");
+                let timer_name = payload.get("name").and_then(Value::as_str).unwrap_or("");
+                for node in &ast.nodes {
+                    if !matches!(node.kind.as_str(), "on-timer" | "schedule-task") {
+                        continue;
+                    }
+                    let declared = node
+                        .config
+                        .get("name")
+                        .or_else(|| node.config.get("timerId"))
+                        .and_then(Value::as_str);
+                    if declared.is_none()
+                        || declared == Some(timer_id)
+                        || declared == Some(timer_name)
+                    {
+                        roots.push(node.clone());
+                    }
+                }
+            }
+            "bot.webhook_received" => {
+                let hook_id = payload.get("hookId").and_then(Value::as_str).unwrap_or("");
+                for node in &ast.nodes {
+                    if node.kind != "webhook-receive" {
+                        continue;
+                    }
+                    let declared = node
+                        .config
+                        .get("hookId")
+                        .or_else(|| node.config.get("name"))
+                        .and_then(Value::as_str);
+                    if declared.is_none() || declared == Some(hook_id) {
+                        roots.push(node.clone());
+                    }
+                }
+            }
+            "bot.operator_response" | "operator.queue.expired" => {
+                let request_id = payload
+                    .get("requestId")
+                    .or_else(|| payload.get("queueId"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                if let Some(cont_raw) = bot.continuation_json.clone() {
+                    if let Ok(cont) = serde_json::from_str::<StoredContinuation>(&cont_raw) {
+                        if cont.kind == "operator_queue"
+                            && (cont.correlation_key == request_id || request_id.is_empty())
+                        {
+                            ctx.vars = cont.vars.clone();
+                            if event_type == "bot.operator_response" {
+                                if let Some(resp_b64) = payload.get("responseCiphertext").and_then(Value::as_str) {
+                                    if let Ok(bytes) = URL_SAFE_NO_PAD.decode(resp_b64) {
+                                        if let Ok(env) = serde_json::from_slice::<SealedEnvelope>(&bytes) {
+                                            if let Ok(decrypted) = decrypt_from_user(&host.keys, b"bot-operator-response-v1", &env) {
+                                                ctx.vars.insert("operator_response".into(), decrypted);
+                                            }
+                                        }
+                                    }
+                                }
+                                ctx.vars.insert("operator_response_meta".into(), payload.clone());
+                            }
+                            if let Some(node) = find_node(&ast.nodes, &cont.node_id) {
+                                let port = if event_type == "bot.operator_response" {
+                                    "on_response"
+                                } else {
+                                    "on_timeout"
+                                };
+                                if let Some(nodes) = node.ports.get(port) {
+                                    roots.push(AstNode {
+                                        id: format!("{}_resume", node.id),
+                                        kind: "expose-command".into(),
+                                        config: json!({}),
+                                        children: nodes.clone(),
+                                        ports: HashMap::new(),
+                                        disabled: false,
+                                    });
+                                }
+                            }
+                            bot.continuation_json = None;
+                        }
+                    }
+                }
+            }
+            "bot.ack_received" | "bot.ack_timeout" => {
+                let corr = payload
+                    .get("correlationKey")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                if let Some(cont_raw) = bot.continuation_json.clone() {
+                    if let Ok(cont) = serde_json::from_str::<StoredContinuation>(&cont_raw) {
+                        if cont.kind == "await_ack" && cont.correlation_key == corr {
+                            ctx.vars = cont.vars.clone();
+                            ctx.vars.insert("ack".into(), payload.clone());
+                            if let Some(node) = find_node(&ast.nodes, &cont.node_id) {
+                                let port = if event_type == "bot.ack_received" {
+                                    "on_received"
+                                } else {
+                                    "on_timeout"
+                                };
+                                if let Some(nodes) = node.ports.get(port) {
+                                    roots.push(AstNode {
+                                        id: format!("{}_resume", node.id),
+                                        kind: "expose-command".into(),
+                                        config: json!({}),
+                                        children: nodes.clone(),
+                                        ports: HashMap::new(),
+                                        disabled: false,
+                                    });
+                                }
+                            }
+                            bot.continuation_json = None;
+                        }
+                    }
+                }
+            }
+            "room.message" | "bot.message" => {
+                let text = payload
+                    .get("text")
+                    .and_then(Value::as_str)
+                    .or_else(|| payload.get("content").and_then(Value::as_str))
+                    .unwrap_or("");
+                for node in &ast.nodes {
+                    if node.kind != "watch-pattern" {
+                        continue;
+                    }
+                    let pattern = node
+                        .config
+                        .get("pattern")
+                        .and_then(Value::as_str)
+                        .unwrap_or("");
+                    let matched = if pattern.is_empty() {
+                        true
+                    } else if let Some(re_pattern) = pattern.strip_prefix("re:") {
+                        regex::Regex::new(re_pattern)
+                            .map(|re| re.is_match(text))
+                            .unwrap_or(false)
+                    } else {
+                        text.contains(pattern)
+                    };
+                    if matched {
+                        roots.push(node.clone());
+                    }
+                }
+            }
+            _ => {}
+        }
+
+        let mut interpreter = Interpreter::new(self.config.max_steps_per_event);
+        let mut final_suspended: Option<crate::interpreter::Suspension> = None;
+        for root in roots {
+            let nodes = if matches!(
+                root.kind.as_str(),
+                "expose-command"
+                    | "on-timer"
+                    | "schedule-task"
+                    | "webhook-receive"
+                    | "watch-pattern"
+                    | "session-event"
+            ) {
+                if root.kind == "schedule-task" && root.children.is_empty() {
+                    continue;
+                }
+                root.children
+            } else if root.id.ends_with("_resume") {
+                root.children
+            } else {
+                vec![root]
+            };
+            if nodes.is_empty() {
+                continue;
+            }
+            let outcome: RunOutcome = interpreter
+                .run_nodes(&nodes, &mut ctx, &host, false)
+                .await
+                .map_err(|e: ExecError| RuntimeError::Execution(e.to_string()))?;
+            if let Some(suspension) = outcome.suspended {
+                final_suspended = Some(suspension);
+                break;
+            }
+        }
+        if let Some(susp) = final_suspended {
+            let cont = StoredContinuation {
+                correlation_key: susp.correlation_key,
+                kind: susp.kind,
+                node_id: susp.node_id,
+                room_id,
+                vars: ctx.vars,
+            };
+            bot.continuation_json = Some(
+                serde_json::to_string(&cont).map_err(|e| RuntimeError::Execution(e.to_string()))?,
+            );
+        }
+        // Add operator_response handling marker import usage.
+        let _ = &host;
+        Ok(())
+    }
+
+    pub async fn run_forever(&mut self) -> Result<(), RuntimeError> {
+        loop {
+            if let Err(e) = self.ensure_enrolled().await {
+                eprintln!("runtime enroll failed: {e}");
+                tokio::time::sleep(Duration::from_secs(3)).await;
+                continue;
+            }
+            let runtime_token = self.runtime_token().unwrap_or_default().to_string();
+            if runtime_token.is_empty() {
+                tokio::time::sleep(Duration::from_secs(3)).await;
+                continue;
+            }
+            if let Err(e) = self.control_and_poll_loop().await {
+                eprintln!("runtime control loop disconnected: {e}");
+            }
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        }
+    }
+
+    async fn control_and_poll_loop(&mut self) -> Result<(), RuntimeError> {
+        use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+        let runtime_token = self
+            .runtime_token()
+            .ok_or(RuntimeError::MissingConfig("runtime_token"))?
+            .to_string();
+        let ws_base = self
+            .config
+            .server_url
+            .replacen("https://", "wss://", 1)
+            .replacen("http://", "ws://", 1);
+        let url = format!("{ws_base}/api/v1/runtime/control");
+        let mut request = url
+            .as_str()
+            .into_client_request()
+            .map_err(|e| RuntimeError::WebSocket(e.to_string()))?;
+        request.headers_mut().insert(
+            "Authorization",
+            format!("Bearer {runtime_token}")
+                .parse()
+                .map_err(|_| RuntimeError::WebSocket("invalid auth header".into()))?,
+        );
+        let (ws_stream, _) = tokio_tungstenite::connect_async(request)
+            .await
+            .map_err(|e| RuntimeError::WebSocket(e.to_string()))?;
+        let (mut write, mut read) = ws_stream.split();
+        let mut poll_interval = tokio::time::interval(Duration::from_millis(self.config.poll_interval_ms.max(50)));
+        let mut heartbeat_interval =
+            tokio::time::interval(Duration::from_millis(self.config.heartbeat_interval_ms.max(1000)));
+        loop {
+            tokio::select! {
+                msg = read.next() => {
+                    match msg {
+                        Some(Ok(tokio_tungstenite::tungstenite::Message::Text(text))) => {
+                            if let Ok(control) = serde_json::from_str::<ControlMessage>(&text) {
+                                if control.kind == "job" {
+                                    if let Some(job) = control.job {
+                                        let job_id = job.id.clone();
+                                        if let Err(e) = self.handle_job(job).await {
+                                            eprintln!("runtime job failed: {e}");
+                                        }
+                                        let _ = write
+                                            .send(tokio_tungstenite::tungstenite::Message::Text(
+                                                json!({"type":"ack","jobId": job_id}).to_string().into(),
+                                            ))
+                                            .await;
+                                    }
+                                }
+                            }
+                        }
+                        Some(Ok(tokio_tungstenite::tungstenite::Message::Close(_))) | None => {
+                            return Err(RuntimeError::WebSocket("control channel closed".into()));
+                        }
+                        Some(Err(e)) => return Err(RuntimeError::WebSocket(e.to_string())),
+                        _ => {}
+                    }
+                }
+                _ = poll_interval.tick() => {
+                    let _ = self.sync_once().await;
+                }
+                _ = heartbeat_interval.tick() => {
+                    let token = self.runtime_token().unwrap_or_default().to_string();
+                    if !token.is_empty() {
+                        let _ = self.api.heartbeat(
+                            &token,
+                            json!({
+                                "version": RUNTIME_VERSION,
+                                "activeBots": self.keystore.data().bots.len(),
+                                "deadLetters": self.dead_letters.len()
+                            }),
+                        ).await;
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn find_node<'a>(nodes: &'a [AstNode], id: &str) -> Option<&'a AstNode> {
+    for node in nodes {
+        if node.id == id {
+            return Some(node);
+        }
+        if let Some(found) = find_node(&node.children, id) {
+            return Some(found);
+        }
+        for children in node.ports.values() {
+            if let Some(found) = find_node(children, id) {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::keys::BotKeys;
+    use serde_json::json;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[test]
+    fn continuation_serializes_correlation_and_vars() {
+        let cont = StoredContinuation {
+            correlation_key: "req-1".into(),
+            kind: "operator_queue".into(),
+            node_id: "q".into(),
+            room_id: "room_1".into(),
+            vars: serde_json::Map::new(),
+        };
+        let raw = serde_json::to_string(&cont).unwrap();
+        let parsed: StoredContinuation = serde_json::from_str(&raw).unwrap();
+        assert_eq!(parsed.correlation_key, "req-1");
+    }
+
+    #[tokio::test]
+    async fn verifies_signature_and_drops_tampered_event() {
+        let mock = MockServer::start().await;
+        let runtime_seed = BotKeys::generate();
+        let server_seed = BotKeys::generate();
+        let server_pub = server_seed.public_keys().identity_pubkey;
+        let bot_pub = runtime_seed.public_keys();
+        let nonce = "nonce-1";
+        let proof = runtime_seed.sign(nonce.as_bytes());
+
+        Mock::given(method("POST"))
+            .and(path("/api/v1/runtime/bots/bot_1/keys"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "bot_id": "bot_1", "version": 1, "status": "active", "bot_token": "bot-token"
+            })))
+            .mount(&mock)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/v1/runtime/jobs/ack"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"ok": true})))
+            .mount(&mock)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/v1/bots/me/events/ack"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"acked_seq": 1})))
+            .mount(&mock)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/api/v1/bots/me/events"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "events": [{
+                    "schemaVersion": "1.0",
+                    "eventId": "evt_tampered",
+                    "seq": 1,
+                    "botId": "bot_1",
+                    "type": "bot.command_invoked",
+                    "createdAt": "2026-12-30T12:00:00Z",
+                    "createdAtMs": 1790000000000i64,
+                    "context": {
+                        "actor": {"kind":"user","id":"u1","roles":["member"],"chain":[]},
+                        "roomId": "room_1"
+                    },
+                    "payload": {},
+                    "signature": {"alg":"ed25519","keyId":"server-signing-key-1","value":"AAAA"}
+                }],
+                "cursor": 1,
+                "acked_seq": 0
+            })))
+            .mount(&mock)
+            .await;
+
+        let dir = tempfile::tempdir().unwrap();
+        let config = RuntimeConfig {
+            server_url: mock.uri(),
+            runtime_id: Some("rt_test".into()),
+            enrollment_token: Some("tok".into()),
+            master_key: [3u8; 32],
+            keystore_path: dir.path().join("ks.enc"),
+            poll_interval_ms: 50,
+            heartbeat_interval_ms: 1000,
+            max_steps_per_event: 100,
+            max_nodes: 100,
+            max_depth: 10,
+        };
+        let mut engine = RuntimeEngine::from_config(config).unwrap();
+        engine.keystore.data_mut().runtime_token = Some("rt-token".into());
+        engine.set_server_signing_key(server_pub.clone());
+        let job = RuntimeJob {
+            id: "job_1".into(),
+            kind: "runtime.provision_bot".into(),
+            bot_id: Some("bot_1".into()),
+            capsule_version_id: None,
+            payload: json!({"botId":"bot_1","capsuleId":"cap_1","nonce": nonce}),
+        };
+        engine.handle_job(job).await.unwrap();
+        let _ = (&server_pub, &bot_pub, proof);
+        assert_eq!(engine.keystore.data().bots["bot_1"].capsule_id, "cap_1");
+        assert_eq!(engine.keystore.data().bots["bot_1"].bot_token, "bot-token");
+
+        // Tampered event is dropped (not executed) and cursor advances safely.
+        let processed = engine.sync_bot_events("bot_1").await.unwrap();
+        assert_eq!(processed, 0);
+        assert_eq!(engine.keystore.data().bots["bot_1"].event_cursor, 1);
+        assert!(engine.dead_letters.is_empty());
+    }
+}

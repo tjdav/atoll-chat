@@ -10,6 +10,7 @@ rust-version = "1.85"
 license = "AGPL-3.0-only"
 
 [dev-dependencies]
+bot-runtime = { path = "crates/bot-runtime" }
 tempfile = "3"
 wiremock = "0.6"
 http-body-util = "0.1"

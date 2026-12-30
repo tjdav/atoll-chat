@@ -833,7 +833,7 @@ pub async fn bot_bundle_for_version(
     version: &str,
 ) -> Result<Value, ApiError> {
     let row = sqlx::query(
-        "SELECT id, version, encrypted_bot_bundle_json FROM bot_capsule_versions WHERE capsule_id = ? AND version = ?",
+        "SELECT id, version, min_runtime_version, min_catalog_version, encrypted_bot_bundle_json FROM bot_capsule_versions WHERE capsule_id = ? AND version = ?",
     )
     .bind(capsule_id)
     .bind(version)
@@ -845,6 +845,8 @@ pub async fn bot_bundle_for_version(
     Ok(json!({
         "capsuleId": capsule_id,
         "version": row.try_get::<String, _>("version")?,
+        "minRuntimeVersion": row.try_get::<String, _>("min_runtime_version")?,
+        "minCatalogVersion": row.try_get::<String, _>("min_catalog_version")?,
         "encrypted": bundle
     }))
 }

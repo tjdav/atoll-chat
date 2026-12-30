@@ -2777,6 +2777,45 @@
         ]
       }
     },
+    "/api/v1/bots/me/kt/user/{user_id}": {
+      "get": {
+        "tags": [
+          "Bot API"
+        ],
+        "operationId": "bot_get_user_key",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "description": "Target user ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "User public key metadata for bot encryption/verification"
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/bots/me/ledger/{stream_id}/append": {
       "post": {
         "tags": [
@@ -3064,6 +3103,44 @@
           },
           "403": {
             "description": "Missing capability",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/bots/me/operators": {
+      "get": {
+        "tags": [
+          "Bot API"
+        ],
+        "operationId": "bot_list_operators",
+        "responses": {
+          "200": {
+            "description": "Bound operators for this bot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OperatorView"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
             "content": {
               "application/json": {
                 "schema": {
@@ -16556,6 +16633,7 @@
         "required": [
           "bot_id",
           "capsule_id",
+          "owner_user_id",
           "display_name",
           "handle",
           "status",
@@ -16601,6 +16679,9 @@
             "items": {}
           },
           "handle": {
+            "type": "string"
+          },
+          "owner_user_id": {
             "type": "string"
           },
           "settings": {},

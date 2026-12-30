@@ -1,0 +1,722 @@
+use crate::crypto::{
+    decrypt_settings_for_bot, decrypt_state_json, encrypt_for_operators,
+    encrypt_settings_for_bot, encrypt_state_json, encrypt_to_user,
+};
+use crate::interpreter::{ExecError, Host};
+use crate::keys::BotKeys;
+use crate::server_api::{ApiError, ServerApi};
+use async_trait::async_trait;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine as _;
+use bot_proto::crypto::seal_to_public_key;
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+pub const USER_MESSAGE_INFO: &[u8] = b"bot-user-message-v1";
+
+pub fn message_sign_bytes(room_id: &str, ciphertext: &[u8]) -> Vec<u8> {
+    let mut out = b"atoll-bot-message-v1\0".to_vec();
+    out.extend_from_slice(room_id.as_bytes());
+    out.push(0);
+    out.extend_from_slice(ciphertext);
+    out
+}
+
+pub fn action_sign_bytes(action: &str, room_id: &str, message_id: &str, extra: &[u8]) -> Vec<u8> {
+    let mut out = format!("atoll-bot-{action}-v1\0{room_id}\0{message_id}\0").into_bytes();
+    out.extend_from_slice(extra);
+    out
+}
+
+fn b64(bytes: &[u8]) -> String {
+    URL_SAFE_NO_PAD.encode(bytes)
+}
+
+fn map_api_err(err: ApiError) -> ExecError {
+    match &err {
+        ApiError::Server { status: 403, body } => {
+            ExecError::CapabilityDenied(format!("{body}"))
+        }
+        ApiError::Server { status, body } => ExecError::Primitive {
+            code: format!("http_{status}"),
+            message: body.clone(),
+        },
+        other => ExecError::Host(other.to_string()),
+    }
+}
+
+pub struct RuntimeHost {
+    pub api: ServerApi,
+    pub bot_token: String,
+    pub bot_id: String,
+    pub capsule_id: String,
+    pub version: String,
+    pub keys: BotKeys,
+    pub owner_user_id: String,
+    pub actor_user_id: String,
+    pub room_id: String,
+    pub surface_sequences: Mutex<HashMap<String, i64>>,
+    pub user_key_cache: Mutex<HashMap<String, String>>,
+}
+
+impl RuntimeHost {
+    pub async fn user_encryption_pubkey(&self, user_id: &str) -> Result<String, ExecError> {
+        if let Some(pk) = self.user_key_cache.lock().unwrap().get(user_id).cloned() {
+            return Ok(pk);
+        }
+        let value = self
+            .api
+            .user_encryption_key(&self.bot_token, user_id)
+            .await
+            .map_err(map_api_err)?;
+        let pubkey = value
+            .get("encryption_pubkey")
+            .and_then(Value::as_str)
+            .ok_or_else(|| ExecError::Primitive {
+                code: "user_key_missing".into(),
+                message: format!("user {user_id} has no registered encryption key"),
+            })?
+            .to_string();
+        self.user_key_cache
+            .lock()
+            .unwrap()
+            .insert(user_id.to_string(), pubkey.clone());
+        Ok(pubkey)
+    }
+
+    async fn room_publisher_key(&self, room_id: &str) -> Option<String> {
+        let path = format!("/api/v1/bots/me/rooms/{room_id}/publisher-keys");
+        if let Ok(value) = self.api.request(reqwest::Method::GET, &path, Some(&self.bot_token), None).await {
+            if let Some(keys) = value.get("keys").and_then(Value::as_array) {
+                for key in keys.iter().rev() {
+                    if let Some(pk) = key.get("public_key").and_then(Value::as_str) {
+                        return Some(pk.to_string());
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    async fn seal_room_ciphertext(&self, room_id: &str, payload: &Value) -> Result<String, ExecError> {
+        let recipient = self
+            .room_publisher_key(room_id)
+            .await
+            .unwrap_or_else(|| self.keys.public_keys().command_pubkey);
+        let plaintext = serde_json::to_vec(payload).map_err(|e| ExecError::Host(e.to_string()))?;
+        let env = seal_to_public_key(&recipient, b"bot-room-message-v1", &plaintext)
+            .map_err(|e| ExecError::Host(e.to_string()))?;
+        let env_json = serde_json::to_vec(&env).map_err(|e| ExecError::Host(e.to_string()))?;
+        Ok(b64(&env_json))
+    }
+
+    async fn seal_user_payload(&self, user_id: &str, info: &[u8], payload: &Value) -> Result<String, ExecError> {
+        let pubkey = self.user_encryption_pubkey(user_id).await?;
+        let env = encrypt_to_user(&pubkey, info, payload).map_err(|e| ExecError::Host(e.to_string()))?;
+        let env_json = serde_json::to_vec(&env).map_err(|e| ExecError::Host(e.to_string()))?;
+        Ok(b64(&env_json))
+    }
+}
+
+#[async_trait]
+impl Host for RuntimeHost {
+    async fn state_get(&self, scope: &str, namespace: &str, key: &str) -> Result<Value, ExecError> {
+        match self
+            .api
+            .state_get(&self.bot_token, scope, namespace, key)
+            .await
+        {
+            Ok(record) => {
+                let ct = record
+                    .get("value_ciphertext")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| ExecError::Host("state record missing ciphertext".into()))?;
+                crate::crypto::decrypt_state_json(&self.keys, &self.bot_id, ct)
+                    .map_err(|e| ExecError::Host(e.to_string()))
+            }
+            Err(ApiError::Server { status: 404, .. }) => Ok(Value::Null),
+            Err(e) => Err(map_api_err(e)),
+        }
+    }
+
+    async fn state_put(
+        &self,
+        scope: &str,
+        namespace: &str,
+        key: &str,
+        value: Value,
+        if_version: Option<i64>,
+        ttl_seconds: Option<i64>,
+    ) -> Result<Value, ExecError> {
+        let ct = encrypt_state_json(&self.keys, &self.bot_id, &value)
+            .map_err(|e| ExecError::Host(e.to_string()))?;
+        self.api
+            .state_put(&self.bot_token, scope, namespace, key, &ct, if_version, ttl_seconds)
+            .await
+            .map_err(map_api_err)
+    }
+
+    async fn state_delete(
+        &self,
+        scope: &str,
+        namespace: &str,
+        key: &str,
+        if_version: Option<i64>,
+    ) -> Result<Value, ExecError> {
+        self.api
+            .state_delete(&self.bot_token, scope, namespace, key, if_version)
+            .await
+            .map_err(map_api_err)
+    }
+
+    async fn state_list(
+        &self,
+        scope: &str,
+        namespace: &str,
+        prefix: Option<&str>,
+        limit: i64,
+    ) -> Result<Value, ExecError> {
+        let value = self
+            .api
+            .state_list(&self.bot_token, scope, namespace, prefix, limit)
+            .await
+            .map_err(map_api_err)?;
+        let mut out = Vec::new();
+        if let Some(records) = value.get("records").and_then(Value::as_array) {
+            for record in records {
+                let key = record.get("key").cloned().unwrap_or(Value::Null);
+                let ct = record
+                    .get("value_ciphertext")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let value = decrypt_state_json(&self.keys, &self.bot_id, ct)
+                    .unwrap_or(Value::Null);
+                out.push(json!({
+                    "key": key,
+                    "value": value,
+                    "version": record.get("version").cloned().unwrap_or(Value::Null)
+                }));
+            }
+        }
+        Ok(Value::Array(out))
+    }
+
+    async fn state_transaction(&self, ops: Vec<Value>) -> Result<Value, ExecError> {
+        let mut transformed = Vec::new();
+        for mut op in ops {
+            if let Some(obj) = op.as_object_mut() {
+                if obj.get("op").and_then(Value::as_str) == Some("put") {
+                    if let Some(value) = obj.get("value").cloned() {
+                        let ct = encrypt_state_json(&self.keys, &self.bot_id, &value)
+                            .map_err(|e| ExecError::Host(e.to_string()))?;
+                        obj.insert("value_ciphertext".to_string(), json!(ct));
+                    }
+                }
+            }
+            transformed.push(op);
+        }
+        self.api
+            .state_transaction(&self.bot_token, &transformed)
+            .await
+            .map_err(map_api_err)
+    }
+
+    async fn get_setting(&self, key: &str, scope_kind: &str, scope_id: &str) -> Result<Value, ExecError> {
+        let record = self
+            .api
+            .get_setting(
+                &self.bot_token,
+                key,
+                Some(scope_kind),
+                if scope_id.is_empty() { None } else { Some(scope_id) },
+            )
+            .await
+            .map_err(map_api_err)?;
+        let encrypted = record
+            .get("valueEncryptedBot")
+            .or_else(|| record.get("value_encrypted_bot"))
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        if encrypted.is_empty() {
+            return Ok(Value::Null);
+        }
+        decrypt_settings_for_bot(&self.keys, encrypted).map_err(|e| ExecError::Host(e.to_string()))
+    }
+
+    async fn write_setting(
+        &self,
+        key: &str,
+        scope_kind: &str,
+        scope_id: &str,
+        value: Value,
+    ) -> Result<Value, ExecError> {
+        let encrypted = encrypt_settings_for_bot(&self.keys, &value)
+            .map_err(|e| ExecError::Host(e.to_string()))?;
+        self.api
+            .write_setting(&self.bot_token, key, scope_kind, scope_id, &encrypted, None)
+            .await
+            .map_err(map_api_err)
+    }
+
+    async fn post_message(
+        &self,
+        room_id: &str,
+        text: &str,
+        content_type: &str,
+        reply_to: Option<&str>,
+    ) -> Result<Value, ExecError> {
+        let ciphertext = self
+            .seal_room_ciphertext(
+                room_id,
+                &json!({ "text": text, "contentType": content_type }),
+            )
+            .await?;
+        let ct_bytes = URL_SAFE_NO_PAD
+            .decode(&ciphertext)
+            .map_err(|e| ExecError::Host(e.to_string()))?;
+        let signature = self.keys.sign(&message_sign_bytes(room_id, &ct_bytes));
+        self.api
+            .post_room_message(
+                &self.bot_token,
+                room_id,
+                &ciphertext,
+                &signature,
+                reply_to,
+                None,
+            )
+            .await
+            .map_err(map_api_err)
+    }
+
+    async fn upload_attachment(&self, _mime_type: &str, _filename: &str, _data: Value) -> Result<Value, ExecError> {
+        Err(ExecError::Primitive {
+            code: "not_supported".into(),
+            message: "attachment upload requires multipart attachment bridge".into(),
+        })
+    }
+
+    async fn submit_command_result(&self, command_id: &str, payload: Value) -> Result<Value, ExecError> {
+        let result_type = payload
+            .get("resultType")
+            .and_then(Value::as_str)
+            .unwrap_or("text");
+        let ciphertext = self
+            .seal_user_payload(&self.actor_user_id, USER_MESSAGE_INFO, &payload)
+            .await?;
+        self.api
+            .submit_command_result(&self.bot_token, command_id, &ciphertext, result_type)
+            .await
+            .map_err(map_api_err)
+    }
+
+    async fn send_user_message(
+        &self,
+        target: &str,
+        recipient_user_id: Option<&str>,
+        payload: Value,
+    ) -> Result<Value, ExecError> {
+        let (kind, recipient) = match target {
+            "owner" => (
+                payload.get("kind").and_then(Value::as_str).unwrap_or("local_message"),
+                self.owner_user_id.clone(),
+            ),
+            "invoker" => (
+                "command_result",
+                self.actor_user_id.clone(),
+            ),
+            "user" => (
+                "direct_message",
+                recipient_user_id.unwrap_or("").to_string(),
+            ),
+            _ => return Err(ExecError::Validation("invalid message target".into())),
+        };
+        let result_type = payload
+            .get("resultType")
+            .and_then(Value::as_str)
+            .unwrap_or("text");
+        let ciphertext = self
+            .seal_user_payload(&recipient, USER_MESSAGE_INFO, &payload)
+            .await?;
+        let ct_bytes = URL_SAFE_NO_PAD
+            .decode(&ciphertext)
+            .map_err(|e| ExecError::Host(e.to_string()))?;
+        let mut sign_bytes = format!("atoll-bot-user-message-v1\0{recipient}\0{kind}\0").into_bytes();
+        sign_bytes.extend_from_slice(&ct_bytes);
+        let signature = self.keys.sign(&sign_bytes);
+        let mut body = json!({
+            "target": target,
+            "recipient_user_id": if target == "user" { Some(recipient) } else { None },
+            "kind": kind,
+            "result_type": result_type,
+            "ciphertext": ciphertext,
+            "signature": signature
+        });
+        if let Some(cmd) = payload.get("command_id") {
+            body["command_id"] = cmd.clone();
+        }
+        self.api
+            .send_user_message(&self.bot_token, body)
+            .await
+            .map_err(map_api_err)
+    }
+
+    async fn publish_surface(&self, surface_id: &str, mut payload: Value) -> Result<Value, ExecError> {
+        let state = payload.get("state").cloned().unwrap_or(json!({}));
+        let room_id = payload
+            .get("room_id")
+            .and_then(Value::as_str)
+            .unwrap_or(&self.room_id)
+            .to_string();
+        let sequence = {
+            let mut seqs = self.surface_sequences.lock().unwrap();
+            let entry = seqs.entry(surface_id.to_string()).or_insert(0);
+            *entry += 1;
+            *entry
+        };
+        let shared = self
+            .seal_room_ciphertext(&room_id, &state)
+            .await?;
+        let mut overlays = Vec::new();
+        if let Some(list) = payload.get("overlays").and_then(Value::as_array) {
+            for overlay in list {
+                let recipient = overlay
+                    .get("recipientUserId")
+                    .or_else(|| overlay.get("recipient_user_id"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let overlay_state = overlay.get("state").cloned().unwrap_or(Value::Null);
+                let ct = self
+                    .seal_user_payload(recipient, USER_MESSAGE_INFO, &overlay_state)
+                    .await?;
+                overlays.push(json!({
+                    "recipient_user_id": recipient,
+                    "ciphertext": ct
+                }));
+            }
+        }
+        let scope_kind = payload
+            .get("scope_kind")
+            .and_then(Value::as_str)
+            .unwrap_or(if room_id.is_empty() { "user" } else { "room" });
+        let expires_ms = payload
+            .get("expiresIn")
+            .or_else(|| payload.get("ttl"))
+            .and_then(Value::as_i64);
+        let expires_at = expires_ms.map(|ms| {
+            chrono::Utc::now() + chrono::Duration::milliseconds(ms)
+        });
+        payload = json!({
+            "scope_kind": scope_kind,
+            "room_id": if room_id.is_empty() { Value::Null } else { json!(room_id) },
+            "sequence": sequence,
+            "expires_at": expires_at,
+            "shared_ciphertext": shared,
+            "overlays": overlays
+        });
+        self.api
+            .publish_surface_state(&self.bot_token, surface_id, payload)
+            .await
+            .map_err(map_api_err)
+    }
+
+    async fn edit_message(&self, message_id: &str, text: &str) -> Result<Value, ExecError> {
+        let ciphertext = self
+            .seal_room_ciphertext(&self.room_id, &json!({ "text": text }))
+            .await?;
+        let ct_bytes = URL_SAFE_NO_PAD
+            .decode(&ciphertext)
+            .map_err(|e| ExecError::Host(e.to_string()))?;
+        let mut sign_bytes = format!("atoll-bot-edit-v1\0{}\0{message_id}\0", self.room_id).into_bytes();
+        sign_bytes.extend_from_slice(&ct_bytes);
+        let signature = self.keys.sign(&sign_bytes);
+        self.api
+            .request(
+                reqwest::Method::PATCH,
+                &format!("/api/v1/rooms/{}/bot-messages/{message_id}", self.room_id),
+                Some(&self.bot_token),
+                Some(&json!({ "ciphertext": ciphertext, "signature": signature })),
+            )
+            .await
+            .map_err(map_api_err)
+    }
+
+    async fn delete_message(&self, message_id: &str) -> Result<Value, ExecError> {
+        let sig = self
+            .keys
+            .sign(&action_sign_bytes("delete", &self.room_id, message_id, &[]));
+        self.api
+            .request(
+                reqwest::Method::DELETE,
+                &format!("/api/v1/rooms/{}/bot-messages/{message_id}", self.room_id),
+                Some(&self.bot_token),
+                Some(&json!({ "signature": sig })),
+            )
+            .await
+            .map_err(map_api_err)
+    }
+
+    async fn react(&self, message_id: &str, emoji: &str, op: &str) -> Result<Value, ExecError> {
+        if op == "remove" {
+            let sig = self
+                .keys
+                .sign(&action_sign_bytes("reaction-remove", &self.room_id, message_id, emoji.as_bytes()));
+            self.api
+                .request(
+                    reqwest::Method::DELETE,
+                    &format!("/api/v1/rooms/{}/bot-messages/{message_id}/reactions", self.room_id),
+                    Some(&self.bot_token),
+                    Some(&json!({ "reaction": emoji, "signature": sig })),
+                )
+                .await
+                .map_err(map_api_err)
+        } else {
+            let sig = self
+                .keys
+                .sign(&action_sign_bytes("reaction-add", &self.room_id, message_id, emoji.as_bytes()));
+            self.api
+                .request(
+                    reqwest::Method::POST,
+                    &format!("/api/v1/rooms/{}/bot-messages/{message_id}/reactions", self.room_id),
+                    Some(&self.bot_token),
+                    Some(&json!({ "reaction": emoji, "signature": sig })),
+                )
+                .await
+                .map_err(map_api_err)
+        }
+    }
+
+    async fn history_read(&self, room_id: &str, limit: i64) -> Result<Value, ExecError> {
+        let value = self
+            .api
+            .bot_history(&self.bot_token, room_id, limit, None)
+            .await
+            .map_err(map_api_err)?;
+        let mut out = Vec::new();
+        if let Some(messages) = value.as_array() {
+            for m in messages {
+                out.push(json!({
+                    "messageId": m.get("id"),
+                    "senderId": m.get("sender_id"),
+                    "senderType": m.get("sender_type"),
+                    "timestamp": m.get("created_at"),
+                    "ciphertext": m.get("ciphertext"),
+                    "replyTo": m.get("reply_to"),
+                }));
+            }
+        }
+        Ok(Value::Array(out))
+    }
+
+    async fn lookup_user(&self, id: &str) -> Result<Value, ExecError> {
+        let value = self
+            .api
+            .user_encryption_key(&self.bot_token, id)
+            .await
+            .map_err(map_api_err)?;
+        Ok(json!({
+            "userId": id,
+            "identityPubkey": value.get("identity_pubkey"),
+            "isBot": false
+        }))
+    }
+
+    async fn ledger_append(&self, stream_id: &str, entry: Value) -> Result<Value, ExecError> {
+        let ct = encrypt_state_json(&self.keys, &self.bot_id, &entry)
+            .map_err(|e| ExecError::Host(e.to_string()))?;
+        self.api
+            .append_ledger(&self.bot_token, stream_id, &ct, None)
+            .await
+            .map_err(map_api_err)
+    }
+
+    async fn http_fetch(&self, request: Value) -> Result<Value, ExecError> {
+        let url = request
+            .get("url")
+            .and_then(Value::as_str)
+            .ok_or_else(|| ExecError::Validation("http-fetch missing url".into()))?;
+        let body = json!({
+            "url": url,
+            "method": request.get("method").cloned().unwrap_or_else(|| json!("GET")),
+            "headers": request.get("headers").cloned().unwrap_or(Value::Null),
+            "body": request.get("body").cloned().unwrap_or(Value::Null),
+            "timeout_ms": request.get("timeoutMs").and_then(Value::as_i64),
+        });
+        let resp = self.api.proxy(&self.bot_token, body).await.map_err(map_api_err)?;
+        let body_bytes = resp
+            .get("body_base64")
+            .and_then(Value::as_str)
+            .and_then(|s| URL_SAFE_NO_PAD.decode(s).ok())
+            .unwrap_or_default();
+        let response_type = request
+            .get("responseType")
+            .and_then(Value::as_str)
+            .unwrap_or("json");
+        let parsed = match response_type {
+            "json" => serde_json::from_slice(&body_bytes).unwrap_or(Value::Null),
+            "binary" => json!(b64(&body_bytes)),
+            _ => json!(String::from_utf8_lossy(&body_bytes).to_string()),
+        };
+        Ok(json!({
+            "status": resp.get("status").cloned().unwrap_or(json!(200)),
+            "body": parsed
+        }))
+    }
+
+    async fn llm_complete(&self, request: Value) -> Result<Value, ExecError> {
+        let mut payload = json!({
+            "prompt": request.get("prompt").cloned().unwrap_or(Value::Null),
+            "messages": request.get("messages").cloned().unwrap_or(Value::Null),
+            "model": request.get("model").cloned().unwrap_or(Value::Null),
+            "max_tokens": request.get("maxTokens").and_then(Value::as_i64),
+            "temperature": request.get("temperature").and_then(Value::as_f64),
+        });
+        if payload["messages"].is_null() {
+            payload.as_object_mut().unwrap().remove("messages");
+        }
+        if payload["model"].is_null() {
+            payload.as_object_mut().unwrap().remove("model");
+        }
+        self.api
+            .llm_complete(&self.bot_token, payload)
+            .await
+            .map_err(map_api_err)
+    }
+
+    async fn queue_for_operator(
+        &self,
+        correlation_key: &str,
+        payload: Value,
+        timeout: Value,
+    ) -> Result<Value, ExecError> {
+        let operators = self.api.bot_operators(&self.bot_token).await.map_err(map_api_err)?;
+        let mut keys = Vec::new();
+        if let Some(arr) = operators.as_array() {
+            for op in arr {
+                let user_id = op.get("user_id").and_then(Value::as_str).unwrap_or("");
+                if user_id.is_empty() {
+                    continue;
+                }
+                let pk = self.user_encryption_pubkey(user_id).await?;
+                keys.push((user_id.to_string(), pk));
+            }
+        }
+        if keys.is_empty() {
+            return Err(ExecError::Primitive {
+                code: "no_operators".into(),
+                message: "no operators bound to bot".into(),
+            });
+        }
+        let wraps = encrypt_for_operators(&payload, &keys)
+            .map_err(|e| ExecError::Host(e.to_string()))?;
+        let body = json!({
+            "room_id": if self.room_id.is_empty() { Value::Null } else { json!(self.room_id) },
+            "request_id": correlation_key,
+            "timeout_policy": timeout,
+            "payload_wraps": wraps,
+        });
+        self.api
+            .enqueue_operator(&self.bot_token, body)
+            .await
+            .map_err(map_api_err)
+    }
+
+    async fn await_ack(&self, correlation_key: &str, timeout_ms: i64) -> Result<Value, ExecError> {
+        self.api
+            .register_ack(
+                &self.bot_token,
+                json!({ "correlation_key": correlation_key, "timeout_ms": timeout_ms }),
+            )
+            .await
+            .map_err(map_api_err)
+    }
+
+    async fn manage_session(&self, _op: &str, _config: Value) -> Result<Value, ExecError> {
+        Err(ExecError::Primitive {
+            code: "not_supported".into(),
+            message: "bot-auth session management endpoint not available".into(),
+        })
+    }
+
+    async fn create_timer(&self, config: Value) -> Result<Value, ExecError> {
+        let schedule = config.get("schedule").cloned().unwrap_or(json!({}));
+        let kind = schedule.get("kind").and_then(Value::as_str).unwrap_or("once");
+        let when = schedule.get("when").and_then(Value::as_str).unwrap_or("");
+        let scope = config
+            .get("scope")
+            .and_then(Value::as_str)
+            .map(|s| {
+                if s == "bot" {
+                    "bot".to_string()
+                } else if s.contains('/') {
+                    s.to_string()
+                } else {
+                    format!("{s}/{}", self.room_id)
+                }
+            })
+            .unwrap_or_else(|| "bot".to_string());
+        let payload = json!({
+            "id": config.get("id"),
+            "name": config.get("name"),
+            "kind": kind,
+            "when": when,
+            "timezone": schedule.get("timezone"),
+            "scope": scope,
+            "catchup": schedule.get("catchup"),
+            "payload": config.get("payload"),
+        });
+        self.api
+            .create_timer(&self.bot_token, payload)
+            .await
+            .map_err(map_api_err)
+    }
+
+    async fn acquire_lock(&self, key: &str, ttl_ms: i64) -> Result<bool, ExecError> {
+        let existing = self.api.state_get(&self.bot_token, "bot", "_locks", key).await;
+        if existing.is_ok() {
+            return Ok(false);
+        }
+        let ct = encrypt_state_json(&self.keys, &self.bot_id, &json!({"locked": true}))
+            .map_err(|e| ExecError::Host(e.to_string()))?;
+        match self
+            .api
+            .state_put(
+                &self.bot_token,
+                "bot",
+                "_locks",
+                key,
+                &ct,
+                Some(0),
+                Some(((ttl_ms + 999) / 1000).max(1)),
+            )
+            .await
+        {
+            Ok(_) => Ok(true),
+            Err(ApiError::Server { status: 409, .. }) => Ok(false),
+            Err(e) => Err(map_api_err(e)),
+        }
+    }
+
+    async fn dedup(&self, key: &str, ttl_seconds: i64) -> Result<bool, ExecError> {
+        let ct = encrypt_state_json(&self.keys, &self.bot_id, &json!({"seen": true}))
+            .map_err(|e| ExecError::Host(e.to_string()))?;
+        match self
+            .api
+            .state_put(
+                &self.bot_token,
+                "bot",
+                "_dedup",
+                key,
+                &ct,
+                Some(0),
+                Some(ttl_seconds.max(1)),
+            )
+            .await
+        {
+            Ok(_) => Ok(true),
+            Err(ApiError::Server { status: 409, .. }) => Ok(false),
+            Err(ApiError::Server { status: 404, .. }) => Ok(true),
+            Err(e) => Err(map_api_err(e)),
+        }
+    }
+}

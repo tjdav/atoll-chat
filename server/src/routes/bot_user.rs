@@ -403,3 +403,59 @@ pub async fn get_publisher_keys_bot(
     let (epoch, keys) = messages::list_publisher_keys(&state.pool, &room_id, query.epoch).await?;
     Ok(Json(json!({ "roomId": room_id, "epoch": epoch, "keys": keys })))
 }
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/bots/me/operators",
+    tag = "Bot API",
+    responses(
+        (status = 200, description = "Bound operators for this bot", body = Vec<crate::bot::operators::OperatorView>),
+        (status = 401, description = "Unauthorized", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn bot_list_operators(
+    State(state): State<AppState>,
+    auth: crate::bot::auth::BotAuth,
+) -> Result<Json<Vec<crate::bot::operators::OperatorView>>, ApiError> {
+    Ok(Json(
+        crate::bot::operators::list_operators(&state.pool, &auth.bot_id).await?,
+    ))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/bots/me/kt/user/{user_id}",
+    tag = "Bot API",
+    params(("user_id" = String, Path, description = "Target user ID")),
+    responses(
+        (status = 200, description = "User public key metadata for bot encryption/verification"),
+        (status = 404, description = "Not found", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn bot_get_user_key(
+    State(state): State<AppState>,
+    _auth: crate::bot::auth::BotAuth,
+    Path(user_id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let identity_pubkey: Option<String> =
+        sqlx::query_scalar("SELECT identity_pubkey FROM users WHERE id = ?")
+            .bind(&user_id)
+            .fetch_optional(&state.pool)
+            .await?;
+    let identity_pubkey = identity_pubkey.ok_or_else(|| ApiError::NotFound("user_not_found".to_string()))?;
+    let enc: Option<(i64, String, Option<i64>)> = sqlx::query_as(
+        "SELECT version, pubkey, kt_leaf_index FROM user_encryption_keys WHERE user_id = ?",
+    )
+    .bind(&user_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    Ok(Json(json!({
+        "user_id": user_id,
+        "identity_pubkey": identity_pubkey,
+        "encryption_pubkey": enc.as_ref().map(|e| e.1.clone()),
+        "encryption_key_version": enc.as_ref().map(|e| e.0),
+        "kt_leaf_index": enc.as_ref().and_then(|e| e.2),
+    })))
+}
