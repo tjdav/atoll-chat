@@ -121,6 +121,33 @@ export default definePlugin({
           })
         }
 
+        const BOT_PREFERENCE_TTL_MS = 30_000
+        const botPreferenceCache = new Map()
+        const botPreferenceInflight = new Map()
+        const normalizeBotPreferences = (raw) => ({
+          allowDirectMessages: Boolean(raw?.allowDirectMessages ?? raw?.allow_direct_messages),
+          blocked: Boolean(raw?.blocked),
+          muted: Boolean(raw?.muted)
+        })
+        const rememberBotPreferences = (botId, raw) => {
+          if (!botId) return null
+          const entry = { ...normalizeBotPreferences(raw), loadedAt: Date.now() }
+          botPreferenceCache.set(botId, entry)
+          return entry
+        }
+        const botPreferences = async (botId, { force = false } = {}) => {
+          if (!botId) return null
+          const cached = botPreferenceCache.get(botId)
+          if (!force && cached && Date.now() - cached.loadedAt < BOT_PREFERENCE_TTL_MS) return cached
+          if (!force && botPreferenceInflight.has(botId)) return botPreferenceInflight.get(botId)
+          await requireBots()
+          const pending = Promise.resolve(api.getBotPreferences(botId))
+            .then((raw) => rememberBotPreferences(botId, raw))
+            .finally(() => botPreferenceInflight.delete(botId))
+          botPreferenceInflight.set(botId, pending)
+          return pending
+        }
+
         const syncEventListeners = new Set()
         const surfaceUpdateListeners = new Set()
         const settingUpdateListeners = new Set()
@@ -198,10 +225,23 @@ export default definePlugin({
           listUserSettings: guarded('listUserSettings'),
           putUserSetting: guarded('putUserSetting'),
           putRoomSetting: guarded('putRoomSetting'),
-          getBotPreferences: guarded('getBotPreferences'),
+          getBotPreferences: async (botId) => {
+            await requireBots()
+            const raw = await api.getBotPreferences(botId)
+            rememberBotPreferences(botId, raw)
+            return raw
+          },
           getPublisherKeys: guarded('getPublisherKeys'),
           publishPublisherKey: guarded('publishPublisherKey'),
-          updateBotPreferences: guarded('updateBotPreferences'),
+          updateBotPreferences: async (botId, prefs) => {
+            await requireBots()
+            const saved = await api.updateBotPreferences(botId, prefs)
+            rememberBotPreferences(botId, saved ?? prefs)
+            return saved
+          },
+          botPreferences,
+          isBotBlocked: async (botId) => Boolean((await botPreferences(botId).catch(() => null))?.blocked),
+          isBotMuted: async (botId) => Boolean((await botPreferences(botId).catch(() => null))?.muted),
           listInboxThreads: guarded('listInboxThreads'),
           listInboxMessages: guarded('listInboxMessages'),
           ackInbox: guarded('ackInbox'),
