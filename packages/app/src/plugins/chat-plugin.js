@@ -1111,6 +1111,19 @@ export default definePlugin({
         return stored
       }
 
+      const loadBotPreferencesMap = async (ctx, botIds) => {
+        const ids = [...new Set((botIds ?? []).filter(Boolean))]
+        const map = new Map()
+        if (ids.length === 0 || typeof ctx?.bot?.botPreferences !== 'function') return map
+        await Promise.all(ids.map(async (botId) => {
+          try {
+            const prefs = await ctx.bot.botPreferences(botId)
+            if (prefs && typeof prefs === 'object') map.set(botId, prefs)
+          } catch {}
+        }))
+        return map
+      }
+
       const ensureBotProfiles = async (ctx, sqlite, botIds, { fetchMissing = true } = {}) => {
         const ids = [...new Set((botIds ?? []).filter(Boolean))]
         const profiles = new Map()
@@ -4636,9 +4649,14 @@ export default definePlugin({
               sqlite,
               roomRows.filter((row) => row.sender_type === 'bot').map((row) => row.sender_id)
             )
+            const botPreferences = await loadBotPreferencesMap(
+              instanceContext,
+              roomRows.filter((row) => row.sender_type === 'bot').map((row) => row.sender_id)
+            )
             return roomRows
               .filter((row) => !isProtocolContentType(row.content_type) && !row.edit_of)
               .filter((row) => !excluded.has(row.sender_id))
+              .filter((row) => row.sender_type !== 'bot' || !botPreferences.get(row.sender_id)?.blocked)
               .map((row) => toMessage(row, roomRows, attachmentRows, reactionRows, me, excluded, botProfiles))
           }
           return []
@@ -4682,16 +4700,19 @@ export default definePlugin({
           const filtered = roomRows
             .filter((row) => !isProtocolContentType(row.content_type) && !row.edit_of)
             .filter((row) => !excluded.has(row.sender_id))
-          const windowRows = filtered.slice(-limit)
-          const botProfiles = await ensureBotProfiles(
-            instanceContext,
-            sqlite,
-            roomRows.filter((row) => row.sender_type === 'bot').map((row) => row.sender_id)
+          const botSenderIds = roomRows.filter((row) => row.sender_type === 'bot').map((row) => row.sender_id)
+          const [botProfiles, botPreferences] = await Promise.all([
+            ensureBotProfiles(instanceContext, sqlite, botSenderIds),
+            loadBotPreferencesMap(instanceContext, botSenderIds)
+          ])
+          const allowedRows = filtered.filter((row) =>
+            row.sender_type !== 'bot' || !botPreferences.get(row.sender_id)?.blocked
           )
+          const windowRows = allowedRows.slice(-limit)
           return {
             messages: windowRows.map((row) => toMessage(row, roomRows, attachmentRows, reactionRows, me, excluded, botProfiles)),
-            hasMore: filtered.length > limit,
-            total: filtered.length
+            hasMore: allowedRows.length > limit,
+            total: allowedRows.length
           }
         },
 
@@ -5895,6 +5916,9 @@ export default definePlugin({
               await cachePeerProfile(instanceContext, sqlite, senderId, decoded.senderName, decoded.senderAvatar)
             }
             const botProfile = isBotMessage ? await fetchBotProfile(instanceContext, sqlite, botId) : null
+            const botPrefs = isBotMessage
+              ? await Promise.resolve(instanceContext?.bot?.botPreferences?.(botId)).catch(() => null)
+              : null
             const plaintext = decoded.text
 
             const msg = {
@@ -5948,30 +5972,34 @@ export default definePlugin({
               // A mention of the local user overrides a room mute.
               const isMention = Boolean(selfUserId) &&
                 decoded.mentions.some((mention) => mention.user_id === selfUserId)
-              // Message previews are a privacy setting with a per-room override:
-              // when off, the banner keeps the sender but not the text.
-              const roomPreview = instanceContext?.preferences?.get?.(`room:previews:${roomId}`)
-              const previewsEnabled = roomPreview != null
-                ? Boolean(roomPreview)
-                : instanceContext?.preferences?.get?.('app:messagePreviews') !== false
-              let notificationTitle = decoded.senderName || (isBotMessage
-                ? (botProfile?.display_name ?? '')
-                : (payload.sender ?? ''))
-              if (!notificationTitle && senderId) {
-                const metadata = await readRoomMetadata(instanceContext, roomId).catch(() => null)
-                const resolvedTitle = metadata?.direct
-                  ? await roomDisplayNameForViewer(instanceContext, sqlite, roomId, metadata).catch(() => '')
-                  : ''
-                notificationTitle = resolvedTitle || placeholderName(senderId)
+              const suppressBotNotification = Boolean(isBotMessage) &&
+                (Boolean(botPrefs?.blocked) || (Boolean(botPrefs?.muted) && !isMention))
+              if (!suppressBotNotification) {
+                // Message previews are a privacy setting with a per-room override:
+                // when off, the banner keeps the sender but not the text.
+                const roomPreview = instanceContext?.preferences?.get?.(`room:previews:${roomId}`)
+                const previewsEnabled = roomPreview != null
+                  ? Boolean(roomPreview)
+                  : instanceContext?.preferences?.get?.('app:messagePreviews') !== false
+                let notificationTitle = decoded.senderName || (isBotMessage
+                  ? (botProfile?.display_name ?? '')
+                  : (payload.sender ?? ''))
+                if (!notificationTitle && senderId) {
+                  const metadata = await readRoomMetadata(instanceContext, roomId).catch(() => null)
+                  const resolvedTitle = metadata?.direct
+                    ? await roomDisplayNameForViewer(instanceContext, sqlite, roomId, metadata).catch(() => '')
+                    : ''
+                  notificationTitle = resolvedTitle || placeholderName(senderId)
+                }
+                routeNotification({
+                  id: `msg-${msgId}`,
+                  roomId,
+                  senderUserId: senderId ?? null,
+                  category: isMention ? 'mention' : 'message',
+                  title: notificationTitle || 'New message',
+                  body: previewsEnabled ? plaintext : ''
+                })
               }
-              routeNotification({
-                id: `msg-${msgId}`,
-                roomId,
-                senderUserId: senderId ?? null,
-                category: isMention ? 'mention' : 'message',
-                title: notificationTitle || 'New message',
-                body: previewsEnabled ? plaintext : ''
-              })
             }
           }, signal))
 

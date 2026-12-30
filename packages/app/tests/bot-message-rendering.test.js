@@ -32,7 +32,7 @@ const waitFor = async (condition, { timeout = 2000, interval = 15 } = {}) => {
   return false
 }
 
-const createBotHarness = async () => {
+const createBotHarness = async ({ bot = null, routed = [] } = {}) => {
   const exportKey = crypto.getRandomValues(new Uint8Array(64))
   const exportKeyB64 = bytesToBase64Url(exportKey)
   const storage = (await storagePlugin.client.context({}))({})
@@ -86,7 +86,8 @@ const createBotHarness = async () => {
         pollWelcomes: async () => []
       }
     },
-    notificationRouter: { route: () => {} },
+    notificationRouter: { route: (notification, context) => { routed.push({ notification, context }) } },
+    ...(bot ? { bot } : {}),
     i18n: { t: (key) => key }
   })
   harness.close = () => storage.close('u-bot')
@@ -335,5 +336,97 @@ test('realtime bot message events decrypt, verify, and route edits/deletes', asy
     stop()
   } finally {
     await harness.close()
+  }
+})
+test('blocked bots are filtered from message lists and muted/blocked bots suppress notifications', async () => {
+  const prefs = new Map([
+    ['bot_blocked', { blocked: true, muted: false }],
+    ['bot_muted', { blocked: false, muted: true }],
+    ['bot_ok', { blocked: false, muted: false }]
+  ])
+  const botContext = {
+    botPreferences: async (botId) => prefs.get(botId) ?? { blocked: false, muted: false }
+  }
+  const harness = await createBotHarness({ bot: botContext })
+  try {
+    const room = await harness.chat.createRoom('Bot prefs room')
+    const botSecret = crypto.getRandomValues(new Uint8Array(32))
+    const identityPublicKey = bytesToB64u(ed25519.getPublicKey(botSecret))
+    for (const botId of ['bot_blocked', 'bot_muted', 'bot_ok']) {
+      await seedBot(harness.db, botId, { displayName: botId, identityPublicKey })
+    }
+    const pair = await harness.chat.roomPublisherKey(room.id, 0)
+    const makeMessage = async (id, botId, text, seq) => {
+      const wire = await sealRoomCiphertext({ text }, pair.publicKey)
+      const bytes = new Uint8Array(Buffer.from(wire, 'base64url'))
+      const signature = signBotMessage(botSecret, room.id, bytes)
+      await harness.db.repos.messages.upsert({
+        message_id: id,
+        room_id: room.id,
+        sender_id: botId,
+        sender_type: 'bot',
+        bot_key_leaf_index: 1,
+        bot_signature: signature,
+        epoch: 0,
+        seq,
+        content_type: 'application',
+        ciphertext: bytes,
+        plaintext: null,
+        send_state: 'sent',
+        created_at: Date.now()
+      })
+    }
+    await makeMessage('m-blocked', 'bot_blocked', 'hidden', 1)
+    await makeMessage('m-muted', 'bot_muted', 'muted message', 2)
+    await makeMessage('m-ok', 'bot_ok', 'visible', 3)
+
+    const list = await harness.chat.listMessages(room.id)
+    assert.equal(list.some((message) => message.id === 'm-blocked'), false)
+    assert.equal(list.some((message) => message.id === 'm-muted'), true)
+    assert.equal(list.some((message) => message.id === 'm-ok'), true)
+    const window = await harness.chat.listMessageWindow(room.id, { limit: 10 })
+    assert.equal(window.messages.some((message) => message.id === 'm-blocked'), false)
+    assert.equal(window.messages.length, 2)
+  } finally {
+    await harness.close()
+  }
+
+  const routed = []
+  const notifyHarness = await createBotHarness({ bot: botContext, routed })
+  try {
+    const room = await notifyHarness.chat.createRoom('Notify room')
+    const botSecret = crypto.getRandomValues(new Uint8Array(32))
+    const identityPublicKey = bytesToB64u(ed25519.getPublicKey(botSecret))
+    for (const botId of ['bot_blocked', 'bot_muted', 'bot_ok']) {
+      await seedBot(notifyHarness.db, botId, { displayName: botId, identityPublicKey })
+    }
+    const stop = notifyHarness.chat.startRealtime(new AbortController().signal)
+    const pair = await notifyHarness.chat.roomPublisherKey(room.id, 0)
+    const onMessageNew = notifyHarness.socketHandlers.get('message.new')
+    let seq = 0
+    for (const botId of ['bot_blocked', 'bot_muted', 'bot_ok']) {
+      seq += 1
+      const wire = await sealRoomCiphertext({ text: `message from ${botId}` }, pair.publicKey)
+      const bytes = new Uint8Array(Buffer.from(wire, 'base64url'))
+      await onMessageNew({
+        id: `m-notify-${botId}`,
+        room_id: room.id,
+        sender_type: 'bot',
+        sender_id: botId,
+        bot_id: botId,
+        epoch: 0,
+        seq,
+        content_type: 'application',
+        ciphertext: wire,
+        bot_signature: signBotMessage(botSecret, room.id, bytes),
+        bot_key_leaf_index: 1,
+        created_at: new Date().toISOString()
+      })
+    }
+    assert.equal(routed.length, 1)
+    assert.equal(routed[0].notification.senderUserId, 'bot_ok')
+    stop()
+  } finally {
+    await notifyHarness.close()
   }
 })
