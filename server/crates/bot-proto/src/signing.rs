@@ -18,6 +18,7 @@ pub enum SigningError {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct ActorContext {
     /// `user`, `bot`, `schedule`, `webhook`, `session`, `admin`, etc.
     pub kind: String,
@@ -29,6 +30,7 @@ pub struct ActorContext {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct OriginContext {
     pub kind: String,
     #[serde(default)]
@@ -42,6 +44,7 @@ pub struct OriginContext {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct EventContext {
     pub actor: ActorContext,
     pub room_id: String,
@@ -59,6 +62,7 @@ pub struct EventContext {
 
 /// Signed bot event envelope.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct SignedEventEnvelope {
     pub schema_version: String,
     pub event_id: String,
@@ -73,6 +77,7 @@ pub struct SignedEventEnvelope {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct SignatureBlock {
     pub alg: String,
     pub key_id: String,
@@ -82,13 +87,13 @@ pub struct SignatureBlock {
 /// Canonical bytes for signing: sorted-key compact JSON of all envelope fields except signature.
 pub fn canonical_signing_bytes(envelope: &SignedEventEnvelope) -> Result<Vec<u8>, SigningError> {
     let value = serde_json::json!({
-        "schema_version": envelope.schema_version,
-        "event_id": envelope.event_id,
+        "schemaVersion": envelope.schema_version,
+        "eventId": envelope.event_id,
         "seq": envelope.seq,
-        "bot_id": envelope.bot_id,
-        "event_type": envelope.event_type,
-        "created_at": envelope.created_at,
-        "created_at_ms": envelope.created_at_ms,
+        "botId": envelope.bot_id,
+        "type": envelope.event_type,
+        "createdAt": envelope.created_at,
+        "createdAtMs": envelope.created_at_ms,
         "context": envelope.context,
         "payload": envelope.payload,
     });

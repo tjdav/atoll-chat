@@ -1,3 +1,5 @@
+pub mod bot_mocks;
+
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use axum::Router;
@@ -236,6 +238,7 @@ where
         occupancy: server::sessions::OccupancyStore::new(),
         call_occupancy: server::calls::CallOccupancyStore::new(),
         extension_proxy_blocklist,
+        bot_signing_key: std::sync::Arc::new(server::bot_signing::ServerSigningKey::ephemeral()),
         room_events,
     };
 
@@ -432,6 +435,7 @@ pub async fn setup_test_app_with_config(
         occupancy: server::sessions::OccupancyStore::new(),
         call_occupancy: server::calls::CallOccupancyStore::new(),
         extension_proxy_blocklist,
+        bot_signing_key: std::sync::Arc::new(server::bot_signing::ServerSigningKey::ephemeral()),
         room_events,
     };
 

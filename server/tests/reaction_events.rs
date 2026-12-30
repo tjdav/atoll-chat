@@ -117,6 +117,7 @@ async fn setup_test_app_with_sockudo_mock() -> (axum::Router, SqlitePool, MockSe
         extension_proxy_blocklist: std::sync::Arc::new(
             server::extensions_proxy::blocklist::DomainBlocklistStore::new(Default::default()),
         ),
+        bot_signing_key: std::sync::Arc::new(server::bot_signing::ServerSigningKey::ephemeral()),
         room_events: server::events::RoomEventBroadcast::default(),
     };
 

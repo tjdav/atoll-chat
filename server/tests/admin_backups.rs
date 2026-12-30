@@ -208,6 +208,7 @@ async fn test_04_trigger_fails_when_backup_disabled() {
             std::path::PathBuf::from("/tmp/tts"),
         )),
         occupancy: server::sessions::OccupancyStore::new(),
+        bot_signing_key: std::sync::Arc::new(server::bot_signing::ServerSigningKey::ephemeral()),
         room_events: server::events::RoomEventBroadcast::default(),
         call_occupancy: server::calls::CallOccupancyStore::new(),
         extension_proxy_blocklist: std::sync::Arc::new(

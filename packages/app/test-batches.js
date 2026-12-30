@@ -121,6 +121,9 @@ export const TEST_BATCHES = Object.freeze({
     'tests/rtl-logical.test.js',
     'tests/storage-native-drivers.test.js'
   ]),
+  bot: Object.freeze([
+    'tests/bot-crypto.test.js'
+  ]),
   extensions: Object.freeze([
     'tests/curation-extensions.test.js',
     'tests/extensions.test.js',

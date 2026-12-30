@@ -3,7 +3,7 @@ use tokio::sync::Mutex;
 
 static TEST_MUTEX: Mutex<()> = Mutex::const_new(());
 
-const KNOWN_MIGRATIONS: [&str; 12] = [
+const KNOWN_MIGRATIONS: [&str; 13] = [
     "0001_v2_schema.sql",
     "0002_room_transfers.sql",
     "0003_kt_rotation.sql",
@@ -16,6 +16,7 @@ const KNOWN_MIGRATIONS: [&str; 12] = [
     "0010_notification_previews.sql",
     "0011_cleanup_stale_pending_adds.sql",
     "0012_pending_remove_client.sql",
+    "0013_bot_platform.sql",
 ];
 
 fn migration_file_count() -> i64 {
@@ -210,6 +211,50 @@ async fn test_target_v2_schema_structural_matches_expectation() {
             current_dump.contains(tbl),
             "Expected table {} in target V2 schema",
             tbl
+        );
+    }
+
+    for tbl in [
+        "bot_capsules",
+        "bot_capsule_versions",
+        "bot_identities",
+        "bot_key_bundles",
+        "bot_credentials",
+        "runtime_enrollments",
+        "runtime_assignments",
+        "runtime_jobs",
+        "room_bot_grants",
+        "room_bot_scopes",
+        "bot_settings",
+        "bot_commands",
+        "bot_events",
+        "bot_event_cursors",
+        "bot_state",
+        "bot_state_migrations",
+        "bot_timers",
+        "bot_surfaces",
+        "bot_surface_snapshots",
+        "bot_assets",
+        "bot_asset_key_wraps",
+        "bot_asset_bindings",
+        "bot_operator_bindings",
+        "bot_operator_queue",
+        "bot_user_messages",
+        "bot_webhooks",
+        "bot_webhook_replays",
+        "bot_pending_acks",
+        "bot_ledger_entries",
+        "bot_activity_metadata",
+    ] {
+        assert!(
+            current_dump.contains(&format!("{tbl}|")),
+            "Expected bot platform table {tbl}"
+        );
+    }
+    for removed in ["bot_accounts", "room_bots", "bot_operator_queue_legacy"] {
+        assert!(
+            !current_dump.contains(&format!("{removed}|")),
+            "Legacy bot table {removed} must remain removed"
         );
     }
 

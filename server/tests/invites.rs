@@ -928,6 +928,7 @@ async fn test_21_rate_limit_on_invite_creation_is_enforced() {
             std::path::PathBuf::from("/tmp/tts"),
         )),
         occupancy: server::sessions::OccupancyStore::new(),
+        bot_signing_key: std::sync::Arc::new(server::bot_signing::ServerSigningKey::ephemeral()),
         room_events: server::events::RoomEventBroadcast::default(),
         call_occupancy: server::calls::CallOccupancyStore::new(),
         extension_proxy_blocklist: std::sync::Arc::new(

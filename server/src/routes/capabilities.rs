@@ -117,6 +117,12 @@ pub struct CapabilitiesResponse {
     pub operator_queue_enabled: bool,
     pub webhooks_enabled: bool,
     pub bot_limits: BotLimitsCapability,
+    /// Runtime control protocol version supported by this server.
+    pub bot_runtime_protocol_version: String,
+    /// Base64url Ed25519 public key used to verify server-signed bot events.
+    pub bot_server_signing_key: String,
+    /// Versioned identifier of the currently active server signing key.
+    pub bot_server_signing_key_id: String,
 }
 
 #[utoipa::path(
@@ -372,5 +378,8 @@ pub async fn handler(State(state): State<AppState>) -> impl IntoResponse {
             command_ttl_hours: state.config.bot.command_ttl_hours,
             state_revoke_grace_days: state.config.bot.state_revoke_grace_days,
         },
+        bot_runtime_protocol_version: "1.0".to_string(),
+        bot_server_signing_key: state.bot_signing_key.public_key_b64(),
+        bot_server_signing_key_id: state.bot_signing_key.key_id().to_string(),
     })
 }

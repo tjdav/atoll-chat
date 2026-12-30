@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "1.0",
+  "catalogVersion": "1.0",
+  "nodes": [
+    {
+      "id": "command-root",
+      "type": "expose-command",
+      "config": {
+        "command": "shake"
+      },
+      "children": []
+    }
+  ]
+}

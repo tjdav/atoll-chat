@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "1.0",
+  "capsuleId": "cap_1",
+  "capsuleVersion": "1.0.0",
+  "surfaceId": "main",
+  "action": "shake",
+  "args": {
+    "question": "yes?"
+  },
+  "eventId": "evt_ui_1"
+}

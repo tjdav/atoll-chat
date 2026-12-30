@@ -32,6 +32,7 @@ pub enum CryptoError {
 ///
 /// Wire format is `ephemeral_pubkey(32) || nonce(12) || ciphertext_with_tag`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct SealedEnvelope {
     pub alg: String,
     pub info: String,
@@ -71,6 +72,33 @@ pub fn seal_to_public_key(
         .encrypt(Nonce::from_slice(&nonce_bytes), plaintext)
         .map_err(|_| CryptoError::OperationFailed)?;
 
+    Ok(SealedEnvelope {
+        alg: "x25519-hkdf-sha256-aes256gcm".to_string(),
+        info: String::from_utf8_lossy(info).into_owned(),
+        ephemeral_pubkey: b64_encode(ephemeral_public.as_bytes()),
+        nonce: b64_encode(&nonce_bytes),
+        ciphertext: b64_encode(&ciphertext),
+    })
+}
+
+/// Deterministic variant used by fixed test vectors (callers supply ephemeral key + nonce).
+pub fn seal_to_public_key_with(
+    recipient_pubkey_b64: &str,
+    info: &[u8],
+    plaintext: &[u8],
+    ephemeral_secret: [u8; 32],
+    nonce_bytes: [u8; 12],
+) -> Result<SealedEnvelope, CryptoError> {
+    let recipient_bytes = b64_decode_32(recipient_pubkey_b64)?;
+    let recipient = PublicKey::from(recipient_bytes);
+    let ephemeral = StaticSecret::from(ephemeral_secret);
+    let ephemeral_public = PublicKey::from(&ephemeral);
+    let shared = ephemeral.diffie_hellman(&recipient);
+    let key = derive_key(shared.as_bytes(), info)?;
+    let cipher = Aes256Gcm::new_from_slice(&key).map_err(|_| CryptoError::OperationFailed)?;
+    let ciphertext = cipher
+        .encrypt(Nonce::from_slice(&nonce_bytes), plaintext)
+        .map_err(|_| CryptoError::OperationFailed)?;
     Ok(SealedEnvelope {
         alg: "x25519-hkdf-sha256-aes256gcm".to_string(),
         info: String::from_utf8_lossy(info).into_owned(),
@@ -183,6 +211,65 @@ mod tests {
         let c = derive_bot_state_key(&bundle.command_secret, "bot_2").unwrap();
         assert_eq!(a, b);
         assert_ne!(a, c);
+    }
+
+    #[test]
+    fn fixed_vector_seal_is_deterministic() {
+        let recipient_secret = StaticSecret::from([7u8; 32]);
+        let recipient_public = PublicKey::from(&recipient_secret);
+        let envelope = seal_to_public_key_with(
+            &b64_encode(recipient_public.as_bytes()),
+            COMMAND_INFO,
+            br#"{"action":"shake","args":{"question":"yes"}}"#,
+            [9u8; 32],
+            [3u8; 12],
+        )
+        .unwrap();
+        assert_eq!(envelope.ephemeral_pubkey, b64_encode(PublicKey::from(&StaticSecret::from([9u8; 32])).as_bytes()));
+        assert_eq!(envelope.nonce, b64_encode(&[3u8; 12]));
+        let opened = open_with_secret(&recipient_secret, COMMAND_INFO, &envelope).unwrap();
+        assert_eq!(opened, br#"{"action":"shake","args":{"question":"yes"}}"#);
+    }
+
+    #[test]
+    fn shared_command_envelope_vector() {
+        #[derive(serde::Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Vector {
+            recipient_secret_key: String,
+            recipient_public_key: String,
+            ephemeral_secret_key: String,
+            nonce: String,
+            plaintext: String,
+            ciphertext: String,
+            envelope: SealedEnvelope,
+        }
+        let raw = include_str!("../fixtures/vectors/command-envelope.json");
+        let v: Vector = serde_json::from_str(raw).unwrap();
+        let recipient_secret = StaticSecret::from(b64_decode_32(&v.recipient_secret_key).unwrap());
+        assert_eq!(
+            b64_encode(PublicKey::from(&recipient_secret).as_bytes()),
+            v.recipient_public_key
+        );
+        let sealed = seal_to_public_key_with(
+            &v.recipient_public_key,
+            COMMAND_INFO,
+            v.plaintext.as_bytes(),
+            b64_decode_32(&v.ephemeral_secret_key).unwrap(),
+            {
+                let nonce = b64_decode(&v.nonce).unwrap();
+                let mut arr = [0u8; 12];
+                arr.copy_from_slice(&nonce);
+                arr
+            },
+        )
+        .unwrap();
+        assert_eq!(sealed.ephemeral_pubkey, v.envelope.ephemeral_pubkey);
+        assert_eq!(sealed.nonce, v.envelope.nonce);
+        assert_eq!(sealed.ciphertext, v.ciphertext);
+        assert_eq!(sealed, v.envelope);
+        let opened = open_with_secret(&recipient_secret, COMMAND_INFO, &v.envelope).unwrap();
+        assert_eq!(String::from_utf8(opened).unwrap(), v.plaintext);
     }
 
     #[test]

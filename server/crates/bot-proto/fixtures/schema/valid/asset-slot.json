@@ -1,0 +1,7 @@
+{
+  "id": "slot.cover",
+  "type": "image",
+  "scope": "room",
+  "required": true,
+  "maxBytes": 1024
+}

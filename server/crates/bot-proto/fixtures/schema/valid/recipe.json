@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "1.0",
+  "id": "magic-8-ball",
+  "version": "1.0.0",
+  "label": "Magic 8-Ball",
+  "description": "Answers questions.",
+  "kind": "pure",
+  "target": "capsule",
+  "capabilities": [
+    "read_commands"
+  ],
+  "handlers": {}
+}

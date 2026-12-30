@@ -340,6 +340,10 @@ async fn main() -> anyhow::Result<()> {
             &config.extension_proxy_deny_domains_path,
         ));
 
+    let bot_signing_key = Arc::new(server::bot_signing::ServerSigningKey::load_or_generate(
+        &config.bot.server_signing_key_path,
+    )?);
+
     let state = AppState {
         pool: pool.clone(),
         opaque_server,
@@ -365,6 +369,7 @@ async fn main() -> anyhow::Result<()> {
         occupancy,
         call_occupancy: server::calls::CallOccupancyStore::new(),
         extension_proxy_blocklist,
+        bot_signing_key,
         room_events,
     };
 

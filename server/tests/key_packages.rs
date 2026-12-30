@@ -405,6 +405,7 @@ async fn test_08_upload_quota_clamps_to_server_max() {
         extension_proxy_blocklist: std::sync::Arc::new(
             server::extensions_proxy::blocklist::DomainBlocklistStore::new(Default::default()),
         ),
+        bot_signing_key: std::sync::Arc::new(server::bot_signing::ServerSigningKey::ephemeral()),
         room_events: server::events::RoomEventBroadcast::default(),
     };
 
@@ -1618,6 +1619,7 @@ async fn test_28_rate_limit_per_minute_is_enforced() {
         extension_proxy_blocklist: std::sync::Arc::new(
             server::extensions_proxy::blocklist::DomainBlocklistStore::new(Default::default()),
         ),
+        bot_signing_key: std::sync::Arc::new(server::bot_signing::ServerSigningKey::ephemeral()),
         room_events: server::events::RoomEventBroadcast::default(),
     };
 
@@ -1807,6 +1809,7 @@ async fn test_29_rate_limit_is_per_user_not_global() {
         extension_proxy_blocklist: std::sync::Arc::new(
             server::extensions_proxy::blocklist::DomainBlocklistStore::new(Default::default()),
         ),
+        bot_signing_key: std::sync::Arc::new(server::bot_signing::ServerSigningKey::ephemeral()),
         room_events: server::events::RoomEventBroadcast::default(),
     };
 

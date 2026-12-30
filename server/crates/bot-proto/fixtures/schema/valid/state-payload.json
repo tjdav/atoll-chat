@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "1.0",
+  "surfaceId": "main",
+  "sequence": 1,
+  "stateKind": "snapshot",
+  "state": {
+    "value": 1
+  },
+  "meta": {
+    "capsuleId": "cap_1",
+    "capsuleVersion": "1.0.0",
+    "timestamp": 1790000000000
+  }
+}

@@ -10757,7 +10757,10 @@
           "llm_proxy_enabled",
           "operator_queue_enabled",
           "webhooks_enabled",
-          "bot_limits"
+          "bot_limits",
+          "bot_runtime_protocol_version",
+          "bot_server_signing_key",
+          "bot_server_signing_key_id"
         ],
         "properties": {
           "altcha": {
@@ -10784,6 +10787,18 @@
           },
           "bot_limits": {
             "$ref": "#/components/schemas/BotLimitsCapability"
+          },
+          "bot_runtime_protocol_version": {
+            "type": "string",
+            "description": "Runtime control protocol version supported by this server."
+          },
+          "bot_server_signing_key": {
+            "type": "string",
+            "description": "Base64url Ed25519 public key used to verify server-signed bot events."
+          },
+          "bot_server_signing_key_id": {
+            "type": "string",
+            "description": "Versioned identifier of the currently active server signing key."
           },
           "bots_enabled": {
             "type": "boolean"

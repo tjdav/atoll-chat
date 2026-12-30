@@ -61,6 +61,9 @@ const EXPECTED_CAPABILITIES_KEYS: &[&str] = &[
     "operator_queue_enabled",
     "webhooks_enabled",
     "bot_limits",
+    "bot_runtime_protocol_version",
+    "bot_server_signing_key",
+    "bot_server_signing_key_id",
 ];
 
 #[tokio::test]
@@ -100,7 +103,7 @@ async fn test_capabilities_exact_key_set_enabled() {
         "Capabilities response contains extra keys not in §8.1: {:?}",
         extra_keys
     );
-    assert_eq!(actual_keys.len(), 54);
+    assert_eq!(actual_keys.len(), 57);
     assert_eq!(obj["client_events_enabled"], true);
     assert_eq!(obj["push_enabled"], true);
     assert_eq!(obj["registration"]["invite_required"], false);
@@ -111,6 +114,9 @@ async fn test_capabilities_exact_key_set_enabled() {
     assert_eq!(obj["operator_queue_enabled"], false);
     assert_eq!(obj["webhooks_enabled"], false);
     assert_eq!(obj["bot_limits"]["max_bots_per_room"], 25);
+    assert_eq!(obj["bot_runtime_protocol_version"], "1.0");
+    assert!(!obj["bot_server_signing_key"].as_str().unwrap().is_empty());
+    assert_eq!(obj["bot_server_signing_key_id"], "server-signing-key-1");
 
     // Verify websocket capability nested object
     let ws = obj.get("websocket").expect("websocket object missing");
@@ -174,7 +180,7 @@ async fn test_capabilities_exact_key_set_disabled() {
         "Disabled capabilities response contains extra keys not in §8.1: {:?}",
         extra_keys
     );
-    assert_eq!(actual_keys.len(), 54);
+    assert_eq!(actual_keys.len(), 57);
 
     // Verify disabled shapes
     assert_eq!(obj["calling"], false);
