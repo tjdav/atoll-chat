@@ -3332,10 +3332,6 @@ test('voice transcription shows progress, transcript actions, and readable retry
 
   // Status updates keep the same card and update its text; partial text streams in.
   await page.evaluate(() => {
-    window.__transcriptProgress?.({ stage: 'detecting' })
-  })
-  await expect(progress).toContainText('Detecting language…')
-  await page.evaluate(() => {
     window.__transcriptProgress?.({ stage: 'downloading', loadedBytes: 75, totalBytes: 100 })
   })
   await expect(progress).toContainText('Downloading model (100 B)')

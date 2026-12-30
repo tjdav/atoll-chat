@@ -20,9 +20,8 @@ final class TinyAsrLib {
         String contextDescription,
         String contextCaption
     );
-    static native void nativeStreamPush(long stream, float[] samples, int offset, int count);
-    static native String nativeStreamNext(long stream);
-    static native void nativeStreamFinish(long stream);
+    static native String nativeStreamPush(long stream, float[] samples, int offset, int count);
+    static native String nativeStreamFinish(long stream);
     static native void nativeStreamFree(long stream);
 
     static native long nativeLoadLid(String lidPath, String vadPath);

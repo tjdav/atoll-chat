@@ -412,7 +412,6 @@ export async function transcribeNative({
       const audioDurationMs = options.durationMs ?? audioInfo?.durationMs ?? (samples.length / 16000) * 1000
       tempPath = await writeTempPcm(plugin, samples)
       const progressEvent = { kind: 'stt', modelId: lidSource.model.id, mode: NATIVE_MODE, variant: null }
-      onProgress?.({ stage: 'detecting', ...progressEvent })
       const candidates = [...new Set(tinyModels.flatMap((model) => modelLanguages(model)))].join(',')
       let detected = ''
       try {

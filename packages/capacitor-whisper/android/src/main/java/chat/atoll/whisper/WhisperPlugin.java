@@ -56,7 +56,7 @@ public class WhisperPlugin extends Plugin {
     private boolean destroyed = false;
 
     private static final int STREAM_CHUNK_SAMPLES = 8000;
-    private static final long STREAM_EMIT_INTERVAL_MS = 80L;
+    private static final long STREAM_EMIT_INTERVAL_MS = 50L;
 
     private static final class WhisperException extends Exception {
         WhisperException(String message) {
@@ -353,35 +353,29 @@ public class WhisperPlugin extends Plugin {
                     contextCaption
                 );
                 if (stream == 0) throw new WhisperException("transcription_failed");
-                StringBuilder text = new StringBuilder();
+                StringBuilder committed = new StringBuilder();
                 String lastEmitted = "";
                 long lastEmitAt = 0;
                 for (int offset = 0; offset < samples.length; offset += STREAM_CHUNK_SAMPLES) {
                     if (transcribeCancel.get()) throw new WhisperException("transcription_aborted");
                     int count = Math.min(STREAM_CHUNK_SAMPLES, samples.length - offset);
-                    TinyAsrLib.nativeStreamPush(stream, samples, offset, count);
-                    String piece;
-                    while ((piece = TinyAsrLib.nativeStreamNext(stream)) != null) {
-                        appendTinyAsrPiece(text, piece);
-                        String current = text.toString().trim();
-                        long now = System.currentTimeMillis();
-                        boolean lastChunk = offset + count >= samples.length;
-                        if (!current.isEmpty() && !current.equals(lastEmitted) &&
-                            (now - lastEmitAt >= STREAM_EMIT_INTERVAL_MS || lastChunk)) {
-                            lastEmitted = current;
-                            lastEmitAt = now;
-                            emitTranscribeProgress(requestId, current);
-                        }
+                    String events = TinyAsrLib.nativeStreamPush(stream, samples, offset, count);
+                    String current = applyTinyAsrEvents(events, committed);
+                    long now = System.currentTimeMillis();
+                    boolean lastChunk = offset + count >= samples.length;
+                    if (current != null && !current.isEmpty() && !current.equals(lastEmitted) &&
+                        (now - lastEmitAt >= STREAM_EMIT_INTERVAL_MS || lastChunk)) {
+                        lastEmitted = current;
+                        lastEmitAt = now;
+                        emitTranscribeProgress(requestId, current);
                     }
                 }
                 if (transcribeCancel.get()) throw new WhisperException("transcription_aborted");
-                TinyAsrLib.nativeStreamFinish(stream);
-                String piece;
-                while ((piece = TinyAsrLib.nativeStreamNext(stream)) != null) {
-                    appendTinyAsrPiece(text, piece);
-                }
+                String finalEvents = TinyAsrLib.nativeStreamFinish(stream);
+                String finalDisplay = applyTinyAsrEvents(finalEvents, committed);
                 if (transcribeCancel.get()) throw new WhisperException("transcription_aborted");
-                String finalText = text.toString().trim();
+                String finalText = committed.toString().trim();
+                if (finalText.isEmpty() && finalDisplay != null) finalText = finalDisplay;
                 if (!finalText.isEmpty() && !finalText.equals(lastEmitted)) {
                     emitTranscribeProgress(requestId, finalText);
                 }
@@ -475,23 +469,44 @@ public class WhisperPlugin extends Plugin {
         });
     }
 
-    private static void appendTinyAsrPiece(StringBuilder text, String piece) {
-        if (piece == null || piece.isEmpty()) return;
-        try {
-            JSONArray words = new JSONArray(piece);
-            for (int i = 0; i < words.length(); i++) {
-                JSONObject word = words.optJSONObject(i);
-                if (word == null) continue;
-                String value = word.optString("text", "");
-                if (value.isEmpty()) continue;
-                boolean join = word.optBoolean("join", false);
-                if (text.length() > 0 && !join) text.append(' ');
-                text.append(value);
-            }
-        } catch (Exception ignored) {
-            if (text.length() > 0) text.append(' ');
-            text.append(piece);
+    private static void appendTinyAsrWords(StringBuilder text, JSONArray words) {
+        if (words == null) return;
+        for (int i = 0; i < words.length(); i++) {
+            JSONObject word = words.optJSONObject(i);
+            if (word == null) continue;
+            String value = word.optString("text", "");
+            if (value.isEmpty()) continue;
+            boolean join = word.optBoolean("join", false);
+            if (text.length() > 0 && !join) text.append(' ');
+            text.append(value);
         }
+    }
+
+    private static String applyTinyAsrEvents(String eventsJson, StringBuilder committed) {
+        if (eventsJson == null || eventsJson.isEmpty()) return null;
+        String display = null;
+        try {
+            JSONArray events = new JSONArray(eventsJson);
+            for (int i = 0; i < events.length(); i++) {
+                JSONObject event = events.optJSONObject(i);
+                if (event == null) continue;
+                String type = event.optString("type", "");
+                if ("commit".equals(type)) {
+                    appendTinyAsrWords(committed, event.optJSONArray("words"));
+                    display = committed.toString().trim();
+                } else if ("replace".equals(type)) {
+                    committed.setLength(0);
+                    appendTinyAsrWords(committed, event.optJSONArray("words"));
+                    display = committed.toString().trim();
+                } else if ("partial".equals(type)) {
+                    StringBuilder combined = new StringBuilder(committed);
+                    appendTinyAsrWords(combined, event.optJSONArray("open"));
+                    appendTinyAsrWords(combined, event.optJSONArray("tail"));
+                    display = combined.toString().trim();
+                }
+            }
+        } catch (Exception ignored) {}
+        return display;
     }
 
     private void emitTranscribeProgress(String requestId, String text) {

@@ -212,7 +212,6 @@ test('native transcribe auto-detects language without downloading every pack', a
   assert.equal(result.modelId, 'tinyasr-en-es-it-pt')
   assert.equal(result.language, 'en')
   assert.equal(plugin.downloadCalls, 0)
-  assert.ok(progress.some((event) => event.stage === 'detecting'))
   assert.equal(plugin.detectCalls.length, 1)
   assert.equal(plugin.detectCalls[0].candidates, 'en,es,it,pt,fr,de')
   assert.equal(plugin.detectCalls[0].lidPath, '/data/models/tinyasr-en-es-it-pt/1/tinylid.bin')

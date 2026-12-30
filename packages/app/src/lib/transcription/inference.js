@@ -263,23 +263,42 @@ async function loadTinyAsrWasm({ url = TINYASR_WASM_URL, fetchFn = globalThis.fe
   return promise
 }
 
-function appendTinyAsrPiece(text, piece) {
-  if (!piece) return text
+function appendTinyAsrWords(text, words) {
+  if (!Array.isArray(words)) return text
+  let out = text
+  for (const word of words) {
+    const value = String(word?.text ?? '')
+    if (!value) continue
+    const join = Boolean(word?.join)
+    if (out.length > 0 && !join) out += ' '
+    out += value
+  }
+  return out
+}
+
+function applyTinyAsrEvents(eventsJson, state) {
+  if (!eventsJson) return null
+  let display = null
   try {
-    const words = JSON.parse(piece)
-    if (Array.isArray(words)) {
-      let out = text
-      for (const word of words) {
-        const value = String(word?.text ?? '')
-        if (!value) continue
-        const join = Boolean(word?.join)
-        if (out.length > 0 && !join) out += ' '
-        out += value
+    const events = JSON.parse(eventsJson)
+    if (!Array.isArray(events)) return null
+    for (const event of events) {
+      const type = String(event?.type ?? '')
+      if (type === 'commit') {
+        state.committed = appendTinyAsrWords(state.committed, event.words)
+        display = state.committed.trim()
+      } else if (type === 'replace') {
+        state.committed = appendTinyAsrWords('', event.words)
+        display = state.committed.trim()
+      } else if (type === 'partial') {
+        let combined = state.committed
+        combined = appendTinyAsrWords(combined, event.open)
+        combined = appendTinyAsrWords(combined, event.tail)
+        display = combined.trim()
       }
-      return out
     }
   } catch {}
-  return text.length > 0 ? `${text} ${piece}` : String(piece)
+  return display
 }
 
 async function readModelBytes({ manifest, model, baseUrl, cacheStore, fetchFn, signal, onProgress }) {
@@ -398,32 +417,33 @@ function streamTranscribe(runtime, entry, samples, {
   const captionBuf = contextCaption ? runtime.writeString(contextCaption) : null
   const errLen = 512
   const errPtr = runtime.alloc(errLen)
-  let streamPtr = 0
+  let sessionPtr = 0
   try {
-    streamPtr = runtime.exports.tinyasr_file_new(
+    sessionPtr = runtime.exports.tinyasr_session_new(
       entry.modelsPtr,
       langBuf.ptr,
+      0,
       Math.max(1, Number(beamSize) || 4),
+      0,
       errPtr,
       errLen
     )
-    if (!streamPtr) {
-      throw new Error(`transcription_model_load_failed:${runtime.readError(errPtr, errLen) || 'stream'}`)
+    if (!sessionPtr) {
+      throw new Error(`transcription_model_load_failed:${runtime.readError(errPtr, errLen) || 'session'}`)
     }
     if (titleBuf || descBuf || captionBuf) {
-      runtime.exports.tinyasr_file_set_context(
-        streamPtr,
+      runtime.exports.tinyasr_session_set_context(
+        sessionPtr,
         titleBuf ? titleBuf.ptr : 0,
         descBuf ? descBuf.ptr : 0,
         captionBuf ? captionBuf.ptr : 0,
         0
       )
     }
-    let text = ''
+    const state = { committed: '' }
     let lastEmitted = ''
     let lastEmitAt = 0
-    const emit = (force = false) => {
-      const current = text.trim()
+    const emit = (current, force = false) => {
       if (!current || current === lastEmitted) return
       const now = Date.now()
       if (!force && now - lastEmitAt < STREAM_EMIT_INTERVAL_MS) return
@@ -434,26 +454,22 @@ function streamTranscribe(runtime, entry, samples, {
     for (let offset = 0; offset < samples.length; offset += STREAM_CHUNK_SAMPLES) {
       if (signal?.aborted) throw new Error('transcription_aborted')
       const count = Math.min(STREAM_CHUNK_SAMPLES, samples.length - offset)
-      runtime.exports.tinyasr_file_push(streamPtr, audio.ptr + offset * 4, count)
-      for (;;) {
-        const piecePtr = runtime.exports.tinyasr_file_next(streamPtr)
-        if (!piecePtr) break
-        text = appendTinyAsrPiece(text, runtime.readCString(piecePtr))
-        emit(offset + count >= samples.length)
-      }
+      const eventsPtr = runtime.exports.tinyasr_session_push(sessionPtr, audio.ptr + offset * 4, count)
+      const eventsJson = eventsPtr ? runtime.readCString(eventsPtr) : ''
+      const current = applyTinyAsrEvents(eventsJson, state)
+      const lastChunk = offset + count >= samples.length
+      if (current != null) emit(current, lastChunk)
     }
     if (signal?.aborted) throw new Error('transcription_aborted')
-    runtime.exports.tinyasr_file_finish(streamPtr)
-    for (;;) {
-      const piecePtr = runtime.exports.tinyasr_file_next(streamPtr)
-      if (!piecePtr) break
-      text = appendTinyAsrPiece(text, runtime.readCString(piecePtr))
-    }
+    const finalPtr = runtime.exports.tinyasr_session_finish(sessionPtr)
+    const finalEvents = finalPtr ? runtime.readCString(finalPtr) : ''
+    const finalDisplay = applyTinyAsrEvents(finalEvents, state)
     if (signal?.aborted) throw new Error('transcription_aborted')
-    emit(true)
-    return text.trim()
+    const finalText = state.committed.trim() || String(finalDisplay ?? '').trim()
+    if (finalText && finalText !== lastEmitted) onPartial?.(finalText)
+    return finalText
   } finally {
-    if (streamPtr) runtime.exports.tinyasr_file_free(streamPtr)
+    if (sessionPtr) runtime.exports.tinyasr_session_free(sessionPtr)
     runtime.free(errPtr, errLen)
     runtime.free(audio.ptr, audio.len)
     runtime.free(langBuf.ptr, langBuf.len)
@@ -542,7 +558,6 @@ export async function transcribeWithEngine({
       lidEntry = { ...loaded, runtime, modelId: lidModel.id }
       modelCache.set(lidKey, lidEntry)
     }
-    onProgress?.({ stage: 'detecting', kind: 'stt', modelId: lidModel.id, mode: 'fast', variant: null })
     const candidates = [...new Set(models.flatMap((model) => modelLanguages(model)))].join(',')
     let detected = null
     try {

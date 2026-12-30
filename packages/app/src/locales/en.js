@@ -439,7 +439,6 @@ export default Object.freeze({
   'voice.transcribe': 'Transcribe',
   'voice.retranscribe': 'Transcribe again',
   'voice.transcribing': 'Transcribing…',
-  'voice.detectingLanguage': 'Detecting language…',
   'voice.transcribeDownloading': 'Downloading model ({size})…',
   'voice.transcribeError': "Couldn't transcribe this message. Try again.",
   'voice.transcribed': 'Transcribed',

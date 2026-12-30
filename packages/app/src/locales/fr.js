@@ -438,7 +438,6 @@ export default Object.freeze({
   'voice.transcribe': 'Transcrire',
   'voice.retranscribe': 'Transcrire à nouveau',
   'voice.transcribing': 'Transcription…',
-  'voice.detectingLanguage': 'Détection de la langue…',
   'voice.transcribeDownloading': 'Téléchargement du modèle ({size})…',
   'voice.transcribeError': 'Impossible de transcrire ce message. Réessayez.',
   'voice.transcribed': 'Transcrit',

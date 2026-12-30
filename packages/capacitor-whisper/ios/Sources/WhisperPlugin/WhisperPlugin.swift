@@ -465,45 +465,35 @@ public class WhisperPlugin: CAPPlugin, CAPBridgedPlugin {
         var errorBuffer = [CChar](repeating: 0, count: 512)
         let created: OpaquePointer? = language.withCString { languagePtr in
             errorBuffer.withUnsafeMutableBufferPointer { errorPtr in
-                tinyasr_file_new(models, languagePtr, UInt32(beamSize), errorPtr.baseAddress, errorPtr.count)
+                tinyasr_session_new(
+                    models,
+                    languagePtr,
+                    nil,
+                    UInt32(beamSize),
+                    0,
+                    errorPtr.baseAddress,
+                    errorPtr.count
+                )
             }
         }
-        guard let file = created else {
+        guard let session = created else {
             throw pluginError("transcription_failed")
         }
-        defer { tinyasr_file_free(file) }
-        withOptionalCString(contextTitle) { titlePtr in
-            withOptionalCString(contextDescription) { descriptionPtr in
-                withOptionalCString(contextCaption) { captionPtr in
-                    tinyasr_file_set_context(file, titlePtr, descriptionPtr, captionPtr, 0.0)
+        defer { tinyasr_session_free(session) }
+        if (contextTitle?.isEmpty == false) || (contextDescription?.isEmpty == false) || (contextCaption?.isEmpty == false) {
+            withOptionalCString(contextTitle) { titlePtr in
+                withOptionalCString(contextDescription) { descriptionPtr in
+                    withOptionalCString(contextCaption) { captionPtr in
+                        tinyasr_session_set_context(session, titlePtr, descriptionPtr, captionPtr, 0.0)
+                    }
                 }
             }
         }
 
-        var accumulated = ""
+        var committed = ""
+        var lastDisplay = ""
         var lastEmitted = ""
         var lastEmitAt: TimeInterval = 0
-
-        func emitIfNeeded(force: Bool) {
-            if accumulated == lastEmitted { return }
-            let now = Date().timeIntervalSinceReferenceDate
-            if !force && lastEmitAt > 0 && (now - lastEmitAt) < 0.08 { return }
-            lastEmitted = accumulated
-            lastEmitAt = now
-            self.notifyTranscribeProgress(requestId: requestId, text: accumulated)
-        }
-
-        func drainPieces() throws {
-            while true {
-                if cancel.isCancelled {
-                    throw pluginError("transcription_aborted")
-                }
-                guard let piecePtr = tinyasr_file_next(file) else { break }
-                let piece = String(cString: piecePtr)
-                self.appendTinyAsrPiece(piece, to: &accumulated)
-                emitIfNeeded(force: false)
-            }
-        }
 
         let chunkSize = 8000
         var offset = 0
@@ -513,51 +503,92 @@ public class WhisperPlugin: CAPPlugin, CAPBridgedPlugin {
             }
             let end = min(offset + chunkSize, samples.count)
             let count = end - offset
-            samples.withUnsafeBufferPointer { buffer in
-                guard let base = buffer.baseAddress else { return }
-                tinyasr_file_push(file, base.advanced(by: offset), count)
+            let events: String? = samples.withUnsafeBufferPointer { buffer -> String? in
+                guard let base = buffer.baseAddress else { return nil }
+                guard let eventsPtr = tinyasr_session_push(session, base.advanced(by: offset), count) else {
+                    return nil
+                }
+                return String(cString: eventsPtr)
             }
             offset = end
             if cancel.isCancelled {
                 throw pluginError("transcription_aborted")
             }
-            try drainPieces()
+            let current = self.applyTinyAsrEvents(events, committed: &committed)
+            if let current = current {
+                lastDisplay = current
+            }
+            let lastChunk = offset >= samples.count
+            if let current = current, !current.isEmpty, current != lastEmitted {
+                let now = Date().timeIntervalSinceReferenceDate
+                if (now - lastEmitAt) >= 0.05 || lastChunk {
+                    lastEmitted = current
+                    lastEmitAt = now
+                    self.notifyTranscribeProgress(requestId: requestId, text: current)
+                }
+            }
         }
         if cancel.isCancelled {
             throw pluginError("transcription_aborted")
         }
-        tinyasr_file_finish(file)
+        let finalEventsPtr: UnsafePointer<CChar>? = tinyasr_session_finish(session)
+        let finalEvents = finalEventsPtr.map { String(cString: $0) }
         if cancel.isCancelled {
             throw pluginError("transcription_aborted")
         }
-        try drainPieces()
-        if cancel.isCancelled {
-            throw pluginError("transcription_aborted")
+        let finalDisplay = self.applyTinyAsrEvents(finalEvents, committed: &committed)
+        if let finalDisplay = finalDisplay {
+            lastDisplay = finalDisplay
         }
-        emitIfNeeded(force: true)
-        return accumulated
+        var finalText = committed.trimmingCharacters(in: .whitespacesAndNewlines)
+        if finalText.isEmpty {
+            finalText = lastDisplay
+        }
+        if !finalText.isEmpty && finalText != lastEmitted {
+            self.notifyTranscribeProgress(requestId: requestId, text: finalText)
+        }
+        return finalText
     }
 
-    private func appendTinyAsrPiece(_ piece: String, to text: inout String) {
-        guard !piece.isEmpty else { return }
-        if let data = piece.data(using: .utf8),
-           let parsed = try? JSONSerialization.jsonObject(with: data, options: []),
-           let items = parsed as? [Any] {
-            for item in items {
-                guard let word = item as? [String: Any],
-                      let value = word["text"] as? String,
-                      !value.isEmpty else { continue }
-                let join = (word["join"] as? Bool) ?? false
-                if !text.isEmpty && !join {
-                    text.append(" ")
-                }
-                text.append(value)
+    private func applyTinyAsrEvents(_ eventsJSON: String?, committed: inout String) -> String? {
+        guard let eventsJSON = eventsJSON, !eventsJSON.isEmpty,
+              let data = eventsJSON.data(using: .utf8),
+              let parsed = try? JSONSerialization.jsonObject(with: data, options: []),
+              let events = parsed as? [Any] else {
+            return nil
+        }
+        var display: String? = nil
+        for item in events {
+            guard let event = item as? [String: Any],
+                  let type = event["type"] as? String else { continue }
+            if type == "commit" {
+                self.appendTinyAsrWords(event["words"] as? [Any], to: &committed)
+                display = committed.trimmingCharacters(in: .whitespacesAndNewlines)
+            } else if type == "replace" {
+                committed = ""
+                self.appendTinyAsrWords(event["words"] as? [Any], to: &committed)
+                display = committed.trimmingCharacters(in: .whitespacesAndNewlines)
+            } else if type == "partial" {
+                var combined = committed
+                self.appendTinyAsrWords(event["open"] as? [Any], to: &combined)
+                self.appendTinyAsrWords(event["tail"] as? [Any], to: &combined)
+                display = combined.trimmingCharacters(in: .whitespacesAndNewlines)
             }
-        } else {
-            if !text.isEmpty {
+        }
+        return display
+    }
+
+    private func appendTinyAsrWords(_ words: [Any]?, to text: inout String) {
+        guard let words = words else { return }
+        for item in words {
+            guard let word = item as? [String: Any],
+                  let value = word["text"] as? String,
+                  !value.isEmpty else { continue }
+            let join = (word["join"] as? Bool) ?? false
+            if !text.isEmpty && !join {
                 text.append(" ")
             }
-            text.append(piece)
+            text.append(value)
         }
     }
 

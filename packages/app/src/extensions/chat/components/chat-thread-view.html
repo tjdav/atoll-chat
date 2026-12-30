@@ -1859,9 +1859,7 @@
                   signal,
                   onProgress: (event) => {
                     if (signal.aborted) return
-                    if (event.stage === 'detecting') {
-                      transcriptState.status = i18n.t('voice.detectingLanguage')
-                    } else if (event.stage === 'downloading') {
+                    if (event.stage === 'downloading') {
                       const total = Number(event.totalBytes) || 0
                       transcriptState.status = total > 0
                         ? i18n.t('voice.transcribeDownloading', { size: formatBytes(total) })
