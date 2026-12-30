@@ -369,7 +369,7 @@
         ? i18n.t('sendState.failedWith', { reason: error })
         : i18n.t(`sendState.${sendState}`)
     )
-    const paintSendState = (bubble, rawState, { error = '', progress = null } = {}) => {
+    const paintSendState = (bubble, rawState, { error = '', progress = null, retryable = true } = {}) => {
       if (!bubble) return
       const footer = bubble.querySelector('.chat-msg__footer')
       const stateEl = footer?.querySelector('.chat-msg__state')
@@ -416,7 +416,7 @@
         errorEl.remove()
       }
       const retryBtn = footer.querySelector('[data-action="retry-send"]')
-      if (retryBtn) retryBtn.hidden = sendState !== 'failed'
+      if (retryBtn) retryBtn.hidden = sendState !== 'failed' || retryable === false
       const discardBtn = footer.querySelector('[data-action="discard-send"]')
       if (discardBtn) discardBtn.hidden = sendState === 'sent'
     }
@@ -2333,7 +2333,8 @@
             footer.append(retryBtn, discardBtn)
             paintSendState(bubble, rawSendState, {
               error: live?.error ?? outbound.error ?? '',
-              progress: outbound.progress ?? null
+              progress: outbound.progress ?? null,
+              retryable: live?.retryable ?? outbound.retryable ?? true
             })
           }
 
@@ -2911,7 +2912,8 @@
         const live = liveSendStates.get(event.id)
         paintSendState(row, live?.state ?? info.state ?? 'sending', {
           error: live?.error ?? info.error ?? '',
-          progress: info.progress ?? { percent: event.percent }
+          progress: info.progress ?? { percent: event.percent },
+          retryable: live?.retryable ?? info.retryable ?? true
         })
         return
       }
@@ -2930,13 +2932,15 @@
                   : null
       if (!state) return
       const previous = liveSendStates.get(event.id) ?? {}
-      const error = state === 'failed' ? (event.error ?? previous.error ?? '') : ''
-      liveSendStates.set(event.id, { state, error })
-      if (!row) return
       const info = chat.outboundInfo?.(event.id) ?? {}
+      const error = state === 'failed' ? (event.error ?? info.error ?? previous.error ?? '') : ''
+      const retryable = info.retryable ?? previous.retryable ?? true
+      liveSendStates.set(event.id, { state, error, retryable })
+      if (!row) return
       paintSendState(row, state, {
         error,
-        progress: info.progress ?? null
+        progress: info.progress ?? null,
+        retryable
       })
     }, signal)
     chat.onMessage((message, detail) => {

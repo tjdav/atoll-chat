@@ -53,7 +53,7 @@ const createHarness = async (database = null) => {
     auth: { session: () => ({ user_id: 'u-queue' }) },
     storage
   })
-  const chat = (await chatPlugin.client.context({}))({
+  const chatContext = {
     auth: { session: () => ({ user_id: 'u-queue' }) },
     storage,
     crypto: plaintextCrypto(),
@@ -62,9 +62,13 @@ const createHarness = async (database = null) => {
     settings: { get: () => null },
     preferences: { get: () => null, set: () => {}, delete: () => {}, keys: () => [] },
     i18n: { t: (key) => key }
-  })
+  }
+  const chatFactory = await chatPlugin.client.context({})
+  const chat = chatFactory(chatContext)
   return {
     chat,
+    chatFactory,
+    chatContext,
     db,
     outbox,
     close: async () => {
@@ -351,7 +355,7 @@ test('restarting restores queued messages and fails interrupted uploads with a r
     second.chat.startOutbound(restarted.signal)
     await waitFor(() => posts.includes('queued text'))
     await waitFor(() => second.outbox.get(interrupted.id)?.state === 'failed')
-    assert.match(second.outbox.get(interrupted.id).lastError, /remove and resend|re-add attachment/i)
+    assert.match(second.outbox.get(interrupted.id).lastError, /re-add .*attachment/i)
     restarted.abort()
   } finally {
     setSessionToken(null)
@@ -614,6 +618,151 @@ test('stalled attachment upload times out as transient reconnect', async (t) => 
     assert.equal(entry.attemptCount, 1)
     assert.match(entry.lastError, /timed out/i)
     assert.equal(uploadSignal?.aborted, true)
+  } finally {
+    setSessionToken(null)
+    globalThis.fetch = originalFetch
+    controller.abort()
+    await harness.close()
+  }
+})
+
+test('interrupted partial upload preserves uploaded tiles and marks retry non-retryable', async () => {
+  const sharedDb = new DatabaseSync(':memory:')
+  const first = await createHarness(sharedDb)
+  const originalFetch = globalThis.fetch
+  const controller = new AbortController()
+  let uploadCount = 0
+  let secondStartedResolve
+  const secondStarted = new Promise((resolve) => { secondStartedResolve = resolve })
+  globalThis.fetch = async (url, options = {}) => {
+    const path = String(url)
+    if (path.endsWith('/attachments') && options.method === 'POST') {
+      uploadCount += 1
+      if (uploadCount === 1) {
+        return fakeResponse({ status: 201, body: { id: 'att-keep' } })
+      }
+      if (uploadCount === 2) {
+        secondStartedResolve()
+        return new Promise((_resolve, reject) => {
+          const fail = () => {
+            const error = new Error('aborted')
+            error.name = 'AbortError'
+            reject(error)
+          }
+          if (options.signal?.aborted) fail()
+          else options.signal?.addEventListener('abort', fail, { once: true })
+        })
+      }
+    }
+    return fakeResponse({ body: { keys: [] } })
+  }
+  try {
+    const room = await createRoom(first, 'Partial Restore Room')
+    setSessionToken('token')
+    first.chat.startOutbound(controller.signal)
+    const sent = await first.chat.enqueueMessage(room.id, 'two partial files', {
+      localSend: true,
+      pendingAttachments: [
+        { key: 'keep', name: 'keep.png', mimeType: 'image/png', size: 4, file: photoFile('keep.png') },
+        { key: 'lost', name: 'lost.png', mimeType: 'image/png', size: 4, file: photoFile('lost.png') }
+      ]
+    })
+    await secondStarted
+    controller.abort()
+    await new Promise((resolve) => setImmediate(resolve))
+
+    const second = await createHarness(sharedDb)
+    globalThis.fetch = async () => {
+      throw new Error('restored partial upload must not call the network')
+    }
+    const restarted = new AbortController()
+    second.chat.startOutbound(restarted.signal)
+    await waitFor(() => second.outbox.get(sent.id)?.state === 'failed')
+    assert.match(second.outbox.get(sent.id).lastError, /re-add .*attachment/i)
+    assert.equal(second.chat.outboundInfo(sent.id).retryable, false)
+    const [message] = await second.chat.listMessages(room.id)
+    assert.equal(message.attachments[0].id, 'att-keep')
+    assert.notEqual(message.attachments[0].pending, true)
+    assert.equal(message.attachments[1].pending, true)
+    assert.equal(message.attachments[1].name, 'lost.png')
+    restarted.abort()
+  } finally {
+    setSessionToken(null)
+    globalThis.fetch = originalFetch
+    controller.abort()
+    try { sharedDb.close() } catch {}
+  }
+})
+
+test('room outbound state reports highest-priority pending state', async () => {
+  const harness = await createHarness()
+  const originalFetch = globalThis.fetch
+  let messageAttempt = 0
+  globalThis.fetch = async (url, options = {}) => {
+    const path = String(url)
+    if (path.endsWith('/notification-preview-keys')) return fakeResponse({ body: { keys: [] } })
+    if (path.endsWith('/messages') && options.method === 'POST') {
+      messageAttempt += 1
+      if (messageAttempt === 1) {
+        return fakeResponse({ ok: false, status: 400, body: { error: 'rejected' } })
+      }
+      return fakeResponse({ ok: false, status: 503, body: { error: 'offline' } })
+    }
+    return fakeResponse()
+  }
+  const controller = new AbortController()
+  try {
+    const room = await createRoom(harness, 'Room State Room')
+    setSessionToken('token')
+    harness.chat.startOutbound(controller.signal)
+    const failed = await harness.chat.enqueueMessage(room.id, 'fails permanently', { localSend: true })
+    await waitFor(() => harness.outbox.get(failed.id)?.state === 'failed')
+    assert.equal(harness.chat.outboundRoomState(room.id), 'failed')
+
+    const reconnecting = await harness.chat.enqueueMessage(room.id, 'retries', { localSend: true })
+    await waitFor(() => harness.outbox.get(reconnecting.id)?.state === 'reconnecting')
+    assert.equal(harness.chat.outboundRoomState(room.id), 'failed')
+
+    await harness.chat.discardSend(failed.id)
+    assert.equal(harness.chat.outboundRoomState(room.id), 'reconnecting')
+    await harness.chat.discardSend(reconnecting.id)
+    assert.equal(harness.chat.outboundRoomState(room.id), null)
+  } finally {
+    setSessionToken(null)
+    globalThis.fetch = originalFetch
+    controller.abort()
+    await harness.close()
+  }
+})
+
+test('one outbox event bridge is registered across component chat contexts', async () => {
+  const harness = await createHarness()
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async (url) => {
+    if (String(url).endsWith('/notification-preview-keys')) return fakeResponse({ body: { keys: [] } })
+    return fakeResponse({ status: 201, body: { message_id: 'srv-shared', epoch: 1, seq: 1 } })
+  }
+  const controller = new AbortController()
+  try {
+    const room = await createRoom(harness, 'Shared Bridge Room')
+    setSessionToken('token')
+    // A second component context shares the same plugin phase-1 state.
+    harness.chatFactory({ ...harness.chatContext })
+    const sendStateWrites = new Map()
+    const originalRun = harness.db.driver.run
+    harness.db.driver.run = async (sql, params = []) => {
+      if (/UPDATE messages SET send_state = \?/.test(sql)) {
+        sendStateWrites.set(params[0], (sendStateWrites.get(params[0]) || 0) + 1)
+      }
+      return originalRun.call(harness.db.driver, sql, params)
+    }
+    harness.chat.startOutbound(controller.signal)
+    const sent = await harness.chat.enqueueMessage(room.id, 'shared bridge', { localSend: true })
+    await waitFor(() => harness.outbox.pending() === 0)
+    await waitFor(async () => (await harness.chat.listMessages(room.id))[0]?.sendState === 'sent')
+    assert.ok(sent.id)
+    assert.equal(sendStateWrites.get('queued'), 1, 'queued state written once')
+    assert.equal(sendStateWrites.get('preparing'), undefined)
   } finally {
     setSessionToken(null)
     globalThis.fetch = originalFetch

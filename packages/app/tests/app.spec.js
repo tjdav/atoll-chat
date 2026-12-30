@@ -5280,6 +5280,13 @@ test('a failed send shows retry and discard actions @chat @responsive', async ({
   await expect(page.locator('[data-send-state="failed"]').last()).toHaveAttribute('aria-live', 'assertive')
   await expect(page.locator('.chat-msg__send-error').last()).toHaveText(/\S/)
   await expect(page.locator('[data-action="retry-send"]').last()).toBeVisible()
+  const failedIndicator = page.locator('chat-room-list li', { hasText: 'Failed Send Room' }).locator('.chat-rooms__outbound')
+  if (testInfo.project.name === 'desktop') {
+    await expect(failedIndicator).toBeVisible()
+    await expect(failedIndicator).toHaveAttribute('data-state', 'failed')
+    await expect(failedIndicator).toHaveAttribute('name', 'danger-triangle')
+    await expect(failedIndicator).toHaveAttribute('label', 'Couldn’t send')
+  }
   await expect.poll(async () => {
     const [failedBox, composerBox] = await Promise.all([
       page.locator('.chat-msg--own').last().boundingBox(),
@@ -5304,6 +5311,7 @@ test('a failed send shows retry and discard actions @chat @responsive', async ({
 
   await page.locator('[data-action="discard-send"]').last().click()
   await expect(page.locator('.chat-msg', { hasText: 'this will fail' })).toHaveCount(0)
+  if (testInfo.project.name === 'desktop') await expect(failedIndicator).toBeHidden()
 })
 
 test('outbound queue shows local state immediately, keeps FIFO order, and posts commands locally @chat', async ({ page }) => {
@@ -5384,6 +5392,11 @@ test('outbound queue shows local state immediately, keeps FIFO order, and posts 
   await expect(firstBubble.locator('.chat-msg__media-tile')).toHaveAttribute('aria-disabled', 'true')
   await expect(firstBubble.locator('.chat-msg__media-tile')).toHaveAttribute('aria-label', 'Preparing…')
   await expect(firstBubble.locator('[data-action="discard-send"]')).toBeVisible()
+  const queueRoomIndicator = page.locator('chat-room-list li', { hasText: 'Queue Room' }).locator('.chat-rooms__outbound')
+  await expect(queueRoomIndicator).toBeVisible()
+  await expect(queueRoomIndicator).toHaveAttribute('data-state', 'preparing')
+  await expect(queueRoomIndicator).toHaveAttribute('name', 'cloud-upload')
+  await expect(queueRoomIndicator).toHaveAttribute('label', 'Preparing…')
   await expect(composer).toHaveValue('')
 
   // A following text queues behind the upload instead of overtaking it.
@@ -5404,6 +5417,7 @@ test('outbound queue shows local state immediately, keeps FIFO order, and posts 
   await expect.poll(() => messagePosts.length, { timeout: 15_000 }).toBe(2)
   await expect(page.locator('[data-send-state="sent"]')).toHaveCount(2, { timeout: 15_000 })
   await expect(page.locator('[data-send-state="sent"] ui-icon').last()).toHaveAttribute('name', 'check-circle')
+  await expect(queueRoomIndicator).toBeHidden()
   const ownTexts = (await page.locator('.chat-msg--own .chat-msg__body').allTextContents()).map((text) => text.trim())
   expect(ownTexts).toEqual(['photo first', 'after photo'])
   await expect(page.locator('.chat-local-msg').last()).toContainText('Rolled 2 dice:')
@@ -5464,8 +5478,14 @@ test('outbound queue reconnects transient failures and recovers automatically @c
   await expect(reconnecting.locator('ui-icon')).toHaveAttribute('name', 'refresh-circle')
   await expect(reconnecting.locator('ui-icon')).toHaveCSS('animation-name', 'none')
   await expect(page.locator('.chat-msg--own', { hasText: 'retry me' }).locator('.chat-msg__send-error')).toHaveCount(0)
+  const reconnectIndicator = page.locator('chat-room-list li', { hasText: 'Reconnect Room' }).locator('.chat-rooms__outbound')
+  await expect(reconnectIndicator).toBeVisible()
+  await expect(reconnectIndicator).toHaveAttribute('data-state', 'reconnecting')
+  await expect(reconnectIndicator).toHaveAttribute('name', 'refresh-circle')
+  await expect(reconnectIndicator).toHaveAttribute('label', 'Will retry automatically')
 
   await expect(page.locator('[data-send-state="sent"]').last()).toBeVisible({ timeout: 10_000 })
+  await expect(reconnectIndicator).toBeHidden()
   expect(attempts).toBe(2)
 })
 
@@ -5548,15 +5568,81 @@ test('outbound queues run in parallel across rooms and survive switching rooms m
   await composer.press('Enter')
   await expect(page.locator('[data-send-state="sent"]').last()).toBeVisible({ timeout: 15_000 })
   expect(postedRooms).toEqual(['room-par-2'])
+  const roomAIndicator = page.locator('chat-room-list li', { hasText: 'Parallel A' }).locator('.chat-rooms__outbound')
+  await expect(roomAIndicator).toBeVisible()
+  await expect(roomAIndicator).toHaveAttribute('data-state', 'preparing')
 
   // Room A finishes even though we are viewing room B.
   releaseUpload()
   await expect.poll(() => postedRooms.includes('room-par-1'), { timeout: 15_000 }).toBe(true)
   expect(postedRooms).toEqual(['room-par-2', 'room-par-1'])
+  await expect(roomAIndicator).toBeHidden()
 
   await page.locator('chat-room-list li', { hasText: 'Parallel A' }).click()
   await expect(page.locator('chat-room-header h2')).toHaveText('Parallel A')
   await expect(page.locator('[data-send-state="sent"]').last()).toBeVisible({ timeout: 15_000 })
+})
+
+test('interrupted upload restores as a non-retryable failed message after reload @chat', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('atoll_session_token', 'test-session-token')
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+  })
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
+  await page.route(/\/api\/v1\/rooms$/, (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    return route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({ id: 'room-interrupted-upload' })
+    })
+  })
+  let releaseUpload
+  const uploadGate = new Promise((resolve) => { releaseUpload = resolve })
+  let uploadStartedResolve
+  const uploadStarted = new Promise((resolve) => { uploadStartedResolve = resolve })
+  await page.route(/\/api\/v1\/rooms\/room-interrupted-upload\/attachments$/, async (route) => {
+    uploadStartedResolve()
+    await uploadGate
+    return route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({ id: 'att-interrupted-upload' })
+    }).catch(() => {})
+  })
+
+  try {
+    await page.goto('/app/')
+    await page.locator('[data-action="create-room"]').click()
+    await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
+    await page.locator('chat-room-create ui-input[data-room-name] input').fill('Interrupted Room')
+    await page.locator('chat-room-create [data-modal-confirm]').click()
+    await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+    await expect(page.locator('chat-room-header h2')).toHaveText('Interrupted Room')
+
+    const fileInput = page.locator('chat-composer-bar input[type="file"]')
+    await fileInput.setInputFiles({ name: 'interrupted.png', mimeType: 'image/png', buffer: solidPng(24, 24) })
+    await expect(page.locator('chat-composer-bar .composer-attachment')).toHaveCount(1)
+    await page.locator('chat-composer-bar textarea').fill('interrupted upload')
+    await page.locator('chat-composer-bar button[type="submit"]').click()
+    await uploadStarted
+    await expect(page.locator('[data-send-state="preparing"]').last()).toBeVisible()
+    await page.waitForTimeout(150)
+
+    await page.reload()
+    const failedBubble = page.locator('.chat-msg--own', { hasText: 'interrupted upload' }).last()
+    await expect(failedBubble).toBeVisible({ timeout: 15_000 })
+    await expect(failedBubble.locator('[data-send-state="failed"]')).toBeVisible()
+    await expect(failedBubble.locator('.chat-msg__send-error')).toContainText(/re-add .*attachment/i)
+    await expect(failedBubble.locator('[data-action="retry-send"]')).toBeHidden()
+    await expect(failedBubble.locator('[data-action="discard-send"]')).toBeVisible()
+  } finally {
+    releaseUpload()
+  }
 })
 
 test('rail navigation switches curation extensions (core.media, core.links) and indexes shared chat links @curation @responsive', async ({ page }, testInfo) => {

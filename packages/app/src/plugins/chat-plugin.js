@@ -63,7 +63,10 @@ export default definePlugin({
       const outboundStates = new Map()
       const outboundErrors = new Map()
       const outboundProgress = new Map()
+      const outboundRoomStates = new Map()
+      const outboundRoomListeners = new Set()
       let outboundEventChain = Promise.resolve()
+      let outboundEventsWiredUserId = null
       // Last room the user was in, so returning to the rail reopens it.
       let lastVisitedRoomId = null
       let routerBound = false
@@ -102,6 +105,7 @@ export default definePlugin({
       const getToken = () => getSessionToken()
       const UPLOAD_TIMEOUT_MS = 30_000
       const SEND_ATTEMPT_TIMEOUT_MS = 15_000
+      const INTERRUPTED_UPLOAD_ERROR = 'Attachment upload was interrupted — remove and re-add the missing attachment.'
 
       const canceledError = (message = 'Send canceled') => {
         const error = new Error(message)
@@ -3341,11 +3345,48 @@ export default definePlugin({
           }
         }
 
-        const outboundInfo = (messageId) => ({
-          state: outboundStates.get(messageId) ?? null,
-          error: outboundErrors.get(messageId) ?? null,
-          progress: outboundProgress.get(messageId) ?? null
-        })
+        const outboundInfo = (messageId) => {
+          const error = outboundErrors.get(messageId) ?? null
+          return {
+            state: outboundStates.get(messageId) ?? null,
+            error,
+            progress: outboundProgress.get(messageId) ?? null,
+            retryable: error !== INTERRUPTED_UPLOAD_ERROR
+          }
+        }
+
+        const setRoomOutboundState = (event, state) => {
+          const roomId = event?.roomId
+          if (!roomId) return
+          let messages = outboundRoomStates.get(roomId)
+          if (state == null) {
+            messages?.delete(event.id)
+            if (messages && messages.size === 0) outboundRoomStates.delete(roomId)
+            return
+          }
+          if (!messages) {
+            messages = new Map()
+            outboundRoomStates.set(roomId, messages)
+          }
+          messages.set(event.id, state)
+        }
+
+        const outboundRoomState = (roomId) => {
+          const messages = outboundRoomStates.get(roomId)
+          if (!messages?.size) return null
+          const states = new Set(messages.values())
+          if (states.has('failed')) return 'failed'
+          if (states.has('reconnecting')) return 'reconnecting'
+          if (states.has('preparing')) return 'preparing'
+          if (states.has('sending')) return 'sending'
+          return 'queued'
+        }
+
+        const notifyRoomOutbound = (event) => {
+          for (const callback of [...outboundRoomListeners]) {
+            try { callback(event) } catch {}
+          }
+        }
 
         const cleanupOutboundHandle = (messageId) => {
           const handle = outboundHandles.get(messageId)
@@ -3397,16 +3438,17 @@ export default definePlugin({
 
         const handleOutboundEvent = (event) => {
           if (!event?.id) return
-          emitSendEvent(event)
           const state = outboundStateForEvent(event)
           if (event.type === 'progress') {
             outboundProgress.set(event.id, {
               stage: event.stage ?? '',
               percent: Number(event.percent) || 0
             })
+            emitSendEvent(event)
             return
           }
           if (event.type === 'update') {
+            emitSendEvent(event)
             enqueueOutboundWrite(async () => {
               for (const cb of messageListeners) {
                 try { cb({ id: event.id, roomId: event.roomId }) } catch {}
@@ -3420,6 +3462,7 @@ export default definePlugin({
             outboundStates.delete(event.id)
             outboundErrors.delete(event.id)
             outboundProgress.delete(event.id)
+            setRoomOutboundState(event, null)
             if (event.type === 'sent') {
               // Serialize the final sent write behind earlier phase writes so
               // an asynchronous 'sending' update cannot overwrite it.
@@ -3431,6 +3474,8 @@ export default definePlugin({
                 ).catch(() => {})
               })
             }
+            emitSendEvent(event)
+            notifyRoomOutbound(event)
             return
           }
           if (!state) return
@@ -3453,6 +3498,7 @@ export default definePlugin({
             }
           }
           outboundStates.set(event.id, state)
+          setRoomOutboundState(event, state)
           if (event.type === 'failed' || event.type === 'reconnecting') {
             outboundErrors.set(event.id, event.error ?? '')
           } else {
@@ -3461,6 +3507,8 @@ export default definePlugin({
           if (event.type === 'failed' || event.type === 'sent') {
             outboundProgress.delete(event.id)
           }
+          emitSendEvent(event)
+          notifyRoomOutbound(event)
           const notify = event.type === 'restored' || (event.type === 'queued' && event.retried)
           void writeMessageSendState(event.id, event.roomId, state, {
             createdAt: event.type === 'queued' && event.retried ? event.createdAt : null,
@@ -3468,7 +3516,6 @@ export default definePlugin({
           })
         }
 
-        instanceContext?.outbox?.onEvent?.((event) => handleOutboundEvent(event))
 
         return {
         async listRooms() {
@@ -4405,14 +4452,34 @@ export default definePlugin({
             descriptor.pendingAttachments = pendingItems
             if (!handle || !Array.isArray(handle.entries) || handle.entries.length === 0) {
               const restoredMetas = descriptor.pendingAttachments.map((item) => item?.meta ?? null)
-              if (restoredMetas.every(Boolean)) {
-                for (const meta of restoredMetas) {
-                  if (!descriptor.attachments.some((item) => item?.id === meta?.id)) {
-                    descriptor.attachments.push(meta)
-                  }
+              const availableMetas = restoredMetas.filter(Boolean)
+              for (const meta of availableMetas) {
+                if (!descriptor.attachments.some((item) => item?.id === meta?.id)) {
+                  descriptor.attachments.push(meta)
                 }
-              } else {
-                const interrupted = new Error('Attachment upload was interrupted — remove and resend the attachment.')
+              }
+              if (availableMetas.length > 0) {
+                const sqlite = await getSqlite(instanceContext)
+                for (const meta of availableMetas) {
+                  if (!meta?.id) continue
+                  try {
+                    await sqlite?.repos.attachments.upsert(toAttachmentRow({
+                      ...meta,
+                      messageId: entry.id,
+                      roomId
+                    }))
+                  } catch {}
+                }
+              }
+              if (!restoredMetas.every(Boolean)) {
+                if (availableMetas.length > 0) {
+                  await hooks.updatePayload({
+                    ...descriptor,
+                    attachments: [...descriptor.attachments],
+                    pendingAttachments: descriptor.pendingAttachments.map((item) => ({ ...item }))
+                  })
+                }
+                const interrupted = new Error(INTERRUPTED_UPLOAD_ERROR)
                 interrupted.failureKind = 'permanent'
                 throw interrupted
               }
@@ -4497,7 +4564,13 @@ export default definePlugin({
                   }
                   if (pendingItems[index]) pendingItems[index].meta = meta
                   // Persist each uploaded attachment as soon as it is ready so a
-                  // later retry (or restart after all uploads) reuses it.
+                  // later retry, restart, or partial failure preserves its tile.
+                  const sqlite = await getSqlite(instanceContext)
+                  await sqlite?.repos.attachments.upsert(toAttachmentRow({
+                    ...meta,
+                    messageId: entry.id,
+                    roomId
+                  })).catch(() => {})
                   await hooks.updatePayload({
                     ...descriptor,
                     attachments: [...descriptor.attachments],
@@ -4839,6 +4912,15 @@ export default definePlugin({
         },
 
         outboundInfo,
+        outboundRoomState,
+
+        onRoomOutboundChange(callback, signal) {
+          if (typeof callback !== 'function') return () => {}
+          outboundRoomListeners.add(callback)
+          const unsub = () => outboundRoomListeners.delete(callback)
+          signal?.addEventListener?.('abort', unsub, { once: true })
+          return unsub
+        },
 
         async updateMessage(roomId, messageId, nextPlaintext, opts = {}) {
           const sqlite = await getSqlite(instanceContext)
@@ -5051,6 +5133,11 @@ export default definePlugin({
          * and run boot delta sync + outbox flush.
          */
         startOutbound(signal) {
+          const userId = instanceContext?.auth?.session?.()?.user_id ?? '__anon__'
+          if (outboundEventsWiredUserId !== userId && typeof instanceContext?.outbox?.onEvent === 'function') {
+            outboundEventsWiredUserId = userId
+            instanceContext.outbox.onEvent((event) => handleOutboundEvent(event))
+          }
           instanceContext?.outbox?.start?.({
             process: (entry, hooks) => this.processOutbound(entry, hooks),
             signal

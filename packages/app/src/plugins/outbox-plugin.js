@@ -46,6 +46,7 @@ export default definePlugin({
             signal: null,
             now: () => Date.now(),
             timers: defaultTimers,
+            stopping: false,
             stopStart: null
           }
           sessions.set(userId, state)
@@ -239,7 +240,7 @@ export default definePlugin({
         }
         worker.running = true
         try {
-          while (!state.signal?.aborted && typeof state.process === 'function') {
+          while (!state.stopping && !state.signal?.aborted && typeof state.process === 'function') {
             const candidate = roomEntries(state, roomId).find((entry) => entry.state !== 'failed')
             if (!candidate) break
             if (candidate.state === 'reconnecting') {
@@ -311,7 +312,7 @@ export default definePlugin({
             state.activeControllers.delete(candidate.id)
             if (!state.entries.includes(candidate)) continue
             if (failure) {
-              if (state.signal?.aborted) break
+              if (state.stopping || state.signal?.aborted) break
               const message = failure?.message ? String(failure.message) : 'Send failed'
               const transient = classifyFailure(failure)
               if (transient) {
@@ -530,6 +531,17 @@ export default definePlugin({
           state.signal = signal ?? null
           state.now = now
           state.timers = timers
+          state.stopping = false
+
+          const onPageHide = () => { state.stopping = true }
+          const onPageShow = (event) => {
+            if (!event?.persisted) return
+            state.stopping = false
+            resetAndKickAll(state)
+          }
+          globalThis.addEventListener?.('pagehide', onPageHide)
+          globalThis.addEventListener?.('beforeunload', onPageHide)
+          globalThis.addEventListener?.('pageshow', onPageShow)
 
           const unsubReconnect = instanceContext?.socket?.onReconnect?.(() => {
             resetAndKickAll(state)
@@ -543,6 +555,10 @@ export default definePlugin({
             state.activeControllers.clear()
             if (typeof unsubReconnect === 'function') unsubReconnect()
             globalThis.removeEventListener?.('online', onOnline)
+            globalThis.removeEventListener?.('pagehide', onPageHide)
+            globalThis.removeEventListener?.('beforeunload', onPageHide)
+            globalThis.removeEventListener?.('pageshow', onPageShow)
+            state.stopping = true
             state.process = null
             state.stopStart = null
           }

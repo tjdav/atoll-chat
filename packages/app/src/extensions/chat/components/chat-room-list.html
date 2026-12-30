@@ -82,6 +82,10 @@
   .chat-rooms__badge[data-kind="mention"] { background: var(--color-danger); }
   .chat-rooms__mute { font-size: 12px; opacity: 0.7; }
   .chat-rooms__syncing { flex-shrink: 0; }
+  .chat-rooms__outbound { flex-shrink: 0; color: var(--color-text-muted); }
+  .chat-rooms__outbound[data-state="failed"] { color: var(--color-danger-text); }
+  .chat-rooms__outbound[data-state="reconnecting"] { color: var(--color-warning, var(--color-text-muted)); }
+  .chat-rooms__outbound[data-state="preparing"], .chat-rooms__outbound[data-state="sending"] { color: var(--color-accent-text); }
 </style>
 
 <script type="module">
@@ -114,6 +118,13 @@
     const surface = refs('surface')
     const roomList = refs('roomList')
     const { resolveSenderLabel } = await import('../../../lib/chat/sender-label.js')
+    const OUTBOUND_ROOM_ICONS = {
+      queued: 'clock-circle',
+      preparing: 'cloud-upload',
+      sending: 'plane-2',
+      reconnecting: 'refresh-circle',
+      failed: 'danger-triangle'
+    }
 
     const openCreate = () => router.present({ route: 'room-create' })
     const searchInput = () => surface.querySelector('ui-search-bar input')
@@ -163,6 +174,22 @@
         syncing.hidden = !item.syncing
         if (item.syncing) syncing.setAttribute('label', i18n.t('chat.gettingChatReadyPreview'))
       }
+      const outbound = row.querySelector('.chat-rooms__outbound')
+      if (outbound) {
+        const outboundState = item.outboundState ?? ''
+        outbound.hidden = !outboundState
+        if (outboundState) {
+          const label = i18n.t(`sendState.${outboundState}`)
+          outbound.setAttribute('name', OUTBOUND_ROOM_ICONS[outboundState] ?? 'clock-circle')
+          outbound.setAttribute('label', label)
+          outbound.title = label
+          outbound.dataset.state = outboundState
+        } else {
+          outbound.removeAttribute('label')
+          outbound.removeAttribute('title')
+          delete outbound.dataset.state
+        }
+      }
       li.dataset.density = item.compact ? 'compact' : 'default'
       const placeholder = li.querySelector('.chat-rooms__preview-placeholder')
       if (placeholder) {
@@ -185,6 +212,11 @@
       spinner.setAttribute('size', 'sm')
       spinner.setAttribute('label', i18n.t('chat.gettingChatReadyPreview'))
       spinner.hidden = true
+      const outbound = document.createElement('ui-icon')
+      outbound.className = 'chat-rooms__outbound'
+      outbound.slot = 'trailing'
+      outbound.setAttribute('size', 'sm')
+      outbound.hidden = true
       const mute = document.createElement('span')
       mute.className = 'chat-rooms__mute'
       mute.slot = 'trailing'
@@ -195,7 +227,7 @@
       badge.className = 'chat-rooms__badge'
       badge.slot = 'trailing'
       badge.hidden = true
-      row.append(spinner, mute, badge)
+      row.append(spinner, outbound, mute, badge)
       const previewPlaceholder = document.createElement('ui-skeleton')
       previewPlaceholder.className = 'chat-rooms__preview-placeholder'
       previewPlaceholder.setAttribute('width', 'short')
@@ -421,7 +453,8 @@
           avatarSrc = await Promise.resolve(chat.roomDefaultAvatar?.(room.id, metadata)).catch?.(() => '') ?? ''
         }
         const previewPending = Boolean(overview.previewPending)
-        const rowState = { status, summary, typing, typingIds, peerNames, directTitle, draft, item: null }
+        const outboundState = chat.outboundRoomState?.(room.id) ?? null
+        const rowState = { status, summary, typing, typingIds, peerNames, directTitle, draft, outboundState, item: null }
         const item = {
           id: room.id,
           compact: settings.get('compactMode') === true,
@@ -433,6 +466,7 @@
           isActive: room.id === activeId,
           muted: Boolean(chat.isRoomMuted?.(room.id)),
           syncing,
+          outboundState,
           badgeKind: summary.mention ? 'mention' : summary.unread > 0 ? 'unread' : '',
           badgeText: summary.mention ? '@' : summary.unread > 9 ? '9+' : summary.unread > 0 ? String(summary.unread) : ''
         }
@@ -473,6 +507,7 @@
             prev.isActive !== item.isActive ||
             prev.muted !== item.muted ||
             prev.syncing !== item.syncing ||
+            prev.outboundState !== item.outboundState ||
             prev.badgeText !== item.badgeText ||
             prev.badgeKind !== item.badgeKind ||
             prev.previewPending !== item.previewPending
@@ -564,6 +599,18 @@
     // Unread counts and previews change with every message; render from SQLite
     // immediately instead of refetching the room list from the server.
     chat.onMessage?.(scheduleSync, signal)
+    chat.onRoomOutboundChange?.((event) => {
+      const roomId = event?.roomId
+      if (!roomId) return
+      const rowState = roomRowState.get(roomId)
+      if (!rowState) return
+      const outboundState = chat.outboundRoomState?.(roomId) ?? null
+      if (rowState.outboundState === outboundState) return
+      rowState.outboundState = outboundState
+      const next = { ...rowState.item, outboundState }
+      rowState.item = next
+      store.update(roomId, next)
+    }, signal)
     let readStateTimer = null
     chat.onReadStateChange?.(() => {
       clearTimeout(readStateTimer)
