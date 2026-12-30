@@ -21,6 +21,7 @@ pub struct BotConfig {
     pub max_command_payload_bytes: u64,
     pub max_events_per_minute: u32,
     pub max_webhooks_per_minute: u32,
+    pub auto_suspend_failure_threshold: u32,
     pub llm_daily_budget_units: u64,
     pub event_log_retention_days: u64,
     pub command_ttl_hours: u64,
@@ -61,6 +62,7 @@ impl Default for BotConfig {
             max_command_payload_bytes: 65_536,
             max_events_per_minute: 600,
             max_webhooks_per_minute: 120,
+            auto_suspend_failure_threshold: 5,
             llm_daily_budget_units: 100_000,
             event_log_retention_days: 30,
             command_ttl_hours: 24,
@@ -195,6 +197,11 @@ impl BotConfig {
                 defaults.max_webhooks_per_minute,
             )
             .unwrap_or(defaults.max_webhooks_per_minute),
+            auto_suspend_failure_threshold: parse_u32(
+                get("BOT_AUTO_SUSPEND_FAILURE_THRESHOLD"),
+                defaults.auto_suspend_failure_threshold,
+            )
+            .unwrap_or(defaults.auto_suspend_failure_threshold),
             llm_daily_budget_units: parse_u64(
                 get("BOT_LLM_DAILY_BUDGET_UNITS"),
                 defaults.llm_daily_budget_units,

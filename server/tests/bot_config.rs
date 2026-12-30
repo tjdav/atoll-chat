@@ -40,6 +40,7 @@ async fn capabilities_advertise_bot_flags_and_limits() {
     assert_eq!(limits["max_command_payload_bytes"], 65_536);
     assert_eq!(limits["max_events_per_minute"], 600);
     assert_eq!(limits["max_webhooks_per_minute"], 120);
+    assert_eq!(limits["auto_suspend_failure_threshold"], 5);
     assert_eq!(limits["llm_daily_budget_units"], 100_000);
     assert_eq!(limits["event_log_retention_days"], 30);
     assert_eq!(limits["command_ttl_hours"], 24);

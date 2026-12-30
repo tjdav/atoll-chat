@@ -2777,6 +2777,64 @@
         ]
       }
     },
+    "/api/v1/bots/me/events/outcome": {
+      "post": {
+        "tags": [
+          "Bot API"
+        ],
+        "operationId": "report_event_outcome",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportEventOutcomeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Event outcome recorded; durable failures and auto-suspend policy applied"
+          },
+          "400": {
+            "description": "Invalid outcome request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Bot suspended or disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/bots/me/kt/user/{user_id}": {
       "get": {
         "tags": [
@@ -4562,6 +4620,65 @@
           },
           "403": {
             "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/bots/{bot_id}/resume": {
+      "post": {
+        "tags": [
+          "Bot API"
+        ],
+        "operationId": "resume_bot",
+        "parameters": [
+          {
+            "name": "bot_id",
+            "in": "path",
+            "description": "Bot ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bot resumed by owner"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Bot not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Bot disabled or not resumable",
             "content": {
               "application/json": {
                 "schema": {
@@ -16885,12 +17002,18 @@
           "max_command_payload_bytes",
           "max_events_per_minute",
           "max_webhooks_per_minute",
+          "auto_suspend_failure_threshold",
           "llm_daily_budget_units",
           "event_log_retention_days",
           "command_ttl_hours",
           "state_revoke_grace_days"
         ],
         "properties": {
+          "auto_suspend_failure_threshold": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
           "command_ttl_hours": {
             "type": "integer",
             "format": "int64",
@@ -21358,6 +21481,48 @@
           },
           "signature": {
             "type": "string"
+          }
+        }
+      },
+      "ReportEventOutcomeRequest": {
+        "type": "object",
+        "required": [
+          "event_id",
+          "outcome"
+        ],
+        "properties": {
+          "attempts": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "error_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "event_id": {
+            "type": "string"
+          },
+          "event_seq": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "type": "string",
+            "description": "`processed`, `failed`, or `dead_letter`."
           }
         }
       },

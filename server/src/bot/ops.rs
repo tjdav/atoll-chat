@@ -129,7 +129,19 @@ pub async fn bot_health(
             .fetch_one(pool)
             .await?;
     let last_error_at: Option<DateTime<Utc>> = sqlx::query_scalar(
-        "SELECT MAX(created_at) FROM bot_activity_metadata WHERE bot_id = ? AND kind = 'error'",
+        "SELECT MAX(created_at) FROM bot_activity_metadata WHERE bot_id = ? AND kind IN ('error', 'dead_letter')",
+    )
+    .bind(bot_id)
+    .fetch_one(pool)
+    .await?;
+    let health_row = sqlx::query(
+        "SELECT consecutive_failures, last_failure_at, last_success_at FROM bot_runtime_health WHERE bot_id = ?",
+    )
+    .bind(bot_id)
+    .fetch_optional(pool)
+    .await?;
+    let dead_letter_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM bot_failures WHERE bot_id = ? AND status = 'dead_letter'",
     )
     .bind(bot_id)
     .fetch_one(pool)
@@ -157,6 +169,17 @@ pub async fn bot_health(
         "eventCount": event_count,
         "lastEventAt": last_event_at,
         "lastErrorAt": last_error_at,
+        "consecutiveFailures": health_row
+            .as_ref()
+            .and_then(|r| r.try_get::<i64, _>("consecutive_failures").ok())
+            .unwrap_or(0),
+        "deadLetterCount": dead_letter_count,
+        "lastFailureAt": health_row
+            .as_ref()
+            .and_then(|r| r.try_get::<Option<DateTime<Utc>>, _>("last_failure_at").ok().flatten()),
+        "lastSuccessAt": health_row
+            .as_ref()
+            .and_then(|r| r.try_get::<Option<DateTime<Utc>>, _>("last_success_at").ok().flatten()),
         "commandStates": Value::Object(commands)
     }))
 }
@@ -183,6 +206,81 @@ pub async fn auto_suspend_bot(
     .await?;
     record_activity(pool, bot_id, "auto_suspend", json!({ "reason": reason })).await?;
     Ok(())
+}
+
+pub async fn owner_resume_bot(
+    state: &crate::AppState,
+    actor_id: &str,
+    bot_id: &str,
+) -> Result<Value, ApiError> {
+    let row = sqlx::query(
+        r#"
+        SELECT b.owner_user_id, b.status, b.capsule_id, c.status AS capsule_status, c.active_version_id
+        FROM bot_identities b
+        JOIN bot_capsules c ON c.id = b.capsule_id
+        WHERE b.id = ?
+        "#,
+    )
+    .bind(bot_id)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or_else(|| ApiError::NotFound("bot_not_found".to_string()))?;
+    let owner_user_id: String = row.try_get("owner_user_id")?;
+    if owner_user_id != actor_id {
+        return Err(ApiError::Forbidden("not_bot_owner".to_string()));
+    }
+    let status: String = row.try_get("status")?;
+    let capsule_id: String = row.try_get("capsule_id")?;
+    let capsule_status: String = row.try_get("capsule_status")?;
+    if matches!(status.as_str(), "disabled" | "deleted")
+        || matches!(capsule_status.as_str(), "disabled" | "deleted")
+    {
+        return Err(ApiError::Conflict("bot_disabled".to_string()));
+    }
+    if status != "suspended" {
+        return Ok(json!({ "botId": bot_id, "status": status }));
+    }
+    let active_version: Option<String> = row.try_get("active_version_id").ok().flatten();
+    let next_status = if active_version.is_some() { "active" } else { "pending" };
+    sqlx::query(
+        "UPDATE bot_identities SET status = ?, suspended_at = NULL WHERE id = ?",
+    )
+    .bind(next_status)
+    .bind(bot_id)
+    .execute(&state.pool)
+    .await?;
+    sqlx::query(
+        "UPDATE bot_capsules SET status = 'active', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'suspended'",
+    )
+    .bind(&capsule_id)
+    .execute(&state.pool)
+    .await?;
+    sqlx::query(
+        "UPDATE bot_runtime_health SET consecutive_failures = 0, updated_at = CURRENT_TIMESTAMP WHERE bot_id = ?",
+    )
+    .bind(bot_id)
+    .execute(&state.pool)
+    .await?;
+    audit(
+        &state.pool,
+        Some(actor_id),
+        "bot.resume",
+        "bot",
+        Some(bot_id),
+        None,
+    )
+    .await?;
+    record_bot_audit(
+        &state.pool,
+        Some(bot_id),
+        Some(&capsule_id),
+        Some(actor_id),
+        "owner.resume",
+        None,
+    )
+    .await?;
+    record_activity(&state.pool, bot_id, "resumed", json!({ "actorId": actor_id })).await?;
+    Ok(json!({ "botId": bot_id, "status": next_status }))
 }
 
 pub async fn admin_list_bots(pool: &SqlitePool) -> Result<Vec<Value>, ApiError> {
@@ -374,6 +472,12 @@ pub async fn admin_enable_bot(
     .bind(&capsule_id)
     .execute(&state.pool)
     .await?;
+    let _ = sqlx::query(
+        "UPDATE bot_runtime_health SET consecutive_failures = 0, updated_at = CURRENT_TIMESTAMP WHERE bot_id = ?",
+    )
+    .bind(bot_id)
+    .execute(&state.pool)
+    .await;
     audit(
         &state.pool,
         Some(actor_id),

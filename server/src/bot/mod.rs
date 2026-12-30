@@ -8,6 +8,7 @@ pub mod cascade;
 pub mod commands;
 pub mod engine;
 pub mod events;
+pub mod failures;
 pub mod grants;
 pub mod ledger;
 pub mod messages;
