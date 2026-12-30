@@ -7,6 +7,7 @@ use crate::sessions::{
     RoomSessionView, RosterResponse, SignalRequest, SignalResponse,
 };
 use crate::AppState;
+use serde_json::json;
 use axum::{
     extract::{Path, Query, State},
     http::StatusCode,
@@ -174,6 +175,21 @@ pub async fn create(
     )
     .await?;
 
+    let _ = crate::bot::sessions::dispatch_session_event(
+        &state,
+        &room_id,
+        &view.id,
+        "created",
+        "user",
+        &auth.user_id,
+        json!({
+            "sessionType": view.session_type,
+            "extensionId": view.extension_id,
+            "metadata": view.metadata,
+            "createdBy": auth.user_id
+        }),
+    )
+    .await;
     Ok((StatusCode::CREATED, Json(view)))
 }
 
@@ -244,6 +260,13 @@ pub async fn delete(
     auth: AuthUser,
     Path((room_id, session_id)): Path<(String, String)>,
 ) -> Result<StatusCode, ApiError> {
+    let session_info: Option<(String, String)> = sqlx::query_as(
+        "SELECT extension_id, session_type FROM room_sessions WHERE id = ? AND room_id = ?",
+    )
+    .bind(&session_id)
+    .bind(&room_id)
+    .fetch_optional(&state.pool)
+    .await?;
     sessions::delete_room_session(
         &state.pool,
         &state.publisher,
@@ -254,7 +277,21 @@ pub async fn delete(
         &auth.user_id,
     )
     .await?;
-
+    let (extension_id, session_type) = session_info.unwrap_or_default();
+    let _ = crate::bot::sessions::dispatch_session_event(
+        &state,
+        &room_id,
+        &session_id,
+        "ended",
+        "user",
+        &auth.user_id,
+        json!({
+            "extensionId": extension_id,
+            "sessionType": session_type,
+            "closedBy": auth.user_id
+        }),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -343,6 +380,34 @@ pub async fn join(
             max_participants,
         )
         .await?;
+    let count = resp.roster.len();
+    if count == 1 {
+        let _ = crate::bot::sessions::dispatch_session_event(
+            &state,
+            &room_id,
+            &session_id,
+            "started",
+            "user",
+            &auth.user_id,
+            json!({ "sessionType": session_type, "participantCount": count }),
+        )
+        .await;
+    }
+    let _ = crate::bot::sessions::dispatch_session_event(
+        &state,
+        &room_id,
+        &session_id,
+        "participant_joined",
+        "user",
+        &auth.user_id,
+        json!({
+            "sessionType": session_type,
+            "participantId": auth.user_id,
+            "participantKind": "user",
+            "participantCount": count
+        }),
+    )
+    .await;
 
     Ok(Json(resp))
 }
@@ -458,15 +523,16 @@ pub async fn leave(
         return Err(ApiError::NotFound("room_not_found".to_string()));
     }
 
-    let exists: Option<(i32,)> =
-        sqlx::query_as("SELECT 1 FROM room_sessions WHERE id = ? AND room_id = ?")
+    let session_type: Option<(String,)> =
+        sqlx::query_as("SELECT session_type FROM room_sessions WHERE id = ? AND room_id = ?")
             .bind(&session_id)
             .bind(&room_id)
             .fetch_optional(&state.pool)
             .await?;
-    if exists.is_none() {
-        return Err(ApiError::NotFound("session_not_found".to_string()));
-    }
+    let session_type = match session_type {
+        Some((st,)) => st,
+        None => return Err(ApiError::NotFound("session_not_found".to_string())),
+    };
 
     state
         .occupancy
@@ -479,7 +545,22 @@ pub async fn leave(
             &req.client_id,
         )
         .await?;
-
+    let count = state.occupancy.get_participant_count(&session_id).await;
+    let _ = crate::bot::sessions::dispatch_session_event(
+        &state,
+        &room_id,
+        &session_id,
+        "participant_left",
+        "user",
+        &auth.user_id,
+        json!({
+            "sessionType": session_type,
+            "participantId": auth.user_id,
+            "participantKind": "user",
+            "participantCount": count
+        }),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 

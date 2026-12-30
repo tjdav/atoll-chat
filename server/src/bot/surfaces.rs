@@ -221,6 +221,24 @@ pub async fn publish_surface_state(
         let _ = allocate_bot_sync_event(&state.pool, &uid, "bot.surface.updated", hint.clone()).await;
     }
 
+    if req.scope_kind == "session" {
+        if let (Some(rid), Some(sid)) = (req.room_id.as_deref(), req.session_id.as_deref()) {
+            let _ = crate::bot::sessions::dispatch_session_event(
+                state,
+                rid,
+                sid,
+                "surface_event",
+                "bot",
+                bot_id,
+                json!({
+                    "surfaceId": surface_id,
+                    "capsuleId": capsule_id,
+                    "sequence": req.sequence
+                }),
+            )
+            .await;
+        }
+    }
     let row = sqlx::query(
         "SELECT surface_id, bot_id, capsule_id, scope_kind, scope_user_id, sequence, expires_at, updated_at FROM bot_surfaces WHERE bot_id = ? AND surface_id = ?",
     )

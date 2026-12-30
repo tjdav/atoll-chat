@@ -8,7 +8,7 @@ use crate::sessions::{
 use crate::AppState;
 use serde_json::{json, Value};
 
-async fn dispatch_session_event(
+pub async fn dispatch_session_event(
     state: &AppState,
     room_id: &str,
     session_id: &str,
