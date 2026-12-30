@@ -11,6 +11,7 @@ pub mod bot_messages;
 pub mod bot_botapi;
 pub mod bot_assets;
 pub mod bot_runtime;
+pub mod bot_sessions;
 pub mod bot_grants;
 pub mod bot_commands;
 pub mod bot_capsules;

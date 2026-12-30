@@ -140,6 +140,7 @@ files = [
     "bot_m5_ops_maintenance",
     "bot_m5_lifecycle_cascades",
     "bot_m5_runtime_failures",
+    "bot_m5_manage_sessions",
     "cleanup",
     "cli_migrate",
     "cli_models",

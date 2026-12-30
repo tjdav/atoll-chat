@@ -100,7 +100,51 @@ impl OccupancyStore {
         if dev.is_none() {
             return Err(OccupancyError::InvalidClientId);
         }
+        self.join_participant(
+            publisher,
+            config,
+            room_id,
+            session_id,
+            user_id,
+            client_id,
+            max_participants_cap,
+        )
+        .await
+    }
 
+    #[allow(clippy::too_many_arguments)]
+    pub async fn join_agent(
+        &self,
+        publisher: &Arc<Publisher>,
+        config: &Config,
+        room_id: &str,
+        session_id: &str,
+        agent_id: &str,
+        max_participants_cap: u32,
+    ) -> Result<JoinResponse, OccupancyError> {
+        self.join_participant(
+            publisher,
+            config,
+            room_id,
+            session_id,
+            agent_id,
+            "bot",
+            max_participants_cap,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn join_participant(
+        &self,
+        publisher: &Arc<Publisher>,
+        config: &Config,
+        room_id: &str,
+        session_id: &str,
+        user_id: &str,
+        client_id: &str,
+        max_participants_cap: u32,
+    ) -> Result<JoinResponse, OccupancyError> {
         let mut lock = self.0.write().await;
         let entry = lock
             .entry(session_id.to_string())
@@ -188,7 +232,29 @@ impl OccupancyStore {
         if dev.is_none() {
             return Err(OccupancyError::InvalidClientId);
         }
+        self.leave_participant(publisher, config, session_id, user_id, client_id)
+            .await
+    }
 
+    pub async fn leave_agent(
+        &self,
+        publisher: &Arc<Publisher>,
+        config: &Config,
+        session_id: &str,
+        agent_id: &str,
+    ) -> Result<(), OccupancyError> {
+        self.leave_participant(publisher, config, session_id, agent_id, "bot")
+            .await
+    }
+
+    async fn leave_participant(
+        &self,
+        publisher: &Arc<Publisher>,
+        config: &Config,
+        session_id: &str,
+        user_id: &str,
+        client_id: &str,
+    ) -> Result<(), OccupancyError> {
         let mut lock = self.0.write().await;
         if let Some(entry) = lock.get_mut(session_id) {
             let mut count_changed = false;

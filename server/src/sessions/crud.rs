@@ -42,13 +42,15 @@ fn can_delete_session(role: &str, moderation_mode: &str, user_id: &str, created_
 
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 pub struct CreateRoomSessionRequest {
+    #[serde(alias = "extensionId")]
     pub extension_id: String,
+    #[serde(alias = "sessionType")]
     pub session_type: String,
     #[serde(default)]
     pub metadata: Option<String>,
     #[serde(default)]
     pub position: Option<i32>,
-    #[serde(default)]
+    #[serde(default, alias = "maxParticipants")]
     pub max_participants: Option<u32>,
 }
 
@@ -357,6 +359,40 @@ pub async fn create_room_session(
         return Err(RoomSessionError::Forbidden);
     }
 
+    create_room_session_inner(pool, publisher, session_types_store, config, room_id, creator_id, req).await
+}
+
+pub async fn create_room_session_for_bot(
+    pool: &SqlitePool,
+    publisher: &Publisher,
+    session_types_store: &SessionTypesStore,
+    config: &Config,
+    room_id: &str,
+    creator_id: &str,
+    req: CreateRoomSessionRequest,
+) -> Result<RoomSessionView, RoomSessionError> {
+    if !session_types_store.is_effective_enabled() {
+        return Err(RoomSessionError::SessionsDisabled);
+    }
+    let room: Option<i64> = sqlx::query_scalar("SELECT 1 FROM rooms WHERE id = ?")
+        .bind(room_id)
+        .fetch_optional(pool)
+        .await?;
+    if room.is_none() {
+        return Err(RoomSessionError::RoomNotFound);
+    }
+    create_room_session_inner(pool, publisher, session_types_store, config, room_id, creator_id, req).await
+}
+
+async fn create_room_session_inner(
+    pool: &SqlitePool,
+    publisher: &Publisher,
+    session_types_store: &SessionTypesStore,
+    config: &Config,
+    room_id: &str,
+    creator_id: &str,
+    req: CreateRoomSessionRequest,
+) -> Result<RoomSessionView, RoomSessionError> {
     if !get_type_regex().is_match(&req.session_type) {
         return Err(RoomSessionError::InvalidSessionType);
     }
@@ -761,4 +797,68 @@ pub async fn delete_room_session(
     .await;
 
     Ok(())
+}
+
+
+pub async fn delete_room_session_for_bot(
+    pool: &SqlitePool,
+    publisher: &Publisher,
+    occupancy: &OccupancyStore,
+    _config: &Config,
+    room_id: &str,
+    session_id: &str,
+    actor_user_id: &str,
+) -> Result<String, RoomSessionError> {
+    let session_row: Option<(String,)> = sqlx::query_as(
+        "SELECT extension_id FROM room_sessions WHERE id = ? AND room_id = ?",
+    )
+    .bind(session_id)
+    .bind(room_id)
+    .fetch_optional(pool)
+    .await?;
+    let extension_id = match session_row {
+        Some((ext,)) => ext,
+        None => return Err(RoomSessionError::SessionNotFound),
+    };
+
+    let mut tx = pool.begin().await?;
+    crate::bot::cascade::cascade_session(&mut tx, room_id, session_id).await?;
+    sqlx::query("DELETE FROM room_sessions WHERE id = ?")
+        .bind(session_id)
+        .execute(&mut *tx)
+        .await?;
+    resequence_positions(&mut tx, room_id).await?;
+    tx.commit().await?;
+
+    occupancy
+        .teardown_session(publisher, room_id, session_id)
+        .await;
+
+    let channel = format!("private-room-{}", room_id);
+    let event_payload = serde_json::json!({
+        "room_id": room_id,
+        "session_id": session_id,
+        "extension_id": extension_id,
+    });
+    if let Err(e) = publisher
+        .publish(&channel, "session.deleted", event_payload)
+        .await
+    {
+        tracing::warn!(error = %e, room_id = %room_id, session_id = %session_id, "session.deleted publish failed");
+    }
+    let audit_meta = serde_json::json!({
+        "session_id": session_id,
+        "room_id": room_id,
+        "actor": "bot",
+    });
+    let _ = audit::log(
+        pool,
+        Some(actor_user_id),
+        audit::action::SESSION_DELETE,
+        Some("room_session"),
+        Some(session_id),
+        Some(audit_meta),
+    )
+    .await;
+    Ok(extension_id)
 }
