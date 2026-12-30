@@ -8,6 +8,7 @@ export default definePlugin({
     context: async () => {
       const { createBotApi } = await import('../lib/bot/api.js')
       const crypto = await import('../lib/bot/crypto.js')
+      const surfaceState = await import('../lib/bot/surface-state.js')
       const { getSessionToken } = await import('../lib/auth/token-store.js')
       return (instanceContext) => {
         const api = createBotApi()
@@ -31,37 +32,70 @@ export default definePlugin({
           await guard()
           return api[method](...args)
         }
+        const listOperators = guarded('listOperators')
+        const isOperatorOf = async (botId, userId) => {
+          const operators = await listOperators(botId)
+          return (operators ?? []).some((op) => op?.user_id === userId || op?.userId === userId)
+        }
+        const createSurfaceStateCache = (options = {}) => surfaceState.createSurfaceStateCache({
+          repo: options.repo ?? instanceContext?.storage?.repos?.surfaceStateCache ?? instanceContext?.repos?.surfaceStateCache,
+          ...options
+        })
         return {
           enabled,
           capsulesEnabled,
           capabilities,
           api,
           crypto,
+          surfaceState,
           token: getSessionToken,
           buildMatch: guarded('buildMatch', requireCapsules),
           buildCompose: guarded('buildCompose', requireCapsules),
           buildPreview: guarded('buildPreview', requireCapsules),
           buildCompile: guarded('buildCompile', requireCapsules),
           listCapsules: guarded('listCapsules', requireCapsules),
+          getCapsule: guarded('getCapsule', requireCapsules),
           deployCapsule: guarded('deployCapsule', requireCapsules),
+          patchCapsule: guarded('patchCapsule', requireCapsules),
+          deleteCapsule: guarded('deleteCapsule', requireCapsules),
+          listVersions: guarded('listVersions', requireCapsules),
           createVersion: guarded('createVersion', requireCapsules),
           activateVersion: guarded('activateVersion', requireCapsules),
-          getManifest: guarded('getManifest'),
+          getManifest: guarded('getManifest', requireCapsules),
+          listRoomBots: guarded('listRoomBots'),
+          getGrant: guarded('getGrant'),
+          grantBot: guarded('grantBot'),
+          patchGrant: guarded('patchGrant'),
+          revokeGrant: guarded('revokeGrant'),
+          reapproveGrant: guarded('reapproveGrant'),
           sendCommand: guarded('sendCommand'),
           getCommand: guarded('getCommand'),
+          listCommands: guarded('listCommands'),
           ackCommand: guarded('ackCommand'),
           getBotKt: guarded('getBotKt'),
           listUserSettings: guarded('listUserSettings'),
           putUserSetting: guarded('putUserSetting'),
+          putRoomSetting: guarded('putRoomSetting'),
           listInboxThreads: guarded('listInboxThreads'),
           listInboxMessages: guarded('listInboxMessages'),
           ackInbox: guarded('ackInbox'),
-          listOperators: guarded('listOperators'),
+          listOperators,
+          isOperatorOf,
           bindOperator: guarded('bindOperator'),
+          unbindOperator: guarded('unbindOperator'),
           listQueue: guarded('listQueue'),
+          getQueueEntry: guarded('getQueueEntry'),
           respondQueue: guarded('respondQueue'),
+          listBotTokens: guarded('listBotTokens'),
+          revokeBotToken: guarded('revokeBotToken'),
+          getBotHealth: guarded('getBotHealth'),
+          getBotActivity: guarded('getBotActivity'),
+          resumeBot: guarded('resumeBot'),
           listRoomSurfaces: guarded('listRoomSurfaces'),
           getSurfaceState: guarded('getSurfaceState'),
+          createSurfaceStateCache,
+          mergeSurfaceSnapshot: surfaceState.mergeSurfaceSnapshot,
+          isNewerSurfaceSequence: surfaceState.isNewerSurfaceSequence,
           setUserEncryptionKey: guarded('setUserEncryptionKey'),
           getUserEncryptionKey: guarded('getUserEncryptionKey')
         }
