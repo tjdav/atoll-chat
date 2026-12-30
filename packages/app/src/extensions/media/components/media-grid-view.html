@@ -3,7 +3,6 @@
     ref="surface"
     heading="{{ panelHeading }}"
     variant="{{ variantAttr }}"
-    add-label="{{ addLabel }}"
     count-label="{{ countLabel }}"
     filter="{{ filterAttr }}"
     filter-label="{{ filterLabel }}"
@@ -21,7 +20,6 @@
   >
     <div slot="grid" class="media-grid-view__grid-items" ref="gridEl"></div>
   </curation-media-grid>
-  <input type="file" ref="fileInput" hidden />
 </template>
 
 <style>
@@ -61,7 +59,6 @@
       loaded: false,
       filter: 'all',
       panelHeadingText: '',
-      addLabelText: '',
       emptyHeadingText: '',
       emptyBodyText: '',
       emptyActionText: ''
@@ -70,7 +67,6 @@
 
   export const getters = {
     panelHeading: ({ state }) => state.panelHeadingText,
-    addLabel: ({ state }) => state.addLabelText,
     emptyHeading: ({ state }) => state.emptyHeadingText,
     emptyBody: ({ state }) => state.emptyBodyText,
     countLabel: ({ state, i18n }) => (state.itemCount === 1
@@ -90,17 +86,14 @@
     filterDocuments: ({ i18n }) => i18n.t('media.filterDocuments')
   }
 
-  export async function client({ state, refs, lists, auth, storage, router, i18n, chat, media, signal }) {
+  export async function client({ state, refs, lists, auth, storage, router, i18n, chat, signal }) {
     const { blobCache } = await import('../../../lib/blob-cache.js')
     const { indexRoomAttachments, formatBytes } = await import('../../../lib/curation.js')
-    const { formatDuration, attachmentKind } = await import('../../../lib/media/attachment-display.js')
+    const { formatDuration } = await import('../../../lib/media/attachment-display.js')
     const { preloadMediaViewer } = await import('../../../lib/media/viewer-preload.js')
-    const { guessMimeType, fileNameForMime } = await import('../../../lib/media/presets.js')
-    const { blobToDataUrl } = await import('../../../lib/media/data-url.js')
     const { dayLabel, startOfDay } = await import('../../../lib/chat/thread-groups.js')
     const surface = refs('surface')
     const gridEl = refs('gridEl')
-    const fileInput = refs('fileInput')
     let itemsById = new Map()
     const thumbUrls = new Map()
     const thumbSeq = new Map()
@@ -291,7 +284,6 @@
     }
     const localize = () => {
       state.panelHeadingText = i18n.t('media.title')
-      state.addLabelText = i18n.t('media.add')
       updateEmptyText()
     }
     localize()
@@ -489,8 +481,7 @@
     }, signal)
 
     // The shared surface renders the panel, toolbar, grid and empty state;
-    // the app keeps the data, filters, thumbnails, previews and upload.
-    surface.addEventListener('media-add', () => { fileInput.click() }, { signal })
+    // the app keeps the data, filters, thumbnails and previews.
     surface.addEventListener('media-filter', (event) => {
       const filter = event.detail?.filter
       if (!filter || filter === state.filter) return
@@ -504,54 +495,6 @@
       stopTilePreview()
       void sync()
       surface.querySelector('button[data-filter="all"]')?.focus?.()
-    }, { signal })
-
-    fileInput.addEventListener('change', async () => {
-      const file = fileInput.files?.[0]
-      if (!file) return
-      const db = await getDb()
-      const id = `media-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
-      const declaredMime = String(file.type ?? '').toLowerCase()
-      const inputMime = declaredMime && declaredMime !== 'application/octet-stream'
-        ? declaredMime
-        : (guessMimeType(file.name) || declaredMime)
-      const isVideo = attachmentKind(inputMime) === 'video'
-      let processed = null
-      if (isVideo) {
-        try {
-          processed = await media.processAttachment(file, { signal })
-        } catch (err) {
-          if (err?.name === 'AbortError') return
-        }
-      }
-      const blob = processed?.blob ?? file
-      const mimeType = processed?.mimeType ?? (inputMime || 'application/octet-stream')
-      const name = processed ? fileNameForMime(file.name, mimeType) : file.name
-      const bytes = new Uint8Array(await blob.arrayBuffer())
-      blobCache.put(id, bytes, mimeType)
-      let thumbnailData = null
-      if (processed?.thumbnail) {
-        try {
-          thumbnailData = await blobToDataUrl(processed.thumbnail)
-        } catch {}
-      }
-      await db.put('attachments', id, {
-        id,
-        name,
-        mimeType,
-        size: bytes.byteLength,
-        duration: processed?.duration ?? null,
-        thumbnailData,
-        thumbnailMimeType: processed?.thumbnail?.type ?? null,
-        roomId: activeRoomId() ?? 'general',
-        sender: 'You',
-        createdAt: Date.now()
-      })
-      fileInput.value = ''
-      // The new item may not match the active filter; show everything again.
-      state.filter = 'all'
-      router.navigate({ rail: 'core.media', list: 'media', detail: 'media-viewer', id, params: router.getRoute().params ?? {} })
-      await sync()
     }, { signal })
 
     router.subscribe(() => { void sync() }, signal)

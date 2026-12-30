@@ -70,7 +70,7 @@ export async function indexRoomAttachments(db, roomId = null) {
       .map((message) => message.id)
   )
   const filtered = all
-    .filter((a) => a && (!roomId || a.roomId === roomId))
+    .filter((a) => a && a.messageId && (!roomId || a.roomId === roomId))
     .filter((a) => {
       if (!a.messageId || !voiceMessageIds.has(a.messageId)) return true
       const mime = String(a.mimeType ?? a.type ?? '').toLowerCase()

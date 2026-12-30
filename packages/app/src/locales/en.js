@@ -63,7 +63,6 @@ export default Object.freeze({
   'media.notFoundBody': 'This media item may have been deleted.',
   'media.scopeMismatchBody': 'This media item belongs to another room.',
   'media.backToMedia': 'Back to media',
-  'media.add': 'Add media',
   'media.emptyHeading': 'No media yet',
   'media.today': 'Today',
   'media.yesterday': 'Yesterday',

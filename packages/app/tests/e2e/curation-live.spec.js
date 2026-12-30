@@ -74,26 +74,9 @@ test('live curation documents and media list, detail, filter and delete from rea
   await expect(page.locator('chat-thread-view')).toBeVisible()
   expect(new URL(page.url()).searchParams.get('id')).toBe(roomId)
 
-  // Adding a local document from Media opens its detail.
-  await clickRail(page, 'core.media')
-  await page.locator('media-grid-view input[type="file"]').setInputFiles({
-    name: 'local-doc.md',
-    mimeType: 'text/markdown',
-    buffer: Buffer.from('# Local curation document')
-  })
-  await expect(documentDetail.locator('[data-doc-title="true"]')).toHaveText('local-doc.md')
-  await expect(documentDetail.locator('.doc-detail__preview pre')).toContainText('# Local curation document')
-
-  // Deleting the local document asks for confirmation and returns to the grid without it.
-  await documentDetail.locator('[data-action="delete-document"]').click()
-  const deleteDialog = page.locator('ui-modal .ui-modal')
-  await expect(deleteDialog).toBeVisible()
-  await expect(deleteDialog).toContainText('Delete document?')
-  await deleteDialog.locator('[data-modal-confirm]').click()
-  await expect(page.locator('media-grid-view')).toBeVisible()
-  await expect(page.locator('media-grid-view button.media-tile[data-kind="document"]')).toHaveCount(1)
-
   // Media grid shows the shared image and filters by kind.
+  await clickRail(page, 'core.media')
+  await page.locator('curation-media-grid [data-filter="all"]').click()
   await expect(page.locator('curation-media-grid [data-filter="all"]')).toHaveAttribute('data-active', 'true')
   const mediaTile = page.locator('media-grid-view button.media-tile[data-kind="photo"]').first()
   await expect(mediaTile).toBeVisible()
