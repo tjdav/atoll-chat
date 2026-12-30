@@ -34,16 +34,23 @@
       buildDeployRequest,
       buildPreviewRequest,
       buildTelemetryPayload,
+      buildUpgradeCompileRequest,
       collectSlotValues,
       normalizeMatch,
       slotQuestions: getSlotQuestions,
+      suggestUpgradeVersion,
       summarizeComposition,
       summarizePreview,
       validateDeployment,
-      validateTelemetrySelection
+      validateTelemetrySelection,
+      validateUpgradeVersion
     } = await import('../../../lib/bot/builder.js')
+    const { normalizeVersions } = await import('../../../lib/bot/capsule-manage.js')
 
     const content = refs('content')
+    const upgradeCapsuleId = router.getRoute().params?.capsuleId ?? null
+    let upgradeCapsule = null
+    let existingVersions = []
     let match = null
     let matchView = null
     let compose = null
@@ -200,6 +207,14 @@
     content.appendChild(compositionSection)
     content.appendChild(previewSection)
 
+    let upgradeHint = null
+    if (upgradeCapsuleId) {
+      upgradeHint = document.createElement('p')
+      upgradeHint.className = 'bots-builder__summary'
+      upgradeHint.textContent = i18n.t('bots.builderUpgradeHint')
+      content.appendChild(upgradeHint)
+    }
+
     const nameInput = document.createElement('input')
     nameInput.className = 'c-input'
     nameInput.placeholder = i18n.t('bots.builderNamePlaceholder')
@@ -209,6 +224,14 @@
     handleInput.className = 'c-input'
     handleInput.placeholder = i18n.t('bots.builderHandlePlaceholder')
     field('bots.builderHandle', handleInput)
+
+    let versionInput = null
+    if (upgradeCapsuleId) {
+      versionInput = document.createElement('input')
+      versionInput.className = 'c-input'
+      versionInput.placeholder = i18n.t('bots.builderVersionPlaceholder')
+      field('bots.builderVersion', versionInput)
+    }
 
     const actions = document.createElement('div')
     actions.className = 'bots-builder__actions'
@@ -323,7 +346,8 @@
 
     const updateDeployState = () => {
       const result = validateDeployment({ composition: compose, preview, approved, name: nameInput.value })
-      deployBtn.disabled = !result.valid
+      const versionValid = !upgradeCapsuleId || validateUpgradeVersion(versionInput?.value, existingVersions) === null
+      deployBtn.disabled = !result.valid || !versionValid
     }
 
     const renderComposition = () => {
@@ -478,6 +502,32 @@
         if (issue.errors.includes('preview_required')) throw new Error(i18n.t('bots.builderPreviewRequired'))
         throw new Error(i18n.t('bots.builderNameRequired'))
       }
+      if (upgradeCapsuleId) {
+        requireTelemetry()
+        const versionError = validateUpgradeVersion(versionInput?.value, existingVersions)
+        if (versionError === 'version_required') throw new Error(i18n.t('bots.builderVersionRequired'))
+        if (versionError === 'version_invalid') throw new Error(i18n.t('bots.builderVersionInvalid'))
+        if (versionError === 'version_exists') throw new Error(i18n.t('bots.builderVersionExists'))
+        const version = versionInput.value.trim()
+        const compiled = await bot.buildCompile(buildUpgradeCompileRequest({
+          capsuleId: upgradeCapsuleId,
+          version,
+          name: nameInput.value,
+          handle: handleInput.value,
+          composition: compose,
+          intent: intentInput.value,
+          recipeId: matchView?.kind === 'match' ? matchView.recipeId : selectedRecipeId ?? compose.recipeId ?? null,
+          telemetry: telemetry()
+        }))
+        if (compiled?.kind !== 'compiled' || !compiled.manifest) {
+          throw new Error(compiled?.refusal?.message ?? compiled?.message ?? i18n.t('bots.builderCompileFailed'))
+        }
+        await bot.createVersion(upgradeCapsuleId, compiled.manifest)
+        await bot.activateVersion(upgradeCapsuleId, version)
+        setStatus(i18n.t('bots.builderVersionDeployed'))
+        router.dismiss()
+        return
+      }
       const request = buildDeployRequest({
         composition: compose,
         preview,
@@ -492,6 +542,24 @@
     deployBtn.classList.remove('c-btn--secondary')
     deployBtn.classList.add('c-btn--primary')
     nameInput.addEventListener('input', updateDeployState, { signal })
+    if (versionInput) versionInput.addEventListener('input', updateDeployState, { signal })
+    if (upgradeCapsuleId) {
+      try {
+        const [capsule, versionsRaw] = await Promise.all([
+          bot.getCapsule(upgradeCapsuleId),
+          bot.listVersions(upgradeCapsuleId).catch(() => [])
+        ])
+        upgradeCapsule = capsule
+        existingVersions = normalizeVersions(versionsRaw).map((version) => version.version)
+        nameInput.value = capsule.name ?? ''
+        handleInput.value = capsule.handle ?? ''
+        versionInput.value = suggestUpgradeVersion(existingVersions)
+        deployBtn.textContent = i18n.t('bots.builderDeployVersion')
+        if (upgradeHint) upgradeHint.textContent = i18n.t('bots.builderUpgradeFor', { name: capsule.name ?? capsule.handle ?? upgradeCapsuleId })
+      } catch (err) {
+        setStatus(err?.message ?? String(err), true)
+      }
+    }
     updateDeployState()
 
     const closeBtn = document.createElement('button')

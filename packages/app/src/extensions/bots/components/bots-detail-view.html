@@ -536,6 +536,15 @@
 
       const actions = document.createElement('div')
       actions.className = 'bots-detail__actions'
+      const upgradeBtn = document.createElement('button')
+      upgradeBtn.type = 'button'
+      upgradeBtn.className = 'c-btn c-btn--secondary c-btn--sm'
+      upgradeBtn.dataset.action = 'upgrade-capsule'
+      upgradeBtn.textContent = i18n.t('bots.upgradeCapsule')
+      upgradeBtn.addEventListener('click', () => {
+        router.present({ route: 'bots-builder', params: { capsuleId: capsule.id } })
+      }, { signal })
+      actions.appendChild(upgradeBtn)
       const delBtn = document.createElement('button')
       delBtn.type = 'button'
       delBtn.className = 'c-btn c-btn--danger c-btn--sm'
