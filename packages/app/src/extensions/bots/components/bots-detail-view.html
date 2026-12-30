@@ -536,6 +536,24 @@
 
       const actions = document.createElement('div')
       actions.className = 'bots-detail__actions'
+      if (capsule.active_version ?? capsule.active_version_id) {
+        const previewBtn = document.createElement('button')
+        previewBtn.type = 'button'
+        previewBtn.className = 'c-btn c-btn--secondary c-btn--sm'
+        previewBtn.dataset.action = 'preview-capsule-ui'
+        previewBtn.textContent = i18n.t('bots.previewUi')
+        previewBtn.addEventListener('click', () => {
+          router.present({
+            route: 'bot-ui-preview',
+            id: capsule.id,
+            params: {
+              capsuleId: capsule.id,
+              version: capsule.active_version ?? capsule.active_version_id ?? ''
+            }
+          })
+        }, { signal })
+        actions.appendChild(previewBtn)
+      }
       const upgradeBtn = document.createElement('button')
       upgradeBtn.type = 'button'
       upgradeBtn.className = 'c-btn c-btn--secondary c-btn--sm'

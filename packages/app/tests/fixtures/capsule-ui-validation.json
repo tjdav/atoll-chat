@@ -1,0 +1,45 @@
+{
+  "cases": [
+    {
+      "name": "valid magic 8 ball getter and template",
+      "tag": "x-magic-8-ball",
+      "valid": true,
+      "source": "<template>\n  <div class=\"magic-8-ball\">\n    <ui-text token=\"result\"></ui-text>\n    <ui-button action=\"shake\">Ask</ui-button>\n  </div>\n</template>\n<script type=\"module\">\nexport const getters = {\n  result: ({ state }) => state.result ?? 'Ask the Magic 8-Ball'\n}\n</script>\n<style>\n.magic-8-ball { display: flex; flex-direction: column; gap: 8px; }\n</style>\n"
+    },
+    {
+      "name": "missing template root",
+      "tag": "x-missing",
+      "valid": false,
+      "expectedCodes": ["missing_template"],
+      "source": "<div class=\"not-a-template\">Hello</div>"
+    },
+    {
+      "name": "invalid nested template token",
+      "tag": "x-bad-token",
+      "valid": false,
+      "expectedCodes": ["invalid_template_token"],
+      "source": "<template><p>{{ state.name }}</p></template>"
+    },
+    {
+      "name": "banned fetch and inline handler",
+      "tag": "x-bad-fetch",
+      "valid": false,
+      "expectedCodes": ["banned_ui_pattern"],
+      "source": "<template><button onclick=\"fetch('https://example.com')\">Ask</button></template>"
+    },
+    {
+      "name": "banned eval in getter script",
+      "tag": "x-bad-eval",
+      "valid": false,
+      "expectedCodes": ["banned_ui_pattern"],
+      "source": "<template><p>{{ x }}</p></template><script type=\"module\">export const getters = { x: ({ state }) => eval('1') }</script>"
+    },
+    {
+      "name": "banned remote css import",
+      "tag": "x-bad-css",
+      "valid": false,
+      "expectedCodes": ["banned_ui_pattern"],
+      "source": "<template><p>Hi</p></template><style>@import url(https://example.com/x.css);</style>"
+    }
+  ]
+}

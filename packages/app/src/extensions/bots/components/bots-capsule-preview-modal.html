@@ -1,0 +1,95 @@
+<template id="bots-capsule-preview-modal">
+  <ui-panel surface="detail" data-testid="bots-capsule-preview" heading="{{ heading }}">
+    <div class="c-stack bots-preview">
+      <p class="bots-preview__meta" ref="metaEl"></p>
+      <div class="bots-preview__slot" ref="hostSlot"></div>
+      <p class="bots-preview__status" role="status" aria-live="polite" data-error="{{ statusError }}" hidden="{{ hideStatus }}">{{ statusText }}</p>
+    </div>
+    <div class="bots-preview__actions">
+      <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="closeBtn">{{ closeLabel }}</button>
+    </div>
+  </ui-panel>
+</template>
+
+<style>
+  :host { display: block; }
+  .bots-preview { gap: var(--space-3); }
+  .bots-preview__meta { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); overflow-wrap: anywhere; }
+  .bots-preview__slot { min-width: 0; }
+  .bots-preview__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+  .bots-preview__status { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .bots-preview__status[data-error="true"] { color: var(--color-danger-text); }
+</style>
+
+<script type="module">
+  export function server() {
+    return { statusText: '', error: false }
+  }
+
+  export const getters = {
+    heading: ({ i18n }) => i18n.t('bots.previewTitle'),
+    closeLabel: ({ i18n }) => i18n.t('common.close'),
+    statusText: ({ state }) => state.statusText,
+    statusError: ({ state }) => String(Boolean(state.error)),
+    hideStatus: ({ state }) => !state.statusText
+  }
+
+  export async function client({ state, refs, router, bot, i18n, signal }) {
+    const metaEl = refs('metaEl')
+    const hostSlot = refs('hostSlot')
+    const route = router.getRoute()
+    const capsuleId = route.params?.capsuleId ?? route.id ?? ''
+    let version = route.params?.version ?? ''
+    let capsuleHost = null
+
+    const setStatus = (text, error = false) => {
+      state.statusText = text
+      state.error = Boolean(error)
+    }
+
+    refs('closeBtn').addEventListener('click', () => router.dismiss(), { signal })
+
+    if (!capsuleId) {
+      metaEl.textContent = ''
+      setStatus(i18n.t('bots.previewMissingCapsule'), true)
+      return
+    }
+
+    let capsule = null
+    try {
+      capsule = await bot.getCapsule(capsuleId)
+      if (!version) version = capsule?.active_version ?? capsule?.active_version_id ?? ''
+    } catch {}
+
+    metaEl.textContent = [
+      capsule?.name ?? capsuleId,
+      version ? `v${version}` : '',
+      capsule?.handle ? `@${capsule.handle}` : ''
+    ].filter(Boolean).join(' · ')
+
+    if (!version) {
+      setStatus(i18n.t('bots.previewMissingVersion'), true)
+      return
+    }
+
+    capsuleHost = document.createElement('capsule-host')
+    capsuleHost.setAttribute('capsule-id', capsuleId)
+    capsuleHost.setAttribute('version', version)
+    capsuleHost.addEventListener('capsule-action', (event) => {
+      const detail = event.detail ?? {}
+      let args = ''
+      try { args = JSON.stringify(detail.args ?? {}) } catch { args = '' }
+      setStatus(i18n.t('bots.previewAction', { action: detail.action ?? '', args }))
+    })
+    capsuleHost.addEventListener('capsule-error', (event) => {
+      const detail = event.detail ?? {}
+      const message = detail?.error ?? detail?.errors?.[0]?.message ?? i18n.t('bots.previewActionFailed')
+      setStatus(message, true)
+    })
+    hostSlot.appendChild(capsuleHost)
+    signal.addEventListener('abort', () => {
+      capsuleHost?.remove?.()
+      capsuleHost = null
+    }, { once: true })
+  }
+</script>
