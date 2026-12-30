@@ -177,3 +177,49 @@ export function buildDeployRequest ({ composition, name, handle = '', descriptio
     approved_composition: composition
   }
 }
+
+const SEMVER_PATTERN = /^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?$/
+
+function parseSemver (version) {
+  const match = SEMVER_PATTERN.exec(String(version ?? '').trim())
+  if (!match) return null
+  return { major: Number(match[1]), minor: Number(match[2]), patch: Number(match[3]) }
+}
+
+export function suggestUpgradeVersion (existingVersions = []) {
+  const versions = (Array.isArray(existingVersions) ? existingVersions : [])
+    .map((entry) => typeof entry === 'string' ? entry : entry?.version)
+    .map(parseSemver)
+    .filter(Boolean)
+  if (versions.length === 0) return '1.0.0'
+  versions.sort((a, b) => (a.major - b.major) || (a.minor - b.minor) || (a.patch - b.patch))
+  const max = versions[versions.length - 1]
+  return `${max.major}.${max.minor + 1}.0`
+}
+
+export function validateUpgradeVersion (version, existingVersions = []) {
+  const trimmed = String(version ?? '').trim()
+  if (!trimmed) return 'version_required'
+  if (!SEMVER_PATTERN.test(trimmed)) return 'version_invalid'
+  const existing = new Set((Array.isArray(existingVersions) ? existingVersions : [])
+    .map((entry) => typeof entry === 'string' ? entry : entry?.version)
+    .map((value) => String(value ?? '').trim())
+    .filter(Boolean))
+  if (existing.has(trimmed)) return 'version_exists'
+  return null
+}
+
+export function buildUpgradeCompileRequest ({ capsuleId, version, name, handle, composition, intent, recipeId = null, locale = null, telemetry = {} } = {}) {
+  return {
+    capsuleId,
+    version: String(version ?? '').trim(),
+    ...(String(name ?? '').trim() ? { name: String(name).trim() } : {}),
+    ...(String(handle ?? '').trim() ? { handle: String(handle).trim() } : {}),
+    intent: String(intent ?? '').trim(),
+    ...(recipeId ? { recipeId } : {}),
+    ...(nonEmptyObject(composition?.slots) ? { slots: composition.slots } : {}),
+    composition,
+    ...(locale ? { locale } : {}),
+    ...(telemetry ?? {})
+  }
+}

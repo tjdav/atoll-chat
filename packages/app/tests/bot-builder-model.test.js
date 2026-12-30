@@ -6,13 +6,16 @@ import {
   buildDeployRequest,
   buildPreviewRequest,
   buildTelemetryPayload,
+  buildUpgradeCompileRequest,
   collectSlotValues,
   normalizeMatch,
   slotQuestions,
   summarizeComposition,
   summarizePreview,
+  suggestUpgradeVersion,
   validateDeployment,
-  validateTelemetrySelection
+  validateTelemetrySelection,
+  validateUpgradeVersion
 } from '../src/lib/bot/builder.js'
 
 const composition = {
@@ -162,5 +165,37 @@ test('builder summarizes composition/preview and gates deploy', () => {
     handle: 'magic-ball',
     draft_id: 'draft_1',
     approved_composition: composition
+  })
+})
+
+test('builder upgrade helpers suggest versions and validate uniqueness', () => {
+  assert.equal(suggestUpgradeVersion([]), '1.0.0')
+  assert.equal(suggestUpgradeVersion(['1.0.0']), '1.1.0')
+  assert.equal(suggestUpgradeVersion([{ version: '1.2.3' }, { version: '2.0.0' }, { version: 'bad' }]), '2.1.0')
+  assert.equal(validateUpgradeVersion('', []), 'version_required')
+  assert.equal(validateUpgradeVersion('1.1', []), 'version_invalid')
+  assert.equal(validateUpgradeVersion('1.1.0', ['1.0.0', '1.1.0']), 'version_exists')
+  assert.equal(validateUpgradeVersion('1.1.0', ['1.0.0']), null)
+
+  assert.deepEqual(buildUpgradeCompileRequest({
+    capsuleId: 'cap_1',
+    version: ' 1.1.0 ',
+    name: ' Magic Ball ',
+    handle: 'magic-ball',
+    composition,
+    intent: ' magic 8 ball ',
+    recipeId: 'magic-8-ball',
+    telemetry: { telemetryTier: 'match_only', telemetryConsent: true }
+  }), {
+    capsuleId: 'cap_1',
+    version: '1.1.0',
+    name: 'Magic Ball',
+    handle: 'magic-ball',
+    intent: 'magic 8 ball',
+    recipeId: 'magic-8-ball',
+    slots: { openingLine: 'Hello' },
+    composition,
+    telemetryTier: 'match_only',
+    telemetryConsent: true
   })
 })
