@@ -245,3 +245,26 @@ test('extension storage persists through the ext_storage repository', async () =
   await services.storage.delete('ext:core.links:filter')
   assert.equal(await services.storage.get('ext:core.links:filter'), null)
 })
+
+
+test('resolveHostServices forwards bot and capsule core plugins to core extensions only', async () => {
+  const bot = { enabled: async () => true, listCapsules: async () => [] }
+  const capsule = { validateSource: () => ({ valid: true }) }
+  const services = resolveHostServices({ bot, capsule })
+  assert.equal(services.corePlugins.bot, bot)
+  assert.equal(services.corePlugins.capsule, capsule)
+  const { createCtx } = await import('@atoll/extend')
+  const base = { apiVersion: '1.0.0', hostApi: '^1.0', detail: { route: 'x', component: 'x-view', title: 'X' } }
+  const coreCtx = createCtx({
+    extension: { ...base, id: 'core.bots' },
+    services
+  })
+  assert.equal(coreCtx.bot, bot)
+  assert.equal(coreCtx.capsule, capsule)
+  const vendorCtx = createCtx({
+    extension: { ...base, id: 'vendor.test' },
+    services
+  })
+  assert.equal(vendorCtx.bot, undefined)
+  assert.equal(vendorCtx.capsule, undefined)
+})

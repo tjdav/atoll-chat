@@ -21,6 +21,8 @@ const CORE_PLUGIN_KEYS = Object.freeze([
   'command',
   'outbox',
   'kt',
+  'bot',
+  'capsule',
   'security',
   'blocked',
   'settings',

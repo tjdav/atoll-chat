@@ -44,13 +44,15 @@ function makeBackings() {
       corePlugins: {
         auth: { session: () => 'secret-session' },
         crypto: { mls: () => 'mls-engine' },
-        chat: { send: () => {} }
+        chat: { send: () => {} },
+        bot: { enabled: async () => true },
+        capsule: { validateSource: () => ({ valid: true }) }
       }
     }
   }
 }
 
-test('createCtx gates raw corePlugins strictly to core.* extensions', () => {
+test('createCtx gates raw corePlugins strictly to core.* extensions', async () => {
   const { services } = makeBackings()
 
   const coreExt = defineExtension({
@@ -71,9 +73,13 @@ test('createCtx gates raw corePlugins strictly to core.* extensions', () => {
 
   assert.equal(coreCtx.auth.session(), 'secret-session')
   assert.equal(coreCtx.crypto.mls(), 'mls-engine')
+  assert.equal(await coreCtx.bot.enabled(), true)
+  assert.equal(coreCtx.capsule.validateSource().valid, true)
   assert.equal(thirdCtx.auth, undefined)
   assert.equal(thirdCtx.crypto, undefined)
   assert.equal(thirdCtx.chat, undefined)
+  assert.equal(thirdCtx.bot, undefined)
+  assert.equal(thirdCtx.capsule, undefined)
 })
 
 test('createCtx enforces network permission and static domain allowlist on fetch', async () => {
