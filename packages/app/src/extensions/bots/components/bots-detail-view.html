@@ -45,6 +45,7 @@
     let seq = 0
     let inboxAbort = null
     const { hydrateUserSettingFields, prepareUserSettingWrite } = await import('../../../lib/bot/settings-form.js')
+    const { buildCapsulePatch, normalizeVersions, versionIsActive } = await import('../../../lib/bot/capsule-manage.js')
 
     const row = (label, value) => {
       const dt = document.createElement('dt')
@@ -229,7 +230,10 @@
 
     const renderCapsule = async (capsuleId) => {
       const capsule = await bot.getCapsule(capsuleId)
-      const meta = capsule.bot_id ? await bot.getBot(capsule.bot_id).catch(() => null) : null
+      const [meta, versionsRaw] = await Promise.all([
+        capsule.bot_id ? bot.getBot(capsule.bot_id).catch(() => null) : Promise.resolve(null),
+        bot.listVersions(capsule.id).catch(() => [])
+      ])
       clear()
       const dl = document.createElement('dl')
       dl.className = 'bots-detail__rows'
@@ -241,6 +245,136 @@
         [i18n.t('bots.botId'), capsule.bot_id]
       ]) dl.append(...row(label, value))
       content.appendChild(dl)
+
+      const editTitle = document.createElement('p')
+      editTitle.className = 'bots-detail__section-title'
+      editTitle.textContent = i18n.t('bots.editCapsule')
+      content.appendChild(editTitle)
+      const editForm = document.createElement('div')
+      editForm.className = 'bots-detail__prefs'
+      const textField = (key, input) => {
+        const label = document.createElement('label')
+        label.className = 'bots-detail__field'
+        const span = document.createElement('span')
+        span.className = 'bots-detail__field-label'
+        span.textContent = i18n.t(key)
+        label.append(span, input)
+        editForm.appendChild(label)
+      }
+      const editName = document.createElement('input')
+      editName.className = 'c-input'
+      editName.value = capsule.name ?? ''
+      textField('bots.name', editName)
+      const editHandle = document.createElement('input')
+      editHandle.className = 'c-input'
+      editHandle.value = capsule.handle ?? ''
+      textField('bots.handle', editHandle)
+      const editDescription = document.createElement('textarea')
+      editDescription.className = 'c-input'
+      editDescription.rows = 2
+      editDescription.value = capsule.description ?? ''
+      textField('bots.description', editDescription)
+      const editStatus = document.createElement('p')
+      editStatus.className = 'bots-detail__summary'
+      editStatus.setAttribute('role', 'status')
+      editStatus.setAttribute('aria-live', 'polite')
+      editStatus.hidden = true
+      const setEditStatus = (text, error = false) => {
+        editStatus.textContent = text
+        editStatus.hidden = !text
+        if (error) editStatus.dataset.error = 'true'
+        else delete editStatus.dataset.error
+      }
+      const editSave = document.createElement('button')
+      editSave.type = 'button'
+      editSave.className = 'c-btn c-btn--secondary c-btn--sm'
+      editSave.dataset.action = 'save-capsule-metadata'
+      editSave.textContent = i18n.t('bots.saveCapsule')
+      editSave.addEventListener('click', async () => {
+        editSave.disabled = true
+        setEditStatus(i18n.t('bots.savingCapsule'))
+        try {
+          const patch = buildCapsulePatch(capsule, {
+            name: editName.value,
+            handle: editHandle.value,
+            description: editDescription.value
+          })
+          if (Object.keys(patch).length === 0) {
+            setEditStatus(i18n.t('bots.noChanges'))
+            return
+          }
+          await bot.patchCapsule(capsule.id, patch)
+          await sync()
+        } catch (err) {
+          if (err?.code === 'handle_taken') setEditStatus(i18n.t('bots.handleTaken'), true)
+          else if (err?.code === 'invalid_capsule_metadata') setEditStatus(i18n.t('bots.capsuleSaveFailed'), true)
+          else setEditStatus(err?.message ?? i18n.t('bots.capsuleSaveFailed'), true)
+        } finally {
+          editSave.disabled = false
+        }
+      }, { signal })
+      editForm.append(editStatus, editSave)
+      content.appendChild(editForm)
+
+      const versionsTitle = document.createElement('p')
+      versionsTitle.className = 'bots-detail__section-title'
+      versionsTitle.textContent = i18n.t('bots.versions')
+      content.appendChild(versionsTitle)
+      const versionStatus = document.createElement('p')
+      versionStatus.className = 'bots-detail__summary'
+      versionStatus.setAttribute('role', 'status')
+      versionStatus.setAttribute('aria-live', 'polite')
+      versionStatus.hidden = true
+      const setVersionStatus = (text, error = false) => {
+        versionStatus.textContent = text
+        versionStatus.hidden = !text
+        if (error) versionStatus.dataset.error = 'true'
+        else delete versionStatus.dataset.error
+      }
+      const versions = normalizeVersions(versionsRaw)
+      if (versions.length === 0) {
+        const empty = document.createElement('p')
+        empty.className = 'bots-detail__summary'
+        empty.textContent = i18n.t('bots.noVersions')
+        content.appendChild(empty)
+      } else {
+        const versionList = document.createElement('div')
+        versionList.className = 'bots-detail__prefs'
+        for (const version of versions) {
+          const versionRow = document.createElement('div')
+          versionRow.className = 'bots-detail__row'
+          const versionLabel = document.createElement('span')
+          versionLabel.textContent = [
+            version.version,
+            version.status,
+            version.capabilities.length ? version.capabilities.join(', ') : ''
+          ].filter(Boolean).join(' · ')
+          versionRow.appendChild(versionLabel)
+          if (!versionIsActive(version, capsule)) {
+            const activateBtn = document.createElement('button')
+            activateBtn.type = 'button'
+            activateBtn.className = 'c-btn c-btn--secondary c-btn--sm'
+            activateBtn.dataset.action = 'activate-version'
+            activateBtn.textContent = i18n.t('bots.activateVersion')
+            activateBtn.addEventListener('click', async () => {
+              activateBtn.disabled = true
+              setVersionStatus(i18n.t('bots.savingVersion'))
+              try {
+                await bot.activateVersion(capsule.id, version.version)
+                setVersionStatus(i18n.t('bots.versionActivated'))
+                await sync()
+              } catch (err) {
+                setVersionStatus(err?.message ?? i18n.t('bots.versionActivateFailed'), true)
+                activateBtn.disabled = false
+              }
+            }, { signal })
+            versionRow.appendChild(activateBtn)
+          }
+          versionList.appendChild(versionRow)
+        }
+        content.appendChild(versionList)
+      }
+      content.appendChild(versionStatus)
 
       if (meta) {
         const commandsTitle = document.createElement('p')
