@@ -1,4 +1,6 @@
+use crate::bot::attachments::{self as bot_attachments, BotUploadAttachmentRequest};
 use crate::bot::auth::BotAuth;
+use crate::attachments::AttachmentView;
 use crate::bot::messages::{
     self, BotHistoryMessage, BotMessageResponse, BotReactionRequest, DeleteBotMessageRequest,
     EditBotMessageRequest, PostBotMessageRequest, SendBotUserMessageRequest, UserMessageView,
@@ -11,6 +13,31 @@ use axum::Json;
 use serde::Deserialize;
 use serde_json::Value;
 use utoipa::{IntoParams, ToSchema};
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/bots/me/rooms/{room_id}/attachments",
+    tag = "Bot Messaging",
+    params(("room_id" = String, Path, description = "Room ID")),
+    request_body = BotUploadAttachmentRequest,
+    responses(
+        (status = 201, description = "Encrypted bot attachment stored", body = AttachmentView),
+        (status = 400, description = "Invalid manifest or ciphertext", body = ErrorResponse),
+        (status = 403, description = "Missing post_attachment/post_message capability", body = ErrorResponse),
+        (status = 404, description = "Room not found", body = ErrorResponse),
+        (status = 413, description = "File exceeds effective room limit", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn upload_attachment(
+    State(state): State<AppState>,
+    auth: BotAuth,
+    Path(room_id): Path<String>,
+    Json(req): Json<BotUploadAttachmentRequest>,
+) -> Result<(StatusCode, Json<AttachmentView>), ApiError> {
+    let view = bot_attachments::upload_attachment(&state, &auth, &room_id, req).await?;
+    Ok((StatusCode::CREATED, Json(view)))
+}
 
 #[utoipa::path(
     post,

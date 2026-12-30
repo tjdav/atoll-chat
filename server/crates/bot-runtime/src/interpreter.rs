@@ -143,8 +143,10 @@ pub trait Host: Send + Sync {
     ) -> Result<Value, ExecError>;
     async fn upload_attachment(
         &self,
+        room_id: &str,
         mime_type: &str,
         filename: &str,
+        caption: Option<&str>,
         data: Value,
     ) -> Result<Value, ExecError>;
     async fn submit_command_result(
@@ -508,8 +510,16 @@ impl Interpreter {
                     .and_then(Value::as_str)
                     .unwrap_or("file");
                 let data = rendered_config.get("data").cloned().unwrap_or(Value::Null);
+                let room_id = rendered_config
+                    .get("roomId")
+                    .or_else(|| rendered_config.get("room_id"))
+                    .and_then(Value::as_str)
+                    .unwrap_or(&ctx.room_id);
+                let caption = rendered_config
+                    .get("caption")
+                    .and_then(Value::as_str);
                 Ok(RunOutcome::completed(
-                    host.upload_attachment(mime, filename, data).await?,
+                    host.upload_attachment(room_id, mime, filename, caption, data).await?,
                 ))
             }
             "reply-local" => {
@@ -1215,7 +1225,7 @@ mod tests {
             self.calls.lock().unwrap().push(format!("post:{room_id}:{text}"));
             Ok(json!({"message_id": "msg_1"}))
         }
-        async fn upload_attachment(&self, _m: &str, _f: &str, _d: Value) -> Result<Value, ExecError> { Ok(json!({})) }
+        async fn upload_attachment(&self, _r: &str, _m: &str, _f: &str, _c: Option<&str>, _d: Value) -> Result<Value, ExecError> { Ok(json!({})) }
         async fn submit_command_result(&self, command_id: &str, payload: Value) -> Result<Value, ExecError> {
             self.calls.lock().unwrap().push(format!("result:{command_id}"));
             Ok(json!({"commandId": command_id, "payload": payload}))

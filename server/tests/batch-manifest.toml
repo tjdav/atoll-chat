@@ -141,6 +141,7 @@ files = [
     "bot_m5_lifecycle_cascades",
     "bot_m5_runtime_failures",
     "bot_m5_manage_sessions",
+    "bot_m5_post_attachment",
     "cleanup",
     "cli_migrate",
     "cli_models",

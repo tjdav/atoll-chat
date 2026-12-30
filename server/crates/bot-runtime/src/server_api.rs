@@ -419,6 +419,7 @@ impl ServerApi {
         ciphertext: &str,
         signature: &str,
         reply_to: Option<&str>,
+        attachment_ids: Option<&[String]>,
         request_id: Option<&str>,
     ) -> Result<Value, ApiError> {
         self.request(
@@ -429,6 +430,7 @@ impl ServerApi {
                 "ciphertext": ciphertext,
                 "signature": signature,
                 "reply_to": reply_to,
+                "attachment_ids": attachment_ids,
                 "request_id": request_id
             })),
         )

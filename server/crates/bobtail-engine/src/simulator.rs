@@ -87,7 +87,7 @@ impl Host for DryRunHost {
             .push(json!({"type":"room_message","roomId":room_id,"text":text}));
         Ok(json!({"messageId":"preview_msg"}))
     }
-    async fn upload_attachment(&self, _m: &str, _f: &str, _d: Value) -> Result<Value, ExecError> {
+    async fn upload_attachment(&self, _r: &str, _m: &str, _f: &str, _c: Option<&str>, _d: Value) -> Result<Value, ExecError> {
         Err(host_err("attachment upload is not executed in dry-run"))
     }
     async fn submit_command_result(&self, command_id: &str, payload: Value) -> Result<Value, ExecError> {

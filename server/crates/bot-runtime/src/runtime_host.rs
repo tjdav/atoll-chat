@@ -6,7 +6,7 @@ use crate::interpreter::{ExecError, Host};
 use crate::keys::BotKeys;
 use crate::server_api::{ApiError, ServerApi};
 use async_trait::async_trait;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine as _;
 use bot_proto::crypto::{seal_to_public_key, SETTINGS_INFO};
 use serde_json::{json, Value};
@@ -31,6 +31,48 @@ pub fn action_sign_bytes(action: &str, room_id: &str, message_id: &str, extra: &
 
 fn b64(bytes: &[u8]) -> String {
     URL_SAFE_NO_PAD.encode(bytes)
+}
+
+fn decode_attachment_bytes(data: &Value) -> Result<Vec<u8>, ExecError> {
+    let encoded = match data {
+        Value::String(s) => s.as_str(),
+        Value::Object(obj) => obj
+            .get("base64")
+            .or_else(|| obj.get("data"))
+            .or_else(|| obj.get("ciphertext"))
+            .and_then(Value::as_str)
+            .ok_or_else(|| {
+                ExecError::Validation("attachment data object missing base64 payload".into())
+            })?,
+        Value::Array(items) => {
+            let mut out = Vec::with_capacity(items.len());
+            for item in items {
+                let byte = item.as_u64().ok_or_else(|| {
+                    ExecError::Validation("attachment data array must contain bytes".into())
+                })?;
+                if byte > 255 {
+                    return Err(ExecError::Validation(
+                        "attachment data byte out of range".into(),
+                    ));
+                }
+                out.push(byte as u8);
+            }
+            return Ok(out);
+        }
+        _ => {
+            return Err(ExecError::Validation(
+                "attachment data must be base64 text or byte array".into(),
+            ))
+        }
+    };
+    let encoded = encoded
+        .split_once(',')
+        .map(|(_, rest)| rest)
+        .unwrap_or(encoded);
+    URL_SAFE_NO_PAD
+        .decode(encoded)
+        .or_else(|_| STANDARD.decode(encoded))
+        .map_err(|_| ExecError::Validation("attachment data is not valid base64".into()))
 }
 
 fn map_api_err(err: ApiError) -> ExecError {
@@ -350,16 +392,98 @@ impl Host for RuntimeHost {
                 &signature,
                 reply_to,
                 None,
+                None,
             )
             .await
             .map_err(map_api_err)
     }
 
-    async fn upload_attachment(&self, _mime_type: &str, _filename: &str, _data: Value) -> Result<Value, ExecError> {
-        Err(ExecError::Primitive {
-            code: "not_supported".into(),
-            message: "attachment upload requires multipart attachment bridge".into(),
-        })
+    async fn upload_attachment(
+        &self,
+        room_id: &str,
+        mime_type: &str,
+        filename: &str,
+        caption: Option<&str>,
+        data: Value,
+    ) -> Result<Value, ExecError> {
+        let plaintext = decode_attachment_bytes(&data)?;
+        let encrypted = crate::attachment::encrypt_attachment(&plaintext, "message", room_id)
+            .map_err(|e| ExecError::Primitive {
+                code: "attachment_encrypt_failed".into(),
+                message: e.to_string(),
+            })?;
+        let upload = json!({
+            "ciphertext": URL_SAFE_NO_PAD.encode(&encrypted.ciphertext),
+            "claimed_id": encrypted.file_id,
+            "plaintext_size": encrypted.padded_size,
+            "encrypted_size": encrypted.encrypted_size,
+            "chunk_size": crate::attachment::CHUNK_SIZE,
+            "chunk_count": encrypted.chunk_count,
+            "nonce_prefix": encrypted.nonce_prefix_b64(),
+            "base_counter": encrypted.base_counter,
+            "content_type": mime_type,
+            "filename": filename
+        });
+        let view = self
+            .api
+            .request(
+                reqwest::Method::POST,
+                &format!("/api/v1/bots/me/rooms/{room_id}/attachments"),
+                Some(&self.bot_token),
+                Some(&upload),
+            )
+            .await
+            .map_err(map_api_err)?;
+        let attachment_id = view
+            .get("id")
+            .and_then(Value::as_str)
+            .ok_or_else(|| ExecError::Host("attachment upload missing id".into()))?
+            .to_string();
+        let input_key = encrypted.input_key_b64();
+        let manifest = json!({
+            "id": attachment_id,
+            "serverAttachmentId": attachment_id,
+            "name": filename,
+            "mimeType": mime_type,
+            "size": encrypted.original_size,
+            "paddedSize": encrypted.padded_size,
+            "inputKey": input_key,
+            "encrypted": true
+        });
+        let payload = json!({
+            "text": caption.unwrap_or(""),
+            "contentType": "text",
+            "attachments": [manifest.clone()]
+        });
+        let ciphertext = self.seal_room_ciphertext(room_id, &payload).await?;
+        let ct_bytes = URL_SAFE_NO_PAD
+            .decode(&ciphertext)
+            .map_err(|e| ExecError::Host(e.to_string()))?;
+        let signature = self.keys.sign(&message_sign_bytes(room_id, &ct_bytes));
+        let ids = vec![attachment_id.clone()];
+        let posted = self
+            .api
+            .post_room_message(
+                &self.bot_token,
+                room_id,
+                &ciphertext,
+                &signature,
+                None,
+                Some(&ids),
+                None,
+            )
+            .await
+            .map_err(map_api_err)?;
+        Ok(json!({
+            "attachmentId": attachment_id,
+            "messageId": posted.get("message_id").cloned().unwrap_or(Value::Null),
+            "filename": filename,
+            "mimeType": mime_type,
+            "size": encrypted.original_size,
+            "paddedSize": encrypted.padded_size,
+            "inputKey": input_key,
+            "manifest": manifest
+        }))
     }
 
     async fn submit_command_result(&self, command_id: &str, payload: Value) -> Result<Value, ExecError> {
