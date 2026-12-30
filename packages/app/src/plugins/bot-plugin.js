@@ -9,6 +9,7 @@ export default definePlugin({
       const { createBotApi } = await import('../lib/bot/api.js')
       const crypto = await import('../lib/bot/crypto.js')
       const surfaceState = await import('../lib/bot/surface-state.js')
+      const slashCommands = await import('../lib/bot/slash-commands.js')
       const { getSessionToken } = await import('../lib/auth/token-store.js')
       return (instanceContext) => {
         const api = createBotApi()
@@ -94,9 +95,15 @@ export default definePlugin({
           resumeBot: guarded('resumeBot'),
           listRoomSurfaces: guarded('listRoomSurfaces'),
           getSurfaceState: guarded('getSurfaceState'),
+          uploadCapsuleAsset: guarded('uploadCapsuleAsset', requireCapsules),
+          getCapsuleAsset: guarded('getCapsuleAsset', requireCapsules),
+          addCapsuleAssetWrap: guarded('addCapsuleAssetWrap', requireCapsules),
+          listCapsuleAssetBindings: guarded('listCapsuleAssetBindings', requireCapsules),
+          bindCapsuleAssetSlot: guarded('bindCapsuleAssetSlot', requireCapsules),
           createSurfaceStateCache,
           mergeSurfaceSnapshot: surfaceState.mergeSurfaceSnapshot,
           isNewerSurfaceSequence: surfaceState.isNewerSurfaceSequence,
+          slashCommands,
           setUserEncryptionKey: guarded('setUserEncryptionKey'),
           getUserEncryptionKey: guarded('getUserEncryptionKey')
         }

@@ -6,9 +6,10 @@
  * on group headers, and wraps around the ends.
  */
 
-export const GROUP_ORDER = Object.freeze(['core', 'extension', 'session'])
+export const GROUP_ORDER = Object.freeze(['core', 'bot', 'extension', 'session'])
 export const GROUP_TITLES = Object.freeze({
   core: 'CORE',
+  bot: 'BOTS',
   extension: "THIS ROOM'S EXTENSIONS",
   session: 'SESSIONS'
 })
@@ -22,8 +23,8 @@ export const GROUP_TITLES = Object.freeze({
 export function groupForSource(source) {
   const value = String(source ?? 'core').toLowerCase()
   if (value === 'core') return 'core'
+  if (value === 'bot' || value === 'bots') return 'bot'
   if (value === 'session' || value === 'sessions') return 'session'
-  // Bots share the extension group until they have their own (v2).
   return 'extension'
 }
 
@@ -57,25 +58,37 @@ export function buildPaletteRows(commands = [], query = '') {
   const ranked = []
   for (const command of commands) {
     const rank = matchRank(command, query)
-    if (rank >= 0) ranked.push({ rank, group: groupForSource(command.source), command })
+    if (rank >= 0) {
+      const group = groupForSource(command.source)
+      const botHandle = String(command.botHandle ?? '').trim()
+      const groupKey = group === 'bot' ? `bot:${botHandle}` : group
+      ranked.push({ rank, group, groupKey, botHandle, command })
+    }
   }
   ranked.sort((a, b) => {
     const groupDelta = GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group)
     if (groupDelta !== 0) return groupDelta
+    if (a.group === 'bot' && a.botHandle !== b.botHandle) {
+      return a.botHandle.localeCompare(b.botHandle)
+    }
     if (a.rank !== b.rank) return a.rank - b.rank
     return String(a.command.name).localeCompare(String(b.command.name))
   })
 
   const rows = []
-  let currentGroup = null
+  let currentGroupKey = null
   for (const entry of ranked) {
-    if (entry.group !== currentGroup) {
-      currentGroup = entry.group
-      rows.push({ type: 'header', group: entry.group, label: GROUP_TITLES[entry.group] })
+    if (entry.groupKey !== currentGroupKey) {
+      currentGroupKey = entry.groupKey
+      const label = entry.group === 'bot' && entry.botHandle
+        ? `${GROUP_TITLES.bot} · @${entry.botHandle}`
+        : GROUP_TITLES[entry.group]
+      rows.push({ type: 'header', group: entry.group, groupKey: entry.groupKey, label })
     }
     rows.push({
       type: 'command',
       group: entry.group,
+      groupKey: entry.groupKey,
       command: entry.command,
       rowId: `cmd-${entry.command.name}`
     })

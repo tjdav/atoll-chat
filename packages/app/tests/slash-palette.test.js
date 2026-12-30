@@ -24,7 +24,7 @@ test('commands group by source with a fixed order', () => {
   assert.equal(groupForSource('ext'), 'extension')
   assert.equal(groupForSource('session'), 'session')
   assert.equal(groupForSource(undefined), 'core')
-  assert.equal(groupForSource('bot'), 'extension')
+  assert.equal(groupForSource('bot'), 'bot')
 
   const rows = buildPaletteRows(commands, '')
   assert.deepEqual(
@@ -67,4 +67,23 @@ test('rows have stable ids and navigation skips headers and wraps', () => {
   assert.equal(moveSelection(rows, 1, -1), 7, 'wraps backwards')
   assert.equal(moveSelection(rows, -1, 1), 1)
   assert.equal(moveSelection([], 0, 1), -1)
+})
+
+
+test('bot commands group by handle with namespaced rows', () => {
+  const botCommands = [
+    { name: 'alpha:shake', source: 'bot', botHandle: 'alpha', description: 'Shake' },
+    { name: 'beta:roll', source: 'bot', botHandle: 'beta', description: 'Roll' },
+    { name: 'alpha:ask', source: 'bot', botHandle: 'alpha', description: 'Ask' },
+    { name: 'help', source: 'core', description: 'Help' }
+  ]
+  const rows = buildPaletteRows(botCommands, '')
+  assert.deepEqual(
+    rows.filter((row) => row.type === 'header').map((row) => row.label),
+    ['CORE', 'BOTS · @alpha', 'BOTS · @beta']
+  )
+  assert.deepEqual(
+    rows.filter((row) => row.type === 'command').map((row) => row.rowId),
+    ['cmd-help', 'cmd-alpha:ask', 'cmd-alpha:shake', 'cmd-beta:roll']
+  )
 })
