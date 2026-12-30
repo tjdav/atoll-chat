@@ -87,6 +87,9 @@
   @media (prefers-reduced-motion: reduce) { .chat-msg--highlight { animation: none; box-shadow: 0 0 0 3px var(--color-accent-500); } }
   .chat-msg--own { align-self: flex-end; border-bottom-left-radius: var(--radius-bubble); border-bottom-right-radius: var(--radius-bubble-inner); background: var(--chat-msg-out-bg, var(--color-accent-contrast)); color: var(--chat-msg-out-fg, var(--color-text-inverse)); }
   .chat-msg__meta { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-xs); margin-bottom: 4px; }
+  .chat-msg__bot-chip { display: inline-flex; align-items: center; padding: 0 6px; border: 1px solid currentColor; border-radius: var(--radius-pill); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); line-height: 1.45; opacity: 0.85; }
+  .chat-msg__bot-chip[data-verified="invalid"] { color: var(--color-danger-text); opacity: 1; }
+  .chat-msg__avatar--bot { background: var(--color-accent-tint); color: var(--color-accent-text); border: 1px solid var(--color-accent-500); }
   .chat-msg__reply { display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: var(--space-1) var(--space-2); margin-bottom: var(--space-2); border-radius: var(--radius-sm); background: color-mix(in srgb, currentColor 8%, transparent); font-size: var(--font-size-xs); text-align: start; }
   .chat-msg__reply-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
   .chat-reply-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--font-weight-medium); }
@@ -873,8 +876,14 @@
       surface?.close?.()
     }
     let pageSize = 50
-    let typingContext = { memberNicknames: new Map(), peerNames: {}, directRoomTitle: '', roomTitle: '', roomDescription: '' }
+    let typingContext = { memberNicknames: new Map(), peerNames: {}, botNames: new Map(), directRoomTitle: '', roomTitle: '', roomDescription: '' }
     const senderLabelFor = (id) => {
+      const bot = typingContext.botNames?.get(id)
+      if (bot) {
+        const base = String(bot.displayName ?? '').trim() ||
+          resolveSenderLabel(id, { selfLabel: i18n.t('chat.you') })
+        return bot.deleted ? i18n.t('chat.deletedBotLabel', { name: base }) : base
+      }
       const nickname = typingContext.memberNicknames.get(id) ?? null
       if (!String(nickname ?? '').trim() && isSelfReactor(id, selfUserId)) return i18n.t('chat.you')
       return resolveSenderLabel(id, {
@@ -1241,9 +1250,15 @@
       if (!roomTitle && typeof chat.cachedRoomName === 'function') {
         roomTitle = await Promise.resolve(chat.cachedRoomName(roomId)).catch(() => '') || ''
       }
+      const botNames = new Map()
+      for (const message of messages) {
+        if (message?.bot?.id) botNames.set(message.bot.id, message.bot)
+        if (message?.replyTo?.bot?.id) botNames.set(message.replyTo.bot.id, message.replyTo.bot)
+      }
       typingContext = {
         memberNicknames,
         peerNames,
+        botNames,
         directRoomTitle,
         roomTitle: roomTitle || directRoomTitle,
         roomDescription: String(roomMetadata?.description ?? '')
@@ -1409,6 +1424,7 @@
         if (!isOwn) {
           const avatar = document.createElement('span')
           avatar.className = groupFirst ? 'chat-msg__avatar' : 'chat-msg__avatar chat-msg__avatar--spacer'
+          if (groupFirst && msg.bot) avatar.classList.add('chat-msg__avatar--bot')
           avatar.setAttribute('aria-hidden', 'true')
           if (groupFirst) {
             avatar.title = senderName(msg)
@@ -1419,15 +1435,19 @@
             image.alt = ''
             image.hidden = true
             avatar.append(initials, image)
-            bindUserAvatar({
-              chat,
-              userId: msg.sender,
-              name: senderName(msg),
-              img: image,
-              initialsEl: initials,
-              rootEl: avatar,
-              signal: renderSignal
-            })
+            if (msg.bot) {
+              if (msg.bot.id) avatar.dataset.botId = msg.bot.id
+            } else {
+              bindUserAvatar({
+                chat,
+                userId: msg.sender,
+                name: senderName(msg),
+                img: image,
+                initialsEl: initials,
+                rootEl: avatar,
+                signal: renderSignal
+              })
+            }
           }
           row.appendChild(avatar)
         }
@@ -1542,6 +1562,17 @@
           const bubble = document.createElement('article')
           bubble.className = isOwn ? 'chat-msg chat-msg--own' : 'chat-msg'
           bubble.dataset.messageId = msg.id
+          if (msg.bot) {
+            bubble.dataset.senderType = 'bot'
+            bubble.dataset.botVerified = msg.bot.signatureValid === true
+              ? 'verified'
+              : msg.bot.signatureValid === false
+                ? 'invalid'
+                : 'unverified'
+            if (msg.bot.keyLeafIndex != null) {
+              bubble.dataset.botKeyLeafIndex = String(msg.bot.keyLeafIndex)
+            }
+          }
 
           if (msg.deleted) {
             const tombstone = document.createElement('div')
@@ -1564,6 +1595,20 @@
             // Per-member aliases win over the raw sender id.
             senderSpan.textContent = senderName(msg)
             meta.appendChild(senderSpan)
+            if (msg.bot) {
+              const chip = document.createElement('span')
+              chip.className = 'chat-msg__bot-chip'
+              chip.dataset.verified = msg.bot.signatureValid === true
+                ? 'verified'
+                : msg.bot.signatureValid === false
+                  ? 'invalid'
+                  : 'unverified'
+              if (msg.bot.keyLeafIndex != null) {
+                chip.dataset.botKeyLeafIndex = String(msg.bot.keyLeafIndex)
+              }
+              chip.textContent = i18n.t('chat.roleBot')
+              meta.appendChild(chip)
+            }
             bubble.appendChild(meta)
           }
 
@@ -1649,14 +1694,16 @@
             const body = document.createElement('chat-message-body')
             body.className = 'chat-msg__body'
             if (msg.state === 'pending') body.classList.add('chat-msg__body--pending')
-            else if (msg.state === 'failed' || msg.state === 'history') body.classList.add('chat-msg__body--unavailable')
+            else if (msg.state === 'failed' || msg.state === 'history' || msg.state === 'invalid') body.classList.add('chat-msg__body--unavailable')
             const bodyText = msg.state === 'pending'
               ? i18n.t('chat.openingMessage')
               : msg.state === 'failed'
                 ? i18n.t('chat.messageCouldNotOpen')
                 : msg.state === 'history'
                   ? i18n.t('chat.earlierMessagesUnavailable')
-                  : displayText
+                  : msg.state === 'invalid'
+                    ? i18n.t('chat.botMessageInvalid')
+                    : displayText
             // pre-wrap would render leading/trailing blank lines as a gap.
             body.setAttribute('text', bodyText)
             if (msg.state === 'pending' || msg.state === 'failed') {

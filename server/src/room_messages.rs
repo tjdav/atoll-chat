@@ -61,6 +61,12 @@ pub struct RoomMessageView {
     #[schema(value_type = String, example = "2026-10-12T00:00:00Z")]
     pub created_at: DateTime<Utc>,
     pub reactions: Vec<ReactionSummary>,
+    /// KT leaf index / key-bundle version recorded for a bot-authored message.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bot_key_leaf_index: Option<i64>,
+    /// Ed25519 signature over the bot message ciphertext (bot messages only).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bot_signature: Option<String>,
 }
 
 pub struct EditRequest {
@@ -505,7 +511,7 @@ pub async fn list_messages(
         Some(since) => {
             let rows = sqlx::query(
                 r#"
-                    SELECT id, room_id, sender_user_id, sender_client_id, sender_type, bot_id, epoch, seq, content_type, ciphertext, reply_to, target_user_ids, edit_of, edit_sequence, edited_at, deleted_at, created_at
+                    SELECT id, room_id, sender_user_id, sender_client_id, sender_type, bot_id, epoch, seq, content_type, ciphertext, reply_to, target_user_ids, edit_of, edit_sequence, edited_at, deleted_at, created_at, bot_signature, bot_kt_leaf_index
                 FROM room_messages
                 WHERE room_id = ?
                       AND (target_user_ids IS NULL OR sender_user_id = ? OR target_user_ids LIKE ?)
@@ -563,6 +569,17 @@ pub async fn list_messages(
                     let ciphertext = ciphertext_bytes.map(|b| BASE64.encode(&b));
 
                     let reactions = reactions_map.get(&id).cloned().unwrap_or_default();
+                    let is_bot = sender_type == "bot";
+                    let bot_key_leaf_index: Option<i64> = if is_bot {
+                        row.try_get("bot_kt_leaf_index").ok().flatten()
+                    } else {
+                        None
+                    };
+                    let bot_signature: Option<String> = if is_bot {
+                        row.try_get("bot_signature").ok().flatten()
+                    } else {
+                        None
+                    };
                     Some(RoomMessageView {
                         id,
                         room_id: row.get("room_id"),
@@ -583,6 +600,8 @@ pub async fn list_messages(
                         deleted_at: row.get("deleted_at"),
                         created_at: row.get("created_at"),
                         reactions,
+                        bot_key_leaf_index,
+                        bot_signature,
                     })
                 })
                 .collect();
@@ -596,7 +615,7 @@ pub async fn list_messages(
         None => {
             let rows = sqlx::query(
                 r#"
-                    SELECT id, room_id, sender_user_id, sender_client_id, sender_type, bot_id, epoch, seq, content_type, ciphertext, reply_to, target_user_ids, edit_of, edit_sequence, edited_at, deleted_at, created_at
+                    SELECT id, room_id, sender_user_id, sender_client_id, sender_type, bot_id, epoch, seq, content_type, ciphertext, reply_to, target_user_ids, edit_of, edit_sequence, edited_at, deleted_at, created_at, bot_signature, bot_kt_leaf_index
                 FROM room_messages
                 WHERE room_id = ?
                       AND (target_user_ids IS NULL OR sender_user_id = ? OR target_user_ids LIKE ?)
@@ -651,6 +670,17 @@ pub async fn list_messages(
                     let ciphertext = ciphertext_bytes.map(|b| BASE64.encode(&b));
 
                     let reactions = reactions_map.get(&id).cloned().unwrap_or_default();
+                    let is_bot = sender_type == "bot";
+                    let bot_key_leaf_index: Option<i64> = if is_bot {
+                        row.try_get("bot_kt_leaf_index").ok().flatten()
+                    } else {
+                        None
+                    };
+                    let bot_signature: Option<String> = if is_bot {
+                        row.try_get("bot_signature").ok().flatten()
+                    } else {
+                        None
+                    };
                     Some(RoomMessageView {
                         id,
                         room_id: row.get("room_id"),
@@ -671,6 +701,8 @@ pub async fn list_messages(
                         deleted_at: row.get("deleted_at"),
                         created_at: row.get("created_at"),
                         reactions,
+                        bot_key_leaf_index,
+                        bot_signature,
                     })
                 })
                 .collect();
@@ -965,6 +997,8 @@ pub async fn edit_message(
             deleted_at: None,
             created_at: edit_created_at,
             reactions: vec![],
+            bot_key_leaf_index: None,
+            bot_signature: None,
         })
     }
     .await;

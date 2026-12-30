@@ -321,6 +321,8 @@ export default Object.freeze({
   'chat.draft': 'Brouillon : {text}',
   'chat.roleOwner': 'Propriétaire',
   'chat.roleModerator': 'Modérateur',
+  'chat.deletedBotLabel': '{name} (supprimé)',
+  'chat.botMessageInvalid': 'Ce message du robot n’a pas pu être vérifié sur cet appareil.',
   'chat.roleBot': 'Robot',
   'chat.removedFromRoomTitle': 'Retiré du salon',
   'chat.removedFromRoomBody': 'Vous n’êtes plus membre de {room}.',

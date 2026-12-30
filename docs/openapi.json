@@ -16512,7 +16512,7 @@
           "Public"
         ],
         "summary": "Native mobile STT model manifest",
-        "description": "Standalone GGML/whisper.cpp model manifest for native mobile clients. Uses the same ModelManifest schema as the local manifests.",
+        "description": "Standalone TinyASR model manifest for native mobile clients. Uses the same ModelManifest schema as the local manifests.",
         "operationId": "get_native_manifest_handler",
         "responses": {
           "200": {
@@ -16534,7 +16534,7 @@
           "Public"
         ],
         "summary": "Serve native STT model file",
-        "description": "Serves GGML/whisper.cpp model files for native mobile clients. Supports single-range HTTP requests.",
+        "description": "Serves TinyASR model files for native mobile clients. Supports single-range HTTP requests.",
         "operationId": "serve_native_file_handler",
         "parameters": [
           {
@@ -22970,6 +22970,41 @@
                 "type": "string"
               }
             }
+          },
+          {
+            "type": "object",
+            "required": [
+              "bot_id",
+              "display_name",
+              "handle",
+              "role",
+              "joined_at",
+              "type"
+            ],
+            "properties": {
+              "bot_id": {
+                "type": "string"
+              },
+              "display_name": {
+                "type": "string"
+              },
+              "handle": {
+                "type": "string"
+              },
+              "joined_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "role": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "bot"
+                ]
+              }
+            }
           }
         ]
       },
@@ -22996,6 +23031,21 @@
               "null"
             ],
             "description": "Set for bot-authored messages (`sender_type == \"bot\"`)."
+          },
+          "bot_key_leaf_index": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "KT leaf index / key-bundle version recorded for a bot-authored message."
+          },
+          "bot_signature": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ed25519 signature over the bot message ciphertext (bot messages only)."
           },
           "ciphertext": {
             "type": [
