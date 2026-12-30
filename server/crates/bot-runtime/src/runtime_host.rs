@@ -101,6 +101,9 @@ pub struct RuntimeHost {
     pub room_id: String,
     pub surface_sequences: Mutex<HashMap<String, i64>>,
     pub user_key_cache: Mutex<HashMap<String, String>>,
+    /// When set, all state primitive operations are forced to this scope path
+    /// (used to execute migration steps per partition).
+    pub forced_scope: Option<String>,
 }
 
 impl RuntimeHost {
@@ -165,6 +168,7 @@ impl RuntimeHost {
 #[async_trait]
 impl Host for RuntimeHost {
     async fn state_get(&self, scope: &str, namespace: &str, key: &str) -> Result<Value, ExecError> {
+        let scope = self.forced_scope.as_deref().unwrap_or(scope);
         match self
             .api
             .state_get(&self.bot_token, scope, namespace, key)
@@ -194,6 +198,7 @@ impl Host for RuntimeHost {
     ) -> Result<Value, ExecError> {
         let ct = encrypt_state_json_with_seed(&self.state_seed, &self.bot_id, &value)
             .map_err(|e| ExecError::Host(e.to_string()))?;
+        let scope = self.forced_scope.as_deref().unwrap_or(scope);
         self.api
             .state_put(&self.bot_token, scope, namespace, key, &ct, if_version, ttl_seconds)
             .await
@@ -207,6 +212,7 @@ impl Host for RuntimeHost {
         key: &str,
         if_version: Option<i64>,
     ) -> Result<Value, ExecError> {
+        let scope = self.forced_scope.as_deref().unwrap_or(scope);
         self.api
             .state_delete(&self.bot_token, scope, namespace, key, if_version)
             .await
@@ -220,6 +226,7 @@ impl Host for RuntimeHost {
         prefix: Option<&str>,
         limit: i64,
     ) -> Result<Value, ExecError> {
+        let scope = self.forced_scope.as_deref().unwrap_or(scope);
         let value = self
             .api
             .state_list(&self.bot_token, scope, namespace, prefix, limit)
@@ -249,6 +256,9 @@ impl Host for RuntimeHost {
         let mut transformed = Vec::new();
         for mut op in ops {
             if let Some(obj) = op.as_object_mut() {
+                if let Some(forced) = self.forced_scope.as_deref() {
+                    obj.insert("scope".to_string(), json!(forced));
+                }
                 if obj.get("op").and_then(Value::as_str) == Some("put") {
                     if let Some(value) = obj.get("value").cloned() {
                         let ct = encrypt_state_json_with_seed(&self.state_seed, &self.bot_id, &value)

@@ -674,6 +674,8 @@ pub fn build_app(state: AppState) -> Router {
         .route("/bots/me/settings/{key}", get(routes::bot_botapi::bot_get_setting).put(routes::bot_botapi::bot_write_setting))
         .route("/bots/me/state/transaction", post(routes::bot_botapi::state_transaction))
         .route("/bots/me/state/migrate", post(routes::bot_botapi::state_migrate))
+        .route("/bots/me/state/partitions/{namespace}", get(routes::bot_botapi::state_partitions))
+        .route("/bots/me/state/activate", post(routes::bot_botapi::state_activate_put))
         .route("/bots/me/state/{*rest}", get(routes::bot_botapi::state_get).put(routes::bot_botapi::state_put).delete(routes::bot_botapi::state_delete))
         .route("/bots/me/timers", get(routes::bot_botapi::list_timers).post(routes::bot_botapi::create_timer))
         .route("/bots/me/timers/{timer_id}", delete(routes::bot_botapi::cancel_timer))

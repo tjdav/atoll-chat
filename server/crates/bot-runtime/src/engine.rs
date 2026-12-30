@@ -1,7 +1,9 @@
 use crate::ast::AstNode;
 use crate::capsule::{load_capsule, CapsuleBundle};
 use crate::config::RuntimeConfig;
-use crate::crypto::{open_command_payload, decrypt_from_user};
+use crate::crypto::{
+    decrypt_from_user, decrypt_state_json_with_seed, encrypt_state_json_with_seed, open_command_payload,
+};
 use crate::interpreter::{
     default_context, CommandInvocation, ExecError, Host, Interpreter, RunOutcome,
 };
@@ -200,10 +202,31 @@ impl RuntimeEngine {
                     .payload
                     .get("version")
                     .and_then(Value::as_str)
-                    .map(str::to_string);
-                if let Some(bot) = self.keystore.data_mut().bots.get_mut(&bot_id) {
-                    bot.active_version_id = version_id;
-                    bot.active_version = version;
+                    .map(str::to_string)
+                    .ok_or(RuntimeError::MissingConfig("job.version"))?;
+                let bot = self
+                    .keystore
+                    .data()
+                    .bots
+                    .get(&bot_id)
+                    .cloned()
+                    .ok_or(RuntimeError::MissingConfig("bot"))?;
+                let (bundle, _ast) = self.fetch_capsule_for_bot_version(&bot, &version).await?;
+                let previous_version = bot.active_version.clone();
+                if let Some(previous) = previous_version.as_deref() {
+                    if previous != version {
+                        let (old_bundle, _) =
+                            self.fetch_capsule_for_bot_version(&bot, previous).await?;
+                        self.apply_migrations(&bot, &old_bundle, &bundle, &version)
+                            .await?;
+                    }
+                } else {
+                    self.seed_initial_state(&bot, &bundle).await?;
+                }
+                self.capsules.insert(version.clone(), bundle);
+                if let Some(stored) = self.keystore.data_mut().bots.get_mut(&bot_id) {
+                    stored.active_version_id = version_id;
+                    stored.active_version = Some(version);
                     self.keystore.save()?;
                 }
                 let _ = self.api.ack_job(&runtime_token, &job.id).await;
@@ -403,18 +426,14 @@ impl RuntimeEngine {
         Ok(count)
     }
 
-    async fn load_capsule_for_bot_version(
-        &mut self,
+    async fn fetch_capsule_for_bot_version(
+        &self,
         bot: &StoredBot,
-        pinned_version: Option<&str>,
+        version: &str,
     ) -> Result<(CapsuleBundle, crate::ast::BotAst), RuntimeError> {
-        let version = pinned_version
-            .map(str::to_string)
-            .or_else(|| bot.active_version.clone())
-            .ok_or(RuntimeError::MissingConfig("active_version"))?;
         let bundle_value = self
             .api
-            .bot_bundle(&bot.bot_token, &bot.capsule_id, &version)
+            .bot_bundle(&bot.bot_token, &bot.capsule_id, version)
             .await?;
         let min_runtime = bundle_value
             .get("minRuntimeVersion")
@@ -426,7 +445,7 @@ impl RuntimeEngine {
             .unwrap_or("1.0");
         let encrypted = bundle_value.get("encrypted").cloned().unwrap_or(Value::Null);
         let keys = bot.keys()?;
-        let (bundle, ast) = load_capsule(
+        load_capsule(
             &encrypted,
             &keys,
             min_runtime,
@@ -436,9 +455,306 @@ impl RuntimeEngine {
             self.config.max_nodes,
             self.config.max_depth,
         )
-        .map_err(|e| RuntimeError::Cache(e.to_string()))?;
-        self.capsules.insert(version.clone(), bundle.clone());
+        .map_err(|e| RuntimeError::Cache(e.to_string()))
+    }
+
+    async fn load_capsule_for_bot_version(
+        &mut self,
+        bot: &StoredBot,
+        pinned_version: Option<&str>,
+    ) -> Result<(CapsuleBundle, crate::ast::BotAst), RuntimeError> {
+        let version = pinned_version
+            .map(str::to_string)
+            .or_else(|| bot.active_version.clone())
+            .ok_or(RuntimeError::MissingConfig("active_version"))?;
+        let (bundle, ast) = self.fetch_capsule_for_bot_version(bot, &version).await?;
+        self.capsules.insert(version, bundle.clone());
         Ok((bundle, ast))
+    }
+
+    fn state_schema_versions(bundle: &CapsuleBundle) -> Result<HashMap<String, i64>, RuntimeError> {
+        let mut out = HashMap::new();
+        if let Some(items) = bundle.ast.get("stateSchemas").and_then(Value::as_array) {
+            for item in items {
+                let namespace = item
+                    .get("namespace")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| RuntimeError::Execution("invalid state schema".into()))?;
+                let version = item
+                    .get("version")
+                    .and_then(Value::as_i64)
+                    .ok_or_else(|| RuntimeError::Execution("invalid state schema version".into()))?;
+                out.insert(namespace.to_string(), version);
+            }
+        }
+        Ok(out)
+    }
+
+    async fn seed_initial_state(
+        &self,
+        bot: &StoredBot,
+        bundle: &CapsuleBundle,
+    ) -> Result<(), RuntimeError> {
+        let entries = parse_initial_state_entries(&bundle.initial_state)?;
+        if entries.is_empty() {
+            return Ok(());
+        }
+        let state_seed = bot.state_secret()?;
+        for (scope, namespace, key, value) in entries {
+            let ciphertext = encrypt_state_json_with_seed(&state_seed, &bot.bot_id, &value)
+                .map_err(|e| RuntimeError::Execution(e.to_string()))?;
+            if scope == "bot" {
+                self.api
+                    .state_activate_put(&bot.bot_token, &namespace, &key, &ciphertext)
+                    .await?;
+            } else {
+                self.api
+                    .state_put(&bot.bot_token, &scope, &namespace, &key, &ciphertext, None, None)
+                    .await?;
+            }
+        }
+        Ok(())
+    }
+
+    async fn snapshot_partition(
+        &self,
+        bot: &StoredBot,
+        scope: &str,
+        namespace: &str,
+    ) -> Result<HashMap<String, Value>, RuntimeError> {
+        let state_seed = bot.state_secret()?;
+        let value = self
+            .api
+            .state_list(&bot.bot_token, scope, namespace, None, 500)
+            .await?;
+        let mut backup = HashMap::new();
+        if let Some(records) = value.get("records").and_then(Value::as_array) {
+            for record in records {
+                let key = record
+                    .get("key")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| RuntimeError::Execution("state record missing key".into()))?;
+                let ciphertext = record
+                    .get("value_ciphertext")
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let decrypted =
+                    decrypt_state_json_with_seed(&state_seed, &bot.bot_id, ciphertext)
+                        .map_err(|e| RuntimeError::Execution(e.to_string()))?;
+                backup.insert(key.to_string(), decrypted);
+            }
+        }
+        Ok(backup)
+    }
+
+    async fn restore_partition(
+        &self,
+        bot: &StoredBot,
+        scope: &str,
+        namespace: &str,
+        backup: &HashMap<String, Value>,
+    ) -> Result<(), RuntimeError> {
+        let current = self.snapshot_partition(bot, scope, namespace).await?;
+        for key in current.keys() {
+            if !backup.contains_key(key) {
+                let _ = self
+                    .api
+                    .state_delete(&bot.bot_token, scope, namespace, key, None)
+                    .await;
+            }
+        }
+        let state_seed = bot.state_secret()?;
+        for (key, value) in backup {
+            let ciphertext = encrypt_state_json_with_seed(&state_seed, &bot.bot_id, value)
+                .map_err(|e| RuntimeError::Execution(e.to_string()))?;
+            let _ = self
+                .api
+                .state_put(&bot.bot_token, scope, namespace, key, &ciphertext, None, None)
+                .await;
+        }
+        Ok(())
+    }
+
+    async fn run_migration_step(
+        &self,
+        bot: &StoredBot,
+        scope: &str,
+        version: &str,
+        migration: &Value,
+    ) -> Result<(), RuntimeError> {
+        let steps = migration
+            .get("steps")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        let synthetic = json!({
+            "schemaVersion": "1.0",
+            "catalogVersion": "1.0",
+            "nodes": [{
+                "id": "migration_root",
+                "type": "expose-command",
+                "config": { "name": "migration" },
+                "children": steps
+            }]
+        });
+        let ast = crate::ast::parse_ast(&synthetic, self.config.max_nodes, self.config.max_depth)
+            .map_err(|e| RuntimeError::Execution(e.to_string()))?;
+        let steps_nodes = ast
+            .nodes
+            .first()
+            .map(|n| n.children.clone())
+            .unwrap_or_default();
+        let keys = bot.keys()?;
+        let state_seed = bot.state_secret()?;
+        let room_id = scope
+            .strip_prefix("room/")
+            .map(str::to_string)
+            .or_else(|| {
+                scope
+                    .strip_prefix("user-room/")
+                    .and_then(|rest| rest.split_once('/').map(|(_, r)| r.to_string()))
+            })
+            .unwrap_or_default();
+        let actor_id = scope
+            .strip_prefix("user/")
+            .map(str::to_string)
+            .or_else(|| {
+                scope
+                    .strip_prefix("user-room/")
+                    .and_then(|rest| rest.split_once('/').map(|(u, _)| u.to_string()))
+            })
+            .unwrap_or_default();
+        let host = RuntimeHost {
+            api: self.api.clone(),
+            bot_token: bot.bot_token.clone(),
+            bot_id: bot.bot_id.clone(),
+            capsule_id: bot.capsule_id.clone(),
+            version: version.to_string(),
+            keys,
+            state_seed,
+            owner_user_id: String::new(),
+            actor_user_id: actor_id,
+            room_id,
+            surface_sequences: std::sync::Mutex::new(HashMap::new()),
+            user_key_cache: std::sync::Mutex::new(HashMap::new()),
+            forced_scope: Some(scope.to_string()),
+        };
+        let mut ctx = default_context(
+            json!({}),
+            json!({}),
+            json!({"kind": "schedule", "id": "migration", "roles": []}),
+            host.room_id.clone(),
+            None,
+            None,
+            None,
+        );
+        let mut interpreter = Interpreter::new(self.config.max_steps_per_event);
+        interpreter
+            .run_nodes(&steps_nodes, &mut ctx, &host, false)
+            .await
+            .map_err(|e| RuntimeError::Execution(e.to_string()))?;
+        Ok(())
+    }
+
+    async fn apply_migrations(
+        &self,
+        bot: &StoredBot,
+        old_bundle: &CapsuleBundle,
+        new_bundle: &CapsuleBundle,
+        new_version: &str,
+    ) -> Result<(), RuntimeError> {
+        let old_versions = Self::state_schema_versions(old_bundle)?;
+        let new_versions = Self::state_schema_versions(new_bundle)?;
+        let mut namespaces: Vec<String> = new_versions.keys().cloned().collect();
+        namespaces.sort();
+        let migrations = new_bundle
+            .migrations
+            .as_slice();
+        for namespace in namespaces {
+            let new_version_num = new_versions[&namespace];
+            let old_version_num = old_versions.get(&namespace).copied().unwrap_or(1);
+            if new_version_num < old_version_num {
+                return Err(RuntimeError::Execution(format!(
+                    "state schema downgrade for {namespace}: {old_version_num}->{new_version_num}"
+                )));
+            }
+            if new_version_num == old_version_num {
+                continue;
+            }
+            let mut chain: Vec<Value> = Vec::new();
+            let mut current = old_version_num;
+            while current < new_version_num {
+                let next = migrations.iter().find(|m| {
+                    m.get("namespace").and_then(Value::as_str) == Some(namespace.as_str())
+                        && m.get("fromVersion").and_then(Value::as_i64) == Some(current)
+                        && m.get("toVersion")
+                            .and_then(Value::as_i64)
+                            .map(|to| to > current && to <= new_version_num)
+                            .unwrap_or(false)
+                });
+                match next {
+                    Some(m) => {
+                        current = m.get("toVersion").and_then(Value::as_i64).unwrap();
+                        chain.push(m.clone());
+                    }
+                    None => {
+                        return Err(RuntimeError::Execution(format!(
+                            "missing state migration for {namespace} at version {current}"
+                        )))
+                    }
+                }
+            }
+            let mut partitions = self.api.state_partitions(&bot.bot_token, &namespace).await?;
+            if partitions.is_empty() {
+                partitions.push("bot".to_string());
+            }
+            partitions.sort();
+            partitions.dedup();
+            for migration in &chain {
+                let from = migration
+                    .get("fromVersion")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(old_version_num);
+                let to = migration
+                    .get("toVersion")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(new_version_num);
+                let mut backups = HashMap::new();
+                for partition in &partitions {
+                    backups.insert(
+                        partition.clone(),
+                        self.snapshot_partition(bot, partition, &namespace).await?,
+                    );
+                }
+                let mut failure: Option<RuntimeError> = None;
+                for partition in &partitions {
+                    if let Err(err) = self
+                        .run_migration_step(bot, partition, new_version, migration)
+                        .await
+                    {
+                        failure = Some(err);
+                        break;
+                    }
+                    if let Err(err) = self
+                        .api
+                        .state_migrate(&bot.bot_token, partition, &namespace, from, to)
+                        .await
+                    {
+                        failure = Some(RuntimeError::Api(err));
+                        break;
+                    }
+                }
+                if let Some(err) = failure {
+                    for (partition, backup) in &backups {
+                        let _ = self
+                            .restore_partition(bot, partition, &namespace, backup)
+                            .await;
+                    }
+                    return Err(err);
+                }
+            }
+        }
+        Ok(())
     }
 
     async fn process_event(
@@ -537,6 +853,7 @@ impl RuntimeEngine {
             room_id: room_id.clone(),
             surface_sequences: std::sync::Mutex::new(HashMap::new()),
             user_key_cache: std::sync::Mutex::new(HashMap::new()),
+            forced_scope: None,
         };
 
         let mut ctx = default_context(
@@ -995,6 +1312,97 @@ impl RuntimeEngine {
     }
 }
 
+fn parse_initial_state_entries(
+    value: &Value,
+) -> Result<Vec<(String, String, String, Value)>, RuntimeError> {
+    if value.is_null() {
+        return Ok(Vec::new());
+    }
+    let obj = value
+        .as_object()
+        .ok_or_else(|| RuntimeError::Execution("initial_state must be an object".into()))?;
+    if obj.is_empty() {
+        return Ok(Vec::new());
+    }
+    if let Some(entries) = obj.get("entries") {
+        let arr = entries
+            .as_array()
+            .ok_or_else(|| RuntimeError::Execution("initial_state.entries must be an array".into()))?;
+        let mut out = Vec::new();
+        for entry in arr {
+            let namespace = entry
+                .get("namespace")
+                .and_then(Value::as_str)
+                .ok_or_else(|| RuntimeError::Execution("initial_state entry missing namespace".into()))?
+                .to_string();
+            let key = entry
+                .get("key")
+                .and_then(Value::as_str)
+                .ok_or_else(|| RuntimeError::Execution("initial_state entry missing key".into()))?
+                .to_string();
+            let scope = entry
+                .get("scope")
+                .or_else(|| entry.get("scopeKind"))
+                .and_then(Value::as_str)
+                .unwrap_or("bot")
+                .to_string();
+            let scope = if scope.contains('/') || scope == "bot" {
+                scope
+            } else {
+                let id = entry
+                    .get("scopeId")
+                    .or_else(|| entry.get("scope_id"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                if id.is_empty() {
+                    scope
+                } else {
+                    format!("{scope}/{id}")
+                }
+            };
+            let val = entry.get("value").cloned().unwrap_or(Value::Null);
+            out.push((scope, namespace, key, val));
+        }
+        return Ok(out);
+    }
+    let mut out = Vec::new();
+    for (namespace, body) in obj {
+        let map = body.as_object().ok_or_else(|| {
+            RuntimeError::Execution(format!(
+                "initial_state namespace {namespace} must be an object of key/value pairs"
+            ))
+        })?;
+        let (scope, entries_obj) = if let Some(keys) = map.get("keys").and_then(Value::as_object) {
+            let scope_kind = map
+                .get("scope")
+                .or_else(|| map.get("scopeKind"))
+                .and_then(Value::as_str)
+                .unwrap_or("bot");
+            let scope = if scope_kind == "bot" {
+                "bot".to_string()
+            } else {
+                let sid = map
+                    .get("scopeId")
+                    .or_else(|| map.get("scope_id"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                if sid.is_empty() {
+                    scope_kind.to_string()
+                } else {
+                    format!("{scope_kind}/{sid}")
+                }
+            };
+            (scope, keys)
+        } else {
+            ("bot".to_string(), map)
+        };
+        for (key, val) in entries_obj {
+            out.push((scope.clone(), namespace.clone(), key.clone(), val.clone()));
+        }
+    }
+    Ok(out)
+}
+
 fn runtime_failure_details(err: &RuntimeError) -> (&'static str, String) {
     let code = match err {
         RuntimeError::Keystore(_) => "keystore_error",
@@ -1246,5 +1654,278 @@ mod tests {
         assert_eq!(outcomes[2]["attempts"], 3);
         assert_eq!(outcomes[2]["event_id"], "evt_fail_1");
         let _ = runtime_seed;
+    }
+
+    #[tokio::test]
+    async fn activation_decrypts_validates_and_seeds_initial_state() {
+        let mock = MockServer::start().await;
+        let nonce = "nonce-activate";
+        Mock::given(method("POST"))
+            .and(path("/api/v1/runtime/bots/bot_1/keys"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "bot_id": "bot_1", "version": 1, "status": "active", "bot_token": "bot-token"
+            })))
+            .mount(&mock)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/v1/runtime/jobs/ack"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"ok": true})))
+            .mount(&mock)
+            .await;
+        let dir = tempfile::tempdir().unwrap();
+        let config = RuntimeConfig {
+            server_url: mock.uri(),
+            runtime_id: Some("rt_test".into()),
+            enrollment_token: Some("tok".into()),
+            master_key: [11u8; 32],
+            keystore_path: dir.path().join("ks.enc"),
+            poll_interval_ms: 50,
+            heartbeat_interval_ms: 1000,
+            max_steps_per_event: 100,
+            max_nodes: 100,
+            max_depth: 10,
+        };
+        let mut engine = RuntimeEngine::from_config(config).unwrap();
+        engine.keystore.data_mut().runtime_token = Some("rt-token".into());
+        engine
+            .handle_job(RuntimeJob {
+                id: "job_provision".into(),
+                kind: "runtime.provision_bot".into(),
+                bot_id: Some("bot_1".into()),
+                capsule_version_id: None,
+                payload: json!({"botId": "bot_1", "capsuleId": "cap_1", "nonce": nonce}),
+            })
+            .await
+            .unwrap();
+        let stored = engine.keystore.data().bots["bot_1"].clone();
+        let pubkey = stored.keys().unwrap().public_keys().command_pubkey;
+        let bundle = json!({
+            "ast": {
+                "schemaVersion": "1.0",
+                "catalogVersion": "1.0",
+                "stateSchemas": [{"namespace": "ns", "version": 1}],
+                "nodes": [{"id": "cmd", "type": "expose-command", "config": {"name": "shake"}}]
+            },
+            "config": {},
+            "initial_state": {"ns": {"greeting": "hello"}},
+            "migrations": []
+        });
+        let encrypted = serde_json::to_value(
+            bot_proto::crypto::seal_json(&pubkey, bot_proto::crypto::CASCULE_CONFIG_INFO, &bundle).unwrap(),
+        )
+        .unwrap();
+        Mock::given(method("GET"))
+            .and(path("/api/v1/capsules/cap_1/versions/1.0.0/bot-bundle"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "minRuntimeVersion": "0.1.0",
+                "minCatalogVersion": "1.0",
+                "encrypted": encrypted
+            })))
+            .mount(&mock)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/v1/bots/me/state/activate"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"key": "greeting"})))
+            .mount(&mock)
+            .await;
+
+        engine
+            .handle_job(RuntimeJob {
+                id: "job_activate".into(),
+                kind: "runtime.activate_capsule_version".into(),
+                bot_id: Some("bot_1".into()),
+                capsule_version_id: Some("ver_1".into()),
+                payload: json!({"botId": "bot_1", "version": "1.0.0", "versionId": "ver_1"}),
+            })
+            .await
+            .unwrap();
+        let activated = engine.keystore.data().bots["bot_1"].clone();
+        assert_eq!(activated.active_version.as_deref(), Some("1.0.0"));
+        let requests = mock.received_requests().await.unwrap();
+        let put = requests
+            .iter()
+            .find(|r| {
+                r.method == reqwest::Method::POST
+                    && r.url.path() == "/api/v1/bots/me/state/activate"
+            })
+            .expect("initial state activate write");
+        let body: Value = serde_json::from_slice(&put.body).unwrap();
+        let ct = body["value_ciphertext"].as_str().unwrap();
+        let seed = activated.state_secret().unwrap();
+        let value = decrypt_state_json_with_seed(&seed, "bot_1", ct).unwrap();
+        assert_eq!(value, json!("hello"));
+    }
+
+    #[tokio::test]
+    async fn activation_runs_migration_and_keeps_old_version_on_failure() {
+        let mock = MockServer::start().await;
+        let nonce = "nonce-migrate";
+        Mock::given(method("POST"))
+            .and(path("/api/v1/runtime/bots/bot_1/keys"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "bot_id": "bot_1", "version": 1, "status": "active", "bot_token": "bot-token"
+            })))
+            .mount(&mock)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/v1/runtime/jobs/ack"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"ok": true})))
+            .mount(&mock)
+            .await;
+        let dir = tempfile::tempdir().unwrap();
+        let config = RuntimeConfig {
+            server_url: mock.uri(),
+            runtime_id: Some("rt_test".into()),
+            enrollment_token: Some("tok".into()),
+            master_key: [12u8; 32],
+            keystore_path: dir.path().join("ks.enc"),
+            poll_interval_ms: 50,
+            heartbeat_interval_ms: 1000,
+            max_steps_per_event: 100,
+            max_nodes: 100,
+            max_depth: 10,
+        };
+        let mut engine = RuntimeEngine::from_config(config).unwrap();
+        engine.keystore.data_mut().runtime_token = Some("rt-token".into());
+        engine
+            .handle_job(RuntimeJob {
+                id: "job_provision".into(),
+                kind: "runtime.provision_bot".into(),
+                bot_id: Some("bot_1".into()),
+                capsule_version_id: None,
+                payload: json!({"botId": "bot_1", "capsuleId": "cap_1", "nonce": nonce}),
+            })
+            .await
+            .unwrap();
+        let pubkey = engine.keystore.data().bots["bot_1"]
+            .keys()
+            .unwrap()
+            .public_keys()
+            .command_pubkey;
+        let bundle_v1 = json!({
+            "ast": {
+                "schemaVersion": "1.0",
+                "catalogVersion": "1.0",
+                "stateSchemas": [{"namespace": "ns", "version": 1}],
+                "nodes": [{"id": "cmd", "type": "expose-command", "config": {"name": "shake"}}]
+            },
+            "config": {}, "initial_state": {}, "migrations": []
+        });
+        let bundle_v2 = json!({
+            "ast": {
+                "schemaVersion": "1.0",
+                "catalogVersion": "1.0",
+                "stateSchemas": [{"namespace": "ns", "version": 2}],
+                "nodes": [{"id": "cmd", "type": "expose-command", "config": {"name": "shake"}}]
+            },
+            "config": {}, "initial_state": {},
+            "migrations": [{
+                "namespace": "ns", "fromVersion": 1, "toVersion": 2,
+                "steps": [{
+                    "id": "migrate_key",
+                    "type": "keyed-store",
+                    "config": {"op": "put", "scope": "bot", "namespace": "ns", "key": "migrated", "value": "done"}
+                }]
+            }]
+        });
+        let bundle_v2_bad = json!({
+            "ast": {
+                "schemaVersion": "1.0",
+                "catalogVersion": "1.0",
+                "stateSchemas": [{"namespace": "ns", "version": 3}],
+                "nodes": [{"id": "cmd", "type": "expose-command", "config": {"name": "shake"}}]
+            },
+            "config": {}, "initial_state": {},
+            "migrations": [{
+                "namespace": "ns", "fromVersion": 2, "toVersion": 3,
+                "steps": [{
+                    "id": "bad_step",
+                    "type": "keyed-store",
+                    "config": {"op": "bogus", "scope": "bot", "namespace": "ns", "key": "migrated"}
+                }]
+            }]
+        });
+        for (version, bundle) in [
+            ("1.0.0", bundle_v1),
+            ("2.0.0", bundle_v2),
+            ("3.0.0", bundle_v2_bad),
+        ] {
+            let encrypted = serde_json::to_value(
+                bot_proto::crypto::seal_json(&pubkey, bot_proto::crypto::CASCULE_CONFIG_INFO, &bundle).unwrap(),
+            )
+            .unwrap();
+            Mock::given(method("GET"))
+                .and(path(format!("/api/v1/capsules/cap_1/versions/{version}/bot-bundle")))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "minRuntimeVersion": "0.1.0",
+                    "minCatalogVersion": "1.0",
+                    "encrypted": encrypted
+                })))
+                .mount(&mock)
+                .await;
+        }
+        Mock::given(method("GET"))
+            .and(path("/api/v1/bots/me/state/partitions/ns"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"partitions": ["bot"]})))
+            .mount(&mock)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/api/v1/bots/me/state/bot/ns"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"records": []})))
+            .mount(&mock)
+            .await;
+        Mock::given(method("PUT"))
+            .and(path("/api/v1/bots/me/state/bot/ns/migrated"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"key": "migrated"})))
+            .mount(&mock)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/api/v1/bots/me/state/migrate"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"status": "completed"})))
+            .mount(&mock)
+            .await;
+
+        for (version, version_id) in [("1.0.0", "ver_1"), ("2.0.0", "ver_2")] {
+            engine
+                .handle_job(RuntimeJob {
+                    id: format!("activate-{version}"),
+                    kind: "runtime.activate_capsule_version".into(),
+                    bot_id: Some("bot_1".into()),
+                    capsule_version_id: Some(version_id.into()),
+                    payload: json!({"botId": "bot_1", "version": version, "versionId": version_id}),
+                })
+                .await
+                .unwrap();
+        }
+        assert_eq!(
+            engine.keystore.data().bots["bot_1"].active_version.as_deref(),
+            Some("2.0.0")
+        );
+        let requests = mock.received_requests().await.unwrap();
+        let migrate = requests
+            .iter()
+            .find(|r| r.url.path() == "/api/v1/bots/me/state/migrate" && r.method == reqwest::Method::POST)
+            .expect("state migrate call");
+        let migrate_body: Value = serde_json::from_slice(&migrate.body).unwrap();
+        assert_eq!(migrate_body["scope"], "bot");
+        assert_eq!(migrate_body["namespace"], "ns");
+        assert_eq!(migrate_body["from_version"], 1);
+        assert_eq!(migrate_body["to_version"], 2);
+
+        // Invalid migration rolls back and leaves version 2 active.
+        let err = engine
+            .handle_job(RuntimeJob {
+                id: "activate-3.0.0".into(),
+                kind: "runtime.activate_capsule_version".into(),
+                bot_id: Some("bot_1".into()),
+                capsule_version_id: Some("ver_3".into()),
+                payload: json!({"botId": "bot_1", "version": "3.0.0", "versionId": "ver_3"}),
+            })
+            .await;
+        assert!(err.is_err());
+        assert_eq!(
+            engine.keystore.data().bots["bot_1"].active_version.as_deref(),
+            Some("2.0.0")
+        );
     }
 }

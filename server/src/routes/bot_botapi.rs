@@ -285,6 +285,74 @@ pub async fn state_transaction(
     Ok(Json(state::state_transaction(&state, &auth.bot_id, req).await?))
 }
 
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ActivateStateRequest {
+    pub namespace: String,
+    pub key: String,
+    pub value_ciphertext: String,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/bots/me/state/activate",
+    tag = "Bot State",
+    request_body = ActivateStateRequest,
+    responses(
+        (status = 200, description = "Initial state written", body = StateRecordView),
+        (status = 403, description = "Forbidden", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn state_activate_put(
+    State(state): State<AppState>,
+    auth: BotAuth,
+    Json(req): Json<ActivateStateRequest>,
+) -> Result<Json<StateRecordView>, ApiError> {
+    let scope = crate::bot::state::ParsedScope { kind: "bot".to_string(), key: String::new() };
+    let view = crate::bot::state::put_state(
+        &state,
+        &auth.bot_id,
+        &scope,
+        &req.namespace,
+        &req.key,
+        crate::bot::state::PutStateRequest {
+            value_ciphertext: req.value_ciphertext,
+            if_version: None,
+            if_match: None,
+            ttl_seconds: None,
+        },
+    )
+    .await?;
+    Ok(Json(view))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/bots/me/state/partitions/{namespace}",
+    tag = "Bot State",
+    params(("namespace" = String, Path, description = "State namespace")),
+    responses(
+        (status = 200, description = "Stored state partitions for namespace"),
+        (status = 403, description = "Missing manage_state capability", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn state_partitions(
+    State(state): State<AppState>,
+    auth: BotAuth,
+    Path(namespace): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    state::authorize_state_access(
+        &state.pool,
+        &auth.bot_id,
+        &state::ParsedScope { kind: "bot".to_string(), key: String::new() },
+        "manage_state",
+    )
+    .await?;
+    let partitions = state::list_state_partitions(&state.pool, &auth.bot_id, &namespace).await?;
+    Ok(Json(json!({ "partitions": partitions })))
+}
+
 #[utoipa::path(
     post,
     path = "/api/v1/bots/me/state/migrate",
