@@ -57,6 +57,13 @@ export default definePlugin({
       const { resolveRoomTitle } = await import('../lib/chat/room-create.js')
       const { summarizeRoom } = await import('../lib/chat/room-summary.js')
       const messageListeners = new Set()
+      const sendEventListeners = new Set()
+      const outboundHandles = new Map()
+      const outboundPendingAttachments = new Map()
+      const outboundStates = new Map()
+      const outboundErrors = new Map()
+      const outboundProgress = new Map()
+      let outboundEventChain = Promise.resolve()
       // Last room the user was in, so returning to the rail reopens it.
       let lastVisitedRoomId = null
       let routerBound = false
@@ -103,8 +110,30 @@ export default definePlugin({
             : { 'content-type': 'application/json' },
           body: JSON.stringify(body)
         })
-        if (!response.ok) throw new Error(`${path} failed with ${response.status}`)
+        if (!response.ok) {
+          const error = new Error(`${path} failed with ${response.status}`)
+          error.status = response.status
+          throw error
+        }
         return response.json().catch(() => ({}))
+      }
+
+      const classifySendFailure = (error) => {
+        if (error?.failureKind === 'transient' || error?.failureKind === 'permanent') {
+          return error.failureKind
+        }
+        const status = Number(error?.status)
+        if (Number.isFinite(status) && status > 0) {
+          return status >= 500 || status === 408 || status === 429 ? 'transient' : 'permanent'
+        }
+        const message = String(error?.message ?? '')
+        if (/MLS group unavailable|cannot encrypt|not a member|too large|413|400|401|403|404|422/i.test(message)) {
+          return 'permanent'
+        }
+        if (error?.name === 'TypeError' || error?.name === 'NetworkError' || error?.code === 'NETWORK') {
+          return 'transient'
+        }
+        return 'permanent'
       }
 
       const readStateFlusher = createReadStateFlusher({
@@ -2546,9 +2575,11 @@ export default definePlugin({
       }
 
       const toMessage = (row, allRows, attachmentRows, reactionRows, me, excluded = new Set()) => {
-        const attachments = attachmentRows
+        const storedAttachments = attachmentRows
           .filter((item) => item.message_id === row.message_id)
           .map(toAttachmentMeta)
+        const pendingAttachments = outboundPendingAttachments.get(row.message_id) ?? []
+        const attachments = [...storedAttachments, ...pendingAttachments]
         const attachment = attachments[0] ?? null
         const original = row.reply_to ? allRows.find((item) => item.message_id === row.reply_to) : null
         const originalLive = original && original.deleted_at == null ? original : null
@@ -3221,6 +3252,141 @@ export default definePlugin({
           }))
           return { previewId: Object.keys(previews).length ? previewId : null, previews }
         }
+
+        const emitSendEvent = (event) => {
+          for (const callback of [...sendEventListeners]) {
+            try { callback(event) } catch {}
+          }
+        }
+
+        const outboundInfo = (messageId) => ({
+          state: outboundStates.get(messageId) ?? null,
+          error: outboundErrors.get(messageId) ?? null,
+          progress: outboundProgress.get(messageId) ?? null
+        })
+
+        const cleanupOutboundHandle = (messageId) => {
+          const handle = outboundHandles.get(messageId)
+          if (!handle) return
+          outboundHandles.delete(messageId)
+          for (const entry of handle.entries ?? []) {
+            try { entry.controller?.abort?.() } catch {}
+            if (entry.previewUrl) {
+              try { URL.revokeObjectURL(entry.previewUrl) } catch {}
+            }
+          }
+        }
+
+        const enqueueOutboundWrite = (work) => {
+          outboundEventChain = outboundEventChain.then(work).catch(() => {})
+          return outboundEventChain
+        }
+
+        const writeMessageSendState = (messageId, roomId, state, { createdAt = null, notify = true } = {}) => {
+          outboundStates.set(messageId, state)
+          return enqueueOutboundWrite(async () => {
+            const sqlite = await getSqlite(instanceContext)
+            if (createdAt != null) {
+              await sqlite?.driver.run(
+                'UPDATE messages SET send_state = ?, created_at = ? WHERE message_id = ?',
+                [state, createdAt, messageId]
+              ).catch(() => {})
+            } else {
+              await sqlite?.driver.run(
+                'UPDATE messages SET send_state = ? WHERE message_id = ?',
+                [state, messageId]
+              ).catch(() => {})
+            }
+            if (!notify) return
+            for (const cb of messageListeners) {
+              try { cb({ id: messageId, roomId, sendState: state }) } catch {}
+            }
+          })
+        }
+
+        const outboundStateForEvent = (event) => {
+          if (event.type === 'phase') return event.phase
+          if (event.type === 'failed') return 'failed'
+          if (event.type === 'reconnecting') return 'reconnecting'
+          if (event.type === 'queued') return 'queued'
+          if (event.type === 'restored') return event.state ?? 'queued'
+          return null
+        }
+
+        const handleOutboundEvent = (event) => {
+          if (!event?.id) return
+          emitSendEvent(event)
+          const state = outboundStateForEvent(event)
+          if (event.type === 'progress') {
+            outboundProgress.set(event.id, {
+              stage: event.stage ?? '',
+              percent: Number(event.percent) || 0
+            })
+            return
+          }
+          if (event.type === 'update') {
+            enqueueOutboundWrite(async () => {
+              for (const cb of messageListeners) {
+                try { cb({ id: event.id, roomId: event.roomId }) } catch {}
+              }
+            })
+            return
+          }
+          if (event.type === 'sent' || event.type === 'discarded') {
+            cleanupOutboundHandle(event.id)
+            outboundPendingAttachments.delete(event.id)
+            outboundStates.delete(event.id)
+            outboundErrors.delete(event.id)
+            outboundProgress.delete(event.id)
+            if (event.type === 'sent') {
+              // Serialize the final sent write behind earlier phase writes so
+              // an asynchronous 'sending' update cannot overwrite it.
+              enqueueOutboundWrite(async () => {
+                const sqlite = await getSqlite(instanceContext)
+                await sqlite?.driver.run(
+                  "UPDATE messages SET send_state = 'sent' WHERE message_id = ?",
+                  [event.id]
+                ).catch(() => {})
+              })
+            }
+            return
+          }
+          if (!state) return
+          if (event.type === 'restored') {
+            const payload = event.payload ?? {}
+            const pendingRestored = Array.isArray(payload.pendingAttachments)
+              ? payload.pendingAttachments.filter((attachment) => !attachment?.meta)
+              : []
+            if (pendingRestored.length > 0 && !outboundPendingAttachments.has(event.id)) {
+              outboundPendingAttachments.set(event.id, pendingRestored.map((attachment, index) => ({
+                id: `local-${event.id}-${index}`,
+                name: attachment.name ?? 'Attachment',
+                mimeType: attachment.mimeType ?? 'application/octet-stream',
+                size: Number(attachment.size) || 0,
+                duration: attachment.duration ?? null,
+                pending: true,
+                messageId: event.id,
+                roomId: event.roomId
+              })))
+            }
+          }
+          outboundStates.set(event.id, state)
+          if (event.type === 'failed' || event.type === 'reconnecting') {
+            outboundErrors.set(event.id, event.error ?? '')
+          } else {
+            outboundErrors.delete(event.id)
+          }
+          if (event.type === 'failed' || event.type === 'sent') {
+            outboundProgress.delete(event.id)
+          }
+          const notify = event.type === 'restored' || (event.type === 'queued' && event.retried)
+          void writeMessageSendState(event.id, event.roomId, state, {
+            createdAt: event.type === 'queued' && event.retried ? event.createdAt : null,
+            notify
+          })
+        }
+
+        instanceContext?.outbox?.onEvent?.((event) => handleOutboundEvent(event))
 
         return {
         async listRooms() {
@@ -4027,7 +4193,281 @@ export default definePlugin({
           return { ...toMessage(updatedRow, [updatedRow], [], [], null), roomId }
         },
 
+        /**
+         * Mirrors a local bubble immediately and hands delivery to the
+         * per-room outbound queue. The composer never awaits upload or POST.
+         */
+        async enqueueMessage(roomId, rawPlaintext, opts = {}) {
+          const outbox = instanceContext?.outbox
+          if (!outbox?.enqueue) throw new Error('Outbound queue unavailable')
+          const plaintext = typeof rawPlaintext === 'string' ? rawPlaintext : ''
+          const mentions = normalizeMentions(plaintext, opts.mentions ?? [])
+          const voice = normalizeVoice(opts.voice)
+          const sticker = normalizeSticker(opts.sticker)
+          const linkPreview = normalizeLinkPreview(opts.linkPreview)
+          const timerSeconds = retentionTimers.has(roomId)
+            ? retentionTimers.get(roomId)
+            : Number(instanceContext?.preferences?.get?.(`room:retention:${roomId}`)) || 0
+          const expiresAt = opts.expiresAt ?? expiresAtFor(timerSeconds)
+          const pendingInput = Array.isArray(opts.pendingAttachments)
+            ? opts.pendingAttachments.filter(Boolean)
+            : []
+          const alreadyUploaded = Array.isArray(opts.attachments) ? [...opts.attachments] : []
+          const id = opts.id ?? `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+          const createdAt = Date.now()
+          const localAttachments = pendingInput.map((attachmentEntry, index) => {
+            if (attachmentEntry.meta) return attachmentEntry.meta
+            const previewUrl = attachmentEntry.previewUrl ?? attachmentEntry.filePreviewUrl ?? null
+            return {
+              id: `local-${id}-${index}`,
+              name: attachmentEntry.name ?? attachmentEntry.file?.name ?? 'Attachment',
+              mimeType: attachmentEntry.mimeType ?? attachmentEntry.file?.type ?? 'application/octet-stream',
+              size: Number(attachmentEntry.size ?? attachmentEntry.file?.size) || 0,
+              duration: attachmentEntry.duration ?? null,
+              pending: true,
+              previewUrl,
+              messageId: id,
+              roomId
+            }
+          })
+          const descriptor = {
+            text: plaintext,
+            mentions,
+            attachments: alreadyUploaded,
+            pendingAttachments: pendingInput.map((attachmentEntry, index) => ({
+              key: attachmentEntry.key ?? `pending-${index}`,
+              name: attachmentEntry.name ?? attachmentEntry.file?.name ?? attachmentEntry.meta?.name ?? 'Attachment',
+              mimeType: attachmentEntry.mimeType ?? attachmentEntry.meta?.mimeType ?? attachmentEntry.file?.type ?? 'application/octet-stream',
+              size: Number(attachmentEntry.size ?? attachmentEntry.meta?.size ?? attachmentEntry.file?.size) || 0,
+              duration: attachmentEntry.duration ?? null,
+              ...(attachmentEntry.meta ? { meta: attachmentEntry.meta } : {})
+            })),
+            voice,
+            sticker,
+            linkPreview,
+            expiresAt,
+            replyTo: opts.replyTo ?? null,
+            senderName: opts.senderName ?? localSenderName(instanceContext),
+            senderAvatar: opts.senderAvatar !== undefined ? opts.senderAvatar : localAvatarForEnvelope()
+          }
+          const msg = {
+            id,
+            roomId,
+            plaintext,
+            mentions,
+            voice,
+            linkPreview,
+            sticker,
+            expiresAt,
+            sendState: 'queued',
+            sender: opts.sender ?? 'You',
+            replyTo: opts.replyTo ?? null,
+            attachment: alreadyUploaded[0] ?? localAttachments[0] ?? null,
+            attachments: [...alreadyUploaded, ...localAttachments],
+            edited: false,
+            reactions: [],
+            createdAt
+          }
+          await mirrorMessage(instanceContext, msg)
+          if (alreadyUploaded.length > 0) {
+            const sqlite = await getSqlite(instanceContext)
+            for (const attachment of alreadyUploaded) {
+              if (!attachment?.id) continue
+              try {
+                await sqlite?.repos.attachments.upsert(toAttachmentRow({
+                  ...attachment,
+                  messageId: id,
+                  roomId
+                }))
+              } catch {}
+            }
+          }
+          if (pendingInput.length > 0) {
+            const entries = pendingInput.map((attachmentEntry) => ({
+              ...attachmentEntry,
+              previewUrl: attachmentEntry.previewUrl ?? attachmentEntry.filePreviewUrl ?? null,
+              progressListeners: attachmentEntry.progressListeners ?? new Set()
+            }))
+            outboundHandles.set(id, { entries })
+            outboundPendingAttachments.set(id, localAttachments)
+          }
+          outboundStates.set(id, 'queued')
+          outboundErrors.delete(id)
+          outboundProgress.delete(id)
+          for (const cb of messageListeners) {
+            try { cb(msg, { localSend: opts.localSend === true, queued: true }) } catch {}
+          }
+          await outbox.enqueue({
+            id,
+            roomId,
+            payload: descriptor,
+            createdAt,
+            state: 'queued'
+          })
+          return { id, messageId: id, message: msg }
+        },
+
+        /** Queue worker: finish preparing attachments, then encrypt and POST. */
+        async processOutbound(entry, hooks) {
+          const roomId = entry.roomId
+          const descriptor = {
+            ...(entry.payload ?? {}),
+            mentions: Array.isArray(entry.payload?.mentions) ? [...entry.payload.mentions] : [],
+            attachments: Array.isArray(entry.payload?.attachments) ? [...entry.payload.attachments] : [],
+            pendingAttachments: Array.isArray(entry.payload?.pendingAttachments) ? [...entry.payload.pendingAttachments] : []
+          }
+          if (descriptor.pendingAttachments.length > 0) {
+            hooks.setPhase('preparing')
+            const handle = outboundHandles.get(entry.id)
+            const pendingItems = descriptor.pendingAttachments.map((item) => ({ ...(item ?? {}) }))
+            descriptor.pendingAttachments = pendingItems
+            if (!handle || !Array.isArray(handle.entries) || handle.entries.length === 0) {
+              const restoredMetas = descriptor.pendingAttachments.map((item) => item?.meta ?? null)
+              if (restoredMetas.every(Boolean)) {
+                for (const meta of restoredMetas) {
+                  if (!descriptor.attachments.some((item) => item?.id === meta?.id)) {
+                    descriptor.attachments.push(meta)
+                  }
+                }
+              } else {
+                const interrupted = new Error('Attachment upload was interrupted — remove and resend the attachment.')
+                interrupted.failureKind = 'permanent'
+                throw interrupted
+              }
+            }
+            const listenerByEntry = new Map()
+            const listen = (attachmentEntry) => {
+              if (!attachmentEntry.progressListeners) attachmentEntry.progressListeners = new Set()
+              const listener = (event) => {
+                if (event?.stage) hooks.progress(event.stage, event.percent)
+              }
+              attachmentEntry.progressListeners.add(listener)
+              listenerByEntry.set(attachmentEntry, listener)
+            }
+            try {
+              for (const attachmentEntry of handle?.entries ?? []) {
+                if (!attachmentEntry.meta && attachmentEntry.promise && attachmentEntry.status === 'processing') {
+                  listen(attachmentEntry)
+                }
+              }
+              const entries = handle?.entries ?? []
+              for (let index = 0; index < entries.length; index += 1) {
+                const attachmentEntry = entries[index]
+                let meta = attachmentEntry.meta ?? null
+                if (!meta) {
+                  const needsRestart = entry.attemptCount > 0 ||
+                    attachmentEntry.status === 'failed' ||
+                    !attachmentEntry.promise
+                  if (needsRestart) {
+                    attachmentEntry.status = 'processing'
+                    attachmentEntry.error = null
+                    attachmentEntry.promise = this.uploadAttachment(roomId, attachmentEntry.file, {
+                      preset: attachmentEntry.preset,
+                      signal: hooks.signal,
+                      onProgress: (event) => {
+                        attachmentEntry.percent = event.percent
+                        if (event.stage) hooks.progress(event.stage, event.percent)
+                        for (const listener of attachmentEntry.progressListeners ?? []) listener(event)
+                      }
+                    }).then((result) => {
+                      attachmentEntry.meta = result
+                      attachmentEntry.status = 'ready'
+                      return result
+                    }).catch((error) => {
+                      attachmentEntry.status = 'failed'
+                      attachmentEntry.error = error
+                      return null
+                    })
+                  }
+                  const result = await attachmentEntry.promise
+                  if (result) {
+                    meta = result
+                  } else {
+                    const uploadError = attachmentEntry.error ?? new Error('Attachment upload failed')
+                    const failure = uploadError instanceof Error ? uploadError : new Error(String(uploadError))
+                    if (!failure.failureKind) failure.failureKind = classifySendFailure(uploadError)
+                    throw failure
+                  }
+                }
+                if (meta) {
+                  if (!descriptor.attachments.some((item) => item?.id === meta.id)) {
+                    descriptor.attachments.push(meta)
+                  }
+                  if (pendingItems[index]) pendingItems[index].meta = meta
+                  // Persist each uploaded attachment as soon as it is ready so a
+                  // later retry (or restart after all uploads) reuses it.
+                  await hooks.updatePayload({
+                    ...descriptor,
+                    attachments: [...descriptor.attachments],
+                    pendingAttachments: pendingItems.map((item) => ({ ...item }))
+                  })
+                }
+              }
+            } finally {
+              for (const [attachmentEntry, listener] of listenerByEntry) {
+                attachmentEntry.progressListeners?.delete?.(listener)
+              }
+            }
+            descriptor.attachments = descriptor.attachments.filter((meta, index, all) =>
+              meta?.id && all.findIndex((item) => item.id === meta.id) === index
+            )
+            descriptor.pendingAttachments = []
+            const sqlite = await getSqlite(instanceContext)
+            for (const meta of descriptor.attachments) {
+              if (!meta?.id) continue
+              try {
+                await sqlite?.repos.attachments.upsert(toAttachmentRow({
+                  ...meta,
+                  messageId: entry.id,
+                  roomId
+                }))
+              } catch {}
+            }
+            outboundPendingAttachments.delete(entry.id)
+            outboundHandles.delete(entry.id)
+            await hooks.updatePayload(descriptor)
+          }
+          if (hooks.signal.aborted) {
+            const canceled = new Error('Send canceled')
+            canceled.name = 'AbortError'
+            throw canceled
+          }
+          hooks.setPhase('sending')
+          const sent = await this.send(roomId, descriptor.text ?? '', {
+            signal: hooks.signal,
+            id: entry.id,
+            createdAt: entry.createdAt,
+            attachments: descriptor.attachments,
+            mentions: descriptor.mentions,
+            voice: descriptor.voice,
+            sticker: descriptor.sticker,
+            replyTo: descriptor.replyTo,
+            expiresAt: descriptor.expiresAt,
+            linkPreview: descriptor.linkPreview,
+            senderName: descriptor.senderName,
+            senderAvatar: descriptor.senderAvatar,
+            fromQueue: true,
+            localSend: false
+          })
+          if (sent && sent.sendState !== 'sent') {
+            sent.sendState = 'sent'
+            const sqlite = await getSqlite(instanceContext)
+            await sqlite?.driver.run(
+              "UPDATE messages SET send_state = 'sent' WHERE message_id = ?",
+              [sent.id]
+            ).catch(() => {})
+          }
+          return sent
+        },
+
         async send(roomId, rawPlaintext, opts = {}) {
+          const throwIfCanceled = () => {
+            if (!opts.signal?.aborted) return
+            const error = new Error('Send canceled')
+            error.name = 'AbortError'
+            throw error
+          }
+          throwIfCanceled()
           // Outbox replays hand back the wire envelope. Unwrap it first so the
           // local row, preview and mentions stay human-readable instead of
           // showing the raw envelope.
@@ -4068,6 +4508,7 @@ export default definePlugin({
             }
           }
 
+          throwIfCanceled()
           const timerSeconds = retentionTimers.has(roomId)
             ? retentionTimers.get(roomId)
             : Number(instanceContext?.preferences?.get?.(`room:retention:${roomId}`)) || 0
@@ -4089,10 +4530,15 @@ export default definePlugin({
             attachments,
             edited: false,
             reactions: [],
-            createdAt: Date.now()
+            createdAt: Number(opts.createdAt) || Date.now()
           }
 
           await mirrorMessage(instanceContext, msg)
+          if (opts.signal?.aborted) {
+            const sqlite = await getSqlite(instanceContext)
+            await sqlite?.driver.run('DELETE FROM messages WHERE message_id = ?', [msg.id]).catch(() => {})
+            throwIfCanceled()
+          }
 
           if (attachments.length > 0) {
             const sqlite = await getSqlite(instanceContext)
@@ -4109,7 +4555,9 @@ export default definePlugin({
             }
           }
 
-          for (const cb of messageListeners) cb(msg, { localSend })
+          if (!opts.fromQueue) {
+            for (const cb of messageListeners) cb(msg, { localSend })
+          }
 
           // Encrypt via ts-mls if group state exists and post to server when
           // this is a server-backed room and the user is authenticated.
@@ -4189,20 +4637,14 @@ export default definePlugin({
                 msg.id = res.message_id
                 for (const cb of messageListeners) cb(msg)
               }
-            } catch {
-              const box = instanceContext?.outbox
-              // A retry flush re-sends an entry that is already queued; the
-              // outbox owns its own retry bookkeeping.
-              if (!opts.fromOutbox && !box?.list?.().some((entry) => entry.id === msg.id)) {
-                box?.enqueue?.({
-                  id: msg.id,
-                  roomId,
-                  plaintext: encodeMessage(plaintext, {
-                    attachments, mentions, voice, linkPreview, expiresAt, sticker, senderName, senderAvatar
-                  })
-                })
+            } catch (error) {
+              if (opts.fromQueue) {
+                if (error && typeof error === 'object' && !error.failureKind) {
+                  error.failureKind = classifySendFailure(error)
+                }
+                throw error
               }
-              // Surface the failure in the thread: retry or discard from there.
+              // Direct (non-queue) sends still surface their failed bubble.
               msg.sendState = 'failed'
               await mirrorMessage(instanceContext, msg)
               for (const cb of messageListeners) cb(msg)
@@ -4241,21 +4683,37 @@ export default definePlugin({
         /** Retries a failed send from the outbox once. */
         async retrySend(messageId) {
           const box = instanceContext?.outbox
-          if (!box?.retry?.(messageId)) return false
-          await box.flush(async (item) => {
-            await this.send(item.roomId, item.plaintext, { id: item.id })
-          })
-          return true
+          if (!box?.retry) return false
+          const existing = box.get?.(messageId)
+          if (!existing || existing.state !== 'failed') return false
+          const entry = await box.retry(messageId)
+          return Boolean(entry)
         },
 
-        /** Drops a failed send and its local message row. */
+        /** Drops an unsent/failed message and its local message row. */
         async discardSend(messageId) {
-          instanceContext?.outbox?.discard?.(messageId)
+          const box = instanceContext?.outbox
+          const entry = await box?.discard?.(messageId)
+          cleanupOutboundHandle(messageId)
+          outboundPendingAttachments.delete(messageId)
+          outboundStates.delete(messageId)
+          outboundErrors.delete(messageId)
+          outboundProgress.delete(messageId)
           const sqlite = await getSqlite(instanceContext)
           await sqlite?.repos.messages.remove(messageId).catch(() => {})
-          for (const cb of messageListeners) cb({ id: messageId, deleted: true })
-          return true
+          for (const cb of messageListeners) cb({ id: messageId, roomId: entry?.roomId, deleted: true })
+          return Boolean(entry)
         },
+
+        onSendEvent(callback, signal) {
+          if (typeof callback !== 'function') return () => {}
+          sendEventListeners.add(callback)
+          const unsub = () => sendEventListeners.delete(callback)
+          signal?.addEventListener?.('abort', unsub, { once: true })
+          return unsub
+        },
+
+        outboundInfo,
 
         async updateMessage(roomId, messageId, nextPlaintext, opts = {}) {
           const sqlite = await getSqlite(instanceContext)
@@ -4467,6 +4925,13 @@ export default definePlugin({
          * Wire live Sockudo realtime events into per-user IndexedDB and message listeners,
          * and run boot delta sync + outbox flush.
          */
+        startOutbound(signal) {
+          instanceContext?.outbox?.start?.({
+            process: (entry, hooks) => this.processOutbound(entry, hooks),
+            signal
+          })
+        },
+
         startRealtime(signal) {
           const sock = instanceContext?.socket
           if (!sock || typeof sock.on !== 'function') return () => {}
@@ -4993,12 +5458,7 @@ export default definePlugin({
             sock.subscribeUser?.(selfUserId)
             Promise.resolve(sock.connect?.()).catch(() => {})
             Promise.resolve(instanceContext?.sync?.sync?.()).then(() => shareProfile()).catch(() => {})
-            // The outbox retries with exponential backoff on its own now:
-            // on boot, after each enqueue, on reconnect/online and every 30s.
-            instanceContext?.outbox?.startAutoFlush?.({
-              send: (item) => this.send(item.roomId, item.plaintext, { id: item.id, fromOutbox: true }),
-              signal
-            })
+
 
             // A newly joined room syncs and decrypts its history (including the
             // room-key message) and metadata before the user first opens it.
@@ -5340,11 +5800,14 @@ export default definePlugin({
         },
 
         /** Synchronous object URL for an already cached attachment, or null. */
-        attachmentPreviewUrl: (meta) => (meta?.id ? blobCache.url(meta.id) : null),
+        attachmentPreviewUrl: (meta) => (
+          meta?.previewUrl ?? (meta?.id ? blobCache.url(meta.id) : null)
+        ),
 
         /** Synchronous preview URL (data URL or cached blob URL) for a thumbnail. */
         attachmentThumbnailPreviewUrl: (meta) => {
           if (!meta) return null
+          if (meta.previewUrl) return meta.previewUrl
           if (meta.thumbnailData) return meta.thumbnailData
           return cachedAttachmentThumbnailUrl(meta.id)
         },

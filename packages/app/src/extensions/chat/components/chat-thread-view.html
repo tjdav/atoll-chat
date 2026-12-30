@@ -190,8 +190,23 @@
   .chat-msg__footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin-top: var(--space-1); font-size: var(--font-size-xs); }
   .chat-msg__edited { font-style: italic; opacity: 0.85; }
   .chat-msg__timer { font-size: var(--font-size-xs); opacity: 0.8; }
-  .chat-msg__state { font-size: var(--font-size-xs); opacity: 0.85; }
+  .chat-msg__state { display: inline-flex; align-items: center; gap: 3px; font-size: var(--font-size-xs); opacity: 0.85; }
   .chat-msg__state[data-send-state="failed"] { color: var(--color-danger-text); opacity: 1; }
+  .chat-msg__state[data-send-state="reconnecting"] { color: var(--color-warning, var(--color-text-muted)); }
+  .chat-msg__state-progress { font-variant-numeric: tabular-nums; }
+  .chat-msg__send-error { flex: 1 1 100%; color: var(--color-danger-text); font-size: var(--font-size-xs); overflow-wrap: anywhere; }
+  .chat-msg__state[data-send-state="preparing"] ui-icon { animation: chat-send-bob 1.1s ease-in-out infinite alternate; }
+  .chat-msg__state[data-send-state="sending"] ui-icon { animation: chat-send-glide 0.9s ease-in-out infinite alternate; }
+  .chat-msg__state[data-send-state="reconnecting"] ui-icon { animation: chat-send-spin 1.2s linear infinite; }
+  .chat-msg__state[data-send-state="sent"] ui-icon { animation: chat-send-pop 220ms var(--motion-ease-out, ease-out); }
+  @keyframes chat-send-bob { from { transform: translateY(-1px); } to { transform: translateY(1px); } }
+  @keyframes chat-send-glide { from { transform: translateX(-2px); } to { transform: translateX(2px); } }
+  @keyframes chat-send-spin { to { transform: rotate(360deg); } }
+  @keyframes chat-send-pop { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) {
+    .chat-msg__state ui-icon { animation: none !important; }
+  }
+  .chat-msg__media-tile[data-pending="true"] { cursor: default; }
   .chat-thread__disappearing { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); align-self: stretch; padding: var(--space-1) var(--space-3); border-radius: var(--radius-control); background: var(--color-accent-tint); color: var(--color-accent-text); font-size: var(--font-size-xs); }
   .chat-thread__disappearing-close { border: 0; background: transparent; color: inherit; font-size: 14px; cursor: pointer; padding: 0 4px; }
   .chat-msg__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; margin-inline-start: auto; min-width: 0; }
@@ -336,6 +351,75 @@
     const { dayKey, dayLabel, sameSenderRun, unseenAfter } = await import('../../../lib/chat/thread-groups.js')
     const { bindUserAvatar } = await import('../../../lib/profile/avatar-display.js')
     const { resolveSenderLabel } = await import('../../../lib/chat/sender-label.js')
+    const SEND_STATE_ICONS = {
+      queued: 'clock-circle',
+      preparing: 'cloud-upload',
+      sending: 'plane-2',
+      reconnecting: 'refresh-circle',
+      failed: 'danger-triangle',
+      sent: 'check-circle'
+    }
+    const normalizeSendState = (rawState) => {
+      const value = String(rawState ?? 'sent')
+      if (['queued', 'preparing', 'sending', 'reconnecting', 'failed', 'sent'].includes(value)) return value
+      return value === 'failed' ? 'failed' : 'sending'
+    }
+    const sendStateLabelFor = (sendState, error = '') => (
+      sendState === 'failed' && error
+        ? i18n.t('sendState.failedWith', { reason: error })
+        : i18n.t(`sendState.${sendState}`)
+    )
+    const paintSendState = (bubble, rawState, { error = '', progress = null } = {}) => {
+      if (!bubble) return
+      const footer = bubble.querySelector('.chat-msg__footer')
+      const stateEl = footer?.querySelector('.chat-msg__state')
+      if (!stateEl) return
+      const sendState = normalizeSendState(rawState)
+      const sendError = sendState === 'failed' ? String(error || '') : ''
+      const sendProgress = sendState === 'preparing' || sendState === 'sending' ? progress : null
+      stateEl.dataset.sendState = sendState
+      stateEl.setAttribute('aria-label', sendStateLabelFor(sendState, sendError))
+      stateEl.setAttribute('role', sendState === 'failed' ? 'alert' : 'status')
+      stateEl.setAttribute('aria-live', sendState === 'failed' ? 'assertive' : 'polite')
+      stateEl.setAttribute('aria-atomic', 'true')
+      const currentIcon = stateEl.querySelector('ui-icon')
+      if (currentIcon) {
+        currentIcon.setAttribute('name', SEND_STATE_ICONS[sendState])
+      } else {
+        const stateIcon = document.createElement('ui-icon')
+        stateIcon.setAttribute('name', SEND_STATE_ICONS[sendState])
+        stateIcon.setAttribute('size', 'xs')
+        stateIcon.setAttribute('variant', 'line-duotone')
+        stateIcon.setAttribute('aria-hidden', 'true')
+        stateEl.prepend(stateIcon)
+      }
+      let progressEl = stateEl.querySelector('.chat-msg__state-progress')
+      if (sendProgress) {
+        if (!progressEl) {
+          progressEl = document.createElement('span')
+          progressEl.className = 'chat-msg__state-progress'
+          stateEl.appendChild(progressEl)
+        }
+        progressEl.textContent = `${Math.max(0, Math.min(100, Math.round(Number(sendProgress.percent) || 0)))}%`
+      } else if (progressEl) {
+        progressEl.remove()
+      }
+      let errorEl = footer.querySelector('.chat-msg__send-error')
+      if (sendError) {
+        if (!errorEl) {
+          errorEl = document.createElement('span')
+          errorEl.className = 'chat-msg__send-error'
+          stateEl.after(errorEl)
+        }
+        errorEl.textContent = sendError
+      } else if (errorEl) {
+        errorEl.remove()
+      }
+      const retryBtn = footer.querySelector('[data-action="retry-send"]')
+      if (retryBtn) retryBtn.hidden = sendState !== 'failed'
+      const discardBtn = footer.querySelector('[data-action="discard-send"]')
+      if (discardBtn) discardBtn.hidden = sendState === 'sent'
+    }
     const { createReplyPreviewParts, replyTargetFromMessage } = await import('../../../lib/chat/reply-preview.js')
     const {
       badgeReactionSummary,
@@ -371,9 +455,16 @@
       tile.dataset.attachmentId = meta.id
       tile.dataset.attachmentKind = kind
       tile.title = name
-      tile.setAttribute('aria-label', kind === 'video'
-        ? i18n.t('chat.openVideo', { name })
-        : i18n.t('chat.openImage', { name }))
+      if (meta.pending) {
+        tile.dataset.pending = 'true'
+        tile.setAttribute('aria-disabled', 'true')
+        tile.tabIndex = -1
+        tile.setAttribute('aria-label', i18n.t('sendState.preparing'))
+      } else {
+        tile.setAttribute('aria-label', kind === 'video'
+          ? i18n.t('chat.openVideo', { name })
+          : i18n.t('chat.openImage', { name }))
+      }
 
       let currentPreview = null
       let previewUrl = null
@@ -454,6 +545,7 @@
 
       // Tapping a tile opens the viewer; the viewer fetches the full media on demand.
       tile.addEventListener('click', () => {
+        if (meta.pending) return
         router.present({ route: 'media-viewer', params: { roomId, mediaId: meta.id } })
       }, { signal: domSignal })
 
@@ -498,6 +590,7 @@
       return tile
     }
     const autoTranscribeAttempted = new Set()
+    const liveSendStates = new Map()
     // Local transcription progress/errors survive thread re-renders (read
     // receipts or sync updates can repaint the message list mid-download).
     const transcriptStates = new Map()
@@ -1083,6 +1176,7 @@
         lastRenderedId = null
         unseen = 0
         pageSize = 50
+        liveSendStates.clear()
         pinned = true
         userDetached = false
         pinning = false
@@ -2112,6 +2206,7 @@
                 dlBtn.dataset.action = 'download-attachment'
                 dlBtn.setAttribute('aria-label', i18n.t('chat.downloadNamed', { name: meta.name }))
                 dlBtn.textContent = i18n.t('chat.download')
+                dlBtn.hidden = Boolean(meta.pending)
                 dlBtn.addEventListener('click', async () => {
                   dlBtn.disabled = true
                   dlBtn.textContent = i18n.t('chat.downloading')
@@ -2173,17 +2268,17 @@
             footer.appendChild(timer)
           }
 
+          bubble.appendChild(footer)
+
           // Delivery state for messages this device sent (V2-110).
           if (isOwn) {
-            const sendState = msg.sendState ?? 'sent'
-            const stateKey = sendState === 'failed'
-              ? 'sendState.failed'
-              : sendState === 'sent' ? 'sendState.sent' : 'sendState.sending'
+            const outbound = chat.outboundInfo?.(msg.id) ?? {}
+            const live = liveSendStates.get(msg.id) ?? null
+            const rowState = normalizeSendState(msg.sendState ?? 'sent')
+            const mergedState = live?.state ?? outbound.state
+            const rawSendState = mergedState && rowState !== 'sent' ? mergedState : rowState
             const stateEl = document.createElement('span')
             stateEl.className = 'chat-msg__state'
-            stateEl.dataset.sendState = sendState
-            stateEl.setAttribute('aria-label', i18n.t(stateKey))
-            stateEl.textContent = sendState === 'failed' ? '⚠' : sendState === 'sent' ? '✓' : '⏳'
             footer.appendChild(stateEl)
 
             if (msg.id === lastReadOwnId) {
@@ -2195,34 +2290,34 @@
               footer.appendChild(readEl)
             }
 
-            if (sendState === 'failed') {
-              const retryBtn = document.createElement('button')
-              retryBtn.type = 'button'
-              retryBtn.className = 'chat-msg__act-btn'
-              retryBtn.dataset.action = 'retry-send'
-              retryBtn.textContent = i18n.t('sendState.retry')
+            const retryBtn = document.createElement('button')
+            retryBtn.type = 'button'
+            retryBtn.className = 'chat-msg__act-btn'
+            retryBtn.dataset.action = 'retry-send'
+            retryBtn.textContent = i18n.t('sendState.retry')
+            // A retry re-adds the message to the room queue.
+            retryBtn.addEventListener('click', async () => {
+              retryBtn.disabled = true
+              discardBtn.disabled = true
+              try {
+                await chat.retrySend?.(msg.id)
+              } finally {
+                retryBtn.disabled = false
+                discardBtn.disabled = false
+              }
+            }, { signal: domSignal })
 
-              const discardBtn = document.createElement('button')
-              discardBtn.type = 'button'
-              discardBtn.className = 'chat-msg__act-btn'
-              discardBtn.dataset.action = 'discard-send'
-              discardBtn.textContent = i18n.t('sendState.discard')
-
-              // A retry re-sends and re-renders the row: block discard until it settles.
-              retryBtn.addEventListener('click', async () => {
-                retryBtn.disabled = true
-                discardBtn.disabled = true
-                try {
-                  await chat.retrySend?.(msg.id)
-                } finally {
-                  retryBtn.disabled = false
-                  discardBtn.disabled = false
-                }
-              }, { signal: domSignal })
-              discardBtn.addEventListener('click', () => { void chat.discardSend?.(msg.id) }, { signal: domSignal })
-
-              footer.append(retryBtn, discardBtn)
-            }
+            const discardBtn = document.createElement('button')
+            discardBtn.type = 'button'
+            discardBtn.className = 'chat-msg__act-btn'
+            discardBtn.dataset.action = 'discard-send'
+            discardBtn.textContent = i18n.t('sendState.discard')
+            discardBtn.addEventListener('click', () => { void chat.discardSend?.(msg.id) }, { signal: domSignal })
+            footer.append(retryBtn, discardBtn)
+            paintSendState(bubble, rawSendState, {
+              error: live?.error ?? outbound.error ?? '',
+              progress: outbound.progress ?? null
+            })
           }
 
           if (msg.state === 'ready') {
@@ -2247,8 +2342,6 @@
             actions.append(reactAction, moreAction)
             footer.appendChild(actions)
           }
-          bubble.appendChild(footer)
-
           const messageReactions = Array.isArray(msg.reactions)
             ? msg.reactions.filter((rx) => rx?.emoji)
             : []
@@ -2788,6 +2881,47 @@
       void chat.refreshRoomMetadata?.(roomId)?.catch?.(() => null)
     }, signal)
 
+    chat.onSendEvent?.((event) => {
+      if (!event?.id) return
+      if (event.type === 'discarded') {
+        liveSendStates.delete(event.id)
+        return
+      }
+      const row = messagesEl.querySelector(`[data-message-id="${CSS.escape(event.id)}"]`)
+      if (event.type === 'progress') {
+        if (!row) return
+        const info = chat.outboundInfo?.(event.id) ?? {}
+        const live = liveSendStates.get(event.id)
+        paintSendState(row, live?.state ?? info.state ?? 'sending', {
+          error: live?.error ?? info.error ?? '',
+          progress: info.progress ?? { percent: event.percent }
+        })
+        return
+      }
+      const state = event.type === 'phase'
+        ? event.phase
+        : event.type === 'failed'
+          ? 'failed'
+          : event.type === 'reconnecting'
+            ? 'reconnecting'
+            : event.type === 'queued'
+              ? 'queued'
+              : event.type === 'restored'
+                ? (event.state ?? 'queued')
+                : event.type === 'sent'
+                  ? 'sent'
+                  : null
+      if (!state) return
+      const previous = liveSendStates.get(event.id) ?? {}
+      const error = state === 'failed' ? (event.error ?? previous.error ?? '') : ''
+      liveSendStates.set(event.id, { state, error })
+      if (!row) return
+      const info = chat.outboundInfo?.(event.id) ?? {}
+      paintSendState(row, state, {
+        error,
+        progress: info.progress ?? null
+      })
+    }, signal)
     chat.onMessage((message, detail) => {
       if (detail?.localSend && message?.id && message.sender === 'You') {
         const roomId = message.roomId || activeRoomId()

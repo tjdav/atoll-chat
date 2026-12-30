@@ -178,10 +178,43 @@
       state.sending = true
       try {
         const file = new File([previewBlob], `voice-${Date.now()}.webm`, { type: previewBlob.type })
-        const meta = await chat.uploadAttachment(roomId, file, { preset: 'balanced' })
-        const sent = await chat.send(roomId, '', {
+        const key = `voice-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+        const controller = new AbortController()
+        const entry = {
+          key,
+          file,
+          filePreviewUrl: null,
+          previewUrl: null,
+          preset: 'balanced',
+          controller,
+          meta: null,
+          error: null,
+          status: 'processing',
+          percent: 0,
+          detail: '',
+          progressListeners: new Set()
+        }
+        entry.promise = chat.uploadAttachment(roomId, file, {
+          preset: entry.preset,
+          signal: controller.signal,
+          onProgress: (event) => {
+            entry.percent = event.percent
+            for (const listener of entry.progressListeners) {
+              try { listener(event) } catch {}
+            }
+          }
+        }).then((meta) => {
+          entry.meta = meta
+          entry.status = 'ready'
+          return meta
+        }).catch((error) => {
+          entry.error = error
+          entry.status = 'failed'
+          return null
+        })
+        const sent = await chat.enqueueMessage(roomId, '', {
           localSend: true,
-          attachments: meta ? [meta] : [],
+          pendingAttachments: [entry],
           voice: { durationMs: previewMs, peaks: previewPeaks }
         })
         await extensions.emit('core.chat', 'chat:message-sent', { roomId, messageId: sent.id })

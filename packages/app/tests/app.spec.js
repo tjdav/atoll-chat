@@ -3666,6 +3666,19 @@ test('chat media overlay keeps the room route and chat state stable @chat @attac
     contentType: 'application/json',
     body: JSON.stringify({ id: `att-overlay-${++uploadCount}` })
   }))
+  let messageCount = 0
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/messages$/, (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    if (route.request().postDataJSON()?.silent) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
+    }
+    messageCount += 1
+    return route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({ message_id: `msg-overlay-${messageCount}`, epoch: 1, seq: messageCount })
+    })
+  })
   await createRoom(page, 'Overlay Route Room')
   await expect(page.locator('chat-room-header h2')).toHaveText('Overlay Route Room')
   const roomId = new URL(page.url()).searchParams.get('id')
@@ -3681,8 +3694,11 @@ test('chat media overlay keeps the room route and chat state stable @chat @attac
   }
   const tiles = page.locator('chat-thread-view .chat-msg__media-tile')
   await expect(tiles).toHaveCount(2, { timeout: 15_000 })
+  await expect(page.locator('chat-thread-view .chat-msg [data-send-state="sent"]')).toHaveCount(2, { timeout: 15_000 })
   await expect(tiles.first().locator('img')).toBeVisible({ timeout: 15_000 })
   await expect(tiles.last().locator('img')).toBeVisible({ timeout: 15_000 })
+  await expect.poll(() => tiles.first().getAttribute('data-attachment-id')).toMatch(/^att-overlay-/)
+  await expect.poll(() => tiles.last().getAttribute('data-attachment-id')).toMatch(/^att-overlay-/)
   const olderId = await tiles.first().getAttribute('data-attachment-id')
   const newestId = await tiles.last().getAttribute('data-attachment-id')
   expect(newestId).toBeTruthy()
@@ -5135,14 +5151,25 @@ test('a failed send shows retry and discard actions @chat @responsive', async ({
     contentType: 'application/json',
     body: JSON.stringify({ id: 'user-test' })
   }))
-  // A server-backed room: creating it succeeds, but posting messages fails
-  // because no MLS group can be established against this instance.
+  // A server-backed room: creating it succeeds, while posting messages gets
+  // a permanent 400 rejection.
   await page.route(/\/api\/v1\/rooms$/, (route) => {
     if (route.request().method() !== 'POST') return route.continue()
     return route.fulfill({
       status: 201,
       contentType: 'application/json',
       body: JSON.stringify({ id: 'room-failed-send' })
+    })
+  })
+  await page.route(/\/api\/v1\/rooms\/room-failed-send\/messages$/, (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    if (route.request().postDataJSON()?.silent) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
+    }
+    return route.fulfill({
+      status: 400,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'Attachment rejected' })
     })
   })
 
@@ -5160,13 +5187,16 @@ test('a failed send shows retry and discard actions @chat @responsive', async ({
   await composer.press('Enter')
 
   await expect(page.locator('[data-send-state="failed"]').last()).toBeVisible()
+  await expect(page.locator('[data-send-state="failed"]').last()).toHaveAttribute('role', 'alert')
+  await expect(page.locator('[data-send-state="failed"]').last()).toHaveAttribute('aria-live', 'assertive')
+  await expect(page.locator('.chat-msg__send-error').last()).toHaveText(/\S/)
   await expect(page.locator('[data-action="retry-send"]').last()).toBeVisible()
   await expect.poll(async () => {
     const [failedBox, composerBox] = await Promise.all([
       page.locator('.chat-msg--own').last().boundingBox(),
       page.locator('chat-composer-bar').boundingBox()
     ])
-    return failedBox.y + failedBox.height <= composerBox.y + 1
+    return Boolean(failedBox && composerBox && failedBox.y + failedBox.height <= composerBox.y + 1)
   }).toBe(true)
   if (testInfo.project.name === 'mobile') {
     // Retry/discard plus the action row wrap inside the bubble on a phone.
@@ -5185,6 +5215,259 @@ test('a failed send shows retry and discard actions @chat @responsive', async ({
 
   await page.locator('[data-action="discard-send"]').last().click()
   await expect(page.locator('.chat-msg', { hasText: 'this will fail' })).toHaveCount(0)
+})
+
+test('outbound queue shows local state immediately, keeps FIFO order, and posts commands locally @chat', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('atoll_session_token', 'test-session-token')
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+  })
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
+  await page.route(/\/api\/v1\/rooms$/, (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    return route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({ id: 'room-queue' })
+    })
+  })
+  let releaseUpload
+  const uploadGate = new Promise((resolve) => { releaseUpload = resolve })
+  let uploadStartedResolve
+  const uploadStarted = new Promise((resolve) => { uploadStartedResolve = resolve })
+  let uploadCount = 0
+  await page.route(/\/api\/v1\/rooms\/room-queue\/attachments$/, async (route) => {
+    uploadCount += 1
+    if (uploadCount === 1) {
+      uploadStartedResolve()
+      await uploadGate
+    }
+    return route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({ id: `att-queue-${uploadCount}` })
+    })
+  })
+  const messagePosts = []
+  await page.route(/\/api\/v1\/rooms\/room-queue\/messages$/, (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    const body = route.request().postDataJSON()
+    if (body?.silent) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
+    }
+    messagePosts.push(body)
+    return route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({ message_id: `srv-queue-${messagePosts.length}`, epoch: 1, seq: messagePosts.length })
+    })
+  })
+
+  await page.goto('/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
+  await page.locator('chat-room-create ui-input[data-room-name] input').fill('Queue Room')
+  await page.locator('chat-room-create [data-modal-confirm]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+  await expect(page.locator('chat-room-header h2')).toHaveText('Queue Room')
+
+  const fileInput = page.locator('chat-composer-bar input[type="file"]')
+  await fileInput.setInputFiles({ name: 'queued.png', mimeType: 'image/png', buffer: solidPng(32, 24) })
+  await expect(page.locator('chat-composer-bar .composer-attachment')).toHaveCount(1)
+  const composer = page.locator('chat-composer-bar textarea')
+  await composer.fill('photo first')
+  await page.locator('chat-composer-bar button[type="submit"]').click()
+
+  // The bubble is local before the upload finishes, with the upload indicator.
+  const firstBubble = page.locator('.chat-msg--own', { hasText: 'photo first' }).last()
+  await expect(firstBubble).toBeVisible({ timeout: 15_000 })
+  await expect(firstBubble.locator('.chat-msg__media-tile')).toBeVisible()
+  await uploadStarted
+  await expect(page.locator('[data-send-state="preparing"]').last()).toBeVisible()
+  await expect(page.locator('[data-send-state="preparing"]').last()).toHaveAttribute('role', 'status')
+  await expect(page.locator('[data-send-state="preparing"]').last()).toHaveAttribute('aria-live', 'polite')
+  await expect(page.locator('[data-send-state="preparing"] ui-icon').last()).toHaveAttribute('name', 'cloud-upload')
+  await expect(page.locator('[data-send-state="preparing"] ui-icon').last()).toHaveCSS('animation-name', 'none')
+  await expect(firstBubble.locator('.chat-msg__media-tile')).toHaveAttribute('aria-disabled', 'true')
+  await expect(firstBubble.locator('.chat-msg__media-tile')).toHaveAttribute('aria-label', 'Preparing…')
+  await expect(firstBubble.locator('[data-action="discard-send"]')).toBeVisible()
+  await expect(composer).toHaveValue('')
+
+  // A following text queues behind the upload instead of overtaking it.
+  await composer.fill('after photo')
+  await composer.press('Enter')
+  await expect(page.locator('.chat-msg--own', { hasText: 'after photo' })).toBeVisible()
+  await expect(page.locator('[data-send-state="queued"]').last()).toBeVisible()
+  await expect(page.locator('[data-send-state="queued"] ui-icon').last()).toHaveAttribute('name', 'clock-circle')
+  await expect(page.locator('.chat-msg--own', { hasText: 'after photo' }).locator('[data-action="discard-send"]')).toBeVisible()
+
+  // Local slash commands render immediately, not behind the media queue.
+  await composer.fill('/roll 2')
+  await composer.press('Enter')
+  await expect(page.locator('.chat-local-msg').last()).toContainText('Rolled 2 dice:')
+  expect(messagePosts).toHaveLength(0)
+
+  releaseUpload()
+  await expect.poll(() => messagePosts.length, { timeout: 15_000 }).toBe(2)
+  await expect(page.locator('[data-send-state="sent"]')).toHaveCount(2, { timeout: 15_000 })
+  await expect(page.locator('[data-send-state="sent"] ui-icon').last()).toHaveAttribute('name', 'check-circle')
+  const ownTexts = (await page.locator('.chat-msg--own .chat-msg__body').allTextContents()).map((text) => text.trim())
+  expect(ownTexts).toEqual(['photo first', 'after photo'])
+  await expect(page.locator('.chat-local-msg').last()).toContainText('Rolled 2 dice:')
+})
+
+test('outbound queue reconnects transient failures and recovers automatically @chat', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('atoll_session_token', 'test-session-token')
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+  })
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
+  await page.route(/\/api\/v1\/rooms$/, (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    return route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({ id: 'room-reconnect' })
+    })
+  })
+  let attempts = 0
+  await page.route(/\/api\/v1\/rooms\/room-reconnect\/messages$/, (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    if (route.request().postDataJSON()?.silent) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
+    }
+    attempts += 1
+    if (attempts === 1) {
+      return route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'temporarily unavailable' })
+      })
+    }
+    return route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({ message_id: 'srv-reconnect-1', epoch: 1, seq: 1 })
+    })
+  })
+
+  await page.goto('/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
+  await page.locator('chat-room-create ui-input[data-room-name] input').fill('Reconnect Room')
+  await page.locator('chat-room-create [data-modal-confirm]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+
+  const composer = page.locator('chat-composer-bar textarea')
+  await composer.fill('retry me')
+  await composer.press('Enter')
+  const reconnecting = page.locator('[data-send-state="reconnecting"]').last()
+  await expect(reconnecting).toBeVisible({ timeout: 15_000 })
+  await expect(reconnecting).toHaveAttribute('aria-label', 'Will retry automatically')
+  await expect(reconnecting.locator('ui-icon')).toHaveAttribute('name', 'refresh-circle')
+  await expect(reconnecting.locator('ui-icon')).toHaveCSS('animation-name', 'none')
+  await expect(page.locator('.chat-msg--own', { hasText: 'retry me' }).locator('.chat-msg__send-error')).toHaveCount(0)
+
+  await expect(page.locator('[data-send-state="sent"]').last()).toBeVisible({ timeout: 10_000 })
+  expect(attempts).toBe(2)
+})
+
+test('outbound queues run in parallel across rooms and survive switching rooms mid-send @chat', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('atoll_session_token', 'test-session-token')
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+  })
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
+  let roomCount = 0
+  await page.route(/\/api\/v1\/rooms$/, (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    roomCount += 1
+    return route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({ id: `room-par-${roomCount}` })
+    })
+  })
+  let releaseUpload
+  const uploadGate = new Promise((resolve) => { releaseUpload = resolve })
+  let uploadStartedResolve
+  const uploadStarted = new Promise((resolve) => { uploadStartedResolve = resolve })
+  let uploadCount = 0
+  await page.route(/\/api\/v1\/rooms\/room-par-1\/attachments$/, async (route) => {
+    uploadCount += 1
+    if (uploadCount === 1) {
+      uploadStartedResolve()
+      await uploadGate
+    }
+    return route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({ id: `att-par-${uploadCount}` })
+    })
+  })
+  const postedRooms = []
+  await page.route(/\/api\/v1\/rooms\/room-par-[12]\/messages$/, (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    if (route.request().postDataJSON()?.silent) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
+    }
+    const roomId = new URL(route.request().url()).pathname.split('/')[4]
+    postedRooms.push(roomId)
+    return route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({ message_id: `srv-${postedRooms.length}`, epoch: 1, seq: postedRooms.length })
+    })
+  })
+
+  await page.goto('/app/')
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
+  await page.locator('chat-room-create ui-input[data-room-name] input').fill('Parallel A')
+  await page.locator('chat-room-create [data-modal-confirm]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+  await expect(page.locator('chat-room-header h2')).toHaveText('Parallel A')
+
+  const fileInput = page.locator('chat-composer-bar input[type="file"]')
+  await fileInput.setInputFiles({ name: 'slow.png', mimeType: 'image/png', buffer: solidPng(24, 24) })
+  await expect(page.locator('chat-composer-bar .composer-attachment')).toHaveCount(1)
+  const composer = page.locator('chat-composer-bar textarea')
+  await composer.fill('slow upload')
+  await page.locator('chat-composer-bar button[type="submit"]').click()
+  await uploadStarted
+
+  // Create and open room B while room A's upload is still blocked.
+  await page.locator('[data-action="create-room"]').click()
+  await page.locator('chat-room-create [data-testid="disclosure-trigger"]').click()
+  await page.locator('chat-room-create ui-input[data-room-name] input').fill('Parallel B')
+  await page.locator('chat-room-create [data-modal-confirm]').click()
+  await expect(page.locator('chat-room-create')).toHaveCount(0, { timeout: 15_000 })
+  await expect(page.locator('chat-room-header h2')).toHaveText('Parallel B')
+  await composer.fill('fast room')
+  await composer.press('Enter')
+  await expect(page.locator('[data-send-state="sent"]').last()).toBeVisible({ timeout: 15_000 })
+  expect(postedRooms).toEqual(['room-par-2'])
+
+  // Room A finishes even though we are viewing room B.
+  releaseUpload()
+  await expect.poll(() => postedRooms.includes('room-par-1'), { timeout: 15_000 }).toBe(true)
+  expect(postedRooms).toEqual(['room-par-2', 'room-par-1'])
+
+  await page.locator('chat-room-list li', { hasText: 'Parallel A' }).click()
+  await expect(page.locator('chat-room-header h2')).toHaveText('Parallel A')
+  await expect(page.locator('[data-send-state="sent"]').last()).toBeVisible({ timeout: 15_000 })
 })
 
 test('rail navigation switches curation extensions (core.media, core.links) and indexes shared chat links @curation @responsive', async ({ page }, testInfo) => {

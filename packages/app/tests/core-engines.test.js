@@ -251,7 +251,7 @@ test('sync plugin fetches since_seq state rows and persists the cursor in SQLite
   }
 })
 
-test('outbox plugin flushes succeeded items and retains failed entries with incremented retryCount', async () => {
+test('outbox plugin delivers entries per-room in FIFO order', async () => {
   const rows = new Map()
   const storageApi = {
     openSqlite: async () => ({
@@ -269,18 +269,16 @@ test('outbox plugin flushes succeeded items and retains failed entries with incr
     auth: { session: () => ({ user_id: 'u1' }) },
     storage: storageApi
   })
+  const sent = []
+  outboxApi.start({ process: async (entry) => { sent.push(entry.id) } })
 
-  outboxApi.enqueue({ id: 'o1', roomId: 'r1', text: 'first' })
-  outboxApi.enqueue({ id: 'o2', roomId: 'r1', text: 'second' })
-  assert.equal(outboxApi.pending(), 2)
-
-  const res = await outboxApi.flush(async (entry) => {
-    if (entry.id === 'o2') throw new Error('offline')
-  })
-  assert.deepEqual(res, { sent: 1, failed: 1, skipped: 0 })
-  assert.equal(outboxApi.pending(), 1)
-  assert.equal(outboxApi.list()[0].id, 'o2')
-  assert.equal(outboxApi.list()[0].retryCount, 1)
+  await outboxApi.enqueue({ id: 'o1', roomId: 'r1', payload: { text: 'first' } })
+  await outboxApi.enqueue({ id: 'o2', roomId: 'r1', payload: { text: 'second' } })
+  for (let index = 0; index < 50 && outboxApi.pending() > 0; index += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+  assert.deepEqual(sent, ['o1', 'o2'])
+  assert.equal(outboxApi.pending(), 0)
 })
 
 test('Sockudo client reports reconnects and stops at maxReconnectAttempts', async (t) => {

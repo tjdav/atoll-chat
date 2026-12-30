@@ -686,9 +686,12 @@
           bootRedirected = true
           globalThis.location?.replace?.('/')
         }
+        // Offline shells still queue and retry sends once a token exists.
+        if (auth.getToken?.() && status !== 401 && status !== 403) chat.startOutbound?.(signal)
         return
       }
       realtimeStarted = true
+      chat.startOutbound?.(signal)
       startIncomingShares()
       chat.startRealtime(signal)
       // Incoming calls arrive as call.started room events, so every known
