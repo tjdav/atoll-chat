@@ -11,15 +11,15 @@ export const PLUGIN_ORDER = Object.freeze([
   // Level 2 — needs level 1
   'sync', 'preferences', 'chat', 'socket', 'command', 'crypto', 'outbox', 'transcription', 'speech',
   // Level 3 — needs level 2
-  'call', 'session', 'p2p', 'push', 'notificationRouter', 'kt', 'security', 'blocked', 'settings',
+  'call', 'session', 'p2p', 'push', 'notificationRouter', 'kt', 'bot', 'security', 'blocked', 'settings',
   // Extensions
-  'extensions'
+  'extensions', 'capsule'
 ])
 
 export const PLUGIN_LEVELS = Object.freeze({
   level0: PLUGIN_ORDER.slice(0, 8),
   level1: PLUGIN_ORDER.slice(8, 17),
   level2: PLUGIN_ORDER.slice(17, 26),
-  level3: PLUGIN_ORDER.slice(26, 35),
-  extensions: PLUGIN_ORDER.slice(35)
+  level3: PLUGIN_ORDER.slice(26, 36),
+  extensions: PLUGIN_ORDER.slice(36)
 })

@@ -122,7 +122,8 @@ export const TEST_BATCHES = Object.freeze({
     'tests/storage-native-drivers.test.js'
   ]),
   bot: Object.freeze([
-    'tests/bot-crypto.test.js'
+    'tests/bot-crypto.test.js',
+    'tests/bot-client-core.test.js'
   ]),
   extensions: Object.freeze([
     'tests/curation-extensions.test.js',

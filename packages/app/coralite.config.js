@@ -124,6 +124,8 @@ import ktPlugin from './src/plugins/kt-plugin.js'
 import securityPlugin from './src/plugins/security-plugin.js'
 import blockedPlugin from './src/plugins/blocked-plugin.js'
 import settingsPlugin from './src/plugins/settings-plugin.js'
+import botPlugin from './src/plugins/bot-plugin.js'
+import capsulePlugin from './src/plugins/capsule-plugin.js'
 
 export default defineConfig({
   output: './dist',
@@ -188,7 +190,7 @@ export default defineConfig({
       ]
     }
   },
-  // All 36 canonical positions are registered in src/config/plugin-order.js.
+  // All 38 canonical positions are registered in src/config/plugin-order.js.
   // See V2-00b / V2-00g.
   plugins: [
     listsPlugin(),
@@ -223,12 +225,14 @@ export default defineConfig({
     pushPlugin(),
     notificationRouterPlugin(),
     ktPlugin(),
+    botPlugin(),
     securityPlugin(),
     blockedPlugin(),
     settingsPlugin(),
     extensionPlugin({
       extensions,
       components: extensionComponents
-    })
+    }),
+    capsulePlugin()
   ]
 })

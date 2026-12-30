@@ -665,6 +665,7 @@ pub fn build_app(state: AppState) -> Router {
         .route("/bots/me/rooms/{room_id}/publisher-keys", get(routes::bot_user::get_publisher_keys_bot))
         .route("/bots/me/operators", get(routes::bot_user::bot_list_operators))
         .route("/bots/me/kt/user/{user_id}", get(routes::bot_user::bot_get_user_key))
+        .route("/kt/bot/{bot_id}", get(routes::bot_user::get_bot_kt))
         .route("/bots/me/settings", get(routes::bot_botapi::bot_list_settings))
         .route("/bots/me/settings/{key}", get(routes::bot_botapi::bot_get_setting).put(routes::bot_botapi::bot_write_setting))
         .route("/bots/me/state/transaction", post(routes::bot_botapi::state_transaction))
