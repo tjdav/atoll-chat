@@ -1,4 +1,4 @@
-use crate::bot::events::{actor_kind, event_context, origin_capsule, append_event};
+use crate::bot::events::{actor_kind, append_event, event_context, origin_capsule};
 use crate::bot::grants::{closure, is_valid_capability, version_capabilities};
 use crate::bot::runtime;
 use crate::bot::util::{audit, ensure_capsules_enabled, new_id};
@@ -14,22 +14,43 @@ use utoipa::ToSchema;
 pub struct BuildMatchRequest {
     pub intent: String,
     pub locale: Option<String>,
+    #[serde(default, alias = "telemetryTier")]
+    pub telemetry_tier: Option<Value>,
+    #[serde(default, alias = "telemetryConsent")]
+    pub telemetry_consent: Option<bool>,
+    #[serde(default, alias = "telemetryPreviewAcknowledged")]
+    pub telemetry_preview_acknowledged: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct BuildComposeRequest {
     pub intent: String,
+    #[serde(default, alias = "recipeId")]
     pub recipe_id: Option<String>,
     pub slots: Option<Value>,
     pub locale: Option<String>,
+    #[serde(default, alias = "draftId")]
     pub draft_id: Option<String>,
+    #[serde(default, alias = "telemetryTier")]
+    pub telemetry_tier: Option<Value>,
+    #[serde(default, alias = "telemetryConsent")]
+    pub telemetry_consent: Option<bool>,
+    #[serde(default, alias = "telemetryPreviewAcknowledged")]
+    pub telemetry_preview_acknowledged: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct BuildPreviewRequest {
+    #[serde(default, alias = "draftId")]
     pub draft_id: Option<String>,
     pub composition: Option<Value>,
     pub locale: Option<String>,
+    #[serde(default, alias = "telemetryTier")]
+    pub telemetry_tier: Option<Value>,
+    #[serde(default, alias = "telemetryConsent")]
+    pub telemetry_consent: Option<bool>,
+    #[serde(default, alias = "telemetryPreviewAcknowledged")]
+    pub telemetry_preview_acknowledged: Option<bool>,
 }
 
 pub async fn call_engine(
@@ -103,6 +124,8 @@ pub fn sanitize_engine_payload(request: &Value) -> Value {
         "ui",
         "capabilities",
         "telemetryTier",
+        "telemetryConsent",
+        "telemetryPreviewAcknowledged",
         "model",
     ];
     let mut out = serde_json::Map::new();
@@ -116,16 +139,102 @@ pub fn sanitize_engine_payload(request: &Value) -> Value {
     Value::Object(out)
 }
 
+fn attach_telemetry_fields(
+    payload: &mut Value,
+    telemetry_tier: Option<&Value>,
+    telemetry_consent: Option<bool>,
+    telemetry_preview_acknowledged: Option<bool>,
+) {
+    let Some(obj) = payload.as_object_mut() else {
+        return;
+    };
+    if let Some(value) = telemetry_tier {
+        obj.insert("telemetryTier".to_string(), value.clone());
+    }
+    if let Some(value) = telemetry_consent {
+        obj.insert("telemetryConsent".to_string(), json!(value));
+    }
+    if let Some(value) = telemetry_preview_acknowledged {
+        obj.insert("telemetryPreviewAcknowledged".to_string(), json!(value));
+    }
+}
+
+pub fn validate_telemetry_payload(body: &Value) -> Result<(), ApiError> {
+    let Some(value) = body.get("telemetryTier") else {
+        return Ok(());
+    };
+    if value.is_null() {
+        return Ok(());
+    }
+    let mut consent = body
+        .get("telemetryConsent")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let mut preview_acknowledged = body
+        .get("telemetryPreviewAcknowledged")
+        .and_then(Value::as_bool);
+    let tier = match value {
+        Value::String(s) => s.clone(),
+        Value::Object(o) => {
+            if let Some(c) = o.get("consent").and_then(Value::as_bool) {
+                consent = c;
+            }
+            if let Some(p) = o
+                .get("previewAcknowledged")
+                .or_else(|| o.get("preview"))
+                .and_then(Value::as_bool)
+            {
+                preview_acknowledged = Some(p);
+            }
+            o.get("tier")
+                .or_else(|| o.get("id"))
+                .or_else(|| o.get("name"))
+                .and_then(Value::as_str)
+                .ok_or_else(|| ApiError::BadRequest("telemetry_tier_missing".to_string()))?
+                .to_string()
+        }
+        _ => {
+            return Err(ApiError::BadRequest(
+                "invalid_telemetry_tier_shape".to_string(),
+            ))
+        }
+    };
+    if !matches!(tier.as_str(), "ephemeral" | "match_only" | "intent_match") {
+        return Err(ApiError::BadRequest(format!(
+            "invalid_telemetry_tier:{tier}"
+        )));
+    }
+    if tier != "ephemeral" && !consent {
+        return Err(ApiError::BadRequest(
+            "telemetry_consent_required".to_string(),
+        ));
+    }
+    if tier == "intent_match" && preview_acknowledged == Some(false) {
+        return Err(ApiError::BadRequest(
+            "telemetry_preview_not_acknowledged".to_string(),
+        ));
+    }
+    Ok(())
+}
+
 pub async fn build_match(
     state: &crate::AppState,
     req: BuildMatchRequest,
 ) -> Result<Value, ApiError> {
     ensure_capsules_enabled(state).await?;
-    let payload = json!({
+    let mut payload = json!({
         "intent": req.intent,
         "locale": req.locale,
     });
-    call_engine(state, "/v1/match", &sanitize_engine_payload(&payload)).await
+    attach_telemetry_fields(
+        &mut payload,
+        req.telemetry_tier.as_ref(),
+        req.telemetry_consent,
+        req.telemetry_preview_acknowledged,
+    );
+    let payload = sanitize_engine_payload(&payload);
+    validate_telemetry_payload(&payload)?;
+    call_engine(state, "/v1/match", &payload).await
 }
 
 pub async fn build_compose(
@@ -141,8 +250,14 @@ pub async fn build_compose(
         "locale": req.locale,
         "draftId": req.draft_id,
     });
-    let sanitized = sanitize_engine_payload(&payload);
-    payload = sanitized;
+    attach_telemetry_fields(
+        &mut payload,
+        req.telemetry_tier.as_ref(),
+        req.telemetry_consent,
+        req.telemetry_preview_acknowledged,
+    );
+    let payload = sanitize_engine_payload(&payload);
+    validate_telemetry_payload(&payload)?;
     let response = call_engine(state, "/v1/compose", &payload).await?;
     let draft_id = new_id("draft");
     let recipe_id = response
@@ -185,14 +300,21 @@ pub async fn build_preview(
     } else {
         req.composition.clone()
     };
-    let payload = json!({
+    let mut payload = json!({
         "composition": composition,
         "locale": req.locale,
         "draftId": req.draft_id,
     });
-    call_engine(state, "/v1/preview", &sanitize_engine_payload(&payload)).await
+    attach_telemetry_fields(
+        &mut payload,
+        req.telemetry_tier.as_ref(),
+        req.telemetry_consent,
+        req.telemetry_preview_acknowledged,
+    );
+    let payload = sanitize_engine_payload(&payload);
+    validate_telemetry_payload(&payload)?;
+    call_engine(state, "/v1/preview", &payload).await
 }
-
 
 /// Server-mediated final compile adapter (M1 T1-05). Resolves the bot command
 /// key or preview owner key server-side, strips client-supplied recipient keys,
@@ -206,9 +328,17 @@ pub async fn build_compile(
     let obj = body
         .as_object()
         .ok_or_else(|| ApiError::BadRequest("invalid_compile_request".to_string()))?;
+    validate_telemetry_payload(&body)?;
     let mut payload = serde_json::Map::new();
     for key in [
-        "intent", "recipeId", "slots", "locale", "composition", "telemetryTier",
+        "intent",
+        "recipeId",
+        "slots",
+        "locale",
+        "composition",
+        "telemetryTier",
+        "telemetryConsent",
+        "telemetryPreviewAcknowledged",
     ] {
         if let Some(v) = obj.get(key) {
             payload.insert(key.to_string(), v.clone());
@@ -244,20 +374,17 @@ pub async fn build_compile(
     }
     if preview {
         payload.insert("preview".to_string(), json!(true));
-        let pubkey: Option<String> = sqlx::query_scalar(
-            "SELECT pubkey FROM user_encryption_keys WHERE user_id = ?",
-        )
-        .bind(owner_user_id)
-        .fetch_optional(&state.pool)
-        .await?;
-        let pubkey = pubkey.ok_or_else(|| {
-            ApiError::Conflict("user_encryption_key_missing".to_string())
-        })?;
+        let pubkey: Option<String> =
+            sqlx::query_scalar("SELECT pubkey FROM user_encryption_keys WHERE user_id = ?")
+                .bind(owner_user_id)
+                .fetch_optional(&state.pool)
+                .await?;
+        let pubkey =
+            pubkey.ok_or_else(|| ApiError::Conflict("user_encryption_key_missing".to_string()))?;
         payload.insert("previewOwnerPublicKey".to_string(), json!(pubkey));
     } else {
-        let cid = capsule_id.ok_or_else(|| {
-            ApiError::BadRequest("capsule_id_required_for_compile".to_string())
-        })?;
+        let cid = capsule_id
+            .ok_or_else(|| ApiError::BadRequest("capsule_id_required_for_compile".to_string()))?;
         let bot_pubkey: Option<String> = sqlx::query_scalar(
             r#"
             SELECT k.bot_command_pubkey
@@ -271,8 +398,8 @@ pub async fn build_compile(
         .bind(&cid)
         .fetch_optional(&state.pool)
         .await?;
-        let bot_pubkey = bot_pubkey
-            .ok_or_else(|| ApiError::Conflict("bot_not_provisioned".to_string()))?;
+        let bot_pubkey =
+            bot_pubkey.ok_or_else(|| ApiError::Conflict("bot_not_provisioned".to_string()))?;
         payload.insert("botCommandPubkey".to_string(), json!(bot_pubkey));
     }
     call_engine(state, "/v1/compile", &Value::Object(payload)).await
@@ -296,7 +423,10 @@ pub struct CapsuleView {
     pub updated_at: DateTime<Utc>,
 }
 
-pub async fn load_capsule_view(pool: &SqlitePool, capsule_id: &str) -> Result<CapsuleView, ApiError> {
+pub async fn load_capsule_view(
+    pool: &SqlitePool,
+    capsule_id: &str,
+) -> Result<CapsuleView, ApiError> {
     let row = sqlx::query(
         r#"
         SELECT c.id, c.owner_user_id, c.handle, c.name, c.description, c.icon, c.status,
@@ -372,11 +502,10 @@ pub fn slug_handle(name: &str) -> String {
 pub async fn unique_handle(pool: &SqlitePool, base: &str) -> Result<String, ApiError> {
     let mut candidate = base.to_string();
     for suffix in 1..=1000 {
-        let exists: Option<i64> =
-            sqlx::query_scalar("SELECT 1 FROM bot_capsules WHERE handle = ?")
-                .bind(&candidate)
-                .fetch_optional(pool)
-                .await?;
+        let exists: Option<i64> = sqlx::query_scalar("SELECT 1 FROM bot_capsules WHERE handle = ?")
+            .bind(&candidate)
+            .fetch_optional(pool)
+            .await?;
         if exists.is_none() {
             return Ok(candidate);
         }
@@ -410,10 +539,12 @@ pub async fn deploy_capsule(
         return Err(ApiError::BadRequest("invalid_capsule_name".to_string()));
     }
     let max_capsules = state.config.bot.max_capsules_per_user;
-    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM bot_capsules WHERE owner_user_id = ? AND status != 'deleted'")
-        .bind(owner_user_id)
-        .fetch_one(&state.pool)
-        .await?;
+    let count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM bot_capsules WHERE owner_user_id = ? AND status != 'deleted'",
+    )
+    .bind(owner_user_id)
+    .fetch_one(&state.pool)
+    .await?;
     if count >= max_capsules as i64 {
         return Err(ApiError::TooManyRequests {
             message: "capsule_quota_exceeded".to_string(),
@@ -421,13 +552,12 @@ pub async fn deploy_capsule(
         });
     }
     if let Some(draft_id) = req.draft_id.as_deref() {
-        let exists: Option<i64> = sqlx::query_scalar(
-            "SELECT 1 FROM bot_drafts WHERE id = ? AND owner_user_id = ?",
-        )
-        .bind(draft_id)
-        .bind(owner_user_id)
-        .fetch_optional(&state.pool)
-        .await?;
+        let exists: Option<i64> =
+            sqlx::query_scalar("SELECT 1 FROM bot_drafts WHERE id = ? AND owner_user_id = ?")
+                .bind(draft_id)
+                .bind(owner_user_id)
+                .fetch_optional(&state.pool)
+                .await?;
         if exists.is_none() {
             return Err(ApiError::NotFound("draft_not_found".to_string()));
         }
@@ -493,11 +623,12 @@ pub async fn capsule_accessible_by_user(
     capsule_id: &str,
     user_id: &str,
 ) -> Result<bool, ApiError> {
-    let owner: Option<String> =
-        sqlx::query_scalar("SELECT owner_user_id FROM bot_capsules WHERE id = ? AND status != 'deleted'")
-            .bind(capsule_id)
-            .fetch_optional(pool)
-            .await?;
+    let owner: Option<String> = sqlx::query_scalar(
+        "SELECT owner_user_id FROM bot_capsules WHERE id = ? AND status != 'deleted'",
+    )
+    .bind(capsule_id)
+    .fetch_optional(pool)
+    .await?;
     if owner.as_deref() == Some(user_id) {
         return Ok(true);
     }
@@ -539,13 +670,12 @@ pub async fn patch_capsule(
         if slug != *h {
             return Err(ApiError::BadRequest("invalid_handle".to_string()));
         }
-        let collision: Option<String> = sqlx::query_scalar(
-            "SELECT id FROM bot_capsules WHERE handle = ? AND id != ?",
-        )
-        .bind(h)
-        .bind(capsule_id)
-        .fetch_optional(&state.pool)
-        .await?;
+        let collision: Option<String> =
+            sqlx::query_scalar("SELECT id FROM bot_capsules WHERE handle = ? AND id != ?")
+                .bind(h)
+                .bind(capsule_id)
+                .fetch_optional(&state.pool)
+                .await?;
         if collision.is_some() {
             return Err(ApiError::Conflict("handle_taken".to_string()));
         }
@@ -636,7 +766,9 @@ pub async fn create_version(
     validate(SchemaKind::CapsuleManifest, &manifest)
         .map_err(|e| ApiError::BadRequest(format!("invalid_manifest:{e}")))?;
     if manifest.get("capsuleId").and_then(Value::as_str) != Some(capsule_id) {
-        return Err(ApiError::BadRequest("manifest_capsule_mismatch".to_string()));
+        return Err(ApiError::BadRequest(
+            "manifest_capsule_mismatch".to_string(),
+        ));
     }
     let version = manifest
         .get("version")
@@ -697,16 +829,67 @@ pub async fn create_version(
     .bind(&version_id)
     .bind(capsule_id)
     .bind(&version)
-    .bind(manifest.get("schemaVersion").and_then(Value::as_str).unwrap_or("1.0"))
-    .bind(manifest.get("minRuntimeVersion").and_then(Value::as_str).unwrap_or("0.1.0"))
-    .bind(manifest.get("minCatalogVersion").and_then(Value::as_str).unwrap_or("1.0"))
+    .bind(
+        manifest
+            .get("schemaVersion")
+            .and_then(Value::as_str)
+            .unwrap_or("1.0"),
+    )
+    .bind(
+        manifest
+            .get("minRuntimeVersion")
+            .and_then(Value::as_str)
+            .unwrap_or("0.1.0"),
+    )
+    .bind(
+        manifest
+            .get("minCatalogVersion")
+            .and_then(Value::as_str)
+            .unwrap_or("1.0"),
+    )
     .bind(json!(cap_list).to_string())
-    .bind(manifest.get("commands").cloned().unwrap_or_else(|| json!([])).to_string())
-    .bind(manifest.get("settings").cloned().unwrap_or_else(|| json!([])).to_string())
-    .bind(manifest.get("surfaces").cloned().unwrap_or_else(|| json!([])).to_string())
-    .bind(manifest.get("actions").cloned().unwrap_or_else(|| json!([])).to_string())
-    .bind(manifest.get("assetSlots").cloned().unwrap_or_else(|| json!([])).to_string())
-    .bind(manifest.get("networkAllowlist").cloned().unwrap_or_else(|| json!([])).to_string())
+    .bind(
+        manifest
+            .get("commands")
+            .cloned()
+            .unwrap_or_else(|| json!([]))
+            .to_string(),
+    )
+    .bind(
+        manifest
+            .get("settings")
+            .cloned()
+            .unwrap_or_else(|| json!([]))
+            .to_string(),
+    )
+    .bind(
+        manifest
+            .get("surfaces")
+            .cloned()
+            .unwrap_or_else(|| json!([]))
+            .to_string(),
+    )
+    .bind(
+        manifest
+            .get("actions")
+            .cloned()
+            .unwrap_or_else(|| json!([]))
+            .to_string(),
+    )
+    .bind(
+        manifest
+            .get("assetSlots")
+            .cloned()
+            .unwrap_or_else(|| json!([]))
+            .to_string(),
+    )
+    .bind(
+        manifest
+            .get("networkAllowlist")
+            .cloned()
+            .unwrap_or_else(|| json!([]))
+            .to_string(),
+    )
     .bind(&ui_component_tag)
     .bind(ui_source)
     .bind(encrypted_bundle.to_string())
@@ -814,12 +997,11 @@ pub async fn activate_version(
         let room_id: String = grant.try_get("room_id")?;
         let grant_bot_id: String = grant.try_get("bot_id")?;
         let status: String = grant.try_get("status")?;
-        let existing_scopes: Vec<String> = sqlx::query_scalar(
-            "SELECT scope FROM room_bot_scopes WHERE grant_id = ?",
-        )
-        .bind(&grant_id)
-        .fetch_all(&state.pool)
-        .await?;
+        let existing_scopes: Vec<String> =
+            sqlx::query_scalar("SELECT scope FROM room_bot_scopes WHERE grant_id = ?")
+                .bind(&grant_id)
+                .fetch_all(&state.pool)
+                .await?;
         let missing: Vec<String> = new_caps
             .iter()
             .filter(|c| !existing_scopes.contains(c))
