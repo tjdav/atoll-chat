@@ -14,6 +14,9 @@
   .bots-detail__section-title { margin: 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }
   .bots-detail__list { margin: 0; padding-inline-start: var(--space-4); font-size: var(--font-size-sm); }
   .bots-detail__actions { display: flex; gap: var(--space-2); }
+  .bots-detail__inline-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+  .bots-detail__row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--font-size-sm); }
+  .bots-detail__row-actions { display: flex; gap: var(--space-1); flex-wrap: wrap; }
 </style>
 
 <script type="module">
@@ -93,6 +96,140 @@
           settingsList.appendChild(li)
         }
         content.appendChild(settingsList)
+      }
+
+      if (capsule.bot_id) {
+        const botId = capsule.bot_id
+        const [health, activityRes, tokensRaw, operatorsRaw] = await Promise.all([
+          bot.getBotHealth(botId).catch(() => null),
+          bot.getBotActivity(botId, 10).catch(() => ({ activity: [] })),
+          bot.listBotTokens(botId).catch(() => []),
+          bot.listOperators(botId).catch(() => [])
+        ])
+        const sectionTitle = (key) => {
+          const title = document.createElement('p')
+          title.className = 'bots-detail__section-title'
+          title.textContent = i18n.t(key)
+          content.appendChild(title)
+          return title
+        }
+
+        if (health) {
+          sectionTitle('bots.health')
+          const dl = document.createElement('dl')
+          dl.className = 'bots-detail__rows'
+          dl.append(
+            ...row(i18n.t('bots.status'), health.status),
+            ...row(i18n.t('bots.consecutiveFailures'), health.consecutiveFailures ?? 0),
+            ...row(i18n.t('bots.deadLetterCount'), health.deadLetterCount ?? 0),
+            ...row(i18n.t('bots.suspendedAt'), health.suspendedAt)
+          )
+          content.appendChild(dl)
+          if (health.status === 'suspended') {
+            const resumeBtn = document.createElement('button')
+            resumeBtn.type = 'button'
+            resumeBtn.className = 'c-btn c-btn--secondary c-btn--sm'
+            resumeBtn.dataset.action = 'resume-bot'
+            resumeBtn.textContent = i18n.t('bots.resumeBot')
+            resumeBtn.addEventListener('click', async () => {
+              await bot.resumeBot(botId)
+              await sync()
+            }, { signal })
+            content.appendChild(resumeBtn)
+          }
+        }
+
+        sectionTitle('bots.operators')
+        const operators = Array.isArray(operatorsRaw) ? operatorsRaw : []
+        if (operators.length === 0) {
+          const p = document.createElement('p')
+          p.textContent = i18n.t('bots.noOperators')
+          content.appendChild(p)
+        } else {
+          for (const op of operators) {
+            const rowEl = document.createElement('div')
+            rowEl.className = 'bots-detail__row'
+            const label = document.createElement('span')
+            label.textContent = op.user_id ?? op.userId ?? ''
+            const removeBtn = document.createElement('button')
+            removeBtn.type = 'button'
+            removeBtn.className = 'c-btn c-btn--secondary c-btn--sm'
+            removeBtn.dataset.action = 'unbind-operator'
+            removeBtn.textContent = i18n.t('bots.unbindOperator')
+            removeBtn.addEventListener('click', async () => {
+              await bot.unbindOperator(botId, op.user_id ?? op.userId)
+              await sync()
+            }, { signal })
+            rowEl.append(label, removeBtn)
+            content.appendChild(rowEl)
+          }
+        }
+        const bindForm = document.createElement('div')
+        bindForm.className = 'bots-detail__inline-form'
+        const operatorInput = document.createElement('input')
+        operatorInput.type = 'text'
+        operatorInput.className = 'c-input'
+        operatorInput.placeholder = i18n.t('bots.operatorUserId')
+        operatorInput.setAttribute('aria-label', i18n.t('bots.operatorUserId'))
+        const bindBtn = document.createElement('button')
+        bindBtn.type = 'button'
+        bindBtn.className = 'c-btn c-btn--secondary c-btn--sm'
+        bindBtn.dataset.action = 'bind-operator'
+        bindBtn.textContent = i18n.t('bots.bindOperator')
+        bindBtn.addEventListener('click', async () => {
+          const userId = operatorInput.value.trim()
+          if (!userId) return
+          await bot.bindOperator(botId, userId)
+          await sync()
+        }, { signal })
+        bindForm.append(operatorInput, bindBtn)
+        content.appendChild(bindForm)
+
+        sectionTitle('bots.tokens')
+        const tokens = Array.isArray(tokensRaw) ? tokensRaw : []
+        if (tokens.length === 0) {
+          const p = document.createElement('p')
+          p.textContent = i18n.t('bots.noTokens')
+          content.appendChild(p)
+        } else {
+          for (const token of tokens) {
+            const rowEl = document.createElement('div')
+            rowEl.className = 'bots-detail__row'
+            const label = document.createElement('span')
+            label.textContent = `${token.label || token.id} · ${token.active ? i18n.t('bots.active') : i18n.t('bots.revoked')}`
+            rowEl.appendChild(label)
+            if (token.active) {
+              const revokeBtn = document.createElement('button')
+              revokeBtn.type = 'button'
+              revokeBtn.className = 'c-btn c-btn--secondary c-btn--sm'
+              revokeBtn.dataset.action = 'revoke-token'
+              revokeBtn.textContent = i18n.t('bots.revokeToken')
+              revokeBtn.addEventListener('click', async () => {
+                await bot.revokeBotToken(botId, token.id)
+                await sync()
+              }, { signal })
+              rowEl.appendChild(revokeBtn)
+            }
+            content.appendChild(rowEl)
+          }
+        }
+
+        sectionTitle('bots.activity')
+        const activity = Array.isArray(activityRes) ? activityRes : (activityRes?.activity ?? [])
+        if (activity.length === 0) {
+          const p = document.createElement('p')
+          p.textContent = i18n.t('bots.noActivity')
+          content.appendChild(p)
+        } else {
+          const list = document.createElement('ul')
+          list.className = 'bots-detail__list'
+          for (const item of activity.slice(0, 10)) {
+            const li = document.createElement('li')
+            li.textContent = `${item.kind}${item.createdAt || item.created_at ? ` · ${item.createdAt ?? item.created_at}` : ''}`
+            list.appendChild(li)
+          }
+          content.appendChild(list)
+        }
       }
 
       const actions = document.createElement('div')
