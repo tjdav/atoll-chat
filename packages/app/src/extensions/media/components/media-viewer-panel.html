@@ -483,10 +483,11 @@
       thumbPending.clear()
     }, { once: true })
 
-    const closeViewer = () => {
+    const closeViewer = (options = {}) => {
       const route = router.getRoute()
+      const replace = Boolean(options.replace)
       if (route.overlay === 'media-viewer') {
-        router.dismiss()
+        router.dismiss(replace ? { replace: true } : undefined)
         return
       }
       router.navigate({
@@ -494,7 +495,8 @@
         list: 'media',
         detail: 'media-viewer',
         id: null,
-        params: route.params ?? {}
+        params: route.params ?? {},
+        replace
       })
     }
 
@@ -508,11 +510,12 @@
       pendingRevealSmooth = smooth && !options.fromScroll
       const route = router.getRoute()
       const params = route.params ?? {}
+      const replace = Boolean(options.replace)
       if (route.overlay === 'media-viewer') {
-        router.present({ route: 'media-viewer', params: { ...params, mediaId: id } })
+        router.present({ route: 'media-viewer', params: { ...params, mediaId: id }, replace })
         return
       }
-      router.navigate({ rail: 'core.media', list: 'media', detail: 'media-viewer', id, params })
+      router.navigate({ rail: 'core.media', list: 'media', detail: 'media-viewer', id, params, replace })
     }
 
     const index = () => siblings.findIndex((item) => item.id === currentItem?.id)
@@ -1722,7 +1725,7 @@
       }
       closeDeleteDialog()
       if (nextItem) {
-        goTo(nextItem.id, { smooth: false })
+        goTo(nextItem.id, { smooth: false, replace: true })
         requestAnimationFrame(() => {
           if (!signal.aborted) surface.focusClose?.()
         })
@@ -1731,7 +1734,7 @@
       const route = router.getRoute()
       const wasOverlay = route.overlay === 'media-viewer'
       const entryFocus = viewerEntryFocus
-      closeViewer()
+      closeViewer({ replace: true })
       if (wasOverlay) {
         requestAnimationFrame(() => {
           if (!signal.aborted && entryFocus instanceof HTMLElement && entryFocus.isConnected) {

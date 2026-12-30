@@ -126,14 +126,15 @@ export default definePlugin({
           const params = typeof opts === 'object' && opts !== null && opts.params
             ? { ...current.params, ...opts.params }
             : current.params
-          commit({ ...current, overlay, id, params })
+          const replace = typeof opts === 'object' && opts !== null && Boolean(opts.replace)
+          commit({ ...current, overlay, id, params }, replace)
         },
 
-        dismiss: () => {
+        dismiss: (options = {}) => {
           if (current.overlay) {
             const base = presentedFrom ?? current
             presentedFrom = null
-            commit({ ...base, overlay: null })
+            commit({ ...base, overlay: null }, Boolean(options.replace))
           } else if (typeof globalThis.history !== 'undefined') {
             globalThis.history.back()
           }
