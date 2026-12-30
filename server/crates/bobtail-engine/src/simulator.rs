@@ -155,6 +155,19 @@ impl Host for DryRunHost {
 }
 
 pub async fn simulate_ast(request: &Value) -> Result<Value, EngineError> {
+    if request.get("ast").is_none() {
+        if let Some(recipe) = request.get("composition").and_then(|c| c.get("recipe")) {
+            let ast_value = crate::compiler::build_ast(recipe)?;
+            let mut wrapped = request.clone();
+            wrapped["ast"] = ast_value;
+            if let Some(slots) = request.get("composition").and_then(|c| c.get("slots")) {
+                if wrapped.get("args").is_none() {
+                    wrapped["args"] = slots.clone();
+                }
+            }
+            return Box::pin(simulate_ast(&wrapped)).await;
+        }
+    }
     let ast_value = request
         .get("ast")
         .ok_or_else(|| EngineError::Validation("preview requires ast".into()))?;

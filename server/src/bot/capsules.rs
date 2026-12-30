@@ -74,7 +74,8 @@ pub async fn call_engine(
         )
     })?;
     let status = resp.status();
-    let value: Value = resp.json().await.map_err(|_| {
+    let text = resp.text().await.unwrap_or_default();
+    let value: Value = serde_json::from_str(&text).map_err(|_| {
         ApiError::InternalCustom(
             axum::http::StatusCode::BAD_GATEWAY,
             "engine_invalid_response".to_string(),
