@@ -6601,6 +6601,49 @@ test('media viewer delete confirms, handles failure, advances and restores focus
   expect(activeClass).toContain('ui-panel__heading')
 })
 
+test('media viewer delete advance replaces history so Back does not reopen deleted media @curation', async ({ page }) => {
+  await openApp(page, '/app/?rail=core.media&list=media&detail=media-viewer')
+  await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
+  await expect(page.locator('media-grid-view')).toContainText('0 media items')
+  const viewer = page.locator('media-viewer-panel .media-viewer')
+  const counter = page.locator('curation-media-viewer [data-counter="true"]')
+  const title = page.locator('curation-media-viewer [data-media-title="true"]')
+  const tiles = page.locator('media-grid-view button.media-tile')
+  const png = solidPng(640, 480)
+  for (const name of ['first.png', 'second.png']) {
+    const chooserPromise = page.waitForEvent('filechooser')
+    await page.locator('media-grid-view [data-action="add-media"]').click()
+    const chooser = await chooserPromise
+    await chooser.setFiles({ name, mimeType: 'image/png', buffer: png })
+    await expect(viewer).toBeVisible({ timeout: 15_000 })
+    await page.locator('curation-media-viewer [data-action="close-viewer"]').click()
+    await expect(viewer).toBeHidden()
+  }
+  await expect(tiles).toHaveCount(2)
+  await page.locator('media-grid-view button.media-tile[aria-label^="Photo: first.png"]').click()
+  await expect(viewer).toBeVisible()
+  await expect(title).toHaveText('first.png')
+  await expect(counter).toHaveText(/of 2$/)
+  const deletedId = new URL(page.url()).searchParams.get('id')
+  const historyLength = await page.evaluate(() => window.history.length)
+
+  const modal = page.locator('ui-modal .ui-modal')
+  await page.locator('curation-media-viewer [data-action="delete-media"]').click()
+  await expect(modal).toBeVisible()
+  await modal.locator('[data-modal-confirm]').click()
+  await expect(modal).toBeHidden()
+  await expect(viewer).toBeVisible()
+  await expect(title).toHaveText('second.png')
+  await expect(counter).toHaveText('1 of 1')
+  expect(await page.evaluate(() => window.history.length)).toBe(historyLength)
+
+  await page.goBack()
+  await expect(viewer).toBeHidden()
+  await expect(page.locator('media-viewer-panel')).not.toContainText('Media item not found')
+  expect(page.url()).not.toContain(deletedId)
+  await expect(tiles).toHaveCount(1)
+})
+
 test('media viewer prefetches adjacent images unless Data Saver is on @curation', async ({ page }) => {
   const requests = []
   await page.route(/\/api\/v1\/attachments\/([^/?]+)/, async (route) => {

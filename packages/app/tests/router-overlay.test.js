@@ -21,3 +21,35 @@ test('dismissing an overlay restores the route it was presented from', async () 
   assert.equal(restored.detail, 'chat')
   assert.equal(restored.params.roomId, 'room-1')
 })
+
+test('present and dismiss can replace the current history entry', async () => {
+  const fakeHistory = {
+    pushes: 0,
+    replaces: 0,
+    pushState() { this.pushes += 1 },
+    replaceState() { this.replaces += 1 },
+    back() {}
+  }
+  const historyDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'history')
+  const locationDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'location')
+  Object.defineProperty(globalThis, 'history', { value: fakeHistory, configurable: true })
+  Object.defineProperty(globalThis, 'location', { value: { pathname: '/app/', search: '' }, configurable: true })
+  try {
+    const router = (await routerPlugin.client.context({}))({})
+    router.navigate({ rail: 'core.chat', list: 'chats', detail: 'chat', id: 'room-1' })
+    router.present({ route: 'media-viewer', params: { mediaId: 'attachment-1' } })
+    router.present({ route: 'media-viewer', params: { mediaId: 'attachment-2' }, replace: true })
+    assert.equal(fakeHistory.pushes, 2)
+    assert.equal(fakeHistory.replaces, 1)
+    assert.equal(router.getRoute().params.mediaId, 'attachment-2')
+    router.dismiss({ replace: true })
+    assert.equal(fakeHistory.pushes, 2)
+    assert.equal(fakeHistory.replaces, 2)
+    assert.equal(router.getRoute().overlay, null)
+  } finally {
+    if (historyDescriptor) Object.defineProperty(globalThis, 'history', historyDescriptor)
+    else delete globalThis.history
+    if (locationDescriptor) Object.defineProperty(globalThis, 'location', locationDescriptor)
+    else delete globalThis.location
+  }
+})
