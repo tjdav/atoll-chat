@@ -6,6 +6,7 @@ import {
   buildDeployRequest,
   buildPreviewRequest,
   buildTelemetryPayload,
+  buildUiPreviewCompileRequest,
   buildUpgradeCompileRequest,
   collectSlotValues,
   normalizeMatch,
@@ -176,6 +177,21 @@ test('builder upgrade helpers suggest versions and validate uniqueness', () => {
   assert.equal(validateUpgradeVersion('1.1', []), 'version_invalid')
   assert.equal(validateUpgradeVersion('1.1.0', ['1.0.0', '1.1.0']), 'version_exists')
   assert.equal(validateUpgradeVersion('1.1.0', ['1.0.0']), null)
+
+  assert.deepEqual(buildUiPreviewCompileRequest({
+    composition,
+    intent: ' magic 8 ball ',
+    recipeId: 'magic-8-ball',
+    telemetry: { telemetryTier: 'match_only', telemetryConsent: true }
+  }), {
+    preview: true,
+    intent: 'magic 8 ball',
+    recipeId: 'magic-8-ball',
+    slots: { openingLine: 'Hello' },
+    composition,
+    telemetryTier: 'match_only',
+    telemetryConsent: true
+  })
 
   assert.deepEqual(buildUpgradeCompileRequest({
     capsuleId: 'cap_1',

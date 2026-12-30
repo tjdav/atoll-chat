@@ -17,6 +17,7 @@
   .bots-builder__list { margin: 0; padding-inline-start: var(--space-4); font-size: var(--font-size-sm); color: var(--color-text-muted); overflow-wrap: anywhere; }
   .bots-builder__status { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); white-space: pre-wrap; }
   .bots-builder__status[data-error="true"] { color: var(--color-danger-text); }
+  .bots-builder__ui-preview { min-width: 0; padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-0); }
 </style>
 
 <script type="module">
@@ -28,12 +29,13 @@
     heading: ({ i18n }) => i18n.t('bots.builderTitle')
   }
 
-  export async function client({ state, refs, bot, router, i18n, signal }) {
+  export async function client({ state, refs, bot, capsule, router, i18n, signal }) {
     const {
       buildComposeRequest,
       buildDeployRequest,
       buildPreviewRequest,
       buildTelemetryPayload,
+      buildUiPreviewCompileRequest,
       buildUpgradeCompileRequest,
       collectSlotValues,
       normalizeMatch,
@@ -61,6 +63,12 @@
     let slotControls = new Map()
     let approved = false
     let busy = false
+    let previewUiHandle = null
+
+    const destroyUiPreview = () => {
+      try { previewUiHandle?.destroy?.() } catch {}
+      previewUiHandle = null
+    }
 
     const field = (labelKey, control) => {
       const label = document.createElement('label')
@@ -394,6 +402,7 @@
     }
 
     const renderPreview = () => {
+      destroyUiPreview()
       previewSection.replaceChildren()
       if (!preview) {
         previewSection.hidden = true
@@ -413,6 +422,80 @@
       addList(previewSection, summary.effects, 'bots.builderNoEffects')
       addText(previewSection, i18n.t('bots.builderStateChanges'), 'bots-builder__section-title')
       addList(previewSection, summary.stateDiffs, 'bots.builderNoStateChanges')
+
+      addText(previewSection, i18n.t('bots.builderPreviewUiTitle'), 'bots-builder__section-title')
+      const uiPreviewStatus = document.createElement('p')
+      uiPreviewStatus.className = 'bots-builder__status'
+      uiPreviewStatus.setAttribute('role', 'status')
+      uiPreviewStatus.setAttribute('aria-live', 'polite')
+      uiPreviewStatus.hidden = true
+      const uiPreviewSlot = document.createElement('div')
+      uiPreviewSlot.className = 'bots-builder__ui-preview'
+      uiPreviewSlot.hidden = true
+      const uiPreviewBtn = document.createElement('button')
+      uiPreviewBtn.type = 'button'
+      uiPreviewBtn.className = 'c-btn c-btn--secondary c-btn--sm'
+      uiPreviewBtn.dataset.action = 'preview-builder-ui'
+      uiPreviewBtn.textContent = i18n.t('bots.builderPreviewUi')
+      uiPreviewBtn.addEventListener('click', async () => {
+        uiPreviewBtn.disabled = true
+        uiPreviewStatus.hidden = false
+        delete uiPreviewStatus.dataset.error
+        uiPreviewStatus.textContent = i18n.t('bots.builderPreviewUiWorking')
+        try {
+          if (!compose || compose.kind !== 'composition') throw new Error(i18n.t('bots.builderComposeFirst'))
+          if (typeof bot.ensureUserEncryptionKey === 'function') await bot.ensureUserEncryptionKey()
+          const compiled = await bot.buildCompile(buildUiPreviewCompileRequest({
+            composition: compose,
+            intent: intentInput.value,
+            recipeId: matchView?.kind === 'match'
+              ? matchView.recipeId
+              : selectedRecipeId ?? compose.recipeId ?? null,
+            telemetry: telemetry()
+          }))
+          if (compiled?.kind !== 'preview' || !compiled?.ui?.source) {
+            throw new Error(compiled?.refusal?.message ?? compiled?.message ?? i18n.t('bots.builderPreviewUiFailed'))
+          }
+          if (!capsule || typeof capsule.mount !== 'function') {
+            throw new Error(i18n.t('bots.builderPreviewUiFailed'))
+          }
+          const tag = compiled.ui.componentTag || `x-${String(compiled.manifest?.handle ?? 'capsule').replace(/[^a-z0-9-]/gi, '-').toLowerCase()}`
+          destroyUiPreview()
+          uiPreviewSlot.replaceChildren()
+          const handle = capsule.mount({
+            container: uiPreviewSlot,
+            tag,
+            source: compiled.ui.source,
+            manifest: compiled.manifest ?? null,
+            state: {},
+            actions: {},
+            onAction: (event) => {
+              uiPreviewStatus.textContent = i18n.t('bots.builderPreviewUiAction', { action: event?.action ?? '' })
+              delete uiPreviewStatus.dataset.error
+            },
+            onError: (failure) => {
+              uiPreviewStatus.dataset.error = 'true'
+              uiPreviewStatus.textContent = failure?.error ?? failure?.errors?.[0]?.message ?? i18n.t('bots.builderPreviewUiFailed')
+            }
+          })
+          if (!handle?.mounted) {
+            throw new Error(handle?.error ?? i18n.t('bots.builderPreviewUiFailed'))
+          }
+          previewUiHandle = handle
+          uiPreviewSlot.hidden = false
+          uiPreviewStatus.textContent = i18n.t('bots.builderPreviewUiReady')
+          delete uiPreviewStatus.dataset.error
+        } catch (err) {
+          destroyUiPreview()
+          uiPreviewSlot.replaceChildren()
+          uiPreviewSlot.hidden = true
+          uiPreviewStatus.dataset.error = 'true'
+          uiPreviewStatus.textContent = err?.message ?? i18n.t('bots.builderPreviewUiFailed')
+        } finally {
+          uiPreviewBtn.disabled = false
+        }
+      }, { signal })
+      previewSection.append(uiPreviewBtn, uiPreviewStatus, uiPreviewSlot)
       updateDeployState()
     }
 
@@ -568,5 +651,6 @@
     closeBtn.textContent = i18n.t('common.close')
     closeBtn.addEventListener('click', () => router.dismiss(), { signal })
     actions.appendChild(closeBtn)
+    signal.addEventListener('abort', destroyUiPreview, { once: true })
   }
 </script>

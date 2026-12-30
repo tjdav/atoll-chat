@@ -209,6 +209,18 @@ export function validateUpgradeVersion (version, existingVersions = []) {
   return null
 }
 
+export function buildUiPreviewCompileRequest ({ composition = null, intent = '', recipeId = null, locale = null, telemetry = {} } = {}) {
+  return {
+    preview: true,
+    intent: String(intent ?? '').trim(),
+    ...(recipeId ? { recipeId } : {}),
+    ...(nonEmptyObject(composition?.slots) ? { slots: composition.slots } : {}),
+    ...(composition ? { composition } : {}),
+    ...(locale ? { locale } : {}),
+    ...(telemetry ?? {})
+  }
+}
+
 export function buildUpgradeCompileRequest ({ capsuleId, version, name, handle, composition, intent, recipeId = null, locale = null, telemetry = {} } = {}) {
   return {
     capsuleId,
