@@ -274,6 +274,8 @@
     let lastWheelNav = 0
     let deleteDialog = null
     let deleteBusy = false
+    let deleteBackToken = null
+    let deleteBackHandle = null
 
     const mimeOf = (item) => String(item?.mimeType || item?.type || '')
     const isImageItem = (item) => mimeOf(item).startsWith('image/')
@@ -1629,7 +1631,34 @@
       requestAnimationFrame(tick)
     }
 
+    const releaseDeleteBack = () => {
+      deleteBackToken = null
+      const handle = deleteBackHandle
+      deleteBackHandle = null
+      if (handle) {
+        try { void handle.remove() } catch {}
+      }
+    }
+
+    const listenDeleteBack = () => {
+      const token = {}
+      deleteBackToken = token
+      void import('@capacitor/app').then(async ({ App }) => {
+        if (signal.aborted || deleteBackToken !== token || !deleteDialog) return
+        const handle = await App.addListener('backButton', () => {
+          if (deleteBackToken !== token || !deleteDialog || deleteBusy) return
+          closeDeleteDialog()
+        })
+        if (signal.aborted || deleteBackToken !== token || !deleteDialog) {
+          try { await handle.remove() } catch {}
+          return
+        }
+        deleteBackHandle = handle
+      }).catch(() => {})
+    }
+
     const closeDeleteDialog = () => {
+      releaseDeleteBack()
       if (!deleteDialog) return
       const modal = deleteDialog
       deleteDialog = null
@@ -1737,6 +1766,7 @@
       deleteDialog = modal
       deleteBusy = false
       document.body.appendChild(modal)
+      listenDeleteBack()
     }
 
     const shareCurrent = async () => {
