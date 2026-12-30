@@ -27,6 +27,9 @@
   .bots-detail__message-body { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-primary); white-space: pre-wrap; overflow-wrap: anywhere; }
   .bots-detail__field { display: flex; flex-direction: column; gap: var(--space-1); }
   .bots-detail__field-label { font-size: var(--font-size-sm); color: var(--color-text-primary); }
+  .bots-detail__asset { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); }
+  .bots-detail__asset-title { margin: 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); color: var(--color-text-primary); }
+  .bots-detail__asset-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 </style>
 
 <script type="module">
@@ -40,12 +43,20 @@
     hideError: ({ state }) => !state.failed
   }
 
-  export async function client({ state, refs, router, bot, i18n, signal }) {
+  export async function client({ state, refs, router, bot, chat, i18n, signal }) {
     const content = refs('content')
     let seq = 0
     let inboxAbort = null
     const { hydrateUserSettingFields, prepareUserSettingWrite } = await import('../../../lib/bot/settings-form.js')
     const { buildCapsulePatch, normalizeVersions, versionIsActive } = await import('../../../lib/bot/capsule-manage.js')
+    const {
+      assetSlotAccept,
+      defaultMimeTypeForSlot,
+      findAssetBinding,
+      normalizeAssetBindings,
+      normalizeAssetSlots,
+      validateAssetFileForSlot
+    } = await import('../../../lib/bot/asset-management.js')
 
     const row = (label, value) => {
       const dt = document.createElement('dt')
@@ -377,6 +388,197 @@
       content.appendChild(versionStatus)
 
       if (meta) {
+        const activeVersion = capsule.active_version ?? meta.activeVersion ?? capsule.activeVersion ?? ''
+        const assetSlots = normalizeAssetSlots(meta)
+        if (assetSlots.length > 0) {
+          const assetsTitle = document.createElement('p')
+          assetsTitle.className = 'bots-detail__section-title'
+          assetsTitle.textContent = i18n.t('bots.assets')
+          content.appendChild(assetsTitle)
+          const assetStatus = document.createElement('p')
+          assetStatus.className = 'bots-detail__summary'
+          assetStatus.setAttribute('role', 'status')
+          assetStatus.setAttribute('aria-live', 'polite')
+          assetStatus.hidden = true
+          const setAssetStatus = (text, error = false) => {
+            assetStatus.textContent = text
+            assetStatus.hidden = !text
+            if (error) assetStatus.dataset.error = 'true'
+            else delete assetStatus.dataset.error
+          }
+          content.appendChild(assetStatus)
+          if (!activeVersion) {
+            const noVersion = document.createElement('p')
+            noVersion.className = 'bots-detail__summary'
+            noVersion.textContent = i18n.t('bots.assetsNoVersion')
+            content.appendChild(noVersion)
+          } else {
+            const [bindingsRaw, roomsRaw] = await Promise.all([
+              bot.listCapsuleAssetBindings(capsule.id, activeVersion).catch(() => []),
+              chat?.listRooms ? chat.listRooms().catch(() => []) : Promise.resolve([])
+            ])
+            if (signal.aborted) return
+            const bindings = normalizeAssetBindings(bindingsRaw)
+            const rooms = (Array.isArray(roomsRaw) ? roomsRaw : []).filter((room) => room && !room.left_at && room.id)
+            const assetList = document.createElement('div')
+            assetList.className = 'bots-detail__prefs'
+            for (const slot of assetSlots) {
+              const assetCard = document.createElement('div')
+              assetCard.className = 'bots-detail__asset'
+              assetCard.dataset.slotId = slot.id
+              const title = document.createElement('p')
+              title.className = 'bots-detail__asset-title'
+              title.textContent = slot.label ? `${slot.label} (${slot.id})` : slot.id
+              assetCard.appendChild(title)
+              const metaText = document.createElement('p')
+              metaText.className = 'bots-detail__summary'
+              metaText.textContent = [
+                slot.type,
+                slot.scope,
+                slot.required ? i18n.t('bots.assetRequired') : ''
+              ].filter(Boolean).join(' · ')
+              assetCard.appendChild(metaText)
+              if (slot.description) {
+                const desc = document.createElement('p')
+                desc.className = 'bots-detail__summary'
+                desc.textContent = slot.description
+                assetCard.appendChild(desc)
+              }
+              let currentBinding = findAssetBinding(bindings, slot)
+              const bindingText = document.createElement('p')
+              bindingText.className = 'bots-detail__summary'
+              const renderBinding = () => {
+                bindingText.textContent = currentBinding
+                  ? i18n.t('bots.assetBound', {
+                      assetId: currentBinding.assetId,
+                      mimeType: currentBinding.mimeType || 'application/octet-stream',
+                      size: currentBinding.sizeBytes
+                    })
+                  : i18n.t('bots.assetUnbound')
+              }
+              renderBinding()
+              assetCard.appendChild(bindingText)
+
+              let scopeControl = null
+              if (slot.scope === 'room') {
+                if (rooms.length > 0) {
+                  scopeControl = document.createElement('select')
+                  scopeControl.className = 'c-input'
+                  scopeControl.setAttribute('aria-label', i18n.t('bots.assetRoomScope'))
+                  for (const room of rooms) {
+                    const option = document.createElement('option')
+                    option.value = room.id
+                    option.textContent = room.name || room.id
+                    scopeControl.appendChild(option)
+                  }
+                  if (currentBinding?.scopeKey && rooms.some((room) => room.id === currentBinding.scopeKey)) {
+                    scopeControl.value = currentBinding.scopeKey
+                  }
+                } else {
+                  scopeControl = document.createElement('input')
+                  scopeControl.type = 'text'
+                  scopeControl.className = 'c-input'
+                  scopeControl.placeholder = i18n.t('bots.assetScopeKeyPlaceholder')
+                  scopeControl.setAttribute('aria-label', i18n.t('bots.assetRoomScope'))
+                  scopeControl.value = currentBinding?.scopeKey ?? ''
+                }
+              } else if (slot.scope === 'session') {
+                scopeControl = document.createElement('input')
+                scopeControl.type = 'text'
+                scopeControl.className = 'c-input'
+                scopeControl.placeholder = i18n.t('bots.assetScopeKeyPlaceholder')
+                scopeControl.setAttribute('aria-label', i18n.t('bots.assetScopeKeyPlaceholder'))
+                scopeControl.value = currentBinding?.scopeKey ?? ''
+              }
+              if (scopeControl) assetCard.appendChild(scopeControl)
+
+              const fileRow = document.createElement('div')
+              fileRow.className = 'bots-detail__asset-row'
+              const fileInput = document.createElement('input')
+              fileInput.type = 'file'
+              fileInput.className = 'c-input'
+              const accept = assetSlotAccept(slot)
+              if (accept) fileInput.accept = accept
+              fileInput.setAttribute('aria-label', i18n.t('bots.assetFileLabel', { slot: slot.label || slot.id }))
+              const uploadBtn = document.createElement('button')
+              uploadBtn.type = 'button'
+              uploadBtn.className = 'c-btn c-btn--secondary c-btn--sm'
+              uploadBtn.dataset.action = 'upload-asset'
+              uploadBtn.textContent = i18n.t('bots.assetUpload')
+              fileRow.append(fileInput, uploadBtn)
+              assetCard.appendChild(fileRow)
+
+              uploadBtn.addEventListener('click', async () => {
+                const file = fileInput.files?.[0]
+                if (!file) {
+                  setAssetStatus(i18n.t('bots.assetChooseFile'), true)
+                  return
+                }
+                const fileCheck = validateAssetFileForSlot(slot, file)
+                if (!fileCheck.valid) {
+                  setAssetStatus(
+                    fileCheck.code === 'file_too_large'
+                      ? i18n.t('bots.assetFileTooLarge')
+                      : i18n.t('bots.assetMimeNotAllowed'),
+                    true
+                  )
+                  return
+                }
+                const scopeKey = slot.scope === 'user' ? '' : String(scopeControl?.value ?? '').trim()
+                if (slot.scope !== 'user' && !scopeKey) {
+                  setAssetStatus(i18n.t('bots.assetScopeRequired'), true)
+                  return
+                }
+                uploadBtn.disabled = true
+                fileInput.disabled = true
+                if (scopeControl) scopeControl.disabled = true
+                setAssetStatus(i18n.t('bots.assetUploading'))
+                try {
+                  const bytes = new Uint8Array(await file.arrayBuffer())
+                  const uploaded = await bot.uploadCapsuleAssetForSlot({
+                    capsuleId: capsule.id,
+                    scopeKind: slot.scope,
+                    scopeKey,
+                    fileBytes: bytes,
+                    mimeType: defaultMimeTypeForSlot(slot, file.type)
+                  })
+                  const boundScopeKey = uploaded?.scope_key ?? uploaded?.scopeKey ?? scopeKey
+                  await bot.bindCapsuleAssetSlot(capsule.id, activeVersion, slot.id, {
+                    scope_kind: slot.scope,
+                    scope_key: boundScopeKey,
+                    asset_id: uploaded.id
+                  })
+                  currentBinding = {
+                    slotId: slot.id,
+                    scopeKind: slot.scope,
+                    scopeKey: boundScopeKey,
+                    assetId: uploaded.id,
+                    mimeType: uploaded.mime_type ?? uploaded.mimeType ?? defaultMimeTypeForSlot(slot, file.type),
+                    sizeBytes: uploaded.size_bytes ?? uploaded.sizeBytes ?? bytes.length
+                  }
+                  renderBinding()
+                  fileInput.value = ''
+                  setAssetStatus(i18n.t('bots.assetUploaded'))
+                } catch (err) {
+                  const code = err?.code ?? ''
+                  const message = code === 'asset_mime_not_allowed'
+                    ? i18n.t('bots.assetMimeNotAllowed')
+                    : code === 'asset_exceeds_slot_max_bytes'
+                      ? i18n.t('bots.assetFileTooLarge')
+                      : `${i18n.t('bots.assetUploadFailed')}${err?.message ? ` ${err.message}` : ''}`
+                  setAssetStatus(message, true)
+                } finally {
+                  uploadBtn.disabled = false
+                  fileInput.disabled = false
+                  if (scopeControl) scopeControl.disabled = false
+                }
+              }, { signal })
+              assetList.appendChild(assetCard)
+            }
+            content.appendChild(assetList)
+          }
+        }
+
         const commandsTitle = document.createElement('p')
         commandsTitle.className = 'bots-detail__section-title'
         commandsTitle.textContent = i18n.t('bots.commands')

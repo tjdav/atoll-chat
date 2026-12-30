@@ -63,6 +63,63 @@ export default definePlugin({
           repo: options.repo ?? instanceContext?.storage?.repos?.surfaceStateCache ?? instanceContext?.repos?.surfaceStateCache,
           ...options
         })
+        const uploadCapsuleAssetForSlot = async ({
+          capsuleId,
+          scopeKind = 'room',
+          scopeKey = '',
+          fileBytes,
+          mimeType = 'application/octet-stream'
+        } = {}) => {
+          await requireCapsules()
+          if (!capsuleId) throw Object.assign(new Error('capsule_id_required'), { code: 'capsule_id_required' })
+          if (!fileBytes || typeof fileBytes.length !== 'number' || fileBytes.length === 0) {
+            throw Object.assign(new Error('asset_file_required'), { code: 'asset_file_required' })
+          }
+          if (!['room', 'session', 'user'].includes(scopeKind)) {
+            throw Object.assign(new Error('invalid_asset_scope'), { code: 'invalid_asset_scope' })
+          }
+          const encrypted = await assetCrypto.encryptCapsuleAssetBytes(fileBytes)
+          const keyWraps = []
+          let resolvedScopeKey = String(scopeKey ?? '')
+          if (scopeKind === 'user') {
+            const userIdValue = resolvedScopeKey || currentUserId()
+            if (!userIdValue) throw Object.assign(new Error('user_id_required'), { code: 'user_id_required' })
+            const userKey = await userKeys.ensureUserEncryptionKey({
+              api,
+              secureStorage: instanceContext?.secureStorage,
+              userId: userIdValue
+            })
+            keyWraps.push({
+              recipient_kind: 'user',
+              recipient_id: userIdValue,
+              wrapped_key: await assetCrypto.wrapAssetContentKey(encrypted.contentKey, userKey.publicKey)
+            })
+            resolvedScopeKey = userIdValue
+          } else {
+            if (!resolvedScopeKey) {
+              throw Object.assign(new Error('asset_scope_key_required'), { code: 'asset_scope_key_required' })
+            }
+            const epoch = await currentRoomEpoch(resolvedScopeKey)
+            const pair = instanceContext?.chat?.roomPublisherKey
+              ? await instanceContext.chat.roomPublisherKey(resolvedScopeKey, epoch)
+              : null
+            if (!pair) throw Object.assign(new Error('room_key_unavailable'), { code: 'room_key_unavailable' })
+            keyWraps.push({
+              recipient_kind: 'room-epoch',
+              recipient_id: resolvedScopeKey,
+              epoch,
+              wrapped_key: await assetCrypto.wrapAssetContentKey(encrypted.contentKey, pair.publicKey)
+            })
+          }
+          return api.uploadCapsuleAsset(capsuleId, {
+            scope_kind: scopeKind,
+            scope_key: resolvedScopeKey,
+            mime_type: mimeType,
+            size_bytes: fileBytes.length,
+            ciphertext: encrypted.ciphertext,
+            key_wraps: keyWraps
+          })
+        }
 
         const syncEventListeners = new Set()
         const surfaceUpdateListeners = new Set()
@@ -304,6 +361,7 @@ export default definePlugin({
           addCapsuleAssetWrap: guarded('addCapsuleAssetWrap', requireCapsules),
           listCapsuleAssetBindings: guarded('listCapsuleAssetBindings', requireCapsules),
           bindCapsuleAssetSlot: guarded('bindCapsuleAssetSlot', requireCapsules),
+          uploadCapsuleAssetForSlot,
           assets: assetCrypto,
           encryptCapsuleAssetBytes: assetCrypto.encryptCapsuleAssetBytes,
           decryptCapsuleAssetBytes: assetCrypto.decryptCapsuleAssetBytes,
