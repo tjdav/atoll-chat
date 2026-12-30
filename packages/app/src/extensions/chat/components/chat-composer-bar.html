@@ -182,6 +182,7 @@
   }
 
   export async function client({ state, refs, chat, command, bot, router, extensions, storeActions, settings, platform, i18n, auth, p2p, pickers, floating, signal }) {
+    const { extractPendingCommandId, formatBotCommandResult } = await import('../../../lib/bot/command-result.js')
     const { createReplyPreviewParts, replyTargetFromMessage } = await import('../../../lib/chat/reply-preview.js')
     const { loadStickerPack, findSticker } = await import('../../../lib/stickers/loader.js')
     const stickerManifest = await loadStickerPack().catch(() => null)
@@ -1411,6 +1412,32 @@
       inputEl.focus()
     }, { signal })
 
+    const deliverBotCommandResult = async (commandId, roomId, abortSignal) => {
+      if (!commandId || !bot?.waitForBotCommandResult) return
+      try {
+        const key = await bot.ensureUserEncryptionKey()
+        const outcome = await bot.waitForBotCommandResult({
+          commandId,
+          userSecret: key.secretKey ?? key,
+          timeoutMs: 15_000,
+          pollMs: 500,
+          ack: true,
+          signal: abortSignal
+        })
+        if (abortSignal?.aborted || activeRoomId() !== roomId) return
+        const content = formatBotCommandResult(outcome?.result)
+        if (!content) return
+        await extensions.emit('core.chat', 'chat:post-local-message', {
+          roomId,
+          content,
+          sourceExtId: 'bot',
+          localSend: true
+        })
+      } catch {
+        // Durable results are best-effort live delivery; fetching remains available via command flows.
+      }
+    }
+
     const sendComposer = async () => {
       const roomId = activeRoomId()
       const status = state.roomNotReady
@@ -1471,7 +1498,7 @@
 
       if (text.startsWith('/')) {
         const [cmdToken, ...args] = text.slice(1).split(/\s+/)
-        await command.execute(cmdToken.toLowerCase(), args, {
+        const executed = await command.execute(cmdToken.toLowerCase(), args, {
           roomId,
           emitLocalMessage: (payload) => extensions.emit('core.chat', 'chat:post-local-message', {
             ...(payload ?? {}),
@@ -1479,6 +1506,8 @@
             localSend: true
           })
         })
+        const pendingCommandId = extractPendingCommandId(executed)
+        if (pendingCommandId) void deliverBotCommandResult(pendingCommandId, roomId, signal)
         return
       }
 
