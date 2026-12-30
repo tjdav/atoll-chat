@@ -29,6 +29,7 @@ export default defineExtension({
     back: 'auto'
   },
   overlays: [
-    { route: 'bots-builder', title: 'Capsule builder', component: 'bots-builder-modal', chrome: 'self' }
+    { route: 'bots-builder', title: 'Capsule builder', component: 'bots-builder-modal', chrome: 'self' },
+    { route: 'bots-room-grants', title: 'Room bots', component: 'bots-room-grants-modal', chrome: 'self' }
   ]
 })

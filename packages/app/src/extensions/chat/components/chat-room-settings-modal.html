@@ -236,6 +236,11 @@
       </div>
     </div>
 
+    <div class="c-setting-row" hidden="{{ hideRoomBots }}">
+      <span class="c-setting-row__label">{{ roomBotsLabel }}</span>
+      <button type="button" class="c-btn c-btn--secondary c-btn--sm" data-action="open-room-bots">{{ manageRoomBotsLabel }}</button>
+    </div>
+
     <div class="room-settings__danger">
       <button class="c-btn c-btn--secondary room-settings__danger-btn" type="button" ref="deleteBtn" data-action="open-room-delete">{{ leaveOrDeleteRoom }}</button>
     </div>
@@ -307,6 +312,8 @@
       storageLabel: '',
       cacheStatusMessage: '',
       canModerate: false,
+      canManageBots: false,
+      botsEnabled: false,
       moderationStatusMsg: '',
       mediaOpen: false,
       retentionOpen: false,
@@ -373,6 +380,9 @@
     hideModerationSection: ({ state }) => !state.moderationOpen,
     hideModeration: ({ state }) => !state.canModerate,
     hideModerationStatus: ({ state }) => !state.moderationStatusMsg,
+    hideRoomBots: ({ state }) => !(state.canManageBots && state.botsEnabled),
+    roomBotsLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.roomBots'),
+    manageRoomBotsLabel: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.manageRoomBots'),
     moderationStatusMessage: ({ state }) => state.moderationStatusMsg,
     moderation: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.moderation'),
     moderationMode: ({ i18n }) => i18n.t('chatroomsettingsmodal.text.moderationMode'),
@@ -641,6 +651,11 @@
       state.peerBlocked = blocked.isBlocked(peerId)
     }, { signal })
     refs('deleteBtn').addEventListener('click', () => router.present({ route: 'room-delete', id: roomId }), { signal })
+    surface.addEventListener('click', (event) => {
+      if (!event.target?.closest?.('[data-action="open-room-bots"]')) return
+      if (!roomId) return
+      router.present({ route: 'bots-room-grants', id: roomId, params: { roomId } })
+    }, { signal })
 
     // Reflect the stored timer and mute; both persist per room across reloads.
     refs('timerSelect').value = String(chat.disappearingTimer?.(roomId) ?? 0)
@@ -925,6 +940,7 @@
       state.canChangeTimer = canDo(role, 'changeDisappearingTimer', mode)
       state.canChangeRetention = canDo(role, 'changeRetention', mode)
       state.canModerate = canDo(role, 'editMetadata', mode)
+      state.canManageBots = canDo(role, 'grantBots', mode)
       state.permissionHintText = state.canManage ? '' : i18n.t('chatroomsettingsmodal.text.ownerOnly')
     }
     // Messenger mode is the server default; this keeps controls stable before
@@ -1016,8 +1032,10 @@
     }
     refs('moderationSelect').value = chat.roomModerationOverride?.(roomId) ?? ''
     // A room override wins over the instance mode for every permission check.
+    const caps = await capabilities?.get?.().catch?.(() => null)
+    state.botsEnabled = Boolean(caps?.bots_enabled ?? caps?.botsEnabled)
     const effectiveMode = await chat.effectiveModerationMode?.(roomId).catch?.(() => null)
-      ?? moderationModeFromCapabilities(await capabilities?.get?.().catch?.(() => null))
+      ?? moderationModeFromCapabilities(caps)
     applyPermissions(effectiveMode)
   }
 </script>
