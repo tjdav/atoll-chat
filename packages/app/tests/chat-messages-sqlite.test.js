@@ -92,6 +92,19 @@ test('sent messages are mirrored into SQLite while legacy stays authoritative', 
   assert.ok(row.created_at > 0)
 })
 
+test('message notifications mark only initial local sends', async () => {
+  const { instanceContext } = createChatContext()
+  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const seen = []
+  chat.onMessage((message, detail) => seen.push({ plaintext: message.plaintext, detail }))
+
+  await chat.send('r1', 'local', { dispatch: false, localSend: true })
+  await chat.send('r1', 'remote', { dispatch: false })
+  await chat.send('r1', 'replay', { dispatch: false, localSend: true, fromOutbox: true })
+
+  assert.deepEqual(seen.map((entry) => entry.detail?.localSend), [true, false, false])
+})
+
 test('attachments are linked to their message when sent', async () => {
   const { attachments, instanceContext } = createChatContext()
   const chat = (await chatPlugin.client.context({}))(instanceContext)

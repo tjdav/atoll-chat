@@ -2698,8 +2698,8 @@ export default definePlugin({
         } catch {}
       }
 
-      const notifyLocal = (roomId) => {
-        for (const cb of localListeners) cb(roomId)
+      const notifyLocal = (roomId, detail = null) => {
+        for (const cb of localListeners) cb(roomId, detail)
       }
 
       const notifyRooms = () => {
@@ -4033,6 +4033,7 @@ export default definePlugin({
           // showing the raw envelope.
           const replayed = isEnvelope(rawPlaintext) ? decodeMessage(rawPlaintext) : null
           const plaintext = replayed ? replayed.text : rawPlaintext
+          const localSend = opts.localSend === true && !opts.fromOutbox
           // Display names travel inside the encrypted envelope: the server
           // never sees them, and this is how peers learn who is who.
           const senderName = opts.senderName ?? replayed?.senderName ?? localSenderName(instanceContext)
@@ -4108,7 +4109,7 @@ export default definePlugin({
             }
           }
 
-          for (const cb of messageListeners) cb(msg)
+          for (const cb of messageListeners) cb(msg, { localSend })
 
           // Encrypt via ts-mls if group state exists and post to server when
           // this is a server-backed room and the user is authenticated.
@@ -5156,7 +5157,7 @@ export default definePlugin({
           if (sqlite) {
             await sqlite.repos.localMessages.upsert(toLocalRow(entry))
           }
-          notifyLocal(roomId)
+          notifyLocal(roomId, options.localSend ? { localSend: true, messageId: entry.id } : null)
           return entry
         },
 

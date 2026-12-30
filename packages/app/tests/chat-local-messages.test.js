@@ -46,3 +46,18 @@ test('local messages are stored in the SQLite local_messages table', async () =>
   assert.deepEqual(await chat.listLocal('r1'), [])
   assert.equal((await chat.listLocal('r2')).length, 1)
 })
+
+test('local message notifications identify composer-submitted results', async () => {
+  const { instanceContext } = createContext()
+  const chat = (await chatPlugin.client.context({}))(instanceContext)
+  const seen = []
+  chat.onLocalChange((roomId, detail) => seen.push({ roomId, detail }))
+
+  const submitted = await chat.addLocal('r1', 'Command output', 'core.chat', { localSend: true })
+  await chat.addLocal('r1', 'Extension notice', 'core.recipes')
+
+  assert.deepEqual(seen, [
+    { roomId: 'r1', detail: { localSend: true, messageId: submitted.id } },
+    { roomId: 'r1', detail: null }
+  ])
+})

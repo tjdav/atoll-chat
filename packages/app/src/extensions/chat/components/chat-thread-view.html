@@ -512,7 +512,6 @@
     let userDetached = false
     let unseen = 0
     let pinning = false
-    let userScrollSeq = 0
 
     const isAtScrollBottom = () =>
       scrollerEl.scrollHeight <= scrollerEl.clientHeight + 8 ||
@@ -535,7 +534,7 @@
     }
 
     const pinToLatest = (smooth = false) => {
-      userScrollSeq += 1
+      cancelSendPin()
       unseen = 0
       pinned = true
       userDetached = false
@@ -560,6 +559,7 @@
     // Jump-to-latest FAB: visible whenever the user is scrolled up (V2-45).
     surface.addEventListener('jump-latest', () => pinToLatest(true), { signal })
     scrollerEl.addEventListener('wheel', () => {
+      cancelSendPin()
       if (!pinning) return
       pinning = false
       pinned = false
@@ -568,12 +568,16 @@
       paintScrollChrome()
     }, { signal, passive: true })
     scrollerEl.addEventListener('touchstart', () => {
+      cancelSendPin()
       if (!pinning) return
       pinning = false
       pinned = false
       userDetached = true
       scrollerEl.scrollTo({ top: scrollerEl.scrollTop, behavior: 'instant' })
       paintScrollChrome()
+    }, { signal, passive: true })
+    scrollerEl.addEventListener('pointerdown', () => {
+      cancelSendPin()
     }, { signal, passive: true })
 
     let topInset = 0
@@ -583,6 +587,68 @@
     let lastScrollTop = scrollerEl.scrollTop
     let lastScrollerWidth = scrollerEl.clientWidth
     let lastScrollerHeight = scrollerEl.clientHeight
+
+    let sendPin = null
+    let sendPinSeq = 0
+    let sendPinTimers = []
+
+    const clearSendPinTimers = () => {
+      for (const timer of sendPinTimers) clearTimeout(timer)
+      sendPinTimers = []
+    }
+
+    const cancelSendPin = () => {
+      if (!sendPin) return
+      sendPin = null
+      clearSendPinTimers()
+    }
+
+    const scrollToLatestNow = () => {
+      pinned = true
+      userDetached = false
+      pinning = false
+      unseen = 0
+      scrollerEl.scrollTop = scrollerEl.scrollHeight
+      lastScrollTop = scrollerEl.scrollTop
+      paintScrollChrome()
+      scrollState?.syncRead()
+    }
+
+    const assertSendPin = (token) => {
+      if (!sendPin || sendPin.token !== token || !sendPin.rendered) return
+      scrollToLatestNow()
+    }
+
+    const startSendPin = (roomId, target) => {
+      clearSendPinTimers()
+      const token = ++sendPinSeq
+      sendPin = { token, roomId, target, rendered: false, scheduled: false }
+      pinned = true
+      userDetached = false
+      unseen = 0
+      paintScrollChrome()
+      return token
+    }
+
+    const scheduleSendPinSettle = (token) => {
+      if (!sendPin || sendPin.token !== token || !sendPin.rendered) return
+      clearSendPinTimers()
+      for (const delay of [0, 60, 160]) {
+        const timer = setTimeout(() => {
+          if (!sendPin || sendPin.token !== token || !sendPin.rendered) return
+          requestAnimationFrame(() => {
+            if (!sendPin || sendPin.token !== token || !sendPin.rendered) return
+            assertSendPin(token)
+            if (delay === 160) {
+              sendPin = null
+              clearSendPinTimers()
+              paintScrollChrome()
+            }
+          })
+        }, delay)
+        sendPinTimers.push(timer)
+      }
+    }
 
     const captureAnchor = () => {
       if (pinned) return
@@ -613,19 +679,18 @@
       const bottomChanged = nextBottom !== bottomInset
       topInset = nextTop
       bottomInset = nextBottom
-      if (bottomChanged && !userDetached) scrollerEl.scrollTop = scrollerEl.scrollHeight
+      if (bottomChanged && (sendPin || !userDetached)) scrollerEl.scrollTop = scrollerEl.scrollHeight
       lastScrollTop = scrollerEl.scrollTop
       paintScrollChrome()
       scrollState?.syncRead()
     }, { signal })
 
     globalThis.addEventListener('atoll:chat-scroll-delta', (event) => {
+      cancelSendPin()
       if (pinning) {
         pinning = false
         scrollerEl.scrollTo({ top: scrollerEl.scrollTop, behavior: 'instant' })
       }
-      userScrollSeq += 1
-      forceBottomOnNextRender = false
       pinned = false
       userDetached = true
       paintScrollChrome()
@@ -637,7 +702,7 @@
       const widthChanged = rect.width !== lastScrollerWidth
       lastScrollerWidth = rect.width
       lastScrollerHeight = rect.height
-      if (!userDetached) {
+      if (sendPin || !userDetached) {
         scrollerEl.scrollTop = scrollerEl.scrollHeight
       } else if (widthChanged && anchorEl?.isConnected) {
         const containerRect = scrollerEl.getBoundingClientRect()
@@ -654,7 +719,7 @@
 
     const contentObserver = new ResizeObserver(() => {
       if (listRendering) return
-      if (pinned && !userDetached) scrollerEl.scrollTop = scrollerEl.scrollHeight
+      if (sendPin || (pinned && !userDetached)) scrollerEl.scrollTop = scrollerEl.scrollHeight
       lastScrollTop = scrollerEl.scrollTop
       paintScrollChrome()
       scrollState?.syncRead()
@@ -881,15 +946,12 @@
     let lastRenderedId = null
     let lastRenderRoomId = null
     let lastJumpedMessageId = null
-    // Set by a fresh own send so the next successful render pins the end,
-    // even if the user was previously parked on an unread divider.
-    let forceBottomOnNextRender = false
-    let lastOwnMessageId = null
     let scrollState = null
     let listRendering = false
     signal.addEventListener('abort', () => {
       renderAbort.abort()
       domAbort.abort()
+      cancelSendPin()
     }, { once: true })
 
     scrollerEl.addEventListener('scroll', () => {
@@ -897,6 +959,13 @@
       captureAnchor()
       const top = scrollerEl.scrollTop
       const atBottom = top + scrollerEl.clientHeight >= scrollerEl.scrollHeight - 8
+      if (sendPin?.rendered && !atBottom) {
+        scrollerEl.scrollTop = scrollerEl.scrollHeight
+        lastScrollTop = scrollerEl.scrollTop
+        paintScrollChrome()
+        if (!listRendering) scrollState?.syncRead()
+        return
+      }
       if (pinning && atBottom) finishPin()
       if (!pinning) {
         if (!userDetached && !atBottom && top >= lastScrollTop) {
@@ -906,8 +975,6 @@
           if (!listRendering) scrollState?.syncRead()
           return
         }
-        if (userDetached !== !atBottom) userScrollSeq += 1
-        if (!atBottom) forceBottomOnNextRender = false
         pinned = atBottom
         userDetached = !atBottom
         if (atBottom && unseen !== 0) unseen = 0
@@ -1008,8 +1075,6 @@
       try {
       const renderRoot = document.createDocumentFragment()
       const previousScrollTop = scrollerEl.scrollTop
-      const forceBottom = forceBottomOnNextRender
-      const renderScrollSeq = userScrollSeq
 
       const roomId = activeRoomId()
       const roomChanged = roomId !== lastRenderRoomId
@@ -1085,16 +1150,20 @@
         const added = unseenAfter(visibleMessages, lastRenderedId)
         if (added > 0) unseen += added
       }
-      // Sending keeps the composer's view pinned to the end even if an unread
-      // divider is still on screen.
-      const previousNewestId = lastRenderedId
-      const newestMessage = visibleMessages.at(-1)
-      const ownSent = Boolean(
-        previousNewestId &&
-        newestMessage &&
-        newestMessage.id !== previousNewestId &&
-        newestMessage.sender === 'You'
-      )
+      const activeSendPin = sendPin && sendPin.roomId === roomId ? sendPin : null
+      if (activeSendPin) {
+        const target = activeSendPin.target ?? {}
+        const targetPresent = Boolean(
+          (target.messageId && (
+            visibleMessages.some((m) => m.id === target.messageId) ||
+            localMessages.some((m) => m.id === target.messageId)
+          )) ||
+          (target.createdAt && visibleMessages.some((m) =>
+            m.sender === 'You' && Number(m.createdAt) === Number(target.createdAt)
+          ))
+        )
+        if (targetPresent) activeSendPin.rendered = true
+      }
 
       // Room timer banner, dismissible for this session (V2-116).
       const timerSeconds = Number(chat.disappearingTimer?.(roomId)) || 0
@@ -1146,8 +1215,6 @@
       // Every await above can have let a newer render run: only the latest
       // render may write to the DOM.
       if (renderSignal.aborted) return
-
-      forceBottomOnNextRender = false
 
       if (timerSeconds > 0 && !sessionStorage.getItem(bannerKey)) {
         renderRoot.appendChild(createBanner())
@@ -2406,16 +2473,13 @@
       mount(renderRoot.childNodes)
 
       // Start reading where the user left off; otherwise keep the end in view.
-      const availableHeight = scrollerEl.clientHeight - topInset - bottomInset
-      const contentHeight = Math.max(messagesEl.offsetHeight, messagesEl.scrollHeight)
-      const fitsOnScreen = contentHeight <= availableHeight + 8
-      const sendPins = renderScrollSeq === userScrollSeq
-      const explicitSend = (forceBottom && sendPins) || (ownSent && sendPins)
-      const preferBottom = explicitSend || fitsOnScreen || (!dividerEl && !userDetached && (fitsOnScreen || pinned || !roomChanged))
+      const fitsOnScreen = scrollerEl.scrollHeight <= scrollerEl.clientHeight + 8
+      const sendPins = Boolean(activeSendPin?.rendered && sendPin?.token === activeSendPin.token)
+      const preferBottom = sendPins || fitsOnScreen || (!dividerEl && !userDetached && (fitsOnScreen || pinned || !roomChanged))
       if (preferBottom) {
         pinned = true
         userDetached = false
-        if (fitsOnScreen) unseen = 0
+        if (fitsOnScreen || sendPins) unseen = 0
         scrollerEl.scrollTop = scrollerEl.scrollHeight
       } else if (dividerEl) {
         pinned = false
@@ -2425,6 +2489,10 @@
         scrollerEl.scrollTop = previousScrollTop
       }
       lastScrollTop = scrollerEl.scrollTop
+      if (sendPins && !activeSendPin.scheduled) {
+        activeSendPin.scheduled = true
+        scheduleSendPinSettle(activeSendPin.token)
+      }
       paintScrollChrome()
       lastRenderedId = visibleMessages.at(-1)?.id ?? lastRenderedId
 
@@ -2720,25 +2788,15 @@
       void chat.refreshRoomMetadata?.(roomId)?.catch?.(() => null)
     }, signal)
 
-    chat.onMessage((message) => {
-      // A freshly sent own message pins the thread to the end.
-      if (
-        message?.sender === 'You' &&
-        message.id &&
-        message.id !== lastOwnMessageId &&
-        Date.now() - Number(message.createdAt ?? 0) < 10_000
-      ) {
-        lastOwnMessageId = message.id
-        forceBottomOnNextRender = true
-        const sentScrollSeq = userScrollSeq
-        // The render above is async; pin again once it has painted so a race
-        // between renders cannot leave the new message below the fold. A later
-        // user scroll wins over this delayed correction.
-        setTimeout(() => {
-          requestAnimationFrame(() => {
-            if (sentScrollSeq === userScrollSeq && !userDetached) pinToLatest(false)
+    chat.onMessage((message, detail) => {
+      if (detail?.localSend && message?.id && message.sender === 'You') {
+        const roomId = message.roomId || activeRoomId()
+        if (roomId === activeRoomId()) {
+          startSendPin(roomId, {
+            messageId: message.id,
+            createdAt: Number(message.createdAt) || 0
           })
-        }, 120)
+        }
       }
       if (!state.readAloudUnavailable && message?.id && message.plaintext && !message.deleted) {
         const roomId = message.roomId || activeRoomId()
@@ -2752,7 +2810,12 @@
       scheduleRender()
     }, signal)
     chat.onReadCount(scheduleRender, signal)
-    chat.onLocalChange(scheduleRender, signal)
+    chat.onLocalChange((roomId, detail) => {
+      if (detail?.localSend && detail.messageId && roomId === activeRoomId()) {
+        startSendPin(roomId, { messageId: detail.messageId })
+      }
+      scheduleRender()
+    }, signal)
     chat.onRoomsChange(scheduleRender, signal)
     chat.onPeerProfileChange?.(scheduleRender, signal)
     router.subscribe(scheduleRender, signal)
