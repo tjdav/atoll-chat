@@ -69,6 +69,23 @@ export function surfaceDisabledKey (roomId, botId, surfaceId) {
   return `${roomId}:${botId}:${surfaceId}`
 }
 
+export function normalizeDisabledSurfaceKeys (meta = {}) {
+  const raw = meta?.disabledCapsuleSurfaces ?? meta?.disabled_capsule_surfaces ?? []
+  if (!Array.isArray(raw)) return []
+  return [...new Set(raw
+    .filter((entry) => typeof entry === 'string' && entry.trim())
+    .map((entry) => entry.trim()))]
+}
+
+export function setSurfaceDisabled (meta = {}, { roomId, botId, surfaceId, disabled = true } = {}) {
+  if (!roomId || !botId || !surfaceId) return { ...(meta ?? {}) }
+  const keys = new Set(normalizeDisabledSurfaceKeys(meta))
+  const key = surfaceDisabledKey(roomId, botId, surfaceId)
+  if (disabled) keys.add(key)
+  else keys.delete(key)
+  return { ...(meta ?? {}), disabled_capsule_surfaces: [...keys].sort() }
+}
+
 export function collectRoomCapsuleSurfaces ({
   grants = [],
   metas = [],

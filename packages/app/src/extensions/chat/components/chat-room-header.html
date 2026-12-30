@@ -58,7 +58,10 @@
 
   export async function client({ state, refs, chat, bot, router, signal }) {
     const { resolveStoredRoomAvatar } = await import('../../../lib/chat/room-avatar.js')
-    const { collectRoomCapsuleSurfaces } = await import('../../../lib/bot/capsule-surfaces.js')
+    const {
+      collectRoomCapsuleSurfaces,
+      normalizeDisabledSurfaceKeys
+    } = await import('../../../lib/bot/capsule-surfaces.js')
     const capsulesBtn = refs('capsulesBtn')
     const clearLocalBtn = refs('clearLocalBtn')
     const settingsBtn = refs('settingsBtn')
@@ -114,14 +117,20 @@
           return botId ? bot.getBot(botId).catch(() => null) : Promise.resolve(null)
         }))
         const role = chat.roomRole?.(roomId) ?? null
-        has = collectRoomCapsuleSurfaces({ grants: active, metas, role }).length > 0
+        const metadata = await chat.roomMetadata?.(roomId).catch?.(() => null) ?? null
+        has = collectRoomCapsuleSurfaces({
+          grants: active,
+          metas,
+          role,
+          disabledKeys: normalizeDisabledSurfaceKeys(metadata)
+        }).length > 0
       } catch {}
       if (seq !== capsuleSeq || signal.aborted) return
       if (state.hasCapsules !== has) state.hasCapsules = has
     }
 
     chat.onLocalChange(syncLocal, signal)
-    chat.onRoomsChange?.(() => { void syncAvatar() }, signal)
+    chat.onRoomsChange?.(() => { void syncAvatar(); void syncCapsules() }, signal)
     chat.onUserAvatarChange?.(() => { void syncAvatar() }, signal)
     chat.onPeerProfileChange?.(() => { void syncAvatar() }, signal)
     router.subscribe(() => {

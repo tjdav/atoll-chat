@@ -3,8 +3,10 @@ import { test } from 'node:test'
 
 import {
   collectRoomCapsuleSurfaces,
+  normalizeDisabledSurfaceKeys,
   normalizeSurfaceDeclarations,
   roleAllowsSurface,
+  setSurfaceDisabled,
   surfaceDisabledKey,
   surfacePresentation
 } from '../src/lib/bot/capsule-surfaces.js'
@@ -87,4 +89,42 @@ test('collects launchable surfaces from active grants filtered by role and disab
 
   const member = collectRoomCapsuleSurfaces({ grants, metas, role: 'member' })
   assert.deepEqual(member.map((entry) => entry.key), ['bot_1:main', 'bot_1:off'])
+})
+
+test('room metadata surface disables toggle per bot surface and filter the catalog', () => {
+  const key = surfaceDisabledKey('room_1', 'bot_1', 'off')
+  assert.deepEqual(normalizeDisabledSurfaceKeys({}), [])
+  assert.deepEqual(normalizeDisabledSurfaceKeys({ disabled_capsule_surfaces: [key, key, '', 5] }), [key])
+  const disabled = setSurfaceDisabled({ name_auto: true }, {
+    roomId: 'room_1',
+    botId: 'bot_1',
+    surfaceId: 'off',
+    disabled: true
+  })
+  assert.deepEqual(disabled.disabled_capsule_surfaces, [key])
+  const reenabled = setSurfaceDisabled(disabled, {
+    roomId: 'room_1',
+    botId: 'bot_1',
+    surfaceId: 'off',
+    disabled: false
+  })
+  assert.deepEqual(reenabled.disabled_capsule_surfaces, [])
+  assert.equal(reenabled.name_auto, true)
+
+  const grants = [{ room_id: 'room_1', bot_id: 'bot_1', capsule_id: 'cap_1', status: 'active' }]
+  const metas = [{
+    botId: 'bot_1',
+    capsuleId: 'cap_1',
+    surfaces: [
+      { id: 'main', kind: 'modal', scope: 'room' },
+      { id: 'off', kind: 'popover', scope: 'room' }
+    ]
+  }]
+  const catalog = collectRoomCapsuleSurfaces({
+    grants,
+    metas,
+    role: 'owner',
+    disabledKeys: normalizeDisabledSurfaceKeys(disabled)
+  })
+  assert.deepEqual(catalog.map((entry) => entry.key), ['bot_1:main'])
 })
