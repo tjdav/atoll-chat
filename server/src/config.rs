@@ -982,7 +982,7 @@ impl Config {
         };
 
         let stt_default_model = env::var("STT_DEFAULT_MODEL")
-            .unwrap_or_else(|_| "whisper-small".to_string())
+            .unwrap_or_else(|_| "tinyasr-en-es-it-pt".to_string())
             .trim()
             .to_string();
 
@@ -1721,7 +1721,7 @@ impl Config {
             stt_models_path: PathBuf::from("/tmp/models/stt"),
             tts_models_path: PathBuf::from("/tmp/models/tts"),
             native_stt_models_path: PathBuf::from("/tmp/models/native/stt"),
-            stt_default_model: "whisper-small".to_string(),
+            stt_default_model: "tinyasr-en-es-it-pt".to_string(),
             tts_default_model: "kokoro-82m".to_string(),
             backup_include_models: false,
             sticker_catalog_enabled: false,

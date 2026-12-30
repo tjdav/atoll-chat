@@ -263,76 +263,91 @@ Java_chat_atoll_whisper_TinyAsrLib_nativeDetectLanguage(
     return result;
 }
 
-extern "C" JNIEXPORT jobjectArray JNICALL
-Java_chat_atoll_whisper_TinyAsrLib_nativeTranscribe(
-        JNIEnv * env, jclass, jlong handle_ptr, jfloatArray samples_array,
+struct TinyAsrStream {
+    tinyasr_session * session = nullptr;
+};
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_chat_atoll_whisper_TinyAsrLib_nativeStreamNew(
+        JNIEnv * env, jclass, jlong handle_ptr,
         jstring language, jint threads, jint beam_size,
         jstring context_title, jstring context_description, jstring context_caption) {
     auto * handle = reinterpret_cast<TinyAsrHandle *>(handle_ptr);
-    if (handle == nullptr || handle->models == nullptr || samples_array == nullptr) {
+    if (handle == nullptr || handle->models == nullptr) {
         throw_runtime(env, "transcription_failed");
-        return nullptr;
-    }
-    const jsize sample_count = env->GetArrayLength(samples_array);
-    if (sample_count <= 0) {
-        throw_runtime(env, "transcription_audio_decode_failed");
-        return nullptr;
+        return 0;
     }
     const std::string lang = jstring_to_string(env, language);
     if (lang.empty() || lang == "auto") {
         throw_runtime(env, "transcription_language_required");
-        return nullptr;
+        return 0;
     }
-    jfloat * samples = env->GetFloatArrayElements(samples_array, nullptr);
-    if (samples == nullptr) {
-        throw_runtime(env, "transcription_failed");
-        return nullptr;
-    }
-
     const int big = pin_to_big_cores();
     int requested_threads = threads > 0 ? threads : 4;
     if (big > 0) requested_threads = std::min(requested_threads, big);
     tinyasr_set_threads(handle->models, static_cast<uint32_t>(std::max(1, requested_threads)));
 
     char err[512] = { 0 };
-    tinyasr_file * file = tinyasr_file_new(handle->models, lang.c_str(),
-        static_cast<uint32_t>(beam_size > 0 ? beam_size : 4), err, sizeof err);
-    if (file == nullptr) {
-        env->ReleaseFloatArrayElements(samples_array, samples, JNI_ABORT);
-        LOGE("tinyasr_file_new failed: %s", err);
+    tinyasr_session * session = tinyasr_session_new(
+        handle->models,
+        lang.c_str(),
+        nullptr,
+        static_cast<uint32_t>(beam_size > 0 ? beam_size : 4),
+        0,
+        err,
+        sizeof err
+    );
+    if (session == nullptr) {
+        LOGE("tinyasr_session_new failed: %s", err);
         throw_runtime(env, "transcription_failed");
-        return nullptr;
+        return 0;
     }
-
     const std::string title = jstring_to_string(env, context_title);
     const std::string description = jstring_to_string(env, context_description);
     const std::string caption = jstring_to_string(env, context_caption);
     if (!title.empty() || !description.empty() || !caption.empty()) {
-        tinyasr_file_set_context(file,
+        tinyasr_session_set_context(session,
             title.empty() ? nullptr : title.c_str(),
             description.empty() ? nullptr : description.c_str(),
             caption.empty() ? nullptr : caption.c_str(),
             0.0f);
     }
+    auto * stream = new TinyAsrStream();
+    stream->session = session;
+    return reinterpret_cast<jlong>(stream);
+}
 
-    tinyasr_file_push(file, samples, static_cast<size_t>(sample_count));
+extern "C" JNIEXPORT jstring JNICALL
+Java_chat_atoll_whisper_TinyAsrLib_nativeStreamPush(
+        JNIEnv * env, jclass, jlong stream_ptr, jfloatArray samples_array, jint offset, jint count) {
+    auto * stream = reinterpret_cast<TinyAsrStream *>(stream_ptr);
+    if (stream == nullptr || stream->session == nullptr || samples_array == nullptr || count <= 0) return nullptr;
+    const jsize total = env->GetArrayLength(samples_array);
+    if (offset < 0 || offset > total || count > total - offset) return nullptr;
+    jfloat * samples = env->GetFloatArrayElements(samples_array, nullptr);
+    if (samples == nullptr) return nullptr;
+    const char * events = tinyasr_session_push(stream->session, samples + offset, static_cast<size_t>(count));
     env->ReleaseFloatArrayElements(samples_array, samples, JNI_ABORT);
-    tinyasr_file_finish(file);
+    if (events == nullptr) return nullptr;
+    return new_string_utf8(env, events);
+}
 
-    std::vector<std::string> pieces;
-    const char * piece = nullptr;
-    while ((piece = tinyasr_file_next(file)) != nullptr) {
-        pieces.emplace_back(piece);
-    }
-    tinyasr_file_free(file);
+extern "C" JNIEXPORT jstring JNICALL
+Java_chat_atoll_whisper_TinyAsrLib_nativeStreamFinish(JNIEnv * env, jclass, jlong stream_ptr) {
+    auto * stream = reinterpret_cast<TinyAsrStream *>(stream_ptr);
+    if (stream == nullptr || stream->session == nullptr) return nullptr;
+    const char * events = tinyasr_session_finish(stream->session);
+    if (events == nullptr) return nullptr;
+    return new_string_utf8(env, events);
+}
 
-    jclass string_class = env->FindClass("java/lang/String");
-    jobjectArray result = env->NewObjectArray(static_cast<jsize>(pieces.size()), string_class, nullptr);
-    if (result == nullptr) return nullptr;
-    for (size_t i = 0; i < pieces.size(); ++i) {
-        jstring j_piece = new_string_utf8(env, pieces[i]);
-        env->SetObjectArrayElement(result, static_cast<jsize>(i), j_piece);
-        env->DeleteLocalRef(j_piece);
+extern "C" JNIEXPORT void JNICALL
+Java_chat_atoll_whisper_TinyAsrLib_nativeStreamFree(JNIEnv *, jclass, jlong stream_ptr) {
+    auto * stream = reinterpret_cast<TinyAsrStream *>(stream_ptr);
+    if (stream == nullptr) return;
+    if (stream->session != nullptr) {
+        tinyasr_session_free(stream->session);
+        stream->session = nullptr;
     }
-    return result;
+    delete stream;
 }

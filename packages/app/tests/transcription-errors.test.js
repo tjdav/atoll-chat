@@ -5,11 +5,11 @@ import { classifyTranscriptionError } from '../src/lib/transcription/errors.js'
 
 test('transcription failures map to distinct user-facing error classes', () => {
   assert.deepEqual(
-    classifyTranscriptionError(new Error('transcription_model_unavailable:whisper-small')),
+    classifyTranscriptionError(new Error('transcription_model_unavailable:tinyasr-en-es-it-pt')),
     { code: 'unavailable', messageKey: 'voice.transcribeUnavailable' }
   )
   assert.deepEqual(
-    classifyTranscriptionError(new Error('model_unavailable:stt:whisper-small')),
+    classifyTranscriptionError(new Error('model_unavailable:stt:tinyasr-en-es-it-pt')),
     { code: 'unavailable', messageKey: 'voice.transcribeUnavailable' }
   )
   assert.deepEqual(

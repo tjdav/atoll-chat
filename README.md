@@ -15,7 +15,7 @@ Atoll Chat is a privacy-first, end-to-end encrypted group messaging app: a self-
 - **Messaging** — rooms, replies, reactions, edits with history, disappearing messages, read state, typing indicators, mentions, unread dividers, pinned/starred items, invites, roles and moderation.
 - **Attachments and media** — client-side encrypted uploads to filesystem or S3 storage, media grid/viewer, link previews and stickers.
 - **Calls** — one-to-one and group voice/video calls using a peer-to-peer mesh or a LiveKit SFU backend, with TURN credentials.
-- **Speech** — on-device TinyASR (per-language packs) / Whisper transcription and Kokoro text-to-speech, with models downloaded from the server's model manifest.
+- **Speech** — on-device TinyASR (per-language packs) transcription on Android, iOS and web/desktop and Kokoro text-to-speech, with models downloaded from the server's model manifest.
 - **Notifications** — Web Push, APNs and FCM delivery, a service worker and native shells.
 - **Extensions** — client-only UI/integration plugins via `@atoll/extend`.
 - **Self-hosted** — one Rust server with SQLite, filesystem/S3 storage and configurable push, model hosting and realtime relay.

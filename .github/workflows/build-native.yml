@@ -53,6 +53,8 @@ jobs:
         working-directory: .
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
       - name: Install Linux prerequisites
         if: matrix.platform == 'linux'
         run: |
@@ -97,6 +99,8 @@ jobs:
         working-directory: .
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
       - name: Build Coralite frontend
         run: pnpm build
       - name: Check Rust crate (pull request)
@@ -141,7 +145,7 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android
+          targets: aarch64-linux-android,wasm32-unknown-unknown
       - name: Build Coralite frontend
         run: pnpm build
       - name: Generate Android native project
@@ -180,6 +184,13 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+        working-directory: .
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios,wasm32-unknown-unknown
+      - name: Build TinyASR iOS XCFramework
+        run: ./packages/capacitor-whisper/scripts/build-ios-tinyasr-xcframework.sh
         working-directory: .
       - name: Build Coralite frontend
         run: pnpm build

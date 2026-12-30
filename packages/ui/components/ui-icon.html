@@ -33,6 +33,7 @@
   .ui-icon--lg { width: 24px; height: 24px; }
   .ui-icon--xl { width: 32px; height: 32px; }
   .ui-icon--2xl { width: 48px; height: 48px; }
+  :host([animate="spin"]) .ui-icon { transform-origin: center; animation: ui-icon-spin 0.9s linear infinite; }
   .ui-icon[data-tone="danger"] { color: var(--color-danger-text); }
   .ui-icon[data-tone="accent"] { color: var(--color-accent-text); }
   .ui-icon[data-tone="success"] { color: var(--color-success); }
@@ -44,7 +45,8 @@
     size: { type: String, default: 'md' },
     tone: { type: String, default: '' },
     variant: { type: String, default: 'line-duotone' },
-    label: { type: String, default: '' }
+    label: { type: String, default: '' },
+    animate: { type: String, default: '' }
   }
 
   export const getters = {

@@ -70,6 +70,10 @@ import { PhoneCallingLineDuotoneIcon } from '@solar-icons/static/line-duotone/ph
 import { ClockCircleLineDuotoneIcon } from '@solar-icons/static/line-duotone/clock-circle'
 import { CloudUploadLineDuotoneIcon } from '@solar-icons/static/line-duotone/cloud-upload'
 import { RefreshCircleLineDuotoneIcon } from '@solar-icons/static/line-duotone/refresh-circle'
+import { PlayLineDuotoneIcon } from '@solar-icons/static/line-duotone/play'
+import { PauseLineDuotoneIcon } from '@solar-icons/static/line-duotone/pause'
+import { SubtitlesLineDuotoneIcon } from '@solar-icons/static/line-duotone/subtitles'
+import { LoaderLineDuotoneIcon } from '@solar-icons/static/line-duotone/loader'
 import { ChatRoundLineBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/chat-round-line'
 import { GalleryBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/gallery'
 import { GalleryAddBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/gallery-add'
@@ -132,6 +136,10 @@ import { PhoneCallingBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/ph
 import { ClockCircleBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/clock-circle'
 import { CloudUploadBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/cloud-upload'
 import { RefreshCircleBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/refresh-circle'
+import { PlayBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/play'
+import { PauseBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/pause'
+import { SubtitlesBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/subtitles'
+import { LoaderBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/loader'
 
 export const SOLAR_ICONS = Object.freeze({
   'chat-round-line': ChatRoundLineLineDuotoneIcon,
@@ -196,6 +204,10 @@ export const SOLAR_ICONS = Object.freeze({
   'clock-circle': ClockCircleLineDuotoneIcon,
   'cloud-upload': CloudUploadLineDuotoneIcon,
   'refresh-circle': RefreshCircleLineDuotoneIcon,
+  play: PlayLineDuotoneIcon,
+  pause: PauseLineDuotoneIcon,
+  subtitles: SubtitlesLineDuotoneIcon,
+  loader: LoaderLineDuotoneIcon,
 })
 
 /** Bold-duotone counterparts for active/filled states. */
@@ -262,6 +274,10 @@ export const SOLAR_FILLED_ICONS = Object.freeze({
   'clock-circle': ClockCircleBoldDuotoneIcon,
   'cloud-upload': CloudUploadBoldDuotoneIcon,
   'refresh-circle': RefreshCircleBoldDuotoneIcon,
+  play: PlayBoldDuotoneIcon,
+  pause: PauseBoldDuotoneIcon,
+  subtitles: SubtitlesBoldDuotoneIcon,
+  loader: LoaderBoldDuotoneIcon,
 })
 
 export const SOLAR_BOLD_ICONS = SOLAR_FILLED_ICONS

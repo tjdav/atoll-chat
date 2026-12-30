@@ -121,7 +121,14 @@
   .chat-msg__preview-title { font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chat-msg__preview-desc { font-size: var(--font-size-xs); opacity: 0.85; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .chat-msg__voice { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
-  .chat-msg__voice-play { width: 32px; height: 32px; border: 0; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; font-size: 12px; cursor: pointer; flex-shrink: 0; }
+  .chat-msg__voice-actions { display: inline-flex; align-items: center; gap: var(--space-1); flex-shrink: 0; }
+  .chat-msg__voice-play, .chat-msg__voice-transcribe, .chat-msg__voice-spinner { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; cursor: pointer; flex-shrink: 0; }
+  .chat-msg__voice-transcribe[hidden], .chat-msg__voice-spinner[hidden] { display: none; }
+  .chat-msg__voice-spinner { cursor: default; }
+  .chat-msg__voice-play:hover, .chat-msg__voice-transcribe:hover { background: color-mix(in srgb, currentColor 18%, transparent); }
+  .chat-msg__voice-play:focus-visible, .chat-msg__voice-transcribe:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+  .chat-msg__voice-play:disabled, .chat-msg__voice-transcribe:disabled { opacity: 0.45; cursor: default; }
+  .chat-msg__voice-play ui-icon, .chat-msg__voice-transcribe ui-icon, .chat-msg__voice-spinner ui-icon { color: inherit; }
   .chat-msg__voice-bars { display: flex; align-items: center; gap: 2px; height: 22px; flex: 1; min-width: 60px; }
   .chat-msg__voice-bars span { width: 3px; border-radius: 2px; background: currentColor; opacity: 0.35; }
   .chat-msg__voice-bars span[data-played="true"] { opacity: 1; }
@@ -133,21 +140,16 @@
   .chat-msg__transcript-head { justify-content: space-between; margin-bottom: var(--space-1); }
   .chat-msg__transcript-label { font-weight: var(--font-weight-semibold); letter-spacing: 0.01em; }
   .chat-msg__transcript-text { margin: 0; font-size: var(--font-size-sm); line-height: var(--line-height-body); white-space: pre-wrap; overflow-wrap: anywhere; }
-  .chat-msg__transcript-status { display: flex; flex-direction: column; gap: var(--space-2); }
+  .chat-msg__transcript-status { display: flex; align-items: center; gap: var(--space-2); }
   .chat-msg__transcript-status-text { font-size: var(--font-size-xs); line-height: var(--line-height-body); }
-  .chat-msg__transcript-progress-track { position: relative; height: 4px; overflow: hidden; border-radius: var(--radius-pill); background: color-mix(in srgb, currentColor 18%, transparent); }
-  .chat-msg__transcript-progress-fill { display: block; height: 100%; width: 0%; border-radius: inherit; background: currentColor; transition: width 180ms ease-out; }
-  .chat-msg__transcript-progress-fill[data-indeterminate="true"] { width: 35%; animation: transcript-progress 1.1s ease-in-out infinite alternate; }
-  @keyframes transcript-progress { from { transform: translateX(-60%); } to { transform: translateX(240%); } }
-  @media (prefers-reduced-motion: reduce) { .chat-msg__transcript-progress-fill { transition: none; } .chat-msg__transcript-progress-fill[data-indeterminate="true"] { animation: none; width: 50%; } }
+  .chat-msg__transcript-stream { margin: var(--space-2) 0 0; font-size: var(--font-size-sm); line-height: var(--line-height-body); white-space: pre-wrap; overflow-wrap: anywhere; }
   .chat-msg__transcript-warning-text { flex: 1; min-width: 0; font-size: var(--font-size-xs); line-height: var(--line-height-body); overflow-wrap: anywhere; }
-  .chat-msg__transcript-warning ui-icon, .chat-msg__transcript-action ui-icon, .chat-msg__transcript-copy ui-icon, .chat-msg__transcript-retry ui-icon, .chat-msg__transcript-suggest ui-icon { flex: none; color: inherit; }
-  .chat-msg__transcript-action, .chat-msg__transcript-copy, .chat-msg__transcript-retry, .chat-msg__transcript-suggest { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); min-height: 32px; padding: 0 var(--space-3); border: 1px solid color-mix(in srgb, currentColor 36%, transparent); border-radius: var(--radius-pill); background: transparent; color: inherit; font: inherit; font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); cursor: pointer; align-self: flex-start; }
+  .chat-msg__transcript-warning ui-icon, .chat-msg__transcript-copy ui-icon, .chat-msg__transcript-retry ui-icon, .chat-msg__transcript-suggest ui-icon { flex: none; color: inherit; }
+  .chat-msg__transcript-copy, .chat-msg__transcript-retry, .chat-msg__transcript-suggest { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); min-height: 32px; padding: 0 var(--space-3); border: 1px solid color-mix(in srgb, currentColor 36%, transparent); border-radius: var(--radius-pill); background: transparent; color: inherit; font: inherit; font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); cursor: pointer; align-self: flex-start; }
   .chat-msg__transcript-copy, .chat-msg__transcript-retry { min-height: 28px; padding: 0 var(--space-2); }
-  .chat-msg__transcript-action:hover, .chat-msg__transcript-copy:hover, .chat-msg__transcript-retry:hover, .chat-msg__transcript-suggest:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
-  .chat-msg__transcript-action:focus-visible, .chat-msg__transcript-copy:focus-visible, .chat-msg__transcript-retry:focus-visible, .chat-msg__transcript-suggest:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+  .chat-msg__transcript-copy:hover, .chat-msg__transcript-retry:hover, .chat-msg__transcript-suggest:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+  .chat-msg__transcript-copy:focus-visible, .chat-msg__transcript-retry:focus-visible, .chat-msg__transcript-suggest:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
   .chat-msg__transcript-suggest { border-style: dashed; background: transparent; text-align: start; white-space: normal; }
-  .chat-msg__transcript-aa { font-size: var(--font-size-sm); font-weight: var(--font-weight-bold); letter-spacing: -0.02em; }
   .chat-msg__attachments { display: flex; flex-direction: column; gap: var(--space-1); margin-top: 0; position: relative; }
   .chat-msg__body + .chat-msg__attachments,
   .chat-msg__preview + .chat-msg__attachments,
@@ -1746,12 +1748,25 @@
             const wrap = document.createElement('div')
             wrap.className = 'chat-msg__voice'
 
+            const createIcon = (name) => {
+              const icon = document.createElement('ui-icon')
+              icon.setAttribute('name', name)
+              icon.setAttribute('size', 'sm')
+              icon.setAttribute('aria-hidden', 'true')
+              return icon
+            }
+
             const playBtn = document.createElement('button')
             playBtn.type = 'button'
             playBtn.className = 'chat-msg__voice-play'
             playBtn.dataset.action = 'play-voice'
             playBtn.setAttribute('aria-label', i18n.t('voice.play'))
-            playBtn.textContent = '▶'
+            const playIcon = createIcon('play')
+            playBtn.appendChild(playIcon)
+
+            const voiceActions = document.createElement('div')
+            voiceActions.className = 'chat-msg__voice-actions'
+            voiceActions.appendChild(playBtn)
 
             const barsEl = document.createElement('div')
             barsEl.className = 'chat-msg__voice-bars'
@@ -1776,14 +1791,9 @@
             const seconds = Math.max(0, Math.round((Number(msg.voice.durationMs) || 0) / 1000))
             durationEl.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 
-            wrap.append(playBtn, barsEl, durationEl)
+            wrap.append(voiceActions, barsEl, durationEl)
             bubble.appendChild(wrap)
 
-            const modeLabel = (mode) => i18n.t(
-              mode === 'multilingual' || mode === 'accurate'
-                ? 'settings.transcriptionModeMultilingual'
-                : 'settings.transcriptionModeFast'
-            )
             const transcriptHost = document.createElement('div')
             transcriptHost.className = 'chat-msg__transcript'
             const transcriptKey = `${roomId}:${msg.id}`
@@ -1793,7 +1803,7 @@
                 transcript: msg.transcript ?? null,
                 busy: false,
                 status: '',
-                progress: null,
+                partialText: '',
                 error: null,
                 copied: false,
                 copyResetTimer: null,
@@ -1803,19 +1813,13 @@
             } else if (!transcriptState.busy && !transcriptState.transcript && msg.transcript) {
               transcriptState.transcript = msg.transcript
             }
-            const transcriptIcon = (name) => {
-              const icon = document.createElement('ui-icon')
-              icon.setAttribute('name', name)
-              icon.setAttribute('size', 'sm')
-              icon.setAttribute('aria-hidden', 'true')
-              return icon
-            }
+            if (typeof transcriptState.partialText !== 'string') transcriptState.partialText = ''
             const transcriptButton = (className, labelKey, iconName, action, onClick) => {
               const button = document.createElement('button')
               button.type = 'button'
               button.className = className
               button.dataset.action = action
-              if (iconName) button.appendChild(transcriptIcon(iconName))
+              if (iconName) button.appendChild(createIcon(iconName))
               const label = document.createElement('span')
               label.textContent = i18n.t(labelKey)
               button.appendChild(label)
@@ -1839,15 +1843,15 @@
               if (transcriptState.busy || voiceMeta.pending) return
               transcriptState.busy = true
               transcriptState.error = null
-              transcriptState.progress = null
+              transcriptState.partialText = ''
               transcriptState.status = i18n.t('voice.transcribing')
               transcriptState.paint?.()
               try {
                 const url = chat.attachmentPreviewUrl?.(voiceMeta) ?? await chat.loadAttachmentPreview(voiceMeta)
                 if (!url) throw new Error('voice_attachment_unavailable')
                 const result = await transcription.transcribe(url, {
-                  mode: overrideMode ?? settings.get('transcriptionMode') ?? 'fast',
-                  variant: settings.get('transcriptionMultilingualModel') ?? 'turbo',
+                  mode: overrideMode ?? 'fast',
+                  variant: null,
                   language: settings.get('transcriptionLanguage') ?? 'auto',
                   contextTitle: typingContext.roomTitle || typingContext.directRoomTitle,
                   contextDescription: typingContext.roomDescription,
@@ -1857,21 +1861,19 @@
                     if (signal.aborted) return
                     if (event.stage === 'downloading') {
                       const total = Number(event.totalBytes) || 0
-                      const loaded = Number(event.loadedBytes) || 0
-                      transcriptState.progress = total > 0 ? Math.max(0, Math.min(1, loaded / total)) : null
                       transcriptState.status = total > 0
                         ? i18n.t('voice.transcribeDownloading', { size: formatBytes(total) })
                         : i18n.t('voice.transcribing')
-                    } else if (event.stage === 'transcribing') {
-                      const fraction = Number(event.progress)
-                      transcriptState.progress = Number.isFinite(fraction)
-                        ? Math.max(0, Math.min(1, fraction))
-                        : null
-                      transcriptState.status = i18n.t('voice.transcribing')
-                    } else if (event.stage === 'loading') {
-                      transcriptState.progress = null
+                    } else if (event.stage === 'transcribing' || event.stage === 'loading') {
                       transcriptState.status = i18n.t('voice.transcribing')
                     }
+                    scheduleProgressPaint()
+                  },
+                  onPartial: (partial) => {
+                    if (signal.aborted || !transcriptState.busy) return
+                    const next = String(partial ?? '').trim()
+                    if (next === transcriptState.partialText) return
+                    transcriptState.partialText = next
                     scheduleProgressPaint()
                   }
                 })
@@ -1889,12 +1891,41 @@
                 }
               } finally {
                 transcriptState.busy = false
-                transcriptState.progress = null
+                transcriptState.partialText = ''
                 if (!signal.aborted) transcriptState.paint?.()
               }
             }
+            const transcribeBtn = document.createElement('button')
+            transcribeBtn.type = 'button'
+            transcribeBtn.className = 'chat-msg__voice-transcribe'
+            transcribeBtn.dataset.action = 'transcribe-voice'
+            transcribeBtn.appendChild(createIcon('subtitles'))
+            transcribeBtn.addEventListener('click', (event) => {
+              event.stopPropagation()
+              void runTranscribe()
+            }, { signal: domSignal })
+            voiceActions.appendChild(transcribeBtn)
+            const spinnerEl = document.createElement('span')
+            spinnerEl.className = 'chat-msg__voice-spinner'
+            spinnerEl.hidden = true
+            spinnerEl.setAttribute('aria-hidden', 'true')
+            const spinnerIcon = createIcon('loader')
+            spinnerIcon.setAttribute('animate', 'spin')
+            spinnerEl.appendChild(spinnerIcon)
+            voiceActions.appendChild(spinnerEl)
             const paintTranscript = () => {
               transcriptState.paint = paintTranscript
+              const transcript = transcriptState.transcript
+              const showTranscript = Boolean(transcript) && settings.get('showTranscript') !== false
+              const showTranscribeAction = !transcriptState.busy && (!transcriptState.error || showTranscript)
+              transcribeBtn.hidden = !showTranscribeAction
+              spinnerEl.hidden = !transcriptState.busy
+              transcribeBtn.disabled = Boolean(voiceMeta.pending)
+              if (voiceMeta.pending) transcribeBtn.setAttribute('aria-disabled', 'true')
+              else transcribeBtn.removeAttribute('aria-disabled')
+              const transcribeLabel = i18n.t(transcript ? 'voice.retranscribe' : 'voice.transcribe')
+              transcribeBtn.setAttribute('aria-label', transcribeLabel)
+              transcribeBtn.title = transcribeLabel
               if (transcriptState.busy) {
                 let card = transcriptHost.childElementCount === 1
                   ? transcriptHost.firstElementChild
@@ -1909,40 +1940,24 @@
                   status.className = 'chat-msg__transcript-status'
                   const text = document.createElement('span')
                   text.className = 'chat-msg__transcript-status-text'
-                  const track = document.createElement('div')
-                  track.className = 'chat-msg__transcript-progress-track'
-                  track.setAttribute('role', 'progressbar')
-                  track.setAttribute('aria-label', i18n.t('voice.transcribing'))
-                  track.setAttribute('aria-valuemin', '0')
-                  track.setAttribute('aria-valuemax', '100')
-                  const fill = document.createElement('span')
-                  fill.className = 'chat-msg__transcript-progress-fill'
-                  track.appendChild(fill)
-                  status.append(text, track)
-                  card.appendChild(status)
+                  status.appendChild(text)
+                  const stream = document.createElement('p')
+                  stream.className = 'chat-msg__transcript-stream'
+                  stream.hidden = true
+                  card.append(status, stream)
                   transcriptHost.appendChild(card)
                 }
                 const text = card.querySelector('.chat-msg__transcript-status-text')
-                const track = card.querySelector('[role="progressbar"]')
-                const fill = track?.querySelector('.chat-msg__transcript-progress-fill')
                 if (text) text.textContent = transcriptState.status || i18n.t('voice.transcribing')
-                if (fill && track) {
-                  if (transcriptState.progress == null) {
-                    fill.dataset.indeterminate = 'true'
-                    fill.style.removeProperty('width')
-                    track.removeAttribute('aria-valuenow')
-                  } else {
-                    delete fill.dataset.indeterminate
-                    const percent = Math.round(transcriptState.progress * 100)
-                    fill.style.width = `${percent}%`
-                    track.setAttribute('aria-valuenow', String(percent))
-                  }
+                const stream = card.querySelector('.chat-msg__transcript-stream')
+                const partial = String(transcriptState.partialText ?? '').trim()
+                if (stream) {
+                  stream.hidden = !partial
+                  stream.textContent = partial
                 }
                 return
               }
               transcriptHost.replaceChildren()
-              const transcript = transcriptState.transcript
-              const showTranscript = Boolean(transcript) && settings.get('showTranscript') !== false
               if (showTranscript) {
                 const card = document.createElement('div')
                 card.className = 'chat-msg__transcript-card'
@@ -1950,7 +1965,7 @@
                 head.className = 'chat-msg__transcript-head'
                 const label = document.createElement('span')
                 label.className = 'chat-msg__transcript-label'
-                label.textContent = i18n.t('voice.transcribed', { mode: modeLabel(transcript.mode) })
+                label.textContent = i18n.t('voice.transcribed')
                 const copyBtn = transcriptButton(
                   'chat-msg__transcript-copy',
                   transcriptState.copied ? 'voice.copied' : 'voice.copy',
@@ -1975,15 +1990,6 @@
                 text.className = 'chat-msg__transcript-text'
                 text.textContent = String(transcript.text ?? '').trim() || i18n.t('voice.noSpeechDetected')
                 card.append(head, text)
-                if (transcript.badQuality && transcript.suggestedMode && transcription.supportsMode?.(transcript.suggestedMode) !== false) {
-                  const hint = document.createElement('button')
-                  hint.type = 'button'
-                  hint.className = 'chat-msg__transcript-suggest'
-                  hint.dataset.action = 'transcribe-voice-suggest'
-                  hint.textContent = i18n.t('voice.transcribeBadQuality', { mode: modeLabel(transcript.suggestedMode) })
-                  hint.addEventListener('click', () => { void runTranscribe(transcript.suggestedMode) }, { signal: domSignal })
-                  card.appendChild(hint)
-                }
                 transcriptHost.appendChild(card)
               }
               if (transcriptState.error) {
@@ -1993,7 +1999,7 @@
                 const row = document.createElement('div')
                 row.className = 'chat-msg__transcript-warning-row'
                 row.append(
-                  transcriptIcon('danger-triangle'),
+                  createIcon('danger-triangle'),
                   Object.assign(document.createElement('span'), {
                     className: 'chat-msg__transcript-warning-text',
                     textContent: transcriptState.error.message
@@ -2008,23 +2014,6 @@
                 )
                 warning.appendChild(row)
                 transcriptHost.appendChild(warning)
-              }
-              if (!transcriptState.error || showTranscript) {
-                const button = document.createElement('button')
-                button.type = 'button'
-                button.className = 'chat-msg__transcript-action'
-                button.dataset.action = 'transcribe-voice'
-                const aa = document.createElement('span')
-                aa.className = 'chat-msg__transcript-aa'
-                aa.setAttribute('aria-hidden', 'true')
-                aa.textContent = 'Aa'
-                const label = document.createElement('span')
-                label.textContent = i18n.t(transcript ? 'voice.retranscribe' : 'voice.transcribe')
-                button.append(aa, label)
-                button.disabled = Boolean(voiceMeta.pending)
-                if (voiceMeta.pending) button.setAttribute('aria-disabled', 'true')
-                button.addEventListener('click', () => { void runTranscribe() }, { signal: domSignal })
-                transcriptHost.appendChild(button)
               }
             }
             paintTranscript()
@@ -2066,7 +2055,7 @@
             const stopVoice = () => {
               voiceAudio?.pause?.()
               voiceAudio = null
-              playBtn.textContent = '▶'
+              playIcon.setAttribute('name', 'play')
               playBtn.setAttribute('aria-label', i18n.t('voice.play'))
               paint(0)
             }
@@ -2080,7 +2069,7 @@
               const url = chat.attachmentPreviewUrl?.(voiceMeta) ?? await chat.loadAttachmentPreview(voiceMeta)
               if (!url || renderSignal.aborted) return
               voiceAudio = new Audio(url)
-              playBtn.textContent = '❚❚'
+              playIcon.setAttribute('name', 'pause')
               playBtn.setAttribute('aria-label', i18n.t('voice.pause'))
               voiceAudio.addEventListener('timeupdate', () => {
                 const total = voiceAudio.duration || ((Number(msg.voice.durationMs) || 0) / 1000) || 1

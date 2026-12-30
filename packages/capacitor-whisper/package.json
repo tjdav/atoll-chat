@@ -4,13 +4,13 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Atoll native local voice transcription (whisper.cpp) Capacitor plugin for Android and iOS.",
+  "description": "Atoll native local voice transcription (TinyASR) Capacitor plugin for Android and iOS.",
   "main": "index.js",
   "files": [
     "android/src/main/",
     "android/build.gradle",
     "ios/Sources",
-    "ios/Whisper.xcframework",
+    "ios/TinyAsr.xcframework",
     "AtollCapacitorWhisper.podspec",
     "index.js"
   ],

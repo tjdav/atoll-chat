@@ -80,7 +80,7 @@ test('native shells redirect directory paths to the page index.html', () => {
   assert.match(script, /protocol === 'https:' && host === 'localhost'/)
 })
 
-test('iOS sync script keeps the native whisper deployment target at iOS 16.4', () => {
+test('iOS sync script keeps the native transcription deployment target at iOS 16.4', () => {
   const script = text('../scripts/configure-ios-notification-extension.mjs')
   assert.match(script, /IPHONEOS_DEPLOYMENT_TARGET', '16\.4'/)
   assert.match(script, /platform :ios, '16\.4'/)
