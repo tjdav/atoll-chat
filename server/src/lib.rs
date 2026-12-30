@@ -57,6 +57,7 @@ pub mod sync;
 pub mod welcomes;
 
 use axum::{
+    extract::DefaultBodyLimit,
     http::{header, HeaderName, HeaderValue, Method},
     routing::{delete, get, patch, post, put},
     Router,
@@ -263,6 +264,9 @@ impl axum::extract::FromRef<AppState> for RoomEventBroadcast {
 
 pub fn build_app(state: AppState) -> Router {
     let sticker_router = routes::stickers::router(state.clone());
+    let max_upload = usize::try_from(state.config.max_file_size_bytes).unwrap_or(usize::MAX);
+    let multipart_upload_limit = max_upload.saturating_add(1_048_576);
+    let json_upload_limit = max_upload.saturating_mul(4).saturating_div(3).saturating_add(1_048_576);
 
     let api_routes = Router::new()
         .route(
@@ -387,7 +391,9 @@ pub fn build_app(state: AppState) -> Router {
         )
         .route(
             "/users/me/avatar",
-            post(routes::attachments::upload_avatar).delete(routes::attachments::delete_avatar),
+            post(routes::attachments::upload_avatar)
+                .delete(routes::attachments::delete_avatar)
+                .layer(DefaultBodyLimit::max(multipart_upload_limit)),
         )
         .route("/users/me/export", get(routes::users::export_me))
         .route("/users/me/sessions", get(routes::sessions::list))
@@ -614,7 +620,10 @@ pub fn build_app(state: AppState) -> Router {
             "/rooms/{id}/sessions/{session_id}/signal",
             post(routes::room_sessions::signal),
         )
-        .route("/rooms/{id}/attachments", post(routes::attachments::upload))
+        .route(
+            "/rooms/{id}/attachments",
+            post(routes::attachments::upload).layer(DefaultBodyLimit::max(multipart_upload_limit)),
+        )
         .route(
             "/attachments/{id}",
             get(routes::attachments::download).delete(routes::attachments::delete_attachment),
@@ -691,7 +700,10 @@ pub fn build_app(state: AppState) -> Router {
         .route("/bots/me/ledger/{stream_id}/verify", get(routes::bot_botapi::verify_ledger))
         .route("/bots/me/proxy", post(routes::bot_botapi::outbound_proxy))
         .route("/bots/me/llm/complete", post(routes::bot_botapi::llm_complete))
-        .route("/bots/me/rooms/{room_id}/attachments", post(routes::bot_messages::upload_attachment))
+        .route(
+            "/bots/me/rooms/{room_id}/attachments",
+            post(routes::bot_messages::upload_attachment).layer(DefaultBodyLimit::max(json_upload_limit)),
+        )
         .route("/rooms/{room_id}/bot-messages", post(routes::bot_messages::post_message))
         .route("/rooms/{room_id}/bot-messages/{message_id}/reactions", post(routes::bot_messages::add_reaction).delete(routes::bot_messages::remove_reaction))
         .route("/rooms/{room_id}/bot-messages/{message_id}", patch(routes::bot_messages::edit_message).delete(routes::bot_messages::delete_message))

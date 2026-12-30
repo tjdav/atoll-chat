@@ -3198,7 +3198,7 @@ export default definePlugin({
           })
           if (!res.ok) {
             const body = await res.json().catch(() => ({}))
-            const err = new Error(body.error || `Attachment upload failed (${res.status})`)
+            const err = new Error(body.message || body.error || `Attachment upload failed (${res.status})`)
             err.status = res.status
             throw err
           }

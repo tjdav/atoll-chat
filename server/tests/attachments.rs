@@ -72,6 +72,89 @@ async fn test_01_upload_64kb_blob_succeeds() {
 }
 
 #[tokio::test]
+async fn test_01b_upload_multipart_4mb_bucket_succeeds() {
+    let (app, _pool) = setup_test_app().await;
+
+    let _user_a = register_user(&app, "alice", "password123", None).await;
+    let (_, login_a) = login_user(&app, "alice", "password123", "client_a_123456789", None).await;
+    let token_a = login_a["session_token"].as_str().unwrap();
+
+    let req_create = Request::builder()
+        .method("POST")
+        .uri("/api/v1/rooms")
+        .header(header::AUTHORIZATION, format!("Bearer {}", token_a))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from("{}"))
+        .unwrap();
+    let resp_create = app.clone().oneshot(req_create).await.unwrap();
+    let body_bytes = axum::body::to_bytes(resp_create.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let room_json: Value = serde_json::from_slice(&body_bytes).unwrap();
+    let room_id = room_json["id"].as_str().unwrap();
+
+    // 4 MiB padded plaintext bucket + 56-byte C2SP header + 16-byte tag per chunk.
+    let ciphertext = vec![0x5au8; 4_194_304 + 56 + 16 * 256];
+    let mut hasher = Sha256::new();
+    hasher.update(&ciphertext);
+    let claimed_id = hex::encode(hasher.finalize());
+    let boundary = "----atoll-multipart-boundary";
+    let mut body = Vec::with_capacity(ciphertext.len() + 1024);
+    let field = |body: &mut Vec<u8>, name: &str, value: &str| {
+        body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
+        body.extend_from_slice(
+            format!("Content-Disposition: form-data; name=\"{name}\"\r\n\r\n").as_bytes(),
+        );
+        body.extend_from_slice(value.as_bytes());
+        body.extend_from_slice(b"\r\n");
+    };
+    body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
+    body.extend_from_slice(
+        b"Content-Disposition: form-data; name=\"file\"; filename=\"m2-res_720p.mp4\"\r\n",
+    );
+    body.extend_from_slice(b"Content-Type: application/octet-stream\r\n\r\n");
+    body.extend_from_slice(&ciphertext);
+    body.extend_from_slice(b"\r\n");
+    field(&mut body, "claimed_id", &claimed_id);
+    field(&mut body, "plaintext_size", "4194304");
+    field(&mut body, "encrypted_size", &ciphertext.len().to_string());
+    field(&mut body, "chunk_size", "16384");
+    field(&mut body, "chunk_count", "256");
+    field(&mut body, "nonce_prefix", "AQIDBAUGBw==");
+    field(&mut body, "base_counter", "0");
+    field(&mut body, "content_type", "video/mp4");
+    body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
+
+    let req_upload = Request::builder()
+        .method("POST")
+        .uri(format!("/api/v1/rooms/{}/attachments", room_id))
+        .header(header::AUTHORIZATION, format!("Bearer {}", token_a))
+        .header(
+            header::CONTENT_TYPE,
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .body(Body::from(body))
+        .unwrap();
+
+    let resp_upload = app.clone().oneshot(req_upload).await.unwrap();
+    let status = resp_upload.status();
+    let up_bytes = axum::body::to_bytes(resp_upload.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&up_bytes)
+    );
+    let up_json: Value = serde_json::from_slice(&up_bytes).unwrap();
+    assert_eq!(up_json["id"], claimed_id);
+    assert_eq!(up_json["plaintext_size"], 4_194_304);
+    assert_eq!(up_json["encrypted_size"], ciphertext.len() as u64);
+    assert_eq!(up_json["content_type"], "video/mp4");
+}
+
+#[tokio::test]
 async fn test_02_upload_to_non_member_room_returns_404() {
     let (app, pool) = setup_test_app().await;
 
