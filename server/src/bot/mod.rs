@@ -1,0 +1,24 @@
+//! Atoll bot platform server implementation (bot-spec-v1).
+
+pub mod acks;
+pub mod assets;
+pub mod auth;
+pub mod capsules;
+pub mod commands;
+pub mod engine;
+pub mod events;
+pub mod grants;
+pub mod ledger;
+pub mod messages;
+pub mod ops;
+pub mod operators;
+pub mod proxy;
+pub mod runtime;
+pub mod settings;
+pub mod state;
+pub mod surfaces;
+pub mod timers;
+pub mod util;
+pub mod webhooks;
+
+pub use auth::{BotAuth, RuntimeAuth};

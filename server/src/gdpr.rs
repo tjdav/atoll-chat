@@ -262,6 +262,65 @@ pub async fn anonymise_user(
         Err(e) => return Err(GdprError::Database(e)),
     };
 
+    // Bot platform account deletion cascade: delete owned Capsules/bots and all
+    // user-scoped bot artifacts while preserving other owners' installations.
+    let bot_user_room_like = format!("{user_id}/%");
+    let bot_room_user_like = format!("%/{user_id}");
+    // Execute explicitly with the correct placeholder counts.
+    let _ = sqlx::query("DELETE FROM bot_capsules WHERE owner_user_id = ?")
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await;
+    for (sql, bindings) in [
+        ("DELETE FROM bot_sync_events WHERE user_id = ?", vec![user_id.to_string()]),
+        ("DELETE FROM user_encryption_keys WHERE user_id = ?", vec![user_id.to_string()]),
+        ("DELETE FROM bot_user_preferences WHERE user_id = ?", vec![user_id.to_string()]),
+        ("DELETE FROM bot_operator_bindings WHERE user_id = ?", vec![user_id.to_string()]),
+        (
+            "DELETE FROM bot_settings WHERE scope_kind = 'user' AND scope_id = ?",
+            vec![user_id.to_string()],
+        ),
+        ("DELETE FROM bot_commands WHERE sender_user_id = ?", vec![user_id.to_string()]),
+        (
+            "DELETE FROM bot_user_messages WHERE recipient_user_id = ?",
+            vec![user_id.to_string()],
+        ),
+        (
+            "DELETE FROM bot_state WHERE scope_kind = 'user' AND scope_key = ?",
+            vec![user_id.to_string()],
+        ),
+        (
+            "DELETE FROM bot_state WHERE scope_kind = 'user-room' AND (scope_key LIKE ? OR scope_key LIKE ?)",
+            vec![bot_user_room_like.clone(), bot_room_user_like.clone()],
+        ),
+        (
+            "DELETE FROM bot_surfaces WHERE scope_kind = 'user' AND scope_user_id = ?",
+            vec![user_id.to_string()],
+        ),
+        (
+            "DELETE FROM bot_timers WHERE scope_kind = 'user' AND scope_key = ?",
+            vec![user_id.to_string()],
+        ),
+        (
+            "DELETE FROM bot_timers WHERE scope_kind = 'user-room' AND (scope_key LIKE ? OR scope_key LIKE ?)",
+            vec![bot_user_room_like.clone(), bot_room_user_like.clone()],
+        ),
+        (
+            "DELETE FROM bot_assets WHERE scope_kind = 'user' AND scope_key = ?",
+            vec![user_id.to_string()],
+        ),
+    ] {
+        let mut q = sqlx::query(sql);
+        for b in bindings {
+            q = q.bind(b);
+        }
+        let _ = q.execute(&mut *tx).await;
+    }
+    let _ = sqlx::query("UPDATE bot_operator_queue SET requester_user_id = NULL WHERE requester_user_id = ?")
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await;
+
     // Commit transaction
     tx.commit().await?;
 

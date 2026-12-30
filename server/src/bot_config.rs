@@ -31,6 +31,12 @@ pub struct BotConfig {
     pub engine_profile: String,
     pub llm_provider: Option<String>,
     pub reviewer_provider: Option<String>,
+    pub engine_service_token: Option<String>,
+    pub engine_timeout_seconds: u64,
+    pub llm_base_url: Option<String>,
+    pub llm_api_key: Option<String>,
+    pub llm_default_model: String,
+    pub proxy_allow_private_ips: bool,
 }
 
 impl Default for BotConfig {
@@ -64,6 +70,12 @@ impl Default for BotConfig {
             engine_profile: "production".to_string(),
             llm_provider: None,
             reviewer_provider: None,
+            engine_service_token: None,
+            engine_timeout_seconds: 30,
+            llm_base_url: None,
+            llm_api_key: None,
+            llm_default_model: "gpt-4o-mini".to_string(),
+            proxy_allow_private_ips: false,
         }
     }
 }
@@ -220,6 +232,28 @@ impl BotConfig {
             reviewer_provider: get("BOT_REVIEWER_PROVIDER")
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty()),
+            engine_service_token: get("BOT_ENGINE_SERVICE_TOKEN")
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty()),
+            engine_timeout_seconds: parse_u64(
+                get("BOT_ENGINE_TIMEOUT_SECONDS"),
+                defaults.engine_timeout_seconds,
+            )
+            .unwrap_or(defaults.engine_timeout_seconds),
+            llm_base_url: get("BOT_LLM_BASE_URL")
+                .map(|s| s.trim().trim_end_matches('/').to_string())
+                .filter(|s| !s.is_empty()),
+            llm_api_key: get("BOT_LLM_API_KEY")
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty()),
+            llm_default_model: get("BOT_LLM_DEFAULT_MODEL")
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or(defaults.llm_default_model),
+            proxy_allow_private_ips: parse_bool(
+                get("BOT_PROXY_ALLOW_PRIVATE_IPS"),
+                defaults.proxy_allow_private_ips,
+            ),
         }
     }
 

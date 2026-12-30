@@ -9,7 +9,11 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 use rand::RngCore;
+use aes_gcm::aead::Aead;
+use aes_gcm::{Aes256Gcm, KeyInit, Nonce};
+use hkdf::Hkdf;
 use serde::{Deserialize, Serialize};
+use sha2::Sha256;
 use std::fs;
 use std::path::Path;
 
@@ -98,6 +102,43 @@ impl ServerSigningKey {
     pub fn sign(&self, message: &[u8]) -> String {
         let sig: Signature = self.signing_key.sign(message);
         URL_SAFE_NO_PAD.encode(sig.to_bytes())
+    }
+
+    fn wrap_key(&self, info: &[u8]) -> [u8; 32] {
+        let hk = Hkdf::<Sha256>::new(None, &self.signing_key.to_bytes());
+        let mut out = [0u8; 32];
+        let _ = hk.expand(info, &mut out);
+        out
+    }
+
+    /// Seal a server-managed secret (e.g. webhook secret) at rest using a key derived
+    /// from the instance signing key. Returns base64url(nonce || ciphertext).
+    pub fn seal_secret(&self, info: &[u8], plaintext: &[u8]) -> anyhow::Result<String> {
+        let key = self.wrap_key(info);
+        let cipher = Aes256Gcm::new_from_slice(&key).map_err(|e| anyhow::anyhow!(e))?;
+        let mut nonce = [0u8; 12];
+        rand::rngs::OsRng.fill_bytes(&mut nonce);
+        let ct = cipher
+            .encrypt(Nonce::from_slice(&nonce), plaintext)
+            .map_err(|_| anyhow::anyhow!("secret encryption failed"))?;
+        let mut out = nonce.to_vec();
+        out.extend_from_slice(&ct);
+        Ok(URL_SAFE_NO_PAD.encode(out))
+    }
+
+    pub fn open_secret(&self, info: &[u8], sealed: &str) -> anyhow::Result<Vec<u8>> {
+        let raw = URL_SAFE_NO_PAD
+            .decode(sealed)
+            .map_err(|e| anyhow::anyhow!("invalid sealed secret encoding: {e}"))?;
+        if raw.len() < 13 {
+            anyhow::bail!("sealed secret too short");
+        }
+        let (nonce, ct) = raw.split_at(12);
+        let key = self.wrap_key(info);
+        let cipher = Aes256Gcm::new_from_slice(&key).map_err(|e| anyhow::anyhow!(e))?;
+        cipher
+            .decrypt(Nonce::from_slice(nonce), ct)
+            .map_err(|_| anyhow::anyhow!("secret decryption failed"))
     }
 
     pub fn verify(public_key_b64: &str, message: &[u8], signature_b64: &str) -> bool {

@@ -1,0 +1,405 @@
+use crate::auth::AuthUser;
+use crate::bot::auth::{upsert_user_encryption_key, UserEncryptionKeyView};
+use crate::bot::messages::{
+    self, PublisherKeyView, PublishPublisherKeyRequest, UpdateBotPreferenceRequest,
+    UserMessageView,
+};
+use crate::bot::settings::{self, WriteSettingRequest};
+use crate::bot::util::{audit, require_room_member};
+use crate::error::{ApiError, ErrorResponse};
+use crate::AppState;
+use axum::extract::{Path, State};
+use axum::Json;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine as _;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use utoipa::{IntoParams, ToSchema};
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct SetEncryptionKeyRequest {
+    pub encryption_pubkey: String,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/users/me/encryption-key",
+    tag = "Bot User",
+    responses(
+        (status = 200, description = "User X25519 encryption key", body = UserEncryptionKeyView),
+        (status = 404, description = "Not registered", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn get_encryption_key(
+    State(state): State<AppState>,
+    auth: AuthUser,
+) -> Result<Json<UserEncryptionKeyView>, ApiError> {
+    let row = sqlx::query_as::<_, (String, i64, String, Option<i64>, chrono::DateTime<chrono::Utc>, chrono::DateTime<chrono::Utc>)>(
+        "SELECT user_id, version, pubkey, kt_leaf_index, created_at, updated_at FROM user_encryption_keys WHERE user_id = ?",
+    )
+    .bind(&auth.user_id)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or_else(|| ApiError::NotFound("encryption_key_not_registered".to_string()))?;
+    Ok(Json(UserEncryptionKeyView {
+        user_id: row.0,
+        version: row.1,
+        encryption_pubkey: row.2,
+        kt_leaf_index: row.3,
+        created_at: row.4,
+        updated_at: row.5,
+    }))
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/v1/users/me/encryption-key",
+    tag = "Bot User",
+    request_body = SetEncryptionKeyRequest,
+    responses(
+        (status = 200, description = "Updated encryption key", body = UserEncryptionKeyView),
+        (status = 400, description = "Invalid key", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn put_encryption_key(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Json(req): Json<SetEncryptionKeyRequest>,
+) -> Result<Json<UserEncryptionKeyView>, ApiError> {
+    let bytes = URL_SAFE_NO_PAD
+        .decode(req.encryption_pubkey.trim())
+        .map_err(|_| ApiError::BadRequest("invalid_encryption_pubkey".to_string()))?;
+    if bytes.len() != 32 {
+        return Err(ApiError::BadRequest("invalid_encryption_pubkey".to_string()));
+    }
+    let leaf: Option<i64> = sqlx::query_scalar(
+        "SELECT MAX(leaf_index) FROM key_transparency_log WHERE user_id = ?",
+    )
+    .bind(&auth.user_id)
+    .fetch_optional(&state.pool)
+    .await?
+    .flatten();
+    let view = upsert_user_encryption_key(
+        &state.pool,
+        &auth.user_id,
+        req.encryption_pubkey.trim(),
+        leaf,
+    )
+    .await?;
+    if let Some(leaf_index) = leaf {
+        let _ = sqlx::query(
+            "UPDATE key_transparency_log SET encryption_pubkey = ?, encryption_key_version = ? WHERE leaf_index = ?",
+        )
+        .bind(req.encryption_pubkey.trim())
+        .bind(view.version)
+        .bind(leaf_index)
+        .execute(&state.pool)
+        .await;
+    }
+    audit(
+        &state.pool,
+        Some(&auth.user_id),
+        "bot.user.encryption_key.update",
+        "user",
+        Some(&auth.user_id),
+        Some(json!({ "version": view.version })),
+    )
+    .await?;
+    Ok(Json(view))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/users/me/bots/{bot_id}/settings",
+    tag = "Bot Settings",
+    params(("bot_id" = String, Path, description = "Bot ID")),
+    responses(
+        (status = 200, description = "User-scoped settings declarations/values"),
+        (status = 401, description = "Unauthorized", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn list_user_settings(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(bot_id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let items = settings::list_user_settings(&state, &auth.user_id, &bot_id).await?;
+    Ok(Json(json!({ "settings": items })))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/users/me/bots/{bot_id}/settings/{key}",
+    tag = "Bot Settings",
+    params(
+        ("bot_id" = String, Path, description = "Bot ID"),
+        ("key" = String, Path, description = "Setting key")
+    ),
+    responses(
+        (status = 200, description = "User setting"),
+        (status = 404, description = "Not found", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn get_user_setting(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path((bot_id, key)): Path<(String, String)>,
+) -> Result<Json<Value>, ApiError> {
+    Ok(Json(
+        settings::get_user_setting(&state, &auth.user_id, &bot_id, &key).await?,
+    ))
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/v1/users/me/bots/{bot_id}/settings/{key}",
+    tag = "Bot Settings",
+    params(
+        ("bot_id" = String, Path, description = "Bot ID"),
+        ("key" = String, Path, description = "Setting key")
+    ),
+    request_body = WriteSettingRequest,
+    responses(
+        (status = 200, description = "Setting updated"),
+        (status = 400, description = "Invalid setting write", body = ErrorResponse),
+        (status = 403, description = "Scope mismatch", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn put_user_setting(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path((bot_id, key)): Path<(String, String)>,
+    Json(req): Json<WriteSettingRequest>,
+) -> Result<Json<Value>, ApiError> {
+    Ok(Json(
+        settings::write_user_setting(&state, &auth.user_id, &bot_id, &key, req).await?,
+    ))
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/v1/rooms/{room_id}/bots/{bot_id}/settings/{key}",
+    tag = "Bot Settings",
+    params(
+        ("room_id" = String, Path, description = "Room ID"),
+        ("bot_id" = String, Path, description = "Bot ID"),
+        ("key" = String, Path, description = "Setting key")
+    ),
+    request_body = WriteSettingRequest,
+    responses(
+        (status = 200, description = "Room setting updated"),
+        (status = 403, description = "Forbidden", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn put_room_setting(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path((room_id, bot_id, key)): Path<(String, String, String)>,
+    Json(req): Json<WriteSettingRequest>,
+) -> Result<Json<Value>, ApiError> {
+    Ok(Json(
+        settings::write_room_setting(&state, &room_id, &bot_id, &auth.user_id, &key, req).await?,
+    ))
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/v1/capsules/{capsule_id}/settings/{key}",
+    tag = "Bot Settings",
+    params(
+        ("capsule_id" = String, Path, description = "Capsule ID"),
+        ("key" = String, Path, description = "Setting key")
+    ),
+    request_body = WriteSettingRequest,
+    responses(
+        (status = 200, description = "Bot setting updated"),
+        (status = 403, description = "Forbidden", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn put_bot_setting(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path((capsule_id, key)): Path<(String, String)>,
+    Json(req): Json<WriteSettingRequest>,
+) -> Result<Json<Value>, ApiError> {
+    Ok(Json(
+        settings::write_bot_setting(&state, &capsule_id, &auth.user_id, &key, req).await?,
+    ))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/users/me/bot-inbox",
+    tag = "Bot User",
+    responses(
+        (status = 200, description = "Bot inbox threads"),
+        (status = 401, description = "Unauthorized", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn list_inbox_threads(
+    State(state): State<AppState>,
+    auth: AuthUser,
+) -> Result<Json<Value>, ApiError> {
+    let threads = messages::list_user_inbox_threads(&state.pool, &auth.user_id).await?;
+    Ok(Json(json!({ "threads": threads })))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/users/me/bot-inbox/{bot_id}",
+    tag = "Bot User",
+    params(("bot_id" = String, Path, description = "Bot ID")),
+    responses(
+        (status = 200, description = "Inbox messages", body = Vec<UserMessageView>),
+        (status = 401, description = "Unauthorized", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn list_inbox_messages(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(bot_id): Path<String>,
+) -> Result<Json<Vec<UserMessageView>>, ApiError> {
+    Ok(Json(
+        messages::list_user_inbox_messages(&state.pool, &auth.user_id, &bot_id).await?,
+    ))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct AckInboxRequest {
+    pub message_ids: Vec<String>,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/users/me/bot-inbox/{bot_id}/ack",
+    tag = "Bot User",
+    params(("bot_id" = String, Path, description = "Bot ID")),
+    request_body = AckInboxRequest,
+    responses(
+        (status = 200, description = "Acknowledged messages"),
+        (status = 401, description = "Unauthorized", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn ack_inbox_messages(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(bot_id): Path<String>,
+    Json(req): Json<AckInboxRequest>,
+) -> Result<Json<Value>, ApiError> {
+    let count = messages::ack_user_inbox_messages(&state.pool, &auth.user_id, &bot_id, req.message_ids).await?;
+    Ok(Json(json!({ "acknowledged": count })))
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/v1/users/me/bots/{bot_id}/preferences",
+    tag = "Bot User",
+    params(("bot_id" = String, Path, description = "Bot ID")),
+    request_body = UpdateBotPreferenceRequest,
+    responses(
+        (status = 200, description = "Bot preferences updated"),
+        (status = 404, description = "Bot not found", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn update_bot_preferences(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(bot_id): Path<String>,
+    Json(req): Json<UpdateBotPreferenceRequest>,
+) -> Result<Json<Value>, ApiError> {
+    Ok(Json(
+        messages::update_user_bot_preference(&state.pool, &auth.user_id, &bot_id, req).await?,
+    ))
+}
+
+
+#[derive(Debug, Deserialize, IntoParams)]
+pub struct PublisherKeyQuery {
+    pub epoch: Option<i64>,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/rooms/{room_id}/publisher-keys",
+    tag = "Bot Messaging",
+    params(
+        ("room_id" = String, Path, description = "Room ID"),
+        PublisherKeyQuery
+    ),
+    responses(
+        (status = 200, description = "Publisher keys for epoch"),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 403, description = "Forbidden", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn get_publisher_keys(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(room_id): Path<String>,
+    axum::extract::Query(query): axum::extract::Query<PublisherKeyQuery>,
+) -> Result<Json<Value>, ApiError> {
+    require_room_member(&state.pool, &room_id, &auth.user_id).await?;
+    let (epoch, keys) = messages::list_publisher_keys(&state.pool, &room_id, query.epoch).await?;
+    Ok(Json(json!({ "roomId": room_id, "epoch": epoch, "keys": keys })))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/rooms/{room_id}/publisher-keys",
+    tag = "Bot Messaging",
+    params(("room_id" = String, Path, description = "Room ID")),
+    request_body = PublishPublisherKeyRequest,
+    responses(
+        (status = 200, description = "Publisher key published", body = PublisherKeyView),
+        (status = 400, description = "Invalid request", body = ErrorResponse),
+        (status = 403, description = "Forbidden", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn publish_publisher_key(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(room_id): Path<String>,
+    Json(req): Json<PublishPublisherKeyRequest>,
+) -> Result<Json<PublisherKeyView>, ApiError> {
+    Ok(Json(
+        messages::publish_publisher_key(&state.pool, &room_id, &auth.user_id, req).await?,
+    ))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/bots/me/rooms/{room_id}/publisher-keys",
+    tag = "Bot API",
+    params(
+        ("room_id" = String, Path, description = "Room ID"),
+        PublisherKeyQuery
+    ),
+    responses(
+        (status = 200, description = "Publisher keys for epoch"),
+        (status = 403, description = "Forbidden", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn get_publisher_keys_bot(
+    State(state): State<AppState>,
+    auth: crate::bot::auth::BotAuth,
+    Path(room_id): Path<String>,
+    axum::extract::Query(query): axum::extract::Query<PublisherKeyQuery>,
+) -> Result<Json<Value>, ApiError> {
+    crate::bot::grants::require_capability(&state.pool, &auth.bot_id, &room_id, "read_content").await?;
+    let (epoch, keys) = messages::list_publisher_keys(&state.pool, &room_id, query.epoch).await?;
+    Ok(Json(json!({ "roomId": room_id, "epoch": epoch, "keys": keys })))
+}

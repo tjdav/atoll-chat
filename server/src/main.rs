@@ -373,6 +373,28 @@ async fn main() -> anyhow::Result<()> {
         room_events,
     };
 
+    {
+        let timer_state = state.clone();
+        tokio::spawn(async move {
+            let mut ticker = tokio::time::interval(std::time::Duration::from_secs(5));
+            loop {
+                ticker.tick().await;
+                let now = chrono::Utc::now();
+                if let Err(e) = server::bot::timers::fire_due_timers_at(&timer_state, now).await {
+                    tracing::warn!("bot timer tick failed: {:?}", e);
+                }
+                if let Err(e) = server::bot::acks::expire_pending_acks(&timer_state, now).await {
+                    tracing::warn!("bot ack timeout tick failed: {:?}", e);
+                }
+                if let Err(e) =
+                    server::bot::operators::expire_due_operator_queues(&timer_state, now).await
+                {
+                    tracing::warn!("bot operator queue timeout tick failed: {:?}", e);
+                }
+            }
+        });
+    }
+
     // 7. Check bootstrap state
     if roles::has_any_users(&pool).await? {
         info!("bootstrap: users exist — owner role already assigned");
@@ -412,6 +434,7 @@ async fn main() -> anyhow::Result<()> {
         scheduler.register(Box::new(server::cleanup::attachments::AttachmentsJob));
         scheduler.register(Box::new(server::cleanup::memory::MemoryStoresJob));
         scheduler.register(Box::new(server::cleanup::sync::SyncPruningJob));
+        scheduler.register(Box::new(server::cleanup::bots::BotMaintenanceJob));
         scheduler.register(Box::new(server::cleanup::oprf_audit::OprfAuditFlushJob {
             oprf_audit: oprf_audit.clone(),
         }));

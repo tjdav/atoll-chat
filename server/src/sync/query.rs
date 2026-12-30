@@ -17,8 +17,10 @@ use crate::sync::{
     preferences, read_state, room_order, starred, PreferenceRow, ReadStateRow, RoomOrderSyncState,
     SyncError,
 };
+use chrono::{DateTime, Utc};
 use serde::Serialize;
-use sqlx::SqlitePool;
+use serde_json::Value;
+use sqlx::{Row, SqlitePool};
 use utoipa::ToSchema;
 
 pub struct SyncQuery {
@@ -28,12 +30,21 @@ pub struct SyncQuery {
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct BotSyncUpdate {
+    pub event_type: String,
+    pub user_seq: i64,
+    pub payload: Value,
+    pub emitted_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct SyncResponse {
     pub read_state: Vec<ReadStateRow>,
     pub user_preferences: Vec<PreferenceRow>,
     pub device_state: Vec<DeviceStateRow>,
     pub starred_items: Vec<StarredItemRow>,
     pub room_order: Option<RoomOrderSyncState>,
+    pub bot_updates: Vec<BotSyncUpdate>,
     pub max_seq: i64,
     pub full_resync_required: bool,
 }
@@ -85,6 +96,28 @@ pub async fn execute_sync(pool: &SqlitePool, query: SyncQuery) -> Result<SyncRes
             .fetch_optional(pool)
             .await?;
 
+    let bot_rows = sqlx::query(
+        "SELECT event_type, user_seq, payload_json, created_at FROM bot_sync_events WHERE user_id = ? AND user_seq > ? ORDER BY user_seq ASC LIMIT 1000",
+    )
+    .bind(&query.user_id)
+    .bind(query.since_seq)
+    .fetch_all(pool)
+    .await?;
+    let mut bot_updates = Vec::with_capacity(bot_rows.len());
+    for row in bot_rows {
+        let payload: Value = row
+            .try_get::<String, _>("payload_json")
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or(Value::Null);
+        bot_updates.push(BotSyncUpdate {
+            event_type: row.try_get("event_type")?,
+            user_seq: row.try_get("user_seq")?,
+            payload,
+            emitted_at: row.try_get("created_at")?,
+        });
+    }
+
     let max_seq = std::cmp::max(query.since_seq, highest_allocated.unwrap_or(0));
 
     let retention_days = if query.retention_days == 0 {
@@ -102,6 +135,7 @@ pub async fn execute_sync(pool: &SqlitePool, query: SyncQuery) -> Result<SyncRes
         device_state,
         starred_items,
         room_order,
+        bot_updates,
         max_seq,
         full_resync_required,
     })
@@ -138,9 +172,12 @@ async fn is_full_resync_required(
             SELECT MIN(user_seq) AS min_s FROM device_names WHERE user_id = ?
             UNION ALL
             SELECT MIN(user_seq) AS min_s FROM starred_items WHERE user_id = ?
+            UNION ALL
+            SELECT MIN(user_seq) AS min_s FROM bot_sync_events WHERE user_id = ?
         ) WHERE min_s IS NOT NULL
         "#,
     )
+    .bind(user_id)
     .bind(user_id)
     .bind(user_id)
     .bind(user_id)

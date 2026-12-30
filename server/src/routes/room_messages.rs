@@ -66,6 +66,36 @@ pub struct ListQuery {
     pub since_epoch: Option<i64>,
     pub since_seq: Option<i64>,
     pub limit: Option<i64>,
+    /// Bot history cursors (opaque message ID).
+    pub before: Option<String>,
+    pub epoch: Option<i64>,
+}
+
+/// Accepts either a user session (existing message thread API) or a bot credential
+/// (bot-spec-v1 §5.5 grant-time filtered opaque history).
+pub enum RoomMessageReader {
+    User(AuthUser),
+    Bot(crate::bot::auth::BotAuth),
+}
+
+impl axum::extract::FromRequestParts<crate::AppState> for RoomMessageReader {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(
+        parts: &mut axum::http::request::Parts,
+        state: &crate::AppState,
+    ) -> Result<Self, Self::Rejection> {
+        if let Ok(bot) = crate::bot::auth::BotAuth::from_request_parts(parts, state).await {
+            return Ok(RoomMessageReader::Bot(bot));
+        }
+        match AuthUser::from_request_parts(parts, state).await {
+            Ok(user) => Ok(RoomMessageReader::User(user)),
+            Err(resp) if resp.status() == StatusCode::UNAUTHORIZED => {
+                Err(ApiError::Unauthorized("unauthorized".to_string()))
+            }
+            Err(_) => Err(ApiError::Internal(anyhow::anyhow!("auth failed"))),
+        }
+    }
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -425,10 +455,23 @@ pub async fn get_epoch(
 )]
 pub async fn list(
     State(state): State<AppState>,
-    auth: AuthUser,
+    reader: RoomMessageReader,
     Path(id): Path<String>,
     Query(query): Query<ListQuery>,
-) -> Result<Json<ListMessagesResult>, ApiError> {
+) -> Result<Json<serde_json::Value>, ApiError> {
+    if let RoomMessageReader::Bot(bot) = reader {
+        let history = crate::bot::messages::bot_room_history(
+            &state,
+            &bot,
+            &id,
+            query.before.as_deref(),
+            query.limit.unwrap_or(50),
+            query.epoch,
+        )
+        .await?;
+        return Ok(Json(serde_json::to_value(history).unwrap_or(serde_json::Value::Null)));
+    }
+    let RoomMessageReader::User(auth) = reader else { unreachable!() };
     let since = match (query.since_epoch, query.since_seq) {
         (Some(epoch), Some(seq)) => {
             if epoch < 0 || seq < 0 {
@@ -451,7 +494,7 @@ pub async fn list(
 
     let result = room_messages::list_messages(&state.pool, list_query).await?;
 
-    Ok(Json(result))
+    Ok(Json(serde_json::to_value(result).unwrap_or(serde_json::Value::Null)))
 }
 
 #[utoipa::path(

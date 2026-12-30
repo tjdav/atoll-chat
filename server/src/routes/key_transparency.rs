@@ -49,6 +49,10 @@ pub struct UserKtResponse {
     /// User Ed25519 identity public key, base64url encoded. Reference: §7.11
     #[schema(value_type = String, format = Binary)]
     pub identity_pubkey: String,
+    /// X25519 user encryption public key (base64url), versioned in this KT entry (bot-spec-v1 §2.3).
+    pub encryption_pubkey: Option<String>,
+    /// Monotonic version of the user encryption key, when present.
+    pub encryption_key_version: Option<i64>,
     /// Why this leaf was written (e.g. `password-rotation`), when known.
     pub reason: Option<String>,
     /// Previous leaf for this user, when this leaf is a rotation.
@@ -104,7 +108,7 @@ pub async fn get_user_kt_handler(
     // 1. Fetch all user leaves in leaf_index ASC order to construct the Merkle tree.
     let rows = sqlx::query(
         r#"
-        SELECT leaf_index, user_id, username_token, identity_pubkey, leaf_hash, reason, previous_leaf_index
+        SELECT leaf_index, user_id, username_token, identity_pubkey, leaf_hash, reason, previous_leaf_index, encryption_pubkey, encryption_key_version
         FROM key_transparency_log
         WHERE user_id IS NOT NULL
         ORDER BY leaf_index ASC
@@ -116,6 +120,8 @@ pub async fn get_user_kt_handler(
     let mut target_index_in_tree = None;
     let mut target_leaf_index_db = 0i64;
     let mut target_identity_pubkey = String::new();
+    let mut target_encryption_pubkey: Option<String> = None;
+    let mut target_encryption_key_version: Option<i64> = None;
     let mut target_reason: Option<String> = None;
     let mut target_previous_leaf_index: Option<i64> = None;
     let mut target_leaf_hash_bytes = Vec::new();
@@ -152,6 +158,8 @@ pub async fn get_user_kt_handler(
             target_index_in_tree = Some(idx);
             target_leaf_index_db = leaf_index;
             target_identity_pubkey = identity_pubkey.clone().unwrap_or_default();
+            target_encryption_pubkey = row.try_get("encryption_pubkey").ok().flatten();
+            target_encryption_key_version = row.try_get("encryption_key_version").ok().flatten();
             target_reason = row.get("reason");
             target_previous_leaf_index = row.get("previous_leaf_index");
             target_leaf_hash_bytes = hash.to_vec();
@@ -218,6 +226,8 @@ pub async fn get_user_kt_handler(
         leaf_index: target_leaf_index_db,
         leaf_hash: URL_SAFE_NO_PAD.encode(&target_leaf_hash_bytes),
         identity_pubkey: target_identity_pubkey,
+        encryption_pubkey: target_encryption_pubkey,
+        encryption_key_version: target_encryption_key_version,
         reason: target_reason,
         previous_leaf_index: target_previous_leaf_index,
         inclusion_proof,
