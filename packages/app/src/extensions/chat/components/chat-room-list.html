@@ -486,36 +486,41 @@
         if (item.previewPending) previewPendingRooms.add(item.id)
       }
       const nextIds = new Set(nextItems.map((item) => item.id))
-      store.batch(() => {
-        if (reset) {
-          for (const existing of store.all()) store.remove(existing.id)
-        }
-        for (const existing of store.all()) {
-          if (!nextIds.has(existing.id)) {
-            store.remove(existing.id)
+      const currentIds = store.all().map((item) => item.id)
+      const nextOrder = nextItems.map((item) => item.id).filter((id) => currentIds.includes(id))
+      const currentOrder = currentIds.filter((id) => nextIds.has(id))
+      const reordered = currentOrder.some((id, index) => id !== nextOrder[index])
+      if (reset || reordered) {
+        store.set(nextItems)
+      } else {
+        store.batch(() => {
+          for (const existing of store.all()) {
+            if (!nextIds.has(existing.id)) {
+              store.remove(existing.id)
+            }
           }
-        }
-        for (const item of nextItems) {
-          const prev = store.get(item.id)
-          if (!prev) {
-            store.append(item)
-          } else if (
-            prev.avatar !== item.avatar ||
-            prev.label !== item.label ||
-            prev.avatarSrc !== item.avatarSrc ||
-            prev.subtitle !== item.subtitle ||
-            prev.isActive !== item.isActive ||
-            prev.muted !== item.muted ||
-            prev.syncing !== item.syncing ||
-            prev.outboundState !== item.outboundState ||
-            prev.badgeText !== item.badgeText ||
-            prev.badgeKind !== item.badgeKind ||
-            prev.previewPending !== item.previewPending
-          ) {
-            store.update(item.id, item)
+          for (const item of nextItems) {
+            const prev = store.get(item.id)
+            if (!prev) {
+              store.append(item)
+            } else if (
+              prev.avatar !== item.avatar ||
+              prev.label !== item.label ||
+              prev.avatarSrc !== item.avatarSrc ||
+              prev.subtitle !== item.subtitle ||
+              prev.isActive !== item.isActive ||
+              prev.muted !== item.muted ||
+              prev.syncing !== item.syncing ||
+              prev.outboundState !== item.outboundState ||
+              prev.badgeText !== item.badgeText ||
+              prev.badgeKind !== item.badgeKind ||
+              prev.previewPending !== item.previewPending
+            ) {
+              store.update(item.id, item)
+            }
           }
-        }
-      })
+        })
+      }
       if (previewObserver) {
         for (const li of roomList.querySelectorAll('li[data-room-id]')) previewObserver.observe(li)
       }

@@ -873,9 +873,10 @@
     let pageSize = 50
     let typingContext = { memberNicknames: new Map(), peerNames: {}, directRoomTitle: '', roomTitle: '', roomDescription: '' }
     const senderLabelFor = (id) => {
-      if (isSelfReactor(id, selfUserId)) return i18n.t('chat.you')
+      const nickname = typingContext.memberNicknames.get(id) ?? null
+      if (!String(nickname ?? '').trim() && isSelfReactor(id, selfUserId)) return i18n.t('chat.you')
       return resolveSenderLabel(id, {
-        nickname: typingContext.memberNicknames.get(id) ?? null,
+        nickname,
         peerName: typingContext.peerNames[id] ?? null,
         directRoomTitle: typingContext.directRoomTitle,
         selfLabel: i18n.t('chat.you')

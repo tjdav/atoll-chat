@@ -20,4 +20,5 @@ test('sender label never leaks a raw user id and follows the agreed precedence',
   )
   assert.equal(resolveSenderLabel(id, {}), '@XddxtA')
   assert.equal(resolveSenderLabel('You', { directRoomTitle: 'Grandalf' }), 'You')
+  assert.equal(resolveSenderLabel('You', { nickname: 'Local Me' }), 'Local Me')
 })
