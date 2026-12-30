@@ -16,6 +16,7 @@ pub mod ops;
 pub mod operators;
 pub mod proxy;
 pub mod runtime;
+pub mod sessions;
 pub mod settings;
 pub mod state;
 pub mod surfaces;

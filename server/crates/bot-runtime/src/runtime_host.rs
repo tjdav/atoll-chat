@@ -697,11 +697,113 @@ impl Host for RuntimeHost {
             .map_err(map_api_err)
     }
 
-    async fn manage_session(&self, _op: &str, _config: Value) -> Result<Value, ExecError> {
-        Err(ExecError::Primitive {
-            code: "not_supported".into(),
-            message: "bot-auth session management endpoint not available".into(),
-        })
+    async fn manage_session(&self, op: &str, config: Value) -> Result<Value, ExecError> {
+        let room_id = config
+            .get("roomId")
+            .or_else(|| config.get("room_id"))
+            .and_then(Value::as_str)
+            .unwrap_or(&self.room_id);
+        if room_id.is_empty() {
+            return Err(ExecError::Validation(
+                "manage-session requires a room context".into(),
+            ));
+        }
+        match op {
+            "create" => {
+                let extension_id = config
+                    .get("extensionId")
+                    .or_else(|| config.get("extension_id"))
+                    .or_else(|| config.get("extension"))
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| {
+                        ExecError::Validation("manage-session create missing extensionId".into())
+                    })?;
+                let session_type = config
+                    .get("sessionType")
+                    .or_else(|| config.get("session_type"))
+                    .or_else(|| config.get("type"))
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| {
+                        ExecError::Validation("manage-session create missing sessionType".into())
+                    })?;
+                let mut body = json!({
+                    "extension_id": extension_id,
+                    "session_type": session_type,
+                });
+                if let Some(metadata) = config.get("metadata") {
+                    if !metadata.is_null() {
+                        body["metadata"] = metadata.clone();
+                    }
+                }
+                if let Some(position) = config.get("position") {
+                    if !position.is_null() {
+                        body["position"] = position.clone();
+                    }
+                }
+                if let Some(max_participants) = config
+                    .get("maxParticipants")
+                    .or_else(|| config.get("max_participants"))
+                {
+                    if !max_participants.is_null() {
+                        body["max_participants"] = max_participants.clone();
+                    }
+                }
+                self.api
+                    .request(
+                        reqwest::Method::POST,
+                        &format!("/api/v1/bots/me/rooms/{room_id}/sessions"),
+                        Some(&self.bot_token),
+                        Some(&body),
+                    )
+                    .await
+                    .map_err(map_api_err)
+            }
+            "join" | "leave" => {
+                let session_id = config
+                    .get("sessionId")
+                    .or_else(|| config.get("session_id"))
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| {
+                        ExecError::Validation(format!("manage-session {op} missing sessionId"))
+                    })?;
+                self.api
+                    .request(
+                        reqwest::Method::POST,
+                        &format!(
+                            "/api/v1/bots/me/rooms/{room_id}/sessions/{session_id}/{op}"
+                        ),
+                        Some(&self.bot_token),
+                        Some(&json!({})),
+                    )
+                    .await
+                    .map_err(map_api_err)
+            }
+            "close" => {
+                let session_id = config
+                    .get("sessionId")
+                    .or_else(|| config.get("session_id"))
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| {
+                        ExecError::Validation("manage-session close missing sessionId".into())
+                    })?;
+                self.api
+                    .request(
+                        reqwest::Method::DELETE,
+                        &format!("/api/v1/bots/me/rooms/{room_id}/sessions/{session_id}"),
+                        Some(&self.bot_token),
+                        None,
+                    )
+                    .await
+                    .map_err(map_api_err)
+            }
+            "invite" => Err(ExecError::Primitive {
+                code: "not_supported".into(),
+                message: "session invites are reserved; use room invites".into(),
+            }),
+            other => Err(ExecError::Validation(format!(
+                "invalid manage-session op {other}"
+            ))),
+        }
     }
 
     async fn create_timer(&self, config: Value) -> Result<Value, ExecError> {
