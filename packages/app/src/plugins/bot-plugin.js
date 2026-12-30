@@ -11,6 +11,7 @@ export default definePlugin({
       const surfaceState = await import('../lib/bot/surface-state.js')
       const slashCommands = await import('../lib/bot/slash-commands.js')
       const flows = await import('../lib/bot/flows.js')
+      const management = await import('../lib/bot/management.js')
       const { getSessionToken } = await import('../lib/auth/token-store.js')
       return (instanceContext) => {
         const api = createBotApi()
@@ -111,6 +112,7 @@ export default definePlugin({
           mergeSurfaceSnapshot: surfaceState.mergeSurfaceSnapshot,
           isNewerSurfaceSequence: surfaceState.isNewerSurfaceSequence,
           slashCommands,
+          management,
           setUserEncryptionKey: guarded('setUserEncryptionKey'),
           getUserEncryptionKey: guarded('getUserEncryptionKey')
         }
