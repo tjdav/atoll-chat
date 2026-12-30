@@ -710,8 +710,8 @@ pub async fn send_bot_user_message(
     sqlx::query(
         r#"
         INSERT INTO bot_user_messages
-            (id, bot_id, recipient_user_id, command_id, kind, result_type, ciphertext, expires_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            (id, bot_id, recipient_user_id, command_id, kind, result_type, ciphertext, expires_at, reply_to)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         "#,
     )
     .bind(&id)
@@ -722,6 +722,7 @@ pub async fn send_bot_user_message(
     .bind(&result_type)
     .bind(&bytes)
     .bind(expires_at)
+    .bind(&req.reply_to)
     .execute(&state.pool)
     .await?;
     let _ = allocate_bot_sync_event(
@@ -793,7 +794,7 @@ pub async fn list_user_inbox_messages(
     let rows = sqlx::query(
         r#"
         SELECT id, bot_id, recipient_user_id, command_id, kind, result_type, ciphertext,
-               created_at, expires_at, acked_at
+               created_at, expires_at, acked_at, reply_to
         FROM bot_user_messages
         WHERE recipient_user_id = ? AND bot_id = ?
           AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)
@@ -818,7 +819,7 @@ pub async fn list_user_inbox_messages(
             created_at: row.try_get("created_at")?,
             expires_at: row.try_get("expires_at").ok().flatten(),
             acked_at: row.try_get("acked_at").ok().flatten(),
-            reply_to: None,
+            reply_to: row.try_get("reply_to").ok().flatten(),
         });
     }
     Ok(out)

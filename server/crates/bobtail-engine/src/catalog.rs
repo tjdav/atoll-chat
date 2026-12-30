@@ -55,6 +55,12 @@ pub const PRIMITIVES: &[PrimitiveEntry] = &[
     PrimitiveEntry { id: "state-query", kind: "state", label: "State query", description: "Reserved filtered state query.", capabilities: &["manage_state"], status: "reserved", rationale: Some("Prefix/list covers core; query grammar needs design.") },
     PrimitiveEntry { id: "generate", kind: "state", label: "Generate", description: "Reserved deterministic generator.", capabilities: &[], status: "reserved", rationale: Some("Needs registered generator catalog.") },
     PrimitiveEntry { id: "compute", kind: "integration", label: "Compute", description: "Reserved solver/compute service.", capabilities: &[], status: "reserved", rationale: Some("Needs hosted sandbox compute service.") },
+    PrimitiveEntry { id: "oauth-token", kind: "integration", label: "OAuth token", description: "Reserved OAuth provider flow/token refresh helper.", capabilities: &[], status: "reserved", rationale: Some("Requires provider policy and token handling design.") },
+    PrimitiveEntry { id: "calendar-check", kind: "state", label: "Calendar check", description: "Reserved market/business calendar lookup.", capabilities: &[], status: "reserved", rationale: Some("Requires server calendar registry.") },
+    PrimitiveEntry { id: "multi-source-reconcile", kind: "integration", label: "Multi-source reconcile", description: "Reserved multi-source fetch/compare policy.", capabilities: &["network_http"], status: "reserved", rationale: Some("Composable via http-fetch/branch; needs policy/backpressure design.") },
+    PrimitiveEntry { id: "stream-subscribe", kind: "integration", label: "Stream subscribe", description: "Reserved streaming telemetry/event subscription.", capabilities: &[], status: "reserved", rationale: Some("Requires stream transport and backpressure design.") },
+    PrimitiveEntry { id: "device-command", kind: "integration", label: "Device command", description: "Deferred IoT device command primitive.", capabilities: &[], status: "deferred", rationale: Some("Device actor/ownership/scope model is reserved; outside v1 domain.") },
+    PrimitiveEntry { id: "device-telemetry", kind: "integration", label: "Device telemetry", description: "Deferred IoT device telemetry primitive.", capabilities: &[], status: "deferred", rationale: Some("Device actor/ownership/scope model is reserved; outside v1 domain.") },
 ];
 
 pub fn recipe_library() -> Vec<Value> {

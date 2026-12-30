@@ -398,6 +398,38 @@ async fn user_encryption_key_kt_and_timers_surfaces_acks_ledger() {
     assert_eq!(status, StatusCode::OK, "{kt}");
     assert_eq!(kt["encryption_pubkey"], enc_pub);
     assert_eq!(kt["encryption_key_version"], 1);
+    let rotated_pub = b64(&[6u8; 32]);
+    let (status, rotated_enc) = request_json(
+        &app,
+        Method::PUT,
+        "/api/v1/users/me/encryption-key",
+        Some(&owner_token),
+        Some(json!({ "encryption_pubkey": rotated_pub })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{rotated_enc}");
+    assert_eq!(rotated_enc["version"], 2);
+    assert!(rotated_enc["kt_leaf_index"].as_i64().unwrap() > 1);
+    let (status, kt_rotated) = request_json(
+        &app,
+        Method::GET,
+        &format!("/api/v1/kt/user/{me_id}"),
+        Some(&owner_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{kt_rotated}");
+    assert_eq!(kt_rotated["encryption_pubkey"], rotated_pub);
+    assert_eq!(kt_rotated["encryption_key_version"], 2);
+    assert_eq!(kt_rotated["reason"], "encryption-key-rotation");
+    let kt_leaves: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM key_transparency_log WHERE user_id = ?",
+    )
+    .bind(&me_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(kt_leaves >= 3, "expected rotation leaf appended; got {kt_leaves}");
 
     // Timers.
     let future = chrono::Utc::now() + chrono::Duration::hours(1);

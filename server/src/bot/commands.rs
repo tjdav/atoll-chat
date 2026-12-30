@@ -192,6 +192,60 @@ pub async fn invoke_command(
     if action.is_empty() || action.len() > 64 {
         return Err(ApiError::BadRequest("invalid_action".to_string()));
     }
+
+    // Validate the action against the active capsule version's public declarations.
+    let declarations: Option<(String, String)> = sqlx::query_as(
+        r#"
+        SELECT v.commands_json, v.actions_json
+        FROM bot_identities b
+        JOIN bot_capsules c ON c.id = b.capsule_id
+        JOIN bot_capsule_versions v ON v.id = c.active_version_id
+        WHERE b.id = ?
+        "#,
+    )
+    .bind(&req.bot_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    let (commands_json, actions_json) = declarations
+        .ok_or_else(|| ApiError::Conflict("bot_no_active_version".to_string()))?;
+    let commands: Vec<Value> = serde_json::from_str(&commands_json).unwrap_or_default();
+    let actions: Vec<Value> = serde_json::from_str(&actions_json).unwrap_or_default();
+    let declaration = commands
+        .iter()
+        .chain(actions.iter())
+        .find(|d| d.get("name").and_then(Value::as_str) == Some(action.as_str()))
+        .ok_or_else(|| ApiError::BadRequest("undeclared_command_action".to_string()))?;
+    if let Some(required) = declaration.get("requiredRole").and_then(Value::as_str) {
+        let role_ok = match required {
+            "owner" => role == "owner",
+            "admin" => matches!(role.as_str(), "owner" | "admin"),
+            "member" => matches!(role.as_str(), "owner" | "admin" | "moderator" | "member"),
+            _ => false,
+        };
+        if !role_ok {
+            return Err(ApiError::Forbidden("insufficient_role".to_string()));
+        }
+    }
+    if let Some(invocable) = declaration.get("invocableBy").and_then(Value::as_array) {
+        let allowed = invocable.iter().any(|v| {
+            matches!(v.as_str(), Some("user") | Some("capsule"))
+        });
+        if !allowed {
+            return Err(ApiError::Forbidden("command_not_invocable_by_user".to_string()));
+        }
+    }
+    let recent_events: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM bot_events WHERE bot_id = ? AND created_at > datetime('now', '-1 minute')",
+    )
+    .bind(&req.bot_id)
+    .fetch_one(&state.pool)
+    .await?;
+    if recent_events >= state.config.bot.max_events_per_minute as i64 {
+        return Err(ApiError::TooManyRequests {
+            message: "bot_event_rate_limit_exceeded".to_string(),
+            reset_at: Utc::now() + Duration::minutes(1),
+        });
+    }
     let ttl_hours = state.config.bot.command_ttl_hours.max(1) as i64;
     let expires_at = Utc::now() + Duration::hours(ttl_hours);
     let origin_json = req.origin.as_ref().map(|o| {

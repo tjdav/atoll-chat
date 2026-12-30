@@ -193,6 +193,91 @@ pub async fn build_preview(
     call_engine(state, "/v1/preview", &sanitize_engine_payload(&payload)).await
 }
 
+
+/// Server-mediated final compile adapter (M1 T1-05). Resolves the bot command
+/// key or preview owner key server-side, strips client-supplied recipient keys,
+/// and forwards only contract fields to the engine.
+pub async fn build_compile(
+    state: &crate::AppState,
+    owner_user_id: &str,
+    body: Value,
+) -> Result<Value, ApiError> {
+    ensure_capsules_enabled(state).await?;
+    let obj = body
+        .as_object()
+        .ok_or_else(|| ApiError::BadRequest("invalid_compile_request".to_string()))?;
+    let mut payload = serde_json::Map::new();
+    for key in [
+        "intent", "recipeId", "slots", "locale", "composition", "telemetryTier",
+    ] {
+        if let Some(v) = obj.get(key) {
+            payload.insert(key.to_string(), v.clone());
+        }
+    }
+    let preview = obj.get("preview").and_then(Value::as_bool).unwrap_or(false);
+    let capsule_id = obj
+        .get("capsuleId")
+        .or_else(|| obj.get("capsule_id"))
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    for (camel, snake) in [
+        ("version", "version"),
+        ("name", "name"),
+        ("handle", "handle"),
+    ] {
+        if let Some(v) = obj.get(camel).or_else(|| obj.get(snake)) {
+            payload.insert(camel.to_string(), v.clone());
+        }
+    }
+    if let Some(ref cid) = capsule_id {
+        payload.insert("capsuleId".to_string(), json!(cid));
+        let owner: Option<String> =
+            sqlx::query_scalar("SELECT owner_user_id FROM bot_capsules WHERE id = ?")
+                .bind(cid)
+                .fetch_optional(&state.pool)
+                .await?;
+        match owner.as_deref() {
+            Some(o) if o == owner_user_id => {}
+            Some(_) => return Err(ApiError::Forbidden("not_capsule_owner".to_string())),
+            None => return Err(ApiError::NotFound("capsule_not_found".to_string())),
+        }
+    }
+    if preview {
+        payload.insert("preview".to_string(), json!(true));
+        let pubkey: Option<String> = sqlx::query_scalar(
+            "SELECT pubkey FROM user_encryption_keys WHERE user_id = ?",
+        )
+        .bind(owner_user_id)
+        .fetch_optional(&state.pool)
+        .await?;
+        let pubkey = pubkey.ok_or_else(|| {
+            ApiError::Conflict("user_encryption_key_missing".to_string())
+        })?;
+        payload.insert("previewOwnerPublicKey".to_string(), json!(pubkey));
+    } else {
+        let cid = capsule_id.ok_or_else(|| {
+            ApiError::BadRequest("capsule_id_required_for_compile".to_string())
+        })?;
+        let bot_pubkey: Option<String> = sqlx::query_scalar(
+            r#"
+            SELECT k.bot_command_pubkey
+            FROM bot_key_bundles k
+            JOIN bot_identities b ON b.id = k.bot_id
+            JOIN bot_capsules c ON c.id = b.capsule_id
+            WHERE c.id = ? AND k.active = 1
+            ORDER BY k.version DESC LIMIT 1
+            "#,
+        )
+        .bind(&cid)
+        .fetch_optional(&state.pool)
+        .await?;
+        let bot_pubkey = bot_pubkey
+            .ok_or_else(|| ApiError::Conflict("bot_not_provisioned".to_string()))?;
+        payload.insert("botCommandPubkey".to_string(), json!(bot_pubkey));
+    }
+    call_engine(state, "/v1/compile", &Value::Object(payload)).await
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct CapsuleView {
     pub id: String,

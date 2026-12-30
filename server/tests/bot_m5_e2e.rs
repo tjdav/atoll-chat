@@ -89,18 +89,20 @@ async fn magic_8_ball_build_compile_deploy_runtime_result_e2e() {
     let bot_keys = engine.keystore.data().bots.get(&bot_id).unwrap().keys().unwrap();
     let bot_pub = bot_keys.public_keys().command_pubkey;
 
-    // Direct final engine compile using the provisioned bot command key.
-    let http = reqwest::Client::new();
-    let compiled: Value = http.post(format!("{engine_url}/v1/compile"))
-        .header("x-bot-engine-token", "engine-secret")
-        .json(&json!({
+    // Server-mediated final compile: server resolves the active bot command key.
+    let (status, compiled) = request_json(
+        &app,
+        Method::POST,
+        "/api/v1/capsules/build/compile",
+        Some(&owner_token),
+        Some(json!({
             "recipeId": "magic-8-ball",
             "capsuleId": capsule_id,
-            "botCommandPubkey": bot_pub,
             "handle": "magic-8-ball",
             "name": "Magic 8-Ball"
-        }))
-        .send().await.unwrap().json().await.unwrap();
+        })),
+    ).await;
+    assert_eq!(status, StatusCode::OK, "{compiled}");
     assert_eq!(compiled["kind"], "compiled", "{compiled}");
     let manifest = compiled["manifest"].clone();
     // Server stores immutable manifest; private AST is only inside ciphertext.

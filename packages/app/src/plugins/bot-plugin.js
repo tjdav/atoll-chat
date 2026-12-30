@@ -41,6 +41,7 @@ export default definePlugin({
           buildMatch: guarded('buildMatch', requireCapsules),
           buildCompose: guarded('buildCompose', requireCapsules),
           buildPreview: guarded('buildPreview', requireCapsules),
+          buildCompile: guarded('buildCompile', requireCapsules),
           listCapsules: guarded('listCapsules', requireCapsules),
           deployCapsule: guarded('deployCapsule', requireCapsules),
           createVersion: guarded('createVersion', requireCapsules),

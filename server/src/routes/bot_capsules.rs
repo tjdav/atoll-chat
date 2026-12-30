@@ -73,6 +73,27 @@ pub async fn build_preview(
     Ok(Json(capsules::build_preview(&state, &auth.user_id, req).await?))
 }
 
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/capsules/build/compile",
+    tag = "Bot Capsules",
+    responses(
+        (status = 200, description = "Compiled manifest/preview from server-mediated engine compile"),
+        (status = 400, description = "Invalid request", body = ErrorResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 409, description = "Capsule or bot key not ready", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn build_compile(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>, ApiError> {
+    Ok(Json(capsules::build_compile(&state, &auth.user_id, body).await?))
+}
+
 #[utoipa::path(
     post,
     path = "/api/v1/capsules",

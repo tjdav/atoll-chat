@@ -244,6 +244,7 @@ pub async fn publish_surface_state(
 
 pub async fn get_surface_state_for_user(
     pool: &SqlitePool,
+    occupancy: &crate::sessions::OccupancyStore,
     user_id: &str,
     surface_id: &str,
 ) -> Result<SurfaceStateResponse, ApiError> {
@@ -267,6 +268,7 @@ pub async fn get_surface_state_for_user(
     let scope_kind: String = row.try_get("scope_kind")?;
     let scope_user_id: Option<String> = row.try_get("scope_user_id").ok();
     let room_id: Option<String> = row.try_get("room_id").ok();
+    let session_id: Option<String> = row.try_get("session_id").ok();
     match scope_kind.as_str() {
         "user" => {
             if scope_user_id.as_deref() != Some(user_id) {
@@ -301,6 +303,14 @@ pub async fn get_surface_state_for_user(
                 return Err(ApiError::Forbidden("not_a_room_member".to_string()));
             }
             crate::bot::grants::require_capability(pool, &bot_id, rid, "manage_surfaces").await?;
+            if scope_kind == "session" {
+                let sid = session_id
+                    .as_deref()
+                    .ok_or_else(|| ApiError::Forbidden("surface_not_accessible".to_string()))?;
+                if !occupancy.is_participant(sid, user_id).await {
+                    return Err(ApiError::Forbidden("not_a_session_participant".to_string()));
+                }
+            }
         }
         _ => return Err(ApiError::Forbidden("surface_not_accessible".to_string())),
     }

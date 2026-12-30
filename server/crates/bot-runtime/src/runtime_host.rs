@@ -8,7 +8,7 @@ use crate::server_api::{ApiError, ServerApi};
 use async_trait::async_trait;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
-use bot_proto::crypto::seal_to_public_key;
+use bot_proto::crypto::{seal_to_public_key, SETTINGS_INFO};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -253,8 +253,73 @@ impl Host for RuntimeHost {
     ) -> Result<Value, ExecError> {
         let encrypted = encrypt_settings_for_bot(&self.keys, &value)
             .map_err(|e| ExecError::Host(e.to_string()))?;
+        // Resolve declaration secrecy from the active version's public declarations.
+        let me = self.api.bot_me(&self.bot_token).await.map_err(map_api_err)?;
+        let secret = me
+            .get("settings")
+            .and_then(Value::as_array)
+            .and_then(|items| {
+                items
+                    .iter()
+                    .find(|item| item.get("key").and_then(Value::as_str) == Some(key))
+            })
+            .and_then(|item| item.get("secret"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let client_encrypted = if secret {
+            None
+        } else {
+            let envelope_json = match scope_kind {
+                "user" => {
+                    let recipient = if scope_id.is_empty() {
+                        self.actor_user_id.as_str()
+                    } else {
+                        scope_id
+                    };
+                    let pubkey = self.user_encryption_pubkey(recipient).await?;
+                    let env = encrypt_to_user(&pubkey, SETTINGS_INFO, &value)
+                        .map_err(|e| ExecError::Host(e.to_string()))?;
+                    serde_json::to_string(&env).map_err(|e| ExecError::Host(e.to_string()))?
+                }
+                "bot" => {
+                    let pubkey = self.user_encryption_pubkey(&self.owner_user_id).await?;
+                    let env = encrypt_to_user(&pubkey, SETTINGS_INFO, &value)
+                        .map_err(|e| ExecError::Host(e.to_string()))?;
+                    serde_json::to_string(&env).map_err(|e| ExecError::Host(e.to_string()))?
+                }
+                "room" => {
+                    let rid = if scope_id.is_empty() {
+                        self.room_id.as_str()
+                    } else {
+                        scope_id
+                    };
+                    let pubkey = self.room_publisher_key(rid).await.ok_or_else(|| {
+                        ExecError::Primitive {
+                            code: "room_publisher_key_missing".into(),
+                            message: "no room publisher key published for room-scoped setting".into(),
+                        }
+                    })?;
+                    let env = encrypt_to_user(&pubkey, SETTINGS_INFO, &value)
+                        .map_err(|e| ExecError::Host(e.to_string()))?;
+                    serde_json::to_string(&env).map_err(|e| ExecError::Host(e.to_string()))?
+                }
+                other => {
+                    return Err(ExecError::Validation(format!(
+                        "invalid setting scope {other}"
+                    )))
+                }
+            };
+            Some(envelope_json)
+        };
         self.api
-            .write_setting(&self.bot_token, key, scope_kind, scope_id, &encrypted, None)
+            .write_setting(
+                &self.bot_token,
+                key,
+                scope_kind,
+                scope_id,
+                &encrypted,
+                client_encrypted.as_deref(),
+            )
             .await
             .map_err(map_api_err)
     }

@@ -374,9 +374,36 @@ pub fn validate_request(body: &Value, max_ui_bytes: usize) -> (ValidationResult,
             "provide at least one of recipe, ast, manifest, uiSource, primitive",
         ));
     }
+    let mut required: Vec<String> = Vec::new();
+    if let Some(recipe) = body.get("recipe") {
+        if let Some(handlers) = recipe.get("handlers") {
+            required_capabilities(handlers, &mut required);
+        }
+        if let Some(triggers) = recipe.get("triggers") {
+            required_capabilities(triggers, &mut required);
+        }
+    }
+    if let Some(ast) = body.get("ast") {
+        if let Some(nodes) = ast.get("nodes").and_then(Value::as_array) {
+            for node in nodes {
+                collect_required(node, &mut required);
+            }
+        }
+    }
+    if let Some(manifest) = body.get("manifest") {
+        if let Some(caps) = manifest.get("capabilities").and_then(Value::as_array) {
+            for cap in caps.iter().filter_map(Value::as_str) {
+                if !required.iter().any(|c| c == cap) {
+                    required.push(cap.to_string());
+                }
+            }
+        }
+    }
+    required.sort();
+    required.dedup();
     (
         ValidationResult::from_errors(errors),
-        json!({ "requiredCapabilities": [] }),
+        json!({ "requiredCapabilities": required }),
     )
 }
 

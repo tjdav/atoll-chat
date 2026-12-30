@@ -172,14 +172,6 @@ pub async fn upsert_user_encryption_key(
     .bind(kt_leaf_index)
     .execute(pool)
     .await?;
-    let _ = sqlx::query(
-        "UPDATE key_transparency_log SET encryption_pubkey = ?, encryption_key_version = ? WHERE user_id = ?",
-    )
-    .bind(pubkey)
-    .bind(version)
-    .bind(user_id)
-    .execute(pool)
-    .await;
     Ok(UserEncryptionKeyView {
         user_id: user_id.to_string(),
         version,
