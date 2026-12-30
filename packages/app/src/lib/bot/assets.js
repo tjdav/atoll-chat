@@ -94,10 +94,9 @@ export async function unwrapAssetContentKey (wrappedKey, recipientSecret, info =
 }
 
 /**
- * Resolves the matching wrap for an asset and decrypts its ciphertext.
- * Accepts a per-epoch room secret resolver and/or a user secret.
+ * Resolves the content key and matching wrap for an asset.
  */
-export async function decryptCapsuleAsset ({
+export async function resolveCapsuleAssetKey ({
   asset,
   roomId = null,
   userId = null,
@@ -111,6 +110,7 @@ export async function decryptCapsuleAsset ({
     ? asset.keyWraps
     : (Array.isArray(asset.key_wraps) ? asset.key_wraps : [])
   let contentKey = null
+  let matchedWrap = null
   let lastError = null
   for (const wrap of wraps) {
     const kind = wrap?.recipientKind ?? wrap?.recipient_kind
@@ -134,18 +134,46 @@ export async function decryptCapsuleAsset ({
       } else {
         continue
       }
-      if (contentKey?.length === 32) break
+      if (contentKey?.length === 32) {
+        matchedWrap = wrap
+        break
+      }
       contentKey = null
     } catch (err) {
       lastError = err
       contentKey = null
     }
   }
-  if (!contentKey) {
+  if (!contentKey || !matchedWrap) {
     throw Object.assign(new Error(lastError?.message ?? 'asset_key_wrap_unavailable'), {
       code: 'asset_key_wrap_unavailable'
     })
   }
+  return {
+    contentKey,
+    wrap: matchedWrap,
+    kind: matchedWrap?.recipientKind ?? matchedWrap?.recipient_kind
+  }
+}
+
+/**
+ * Resolves the matching wrap for an asset and decrypts its ciphertext.
+ * Accepts a per-epoch room secret resolver and/or a user secret.
+ */
+export async function decryptCapsuleAsset ({
+  asset,
+  roomId = null,
+  userId = null,
+  roomSecretForEpoch = null,
+  userSecret = null
+} = {}) {
+  const { contentKey } = await resolveCapsuleAssetKey({
+    asset,
+    roomId,
+    userId,
+    roomSecretForEpoch,
+    userSecret
+  })
   const bytes = await decryptCapsuleAssetBytes(asset.ciphertext, contentKey)
   return {
     bytes,

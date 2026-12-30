@@ -172,7 +172,11 @@
               capsuleId: identity.capsuleId,
               version: identity.version,
               decrypt: async (_ciphertext, asset) => {
-                const opened = await bot.decryptCapsuleAsset({ asset, roomId: identity.roomId })
+                const opened = await bot.decryptCapsuleAsset({
+                  asset,
+                  capsuleId: identity.capsuleId,
+                  roomId: identity.roomId
+                })
                 return opened?.bytes ?? new Uint8Array()
               }
             })
