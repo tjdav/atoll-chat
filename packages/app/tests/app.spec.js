@@ -6370,10 +6370,11 @@ test('media viewer scroll-snap pager supports gestures, focus, zoom and announce
   await expect.poll(() => neighborPreviews.evaluateAll((images) => images.every((img) => img.naturalWidth > 0 && String(img.getAttribute('src')).startsWith('blob:')))).toBe(true)
   await expect(page.locator('media-viewer-panel .media-viewer__slide[data-active="true"] .media-viewer__slide-preview:not([hidden])')).toHaveCount(0)
 
-  // Tab is trapped within the viewer, and the scrollable stage adds no tab stop.
+  // Tab is trapped within the viewer, wraps through the current roving thumbnail,
+  // and the scrollable stage adds no tab stop.
   await expect(stage).toHaveAttribute('tabindex', '-1')
   await page.keyboard.press('Shift+Tab')
-  expect(await page.evaluate(() => document.querySelector('media-viewer-panel .media-viewer')?.contains(document.activeElement))).toBe(true)
+  await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe('two.png')
   await page.keyboard.press('Tab')
   await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('data-action'))).toBe('close-viewer')
   await page.locator('curation-media-viewer [data-action="media-prev"]').focus()

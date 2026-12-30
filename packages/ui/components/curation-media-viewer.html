@@ -322,7 +322,7 @@
     let previousFocus = null
     const focusableElements = () => [...dialogEl.querySelectorAll(
       'button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-    )].filter((el) => !el.disabled && !el.closest('[hidden]') && el.getClientRects().length > 0)
+    )].filter((el) => el.tabIndex >= 0 && !el.disabled && !el.closest('[hidden]') && el.getClientRects().length > 0)
 
     host.activateViewer = () => {
       if (viewerActive) return
