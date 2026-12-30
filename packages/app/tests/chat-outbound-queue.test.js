@@ -456,3 +456,168 @@ test('partial upload failure reuses the uploaded file and only re-uploads the mi
     await harness.close()
   }
 })
+
+const waitForImmediate = async (condition, timeoutMs = 2000) => {
+  const started = Date.now()
+  while (!(await condition())) {
+    if (Date.now() - started > timeoutMs) throw new Error('Timed out waiting for condition')
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+}
+
+test('discarding during the final POST aborts it and deletes a late server acceptance', async () => {
+  const harness = await createHarness()
+  const originalFetch = globalThis.fetch
+  let postStartedResolve
+  const postStarted = new Promise((resolve) => { postStartedResolve = resolve })
+  let releasePost
+  const postGate = new Promise((resolve) => { releasePost = resolve })
+  let postSignal = null
+  let lateDeletes = 0
+  globalThis.fetch = async (url, options = {}) => {
+    const path = String(url)
+    const method = options.method ?? 'GET'
+    if (path.endsWith('/notification-preview-keys')) return fakeResponse({ body: { keys: [] } })
+    if (path.endsWith('/messages') && method === 'POST') {
+      postSignal = options.signal
+      postStartedResolve()
+      await postGate
+      return fakeResponse({
+        status: 201,
+        body: { message_id: 'late-server-message', epoch: 1, seq: 1 }
+      })
+    }
+    if (path.includes('/messages/late-server-message') && method === 'DELETE') {
+      lateDeletes += 1
+      return fakeResponse({ status: 204 })
+    }
+    return fakeResponse()
+  }
+  const controller = new AbortController()
+  try {
+    const room = await createRoom(harness, 'Discard POST Room')
+    setSessionToken('token')
+    harness.chat.startOutbound(controller.signal)
+    const sent = await harness.chat.enqueueMessage(room.id, 'discard mid-post', { localSend: true })
+    await postStarted
+    assert.ok(postSignal, 'message POST received an abort signal')
+
+    assert.equal(await harness.chat.discardSend(sent.id), true)
+    assert.equal(postSignal.aborted, true, 'discard aborted the in-flight POST')
+    assert.deepEqual(await harness.chat.listMessages(room.id), [])
+    releasePost()
+
+    await waitForImmediate(() => lateDeletes === 1)
+    assert.equal(harness.outbox.pending(), 0)
+    assert.deepEqual(await harness.chat.listMessages(room.id), [])
+  } finally {
+    setSessionToken(null)
+    globalThis.fetch = originalFetch
+    controller.abort()
+    await harness.close()
+  }
+})
+
+test('stalled message POST times out as transient reconnect', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const harness = await createHarness()
+  const originalFetch = globalThis.fetch
+  let postSignal = null
+  let postStartedResolve
+  const postStarted = new Promise((resolve) => { postStartedResolve = resolve })
+  globalThis.fetch = async (url, options = {}) => {
+    const path = String(url)
+    if (path.endsWith('/notification-preview-keys')) return fakeResponse({ body: { keys: [] } })
+    if (path.endsWith('/messages') && options.method === 'POST') {
+      postSignal = options.signal
+      postStartedResolve()
+      return new Promise((_resolve, reject) => {
+        const fail = () => {
+          const error = new Error('aborted')
+          error.name = 'AbortError'
+          reject(error)
+        }
+        if (options.signal?.aborted) fail()
+        else options.signal?.addEventListener('abort', fail, { once: true })
+      })
+    }
+    return fakeResponse()
+  }
+  const controller = new AbortController()
+  try {
+    const room = await createRoom(harness, 'Timeout Send Room')
+    setSessionToken('token')
+    harness.chat.startOutbound(controller.signal)
+    const sent = await harness.chat.enqueueMessage(room.id, 'slow post', { localSend: true })
+    await postStarted
+    t.mock.timers.tick(14_999)
+    await waitForImmediate(() => harness.outbox.get(sent.id)?.state === 'sending')
+    t.mock.timers.tick(1)
+    await waitForImmediate(() => harness.outbox.get(sent.id)?.state === 'reconnecting')
+    const entry = harness.outbox.get(sent.id)
+    assert.equal(entry.attemptCount, 1)
+    assert.match(entry.lastError, /timed out/i)
+    assert.equal(postSignal?.aborted, true)
+  } finally {
+    setSessionToken(null)
+    globalThis.fetch = originalFetch
+    controller.abort()
+    await harness.close()
+  }
+})
+
+test('stalled attachment upload times out as transient reconnect', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const harness = await createHarness()
+  const originalFetch = globalThis.fetch
+  let uploadSignal = null
+  let uploadStartedResolve
+  const uploadStarted = new Promise((resolve) => { uploadStartedResolve = resolve })
+  globalThis.fetch = async (url, options = {}) => {
+    const path = String(url)
+    if (path.endsWith('/attachments') && options.method === 'POST') {
+      uploadSignal = options.signal
+      uploadStartedResolve()
+      return new Promise((_resolve, reject) => {
+        const fail = () => {
+          const error = new Error('aborted')
+          error.name = 'AbortError'
+          reject(error)
+        }
+        if (options.signal?.aborted) fail()
+        else options.signal?.addEventListener('abort', fail, { once: true })
+      })
+    }
+    return fakeResponse()
+  }
+  const controller = new AbortController()
+  try {
+    const room = await createRoom(harness, 'Timeout Upload Room')
+    setSessionToken('token')
+    harness.chat.startOutbound(controller.signal)
+    const sent = await harness.chat.enqueueMessage(room.id, 'slow upload', {
+      localSend: true,
+      pendingAttachments: [{
+        key: 'photo',
+        name: 'photo.png',
+        mimeType: 'image/png',
+        size: 4,
+        file: photoFile()
+      }]
+    })
+    await uploadStarted
+    t.mock.timers.tick(29_999)
+    await waitForImmediate(() => harness.outbox.get(sent.id)?.state === 'preparing')
+    t.mock.timers.tick(1)
+    await waitForImmediate(() => harness.outbox.get(sent.id)?.state === 'reconnecting')
+    const entry = harness.outbox.get(sent.id)
+    assert.equal(entry.attemptCount, 1)
+    assert.match(entry.lastError, /timed out/i)
+    assert.equal(uploadSignal?.aborted, true)
+  } finally {
+    setSessionToken(null)
+    globalThis.fetch = originalFetch
+    controller.abort()
+    await harness.close()
+  }
+})

@@ -1833,7 +1833,7 @@
               })
             }
             const runTranscribe = async (overrideMode = null) => {
-              if (transcriptState.busy) return
+              if (transcriptState.busy || voiceMeta.pending) return
               transcriptState.busy = true
               transcriptState.error = null
               transcriptState.progress = null
@@ -2018,13 +2018,15 @@
                 const label = document.createElement('span')
                 label.textContent = i18n.t(transcript ? 'voice.retranscribe' : 'voice.transcribe')
                 button.append(aa, label)
+                button.disabled = Boolean(voiceMeta.pending)
+                if (voiceMeta.pending) button.setAttribute('aria-disabled', 'true')
                 button.addEventListener('click', () => { void runTranscribe() }, { signal: domSignal })
                 transcriptHost.appendChild(button)
               }
             }
             paintTranscript()
             bubble.appendChild(transcriptHost)
-            if (!transcriptState.transcript && settings.get('autoTranscribeVoice') === true && settings.get('showTranscript') !== false) {
+            if (!voiceMeta.pending && !transcriptState.transcript && settings.get('autoTranscribeVoice') === true && settings.get('showTranscript') !== false) {
               const attemptedKey = `${roomId}:${msg.id}`
               if (!autoTranscribeAttempted.has(attemptedKey)) {
                 autoTranscribeAttempted.add(attemptedKey)
