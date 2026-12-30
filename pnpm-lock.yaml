@@ -44,6 +44,9 @@ importers:
       '@atoll/capacitor-secure-storage':
         specifier: workspace:*
         version: link:../capacitor-secure-storage
+      '@atoll/capacitor-share':
+        specifier: workspace:*
+        version: link:../capacitor-share
       '@atoll/capacitor-speech':
         specifier: workspace:*
         version: link:../capacitor-speech
@@ -187,6 +190,12 @@ importers:
         version: 7.6.11
 
   packages/capacitor-secure-storage:
+    dependencies:
+      '@capacitor/core':
+        specifier: '>=7.0.0'
+        version: 7.6.11
+
+  packages/capacitor-share:
     dependencies:
       '@capacitor/core':
         specifier: '>=7.0.0'

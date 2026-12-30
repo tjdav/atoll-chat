@@ -30,6 +30,10 @@ export const actions = {
   selectSticker: (store, detail) => {
     store.stickerSelected = { ...detail, ts: Date.now() }
   },
+  setIncomingShare: (store, payload) => { store.incomingShare = payload ?? null },
+  stageComposerShare: (store, detail) => {
+    store.composerShare = detail ? { ...detail, ts: Date.now() } : null
+  },
 
   // Local extension messages and notices
   addLocalMessage: (store, entry) => {

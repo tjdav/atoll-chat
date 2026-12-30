@@ -38,6 +38,7 @@
   "dependencies": {
     "@atoll/capacitor-call-ui": "workspace:*",
     "@atoll/capacitor-appearance": "workspace:*",
+    "@atoll/capacitor-share": "workspace:*",
     "@atoll/capacitor-call-audio": "workspace:*",
     "@atoll/capacitor-secure-storage": "workspace:*",
     "@atoll/capacitor-speech": "workspace:*",

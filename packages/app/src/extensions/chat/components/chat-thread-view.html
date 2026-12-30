@@ -335,6 +335,7 @@
       sanitizeFilename
     } = await import('../../../lib/media/attachment-display.js')
     const { preloadMediaViewer } = await import('../../../lib/media/viewer-preload.js')
+    const { attachmentFile, shareContent } = await import('../../../lib/share/share.js')
     // Loaded once per thread; the loader caches the bundled pack.
     const { loadStickerPack, findSticker } = await import('../../../lib/stickers/loader.js')
     const stickerManifest = await loadStickerPack()
@@ -2581,6 +2582,30 @@
           storeActions.set('composerEdit', null)
           storeActions.set('composerReply', replyTargetFor(msg, senderLabelFor(msg.sender)))
           break
+        case 'share': {
+          const attachments = Array.isArray(msg.attachments) ? msg.attachments : []
+          const showShareToast = (message) => {
+            state.copyToastMessage = message
+            state.copyToastOpen = true
+            if (copyToastTimer) clearTimeout(copyToastTimer)
+            copyToastTimer = setTimeout(() => { state.copyToastOpen = false }, 3000)
+          }
+          if (attachments.length > 0) showShareToast(i18n.t('chat.preparingShare'))
+          try {
+            const files = []
+            for (const meta of attachments) {
+              files.push(await attachmentFile(chat, null, meta))
+            }
+            const result = await shareContent({ text: msg.plaintext ?? '', files })
+            if (result.method === 'clipboard') showShareToast(i18n.t('chat.copied'))
+            else if (result.method === 'unsupported' || result.method === 'error') {
+              showShareToast(i18n.t('chat.shareFailed'))
+            }
+          } catch {
+            showShareToast(i18n.t('chat.shareFailed'))
+          }
+          break
+        }
         case 'edit':
           storeActions.set('composerReply', null)
           storeActions.set('composerEdit', { id: msg.id, plaintext: msg.plaintext ?? '' })
@@ -2624,6 +2649,9 @@
         items.push({ id: 'delete-for-me', label: i18n.t('chatMenu.deleteForMe'), icon: 'trash-bin-minimalistic', variant: 'danger' })
       } else {
         if (msg.plaintext) items.push({ id: 'copy', label: i18n.t('chatMenu.copy'), icon: 'copy' })
+        if (msg.plaintext || (Array.isArray(msg.attachments) && msg.attachments.length > 0)) {
+          items.push({ id: 'share', label: i18n.t('chatMenu.share'), icon: 'share' })
+        }
         items.push({ id: 'reply', label: i18n.t('chat.reply'), icon: 'reply' })
         items.push({ id: 'react', label: i18n.t('chatMenu.react'), icon: 'smile-circle' })
         if (msg.edited) items.push({ id: 'show-original', label: i18n.t('chatMenu.showOriginal'), icon: 'eye' })

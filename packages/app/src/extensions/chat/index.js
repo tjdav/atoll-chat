@@ -49,7 +49,8 @@ export default defineExtension({
     { route: 'room-transfer', title: 'Transfer ownership', component: 'chat-room-transfer-modal', scope: { roomId: 'string' }, chrome: 'self' },
     { route: 'room-delete', title: 'Leave or delete room', component: 'chat-room-delete-modal', scope: { roomId: 'string' }, chrome: 'self' },
     { route: 'edit-history', title: 'Edit history', component: 'chat-edit-history-modal', scope: { roomId: 'string' }, chrome: 'self' },
-    { route: 'safety-number', title: 'Safety number', component: 'safety-number-modal', scope: { userId: 'string' } }
+    { route: 'safety-number', title: 'Safety number', component: 'safety-number-modal', scope: { userId: 'string' } },
+    { route: 'share-target', title: 'Share', component: 'chat-share-target', chrome: 'self' }
   ],
   slots: [
     { slot: 'chat.global', component: 'p2p-offers', order: 20 }

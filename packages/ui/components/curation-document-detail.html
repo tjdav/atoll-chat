@@ -9,6 +9,7 @@
       <p class="c-meta" role="status" hidden="{{ hidePreviewHint }}">{{ previewHint }}</p>
       <div class="c-actions">
         <button type="button" class="c-btn c-btn--primary" ref="downloadBtn" data-action="document-download">{{ downloadLabel }}</button>
+        <button type="button" class="c-btn c-btn--secondary" ref="shareBtn" data-action="share-document">{{ shareLabel }}</button>
         <button type="button" class="c-btn c-btn--secondary" ref="viewInChatBtn" data-action="open-in-chat" hidden="{{ hideViewInChat }}">{{ viewInChatLabel }}</button>
         <button type="button" class="c-btn c-btn--secondary" ref="deleteBtn" data-action="delete-document">{{ deleteLabel }}</button>
       </div>
@@ -34,6 +35,7 @@
     previewHint: { type: String, default: '' },
     hasRoom: { type: Boolean, default: true },
     downloadLabel: { type: String, default: 'Download' },
+    shareLabel: { type: String, default: 'Share' },
     viewInChatLabel: { type: String, default: 'View in chat' },
     deleteLabel: { type: String, default: 'Delete' },
     emptyHeading: { type: String, default: 'No document selected' },
@@ -52,6 +54,7 @@
       previewHint: '',
       hasRoom: true,
       downloadLabel: 'Download',
+      shareLabel: 'Share',
       viewInChatLabel: 'View in chat',
       deleteLabel: 'Delete',
       emptyHeading: 'No document selected',
@@ -82,6 +85,7 @@
     )
 
     refs('downloadBtn').addEventListener('click', () => emit('document-download'), { signal })
+    refs('shareBtn').addEventListener('click', () => emit('document-share'), { signal })
     refs('viewInChatBtn').addEventListener('click', () => emit('document-view-in-chat'), { signal })
     refs('deleteBtn').addEventListener('click', () => emit('document-delete'), { signal })
     refs('emptyState').addEventListener('action', () => emit('empty-action'), { signal })

@@ -354,7 +354,7 @@
     reloadLabel: ({ i18n }) => i18n.t('shell.reload'),
 }
 
-  export async function client({ state, refs, extensions, router, auth, chat, socket, lifecycle, capabilities, settings, biometrics, i18n, signal }) {
+  export async function client({ state, refs, extensions, router, auth, chat, socket, lifecycle, capabilities, settings, biometrics, storeActions, i18n, signal }) {
     const { initBootScreen } = await import('../../lib/boot-screen.js')
     const bootScreen = initBootScreen({ i18n, signal })
     const { redirectToNativeOnboardingIfNeeded } = await import('../../lib/native-onboarding.js')
@@ -660,6 +660,18 @@
 
     let bootRedirected = false
     let realtimeStarted = false
+    let incomingShareStarted = false
+    const startIncomingShares = () => {
+      if (incomingShareStarted) return
+      incomingShareStarted = true
+      void import('../../lib/share/share.js').then(({ startIncomingShare }) => {
+        if (signal.aborted) return
+        return startIncomingShare((payload) => {
+          storeActions.set('incomingShare', payload)
+          router.present({ route: 'share-target' })
+        }, { signal })
+      }).catch(() => {})
+    }
     const ensureRealtime = async () => {
       if (realtimeStarted) return
       const session = await auth.boot()
@@ -677,6 +689,7 @@
         return
       }
       realtimeStarted = true
+      startIncomingShares()
       chat.startRealtime(signal)
       // Incoming calls arrive as call.started room events, so every known
       // room channel must stay subscribed even while the user is on the room
