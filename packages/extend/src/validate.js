@@ -34,6 +34,7 @@ const FIRST_PARTY_ALLOWLIST = new Set([
   'core.profile',
   'core.join',
   'core.admin',
+  'core.bots',
   'core.calling',
   'core.whiteboard',
   'core.search',

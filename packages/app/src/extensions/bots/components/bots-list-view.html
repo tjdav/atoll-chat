@@ -1,0 +1,94 @@
+<template id="bots-list-view">
+  <ui-panel data-testid="bots-list" heading="{{ heading }}">
+    <div class="bots-list__items" ref="listEl"></div>
+    <p class="bots-list__empty" hidden="{{ hideEmpty }}">{{ emptyLabel }}</p>
+  </ui-panel>
+</template>
+
+<style>
+  :host { display: block; height: 100%; }
+  .bots-list__items { display: flex; flex-direction: column; gap: var(--space-1); }
+  .bots-list__empty { margin: 0; padding: var(--space-3); color: var(--color-text-muted); font-size: var(--font-size-sm); }
+</style>
+
+<script type="module">
+  export function server() {
+    return { loaded: false, isEmpty: true }
+  }
+
+  export const getters = {
+    heading: ({ i18n }) => i18n.t('bots.title'),
+    emptyLabel: ({ i18n }) => i18n.t('bots.emptyHeading'),
+    hideEmpty: ({ state }) => !(state.loaded && state.isEmpty)
+  }
+
+  export async function client({ state, refs, lists, router, bot, signal }) {
+    const listEl = refs('listEl')
+
+    const patchRow = (btn, item) => {
+      const row = btn.firstElementChild
+      btn.dataset.botItem = item.id
+      row.setAttribute('label', item.label)
+      row.setAttribute('subtitle', item.subtitle)
+      row.setAttribute('interactive', 'true')
+      row.setAttribute('density', 'compact')
+    }
+
+    const createRow = (item) => {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'c-list-btn'
+      const row = document.createElement('ui-list-item')
+      btn.appendChild(row)
+      patchRow(btn, item)
+      return btn
+    }
+
+    const store = lists.createStore({ key: 'id' })
+    lists.bind({ container: listEl, store, create: createRow, update: patchRow, signal })
+
+    listEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('button.c-list-btn')
+      if (!btn?.dataset.botItem) return
+      router.navigate({ rail: 'core.bots', list: 'bots', detail: 'bot-detail', id: btn.dataset.botItem })
+    }, { signal })
+
+    const sync = async () => {
+      const [capsulesRaw, inboxRaw] = await Promise.all([
+        bot.listCapsules().catch(() => []),
+        bot.listInboxThreads().catch(() => ({ threads: [] }))
+      ])
+      if (signal.aborted) return
+      const capsules = Array.isArray(capsulesRaw) ? capsulesRaw : []
+      const threads = Array.isArray(inboxRaw) ? inboxRaw : (inboxRaw?.threads ?? [])
+      const items = [
+        ...capsules.map((c) => ({
+          id: `capsule:${c.id}`,
+          label: c.name ?? c.handle ?? c.id,
+          subtitle: [c.handle, c.status].filter(Boolean).join(' · ')
+        })),
+        ...threads.map((t) => ({
+          id: `inbox:${t.botId ?? t.bot_id}`,
+          label: t.displayName ?? t.handle ?? t.botId ?? t.bot_id ?? '',
+          subtitle: Number(t.unreadCount ?? t.unread_count ?? 0) > 0
+            ? `${t.unreadCount ?? t.unread_count} unread`
+            : (t.handle ?? '')
+        }))
+      ]
+      store.batch(() => {
+        const nextIds = new Set(items.map((item) => item.id))
+        for (const prev of store.values()) {
+          if (!nextIds.has(prev.id)) store.remove(prev.id)
+        }
+        for (const item of items) {
+          if (store.get(item.id)) store.update(item.id, item)
+          else store.append(item)
+        }
+      })
+      state.loaded = true
+      state.isEmpty = items.length === 0
+    }
+
+    await sync()
+  }
+</script>
