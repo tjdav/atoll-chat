@@ -1,0 +1,299 @@
+<template id="bots-room-grants-modal">
+  <ui-panel surface="detail" data-testid="bots-room-grants" heading="{{ heading }}">
+    <div class="c-stack bots-grants" ref="content"></div>
+    <p class="bots-grants__status" role="status" aria-live="polite" data-error="{{ statusError }}" hidden="{{ hideStatus }}">{{ statusText }}</p>
+    <div class="bots-grants__actions">
+      <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="closeBtn">{{ closeLabel }}</button>
+    </div>
+  </ui-panel>
+</template>
+
+<style>
+  :host { display: block; }
+  .bots-grants { gap: var(--space-3); }
+  .bots-grants__section-title { margin: 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }
+  .bots-grants__summary { margin: 0; font-size: var(--font-size-xs); color: var(--color-text-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .bots-grants__card { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-control); }
+  .bots-grants__title { margin: 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); overflow-wrap: anywhere; }
+  .bots-grants__caps { display: flex; flex-direction: column; gap: var(--space-1); }
+  .bots-grants__check { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-sm); color: var(--color-text-muted); }
+  .bots-grants__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .bots-grants__field { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--font-size-sm); color: var(--color-text-muted); }
+  .bots-grants__status { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); }
+  .bots-grants__status[data-error="true"] { color: var(--color-danger-text); }
+</style>
+
+<script type="module">
+  export function server() {
+    return { statusText: '', error: false }
+  }
+
+  export const getters = {
+    heading: ({ i18n }) => i18n.t('bots.roomGrantsHeading'),
+    closeLabel: ({ i18n }) => i18n.t('common.close'),
+    statusText: ({ state }) => state.statusText,
+    statusError: ({ state }) => String(Boolean(state.error)),
+    hideStatus: ({ state }) => !state.statusText
+  }
+
+  export async function client({ state, refs, router, bot, i18n, signal }) {
+    const {
+      buildCapabilityChecklist,
+      buildGrantView
+    } = await import('../../../lib/bot/management.js')
+    const content = refs('content')
+    const roomId = router.getRoute().id || router.getRoute().params?.roomId || ''
+    let busy = false
+    let available = []
+    let selectedCapsuleId = null
+
+    const setStatus = (text, error = false) => {
+      state.statusText = text
+      state.error = Boolean(error)
+    }
+
+    refs('closeBtn').addEventListener('click', () => router.dismiss(), { signal })
+
+    const title = (text) => {
+      const p = document.createElement('p')
+      p.className = 'bots-grants__section-title'
+      p.textContent = text
+      content.appendChild(p)
+      return p
+    }
+
+    const summary = (text) => {
+      const p = document.createElement('p')
+      p.className = 'bots-grants__summary'
+      p.textContent = text
+      content.appendChild(p)
+      return p
+    }
+
+    const capabilityChecklist = (items) => {
+      const wrap = document.createElement('div')
+      wrap.className = 'bots-grants__caps'
+      for (const item of items) {
+        const label = document.createElement('label')
+        label.className = 'bots-grants__check'
+        const input = document.createElement('input')
+        input.type = 'checkbox'
+        input.dataset.capability = item.id
+        input.checked = item.selected
+        input.disabled = item.blocked
+        if (item.blocked) {
+          input.title = item.dependency
+            ? i18n.t('bots.roomGrantsRequires', { capability: item.id, dependency: item.dependency })
+            : item.id
+        }
+        const text = document.createElement('span')
+        text.textContent = item.dependency ? `${item.id} (${item.dependency})` : item.id
+        label.append(input, text)
+        if (item.blocked && item.dependency) {
+          const hint = document.createElement('span')
+          hint.className = 'bots-grants__summary'
+          hint.textContent = i18n.t('bots.roomGrantsRequires', { capability: item.id, dependency: item.dependency })
+          label.appendChild(hint)
+        }
+        wrap.appendChild(label)
+      }
+      return wrap
+    }
+
+    const selectedScopes = (root) => [...root.querySelectorAll('input[data-capability]:checked')]
+      .filter((input) => !input.disabled)
+      .map((input) => input.dataset.capability)
+
+    const run = async (fn) => {
+      if (busy) return
+      busy = true
+      try {
+        await fn()
+      } catch (err) {
+        if (!signal.aborted) setStatus(err?.message ?? String(err), true)
+      } finally {
+        busy = false
+      }
+    }
+
+    const renderAvailable = () => {
+      title(i18n.t('bots.roomGrantsAdd'))
+      if (available.length === 0) {
+        summary(i18n.t('bots.roomGrantsNoCapsules'))
+        return
+      }
+      const selectLabel = document.createElement('label')
+      selectLabel.className = 'bots-grants__field'
+      const selectText = document.createElement('span')
+      selectText.textContent = i18n.t('bots.roomGrantsCapsuleLabel')
+      const select = document.createElement('select')
+      select.className = 'c-input'
+      for (const candidate of available) {
+        const option = document.createElement('option')
+        option.value = candidate.capsule.id
+        option.textContent = `${candidate.capsule.name ?? candidate.capsule.handle ?? candidate.capsule.id} (@${candidate.capsule.handle ?? ''})`
+        select.appendChild(option)
+      }
+      if (!available.some((item) => item.capsule.id === selectedCapsuleId)) selectedCapsuleId = available[0].capsule.id
+      select.value = selectedCapsuleId
+      selectLabel.append(selectText, select)
+      const capsWrap = document.createElement('div')
+      const renderCandidate = () => {
+        capsWrap.replaceChildren()
+        const candidate = available.find((item) => item.capsule.id === selectedCapsuleId)
+        if (!candidate) return
+        const checklist = buildCapabilityChecklist({ ceiling: candidate.capabilities, selected: [] })
+        if (checklist.length > 0) {
+          const label = document.createElement('p')
+          label.className = 'bots-grants__summary'
+          label.textContent = i18n.t('bots.roomGrantsCapabilities')
+          capsWrap.appendChild(label)
+          capsWrap.appendChild(capabilityChecklist(checklist))
+        }
+      }
+      select.addEventListener('change', () => {
+        selectedCapsuleId = select.value
+        renderCandidate()
+      }, { signal })
+      renderCandidate()
+      const addBtn = document.createElement('button')
+      addBtn.type = 'button'
+      addBtn.className = 'c-btn c-btn--primary c-btn--sm'
+      addBtn.dataset.action = 'grant-room-bot'
+      addBtn.textContent = i18n.t('bots.roomGrantsAddButton')
+      addBtn.addEventListener('click', () => run(async () => {
+        if (!selectedCapsuleId) return
+        const scopes = selectedScopes(capsWrap)
+        if (scopes.length === 0) {
+          setStatus(i18n.t('bots.roomGrantsSelectCapability'), true)
+          return
+        }
+        setStatus(i18n.t('bots.roomGrantsSaving'))
+        await bot.grantBot(roomId, { capsule_id: selectedCapsuleId, scopes })
+        await load()
+        setStatus(i18n.t('bots.roomGrantsSaved'))
+      }), { signal })
+      content.append(selectLabel, capsWrap, addBtn)
+    }
+
+    const load = async () => {
+      content.replaceChildren()
+      if (!roomId) {
+        summary(i18n.t('bots.roomGrantsNoRoom'))
+        return
+      }
+      const [grantsRaw, capsulesRaw] = await Promise.all([
+        bot.listRoomBots(roomId),
+        bot.listCapsules().catch(() => [])
+      ])
+      const grants = Array.isArray(grantsRaw) ? grantsRaw : (grantsRaw?.grants ?? grantsRaw?.bots ?? [])
+      const capsules = Array.isArray(capsulesRaw) ? capsulesRaw : (capsulesRaw?.capsules ?? [])
+      const metas = await Promise.all(grants.map((grant) => {
+        const botId = grant.bot_id ?? grant.botId
+        return botId ? bot.getBot(botId).catch(() => null) : Promise.resolve(null)
+      }))
+      if (signal.aborted) return
+
+      title(i18n.t('bots.roomGrantsInstalled'))
+      if (grants.length === 0) {
+        summary(i18n.t('bots.roomGrantsEmpty'))
+      } else {
+        for (let index = 0; index < grants.length; index += 1) {
+          const raw = grants[index]
+          const meta = metas[index]
+          const view = buildGrantView(raw)
+          const card = document.createElement('div')
+          card.className = 'bots-grants__card'
+          const cardTitle = document.createElement('p')
+          cardTitle.className = 'bots-grants__title'
+          cardTitle.textContent = `${view.name || meta?.displayName || view.handle || view.botId}${view.handle || meta?.handle ? ` (@${view.handle || meta?.handle})` : ''}`
+          const metaLine = document.createElement('p')
+          metaLine.className = 'bots-grants__summary'
+          metaLine.textContent = [
+            view.status,
+            view.version ? `v${view.version}` : '',
+            view.mode,
+            view.revokeGraceUntil ? `${i18n.t('bots.roomGrantsGraceUntil')}: ${view.revokeGraceUntil}` : ''
+          ].filter(Boolean).join(' · ')
+          card.append(cardTitle, metaLine)
+          if (view.status === 'upgrade_pending') {
+            const upgradeHint = document.createElement('p')
+            upgradeHint.className = 'bots-grants__summary'
+            upgradeHint.textContent = i18n.t('bots.roomGrantsUpgradePending')
+            card.appendChild(upgradeHint)
+          }
+          const ceiling = Array.isArray(meta?.capabilities) && meta.capabilities.length > 0
+            ? meta.capabilities
+            : view.scopes
+          const checklist = buildCapabilityChecklist({ ceiling, selected: view.scopes })
+          if (checklist.length > 0) {
+            const capsLabel = document.createElement('p')
+            capsLabel.className = 'bots-grants__summary'
+            capsLabel.textContent = i18n.t('bots.roomGrantsCapabilities')
+            card.append(capsLabel, capabilityChecklist(checklist))
+          }
+          const actions = document.createElement('div')
+          actions.className = 'bots-grants__actions'
+          const saveBtn = document.createElement('button')
+          saveBtn.type = 'button'
+          saveBtn.className = 'c-btn c-btn--secondary c-btn--sm'
+          saveBtn.dataset.action = 'save-room-grant'
+          saveBtn.textContent = i18n.t('bots.roomGrantsSaveScopes')
+          saveBtn.addEventListener('click', () => run(async () => {
+            setStatus(i18n.t('bots.roomGrantsSaving'))
+            await bot.patchGrant(roomId, view.botId, selectedScopes(card))
+            await load()
+            setStatus(i18n.t('bots.roomGrantsSaved'))
+          }), { signal })
+          actions.appendChild(saveBtn)
+          if (view.status === 'upgrade_pending') {
+            const reapproveBtn = document.createElement('button')
+            reapproveBtn.type = 'button'
+            reapproveBtn.className = 'c-btn c-btn--primary c-btn--sm'
+            reapproveBtn.dataset.action = 'reapprove-room-grant'
+            reapproveBtn.textContent = i18n.t('bots.roomGrantsReapprove')
+            reapproveBtn.addEventListener('click', () => run(async () => {
+              setStatus(i18n.t('bots.roomGrantsSaving'))
+              await bot.reapproveGrant(roomId, view.botId, selectedScopes(card))
+              await load()
+              setStatus(i18n.t('bots.roomGrantsSaved'))
+            }), { signal })
+            actions.appendChild(reapproveBtn)
+          }
+          const removeBtn = document.createElement('button')
+          removeBtn.type = 'button'
+          removeBtn.className = 'c-btn c-btn--danger c-btn--sm'
+          removeBtn.dataset.action = 'revoke-room-grant'
+          removeBtn.textContent = i18n.t('bots.roomGrantsRemove')
+          removeBtn.addEventListener('click', () => run(async () => {
+            setStatus(i18n.t('bots.roomGrantsRemoving'))
+            await bot.revokeGrant(roomId, view.botId)
+            await load()
+            setStatus(i18n.t('bots.roomGrantsRemoved'))
+          }), { signal })
+          actions.appendChild(removeBtn)
+          card.appendChild(actions)
+          content.appendChild(card)
+        }
+      }
+
+      const grantedCapsules = new Set(grants.map((grant) => grant.capsule_id ?? grant.capsuleId))
+      const ownedActive = capsules.filter((capsule) => capsule.status === 'active' && (capsule.bot_id ?? capsule.botId) && !grantedCapsules.has(capsule.id))
+      available = (await Promise.all(ownedActive.map(async (capsule) => {
+        const meta = await bot.getBot(capsule.bot_id ?? capsule.botId).catch(() => null)
+        return {
+          capsule,
+          capabilities: Array.isArray(meta?.capabilities) ? meta.capabilities : []
+        }
+      }))).filter((item) => item.capabilities.length > 0)
+      if (signal.aborted) return
+      renderAvailable()
+    }
+
+    await run(async () => {
+      setStatus(i18n.t('bots.roomGrantsLoading'))
+      await load()
+      setStatus('')
+    })
+  }
+</script>
