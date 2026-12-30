@@ -237,6 +237,7 @@
     const maxThumbUrls = 96
     const maxPrefetchBytes = 16 * 1024 * 1024
     const prefetchAttempted = new Set()
+    const prefetchInflight = new Map()
     let stripHandle = null
     let stripKey = ''
     let stripScrollToken = 0
@@ -556,7 +557,10 @@
       const nextKey = siblings.map((item) => `${item.id}\u0000${item.name || ''}`).join('\u0001')
       if (nextKey !== slideKey) {
         slideKey = nextKey
-        prefetchAttempted.clear()
+        const nextIds = new Set(siblings.map((entry) => entry.id))
+        for (const id of prefetchAttempted) {
+          if (!nextIds.has(id)) prefetchAttempted.delete(id)
+        }
         detachPreview()
         slideEls = new Map()
         stageEl.replaceChildren(previewKit)
@@ -634,6 +638,19 @@
       if (connection.saveData) return false
       return !['slow-2g', '2g'].includes(String(connection.effectiveType || ''))
     }
+    const loadPreviewOnce = (item) => {
+      if (!item?.id) return Promise.resolve(null)
+      const existing = prefetchInflight.get(item.id)
+      if (existing) return existing
+      const request = Promise.resolve(chat?.loadAttachmentPreview?.(item))
+        .catch(() => null)
+        .finally(() => {
+          if (prefetchInflight.get(item.id) === request) prefetchInflight.delete(item.id)
+        })
+      prefetchInflight.set(item.id, request)
+      return request
+    }
+
     const prefetchNeighbours = () => {
       const at = index()
       if (at < 0 || !prefetchAllowed()) return
@@ -646,7 +663,7 @@
         const size = Number(item.size)
         if (Number.isFinite(size) && size > maxPrefetchBytes) continue
         prefetchAttempted.add(item.id)
-        void Promise.resolve(chat?.loadAttachmentPreview?.(item)).catch?.(() => {})
+        void loadPreviewOnce(item)
       }
     }
 
@@ -1842,7 +1859,8 @@
       const mime = String(item.mimeType || '')
       let url = chat?.attachmentPreviewUrl?.(item) ?? null
       if (!url) {
-        url = await chat?.loadAttachmentPreview?.(item).catch?.(() => null) ?? null
+        const pending = prefetchInflight.get(item.id)
+        url = pending ? await pending : await loadPreviewOnce(item)
       }
       if (seq !== renderSeq) return
       if (!url) {
