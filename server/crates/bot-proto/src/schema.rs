@@ -220,3 +220,64 @@ mod tests {
         validate(SchemaKind::CapsuleManifest, &manifest).unwrap();
     }
 }
+
+
+/// Shared schema fixtures used across server/runtime/engine tests.
+pub mod fixtures {
+    use super::SchemaKind;
+
+    pub struct Fixture {
+        pub name: &'static str,
+        pub kind: SchemaKind,
+        pub json: &'static str,
+    }
+
+    pub const VALID: &[Fixture] = &[
+        Fixture { name: "command-payload", kind: SchemaKind::CommandPayload, json: include_str!("../fixtures/schema/valid/command-payload.json") },
+        Fixture { name: "command-result", kind: SchemaKind::CommandResult, json: include_str!("../fixtures/schema/valid/command-result.json") },
+        Fixture { name: "state-payload", kind: SchemaKind::StatePayload, json: include_str!("../fixtures/schema/valid/state-payload.json") },
+        Fixture { name: "asset-slot", kind: SchemaKind::AssetSlot, json: include_str!("../fixtures/schema/valid/asset-slot.json") },
+        Fixture { name: "capsule-event", kind: SchemaKind::CapsuleEvent, json: include_str!("../fixtures/schema/valid/capsule-event.json") },
+        Fixture { name: "bot-ast", kind: SchemaKind::BotAst, json: include_str!("../fixtures/schema/valid/bot-ast.json") },
+        Fixture { name: "primitive", kind: SchemaKind::Primitive, json: include_str!("../fixtures/schema/valid/primitive.json") },
+        Fixture { name: "recipe", kind: SchemaKind::Recipe, json: include_str!("../fixtures/schema/valid/recipe.json") },
+        Fixture { name: "capsule-manifest", kind: SchemaKind::CapsuleManifest, json: include_str!("../fixtures/schema/valid/capsule-manifest.json") },
+    ];
+
+    pub const INVALID: &[Fixture] = &[
+        Fixture { name: "command-payload", kind: SchemaKind::CommandPayload, json: include_str!("../fixtures/schema/invalid/command-payload.json") },
+        Fixture { name: "command-result", kind: SchemaKind::CommandResult, json: include_str!("../fixtures/schema/invalid/command-result.json") },
+        Fixture { name: "state-payload", kind: SchemaKind::StatePayload, json: include_str!("../fixtures/schema/invalid/state-payload.json") },
+        Fixture { name: "asset-slot", kind: SchemaKind::AssetSlot, json: include_str!("../fixtures/schema/invalid/asset-slot.json") },
+        Fixture { name: "capsule-event", kind: SchemaKind::CapsuleEvent, json: include_str!("../fixtures/schema/invalid/capsule-event.json") },
+        Fixture { name: "bot-ast", kind: SchemaKind::BotAst, json: include_str!("../fixtures/schema/invalid/bot-ast.json") },
+        Fixture { name: "primitive", kind: SchemaKind::Primitive, json: include_str!("../fixtures/schema/invalid/primitive.json") },
+        Fixture { name: "recipe", kind: SchemaKind::Recipe, json: include_str!("../fixtures/schema/invalid/recipe.json") },
+        Fixture { name: "capsule-manifest", kind: SchemaKind::CapsuleManifest, json: include_str!("../fixtures/schema/invalid/capsule-manifest.json") },
+    ];
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use crate::schema::validate_str;
+
+        #[test]
+        fn shared_valid_fixtures_validate() {
+            for fixture in VALID {
+                validate_str(fixture.kind, fixture.json)
+                    .unwrap_or_else(|e| panic!("valid fixture {} rejected: {e}", fixture.name));
+            }
+        }
+
+        #[test]
+        fn shared_invalid_fixtures_are_rejected() {
+            for fixture in INVALID {
+                assert!(
+                    validate_str(fixture.kind, fixture.json).is_err(),
+                    "invalid fixture {} should be rejected",
+                    fixture.name
+                );
+            }
+        }
+    }
+}

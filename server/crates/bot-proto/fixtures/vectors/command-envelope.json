@@ -1,0 +1,18 @@
+{
+  "description": "Fixed X25519/HKDF-SHA256/AES-256-GCM command envelope vector (bot-spec-v1)",
+  "info": "bot-command-v1",
+  "recipientSecretKey": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+  "recipientPublicKey": "E75P6uryBMf9M1j8nAByGIHRdCeBKCJ-xnTzf3_pe20",
+  "ephemeralSecretKey": "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk",
+  "ephemeralPublicKey": "V9tLNZ8jrl4Ubk4lEgVnBHIlBjSMFQwUdT0Mkz0E1CE",
+  "nonce": "AwMDAwMDAwMDAwMD",
+  "plaintext": "{\"action\":\"shake\",\"args\":{\"question\":\"yes\"}}",
+  "ciphertext": "RY4EDbxhm9rCu70r146a1qG15vInoiPiQVz4B8DZGtDdo7OxTXgfjtxq-MP_qGuyYSKR7zmh3wssPKD6",
+  "envelope": {
+    "alg": "x25519-hkdf-sha256-aes256gcm",
+    "info": "bot-command-v1",
+    "ephemeralPubkey": "V9tLNZ8jrl4Ubk4lEgVnBHIlBjSMFQwUdT0Mkz0E1CE",
+    "nonce": "AwMDAwMDAwMDAwMD",
+    "ciphertext": "RY4EDbxhm9rCu70r146a1qG15vInoiPiQVz4B8DZGtDdo7OxTXgfjtxq-MP_qGuyYSKR7zmh3wssPKD6"
+  }
+}

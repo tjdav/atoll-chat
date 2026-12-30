@@ -7,6 +7,7 @@ pub mod audit;
 pub mod auth;
 pub mod backup;
 pub mod bot_config;
+pub mod bot_signing;
 pub mod calls;
 pub mod cleanup;
 pub mod cli;
@@ -141,6 +142,7 @@ pub struct AppState {
     pub occupancy: sessions::OccupancyStore,
     pub call_occupancy: calls::CallOccupancyStore,
     pub extension_proxy_blocklist: Arc<extensions_proxy::blocklist::DomainBlocklistStore>,
+    pub bot_signing_key: Arc<bot_signing::ServerSigningKey>,
     pub room_events: RoomEventBroadcast,
 }
 
@@ -243,6 +245,12 @@ impl axum::extract::FromRef<AppState> for Arc<models::ModelStore> {
 impl axum::extract::FromRef<AppState> for sessions::OccupancyStore {
     fn from_ref(state: &AppState) -> Self {
         state.occupancy.clone()
+    }
+}
+
+impl axum::extract::FromRef<AppState> for Arc<bot_signing::ServerSigningKey> {
+    fn from_ref(state: &AppState) -> Self {
+        state.bot_signing_key.clone()
     }
 }
 

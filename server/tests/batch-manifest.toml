@@ -127,6 +127,7 @@ description = "CLI subcommands, rotation, cleanup, migrations"
 files = [
     "admin_rotate",
     "bot_config",
+    "bot_test_profile",
     "cleanup",
     "cli_migrate",
     "cli_models",

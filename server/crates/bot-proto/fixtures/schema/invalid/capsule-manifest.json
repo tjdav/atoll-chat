@@ -1,0 +1,28 @@
+{
+  "schemaVersion": "1.0",
+  "capsuleId": "cap_1",
+  "version": "1.0.0",
+  "name": "Magic 8 Ball",
+  "handle": "magic-8-ball",
+  "minRuntimeVersion": "0.1.0",
+  "minCatalogVersion": "1.0",
+  "capabilities": [
+    "read_commands"
+  ],
+  "bot": {
+    "encrypted": {
+      "alg": "x25519-hkdf-sha256-aes256gcm",
+      "info": "bot-capsule-config-v1",
+      "ephemeralPubkey": "short",
+      "nonce": "short",
+      "ciphertext": "x"
+    }
+  },
+  "ui": {
+    "componentTag": "not-a-custom-element",
+    "source": ""
+  },
+  "actions": [],
+  "assetSlots": [],
+  "visibility": "private"
+}

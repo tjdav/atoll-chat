@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "1.0",
+  "surfaceId": "main",
+  "sequence": 1,
+  "stateKind": "patch",
+  "state": {},
+  "meta": {
+    "capsuleId": "cap_1",
+    "capsuleVersion": "1.0.0"
+  }
+}

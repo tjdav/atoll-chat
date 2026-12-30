@@ -1,0 +1,10 @@
+{
+  "schemaVersion": "1.0",
+  "nodes": [
+    {
+      "id": "root",
+      "type": "expose-command",
+      "extra": 1
+    }
+  ]
+}

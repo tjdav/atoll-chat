@@ -18,6 +18,7 @@ jsonschema = "0.29"
 [dependencies]
 toml = "0.8"
 atoll-stickers = { path = "crates/atoll-stickers", features = ["utoipa"] }
+bot-proto = { path = "crates/bot-proto" }
 axum = { version = "0.8", features = ["multipart"] }
 utoipa = { version = "5.3", features = ["chrono"] }
 tokio = { version = "1", features = ["full"] }

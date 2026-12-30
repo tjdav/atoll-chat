@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "1.0",
+  "id": "keyed-store",
+  "version": "1.0.0",
+  "status": "normative",
+  "kind": "state",
+  "label": "Keyed Store",
+  "description": "Reads/writes scoped bot state.",
+  "capabilities": [
+    "manage_state"
+  ],
+  "configSchema": {
+    "type": "object"
+  },
+  "deterministic": false
+}

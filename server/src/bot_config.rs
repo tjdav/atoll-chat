@@ -27,6 +27,10 @@ pub struct BotConfig {
     pub state_revoke_grace_days: u64,
     pub runtime_enrollment_token: Option<String>,
     pub server_signing_key_path: String,
+    /// `production` (default) or `test` (deterministic LLM/reviewer stubs only).
+    pub engine_profile: String,
+    pub llm_provider: Option<String>,
+    pub reviewer_provider: Option<String>,
 }
 
 impl Default for BotConfig {
@@ -57,6 +61,9 @@ impl Default for BotConfig {
             state_revoke_grace_days: 30,
             runtime_enrollment_token: None,
             server_signing_key_path: "./data/bot-server-signing.key".to_string(),
+            engine_profile: "production".to_string(),
+            llm_provider: None,
+            reviewer_provider: None,
         }
     }
 }
@@ -203,7 +210,48 @@ impl BotConfig {
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty())
                 .unwrap_or(defaults.server_signing_key_path),
+            engine_profile: get("BOT_ENGINE_PROFILE")
+                .map(|s| s.trim().to_ascii_lowercase())
+                .filter(|s| !s.is_empty())
+                .unwrap_or(defaults.engine_profile),
+            llm_provider: get("BOT_LLM_PROVIDER")
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty()),
+            reviewer_provider: get("BOT_REVIEWER_PROVIDER")
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty()),
         }
+    }
+
+    /// Validate profile/provider combinations. Production refuses to start the
+    /// engine without a configured provider/reviewer or when stubs are selected.
+    pub fn validate_for_env(&self, app_env: &str) -> Result<(), String> {
+        if self.engine_profile != "production" && self.engine_profile != "test" {
+            return Err(format!(
+                "invalid BOT_ENGINE_PROFILE '{}': expected production or test",
+                self.engine_profile
+            ));
+        }
+        if app_env == "production" && self.engine_profile == "test" {
+            return Err("BOT_ENGINE_PROFILE=test is not allowed when APP_ENV=production".to_string());
+        }
+        let profile = if self.engine_profile == "test" {
+            bot_proto::test_profile::ServiceProfile::Test
+        } else {
+            bot_proto::test_profile::ServiceProfile::Production
+        };
+        let selection = bot_proto::test_profile::ProviderSelection {
+            llm_provider: self.llm_provider.clone(),
+            reviewer_provider: self.reviewer_provider.clone(),
+        };
+        if self.engine_available || self.engine_profile == "test" {
+            if self.engine_available {
+                selection
+                    .validate(profile)
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+        Ok(())
     }
 
     pub fn from_env() -> Self {
@@ -226,6 +274,19 @@ mod tests {
         assert_eq!(cfg.command_ttl_hours, 24);
         assert_eq!(cfg.state_revoke_grace_days, 30);
         assert_eq!(cfg.max_manifest_bytes, 262_144);
+    }
+
+    #[test]
+    fn production_profile_refuses_missing_providers_and_stub() {
+        let mut cfg = BotConfig::default();
+        cfg.engine_available = true;
+        assert!(cfg.validate_for_env("production").is_err());
+        cfg.llm_provider = Some("stub".into());
+        cfg.reviewer_provider = Some("stub".into());
+        assert!(cfg.validate_for_env("production").is_err());
+        cfg.engine_profile = "test".into();
+        assert!(cfg.validate_for_env("production").is_err());
+        assert!(cfg.validate_for_env("development").is_ok());
     }
 
     #[test]

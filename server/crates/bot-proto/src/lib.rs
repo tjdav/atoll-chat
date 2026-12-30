@@ -9,3 +9,4 @@ pub mod crypto;
 pub mod keys;
 pub mod schema;
 pub mod signing;
+pub mod test_profile;

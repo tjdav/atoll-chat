@@ -245,6 +245,8 @@ impl Config {
         let app_env = env::var("APP_ENV").unwrap_or_else(|_| "production".to_string());
 
         let bot = crate::bot_config::BotConfig::from_env();
+        bot.validate_for_env(&app_env)
+            .map_err(|e| anyhow::anyhow!("FATAL: {e}"))?;
 
         let app_url = env::var("APP_URL").ok();
         if app_env == "production" {

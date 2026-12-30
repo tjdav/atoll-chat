@@ -1,0 +1,7 @@
+{
+  "action": "shake",
+  "args": {
+    "question": "will it rain?"
+  },
+  "clientRequestId": "req_1"
+}

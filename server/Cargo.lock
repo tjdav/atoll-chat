@@ -4503,6 +4503,7 @@ dependencies = [
  "atoll-stickers",
  "axum",
  "base64 0.22.1",
+ "bot-proto",
  "chrono",
  "clap",
  "dotenvy",
