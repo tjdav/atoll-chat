@@ -706,6 +706,8 @@ pub fn build_app(state: AppState) -> Router {
         .route("/bots/me/webhooks", get(routes::bot_webhooks::list).post(routes::bot_webhooks::provision))
         .route("/bots/me/webhooks/{hook_id}/rotate-secret", post(routes::bot_webhooks::rotate_secret))
         .route("/webhooks/bot/{hook_id}", post(routes::bot_webhooks::ingress))
+        .route("/bots/{bot_id}/tokens", get(routes::bot_ops::list_bot_tokens))
+        .route("/bots/{bot_id}/tokens/{token_id}", delete(routes::bot_ops::revoke_bot_token))
         .route("/bots/{bot_id}/activity", get(routes::bot_ops::activity))
         .route("/bots/{bot_id}/health", get(routes::bot_ops::health))
         .route("/admin/bots", get(routes::bot_ops::admin_list_bots))

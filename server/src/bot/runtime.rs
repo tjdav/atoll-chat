@@ -424,6 +424,15 @@ pub async fn rotate_bot_keys(
     .await?;
     tx.commit().await?;
     let bot_token = crate::bot::auth::create_bot_credential(&state.pool, bot_id, "key-rotation").await?;
+    let _ = crate::bot::util::audit(
+        &state.pool,
+        Some(runtime_id),
+        "bot.keys.rotate",
+        "bot",
+        Some(bot_id),
+        Some(json!({ "version": version })),
+    )
+    .await;
     Ok(SubmitBotKeysResponse {
         bot_id: bot_id.to_string(),
         version: version as u64,

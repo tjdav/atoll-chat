@@ -307,5 +307,14 @@ pub async fn rotate_bot_token(
     .bind(&auth.credential_id)
     .execute(&state.pool)
     .await?;
+    let _ = crate::bot::util::audit(
+        &state.pool,
+        Some(&auth.owner_user_id),
+        "bot.token.rotate",
+        "bot",
+        Some(&auth.bot_id),
+        Some(serde_json::json!({ "credentialId": auth.credential_id })),
+    )
+    .await;
     Ok(Json(serde_json::json!({ "bot_token": token })))
 }
