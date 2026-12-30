@@ -34,7 +34,7 @@ This matrix is consumed by Phase C/D (primitives) and every component-bearing ta
  | `<curation-documents>` | `packages/ui/components/curation-documents.html` | — | — | — | `c-btn`, `c-btn--primary`, `c-btn--sm` | 
  | `<curation-link-detail>` | `packages/ui/components/curation-link-detail.html` | — | — | `open` | `c-btn`, `c-btn--primary`, `c-btn--sm`, `c-meta`, `c-card`, `c-stack`, `c-stack--sm`, `c-actions`, `c-btn--secondary` | 
  | `<curation-links>` | `packages/ui/components/curation-links.html` | — | — | — | `c-badge` | 
- | `<curation-media-grid>` | `packages/ui/components/curation-media-grid.html` | — | — | — | `c-btn`, `c-btn--primary`, `c-btn--sm` | 
+ | `<curation-media-grid>` | `packages/ui/components/curation-media-grid.html` | — | — | — | — |
  | `<curation-media-viewer>` | `packages/ui/components/curation-media-viewer.html` | — | — | `media` | — | 
  | `<modal-blocked-users>` | `packages/ui/components/modal-blocked-users.html` | — | — | `back`, `add-blocked` | `c-btn`, `c-btn--primary` | 
  | `<modal-delete-account-confirm>` | `packages/ui/components/modal-delete-account-confirm.html` | — | — | `confirm-username`, `delete`, `cancel` | `c-field`, `c-field__label`, `c-input`, `c-btn`, `c-btn--danger`, `c-btn--secondary` | 

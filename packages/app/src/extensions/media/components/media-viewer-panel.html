@@ -2137,7 +2137,7 @@
       }
       // Deep links must not expose another room's media or hidden voice recordings.
       const outOfScope = Boolean(item && roomId && item.roomId && item.roomId !== roomId)
-      if (!item || outOfScope || hiddenVoice) {
+      if (!item || !item.messageId || outOfScope || hiddenVoice) {
         currentRoomId = roomId
         setMissingState(outOfScope)
         return

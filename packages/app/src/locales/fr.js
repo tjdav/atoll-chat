@@ -62,7 +62,6 @@ export default Object.freeze({
   'media.notFoundBody': 'Ce média a peut-être été supprimé.',
   'media.scopeMismatchBody': 'Ce média appartient à un autre salon.',
   'media.backToMedia': 'Retour aux médias',
-  'media.add': 'Ajouter un média',
   'media.emptyHeading': 'Aucun média pour le moment',
   'media.today': 'Aujourd’hui',
   'media.yesterday': 'Hier',

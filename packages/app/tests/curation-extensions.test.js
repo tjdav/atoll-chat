@@ -28,11 +28,12 @@ test('classifyAttachment separates media (image/video/audio) from documents', ()
 
 test('indexRoomAttachments and indexRoomLinks index encrypted per-user storage records', async () => {
   const db = createMemoryKv()
-  await db.put('attachments', 'a1', { id: 'a1', name: 'photo.jpg', mimeType: 'image/jpeg', size: 1200, roomId: 'r1', createdAt: 10 })
-  await db.put('attachments', 'a2', { id: 'a2', name: 'plan.pdf', mimeType: 'application/pdf', size: 4096, roomId: 'r1', createdAt: 20 })
-  await db.put('attachments', 'a3', { id: 'a3', name: 'music.mp3', mimeType: 'audio/mpeg', size: 8192, roomId: 'r1', createdAt: 25 })
+  await db.put('attachments', 'a1', { id: 'a1', name: 'photo.jpg', mimeType: 'image/jpeg', size: 1200, roomId: 'r1', messageId: 'm1', createdAt: 10 })
+  await db.put('attachments', 'a2', { id: 'a2', name: 'plan.pdf', mimeType: 'application/pdf', size: 4096, roomId: 'r1', messageId: 'm1', createdAt: 20 })
+  await db.put('attachments', 'a3', { id: 'a3', name: 'music.mp3', mimeType: 'audio/mpeg', size: 8192, roomId: 'r1', messageId: 'm1', createdAt: 25 })
   await db.put('attachments', 'a4', { id: 'a4', name: 'voice-1.webm', mimeType: 'audio/webm', size: 2048, roomId: 'r1', messageId: 'm3', createdAt: 40 })
   await db.put('attachments', 'a5', { id: 'a5', name: 'notes.pdf', mimeType: 'application/pdf', size: 1024, roomId: 'r1', messageId: 'm3', createdAt: 41 })
+  await db.put('attachments', 'a6', { id: 'a6', name: 'local-only.png', mimeType: 'image/png', size: 10, roomId: 'r1', messageId: null, createdAt: 50 })
   await db.put('messages', 'm1', { id: 'm1', roomId: 'r1', plaintext: 'Read https://atoll.chat/security for details.', sender: 'Alice', createdAt: 30 })
   await db.put('messages', 'm3', { id: 'm3', roomId: 'r1', plaintext: '', sender: 'Alice', voice: { durationMs: 1500, peaks: [0.2] }, createdAt: 40 })
 

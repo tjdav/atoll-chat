@@ -322,7 +322,6 @@ test('list panes own collection states while detail panes stay blank or own sele
 test('list pane header actions share a primary button with a contextual Solar icon', async () => {
   const expected = [
     ['packages/ui/components/chat-conversation-list.html', 'chat-round-add', 'newRoomLabel'],
-    ['packages/ui/components/curation-media-grid.html', 'gallery-add', 'addLabel'],
     ['packages/ui/components/curation-documents.html', 'document-add', 'addLabel'],
     ['packages/app/src/extensions/calls/components/calls-history-view.html', 'phone-calling', 'newCallLabel'],
     ['packages/ui/components/session-list.html', 'headphones-round', 'createLabel']
@@ -340,10 +339,9 @@ test('list pane header actions share a primary button with a contextual Solar ic
   assert.equal(en['chatroomcreate.text.title'], 'Create chat')
   assert.equal(en['chatroomcreate.text.createRoom'], 'Create chat')
   assert.equal(en['chatroomcreate.text.newRoom'], 'New chat')
-  assert.equal(en['media.add'], 'Add media')
   assert.equal(en['documents.add'], 'Add document')
   assert.equal(en['calls.newCall'], 'New call')
-  for (const key of ['media.add', 'documents.add', 'calls.newCall']) {
+  for (const key of ['documents.add', 'calls.newCall']) {
     assert.ok(!en[key].startsWith('+'), `${key} should rely on the icon instead of a text plus`)
   }
 })

@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import { openApp } from './helpers/open-app.js'
+import { seedMessageAttachments } from './helpers/seed-media.js'
 
 const audit = async (page, name, { disableRules = [] } = {}) => {
   let builder = new AxeBuilder({ page })
@@ -165,25 +166,27 @@ test('curation and calls surfaces have no axe violations @a11y @responsive', asy
   await expect(page.locator('media-grid-view')).not.toContainText('{{')
   await audit(page, 'media')
 
-  // A local media item opens the viewer panel for its own audit.
-  await page.locator('media-grid-view input[type="file"]').setInputFiles({
-    name: 'axe-photo.png',
-    mimeType: 'image/png',
-    buffer: Buffer.from(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
-      'base64'
-    )
-  })
-  await expect(page.locator('media-viewer-panel')).toBeVisible()
+  // A shared media item opens the viewer panel for its own audit.
+  await seedMessageAttachments(page, [
+    {
+      name: 'axe-photo.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+        'base64'
+      )
+    },
+    { name: 'axe-notes.txt', mimeType: 'text/plain', buffer: Buffer.from('axe document') }
+  ])
+  await page.locator('media-grid-view button.media-tile[data-kind="photo"]').click()
+  await expect(page.locator('media-viewer-panel .media-viewer')).toBeVisible()
   await expect(page.locator('media-viewer-panel')).not.toContainText('{{')
   await audit(page, 'media viewer')
+  await page.locator('curation-media-viewer [data-action="close-viewer"]').click()
+  await expect(page.locator('media-viewer-panel .media-viewer')).toBeHidden()
 
-  // A local document opens the document detail inside the media surface.
-  await page.locator('media-grid-view input[type="file"]').setInputFiles({
-    name: 'axe-notes.txt',
-    mimeType: 'text/plain',
-    buffer: Buffer.from('axe document')
-  })
+  // A document opens the document detail inside the media surface.
+  await page.locator('media-grid-view button.media-tile[data-kind="document"]').click()
   const documentDetail = page.locator('media-viewer-panel curation-document-detail')
   await expect(documentDetail).toBeVisible()
   await expect(documentDetail.locator('[data-doc-title="true"]')).toHaveText('axe-notes.txt')
