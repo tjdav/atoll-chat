@@ -137,6 +137,7 @@ files = [
     "bot_m5_e2e",
     "bot_m5_operator_e2e",
     "bot_m5_ops_maintenance",
+    "bot_m5_lifecycle_cascades",
     "cleanup",
     "cli_migrate",
     "cli_models",

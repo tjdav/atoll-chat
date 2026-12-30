@@ -4,6 +4,7 @@ pub mod acks;
 pub mod assets;
 pub mod auth;
 pub mod capsules;
+pub mod cascade;
 pub mod commands;
 pub mod engine;
 pub mod events;

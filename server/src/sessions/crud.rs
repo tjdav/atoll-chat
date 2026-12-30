@@ -717,6 +717,8 @@ pub async fn delete_room_session(
 
     let mut tx = pool.begin().await?;
 
+    crate::bot::cascade::cascade_session(&mut tx, room_id, session_id).await?;
+
     sqlx::query("DELETE FROM room_sessions WHERE id = ?")
         .bind(session_id)
         .execute(&mut *tx)
