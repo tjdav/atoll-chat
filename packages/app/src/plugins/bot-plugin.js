@@ -12,6 +12,7 @@ export default definePlugin({
       const slashCommands = await import('../lib/bot/slash-commands.js')
       const flows = await import('../lib/bot/flows.js')
       const management = await import('../lib/bot/management.js')
+      const operatorClient = await import('../lib/bot/operators.js')
       const { getSessionToken } = await import('../lib/auth/token-store.js')
       return (instanceContext) => {
         const api = createBotApi()
@@ -113,6 +114,7 @@ export default definePlugin({
           isNewerSurfaceSequence: surfaceState.isNewerSurfaceSequence,
           slashCommands,
           management,
+          operatorClient,
           setUserEncryptionKey: guarded('setUserEncryptionKey'),
           getUserEncryptionKey: guarded('getUserEncryptionKey')
         }
