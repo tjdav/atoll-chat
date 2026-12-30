@@ -23,6 +23,7 @@
       zoom-in-label="{{ zoomIn }}"
       zoom-out-label="{{ zoomOut }}"
       thumbnails-label="{{ thumbnails }}"
+      share-label="{{ share }}"
       download-label="{{ download }}"
       open-in-chat-label="{{ openInChat }}"
       delete-label="{{ delete }}"
@@ -46,6 +47,7 @@
       meta="{{ documentMeta }}"
       preview-hint="{{ documentPreviewHint }}"
       has-room="{{ documentHasRoom }}"
+      share-label="{{ share }}"
       download-label="{{ download }}"
       view-in-chat-label="{{ openInChat }}"
       delete-label="{{ delete }}"
@@ -166,6 +168,7 @@
     emptyIcon: ({ state }) => (state.status === 'missing' ? 'danger-triangle' : 'gallery'),
     emptyAction: ({ state, i18n }) => (state.status === 'missing' ? i18n.t('media.backToMedia') : ''),
     delete: ({ i18n }) => i18n.t('mediaviewerpanel.text.delete'),
+    share: ({ i18n }) => i18n.t('mediaviewerpanel.text.share'),
     download: ({ i18n }) => i18n.t('mediaviewerpanel.text.download'),
     openInChat: ({ i18n }) => i18n.t('mediaviewerpanel.text.openInChat'),
     previous: ({ i18n }) => i18n.t('mediaviewerpanel.arialabel.previous'),
@@ -638,9 +641,20 @@
       })
     }
 
+    const shareCurrent = async () => {
+      if (!currentItem) return
+      try {
+        const { attachmentFile, shareContent } = await import('../../../lib/share/share.js')
+        const file = await attachmentFile(chat, blobCache, currentItem)
+        await shareContent({ title: state.title || currentItem.name || '', files: [file] })
+      } catch {}
+    }
+
+    surface.addEventListener('media-share', shareCurrent, { signal })
     surface.addEventListener('media-download', downloadCurrent, { signal })
     surface.addEventListener('media-open-chat', openCurrentInChat, { signal })
     surface.addEventListener('media-delete', deleteCurrent, { signal })
+    docSurface.addEventListener('document-share', shareCurrent, { signal })
     docSurface.addEventListener('document-download', downloadCurrent, { signal })
     docSurface.addEventListener('document-view-in-chat', openCurrentInChat, { signal })
     docSurface.addEventListener('document-delete', deleteCurrent, { signal })

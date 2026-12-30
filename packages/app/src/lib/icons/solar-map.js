@@ -47,6 +47,7 @@ import { VideocameraOffLineDuotoneIcon } from '@solar-icons/static/line-duotone/
 import { SendSquareLineDuotoneIcon } from '@solar-icons/static/line-duotone/send-square'
 import { Plane2LineDuotoneIcon } from '@solar-icons/static/line-duotone/plane-2'
 import { ReplyLineDuotoneIcon } from '@solar-icons/static/line-duotone/reply'
+import { ShareLineDuotoneIcon } from '@solar-icons/static/line-duotone/share'
 import { PenLineDuotoneIcon } from '@solar-icons/static/line-duotone/pen'
 import { HistoryLineDuotoneIcon } from '@solar-icons/static/line-duotone/history'
 import { SmileCircleLineDuotoneIcon } from '@solar-icons/static/line-duotone/smile-circle'
@@ -105,6 +106,7 @@ import { VideocameraOffBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/
 import { SendSquareBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/send-square'
 import { Plane2BoldDuotoneIcon } from '@solar-icons/static/bold-duotone/plane-2'
 import { ReplyBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/reply'
+import { ShareBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/share'
 import { PenBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/pen'
 import { HistoryBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/history'
 import { SmileCircleBoldDuotoneIcon } from '@solar-icons/static/bold-duotone/smile-circle'
@@ -165,6 +167,7 @@ export const SOLAR_ICONS = Object.freeze({
   'send-square': SendSquareLineDuotoneIcon,
   'plane-2': Plane2LineDuotoneIcon,
   reply: ReplyLineDuotoneIcon,
+  share: ShareLineDuotoneIcon,
   pen: PenLineDuotoneIcon,
   history: HistoryLineDuotoneIcon,
   'smile-circle': SmileCircleLineDuotoneIcon,
@@ -227,6 +230,7 @@ export const SOLAR_FILLED_ICONS = Object.freeze({
   'send-square': SendSquareBoldDuotoneIcon,
   'plane-2': Plane2BoldDuotoneIcon,
   reply: ReplyBoldDuotoneIcon,
+  share: ShareBoldDuotoneIcon,
   pen: PenBoldDuotoneIcon,
   history: HistoryBoldDuotoneIcon,
   'smile-circle': SmileCircleBoldDuotoneIcon,

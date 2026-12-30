@@ -54,6 +54,7 @@
     const listEl = refs('listEl')
     const token = auth.getToken?.()
     const invitesLib = await import('../../../lib/chat/invites.js')
+    const { shareContent } = await import('../../../lib/share/share.js')
     const linkFor = (code) => invitesLib.inviteLink(location.origin, code)
 
     surface.addEventListener('invite-done', () => {
@@ -233,10 +234,8 @@
       const shareBtn = event.target.closest('[data-share-code]')
       if (shareBtn) {
         const url = linkFor(shareBtn.dataset.shareCode)
-        if (typeof navigator.share === 'function') {
-          await navigator.share({ url }).catch(() => {})
-        } else {
-          try { await navigator.clipboard?.writeText?.(url) } catch {}
+        const result = await shareContent({ url }).catch(() => ({ method: 'error' }))
+        if (result.method === 'clipboard') {
           patchInvite(invites.find((item) => item.code === shareBtn.dataset.shareCode)?.id, { copied: true })
         }
         return

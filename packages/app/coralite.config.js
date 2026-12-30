@@ -40,6 +40,7 @@ const extensionComponents = [
   resolve(__dirname, 'src/extensions/chat/components/chat-room-delete-modal.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-room-transfer-modal.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-edit-history-modal.html'),
+  resolve(__dirname, 'src/extensions/chat/components/chat-share-target.html'),
   resolve(__dirname, 'src/extensions/chat/components/p2p-offers.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-nav-list.html'),
   resolve(__dirname, 'src/extensions/settings/components/settings-section-about.html'),
@@ -142,7 +143,9 @@ export default defineConfig({
     emojiSelected: null,
     stickerSelected: null,
     toast: null,
-    localMessages: []
+    localMessages: [],
+    incomingShare: null,
+    composerShare: null
   },
   preserveTestId: true,
   compilerOptimizations: 'all',

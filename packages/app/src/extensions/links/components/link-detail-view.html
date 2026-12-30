@@ -28,6 +28,7 @@
     host-label="{{ hostLabel }}"
     path-label="{{ pathLabel }}"
     copy-link-label="{{ copyLink }}"
+    share-label="{{ share }}"
     view-in-chat-label="{{ viewInChat }}"
     dismiss-label="{{ copyToastDismissLabel }}"
   ></curation-link-detail>
@@ -93,6 +94,7 @@
     hostLabel: ({ i18n }) => i18n.t('linkdetailview.label.host'),
     pathLabel: ({ i18n }) => i18n.t('linkdetailview.label.path'),
     copyLink: ({ i18n }) => i18n.t('linkdetailview.text.copyLink'),
+    share: ({ i18n }) => i18n.t('linkdetailview.text.share'),
     viewInChat: ({ i18n }) => i18n.t('linkdetailview.text.viewInChat'),
     copyToastDismissLabel: ({ i18n }) => i18n.t('notification.dismiss'),
     showImage: ({ i18n }) => i18n.t('linkPreview.showImage')
@@ -100,6 +102,7 @@
 
   export async function client({ state, refs, preferences, capabilities, chat, router, auth, storage, i18n, signal }) {
     const { indexRoomLinks, fetchLinkPreview } = await import('../../../lib/curation.js')
+    const { shareContent } = await import('../../../lib/share/share.js')
     const surface = refs('surface')
     const linksPrefs = preferences.forExtension('core.links')
     let renderSeq = 0
@@ -132,6 +135,18 @@
       state.copyToastOpen = true
       if (copyToastTimer) clearTimeout(copyToastTimer)
       copyToastTimer = setTimeout(() => { state.copyToastOpen = false }, 3000)
+    }, { signal })
+
+    surface.addEventListener('link-share', async () => {
+      if (!state.url) return
+      const result = await shareContent({ title: state.previewTitle || state.title || state.url, url: state.url })
+      if (result.method === 'clipboard') {
+        state.copyToastKind = 'success'
+        state.copyToastMessage = i18n.t('linkdetailview.text.copied')
+        state.copyToastOpen = true
+        if (copyToastTimer) clearTimeout(copyToastTimer)
+        copyToastTimer = setTimeout(() => { state.copyToastOpen = false }, 3000)
+      }
     }, { signal })
 
     surface.addEventListener('link-toast-dismiss', () => {

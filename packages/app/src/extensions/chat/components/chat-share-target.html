@@ -1,0 +1,242 @@
+<template id="chat-share-target">
+  <ui-modal
+    ref="modal"
+    presentation="fullscreen"
+    title="{{ heading }}"
+    close-label="{{ closeLabel }}"
+    hide-confirm
+    hide-cancel
+  >
+    <div class="share-target" data-testid="share-target">
+      <section class="share-target__summary" aria-label="{{ previewLabel }}">
+        <p class="share-target__preview-text" hidden="{{ hideText }}">{{ previewText }}</p>
+        <ul class="share-target__files" ref="filesEl" hidden="{{ hideFiles }}" aria-label="{{ filesLabel }}"></ul>
+        <p class="share-target__notice" hidden="{{ hideErrors }}">{{ errorsText }}</p>
+      </section>
+      <p class="share-target__alert" role="alert" hidden="{{ hideAlert }}">{{ errorMessage }}</p>
+      <ui-search-bar
+        ref="searchBar"
+        placeholder="{{ searchPlaceholder }}"
+        label="{{ searchLabel }}"
+      ></ui-search-bar>
+      <p class="share-target__busy" role="status" hidden="{{ hideBusy }}">{{ busyLabel }}</p>
+      <ul class="share-target__rooms" ref="roomsEl" aria-label="{{ roomsLabel }}"></ul>
+      <div class="share-target__empty" hidden="{{ hideEmpty }}">
+        <p>{{ emptyHeading }}</p>
+        <p class="share-target__empty-body">{{ emptyBody }}</p>
+      </div>
+    </div>
+  </ui-modal>
+</template>
+
+<style>
+  :host { display: block; height: 100%; }
+  .share-target { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; flex: 1; }
+  .share-target__summary { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-surface-1); }
+  .share-target__preview-text { margin: 0; font-size: var(--font-size-sm); white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+  .share-target__files { list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; }
+  .share-target__file { display: inline-flex; align-items: center; gap: var(--space-1); max-width: 100%; padding: 4px 8px; border-radius: var(--radius-pill); background: var(--color-surface-2); font-size: var(--font-size-xs); }
+  .share-target__file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+  .share-target__file-size { color: var(--color-text-muted); flex: none; }
+  .share-target__notice, .share-target__alert { margin: 0; font-size: var(--font-size-xs); color: var(--color-warning, var(--color-text-muted)); }
+  .share-target__alert { color: var(--color-danger-text); }
+  .share-target__busy { margin: 0; font-size: var(--font-size-xs); color: var(--color-text-muted); }
+  .share-target__rooms { list-style: none; display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; flex: 1; min-height: 0; overflow-y: auto; }
+  .share-target__rooms li { min-width: 0; }
+  .share-target__room-btn { width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; border-radius: var(--radius-control); }
+  .share-target__room-btn:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+  .share-target__room-btn:disabled { opacity: 0.6; cursor: default; }
+  .share-target__empty { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-6) var(--space-3); color: var(--color-text-muted); text-align: center; }
+  .share-target__empty p { margin: 0; font-size: var(--font-size-sm); }
+  .share-target__empty-body { font-size: var(--font-size-xs) !important; }
+  [hidden] { display: none !important; }
+</style>
+
+<script type="module">
+  export function server() {
+    return {
+      previewText: '',
+      hasText: false,
+      fileCount: 0,
+      errorsCount: 0,
+      busy: false,
+      errorMessage: '',
+      noRooms: false,
+      hasQuery: false,
+      roomCount: 0
+    }
+  }
+
+  export const getters = {
+    heading: ({ i18n }) => i18n.t('sharetarget.heading'),
+    closeLabel: ({ i18n }) => i18n.t('sharetarget.close'),
+    previewLabel: ({ i18n }) => i18n.t('sharetarget.previewLabel'),
+    hideText: ({ state }) => !state.hasText,
+    hideFiles: ({ state }) => state.fileCount === 0,
+    filesLabel: ({ state, i18n }) => i18n.t('sharetarget.filesLabel', { count: state.fileCount }),
+    hideErrors: ({ state }) => state.errorsCount === 0,
+    errorsText: ({ state, i18n }) => i18n.t('sharetarget.filesFailed', { count: state.errorsCount }),
+    hideAlert: ({ state }) => !state.errorMessage,
+    searchPlaceholder: ({ i18n }) => i18n.t('sharetarget.searchPlaceholder'),
+    searchLabel: ({ i18n }) => i18n.t('sharetarget.searchLabel'),
+    hideBusy: ({ state }) => !state.busy,
+    busyLabel: ({ i18n }) => i18n.t('sharetarget.preparing'),
+    roomsLabel: ({ i18n }) => i18n.t('sharetarget.roomsLabel'),
+    hideEmpty: ({ state }) => state.busy || state.roomCount > 0,
+    emptyHeading: ({ state, i18n }) => i18n.t(state.hasQuery ? 'sharetarget.noMatchesHeading' : 'sharetarget.noRoomsHeading'),
+    emptyBody: ({ state, i18n }) => i18n.t(state.hasQuery ? 'sharetarget.noMatchesBody' : 'sharetarget.noRoomsBody')
+  }
+
+  export async function client({ state, refs, chat, router, i18n, storeActions, signal }) {
+    const modal = refs('modal')
+    const filesEl = refs('filesEl')
+    const searchBar = refs('searchBar')
+    const roomsEl = refs('roomsEl')
+    const { incomingFiles, discardIncoming } = await import('../../../lib/share/share.js')
+    const { formatBytes } = await import('../../../lib/media/attachment-display.js')
+
+    let payload = storeActions.get('incomingShare') ?? null
+    let allRooms = []
+    let query = ''
+    let selectionSeq = 0
+    let committed = false
+    let loadSeq = 0
+
+    const renderFiles = () => {
+      filesEl.replaceChildren()
+      for (const file of payload?.files ?? []) {
+        const item = document.createElement('li')
+        item.className = 'share-target__file'
+        const name = document.createElement('span')
+        name.className = 'share-target__file-name'
+        name.textContent = file.name || 'shared-file'
+        item.appendChild(name)
+        if (Number(file.size) > 0) {
+          const size = document.createElement('span')
+          size.className = 'share-target__file-size'
+          size.textContent = formatBytes(Number(file.size))
+          item.appendChild(size)
+        }
+        filesEl.appendChild(item)
+      }
+      state.fileCount = payload?.files?.length ?? 0
+    }
+
+    const applyPayload = (next) => {
+      payload = next
+      const text = String(next?.text ?? '').trim()
+      state.previewText = text
+      state.hasText = Boolean(text)
+      state.errorsCount = next?.errors?.length ?? 0
+      state.errorMessage = ''
+      renderFiles()
+    }
+
+    const renderRooms = () => {
+      const needle = query.trim().toLowerCase()
+      const rooms = needle
+        ? allRooms.filter((room) => (room.name || room.id || '').toLowerCase().includes(needle))
+        : allRooms
+      state.hasQuery = Boolean(needle)
+      state.roomCount = rooms.length
+      roomsEl.replaceChildren()
+      for (const room of rooms) {
+        const li = document.createElement('li')
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        btn.className = 'share-target__room-btn'
+        btn.dataset.roomId = room.id
+        btn.disabled = state.busy
+        const row = document.createElement('ui-list-item')
+        const title = room.name || i18n.t('chat.unnamedRoom')
+        row.setAttribute('label', title)
+        row.setAttribute('avatar', title.slice(0, 2).toUpperCase())
+        row.setAttribute('subtitle', i18n.t('sharetarget.sendToRoom', { room: title }))
+        row.setAttribute('interactive', 'true')
+        btn.appendChild(row)
+        btn.addEventListener('click', () => { void chooseRoom(room.id) }, { signal })
+        li.appendChild(btn)
+        roomsEl.appendChild(li)
+      }
+    }
+
+    const loadRooms = async () => {
+      const seq = ++loadSeq
+      let rooms = []
+      try {
+        rooms = chat.listCachedRooms ? await chat.listCachedRooms() : await chat.listRooms()
+      } catch {
+        rooms = []
+      }
+      if (seq !== loadSeq || signal.aborted) return
+      allRooms = Array.isArray(rooms) ? rooms.filter((room) => room?.id) : []
+      renderRooms()
+      try {
+        const remote = await chat.listRooms?.()
+        if (seq !== loadSeq || signal.aborted || !Array.isArray(remote)) return
+        allRooms = remote.filter((room) => room?.id)
+        renderRooms()
+      } catch {}
+    }
+
+    const chooseRoom = async (roomId) => {
+      if (state.busy || !roomId) return
+      const seq = ++selectionSeq
+      const selectedPayload = payload
+      state.busy = true
+      state.errorMessage = ''
+      renderRooms()
+      try {
+        const files = await incomingFiles(selectedPayload)
+        if (seq !== selectionSeq || signal.aborted) {
+          void discardIncoming(selectedPayload)
+          return
+        }
+        committed = true
+        const text = String(selectedPayload?.text ?? '')
+        storeActions.set('incomingShare', null)
+        router.navigate({
+          rail: 'core.chat',
+          list: 'chats',
+          detail: 'chat',
+          id: roomId
+        })
+        storeActions.set('composerShare', { roomId, text, files, ts: Date.now() })
+        void discardIncoming(selectedPayload)
+      } catch (error) {
+        if (seq !== selectionSeq || signal.aborted) return
+        state.busy = false
+        state.errorMessage = error?.message || i18n.t('sharetarget.prepareFailed')
+        renderRooms()
+      }
+    }
+
+    const cleanup = () => {
+      selectionSeq += 1
+      if (!committed) {
+        const abandoned = payload
+        payload = null
+        storeActions.set('incomingShare', null)
+        void discardIncoming(abandoned)
+      }
+    }
+
+    modal.addEventListener('modal-cancel', cleanup, { signal })
+    signal.addEventListener('abort', cleanup, { once: true })
+    searchBar.addEventListener('search', (event) => {
+      query = String(event.detail?.value ?? '')
+      renderRooms()
+    }, { signal })
+    storeActions.subscribe('incomingShare', (next) => {
+      if (!next || next.id === payload?.id) return
+      selectionSeq += 1
+      state.busy = false
+      applyPayload(next)
+      renderRooms()
+    }, { signal })
+
+    applyPayload(payload)
+    renderRooms()
+    void loadRooms()
+  }
+</script>

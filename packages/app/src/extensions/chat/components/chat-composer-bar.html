@@ -1330,6 +1330,24 @@
       scheduleDraftSave()
     }, { signal })
 
+    storeActions.subscribe('composerShare', (payload) => {
+      if (!payload || payload.roomId !== activeRoomId()) return
+      storeActions.set('composerShare', null)
+      restoreSeq += 1
+      closeMentions()
+      clearContext()
+      const sharedText = String(payload.text ?? '').trim()
+      if (sharedText) {
+        const existing = inputEl.value.trim()
+        inputEl.value = existing ? `${existing}\n${sharedText}` : sharedText
+        inputEl.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+      if (Array.isArray(payload.files) && payload.files.length > 0) addFiles(payload.files)
+      updateSendState()
+      scheduleDraftSave()
+      inputEl.focus()
+    }, { signal })
+
     const sendComposer = async () => {
       const roomId = activeRoomId()
       const status = state.roomNotReady

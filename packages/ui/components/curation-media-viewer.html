@@ -11,6 +11,9 @@
           <p class="media-viewer__meta media-viewer__sr">{{ meta }}</p>
         </span>
         <div class="media-viewer__actions">
+          <button type="button" class="media-viewer__glass-btn" ref="shareBtn" data-action="share-media" aria-label="{{ shareLabel }}" title="{{ shareLabel }}" hidden="{{ hideShare }}">
+            <ui-icon name="share" size="md" aria-hidden="true"></ui-icon>
+          </button>
           <button type="button" class="media-viewer__glass-btn" ref="downloadBtn" data-action="download-media" aria-label="{{ downloadLabel }}" title="{{ downloadLabel }}">
             <ui-icon name="arrow-down" size="md" aria-hidden="true"></ui-icon>
           </button>
@@ -217,6 +220,7 @@
     zoomOutLabel: { type: String, default: 'Zoom out' },
     thumbnailsLabel: { type: String, default: 'Media thumbnails' },
     downloadLabel: { type: String, default: 'Download' },
+    shareLabel: { type: String, default: 'Share' },
     openInChatLabel: { type: String, default: 'Open in chat' },
     deleteLabel: { type: String, default: 'Delete' }
   }
@@ -245,6 +249,7 @@
       zoomOutLabel: 'Zoom out',
       thumbnailsLabel: 'Media thumbnails',
       downloadLabel: 'Download',
+      shareLabel: 'Share',
       openInChatLabel: 'Open in chat',
       deleteLabel: 'Delete',
       variantKind: 'image'
@@ -256,6 +261,7 @@
     hidePrev: ({ state }) => !state.hasPrev,
     hideNext: ({ state }) => !state.hasNext,
     hideZoom: ({ state }) => !state.hasPreview,
+    hideShare: ({ state }) => !state.hasPreview,
     hideOpenChat: ({ state }) => !state.hasRoom,
     mediaState: ({ state }) => state.variantKind,
     mediaLabel: ({ state }) => (state.variantKind === 'video' ? 'VIDEO' : 'IMAGE')
@@ -272,6 +278,7 @@
     refs('nextBtn').addEventListener('click', () => emit('media-next'), { signal })
     refs('zoomIn').addEventListener('click', () => emit('media-zoom-in'), { signal })
     refs('zoomOut').addEventListener('click', () => emit('media-zoom-out'), { signal })
+    refs('shareBtn').addEventListener('click', () => emit('media-share'), { signal })
     refs('downloadBtn').addEventListener('click', () => emit('media-download'), { signal })
     refs('openChatBtn').addEventListener('click', () => emit('media-open-chat'), { signal })
     refs('deleteBtn').addEventListener('click', () => emit('media-delete'), { signal })

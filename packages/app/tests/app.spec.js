@@ -3849,6 +3849,115 @@ test('media viewer opens immediately with a placeholder and reuses cached media 
   expect(attachmentRequests.length).toBe(requestCount)
 })
 
+test('incoming share opens a room picker and stages text and files in the composer @chat @attachments @responsive', async ({ page }) => {
+  await openApp(page, '/app/')
+  let uploads = 0
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/attachments$/, (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    return route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({ id: `att-share-${++uploads}` })
+    })
+  })
+  await createRoom(page, 'Share Target Room')
+  await expect(page.locator('chat-room-header h2')).toHaveText('Share Target Room')
+  const fileUrl = 'https://localhost/__shared_test__/shared.txt'
+  await page.route('**/__shared_test__/shared.txt', (route) => route.fulfill({
+    status: 200,
+    contentType: 'text/plain',
+    body: 'shared file body'
+  }))
+  await page.evaluate(({ fileUrl }) => {
+    const ctx = document.querySelector('surface-host')._resolvedClientContext
+    ctx.storeActions.set('incomingShare', {
+      id: 'share-test-1',
+      title: '',
+      text: 'https://example.com/shared-link',
+      files: [{ name: 'shared.txt', mimeType: 'text/plain', url: fileUrl, size: 16 }],
+      errors: []
+    })
+    ctx.router.present({ route: 'share-target' })
+  }, { fileUrl })
+
+  const picker = page.getByTestId('share-target')
+  await expect(picker).toBeVisible({ timeout: 5_000 })
+  await expect(picker).toContainText('https://example.com/shared-link')
+  await expect(picker).toContainText('shared.txt')
+  const search = page.locator('chat-share-target ui-search-bar input')
+  await search.fill('no-such-room-zz')
+  await expect(picker).toContainText('No matching rooms')
+  await search.fill('Share Target Room')
+  const roomButton = page.locator('chat-share-target .share-target__room-btn', { hasText: 'Share Target Room' })
+  await expect(roomButton).toBeVisible()
+  await roomButton.click()
+
+  await expect(page.locator('chat-share-target')).toHaveCount(0)
+  await expect(page.locator('chat-room-header h2')).toHaveText('Share Target Room')
+  const composer = page.locator('chat-composer-bar textarea')
+  await expect(composer).toHaveValue('https://example.com/shared-link')
+  const attachment = page.locator('chat-composer-bar .composer-attachment').first()
+  await expect(attachment).toBeVisible({ timeout: 15_000 })
+  await expect(attachment).toHaveAttribute('data-status', 'ready', { timeout: 15_000 })
+  await expect(page.locator('chat-thread-view .chat-msg')).toHaveCount(0)
+})
+
+test('outgoing share sends message text and media files through the share API @chat @attachments', async ({ page }) => {
+  await openApp(page, '/app/')
+  let uploads = 0
+  await page.route(/\/api\/v1\/rooms\/[^/]+\/attachments$/, (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    return route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({ id: `att-out-${++uploads}` })
+    })
+  })
+  await page.evaluate(() => {
+    window.__sharedPayloads = []
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: async (data) => {
+        window.__sharedPayloads.push({
+          title: data.title || '',
+          text: data.text || '',
+          url: data.url || '',
+          files: (data.files || []).map((file) => ({ name: file.name, type: file.type, size: file.size }))
+        })
+      }
+    })
+    Object.defineProperty(navigator, 'canShare', {
+      configurable: true,
+      value: () => true
+    })
+  })
+  await createRoom(page, 'Share Out Room')
+  const composer = page.locator('chat-composer-bar textarea')
+  await composer.fill('share this message')
+  await composer.press('Enter')
+  const bubble = page.locator('chat-thread-view .chat-msg', { hasText: 'share this message' })
+  await expect(bubble).toBeVisible({ timeout: 15_000 })
+  await chooseMessageAction(page, bubble, 'Share')
+  await expect.poll(() => page.evaluate(() => window.__sharedPayloads.length)).toBe(1)
+  expect(await page.evaluate(() => window.__sharedPayloads[0].text)).toBe('share this message')
+
+  const fileInput = page.locator('chat-composer-bar input[type="file"]')
+  await fileInput.setInputFiles({ name: 'shared-photo.png', mimeType: 'image/png', buffer: solidPng(320, 240) })
+  await expect(page.locator('chat-composer-bar .composer-attachment')).toHaveCount(1)
+  await page.locator('chat-composer-bar button[type="submit"]').click()
+  const tile = page.locator('chat-thread-view .chat-msg__media-tile').last()
+  await expect(tile).toBeVisible({ timeout: 15_000 })
+  await tile.click()
+  const viewer = page.locator('media-viewer-panel .media-viewer')
+  await expect(viewer).toBeVisible({ timeout: 15_000 })
+  await page.locator('curation-media-viewer [data-action="share-media"]').click()
+  await expect.poll(() => page.evaluate(() => window.__sharedPayloads.length)).toBe(2)
+  const sharedFile = await page.evaluate(() => window.__sharedPayloads[1].files[0])
+  expect(sharedFile.name).toMatch(/shared-photo\.(webp|avif|png|jpeg)$/i)
+  expect(sharedFile.type).toMatch(/^image\//)
+  expect(sharedFile.size).toBeGreaterThan(0)
+})
+
 test('messages group by sender and become tombstones when deleted @chat', async ({ page }) => {
   await openApp(page, '/app/')
   await page.locator('[data-action="create-room"]').click()

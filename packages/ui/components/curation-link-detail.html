@@ -25,6 +25,7 @@
       </dl>
       <div class="c-actions">
         <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="copyBtn" data-action="copy-link">{{ copyLinkLabel }}</button>
+        <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="shareBtn" data-action="share-link">{{ shareLabel }}</button>
         <button type="button" class="c-btn c-btn--secondary c-btn--sm" ref="viewInChatBtn" data-action="view-in-chat" hidden="{{ hideViewInChat }}">{{ viewInChatLabel }}</button>
       </div>
       <ui-toast ref="copyToast" hidden="{{ hideCopyToast }}" message="{{ copyToastMessage }}" variant="{{ copyToastVariant }}" dismiss-label="{{ dismissLabel }}"></ui-toast>
@@ -78,6 +79,7 @@
     hostLabel: { type: String, default: 'Host' },
     pathLabel: { type: String, default: 'Path' },
     copyLinkLabel: { type: String, default: 'Copy link' },
+    shareLabel: { type: String, default: 'Share' },
     viewInChatLabel: { type: String, default: 'View in chat' },
     dismissLabel: { type: String, default: 'Dismiss' }
   }
@@ -111,6 +113,7 @@
       hostLabel: 'Host',
       pathLabel: 'Path',
       copyLinkLabel: 'Copy link',
+      shareLabel: 'Share',
       viewInChatLabel: 'View in chat',
       dismissLabel: 'Dismiss',
       variantKind: '',
@@ -158,6 +161,7 @@
       state.failedFor = state.previewImage
     }, { signal })
     refs('copyBtn').addEventListener('click', () => emit('link-copy'), { signal })
+    refs('shareBtn').addEventListener('click', () => emit('link-share'), { signal })
     refs('viewInChatBtn').addEventListener('click', () => emit('link-view-in-chat'), { signal })
     refs('emptyState').addEventListener('action', () => emit('link-empty-action'), { signal })
     refs('copyToast').addEventListener('dismiss', () => emit('link-toast-dismiss'), { signal })
