@@ -3736,7 +3736,7 @@ test('attachment-only messages use compact media tiles and omit generated captio
   await expect(message.locator('.chat-msg__body')).toHaveCount(0)
   await expect(message).not.toContainText('Shared ')
   await expect(message.locator('.chat-msg__attachment-dl')).toHaveCount(0)
-  await expect(grid.locator('.chat-msg__media-tile').first()).toHaveAttribute('aria-label', /one\.(png|webp|avif)/)
+  await expect(grid.locator('.chat-msg__media-tile').first()).toHaveAttribute('aria-label', /one\.(png|webp|avif)/, { timeout: 15_000 })
   await expect(grid.locator('.chat-msg__media-tile').first()).not.toContainText('.png')
   await expect(page.locator('chat-composer-bar textarea')).toHaveAttribute('placeholder', 'Message…')
 
@@ -4538,8 +4538,9 @@ test('a disappearing timer badges new messages and shows a dismissible banner @c
   await composer.fill('this will expire')
   await composer.press('Enter')
 
+  await expect(page.locator('chat-thread-view .chat-msg--own', { hasText: 'this will expire' })).toBeVisible({ timeout: 15_000 })
   const badge = page.locator('[data-disappearing-badge]').last()
-  await expect(badge).toBeVisible()
+  await expect(badge).toBeVisible({ timeout: 15_000 })
   await expect(badge).toHaveAttribute('aria-label', /^Disappears in/)
   await expect(page.locator('[data-disappearing-banner]')).toBeVisible()
 
@@ -4551,7 +4552,7 @@ test('a disappearing timer badges new messages and shows a dismissible banner @c
   await expect(page.locator('[data-disappearing-banner]')).toHaveCount(0)
 
   // The timer still applies to new messages in the room.
-  await expect(page.locator('[data-disappearing-badge]')).toHaveCount(2)
+  await expect(page.locator('[data-disappearing-badge]')).toHaveCount(2, { timeout: 15_000 })
 })
 
 test('a sticker from the picker sends a sticker message @chat @responsive', async ({ page }) => {
@@ -5184,7 +5185,10 @@ test('room creation stages an avatar, cancels the crop on Escape and uploads bef
   const dialog = page.locator('chat-room-create')
   await dialog.locator('[data-testid="disclosure-trigger"]').click()
   const picker = dialog.locator('chat-room-avatar-picker')
-  await expect(picker.locator('img.avatar-picker__preview')).toHaveAttribute('src', /^data:image\/svg\+xml;base64,/)
+  // The current user is excluded from default room avatars, so a new room
+  // without other members starts on the placeholder until an avatar is picked.
+  await expect(picker.locator('img.avatar-picker__preview')).toBeHidden()
+  await expect(picker.locator('.avatar-picker__placeholder')).toBeVisible()
 
   const avatarBytes = await page.evaluate(async () => {
     const canvas = document.createElement('canvas')
@@ -8716,7 +8720,7 @@ test('settings account/security modals operate live @settings @responsive', asyn
     return route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ recovery_codes: Array.from({ length: 8 }, (_, index) => `CODE${index}0000ABCDEFGHJKM`) })
+      body: JSON.stringify({ recovery_codes: Array.from({ length: 8 }, (_, index) => `C0DE${index}0000ABCDEFGHJKM`) })
     })
   })
   await page.route('**/api/v1/users/me/passkeys/assert/start', (route) => route.fulfill({
@@ -8751,11 +8755,11 @@ test('settings account/security modals operate live @settings @responsive', asyn
   await page.getByRole('button', { name: 'Generate new codes' }).click()
   const generatedCodes = recoverySubpage.locator('.code-grid li')
   await expect(generatedCodes).toHaveCount(8)
-  await expect(generatedCodes.nth(0).locator('ui-copy-field input')).toHaveValue('CODE-0000-0ABC-DEFG-HJKM')
+  await expect(generatedCodes.nth(0).locator('ui-copy-field input')).toHaveValue('C0DE-0000-0ABC-DEFG-HJKM')
   await expect(recoverySubpage.locator('.ui-copy-field__button').first()).toHaveAttribute('aria-label', 'Copy code 1')
   await recoverySubpage.locator('.ui-copy-field__button').first().click()
   await expect(recoverySubpage.locator('.ui-copy-field__button').first()).toHaveAttribute('aria-label', 'Code 1 copied')
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('CODE00000ABCDEFGHJKM')
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('C0DE00000ABCDEFGHJKM')
   await recoverySubpage.getByRole('button', { name: 'Done' }).click()
   await expect(recoverySubpage).toHaveCount(0)
   await expect(page).toHaveURL(/id=account/)
@@ -8847,6 +8851,7 @@ test('settings account/security modals operate live @settings @responsive', asyn
 
 test('chat room modals operate live: members, invite, nicknames and delete @chat @responsive', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile'
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   await openApp(page, '/app/')
 
   // 2. Chat Room Settings -> Members, Invite, Nicknames

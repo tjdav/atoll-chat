@@ -13,10 +13,10 @@ export function resolveSenderLabel(id, {
   directRoomTitle = '',
   selfLabel = 'You'
 } = {}) {
-  const raw = String(id ?? '')
-  if (!raw || raw.toLowerCase() === 'you') return selfLabel
   const alias = String(nickname ?? '').trim()
   if (alias) return alias
+  const raw = String(id ?? '')
+  if (!raw || raw.toLowerCase() === 'you') return selfLabel
   const learned = String(peerName ?? '').trim()
   if (learned) return learned
   const title = String(directRoomTitle ?? '').trim()
