@@ -1,7 +1,7 @@
 use crate::bot::events::{actor_kind, append_event, event_context, origin_capsule};
 use crate::bot::grants::{closure, is_valid_capability, version_capabilities};
 use crate::bot::runtime;
-use crate::bot::util::{audit, ensure_capsules_enabled, new_id};
+use crate::bot::util::{audit, ensure_capsules_enabled, new_id, parse_json};
 use crate::error::ApiError;
 use bot_proto::schema::{validate, SchemaKind};
 use chrono::{DateTime, Utc};
@@ -616,6 +616,100 @@ pub async fn deploy_capsule(
     )
     .await?;
     load_capsule_view(&state.pool, &capsule_id).await
+}
+
+pub async fn public_bot_metadata(
+    pool: &SqlitePool,
+    bot_id: &str,
+    requester_user_id: &str,
+) -> Result<Value, ApiError> {
+    let row = sqlx::query(
+        r#"
+        SELECT b.id, b.capsule_id, b.owner_user_id, b.display_name, b.handle, b.status,
+               b.key_bundle_version, c.active_version_id, v.version AS active_version,
+               v.capabilities_json, v.commands_json, v.settings_json, v.surfaces_json,
+               v.actions_json, v.asset_slots_json, v.min_runtime_version,
+               v.min_catalog_version, c.created_at, c.updated_at
+        FROM bot_identities b
+        JOIN bot_capsules c ON c.id = b.capsule_id
+        LEFT JOIN bot_capsule_versions v ON v.id = c.active_version_id
+        WHERE b.id = ? AND b.status != 'deleted' AND c.status != 'deleted'
+        "#,
+    )
+    .bind(bot_id)
+    .fetch_optional(pool)
+    .await?
+    .ok_or_else(|| ApiError::NotFound("bot_not_found".to_string()))?;
+    let owner_user_id: String = row.try_get("owner_user_id")?;
+    let allowed = owner_user_id == requester_user_id
+        || sqlx::query_scalar::<_, i64>(
+            "SELECT 1 FROM bot_operator_bindings WHERE bot_id = ? AND user_id = ?",
+        )
+        .bind(bot_id)
+        .bind(requester_user_id)
+        .fetch_optional(pool)
+        .await?
+        .is_some()
+        || sqlx::query_scalar::<_, i64>(
+            r#"
+            SELECT 1 FROM room_bot_grants g
+            JOIN room_members m ON m.room_id = g.room_id
+            WHERE g.bot_id = ? AND g.status = 'active' AND m.user_id = ?
+            LIMIT 1
+            "#,
+        )
+        .bind(bot_id)
+        .bind(requester_user_id)
+        .fetch_optional(pool)
+        .await?
+        .is_some();
+    if !allowed {
+        return Err(ApiError::Forbidden("bot_not_accessible".to_string()));
+    }
+    let commands: Value = parse_json(row.try_get("commands_json").ok().flatten(), json!([]));
+    let settings: Value = parse_json(row.try_get("settings_json").ok().flatten(), json!([]));
+    let surfaces: Value = parse_json(row.try_get("surfaces_json").ok().flatten(), json!([]));
+    let actions: Value = parse_json(row.try_get("actions_json").ok().flatten(), json!([]));
+    let asset_slots: Value = parse_json(row.try_get("asset_slots_json").ok().flatten(), json!([]));
+    let capabilities: Vec<String> =
+        parse_json(row.try_get("capabilities_json").ok().flatten(), Vec::new());
+    let key_bundle = sqlx::query(
+        "SELECT version, bot_identity_pubkey, bot_command_pubkey, bot_mls_identity_pubkey, created_at FROM bot_key_bundles WHERE bot_id = ? AND active = 1 ORDER BY version DESC LIMIT 1",
+    )
+    .bind(bot_id)
+    .fetch_optional(pool)
+    .await?;
+    let key_bundle_json = match key_bundle {
+        Some(k) => json!({
+            "version": k.try_get::<i64, _>("version").ok(),
+            "botIdentityPubkey": k.try_get::<String, _>("bot_identity_pubkey").ok(),
+            "botCommandPubkey": k.try_get::<String, _>("bot_command_pubkey").ok(),
+            "botMlsIdentityPubkey": k.try_get::<String, _>("bot_mls_identity_pubkey").ok(),
+            "createdAt": k.try_get::<Option<DateTime<Utc>>, _>("created_at").ok().flatten()
+        }),
+        None => Value::Null,
+    };
+    Ok(json!({
+        "botId": row.try_get::<String, _>("id")?,
+        "capsuleId": row.try_get::<String, _>("capsule_id")?,
+        "displayName": row.try_get::<String, _>("display_name")?,
+        "handle": row.try_get::<String, _>("handle")?,
+        "status": row.try_get::<String, _>("status")?,
+        "keyBundleVersion": row.try_get::<i64, _>("key_bundle_version").ok(),
+        "keyBundle": key_bundle_json,
+        "activeVersionId": row.try_get::<Option<String>, _>("active_version_id").ok().flatten(),
+        "activeVersion": row.try_get::<Option<String>, _>("active_version").ok().flatten(),
+        "minRuntimeVersion": row.try_get::<Option<String>, _>("min_runtime_version").ok().flatten(),
+        "minCatalogVersion": row.try_get::<Option<String>, _>("min_catalog_version").ok().flatten(),
+        "capabilities": capabilities,
+        "commands": commands,
+        "settings": settings,
+        "surfaces": surfaces,
+        "actions": actions,
+        "assetSlots": asset_slots,
+        "createdAt": row.try_get::<Option<DateTime<Utc>>, _>("created_at").ok().flatten(),
+        "updatedAt": row.try_get::<Option<DateTime<Utc>>, _>("updated_at").ok().flatten(),
+    }))
 }
 
 pub async fn capsule_accessible_by_user(

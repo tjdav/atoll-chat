@@ -4796,6 +4796,55 @@
         ]
       }
     },
+    "/api/v1/bots/{bot_id}": {
+      "get": {
+        "tags": [
+          "Bot API"
+        ],
+        "operationId": "get_public_bot",
+        "parameters": [
+          {
+            "name": "bot_id",
+            "in": "path",
+            "description": "Bot ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Public bot metadata and declarations"
+          },
+          "403": {
+            "description": "Bot not accessible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Bot not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/bots/{bot_id}/activity": {
       "get": {
         "tags": [

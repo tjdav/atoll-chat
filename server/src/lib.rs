@@ -648,6 +648,7 @@ pub fn build_app(state: AppState) -> Router {
         .route("/users/me/commands", get(routes::bot_commands::list_user_commands))
         .route("/users/me/commands/{command_id}", get(routes::bot_commands::get_user_command))
         .route("/users/me/commands/{command_id}/ack", post(routes::bot_commands::ack_user_command))
+        .route("/bots/{bot_id}", get(routes::bot_capsules::get_public_bot))
         .route("/bots/me", get(routes::bot_commands::bot_me))
         .route("/bots/me/events", get(routes::bot_commands::get_bot_events))
         .route("/bots/me/events/ack", post(routes::bot_commands::ack_bot_events))
