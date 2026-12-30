@@ -3779,6 +3779,15 @@ export default definePlugin({
           return true
         },
 
+        /** Derives the shared per-epoch room publisher X25519 keypair from the room RMK. */
+        async roomPublisherKey(roomId, epoch = 0) {
+          const sqlite = await getSqlite(instanceContext)
+          const rmk = await roomRmk(instanceContext, sqlite, roomId)
+          if (!rmk) return null
+          const { derivePublisherKeyPair } = await import('../lib/bot/publisher-keys.js')
+          return derivePublisherKeyPair(rmk, epoch)
+        },
+
         /** Decrypts a room's metadata (name, avatar, description) from its RMK. */
         roomMetadata: (roomId) => readRoomMetadata(instanceContext, roomId),
 
