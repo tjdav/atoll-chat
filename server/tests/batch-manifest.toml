@@ -143,6 +143,7 @@ files = [
     "bot_m5_manage_sessions",
     "bot_m5_post_attachment",
     "bot_m5_history_filters",
+    "bot_m5_public_bot_metadata",
     "cleanup",
     "cli_migrate",
     "cli_models",

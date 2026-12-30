@@ -49,6 +49,7 @@ export function createBotApi ({ fetchImpl = (...a) => fetch(...a), token = null 
     getCommand: (id) => request(`/api/v1/users/me/commands/${encodeURIComponent(id)}`),
     listCommands: (q = '') => request(`/api/v1/users/me/commands${q ? `?${q}` : ''}`),
     ackCommand: (id) => request(`/api/v1/users/me/commands/${encodeURIComponent(id)}/ack`, { method: 'POST' }),
+    getBot: (botId) => request(`/api/v1/bots/${encodeURIComponent(botId)}`),
     getBotKt: (botId) => request(`/api/v1/kt/bot/${encodeURIComponent(botId)}`),
     listUserSettings: (botId) => request(`/api/v1/users/me/bots/${encodeURIComponent(botId)}/settings`),
     putUserSetting: (b, k, p) => request(`/api/v1/users/me/bots/${encodeURIComponent(b)}/settings/${encodeURIComponent(k)}`, { method: 'PUT', body: p }),

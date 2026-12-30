@@ -255,6 +255,7 @@ impl Modify for StickerOpenApi {
         crate::routes::bot_commands::ack_bot_command,
         crate::routes::bot_commands::submit_bot_command_result,
         crate::routes::bot_commands::bot_me,
+        crate::routes::bot_capsules::get_public_bot,
         crate::routes::bot_user::get_encryption_key,
         crate::routes::bot_user::put_encryption_key,
         crate::routes::bot_user::list_user_settings,

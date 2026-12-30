@@ -72,6 +72,7 @@ export default definePlugin({
           getCommand: guarded('getCommand'),
           listCommands: guarded('listCommands'),
           ackCommand: guarded('ackCommand'),
+          getBot: guarded('getBot'),
           getBotKt: guarded('getBotKt'),
           listUserSettings: guarded('listUserSettings'),
           putUserSetting: guarded('putUserSetting'),

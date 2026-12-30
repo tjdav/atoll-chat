@@ -13,6 +13,28 @@ use serde_json::Value;
 use utoipa::ToSchema;
 
 #[utoipa::path(
+    get,
+    path = "/api/v1/bots/{bot_id}",
+    tag = "Bot API",
+    params(("bot_id" = String, Path, description = "Bot ID")),
+    responses(
+        (status = 200, description = "Public bot metadata and declarations"),
+        (status = 403, description = "Bot not accessible", body = ErrorResponse),
+        (status = 404, description = "Bot not found", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn get_public_bot(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(bot_id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    Ok(Json(
+        capsules::public_bot_metadata(&state.pool, &bot_id, &auth.user_id).await?,
+    ))
+}
+
+#[utoipa::path(
     post,
     path = "/api/v1/capsules/build/match",
     tag = "Bot Capsules",
