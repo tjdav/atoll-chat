@@ -33,7 +33,21 @@ export const STORAGE_TABLES = Object.freeze([
   'sync_state',
   'processed_events',
   'ext_storage',
-  'starred_items'
+  'starred_items',
+  'capsules',
+  'capsule_versions',
+  'capsule_assets_cache',
+  'bots',
+  'bot_grants',
+  'bot_settings',
+  'bot_commands',
+  'bot_command_results',
+  'bot_local_messages',
+  'bot_inbox_threads',
+  'bot_inbox_messages',
+  'room_publisher_keys',
+  'surface_state_cache',
+  'bot_activity_cache'
 ])
 
 const camelCase = (name) => name.replace(/_([a-z0-9])/g, (_, char) => char.toUpperCase())

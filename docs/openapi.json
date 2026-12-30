@@ -6510,6 +6510,45 @@
         ]
       }
     },
+    "/api/v1/kt/bot/{bot_id}": {
+      "get": {
+        "tags": [
+          "Key Transparency"
+        ],
+        "operationId": "get_bot_kt",
+        "parameters": [
+          {
+            "name": "bot_id",
+            "in": "path",
+            "description": "Bot ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bot key bundle history"
+          },
+          "404": {
+            "description": "Bot not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/kt/snapshot": {
       "get": {
         "tags": [

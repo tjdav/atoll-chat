@@ -459,3 +459,43 @@ pub async fn bot_get_user_key(
         "kt_leaf_index": enc.as_ref().and_then(|e| e.2),
     })))
 }
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/kt/bot/{bot_id}",
+    tag = "Key Transparency",
+    params(("bot_id" = String, Path, description = "Bot ID")),
+    responses(
+        (status = 200, description = "Bot key bundle history"),
+        (status = 404, description = "Bot not found", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn get_bot_kt(
+    State(state): State<AppState>,
+    _auth: AuthUser,
+    Path(bot_id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let rows = sqlx::query_as::<_, (i64, String, String, String, i64, String, Option<String>)>(
+        "SELECT version, bot_identity_pubkey, bot_command_pubkey, bot_mls_identity_pubkey, active, CAST(created_at AS TEXT), CAST(rotated_at AS TEXT) FROM bot_key_bundles WHERE bot_id = ? ORDER BY version ASC",
+    )
+    .bind(&bot_id)
+    .fetch_all(&state.pool)
+    .await?;
+    if rows.is_empty() {
+        return Err(ApiError::NotFound("bot_keys_not_found".to_string()));
+    }
+    let keys: Vec<Value> = rows
+        .iter()
+        .map(|r| json!({
+            "version": r.0,
+            "bot_identity_pubkey": r.1,
+            "bot_command_pubkey": r.2,
+            "bot_mls_identity_pubkey": r.3,
+            "active": r.4 == 1,
+            "created_at": r.5,
+            "rotated_at": r.6,
+        }))
+        .collect();
+    Ok(Json(json!({ "bot_id": bot_id, "keys": keys })))
+}
