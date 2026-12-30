@@ -1,0 +1,188 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atoll.chat/schemas/bot-platform/v1/bot-ast.schema.json",
+  "title": "Atoll Bot AST v1",
+  "description": "Plaintext Bot AST carried inside a Capsule's encrypted bot bundle. A Bot AST is data only: a tree of verified primitive nodes from the runtime-owned primitive catalog. No JavaScript, eval, dynamic imports, or arbitrary expressions are permitted anywhere in an AST. Nodes are validated against the versioned primitive registry (primitive.schema.json) before deployment and when loaded by the runtime.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "nodes"],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "catalogVersion": {
+      "type": "string",
+      "description": "Primitive catalog version used to validate this AST; must be >= the Capsule manifest minCatalogVersion."
+    },
+    "stateSchemas": {
+      "type": "array",
+      "description": "Declared bot state namespaces and their current schema versions. Migrations must be provided when a Capsule version increments a namespace version.",
+      "items": {
+        "$ref": "#/$defs/StateSchemaDeclaration"
+      }
+    },
+    "migrations": {
+      "type": "array",
+      "description": "State migration blocks executed atomically per namespace during Capsule activation. Reserved/deferred in primitive-level schema versions? Normative structure; migration primitives are normative for keyed-store/math/assign.",
+      "items": {
+        "$ref": "#/$defs/StateMigration"
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "description": "Root trigger nodes. Each root node must be a primitive whose kind is `trigger`. Execution of a matching trigger runs its children in order.",
+      "items": {
+        "$ref": "#/$defs/PrimitiveNode"
+      }
+    }
+  },
+  "$defs": {
+    "PrimitiveNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$",
+          "description": "Unique node identifier within the AST. Used for diagnostics, references, pending continuations and audit metadata."
+        },
+        "type": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "description": "Primitive identifier from the runtime catalog (e.g. expose-command, branch, keyed-store, post-response)."
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "config": {
+          "type": "object",
+          "description": "Primitive configuration validated against the primitive registry configSchema. Values may contain template strings and declarative conditions as defined in the primitive schema."
+        },
+        "children": {
+          "type": "array",
+          "description": "Default ordered body for this primitive. Execution semantics are defined by the primitive.",
+          "items": {
+            "$ref": "#/$defs/PrimitiveNode"
+          }
+        },
+        "ports": {
+          "type": "object",
+          "description": "Named branch/continuation ports. The set of allowed port names is defined by the primitive schema (e.g. then/else for branch, success/failure for retry, on_error).",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/PrimitiveNode"
+            }
+          }
+        },
+        "disabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Disabled nodes are validated but skipped at execution."
+        }
+      }
+    },
+    "TemplateValue": {
+      "description": "A JSON value that may contain template strings using flat {{ path }} syntax. Dot notation, expressions, and inline JavaScript are rejected. Template paths are resolved against the runtime context, event, state, slots/settings and prior step outputs.",
+      "oneOf": [
+        { "type": "string" },
+        { "type": "number" },
+        { "type": "boolean" },
+        { "type": "null" },
+        {
+          "type": "array",
+          "items": { "$ref": "#/$defs/TemplateValue" }
+        },
+        {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/TemplateValue" }
+        }
+      ]
+    },
+    "Condition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op"],
+      "description": "Declarative predicate from the fixed condition grammar. Conditions never execute code. Available operators: eq, ne, lt, lte, gt, gte, contains, startsWith, endsWith, exists, in, and, or, not. `left`/`right` are template values or literal values; `args` is used for and/or/not.",
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "eq",
+            "ne",
+            "lt",
+            "lte",
+            "gt",
+            "gte",
+            "contains",
+            "startsWith",
+            "endsWith",
+            "exists",
+            "in",
+            "and",
+            "or",
+            "not"
+          ]
+        },
+        "left": { "$ref": "#/$defs/TemplateValue" },
+        "right": { "$ref": "#/$defs/TemplateValue" },
+        "path": { "type": "string" },
+        "value": { "$ref": "#/$defs/TemplateValue" },
+        "args": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/Condition" }
+        }
+      }
+    },
+    "StateSchemaDeclaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["namespace", "version"],
+      "properties": {
+        "namespace": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]*$",
+          "description": "Logical namespace within the bot's state store. Scope is supplied per keyed-store operation; the namespace is declared once."
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Monotonic schema version for this namespace."
+        },
+        "scopeKinds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["bot", "room", "user", "session", "user-room"]
+          },
+          "description": "Scopes this namespace may be used with. Omitted means all active scopes."
+        },
+        "description": { "type": "string" }
+      }
+    },
+    "StateMigration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["namespace", "fromVersion", "toVersion", "steps"],
+      "properties": {
+        "namespace": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]*$"
+        },
+        "fromVersion": { "type": "integer", "minimum": 1 },
+        "toVersion": { "type": "integer", "minimum": 2 },
+        "steps": {
+          "type": "array",
+          "description": "Ordered primitive steps executed by the runtime during activation. Steps use the restricted migration primitive set: keyed-store, transform, math, branch, format, assign and errors. A failed step rolls back the migration and blocks activation.",
+          "items": {
+            "$ref": "#/$defs/PrimitiveNode"
+          }
+        }
+      }
+    }
+  }
+}

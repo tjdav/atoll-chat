@@ -1,3 +1,7 @@
+[workspace]
+members = ["crates/atoll-stickers", "crates/bot-proto", "crates/bot-runtime", "crates/bobtail-engine"]
+resolver = "2"
+
 [package]
 name = "server"
 version = "0.1.0"

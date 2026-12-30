@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atoll.chat/schemas/bot-platform/v1/primitive.schema.json",
+  "title": "Atoll Bot Primitive Registry Entry v1",
+  "description": "Metadata record for one entry in the runtime-owned, versioned primitive catalog. Primitive implementations live in the hosted runtime/platform, never in recipes or Capsules. The engine, rules, Composer and client consume this schema to know what the AI is allowed to compose and which capabilities each primitive requires. Status values are normative/reserved/deferred.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id",
+    "version",
+    "status",
+    "kind",
+    "label",
+    "description",
+    "capabilities",
+    "configSchema"
+  ],
+  "properties": {
+    "schemaVersion": { "type": "string", "const": "1.0" },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "description": "Stable kebab-case primitive identifier."
+    },
+    "version": {
+      "type": "string",
+      "description": "Primitive schema/semantics version; changes are catalog-versioned."
+    },
+    "status": {
+      "type": "string",
+      "enum": ["normative", "reserved", "deferred"],
+      "description": "Lifecycle status in the current specification. Only normative primitives may appear in a deployable Bot AST."
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "trigger",
+        "control",
+        "state",
+        "action",
+        "integration",
+        "interaction",
+        "session"
+      ]
+    },
+    "label": { "type": "string", "maxLength": 120 },
+    "description": { "type": "string", "maxLength": 1000 },
+    "capabilities": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "read_commands",
+          "read_metadata",
+          "read_content",
+          "read_history",
+          "post_message",
+          "post_attachment",
+          "post_reaction",
+          "edit_message",
+          "delete_message",
+          "manage_state",
+          "manage_schedules",
+          "network_http",
+          "receive_webhooks",
+          "manage_surfaces",
+          "manage_sessions",
+          "send_direct_messages",
+          "use_llm",
+          "use_operator_queue"
+        ]
+      },
+      "description": "Capabilities this primitive requires. The compiler unions all used primitives' capabilities into the Capsule ceiling."
+    },
+    "configSchema": {
+      "type": "object",
+      "description": "JSON Schema (draft 2020-12 subset) for the primitive's `config` object. May reference template strings and declarative condition schemas."
+    },
+    "childrenPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "allowed": { "type": "boolean", "default": false },
+        "min": { "type": "integer", "minimum": 0 },
+        "max": { "type": "integer", "minimum": 0 },
+        "sequential": { "type": "boolean", "default": true }
+      }
+    },
+    "allowedPorts": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Named continuation/branch ports this primitive accepts (e.g. then, else, success, failure, on_error)."
+    },
+    "inputSchema": { "type": "object" },
+    "outputSchema": { "type": "object" },
+    "hostOperations": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Internal runtime host operations used by the primitive (for auditing capability mapping); not exposed to recipes."
+    },
+    "deterministic": {
+      "type": "boolean",
+      "description": "Whether identical inputs/state produce identical outputs without external side effects or randomness."
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Default/maximum execution limits: timeoutMs, maxAttempts, maxPayloadBytes, maxItems, maxDepth, etc. Server config may lower but not raise hard limits."
+    },
+    "reservedSeam": {
+      "type": "string",
+      "description": "For reserved/deferred entries: schema/API seam reserved so adding the primitive later does not alter existing manifests/ASTs."
+    },
+    "rationale": {
+      "type": "string",
+      "description": "Why a reserved/deferred primitive is not normative now and what promotes it."
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atoll.chat/schemas/bot-platform/v1/capsule-event.schema.json",
+  "title": "Atoll Capsule UI Event v1",
+  "description": "Validated event emitted by a mounted Capsule's generated Coralite UI, before the host encrypts it into a bot command. The host validates the event against the Capsule manifest's declared action schema, records the signed/observed origin metadata (`capsuleId`, `capsuleVersion`, `surfaceId`, `entryPoint`), encrypts `{ action, args }` into the command envelope, and posts it to the bot command endpoint. Origin values are informational and never authorize access; the server authenticates the invoking user and signs the combined event context.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "capsuleId", "capsuleVersion", "action"],
+  "properties": {
+    "schemaVersion": { "type": "string", "const": "1.0" },
+    "capsuleId": { "type": "string", "minLength": 1 },
+    "capsuleVersion": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?$"
+    },
+    "surfaceId": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$"
+    },
+    "entryPoint": {
+      "type": "string",
+      "description": "Optional host-recorded entry point identifier (e.g. surface id or action button id)."
+    },
+    "action": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+      "description": "Must match a declared action in the Capsule manifest."
+    },
+    "args": {
+      "type": "object",
+      "description": "Structured arguments validated against the declared action argsSchema before encryption.",
+      "additionalProperties": true
+    },
+    "eventId": {
+      "type": "string",
+      "maxLength": 128,
+      "description": "Optional client-generated deduplication hint."
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atoll.chat/schemas/bot-platform/v1/command-result.schema.json",
+  "title": "Atoll Bot Command Result / Local Message Payload v1",
+  "description": "Plaintext payload produced by the runtime for a durable command result, a local message, or a bot-to-user direct message. The runtime encrypts it to the recipient user's X25519 encryption key (or per-invocation ephemeral key where the recipient key is unavailable). The server stores/routes only ciphertext, and clients decrypt and render it in the command-result or bot-inbox surface.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "kind", "resultType"],
+  "properties": {
+    "schemaVersion": { "type": "string", "const": "1.0" },
+    "kind": {
+      "type": "string",
+      "enum": ["command_result", "local_message", "direct_message", "error"],
+      "description": "Delivery class. `command_result` answers a command; `local_message` targets its invoker/owner; `direct_message` is a bot-initiated private message; `error` is a structured failure surface."
+    },
+    "resultType": {
+      "type": "string",
+      "enum": ["text", "card", "structured", "error"],
+      "description": "How a client should render the payload. `card` and `structured` use Atoll local-message/card conventions and never render arbitrary HTML."
+    },
+    "body": {
+      "type": "string",
+      "description": "Plain text/Markdown body used by text/error results."
+    },
+    "data": {
+      "type": "object",
+      "description": "Structured render data for card/structured results. Client renders only through approved local-message/card schemas."
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": { "type": "string", "maxLength": 80 },
+        "message": { "type": "string" },
+        "retryable": { "type": "boolean", "default": false }
+      }
+    }
+  }
+}

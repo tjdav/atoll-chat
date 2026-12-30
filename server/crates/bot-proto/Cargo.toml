@@ -1,0 +1,20 @@
+[package]
+name = "bot-proto"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "AGPL-3.0-only"
+description = "Shared bot platform protocol, schema, crypto and signing primitives for Atoll"
+
+[dependencies]
+aes-gcm = "0.10"
+base64 = "0.22"
+ed25519-dalek = "2.2"
+hkdf = "0.12"
+jsonschema = "0.29"
+rand = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"
+x25519-dalek = { version = "2.0", features = ["static_secrets"] }

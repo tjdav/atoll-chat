@@ -364,12 +364,15 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "hex",
+ "http-body-util",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
+ "tower",
  "tracing",
  "utoipa",
 ]
@@ -598,10 +601,45 @@ dependencies = [
 ]
 
 [[package]]
+name = "bobtail-engine"
+version = "0.1.0"
+dependencies = [
+ "bot-proto",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "borrow-or-share"
 version = "0.2.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dc0b364ead1874514c8c2855ab558056ebfeb775653e7ae45ff72f28f8f3166c"
+
+[[package]]
+name = "bot-proto"
+version = "0.1.0"
+dependencies = [
+ "aes-gcm 0.10.3",
+ "base64 0.22.1",
+ "ed25519-dalek",
+ "hkdf 0.12.4",
+ "jsonschema",
+ "rand 0.8.8",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "x25519-dalek",
+]
+
+[[package]]
+name = "bot-runtime"
+version = "0.1.0"
+dependencies = [
+ "bot-proto",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "bs58"

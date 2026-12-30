@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atoll.chat/schemas/bot-platform/v1/state-payload.schema.json",
+  "title": "Capsule Surface State Payload v1",
+  "description": "Plaintext payload delivered by the runtime to the server's surface-state endpoint and later decrypted by clients. A snapshot carries a shared state object plus optional per-recipient overlays. On the wire the shared snapshot is encrypted under the room publisher key for room/session surfaces, or under the target user's encryption key for user-scoped surfaces; each overlay is encrypted individually to its recipient user's X25519 key. The server routes only the ciphertexts applicable to each recipient. Delta patches (`stateKind: patch`) are reserved and rejected by normative v1 implementations.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "surfaceId", "sequence", "stateKind", "state", "meta"],
+  "properties": {
+    "schemaVersion": { "type": "string", "const": "1.0" },
+    "surfaceId": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$"
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Monotonic per-surface revision number assigned by the runtime. Clients ignore payloads whose sequence is not greater than the last applied sequence."
+    },
+    "stateKind": {
+      "type": "string",
+      "enum": ["snapshot", "patch"],
+      "description": "`snapshot` is normative. `patch` is reserved; normative servers reject it until delta patching is activated."
+    },
+    "baseSequence": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Required only when stateKind is `patch` (reserved)."
+    },
+    "state": {
+      "type": "object",
+      "description": "Complete shared surface state snapshot for all recipients of the room/session/user-scoped surface. Values are opaque to the server; the runtime defines the shape and the Capsule UI consumes it through its attributes/getters."
+    },
+    "overlays": {
+      "type": "array",
+      "description": "Optional per-recipient overrides layered above `state` by the client. Normative v1 supports these for hidden/private state (e.g. private hands, private panels).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["recipientUserId", "state"],
+        "properties": {
+          "recipientUserId": { "type": "string", "minLength": 1 },
+          "state": { "type": "object" }
+        }
+      }
+    },
+    "meta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["capsuleId", "capsuleVersion"],
+      "properties": {
+        "capsuleId": { "type": "string", "minLength": 1 },
+        "capsuleVersion": { "type": "string", "minLength": 1 },
+        "timestamp": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Unix epoch milliseconds (server/runtime UTC time)."
+        },
+        "expiresAt": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Optional expiry timestamp for ephemeral surfaces; omitted means persists with surface lifetime."
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "stateKind": { "const": "patch" } } },
+      "then": { "required": ["baseSequence"] }
+    }
+  ]
+}

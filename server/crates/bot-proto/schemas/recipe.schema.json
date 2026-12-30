@@ -1,0 +1,272 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://atoll.chat/schemas/bot-platform/v1/recipe.schema.json",
+  "title": "Atoll Bobtail Recipe v1",
+  "description": "Declarative Bobtail recipe. A recipe contains no executable code: it declares metadata, slots, settings, capabilities, primitive compositions, UI/surface hints and asset slots. The engine composes a validated recipe (with slot values) into a Composition, and the deterministic compiler turns that into a Capsule whose Bot AST and generated UI satisfy this recipe. Recipes target Capsules only; ordinary extensions remain human-authored. The recipe library is versioned engine content; this schema is normative.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id",
+    "version",
+    "label",
+    "description",
+    "kind",
+    "target",
+    "capabilities",
+    "handlers"
+  ],
+  "properties": {
+    "schemaVersion": { "type": "string", "const": "1.0" },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,63}$"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?$"
+    },
+    "label": { "type": "string", "maxLength": 120 },
+    "description": { "type": "string", "maxLength": 1000 },
+    "category": { "type": "string", "maxLength": 64 },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string", "maxLength": 48 },
+      "uniqueItems": true
+    },
+    "intents": {
+      "type": "array",
+      "description": "Example user intents used by the matcher to test/index this recipe.",
+      "items": { "type": "string", "maxLength": 280 }
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["pure", "assisted", "operated"]
+    },
+    "target": {
+      "type": "string",
+      "const": "capsule",
+      "description": "Recipes produce Capsules only in this specification."
+    },
+    "minRuntimeVersion": { "type": "string" },
+    "minCatalogVersion": { "type": "string" },
+    "capabilities": {
+      "type": "array",
+      "uniqueItems": true,
+      "description": "Capability ceiling for Capsules compiled from this recipe. Must be a superset of all primitive and UI requirements.",
+      "items": {
+        "type": "string",
+        "enum": [
+          "read_commands",
+          "read_metadata",
+          "read_content",
+          "read_history",
+          "post_message",
+          "post_attachment",
+          "post_reaction",
+          "edit_message",
+          "delete_message",
+          "manage_state",
+          "manage_schedules",
+          "network_http",
+          "receive_webhooks",
+          "manage_surfaces",
+          "manage_sessions",
+          "send_direct_messages",
+          "use_llm",
+          "use_operator_queue"
+        ]
+      }
+    },
+    "slots": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/Slot" }
+    },
+    "settings": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/Setting" }
+    },
+    "handlers": {
+      "type": "object",
+      "description": "Named handler compositions. Values are primitive instances or sequences; names referenced from commands/triggers/other handlers.",
+      "additionalProperties": { "$ref": "#/$defs/PrimitiveInstance" }
+    },
+    "commands": {
+      "type": "object",
+      "description": "Command handlers exposed by the Capsule. Keys are command names; values are primitive instances built on the `expose-command` primitive.",
+      "additionalProperties": { "$ref": "#/$defs/PrimitiveInstance" }
+    },
+    "triggers": {
+      "type": "array",
+      "description": "Trigger-root compositions: watch-pattern, schedule-task, webhook-receive, session events, etc.",
+      "items": { "$ref": "#/$defs/PrimitiveInstance" }
+    },
+    "operatorPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Required for kind=operated. Assignment/escalation/multi-response are reserved and rejected in normative v1.",
+      "properties": {
+        "timeout": {
+          "oneOf": [
+            { "type": "integer", "minimum": 1 },
+            { "const": "never" }
+          ],
+          "default": "never"
+        },
+        "routing": {
+          "type": "string",
+          "enum": ["shared"],
+          "default": "shared",
+          "description": "Only `shared` is normative; assignment/escalation values are reserved."
+        },
+        "payloadSchema": {
+          "type": "object",
+          "description": "Optional JSON Schema for the queued payload."
+        }
+      }
+    },
+    "ui": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Declarative UI generation hints for the Capsule. UI is optional: a recipe may be a headless bot.",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["none", "generated"],
+          "default": "none"
+        },
+        "surfaces": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/SurfaceDecl" }
+        },
+        "prompt": { "type": "string", "maxLength": 2000 },
+        "locales": {
+          "type": "object",
+          "description": "Optional localized recipe/UI strings keyed by locale tag. Advanced translation workflows are deferred; bundle schema is reserved.",
+          "additionalProperties": { "type": "object", "additionalProperties": { "type": "string" } }
+        }
+      }
+    },
+    "assetSlots": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/AssetSlotDecl" }
+    },
+    "constraints": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Human-readable constraints/limitations surfaced in build flow and documentation."
+    }
+  },
+  "$defs": {
+    "Slot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "type", "question"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-zA-Z][a-zA-Z0-9_]*$" },
+        "type": {
+          "type": "string",
+          "enum": ["string", "number", "boolean", "select", "room", "user"]
+        },
+        "question": { "type": "string", "maxLength": 500 },
+        "required": { "type": "boolean", "default": false },
+        "default": {},
+        "options": {
+          "type": "array",
+          "items": {}
+        },
+        "hint": { "type": "string", "maxLength": 300 }
+      }
+    },
+    "Setting": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "type", "scope"],
+      "properties": {
+        "key": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$" },
+        "type": {
+          "type": "string",
+          "enum": [
+            "text",
+            "number",
+            "boolean",
+            "select",
+            "multiselect",
+            "room-select",
+            "user-select",
+            "time-range",
+            "duration",
+            "color",
+            "file"
+          ]
+        },
+        "scope": { "type": "string", "enum": ["user", "room", "bot"] },
+        "secret": { "type": "boolean", "default": false },
+        "required": { "type": "boolean", "default": false },
+        "default": {},
+        "options": {
+          "type": "array",
+          "items": {}
+        },
+        "label": { "type": "string" },
+        "description": { "type": "string" }
+      }
+    },
+    "SurfaceDecl": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "scope"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "kind": {
+          "type": "string",
+          "enum": ["modal", "floating", "sheet", "popover", "rail", "list", "detail", "slot"]
+        },
+        "scope": { "type": "string", "enum": ["room", "session", "user"] },
+        "slot": { "type": "string" },
+        "label": { "type": "string" },
+        "role": { "type": "string", "enum": ["owner", "admin", "member"] },
+        "draggable": { "type": "boolean" },
+        "reserved": { "type": "object", "additionalProperties": true }
+      }
+    },
+    "AssetSlotDecl": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9]*(?:\\.[a-z0-9][a-z0-9-]*)+$" },
+        "type": { "type": "string", "enum": ["image", "audio", "video", "font", "file"] },
+        "scope": { "type": "string", "enum": ["room", "session", "user"], "default": "room" },
+        "required": { "type": "boolean", "default": false },
+        "multiple": { "type": "boolean", "default": false },
+        "label": { "type": "string" },
+        "description": { "type": "string" },
+        "mimeTypes": { "type": "array", "items": { "type": "string" } },
+        "maxBytes": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "PrimitiveInstance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$" },
+        "type": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "config": { "type": "object" },
+        "children": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/PrimitiveInstance" }
+        },
+        "ports": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/PrimitiveInstance" }
+          }
+        },
+        "disabled": { "type": "boolean", "default": false }
+      }
+    }
+  }
+}
