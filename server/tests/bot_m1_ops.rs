@@ -659,3 +659,86 @@ async fn account_deletion_cascades_bot_data_and_preserves_other_owners() {
     assert_eq!(keep_count, 1);
     let _ = (other_id, other_room);
 }
+
+#[tokio::test]
+async fn bot_token_and_runtime_key_rotation() {
+    let (app, pool) = setup_bot_app().await;
+    let runtime_token = enroll_runtime(&app).await;
+    let (_owner_id, owner_token) = register_and_login(&app, "botrotateowner").await;
+    let room_id = create_room(&app, &owner_token).await;
+    let bot = provision_bot(
+        &app,
+        &pool,
+        &owner_token,
+        &runtime_token,
+        "Rotate Bot",
+        BotKeys::generate(140),
+        &["read_commands", "manage_state"],
+        json!([]),
+    )
+    .await;
+    grant_all(&app, &owner_token, &room_id, &bot.capsule_id, &["read_commands", "manage_state"]).await;
+
+    // Bot API token rotation revokes the old token.
+    let (status, rotated_token) = request_json(
+        &app,
+        Method::POST,
+        "/api/v1/bots/me/tokens/rotate",
+        Some(&bot.bot_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{rotated_token}");
+    let token2 = rotated_token["bot_token"].as_str().unwrap().to_string();
+    assert_ne!(token2, bot.bot_token);
+    let (status, _) = request_json(&app, Method::GET, "/api/v1/bots/me", Some(&bot.bot_token), None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = request_json(&app, Method::GET, "/api/v1/bots/me", Some(&token2), None).await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Runtime key rotation increments key bundle version, binds proof, and rotates token.
+    let new_keys = BotKeys::generate(150);
+    let version = 2i64;
+    let challenge = format!("atoll-bot-key-rotate-v1\0{}\0{}", bot.bot_id, version);
+    let proof = new_keys.sign(challenge.as_bytes());
+    let body = json!({
+        "bot_identity_pubkey": new_keys.identity_pub,
+        "bot_command_pubkey": new_keys.command_pub,
+        "bot_mls_identity_pubkey": new_keys.mls_pub,
+        "proof": proof,
+        "version": version
+    });
+    let (status, rotation_resp) = request_json(
+        &app,
+        Method::POST,
+        &format!("/api/v1/runtime/bots/{}/keys/rotate", bot.bot_id),
+        Some(&runtime_token),
+        Some(body.clone()),
+    ).await;
+    assert_eq!(status, StatusCode::OK, "{rotation_resp}");
+    assert_eq!(rotation_resp["version"], 2);
+    let token3 = rotation_resp["bot_token"].as_str().unwrap().to_string();
+    let (status, _) = request_json(&app, Method::GET, "/api/v1/bots/me", Some(&token2), None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = request_json(&app, Method::GET, "/api/v1/bots/me", Some(&token3), None).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, kt) = request_json(&app, Method::GET, &format!("/api/v1/kt/bot/{}", bot.bot_id), Some(&owner_token), None).await;
+    assert_eq!(status, StatusCode::OK, "{kt}");
+    let keys = kt["keys"].as_array().unwrap();
+    assert_eq!(keys.len(), 2);
+    assert_eq!(keys[0]["active"], false);
+    assert_eq!(keys[1]["active"], true);
+    assert_eq!(keys[1]["bot_identity_pubkey"], new_keys.identity_pub);
+    assert_eq!(keys[1]["bot_command_pubkey"], new_keys.command_pub);
+
+    // Reusing an old version conflicts.
+    let (status, conflict) = request_json(
+        &app,
+        Method::POST,
+        &format!("/api/v1/runtime/bots/{}/keys/rotate", bot.bot_id),
+        Some(&runtime_token),
+        Some(body),
+    ).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{conflict}");
+}

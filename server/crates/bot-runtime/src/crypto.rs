@@ -25,16 +25,20 @@ pub enum RuntimeCryptoError {
 }
 
 pub fn derive_state_key(keys: &BotKeys, bot_id: &str) -> Result<[u8; 32], RuntimeCryptoError> {
-    let secret = keys.command_secret();
+    derive_state_key_from_seed(&keys.command_seed, bot_id)
+}
+
+pub fn derive_state_key_from_seed(seed: &[u8; 32], bot_id: &str) -> Result<[u8; 32], RuntimeCryptoError> {
+    let secret = StaticSecret::from(*seed);
     derive_bot_state_key(&secret, bot_id).map_err(|e| RuntimeCryptoError::Crypto(e.to_string()))
 }
 
-pub fn encrypt_state_json(
-    keys: &BotKeys,
+pub fn encrypt_state_json_with_seed(
+    seed: &[u8; 32],
     bot_id: &str,
     value: &Value,
 ) -> Result<String, RuntimeCryptoError> {
-    let key = derive_state_key(keys, bot_id)?;
+    let key = derive_state_key_from_seed(seed, bot_id)?;
     let cipher = Aes256Gcm::new_from_slice(&key)
         .map_err(|e| RuntimeCryptoError::Crypto(e.to_string()))?;
     let mut nonce = [0u8; 12];
@@ -49,8 +53,16 @@ pub fn encrypt_state_json(
     Ok(URL_SAFE_NO_PAD.encode(combined))
 }
 
-pub fn decrypt_state_json(
+pub fn encrypt_state_json(
     keys: &BotKeys,
+    bot_id: &str,
+    value: &Value,
+) -> Result<String, RuntimeCryptoError> {
+    encrypt_state_json_with_seed(&keys.command_seed, bot_id, value)
+}
+
+pub fn decrypt_state_json_with_seed(
+    seed: &[u8; 32],
     bot_id: &str,
     ciphertext_b64: &str,
 ) -> Result<Value, RuntimeCryptoError> {
@@ -61,7 +73,7 @@ pub fn decrypt_state_json(
         return Err(RuntimeCryptoError::Crypto("state ciphertext too short".into()));
     }
     let (nonce, ct) = raw.split_at(12);
-    let key = derive_state_key(keys, bot_id)?;
+    let key = derive_state_key_from_seed(seed, bot_id)?;
     let cipher = Aes256Gcm::new_from_slice(&key)
         .map_err(|e| RuntimeCryptoError::Crypto(e.to_string()))?;
     let plaintext = cipher
@@ -69,6 +81,14 @@ pub fn decrypt_state_json(
         .map_err(|_| RuntimeCryptoError::Crypto("state decryption failed".into()))?;
     serde_json::from_slice(&plaintext)
         .map_err(|e| RuntimeCryptoError::Serialization(e.to_string()))
+}
+
+pub fn decrypt_state_json(
+    keys: &BotKeys,
+    bot_id: &str,
+    ciphertext_b64: &str,
+) -> Result<Value, RuntimeCryptoError> {
+    decrypt_state_json_with_seed(&keys.command_seed, bot_id, ciphertext_b64)
 }
 
 pub fn seal_command_payload(keys: &BotKeys, value: &Value) -> Result<SealedEnvelope, RuntimeCryptoError> {

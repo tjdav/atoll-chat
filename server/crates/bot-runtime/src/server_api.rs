@@ -155,6 +155,24 @@ impl ServerApi {
         serde_json::from_value(value).map_err(|e| ApiError::Decode(e.to_string()))
     }
 
+
+    pub async fn rotate_bot_keys(
+        &self,
+        runtime_token: &str,
+        bot_id: &str,
+        payload: &Value,
+    ) -> Result<SubmitKeysResponse, ApiError> {
+        let value = self
+            .request(
+                Method::POST,
+                &format!("/api/v1/runtime/bots/{bot_id}/keys/rotate"),
+                Some(runtime_token),
+                Some(payload),
+            )
+            .await?;
+        serde_json::from_value(value).map_err(|e| ApiError::Decode(e.to_string()))
+    }
+
     pub async fn ack_job(&self, runtime_token: &str, job_id: &str) -> Result<(), ApiError> {
         self.request(
             Method::POST,
