@@ -43,10 +43,18 @@ pub fn compose(
             }
         }
     };
+    compose_recipe_with_mode(recipe, slots, "recipe")
+}
+
+pub fn compose_recipe_with_mode(
+    recipe: Value,
+    slots: Option<&Value>,
+    provenance_mode: &str,
+) -> Result<Value, EngineError> {
     let validation = validate_recipe(&recipe);
     if !validation.valid {
         return Err(EngineError::Validation(format!(
-            "reference recipe invalid: {:?}",
+            "recipe invalid: {:?}",
             validation.errors
         )));
     }
@@ -87,8 +95,7 @@ pub fn compose(
         .and_then(Value::as_array)
         .map(|arr| arr.iter().filter_map(Value::as_str).map(str::to_string).collect())
         .unwrap_or_default();
-    let capabilities = closure(&caps)
-        .map_err(|e| EngineError::Validation(e.message))?;
+    let capabilities = closure(&caps).map_err(|e| EngineError::Validation(e.message))?;
     Ok(json!({
         "kind": "composition",
         "recipeId": recipe["id"],
@@ -101,7 +108,7 @@ pub fn compose(
         "provenance": {
             "recipeId": recipe["id"],
             "recipeVersion": recipe["version"],
-            "mode": "recipe",
+            "mode": provenance_mode,
             "engineVersion": env!("CARGO_PKG_VERSION")
         }
     }))

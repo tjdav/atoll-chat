@@ -5,13 +5,16 @@ use axum::Router;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use bobtail_engine::config::EngineConfig;
+use bobtail_engine::provider::{LlmProvider, ProviderError};
 use bobtail_engine::ui::{DeterministicReviewer, UiReviewer};
-use bobtail_engine::router_with_reviewer;
+use bobtail_engine::{router_with_reviewer, router_with_services};
 use bot_proto::crypto::{open_json, CASCULE_CONFIG_INFO};
 use bot_runtime::keys::BotKeys;
 use http_body_util::BodyExt;
 use serde_json::{json, Value};
-use std::sync::Arc;
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
 
 fn config_with_token(token: Option<&str>) -> EngineConfig {
@@ -405,4 +408,183 @@ async fn ui_gate_rejects_malicious_source_and_reviewer_failure_fails_closed() {
         .as_str()
         .unwrap()
         .contains("unsafe_output"));
+}
+
+fn composed_recipe(id: &str, primitive_type: &str) -> Value {
+    json!({
+        "schemaVersion": "1.0",
+        "id": id,
+        "version": "1.0.0",
+        "label": "Composed Capsule",
+        "description": "Composed test recipe",
+        "kind": "pure",
+        "target": "capsule",
+        "minRuntimeVersion": "0.1.0",
+        "minCatalogVersion": "1.0",
+        "capabilities": ["read_commands"],
+        "handlers": {
+            "run": {
+                "type": "expose-command",
+                "config": { "name": "run", "description": "Run", "argsSchema": {} },
+                "children": [{
+                    "type": primitive_type,
+                    "config": { "resultType": "text", "body": "Composed response" }
+                }]
+            }
+        },
+        "ui": { "mode": "none" }
+    })
+}
+
+struct ScriptedProvider {
+    responses: Mutex<VecDeque<Result<Value, ProviderError>>>,
+    calls: AtomicUsize,
+    prompts: Mutex<Vec<String>>,
+}
+
+impl ScriptedProvider {
+    fn new(responses: Vec<Result<Value, ProviderError>>) -> Self {
+        Self {
+            responses: Mutex::new(responses.into()),
+            calls: AtomicUsize::new(0),
+            prompts: Mutex::new(Vec::new()),
+        }
+    }
+}
+
+#[async_trait]
+impl LlmProvider for ScriptedProvider {
+    async fn complete(&self, prompt: &str) -> Result<Value, ProviderError> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        self.prompts.lock().unwrap().push(prompt.to_string());
+        self.responses
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or_else(|| Err(ProviderError::Unavailable("script exhausted".into())))
+    }
+}
+
+#[tokio::test]
+async fn tier2_composition_uses_provider_and_compiles_composed_manifest() {
+    let app = router_with_reviewer(
+        config_with_token(Some("engine-secret")),
+        Arc::new(DeterministicReviewer),
+    );
+    let bot_keys = BotKeys::generate();
+    let bot_pub = bot_keys.public_keys().command_pubkey;
+    let (status, composed) = call(
+        &app,
+        Method::POST,
+        "/v1/compose",
+        Some("engine-secret"),
+        Some(json!({"intent": "draw a watercolor mermaid", "locale": "en-US"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{composed}");
+    assert_eq!(composed["kind"], "composition", "{composed}");
+    assert!(composed["recipeId"].as_str().unwrap().starts_with("composed-"));
+    assert_eq!(composed["provenance"]["mode"], "composed");
+
+    let (status, compiled) = call(
+        &app,
+        Method::POST,
+        "/v1/compile",
+        Some("engine-secret"),
+        Some(json!({
+            "composition": composed,
+            "capsuleId": "cap_tier2_1",
+            "botCommandPubkey": bot_pub,
+            "handle": "composed-capsule",
+            "name": "Composed Capsule"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{compiled}");
+    assert_eq!(compiled["kind"], "compiled", "{compiled}");
+    assert_eq!(compiled["manifest"]["recipeProvenance"]["mode"], "composed");
+    let bundle = open_json::<Value>(
+        &bot_keys.command_secret(),
+        CASCULE_CONFIG_INFO,
+        &serde_json::from_value(compiled["manifest"]["bot"]["encrypted"].clone()).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(bundle["ast"]["nodes"][0]["type"], "expose-command");
+}
+
+#[tokio::test]
+async fn tier2_provider_retries_once_validates_and_refuses_unsafe_output() {
+    // First response malformed JSON, second valid -> success after 2 attempts.
+    let provider = Arc::new(ScriptedProvider::new(vec![
+        Ok(Value::String("not-json".into())),
+        Ok(composed_recipe("composed-retry-ok", "reply-local")),
+    ]));
+    let app = router_with_services(
+        config_with_token(None),
+        provider.clone(),
+        Arc::new(DeterministicReviewer),
+    );
+    let (status, composed) = call(
+        &app,
+        Method::POST,
+        "/v1/compose",
+        None,
+        Some(json!({"intent": "something no reference recipe handles"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{composed}");
+    assert_eq!(composed["kind"], "composition");
+    assert_eq!(composed["recipeId"], "composed-retry-ok");
+    assert_eq!(composed["provenance"]["attempts"], 2);
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 2);
+    let prompts = provider.prompts.lock().unwrap();
+    assert!(prompts[0].contains("Normative catalog:"));
+    assert!(!prompts[0].contains("tenantId"));
+
+    // Reserved primitive is rejected on both attempts -> refusal, never deployable.
+    let provider = Arc::new(ScriptedProvider::new(vec![
+        Ok(composed_recipe("composed-unsafe-a", "loop")),
+        Ok(composed_recipe("composed-unsafe-b", "loop")),
+    ]));
+    let app = router_with_services(
+        config_with_token(None),
+        provider.clone(),
+        Arc::new(DeterministicReviewer),
+    );
+    let (status, refused) = call(
+        &app,
+        Method::POST,
+        "/v1/compose",
+        None,
+        Some(json!({"intent": "another unmatched request"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{refused}");
+    assert_eq!(refused["kind"], "refusal", "{refused}");
+    assert_eq!(refused["refusal"]["code"], "composition_failed");
+    assert_eq!(refused["refusal"]["attempts"], 2);
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 2);
+
+    // Provider unavailable fails closed after retry.
+    let provider = Arc::new(ScriptedProvider::new(vec![
+        Err(ProviderError::Unavailable("down".into())),
+        Err(ProviderError::Unavailable("down".into())),
+    ]));
+    let app = router_with_services(
+        config_with_token(None),
+        provider.clone(),
+        Arc::new(DeterministicReviewer),
+    );
+    let (status, refused) = call(
+        &app,
+        Method::POST,
+        "/v1/compose",
+        None,
+        Some(json!({"intent": "third unmatched request"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(refused["kind"], "refusal");
+    assert_eq!(refused["refusal"]["code"], "composition_failed");
+    assert_eq!(provider.calls.load(Ordering::SeqCst), 2);
 }
