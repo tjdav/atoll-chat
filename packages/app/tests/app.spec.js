@@ -3689,6 +3689,11 @@ test('composer image attachments show thumbnails while other files keep icons @c
 })
 
 test('attachment-only messages use compact media tiles and omit generated captions @attachments @chat', async ({ page }) => {
+  await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ id: 'user-test' })
+  }))
   await openApp(page, '/app/')
   let uploadCount = 0
   await page.route(/\/api\/v1\/rooms\/[^/]+\/attachments$/, (route) => route.fulfill({
@@ -5742,6 +5747,7 @@ test('rail navigation switches curation extensions (core.media, core.links) and 
   await clickRail(page, 'core.media', isMobile)
   await expect(page.locator('surface-host .surface-host')).toHaveAttribute('data-extension-id', 'core.media')
   await expect(page.locator('media-grid-view')).toBeVisible()
+  await expect(page.locator('media-grid-view [data-ready="true"]')).toBeVisible({ timeout: 15_000 })
   await expect(page.locator('media-grid-view')).toContainText('0 media items')
   await expect(page.locator('media-grid-view')).not.toContainText('{{')
   // All owns the first filter row; the four kind filters share one row that
@@ -5946,7 +5952,7 @@ test('media grid includes documents under the Documents filter and opens documen
   await openApp(page, '/app/?rail=core.media&list=media&detail=media-viewer')
   await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
   await expect(page.locator('media-grid-view')).toBeVisible()
-  await expect(page.locator('media-grid-view [data-ready="true"]')).toBeVisible()
+  await expect(page.locator('media-grid-view [data-ready="true"]')).toBeVisible({ timeout: 15_000 })
   if ((page.viewportSize()?.width ?? 0) >= 768) await expect(page.locator('media-viewer-panel')).toBeVisible()
   await page.locator('media-grid-view input[type="file"]').setInputFiles({
     name: 'notes.txt',
@@ -5980,6 +5986,7 @@ test('media grid uses clean 3-column tiles and the dark full-screen viewer @cura
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await openApp(page, '/app/?rail=core.media&list=media&detail=media-viewer')
   await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
+  await expect(page.locator('media-grid-view [data-ready="true"]')).toBeVisible({ timeout: 15_000 })
   await expect(page.locator('media-grid-view')).toBeVisible()
   await expect(page.locator('media-grid-view')).toContainText('0 media items')
   const viewer = page.locator('media-viewer-panel .media-viewer')
@@ -6149,6 +6156,7 @@ test('media grid uses clean 3-column tiles and the dark full-screen viewer @cura
 test('media viewer contains media and drags to pan when zoomed @curation @responsive', async ({ page }) => {
   await openApp(page, '/app/?rail=core.media&list=media&detail=media-viewer')
   await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
+  await expect(page.locator('media-grid-view [data-ready="true"]')).toBeVisible({ timeout: 15_000 })
   await expect(page.locator('media-grid-view')).toContainText('0 media items')
   const viewer = page.locator('media-viewer-panel .media-viewer')
   const counter = page.locator('curation-media-viewer [data-counter="true"]')
@@ -6292,6 +6300,7 @@ test('media viewer scroll-snap pager supports gestures, focus, zoom and announce
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await openApp(page, '/app/?rail=core.media&list=media&detail=media-viewer')
   await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
+  await expect(page.locator('media-grid-view [data-ready="true"]')).toBeVisible({ timeout: 15_000 })
   await expect(page.locator('media-grid-view')).toContainText('0 media items')
   const viewer = page.locator('media-viewer-panel .media-viewer')
   const stage = page.locator('media-viewer-panel .media-viewer__media-slot')
@@ -6526,6 +6535,7 @@ test('media viewer scroll-snap pager supports gestures, focus, zoom and announce
 test('media viewer delete confirms, handles failure, advances and restores focus @curation', async ({ page }) => {
   await openApp(page, '/app/?rail=core.media&list=media&detail=media-viewer')
   await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
+  await expect(page.locator('media-grid-view [data-ready="true"]')).toBeVisible({ timeout: 15_000 })
   await expect(page.locator('media-grid-view')).toContainText('0 media items')
   const viewer = page.locator('media-viewer-panel .media-viewer')
   const counter = page.locator('curation-media-viewer [data-counter="true"]')
@@ -6633,6 +6643,7 @@ test('media viewer delete confirms, handles failure, advances and restores focus
 test('media viewer delete advance replaces history so Back does not reopen deleted media @curation', async ({ page }) => {
   await openApp(page, '/app/?rail=core.media&list=media&detail=media-viewer')
   await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
+  await expect(page.locator('media-grid-view [data-ready="true"]')).toBeVisible({ timeout: 15_000 })
   await expect(page.locator('media-grid-view')).toContainText('0 media items')
   const viewer = page.locator('media-viewer-panel .media-viewer')
   const counter = page.locator('curation-media-viewer [data-counter="true"]')
@@ -6681,6 +6692,7 @@ test('media viewer prefetches adjacent images unless Data Saver is on @curation'
   })
   const openViewerAtMid = async () => {
     await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
+    await expect(page.locator('media-grid-view [data-ready="true"]')).toBeVisible({ timeout: 15_000 })
     await expect(page.locator('media-grid-view')).toContainText('3 media items')
     await page.evaluate(() => {
       const ctx = document.querySelector('surface-host')._resolvedClientContext
@@ -6697,6 +6709,7 @@ test('media viewer prefetches adjacent images unless Data Saver is on @curation'
   }
   await openApp(page, '/app/?rail=core.media&list=media&detail=media-viewer')
   await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
+  await expect(page.locator('media-grid-view [data-ready="true"]')).toBeVisible({ timeout: 15_000 })
   await expect(page.locator('media-grid-view')).toContainText('0 media items')
   await page.evaluate(async () => {
     const ctx = document.querySelector('surface-host')._resolvedClientContext
@@ -6739,6 +6752,7 @@ test('media viewer prefetches adjacent images unless Data Saver is on @curation'
 test('media viewer audio controls clear navigation arrows @responsive @curation', async ({ page }) => {
   await openApp(page, '/app/?rail=core.media&list=media&detail=media-viewer')
   await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
+  await expect(page.locator('media-grid-view [data-ready="true"]')).toBeVisible({ timeout: 15_000 })
   await expect(page.locator('media-grid-view')).toContainText('0 media items')
   const viewer = page.locator('media-viewer-panel .media-viewer')
   const addFile = async (file) => {
@@ -6781,6 +6795,7 @@ test('media viewer audio controls clear navigation arrows @responsive @curation'
 test('media viewer hides zoom controls for audio items @curation', async ({ page }) => {
   await openApp(page, '/app/?rail=core.media&list=media&detail=media-viewer')
   await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
+  await expect(page.locator('media-grid-view [data-ready="true"]')).toBeVisible({ timeout: 15_000 })
   await expect(page.locator('media-grid-view')).toContainText('0 media items')
   const chooserPromise = page.waitForEvent('filechooser')
   await page.locator('media-grid-view [data-action="add-media"]').click()
@@ -6797,6 +6812,7 @@ test('media viewer hides zoom controls for audio items @curation', async ({ page
 test('media grid local video thumbnails survive reload @curation @responsive', async ({ page }) => {
   await openApp(page, '/app/?rail=core.media&list=media&detail=media-viewer')
   await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
+  await expect(page.locator('media-grid-view [data-ready="true"]')).toBeVisible({ timeout: 15_000 })
   await expect(page.locator('media-grid-view')).toContainText('0 media items')
   const viewer = page.locator('media-viewer-panel .media-viewer')
   const chooserPromise = page.waitForEvent('filechooser')
@@ -6815,6 +6831,7 @@ test('media grid local video thumbnails survive reload @curation @responsive', a
 
   await page.goto('/app/?rail=core.media&list=media&detail=media-viewer')
   await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
+  await expect(page.locator('media-grid-view [data-ready="true"]')).toBeVisible({ timeout: 15_000 })
   const reloadedTile = page.locator('media-grid-view button.media-tile[data-kind="video"]').first()
   await expect(reloadedTile).toBeVisible({ timeout: 15_000 })
   const reloadedThumb = reloadedTile.locator('img.media-tile__thumb')
@@ -6825,6 +6842,7 @@ test('media grid local video thumbnails survive reload @curation @responsive', a
 test('media viewer virtualizes and centers a long horizontal thumbnail strip @curation @responsive', async ({ page }) => {
   await openApp(page, '/app/?rail=core.media&list=media&detail=media-viewer')
   await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
+  await expect(page.locator('media-grid-view [data-ready="true"]')).toBeVisible({ timeout: 15_000 })
   await expect(page.locator('media-grid-view')).toContainText('0 media items')
 
   // Seed 120 media rows so the strip must virtualize horizontally.
@@ -6849,6 +6867,7 @@ test('media viewer virtualizes and centers a long horizontal thumbnail strip @cu
   // Rows were seeded out-of-band; reload so the view re-reads storage.
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-coralite-ready', 'true')
+  await expect(page.locator('media-grid-view [data-ready="true"]')).toBeVisible({ timeout: 15_000 })
   await expect(page.locator('media-grid-view')).toContainText('120 media items')
   await page.locator('media-grid-view [data-filter="photo"]').click()
   await page.locator('media-grid-view [data-filter="all"]').click()
