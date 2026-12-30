@@ -79,12 +79,16 @@ export default definePlugin({
 
       const listeners = new Set()
       let session = null
+      let sessionFromCache = false
       // HTTP status of the last /users/me boot attempt (null when it succeeded
       // or never ran): the shell uses it to tell "invalid session" from
       // "server unreachable", which must keep the app usable offline.
       let bootStatus = null
       let bootPromise = null
+      let revalidatePromise = null
       const BOOT_TIMEOUT_MS = 5000
+      const SESSION_CACHE_KEY = 'cached_session_identity'
+      const SESSION_CACHE_VERSION = 1
 
       const deriveIdentityKey = async (exportKey) => {
         const key = await crypto.subtle.importKey('raw', exportKey, 'HKDF', false, ['deriveBits'])
@@ -97,6 +101,84 @@ export default definePlugin({
 
       const notify = (next) => {
         for (const callback of listeners) callback(next)
+      }
+
+      const tokenFingerprint = (token) => encodeBase64Url(
+        sha256(new TextEncoder().encode(String(token ?? '')))
+      )
+
+      const readCachedIdentity = async (instanceContext, token) => {
+        if (!token) return null
+        try {
+          const raw = await instanceContext?.secureStorage?.get?.(SESSION_CACHE_KEY)
+          if (!raw) return null
+          const parsed = JSON.parse(String(raw))
+          if (!parsed || parsed.version !== SESSION_CACHE_VERSION) return null
+          if (parsed.tokenHash !== tokenFingerprint(token)) return null
+          const cached = parsed.session
+          if (!cached || typeof cached !== 'object' || !cached.user_id) return null
+          return {
+            ...cached,
+            user_id: String(cached.user_id),
+            id: String(cached.id ?? cached.user_id),
+            displayName: typeof cached.displayName === 'string' ? cached.displayName : '',
+            avatarFileId: cached.avatarFileId ?? null,
+            avatarMeta: cached.avatarMeta && typeof cached.avatarMeta === 'object' ? cached.avatarMeta : null,
+            isAdmin: Boolean(cached.isAdmin),
+            is_owner: Boolean(cached.is_owner),
+            roles: Array.isArray(cached.roles) ? cached.roles.filter((role) => typeof role === 'string') : []
+          }
+        } catch {
+          return null
+        }
+      }
+
+      const writeCachedIdentity = async (instanceContext, next, token) => {
+        if (!next?.user_id || !token) return
+        try {
+          await instanceContext?.secureStorage?.set?.(SESSION_CACHE_KEY, JSON.stringify({
+            version: SESSION_CACHE_VERSION,
+            tokenHash: tokenFingerprint(token),
+            session: next
+          }))
+        } catch {}
+      }
+
+      const clearCachedIdentity = async (instanceContext) => {
+        try {
+          await instanceContext?.secureStorage?.delete?.(SESSION_CACHE_KEY)
+        } catch {}
+      }
+
+      const restoreCachedIdentity = async (instanceContext, token) => {
+        const cached = await readCachedIdentity(instanceContext, token)
+        if (!cached) return null
+        session = cached
+        sessionFromCache = true
+        instanceContext?.storeActions?.set?.('user', cached)
+        notify(cached)
+        return cached
+      }
+
+      const saveActiveSession = async (instanceContext, next, token) => {
+        session = next
+        sessionFromCache = false
+        instanceContext?.storeActions?.set?.('user', next)
+        notify(next)
+        await writeCachedIdentity(instanceContext, next, token)
+        return next
+      }
+
+      const clearLocalSession = async (instanceContext) => {
+        clearSessionToken()
+        try {
+          await instanceContext?.secureStorage?.delete?.('session_token')
+        } catch {}
+        await clearCachedIdentity(instanceContext)
+        session = null
+        sessionFromCache = false
+        instanceContext?.storeActions?.set?.('user', null)
+        notify(null)
       }
 
       const resolveProfileKey = async (instanceContext) => {
@@ -294,15 +376,20 @@ export default definePlugin({
             avatarMeta: resolvedAvatarMeta
           }
           session = next
+          sessionFromCache = false
           instanceContext?.storeActions?.set?.('user', next)
           notify(next)
+          await writeCachedIdentity(instanceContext, next, token)
           return next
         },
         restoreToken: () => restoreToken(instanceContext),
         async boot() {
           if (session) return session
           const token = await restoreToken(instanceContext)
-          if (!token || typeof globalThis.fetch !== 'function') return session
+          if (!token) return session
+          if (typeof globalThis.fetch !== 'function') {
+            return (await restoreCachedIdentity(instanceContext, token)) ?? session
+          }
           if (!bootPromise) {
             bootPromise = (async () => {
               const controller = new AbortController()
@@ -315,27 +402,19 @@ export default definePlugin({
                 if (!res.ok) {
                   bootStatus = res.status
                   if (res.status === 401 || res.status === 403) {
-                    clearSessionToken()
-                    session = null
-                    try {
-                      await instanceContext?.secureStorage?.delete?.('session_token')
-                    } catch {}
-                    instanceContext?.storeActions?.set?.('user', null)
-                    notify(null)
+                    await clearLocalSession(instanceContext)
+                    return null
                   }
-                  return null
+                  return (await restoreCachedIdentity(instanceContext, token)) ?? null
                 }
                 const me = await res.json().catch(() => null)
                 if (!me?.id) return null
                 const next = await sessionFromMe(me, instanceContext)
-                session = next
                 bootStatus = null
-                instanceContext?.storeActions?.set?.('user', next)
-                notify(next)
-                return next
+                return saveActiveSession(instanceContext, next, token)
               } catch {
                 bootStatus = null
-                return null
+                return (await restoreCachedIdentity(instanceContext, token)) ?? null
               } finally {
                 clearTimeout(timer)
                 bootPromise = null
@@ -343,6 +422,45 @@ export default definePlugin({
             })()
           }
           return bootPromise
+        },
+        /**
+         * Revalidates a cached offline identity against /users/me and refreshes
+         * the cached session. Transient failures keep the cached identity.
+         */
+        async revalidate() {
+          const token = await restoreToken(instanceContext)
+          if (!token || typeof globalThis.fetch !== 'function') return session
+          if (revalidatePromise) return revalidatePromise
+          revalidatePromise = (async () => {
+            const controller = new AbortController()
+            const timer = setTimeout(() => controller.abort(), BOOT_TIMEOUT_MS)
+            try {
+              const res = await fetch('/api/v1/users/me', {
+                headers: { authorization: `Bearer ${token}` },
+                signal: controller.signal
+              })
+              if (!res.ok) {
+                bootStatus = res.status
+                if (res.status === 401 || res.status === 403) {
+                  await clearLocalSession(instanceContext)
+                  return null
+                }
+                return session
+              }
+              const me = await res.json().catch(() => null)
+              if (!me?.id) return session
+              const next = await sessionFromMe(me, instanceContext)
+              bootStatus = null
+              return saveActiveSession(instanceContext, next, token)
+            } catch {
+              bootStatus = null
+              return session
+            } finally {
+              clearTimeout(timer)
+              revalidatePromise = null
+            }
+          })()
+          return revalidatePromise
         },
         /** Refetches and decrypts /users/me, updating the session and avatar live. */
         async refreshProfile() {
@@ -352,20 +470,26 @@ export default definePlugin({
             const res = await fetch('/api/v1/users/me', {
               headers: { authorization: `Bearer ${token}` }
             })
-            if (!res.ok) return session
+            if (!res.ok) {
+              if (res.status === 401 || res.status === 403) {
+                bootStatus = res.status
+                await clearLocalSession(instanceContext)
+                return null
+              }
+              return session
+            }
             const me = await res.json().catch(() => null)
             if (!me?.id) return session
             const next = await sessionFromMe(me, instanceContext)
-            session = next
             bootStatus = null
-            instanceContext?.storeActions?.set?.('user', next)
-            notify(next)
-            return next
+            return saveActiveSession(instanceContext, next, token)
           } catch {
             return session
           }
         },
         isAuthenticated: () => Boolean(session),
+        /** True while the current session was restored from the offline cache. */
+        isOfflineSession: () => sessionFromCache,
         /** HTTP status of the last failed boot check, or null. */
         bootStatus: () => bootStatus,
         session: () => session,
@@ -375,6 +499,8 @@ export default definePlugin({
         },
         setSession(next) {
           session = next
+          sessionFromCache = false
+          void clearCachedIdentity(instanceContext)
           if (next?.session_token) setSessionToken(next.session_token)
           else if (next === null) clearSessionToken()
           if (next) {
@@ -410,11 +536,7 @@ export default definePlugin({
               })
             } catch {}
           }
-          clearSessionToken()
-          await instanceContext?.secureStorage?.delete?.('session_token')
-          session = null
-          instanceContext?.storeActions?.set?.('user', null)
-          notify(null)
+          await clearLocalSession(instanceContext)
         }
       })
     }

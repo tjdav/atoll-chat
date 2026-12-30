@@ -312,6 +312,51 @@ test('offline boot retries session on online and starts the outbound queue once 
   expect(messagePosts).toBe(1)
 })
 
+test('cached offline session identity boots the user session offline and revalidates on reconnect @auth @chat', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('atoll_session_token', 'cached-token')
+    sessionStorage.setItem('atoll_sec:derived:identity_private_key', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+  })
+  let online = true
+  let userRequests = 0
+  await page.route(/\/api\/v1\/users\/me$/, (route) => {
+    userRequests += 1
+    if (!online) {
+      return route.fulfill({ status: 503, contentType: 'application/json', body: '{}' })
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ id: 'user-cached' })
+    })
+  })
+  const sessionState = () => page.evaluate(() => {
+    const ctx = document.querySelector('surface-host')?._resolvedClientContext
+    return {
+      userId: ctx?.auth?.session?.()?.user_id ?? null,
+      offline: ctx?.auth?.isOfflineSession?.() ?? null
+    }
+  })
+
+  await page.goto('/app/')
+  await expect(page.locator('[data-testid="app-boot-screen"]')).toBeHidden({ timeout: 15_000 })
+  await expect.poll(sessionState).toEqual({ userId: 'user-cached', offline: false })
+  const onlineRequests = userRequests
+
+  online = false
+  await page.reload()
+  await expect(page.locator('[data-testid="app-boot-screen"]')).toBeHidden({ timeout: 15_000 })
+  await expect.poll(() => userRequests).toBeGreaterThan(onlineRequests)
+  await expect.poll(sessionState).toEqual({ userId: 'user-cached', offline: true })
+  const offlineRequests = userRequests
+
+  online = true
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect.poll(() => userRequests).toBeGreaterThan(offlineRequests)
+  await expect.poll(sessionState).toEqual({ userId: 'user-cached', offline: false })
+  await expect(page.locator('[data-testid="app-boot-screen"]')).toBeHidden({ timeout: 15_000 })
+})
+
 test('auth gate renders the full login view with navigation links and instance modal @auth', async ({ page }) => {
   await page.goto('/')
   await waitForHydrated(page)
