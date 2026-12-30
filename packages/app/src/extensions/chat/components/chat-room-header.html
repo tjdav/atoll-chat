@@ -10,6 +10,7 @@
     </div>
     <div class="chat-room-header__actions">
       <slot-host name="chat.headerActions"></slot-host>
+      <button type="button" class="chat-room-header__btn" ref="capsulesBtn" hidden="{{ hideCapsules }}" data-action="open-capsule-surfaces">{{ capsulesLabel }}</button>
       <button type="button" class="chat-room-header__btn" ref="clearLocalBtn" hidden="{{ hideClearLocal }}" data-action="clear-local">{{ clearLocalLabel }}</button>
       <button type="button" class="c-btn--icon" ref="settingsBtn" data-action="room-settings" aria-label="{{ roomSettingsLabel }}"><ui-icon name="settings" size="lg" aria-hidden="true"></ui-icon></button>
     </div>
@@ -39,7 +40,7 @@
   }
 
   export function server() {
-    return { hasLocal: false, avatarSrc: '', loading: false }
+    return { hasLocal: false, hasCapsules: false, avatarSrc: '', loading: false }
   }
 
   export const getters = {
@@ -49,12 +50,16 @@
     roomTitleText: ({ state }) => state.roomTitle,
     avatarInitials: ({ state }) => String(state.roomTitle || state.roomId || '').trim().slice(0, 2).toUpperCase(),
     hideClearLocal: ({ state }) => !state.hasLocal,
+    hideCapsules: ({ state }) => !state.hasCapsules,
     clearLocalLabel: ({ i18n }) => i18n.t('chat.clearLocal'),
+    capsulesLabel: ({ i18n }) => i18n.t('chat.roomCapsules'),
     roomSettingsLabel: ({ i18n }) => i18n.t('chat.roomSettings')
   }
 
-  export async function client({ state, refs, chat, router, signal }) {
+  export async function client({ state, refs, chat, bot, router, signal }) {
     const { resolveStoredRoomAvatar } = await import('../../../lib/chat/room-avatar.js')
+    const { collectRoomCapsuleSurfaces } = await import('../../../lib/bot/capsule-surfaces.js')
+    const capsulesBtn = refs('capsulesBtn')
     const clearLocalBtn = refs('clearLocalBtn')
     const settingsBtn = refs('settingsBtn')
     const activeRoomId = () => router.getRoute()?.id || state.roomId || 'default'
@@ -90,6 +95,31 @@
       router.present({ route: 'room-settings', id: activeRoomId() })
     }, { signal })
 
+    capsulesBtn.addEventListener('click', () => {
+      const roomId = activeRoomId()
+      router.present({ route: 'capsule-surfaces', id: roomId, params: { roomId } })
+    }, { signal })
+
+    let capsuleSeq = 0
+    const syncCapsules = async () => {
+      const seq = ++capsuleSeq
+      const roomId = activeRoomId()
+      let has = false
+      try {
+        const grantsRaw = await bot.listRoomBots(roomId)
+        const grants = Array.isArray(grantsRaw) ? grantsRaw : (grantsRaw?.grants ?? grantsRaw?.bots ?? [])
+        const active = grants.filter((grant) => !grant?.status || grant.status === 'active')
+        const metas = await Promise.all(active.map((grant) => {
+          const botId = grant?.bot_id ?? grant?.botId
+          return botId ? bot.getBot(botId).catch(() => null) : Promise.resolve(null)
+        }))
+        const role = chat.roomRole?.(roomId) ?? null
+        has = collectRoomCapsuleSurfaces({ grants: active, metas, role }).length > 0
+      } catch {}
+      if (seq !== capsuleSeq || signal.aborted) return
+      if (state.hasCapsules !== has) state.hasCapsules = has
+    }
+
     chat.onLocalChange(syncLocal, signal)
     chat.onRoomsChange?.(() => { void syncAvatar() }, signal)
     chat.onUserAvatarChange?.(() => { void syncAvatar() }, signal)
@@ -97,8 +127,10 @@
     router.subscribe(() => {
       void syncLocal()
       void syncAvatar()
+      void syncCapsules()
     }, signal)
     void syncLocal()
     void syncAvatar()
+    void syncCapsules()
   }
 </script>

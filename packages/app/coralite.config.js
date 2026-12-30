@@ -22,6 +22,7 @@ const extensionComponents = [
   resolve(__dirname, 'src/components/shell/list-page-control.html'),
   resolve(__dirname, 'src/components/shell/extension-settings-section.html'),
   resolve(__dirname, 'src/components/bot/capsule-host.html'),
+  resolve(__dirname, 'src/components/bot/capsule-surface-host.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-detail-view.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-room-list.html'),
   resolve(__dirname, 'src/extensions/chat/components/chat-thread-view.html'),
@@ -93,6 +94,7 @@ const extensionComponents = [
   resolve(__dirname, 'src/extensions/bots/components/bots-builder-modal.html'),
   resolve(__dirname, 'src/extensions/bots/components/bots-room-grants-modal.html'),
   resolve(__dirname, 'src/extensions/bots/components/bots-capsule-preview-modal.html'),
+  resolve(__dirname, 'src/extensions/bots/components/bots-capsule-surfaces-modal.html'),
   resolve(__dirname, 'src/extensions/operator-console/components/x-operator-console-list.html'),
   resolve(__dirname, 'src/extensions/operator-console/components/x-operator-console-detail.html')
 ]
