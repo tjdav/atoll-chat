@@ -1,7 +1,7 @@
 use axum::{
     extract::{Path, Query, State},
-    http::{header, HeaderMap, StatusCode},
-    response::IntoResponse,
+    http::{header, HeaderMap, HeaderValue, StatusCode},
+    response::{IntoResponse, Response},
     Json,
 };
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -20,7 +20,7 @@ use crate::{
     room_messages::{
         self, DeleteRequest, EditRequest, ListMessagesQuery, ListMessagesResult,
         MessageContentType, MessageCursor, RoomMessageError, RoomMessageView, SubmitOutcome,
-        SubmitRequest,
+        SubmitRequest, SubmitResult,
     },
     AppState,
 };
@@ -50,6 +50,9 @@ pub struct SubmitMessageRequest {
     /// Control messages (e.g. encrypted profile updates) suppress push delivery.
     #[serde(default)]
     pub silent: Option<bool>,
+    /// Optional client-generated idempotency key for one logical message.
+    #[serde(default)]
+    pub client_message_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -135,7 +138,7 @@ pub async fn submit(
     auth: AuthUser,
     Path(id): Path<String>,
     Json(payload): Json<SubmitMessageRequest>,
-) -> Result<(StatusCode, Json<SubmitOutcome>), ApiError> {
+) -> Result<Response, ApiError> {
     // 1. Validate sender_client_id belongs to auth user
     let user_devices = devices::list_devices(&state.pool, &auth.user_id).await?;
     if !user_devices
@@ -148,6 +151,18 @@ pub async fn submit(
     // 2. Validate epoch
     if payload.epoch < 0 {
         return Err(ApiError::BadRequest("invalid_epoch".to_string()));
+    }
+
+    // 2b. Validate optional client message idempotency key.
+    if let Some(ref client_message_id) = payload.client_message_id {
+        if client_message_id.is_empty()
+            || client_message_id.len() > 128
+            || !client_message_id.bytes().all(|b| (0x21..=0x7e).contains(&b))
+        {
+            return Err(ApiError::BadRequest(
+                "invalid_client_message_id".to_string(),
+            ));
+        }
     }
 
     // 3. Validate content_type
@@ -260,10 +275,13 @@ pub async fn submit(
         transcript_hash: transcript_hash_bytes,
         reply_to: payload.reply_to.clone(),
         target_user_ids,
+        client_message_id: payload.client_message_id.clone(),
     };
 
-    let outcome = room_messages::submit_message(&state.pool, req).await?;
+    let SubmitResult { outcome, replayed } =
+        room_messages::submit_message(&state.pool, req).await?;
 
+    if !replayed {
     // Publish event after commit
     let room_channel = format!("private-room-{}", id);
     match &outcome {
@@ -407,8 +425,15 @@ pub async fn submit(
             }
         }
     }
+    }
 
-    Ok((StatusCode::CREATED, Json(outcome)))
+    let mut response = (StatusCode::CREATED, Json(outcome)).into_response();
+    if replayed {
+        response
+            .headers_mut()
+            .insert("idempotent-replayed", HeaderValue::from_static("true"));
+    }
+    Ok(response)
 }
 
 #[utoipa::path(

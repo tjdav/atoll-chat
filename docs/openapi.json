@@ -23097,6 +23097,13 @@
             "format": "binary",
             "description": "Message ciphertext envelope (base64url unpadded). See §6.4."
           },
+          "client_message_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional client-generated idempotency key for one logical message."
+          },
           "content_type": {
             "type": "string"
           },
