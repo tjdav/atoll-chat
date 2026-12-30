@@ -86,3 +86,6 @@ pnpm-debug.log*
 
 # Generated design-gallery copies of real app components
 packages/design/.generated/
+
+# Local user bug-report screenshots (kept untracked for issue fixing)
+/docs/design/ux/
