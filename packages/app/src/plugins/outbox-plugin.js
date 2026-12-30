@@ -468,11 +468,12 @@ export default definePlugin({
           return unsub
         },
 
-        async retry (id) {
+        async retry (id, options = {}) {
           const state = session(instanceContext)
           await hydrate(instanceContext)
           const entry = state.entries.find((item) => item.id === id)
           if (!entry || entry.state !== 'failed') return null
+          if (options?.payload !== undefined) entry.payload = normalizeDescriptor(options.payload)
           entry.state = 'queued'
           entry.attemptCount = 0
           entry.lastAttemptAt = null

@@ -443,6 +443,11 @@ test('partial upload failure reuses the uploaded file and only re-uploads the mi
     const failedEntry = harness.outbox.get(sent.id)
     assert.equal(failedEntry.payload.pendingAttachments[0].meta.id, 'att-1')
     assert.equal(failedEntry.payload.pendingAttachments[1].meta, undefined)
+    const [failedMessage] = await harness.chat.listMessages(room.id)
+    assert.equal(failedMessage.attachments.length, 2)
+    assert.equal(failedMessage.attachments[0].id, 'att-1')
+    assert.notEqual(failedMessage.attachments[0].pending, true)
+    assert.equal(failedMessage.attachments[1].pending, true)
 
     assert.equal(await harness.chat.retrySend(sent.id), true)
     await waitFor(() => harness.outbox.pending() === 0)
@@ -680,11 +685,93 @@ test('interrupted partial upload preserves uploaded tiles and marks retry non-re
     await waitFor(() => second.outbox.get(sent.id)?.state === 'failed')
     assert.match(second.outbox.get(sent.id).lastError, /re-add .*attachment/i)
     assert.equal(second.chat.outboundInfo(sent.id).retryable, false)
+    assert.equal(second.chat.outboundInfo(sent.id).partialRecoverable, true)
     const [message] = await second.chat.listMessages(room.id)
     assert.equal(message.attachments[0].id, 'att-keep')
     assert.notEqual(message.attachments[0].pending, true)
     assert.equal(message.attachments[1].pending, true)
     assert.equal(message.attachments[1].name, 'lost.png')
+
+    const posts = []
+    globalThis.fetch = async (url, options = {}) => {
+      const path = String(url)
+      if (path.endsWith('/attachments')) throw new Error('uploaded attachment must not be re-uploaded')
+      if (path.endsWith('/notification-preview-keys')) return fakeResponse({ body: { keys: [] } })
+      if (path.endsWith('/messages') && options.method === 'POST') {
+        const body = JSON.parse(options.body)
+        posts.push(body)
+        return fakeResponse({
+          status: 201,
+          body: { message_id: 'srv-partial-recovered', epoch: 1, seq: 1 }
+        })
+      }
+      return fakeResponse()
+    }
+    assert.equal(await second.chat.retrySendWithoutMissingAttachments(sent.id), true)
+    await waitFor(() => second.outbox.pending() === 0)
+    await waitFor(async () => {
+      const [current] = await second.chat.listMessages(room.id)
+      return current?.id === 'srv-partial-recovered' && current?.sendState === 'sent'
+    })
+    assert.equal(posts.length, 1)
+    assert.equal(posts[0].client_message_id, sent.id)
+    assert.deepEqual(decodeMessage(posts[0].ciphertext).attachments.map((item) => item.id), ['att-keep'])
+    const [recovered] = await second.chat.listMessages(room.id)
+    assert.deepEqual(recovered.attachments.map((item) => item.id), ['att-keep'])
+    assert.equal(second.chat.outboundInfo(sent.id).state, null)
+    restarted.abort()
+  } finally {
+    setSessionToken(null)
+    globalThis.fetch = originalFetch
+    controller.abort()
+    try { sharedDb.close() } catch {}
+  }
+})
+
+test('partial recovery is unavailable when nothing remains to send', async () => {
+  const sharedDb = new DatabaseSync(':memory:')
+  const first = await createHarness(sharedDb)
+  const originalFetch = globalThis.fetch
+  const controller = new AbortController()
+  let startedResolve
+  const started = new Promise((resolve) => { startedResolve = resolve })
+  globalThis.fetch = async (url, options = {}) => {
+    if (String(url).endsWith('/attachments') && options.method === 'POST') {
+      startedResolve()
+      return new Promise((_resolve, reject) => {
+        const fail = () => {
+          const error = new Error('aborted')
+          error.name = 'AbortError'
+          reject(error)
+        }
+        if (options.signal?.aborted) fail()
+        else options.signal?.addEventListener('abort', fail, { once: true })
+      })
+    }
+    return fakeResponse({ body: { keys: [] } })
+  }
+  try {
+    const room = await createRoom(first, 'No Recovery Room')
+    setSessionToken('token')
+    first.chat.startOutbound(controller.signal)
+    const sent = await first.chat.enqueueMessage(room.id, '', {
+      localSend: true,
+      pendingAttachments: [
+        { key: 'only', name: 'only.png', mimeType: 'image/png', size: 4, file: photoFile('only.png') }
+      ]
+    })
+    await started
+    controller.abort()
+    await new Promise((resolve) => setImmediate(resolve))
+
+    const second = await createHarness(sharedDb)
+    const restarted = new AbortController()
+    second.chat.startOutbound(restarted.signal)
+    await waitFor(() => second.outbox.get(sent.id)?.state === 'failed')
+    assert.equal(second.chat.outboundInfo(sent.id).retryable, false)
+    assert.equal(second.chat.outboundInfo(sent.id).partialRecoverable, false)
+    assert.equal(await second.chat.retrySendWithoutMissingAttachments(sent.id), false)
+    assert.equal(second.outbox.get(sent.id).state, 'failed')
     restarted.abort()
   } finally {
     setSessionToken(null)

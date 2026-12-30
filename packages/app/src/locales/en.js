@@ -389,6 +389,7 @@ export default Object.freeze({
   'sendState.sent': 'Sent',
   'sendState.failed': 'Couldn’t send',
   'sendState.failedWith': 'Couldn’t send · {reason}',
+  'sendState.sendWithoutMissing': 'Send without missing attachment',
   'sendState.retry': 'Retry',
   'sendState.discard': 'Discard',
   'chatroomsettingsmodal.text.roomName': 'Room name',

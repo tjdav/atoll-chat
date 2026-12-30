@@ -388,6 +388,7 @@ export default Object.freeze({
   'sendState.sent': 'Envoyé',
   'sendState.failed': 'Échec de l’envoi',
   'sendState.failedWith': 'Échec de l’envoi · {reason}',
+  'sendState.sendWithoutMissing': 'Envoyer sans la pièce jointe manquante',
   'sendState.retry': 'Réessayer',
   'sendState.discard': 'Supprimer',
   'chatroomsettingsmodal.text.roomName': 'Nom du salon',

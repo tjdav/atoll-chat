@@ -210,7 +210,7 @@
   .chat-thread__disappearing { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); align-self: stretch; padding: var(--space-1) var(--space-3); border-radius: var(--radius-control); background: var(--color-accent-tint); color: var(--color-accent-text); font-size: var(--font-size-xs); }
   .chat-thread__disappearing-close { border: 0; background: transparent; color: inherit; font-size: 14px; cursor: pointer; padding: 0 4px; }
   .chat-msg__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; margin-inline-start: auto; min-width: 0; }
-  .chat-msg__act-btn { display: inline-flex; align-items: center; justify-content: center; line-height: 0; border: 0; background: var(--color-surface-2); color: var(--color-text-primary); border-radius: var(--radius-pill); padding: 2px 6px; font-size: var(--font-size-xs); cursor: pointer; }
+  .chat-msg__act-btn { display: inline-flex; align-items: center; justify-content: center; line-height: 1.2; border: 0; background: var(--color-surface-2); color: var(--color-text-primary); border-radius: var(--radius-pill); padding: 2px 6px; font-size: var(--font-size-xs); cursor: pointer; white-space: normal; text-align: center; max-width: 100%; }
   /* Opaque on purpose: axe samples the button while the thread re-renders, so
      a translucent overlay could be composited over the light thread instead of
      the bubble (white on a mid grey). This is the same color as 35% black over
@@ -369,7 +369,7 @@
         ? i18n.t('sendState.failedWith', { reason: error })
         : i18n.t(`sendState.${sendState}`)
     )
-    const paintSendState = (bubble, rawState, { error = '', progress = null, retryable = true } = {}) => {
+    const paintSendState = (bubble, rawState, { error = '', progress = null, retryable = true, partialRecoverable = false } = {}) => {
       if (!bubble) return
       const footer = bubble.querySelector('.chat-msg__footer')
       const stateEl = footer?.querySelector('.chat-msg__state')
@@ -415,8 +415,10 @@
       } else if (errorEl) {
         errorEl.remove()
       }
+      const recoverBtn = footer.querySelector('[data-action="retry-without-missing"]')
+      if (recoverBtn) recoverBtn.hidden = sendState !== 'failed' || !partialRecoverable
       const retryBtn = footer.querySelector('[data-action="retry-send"]')
-      if (retryBtn) retryBtn.hidden = sendState !== 'failed' || retryable === false
+      if (retryBtn) retryBtn.hidden = sendState !== 'failed' || retryable === false || partialRecoverable
       const discardBtn = footer.querySelector('[data-action="discard-send"]')
       if (discardBtn) discardBtn.hidden = sendState === 'sent'
     }
@@ -2307,6 +2309,24 @@
               footer.appendChild(readEl)
             }
 
+            const recoverBtn = document.createElement('button')
+            recoverBtn.type = 'button'
+            recoverBtn.className = 'chat-msg__act-btn'
+            recoverBtn.dataset.action = 'retry-without-missing'
+            recoverBtn.textContent = i18n.t('sendState.sendWithoutMissing')
+            recoverBtn.addEventListener('click', async () => {
+              recoverBtn.disabled = true
+              retryBtn.disabled = true
+              discardBtn.disabled = true
+              try {
+                await chat.retrySendWithoutMissingAttachments?.(msg.id)
+              } finally {
+                recoverBtn.disabled = false
+                retryBtn.disabled = false
+                discardBtn.disabled = false
+              }
+            }, { signal: domSignal })
+
             const retryBtn = document.createElement('button')
             retryBtn.type = 'button'
             retryBtn.className = 'chat-msg__act-btn'
@@ -2330,11 +2350,12 @@
             discardBtn.dataset.action = 'discard-send'
             discardBtn.textContent = i18n.t('sendState.discard')
             discardBtn.addEventListener('click', () => { void chat.discardSend?.(msg.id) }, { signal: domSignal })
-            footer.append(retryBtn, discardBtn)
+            footer.append(recoverBtn, retryBtn, discardBtn)
             paintSendState(bubble, rawSendState, {
               error: live?.error ?? outbound.error ?? '',
               progress: outbound.progress ?? null,
-              retryable: live?.retryable ?? outbound.retryable ?? true
+              retryable: live?.retryable ?? outbound.retryable ?? true,
+              partialRecoverable: live?.partialRecoverable ?? outbound.partialRecoverable ?? false
             })
           }
 
@@ -2913,7 +2934,8 @@
         paintSendState(row, live?.state ?? info.state ?? 'sending', {
           error: live?.error ?? info.error ?? '',
           progress: info.progress ?? { percent: event.percent },
-          retryable: live?.retryable ?? info.retryable ?? true
+          retryable: live?.retryable ?? info.retryable ?? true,
+          partialRecoverable: live?.partialRecoverable ?? info.partialRecoverable ?? false
         })
         return
       }
@@ -2935,12 +2957,16 @@
       const info = chat.outboundInfo?.(event.id) ?? {}
       const error = state === 'failed' ? (event.error ?? info.error ?? previous.error ?? '') : ''
       const retryable = info.retryable ?? previous.retryable ?? true
-      liveSendStates.set(event.id, { state, error, retryable })
+      const partialRecoverable = state === 'failed'
+        ? (info.partialRecoverable ?? previous.partialRecoverable ?? false)
+        : false
+      liveSendStates.set(event.id, { state, error, retryable, partialRecoverable })
       if (!row) return
       paintSendState(row, state, {
         error,
         progress: info.progress ?? null,
-        retryable
+        retryable,
+        partialRecoverable
       })
     }, signal)
     chat.onMessage((message, detail) => {
