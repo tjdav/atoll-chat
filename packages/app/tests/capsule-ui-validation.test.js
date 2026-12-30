@@ -385,3 +385,78 @@ test('capsule plugin owns validation/mount and caches immutable manifests by ver
     globalThis.fetch = originalFetch
   }
 })
+
+test('mountCapsule resolves atoll asset references and revokes blob URLs on destroy', async () => {
+  const doc = fakeDocument()
+  const container = doc.createElement('div')
+  const source = '<template><ui-image src="atoll://slot/cover" alt="Cover"></ui-image><ui-image src="{{ image }}" alt="Dynamic"></ui-image></template>'
+  const resolved = []
+  const created = []
+  const revoked = []
+  const errors = []
+  const handle = mountCapsule({
+    container,
+    tag: 'x-asset-demo',
+    source,
+    state: { image: 'atoll://asset/asset_2' },
+    assetResolver: async (ref) => {
+      resolved.push(ref)
+      return { bytes: new Uint8Array([1, 2, 3]), mimeType: 'image/png' }
+    },
+    createObjectUrl: () => {
+      const url = `blob:test-${created.length + 1}`
+      created.push(url)
+      return url
+    },
+    revokeObjectUrl: (url) => revoked.push(url),
+    onError: (failure) => errors.push(failure),
+    document: doc
+  })
+  assert.equal(handle.mounted, true)
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+  await flush()
+  const findImages = (node, out = []) => {
+    if (node.localName === 'ui-image') out.push(node)
+    for (const child of node.children ?? []) findImages(child, out)
+    return out
+  }
+  const images = findImages(container.children[0])
+  assert.equal(images.length, 2)
+  assert.deepEqual(resolved, ['atoll://slot/cover', 'atoll://asset/asset_2'])
+  assert.equal(images[0].getAttribute('src'), 'blob:test-1')
+  assert.equal(images[0].getAttribute('data-atoll-asset'), 'atoll://slot/cover')
+  assert.equal(images[1].getAttribute('src'), 'blob:test-2')
+  assert.equal(images[1].getAttribute('data-atoll-asset'), 'atoll://asset/asset_2')
+
+  handle.update({ image: 'atoll://asset/asset_3' })
+  await flush()
+  assert.equal(images[1].getAttribute('src'), 'blob:test-3')
+  assert.equal(images[1].getAttribute('data-atoll-asset'), 'atoll://asset/asset_3')
+  assert.equal(errors.length, 0)
+
+  handle.destroy()
+  assert.deepEqual(new Set(revoked), new Set(created))
+})
+
+test('mountCapsule reports asset resolution failures without breaking other bindings', async () => {
+  const doc = fakeDocument()
+  const container = doc.createElement('div')
+  const errors = []
+  const handle = mountCapsule({
+    container,
+    tag: 'x-asset-error',
+    source: '<template><ui-image src="atoll://asset/missing" alt="Missing"></ui-image><p>{{ label }}</p></template>',
+    state: { label: 'still rendered' },
+    assetResolver: async () => { throw new Error('asset_not_found') },
+    onError: (failure) => errors.push(failure),
+    document: doc
+  })
+  assert.equal(handle.mounted, true)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(handle.root.textContent.includes('still rendered'), true)
+  assert.equal(errors.length, 1)
+  assert.equal(errors[0].stage, 'asset')
+  assert.equal(errors[0].code, 'asset_resolve_failed')
+  assert.equal(errors[0].error, 'asset_not_found')
+  handle.destroy()
+})

@@ -82,6 +82,9 @@ export function mountCapsule ({
   actions = {},
   onAction,
   onError,
+  assetResolver = null,
+  createObjectUrl = null,
+  revokeObjectUrl = null,
   document: doc = globalThis.document
 } = {}) {
   if (!container) return { mounted: false, error: 'missing_container' }
@@ -101,6 +104,78 @@ export function mountCapsule ({
 
   let host
   let styleEl = null
+
+  const resolveAtollAsset = typeof assetResolver === 'function'
+    ? assetResolver
+    : (assetResolver && typeof assetResolver.resolve === 'function'
+        ? (ref) => assetResolver.resolve(ref)
+        : null)
+  const makeObjectUrl = typeof createObjectUrl === 'function'
+    ? createObjectUrl
+    : (blob) => globalThis.URL?.createObjectURL?.(blob)
+  const releaseObjectUrl = typeof revokeObjectUrl === 'function'
+    ? revokeObjectUrl
+    : (url) => globalThis.URL?.revokeObjectURL?.(url)
+  const assetObjectUrls = new Set()
+  const assetCache = new Map()
+  const assetRequestSeq = new WeakMap()
+  const isAtollAssetRef = (value) => typeof value === 'string' && value.startsWith('atoll://')
+
+  const resolveAssetUrl = (ref) => {
+    if (!resolveAtollAsset) {
+      return Promise.reject(Object.assign(new Error('asset_resolver_unavailable'), { code: 'asset_resolver_unavailable' }))
+    }
+    if (assetCache.has(ref)) return assetCache.get(ref)
+    const pending = Promise.resolve()
+      .then(() => resolveAtollAsset(ref))
+      .then((resolved) => {
+        if (typeof resolved?.url === 'string' && resolved.url) return resolved.url
+        const bytes = resolved?.bytes
+        if (!(bytes instanceof Uint8Array)) {
+          throw Object.assign(new Error('invalid_asset_bytes'), { code: 'invalid_asset_bytes' })
+        }
+        const mimeType = resolved?.mimeType ?? resolved?.mime_type ?? 'application/octet-stream'
+        const blob = typeof Blob === 'function' ? new Blob([bytes], { type: mimeType }) : null
+        if (!blob) throw Object.assign(new Error('blob_unavailable'), { code: 'blob_unavailable' })
+        const url = makeObjectUrl(blob)
+        if (!url) throw Object.assign(new Error('asset_url_unavailable'), { code: 'asset_url_unavailable' })
+        assetObjectUrls.add(url)
+        return url
+      })
+    assetCache.set(ref, pending)
+    pending.catch(() => {
+      if (assetCache.get(ref) === pending) assetCache.delete(ref)
+    })
+    return pending
+  }
+
+  const resetAssetAttribute = (element, attribute) => {
+    const seq = (assetRequestSeq.get(element) ?? 0) + 1
+    assetRequestSeq.set(element, seq)
+    element.removeAttribute?.(attribute)
+    element.removeAttribute?.('data-atoll-asset')
+    return seq
+  }
+
+  const scheduleAsset = (element, attribute, ref) => {
+    const seq = resetAssetAttribute(element, attribute)
+    resolveAssetUrl(ref)
+      .then((url) => {
+        if (destroyed || assetRequestSeq.get(element) !== seq) return
+        element.setAttribute(attribute, url)
+        element.setAttribute('data-atoll-asset', ref)
+      })
+      .catch((error) => {
+        if (destroyed || assetRequestSeq.get(element) !== seq) return
+        onError?.({
+          stage: 'asset',
+          ref,
+          code: error?.code ?? 'asset_resolve_failed',
+          error: error?.message ?? String(error)
+        })
+      })
+  }
+
   try {
     host = doc.createElement(tag)
     host.setAttribute('data-capsule-instance', scopeId)
@@ -146,6 +221,11 @@ export function mountCapsule ({
         return
       }
       const value = resolved.value
+      if (entry.name === 'src' && isAtollAssetRef(value)) {
+        scheduleAsset(entry.element, entry.name, value)
+        return
+      }
+      if (entry.name === 'src') resetAssetAttribute(entry.element, entry.name)
       if (value === null || value === undefined) entry.element.removeAttribute(entry.name)
       else entry.element.setAttribute(entry.name, resolved.raw ? formatValue(value) : value)
     }
@@ -194,7 +274,9 @@ export function mountCapsule ({
             if (truthy) element.setAttribute(name, '')
             else element.removeAttribute(name)
           } else if (resolved.value !== null && resolved.value !== undefined) {
-            element.setAttribute(name, String(resolved.value))
+            const stringValue = String(resolved.value)
+            if (name === 'src' && isAtollAssetRef(stringValue)) scheduleAsset(element, name, stringValue)
+            else element.setAttribute(name, stringValue)
           }
         }
       }
@@ -387,6 +469,11 @@ export function mountCapsule ({
         bindings.length = 0
         try { styleEl?.remove?.() } catch {}
         try { host.remove?.() } catch {}
+        for (const url of assetObjectUrls) {
+          try { releaseObjectUrl(url) } catch {}
+        }
+        assetObjectUrls.clear()
+        assetCache.clear()
       }
     }
     return handle
