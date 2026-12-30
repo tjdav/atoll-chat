@@ -14,8 +14,8 @@ import storeActionsPlugin from '../src/plugins/store-actions-plugin.js'
 import { createFrameworkStore } from './helpers/store.js'
 import commandPlugin from '../src/plugins/command-plugin.js'
 
-test('all 10 first-party extensions pass Phase 1 shape validation and Phase 2 link validation with zero warnings', () => {
-  assert.equal(extensions.length, 10)
+test('all bundled extensions pass Phase 1 shape validation and Phase 2 link validation with zero warnings', () => {
+  assert.equal(extensions.length, 11)
   const registry = new ExtensionRegistry()
   for (const ext of extensions) {
     validateExtensionShape(ext)
@@ -35,7 +35,8 @@ test('all 10 first-party extensions pass Phase 1 shape validation and Phase 2 li
     'core.profile',
     'core.join',
     'core.admin',
-    'core.bots'
+    'core.bots',
+    'dev.atoll.recipes.operator-console'
   ])
 })
 
@@ -45,7 +46,7 @@ test('rail extensions sort by rail.order and core.admin is gated by user.isAdmin
 
   assert.deepEqual(
     registry.byRailOrder().map((e) => e.id),
-    ['core.chat', 'core.media', 'core.links', 'core.calls', 'core.bots', 'core.settings', 'core.admin']
+    ['core.chat', 'core.media', 'core.links', 'core.calls', 'core.bots', 'core.settings', 'core.admin', 'dev.atoll.recipes.operator-console']
   )
 
   const store = storeActionsPlugin.client.context({ store: createFrameworkStore({ user: null }) })({})
@@ -59,6 +60,12 @@ test('rail extensions sort by rail.order and core.admin is gated by user.isAdmin
 
   store.set('user', { id: 'u1', isAdmin: true })
   assert.equal(adminExt.rail.visible(runtime.createCtxFor('core.admin')), true)
+
+  const operatorExt = registry.get('dev.atoll.recipes.operator-console')
+  assert.equal(operatorExt.rail.visible(runtime.createCtxFor(operatorExt.id)), false)
+  const operatorCtx = runtime.createCtxFor(operatorExt.id)
+  operatorCtx.state.operatorBots = [{ bot_id: 'bot_1' }]
+  assert.equal(operatorExt.rail.visible(runtime.createCtxFor(operatorExt.id)), true)
 })
 
 test('first-party extensions wire slots, publicEvents, listeners, and /roll command end to end', async () => {
@@ -108,12 +115,12 @@ test('first-party extensions wire slots, publicEvents, listeners, and /roll comm
   assert.equal(store.get('localMessages')[0].roomId, 'room-7')
 })
 
-test('buildVocabulary includes all 10 first-party extensions routes, overlays, slots, commands, and sessions', () => {
+test('buildVocabulary includes all bundled extensions routes, overlays, slots, commands, and sessions', () => {
   const registry = new ExtensionRegistry()
   for (const ext of extensions) registry.add(ext)
   const vocab = buildVocabulary(registry)
 
-  assert.equal(vocab.routes.details.length, 10)
+  assert.equal(vocab.routes.details.length, 11)
   assert.ok(vocab.routes.overlays.some((o) => o.route === 'room-settings' && o.extensionId === 'core.chat'))
   assert.ok(vocab.routes.overlays.some((o) => o.route === 'call-pre' && o.extensionId === 'core.calls'))
   assert.ok(vocab.commands.some((c) => c.name === 'roll' && c.extensionId === 'core.chat'))

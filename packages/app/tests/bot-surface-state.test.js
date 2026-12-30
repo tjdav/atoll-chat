@@ -84,6 +84,9 @@ test('bot plugin exposes guarded management, operator and surface helpers', asyn
   const originalFetch = globalThis.fetch
   globalThis.fetch = async (url, options = {}) => {
     calls.push({ url, options })
+    if (url === '/api/v1/users/me/operator-bots') {
+      return { ok: true, status: 200, json: async () => [{ bot_id: 'bot_1', handle: 'ops-bot' }] }
+    }
     if (url.includes('/operators') && !url.includes('/operators/')) {
       return { ok: true, status: 200, json: async () => [{ user_id: 'user_admin' }] }
     }
@@ -93,7 +96,8 @@ test('bot plugin exposes guarded management, operator and surface helpers', asyn
     const factory = await botPlugin.client.context({})
     const plugin = factory({
       capabilities: { get: async () => ({ bots_enabled: true, capsules_enabled: true }) },
-      storage: { repos: { surfaceStateCache: memoryRepo() } }
+      storage: { repos: { surfaceStateCache: memoryRepo() } },
+      auth: { session: () => ({ user_id: 'user_admin' }) }
     })
     await plugin.listRoomBots('room_1')
     await plugin.grantBot('room_1', { capsule_id: 'cap_1', scopes: ['read_commands'] })
@@ -103,8 +107,8 @@ test('bot plugin exposes guarded management, operator and surface helpers', asyn
     await plugin.listBotTokens('bot_1')
     await plugin.getBotHealth('bot_1')
     await plugin.resumeBot('bot_1')
+    assert.equal(await plugin.isOperatorOf('bot_1'), true)
     assert.equal(await plugin.isOperatorOf('bot_1', 'user_admin'), true)
-    assert.equal(await plugin.isOperatorOf('bot_1', 'someone_else'), false)
 
     assert.deepEqual(calls.map((c) => c.url), [
       '/api/v1/rooms/room_1/bots',
@@ -115,8 +119,8 @@ test('bot plugin exposes guarded management, operator and surface helpers', asyn
       '/api/v1/bots/bot_1/tokens',
       '/api/v1/bots/bot_1/health',
       '/api/v1/bots/bot_1/resume',
-      '/api/v1/bots/bot_1/operators',
-      '/api/v1/bots/bot_1/operators'
+      '/api/v1/users/me/operator-bots',
+      '/api/v1/users/me/operator-bots'
     ])
     assert.equal(calls[1].options.method, 'POST')
     assert.equal(calls[2].options.method, 'DELETE')

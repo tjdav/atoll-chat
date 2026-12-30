@@ -162,6 +162,13 @@ export function createCtx({ extension, services = {}, invocation = {}, limits = 
     }
   }
 
+  // Standard extensions receive only the safe bot helper facade (operator
+  // helpers, queue list/respond, metadata, key lifecycle and reconnect hints),
+  // never the raw bot plugin's management/full API surface.
+  if (!ctx.bot && services.botExtensionApi) {
+    ctx.bot = services.botExtensionApi
+  }
+
   return ctx
 }
 

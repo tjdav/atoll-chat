@@ -1,7 +1,7 @@
 use crate::auth::AuthUser;
 use crate::bot::auth::BotAuth;
 use crate::bot::operators::{
-    self, EnqueueOperatorRequest, OperatorQueueEntryView, OperatorView,
+    self, EnqueueOperatorRequest, OperatorBotView, OperatorQueueEntryView, OperatorView,
     RespondOperatorQueueRequest,
 };
 use crate::error::{ApiError, ErrorResponse};
@@ -28,6 +28,25 @@ async fn require_bot_owner(state: &AppState, bot_id: &str, user_id: &str) -> Res
         Some(_) => Err(ApiError::Forbidden("not_bot_owner".to_string())),
         None => Err(ApiError::NotFound("bot_not_found".to_string())),
     }
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/users/me/operator-bots",
+    tag = "Bot Operators",
+    responses(
+        (status = 200, description = "Bots where the user is a bound operator", body = Vec<OperatorBotView>),
+        (status = 401, description = "Unauthorized", body = ErrorResponse)
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn list_my_operator_bots(
+    State(state): State<AppState>,
+    auth: AuthUser,
+) -> Result<Json<Vec<OperatorBotView>>, ApiError> {
+    Ok(Json(
+        operators::list_operator_bots(&state.pool, &auth.user_id).await?,
+    ))
 }
 
 #[utoipa::path(

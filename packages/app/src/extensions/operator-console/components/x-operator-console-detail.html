@@ -1,0 +1,195 @@
+<template id="x-operator-console-detail">
+  <ui-panel surface="detail" data-testid="operator-console-detail" heading="{{ heading }}">
+    <p class="op-console__status" ref="statusEl" role="status" aria-live="polite" hidden="{{ hideStatus }}">{{ statusText }}</p>
+    <div class="c-stack op-console__detail" ref="content"></div>
+  </ui-panel>
+</template>
+
+<style>
+  :host { display: block; height: 100%; }
+  .op-console__status { margin: 0 0 var(--space-2); font-size: var(--font-size-sm); color: var(--color-text-muted); }
+  .op-console__status[data-error="true"] { color: var(--color-danger-text); }
+  .op-console__detail { gap: var(--space-3); }
+  .op-console__section-title { margin: 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }
+  .op-console__rows { display: grid; grid-template-columns: minmax(110px, max-content) 1fr; gap: var(--space-2) var(--space-3); margin: 0; }
+  .op-console__rows dt { color: var(--color-text-muted); font-size: var(--font-size-sm); }
+  .op-console__rows dd { margin: 0; font-size: var(--font-size-sm); overflow-wrap: anywhere; }
+  .op-console__payload { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .op-console__composer { display: flex; flex-direction: column; gap: var(--space-2); }
+  .op-console__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+</style>
+
+<script type="module">
+  export function server() {
+    return { statusText: '', error: false }
+  }
+
+  export const getters = {
+    heading: ({ i18n }) => i18n.t('operatorConsole.requestTitle'),
+    statusText: ({ state }) => state.statusText,
+    hideStatus: ({ state }) => !state.statusText
+  }
+
+  export async function client({ state, refs, router, bot, i18n, signal }) {
+    const content = refs('content')
+    const statusEl = refs('statusEl')
+    let seq = 0
+    let busy = false
+
+    const setStatus = (message, error = false) => {
+      state.statusText = message
+      state.error = Boolean(error)
+      statusEl.textContent = message
+      statusEl.dataset.error = String(Boolean(error))
+      statusEl.hidden = !message
+    }
+
+    const parseRouteId = () => {
+      const raw = router.getRoute().id ?? ''
+      const separator = raw.indexOf(':')
+      if (separator < 0) return { botId: '', requestId: decodeURIComponent(raw) }
+      return {
+        botId: decodeURIComponent(raw.slice(0, separator)),
+        requestId: decodeURIComponent(raw.slice(separator + 1))
+      }
+    }
+
+    const addRow = (dl, label, value) => {
+      const dt = document.createElement('dt')
+      dt.textContent = label
+      const dd = document.createElement('dd')
+      dd.textContent = value == null || value === '' ? '—' : String(value)
+      dl.append(dt, dd)
+    }
+
+    const addText = (text, className = 'op-console__payload') => {
+      const p = document.createElement('p')
+      p.className = className
+      p.textContent = text
+      content.appendChild(p)
+      return p
+    }
+
+    const addTitle = (key) => addText(i18n.t(key), 'op-console__section-title')
+
+    const renderEntry = ({ botId, requestId, entry, meta, payload, decryptError }) => {
+      content.replaceChildren()
+
+      addTitle('operatorConsole.requestDetails')
+      const dl = document.createElement('dl')
+      dl.className = 'op-console__rows'
+      addRow(dl, i18n.t('operatorConsole.requestId'), requestId)
+      addRow(dl, i18n.t('operatorConsole.bot'), meta?.displayName ?? meta?.handle ?? botId)
+      addRow(dl, i18n.t('operatorConsole.status'), entry?.status ?? '')
+      addRow(dl, i18n.t('operatorConsole.created'), entry?.created_at ?? entry?.createdAt)
+      addRow(dl, i18n.t('operatorConsole.expires'), entry?.expires_at ?? entry?.expiresAt ?? i18n.t('operatorConsole.never'))
+      content.appendChild(dl)
+
+      addTitle('operatorConsole.payload')
+      if (payload != null) {
+        addText(typeof payload === 'string' ? payload : JSON.stringify(payload, null, 2))
+      } else if (decryptError) {
+        addText(`${i18n.t('operatorConsole.decryptFailed')}: ${decryptError}`)
+      } else {
+        addText(i18n.t('operatorConsole.noPayload'))
+      }
+
+      if (entry?.status !== 'pending') {
+        addText(i18n.t('operatorConsole.closed'))
+        return
+      }
+
+      const composer = document.createElement('div')
+      composer.className = 'op-console__composer'
+      addTitleInto(composer, 'operatorConsole.reply')
+      const responseInput = document.createElement('textarea')
+      responseInput.className = 'c-input'
+      responseInput.rows = 4
+      responseInput.placeholder = i18n.t('operatorConsole.replyPlaceholder')
+      responseInput.setAttribute('aria-label', i18n.t('operatorConsole.replyPlaceholder'))
+      composer.appendChild(responseInput)
+
+      const actions = document.createElement('div')
+      actions.className = 'op-console__actions'
+      const sendBtn = document.createElement('button')
+      sendBtn.type = 'button'
+      sendBtn.className = 'c-btn c-btn--primary c-btn--sm'
+      sendBtn.dataset.action = 'send-operator-response'
+      sendBtn.textContent = i18n.t('operatorConsole.send')
+      sendBtn.addEventListener('click', async () => {
+        const text = responseInput.value.trim()
+        if (!text || busy) return
+        busy = true
+        sendBtn.disabled = true
+        setStatus(i18n.t('operatorConsole.sending'))
+        try {
+          await bot.respondOperatorQueue({
+            botId,
+            requestId,
+            response: { body: text }
+          })
+          setStatus(i18n.t('operatorConsole.answered'))
+          await load()
+        } catch (err) {
+          if (err?.status === 409 || err?.status === 410) {
+            setStatus(i18n.t('operatorConsole.conflict'), true)
+            await load()
+          } else {
+            setStatus(err?.message ?? String(err), true)
+          }
+        } finally {
+          busy = false
+          sendBtn.disabled = false
+        }
+      }, { signal })
+      actions.appendChild(sendBtn)
+      composer.appendChild(actions)
+      content.appendChild(composer)
+    }
+
+    const addTitleInto = (parent, key) => {
+      const p = document.createElement('p')
+      p.className = 'op-console__section-title'
+      p.textContent = i18n.t(key)
+      parent.appendChild(p)
+    }
+
+    const load = async () => {
+      const current = ++seq
+      const { botId, requestId } = parseRouteId()
+      if (!botId || !requestId) {
+        content.replaceChildren()
+        return
+      }
+      setStatus(i18n.t('operatorConsole.loading'))
+      try {
+        const [entry, meta, userKey] = await Promise.all([
+          bot.getQueueEntry(botId, requestId),
+          bot.getBot(botId).catch(() => null),
+          bot.ensureUserEncryptionKey()
+        ])
+        let payload = null
+        let decryptError = null
+        try {
+          payload = await bot.openOperatorPayload(entry, userKey.secretKey ?? userKey)
+        } catch (err) {
+          decryptError = err?.message ?? String(err)
+        }
+        if (current !== seq || signal.aborted) return
+        renderEntry({ botId, requestId, entry, meta, payload, decryptError })
+        setStatus('')
+      } catch (err) {
+        if (current !== seq || signal.aborted) return
+        content.replaceChildren()
+        setStatus(err?.message ?? String(err), true)
+      }
+    }
+
+    bot.onReconnect?.(() => { void load() }, signal)
+    bot.subscribeQueueHints?.(() => { void load() }, signal)
+    const timer = setInterval(() => { if (!busy) void load() }, 10_000)
+    signal.addEventListener('abort', () => clearInterval(timer), { once: true })
+    router.subscribe(() => { void load() }, signal)
+    await load()
+  }
+</script>

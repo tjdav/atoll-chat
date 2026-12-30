@@ -13,6 +13,7 @@ export default definePlugin({
       const flows = await import('../lib/bot/flows.js')
       const management = await import('../lib/bot/management.js')
       const operatorClient = await import('../lib/bot/operators.js')
+      const userKeys = await import('../lib/bot/user-keys.js')
       const { getSessionToken } = await import('../lib/auth/token-store.js')
       return (instanceContext) => {
         const api = createBotApi()
@@ -37,9 +38,17 @@ export default definePlugin({
           return api[method](...args)
         }
         const listOperators = guarded('listOperators')
-        const isOperatorOf = async (botId, userId) => {
-          const operators = await listOperators(botId)
-          return (operators ?? []).some((op) => op?.user_id === userId || op?.userId === userId)
+        const listOperatorBots = guarded('listOperatorBots')
+        const currentUserId = () => instanceContext?.auth?.session?.()?.user_id ?? null
+        const isOperatorOf = async (botId, userId = null) => {
+          const current = currentUserId()
+          if (userId && current && userId !== current) {
+            const operators = await listOperators(botId)
+            return (operators ?? []).some((op) => op?.user_id === userId || op?.userId === userId)
+          }
+          const payload = await listOperatorBots()
+          const bots = Array.isArray(payload) ? payload : (payload?.bots ?? [])
+          return bots.some((item) => (item?.bot_id ?? item?.botId) === botId)
         }
         const createSurfaceStateCache = (options = {}) => surfaceState.createSurfaceStateCache({
           repo: options.repo ?? instanceContext?.storage?.repos?.surfaceStateCache ?? instanceContext?.repos?.surfaceStateCache,
@@ -91,12 +100,45 @@ export default definePlugin({
           acknowledgeDecryptedInbox: (options) => flows.acknowledgeDecryptedInbox({ api, ...options }),
           normalizeInboxThreads: flows.normalizeInboxThreads,
           listOperators,
+          listOperatorBots,
           isOperatorOf,
           bindOperator: guarded('bindOperator'),
           unbindOperator: guarded('unbindOperator'),
           listQueue: guarded('listQueue'),
           getQueueEntry: guarded('getQueueEntry'),
           respondQueue: guarded('respondQueue'),
+          createOperatorConsole: (options = {}) => operatorClient.createOperatorConsole({ api, ...options }),
+          openOperatorPayload: (entry, secret) => operatorClient.openQueueEntryPayload(entry, secret),
+          sealOperatorResponse: operatorClient.sealOperatorResponse,
+          ensureUserEncryptionKey: async (options = {}) => {
+            await requireBots()
+            const userId = options.userId ?? currentUserId()
+            if (!userId) throw Object.assign(new Error('user_id_required'), { code: 'user_id_required' })
+            return userKeys.ensureUserEncryptionKey({
+              api,
+              secureStorage: instanceContext?.secureStorage,
+              userId,
+              rotate: Boolean(options.rotate)
+            })
+          },
+          respondOperatorQueue: async ({ botId, requestId, response, note = null }) => {
+            await requireBots()
+            const meta = await api.getBot(botId)
+            const pubkey = meta?.keyBundle?.botCommandPubkey ?? meta?.key_bundle?.bot_command_pubkey ?? null
+            if (!pubkey) throw Object.assign(new Error('bot command key unavailable'), { code: 'bot_command_key_unavailable' })
+            const ciphertext = await operatorClient.sealOperatorResponse(response, pubkey)
+            const entry = await api.respondQueue(botId, requestId, ciphertext, note)
+            return { entry, ciphertext }
+          },
+          onReconnect: (callback, abortSignal) => instanceContext?.socket?.onReconnect?.(callback, abortSignal) ?? (() => {}),
+          subscribeQueueHints: (callback, abortSignal) => {
+            const offs = []
+            for (const eventName of ['bot.operator_queue.updated', 'bot.operator_queue.expired']) {
+              const off = instanceContext?.socket?.on?.(eventName, callback, abortSignal)
+              if (typeof off === 'function') offs.push(off)
+            }
+            return () => { for (const off of offs) off() }
+          },
           listBotTokens: guarded('listBotTokens'),
           revokeBotToken: guarded('revokeBotToken'),
           getBotHealth: guarded('getBotHealth'),
