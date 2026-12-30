@@ -54,6 +54,13 @@ const EXPECTED_CAPABILITIES_KEYS: &[&str] = &[
     "extension_proxy_max_response_bytes",
     "extension_proxy_supports_streaming",
     "extension_proxy_key",
+    "bots_enabled",
+    "capsules_enabled",
+    "engine_available",
+    "llm_proxy_enabled",
+    "operator_queue_enabled",
+    "webhooks_enabled",
+    "bot_limits",
 ];
 
 #[tokio::test]
@@ -93,10 +100,17 @@ async fn test_capabilities_exact_key_set_enabled() {
         "Capabilities response contains extra keys not in §8.1: {:?}",
         extra_keys
     );
-    assert_eq!(actual_keys.len(), 47);
+    assert_eq!(actual_keys.len(), 54);
     assert_eq!(obj["client_events_enabled"], true);
     assert_eq!(obj["push_enabled"], true);
     assert_eq!(obj["registration"]["invite_required"], false);
+    assert_eq!(obj["bots_enabled"], false);
+    assert_eq!(obj["capsules_enabled"], false);
+    assert_eq!(obj["engine_available"], false);
+    assert_eq!(obj["llm_proxy_enabled"], false);
+    assert_eq!(obj["operator_queue_enabled"], false);
+    assert_eq!(obj["webhooks_enabled"], false);
+    assert_eq!(obj["bot_limits"]["max_bots_per_room"], 25);
 
     // Verify websocket capability nested object
     let ws = obj.get("websocket").expect("websocket object missing");
@@ -160,7 +174,7 @@ async fn test_capabilities_exact_key_set_disabled() {
         "Disabled capabilities response contains extra keys not in §8.1: {:?}",
         extra_keys
     );
-    assert_eq!(actual_keys.len(), 47);
+    assert_eq!(actual_keys.len(), 54);
 
     // Verify disabled shapes
     assert_eq!(obj["calling"], false);
