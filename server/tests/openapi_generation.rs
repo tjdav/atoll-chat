@@ -59,7 +59,7 @@ fn test_openapi_doc_validity() {
         );
     }
 
-    // Assert every authenticated user/bot/public path declares bearer_auth requirement
+    // Assert every authenticated user/public path declares bearer_auth requirement
     let authenticated_paths = [
         ("/api/v1/auth/logout", "post"),
         ("/api/v1/link-preview/proxy", "post"),
@@ -102,34 +102,7 @@ fn test_openapi_doc_validity() {
         ("/api/v1/rooms/{id}/sessions/{session_id}/heartbeat", "post"),
         ("/api/v1/rooms/{id}/sessions/{session_id}/roster", "get"),
         ("/api/v1/rooms/{id}/sessions/{session_id}/signal", "post"),
-        ("/api/v1/bots", "post"),
-        ("/api/v1/bots/{id}", "get"),
-        ("/api/v1/bots/{id}", "patch"),
-        ("/api/v1/bots/{id}", "delete"),
-        ("/api/v1/bots/{id}/keys", "patch"),
-        ("/api/v1/bots/{id}/avatar", "post"),
-        ("/api/v1/bots/{id}/avatar", "delete"),
-        ("/api/v1/bots/{id}/tokens", "get"),
-        ("/api/v1/bots/{id}/tokens", "post"),
-        ("/api/v1/bots/{id}/tokens/{token_id}", "delete"),
-        ("/api/v1/rooms/{id}/bots", "get"),
-        ("/api/v1/rooms/{id}/bots", "post"),
-        ("/api/v1/rooms/{id}/bots/{bot_id}", "patch"),
-        ("/api/v1/rooms/{id}/bots/{bot_id}", "delete"),
-        ("/api/v1/rooms/{id}/bot-messages", "post"),
-        ("/api/v1/rooms/{id}/bot-commands", "post"),
-        ("/api/v1/bots/me/commands/{id}/ack", "post"),
-        ("/api/v1/bots/me/messages", "post"),
-        ("/api/v1/bots/me/settings", "get"),
-        ("/api/v1/users/me/bots/{bot_id}/settings", "get"),
-        ("/api/v1/users/me/bots/{bot_id}/settings/{key}", "patch"),
-        ("/api/v1/users/me/bots/{bot_id}/settings/{key}", "delete"),
-        ("/api/v1/rooms/{id}/publisher-key", "get"),
-        ("/api/v1/rooms/{id}/publisher-key", "post"),
-        ("/api/v1/rooms/{id}/observer-stream", "get"),
         ("/api/v1/kt/user/{id}", "get"),
-        ("/api/v1/kt/bot/{id}", "get"),
-        ("/api/v1/kt/bot/{id}/history", "get"),
         ("/api/v1/kt/snapshot", "get"),
         ("/api/v1/admin/oprf/rotate", "post"),
         ("/api/v1/admin/key-transparency", "get"),
@@ -183,8 +156,8 @@ fn test_openapi_doc_validity() {
         );
     }
 
-    // Assert POST /users/me/avatar and POST /bots/{id}/avatar use multipart/form-data
-    for avatar_path in ["/api/v1/users/me/avatar", "/api/v1/bots/{id}/avatar"] {
+    // Assert POST /users/me/avatar uses multipart/form-data
+    for avatar_path in ["/api/v1/users/me/avatar"] {
         let avatar_req_body = &parsed["paths"][avatar_path]["post"]["requestBody"]["content"];
         assert!(
             avatar_req_body
@@ -195,27 +168,6 @@ fn test_openapi_doc_validity() {
             avatar_path
         );
     }
-
-    // Assert observer stream content type is text/event-stream
-    let obs_resp_content = &parsed["paths"]["/api/v1/rooms/{id}/observer-stream"]["get"]
-        ["responses"]["200"]["content"];
-    assert!(
-        obs_resp_content
-            .as_object()
-            .unwrap()
-            .contains_key("text/event-stream"),
-        "observer-stream response missing text/event-stream"
-    );
-
-    // Assert PATCH /users/me/bots/{bot_id}/settings/{key} operation description documents secret validation rules
-    let patch_setting_desc = parsed["paths"]["/api/v1/users/me/bots/{bot_id}/settings/{key}"]
-        ["patch"]["description"]
-        .as_str()
-        .unwrap();
-    assert!(
-        patch_setting_desc.contains("is_secret=true"),
-        "patch setting description missing secret validation rule notes"
-    );
 
     // Assert CapabilitiesResponse schema declares websocket $ref and client_events_enabled property as boolean
     let caps_props = &parsed["components"]["schemas"]["CapabilitiesResponse"]["properties"];
@@ -254,7 +206,7 @@ fn test_openapi_doc_validity() {
     assert!(ws_cap_req.contains(&"app_key"));
     assert!(ws_cap_req.contains(&"auth_endpoint"));
 
-    // Assert schemas contain user and bot domain types
+    // Assert schemas contain user domain types
     let schemas = parsed["components"]["schemas"].as_object().unwrap();
     let expected_schemas = [
         "ErrorResponse",
@@ -304,35 +256,8 @@ fn test_openapi_doc_validity() {
         "JoinResponse",
         "SignalRequest",
         "SignalResponse",
-        "BotSettingSyncRow",
         "SyncResponse",
-        "CreateBotReq",
-        "BotView",
-        "PatchBotReq",
-        "RotateBotKeysReq",
-        "CreateTokenResp",
-        "BotTokenItem",
-        "ListTokensResp",
-        "PostBotMessagesReq",
-        "GetBotSettingsMeResp",
-        "GetBotSettingsOwnerResp",
-        "RoomBotView",
-        "ListRoomBotsResp",
-        "GrantBotReq",
-        "PatchRoomBotReq",
-        "PostBotCommandReq",
-        "PostBotCommandResp",
-        "PostBotMessageReq",
-        "PostBotMessageResp",
-        "BotSettingBotView",
-        "BotSettingOwnerView",
-        "PatchBotSettingRequest",
-        "PublisherKeyResponse",
-        "PublishPublisherKeyRequest",
         "UserKtResponse",
-        "BotKtResponse",
-        "BotKtHistoryEntry",
-        "BotKtHistoryResponse",
         "KtSnapshotResponse",
         "KtTreeHead",
         "KtAuditorSignature",
@@ -396,42 +321,6 @@ fn test_openapi_doc_validity() {
         );
     }
 
-    // Assert ciphertext and signature fields are documented as format: binary with spec section references
-    let bot_msg_req_ct = &schemas["PostBotMessageReq"]["properties"]["ciphertext"];
-    assert_eq!(bot_msg_req_ct["format"], "binary");
-    let bot_msg_req_sig = &schemas["PostBotMessageReq"]["properties"]["signature"];
-    assert_eq!(bot_msg_req_sig["format"], "binary");
-    assert!(
-        bot_msg_req_sig["description"]
-            .as_str()
-            .unwrap()
-            .contains("§8.10"),
-        "signature description missing §8.10 reference"
-    );
-
-    let pub_key_sig = &schemas["PublishPublisherKeyRequest"]["properties"]["signature"];
-    assert_eq!(pub_key_sig["format"], "binary");
-    assert!(
-        pub_key_sig["description"]
-            .as_str()
-            .unwrap()
-            .contains("§8.10"),
-        "publisher key signature description missing §8.10 reference"
-    );
-
-    let bot_cmd_ct = &schemas["PostBotCommandReq"]["properties"]["ciphertext"];
-    assert_eq!(bot_cmd_ct["format"], "binary");
-
-    let bot_setting_val = &schemas["BotSettingBotView"]["properties"]["value_encrypted_bot"];
-    assert_eq!(bot_setting_val["format"], "binary");
-    assert!(
-        bot_setting_val["description"]
-            .as_str()
-            .unwrap()
-            .contains("§7.10"),
-        "value_encrypted_bot description missing §7.10 reference"
-    );
-
     // Assert KT public key and root hash fields are documented as format: binary with spec references
     let user_kt_pubkey = &schemas["UserKtResponse"]["properties"]["identity_pubkey"];
     assert_eq!(user_kt_pubkey["format"], "binary");
@@ -442,11 +331,6 @@ fn test_openapi_doc_validity() {
             .contains("§7.11"),
         "UserKtResponse identity_pubkey missing §7.11 reference"
     );
-
-    let bot_kt_id_pubkey = &schemas["BotKtResponse"]["properties"]["bot_identity_pubkey"];
-    assert_eq!(bot_kt_id_pubkey["format"], "binary");
-    let bot_kt_cmd_pubkey = &schemas["BotKtResponse"]["properties"]["bot_command_pubkey"];
-    assert_eq!(bot_kt_cmd_pubkey["format"], "binary");
 
     let kt_tree_head_root = &schemas["KtTreeHead"]["properties"]["root_hash"];
     assert_eq!(kt_tree_head_root["format"], "binary");
@@ -526,13 +410,13 @@ fn test_openapi_doc_validity() {
         "blocklist reload description missing §8.3.2 reference"
     );
 
-    // Assert POST /ws/auth documents both token types in description
+    // Assert POST /ws/auth documents user session token auth in description
     let sockudo_desc = parsed["paths"]["/ws/auth"]["post"]["description"]
         .as_str()
         .unwrap();
     assert!(
-        sockudo_desc.contains("user session tokens") && sockudo_desc.contains("bot tokens"),
-        "Sockudo auth description missing token types statement"
+        sockudo_desc.contains("user session tokens"),
+        "Sockudo auth description missing token type statement"
     );
 
     // Assert model serving endpoints document binary response content type

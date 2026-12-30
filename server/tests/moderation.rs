@@ -395,8 +395,8 @@ async fn test_10_kick_queues_mls_removes() {
     assert_eq!(resp.status(), StatusCode::NO_CONTENT);
 
     // Assert 1 row in pending_mls_removes for Bob
-    let rows: Vec<(Option<String>, Option<String>)> = sqlx::query_as(
-        "SELECT target_user_id, target_bot_id FROM pending_mls_removes WHERE room_id = ?",
+    let rows: Vec<(Option<String>,)> = sqlx::query_as(
+        "SELECT target_user_id FROM pending_mls_removes WHERE room_id = ?",
     )
     .bind(&room_id)
     .fetch_all(&pool)
@@ -405,7 +405,6 @@ async fn test_10_kick_queues_mls_removes() {
 
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].0.as_deref(), Some(user_b.as_str()));
-    assert_eq!(rows[0].1, None);
 }
 
 // 11. Kick by owner in discord mode without moderator also works.

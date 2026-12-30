@@ -4,7 +4,7 @@ import { definePlugin } from 'coralite'
  * Level 2, position 15 — cursor-based delta sync engine (/api/v1/users/me/sync?since_seq=).
  *
  * The server's sync contract covers user-scoped state rows only (read state,
- * preferences, device names, starred items, bot settings, room order and the
+ * preferences, device names, starred items, room order and the
  * cursor). Rooms and message history are loaded by their dedicated endpoints
  * (`/api/v1/rooms`, `/api/v1/rooms/{id}/messages`).
  */
@@ -99,11 +99,10 @@ export default definePlugin({
             if (sqlite) {
               // One transaction: a partial apply never advances the cursor.
               await sqlite.driver.transaction(async () => {
-                // Server-ahead rows without tombstones (bot settings) get a
-                // clean slate on full resync so removals do not linger.
+                // Server-ahead rows without tombstones get a clean slate on
+                // full resync so removals do not linger.
                 if (fullResync) {
                   await sqlite.repos.starredItems.clear()
-                  await sqlite.repos.botSettings.clear()
                 }
                 // The server's room order is authoritative across devices.
                 const roomOrder = delta.room_order?.room_ids
@@ -168,22 +167,6 @@ export default definePlugin({
                     user_seq: item.user_seq ?? 0,
                     starred_at: toMillis(item.starred_at),
                     deleted_at: item.deleted_at ? toMillis(item.deleted_at) : null
-                  })
-                }
-                // Bot settings are opaque to the client; secret settings have
-                // no client-side ciphertext. Persist both shapes for the
-                // deferred bots UI and live owner events.
-                for (const setting of delta.bot_settings ?? []) {
-                  if (!setting?.bot_id || !setting?.key) continue
-                  await sqlite.repos.botSettings.upsert({
-                    bot_id: setting.bot_id,
-                    key: setting.key,
-                    is_secret: setting.is_secret ? 1 : 0,
-                    value_encrypted_client: setting.value_encrypted_client == null
-                      ? null
-                      : toBytes(setting.value_encrypted_client),
-                    user_seq: setting.user_seq ?? 0,
-                    updated_at: Date.now()
                   })
                 }
               })

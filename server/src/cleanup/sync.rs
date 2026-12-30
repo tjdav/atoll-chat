@@ -3,13 +3,12 @@ use async_trait::async_trait;
 
 pub struct SyncPruningJob;
 
-const ALLOWED_SYNC_TABLES: [&str; 6] = [
+const ALLOWED_SYNC_TABLES: [&str; 5] = [
     "read_state",
     "user_preferences",
     "user_room_order",
     "device_names",
     "starred_items",
-    "bot_settings",
 ];
 
 #[async_trait]

@@ -169,8 +169,6 @@ importers:
         specifier: 4.0.0
         version: 4.0.0
 
-  packages/bot: {}
-
   packages/capacitor-appearance:
     dependencies:
       '@capacitor/core':
@@ -234,12 +232,6 @@ importers:
       coralite:
         specifier: ^1.9.0
         version: 1.9.0(typescript@5.9.3)
-
-  packages/recipes:
-    devDependencies:
-      '@atoll/bot':
-        specifier: workspace:*
-        version: link:../bot
 
   packages/ui:
     dependencies:

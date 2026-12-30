@@ -35,7 +35,7 @@ pub struct SubmitMessageRequest {
     pub sender_client_id: String,
     pub epoch: i64,
     pub content_type: String,
-    /// Message ciphertext envelope or bot ciphertext (base64url unpadded). See §6.4.
+    /// Message ciphertext envelope (base64url unpadded). See §6.4.
     #[schema(value_type = String, format = Binary)]
     pub ciphertext: String,
     pub transcript_hash: Option<String>,
@@ -663,7 +663,7 @@ pub async fn edit(
 
     // 6. Validate content_type if provided
     if let Some(ref ct) = payload.content_type {
-        if ct != "application" && ct != "bot" {
+        if ct != "application" {
             return Err(ApiError::BadRequest("invalid_content_type".to_string()));
         }
     }
@@ -780,7 +780,6 @@ pub async fn edit(
         "target_user_ids": result.target_user_ids,
         "edit_of": result.edit_of,
         "edit_sequence": result.edit_sequence,
-        "bot_key_leaf_index": result.bot_key_leaf_index,
         "read_by_count": result.read_by_count,
         "created_at": result.created_at.to_rfc3339(),
         "deleted_at": result.deleted_at,

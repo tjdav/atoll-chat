@@ -6,7 +6,6 @@ pub mod attachments;
 pub mod audit;
 pub mod auth;
 pub mod backup;
-pub mod bots;
 pub mod calls;
 pub mod cleanup;
 pub mod cli;
@@ -48,7 +47,6 @@ pub mod rooms;
 pub mod routes;
 pub mod session;
 pub mod sessions;
-pub mod signing;
 pub mod sockudo;
 pub mod starred;
 pub mod storage;
@@ -76,7 +74,7 @@ pub use cleanup::{
 };
 pub use config::Config;
 pub use events::{
-    ObserverCursor, ObserverCursorStore, ObserverKey, RoomEventBroadcast, RoomEventEnvelope,
+    RoomEventBroadcast, RoomEventEnvelope,
 };
 pub use gdpr::{anonymise_user, build_export, DeletionSummary, GdprError};
 pub use invites::{
@@ -142,9 +140,7 @@ pub struct AppState {
     pub occupancy: sessions::OccupancyStore,
     pub call_occupancy: calls::CallOccupancyStore,
     pub extension_proxy_blocklist: Arc<extensions_proxy::blocklist::DomainBlocklistStore>,
-    pub bot_connection_state: bots::BotConnectionState,
     pub room_events: RoomEventBroadcast,
-    pub observer_cursors: events::ObserverCursorStore,
 }
 
 impl axum::extract::FromRef<AppState> for Arc<tokio::sync::Mutex<()>> {
@@ -255,12 +251,6 @@ impl axum::extract::FromRef<AppState> for RoomEventBroadcast {
     }
 }
 
-impl axum::extract::FromRef<AppState> for events::ObserverCursorStore {
-    fn from_ref(state: &AppState) -> Self {
-        state.observer_cursors.clone()
-    }
-}
-
 pub fn build_app(state: AppState) -> Router {
     let sticker_router = routes::stickers::router(state.clone());
 
@@ -285,14 +275,6 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/kt/user/{id}",
             get(routes::key_transparency::get_user_kt_handler),
-        )
-        .route(
-            "/kt/bot/{id}",
-            get(routes::key_transparency::get_bot_kt_handler),
-        )
-        .route(
-            "/kt/bot/{id}/history",
-            get(routes::key_transparency::get_bot_kt_history_handler),
         )
         .route(
             "/kt/snapshot",
@@ -444,15 +426,6 @@ pub fn build_app(state: AppState) -> Router {
             post(routes::recovery_codes::regenerate),
         )
         .route("/users/me/sync", get(routes::sync::get_sync))
-        .route(
-            "/users/me/bots/{bot_id}/settings",
-            get(routes::bots::get_bot_settings_owner),
-        )
-        .route(
-            "/users/me/bots/{bot_id}/settings/{key}",
-            patch(routes::bots::patch_bot_setting_owner)
-                .delete(routes::bots::delete_bot_setting_owner),
-        )
         .route("/auth/logout", post(routes::sessions::logout))
         .route(
             "/admin/invites",
@@ -532,71 +505,6 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/rooms/{id}/messages/{message_id}",
             patch(routes::room_messages::edit).delete(routes::room_messages::delete_message),
-        )
-        .route("/bots", post(routes::bots::create_bot))
-        .route("/bots/me/sync", get(routes::bots::get_bot_sync))
-        .route("/bots/me/settings", get(routes::bots::get_bot_settings_me))
-        .route("/bots/me/messages", post(routes::bots::post_bot_messages))
-        .route(
-            "/bots/me/operator-queue",
-            post(routes::bots::enqueue_operator_queue_entry),
-        )
-        .route(
-            "/bots/me/commands/{id}/ack",
-            post(routes::bots::ack_bot_command),
-        )
-        .route(
-            "/bots/{id}",
-            get(routes::bots::get_bot)
-                .patch(routes::bots::patch_bot)
-                .delete(routes::bots::delete_bot),
-        )
-        .route("/bots/{id}/keys", patch(routes::bots::rotate_bot_keys))
-        .route("/bots/{id}/tokens", post(routes::bots::create_token))
-        .route(
-            "/bots/{id}/tokens/{token_id}",
-            delete(routes::bots::delete_token),
-        )
-        .route(
-            "/bots/{id}/avatar",
-            post(routes::bots::upload_bot_avatar).delete(routes::bots::delete_bot_avatar),
-        )
-        .route(
-            "/bots/{id}/operator-queue",
-            get(routes::bots::list_operator_queue),
-        )
-        .route(
-            "/bots/{id}/operator-queue/{request_id}",
-            get(routes::bots::get_operator_queue_entry),
-        )
-        .route(
-            "/bots/{id}/operator-queue/{request_id}/respond",
-            post(routes::bots::respond_operator_queue_entry),
-        )
-        .route(
-            "/rooms/{id}/bots",
-            get(routes::room_bots::list_room_bots).post(routes::room_bots::grant_bot),
-        )
-        .route(
-            "/rooms/{id}/bots/{bot_id}",
-            patch(routes::room_bots::patch_room_bot).delete(routes::room_bots::delete_room_bot),
-        )
-        .route(
-            "/rooms/{id}/bot-messages",
-            post(routes::room_bots::post_bot_message),
-        )
-        .route(
-            "/rooms/{id}/bot-commands",
-            post(routes::room_bots::post_bot_command),
-        )
-        .route(
-            "/rooms/{id}/observer-stream",
-            get(routes::observer_stream::observer_stream_handler),
-        )
-        .route(
-            "/rooms/{id}/publisher-key",
-            get(routes::publisher_keys::get_publisher_key)
-                .post(routes::publisher_keys::publish_publisher_key),
         )
         .route(
             "/rooms/{id}/messages/{message_id}/reactions",

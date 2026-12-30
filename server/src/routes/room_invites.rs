@@ -235,8 +235,7 @@ pub async fn join(
                 let add_payload = json!({
                     "room_id": room_id,
                     "target_user_id": auth.user_id,
-                    "target_bot_id": serde_json::Value::Null,
-                    "client_ids": added_client_ids,
+                                "client_ids": added_client_ids,
                 });
                 if let Err(e) = state
                     .publisher
@@ -264,8 +263,7 @@ pub async fn join(
                 let add_payload = json!({
                     "room_id": room_id,
                     "target_user_id": auth.user_id,
-                    "target_bot_id": serde_json::Value::Null,
-                    "client_ids": added_client_ids,
+                                "client_ids": added_client_ids,
                 });
                 if let Err(e) = state
                     .publisher

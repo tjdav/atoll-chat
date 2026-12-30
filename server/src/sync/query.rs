@@ -17,8 +17,8 @@ use crate::sync::{
     preferences, read_state, room_order, starred, PreferenceRow, ReadStateRow, RoomOrderSyncState,
     SyncError,
 };
-use serde::{Deserialize, Serialize};
-use sqlx::{Row, SqlitePool};
+use serde::Serialize;
+use sqlx::SqlitePool;
 use utoipa::ToSchema;
 
 pub struct SyncQuery {
@@ -27,24 +27,12 @@ pub struct SyncQuery {
     pub retention_days: u64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ToSchema)]
-pub struct BotSettingSyncRow {
-    pub bot_id: String,
-    pub key: String,
-    pub is_secret: bool,
-    /// base64url ciphertext; see §6.29
-    #[schema(value_type = Option<String>, format = Binary)]
-    pub value_encrypted_client: Option<String>,
-    pub user_seq: i64,
-}
-
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct SyncResponse {
     pub read_state: Vec<ReadStateRow>,
     pub user_preferences: Vec<PreferenceRow>,
     pub device_state: Vec<DeviceStateRow>,
     pub starred_items: Vec<StarredItemRow>,
-    pub bot_settings: Vec<BotSettingSyncRow>,
     pub room_order: Option<RoomOrderSyncState>,
     pub max_seq: i64,
     pub full_resync_required: bool,
@@ -91,32 +79,6 @@ pub async fn execute_sync(pool: &SqlitePool, query: SyncQuery) -> Result<SyncRes
         _ => None,
     };
 
-    let bot_settings_rows = sqlx::query(
-        r#"
-        SELECT bs.bot_id, bs.key, bs.is_secret, bs.value_encrypted_client, bs.user_seq
-        FROM bot_settings bs
-        JOIN bot_accounts ba ON ba.id = bs.bot_id
-        WHERE ba.owner_user_id = ? AND (? = 0 OR bs.user_seq > ?)
-        ORDER BY bs.user_seq ASC
-        "#,
-    )
-    .bind(&query.user_id)
-    .bind(query.since_seq)
-    .bind(query.since_seq)
-    .fetch_all(pool)
-    .await?;
-
-    let bot_settings: Vec<BotSettingSyncRow> = bot_settings_rows
-        .into_iter()
-        .map(|r| BotSettingSyncRow {
-            bot_id: r.get("bot_id"),
-            key: r.get("key"),
-            is_secret: r.get::<i64, _>("is_secret") == 1,
-            value_encrypted_client: r.get("value_encrypted_client"),
-            user_seq: r.get("user_seq"),
-        })
-        .collect();
-
     let highest_allocated: Option<i64> =
         sqlx::query_scalar("SELECT next_seq - 1 FROM user_seq WHERE user_id = ?")
             .bind(&query.user_id)
@@ -139,7 +101,6 @@ pub async fn execute_sync(pool: &SqlitePool, query: SyncQuery) -> Result<SyncRes
         user_preferences,
         device_state,
         starred_items,
-        bot_settings,
         room_order,
         max_seq,
         full_resync_required,
@@ -177,8 +138,6 @@ async fn is_full_resync_required(
             SELECT MIN(user_seq) AS min_s FROM device_names WHERE user_id = ?
             UNION ALL
             SELECT MIN(user_seq) AS min_s FROM starred_items WHERE user_id = ?
-            UNION ALL
-            SELECT MIN(bs.user_seq) AS min_s FROM bot_settings bs JOIN bot_accounts ba ON ba.id = bs.bot_id WHERE ba.owner_user_id = ?
         ) WHERE min_s IS NOT NULL
         "#,
     )
@@ -214,15 +173,11 @@ async fn is_full_resync_required(
             SELECT updated_at AS ts FROM device_names WHERE user_id = ? AND user_seq <= ?
             UNION ALL
             SELECT starred_at AS ts FROM starred_items WHERE user_id = ? AND user_seq <= ?
-            UNION ALL
-            SELECT bs.updated_at AS ts FROM bot_settings bs JOIN bot_accounts ba ON ba.id = bs.bot_id WHERE ba.owner_user_id = ? AND bs.user_seq <= ?
         )
         WHERE ts < datetime('now', ?)
         LIMIT 1
         "#,
     )
-    .bind(user_id)
-    .bind(since_seq)
     .bind(user_id)
     .bind(since_seq)
     .bind(user_id)

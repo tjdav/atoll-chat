@@ -112,13 +112,11 @@ async fn setup_test_app_with_sockudo_mock() -> (Router, SqlitePool, MockServer) 
             std::path::PathBuf::from("/tmp/tts"),
         )),
         occupancy: server::sessions::OccupancyStore::new(),
-        bot_connection_state: server::bots::BotConnectionState::new(),
         call_occupancy: server::calls::CallOccupancyStore::new(),
         extension_proxy_blocklist: std::sync::Arc::new(
             server::extensions_proxy::blocklist::DomainBlocklistStore::new(Default::default()),
         ),
         room_events: server::events::RoomEventBroadcast::default(),
-        observer_cursors: server::events::ObserverCursorStore::default(),
     };
 
     let app = server::build_app(state);

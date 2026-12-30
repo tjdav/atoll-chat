@@ -323,7 +323,7 @@ pub async fn leave(
         ListMembersQueryParams
     ),
     responses(
-        (status = 200, description = "List of room members (users and bots)", body = MemberListResponse),
+        (status = 200, description = "List of room members", body = MemberListResponse),
         (status = 400, description = "Invalid limit or cursor", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
         (status = 404, description = "Room not found", body = ErrorResponse),
@@ -555,7 +555,6 @@ pub async fn self_repair(
     let event_payload = json!({
         "room_id": id,
         "target_user_id": auth.user_id,
-        "target_bot_id": serde_json::Value::Null,
         "client_ids": [outcome.pending_add.target_client_id],
     });
     if let Err(e) = state
@@ -678,8 +677,7 @@ pub async fn add_member(
         let mls_add_payload = json!({
             "room_id": id,
             "target_user_id": payload.user_id,
-            "target_bot_id": serde_json::Value::Null,
-            "client_ids": outcome.added_client_ids,
+                "client_ids": outcome.added_client_ids,
         });
         if let Err(e) = state
             .publisher

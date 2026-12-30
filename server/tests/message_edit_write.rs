@@ -205,7 +205,6 @@ async fn test_message_edit_write_flow() {
     assert!(edit1_body["target_user_ids"].is_null());
     assert_eq!(edit1_body["edit_of"], orig_msg_id);
     assert_eq!(edit1_body["edit_sequence"], 1);
-    assert!(edit1_body["bot_key_leaf_index"].is_null());
     assert_eq!(edit1_body["read_by_count"], 0);
     assert!(edit1_body["created_at"].is_string());
     assert!(edit1_body["deleted_at"].is_null());
@@ -416,8 +415,7 @@ async fn test_message_edit_authorization_and_states() {
     assert_eq!(status_edit_of_edit, StatusCode::CONFLICT);
     assert_eq!(edit_of_edit_body["error"], "cannot_edit_edit");
 
-    // 7. Content type mismatch validation
-    // Request with content_type="bot" on user-authored message -> 400 content_type_mismatch
+    // 7. Invalid content type is rejected
     let (status_ct_bot, body_ct_bot, _) = do_patch(
         &app,
         &format!("/api/v1/rooms/{room_id}/messages/{fresh_msg_id}"),
@@ -427,7 +425,7 @@ async fn test_message_edit_authorization_and_states() {
     )
     .await;
     assert_eq!(status_ct_bot, StatusCode::BAD_REQUEST);
-    assert_eq!(body_ct_bot["error"], "content_type_mismatch");
+    assert_eq!(body_ct_bot["error"], "invalid_content_type");
 
     // Request with content_type omitted -> succeeds
     let (status_ct_omit, body_ct_omit, _) = do_patch(

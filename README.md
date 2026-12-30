@@ -17,7 +17,7 @@ Atoll Chat is a privacy-first, end-to-end encrypted group messaging app: a self-
 - **Calls** — one-to-one and group voice/video calls using a peer-to-peer mesh or a LiveKit SFU backend, with TURN credentials.
 - **Speech** — on-device Whisper transcription and Kokoro text-to-speech, with models downloaded from the server's model manifest.
 - **Notifications** — Web Push, APNs and FCM delivery, a service worker and native shells.
-- **Extensions and bots** — client-only UI/integration plugins via `@atoll/extend` and bot authoring via `@atoll/bot`.
+- **Extensions** — client-only UI/integration plugins via `@atoll/extend`.
 - **Self-hosted** — one Rust server with SQLite, filesystem/S3 storage and configurable push, model hosting and realtime relay.
 
 ## Repository layout
@@ -29,8 +29,6 @@ Atoll Chat is a privacy-first, end-to-end encrypted group messaging app: a self-
 | `packages/ui/` | Shared design system: `ui-*` primitives, design tokens and `c-*` utility classes. |
 | `packages/design/` | Executable design gallery and screenshot control generation. |
 | `packages/extend/` | Extension SDK (`defineExtension`) used by the client. |
-| `packages/bot/` | Node.js SDK and CLI for Atoll bots. |
-| `packages/recipes/` | Bot recipe engine that composes verified primitives into bots. |
 | `packages/capacitor-*` | Native Capacitor plugins for call audio, secure storage/biometrics and speech. |
 | `docs/` | Client and server specifications, design spec and handover, release docs and plans. |
 | `scripts/` | Repository maintenance scripts, including the third-party license report generator. |
@@ -103,7 +101,6 @@ Client extensions are Coralite plugins declared with `defineExtension` from `@at
 | [`docs/openapi.json`](docs/openapi.json) | Server API contract |
 | [`server/README.md`](server/README.md) | Server setup, roles, registration flow and endpoints |
 | [`packages/app/docs/extensions.md`](packages/app/docs/extensions.md) | Extension authoring guide |
-| [`packages/bot/README.md`](packages/bot/README.md) | Bot SDK guide |
 
 ## Contributing
 
