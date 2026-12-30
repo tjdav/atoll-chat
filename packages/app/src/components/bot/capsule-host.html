@@ -45,7 +45,7 @@
     diagnosticsLabel: ({ i18n }) => i18n.t('capsuleHost.diagnostics')
   }
 
-  export async function client({ state, refs, capsule, i18n, observe, signal }) {
+  export async function client({ state, refs, capsule, bot, i18n, observe, signal }) {
     const mountEl = refs('mountEl')
     const detailsEl = refs('detailsEl')
     const diagnosticsEl = refs('diagnosticsEl')
@@ -164,6 +164,20 @@
           renderDiagnostics(validation.errors)
           return
         }
+        let assetResolver = null
+        if (typeof capsule.createAssetResolver === 'function' && bot?.api && typeof bot.decryptCapsuleAsset === 'function') {
+          try {
+            assetResolver = capsule.createAssetResolver({
+              api: bot.api,
+              capsuleId: identity.capsuleId,
+              version: identity.version,
+              decrypt: async (_ciphertext, asset) => {
+                const opened = await bot.decryptCapsuleAsset({ asset, roomId: identity.roomId })
+                return opened?.bytes ?? new Uint8Array()
+              }
+            })
+          } catch {}
+        }
         const result = capsule.mount({
           container: mountEl,
           tag,
@@ -171,6 +185,7 @@
           manifest,
           state: desiredState,
           actions: {},
+          assetResolver,
           onAction: dispatchAction,
           onError: reportError
         })

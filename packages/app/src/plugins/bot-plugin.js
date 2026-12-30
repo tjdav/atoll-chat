@@ -15,6 +15,7 @@ export default definePlugin({
       const operatorClient = await import('../lib/bot/operators.js')
       const userKeys = await import('../lib/bot/user-keys.js')
       const publisherKeys = await import('../lib/bot/publisher-keys.js')
+      const assetCrypto = await import('../lib/bot/assets.js')
       const { getSessionToken } = await import('../lib/auth/token-store.js')
       return (instanceContext) => {
         const api = createBotApi()
@@ -200,6 +201,41 @@ export default definePlugin({
             })
             return { ...pair, signature, view }
           },
+          decryptCapsuleAsset: async ({ asset, roomId = null, userSecret = null } = {}) => {
+            await requireCapsules()
+            if (!asset || typeof asset !== 'object') {
+              throw Object.assign(new Error('asset_required'), { code: 'asset_required' })
+            }
+            const wraps = Array.isArray(asset.keyWraps)
+              ? asset.keyWraps
+              : (Array.isArray(asset.key_wraps) ? asset.key_wraps : [])
+            const needsUserKey = wraps.some((wrap) => (wrap?.recipientKind ?? wrap?.recipient_kind) === 'user')
+            let resolvedUserSecret = userSecret
+            if (!resolvedUserSecret && needsUserKey) {
+              const userIdValue = currentUserId()
+              if (userIdValue) {
+                const key = await userKeys.ensureUserEncryptionKey({
+                  api,
+                  secureStorage: instanceContext?.secureStorage,
+                  userId: userIdValue
+                })
+                resolvedUserSecret = key.secretKey
+              }
+            }
+            return assetCrypto.decryptCapsuleAsset({
+              asset,
+              roomId,
+              userId: currentUserId(),
+              userSecret: resolvedUserSecret,
+              roomSecretForEpoch: async (epoch) => {
+                if (!roomId) return null
+                const pair = instanceContext?.chat?.roomPublisherKey
+                  ? await instanceContext.chat.roomPublisherKey(roomId, epoch)
+                  : null
+                return pair?.secretKey ?? null
+              }
+            })
+          },
           decryptSurfaceState: async ({ roomId, snapshot, epoch = null, userSecret = null } = {}) => {
             await requireBots()
             if (!roomId) throw Object.assign(new Error('room_id_required'), { code: 'room_id_required' })
@@ -268,6 +304,11 @@ export default definePlugin({
           addCapsuleAssetWrap: guarded('addCapsuleAssetWrap', requireCapsules),
           listCapsuleAssetBindings: guarded('listCapsuleAssetBindings', requireCapsules),
           bindCapsuleAssetSlot: guarded('bindCapsuleAssetSlot', requireCapsules),
+          assets: assetCrypto,
+          encryptCapsuleAssetBytes: assetCrypto.encryptCapsuleAssetBytes,
+          decryptCapsuleAssetBytes: assetCrypto.decryptCapsuleAssetBytes,
+          wrapAssetContentKey: assetCrypto.wrapAssetContentKey,
+          unwrapAssetContentKey: assetCrypto.unwrapAssetContentKey,
           createSurfaceStateCache,
           mergeSurfaceSnapshot: surfaceState.mergeSurfaceSnapshot,
           isNewerSurfaceSequence: surfaceState.isNewerSurfaceSequence,
