@@ -910,6 +910,9 @@ pub async fn delete_room(
     // Publish session.deleted for every session in room prior to deletion
     publish_room_sessions_deleted(&mut tx, publisher, Some(occupancy), room_id).await;
 
+    // Cascade bot data owned by the room before the room row is removed.
+    crate::bot::cascade::cascade_room(&mut tx, room_id).await?;
+
     // 4. Delete room (ON DELETE CASCADE handles relations)
     sqlx::query("DELETE FROM rooms WHERE id = ?")
         .bind(room_id)
@@ -1113,6 +1116,7 @@ pub async fn leave_room(
 
     if other_count.0 == 0 {
         publish_room_sessions_deleted(&mut tx, publisher, Some(occupancy), room_id).await;
+        crate::bot::cascade::cascade_room(&mut tx, room_id).await?;
         // Delete room
         sqlx::query("DELETE FROM rooms WHERE id = ?")
             .bind(room_id)
@@ -1132,6 +1136,7 @@ pub async fn leave_room(
             .execute(&mut *tx)
             .await?;
         cleanup_member_mls_artifacts(&mut tx, room_id, user_id).await?;
+        crate::bot::cascade::cascade_user_room(&mut tx, user_id, room_id).await?;
 
         tx.commit().await?;
         return Ok(LeaveOutcome::Left);
@@ -1159,6 +1164,7 @@ pub async fn leave_room(
         Some((id,)) => id,
         None => {
             publish_room_sessions_deleted(&mut tx, publisher, Some(occupancy), room_id).await;
+            crate::bot::cascade::cascade_room(&mut tx, room_id).await?;
             // Fallback: delete room if no successor found
             sqlx::query("DELETE FROM rooms WHERE id = ?")
                 .bind(room_id)
@@ -1192,6 +1198,7 @@ pub async fn leave_room(
         .execute(&mut *tx)
         .await?;
     cleanup_member_mls_artifacts(&mut tx, room_id, user_id).await?;
+    crate::bot::cascade::cascade_user_room(&mut tx, user_id, room_id).await?;
 
     tx.commit().await?;
 
@@ -2100,6 +2107,7 @@ pub async fn kick_member(
         .execute(&mut *tx)
         .await?;
     cleanup_member_mls_artifacts(&mut tx, room_id, target_user_id).await?;
+    crate::bot::cascade::cascade_user_room(&mut tx, target_user_id, room_id).await?;
 
     // 6. Queue MLS Remove for target user
     queue_pending_mls_remove_batch(&mut tx, room_id, MlsTarget::User(target_user_id)).await?;
