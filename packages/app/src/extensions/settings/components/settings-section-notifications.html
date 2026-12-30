@@ -72,8 +72,19 @@
     bindToggle(refs('messagePreviewsInput'), 'messagePreviews')
 
     const mutedListEl = refs('mutedListEl')
+    const pushBtn = refs('pushBtn')
+    let pushBusy = false
 
-    /** Push state: permission, existing browser subscription and action. */
+    const pushErrorLabel = (info) => {
+      const code = String(info?.error ?? '')
+      if (code === 'permission-denied' || code === 'permission-not-granted') return i18n.t('settings.pushBlocked')
+      if (code === 'server-disabled' || code === 'push_disabled') return i18n.t('settings.pushServerDisabled')
+      if (code === 'provider-unavailable') return i18n.t('settings.pushProviderUnavailable')
+      if (code === 'native-unavailable') return i18n.t('settings.pushClientUnavailable')
+      return code ? i18n.t('settings.pushFailedWith', { reason: code }) : i18n.t('settings.pushFailed')
+    }
+
+    /** Push state: permission, existing subscription, provider readiness and action. */
     const refreshPush = async () => {
       state.pushHidden = true
       state.pushActionHidden = true
@@ -83,21 +94,49 @@
         state.pushLabel = i18n.t('settings.pushUnsupported')
         return
       }
-      const permission = push.permission?.() ?? 'denied'
-      const subscription = await push.subscription?.().catch?.(() => null)
+      const info = typeof push.status === 'function'
+        ? await push.status().catch(() => null)
+        : null
       state.pushHidden = false
-      if (permission === 'denied') {
+      if (!info) {
+        state.pushKind = 'error'
+        state.pushLabel = i18n.t('settings.pushFailed')
+        return
+      }
+      if (info.kind === 'unsupported') {
+        state.pushKind = 'unsupported'
+        state.pushLabel = i18n.t('settings.pushUnsupported')
+        return
+      }
+      if (info.kind === 'unavailable') {
+        state.pushKind = 'unavailable'
+        state.pushLabel = info.providerReason === 'server-disabled'
+          ? i18n.t('settings.pushServerDisabled')
+          : info.providerReason === 'native-unavailable'
+            ? i18n.t('settings.pushClientUnavailable')
+            : i18n.t('settings.pushProviderUnavailable')
+        return
+      }
+      if (info.kind === 'blocked') {
         state.pushKind = 'blocked'
         state.pushLabel = i18n.t('settings.pushBlocked')
         return
       }
-      state.pushKind = subscription ? 'enabled' : 'disabled'
-      state.pushLabel = subscription
+      if (info.kind === 'error') {
+        state.pushKind = 'error'
+        state.pushLabel = pushErrorLabel(info)
+        state.pushActionHidden = false
+        state.pushActionKind = 'enable'
+        state.pushAction = i18n.t('settings.pushEnable')
+        return
+      }
+      state.pushKind = info.subscribed ? 'enabled' : 'disabled'
+      state.pushLabel = info.subscribed
         ? i18n.t('settings.pushEnabled')
         : i18n.t('settings.pushDisabled')
       state.pushActionHidden = false
-      state.pushActionKind = subscription ? 'disable' : 'enable'
-      state.pushAction = subscription
+      state.pushActionKind = info.subscribed ? 'disable' : 'enable'
+      state.pushAction = info.subscribed
         ? i18n.t('settings.pushDisable')
         : i18n.t('settings.pushEnable')
     }
@@ -119,13 +158,23 @@
         return li
       }))
     }
-    refs('pushBtn').addEventListener('click', async () => {
+    pushBtn.addEventListener('click', async () => {
+      if (pushBusy) return
+      pushBusy = true
+      pushBtn.disabled = true
       try {
         if (state.pushActionKind === 'disable') await push.unsubscribe?.()
         else await push.subscribe?.()
       } catch {}
-      await refreshPush()
+      finally {
+        pushBusy = false
+        pushBtn.disabled = false
+        await refreshPush()
+      }
     }, { signal })
+    push.onStatusChange?.(() => {
+      if (!pushBusy) void refreshPush()
+    }, signal)
 
     mutedListEl.addEventListener('click', async (event) => {
       const btn = event.target.closest('[data-unmute-room]')

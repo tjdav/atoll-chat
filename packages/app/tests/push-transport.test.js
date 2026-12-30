@@ -133,6 +133,163 @@ test('web push subscribe is skipped without permission or a VAPID key', async ()
   })
 })
 
+test('push status reflects server and provider availability', async () => {
+  await withBrowserGlobals(async () => {
+    const vapidKey = encode(crypto.getRandomValues(new Uint8Array(65)))
+    const api = (await pushPlugin.client.context({}))({
+      capabilities: {
+        get: async () => ({
+          push_enabled: true,
+          push_vapid_public_key: vapidKey,
+          push_providers: { web: true, desktop: true, ios: false, android: false }
+        })
+      }
+    })
+    const status = await api.status()
+    assert.equal(status.kind, 'disabled')
+    assert.equal(status.providerAvailable, true)
+    assert.equal(status.permission, 'granted')
+    assert.equal(status.subscribed, false)
+
+    const disabled = (await pushPlugin.client.context({}))({
+      capabilities: {
+        get: async () => ({
+          push_enabled: true,
+          push_vapid_public_key: vapidKey,
+          push_providers: { web: false, desktop: false, ios: false, android: false }
+        })
+      }
+    })
+    assert.equal((await disabled.status()).kind, 'unavailable')
+    assert.equal((await disabled.status()).providerReason, 'provider-unavailable')
+    assert.equal(await disabled.subscribe(), null)
+    assert.equal((await disabled.status()).error, 'provider-unavailable')
+
+    const serverOff = (await pushPlugin.client.context({}))({
+      capabilities: {
+        get: async () => ({
+          push_enabled: false,
+          push_providers: { web: false, desktop: false, ios: false, android: false }
+        })
+      }
+    })
+    assert.equal((await serverOff.status()).kind, 'unavailable')
+    assert.equal((await serverOff.status()).providerReason, 'server-disabled')
+    assert.equal(await serverOff.subscribe(), null)
+  })
+})
+
+const withNativePushGlobals = async (run, {
+  capability = { push_enabled: true, push_providers: { android: true } },
+  pluginOverrides = {},
+  disable = false
+} = {}) => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  const storage = new Map()
+  if (disable) storage.set('atoll_push_disabled', '1')
+  const calls = { permission: 0, register: 0, unregister: 0, refresh: 0 }
+  const listeners = new Map()
+  const plugin = {
+    checkPermissions: async () => ({ receive: calls.permission === 0 ? 'prompt' : 'granted' }),
+    requestPermissions: async () => {
+      calls.permission += 1
+      return { receive: 'granted' }
+    },
+    register: async () => {
+      calls.register += 1
+      queueMicrotask(() => listeners.get('registration')?.({ value: 'fcm-token-1' }))
+    },
+    unregister: async () => { calls.unregister += 1 },
+    refresh: async () => { calls.refresh += 1 },
+    createChannel: async () => true,
+    addListener: (name, callback) => {
+      listeners.set(name, callback)
+      return { remove: () => listeners.delete(name) }
+    },
+    ...pluginOverrides
+  }
+  globalThis.window = {
+    Capacitor: { getPlatform: () => 'android', Plugins: { PushNotifications: plugin } }
+  }
+  globalThis.localStorage = {
+    getItem: (key) => storage.has(key) ? storage.get(key) : null,
+    setItem: (key, value) => storage.set(key, String(value)),
+    removeItem: (key) => storage.delete(key)
+  }
+  const originalFetch = globalThis.fetch
+  const fetchCalls = []
+  globalThis.fetch = async (url, options = {}) => {
+    fetchCalls.push({ url: String(url), options })
+    if (options.method === 'DELETE') return new Response(null, { status: 204 })
+    return new Response(JSON.stringify({ id: 'sub-native-1' }), {
+      status: 201,
+      headers: { 'content-type': 'application/json' }
+    })
+  }
+  try {
+    return await run({ calls, storage, fetchCalls })
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, 'window', descriptor)
+    else delete globalThis.window
+    delete globalThis.localStorage
+    globalThis.fetch = originalFetch
+  }
+}
+
+test('native push opt-out prevents automatic registration and disable persists it', async () => {
+  await withNativePushGlobals(async ({ calls, storage, fetchCalls }) => {
+    const api = (await pushPlugin.client.context({}))({
+      auth: { getToken: () => 'token-1' },
+      capabilities: { get: async () => ({ push_enabled: true, push_providers: { android: true } }) }
+    })
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(calls.permission, 0)
+    assert.equal(fetchCalls.length, 0)
+    assert.equal(storage.get('atoll_push_disabled'), '1')
+    assert.equal((await api.status()).optOut, true)
+
+    const result = await api.subscribe()
+    assert.equal(result.id, 'sub-native-1')
+    assert.equal(storage.has('atoll_push_disabled'), false)
+    assert.equal(calls.permission, 1)
+    assert.equal(calls.register, 1)
+    assert.equal(fetchCalls[0].url, '/api/v1/users/me/push-subscriptions')
+    assert.equal(JSON.parse(fetchCalls[0].options.body).push_token, 'fcm-token-1')
+    assert.equal((await api.status()).kind, 'enabled')
+
+    assert.equal(await api.unsubscribe(), true)
+    assert.equal(calls.unregister, 1)
+    assert.equal(storage.get('atoll_push_disabled'), '1')
+    assert.equal(fetchCalls.at(-1).options.method, 'DELETE')
+    assert.equal((await api.status()).kind, 'disabled')
+  }, { disable: true })
+})
+
+test('native push reports missing build config and disabled server providers', async () => {
+  await withNativePushGlobals(async ({ calls, fetchCalls }) => {
+    // Missing Firebase configuration makes CallUI.pushAvailable() false.
+    globalThis.window.Capacitor.Plugins.CallUI = { pushAvailable: async () => ({ available: false }) }
+    const api = (await pushPlugin.client.context({}))({
+      auth: { getToken: () => null },
+      capabilities: { get: async () => ({ push_enabled: true, push_providers: { android: true } }) }
+    })
+    const status = await api.status()
+    assert.equal(status.kind, 'unavailable')
+    assert.equal(status.providerReason, 'native-unavailable')
+    assert.equal(await api.subscribe(), null)
+    assert.equal(calls.register, 0)
+    assert.equal(fetchCalls.length, 0)
+
+    delete globalThis.window.Capacitor.Plugins.CallUI
+    const providerOff = (await pushPlugin.client.context({}))({
+      capabilities: { get: async () => ({ push_enabled: true, push_providers: { android: false } }) }
+    })
+    const offStatus = await providerOff.status()
+    assert.equal(offStatus.kind, 'unavailable')
+    assert.equal(offStatus.providerReason, 'provider-unavailable')
+  })
+})
+
 test('web push unsubscribe revokes the server row and the browser subscription', async () => {
   await withBrowserGlobals(async ({ isUnsubscribed }) => {
     const { calls, restore } = stubFetch([

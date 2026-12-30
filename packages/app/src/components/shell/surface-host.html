@@ -354,7 +354,8 @@
     reloadLabel: ({ i18n }) => i18n.t('shell.reload'),
 }
 
-  export async function client({ state, refs, extensions, router, auth, chat, socket, lifecycle, capabilities, settings, biometrics, storeActions, i18n, signal }) {
+  export async function client({ state, refs, extensions, router, auth, chat, socket, lifecycle, capabilities, settings, biometrics, storeActions, i18n, signal, push }) {
+    push?.init?.()
     const { initBootScreen } = await import('../../lib/boot-screen.js')
     const bootScreen = initBootScreen({ i18n, signal })
     const { redirectToNativeOnboardingIfNeeded } = await import('../../lib/native-onboarding.js')

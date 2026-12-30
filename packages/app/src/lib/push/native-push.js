@@ -114,6 +114,26 @@ export async function ensureNativeNotificationChannel(target) {
 }
 
 /**
+ * Reads the current native notification permission without prompting.
+ *
+ * @param {object} plugin the Capacitor PushNotifications plugin
+ * @returns {Promise<'granted' | 'denied' | 'default' | null>}
+ */
+export async function nativePushPermission(plugin) {
+  if (typeof plugin?.checkPermissions !== 'function') return null
+  try {
+    const result = await plugin.checkPermissions()
+    const receive = result?.receive
+    if (receive === 'granted') return 'granted'
+    if (receive === 'denied') return 'denied'
+    if (receive === 'prompt' || receive === 'prompt-with-rationale') return 'default'
+    return 'default'
+  } catch {
+    return null
+  }
+}
+
+/**
  * Asks for permission, registers with the push service and resolves the
  * device token. Resolves null when the user denies permission.
  *

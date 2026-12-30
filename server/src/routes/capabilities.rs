@@ -31,6 +31,25 @@ pub struct RegistrationCapability {
 }
 
 #[derive(Serialize, ToSchema)]
+pub struct PushProvidersCapability {
+    pub web: bool,
+    pub desktop: bool,
+    pub ios: bool,
+    pub android: bool,
+}
+
+impl Default for PushProvidersCapability {
+    fn default() -> Self {
+        Self {
+            web: false,
+            desktop: false,
+            ios: false,
+            android: false,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
 pub struct WebSocketCapability {
     pub url: String,
     pub protocol: String,
@@ -82,6 +101,8 @@ pub struct CapabilitiesResponse {
     pub tts_models: Vec<TtsCapabilityModelView>,
     pub push_enabled: bool,
     pub push_vapid_public_key: Option<String>,
+    /// Delivery providers currently registered by the server.
+    pub push_providers: PushProvidersCapability,
     pub websocket: WebSocketCapability,
     /// Reflects the server's configured client events capability (Server Spec v3.0.4 §5.19). Note: The Sockudo container's enableClientMessages setting must match for typing events to work.
     pub client_events_enabled: bool,
@@ -203,6 +224,23 @@ pub async fn handler(State(state): State<AppState>) -> impl IntoResponse {
         state.vapid_keys.as_ref().map(|k| k.public_key.clone())
     } else {
         None
+    };
+    let push_providers = if push_enabled {
+        let has = |platform_name: &str| {
+            state
+                .push_delivery
+                .as_ref()
+                .map(|delivery| delivery.has_sender(platform_name))
+                .unwrap_or(false)
+        };
+        PushProvidersCapability {
+            web: has("web"),
+            desktop: has("desktop"),
+            ios: has("ios"),
+            android: has("android"),
+        }
+    } else {
+        PushProvidersCapability::default()
     };
 
     let extension_proxy_key =
@@ -327,6 +365,7 @@ pub async fn handler(State(state): State<AppState>) -> impl IntoResponse {
         tts_models,
         push_enabled,
         push_vapid_public_key,
+        push_providers,
         websocket,
         client_events_enabled: state.config.websocket_enable_client_events,
         altcha,
