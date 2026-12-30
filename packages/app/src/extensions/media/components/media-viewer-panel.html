@@ -2077,7 +2077,12 @@
       state.hasRoom = Boolean(item.roomId)
       previewImg.alt = state.title || 'Media preview'
 
-      siblings = collection ? collection.media : []
+      const cachedMedia = collection ? collection.media : []
+      // New local uploads may not be in the cached index yet; keep the active
+      // item renderable on the first paint while refreshCollection catches up.
+      siblings = !isDocument && !cachedMedia.some((entry) => entry.id === item.id)
+        ? [item, ...cachedMedia]
+        : cachedMedia
       updateNeighbours()
       syncSlides()
       syncStrip()
