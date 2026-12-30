@@ -75,6 +75,17 @@ test('command plugin registers 6 core commands, coerces args, enforces timeout, 
     handler: ([count]) => ({ type: 'local_message', content: `Rolled ${count} dice` })
   })
 
+  cmd.register({
+    name: 'helper:echo',
+    source: 'bot',
+    args: [{ type: 'string', required: true }],
+    handler: ([text]) => ({ type: 'local_message', content: text })
+  })
+  assert.equal(cmd.list().some((item) => item.name === 'helper:echo' && item.source === 'bot'), true)
+  assert.equal((await cmd.execute('helper:echo', ['hi'])).content, 'hi')
+  assert.equal(cmd.unregister('HELPER:ECHO'), true)
+  assert.equal(cmd.get('helper:echo'), null)
+
   const badArg = await cmd.execute('roll', ['not-a-number'])
   assert.equal(badArg.isError, true)
   assert.match(badArg.content, /Invalid argument/)

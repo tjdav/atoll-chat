@@ -253,6 +253,7 @@ export default definePlugin({
           commands.set(name, { source: 'core', args: [], ...command, name })
           return true
         },
+        unregister: (name) => commands.delete(String(name ?? '').trim().toLowerCase()),
         run: (name, args) => commands.get(name)?.handler?.(args) ?? null,
 
         recordHistory,
