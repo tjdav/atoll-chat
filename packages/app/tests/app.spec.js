@@ -6410,7 +6410,7 @@ test('media viewer scroll-snap pager supports gestures, focus, zoom and announce
   })).toBeLessThanOrEqual(1)
 
   // Touch swipe-down: a short drag snaps back; a long one dismisses.
-  const dragTouch = async (fromY, toY, stepDelay = 40, steps = 4) => {
+  const dragTouch = async (fromY, toY, stepDelay = 40, steps = 4, handoffCapture = false) => {
     const box = await stage.boundingBox()
     const x = box.x + box.width / 2
     const fire = (type, y) => stage.evaluate((el, args) => {
@@ -6430,6 +6430,16 @@ test('media viewer scroll-snap pager supports gestures, focus, zoom and announce
     for (let step = 1; step <= steps; step += 1) {
       await page.waitForTimeout(stepDelay)
       await fire('pointermove', box.y + fromY + ((toY - fromY) * step) / steps)
+      if (handoffCapture && step === 1) {
+        await stage.evaluate((el) => {
+          const child = el.querySelector('.media-viewer__preview:not([hidden])') ?? el.firstElementChild
+          child?.dispatchEvent(new PointerEvent('lostpointercapture', {
+            bubbles: true,
+            pointerId: 77,
+            pointerType: 'touch'
+          }))
+        })
+      }
     }
     await page.waitForTimeout(stepDelay)
     await fire('pointerup', box.y + toY)
@@ -6438,7 +6448,7 @@ test('media viewer scroll-snap pager supports gestures, focus, zoom and announce
   await page.waitForTimeout(320)
   await expect(viewer).toBeVisible()
   await expect(counter).toHaveText('2 of 3')
-  await dragTouch(90, 420)
+  await dragTouch(90, 420, 40, 4, true)
   await expect(viewer).toBeHidden({ timeout: 5_000 })
 })
 
