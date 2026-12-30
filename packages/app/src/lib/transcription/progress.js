@@ -6,7 +6,7 @@ const DEFAULT_INTERVAL_MS = 150
 
 /**
  * Smooth, bounded progress estimate for the transcribing phase. Short voice
- * messages are a single whisper.cpp chunk, so the engine cannot report useful
+ * messages are processed in one engine pass, so the engine cannot report useful
  * intermediate percentages. The curve moves quickly at first and slows near
  * 95% until the transcript (or an error) actually completes.
  */

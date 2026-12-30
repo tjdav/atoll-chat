@@ -540,7 +540,7 @@ export function modelLabelKeyFor(mode, variant = null) {
       : DEFAULT_MULTILINGUAL_MODEL
     return TRANSCRIPTION_MODES.multilingual.variants[resolvedVariant].labelKey
   }
-  return TRANSCRIPTION_MODES[mode]?.labelKey ?? 'settings.transcriptionModeFast'
+  return TRANSCRIPTION_MODES[mode]?.labelKey ?? 'settings.transcriptionModels'
 }
 
 export function isKnownMultilingualVariant(variant) {

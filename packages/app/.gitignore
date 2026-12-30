@@ -7,3 +7,4 @@ public/assets/corecrypto-probe.js
 android/app/google-services.json
 public/assets/ort/
 public/assets/tts/
+public/assets/tinyasr.wasm

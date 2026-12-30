@@ -89,7 +89,7 @@ pub async fn get_manifest_handler(State(state): State<AppState>) -> impl IntoRes
     path = "/models/native/manifest.json",
     tag = "Public",
     summary = "Native mobile STT model manifest",
-    description = "Standalone GGML/whisper.cpp model manifest for native mobile clients. Uses the same ModelManifest schema as the local manifests.",
+    description = "Standalone TinyASR model manifest for native mobile clients. Uses the same ModelManifest schema as the local manifests.",
     responses(
         (status = 200, description = "Native model manifest retrieved successfully", body = crate::models::ModelManifest)
     )
@@ -181,7 +181,7 @@ pub async fn serve_tts_file_handler(
     path = "/models/native/v1/{model_id}/{version}/{filename}",
     tag = "Public",
     summary = "Serve native STT model file",
-    description = "Serves GGML/whisper.cpp model files for native mobile clients. Supports single-range HTTP requests.",
+    description = "Serves TinyASR model files for native mobile clients. Supports single-range HTTP requests.",
     params(
         ("model_id" = String, Path, description = "Model identifier"),
         ("version" = u32, Path, description = "Model version number"),

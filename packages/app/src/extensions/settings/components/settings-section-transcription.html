@@ -9,20 +9,6 @@
       <ui-switch ref="showTranscriptInput" data-setting-key="showTranscript" checked label="{{ showTranscriptLabel }}"></ui-switch>
     </div>
     <label class="c-setting-row">
-      <span class="c-setting-row__label">{{ transcriptionModeLabel }}</span>
-      <select class="c-input" ref="transcriptionModeSelect" data-setting-key="transcriptionMode">
-        <option value="fast">{{ transcriptionModeFast }}</option>
-        <option value="multilingual">{{ transcriptionModeMultilingual }}</option>
-      </select>
-    </label>
-    <label class="c-setting-row" hidden="{{ hideMultilingualModel }}">
-      <span class="c-setting-row__label">{{ transcriptionMultilingualModelLabel }}</span>
-      <select class="c-input" ref="transcriptionMultilingualModelSelect" data-setting-key="transcriptionMultilingualModel">
-        <option value="turbo">{{ transcriptionModelTurbo }}</option>
-        <option value="large-v3">{{ transcriptionModelLarge }}</option>
-      </select>
-    </label>
-    <label class="c-setting-row">
       <span class="c-setting-row__label">{{ transcriptionLanguageLabel }}</span>
       <select class="c-input" ref="transcriptionLanguageSelect" data-setting-key="transcriptionLanguage">
         <option value="auto">{{ transcriptionLanguageAuto }}</option>
@@ -42,48 +28,22 @@
   export const getters = {
     autoTranscribeLabel: ({ i18n }) => i18n.t('settings.autoTranscribe'),
     showTranscriptLabel: ({ i18n }) => i18n.t('settings.showTranscript'),
-    transcriptionModeLabel: ({ i18n }) => i18n.t('settings.transcriptionMode'),
-    transcriptionModeFast: ({ i18n }) => i18n.t('settings.transcriptionModeFast'),
-    transcriptionModeMultilingual: ({ i18n }) => i18n.t('settings.transcriptionModeMultilingual'),
-    transcriptionMultilingualModelLabel: ({ i18n }) => i18n.t('settings.transcriptionMultilingualModel'),
-    transcriptionModelTurbo: ({ i18n }) => i18n.t('settings.transcriptionModelTurbo'),
-    transcriptionModelLarge: ({ i18n }) => i18n.t('settings.transcriptionModelLarge'),
     transcriptionLanguageLabel: ({ i18n }) => i18n.t('settings.transcriptionLanguage'),
     transcriptionLanguageAuto: ({ i18n }) => i18n.t('settings.transcriptionLanguageAuto'),
     transcriptionModelsLabel: ({ i18n }) => i18n.t('settings.transcriptionModels'),
-    loadingModelsLabel: ({ i18n }) => i18n.t('settings.loadingModels'),
-    hideMultilingualModel: ({ state }) => state.transcriptionMode !== 'multilingual'
+    loadingModelsLabel: ({ i18n }) => i18n.t('settings.loadingModels')
   }
 
   export function server() {
-    return {
-      transcriptionMode: 'fast',
-      transcriptionMultilingualModel: 'turbo'
-    }
+    return {}
   }
 
-  export function client({ state, refs, settings, transcription, i18n, signal }) {
-    const modeSelect = refs('transcriptionModeSelect')
-    const multilingualModelSelect = refs('transcriptionMultilingualModelSelect')
-    const supportedModes = transcription.modes?.() ?? ['fast', 'multilingual']
-    for (const option of [...modeSelect.options]) {
-      if (!supportedModes.includes(option.value)) option.remove()
-    }
-    if (supportedModes.length <= 1) {
-      const modeRow = modeSelect.closest('.c-setting-row')
-      if (modeRow) modeRow.hidden = true
-    }
+  export function client({ refs, settings, transcription, i18n, signal }) {
     refs('autoTranscribeInput').addEventListener('change', () => {
       settings.set('autoTranscribeVoice', refs('autoTranscribeInput').checked)
     }, { signal })
     refs('showTranscriptInput').addEventListener('change', () => {
       settings.set('showTranscript', refs('showTranscriptInput').checked)
-    }, { signal })
-    modeSelect.addEventListener('change', () => {
-      settings.set('transcriptionMode', modeSelect.value)
-    }, { signal })
-    multilingualModelSelect.addEventListener('change', () => {
-      settings.set('transcriptionMultilingualModel', multilingualModelSelect.value)
     }, { signal })
     refs('transcriptionLanguageSelect').addEventListener('change', () => {
       settings.set('transcriptionLanguage', refs('transcriptionLanguageSelect').value)
@@ -96,47 +56,21 @@
     settings.subscribe('showTranscript', (value) => {
       if (value != null) refs('showTranscriptInput').checked = Boolean(value)
     }, { signal })
-    settings.subscribe('transcriptionMode', (value) => {
-      if (value == null) return
-      const normalized = value === 'accurate' ? 'multilingual' : value
-      const next = supportedModes.includes(normalized) ? normalized : 'fast'
-      state.transcriptionMode = next
-      modeSelect.value = next
-    }, { signal })
-    settings.subscribe('transcriptionMultilingualModel', (value) => {
-      if (value == null) return
-      const normalized = value === 'large-v3' ? 'large-v3' : 'turbo'
-      state.transcriptionMultilingualModel = normalized
-      multilingualModelSelect.value = normalized
-    }, { signal })
     settings.subscribe('transcriptionLanguage', (value) => {
       if (value != null) refs('transcriptionLanguageSelect').value = value
     }, { signal })
 
     refs('autoTranscribeInput').checked = Boolean(settings.get('autoTranscribeVoice') ?? false)
     refs('showTranscriptInput').checked = Boolean(settings.get('showTranscript') ?? true)
-    const requestedMode = settings.get('transcriptionMode') === 'accurate'
-      ? 'multilingual'
-      : (settings.get('transcriptionMode') ?? 'fast')
-    const initialMode = supportedModes.includes(requestedMode) ? requestedMode : 'fast'
-    state.transcriptionMode = initialMode
-    modeSelect.value = initialMode
-    const initialMultilingualModel = settings.get('transcriptionMultilingualModel') === 'large-v3' ? 'large-v3' : 'turbo'
-    state.transcriptionMultilingualModel = initialMultilingualModel
-    multilingualModelSelect.value = initialMultilingualModel
     refs('transcriptionLanguageSelect').value = settings.get('transcriptionLanguage') ?? 'auto'
 
     const modelsList = refs('modelsList')
     const modelsStatus = refs('modelsStatus')
     const modelLabel = (model) => {
-      if (model.mode === 'multilingual') {
-        return i18n.t(model.variant === 'large-v3' ? 'settings.transcriptionModelLarge' : 'settings.transcriptionModelTurbo')
-      }
       if (typeof model.id === 'string' && model.id.startsWith('tinyasr-')) {
         const languages = model.id.slice('tinyasr-'.length).split('-').filter(Boolean)
         return `TinyASR (${languages.join(', ')})`
       }
-      if (model.mode === 'fast') return i18n.t('settings.transcriptionModelFast')
       return model.id
     }
     const formatSize = (bytes) => {

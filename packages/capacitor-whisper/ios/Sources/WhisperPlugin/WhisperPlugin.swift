@@ -2,20 +2,22 @@ import Foundation
 import UIKit
 import CryptoKit
 import Capacitor
-import whisper
+import TinyAsr
+
+private func pluginError(_ message: String, code: Int = 1) -> NSError {
+    return NSError(domain: "whisper", code: code, userInfo: [NSLocalizedDescriptionKey: message])
+}
+
+private func withOptionalCString<T>(_ value: String?, _ body: (UnsafePointer<CChar>?) -> T) -> T {
+    guard let value = value, !value.isEmpty else { return body(nil) }
+    return value.withCString { pointer in body(pointer) }
+}
 
 private final class CancelFlag {
     private let lock = NSLock()
     private var cancelled = false
-    func reset() { lock.lock(); cancelled = false; lock.unlock() }
     func cancel() { lock.lock(); cancelled = true; lock.unlock() }
     var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return cancelled }
-}
-
-private func whisperAbortCallback(_ userData: UnsafeMutableRawPointer?) -> Bool {
-    guard let userData = userData else { return false }
-    let flag = Unmanaged<CancelFlag>.fromOpaque(userData).takeUnretainedValue()
-    return flag.isCancelled
 }
 
 private final class WhisperDownload: NSObject, URLSessionDownloadDelegate {
@@ -94,6 +96,7 @@ public class WhisperPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "WhisperPlugin"
     public let jsName = "Whisper"
     public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "capabilities", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "modelInfo", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "deleteModel", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "downloadModel", returnType: CAPPluginReturnPromise),
@@ -103,17 +106,18 @@ public class WhisperPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "deleteTempAudio", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "transcribe", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "cancelTranscribe", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "unloadModel", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "unloadModel", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "detectLanguage", returnType: CAPPluginReturnPromise)
     ]
 
     private let worker = DispatchQueue(label: "chat.atoll.whisper", qos: .userInitiated)
     private let stateLock = NSLock()
-    private let cancelFlag = CancelFlag()
-    private var context: OpaquePointer?
-    private var loadedModelPath: String?
-    private var contextUsesGPU = false
+    private var activeCancel: CancelFlag?
+    private var models: OpaquePointer?
+    private var modelsKey: String?
+    private var lid: OpaquePointer?
+    private var lidKey: String?
     private var transcribing = false
-    private var destroyed = false
     private var downloads: [String: WhisperDownload] = [:]
 
     override public func load() {
@@ -122,14 +126,19 @@ public class WhisperPlugin: CAPPlugin, CAPBridgedPlugin {
 
     deinit {
         NotificationCenter.default.removeObserver(self)
-        if let context = context {
-            whisper_free(context)
+        cancelActiveTranscription()
+        worker.sync {
+            self.releaseEngine()
         }
     }
 
     @objc private func appWillResignActive() {
         cancelActiveTranscription()
-        worker.async { [weak self] in self?.releaseContextIfIdle() }
+        worker.async { [weak self] in self?.releaseEngineIfIdle() }
+    }
+
+    @objc func capabilities(_ call: CAPPluginCall) {
+        call.resolve(["tinyasr": true])
     }
 
     @objc func modelInfo(_ call: CAPPluginCall) {
@@ -160,8 +169,9 @@ public class WhisperPlugin: CAPPlugin, CAPBridgedPlugin {
         let version = call.getInt("version", 1)
         worker.async { [weak self] in
             guard let self = self else { return }
-            if let loaded = self.loadedModelPath, loaded.hasPrefix(self.nativeRoot().appendingPathComponent("models/\(modelId)").path) {
-                self.releaseContextIfIdle(force: true)
+            let modelPrefix = self.nativeRoot().appendingPathComponent("models/\(modelId)").path + "/"
+            if (self.modelsKey?.hasPrefix(modelPrefix) ?? false) || (self.lidKey?.hasPrefix(modelPrefix) ?? false) {
+                self.releaseEngineIfIdle(force: true)
             }
             let dir = self.nativeRoot().appendingPathComponent("models/\(modelId)/\(version)")
             try? FileManager.default.removeItem(at: dir)
@@ -291,45 +301,140 @@ public class WhisperPlugin: CAPPlugin, CAPBridgedPlugin {
             call.reject("transcription_audio_decode_failed")
             return
         }
-        let language = call.getString("language") ?? "auto"
-        let threads = max(1, min(8, call.getInt("threads") ?? defaultThreads()))
-        let beamSize = max(1, call.getInt("beamSize") ?? 1)
-        cancelFlag.reset()
+        let language = call.getString("language") ?? ""
+        let vadPath = call.getString("vadPath") ?? ""
+        let paraPath = call.getString("paraPath") ?? ""
+        let threads = normalizedThreads(call.getInt("threads"))
+        let beamSize = max(1, call.getInt("beamSize") ?? 4)
+        let contextTitle = call.getString("contextTitle")
+        let contextDescription = call.getString("contextDescription")
+        let contextCaption = call.getString("contextCaption")
+        let requestId = call.getString("requestId") ?? ""
+        let cancel = beginOperation()
         worker.async { [weak self] in
             guard let self = self else { return }
+            defer { self.finishOperation(cancel) }
             do {
                 if !FileManager.default.fileExists(atPath: modelPath) {
-                    throw NSError(domain: "whisper", code: 404, userInfo: [NSLocalizedDescriptionKey: "transcription_model_download_failed:missing"])
+                    throw pluginError("transcription_model_download_failed:missing")
                 }
-                if self.cancelFlag.isCancelled {
-                    throw NSError(domain: "whisper", code: 499, userInfo: [NSLocalizedDescriptionKey: "transcription_aborted"])
+                if cancel.isCancelled {
+                    throw pluginError("transcription_aborted")
+                }
+                if language.isEmpty || language.lowercased() == "auto" {
+                    throw pluginError("transcription_language_required")
+                }
+                if vadPath.isEmpty || !FileManager.default.fileExists(atPath: vadPath) {
+                    throw pluginError("transcription_model_download_failed:missing_vad")
+                }
+                try self.ensureModels(modelPath: modelPath, vadPath: vadPath, paraPath: paraPath, threads: threads)
+                if cancel.isCancelled {
+                    throw pluginError("transcription_aborted")
                 }
                 let samples = try self.readPcm(url: audioURL)
                 if samples.isEmpty {
-                    throw NSError(domain: "whisper", code: 400, userInfo: [NSLocalizedDescriptionKey: "transcription_audio_decode_failed"])
+                    throw pluginError("transcription_audio_decode_failed")
                 }
-                let useGPU = !self.isSimulator()
-                self.ensureContext(path: modelPath, useGPU: useGPU)
-                guard let ctx = self.context else {
-                    throw NSError(domain: "whisper", code: 500, userInfo: [NSLocalizedDescriptionKey: "transcription_model_load_failed"])
+                if cancel.isCancelled {
+                    throw pluginError("transcription_aborted")
                 }
-                var result: (String, String)? = self.runWhisper(ctx: ctx, samples: samples, language: language, threads: threads, beamSize: beamSize)
-                if result == nil && !self.cancelFlag.isCancelled && self.contextUsesGPU {
-                    self.releaseContextIfIdle(force: true)
-                    self.ensureContext(path: modelPath, useGPU: false)
-                    if let fallback = self.context {
-                        result = self.runWhisper(ctx: fallback, samples: samples, language: language, threads: threads, beamSize: beamSize)
+                self.transcribing = true
+                defer { self.transcribing = false }
+                guard let loadedModels = self.models else {
+                    throw pluginError("transcription_model_load_failed")
+                }
+                let text = try self.transcribeWithTinyAsr(
+                    models: loadedModels,
+                    samples: samples,
+                    language: language,
+                    beamSize: beamSize,
+                    contextTitle: contextTitle,
+                    contextDescription: contextDescription,
+                    contextCaption: contextCaption,
+                    requestId: requestId,
+                    cancel: cancel
+                )
+                if cancel.isCancelled {
+                    throw pluginError("transcription_aborted")
+                }
+                self.resolve(call, ["text": text, "language": language])
+            } catch {
+                let ns = error as NSError
+                let message = ns.domain == "whisper" ? ns.localizedDescription : "transcription_failed"
+                self.reject(call, message)
+            }
+        }
+    }
+
+    @objc func detectLanguage(_ call: CAPPluginCall) {
+        guard let path = call.getString("path"),
+              let lidPath = call.getString("lidPath"),
+              let vadPath = call.getString("vadPath"),
+              let audioURL = try? checkedTempAudioFile(path) else {
+            call.reject("transcription_audio_decode_failed")
+            return
+        }
+        let candidates = call.getString("candidates") ?? ""
+        let threads = normalizedThreads(call.getInt("threads"))
+        let cancel = beginOperation()
+        worker.async { [weak self] in
+            guard let self = self else { return }
+            defer { self.finishOperation(cancel) }
+            do {
+                if !FileManager.default.fileExists(atPath: lidPath) || !FileManager.default.fileExists(atPath: vadPath) {
+                    throw pluginError("transcription_model_download_failed:missing_lid")
+                }
+                if cancel.isCancelled {
+                    throw pluginError("transcription_aborted")
+                }
+                try self.ensureLid(lidPath: lidPath, vadPath: vadPath, threads: threads)
+                if cancel.isCancelled {
+                    throw pluginError("transcription_aborted")
+                }
+                let samples = try self.readPcm(url: audioURL)
+                if samples.isEmpty {
+                    throw pluginError("transcription_audio_decode_failed")
+                }
+                if cancel.isCancelled {
+                    throw pluginError("transcription_aborted")
+                }
+                self.transcribing = true
+                defer { self.transcribing = false }
+                guard let loadedLid = self.lid else {
+                    throw pluginError("transcription_model_load_failed")
+                }
+                var languageBuffer = [CChar](repeating: 0, count: 32)
+                var probability: Float = 0
+                let rc: Int32 = samples.withUnsafeBufferPointer { sampleBuffer in
+                    withOptionalCString(candidates) { candidatesPtr in
+                        languageBuffer.withUnsafeMutableBufferPointer { languagePtr in
+                            tinylid_detect(
+                                loadedLid,
+                                sampleBuffer.baseAddress,
+                                sampleBuffer.count,
+                                candidatesPtr,
+                                languagePtr.baseAddress,
+                                languagePtr.count,
+                                &probability
+                            )
+                        }
                     }
                 }
-                if self.cancelFlag.isCancelled {
-                    throw NSError(domain: "whisper", code: 499, userInfo: [NSLocalizedDescriptionKey: "transcription_aborted"])
+                if cancel.isCancelled {
+                    throw pluginError("transcription_aborted")
                 }
-                guard let output = result else {
-                    throw NSError(domain: "whisper", code: 500, userInfo: [NSLocalizedDescriptionKey: "transcription_failed"])
+                guard rc == 1 else {
+                    throw pluginError("transcription_language_detect_failed")
                 }
-                self.resolve(call, ["text": output.0, "language": output.1])
+                let language: String = languageBuffer.withUnsafeBufferPointer { buffer in
+                    guard let base = buffer.baseAddress else { return "" }
+                    return String(cString: base)
+                }
+                self.resolve(call, ["language": language, "probability": Double(probability)])
             } catch {
-                self.reject(call, (error as NSError).localizedDescription)
+                let ns = error as NSError
+                let message = ns.domain == "whisper" ? ns.localizedDescription : "transcription_language_detect_failed"
+                self.reject(call, message)
             }
         }
     }
@@ -341,105 +446,284 @@ public class WhisperPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func unloadModel(_ call: CAPPluginCall) {
         worker.async { [weak self] in
-            self?.releaseContextIfIdle(force: true)
+            self?.releaseEngineIfIdle(force: true)
             self?.resolve(call, ["unloaded": true])
         }
     }
 
-    private func cancelActiveTranscription() {
-        cancelFlag.cancel()
-    }
-
-    private func ensureContext(path: String, useGPU: Bool) {
-        if let loaded = loadedModelPath, loaded == path, context != nil { return }
-        releaseContextIfIdle(force: true)
-        var ctx = createContext(path: path, useGPU: useGPU)
-        var actualGPU = useGPU
-        if ctx == nil && useGPU {
-            ctx = createContext(path: path, useGPU: false)
-            actualGPU = false
+    private func transcribeWithTinyAsr(
+        models: OpaquePointer,
+        samples: [Float],
+        language: String,
+        beamSize: Int,
+        contextTitle: String?,
+        contextDescription: String?,
+        contextCaption: String?,
+        requestId: String,
+        cancel: CancelFlag
+    ) throws -> String {
+        var errorBuffer = [CChar](repeating: 0, count: 512)
+        let created: OpaquePointer? = language.withCString { languagePtr in
+            errorBuffer.withUnsafeMutableBufferPointer { errorPtr in
+                tinyasr_file_new(models, languagePtr, UInt32(beamSize), errorPtr.baseAddress, errorPtr.count)
+            }
         }
-        context = ctx
-        loadedModelPath = ctx == nil ? nil : path
-        contextUsesGPU = actualGPU
-    }
-
-    private func createContext(path: String, useGPU: Bool) -> OpaquePointer? {
-        var params = whisper_context_default_params()
-        params.use_gpu = useGPU
-        params.flash_attn = useGPU
-        return whisper_init_from_file_with_params(path, params)
-    }
-
-    private func releaseContextIfIdle(force: Bool = false) {
-        if transcribing && !force { return }
-        if let ctx = context {
-            whisper_free(ctx)
+        guard let file = created else {
+            throw pluginError("transcription_failed")
         }
-        context = nil
-        loadedModelPath = nil
-        contextUsesGPU = false
-    }
-
-    private func runWhisper(ctx: OpaquePointer, samples: [Float], language: String, threads: Int, beamSize: Int) -> (String, String)? {
-        var params = whisper_full_default_params(WHISPER_SAMPLING_BEAM_SEARCH)
-        params.n_threads = Int32(threads)
-        params.translate = false
-        params.no_context = true
-        params.no_timestamps = true
-        params.single_segment = false
-        params.print_realtime = false
-        params.print_progress = false
-        params.print_timestamps = false
-        params.print_special = false
-        params.beam_search.beam_size = Int32(beamSize)
-        params.detect_language = false
-        let durationMs = Int64(samples.count) * 1000 / 16000
-        if durationMs <= 10000 {
-            params.audio_ctx = 576
-        } else if durationMs <= 15000 {
-            params.audio_ctx = 768
-        } else if durationMs <= 20000 {
-            params.audio_ctx = 1024
+        defer { tinyasr_file_free(file) }
+        withOptionalCString(contextTitle) { titlePtr in
+            withOptionalCString(contextDescription) { descriptionPtr in
+                withOptionalCString(contextCaption) { captionPtr in
+                    tinyasr_file_set_context(file, titlePtr, descriptionPtr, captionPtr, 0.0)
+                }
+            }
         }
-        params.abort_callback = whisperAbortCallback
-        params.abort_callback_user_data = Unmanaged.passUnretained(cancelFlag).toOpaque()
 
-        let run: () -> Int32 = {
+        var accumulated = ""
+        var lastEmitted = ""
+        var lastEmitAt: TimeInterval = 0
+
+        func emitIfNeeded(force: Bool) {
+            if accumulated == lastEmitted { return }
+            let now = Date().timeIntervalSinceReferenceDate
+            if !force && lastEmitAt > 0 && (now - lastEmitAt) < 0.08 { return }
+            lastEmitted = accumulated
+            lastEmitAt = now
+            self.notifyTranscribeProgress(requestId: requestId, text: accumulated)
+        }
+
+        func drainPieces() throws {
+            while true {
+                if cancel.isCancelled {
+                    throw pluginError("transcription_aborted")
+                }
+                guard let piecePtr = tinyasr_file_next(file) else { break }
+                let piece = String(cString: piecePtr)
+                self.appendTinyAsrPiece(piece, to: &accumulated)
+                emitIfNeeded(force: false)
+            }
+        }
+
+        let chunkSize = 8000
+        var offset = 0
+        while offset < samples.count {
+            if cancel.isCancelled {
+                throw pluginError("transcription_aborted")
+            }
+            let end = min(offset + chunkSize, samples.count)
+            let count = end - offset
             samples.withUnsafeBufferPointer { buffer in
-                guard let base = buffer.baseAddress else { return -1 }
-                return whisper_full(ctx, params, base, Int32(samples.count))
+                guard let base = buffer.baseAddress else { return }
+                tinyasr_file_push(file, base.advanced(by: offset), count)
             }
+            offset = end
+            if cancel.isCancelled {
+                throw pluginError("transcription_aborted")
+            }
+            try drainPieces()
         }
-        transcribing = true
-        defer { transcribing = false }
-        let rc: Int32
-        if language == "auto" || language.isEmpty {
-            params.language = nil
-            rc = run()
+        if cancel.isCancelled {
+            throw pluginError("transcription_aborted")
+        }
+        tinyasr_file_finish(file)
+        if cancel.isCancelled {
+            throw pluginError("transcription_aborted")
+        }
+        try drainPieces()
+        if cancel.isCancelled {
+            throw pluginError("transcription_aborted")
+        }
+        emitIfNeeded(force: true)
+        return accumulated
+    }
+
+    private func appendTinyAsrPiece(_ piece: String, to text: inout String) {
+        guard !piece.isEmpty else { return }
+        if let data = piece.data(using: .utf8),
+           let parsed = try? JSONSerialization.jsonObject(with: data, options: []),
+           let items = parsed as? [Any] {
+            for item in items {
+                guard let word = item as? [String: Any],
+                      let value = word["text"] as? String,
+                      !value.isEmpty else { continue }
+                let join = (word["join"] as? Bool) ?? false
+                if !text.isEmpty && !join {
+                    text.append(" ")
+                }
+                text.append(value)
+            }
         } else {
-            rc = language.withCString { pointer -> Int32 in
-                params.language = pointer
-                return run()
+            if !text.isEmpty {
+                text.append(" ")
+            }
+            text.append(piece)
+        }
+    }
+
+    private func notifyTranscribeProgress(requestId: String, text: String) {
+        DispatchQueue.main.async { [weak self] in
+            self?.notifyListeners("whisperTranscribeProgress", data: [
+                "requestId": requestId,
+                "text": text
+            ])
+        }
+    }
+
+    private func beginOperation() -> CancelFlag {
+        let flag = CancelFlag()
+        stateLock.lock()
+        let previous = activeCancel
+        activeCancel = flag
+        stateLock.unlock()
+        previous?.cancel()
+        return flag
+    }
+
+    private func finishOperation(_ flag: CancelFlag) {
+        stateLock.lock()
+        if activeCancel === flag {
+            activeCancel = nil
+        }
+        stateLock.unlock()
+    }
+
+    private func cancelActiveTranscription() {
+        stateLock.lock()
+        let flag = activeCancel
+        stateLock.unlock()
+        flag?.cancel()
+    }
+
+    private func ensureModels(modelPath: String, vadPath: String, paraPath: String, threads: Int) throws {
+        let resolvedPara = (paraPath.isEmpty || !FileManager.default.fileExists(atPath: paraPath)) ? "" : paraPath
+        let key = modelPath + "|" + vadPath + "|" + resolvedPara
+        if let current = models, modelsKey == key {
+            tinyasr_set_threads(current, UInt32(threads))
+            return
+        }
+        releaseEngine()
+        guard let loaded = loadModels(
+            modelPath: modelPath,
+            vadPath: vadPath,
+            paraPath: resolvedPara.isEmpty ? nil : resolvedPara,
+            threads: threads
+        ) else {
+            throw pluginError("transcription_model_load_failed")
+        }
+        models = loaded
+        modelsKey = key
+    }
+
+    private func ensureLid(lidPath: String, vadPath: String, threads: Int) throws {
+        let key = lidPath + "|" + vadPath
+        if let current = lid, lidKey == key {
+            tinylid_set_threads(current, UInt32(threads))
+            return
+        }
+        releaseEngine()
+        guard let loaded = loadLid(lidPath: lidPath, vadPath: vadPath, threads: threads) else {
+            throw pluginError("transcription_model_load_failed")
+        }
+        lid = loaded
+        lidKey = key
+    }
+
+    private func loadModels(modelPath: String, vadPath: String, paraPath: String?, threads: Int) -> OpaquePointer? {
+        guard let asrData = try? readFileBytes(modelPath),
+              let vadData = try? readFileBytes(vadPath) else {
+            return nil
+        }
+        var errorBuffer = [CChar](repeating: 0, count: 512)
+        let loaded: OpaquePointer? = asrData.withUnsafeBytes { asrRaw in
+            vadData.withUnsafeBytes { vadRaw in
+                errorBuffer.withUnsafeMutableBufferPointer { errorPtr in
+                    tinyasr_load(
+                        asrRaw.bindMemory(to: UInt8.self).baseAddress,
+                        asrData.count,
+                        vadRaw.bindMemory(to: UInt8.self).baseAddress,
+                        vadData.count,
+                        errorPtr.baseAddress,
+                        errorPtr.count
+                    )
+                }
             }
         }
-        if rc != 0 { return nil }
-        var text = ""
-        let count = Int(whisper_full_n_segments(ctx))
-        for index in 0..<count {
-            if let segment = whisper_full_get_segment_text(ctx, Int32(index)) {
-                text += String(cString: segment)
+        guard let models = loaded else { return nil }
+        if let paraPath = paraPath, !paraPath.isEmpty, let paraData = try? readFileBytes(paraPath) {
+            var paraError = [CChar](repeating: 0, count: 512)
+            _ = paraData.withUnsafeBytes { raw in
+                paraError.withUnsafeMutableBufferPointer { errorPtr in
+                    tinyasr_set_para(
+                        models,
+                        raw.bindMemory(to: UInt8.self).baseAddress,
+                        paraData.count,
+                        errorPtr.baseAddress,
+                        errorPtr.count
+                    )
+                }
             }
         }
-        let langId = whisper_full_lang_id(ctx)
-        let lang = langId >= 0 ? String(cString: whisper_lang_str(langId)) : ""
-        return (text, lang)
+        tinyasr_set_threads(models, UInt32(threads))
+        return models
+    }
+
+    private func loadLid(lidPath: String, vadPath: String, threads: Int) -> OpaquePointer? {
+        guard let lidData = try? readFileBytes(lidPath),
+              let vadData = try? readFileBytes(vadPath) else {
+            return nil
+        }
+        let loaded: OpaquePointer? = lidData.withUnsafeBytes { raw in
+            tinylid_load(raw.bindMemory(to: UInt8.self).baseAddress, lidData.count)
+        }
+        guard let lid = loaded else { return nil }
+        _ = vadData.withUnsafeBytes { raw in
+            tinylid_set_vad(lid, raw.bindMemory(to: UInt8.self).baseAddress, vadData.count)
+        }
+        tinylid_set_threads(lid, UInt32(threads))
+        return lid
+    }
+
+    private func readFileBytes(_ path: String) throws -> Data {
+        let data: Data
+        do {
+            data = try Data(contentsOf: URL(fileURLWithPath: path))
+        } catch {
+            throw pluginError("transcription_model_load_failed")
+        }
+        if data.isEmpty {
+            throw pluginError("transcription_model_load_failed")
+        }
+        return data
+    }
+
+    private func releaseEngine() {
+        if let models = models {
+            tinyasr_free(models)
+        }
+        models = nil
+        modelsKey = nil
+        if let lid = lid {
+            tinylid_free(lid)
+        }
+        lid = nil
+        lidKey = nil
+    }
+
+    private func releaseEngineIfIdle(force: Bool = false) {
+        if transcribing && !force { return }
+        releaseEngine()
     }
 
     private func readPcm(url: URL) throws -> [Float] {
-        let data = try Data(contentsOf: url)
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            throw pluginError("transcription_audio_decode_failed")
+        }
         if data.isEmpty || data.count % 4 != 0 || data.count > 256 * 1024 * 1024 {
-            throw NSError(domain: "whisper", code: 400, userInfo: [NSLocalizedDescriptionKey: "transcription_audio_decode_failed"])
+            throw pluginError("transcription_audio_decode_failed")
         }
         let count = data.count / 4
         var samples = [Float](repeating: 0, count: count)
@@ -534,15 +818,13 @@ public class WhisperPlugin: CAPPlugin, CAPBridgedPlugin {
         return validSegment(value) && !value.contains("/") && !value.contains("\\")
     }
 
-    private func defaultThreads() -> Int {
-        return max(1, min(4, ProcessInfo.processInfo.processorCount - 1))
+    private func normalizedThreads(_ requested: Int?) -> Int {
+        let maxThreads = max(1, min(4, ProcessInfo.processInfo.processorCount))
+        let value = requested ?? defaultThreads()
+        return max(1, min(maxThreads, value))
     }
 
-    private func isSimulator() -> Bool {
-        #if targetEnvironment(simulator)
-        return true
-        #else
-        return false
-        #endif
+    private func defaultThreads() -> Int {
+        return max(1, min(4, ProcessInfo.processInfo.processorCount - 1))
     }
 }

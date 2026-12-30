@@ -50,6 +50,10 @@ body {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+  ui-icon[animate="spin"] .ui-icon {
+    animation-duration: 0.9s !important;
+    animation-iteration-count: infinite !important;
+  }
 }
 
 /* Shared auth gate chrome — used by every §4.1 screen component (Atoll Design Spec §6.1). */
@@ -254,4 +258,8 @@ html[data-privacy="hidden"] body::after {
   z-index: var(--z-privacy);
   background: color-mix(in srgb, var(--color-surface-0) 96%, transparent);
   backdrop-filter: blur(24px);
+}
+
+@keyframes ui-icon-spin {
+  to { transform: rotate(360deg); }
 }

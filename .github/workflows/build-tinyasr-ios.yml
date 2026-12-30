@@ -1,0 +1,25 @@
+name: Build TinyASR iOS XCFramework
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  xcframework:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
+      - name: Build TinyASR XCFramework
+        run: ./packages/capacitor-whisper/scripts/build-ios-tinyasr-xcframework.sh
+      - name: Upload XCFramework artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: TinyAsr.xcframework
+          path: packages/capacitor-whisper/ios/TinyAsr.xcframework
+          if-no-files-found: error

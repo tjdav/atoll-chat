@@ -1,20 +1,20 @@
 import { definePlugin } from 'coralite'
 
-/** Level 2, position 22 — local voice-message transcription (Whisper via ONNX). */
+/** Level 2, position 22 — local voice-message transcription (TinyASR native / WASM). */
 export default definePlugin({
   name: 'transcription',
   server: {
     context: (_pluginContext) => (_instanceContext) => ({
-      modes: () => ['fast', 'multilingual'],
-      multilingualModels: () => ['turbo', 'large-v3'],
-      supportsMode: () => true,
+      modes: () => ['fast'],
+      multilingualModels: () => [],
+      supportsMode: (mode) => mode === 'fast',
       isBadTranscript: () => false
     })
   },
   client: {
     context: async (_pluginContext) => {
-      const models = await import('../lib/transcription/models.js')
       const loader = await import('../lib/transcription/model-loader.js')
+      const models = await import('../lib/transcription/models.js')
       const inference = await import('../lib/transcription/inference.js')
       const quality = await import('../lib/transcription/quality-check.js')
       const native = await import('../lib/transcription/native.js')
@@ -40,7 +40,7 @@ export default definePlugin({
           const manifest = await native.loadNativeManifest({
             manifestUrl: resolvedManifestUrl,
             fetchFn: options.fetchFn ?? globalThis.fetch,
-            cacheStore: options.cacheStore,
+            cacheStore: options.cacheStore ?? cacheStore,
             signal: options.signal
           })
           return { manifest, capabilities, resolvedManifestUrl }
@@ -52,20 +52,18 @@ export default definePlugin({
         }
 
         return {
-          modes: () => nativePlugin() ? [native.NATIVE_MODE] : [...models.TRANSCRIPTION_MODE_ORDER],
+          modes: () => ['fast'],
 
-          multilingualModels: () => nativePlugin() ? [] : [...models.MULTILINGUAL_MODEL_ORDER],
+          multilingualModels: () => [],
 
-          supportsMode: (mode) => nativePlugin()
-            ? models.normalizeMode(mode) === native.NATIVE_MODE
-            : true,
+          supportsMode: (mode) => mode === 'fast',
 
           isBadTranscript: quality.isBadTranscript,
 
           /**
            * Transcribes an audio Blob/URL/ArrayBuffer (or decoded Float32Array)
-           * locally with the requested mode. Audio never leaves the device;
-           * only the model files are fetched from the configured instance.
+           * locally with TinyASR. Audio never leaves the device; only the model
+           * files are fetched from the configured instance.
            */
           async transcribe(audio, options = {}) {
             const plugin = nativePlugin()
@@ -84,20 +82,19 @@ export default definePlugin({
             }
             const result = await inference.transcribeWithEngine({
               audio,
-              mode: options.mode ?? 'fast',
-              variant: options.variant ?? options.multilingualModel ?? models.DEFAULT_MULTILINGUAL_MODEL,
               language: options.language ?? 'auto',
-              durationMs: options.durationMs ?? null,
               manifest: options.manifest ?? null,
               manifestUrl: options.manifestUrl ?? await manifestUrl(),
               cacheStore: options.cacheStore ?? cacheStore,
               fetchFn: options.fetchFn ?? globalThis.fetch,
               signal: options.signal,
               onProgress: options.onProgress,
-              loadTransformers: options.loadTransformers,
-              decodeAudio: options.decodeAudio ?? inference.decodeAudioToMono,
-              wasmPaths: options.wasmPaths,
-              device: options.device
+              onPartial: options.onPartial,
+              decodeAudio: options.decodeAudio,
+              beamSize: options.beamSize ?? 4,
+              contextTitle: options.contextTitle ?? options.context?.title,
+              contextDescription: options.contextDescription ?? options.context?.description,
+              contextCaption: options.contextCaption ?? options.context?.caption
             })
             notifyModelsChanged()
             return result
@@ -191,16 +188,13 @@ export default definePlugin({
             }
           },
 
-          /** Deletes a cached model (by id or mode) and drops its pipeline. */
-          async deleteModel(modelIdOrMode, options = {}) {
+          /** Deletes a cached model and drops its loaded TinyASR pipeline. */
+          async deleteModel(modelId, options = {}) {
             const plugin = nativePlugin()
             if (plugin) {
               const { manifest } = await loadNativeManifestFor(options)
               const modelsList = Array.isArray(manifest?.models) ? manifest.models : []
-              let model = modelsList.find((entry) => entry?.id === modelIdOrMode)
-              if (!model && modelIdOrMode === native.NATIVE_MODE) {
-                model = modelsList.find((entry) => entry?.id === native.NATIVE_MODEL_ID)
-              }
+              const model = modelsList.find((entry) => entry?.id === modelId)
               if (!model) return false
               await plugin.deleteModel({
                 modelId: model.id,
@@ -210,13 +204,12 @@ export default definePlugin({
               return true
             }
             const manifest = await loadCurrentManifest(options)
-            const deleted = await loader.deleteModel(modelIdOrMode, {
+            const deleted = await loader.deleteModel(modelId, {
               manifest,
-              cacheStore: options.cacheStore ?? cacheStore,
-              variant: options.variant ?? models.DEFAULT_MULTILINGUAL_MODEL
+              cacheStore: options.cacheStore ?? cacheStore
             })
             if (deleted) {
-              inference.disposePipelineCache()
+              inference.disposePipelineCache(modelId)
               notifyModelsChanged()
             }
             return deleted

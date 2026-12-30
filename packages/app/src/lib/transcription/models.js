@@ -1,118 +1,97 @@
 /**
- * Local speech-to-text model configuration (client spec §11.9).
+ * Local speech-to-text model configuration.
  *
- * All modes use Whisper ONNX model packages published through the server
- * model manifest. Fast uses Whisper Small; the multilingual/high-quality mode
- * defaults to Whisper Large v3 Turbo with an optional full Large v3 variant.
+ * TinyASR is the only transcription engine across native and web builds. Models
+ * are per-language quantized packs published through the server model manifest.
  */
-export const MULTILINGUAL_MODELS = Object.freeze({
-  turbo: Object.freeze({
-    id: 'whisper-large-v3-turbo',
-    labelKey: 'settings.transcriptionModelTurbo'
-  }),
-  'large-v3': Object.freeze({
-    id: 'whisper-large-v3',
-    labelKey: 'settings.transcriptionModelLarge'
-  })
-})
-
 export const TRANSCRIPTION_MODES = Object.freeze({
   fast: Object.freeze({
-    id: 'whisper-small',
-    labelKey: 'settings.transcriptionModeFast',
+    id: 'tinyasr-en-es-it-pt',
+    labelKey: 'settings.transcriptionModels',
     language: 'auto'
-  }),
-  multilingual: Object.freeze({
-    id: MULTILINGUAL_MODELS.turbo.id,
-    labelKey: 'settings.transcriptionModeMultilingual',
-    language: 'auto',
-    variants: MULTILINGUAL_MODELS
   })
 })
 
-export const TRANSCRIPTION_MODE_ORDER = Object.freeze(['fast', 'multilingual'])
-
-export const MULTILINGUAL_MODEL_ORDER = Object.freeze(['turbo', 'large-v3'])
-
-export const DEFAULT_MULTILINGUAL_MODEL = 'turbo'
-
+export const TRANSCRIPTION_MODE_ORDER = Object.freeze(['fast'])
 export const DEFAULT_TRANSCRIPTION_MODE = 'fast'
 
-export const normalizeMultilingualModel = (variant) => (
-  Object.prototype.hasOwnProperty.call(MULTILINGUAL_MODELS, variant)
-    ? variant
-    : DEFAULT_MULTILINGUAL_MODEL
-)
+export const MULTILINGUAL_MODELS = Object.freeze({})
+export const MULTILINGUAL_MODEL_ORDER = Object.freeze([])
+export const DEFAULT_MULTILINGUAL_MODEL = null
 
-export const normalizeMode = (mode) => {
-  if (mode === 'accurate') return 'multilingual'
-  return Object.prototype.hasOwnProperty.call(TRANSCRIPTION_MODES, mode)
-    ? mode
-    : DEFAULT_TRANSCRIPTION_MODE
+export const normalizeMultilingualModel = () => null
+
+export const normalizeMode = () => DEFAULT_TRANSCRIPTION_MODE
+
+export function isTinyAsrModel(model) {
+  if (!model || typeof model !== 'object') return false
+  if (typeof model.engine === 'string' && model.engine) return model.engine === 'tinyasr'
+  return typeof model.id === 'string' && model.id.startsWith('tinyasr-')
 }
 
-export function variantForModelId(modelId) {
-  for (const variant of MULTILINGUAL_MODEL_ORDER) {
-    if (MULTILINGUAL_MODELS[variant].id === modelId) return variant
+export function tinyAsrModels(manifest) {
+  const section = manifest?.stt ?? manifest ?? {}
+  const models = Array.isArray(section.models) ? section.models : []
+  return models.filter(isTinyAsrModel)
+}
+
+export function modelLanguages(model) {
+  if (Array.isArray(model?.languages) && model.languages.length > 0) {
+    return model.languages.map((code) => String(code).toLowerCase()).filter(Boolean)
+  }
+  if (typeof model?.id === 'string' && model.id.startsWith('tinyasr-')) {
+    return model.id
+      .slice('tinyasr-'.length)
+      .split('-')
+      .map((code) => code.toLowerCase())
+      .filter(Boolean)
+  }
+  return []
+}
+
+export function findModelForLanguage(models, language) {
+  const wanted = String(language || '').toLowerCase()
+  if (!wanted || wanted === 'auto') return null
+  for (const model of models) {
+    const languages = modelLanguages(model)
+    const match = languages.find((code) => code === wanted || code.split('-')[0] === wanted)
+    if (match) return { model, language: match }
   }
   return null
 }
 
+export function variantForModelId() {
+  return null
+}
+
 export function modeForModelId(modelId, manifest = null) {
-  for (const mode of TRANSCRIPTION_MODE_ORDER) {
-    if (TRANSCRIPTION_MODES[mode].id === modelId) return mode
-  }
-  if (variantForModelId(modelId)) return 'multilingual'
+  if (typeof modelId === 'string' && modelId.startsWith('tinyasr-')) return DEFAULT_TRANSCRIPTION_MODE
   const defaultModel = manifest?.stt?.default_model
   return defaultModel && defaultModel === modelId ? DEFAULT_TRANSCRIPTION_MODE : null
 }
 
-export function targetModelId(mode, variant = DEFAULT_MULTILINGUAL_MODEL) {
-  const resolvedMode = normalizeMode(mode)
-  if (resolvedMode === 'multilingual') {
-    return MULTILINGUAL_MODELS[normalizeMultilingualModel(variant)].id
-  }
-  return TRANSCRIPTION_MODES[resolvedMode].id
+export function targetModelId() {
+  return TRANSCRIPTION_MODES.fast.id
 }
 
-/**
- * Resolves a pipeline mode to its manifest entry and base URL.
- *
- * @param {{ stt?: { default_model?: string, base_url?: string, models?: Array<object> } }} manifest
- * @param {string} mode
- * @param {string} variant
- */
-export function resolveModelForMode(manifest, mode, variant = DEFAULT_MULTILINGUAL_MODEL) {
-  const resolvedMode = normalizeMode(mode)
+export function resolveModelForMode(manifest, _mode = 'fast', _variant = null) {
   const stt = manifest?.stt ?? manifest ?? {}
-  const models = Array.isArray(stt.models) ? stt.models : []
-  const requestedId = targetModelId(resolvedMode, variant)
-  let model = models.find((entry) => entry?.id === requestedId)
-  // The optional Large v3 model may not be deployed yet; fall back to Turbo.
-  if (!model && resolvedMode === 'multilingual' && normalizeMultilingualModel(variant) !== DEFAULT_MULTILINGUAL_MODEL) {
-    const fallbackId = MULTILINGUAL_MODELS[DEFAULT_MULTILINGUAL_MODEL].id
-    model = models.find((entry) => entry?.id === fallbackId)
-  }
-  if (!model && resolvedMode === DEFAULT_TRANSCRIPTION_MODE && stt.default_model) {
-    model = models.find((entry) => entry?.id === stt.default_model)
-  }
-  if (!model) {
-    throw new Error(`transcription_model_unavailable:${requestedId}`)
-  }
+  const models = tinyAsrModels(manifest)
+  const requestedId = targetModelId()
+  const model = models.find((entry) => entry?.id === requestedId) ?? models[0]
+  if (!model) throw new Error(`transcription_model_unavailable:${requestedId}`)
   if (!Array.isArray(model.files) || model.files.length === 0) {
     throw new Error(`transcription_model_empty:${model.id}`)
   }
   return {
-    mode: resolvedMode,
+    mode: DEFAULT_TRANSCRIPTION_MODE,
     model,
     baseUrl: stt.base_url || '/models/stt/v1/'
   }
 }
 
-export function alternateMode(mode) {
-  const current = normalizeMode(mode)
-  const index = TRANSCRIPTION_MODE_ORDER.indexOf(current)
-  return TRANSCRIPTION_MODE_ORDER[(index + 1) % TRANSCRIPTION_MODE_ORDER.length]
+export function alternateMode() {
+  return null
 }
 
 export function manifestUrlFor(capabilities = null) {

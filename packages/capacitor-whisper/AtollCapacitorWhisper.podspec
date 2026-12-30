@@ -10,10 +10,14 @@ Pod::Spec.new do |s|
   s.homepage = 'https://atoll.chat'
   s.author = 'Atoll'
   s.source = { :path => '.' }
-  s.source_files = 'ios/Sources/**/*.{swift,h,m,mm,cpp}'
+  s.source_files = 'ios/Sources/**/*.{swift,h,m,cc,mm,cpp}'
+  s.exclude_files = 'ios/Sources/WhisperPlugin/include/**/*'
+  s.preserve_paths = 'ios/TinyAsr.xcframework', 'ios/Sources/WhisperPlugin/include/**/*'
+  s.pod_target_xcconfig = {
+    'SWIFT_INCLUDE_PATHS' => '$(PODS_TARGET_SRCROOT)/ios/Sources/WhisperPlugin/include'
+  }
   s.ios.deployment_target = '16.4'
   s.dependency 'Capacitor'
   s.swift_version = '5.1'
-  s.vendored_frameworks = 'ios/Whisper.xcframework'
-  s.preserve_paths = 'ios/Whisper.xcframework'
+  s.vendored_frameworks = 'ios/TinyAsr.xcframework'
 end

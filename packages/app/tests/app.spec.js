@@ -2781,58 +2781,49 @@ test('desktop read aloud shows the local Kokoro voice model and can download and
   await expect(row.locator('[data-action="download-speech-model"]')).toHaveText('Download')
 })
 
-test('desktop transcription settings lists and downloads every available model @settings', async ({ page }) => {
+test('desktop transcription settings lists and downloads every available TinyASR model @settings', async ({ page }) => {
   const manifest = {
     schema_version: 1,
     stt: {
-      default_model: 'whisper-small',
+      default_model: 'tinyasr-en-es-it-pt',
       base_url: 'http://127.0.0.1:4174/models/stt/v1/',
       models: [
         {
-          id: 'whisper-small',
+          id: 'tinyasr-en-es-it-pt',
           version: 1,
-          size_bytes: 17,
+          size_bytes: 14,
           files: [
-            { name: 'config.json', size_bytes: 2, sha256: '0'.repeat(64) },
-            { name: 'encoder_model_q4f16.onnx', size_bytes: 5, sha256: '0'.repeat(64) },
-            { name: 'decoder_model_merged_q4f16.onnx', size_bytes: 10, sha256: '0'.repeat(64) }
+            { name: 'en-es-it-pt.tzf', size_bytes: 4, sha256: '0'.repeat(64) },
+            { name: 'silero_vad.onnx', size_bytes: 4, sha256: '0'.repeat(64) },
+            { name: 'tinylid.bin', size_bytes: 4, sha256: '0'.repeat(64) },
+            { name: 'tinypar.tpar', size_bytes: 2, sha256: '0'.repeat(64) }
           ]
         },
         {
-          id: 'whisper-large-v3-turbo',
+          id: 'tinyasr-fr-de',
           version: 1,
-          size_bytes: 19,
+          size_bytes: 14,
           files: [
-            { name: 'config.json', size_bytes: 2, sha256: '0'.repeat(64) },
-            { name: 'encoder_model_q4f16.onnx', size_bytes: 7, sha256: '0'.repeat(64) },
-            { name: 'decoder_model_merged_q4f16.onnx', size_bytes: 10, sha256: '0'.repeat(64) }
-          ]
-        },
-        {
-          id: 'whisper-large-v3',
-          version: 1,
-          size_bytes: 21,
-          files: [
-            { name: 'config.json', size_bytes: 2, sha256: '0'.repeat(64) },
-            { name: 'encoder_model_q4f16.onnx', size_bytes: 9, sha256: '0'.repeat(64) },
-            { name: 'decoder_model_merged_q4f16.onnx', size_bytes: 10, sha256: '0'.repeat(64) }
+            { name: 'fr-de.tzf', size_bytes: 4, sha256: '0'.repeat(64) },
+            { name: 'silero_vad.onnx', size_bytes: 4, sha256: '0'.repeat(64) },
+            { name: 'tinylid.bin', size_bytes: 4, sha256: '0'.repeat(64) },
+            { name: 'tinypar.tpar', size_bytes: 2, sha256: '0'.repeat(64) }
           ]
         }
       ]
     }
   }
   const bodies = {
-    'whisper-small/1/config.json': '{}',
-    'whisper-small/1/encoder_model_q4f16.onnx': 'ENC01',
-    'whisper-small/1/decoder_model_merged_q4f16.onnx': 'DECODER001',
-    'whisper-large-v3-turbo/1/config.json': '{}',
-    'whisper-large-v3-turbo/1/encoder_model_q4f16.onnx': 'TURBOEN',
-    'whisper-large-v3-turbo/1/decoder_model_merged_q4f16.onnx': 'TURBODEC01',
-    'whisper-large-v3/1/config.json': '{}',
-    'whisper-large-v3/1/encoder_model_q4f16.onnx': 'LARGEEN01',
-    'whisper-large-v3/1/decoder_model_merged_q4f16.onnx': 'LARGEDEC01'
+    'tinyasr-en-es-it-pt/1/en-es-it-pt.tzf': 'TZF1',
+    'tinyasr-en-es-it-pt/1/silero_vad.onnx': 'VAD1',
+    'tinyasr-en-es-it-pt/1/tinylid.bin': 'LID1',
+    'tinyasr-en-es-it-pt/1/tinypar.tpar': 'PA',
+    'tinyasr-fr-de/1/fr-de.tzf': 'TZF2',
+    'tinyasr-fr-de/1/silero_vad.onnx': 'VAD2',
+    'tinyasr-fr-de/1/tinylid.bin': 'LID2',
+    'tinyasr-fr-de/1/tinypar.tpar': 'PA'
   }
-  let failSmall = true
+  let failEn = true
   await page.addInitScript(() => localStorage.setItem('atoll_session_token', 'test-session-token'))
   await page.route(/\/api\/v1\/users\/me$/, (route) => route.fulfill({
     status: 200,
@@ -2845,7 +2836,7 @@ test('desktop transcription settings lists and downloads every available model @
     body: JSON.stringify({
       version: '3.0.6',
       stt_models_base_url: 'http://127.0.0.1:4174/models/stt/v1/',
-      stt_default_model: 'whisper-small'
+      stt_default_model: 'tinyasr-en-es-it-pt'
     })
   }))
   await page.route('**/models/manifest.json', (route) => route.fulfill({
@@ -2856,7 +2847,7 @@ test('desktop transcription settings lists and downloads every available model @
   await page.route('**/models/stt/v1/**', (route) => {
     const pathname = new URL(route.request().url()).pathname
     const key = decodeURIComponent(pathname.split('/models/stt/v1/')[1] ?? '')
-    if (failSmall && key.startsWith('whisper-small/')) {
+    if (failEn && key.startsWith('tinyasr-en-es-it-pt/')) {
       return route.fulfill({ status: 500, body: 'failed' })
     }
     const body = bodies[key]
@@ -2868,30 +2859,27 @@ test('desktop transcription settings lists and downloads every available model @
   await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=transcription')
   const section = page.locator('settings-section-transcription')
   await expect(section).toBeVisible({ timeout: 15_000 })
-  const small = section.locator('[data-stt-model-id="whisper-small"]')
-  const turbo = section.locator('[data-stt-model-id="whisper-large-v3-turbo"]')
-  const large = section.locator('[data-stt-model-id="whisper-large-v3"]')
-  await expect(small).toContainText('Whisper Small (Fast)')
-  await expect(small).toContainText('17 B')
-  await expect(turbo).toContainText('Large v3 Turbo (recommended)')
-  await expect(turbo).toContainText('19 B')
-  await expect(large).toContainText('Large v3 (best quality)')
-  await expect(large).toContainText('21 B')
-  for (const row of [small, turbo, large]) {
+  const en = section.locator('[data-stt-model-id="tinyasr-en-es-it-pt"]')
+  const fr = section.locator('[data-stt-model-id="tinyasr-fr-de"]')
+  await expect(en).toContainText('TinyASR (en, es, it, pt)')
+  await expect(en).toContainText('14 B')
+  await expect(fr).toContainText('TinyASR (fr, de)')
+  await expect(fr).toContainText('14 B')
+  for (const row of [en, fr]) {
     await expect(row.locator('[data-action="download-stt-model"]')).toHaveText('Download')
   }
 
-  await small.locator('[data-action="download-stt-model"]').click()
-  await expect(small.locator('[role="alert"]')).toHaveText('Download failed. Try again.')
-  await expect(small.locator('[data-action="download-stt-model"]')).toBeEnabled()
-  failSmall = false
-  await small.locator('[data-action="download-stt-model"]').click()
-  await expect(small.locator('[data-action="delete-stt-model"]')).toHaveText('Delete')
+  await en.locator('[data-action="download-stt-model"]').click()
+  await expect(en.locator('[role="alert"]')).toHaveText('Download failed. Try again.')
+  await expect(en.locator('[data-action="download-stt-model"]')).toBeEnabled()
+  failEn = false
+  await en.locator('[data-action="download-stt-model"]').click()
+  await expect(en.locator('[data-action="delete-stt-model"]')).toHaveText('Delete')
 
-  await turbo.locator('[data-action="download-stt-model"]').click()
-  await expect(turbo.locator('[data-action="delete-stt-model"]')).toHaveText('Delete')
-  await small.locator('[data-action="delete-stt-model"]').click()
-  await expect(small.locator('[data-action="download-stt-model"]')).toHaveText('Download')
+  await fr.locator('[data-action="download-stt-model"]').click()
+  await expect(fr.locator('[data-action="delete-stt-model"]')).toHaveText('Delete')
+  await en.locator('[data-action="delete-stt-model"]').click()
+  await expect(en.locator('[data-action="download-stt-model"]')).toHaveText('Download')
 })
 
 test('transcription settings explain when the model manifest cannot be loaded @settings', async ({ page }) => {
@@ -2904,7 +2892,7 @@ test('transcription settings explain when the model manifest cannot be loaded @s
   await page.route('**/api/v1/capabilities', (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
-    body: JSON.stringify({ version: '3.0.6', stt_default_model: 'whisper-small' })
+    body: JSON.stringify({ version: '3.0.6', stt_default_model: 'tinyasr-en-es-it-pt' })
   }))
   await page.route('**/models/manifest.json', (route) => route.fulfill({ status: 503, body: 'unavailable' }))
   await page.goto('/app/?rail=core.settings&list=settings&detail=settings-section&id=transcription')
@@ -3242,6 +3230,7 @@ test('a recorded voice message previews and sends with a waveform @attachments',
   await expect(voice).toBeVisible({ timeout: 15_000 })
   await expect(voice.locator('.chat-msg__voice-bars span')).not.toHaveCount(0)
   await expect(voice.locator('[data-action="play-voice"]')).toBeVisible()
+  await expect(voice.locator('[data-action="play-voice"] ui-icon[name="play"]')).toBeVisible()
 
   // The waveform is a keyboard slider; arrows move the position.
   const bars = voice.locator('.chat-msg__voice-bars')
@@ -3296,33 +3285,42 @@ test('voice transcription shows progress, transcript actions, and readable retry
     transcription.transcribe = async (url, options) => {
       window.__transcriptCalls.push({ mode: options.mode })
       if (window.__transcriptMode === 'unavailable') {
-        throw new Error('transcription_model_unavailable:whisper-small')
+        throw new Error('transcription_model_unavailable:tinyasr-en-es-it-pt')
       }
       if (window.__transcriptMode === 'retry') {
         return { text: 'Recovered transcript', mode: options.mode, badQuality: false, transcribedAt: Date.now() }
       }
       window.__transcriptProgress = options.onProgress
+      window.__transcriptPartial = options.onPartial
       options.onProgress?.({ stage: 'downloading', loadedBytes: 50, totalBytes: 100 })
+      options.onPartial?.('Hello from')
       await new Promise((resolve) => { window.__releaseTranscript = resolve })
       return { text: 'Hello from the voice note', mode: options.mode, badQuality: false, transcribedAt: Date.now() }
     }
   })
 
   const transcript = page.locator('chat-thread-view .chat-msg__transcript').last()
-  const transcribeBtn = transcript.locator('[data-action="transcribe-voice"]')
+  const transcribeBtn = voice.locator('[data-action="transcribe-voice"]')
   await expect(transcribeBtn).toBeVisible()
+  await expect(transcribeBtn.locator('ui-icon[name="subtitles"]')).toBeVisible()
+  await expect(transcribeBtn).toHaveAttribute('aria-label', 'Transcribe')
+  const spinner = voice.locator('.chat-msg__voice-spinner')
   await transcribeBtn.click()
+  await expect(transcribeBtn).toBeHidden()
+  await expect(spinner).toBeVisible()
+  await expect(spinner.locator('ui-icon[name="loader"]')).toHaveAttribute('animate', 'spin')
 
-  // Progress card: readable status and determinate progress bar.
+  // Progress card: readable status and streamed text, no progress bar or spinner.
   const progress = transcript.locator('.chat-msg__transcript-progress')
   await expect(progress).toBeVisible()
   await expect(progress).toHaveAttribute('role', 'status')
   await expect(progress).toContainText('Downloading model (100 B)')
-  await expect(progress.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', '50')
-  await expect(progress.locator('.chat-msg__transcript-progress-fill')).not.toHaveAttribute('data-indeterminate', '')
+  await expect(progress.locator('.chat-msg__transcript-stream')).toHaveText('Hello from')
+  await expect(progress.locator('[role="progressbar"]')).toHaveCount(0)
+  await expect(progress.locator('ui-icon')).toHaveCount(0)
 
   // A sync/local update re-renders the thread; an in-flight transcription and
-  // its progress must survive the repaint instead of being aborted.
+  // its progress card must survive the repaint instead of being aborted.
   await page.evaluate(async () => {
     const view = document.querySelector('chat-thread-view')
     const roomId = new URLSearchParams(location.search).get('id')
@@ -3330,35 +3328,35 @@ test('voice transcription shows progress, transcript actions, and readable retry
   })
   await expect(page.locator('chat-thread-view .chat-local-msg', { hasText: 'Thread update' })).toBeVisible()
   await expect(transcript.locator('.chat-msg__transcript-progress')).toBeVisible()
-  await expect(transcript.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', '50')
+  await expect(voice.locator('.chat-msg__voice-spinner')).toBeVisible()
 
-  // Progress updates move the bar forward, and loading switches the card to
-  // an indeterminate bar while clearing the stale determinate width instead
-  // of leaving it stuck at the previous percentage.
+  // Status updates keep the same card and update its text; partial text streams in.
+  await page.evaluate(() => {
+    window.__transcriptProgress?.({ stage: 'detecting' })
+  })
+  await expect(progress).toContainText('Detecting language…')
   await page.evaluate(() => {
     window.__transcriptProgress?.({ stage: 'downloading', loadedBytes: 75, totalBytes: 100 })
   })
-  await expect(progress.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', '75')
-  await expect(progress.locator('.chat-msg__transcript-progress-fill')).toHaveAttribute('style', /width:\s*75%/)
+  await expect(progress).toContainText('Downloading model (100 B)')
 
   await page.evaluate(() => { window.__transcriptProgress?.({ stage: 'loading' }) })
-  await expect(progress.locator('.chat-msg__transcript-progress-fill')).toHaveAttribute('data-indeterminate', 'true')
-  await expect(progress.locator('.chat-msg__transcript-progress-fill')).not.toHaveAttribute('style', /width/)
-  await expect(progress.locator('[role="progressbar"]')).not.toHaveAttribute('aria-valuenow', /.+/)
+  await expect(progress).toContainText('Transcribing…')
+  await page.evaluate(() => { window.__transcriptPartial?.('Hello from the voice note') })
+  await expect(progress.locator('.chat-msg__transcript-stream')).toHaveText('Hello from the voice note')
 
-  // Transcribing progress becomes determinate again and moves the same bar.
   await page.evaluate(() => {
     window.__transcriptProgress?.({ stage: 'transcribing', progress: 0.4 })
   })
-  await expect(progress.locator('.chat-msg__transcript-progress-fill')).not.toHaveAttribute('data-indeterminate', 'true')
-  await expect(progress.locator('.chat-msg__transcript-progress-fill')).toHaveAttribute('style', /width:\s*40%/)
-  await expect(progress.locator('[role="progressbar"]')).toHaveAttribute('aria-valuenow', '40')
   await expect(progress).toContainText('Transcribing…')
 
   await page.evaluate(() => { window.__releaseTranscript?.() })
   const card = transcript.locator('.chat-msg__transcript-card')
   await expect(card).toBeVisible()
-  await expect(card.locator('.chat-msg__transcript-label')).toHaveText('Fast · Transcribed')
+  await expect(spinner).toBeHidden()
+  await expect(transcribeBtn).toBeVisible()
+  await expect(transcribeBtn).toHaveAttribute('aria-label', 'Transcribe again')
+  await expect(card.locator('.chat-msg__transcript-label')).toHaveText('Transcribed')
   await expect(card.locator('.chat-msg__transcript-text')).toHaveText('Hello from the voice note')
   const copy = card.locator('[data-action="copy-transcript"]')
   await expect(copy).toContainText('Copy')
@@ -3388,7 +3386,7 @@ test('voice transcription shows progress, transcript actions, and readable retry
     const ctx = document.querySelector('surface-host')._resolvedClientContext
     window.__transcriptMode = 'unavailable'
   })
-  await transcript.locator('[data-action="transcribe-voice"]').click()
+  await transcribeBtn.click()
   const warning = transcript.locator('.chat-msg__transcript-warning')
   await expect(warning).toBeVisible()
   await expect(warning).toHaveAttribute('role', 'alert')
@@ -7846,13 +7844,11 @@ test('settings dispatch uses canonical query-param routes, live settings, profil
 
     await goSection('transcription')
     await page.locator('[data-setting-key="autoTranscribeVoice"]').click()
-    await page.locator('select[data-setting-key="transcriptionMode"]').selectOption('multilingual')
-    await page.locator('select[data-setting-key="transcriptionMultilingualModel"]').selectOption('large-v3')
     await page.locator('select[data-setting-key="transcriptionLanguage"]').selectOption('fr')
     await expect(page.locator('[data-setting-key="autoTranscribeVoice"] [role="switch"]')).toHaveAttribute('aria-checked', 'true')
-    await expect(page.locator('select[data-setting-key="transcriptionMode"]')).toHaveValue('multilingual')
-    await expect(page.locator('select[data-setting-key="transcriptionMultilingualModel"]')).toHaveValue('large-v3')
     await expect(page.locator('select[data-setting-key="transcriptionLanguage"]')).toHaveValue('fr')
+    await expect(page.locator('select[data-setting-key="transcriptionMode"]')).toHaveCount(0)
+    await expect(page.locator('select[data-setting-key="transcriptionMultilingualModel"]')).toHaveCount(0)
 
     // Blocked users: the shared empty state, then add and remove a block.
     await goSection('privacy')

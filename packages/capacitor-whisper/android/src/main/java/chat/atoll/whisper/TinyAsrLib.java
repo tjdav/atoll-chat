@@ -10,9 +10,9 @@ final class TinyAsrLib {
 
     static native long nativeLoadModel(String modelPath, String vadPath, String paraPath);
     static native void nativeFreeModel(long handle);
-    static native String[] nativeTranscribe(
+
+    static native long nativeStreamNew(
         long handle,
-        float[] samples,
         String language,
         int threads,
         int beamSize,
@@ -20,6 +20,10 @@ final class TinyAsrLib {
         String contextDescription,
         String contextCaption
     );
+    static native void nativeStreamPush(long stream, float[] samples, int offset, int count);
+    static native String nativeStreamNext(long stream);
+    static native void nativeStreamFinish(long stream);
+    static native void nativeStreamFree(long stream);
 
     static native long nativeLoadLid(String lidPath, String vadPath);
     static native void nativeFreeLid(long handle);
